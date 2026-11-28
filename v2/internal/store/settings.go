@@ -69,6 +69,7 @@ func (tx *Tx) GetSetting(ctx context.Context, key string) (string, bool, error) 
 
 type querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
 func getSettingQ(ctx context.Context, q querier, key string) (string, bool, error) {

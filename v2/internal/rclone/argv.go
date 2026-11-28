@@ -271,3 +271,26 @@ func BuildTransfer(a TransferArgs) ([]string, error) {
 	args = appendTargetX(args, a.Kind)
 	return args, nil
 }
+
+// BuildCheck returns rows 10 (gcs) and 11 (smb) argv for the daily post-transfer check.
+func BuildCheck(k Kind, src, remote, runDir string, t TreeOpts) ([]string, error) {
+	if err := validateKindAndRunDir(k, runDir); err != nil {
+		return nil, err
+	}
+	if src == "" || remote == "" {
+		return nil, fmt.Errorf("%w: empty src or remote", ErrBadArgs)
+	}
+	args := []string{"check", src, remote, "--one-way"}
+	if k == KindGCS {
+		args = append(args, "--size-only")
+	} else {
+		args = append(args, "--files-from-raw", filepath.Join(runDir, "copied.txt"))
+	}
+	args = append(args, "--combined", filepath.Join(runDir, "diff.txt"))
+	args = appendLog(args, runDir, "check")
+	args = appendStats(args)
+	args = appendNet(args)
+	args = appendTree(args, t)
+	args = appendTargetX(args, k)
+	return args, nil
+}

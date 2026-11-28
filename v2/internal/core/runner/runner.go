@@ -2,17 +2,21 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
 	"aam/internal/applog"
 	"aam/internal/config"
 	"aam/internal/core/faults"
+	"aam/internal/core/guard"
 	"aam/internal/core/status"
 	"aam/internal/core/target"
+	"aam/internal/core/verify"
 	"aam/internal/notify"
 	"aam/internal/paths"
 	"aam/internal/rclone"
@@ -32,17 +36,19 @@ type Notifier interface {
 
 // Deps holds dependencies for Runner.
 type Deps struct {
-	Store       *store.DB
-	Tool        RcloneRunner
-	Targets     map[string]target.Target
-	Notify      Notifier
-	Config      func() *config.Config
-	Paths       paths.Paths
-	Now         func() time.Time
-	Log         *slog.Logger
-	BootID      string
-	PID         int
-	FlagPurpose func() string
+	Store        *store.DB
+	Tool         RcloneRunner
+	Targets      map[string]target.Target
+	Notify       Notifier
+	Source       SourceFS
+	Config       func() *config.Config
+	Paths        paths.Paths
+	Now          func() time.Time
+	Log          *slog.Logger
+	BootID       string
+	PID          int
+	FlagPurpose  func() string
+	EnableGuards bool
 }
 
 // Runner manages the DB run queue and heavy/light workers.
@@ -310,17 +316,48 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 		})
 	}
 
+	mode := guard.ModeSync
+	maxDelete := int64(cfg.Guards.MaxDeleteFiles)
+	var decisionID int64
+	var verdicts []guard.Verdict
+
+	if r.d.EnableGuards {
+		gr := r.runGuardsAndPlan(ctx, row, tgt, rdir, cfg)
+		if !gr.Proceed {
+			if gr.Terminal != nil {
+				_ = r.finishTerminal(ctx, row, *gr.Terminal, true)
+			}
+			return
+		}
+		mode = gr.Mode
+		maxDelete = gr.MaxDelete
+		decisionID = gr.DecisionID
+		verdicts = gr.Verdicts
+		if vb, err := json.Marshal(map[string]any{"verdicts": verdicts}); err == nil {
+			_ = r.d.Store.Write(ctx, func(tx *store.Tx) error {
+				return tx.MergeDetail(ctx, row.ID, string(vb))
+			})
+		}
+	}
+
+	syncStarted := r.now()
 	_ = r.d.Store.Write(ctx, func(tx *store.Tx) error {
-		return tx.StartTransfer(ctx, row.ID, r.now())
+		return tx.StartTransfer(ctx, row.ID, syncStarted)
 	})
+	var decPtr *int64
+	if decisionID > 0 {
+		decPtr = &decisionID
+	}
 	_ = r.d.Store.Write(ctx, func(tx *store.Tx) error {
-		return tx.SetMode(ctx, row.ID, "SYNC", nil)
+		return tx.SetMode(ctx, row.ID, string(mode), decPtr)
 	})
 
 	pass := target.Pass{FY: row.FY}
 	src := cfg.Source.Path
+	if cfg.Source.Mode == "fy" && row.FY != "" {
+		src = filepath.Join(cfg.Source.Path, row.FY)
+	}
 	remote := tgt.Remote(pass)
-	maxDelete := int64(cfg.Guards.MaxDeleteFiles)
 	bwLimit := cfg.Cloud.SeedBWLimit
 	noOutMins := cfg.Rclone.NoOutputMinutes
 
@@ -336,7 +373,7 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 
 	args, buildErr := rclone.BuildTransfer(rclone.TransferArgs{
 		Kind:        rcloneKind(tgt.Kind()),
-		Mode:        "SYNC",
+		Mode:        string(mode),
 		Src:         src,
 		Remote:      remote,
 		RunDir:      rdir.Path,
@@ -375,12 +412,7 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 	}
 
 	if ctx.Err() != nil {
-		reason := "stop"
-		if r.d.FlagPurpose != nil {
-			if fp := r.d.FlagPurpose(); fp == "upgrade" || fp == "rollback" {
-				reason = "upgrade"
-			}
-		}
+		reason := r.stopReason()
 		_ = r.finishTerminal(ctx, row, store.Terminal{
 			Status:       string(status.Abandoned),
 			StatusReason: reason,
@@ -400,6 +432,23 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 		FirstUpload: firstUpload,
 	})
 
+	finalStatus := out.Status
+	finalReason := out.Reason
+	finalFault := out.Fault
+
+	if mode == guard.ModeCopyOnly && (finalStatus == string(status.Success) || finalStatus == string(status.LockedFiles)) {
+		finalStatus = string(status.CopyOnly)
+		finalReason = "g3"
+		finalFault = faults.CodeDEL01
+	}
+
+	if bsVerdict, cancelDec := guard.Backstop(mode, res.Summary.MaxDeleteHit, decisionID); bsVerdict != nil {
+		verdicts = append(verdicts, *bsVerdict)
+		if cancelDec > 0 {
+			_ = r.d.Store.MarkDecision(ctx, cancelDec, "CANCELLED", nil)
+		}
+	}
+
 	var ft, bt, fd, errs *int64
 	if res.Stats != nil {
 		ft = &res.Stats.Transfers
@@ -407,16 +456,150 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 		fd = &res.Stats.Deletes
 		errs = &res.Stats.Errors
 	}
-	patch := fmt.Sprintf(`{"exit_code":%d}`, res.Exit)
+
+	detail := map[string]any{
+		"exit_code": res.Exit,
+	}
+	if len(verdicts) > 0 {
+		detail["verdicts"] = verdicts
+	}
+
+	if r.d.EnableGuards && (finalStatus == string(status.Success) || finalStatus == string(status.LockedFiles) || finalStatus == string(status.CopyOnly)) {
+		_ = r.d.Store.Write(ctx, func(tx *store.Tx) error {
+			return tx.SetPhase(ctx, row.ID, "verify")
+		})
+		dv, aborted := r.runDailyVerify(ctx, tgt, rcloneKind(tgt.Kind()), src, remote, rdir.Path, rclone.TreeOpts{WholeDrive: cfg.Source.Mode == "whole_drive"}, syncStarted, res)
+		if aborted {
+			_ = r.finishTerminal(ctx, row, store.Terminal{
+				Status:       string(status.Abandoned),
+				StatusReason: r.stopReason(),
+				EndedAt:      r.now(),
+			}, false)
+			return
+		}
+		if dv != nil {
+			detail["verify"] = dv
+			if !dv.Pass {
+				detail["verify_transfer_status"] = finalStatus
+				finalStatus = string(status.CheckFailed)
+				finalReason = dv.Reason
+				finalFault = dv.Fault
+			}
+		}
+	}
+
+	var errCount int64
+	if errs != nil {
+		errCount = *errs
+	}
+	deletesHeld := !(mode == guard.ModeSync && finalStatus == string(status.Success) && errCount == 0)
+	detail["deletes_held"] = deletesHeld
+
+	if decisionID > 0 && mode == guard.ModeSync && status.IsGood("backup", status.Status(finalStatus)) {
+		_ = r.d.Store.MarkDecision(ctx, decisionID, "USED", &row.ID)
+	}
+
+	patchBytes, _ := json.Marshal(detail)
 	_ = r.finishTerminal(ctx, row, store.Terminal{
-		Status:           out.Status,
-		StatusReason:     out.Reason,
-		FaultCode:        ptrStr(out.Fault),
+		Status:           finalStatus,
+		StatusReason:     finalReason,
+		FaultCode:        ptrStr(finalFault),
 		EndedAt:          r.now(),
 		FilesTransferred: ft,
 		BytesTransferred: bt,
 		FilesDeleted:     fd,
 		Errors:           errs,
-		DetailPatch:      patch,
+		DetailPatch:      string(patchBytes),
 	}, true)
+}
+
+func (r *Runner) runDailyVerify(
+	ctx context.Context,
+	tgt target.Target,
+	kind rclone.Kind,
+	src, remote, runDir string,
+	tree rclone.TreeOpts,
+	syncStarted time.Time,
+	transferRes rclone.Result,
+) (*verify.DailyVerdict, bool) {
+	var transfers *int64
+	if transferRes.Stats != nil {
+		t := transferRes.Stats.Transfers
+		transfers = &t
+	}
+	run, _, preV := verify.DailyPrecheck(tgt.Kind(), int(transferRes.Summary.CopiedCount), transfers)
+	if !run {
+		return preV, false
+	}
+
+	args, err := rclone.BuildCheck(kind, src, remote, runDir, tree)
+	if err != nil {
+		return &verify.DailyVerdict{Pass: false, Reason: "could_not_check", Fault: faults.CodeCHK02}, false
+	}
+	res, err := r.d.Tool.Run(ctx, rclone.Request{
+		Step:       "check",
+		Args:       args,
+		Env:        tgt.Env(),
+		RunDir:     runDir,
+		Limit:      StepLimitCheck,
+		StallWatch: true,
+		Redact:     tgt.RedactValues(),
+	})
+	if err != nil {
+		return &verify.DailyVerdict{Pass: false, Reason: "could_not_check", Fault: faults.CodeCHK02}, false
+	}
+	if res.Killed == "stop" {
+		return nil, true
+	}
+
+	var entries []verify.Entry
+	var diffParsed bool
+	if f, ferr := os.Open(filepath.Join(runDir, "diff.txt")); ferr == nil {
+		comb, perr := rclone.ParseCombined(f)
+		_ = f.Close()
+		if perr == nil {
+			diffParsed = true
+			var needTimes []string
+			for _, e := range comb.Entries {
+				entries = append(entries, verify.Entry{Sym: verify.Sym(e.Sym), Path: e.Path})
+				if e.Sym == '+' || e.Sym == '*' {
+					needTimes = append(needTimes, e.Path)
+				}
+			}
+			var srcTimes map[string]verify.TimeInfo
+			if len(needTimes) > 0 {
+				mt := r.sourceFS().Mtimes(src, needTimes)
+				srcTimes = make(map[string]verify.TimeInfo, len(mt))
+				for p, info := range mt {
+					if !info.Missing && info.Err == nil {
+						srcTimes[verify.NormPath(p)] = verify.TimeInfo{T: info.T, Known: true}
+					}
+				}
+			}
+			locked := make(map[string]bool, len(transferRes.Summary.LockedPaths))
+			for _, lp := range transferRes.Summary.LockedPaths {
+				locked[verify.NormPath(lp)] = true
+			}
+			dv := verify.DecideDaily(verify.DailyInput{
+				Exit:          res.Exit,
+				Killed:        res.Killed,
+				SpawnErr:      res.SpawnErr != nil,
+				DiffParsed:    diffParsed,
+				Entries:       entries,
+				SourceTimes:   srcTimes,
+				Locked:        locked,
+				SyncStartedAt: syncStarted,
+			})
+			return &dv, false
+		}
+	}
+
+	dv := verify.DecideDaily(verify.DailyInput{
+		Exit:          res.Exit,
+		Killed:        res.Killed,
+		SpawnErr:      res.SpawnErr != nil,
+		DiffParsed:    false,
+		SyncStartedAt: syncStarted,
+	})
+	return &dv, false
 }
