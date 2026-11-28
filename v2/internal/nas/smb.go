@@ -132,6 +132,12 @@ func New(o Options) (*SMB, error) {
 	if d.WNet == nil {
 		d.WNet = winsys.RealWNet{}
 	}
+	if d.DiskFree == nil {
+		d.DiskFree = winsys.RealDiskFree{}.DiskFreeBytes
+	}
+	if d.RunTool == nil {
+		d.RunTool = winsys.RunSystemTool
+	}
 	if d.Log == nil {
 		d.Log = slog.Default()
 	}
