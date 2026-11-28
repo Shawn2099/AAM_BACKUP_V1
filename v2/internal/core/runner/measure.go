@@ -2,9 +2,11 @@ package runner
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -162,12 +164,14 @@ func (r *Runner) adoptDecisionFor(ctx context.Context, targetName string, now ti
 }
 
 type guardRunResult struct {
-	Proceed    bool
-	Mode       guard.Mode
-	MaxDelete  int64
-	DecisionID int64
-	PlanBytes  int64
-	Verdicts   []guard.Verdict
+	Proceed     bool
+	Mode        guard.Mode
+	MaxDelete   int64
+	DecisionID  int64
+	PlanBytes   int64
+	PlannedReal int64
+	DestFiles   int64
+	Verdicts    []guard.Verdict
 	// Terminal outcome when Proceed == false:
 	Terminal *store.Terminal
 	Retry    bool
@@ -248,17 +252,21 @@ func (r *Runner) runGuardsAndPlan(ctx context.Context, row store.Run, tgt target
 					},
 				}
 			case "proceed":
-				var planBytes int64
+				var planBytes, plannedReal, destFiles int64
 				if m.Plan != nil {
 					planBytes = m.Plan.Bytes
+					plannedReal = guard.CountRealDeletes(m.Plan.Raw, m.Plan.Moves)
+					destFiles = m.Plan.DestFiles
 				}
 				return guardRunResult{
-					Proceed:    true,
-					Mode:       dec.Mode,
-					MaxDelete:  dec.MaxDelete,
-					DecisionID: dec.DecisionID,
-					PlanBytes:  planBytes,
-					Verdicts:   dec.Verdicts,
+					Proceed:     true,
+					Mode:        dec.Mode,
+					MaxDelete:   dec.MaxDelete,
+					DecisionID:  dec.DecisionID,
+					PlanBytes:   planBytes,
+					PlannedReal: plannedReal,
+					DestFiles:   destFiles,
+					Verdicts:    dec.Verdicts,
 				}
 			}
 		}
@@ -288,7 +296,7 @@ func (r *Runner) runGuardsAndPlan(ctx context.Context, row store.Run, tgt target
 			m.AdoptDone = true
 
 		case "size":
-			cnt, code, retry, aband := r.measureSize(ctx, kind, remote, rdir.Path, tree, dec.Verdicts)
+			cnt, code, retry, aband := r.measureSize(ctx, tgt, kind, remote, rdir.Path, tree, dec.Verdicts)
 			if aband {
 				return failRes(string(status.Abandoned), r.stopReason(), "", false, dec.Verdicts, 0)
 			}
@@ -305,7 +313,7 @@ func (r *Runner) runGuardsAndPlan(ctx context.Context, row store.Run, tgt target
 			m.Walk = w
 
 		case "dryrun":
-			plan, code, retry, aband := r.measureDryRun(ctx, row, kind, srcPath, remote, rdir.Path, tree, *m.DestFiles, cfg)
+			plan, code, retry, aband := r.measureDryRun(ctx, row, tgt, kind, srcPath, remote, rdir.Path, tree, *m.DestFiles, cfg)
 			if aband {
 				return failRes(string(status.Abandoned), r.stopReason(), "", false, dec.Verdicts, 0)
 			}
@@ -450,8 +458,10 @@ func (r *Runner) performAdopt(ctx context.Context, runID int64, targetName strin
 
 	switch act.Kind {
 	case "write":
-		id := fmt.Sprintf("%08x-%04x-%04x-%04x-%012x",
-			now.Unix(), uint16(os.Getpid()), uint16(runID), uint16(0x4000), now.UnixNano()&0xffffffffffff)
+		id, idErr := newMarkerID(rand.Reader)
+		if idErr != nil {
+			return faults.CodeSYS13, false, false, ""
+		}
 		markerBytes, err := json.Marshal(target.MarkerInfo{
 			MarkerID:   id,
 			Created:    buildinfo.TS(now),
@@ -530,7 +540,7 @@ func (r *Runner) performAdopt(ctx context.Context, runID int64, targetName strin
 	return "", false, false, ""
 }
 
-func (r *Runner) measureSize(ctx context.Context, kind rclone.Kind, remote, runDir string, tree rclone.TreeOpts, verdicts []guard.Verdict) (int64, string, bool, bool) {
+func (r *Runner) measureSize(ctx context.Context, tgt target.Target, kind rclone.Kind, remote, runDir string, tree rclone.TreeOpts, verdicts []guard.Verdict) (int64, string, bool, bool) {
 	args, err := rclone.BuildSize(kind, remote, runDir, tree)
 	if err != nil {
 		return 0, faults.CodeSYS13, false, false
@@ -538,8 +548,10 @@ func (r *Runner) measureSize(ctx context.Context, kind rclone.Kind, remote, runD
 	res, err := r.d.Tool.Run(ctx, rclone.Request{
 		Step:   "size",
 		Args:   args,
+		Env:    tgt.Env(),
 		RunDir: runDir,
 		Limit:  rclone.StepLimitSize,
+		Redact: tgt.RedactValues(),
 	})
 	if err != nil {
 		return 0, faults.CodeSYS13, false, false
@@ -597,6 +609,7 @@ func (r *Runner) measureWalk(ctx context.Context, srcPath string) (*guard.Walk, 
 func (r *Runner) measureDryRun(
 	ctx context.Context,
 	row store.Run,
+	tgt target.Target,
 	kind rclone.Kind,
 	srcPath, remote, runDir string,
 	tree rclone.TreeOpts,
@@ -610,6 +623,8 @@ func (r *Runner) measureDryRun(
 	res, err := r.d.Tool.Run(ctx, rclone.Request{
 		Step:          "dryrun",
 		Args:          args,
+		Env:           tgt.Env(),
+		Redact:        tgt.RedactValues(),
 		RunDir:        runDir,
 		Limit:         rclone.StepLimitDryRun,
 		StallWatch:    true,
@@ -641,4 +656,15 @@ func (r *Runner) measureDryRun(
 		Decision: r.allowDecisionFor(ctx, row.Target, row.FY, now),
 		Now:      now,
 	}, "", false, false
+}
+
+// newMarkerID returns a random RFC 4122 version-4 UUID (lower case) for a new target marker.
+func newMarkerID(rd io.Reader) (string, error) {
+	var b [16]byte
+	if _, err := io.ReadFull(rd, b[:]); err != nil {
+		return "", err
+	}
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
 }

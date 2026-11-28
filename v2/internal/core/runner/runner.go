@@ -320,6 +320,7 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 	maxDelete := int64(cfg.Guards.MaxDeleteFiles)
 	var decisionID int64
 	var verdicts []guard.Verdict
+	var plannedReal, destFiles *int64
 
 	if r.d.EnableGuards {
 		gr := r.runGuardsAndPlan(ctx, row, tgt, rdir, cfg)
@@ -333,7 +334,16 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 		maxDelete = gr.MaxDelete
 		decisionID = gr.DecisionID
 		verdicts = gr.Verdicts
-		if vb, err := json.Marshal(map[string]any{"verdicts": verdicts}); err == nil {
+		plannedReal, destFiles = &gr.PlannedReal, &gr.DestFiles
+		patch := map[string]any{"verdicts": verdicts}
+		// spec 03 s3.6 `plan`: persisted BEFORE the transfer so a crash mid-sync still
+		// leaves max_delete for the fail-safe delete accounting (sumDeletedFailSafe).
+		for _, v := range verdicts {
+			if v.Guard == "G3" {
+				patch["plan"] = v.Metrics
+			}
+		}
+		if vb, err := json.Marshal(patch); err == nil {
 			_ = r.d.Store.Write(ctx, func(tx *store.Tx) error {
 				return tx.MergeDetail(ctx, row.ID, string(vb))
 			})
@@ -508,6 +518,8 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 		FilesTransferred: ft,
 		BytesTransferred: bt,
 		FilesDeleted:     fd,
+		PlannedDeletes:   plannedReal,
+		DestFiles:        destFiles,
 		Errors:           errs,
 		DetailPatch:      string(patchBytes),
 	}, true)

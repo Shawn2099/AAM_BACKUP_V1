@@ -160,6 +160,7 @@ func (r *Runner) EnqueueOccurrence(ctx context.Context, w OccurrenceWrite) (Occu
 	now := r.now()
 	var (
 		res            OccurrenceResult
+		gapID          int64
 		gapRow         *store.Run
 		supersededRows []store.Run
 	)
@@ -168,7 +169,7 @@ func (r *Runner) EnqueueOccurrence(ctx context.Context, w OccurrenceWrite) (Occu
 		if w.Gap != nil && w.Gap.MissedCount > 0 {
 			detail, _ := json.Marshal(map[string]any{"missed_count": w.Gap.MissedCount})
 			reason := "gap"
-			gapID, err := tx.InsertRun(ctx, store.NewRun{
+			id, err := tx.InsertRun(ctx, store.NewRun{
 				Job:          w.Spec.Job,
 				Target:       w.Spec.Target,
 				FY:           "",
@@ -184,10 +185,8 @@ func (r *Runner) EnqueueOccurrence(ctx context.Context, w OccurrenceWrite) (Occu
 			if err != nil {
 				return err
 			}
-			gr, err := r.d.Store.GetRun(ctx, gapID)
-			if err == nil {
-				gapRow = &gr
-			}
+			// The read pool cannot see this uncommitted row; it is loaded after commit below.
+			gapID = id
 		}
 
 		// Collect prior queued rows before inserting new ones.
@@ -253,6 +252,12 @@ func (r *Runner) EnqueueOccurrence(ctx context.Context, w OccurrenceWrite) (Occu
 	})
 	if err != nil {
 		return OccurrenceResult{}, err
+	}
+
+	if gapID != 0 {
+		if gr, gerr := r.d.Store.GetRun(ctx, gapID); gerr == nil {
+			gapRow = &gr
+		}
 	}
 
 	if r.d.Notify != nil && len(res.RowIDs) > 0 {
