@@ -405,10 +405,17 @@ func parseMMDD(s string) (MMDD, error) {
 func parseHundredths(v any) (Hundredths, error) {
 	switch x := v.(type) {
 	case int64:
+		// Range-check before multiplying: x*100 wraps modulo 2^64 (review C3).
+		if x < 0 || x > 100 {
+			return 0, fmt.Errorf("guards.max_delete_percent must be between 0 and 100")
+		}
 		return Hundredths(x * 100), nil
 	case float64:
 		if math.IsNaN(x) || math.IsInf(x, 0) {
 			return 0, fmt.Errorf("invalid number")
+		}
+		if x < 0 || x > 100 {
+			return 0, fmt.Errorf("guards.max_delete_percent must be between 0 and 100")
 		}
 		h := math.Round(x * 100)
 		if math.Abs(x*100-h) > 1e-6 {
