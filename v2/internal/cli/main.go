@@ -43,6 +43,10 @@ type Env struct {
 	Paths  paths.Paths
 	Now    func() time.Time
 	Win    WinOps
+	// Decide is the decision seam for `decide` (17 PrepareDecision, 07 ApplyDecision); see cmd_decide.go.
+	Decide DecisionOps
+	// Doctor is the check seam for `doctor` (19 doctor.Run); see cmd_doctor.go.
+	Doctor DoctorOps
 }
 
 type defaultWinOps struct{}
@@ -92,6 +96,7 @@ func Main(args []string) int {
 		Paths:  p,
 		Now:    time.Now,
 		Win:    defaultWinOps{},
+		Decide: liveDecisionOps{paths: p, now: time.Now},
 	}
 	if len(args) > 0 {
 		args = args[1:]
@@ -128,7 +133,7 @@ func Run(env Env, args []string) int {
 	}
 
 	switch verb {
-	case "run", "status", "install", "uninstall", "watchdog", "set-secret", "mail-test":
+	case "run", "status", "install", "uninstall", "watchdog", "set-secret", "mail-test", "decide", "doctor":
 	default:
 		fmt.Fprintf(env.Stderr, "Unknown command %q.\n", verb)
 		printUsage(env.Stderr)
@@ -155,6 +160,10 @@ func Run(env Env, args []string) int {
 		return cmdSetSecret(env, rest)
 	case "mail-test":
 		return cmdMailTest(env, rest)
+	case "decide":
+		return cmdDecide(env, rest)
+	case "doctor":
+		return cmdDoctor(env, rest)
 	default:
 		return ExitUsage
 	}

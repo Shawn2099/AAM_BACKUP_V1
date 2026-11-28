@@ -831,3 +831,60 @@ func (d *DB) ExplainPlansForTest(ctx context.Context) (map[string]string, error)
 	}
 	return out, nil
 }
+
+// NewestWithStatus returns the newest run of (job, target) with status st, or nil. fy "" matches any FY.
+func (d *DB) NewestWithStatus(ctx context.Context, job, target, fy, st string) (*Run, error) {
+	return newestWithStatusQ(ctx, d.r, job, target, fy, st)
+}
+
+// NewestWithStatus is the in-transaction form of DB.NewestWithStatus.
+func (tx *Tx) NewestWithStatus(ctx context.Context, job, target, fy, st string) (*Run, error) {
+	return newestWithStatusQ(ctx, tx.tx, job, target, fy, st)
+}
+
+func newestWithStatusQ(ctx context.Context, q rowsQuerier, job, target, fy, st string) (*Run, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT `+runSelectCols+` FROM runs
+		WHERE job = ? AND target = ? AND (? = '' OR fy = ?) AND status = ?
+		ORDER BY id DESC LIMIT 1`, job, target, fy, fy, st)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	list, err := scanRuns(rows)
+	if err != nil || len(list) == 0 {
+		return nil, err
+	}
+	return &list[0], nil
+}
+
+// NewestTerminal returns the newest terminal run of (job, target), or nil. fy "" matches any FY.
+func (d *DB) NewestTerminal(ctx context.Context, job, target, fy string) (*Run, error) {
+	return newestTerminalQ(ctx, d.r, job, target, fy)
+}
+
+// NewestTerminal is the in-transaction form of DB.NewestTerminal.
+func (tx *Tx) NewestTerminal(ctx context.Context, job, target, fy string) (*Run, error) {
+	return newestTerminalQ(ctx, tx.tx, job, target, fy)
+}
+
+func newestTerminalQ(ctx context.Context, q rowsQuerier, job, target, fy string) (*Run, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT `+runSelectCols+` FROM runs
+		WHERE job = ? AND target = ? AND (? = '' OR fy = ?)
+		ORDER BY id DESC`, job, target, fy, fy)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	list, err := scanRuns(rows)
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		if status.IsTerminal(status.Status(list[i].Status)) {
+			return &list[i], nil
+		}
+	}
+	return nil, nil
+}

@@ -238,3 +238,17 @@ func (d *DB) GetDecision(ctx context.Context, id int64) (Decision, error) {
 	}
 	return dec, err
 }
+
+// CancelOpenDecisions marks every OPEN decision of (target, fy, kind) CANCELLED and returns how many.
+func (tx *Tx) CancelOpenDecisions(ctx context.Context, target, fy, kind string) (int, error) {
+	res, err := tx.tx.ExecContext(ctx, `
+		UPDATE decisions SET state = 'CANCELLED'
+		WHERE target = ? AND fy = ? AND kind = ? AND state = 'OPEN'`,
+		target, fy, kind,
+	)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	return int(n), err
+}
