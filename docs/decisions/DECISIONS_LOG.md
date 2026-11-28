@@ -40,3 +40,7 @@ Format: ID | milestone/chunk | question | decision | why | how to change. Status
 | D-032 | M2-C24b doctor | healthcheck_url probe sends HEAD to base ping URL | Kept (spec 19 row 35 allows); risk: may register a success ping. Owner may switch to DNS/TCP-only | Cheap, spec-allowed | notify/healthcheck.go ProbeHealthcheck |
 | D-033 | M2-C24b doctor | rclone error text matching (auth/bucket-missing) is heuristic | Accepted; verify against real rclone output on trial box | No real GCS here | cli/doctor_live.go |
 | D-034 | M2-C24b doctor | winsys lacks AccountRights, DiskFreeBytes, EventSourceRegistered, DHCPEnabled, OSVersion | Add in follow-up chunk M2-C24c before M2 exit | Otherwise aam doctor FAILs on a real box | winsys |
+| D-035 | M2-C24c winsys reads | Tests and code by one agent | Allowed for thin OS wrappers (no logic to test-first) | Process exception | winsys |
+| D-036 | M3-C01 config nas | Rules already implemented in M0/M1 | Tests added and pass immediately; no red phase possible | Nothing left to implement | config/nas_m3_test.go |
+| D-037 | M3-C01 CFG-208 | NAS password validation lives in secrets, not config | Test it in secrets package in a later chunk (CFG-208 row) | Spec 01 puts CFG-2xx in secrets_test | secrets |
+| D-038 | M3-C01 CFG-214 | ID used twice in spec 01 (seed_bwlimit M3 and secrets ACL M1) | Keep both; seed_bwlimit tests named TestCFG214_M3_* | Avoid renumbering the spec | config |
