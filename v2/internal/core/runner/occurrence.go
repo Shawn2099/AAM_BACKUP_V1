@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"aam/internal/buildinfo"
+	"aam/internal/config"
+	"aam/internal/core/fy"
 	"aam/internal/core/status"
 	"aam/internal/notify"
 	"aam/internal/store"
@@ -132,14 +134,19 @@ func (r *Runner) freezeBWLimit(ctx context.Context, o OccurrenceSpec) (*string, 
 	return &bw, nil
 }
 
-// WriteOccurrence inserts QUEUED rows for o inside the caller's tx.
+// WriteOccurrence inserts QUEUED rows for o inside the caller's tx. In fy mode the pass set of a
+// backup or weekly_audit occurrence with o.Passes nil is derived from the previous-FY state, and the
+// settings that state needs on first use are written in the same tx (spec 07 s6.1 step 3).
 func (r *Runner) WriteOccurrence(ctx context.Context, tx *store.Tx, o OccurrenceSpec) (OccurrenceResult, error) {
-	passes := o.Passes
-	if len(passes) == 0 {
-		passes = []PassSpec{{FY: "", Order: 0}}
+	passes, initSettings, derived, err := r.resolvePasses(ctx, tx, o)
+	if err != nil {
+		return OccurrenceResult{}, err
 	}
 	if err := r.nasBudget(ctx, &o); err != nil {
 		return OccurrenceResult{}, err
+	}
+	if derived {
+		r.fyBudget(&o)
 	}
 	frozenBW, err := r.freezeBWLimit(ctx, o)
 	if err != nil {
@@ -194,12 +201,127 @@ func (r *Runner) WriteOccurrence(ctx context.Context, tx *store.Tx, o Occurrence
 	if err != nil {
 		return OccurrenceResult{}, err
 	}
+	for _, s := range initSettings {
+		if err := tx.SetSetting(ctx, s.Key, s.Value); err != nil {
+			return OccurrenceResult{}, err
+		}
+	}
 	return OccurrenceResult{
 		RowIDs:     ids,
 		Passes:     passes,
 		DeadlineAt: o.DeadlineAt,
 		Empty:      len(ids) == 0,
 	}, nil
+}
+
+// resolvePasses returns the pass set of o, the settings to write with it, and whether the set was
+// derived here (spec 07 s6.1 step 3). A non-nil o.Passes is used as given. A nil set is derived only for
+// backup and weekly_audit with a target in fy mode: ExpectedPasses over the previous-FY state from
+// loadPrevFY. Every other occurrence gets the single pass {FY:"", Order:0}.
+func (r *Runner) resolvePasses(ctx context.Context, tx *store.Tx, o OccurrenceSpec) ([]PassSpec, []fy.Setting, bool, error) {
+	single := []PassSpec{{FY: "", Order: 0}}
+	if o.Passes != nil {
+		if len(o.Passes) == 0 {
+			return single, nil, false, nil
+		}
+		return o.Passes, nil, false, nil
+	}
+	if (o.Job != "backup" && o.Job != "weekly_audit") || o.Target == "" || r.d.Config == nil {
+		return single, nil, false, nil
+	}
+	cfg := r.d.Config()
+	if cfg == nil || cfg.Source.Mode != fy.ModeFY {
+		return single, nil, false, nil
+	}
+	fcfg, err := fyConfig(cfg)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	now := r.now()
+	prev, err := loadPrevFY(ctx, tx, o.Target, now, fcfg)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	fp, err := fy.ExpectedPasses(fcfg, now, prev)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	out := make([]PassSpec, len(fp))
+	for i, p := range fp {
+		out[i] = PassSpec{FY: p.FY, Order: p.Order}
+	}
+	return out, prev.Init, true, nil
+}
+
+// fyConfig is the pass-relevant subset of the config for core/fy (fy.overlap_activate_on,
+// fy.old_year_deadline and source.mode).
+func fyConfig(cfg *config.Config) (fy.Config, error) {
+	ov, err := fy.ParseMonthDay(cfg.FY.OverlapActivateOn.String())
+	if err != nil {
+		return fy.Config{}, err
+	}
+	od, err := fy.ParseMonthDay(cfg.FY.OldYearDeadline.String())
+	if err != nil {
+		return fy.Config{}, err
+	}
+	return fy.Config{Mode: cfg.Source.Mode, OverlapActivateOn: ov, OldYearDeadline: od}, nil
+}
+
+// loadPrevFY reads the previous-FY settings of target (fy_state, fy_active_since, final_deadline,
+// fy_retired_at) and installed_at inside tx, and returns fy.EffectivePrev (spec 07 s6.15.6). Absent
+// keys are passed as zero values. The caller writes the returned Init settings in its tx.
+func loadPrevFY(ctx context.Context, tx *store.Tx, target string, now time.Time, cfg fy.Config) (fy.Effective, error) {
+	p := fy.Of(now).Prev().Name()
+	var st fy.Stored
+	reads := []struct {
+		key string
+		dst *string
+	}{
+		{store.KeyFYState(target, p), &st.State},
+		{store.KeyFYActiveSince(target, p), &st.ActiveSince},
+		{store.KeyFinalDeadline(target, p), &st.FinalDeadline},
+		{store.KeyFYRetiredAt(target, p), &st.RetiredAt},
+	}
+	for _, rd := range reads {
+		v, _, err := tx.GetSetting(ctx, rd.key)
+		if err != nil {
+			return fy.Effective{}, err
+		}
+		*rd.dst = v
+	}
+	inst, err := tx.GetTime(ctx, store.KeyInstalledAt)
+	if err != nil {
+		return fy.Effective{}, err
+	}
+	var installedAt time.Time
+	if inst != nil {
+		installedAt = *inst
+	}
+	return fy.EffectivePrev(target, now, st, installedAt, cfg), nil
+}
+
+// fyBudget sets the deadline of a fy-derived cloud backup or weekly_audit occurrence whose caller set
+// none (spec 07 s6.1 step 6): scheduled_for + cloud.max_hours, or + jobs.audit_max_hours. NAS rows are
+// budgeted by nasBudget. A deadline the caller set is kept.
+func (r *Runner) fyBudget(o *OccurrenceSpec) {
+	if o.DeadlineAt != nil || r.d.Config == nil {
+		return
+	}
+	cfg := r.d.Config()
+	if cfg == nil {
+		return
+	}
+	hours := 0
+	switch {
+	case o.Job == "backup" && o.Target == "cloud":
+		hours = cfg.Cloud.MaxHours
+	case o.Job == "weekly_audit":
+		hours = cfg.Jobs.AuditMaxHours
+	}
+	if hours > 0 {
+		dl := o.ScheduledFor.Add(time.Duration(hours) * time.Hour)
+		o.DeadlineAt = &dl
+	}
 }
 
 // EnqueueOccurrence writes gap row + new occurrence + superseding + retry cleanup in one tx, then notifies and wakes.
