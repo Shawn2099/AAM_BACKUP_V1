@@ -3,10 +3,32 @@
 package winsys
 
 import (
+	"bytes"
+	"fmt"
 	"os"
 	"sync"
 	"syscall"
 )
+
+const fakeDPAPIMagic = "AAM_FAKE_DPAPI:"
+
+// Protect provides a reversible non-Windows fake for DPAPI.
+func Protect(plain []byte) ([]byte, error) {
+	out := make([]byte, len(fakeDPAPIMagic)+len(plain))
+	copy(out, fakeDPAPIMagic)
+	copy(out[len(fakeDPAPIMagic):], plain)
+	return out, nil
+}
+
+// Unprotect reverses the non-Windows fake Protect blob.
+func Unprotect(blob []byte) ([]byte, error) {
+	if !bytes.HasPrefix(blob, []byte(fakeDPAPIMagic)) {
+		return nil, fmt.Errorf("%w: invalid blob", ErrDPAPI)
+	}
+	out := make([]byte, len(blob)-len(fakeDPAPIMagic))
+	copy(out, blob[len(fakeDPAPIMagic):])
+	return out, nil
+}
 
 type fakeJob struct {
 	mu     sync.Mutex

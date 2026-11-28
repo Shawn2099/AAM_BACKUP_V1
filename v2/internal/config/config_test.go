@@ -346,7 +346,13 @@ func TestCFG016_017_018_Bounds(t *testing.T) {
 		c := validWholeDriveCfg(t)
 		c.Cloud.MaxHours = mh.v
 		probs := config.Validate(c, env)
-		if (len(probs) == 0) != mh.ok {
+		hasErr := false
+		for _, p := range probs {
+			if p.Severity == config.SevError {
+				hasErr = true
+			}
+		}
+		if !hasErr != mh.ok {
 			t.Errorf("cloud.max_hours=%d probs=%+v, want ok=%v", mh.v, probs, mh.ok)
 		}
 	}

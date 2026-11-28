@@ -3,10 +3,25 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"strconv"
+	"strings"
 	"time"
 
 	"aam/internal/buildinfo"
+)
+
+// Fixed settings keys (03 s3.7).
+const (
+	KeyAdminHash            = "admin_hash"
+	KeyViewerHash           = "viewer_hash"
+	KeyInstalledAt          = "installed_at"
+	KeyNASWokenByUs         = "nas_woken_by_us"
+	KeyNASShutdownFailNights = "nas_shutdown_fail_nights"
+	KeyMinReaderVersion     = "min_reader_version"
+	KeyMailBanner           = "mail_banner"
+	KeyClockLast            = "clock_last"
+	KeyDBRestoredFrom       = "db_restored_from"
 )
 
 // Key builders matching 03 s3.7.
@@ -110,4 +125,64 @@ func (d *DB) GetInt(ctx context.Context, key string) (int, bool, error) {
 		return 0, false, err
 	}
 	return n, true, nil
+}
+
+// SetInt writes an integer setting inside the transaction.
+func (tx *Tx) SetInt(ctx context.Context, key string, val int64) error {
+	return tx.SetSetting(ctx, key, strconv.FormatInt(val, 10))
+}
+
+// DeleteSetting removes a setting inside the transaction.
+func (tx *Tx) DeleteSetting(ctx context.Context, key string) error {
+	_, err := tx.tx.ExecContext(ctx, `DELETE FROM settings WHERE "key" = ?`, key)
+	return err
+}
+
+// GetJSON unmarshals a JSON setting into v.
+func (d *DB) GetJSON(ctx context.Context, key string, v any) (bool, error) {
+	raw, ok, err := d.GetSetting(ctx, key)
+	if err != nil || !ok || raw == "" {
+		return false, err
+	}
+	if err := json.Unmarshal([]byte(raw), v); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// SetJSON marshals v as JSON and stores it under key.
+func (tx *Tx) SetJSON(ctx context.Context, key string, v any) error {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return tx.SetSetting(ctx, key, string(raw))
+}
+
+// SettingsWithPrefix returns all settings whose key starts with prefix.
+func (d *DB) SettingsWithPrefix(ctx context.Context, prefix string) (map[string]string, error) {
+	return settingsWithPrefixQ(ctx, d.r, prefix)
+}
+
+// SettingsWithPrefix returns all settings whose key starts with prefix inside tx.
+func (tx *Tx) SettingsWithPrefix(ctx context.Context, prefix string) (map[string]string, error) {
+	return settingsWithPrefixQ(ctx, tx.tx, prefix)
+}
+
+func settingsWithPrefixQ(ctx context.Context, q rowsQuerier, prefix string) (map[string]string, error) {
+	escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(prefix) + "%"
+	rows, err := q.QueryContext(ctx, `SELECT "key", value FROM settings WHERE "key" LIKE ? ESCAPE '\'`, escaped)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[string]string)
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, err
+		}
+		out[k] = v
+	}
+	return out, rows.Err()
 }

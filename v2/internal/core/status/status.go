@@ -214,3 +214,39 @@ func Label(s Status, reason string, lockedCount int) string {
 		return string(s)
 	}
 }
+
+// IsCatchup reports whether a run started strictly more than CatchupThreshold after scheduledFor.
+func IsCatchup(trigger string, scheduledFor, startedAt time.Time) bool {
+	if trigger != "scheduled" || startedAt.IsZero() {
+		return false
+	}
+	return startedAt.Sub(scheduledFor) > CatchupThreshold
+}
+
+// TriggerLabel returns the human-readable label for a run's trigger and reason.
+func TriggerLabel(trigger, reason string, catchup bool) string {
+	switch trigger {
+	case "scheduled":
+		if catchup {
+			return "Scheduled (catch-up)"
+		}
+		return "Scheduled"
+	case "manual":
+		return "Manual"
+	case "retry":
+		switch reason {
+		case "transport":
+			return "Retry after a network error"
+		case "after_crash":
+			return "Re-run after an interruption"
+		case "upgrade":
+			return "Re-run after an upgrade"
+		case "first_upload":
+			return "First upload continues"
+		default:
+			return "Retry"
+		}
+	default:
+		return trigger
+	}
+}

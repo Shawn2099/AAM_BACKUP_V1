@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"aam/internal/core/schedule"
 )
 
 var (
@@ -225,6 +227,29 @@ func Validate(c *Config, env Env) []Problem {
 	}
 	if c.NAS != nil && c.NAS.ShutdownAfterBackup && !c.NAS.WOL.Enabled {
 		addWarn("nas.shutdown_after_backup", "wol_shutdown", "the NAS is shut down only when this program woke it; with Wake-on-LAN off it is never shut down")
+	}
+
+	// Heavy-job schedule overlap warnings (06 s6.6)
+	cloudSp, cloudErr := schedule.Parse(c.Cloud.Schedule)
+	auditSp, auditErr := schedule.Parse(c.Jobs.WeeklyAudit)
+	if cloudErr == nil && auditErr == nil {
+		if _, ok := schedule.FirstOverlap(cloudSp, c.Cloud.MaxHours, auditSp, c.Jobs.AuditMaxHours); ok {
+			addWarn("cloud.schedule", "schedule_overlap", "cloud.schedule window overlaps with jobs.weekly_audit")
+		}
+	}
+	if c.NAS != nil {
+		if nasSp, nasErr := schedule.Parse(c.NAS.Schedule); nasErr == nil {
+			if cloudErr == nil {
+				if _, ok := schedule.FirstOverlap(cloudSp, c.Cloud.MaxHours, nasSp, c.NAS.MaxHours); ok {
+					addWarn("nas.schedule", "schedule_overlap", "cloud.schedule window overlaps with nas.schedule")
+				}
+			}
+			if auditErr == nil {
+				if _, ok := schedule.FirstOverlap(nasSp, c.NAS.MaxHours, auditSp, c.Jobs.AuditMaxHours); ok {
+					addWarn("nas.schedule", "schedule_overlap", "nas.schedule window overlaps with jobs.weekly_audit")
+				}
+			}
+		}
 	}
 
 	return probs

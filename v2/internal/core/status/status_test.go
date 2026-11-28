@@ -3,6 +3,7 @@ package status_test
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"aam/internal/core/status"
 )
@@ -265,5 +266,53 @@ func TestSTA012_LabelUnknown(t *testing.T) {
 	}
 	if got := status.Label(status.Status(""), "", 0); got != "Unknown" {
 		t.Errorf("Label(\"\") = %q, want Unknown", got)
+	}
+}
+
+// TestSTA013_IsCatchup verifies the strict > 5 minute CatchupThreshold boundary.
+func TestSTA013_IsCatchup(t *testing.T) {
+	sched := time.Date(2027, 4, 1, 18, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name    string
+		trigger string
+		start   time.Time
+		want    bool
+	}{
+		{"4m59s", "scheduled", sched.Add(4*time.Minute + 59*time.Second), false},
+		{"5m00s", "scheduled", sched.Add(5 * time.Minute), false},
+		{"5m01s", "scheduled", sched.Add(5*time.Minute + time.Second), true},
+		{"manual+1h", "manual", sched.Add(time.Hour), false},
+		{"retry+1h", "retry", sched.Add(time.Hour), false},
+		{"zero", "scheduled", time.Time{}, false},
+	}
+	for _, tc := range cases {
+		if got := status.IsCatchup(tc.trigger, sched, tc.start); got != tc.want {
+			t.Errorf("STA-013 %s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestSTA014_TriggerLabel verifies every row of s6.6.
+func TestSTA014_TriggerLabel(t *testing.T) {
+	cases := []struct {
+		trigger, reason string
+		catchup         bool
+		want            string
+	}{
+		{"scheduled", "", false, "Scheduled"},
+		{"scheduled", "anything", true, "Scheduled (catch-up)"},
+		{"manual", "", false, "Manual"},
+		{"manual", "", true, "Manual"},
+		{"retry", "transport", false, "Retry after a network error"},
+		{"retry", "after_crash", false, "Re-run after an interruption"},
+		{"retry", "upgrade", false, "Re-run after an upgrade"},
+		{"retry", "first_upload", false, "First upload continues"},
+		{"retry", "other", false, "Retry"},
+		{"custom", "", false, "custom"},
+	}
+	for _, tc := range cases {
+		if got := status.TriggerLabel(tc.trigger, tc.reason, tc.catchup); got != tc.want {
+			t.Errorf("STA-014 TriggerLabel(%q, %q, %v) = %q, want %q", tc.trigger, tc.reason, tc.catchup, got, tc.want)
+		}
 	}
 }

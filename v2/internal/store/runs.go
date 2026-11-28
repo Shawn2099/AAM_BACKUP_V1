@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	"aam/internal/buildinfo"
@@ -340,4 +341,493 @@ func nullIntPtr(ni sql.NullInt64) *int64 {
 	}
 	v := ni.Int64
 	return &v
+}
+
+// RunFilter configures ListRuns.
+type RunFilter struct {
+	Job      *string
+	Target   *string
+	Limit    int
+	BeforeID int64
+}
+
+const runSelectCols = `
+	id, job, target, fy, pass_order, "trigger", reason,
+	scheduled_for, enqueued_at, not_before, deadline_at,
+	status, status_reason, phase, mode,
+	started_at, sync_started_at, ended_at, boot_id, pid,
+	app_version, rclone_version,
+	files_transferred, bytes_transferred, files_deleted,
+	planned_deletes, dest_files, errors,
+	fault_code, decision_id, run_dir, detail_json`
+
+func scanRuns(rows *sql.Rows) ([]Run, error) {
+	var out []Run
+	for rows.Next() {
+		r, err := scanRun(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func timePtrEqual(a, b *time.Time) bool {
+	if a == nil && b == nil {
+		return true
+	}
+	if a == nil || b == nil {
+		return false
+	}
+	return a.Equal(*b)
+}
+
+// InsertOccurrence inserts all passes of one occurrence in the caller's tx.
+func (tx *Tx) InsertOccurrence(ctx context.Context, rows []NewRun) ([]int64, error) {
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	first := rows[0]
+	for _, r := range rows {
+		if r.Status != string(status.Queued) ||
+			r.Job != first.Job ||
+			r.Target != first.Target ||
+			!r.ScheduledFor.Equal(first.ScheduledFor) ||
+			!timePtrEqual(r.DeadlineAt, first.DeadlineAt) {
+			return nil, ErrMixedOccurrence
+		}
+	}
+	ids := make([]int64, 0, len(rows))
+	for _, r := range rows {
+		id, err := tx.InsertRun(ctx, r)
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, nil
+}
+
+// HasRowsFor reports whether any run row exists for (job, target, scheduledFor).
+func (d *DB) HasRowsFor(ctx context.Context, job, target string, scheduledFor time.Time) (bool, error) {
+	return hasRowsForQ(ctx, d.r, job, target, scheduledFor)
+}
+
+// HasRowsFor reports whether any run row exists inside tx.
+func (tx *Tx) HasRowsFor(ctx context.Context, job, target string, scheduledFor time.Time) (bool, error) {
+	return hasRowsForQ(ctx, tx.tx, job, target, scheduledFor)
+}
+
+func hasRowsForQ(ctx context.Context, q querier, job, target string, scheduledFor time.Time) (bool, error) {
+	var exists int
+	err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM runs WHERE job = ? AND target = ? AND scheduled_for = ?)`,
+		job, target, buildinfo.TS(scheduledFor)).Scan(&exists)
+	return exists == 1, err
+}
+
+// NewestScheduledFor returns the maximum scheduled_for for (job, target, trigger), or nil.
+func (d *DB) NewestScheduledFor(ctx context.Context, job, target, trigger string) (*time.Time, error) {
+	return newestScheduledForQ(ctx, d.r, job, target, trigger)
+}
+
+// NewestScheduledFor returns the maximum scheduled_for inside tx.
+func (tx *Tx) NewestScheduledFor(ctx context.Context, job, target, trigger string) (*time.Time, error) {
+	return newestScheduledForQ(ctx, tx.tx, job, target, trigger)
+}
+
+func newestScheduledForQ(ctx context.Context, q querier, job, target, trigger string) (*time.Time, error) {
+	var ns sql.NullString
+	err := q.QueryRowContext(ctx, `SELECT MAX(scheduled_for) FROM runs WHERE job = ? AND target = ? AND "trigger" = ?`,
+		job, target, trigger).Scan(&ns)
+	if err != nil {
+		return nil, err
+	}
+	return parseOptDBTime("runs.scheduled_for", ns)
+}
+
+// QueuedFor returns all QUEUED or RUNNING rows for (job, target) ordered by id.
+func (d *DB) QueuedFor(ctx context.Context, job, target string) ([]Run, error) {
+	return queuedForQ(ctx, d.r, job, target)
+}
+
+// QueuedFor returns all QUEUED or RUNNING rows inside tx.
+func (tx *Tx) QueuedFor(ctx context.Context, job, target string) ([]Run, error) {
+	return queuedForQ(ctx, tx.tx, job, target)
+}
+
+func queuedForQ(ctx context.Context, q rowsQuerier, job, target string) ([]Run, error) {
+	rows, err := q.QueryContext(ctx, `SELECT `+runSelectCols+` FROM runs WHERE status IN ('QUEUED', 'RUNNING') AND +job = ? AND +target = ? ORDER BY id`, job, target)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanRuns(rows)
+}
+
+func inPlaceholders(n int) string {
+	return strings.TrimSuffix(strings.Repeat("?,", n), ",")
+}
+
+// Supersede marks QUEUED rows in ids as MISSED (superseded) and records superseded_by in detail_json.
+func (tx *Tx) Supersede(ctx context.Context, ids []int64, byID int64) (int, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	patch := fmt.Sprintf(`{"superseded_by":%d}`, byID)
+	args := make([]any, 0, len(ids)+2)
+	args = append(args, buildinfo.TS(tx.now()), patch)
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	res, err := tx.tx.ExecContext(ctx, `
+		UPDATE runs
+		SET status = 'MISSED', status_reason = 'superseded', ended_at = ?, detail_json = json_patch(detail_json, ?)
+		WHERE status = 'QUEUED' AND id IN (`+inPlaceholders(len(ids))+`)`, args...)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	return int(n), err
+}
+
+// DeleteQueued deletes QUEUED rows in ids and returns the count deleted.
+func (tx *Tx) DeleteQueued(ctx context.Context, ids []int64) (int, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	res, err := tx.tx.ExecContext(ctx, `DELETE FROM runs WHERE status = 'QUEUED' AND id IN (`+inPlaceholders(len(ids))+`)`, args...)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	return int(n), err
+}
+
+// DeleteQueuedRetries deletes all QUEUED retry rows for (job, target).
+func (tx *Tx) DeleteQueuedRetries(ctx context.Context, job, target string) (int, error) {
+	res, err := tx.tx.ExecContext(ctx, `
+		DELETE FROM runs
+		WHERE status IN ('QUEUED', 'RUNNING') AND status = 'QUEUED' AND job = ? AND target = ? AND "trigger" = 'retry'`,
+		job, target)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	return int(n), err
+}
+
+// NextRunnable returns the oldest QUEUED row for jobs whose not_before is NULL or <= now.
+func (d *DB) NextRunnable(ctx context.Context, jobs []string, now time.Time) (*Run, error) {
+	if len(jobs) == 0 {
+		return nil, nil
+	}
+	args := make([]any, 0, len(jobs)+1)
+	args = append(args, buildinfo.TS(now))
+	for _, j := range jobs {
+		args = append(args, j)
+	}
+	row := d.r.QueryRowContext(ctx, `
+		SELECT `+runSelectCols+`
+		FROM runs
+		WHERE status IN ('QUEUED', 'RUNNING')
+		  AND status = 'QUEUED'
+		  AND (not_before IS NULL OR not_before <= ?)
+		  AND job IN (`+inPlaceholders(len(jobs))+`)
+		ORDER BY id LIMIT 1`, args...)
+	r, err := scanRun(row)
+	if err == ErrNotFound {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
+// EarliestNotBefore returns the earliest non-null not_before among QUEUED rows of jobs.
+func (d *DB) EarliestNotBefore(ctx context.Context, jobs []string) (*time.Time, error) {
+	if len(jobs) == 0 {
+		return nil, nil
+	}
+	args := make([]any, len(jobs))
+	for i, j := range jobs {
+		args[i] = j
+	}
+	var ns sql.NullString
+	err := d.r.QueryRowContext(ctx, `
+		SELECT MIN(not_before) FROM runs
+		WHERE status IN ('QUEUED', 'RUNNING') AND status = 'QUEUED' AND not_before IS NOT NULL
+		  AND job IN (`+inPlaceholders(len(jobs))+`)`, args...).Scan(&ns)
+	if err != nil {
+		return nil, err
+	}
+	return parseOptDBTime("runs.not_before", ns)
+}
+
+// SetShutdownDetail records shutdown metadata in detail_json on any run status.
+func (tx *Tx) SetShutdownDetail(ctx context.Context, id int64, shutdownJSON string) error {
+	patch := `{"shutdown":` + shutdownJSON + `}`
+	res, err := tx.tx.ExecContext(ctx, `UPDATE runs SET detail_json = json_patch(detail_json, ?) WHERE id = ?`, patch, id)
+	if err != nil {
+		return err
+	}
+	return requireOneRow(res)
+}
+
+// SetDecisionID sets decision_id on any run status.
+func (tx *Tx) SetDecisionID(ctx context.Context, id, decisionID int64) error {
+	res, err := tx.tx.ExecContext(ctx, `UPDATE runs SET decision_id = ? WHERE id = ?`, decisionID, id)
+	if err != nil {
+		return err
+	}
+	return requireOneRow(res)
+}
+
+// AbandonRunning marks all RUNNING rows as ABANDONED with reason and endedAt, returning the affected rows.
+func (tx *Tx) AbandonRunning(ctx context.Context, reason string, endedAt time.Time) ([]Run, error) {
+	rows, err := tx.tx.QueryContext(ctx, `SELECT `+runSelectCols+` FROM runs WHERE status IN ('QUEUED', 'RUNNING') AND status = 'RUNNING' ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	running, err := scanRuns(rows)
+	_ = rows.Close()
+	if err != nil {
+		return nil, err
+	}
+	if len(running) == 0 {
+		return nil, nil
+	}
+	endedStr := buildinfo.TS(endedAt)
+	if _, err := tx.tx.ExecContext(ctx, `
+		UPDATE runs SET status = 'ABANDONED', status_reason = ?, ended_at = ?
+		WHERE status IN ('QUEUED', 'RUNNING') AND status = 'RUNNING'`, reason, endedStr); err != nil {
+		return nil, err
+	}
+	for i := range running {
+		running[i].Status = string(status.Abandoned)
+		rCopy := reason
+		running[i].StatusReason = &rCopy
+		tCopy := endedAt
+		running[i].EndedAt = &tCopy
+	}
+	return running, nil
+}
+
+// UnresolvedAbandoned returns ABANDONED rows with no later row for the same (job, target, scheduled_for, fy).
+func (d *DB) UnresolvedAbandoned(ctx context.Context) ([]Run, error) {
+	return unresolvedAbandonedQ(ctx, d.r)
+}
+
+// UnresolvedAbandoned returns ABANDONED rows inside tx.
+func (tx *Tx) UnresolvedAbandoned(ctx context.Context) ([]Run, error) {
+	return unresolvedAbandonedQ(ctx, tx.tx)
+}
+
+func unresolvedAbandonedQ(ctx context.Context, q rowsQuerier) ([]Run, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT `+runSelectCols+`
+		FROM runs r
+		WHERE r.status = 'ABANDONED'
+		  AND NOT EXISTS (
+		    SELECT 1 FROM runs r2
+		    WHERE r2.job = r.job AND r2.target = r.target AND r2.scheduled_for = r.scheduled_for AND r2.fy = r.fy AND r2.id > r.id
+		  )
+		ORDER BY r.id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanRuns(rows)
+}
+
+// CountAbandoned counts ABANDONED crash rows for (job, target, scheduledFor, fy).
+func (d *DB) CountAbandoned(ctx context.Context, job, target string, scheduledFor time.Time, fy string) (int, error) {
+	return countAbandonedQ(ctx, d.r, job, target, scheduledFor, fy)
+}
+
+// CountAbandoned counts ABANDONED crash rows inside tx.
+func (tx *Tx) CountAbandoned(ctx context.Context, job, target string, scheduledFor time.Time, fy string) (int, error) {
+	return countAbandonedQ(ctx, tx.tx, job, target, scheduledFor, fy)
+}
+
+func countAbandonedQ(ctx context.Context, q querier, job, target string, scheduledFor time.Time, fy string) (int, error) {
+	var cnt int
+	err := q.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM runs
+		WHERE job = ? AND target = ? AND scheduled_for = ? AND fy = ? AND status = 'ABANDONED' AND status_reason = 'crash'`,
+		job, target, buildinfo.TS(scheduledFor), fy).Scan(&cnt)
+	return cnt, err
+}
+
+// RowsForOccurrence returns all rows of an occurrence ordered by id.
+func (d *DB) RowsForOccurrence(ctx context.Context, job, target string, scheduledFor time.Time) ([]Run, error) {
+	return rowsForOccurrenceQ(ctx, d.r, job, target, scheduledFor)
+}
+
+// RowsForOccurrence returns all rows of an occurrence inside tx.
+func (tx *Tx) RowsForOccurrence(ctx context.Context, job, target string, scheduledFor time.Time) ([]Run, error) {
+	return rowsForOccurrenceQ(ctx, tx.tx, job, target, scheduledFor)
+}
+
+func rowsForOccurrenceQ(ctx context.Context, q rowsQuerier, job, target string, scheduledFor time.Time) ([]Run, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT `+runSelectCols+` FROM runs WHERE job = ? AND target = ? AND scheduled_for = ? ORDER BY id`,
+		job, target, buildinfo.TS(scheduledFor))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanRuns(rows)
+}
+
+func goodStatusInSQL() (string, []any) {
+	good := status.GoodStatuses()
+	args := make([]any, len(good))
+	for i, s := range good {
+		args[i] = string(s)
+	}
+	return inPlaceholders(len(good)), args
+}
+
+// LastGoodForFY returns the newest good backup row for (target, fy), or nil.
+func (d *DB) LastGoodForFY(ctx context.Context, target, fy string) (*Run, error) {
+	return lastGoodForFYQ(ctx, d.r, target, fy)
+}
+
+// LastGoodForFY returns the newest good backup row inside tx.
+func (tx *Tx) LastGoodForFY(ctx context.Context, target, fy string) (*Run, error) {
+	return lastGoodForFYQ(ctx, tx.tx, target, fy)
+}
+
+func lastGoodForFYQ(ctx context.Context, q querier, target, fy string) (*Run, error) {
+	ph, args := goodStatusInSQL()
+	qArgs := append([]any{target, fy}, args...)
+	row := q.QueryRowContext(ctx, `
+		SELECT `+runSelectCols+` FROM runs
+		WHERE job = 'backup' AND target = ? AND fy = ? AND status IN (`+ph+`)
+		ORDER BY started_at DESC, id DESC LIMIT 1`, qArgs...)
+	r, err := scanRun(row)
+	if err == ErrNotFound {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
+// LastGoodForTarget returns the newest good backup row for target across all FYs, or nil.
+func (d *DB) LastGoodForTarget(ctx context.Context, target string) (*Run, error) {
+	ph, args := goodStatusInSQL()
+	qArgs := append([]any{target}, args...)
+	row := d.r.QueryRowContext(ctx, `
+		SELECT `+runSelectCols+` FROM runs
+		WHERE job = 'backup' AND target = ? AND status IN (`+ph+`)
+		ORDER BY started_at DESC, id DESC LIMIT 1`, qArgs...)
+	r, err := scanRun(row)
+	if err == ErrNotFound {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
+// HasGoodSince reports whether a good backup row for target exists with started_at >= since.
+func (d *DB) HasGoodSince(ctx context.Context, target string, since time.Time) (bool, error) {
+	ph, args := goodStatusInSQL()
+	qArgs := append([]any{target, buildinfo.TS(since)}, args...)
+	var exists int
+	err := d.r.QueryRowContext(ctx, `
+		SELECT EXISTS(SELECT 1 FROM runs WHERE job = 'backup' AND target = ? AND started_at >= ? AND status IN (`+ph+`))`,
+		qArgs...).Scan(&exists)
+	return exists == 1, err
+}
+
+// Running returns all rows currently in RUNNING status.
+func (d *DB) Running(ctx context.Context) ([]Run, error) {
+	rows, err := d.r.QueryContext(ctx, `SELECT `+runSelectCols+` FROM runs WHERE status IN ('QUEUED', 'RUNNING') AND status = 'RUNNING' ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanRuns(rows)
+}
+
+// OpenOccurrenceExists reports whether any QUEUED or RUNNING row exists for (job, target).
+func (d *DB) OpenOccurrenceExists(ctx context.Context, job, target string) (bool, error) {
+	var exists int
+	err := d.r.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM runs WHERE status IN ('QUEUED', 'RUNNING') AND job = ? AND target = ?)`,
+		job, target).Scan(&exists)
+	return exists == 1, err
+}
+
+// ListRuns returns runs newest-first matching f.
+func (d *DB) ListRuns(ctx context.Context, f RunFilter) ([]Run, error) {
+	limit := f.Limit
+	if limit <= 0 || limit > 1000 {
+		limit = 200
+	}
+	var conds []string
+	var args []any
+	if f.Job != nil {
+		conds = append(conds, "job = ?")
+		args = append(args, *f.Job)
+	}
+	if f.Target != nil {
+		conds = append(conds, "target = ?")
+		args = append(args, *f.Target)
+	}
+	if f.BeforeID > 0 {
+		conds = append(conds, "id < ?")
+		args = append(args, f.BeforeID)
+	}
+	where := ""
+	if len(conds) > 0 {
+		where = "WHERE " + strings.Join(conds, " AND ")
+	}
+	args = append(args, limit)
+	rows, err := d.r.QueryContext(ctx, `SELECT `+runSelectCols+` FROM runs `+where+` ORDER BY id DESC LIMIT ?`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanRuns(rows)
+}
+
+// ExplainPlansForTest returns EXPLAIN QUERY PLAN details for index-verification tests (STO-031).
+func (d *DB) ExplainPlansForTest(ctx context.Context) (map[string]string, error) {
+	queries := map[string]string{
+		"NextRunnable": `EXPLAIN QUERY PLAN SELECT id FROM runs WHERE status IN ('QUEUED','RUNNING') AND status='QUEUED' AND (not_before IS NULL OR not_before <= '2027-04-01T00:00:00+05:30') AND job IN ('backup') ORDER BY id LIMIT 1`,
+		"QueuedFor":    `EXPLAIN QUERY PLAN SELECT id FROM runs WHERE status IN ('QUEUED','RUNNING') AND +job='backup' AND +target='cloud' ORDER BY id`,
+		"Running":      `EXPLAIN QUERY PLAN SELECT id FROM runs WHERE status IN ('QUEUED','RUNNING') AND status='RUNNING'`,
+		"HasRowsFor":   `EXPLAIN QUERY PLAN SELECT EXISTS(SELECT 1 FROM runs WHERE job='backup' AND target='cloud' AND scheduled_for='2027-04-01T18:00:00+05:30')`,
+	}
+	out := make(map[string]string, len(queries))
+	for name, q := range queries {
+		rows, err := d.r.QueryContext(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		var sb strings.Builder
+		for rows.Next() {
+			var id, parent, notused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &notused, &detail); err != nil {
+				_ = rows.Close()
+				return nil, err
+			}
+			sb.WriteString(detail)
+			sb.WriteByte('\n')
+		}
+		_ = rows.Close()
+		out[name] = sb.String()
+	}
+	return out, nil
 }

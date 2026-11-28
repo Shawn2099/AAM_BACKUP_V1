@@ -106,8 +106,19 @@ func OpenWithMigrations(ctx context.Context, opts OpenOptions, migFS fs.FS) (*DB
 		return nil, OpenReport{}, fmt.Errorf("store: stat %s: %w", dbPath, statErr)
 	}
 
-	if !exists && (opts.Mode == ModeTool || opts.Mode == ModeReadOnly || opts.Mode == ModeService) {
+	if !exists && (opts.Mode == ModeTool || opts.Mode == ModeReadOnly) {
 		return nil, OpenReport{}, ErrNoDatabase
+	}
+
+	var rep OpenReport
+	if !exists && opts.Mode == ModeService {
+		rf, cm, rErr := autoRestore(ctx, opts.Root, dbPath, false, newest, opts.Now())
+		if rErr != nil {
+			return nil, OpenReport{}, rErr
+		}
+		rep.RestoredFrom = rf
+		rep.CorruptMovedTo = cm
+		exists = true
 	}
 
 	if opts.Mode == ModeReadOnly {
@@ -139,7 +150,24 @@ func OpenWithMigrations(ctx context.Context, opts OpenOptions, migFS fs.FS) (*DB
 	if exists {
 		if err := quickCheck(ctx, wPool); err != nil {
 			cleanup()
-			return nil, OpenReport{}, ErrCorruptNoBackup
+			if opts.Mode != ModeService || rep.RestoredFrom != "" {
+				return nil, OpenReport{}, ErrCorruptNoBackup
+			}
+			rf, cm, rErr := autoRestore(ctx, opts.Root, dbPath, true, newest, opts.Now())
+			if rErr != nil {
+				return nil, OpenReport{}, rErr
+			}
+			rep.RestoredFrom = rf
+			rep.CorruptMovedTo = cm
+			wPool, err = openPool(dbPath, true, false)
+			if err != nil {
+				return nil, OpenReport{}, ErrCorruptNoBackup
+			}
+			db.w = wPool
+			if err := quickCheck(ctx, wPool); err != nil {
+				cleanup()
+				return nil, OpenReport{}, ErrCorruptNoBackup
+			}
 		}
 	}
 
@@ -150,7 +178,7 @@ func OpenWithMigrations(ctx context.Context, opts OpenOptions, migFS fs.FS) (*DB
 	}
 
 	if uv > 0 {
-		minVerStr, ok, err := getSettingQ(ctx, wPool, "min_reader_version")
+		minVerStr, ok, err := getSettingQ(ctx, wPool, KeyMinReaderVersion)
 		if err == nil && ok {
 			if minVer, convErr := strconv.Atoi(minVerStr); convErr == nil && minVer > newest {
 				cleanup()
@@ -159,7 +187,6 @@ func OpenWithMigrations(ctx context.Context, opts OpenOptions, migFS fs.FS) (*DB
 		}
 	}
 
-	var rep OpenReport
 	if opts.Mode == ModeTool {
 		if uv < newest {
 			cleanup()
@@ -174,6 +201,13 @@ func OpenWithMigrations(ctx context.Context, opts OpenOptions, migFS fs.FS) (*DB
 		rep.Applied = applied
 		rep.PreMigration = preMig
 		if err := wPool.QueryRowContext(ctx, "PRAGMA user_version").Scan(&uv); err != nil {
+			cleanup()
+			return nil, OpenReport{}, err
+		}
+	}
+
+	if rep.RestoredFrom != "" {
+		if err := db.SetSetting(ctx, KeyDBRestoredFrom, rep.RestoredFrom); err != nil {
 			cleanup()
 			return nil, OpenReport{}, err
 		}
