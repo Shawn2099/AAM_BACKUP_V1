@@ -104,7 +104,9 @@ func main() {
 	}
 
 	if rule.Hang {
-		select {}
+		for {
+			time.Sleep(time.Minute)
+		}
 	}
 	os.Exit(rule.Exit)
 }
