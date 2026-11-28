@@ -27,6 +27,8 @@ var (
 	ErrNotInstalled = errors.New("winsys: service not installed")
 	// ErrRightNotAllowed is returned for privileges/rights outside the allow-list.
 	ErrRightNotAllowed = errors.New("winsys: privilege or right not allowed")
+	// ErrNotFound is returned by SendARP when the address is not on this subnet or does not answer.
+	ErrNotFound = errors.New("winsys: not found")
 )
 
 // Job represents a Windows Job Object (or process-kill fallback on non-Windows).

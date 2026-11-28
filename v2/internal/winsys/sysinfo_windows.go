@@ -83,19 +83,6 @@ func AccountRights(account string) ([]string, error) {
 	return out, nil
 }
 
-// DiskFreeBytes returns the bytes free to the calling user on the volume holding path.
-func DiskFreeBytes(path string) (int64, error) {
-	p, err := windows.UTF16PtrFromString(path)
-	if err != nil {
-		return 0, err
-	}
-	var free uint64
-	if err := windows.GetDiskFreeSpaceEx(p, &free, nil, nil); err != nil {
-		return 0, fmt.Errorf("winsys: free space of %s: %w", path, err)
-	}
-	return int64(free), nil
-}
-
 // EventSourceRegistered reports whether the Application Event Log source name is registered in the registry.
 func EventSourceRegistered(source string) (bool, error) {
 	key, err := EventSourceKey(source)

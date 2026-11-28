@@ -130,14 +130,23 @@ func (EventLogAdapter) Info(int, string) error    { return nil }
 func (EventLogAdapter) Warning(int, string) error { return nil }
 func (EventLogAdapter) Error(int, string) error   { return nil }
 
-// errNotWindows is returned by the winsys reads that have no non-Windows equivalent.
-var errNotWindows = errors.New("winsys: disk free space is only read on Windows")
+// errNotWindows is returned by the winsys calls that have no non-Windows equivalent.
+var errNotWindows = errors.New("winsys: this call is only available on Windows")
 
 // AccountRights has no account database off Windows; no account holds any right.
 func AccountRights(string) ([]string, error) { return nil, nil }
 
 // DiskFreeBytes is not read off Windows; the caller reports the row as unread.
 func DiskFreeBytes(string) (int64, error) { return 0, errNotWindows }
+
+// WNetAddConnection has no network-share client off Windows; nothing is connected.
+func WNetAddConnection(string, string, string, bool) error { return errNotWindows }
+
+// WNetCancelConnection has no network-share client off Windows; nothing is disconnected.
+func WNetCancelConnection(string, bool) error { return errNotWindows }
+
+// SendARP has no ARP table off Windows; no MAC is resolved.
+func SendARP(net.IP) (string, error) { return "", errNotWindows }
 
 // EventSourceRegistered has no Event Log registry off Windows; no source is registered.
 func EventSourceRegistered(string) (bool, error) { return false, nil }
