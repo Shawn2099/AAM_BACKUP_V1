@@ -1,0 +1,229 @@
+// Package config owns config.toml structs, defaults, strict TOML decoding, and validation.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"strconv"
+	"strings"
+)
+
+var (
+	// ErrNotFound is returned when config.toml does not exist.
+	ErrNotFound = errors.New("config: config.toml not found")
+	// ErrSecretInConfig is the canonical message when a secret key appears in config.toml.
+	ErrSecretInConfig = errors.New("a secret must not be in config.toml; use aam set-secret")
+)
+
+// Config is the root configuration structure for config.toml.
+type Config struct {
+	SchemaVersion int           `toml:"schema_version"`
+	FirmName      string        `toml:"firm_name"`
+	Source        Source        `toml:"source"`
+	FY            FYConfig      `toml:"fy"`
+	Cloud         Cloud         `toml:"cloud"`
+	NAS           *NAS          `toml:"nas"`
+	Guards        Guards        `toml:"guards"`
+	Rclone        Rclone        `toml:"rclone"`
+	Jobs          Jobs          `toml:"jobs"`
+	Notifications Notifications `toml:"notifications"`
+	Dashboard     Dashboard     `toml:"dashboard"`
+}
+
+// Source configures the local folder and mode ("fy" or "whole_drive").
+type Source struct {
+	Mode string `toml:"mode"`
+	Path string `toml:"path"`
+}
+
+// FYConfig configures Indian financial year overlap and deadline dates.
+type FYConfig struct {
+	OverlapActivateOn MMDD `toml:"overlap_activate_on"`
+	OldYearDeadline   MMDD `toml:"old_year_deadline"`
+}
+
+// Cloud configures the Google Cloud Storage backup leg.
+type Cloud struct {
+	Bucket      string `toml:"bucket"`
+	Prefix      string `toml:"prefix"`
+	Schedule    string `toml:"schedule"`
+	MaxHours    int    `toml:"max_hours"`
+	BWLimit     string `toml:"bwlimit"`
+	SeedBWLimit string `toml:"seed_bwlimit"`
+}
+
+// NAS configures the optional Windows SMB NAS backup leg.
+type NAS struct {
+	Path                  string `toml:"path"`
+	Username              string `toml:"username"`
+	Schedule              string `toml:"schedule"`
+	MaxHours              int    `toml:"max_hours"`
+	BWLimit               string `toml:"bwlimit"`
+	VersionsRetentionDays int    `toml:"versions_retention_days"`
+	WOL                   WOL    `toml:"wol"`
+	ShutdownAfterBackup   bool   `toml:"shutdown_after_backup"`
+}
+
+// WOL configures Wake-on-LAN for the NAS.
+type WOL struct {
+	Enabled   bool   `toml:"enabled"`
+	MAC       string `toml:"mac"`
+	Broadcast string `toml:"broadcast"`
+}
+
+// Guards configures deletion safety caps.
+type Guards struct {
+	MaxDeleteFiles      int64      `toml:"max_delete_files"`
+	MaxDeletePercent    Hundredths `toml:"max_delete_percent"`
+	MinDeleteFloorFiles int64      `toml:"min_delete_floor_files"`
+}
+
+// Rclone configures rclone stall detection.
+type Rclone struct {
+	NoOutputMinutes int `toml:"no_output_minutes"`
+}
+
+// Jobs configures audit and report schedules.
+type Jobs struct {
+	WeeklyAudit   string `toml:"weekly_audit"`
+	AuditMaxHours int    `toml:"audit_max_hours"`
+	WeeklyReport  bool   `toml:"weekly_report"`
+	MonthlyReport bool   `toml:"monthly_report"`
+}
+
+// Notifications configures Gmail SMTP and recipient lists.
+type Notifications struct {
+	SMTPHost       string   `toml:"smtp_host"`
+	SMTPPort       int      `toml:"smtp_port"`
+	SMTPUsername   string   `toml:"smtp_username"`
+	Sender         string   `toml:"sender"`
+	Alerts         []string `toml:"alerts"`
+	Reports        []string `toml:"reports"`
+	HealthcheckURL string   `toml:"healthcheck_url"`
+}
+
+// Dashboard configures the embedded HTTPS web dashboard.
+type Dashboard struct {
+	Listen    string `toml:"listen"`
+	PublicURL string `toml:"public_url"`
+}
+
+// MMDD represents a calendar month-day ("MM-DD").
+type MMDD struct {
+	Month int
+	Day   int
+}
+
+// String formats MMDD as "MM-DD".
+func (m MMDD) String() string {
+	return fmt.Sprintf("%02d-%02d", m.Month, m.Day)
+}
+
+// Hundredths represents a percentage * 100 as an exact integer (e.g. 12.5% = 1250).
+type Hundredths int64
+
+// Float returns the percentage as a float64.
+func (h Hundredths) Float() float64 {
+	return float64(h) / 100.0
+}
+
+// String formats Hundredths without trailing unnecessary zeros (e.g. "10", "12.5", "12.25").
+func (h Hundredths) String() string {
+	whole := h / 100
+	frac := h % 100
+	if frac < 0 {
+		frac = -frac
+	}
+	if frac == 0 {
+		return strconv.FormatInt(int64(whole), 10)
+	}
+	if frac%10 == 0 {
+		return fmt.Sprintf("%d.%d", whole, frac/10)
+	}
+	return fmt.Sprintf("%d.%02d", whole, frac)
+}
+
+// Severity classifies a config Problem as an error or a warning.
+type Severity int
+
+const (
+	SevError Severity = iota
+	SevWarning
+)
+
+// Problem describes one decode or validation issue.
+type Problem struct {
+	Key      string
+	Line     int
+	Severity Severity
+	Code     string
+	Msg      string
+}
+
+// Invalid is returned by Load and LoadAndValidate when one or more error-severity problems exist.
+type Invalid struct {
+	Problems []Problem
+}
+
+// Error formats the first problem with its key and line when available.
+func (e *Invalid) Error() string {
+	if len(e.Problems) == 0 {
+		return "config: invalid"
+	}
+	p := e.Problems[0]
+	if p.Key != "" && p.Line > 0 {
+		return fmt.Sprintf("%s (line %d): %s", p.Key, p.Line, p.Msg)
+	}
+	if p.Key != "" {
+		return fmt.Sprintf("%s: %s", p.Key, p.Msg)
+	}
+	if p.Line > 0 {
+		return fmt.Sprintf("line %d: %s", p.Line, p.Msg)
+	}
+	return p.Msg
+}
+
+// Env supplies host-environment callbacks to Validate so unit tests remain pure.
+type Env struct {
+	PathExists func(p string) (bool, error)
+	LocalNames func() []string
+	LocalIPs   func() []net.IP
+}
+
+// DefaultEnv returns an Env backed by the local OS.
+func DefaultEnv() Env {
+	return Env{
+		PathExists: func(p string) (bool, error) {
+			_, err := os.Stat(p)
+			if err == nil {
+				return true, nil
+			}
+			if os.IsNotExist(err) {
+				return false, nil
+			}
+			return false, err
+		},
+		LocalNames: func() []string {
+			names := []string{"localhost"}
+			if h, err := os.Hostname(); err == nil && h != "" {
+				names = append(names, strings.ToLower(h))
+			}
+			return names
+		},
+		LocalIPs: func() []net.IP {
+			addrs, err := net.InterfaceAddrs()
+			if err != nil {
+				return nil
+			}
+			var ips []net.IP
+			for _, a := range addrs {
+				if ipnet, ok := a.(*net.IPNet); ok {
+					ips = append(ips, ipnet.IP)
+				}
+			}
+			return ips
+		},
+	}
+}
