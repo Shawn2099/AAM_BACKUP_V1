@@ -42,6 +42,8 @@ type DailyVerdict struct {
 	ExcusedAF12   int
 	ExcusedLocked int
 	Failing       int
+	// Skipped names why the check did not run (spec 07 s6.8.5, "nothing_copied"). Empty when the check ran.
+	Skipped string `json:"skipped,omitempty"`
 }
 
 // NormPath normalises a relative path for map lookups: '\' -> '/', trim leading '/' and './', lower-case.

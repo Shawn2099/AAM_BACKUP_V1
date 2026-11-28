@@ -9,7 +9,27 @@ import (
 	"aam/internal/store"
 )
 
+// finishTerminal writes the terminal row. allowRetry lets a fault that faults.Retryable names write
+// the transport retry row (spec 07 s6.9); callers whose retry decision comes from a transport
+// classifier use finishTerminalRetry instead.
 func (r *Runner) finishTerminal(ctx context.Context, row store.Run, term store.Terminal, allowRetry bool) error {
+	return r.finishTerminalRetry(ctx, row, term, allowRetry && faultRetryable(term))
+}
+
+// faultRetryable reports whether the terminal row is a FAILED row whose fault code is retryable.
+func faultRetryable(term store.Terminal) bool {
+	faultStr := ""
+	if term.FaultCode != nil {
+		faultStr = *term.FaultCode
+	}
+	return isRetryableFailure(term.Status, faultStr)
+}
+
+// finishTerminalRetry writes the terminal row in one transaction. retry is the caller's decision
+// that the failure is retryable (spec 07 s6.9 rule 1). The transport retry row is written only for
+// a FAILED row when no transport retry exists yet for the occurrence and fy (rule 2) and the retry
+// keeps more than BudgetMinRemaining before its deadline (rule 3).
+func (r *Runner) finishTerminalRetry(ctx context.Context, row store.Run, term store.Terminal, retry bool) error {
 	now := r.now()
 	if term.EndedAt.IsZero() {
 		term.EndedAt = now
@@ -25,27 +45,28 @@ func (r *Runner) finishTerminal(ctx context.Context, row store.Run, term store.T
 			return err
 		}
 
-		faultStr := ""
-		if term.FaultCode != nil {
-			faultStr = *term.FaultCode
-		}
-		// Retryable transport/transient failure within budget.
-		if allowRetry && isRetryableFailure(term.Status, faultStr) {
-			nb := now.Add(RetryAfter)
-			if row.DeadlineAt == nil || nb.Before(*row.DeadlineAt) {
-				rid, err := tx.InsertRun(ctx, buildRetryRow(row, nb, "retry", buildinfo.Version))
+		if retry && term.Status == string(status.Failed) {
+			nb := term.EndedAt.Add(RetryAfter)
+			if row.DeadlineAt == nil || row.DeadlineAt.Sub(nb) > BudgetMinRemaining {
+				rows, err := tx.RowsForOccurrence(ctx, row.Job, row.Target, row.ScheduledFor)
 				if err != nil {
 					return err
 				}
-				followup = &store.Run{
-					ID:           rid,
-					Job:          row.Job,
-					Target:       row.Target,
-					FY:           row.FY,
-					ScheduledFor: row.ScheduledFor,
-					EnqueuedAt:   now,
-					NotBefore:    &nb,
-					Status:       string(status.Queued),
+				if !hasTransportRetry(rows, row.FY) {
+					rid, err := tx.InsertRun(ctx, buildRetryRow(row, nb, retryReasonTransport, buildinfo.Version))
+					if err != nil {
+						return err
+					}
+					followup = &store.Run{
+						ID:           rid,
+						Job:          row.Job,
+						Target:       row.Target,
+						FY:           row.FY,
+						ScheduledFor: row.ScheduledFor,
+						EnqueuedAt:   now,
+						NotBefore:    &nb,
+						Status:       string(status.Queued),
+					}
 				}
 			}
 		}

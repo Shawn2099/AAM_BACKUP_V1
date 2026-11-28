@@ -15,7 +15,13 @@ const (
 	RetryAfter = notify.RetryAfter
 	// CrashLoopAbandons is the number of crash-abandoned rows for the same pass that trips AAM-RUN-05.
 	CrashLoopAbandons = 2
+	// BudgetMinRemaining is the least budget a retry row may start with (spec 07 s6.4, PROPOSED-ADD
+	// 60 s). A retry whose deadline - not_before is not greater than this is not written (s6.9 rule 3).
+	BudgetMinRemaining = 60 * time.Second
 )
+
+// retryReasonTransport is the reason of a transport retry row (spec 07 s6.9).
+const retryReasonTransport = "transport"
 
 func buildRetryRow(orig store.Run, notBefore time.Time, reason string, appVersion string) store.NewRun {
 	var rPtr *string
@@ -38,6 +44,17 @@ func buildRetryRow(orig store.Run, notBefore time.Time, reason string, appVersio
 		AppVersion:   appVersion,
 		DetailJSON:   orig.DetailJSON,
 	}
+}
+
+// hasTransportRetry reports whether rows of one occurrence already hold a transport retry for fy
+// (spec 07 s6.9 rule 2: one transport retry per (occurrence, fy)).
+func hasTransportRetry(rows []store.Run, fy string) bool {
+	for _, rw := range rows {
+		if rw.FY == fy && rw.Trigger == "retry" && rw.Reason != nil && *rw.Reason == retryReasonTransport {
+			return true
+		}
+	}
+	return false
 }
 
 func isRetryableFailure(st, faultCode string) bool {

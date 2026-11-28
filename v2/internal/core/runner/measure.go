@@ -82,6 +82,22 @@ func measureFailure(kind rclone.Kind, res rclone.Result, ownCode string) (fault 
 	return ownCode, false, false
 }
 
+// dryRunFailure maps a failed dry run to its fault, retryability, or stop-abandon (07 s6.7 step 1,
+// D-060 (2)). A spawn error, a stop and a stall keep their measureFailure codes. A fatal transport
+// class (tp.Code set, not retryable) keeps its own code and is never retried (s6.6). Every other
+// failure is AAM-DEL-02, retried only when the transport classifier calls the cause retryable; it
+// is never reported as the transport code itself.
+func dryRunFailure(kind rclone.Kind, res rclone.Result) (fault string, retryable bool, abandoned bool) {
+	if res.SpawnErr != nil || res.Killed != "" {
+		return measureFailure(kind, res, faults.CodeDEL02)
+	}
+	tp := rclone.TransportFault(kind, res.Summary.FinalAttemptErrors, res.StderrLines)
+	if tp.Code != "" && !tp.Retryable {
+		return tp.Code, false, false
+	}
+	return faults.CodeDEL02, tp.Retryable, false
+}
+
 func sumDeletedFailSafe(rows []store.Run) int64 {
 	var total int64
 	for _, rw := range rows {
@@ -635,7 +651,7 @@ func (r *Runner) measureDryRun(
 	}
 	if res.SpawnErr != nil || res.Killed != "" || res.Exit != 0 || res.Summary.FinalErrorCount > 0 ||
 		(res.Stats != nil && (res.Stats.Errors > 0 || res.Stats.Deletes != res.Summary.Plan.Deletes)) {
-		c, rt, ab := measureFailure(kind, res, faults.CodeDEL02)
+		c, rt, ab := dryRunFailure(kind, res)
 		return nil, c, rt, ab
 	}
 

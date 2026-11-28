@@ -390,7 +390,9 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 		gr := r.runGuardsAndPlan(ctx, row, tgt, rdir, cfg)
 		if !gr.Proceed {
 			if gr.Terminal != nil {
-				_ = r.finishTerminal(ctx, row, *gr.Terminal, true)
+				// gr.Retry carries the measurement's transport decision (D-060); the fault code rule
+				// still applies for the guard failures that do not set it.
+				_ = r.finishTerminalRetry(ctx, row, *gr.Terminal, gr.Retry || faultRetryable(*gr.Terminal))
 			}
 			return
 		}
@@ -473,6 +475,27 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 		return
 	}
 
+	// spec 07 s6.8.3: the NAS leg writes copied.txt in the run folder through the transfer Handler.
+	// The cloud leg gets no Handler, so its run folder and transfer are unchanged.
+	var (
+		copied  *copiedFile
+		handler rclone.Handler
+	)
+	if rcloneKind(tgt.Kind()) == rclone.KindSMB {
+		cf, cerr := newCopiedFile(rdir.Path)
+		if cerr != nil {
+			_ = r.finishTerminal(ctx, row, store.Terminal{
+				Status:       string(status.Failed),
+				StatusReason: "fault",
+				FaultCode:    ptrStr(faults.CodeSYS13),
+				EndedAt:      r.now(),
+			}, false)
+			return
+		}
+		copied = cf
+		handler = cf
+	}
+
 	res, runErr := r.d.Tool.Run(ctx, rclone.Request{
 		Step:          "transfer",
 		Args:          args,
@@ -481,7 +504,13 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 		StallWatch:    true,
 		NoOutputLimit: time.Duration(noOutMins) * time.Minute,
 		Redact:        tgt.RedactValues(),
+		Handler:       handler,
 	})
+	if copied != nil {
+		if cerr := copied.Close(); cerr != nil {
+			log.Warn("copied_txt_write_failed", "err", cerr.Error())
+		}
+	}
 	if runErr != nil {
 		_ = r.finishTerminal(ctx, row, store.Terminal{
 			Status:       string(status.Failed),
@@ -580,6 +609,8 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 		_ = r.d.Store.MarkDecision(ctx, decisionID, "USED", &row.ID)
 	}
 
+	r.postVersionsPurge(ctx, row, tgt, log)
+
 	patchBytes, _ := json.Marshal(detail)
 	_ = r.finishTerminal(ctx, row, store.Terminal{
 		Status:           finalStatus,
@@ -610,8 +641,11 @@ func (r *Runner) runDailyVerify(
 		t := transferRes.Stats.Transfers
 		transfers = &t
 	}
-	run, _, preV := verify.DailyPrecheck(tgt.Kind(), int(transferRes.Summary.CopiedCount), transfers)
+	run, skipped, preV := verify.DailyPrecheck(tgt.Kind(), int(transferRes.Summary.CopiedCount), transfers)
 	if !run {
+		if preV != nil && skipped != "" {
+			preV.Skipped = skipped
+		}
 		return preV, false
 	}
 

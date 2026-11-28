@@ -40,6 +40,10 @@ type Deps struct {
 	LocalAddrs func() ([]net.IP, string, error)
 	LookupIP   func(ctx context.Context, host string) ([]net.IP, error)
 	Log        *slog.Logger
+
+	// ClockResult returns the clock check result of the run ("OK", "SKEWED" or "UNVERIFIED") for the
+	// versions purge (spec 12 s6.8 step 1). Nil means UNVERIFIED. The app wires the real check (C18).
+	ClockResult func() string
 }
 
 // Options configures an SMB target. Values are validated by config (spec 01 s6); New
