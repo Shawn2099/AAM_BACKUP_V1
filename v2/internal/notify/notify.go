@@ -21,10 +21,11 @@ import (
 )
 
 const (
-	RetryAfter       = 15 * time.Minute
-	FollowupGrace    = 10 * time.Minute
-	FailureRepeat    = 24 * time.Hour
-	MailResendAfter  = 30 * time.Minute
+	// RetryAfter mirrors the runner's retry delay (spec 03 s9); runner.RetryAfter aliases it.
+	RetryAfter      = 30 * time.Minute
+	FollowupGrace   = 2 * time.Hour
+	FailureRepeat   = 12 * time.Hour
+	MailResendAfter = 30 * time.Minute
 )
 
 // EventLogWriter writes entries to the Windows Application Event Log.
@@ -926,14 +927,20 @@ func (n *Notifier) SendReport(ctx context.Context, r ReportMail) (ReportResult, 
 
 // ReleaseDueHolds clears expired holds whose follow-up is QUEUED, terminal non-good, or missing (DB only, no network).
 func (n *Notifier) ReleaseDueHolds(ctx context.Context, now time.Time) (int, error) {
+	released, err := n.releaseDueHolds(ctx, now)
+	return len(released), err
+}
+
+// releaseDueHolds is ReleaseDueHolds that also returns the keys it released.
+func (n *Notifier) releaseDueHolds(ctx context.Context, now time.Time) (map[string]bool, error) {
+	released := map[string]bool{}
 	if n.d.DB == nil {
-		return 0, nil
+		return released, nil
 	}
 	expired, err := n.d.DB.HeldExpired(ctx, now)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	released := 0
 	for _, inc := range expired {
 		if inc.FollowupRunID != nil {
 			f, err := n.d.DB.GetRun(ctx, *inc.FollowupRunID)
@@ -950,25 +957,30 @@ func (n *Notifier) ReleaseDueHolds(ctx context.Context, now time.Time) (int, err
 			return tx.PutIncident(ctx, *cur)
 		})
 		if err == nil {
-			released++
+			released[inc.Key] = true
 		}
 	}
 	return released, nil
 }
 
 // Flush releases expired holds and sends due PENDING and repeat mails.
+// While the auth banner (535) is set, Flush makes one send attempt; if that attempt fails the
+// banner stays set and the rest of the round is skipped (spec 14 s6.11, s6.12 step 4, s10).
 func (n *Notifier) Flush(ctx context.Context) error {
 	if n.d.DB == nil {
 		return nil
 	}
 	now := n.now()
-	if _, err := n.ReleaseDueHolds(ctx, now); err != nil {
+	released, err := n.releaseDueHolds(ctx, now)
+	if err != nil {
 		return err
 	}
 	open, err := n.d.DB.OpenIncidents(ctx, nil)
 	if err != nil {
 		return err
 	}
+	authBlocked := n.authBannerSet(ctx)
+	attempted := false
 	for _, inc := range open {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -976,17 +988,23 @@ func (n *Notifier) Flush(ctx context.Context) error {
 		if inc.HeldUntil != nil {
 			continue
 		}
-		if code, _, ok := n.GetBanner(ctx); ok && code == BannerCodeAuth {
+		if authBlocked && attempted {
 			break
 		}
 		if inc.FirstMailedAt == nil {
-			last, err := n.d.DB.LastNotificationFor(ctx, inc.Key)
-			if err != nil {
-				continue
+			// A hold released in this round is sent now; the PENDING resend rule does not delay it.
+			if !released[inc.Key] {
+				last, err := n.d.DB.LastNotificationFor(ctx, inc.Key)
+				if err != nil {
+					continue
+				}
+				if last != nil && now.Sub(last.CreatedAt) < MailResendAfter {
+					continue
+				}
 			}
-			if last == nil || now.Sub(last.CreatedAt) >= MailResendAfter {
-				_ = n.sendIncident(ctx, inc, inc.Kind, "", inc.LastRunID)
-			}
+			_ = n.sendIncident(ctx, inc, inc.Kind, "", inc.LastRunID)
+			attempted = true
+			authBlocked = n.authBannerSet(ctx)
 			continue
 		}
 		if inc.LastSentAt != nil {
@@ -994,11 +1012,19 @@ func (n *Notifier) Flush(ctx context.Context) error {
 				if !now.Before(nextAt) {
 					rem := fmt.Sprintf("First reported %s. Reminder %d.", buildinfo.TS(*inc.FirstMailedAt), inc.Sends)
 					_ = n.sendIncident(ctx, inc, inc.Kind, rem, inc.LastRunID)
+					attempted = true
+					authBlocked = n.authBannerSet(ctx)
 				}
 			}
 		}
 	}
 	return nil
+}
+
+// authBannerSet reports whether the auth (535) banner is currently set.
+func (n *Notifier) authBannerSet(ctx context.Context) bool {
+	code, _, ok := n.GetBanner(ctx)
+	return ok && code == BannerCodeAuth
 }
 
 // SendTest sends test mail(s) to alerts (and reports if different).

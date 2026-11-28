@@ -5,12 +5,14 @@ import (
 
 	"aam/internal/core/faults"
 	"aam/internal/core/status"
+	"aam/internal/notify"
 	"aam/internal/store"
 )
 
 const (
-	// RetryAfter is the delay before a transport retry or after_crash row runs.
-	RetryAfter = 15 * time.Minute
+	// RetryAfter is the delay before a transport retry or after_crash row runs (spec 03 s9: 30 min).
+	// Defined once in notify; runner imports notify, so the value cannot drift.
+	RetryAfter = notify.RetryAfter
 	// CrashLoopAbandons is the number of crash-abandoned rows for the same pass that trips AAM-RUN-05.
 	CrashLoopAbandons = 2
 )

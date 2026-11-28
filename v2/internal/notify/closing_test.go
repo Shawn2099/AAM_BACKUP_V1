@@ -1,0 +1,206 @@
+package notify_test
+
+// Spec: docs/v2-lean/plan/02_MODULE_SPECS/14_notify.md s6.5, s6.6, s13 (NTF-023..029);
+// 03_DATA_AND_FORMATS.md s7.3 (closing rules, RESOLVED column). Written from the spec.
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"aam/internal/core/faults"
+	"aam/internal/notify"
+)
+
+// NTF-023: a good FY26-27 run closes only the FY26-27 incident. RESOLVED goes out for the
+// mailed one only (the FY25-26 incident stays open and does not get a RESOLVED).
+func TestNTF023_ClosingFYFilterAndResolvedOnlyWhenMailed(t *testing.T) {
+	rig := newNTFRig(t, ntfRigOpts{alerts: []string{"ops@example.test"}})
+	keyCur := notify.IncidentKey("run_failed", "cloud", "FY26-27", faults.CodeCLD01, "")
+	keyPrev := notify.IncidentKey("run_failed", "cloud", "FY25-26", faults.CodeCLD01, "")
+
+	cur := ntfRun(t, rig.Env, "FAILED", ntfCode(faults.CodeCLD01), ntfReason("fault"), ntfFY("FY26-27"))
+	ntfMustOnRunEnd(t, rig, cur, notify.RunEndInfo{})
+	prev := ntfRun(t, rig.Env, "FAILED", ntfCode(faults.CodeCLD01), ntfReason("fault"), ntfFY("FY25-26"))
+	ntfMustOnRunEnd(t, rig, prev, notify.RunEndInfo{})
+	if got := len(rig.Sink.Mails()); got != 2 {
+		t.Fatalf("setup: %d mails, want 2", got)
+	}
+
+	good := ntfRun(t, rig.Env, "SUCCESS", ntfFY("FY26-27"))
+	ntfMustOnRunEnd(t, rig, good, notify.RunEndInfo{})
+
+	incCur := ntfIncident(t, rig.Env, keyCur)
+	if incCur == nil || incCur.ClosedAt == nil || incCur.CloseNote == nil || *incCur.CloseNote != "good_run" {
+		t.Errorf("FY26-27 incident = %+v, want closed good_run", incCur)
+	}
+	incPrev := ntfIncident(t, rig.Env, keyPrev)
+	if incPrev == nil || incPrev.ClosedAt != nil {
+		t.Errorf("FY25-26 incident = %+v, want still open (another FY)", incPrev)
+	}
+	subjects := mailSubjects(rig.Sink.Mails())
+	if len(subjects) != 3 || !strings.HasPrefix(subjects[2], "[AAM RESOLVED] Firm - ") {
+		t.Fatalf("subjects = %v, want exactly one RESOLVED after the two ACTION mails", subjects)
+	}
+}
+
+// NTF-024: a TARGET-guard incident (fy '-', target-wide) is closed by a later good run of
+// another FY that reports TARGET PASS (guard_passed).
+func TestNTF024_TargetGuardClosesAcrossFY(t *testing.T) {
+	rig := newNTFRig(t, ntfRigOpts{alerts: []string{"ops@example.test"}})
+	key := notify.IncidentKey("blocked", "cloud", "", faults.CodeDST10, "")
+
+	blocked := ntfRun(t, rig.Env, "BLOCKED", ntfCode(faults.CodeDST10), ntfReason("target"), ntfFY("FY25-26"))
+	ntfMustOnRunEnd(t, rig, blocked, notify.RunEndInfo{})
+	inc := ntfIncident(t, rig.Env, key)
+	if inc == nil {
+		t.Fatalf("TARGET-guard incident not found under key %q (spec: TARGET incidents use fy '-')", key)
+	}
+
+	pass := ntfRun(t, rig.Env, "SUCCESS", ntfFY("FY26-27"))
+	ntfMustOnRunEnd(t, rig, pass, notify.RunEndInfo{Verdicts: []notify.Verdict{{Guard: "TARGET", Verdict: "PASS"}}})
+
+	inc = ntfIncident(t, rig.Env, key)
+	if inc == nil || inc.ClosedAt == nil || inc.CloseNote == nil || *inc.CloseNote != "guard_passed" {
+		t.Fatalf("TARGET incident after FY26-27 TARGET PASS = %+v, want closed guard_passed", inc)
+	}
+}
+
+// NTF-025: COPY_ONLY (copy_only class) is not closed by another good COPY_ONLY run; it is
+// closed only by a good SYNC run (sync_good).
+func TestNTF025_CopyOnlyClosesOnlyOnSync(t *testing.T) {
+	rig := newNTFRig(t, ntfRigOpts{alerts: []string{"ops@example.test"}})
+	key := notify.IncidentKey("copy_only", "cloud", "FY26-27", faults.CodeDEL01, "") // 14 s6.1: key uses run.FY (03 s7.2 example shows "-"; see report)
+
+	co := ntfRunMode(t, rig.Env, "COPY_ONLY", "g3", ptrStr(faults.CodeDEL01), "COPY_ONLY")
+	ntfMustOnRunEnd(t, rig, co, notify.RunEndInfo{})
+
+	coGood := ntfRunMode(t, rig.Env, "COPY_ONLY", "g3", nil, "COPY_ONLY")
+	ntfMustOnRunEnd(t, rig, coGood, notify.RunEndInfo{})
+	if inc := ntfIncident(t, rig.Env, key); inc == nil || inc.ClosedAt != nil {
+		t.Fatalf("good COPY_ONLY run closed the copy_only incident: %+v", inc)
+	}
+
+	sync := ntfRunMode(t, rig.Env, "SUCCESS", "", nil, "SYNC")
+	ntfMustOnRunEnd(t, rig, sync, notify.RunEndInfo{})
+	inc := ntfIncident(t, rig.Env, key)
+	if inc == nil || inc.ClosedAt == nil || inc.CloseNote == nil || *inc.CloseNote != "sync_good" {
+		t.Fatalf("after good SYNC run: %+v, want closed sync_good", inc)
+	}
+}
+
+// NTF-026: a FAILED run whose verdicts contain G1 PASS closes an open G1 block.
+func TestNTF026_FailedRunWithG1PassClosesG1Block(t *testing.T) {
+	rig := newNTFRig(t, ntfRigOpts{alerts: []string{"ops@example.test"}})
+	key := notify.IncidentKey("blocked", "cloud", "FY26-27", faults.CodeSRC03, "")
+
+	blocked := ntfRun(t, rig.Env, "BLOCKED", ntfCode(faults.CodeSRC03), ntfReason("g1"))
+	ntfMustOnRunEnd(t, rig, blocked, notify.RunEndInfo{})
+	if inc := ntfIncident(t, rig.Env, key); inc == nil || inc.ClosedAt != nil {
+		t.Fatalf("G1 block not open after BLOCKED run: %+v", inc)
+	}
+
+	failed := ntfRun(t, rig.Env, "FAILED", ntfCode(faults.CodeCLD01), ntfReason("fault"))
+	ntfMustOnRunEnd(t, rig, failed, notify.RunEndInfo{Verdicts: []notify.Verdict{{Guard: "G1", Verdict: "PASS"}}})
+
+	if inc := ntfIncident(t, rig.Env, key); inc == nil || inc.ClosedAt == nil {
+		t.Fatalf("G1 block not closed by FAILED run with G1 PASS: %+v", inc)
+	}
+}
+
+// NTF-027: an incident that was never mailed (here: no recipients, outcome NO_RECIPIENTS) and
+// then closed by a good run gets no RESOLVED mail.
+func TestNTF027_NeverMailedClosedNoResolved(t *testing.T) {
+	rig := newNTFRig(t, ntfRigOpts{})
+	key := notify.IncidentKey("run_failed", "cloud", "FY26-27", faults.CodeCLD01, "")
+
+	failed := ntfRun(t, rig.Env, "FAILED", ntfCode(faults.CodeCLD01), ntfReason("fault"))
+	ntfMustOnRunEnd(t, rig, failed, notify.RunEndInfo{})
+	inc := ntfIncident(t, rig.Env, key)
+	if inc == nil || inc.FirstMailedAt != nil {
+		t.Fatalf("incident should be unmailed (no recipients): %+v", inc)
+	}
+
+	good := ntfRun(t, rig.Env, "SUCCESS")
+	ntfMustOnRunEnd(t, rig, good, notify.RunEndInfo{})
+
+	if n := *rig.Sends; n != 0 {
+		t.Fatalf("Send called %d times, want 0 (no recipients, no RESOLVED)", n)
+	}
+	for _, r := range ntfNotifications(t, rig.Env) {
+		if r.Kind == "RESOLVED" {
+			t.Fatalf("RESOLVED notification recorded for a never-mailed incident: %+v", r)
+		}
+	}
+}
+
+// NTF-028: the RESOLVED mail is threaded: In-Reply-To and References carry the root message id.
+func TestNTF028_ResolvedThreading(t *testing.T) {
+	rig := newNTFRig(t, ntfRigOpts{alerts: []string{"ops@example.test"}})
+	key := notify.IncidentKey("run_failed", "cloud", "FY26-27", faults.CodeCLD01, "")
+
+	failed := ntfRun(t, rig.Env, "FAILED", ntfCode(faults.CodeCLD01), ntfReason("fault"))
+	ntfMustOnRunEnd(t, rig, failed, notify.RunEndInfo{})
+	inc := ntfIncident(t, rig.Env, key)
+	if inc == nil || inc.RootMessageID == nil || *inc.RootMessageID == "" {
+		t.Fatalf("root message id not stored after the first mail: %+v", inc)
+	}
+
+	good := ntfRun(t, rig.Env, "SUCCESS")
+	ntfMustOnRunEnd(t, rig, good, notify.RunEndInfo{})
+
+	mails := rig.Sink.Mails()
+	if len(mails) != 2 {
+		t.Fatalf("got %d mails, want 2", len(mails))
+	}
+	res := mails[1]
+	if !strings.HasPrefix(res.Subject, "[AAM RESOLVED] Firm - ") {
+		t.Fatalf("second mail subject = %q, want RESOLVED", res.Subject)
+	}
+	root := *inc.RootMessageID
+	if got := res.Headers.Get("In-Reply-To"); got != root {
+		t.Errorf("RESOLVED In-Reply-To = %q, want %q", got, root)
+	}
+	if got := res.Headers.Get("References"); !strings.Contains(got, root) {
+		t.Errorf("RESOLVED References = %q, want it to contain %q", got, root)
+	}
+}
+
+// NTF-029: after a close, the same key raised again starts a fresh lifecycle:
+// sends restart at 0 (1 after the new mail), first_mailed_at is new, and the new first mail has no In-Reply-To.
+func TestNTF029_ReopenAfterCloseResetsLifecycle(t *testing.T) {
+	rig := newNTFRig(t, ntfRigOpts{alerts: []string{"ops@example.test"}})
+	key := notify.IncidentKey("run_failed", "cloud", "FY26-27", faults.CodeCLD01, "")
+
+	failed := ntfRun(t, rig.Env, "FAILED", ntfCode(faults.CodeCLD01), ntfReason("fault"))
+	ntfMustOnRunEnd(t, rig, failed, notify.RunEndInfo{})
+	oldFirst := ntfIncident(t, rig.Env, key).FirstMailedAt
+
+	good := ntfRun(t, rig.Env, "SUCCESS")
+	ntfMustOnRunEnd(t, rig, good, notify.RunEndInfo{})
+
+	rig.Env.Clock.Advance(48 * time.Hour)
+	again := ntfRun(t, rig.Env, "FAILED", ntfCode(faults.CodeCLD01), ntfReason("fault"))
+	ntfMustOnRunEnd(t, rig, again, notify.RunEndInfo{})
+
+	mails := rig.Sink.Mails()
+	if len(mails) != 3 {
+		t.Fatalf("got %d mails, want 3 (ACTION, RESOLVED, new ACTION)", len(mails))
+	}
+	if got := mails[2].Headers.Get("In-Reply-To"); got != "" {
+		t.Errorf("new lifecycle first mail has In-Reply-To %q, want none", got)
+	}
+	inc := ntfIncident(t, rig.Env, key)
+	if inc == nil {
+		t.Fatal("incident missing after reopen")
+	}
+	if inc.ClosedAt != nil || inc.CloseNote != nil {
+		t.Errorf("reopened incident still shows closed: closed_at=%v note=%v", inc.ClosedAt, inc.CloseNote)
+	}
+	if inc.Sends != 1 {
+		t.Errorf("sends after reopen = %d, want 1 (fresh lifecycle, not 2)", inc.Sends)
+	}
+	if inc.FirstMailedAt == nil || (oldFirst != nil && !inc.FirstMailedAt.After(*oldFirst)) {
+		t.Errorf("first_mailed_at not reset to the new lifecycle: old=%v new=%v", oldFirst, inc.FirstMailedAt)
+	}
+}

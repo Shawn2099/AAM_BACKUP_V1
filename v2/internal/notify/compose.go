@@ -20,6 +20,8 @@ var templatesFS embed.FS
 
 var (
 	actionTmpl   = template.Must(template.ParseFS(templatesFS, "templates/action.tmpl"))
+	warningTmpl  = template.Must(template.ParseFS(templatesFS, "templates/warning.tmpl"))
+	infoTmpl     = template.Must(template.ParseFS(templatesFS, "templates/info.tmpl"))
 	resolvedTmpl = template.Must(template.ParseFS(templatesFS, "templates/resolved.tmpl"))
 )
 
@@ -191,9 +193,14 @@ func composeAlertMail(cfg *config.Config, env URLEnv, audience, kind string, cri
 	}
 
 	var htmlBuf bytes.Buffer
-	if kind == "RESOLVED" {
+	switch kind {
+	case "RESOLVED":
 		_ = resolvedTmpl.Execute(&htmlBuf, data)
-	} else {
+	case "WARNING":
+		_ = warningTmpl.Execute(&htmlBuf, data)
+	case "INFO":
+		_ = infoTmpl.Execute(&htmlBuf, data)
+	default:
 		_ = actionTmpl.Execute(&htmlBuf, data)
 	}
 
