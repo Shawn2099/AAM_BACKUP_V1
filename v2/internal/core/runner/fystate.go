@@ -29,10 +29,14 @@ func (r *Runner) fyRowShapeMismatch(row store.Run) bool {
 // function reports no retirement and the terminal tx still commits. It returns the FY retired by
 // this row, or "" when nothing was retired (RunEndInfo.RetiredFY).
 //
-// The clock gate of spec 07 s6.5 step 1 is not wired yet (D-076), so the FY actions are treated as
-// allowed here, the same as the guard's MayCreate.
+// When the pass clock verdict forbids FY actions (spec 07 s6.5 step 1, AllowsFYActions false), no
+// retirement is applied and the previous-FY state is not touched at all: the row status is unchanged.
 func (r *Runner) retirePrevFYInTx(ctx context.Context, tx *store.Tx, row store.Run, term store.Terminal) string {
 	if row.Job != "backup" || row.PassOrder != 1 || row.Target == "" || row.FY == "" {
+		return ""
+	}
+	if fyActionsGated(ctx) {
+		r.logFYWrite("fy_action_skipped", "clock forbids FY actions", nil)
 		return ""
 	}
 	if !status.IsGood(row.Job, status.Status(term.Status)) {

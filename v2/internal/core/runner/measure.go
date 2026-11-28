@@ -208,9 +208,9 @@ func (r *Runner) runGuardsAndPlan(ctx context.Context, row store.Run, tgt target
 		Mode:      cfg.Source.Mode,
 		PassOrder: row.PassOrder,
 		FY:        row.FY,
-		// FY folder creation (spec 07 s6.6 step 7) is allowed. The clock check that gates it
-		// (s6.5 step 1) is not wired in executeBackupRow yet; see the report (D-076 proposal).
-		MayCreate:  true,
+		// FY folder creation (spec 07 s6.6 step 7) is allowed unless the pass clock verdict forbids
+		// FY actions (s6.5 step 1, fyActionsGated). Without a clock gate it is allowed.
+		MayCreate:  !fyActionsGated(ctx),
 		MinFreeNAS: MinFreeNASBytes,
 	}
 	var m guard.Measurement

@@ -810,6 +810,21 @@ func (d *DB) ListRuns(ctx context.Context, f RunFilter) ([]Run, error) {
 	return scanRuns(rows)
 }
 
+// MaxStartedAt returns the newest started_at over all runs whose id is not excludeRunID (0 excludes
+// nothing), or nil when no run has started (spec 02 s3.3; clockcheck s3.1). The caller passes its own
+// runs.id so that its own start does not count as history. started_at is IST RFC3339 text, so the
+// string MAX is the time order (all values carry the same +05:30 offset).
+func (d *DB) MaxStartedAt(ctx context.Context, excludeRunID int64) (*time.Time, error) {
+	var s sql.NullString
+	err := d.r.QueryRowContext(ctx, `
+		SELECT MAX(started_at) FROM runs
+		WHERE id <> ? AND started_at IS NOT NULL AND started_at <> ''`, excludeRunID).Scan(&s)
+	if err != nil {
+		return nil, err
+	}
+	return parseOptDBTime("started_at", s)
+}
+
 // ExplainPlansForTest returns EXPLAIN QUERY PLAN details for index-verification tests (STO-031).
 func (d *DB) ExplainPlansForTest(ctx context.Context) (map[string]string, error) {
 	queries := map[string]string{

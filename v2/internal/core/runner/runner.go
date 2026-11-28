@@ -11,8 +11,10 @@ import (
 	"time"
 
 	"aam/internal/applog"
+	"aam/internal/clockcheck"
 	"aam/internal/config"
 	"aam/internal/core/faults"
+	"aam/internal/core/fy"
 	"aam/internal/core/guard"
 	"aam/internal/core/status"
 	"aam/internal/core/target"
@@ -56,6 +58,10 @@ type Deps struct {
 	PID          int
 	FlagPurpose  func() string
 	EnableGuards bool
+
+	// Clock is the clock checker of the prepare clock gate (07 s6.5 step 1, 27 s6.2). It runs for
+	// fy-mode rows only. Nil means no gate: every FY action is allowed, as before M4-C16b.
+	Clock *clockcheck.Checker
 
 	// Sleep waits d or until ctx is done; it serves the Prepare connectivity waits (s6.5 step 4).
 	// Nil means real time. A test passes the fake clock's Sleep so the waits run on fake time.
@@ -373,6 +379,22 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 	_ = r.d.Store.Write(ctx, func(tx *store.Tx) error {
 		return tx.SetPhase(ctx, row.ID, "prepare")
 	})
+	// spec 07 s6.5 step 1: the clock gate of fy-mode rows runs first in prepare. A SKEWED clock
+	// ends the pass FAILED AAM-CLK-03 (not retried) before any NAS wake or guard. Otherwise the
+	// verdict decides whether FY actions run in this pass (fyActionsGated, fystate.go).
+	if cfg.Source.Mode == fy.ModeFY && r.d.Clock != nil {
+		clk := r.checkClock(ctx, log, row, now)
+		if clk.Kind == clockcheck.KindSkewed {
+			_ = r.finishTerminal(ctx, row, store.Terminal{
+				Status:       string(status.Failed),
+				StatusReason: "fault",
+				FaultCode:    ptrStr(faults.CodeCLK03),
+				EndedAt:      r.now(),
+			}, false)
+			return
+		}
+		ctx = withFYActions(ctx, clk.AllowsFYActions())
+	}
 	if stopped, err := r.prepareWithRetry(ctx, log, tgt); err != nil {
 		if stopped {
 			// spec 07 s6.13: the stop write uses a fresh context, the stopped ctx would fail it.

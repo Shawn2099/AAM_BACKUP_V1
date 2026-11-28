@@ -166,27 +166,15 @@ func (j *Job) checkClock(ctx context.Context, row store.Run, now time.Time) (clo
 	return clk, nil
 }
 
-// lastStarted returns the newest run start in the database, ignoring the row with excludeID. It scans
-// the newest lastStartedScan rows, the same window the doctor uses for the offline clock fallback.
+// lastStarted returns the newest run start in the database, ignoring the row with excludeID (27 s3.1,
+// store.MaxStartedAt). Zero time means no history.
 func (j *Job) lastStarted(ctx context.Context, excludeID int64) (time.Time, error) {
-	runs, err := j.d.Store.ListRuns(ctx, store.RunFilter{Limit: lastStartedScan})
-	if err != nil {
+	last, err := j.d.Store.MaxStartedAt(ctx, excludeID)
+	if err != nil || last == nil {
 		return time.Time{}, err
 	}
-	var last time.Time
-	for _, r := range runs {
-		if r.ID == excludeID || r.StartedAt == nil {
-			continue
-		}
-		if r.StartedAt.After(last) {
-			last = *r.StartedAt
-		}
-	}
-	return last, nil
+	return *last, nil
 }
-
-// lastStartedScan is the number of newest run rows scanned for the newest start.
-const lastStartedScan = 1000
 
 // closeKey closes an incident key; a failure is logged, never fails maintenance.
 func (j *Job) closeKey(ctx context.Context, key, reason string) {
