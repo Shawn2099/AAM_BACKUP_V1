@@ -15,6 +15,15 @@ Binding. Where a spec or the PRD says OWNER-CONFIRM for one of these items, this
 | 9 | OQ-2 in-app point-in-time cloud restore | No. Cloud Console runbook only. | no change |
 | 10 | Q-1 soak source | Builder's choice: synthetic D8 data set. | no change |
 | 11 | Q-2 v1/v2 coexistence | **Fresh install always. No migration from v1, no backward compatibility, no v1 watchdog interplay.** Remove any v1 import, v1-watchdog deferral or coexistence wording from the specs when touched. | PRD non-goals; backlog B-2 |
+| 12 | v1 on the test server | v1 is removed from the Windows Server 2016 test server. v2 is a fresh install there. No migration and no backward compatibility with v1 anywhere. | PRD s4.1, s13; backlog B-2 |
+| 13 | VM and test machine | The VM, the trial box and the test server are one machine. See "Test machine" below. | 07 s2; PRD s13 |
+
+## Test machine (decision 13)
+
+- Name: the Windows Server 2016 test server, reached by SSH (`ssh innoviztawinserver2016`, host INNOVIZTA-SERVE). The VM and the trial box named in older text are this same machine. v1 is not on it (decision 12).
+- Service account for product tests: `.\AamBackupSvc`.
+- Paths: the harness area `C:\aam-v2-trial\` and the synthetic data `E:\aam-v2-test\` (07 s2.1); product paths as the specs define them (`C:\Program Files\AAM`, `C:\ProgramData\AAM`, 03 s10.1).
+- Reboots are allowed on the test server. The clock may be changed for a named test (T-CLK) and must be restored afterwards. The NAS is never powered off by a test without the owner present.
 
 ## Clock plausibility check (decision 2)
 Used only when no internet time source answered (`Kind == UNVERIFIED`):
@@ -25,7 +34,7 @@ Experiment (with T-ER01): on the test server set the clock forward and back arou
 
 ## Test tasks (after development, before production)
 - T-ER01: experiments for the `--max-delete` formula (decision 1).
-- T-CLK: clock plausibility experiments (decision 2). Known gap, to run and record: a forward clock jump across April 1 that stays within `ClockForwardOfflineLimit` (8 days) of the last run's `started_at` passes the plausibility check by design (the next FY is allowed). The experiment must record what the system does (folders created, deadline action); the owner decides after the experiment whether to tighten the check.
+- T-CLK: clock plausibility experiments (decision 2). The test server clock may be changed for this run and must be restored afterwards (decision 13). Known gap, to run and record: a forward clock jump across April 1 that stays within `ClockForwardOfflineLimit` (8 days) of the last run's `started_at` passes the plausibility check by design (the next FY is allowed). The experiment must record what the system does (folders created, deadline action); the owner decides after the experiment whether to tighten the check.
 - T-SPK11: ACL-denied file read as `.\AamBackupSvc` (decision 7).
 
 ## Backlog
@@ -36,9 +45,9 @@ Experiment (with T-ER01): on the test server set the clock forward and back arou
 
 Owner answers needed; the specs stay as written until answered.
 
-1. Is the SSH test server `innoviztawinserver2016` also the VM, and may its clock be changed for the T-CLK experiment? (Conflicts with 07 rules I-4 and I-6 until the owner answers.)
+Answered 2026-11-28 and removed from this list: item 1 (the test server is the VM; its clock may change for T-CLK, decision 13) and item 3 (v1 is removed from the test server, decision 12).
+
 2. Python for harness scripts on the box (Q-4). Recommended: rewrite them in PowerShell.
-3. Is v1 removed from the test server before the v2 tests run? (Decision 11 says fresh install; confirm.)
 4. Watchdog rule 3 skips first-upload targets while seeding (GAP-4, decision 4). Confirm it stays until backlog B-1.
 5. SPK gate G-2 covers SPK-01..32. Recommended: yes.
 6. Second time source `www.googleapis.com` (27 s6.1, `ClockCheckURLFallback` in 03 s9). Confirm.

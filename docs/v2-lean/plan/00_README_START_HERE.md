@@ -4,6 +4,8 @@ Status: build plan, rev 1, 2026-11-27. Written by the lead planner (Opus).
 Binding architecture: `docs/v2-lean/GO_ARCHITECTURE_V3.md` **rev 3** (R3: the ERRATA entries and the review-round fixes are folded into it; rev 3 supersedes every other architecture or review doc; the surviving reference docs are `GO_SPIKE_RESULTS.md`, `M0_SPIKE_RESULTS.md`, `REF_V1_FEATURE_INVENTORY.md`, `DESIGN_DECISIONS.md`).
 Where this plan's `03` and a module spec disagree, `03` wins; where `03` and the architecture disagree, `ERRATA.md` (kept as the audit trail, with its R3 section) says which and why.
 
+Test machine: the trial box, the VM and the test server are one machine. See the "Test machine" section of `OWNER_DECISIONS_2026-11-28.md` (decision 13).
+
 ---
 
 ## 1. What this plan is

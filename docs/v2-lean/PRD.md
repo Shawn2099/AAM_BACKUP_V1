@@ -107,7 +107,7 @@ Metrics that exist only as examples in the UX document, such as "7 / 7 nights su
 - **GCS Object Lock (Bucket Lock).** Listed as P2 (MARKET §4). Incompatible with object versioning as the sources state it (MARKET §2 item 2).
 - **Microsoft 365 SMTP and Graph or XOAUTH2 mail.** Mail goes through Gmail SMTP with an app password (GO_ARCHITECTURE_V3.md D10, owner decision 2026-11-27). MARKET §5.1 described Microsoft 365 SMTP deprecation; that item is superseded for v2.
 - **Email-reply approvals.** Rejected, because it would need IMAP and a forwarded mail could approve (GO_ARCHITECTURE_V3.md §3).
-- **v1 migration, coexistence and backward compatibility.** Fresh install always: no import of v1 data, no v1 watchdog interplay, no side-by-side run with v1 (owner decision 11, 2026-11-28).
+- **No v1 migration, no backward compatibility.** Fresh install always: no import of v1 data, no v1 watchdog interplay, no side-by-side run with v1 (owner decisions 11 and 12, 2026-11-28).
 - **Multi-server or MSP central console.** No central webhook or RMM integration exists in the sources (MARKET §2 item 4 names it as a gap, but no v2 design covers it).
 - **Restore of noncurrent cloud versions inside the app.** Point-in-time restore inside the app would need a second Google library and is rejected (OQ-2 answered no, 2026-11-28; GO_ARCHITECTURE_V3.md H12).
 
@@ -646,6 +646,8 @@ Release go/no-go (07 s6; all must be green, a single red item is a no-go):
 | 9 | OQ-2 in-app point-in-time cloud restore | No. Cloud Console runbook only. |
 | 10 | Q-1 soak source | Synthetic D8 data set. |
 | 11 | v1 coexistence / migration | Fresh install always. No migration, no backward compatibility, no v1 watchdog interplay. |
+| 12 | v1 on the test server | v1 is removed from the Windows Server 2016 test server. v2 is a fresh install there. No migration and no backward compatibility with v1 anywhere. |
+| 13 | VM and test machine | The VM, the trial box and the test server are one machine (`ssh innoviztawinserver2016`). Reboots are allowed there in named steps; the clock may change for T-CLK and is restored afterwards; the NAS is never powered off by a test without the owner present. |
 
 Post-development test tasks: T-ER01, T-CLK, T-SPK11. Backlog: B-1 bulk-upload section, B-2 strip v1 migration and coexistence wording.
 

@@ -46,7 +46,7 @@ Criterion labels (`M0.1`, `M0.2`, ...) are local to this section.
 Evidence common to every milestone (E-common):
 - `go build ./...`, `go vet ./...`, `go test ./...` and `go test -tags testseams ./...` output summary (pass counts,
   duration, commit hash), run through `tools/ci.ps1` on Windows; pure packages also on Linux.
-- `go test -tags integration ./...` summary from the Windows Server 2016 VM for that milestone's `INT-*` tests.
+- `go test -tags integration ./...` summary from the Windows Server 2016 box for that milestone's `INT-*` tests.
 - `govulncheck ./...` output (must be "No vulnerabilities found", or only unreachable findings listed and
   accepted by Opus) - 09 s1 item 3.
 - The mutation-check report of `05_TEST_STRATEGY_AND_MATRIX.md` s6 for that milestone (every target killed).
@@ -185,7 +185,7 @@ SPK: SPK-03, SPK-10 (SMB part), SPK-11, SPK-17, SPK-18 (owner present, never thi
   ACTION at the retry's end (E2E-036, -095, -096). Box: CHAOS-12.
 - **M3.7** Cloud network cut by a program-scoped firewall rule gives a retryable transport fault and the same retry
   behaviour (E2E-095 analogue). Box: CHAOS-11.
-- **M3.8** Remote NAS shutdown (SPK-18) is proven once, only with the owner present (s2.3 rule I-9), on the VM share
+- **M3.8** Remote NAS shutdown (SPK-18) is proven once, only with the owner present (s2.3 rule I-9), on the test NAS share (I-8)
   first, then optionally on the trial NAS. Box: LIVE-45 (OWNER).
 
 ### M4 - FY mode
@@ -203,9 +203,9 @@ SPK: none new.
   source, the occurrence has two pass rows in order 0 then 2 written in one transaction, they share one
   `deadline_at`, and a failed pass does not stop the next (E2E-040, -041, -043, -064). Box: LIVE-51.
 - **M4.3** The previous-FY final-run rule, April 1 switch, deadline + one CRITICAL `AAM-FY-01` (H19), extend and
-  accept-and-retire run on the **VM only** with the VM clock set to the test dates (the trial-box clock is never
-  changed, rule I-6): E2E-044..050, E2E-053..058 replayed with the real binary and real rclone local -> local.
-  Box: none; VM: CHAOS-15 calendar variant (s5).
+  accept-and-retire run on the **box only** with its clock set to the test dates (the clock is changed only in named steps,
+  rule I-6): E2E-044..050, E2E-053..058 replayed with the real binary and real rclone local -> local.
+  Box-release: none; the calendar variant of CHAOS-15 (s5) is the named clock step on the box.
 - **M4.4** Per-FY NAS `_versions` folders `<nas.path>\_versions\<stamp>_<fy>` (E2E-034). Box: LIVE-52.
 
 ### M5 - dashboard
@@ -259,17 +259,17 @@ Ships as: PDF report, Inno wizard, signing, upgrade + rollback, 2-week soak.
 E2E (CI): E2E-121, E2E-164 (PDF), E2E-175 (wizard part), E2E-195..199.
 SPK: SPK-20, SPK-22.
 
-- **M7.1** A clean VM install through the signed Inno wizard ends with a running service, doctor PASS/WARN only, and
-  the first upload enqueued (E2E-175 wizard part, SPK-20 ARP MAC). VM: LIVE-80.
+- **M7.1** A clean install through the signed Inno wizard ends with a running service, doctor PASS/WARN only, and
+  the first upload enqueued (E2E-175 wizard part, SPK-20 ARP MAC). Box: LIVE-80.
 - **M7.2** Every shipped `.exe` (setup, `aam.exe`) has a valid Authenticode SHA-256 signature with an RFC 3161
-  timestamp (see s9.2 X-06 for `rclone.exe`). Box/VM: LIVE-81.
+  timestamp (see s9.2 X-06 for `rclone.exe`). Box: LIVE-81.
 - **M7.3** Upgrade from the M6 trial build to the release candidate through `aam install --upgrade` while idle:
   flag, stop, `.prev`, `.bak`, new files, start, migration copy if any, flag deleted, `aam doctor --quick` shown
   (E2E-195); "Install now" during a backup gives ABANDONED `upgrade` + a `reason = upgrade` retry that ends good with
   0 mails (E2E-196). Box: LIVE-82, CHAOS-20.
 - **M7.4** `aam rollback` restores the previous binaries and the old binary starts on the additive schema
   (E2E-198); a refused rollback (raised `min_reader_version`) exits 5 + Event Log 1901 and `aam rollback` exits 1
-  (E2E-199, VM only). Box: CHAOS-21.
+  (E2E-199, box only). Box: CHAOS-21.
 - **M7.5** The weekly and monthly PDF render with the expected page count (E2E-164, SPK-22). Box: LIVE-83.
 - **M7.6** The two-week soak passes every SOAK criterion of s4.4 on the release candidate. Box: SOAK-01..SOAK-30.
 - **M7.7** The go/no-go checklist of s6 is all green.
@@ -277,6 +277,8 @@ SPK: SPK-20, SPK-22.
 ---
 
 ## s2. Trial-box environment and isolation
+
+**Test machine (owner decision 13, 2026-11-28).** The trial box, the VM named in older text and the Windows Server 2016 test server reached by `ssh innoviztawinserver2016` are one machine. This file calls it "the box". Wherever older text said VM, it means this machine. v1 is removed from it (owner decision 12), so every v2 install there is a fresh install. Reboots and clock changes are allowed only in the named steps below; the NAS is never powered off by a test without the owner present (rule I-9).
 
 ### s2.1 Box facts (from M0_SPIKE_RESULTS step 0; re-checked by LIVE-00 at every session)
 
@@ -292,7 +294,7 @@ SPK: SPK-20, SPK-22.
 
 ### s2.2 Install profiles
 
-Two ways v2 runs on the trial box. Both never share a file, folder, service, task, port, bucket prefix or NAS folder with each other.
+Two ways v2 runs on the box. Both never share a file, folder, service, task, port, bucket prefix or NAS folder with each other.
 
 | Profile | Build | Paths | Service | Used for |
 |---|---|---|---|---|
@@ -318,14 +320,14 @@ present), and any `nas.path` whose host is the box itself.
 
 | Rule | Text |
 |---|---|
-| I-4 | Never reboot, shut down, hibernate or log off the box; never run `shutdown.exe` against the box; never install Windows updates or drivers. |
+| I-4 | Reboots of the box are allowed only inside a named step (CHAOS-08 and the other named reboot steps), announced per I-14. Never shut down, hibernate or log off the box outside a named step; never run `shutdown.exe` against the box except in a named step; never install Windows updates or drivers. |
 | I-5 | Never power off any PC through a loopback NAS path (the dev PC or the box). The seams loopback-NAS allowance is never enabled on the box or the dev PC. |
-| I-6 | Never change the box clock, time zone, W32Time configuration or NTP source. Clock jumps run only on the VM (CHAOS-15). On the box, a skewed clock is simulated only with `AAM_FAKE_NOW` in a seams foreground run (it changes nothing outside the v2 process). |
+| I-6 | Never change the time zone, W32Time configuration or NTP source. The box clock may change only in a named step (CHAOS-15, and T-CLK in OWNER_DECISIONS decision 2); the step records the real time before, restores it afterwards and records the restore. Outside those steps, a skewed clock is simulated only with `AAM_FAKE_NOW` in a seams foreground run (it changes nothing outside the v2 process). |
 | I-7 | GCS: only under the prefix `aam-v2-test/<tag>` (tags in s2.4), with a dedicated test service-account key supplied by the owner (OWNER). Never run any rclone `delete`, `purge`, `sync` or `copy` by hand except against a path that starts with `aam_gcs:<bucket>/aam-v2-test/`; the operator reads the path back before pressing Enter. |
 | I-8 | NAS: only a dedicated test share (proposed name `aam-v2-test`) on the NAS, pointing at a dedicated test folder; `nas.path` = `\\<nas host>\aam-v2-test\trial` (whole_drive needs one folder below the share for `_versions`, 03 s8.1). Share creation, quota and enable/disable are OWNER steps. |
 | I-9 | Never run a real NAS shutdown unless the owner is present at the NAS and says "go" in the session. `nas.shutdown_after_backup = false` at all other times. WoL is allowed (waking is harmless), but only to the NAS MAC the owner gives. |
 | I-10 | Never kill a process by image name (`rclone.exe`, `python.exe`, `aam.exe`). Kill only by PID, and only a PID proven to be v2: the `AamBackup` service PID from `Win32_Service.ProcessId`, or an `rclone.exe` whose `ExecutablePath` is `C:\Program Files\AAM\rclone.exe` or under `C:\aam-v2-trial\`. |
-| I-11 | Never edit the hosts file, DNS settings, proxy settings, firewall profiles or any system-wide network setting. The only allowed network fault is a program-scoped outbound block rule named `AAM-TRIAL-BLOCK-<what>` for `C:\Program Files\AAM\rclone.exe` or `aam.exe`, removed at the end of the step (CHAOS-11). DNS cuts run on the VM only. |
+| I-11 | Never edit the hosts file, DNS settings, proxy settings, firewall profiles or any system-wide network setting. The only allowed network fault is a program-scoped outbound block rule named `AAM-TRIAL-BLOCK-<what>` for `C:\Program Files\AAM\rclone.exe` or `aam.exe`, removed at the end of the step (CHAOS-11). DNS cuts (CHAOS-27) run only as a named step on the box, announced per I-14. |
 | I-13 | Test data lives only in `E:\aam-v2-test\` (or F:). v2 `source.path` never points at client data before the soak, and at the soak only with the owner's written go (s4.1). |
 | I-14 | Announce to the owner before: the first `aam install` (it creates a local user, LSA rights, a service, a task, a firewall rule and an Event Log source), stopping the v2 service while a v2 backup runs, any OWNER step, any CHAOS step that disables a NAS share. CLAUDE.md "tell the owner before anything that stops a backup or touches backup data" applies to v2's own backups too. |
 | I-16 | Secrets: the owner enters every secret (Gmail app password, admin password, NAS password, GCS key file) on the box, either into the answers file template or at the hidden `aam set-secret` prompt. An agent never types, prints, logs or passes a secret in a command line, and never copies a key file through its own context. Answers files and key files are deleted (answers: by `aam install`; key: `Remove-Item` after `aam set-secret --from-file`) and their deletion is evidence. |
@@ -471,7 +473,7 @@ that block; numbers are never reused.
   `Get-Service AamBackup -ErrorAction SilentlyContinue`, `Test-Path` of `C:\ProgramData\AAM`, `C:\Program Files\AAM`,
   `C:\Restored`; `Get-ScheduledTask -TaskPath '\AAM\'`; `Get-LocalUser AamBackupSvc`; `Get-NetTCPConnection
   -LocalPort 8443 -State Listen`; `[Diagnostics.EventLog]::SourceExists('AamBackup')`; C-RCPROC.
-- First session only (before M1 install): every v2 object above must be absent (no service, no folders, no task,
+- First session only (before M1 install): v1 is removed (owner decision 12), so no `Aam*` service, `\AAM\` task, folder or user may exist; every v2 object above must be absent (no service, no folders, no task,
   no user, port 8443 free, source not registered). Otherwise stop and ask Opus.
 - Later sessions: v2 objects match the last evidence note.
 - OWNER: confirms the test NAS share and test bucket (Q-3). Written into the evidence note.
@@ -532,7 +534,7 @@ file is gone. Evidence: command output with the e-mail redacted; `Test-Path` of 
 **LIVE-12 Version checks.** C-VER, C-RCL, C-HASH. Expected: s2.5. Evidence: output.
 
 **LIVE-13 Spikes and goldens on the box.** Run the M0 SPK procedures of 03 s17 that need the box (others run on the
-dev PC or VM): SPK-07 and SPK-25 (`size --json` and `lsjson --max-depth 1` on a missing prefix
+dev PC or box): SPK-07 and SPK-25 (`size --json` and `lsjson --max-depth 1` on a missing prefix
 `aam-v2-test/m0-missing`: exit 3 or exit 0 + empty), SPK-08 (env-only named remote, no config file: the rclone log
 says the config file was not found and the command still works), SPK-09 (dry-run lines for delete, move with
 `--track-renames`, copy, against `aam-v2-test/m0-spk09`), SPK-02 (byte-range lock with `LockFileEx`), SPK-05 (kill
@@ -719,13 +721,13 @@ the mirror still holds exactly one copy of the file (either name; record which);
 `AamBackupSvc` only (the operator keeps Full). Run. Expected: the file is on the NAS mirror and its SHA256 equals the
 source. (R3: SeBackupPrivilege is NOT proven: the service must call `winsys.EnablePrivilege("SeBackupPrivilege")` before spawning rclone, and this step must pass as `.\AamBackupSvc`, not as an administrator.) If not copied: record the result; ACL-denied files become an accepted limitation (owner decision 7, 2026-11-28; release notes G-17), M3 still closes; any ACL rewrite on client data still needs the owner's explicit go (architecture s12). Remove the DENY ACE afterwards.
 
-**LIVE-45 Remote shutdown (SPK-18) - OWNER present, optional on the trial NAS.** Run first on the VM share (VM rows of
+**LIVE-45 Remote shutdown (SPK-18) - OWNER present, optional on the trial NAS.** Run first on the test NAS share (I-8) (box rows of
 05). On the trial NAS only if rule I-9 holds: set `nas.wol.enabled = true` and `nas.shutdown_after_backup = true`,
 NAS off, run once. Expected: woken by us, backup good, `shutdown /m \\<nas> /s /t 60 /f /c "AAM Backup finished"`
 in `commands.jsonl`-equivalent log, port 445 closed within `ShutdownVerifyTimeout`, `detail.shutdown.verified = true`,
 `nas_woken_by_us` cleared. Then set `nas.shutdown_after_backup = false` again; OWNER powers the NAS back on if needed.
 
-M3 CHAOS: CHAOS-08 (VM), CHAOS-10, CHAOS-11, CHAOS-12, CHAOS-14 (OWNER), CHAOS-13 (VM or box-seams).
+M3 CHAOS: CHAOS-08 (box), CHAOS-10, CHAOS-11, CHAOS-12, CHAOS-14 (OWNER), CHAOS-13 (box, or box-seams).
 
 ### M4 (LIVE-50..59)
 
@@ -749,7 +751,7 @@ back to `12-31` (the FY27-28 pass then stops appearing until Dec 31).
 **LIVE-52 Per-FY versions.** With the two passes active, replace one file in each FY. Expected: two `_versions`
 folders `<stamp>_FY26-27` and `<stamp>_FY27-28` (E2E-034).
 
-M4 VM work (not on the box, rule I-6): CHAOS-15 calendar variant (s5).
+M4 calendar work (box, named clock step under rule I-6): CHAOS-15 calendar variant (s5).
 
 ### M5 (LIVE-60..69)
 
@@ -819,9 +821,9 @@ escalation completes in the soak, SOAK-05 A).
 
 ### M7 (LIVE-80..89)
 
-**LIVE-80 Wizard install on a clean VM (E2E-175, SPK-20).** Signed setup on a Server 2016 VM with a VM share as NAS.
+**LIVE-80 Wizard install on a clean box (E2E-175, SPK-20).** Signed setup on a Server 2016 box with the test NAS share (I-8) as the target.
 Expected: the wizard pages of 02/30_installer; MAC filled from ARP (SPK-20); the last page text (H13); LIVE-03 checks
-on the VM; first upload enqueued per target whose doctor checks pass.
+on the box; first upload enqueued per target whose doctor checks pass.
 
 **LIVE-81 Signatures.** `Get-AuthenticodeSignature` on the setup exe and `C:\Program Files\AAM\aam.exe`: `Status = Valid`,
 `SignerCertificate` = the owner's code-signing certificate, `TimeStamperCertificate` not empty. `rclone.exe`: see X-06.
@@ -926,7 +928,7 @@ Expected mails over the soak: weekly reports (2), monthly report (0 or 1), A: 2 
 ## s5. Chaos (CHAOS-nn)
 
 Where: **box-release** = trial-release profile on the box; **box-seams** = trial-seams profile (foreground) on the
-box; **VM** = Windows Server 2016 VM (the only place for real power cuts, clock jumps, DNS cuts and full disks of the
+box; the box is the only place for real power cuts, clock jumps (named steps only), DNS cuts and full disks of the
 system drive). Every CHAOS step starts with LIVE-00 and C-BUSY idle (unless the step needs a running row), and ends
 with LIVE-04 and the expected-vs-observed table of s8.1.
 
@@ -935,7 +937,7 @@ with LIVE-04 and the expected-vs-observed table of s8.1.
 (TerminateProcess = crash; rule I-10). The Job Object closes and kills the v2 rclone child (C-RCPROC must show none
 within 5 s). SCM recovery restarts the service after 60 s. Phases that are too short to catch: use D7 as the source
 so that `guards` (`size`) and `plan` (`dryrun`) take minutes; `prepare` and `post` may stay too short on the box:
-after 5 failed attempts the step is marked COVERED-BY-CI (E2E-116/118) plus the VM power-cut variant, not FAIL.
+after 5 failed attempts the step is marked COVERED-BY-CI (E2E-116/118) plus the box power-cut variant, not FAIL.
 
 | ID | M | Where | Scenario and method | Expected (rows, statuses, mails) | Ref |
 |---|---|---|---|---|---|
@@ -944,28 +946,28 @@ after 5 failed attempts the step is marked COVERED-BY-CI (E2E-116/118) plus the 
 | CHAOS-03 | M2 | box-release | kill in `plan` (D7, during `dryrun`) | as CHAOS-01 with phase `plan`; no transfer happened | E2E-116 |
 | CHAOS-04 | M1 | box-release (cloud) and M3 (nas) | kill in `transfer` (D3 cloud; D2 subset NAS) | ABANDONED `crash` phase `transfer`; no orphan v2 rclone; cloud: no partial objects (uploads atomic); NAS: up to `TransfersNAS` `.partial` files left; the after_crash row re-runs guards and plan (its dry-run plans those partials as deletes, below allowance) and ends good; partials end in `_versions`; 0 mails | E2E-117, 04 s10 C1 |
 | CHAOS-05 | M2 | box-release | kill in `verify` (D7 cloud, during `check`) | ABANDONED phase `verify`; retry good (transfer has nothing to do, `no_changes`); 0 mails | E2E-118 |
-| CHAOS-06 | M2 | box-release / VM | kill in `post` | ABANDONED phase `post` (if caught); retry good; 0 mails. Usually COVERED-BY-CI | E2E-118 |
+| CHAOS-06 | M2 | box-release | kill in `post` | ABANDONED phase `post` (if caught); retry good; 0 mails. Usually COVERED-BY-CI | E2E-118 |
 | CHAOS-07 | M1 | box-release | crash loop: kill in `transfer`, then kill the after_crash row in `transfer` too | second ABANDONED of the same (occurrence, fy): no third row; one CRITICAL `[AAM CRITICAL] ... Backup was interrupted twice and was stopped` (`AAM-RUN-05`, class `crash_loop`); the held `AAM-RUN-04` is released (mailed now); next scheduled occurrence runs normally and its good run closes both with RESOLVED | E2E-120 |
-| CHAOS-08 | M3 | VM | real power cut: hard reset of the VM during each of `prepare`, `guards`, `plan`, `transfer`, `verify`, `post` (VM run with fakerclone `sleep_ms` per step to hit each phase) | after boot: DB opens, `quick_check` ok (WAL + `synchronous=FULL`); the RUNNING row becomes ABANDONED `crash` with the phase; after_crash row; `backup.lock` acquired (SPK-21); for `transfer`: as CHAOS-04 | E2E-115..118, E2E-124 |
+| CHAOS-08 | M3 | box | real power cut: hard reset of the box during each of `prepare`, `guards`, `plan`, `transfer`, `verify`, `post` (box run with fakerclone `sleep_ms` per step to hit each phase) | after boot: DB opens, `quick_check` ok (WAL + `synchronous=FULL`); the RUNNING row becomes ABANDONED `crash` with the phase; after_crash row; `backup.lock` acquired (SPK-21); for `transfer`: as CHAOS-04 | E2E-115..118, E2E-124 |
 | CHAOS-09 | M1 | box-release | SCM stop during transfer: `Stop-Service AamBackup` (announced, rule I-14) | rclone killed after `StopGrace`; row ABANDONED `stop`, `detail.killed = stop`; Event Log 1001; at the next start the sweep writes an `after_crash` row (03 s18.3); it runs good; 0 mails | E2E-189 |
 | CHAOS-10 | M3 | box-seams (a), box-release (b) | rclone hang. (a) fakerclone `hang` with constant stats tuple, `stats.every_ms = 1000`: 30 identical lines. (b) suspend the v2 `rclone.exe` PID (`suspend.ps1`, rule I-10) during a cloud transfer with `cloud.max_hours = 1` | (a) killed `stall`, FAILED `AAM-TOOL-02`, one transport retry row (E2E-012). (b) R3: the process is silent, so the time-based trip fires after `rclone.no_output_minutes` (set it to 10 for the test): `killed = stall`, FAILED `AAM-TOOL-02`, one transport retry row (E2E-012b); restore `cloud.max_hours` and `rclone.no_output_minutes` | E2E-012, E2E-015 |
 | CHAOS-11 | M3 | box-release | GCS network cut: `New-NetFirewallRule -DisplayName AAM-TRIAL-BLOCK-RCLONE -Direction Outbound -Program 'C:\Program Files\AAM\rclone.exe' -Action Block` 2 min into a cloud transfer (rule I-11). Variant 1: remove the rule after 10 min. Variant 2: keep it until the retry has failed. Variant 3: block also `aam.exe` (clock check offline) | the transfer ends exit 1 (or `stall`) with a transport phrase -> FAILED with a retryable cloud transport fault (`AAM-CLD-01` or `AAM-CLD-02`, 03 s5 row 11) and one `reason=transport` row with `not_before = ended_at + RetryAfter`; incident held. V1: retry good, 0 mails. V2: one ACTION at the retry's end, one key. V3: `detail.clock.result = UNVERIFIED` (offline fallback, `AAM-CLK-02` in detail only, no mail) and the same transport result. Rule removed at the end (`Get-NetFirewallRule -DisplayName AAM-TRIAL-*` empty) | E2E-095, -096, F-CLOCK 1 |
 | CHAOS-12 | M3 | box-release + OWNER | SMB flap: OWNER disables the test share (`Remove-SmbShare aam-v2-test` on the NAS, folder kept; or revokes share access) 2 min into a NAS transfer. V1: re-enable after 10 min. V2: keep disabled for 40 min | FAILED `AAM-NAS-07` (row 11), retry row +`RetryAfter`; V1: retry good (guards re-measured, marker re-read), 0 mails; V2: retry FAILED (`AAM-NAS-01` or `-07`), one ACTION. | E2E-036, -095, -096 |
-| CHAOS-13 | M3 | VM (preferred) or box-seams | runtime disk full. VM: fill the system drive until free < `MinFreeRuntimeBytes`. Box-seams: `AAM_HOME` on a 3 GiB VHDX mounted to a folder (no drive letter; created with `diskpart` `create vdisk` and removed after; announced, rule I-14), filled to < 1 GiB free. Variant: free = 0 bytes | FAILED `AAM-SYS-05` in `prepare`, no rclone `transfer` call, 1 ACTION. Variant 0 bytes: the row cannot be written; it stays QUEUED, no rclone call, and runs after space is freed (arch s9 "a run whose row cannot be written never starts"; E2E-020 analogue) | E2E-008 |
+| CHAOS-13 | M3 | box (preferred) or box-seams | runtime disk full. Box-release: fill the system drive until free < `MinFreeRuntimeBytes`. Box-seams: `AAM_HOME` on a 3 GiB VHDX mounted to a folder (no drive letter; created with `diskpart` `create vdisk` and removed after; announced, rule I-14), filled to < 1 GiB free. Variant: free = 0 bytes | FAILED `AAM-SYS-05` in `prepare`, no rclone `transfer` call, 1 ACTION. Variant 0 bytes: the row cannot be written; it stays QUEUED, no rclone call, and runs after space is freed (arch s9 "a run whose row cannot be written never starts"; E2E-020 analogue) | E2E-008 |
 | CHAOS-14 | M3 | box-release + OWNER | NAS test quota: OWNER sets an FSRM hard quota on `aam-v2-test\trial` = used + 2 GiB; add 3 GiB of new files to the source | expected: FAILED `AAM-DST-11` with planned bytes and free bytes in the detail, before the transfer (03 s18.6 step 8). UNVERIFIED-H4: whether `GetDiskFreeSpaceExW` on the UNC path returns the quota-limited free space; if it returns the volume free space, the transfer starts and fails on "not enough space": record the observed status (expected per 03 s5 row 12: PARTIAL `errors` `AAM-RUN-02`) and escalate to Opus | E2E-027 |
-| CHAOS-15 | M2 (box-seams), M4 (VM calendar), M2 (VM jumps) | box-seams: `AAM_FAKE_NOW` = now + 11 min in a foreground run (box clock untouched, rule I-6). VM: host time sync off; jump +1 year with the service running, ticks, jump back; jump -2 h; calendar: set the VM clock to 2027-03-31 23:50, 2027-04-01 00:10, 2027-04-30 23:50, 2027-05-01 06:00 and run E2E-044..050/053..058 with real rclone local -> local | box-seams: FAILED `AAM-CLK-03`, no transfer, 1 ACTION (`clock:-:-:AAM-CLK-03`); a normal run after it: `OK` -> RESOLVED. VM jumps: rows for the wrong time FAIL in prepare; after the fix the real due is enqueued once (F-CLOCK 5). VM calendar: each E2E row's expected rows and mails (one CRITICAL `AAM-FY-01` on 05-01, none on 04-30) | E2E-210..214, E2E-044..058 |
+| CHAOS-15 | M2 (box-seams), M4 (box calendar), M2 (box jumps) | box-seams: `AAM_FAKE_NOW` = now + 11 min in a foreground run (box clock untouched, rule I-6). Box (named clock step, I-6): host time sync off; jump +1 year with the service running, ticks, jump back; jump -2 h; calendar: set the box clock to 2027-03-31 23:50, 2027-04-01 00:10, 2027-04-30 23:50, 2027-05-01 06:00 and run E2E-044..050/053..058 with real rclone local -> local | box-seams: FAILED `AAM-CLK-03`, no transfer, 1 ACTION (`clock:-:-:AAM-CLK-03`); a normal run after it: `OK` -> RESOLVED. Box jumps: rows for the wrong time FAIL in prepare; after the fix the real due is enqueued once (F-CLOCK 5). Box calendar: each E2E row's expected rows and mails (one CRITICAL `AAM-FY-01` on 05-01, none on 04-30) | E2E-210..214, E2E-044..058 |
 | CHAOS-16 | M1 | box-release | DB corruption. Stop the service (flag method). Move `aam.db`, `-wal`, `-shm` to `evidence\<Mn>\db-real\`. Copy a corrupted copy in: a copy of the real `aam.db` whose bytes 100..4195 are overwritten with zeros (harness). Start. Variant: also move all `aam.db.bak-*` aside and put corrupted copies in their place | expected: `aam.db.corrupt-<YYYYMMDD-HHmmss>` created; newest good `.bak` restored; Q5 `db_restored_from` = its file name; one WARNING `AAM-SYS-10`; service Running; rows since that backup are missing (expected, 04 s22 step 4). Variant: exit 5, Event Log 1901, service not running; the next watchdog run sends one CRITICAL `AAM-SYS-11` via `last_good_alerts.json`. Restore: stop, put the real files back, start, Q6 ok | E2E-215..217 |
 | CHAOS-17 | M1 | box-release | config corruption. (a) add `unknown_key = 1` to `config.toml` and restart the service. (b) add `smtp_password = "x"` (a fake value, not the real one). (c) truncate the file to half its bytes. Run the watchdog task twice within 12 h, once after | (a) service exits 5, Event Log 1900 with the key and line; SCM recovery tries again (same result); watchdog: one CRITICAL `AAM-SYS-12` via `last_good_alerts.json`; second run suppressed (`fallback_sent`); after `FailureRepeat` sent again. (b) the specific message "a secret must not be in config.toml; use aam set-secret". (c) same as (a) with the parse error. Restore by copying `config.toml.bak` (or the evidence copy) back; start; the backups resume; no `AAM-SYS-12` RESOLVED (class `system` has none) | E2E-131, E2E-186 |
 | CHAOS-18 | M1 | box-release + OWNER | Gmail 535: OWNER revokes the test account's app password; trigger an ACTION (LIVE-24 method) | Q4 `FAILED_PERM`, `smtp_code = 535`; Q5 `mail_banner` `{"code":"AAM-MAIL-01",...}`; Event Log 2100; the backup itself unaffected; healthcheck still pinged; SPK-16 reply text recorded. OWNER creates a new app password, `aam set-secret smtp_password`; `aam mail-test` SENT; banner cleared | E2E-140 |
 | CHAOS-19 | M1 | box-release | watchdog kill rule: `suspend.ps1` suspends the `AamBackup` PID (during a cloud transfer, D3 + bwlimit) | within about 40 min (`HeartbeatStaleKill` 30 min + up to `WatchdogEvery`): watchdog terminates the process, Event Log 3000, one WARNING `AAM-SVC-04`; the v2 rclone child dies with the Job Object; SCM recovery (or rule 1) restarts the service; sweep: ABANDONED `crash` + after_crash row that ends good; the next watchdog run with a fresh heartbeat closes the `service` incident (`service_ok`) with RESOLVED. Variant (idle): stop the service 4 times within 50 min, run the watchdog task after each stop: 3 starts, the 4th gives one CRITICAL `AAM-SVC-03` | E2E-129, E2E-126 |
 | CHAOS-20 | M7 | box-release | upgrade mid-run: during a cloud transfer run the RC setup and choose "Install now" | ABANDONED `upgrade` (phase kept); after start a `reason=upgrade` retry row; held `AAM-RUN-04`; retry good -> 0 mails; the crash-loop count excludes the upgrade row (03 s18.3) | E2E-196, E2E-121 |
-| CHAOS-21 | M7 | box-release (a), VM (b) | rollback. (a) after LIVE-82, idle: `aam rollback`. (b) VM: a test build N+1 whose migration raises `min_reader_version`, then `aam rollback` to N | (a) previous binaries restored, service starts on the additive schema, applies nothing, Q6 `user_version` stays at N+1's number; doctor PASS; the stop during rollback is ABANDONED `stop` only if a row was running (do it idle: see X-04/E-19). (b) old binary exits 5 + Event Log 1901; `aam rollback` exits 1 and points to the runbook; manual recovery from `aam.pre-<NNN>.db` per s7.4 works | E2E-198, E2E-199 |
+| CHAOS-21 | M7 | box-release (a), box (b) | rollback. (a) after LIVE-82, idle: `aam rollback`. (b) box: a test build N+1 whose migration raises `min_reader_version`, then `aam rollback` to N | (a) previous binaries restored, service starts on the additive schema, applies nothing, Q6 `user_version` stays at N+1's number; doctor PASS; the stop during rollback is ABANDONED `stop` only if a row was running (do it idle: see X-04/E-19). (b) old binary exits 5 + Event Log 1901; `aam rollback` exits 1 and points to the runbook; manual recovery from `aam.pre-<NNN>.db` per s7.4 works | E2E-198, E2E-199 |
 | CHAOS-22 | M2 | box-release | kill during maintenance `VACUUM INTO` (phase-kill on job `maintenance`, phase `run`) | maintenance row ABANDONED; a partial `aam.db.bak-<date>` may exist; then CHAOS-16 (main DB corrupted): auto-restore skips the partial backup (fails `quick_check`) and uses the next older | 04 s10 C1, E2E-216 |
 | CHAOS-23 | M1 | box-release | secrets corruption: stop, copy `secrets.dpapi` to evidence, overwrite it with 100 random bytes, start, run | service Running (secrets are read per job); the run FAILED `AAM-SYS-14`, 1 ACTION if mail can still be sent (it cannot: SMTP password unreadable -> notification FAILED, banner `AAM-MAIL-02`; record the observed path); restore the file; next run good | E2E-009 |
 | CHAOS-24 | M1 | box-release | foreground lock: run `aam run backup --target cloud` foreground with the service stopped, start the service during it | service Running, heavy worker waits; after the foreground run ends, sweep + pick (PROPOSED G-13 of 04) | E2E-190 |
 | CHAOS-25 | M3 | box-release | marker removed: OWNER renames `.AAM_TARGET_MOUNTED` on the NAS test folder | BLOCKED `AAM-DST-10` (root populated, no marker), 1 ACTION; rename back: next run PASS, `guard_passed`, RESOLVED (or adopt `write` if the owner prefers; record) | E2E-072, E2E-077 |
 | CHAOS-26 | M2 | box-release + OWNER | GCS permission removed: OWNER removes the test key's role on the bucket for one run; then restores it | FAILED with a fatal class (`AAM-CLD-05`, or `AAM-CLD-03` if the key is disabled), exit 7 without max-delete text (row 10) or probe failure (`AAM-DST-12`, see 04 s29 E-22), no retry row, 1 ACTION; restored: next run good, RESOLVED | E2E-005, E2E-099 |
-| CHAOS-27 | M3 | VM | DNS cut for GCS: point the VM's DNS at an unreachable server during a cloud transfer | transport fault (`AAM-CLD-01`) retryable, retry row; clock check UNVERIFIED offline; as CHAOS-11 | E2E-095 |
+| CHAOS-27 | M3 | box | DNS cut for GCS: point the box's DNS at an unreachable server during a cloud transfer | transport fault (`AAM-CLD-01`) retryable, retry row; clock check UNVERIFIED offline; as CHAOS-11 | E2E-095 |
 
 Clock rule repeated: no CHAOS step ever changes the trial-box clock (rule I-6).
 
@@ -975,7 +977,7 @@ Clock rule repeated: no CHAOS step ever changes the trial-box clock (rule I-6).
 
 | # | Item | How verified | Owner of the tick |
 |---|---|---|---|
-| G-1 | M0..M7 each done per 00 s7 (chunks, `go test ./...`, VM integration, mutation targets killed, LIVE and CHAOS of s3/s5 PASS, Opus verdict, SPK results applied) | evidence notes `LIVE_M0..M7` (s8.1) and the session-doc verdict lines | Opus |
+| G-1 | M0..M7 each done per 00 s7 (chunks, `go test ./...`, box integration, mutation targets killed, LIVE and CHAOS of s3/s5 PASS, Opus verdict, SPK results applied) | evidence notes `LIVE_M0..M7` (s8.1) and the session-doc verdict lines | Opus |
 | G-2 | Every SPK-01..26 resolved (result recorded and applied to 03/02) or explicitly accepted by the owner with the residual risk written down | SPK table s8.4, one row per SPK | Opus + owner for accepted ones |
 | G-3 | Every PROPOSED-ADD of 04 s30 and of this file (s9.1) either added to 03/01 by Opus or rejected with a reason; every errata candidate (04 s29, s9.2 here) decided in `ERRATA.md` | ERRATA s4 entries | Opus |
 | G-4 | `govulncheck ./...` clean on the release commit (no reachable vulnerability) | `tools/ci.ps1` output | Opus |
@@ -988,8 +990,8 @@ Clock rule repeated: no CHAOS step ever changes the trial-box clock (rule I-6).
 | G-11 | Owner question Q-1 (soak source) answered and recorded: ANSWERED 2026-11-28 (synthetic D8, `OWNER_DECISIONS` #10) | s4.1 | owner |
 | G-12 | Runbooks present and walked once: `docs/runbooks/nas-restore.md`, `gcs-noncurrent-restore.md`, `upgrade-rollback.md` (s7) | evidence | Opus |
 | G-13 | No secret, key, password, e-mail address, client data or bucket/NAS host name in the repo (public): secret scan of the release commit and of every committed golden and evidence note | scan output | Opus |
-| G-14 | Upgrade and rollback proven on the box (LIVE-82, CHAOS-20, CHAOS-21a) and refused-rollback on the VM (CHAOS-21b) | evidence | Opus |
-| G-15 | Wizard install on a clean VM proven (LIVE-80); uninstall `--keep-data` and `--purge` proven on the VM | evidence | Opus |
+| G-14 | Upgrade and rollback proven on the box (LIVE-82, CHAOS-20, CHAOS-21a) and refused-rollback on the box (CHAOS-21b) | evidence | Opus |
+| G-15 | Wizard install on a clean box proven (LIVE-80); uninstall `--keep-data` and `--purge` proven on the box | evidence | Opus |
 | G-17 | Release notes written (version, rclone version, known limits: locked files without VSS, browser certificate warning, noncurrent restore via console, ACL-denied files if SPK-11 fails) | file | Opus |
 | G-18 | Owner sign-off line: "release <Version> approved" with date, in the session doc | session doc | owner |
 
@@ -1098,7 +1100,7 @@ tables of memory/handles per day, the restart history (s4.5), Opus's signature l
 
 ### s8.4 SPK result row (session doc and LIVE note)
 
-| SPK | Date | Where (dev PC / VM / box) | Method | Result (facts, exit codes, log lines) | Matches 03? | Change applied (03/02 section) by Opus |
+| SPK | Date | Where (dev PC / box) | Method | Result (facts, exit codes, log lines) | Matches 03? | Change applied (03/02 section) by Opus |
 
 ---
 
@@ -1135,8 +1137,8 @@ tables of memory/handles per day, the restart history (s4.5), Opus's signature l
 | UNVERIFIED-H3 | Python `sqlite3` `mode=ro` on a WAL database allows `VACUUM INTO` and does not block the service writer beyond `busy_timeout` | LIVE-04 first use |
 | UNVERIFIED-H4 | FSRM quota visible to `GetDiskFreeSpaceExW` over SMB (P-05 / SPK-31) | CHAOS-14 |
 | UNVERIFIED-H5 | `NtSuspendProcess` through PowerShell `Add-Type` works on Server 2016 for a service process when run as Administrator | CHAOS-10 b, CHAOS-19 |
-| UNVERIFIED-H6 | a 3 GiB VHDX can be created and mounted to a folder with `diskpart` on the box without a reboot | CHAOS-13 box-seams variant (else VM only) |
-| Product | SPK-03, -11, -12, -13, -14, -15, -16, -17, -18, -19, -20, -21, -22, -23, -24, -25, -26 are proven by the LIVE/CHAOS steps named in s1; SPK-01, -02, -04..-10 by LIVE-13 and the dev PC/VM | s8.4 |
+| UNVERIFIED-H6 | a 3 GiB VHDX can be created and mounted to a folder with `diskpart` on the box without a reboot | CHAOS-13 box-seams variant (else the box variant of CHAOS-13) |
+| Product | SPK-03, -11, -12, -13, -14, -15, -16, -17, -18, -19, -20, -21, -22, -23, -24, -25, -26 are proven by the LIVE/CHAOS steps named in s1; SPK-01, -02, -04..-10 by LIVE-13 and the dev PC/box | s8.4 |
 
 ### s9.4 Owner questions raised by this file
 
