@@ -45,21 +45,21 @@ Service exit codes (service-specific, reported with `Stopped`; R3 one table, sam
 | winsys (21) | `RunService(name, handler func(args, <-chan ChangeRequest, chan<- Status) (bool, uint32)) error`; types `ChangeRequest{Cmd}`, `Status{State, Accepts, CheckPoint, WaitHint}`, `Cmd` Stop/Shutdown/Interrogate, states StartPending/Running/StopPending/Stopped, `AcceptStop|AcceptShutdown`; `EventLog(id, type, msg)` (ids 1..1000); `ComputerNames()`; `BootID()`; `EnablePrivilege("SeBackupPrivilege")` (R3, 21 s6.12a) |
 | paths (28) | `Bin`, `Root`, `Config`, `DB`, `Secrets`, `MaintenanceFlag`, `Heartbeat`, `LastGoodAlerts`, `LogsDir` (R3: 28's names, `Logs` was wrong) |
 | applog (25) | `Open(dir, Options{Prefix: "aam"})` (R3) |
-| config (01) | `Load` (strict; secret-in-config error), `Validate` |
-| secrets (01) | R3: `secrets.Store` loaded ONCE at startup (`Load(path)` returns `ErrUnreadable` -> AAM-SYS-14); see s6.2 step 2 for the reload rule |
-| store (02) | R3: `Open(ctx, OpenOptions{Mode: ModeService, Root, Now}) (*DB, OpenReport, error)` doing quick_check, auto-restore AND migration (pre-migration `VACUUM INTO aam.pre-NNN.db`) itself; errors `ErrReaderVersion` (-> code 6), `ErrNoDatabase` / `ErrCorruptNoBackup` / `ErrMigration` (-> code 9); `OpenReport{RestoredFrom, PreMigration, Applied}`; `(*DB).Close` |
+| config (01) | `LoadAndValidate(path, env) (*Config, []Problem, error)` (strict; secret-in-config error; `*Invalid` on error), `Validate(c, env)` |
+| secrets (01) | R3: `secrets.Open(path, cipher)` (no I/O); the `*Store` is passed to every user, and each use reads the file fresh (`Snapshot` returns `ErrUnreadable` -> AAM-SYS-14); see s6.2 step 2 |
+| store (02) | R3: `Open(ctx, OpenOptions{Mode: ModeService, Root, Now}) (*DB, OpenReport, error)` doing quick_check, auto-restore AND migration (pre-migration `VACUUM INTO aam.pre-NNN.db`) itself; errors `ErrReaderVersion` (-> code 6), `ErrNoDatabase` / `ErrCorruptNoBackup` / `ErrMigration` (-> code 7); `OpenReport{RestoredFrom, PreMigration, Applied}`; `(*DB).Close` |
 | notify (14) | `New(...)`, `(*Notifier).WriteLastGood(cfg) error`, `OneOff(ctx, kind, code, vars, runID)` (R3: AAM-SYS-10 WARNING after an auto-restore) |
 | rclone (10) | `NewTool(bin, stopGrace)` |
 | cloud (11), nas (12) | target constructors (nas only when `[nas]` exists) |
 | core/runner (07) | `New(Deps)`, `AcquireLock() (*Lock, error)` (R3: app polls it in its own loop, s6.2 step 6; `AcquireLockWait` blocks and cannot serve the SCM, so app does not use it), `Sweep(ctx, flagPurpose)`, `Run(ctx)` (both workers), `Wake()`; writes ABANDONED `stop`/`upgrade` rows on context cancel and recovers per-pass panics as FAILED `AAM-SYS-13` |
-| core/sched (08) | `New(Deps)`, `Run(ctx, startedAt)` (applies `StartupGrace` and the flag rule itself), `WriteHeartbeat(now) error` |
+| core/sched (08) | `New(Deps)`, `Run(ctx, startedAt)` (applies `StartupGrace` and the flag rule itself), package function `WriteHeartbeat(p paths.Paths, now time.Time, pid int, bootID string) error` (08 s3.1) |
 | web (17) | `New(Deps)`, `EnsureCert`, `Server.Serve(ctx, cert)` |
 | report, core/audit, core/maint, clockcheck, source | passed to runner Deps |
 
 ## s4 Data owned
 
 Writes: `Root\run\maintenance.flag` deletion (step 7, 03 s10.4); `last_good_alerts.json` via notify (s10.7);
-TLS files via web (s10.1); Event Log 100, 101, 190, 191 (R3 ids; were 1000, 1001, 1900, 1901; 03 s12). Owns the live config pointer.
+TLS files via web (s10.1); Event Log 100, 101, 190, 191, 192 (R3 ids; were 1000, 1001, 1900, 1901, 1902; 03 s12). Owns the live config pointer.
 
 ## s5 States and transitions
 
@@ -85,14 +85,12 @@ line. After EVERY numbered step below (and inside every wait loop) it does a non
    report Stopped code 1. Then open applog (`applog.Open`); failure -> logger to `io.Discard` (continue). Log `startup_step`
    for every step below with `step=N`. Then `winsys.EnablePrivilege("SeBackupPrivilege")` (R3, 21 s6.12a): the enabled
    privilege is inherited by every rclone child; failure -> WARN `privilege` (continue: files the account can read normally still back up).
-2. `config.Load` + `Validate`. Error-level problem (incl. "a secret must not be in config.toml") -> Event Log
-   190 (message = first problem), Stopped code 5. Warnings logged WARN. Then `secrets.Load`; unreadable ->
-   log ERROR `AAM-SYS-14`, continue with an empty secrets store (runs fail at prepare with SYS-14; web shows the
-   broken gate; `last_good_alerts.json` is not rewritten). **Secret reload rule (R3, FIXLIST O): secrets are loaded
-   exactly once here and held in the process; changing a secret from the CLI (`aam set-secret`, 22 s6.5) needs a service
-   restart; a change made through the dashboard (web `Set`) updates this same in-process store immediately.** There is
-   no file watcher and no per-send re-read. (NEEDED FROM OWNER: 01 s3.3 table row "notify per send", 17 s3.3 "reload when the
-   file changed on disk" and 14 must drop their reload wording.)
+2. `config.LoadAndValidate`. Error-level problem (incl. "a secret must not be in config.toml") -> Event Log
+   190 (message = first problem), Stopped code 5. Warnings logged WARN. Then `secrets.Open(path, cipher)` (no I/O) and
+   pass the `*secrets.Store` to every user. **Secrets are read FRESH on every use** (01 s3.3; decision 2026-11-28): a
+   CLI `aam set-secret` (22 s6.5) or a dashboard `Set` takes effect at once, no restart, no file watcher. Unreadable at
+   startup -> log ERROR `AAM-SYS-14` and continue; a use that needs the secret then fails with SYS-14 (runs fail at
+   prepare; web shows the broken gate; `last_good_alerts.json` is not rewritten by this).
 3. `store.Open(ctx, OpenOptions{Mode: ModeService, Root, Now})` (R3: one call does quick_check, auto-restore, the
    reader-version check and the migration, store 6.1): restored -> remember `OpenReport.RestoredFrom` (store wrote
    `db_restored_from` and moved the bad file to `aam.db.corrupt-*`). Errors: `ErrReaderVersion` -> Event Log 191
@@ -133,7 +131,7 @@ then start the Stop sequence with exit code 8, so SCM recovery restarts the serv
 panics are recovered by those modules and never reach the guard.
 
 ### s6.6 SetConfig (live config)
-Store the pointer atomically; `notify.WriteLastGood(new, secrets)` (WARN on failure). Restart-only keys
+Store the pointer atomically; `notify.WriteLastGood(new)` (WARN on failure). Restart-only keys
 (`dashboard.listen`, `[nas]` presence) take effect only after a restart.
 
 ### s6.7 Stop sequence
@@ -170,7 +168,7 @@ unit test pins `ShutdownStopGrace + ShutdownSlack <= 20 s`), `RestartExitCode` =
 ## s9 Logging and events
 
 `service_start`, `service_stop`, `startup_step`, `migration`, `db_restore`, `panic`, `privilege`. Event Log 100, 101, 190,
-191 (R3 ids). Notification: WARNING `AAM-SYS-10` after an auto-restore.
+191, 192 (R3 ids). Notification: WARNING `AAM-SYS-10` after an auto-restore.
 
 ## s10 Failure behaviour
 
@@ -220,8 +218,8 @@ Fakes: winsys fake SCM channel, tempenv, fakerclone.
 | APP-022 | component | Stop during an early startup step (R3) | Stop queued before step 3 completes | abort after the step, Stopped 0 | M1 |
 | APP-023 | component | Shutdown budget (R3) | `CmdShutdown` with hanging fakerclone | Stopped within `ShutdownStopGrace + ShutdownSlack` (15 s of fake clock) <= 20 s; row stays RUNNING or ABANDONED | M1 |
 | APP-024 | unit | Constants (R3) | | `ShutdownStopGrace + ShutdownSlack <= 20 s` | M1 |
-| APP-025 | component | Secrets loaded once (R3) | secrets file changed after start | service still uses the startup value; web `Set` updates the in-process value | M1 |
-| APP-026 | component | Exit code table (R3) | each failure | 5 config, 6 reader, 7 restart, 8 panic, 9 DB unrecoverable / migration | M1 |
+| APP-025 | component | Secrets read fresh (decision 2026-11-28) | secrets file changed after start; CLI `set-secret` | next use sees the new value, no restart; web `Set` the same | M1 |
+| APP-026 | component | Exit code table (R3) | each failure | 5 config, 6 reader, 7 DB unrecoverable / migration, 8 panic, 9 restart | M1 |
 | APP-015 | component | Interrogate | | current status echoed | M1 |
 | APP-016 | component | Goroutine panic | sched panics | RUNNING row FAILED SYS-13, Stopped code 8 | M1 |
 | APP-017 | component | Restart request | | Stopped code 9 | M5 |

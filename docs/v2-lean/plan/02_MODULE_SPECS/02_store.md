@@ -68,7 +68,7 @@ var (
     ErrMixedOccurrence = errors.New("store: rows of one occurrence differ in job/target/scheduled_for/deadline")
 )
 
-type Run struct {            // every column of 03 s3.2; NULL -> nil pointer
+type Run struct {            // every column of 03 s3.2; NULL -> nil pointer. Status is the plain DB text; status.IsGood/Category/etc. take status.Status, so callers convert with status.Status(run.Status) (03 s4.1)
     ID int64; Job, Target, FY string; PassOrder int; Trigger string; Reason *string
     ScheduledFor, EnqueuedAt time.Time; NotBefore, DeadlineAt *time.Time
     Status string; StatusReason *string; Phase string; Mode *string
@@ -127,7 +127,6 @@ Convenience: each write method also has a `(*DB)` wrapper that runs it in its ow
 | `Supersede(ctx, ids []int64, byID int64) (int, error)` | T | UPDATE status='MISSED', status_reason='superseded', ended_at=now, detail_json=json_patch(detail_json, '{"superseded_by":byID}') WHERE id IN (...) AND status='QUEUED'; returns rows changed | pk | tick step 6 |
 | `DeleteQueued(ctx, ids []int64) (int, error)` | T | (R3 F) DELETE FROM runs WHERE id IN (...) AND status='QUEUED'; returns rows deleted | pk | runner light-job superseding (08 s6.4) |
 | `DeleteQueuedRetries(ctx, job, target string) (int, error)` | T | DELETE WHERE job=? AND target=? AND status='QUEUED' AND status IN ('QUEUED','RUNNING') AND "trigger"='retry' | runs_open | tick step 6 |
-| `DeleteQueued(ctx, ids []int64) (int, error)` | T | DELETE WHERE id IN (...) AND status='QUEUED' | pk | runner (light-job superseding) |
 | `NextRunnable(ctx, jobs []string, now time.Time) (*Run, error)` | R | oldest id with `status IN ('QUEUED','RUNNING') AND status='QUEUED' AND job IN (?) AND (not_before IS NULL OR not_before <= ?)` ORDER BY id LIMIT 1; nil if none | runs_open | runner heavy/light worker |
 | `EarliestNotBefore(ctx, jobs []string) (*time.Time, error)` | R | MIN(not_before) over QUEUED rows of jobs with not_before NOT NULL | runs_open | runner (sleep until) |
 | `MarkRunning(ctx, id int64, s RunStart) error` | T | UPDATE status='RUNNING', started_at, boot_id, pid, run_dir WHERE id=? AND status='QUEUED'; 0 rows -> `ErrConflict` | pk | runner |
@@ -157,9 +156,9 @@ Convenience: each write method also has a `(*DB)` wrapper that runs it in its ow
 | `HeavyBusy(ctx, heavyJobs []string) (bool, *time.Time, error)` | R | true if a RUNNING row of heavyJobs exists, or a QUEUED row of heavyJobs whose occurrence (job,target,scheduled_for) has a row with status not QUEUED; second result = MAX(deadline_at) of those occurrences (for "busy until about") | runs_open + runs_occ | web (risky keys, 409), cli `status --busy`, setup upgrade |
 | `RunsBetween(ctx, from, to time.Time) ([]Run, error)` | R | (R3 F, ADDED-R3) all jobs and targets: `scheduled_for >= from AND scheduled_for < to` (half-open) ORDER BY scheduled_for, id | runs_occ | report (period rows), web `/reports/<period>` |
 | `NewestTransferredBackup(ctx, target, fy string) (*Run, error)` | R | (R3 F, ADDED-R3) newest by id of job='backup' rows of (target, fy) with `sync_started_at IS NOT NULL` and a terminal status; nil if none | runs_good scan | audit (13: `--one-way` choice, with D: one-way only when this row is good, mode SYNC and `deletes_held` false) |
-| `OccurrenceGood(ctx, job, target string, scheduledFor time.Time) (bool, error)` | R,T | (R3 D, ADDED-R3) group the occurrence's rows by fy; per fy take the NEWEST row (highest id). Good = at least one group and every group whose newest row is not RETIRED has `status.IsGood(job, newest.status)`. A FAILED/ABANDONED row healed by a later good retry therefore counts as good; a QUEUED/RUNNING newest row = not good (pending) | runs_occ | tick (gap/overdue), report, notify, 03 s18.13/18.14 |
+| `OccurrenceGood(ctx, job, target string, scheduledFor time.Time) (bool, error)` | R,T | (R3 D, ADDED-R3) group the occurrence's rows by fy; per fy take the NEWEST row (highest id). Good = at least one group and every group whose newest row is not RETIRED has `status.IsGood(job, status.Status(newest.status))`. A FAILED/ABANDONED row healed by a later good retry therefore counts as good; a QUEUED/RUNNING newest row = not good (pending) | runs_occ | tick (gap/overdue), report, notify, 03 s18.13/18.14 |
 | `OpenOccurrenceExists(ctx, job, target string) (bool, error)` | R | EXISTS QUEUED/RUNNING row of (job,target) | runs_open | web `/trigger` 409, cli `run` |
-| `MaxStartedAt(ctx) (*time.Time, error)` | R | MAX(started_at) over all rows (full scan; accepted: table small) | - | clockcheck callers (offline fallback, 03 s9 `ClockBehindSlack`) |
+| `MaxStartedAt(ctx, excludeRunID int64) (*time.Time, error)` | R | MAX(started_at) over all rows with `id <> excludeRunID` (0 = no exclusion; the caller passes its own `runs.id`, doctor passes 0; resolved, 27 s15); nil if none (full scan; accepted: table small) | - | clockcheck callers: runner prepare (07 s6.5), maint (07 s6.15 step 1), doctor (0); offline fallback, 03 s9 `ClockBehindSlack` |
 
 Good set: `status.GoodStatuses()` from `core/status` (SUCCESS, COPY_ONLY, LOCKED_FILES) for job `backup`. store imports
 `core/status` (L0) so the set has one definition; store never classifies by string prefix.
@@ -175,7 +174,6 @@ Good set: `status.GoodStatuses()` from `core/status` (SUCCESS, COPY_ONLY, LOCKED
 | `ExpireDecisions(ctx, now time.Time) (int, error)` | T | allow_deletes OPEN with expires_at <= now -> EXPIRED | decisions_open (scan by kind) | tick step 2 |
 | `RowsUsingDecision(ctx, decisionID int64) ([]Run, error)` | R,T | (R3 F) rows with `decision_id=?` ORDER BY id; the caller counts a NULL `files_deleted` as that row's `--max-delete` (fail safe, 07 s6.7 step 4) | scan | runner (remaining cap) |
 | `DeletedUnderDecision(ctx, decisionID int64) (int64, error)` | R,T | SUM(COALESCE(files_deleted,0)) of runs with decision_id=? (scan) | - | runner (remaining cap) |
-| `RowsUsingDecision(ctx, decisionID int64) ([]Run, error)` | R,T | SELECT runs WHERE decision_id=? ORDER BY id | - | runner (remaining cap, fail-safe NULL handling) |
 | `GetDecision(ctx, id) (Decision, error)` | R | pk | pk | web, cli |
 
 ### s3.5 incidents.go
@@ -196,13 +194,14 @@ Good set: `status.GoodStatuses()` from `core/status` (SUCCESS, COPY_ONLY, LOCKED
 |---|---|---|---|
 | `InsertNotification(ctx, Notification) (int64, error)` | T | INSERT; created_at = now if zero | notify |
 | `LastNotificationFor(ctx, incidentKey string) (*Notification, error)` | R,T | newest by id for key | notify (unsent retry timing) |
-| `NotificationsBetween(ctx, from, to time.Time) ([]Notification, error)` | R | created_at >= from AND < to | report (mail line) |
-| `ListNotifications(ctx, limit int) ([]Notification, error)` | R | newest first | web, support |
+| `NotificationsBetween(ctx, from, to time.Time) ([]Notification, error)` | R | created_at >= from AND < to AND kind <> 'EVENTLOG' (the Event Log marker is not a mail, 03 s3.5) | report (mail line) |
+| `ListNotifications(ctx, limit int) ([]Notification, error)` | R | newest first, kind <> 'EVENTLOG' (mails only; doctor "last mail outcome" and web lists rely on this) | web, support, doctor |
+| `HasEventLogMarker(ctx, runID int64) (bool, error)` | R,T | EXISTS notifications WHERE run_id = ? AND kind = 'EVENTLOG' (14 s6.1 step 0; written with `InsertNotification`) | notify |
 
 ### s3.7 settings.go (keys 03 s3.7 only)
 
 Key constants/builders: `KeyAdminHash`, `KeyViewerHash`, `KeyInstalledAt`, `KeyScheduleChangedAt(job, target)`,
-`KeyAdoptedMarkerID(target)`, `KeyFirstRun(target)`, `KeyBaselineSince(target)`, `KeyFirstRun(target)`, `KeyNASWokenByUs`, `KeyNASShutdownFailNights`,
+`KeyAdoptedMarkerID(target)`, `KeyFirstRun(target)`, `KeyBaselineSince(target)`, `KeyNASWokenByUs`, `KeyNASShutdownFailNights`,
 `KeyMinReaderVersion`, `KeyFYState(target, fy)`, `KeyFinalDeadline(target, fy)`, `KeyFYActiveSince(target, fy)`,
 `KeyFYRetiredAt(target, fy)`, `KeyMailBanner`, `KeyClockLast`, `KeyDBRestoredFrom`. Builders join with `:`
 exactly as 03 (e.g. `schedule_changed_at:weekly_report:` for target "").
@@ -347,7 +346,7 @@ takes `cutoff` and `keep` as parameters. Pool sizes and busy timeout are the lit
 ## s9 Logging and events
 `migration` (INFO: from, to, pre_copy), `db_restore` (WARN: corrupt_moved_to, restored_from), `retention` (INFO:
 runs_deleted, notifications_deleted - logged by maint with the counts store returns). No Event Log writes (app
-writes 191 from the returned error). No notifications.
+writes 191 / 192 from the returned error). No notifications.
 
 ## s10 Failure behaviour
 
@@ -361,7 +360,7 @@ writes 191 from the returned error). No notifications.
 | Clock jump forward | retention may purge rows earlier than 90 real days; rule 3-5 keep the needed rows |
 | Runtime disk full | write tx fails, error returned, nothing half-written |
 | DB locked/busy | busy error after 10 s (writer pool serialises in-process writers; watchdog/CLI writers in other processes wait) |
-| Damaged DB at start | s6.3; none restorable -> error -> app Event Log 191 + exit; watchdog AAM-SYS-11 fallback mail |
+| Damaged DB at start | s6.3; none restorable -> `ErrNoDatabase` / `ErrCorruptNoBackup` -> app Event Log 192 + exit 7; watchdog AAM-SYS-11 fallback mail |
 | Newer schema (rollback) | starts if min_reader_version <= newest |
 | Config invalid / secrets unreadable / SMB / rclone | not applicable |
 
@@ -436,6 +435,7 @@ All component tests use a real SQLite file in `t.TempDir()`.
 | STO-056 | component | Incident.Job round trip (R3 ER-10) | PutIncident with Job `report`, Target '' | GetIncident returns Job `report`; column exists after 001 | M2 |
 | STO-057 | component | ModeReadOnly (R3 S) | open good DB; open damaged DB | Write -> ErrReadOnly, file bytes unchanged; damaged -> ErrCorruptNoBackup, nothing moved | M1 |
 | STO-058 | component | OccurrenceGood (R3 D) | FAILED then later SUCCESS same fy; ABANDONED only; two fys one FAILED newest; newest RETIRED + other good; newest QUEUED | true; false; false; true; false | M2 |
+| STO-061 | component | MaxStartedAt excludeRunID (27 s15) | own row is the newest by started_at; one older row of another target | MaxStartedAt(ctx, ownID) returns the older row's started_at, not the own row's; MaxStartedAt(ctx, 0) returns the own row's; only the own row present -> nil | M2 |
 | STO-059 | component | NewestTransferredBackup / RunsBetween / SettingsWithPrefix (R3 F) | rows without sync_started_at newer than one with; period edges; prefix with `%` and `_` | older transferred row returned; half-open; exact prefix only | M2 |
 | STO-060 | component | UnresolvedAbandoned covers light jobs (R3 D) | ABANDONED report row, fy '' | returned | M1 |
 | INT-STO-001 | integration | power-cut style kill mid-write loop (child process killed) | VM | DB passes quick_check; committed rows present | M1 |

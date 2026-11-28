@@ -113,7 +113,7 @@ Callers: `cli` (`cmd_install.go`, `cmd_uninstall.go`, `cmd_rollback.go`), Inno s
 | cloud (11), nas (12) | `nas.New(...).Prepare`, `FreeBytes` through `NASProbe`; `MagicPacket` not used here | NAS probe |
 | core/runner (07) | `Enqueue` manual occurrence with first-upload state (`deadline_at = now + FirstUploadSessionHours`) | s6.8 step 3 |
 | cli (22) | verbs, exit-code mapping 0/1/3, elevation check before `Install` | all |
-| app (26) | service honours `FailureActionsOnNonCrashFailures` (exit codes 5-8), writes flag deletion at start | s6.5, s6.6 |
+| app (26) | service honours `FailureActionsOnNonCrashFailures` (exit codes 5-9), writes flag deletion at start | s6.5, s6.6 |
 | installer (30) | answers file written to a private temp folder, `{app}` populated | s6.1 |
 
 ---
@@ -216,7 +216,7 @@ the run (exit 1) except the probe steps, which only change answers (s6.9). Re-ru
 3. **Service** (`service.go`): name `AamBackup`, display `AAM Backup`, description fixed text, binary `"<Bin>\aam.exe" service` (the verb
    dispatch for service mode is owned by `cli`; the fixed argument is the verb `service`, 03 s15), start type **Automatic (Delayed Start)**, account from step 3 with
    its password, dependencies none (the DB and files are local). Recovery: first failure restart after 1 min, second 5 min, third 15 min,
-   reset period 1 day; **`FailureActionsOnNonCrashFailures = true`** (spec 26 s15: service-specific exit codes 5-8 trigger recovery). Exists ->
+   reset period 1 day; **`FailureActionsOnNonCrashFailures = true`** (spec 26 s15: service-specific exit codes 5-9 trigger recovery). Exists ->
    `ConfigureService` with the same values (always re-sets the account password, s6.3 step 1). Creating or reconfiguring a running service while
    it runs is refused: stop first (s6.6).
 4. **Watchdog task** (`task.go`): path `\AAM\Watchdog`, runs `"<Bin>\aam.exe" watchdog` as `SYSTEM` (highest privileges), triggers: at boot with
@@ -316,7 +316,7 @@ the run (exit 1) except the probe steps, which only change answers (s6.9). Re-ru
 Require elevation and the existence of `aam.exe.prev` (else exit 1 "nothing to roll back to"). Flag `purpose=rollback`; stop service;
 swap current -> `*.new-discard`, `*.prev` -> current for `aam.exe` and `rclone.exe`; restore `config.toml.bak` over `config.toml` **only when**
 the upgrade changed the config schema (`schema_version` of `.bak` != current) - otherwise leave the config; start the service; wait for Running.
-The old binary refusing the DB (exit 5/6 + Event Log 191) -> report failure and "use aam.pre-<NNN>.db, see docs/runbooks/upgrade-rollback.md", exit 1.
+The old binary refusing the DB (exit 6 + Event Log 191) -> report failure and "use aam.pre-<NNN>.db, see docs/runbooks/upgrade-rollback.md", exit 1.
 
 ---
 
@@ -388,7 +388,7 @@ by setup.
 | wizard pages, file copying, signing, uninstaller UI | `installer/aam.iss` (30) |
 | doctor checks themselves | `doctor` (19) |
 | cert generation | `web` (17) |
-| service run loop, exit codes 5-8 | `app` (26) |
+| service run loop, exit codes 5-9 | `app` (26) |
 | watchdog logic | `watchdog` (18) |
 | first-upload scheduling logic and state | `core/runner` (07) |
 | config schema, secret storage format | `config` / `secrets` (01) |

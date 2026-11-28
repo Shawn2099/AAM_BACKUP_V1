@@ -25,9 +25,20 @@ Experiment (with T-ER01): on the test server set the clock forward and back arou
 
 ## Test tasks (after development, before production)
 - T-ER01: experiments for the `--max-delete` formula (decision 1).
-- T-CLK: clock plausibility experiments (decision 2).
+- T-CLK: clock plausibility experiments (decision 2). Known gap, to run and record: a forward clock jump across April 1 that stays within `ClockForwardOfflineLimit` (8 days) of the last run's `started_at` passes the plausibility check by design (the next FY is allowed). The experiment must record what the system does (folders created, deadline action); the owner decides after the experiment whether to tighten the check.
 - T-SPK11: ACL-denied file read as `.\AamBackupSvc` (decision 7).
 
 ## Backlog
 - B-1: dedicated bulk-upload section (seeding progress, daytime limits, overdue suppression) - decision 4.
 - B-2: strip v1 migration/coexistence wording (decision 11).
+
+## Open, to answer
+
+Owner answers needed; the specs stay as written until answered.
+
+1. Is the SSH test server `innoviztawinserver2016` also the VM, and may its clock be changed for the T-CLK experiment? (Conflicts with 07 rules I-4 and I-6 until the owner answers.)
+2. Python for harness scripts on the box (Q-4). Recommended: rewrite them in PowerShell.
+3. Is v1 removed from the test server before the v2 tests run? (Decision 11 says fresh install; confirm.)
+4. Watchdog rule 3 skips first-upload targets while seeding (GAP-4, decision 4). Confirm it stays until backlog B-1.
+5. SPK gate G-2 covers SPK-01..32. Recommended: yes.
+6. Second time source `www.googleapis.com` (27 s6.1, `ClockCheckURLFallback` in 03 s9). Confirm.

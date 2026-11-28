@@ -75,7 +75,7 @@ type Deps struct {
     Cloud    CloudProbe                                      // wraps cloud.GCS (Prepare) + rclone lsjson / probe-object copyto+deletefile via rclone.Tool; NO bucket-settings call (R3 G)
     NAS      NASProbe                                        // wraps nas.SMB: Prepare(ctx, log, PrepareOptions{NoWake:true}), FreeBytes, DestIsLocal(ctx, root), AdminShareProbe, VersionsRoot
     Mail     MailProbe                                       // = mail.Probe(ctx, Settings, password, Options) ProbeResult (15 s3; connect + STARTTLS + AUTH, no DATA)
-    Clock    func(ctx context.Context) clockcheck.Result     // clockcheck.Checker.Check(ctx, now, lastStarted, clockcheck.ForBackup) (27 s5 doctor row; nothing is written to settings)
+    Clock    func(ctx context.Context) clockcheck.Result     // clockcheck.Checker.Check(ctx, now, lastStarted, clockcheck.ForFY) (27 s6.2 doctor row; ForFY so the forward-suspect warning applies; nothing is written to settings)
     HTTP     func(ctx context.Context, url string) (int, error) // healthcheck ping probe: HEAD/GET without the /start suffix
     RcloneVersion func(ctx context.Context) (string, error)
     Timeouts Timeouts                                        // PerCheck (PROPOSED-ADD 20 s), Total (PROPOSED-ADD 120 s)
@@ -118,7 +118,7 @@ running (read-only DB, no lock taken). Callers: `cli` (`doctor`), `setup` (end o
 | `cloud` (11) | `New`/`Prepare` (env from the key; no network), `Env()`, `RedactValues()`; the probes themselves are rclone commands run through `rclone.Tool` (`BuildProbe` = `lsjson --max-depth 1`, marker read, probe-object `copyto` + `deletefile` for row 23). **No `BucketSettings`**: the objectAdmin key cannot call `buckets.get`, so versioning/soft-delete/lifecycle cannot be read (R3 G) | cloud checks |
 | `nas` (12) | `New`, `Prepare(ctx, log, PrepareOptions{NoWake: true})` (ADDED-R3 in 12: if 445 is closed doctor reports it and does NOT send a magic packet or touch `nas_woken_by_us`), `FreeBytes`, `DestIsLocal(ctx, root)`, `Host`, `ShareRoot`, `VersionsRoot`, `AdminShareProbe` (ADDED-R3 in 12, row 31); `ShutdownArgs` is NOT run (no real shutdown, ever, from doctor) | NAS checks |
 | `mail` (15) | `Probe(ctx, Settings, password, Options) ProbeResult` (ADDED-R3 in 15) = dial, STARTTLS, AUTH, QUIT without sending a message | SMTP check |
-| `clockcheck` (27) | `Checker.Check(ctx, now, lastStarted, clockcheck.ForBackup)` (online when full; offline compare with `max(started_at)` from `store.MaxStartedAt` when quick); `Result{Kind, SkewS, Source, ForwardSuspect, Reason}` | clock check |
+| `clockcheck` (27) | `Checker.Check(ctx, now, lastStarted, clockcheck.ForFY)` (online when full; offline compare with `max(started_at)` from `store.MaxStartedAt(ctx, 0)` when quick); `Result{Kind, SkewS, Source, Plausible, ForwardSuspect, Reason}` | clock check |
 | `rclone` (10) | `Tool.CheckVersion(ctx, runDir) (version, fault)`, `BuildVersion()` (the pinned version string) | rclone check |
 | `source` (09) | none; the current FY folder is a read-only `os.Stat` through `Env.PathExists` (doctor never creates it) | source check |
 | `core/fy` (05) | `fy.Of(now)`, `FY.Name()`, `FY.Prev()` | source check |
@@ -187,7 +187,7 @@ Q = in quick mode. G = global, C = cloud, N = nas.
 | 16 | `tls_cert` | Q | G | `tls\server.crt` parses, not expired, not expiring in 60 d, key present, key ACL ok, SAN includes computer name | SAN lacks a current IPv4 or the FQDN (cert unchanged by design, V3 s10: only informs); expiring < 60 d | missing after the service ran once, unreadable, expired | service never started (no cert yet) |
 | 17 | `network_address` | Q | G | primary IPv4 is static or DHCP-reserved is not detectable: static -> PASS | DHCP-enabled adapter (detail: "recommend a fixed IP or DHCP reservation", V3 s10) | - | cannot determine |
 | 18 | `last_good_alerts` | Q | G | `last_good_alerts.json` exists, parses, `written_at` >= config.toml mtime - 1 min, same recipients and SMTP host as config | older than config (watchdog fallback would use old values) | missing or unreadable while a valid config exists (fallback mail impossible) | config invalid |
-| 19 | `clock` | Q | G | quick: offline check OK (not behind newest `started_at` - `ClockBehindSlack`, not forward > `ClockForwardOfflineLimit`); full: `clockcheck` online skew < `ClockSkewLimit` | offline "unverified"; skew between half the limit and the limit | skew >= `ClockSkewLimit` or clock behind newest row (FY actions would be refused) | full: could not reach Google (falls back to the offline result in the detail) |
+| 19 | `clock` | Q | G | quick: offline check OK (not behind newest `started_at` - `ClockBehindSlack`, not forward > `ClockForwardOfflineLimit`); full: `clockcheck` online skew < `ClockSkewLimit` | offline "unverified"; skew between half the limit and the limit; offline forward suspect (more than `ClockForwardOfflineLimit` after the newest row; ForFY) | skew >= `ClockSkewLimit` or clock behind newest row (FY actions would be refused) | full: could not reach Google (falls back to the offline result in the detail) |
 | 20 | `gcs_reachable` |  | C | `storage.googleapis.com:443` TCP + TLS handshake ok | - | cannot connect (proxy/firewall/DNS) | cloud disabled |
 | 21 | `gcs_access` |  | C | `lsjson --max-depth 1` of `gcs:<bucket>/<prefix>` exit 0 or exit 3 with an empty brand-new prefix (SPK-07/25) using the key from secrets; marker file state reported (`absent (new target)`, `present`) | marker present but `marker_id` differs from the stored adopted id (guard would BLOCK: `AAM-DST-xx`) - detail only | auth failure (`invalid_grant`, 401/403), bucket not found | needs `gcs_reachable` / secrets |
 | 22 | `gcs_bucket_settings` |  | C | read `storage.buckets.get`: object versioning ON; soft-delete policy reported; lifecycle keeps >= 2 noncurrent versions or documented rule | versioning OFF (data loss window), lifecycle deletes noncurrent after < `NoncurrentMinDays` (PROPOSED-ADD, 30), soft-delete 0; key has `objectAdmin` only so settings are not changeable (info) | - | cannot read (`storage.buckets.get` denied, SPK-14): SKIPPED `bucket settings not readable with this key; check in Cloud Console` |
@@ -341,7 +341,7 @@ Fakes: `fakewin` (service/task/firewall/ACL/rights/disk), `fakecloud`, `fakenas`
 | DOC-029 | component | `tls_cert` | ok / expiring in 30 d / expired / absent+service never started / SAN lacks IP | PASS / WARN / FAIL / SKIPPED / WARN | M2 |
 | DOC-030 | component | `network_address` | static / DHCP / unknown | PASS / WARN / SKIPPED | M2 |
 | DOC-031 | component | `last_good_alerts` | current / older than config / missing | PASS / WARN / FAIL | M2 |
-| DOC-032 | component | `clock` quick | offline ok / behind newest row / forward > 8 d | PASS / FAIL / WARN | M2 |
+| DOC-032 | component | `clock` quick (ForFY) | offline ok / behind newest row / forward > 8 d | PASS / FAIL / WARN | M2 |
 | DOC-033 | component | `clock` full | skew 1 min / 11 min / unreachable | PASS / FAIL / SKIPPED with offline text | M2 |
 | DOC-034 | component | `gcs_reachable` | dial fails | FAIL; gcs_access, bucket, role SKIPPED | M2 |
 | DOC-035 | component | `gcs_access` | auth error / bucket missing / ok empty prefix / marker mismatch | FAIL / FAIL / PASS / WARN | M2 |
@@ -406,7 +406,7 @@ PROPOSED-ADD catalogue gaps:
 - `cloud` `BucketSettings` and a probe-object write/delete helper in 11.
 - `winsys`: `ServiceConfig`, `AccountRights`, `TaskInfo`, `FirewallRule`, `ACLText`, `LocalIPv4s`, `DHCPEnabled`,
   `EventSourceRegistered`, `OSVersion` (spec 21 lists all of them).
-- `store` `ListNotifications` / `LastNotificationFor` for the last mail outcome; `clockcheck.Checker.Check` with `ForBackup`.
+- `store` `ListNotifications` / `LastNotificationFor` for the last mail outcome; `clockcheck.Checker.Check` with `ForFY`.
 - Constants of s8 (`DoctorCheckTimeout` etc.) into 03 s9.
 - Config validation "warnings" list must be returned as data by `config.Validate` (03 s8 already says so).
 

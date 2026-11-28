@@ -23,7 +23,7 @@ This package is the only place that starts `rclone.exe` (01 s3). It does five th
 Implements: D4 (rclone via os/exec in a Job Object), F07 (exit 7 by cause), F10 (stall = progress tuple not
 growing; per-step wall limits), F17 (exit 3 handling is the caller's, this package reports it), F21/F30 (flag
 parity, never-passed flags), F31 (named remote env; sanitising), E-11 (classifier rows 6 and 11), E-12
-(`--track-renames` on the cloud dry-run only). M0 spike facts: locked file = exit 1 + "being used by another
+(`--track-renames` on both dry-runs and the NAS SYNC transfer, never on cloud transfers or any `copy`; 03 s13.2 rows 5, 8). M0 spike facts: locked file = exit 1 + "being used by another
 process"; `--max-delete` = exit 7 after one delete; missing source = exit 3; stats every interval.
 
 Out of scope: every business decision (guards, G3 numbers, FY, statuses of measurement steps, retries, mail).
@@ -704,7 +704,7 @@ No Event Log IDs and no notifications are raised by this package.
 | RCL-005 | unit | row 3 smb | root `\\nas\b\Data\` | `\\nas\b\Data\.AAM_TARGET_MOUNTED` (one backslash) | M3 |
 | RCL-006 | unit | row 14 both kinds | | gcs incl. `--gcs-no-check-bucket` (PROPOSED), smb without | M2 |
 | RCL-007 | unit | row 4 gcs fy | remote `.../FY26-27` | + CLOUDX at the end | M0 |
-| RCL-008 | unit | row 4 smb | | ends with `--ignore-case-sync` (R3 A), no `--checkers` | M3 |
+| RCL-008 | unit | row 4 smb | | ends with NASX = `--ignore-case-sync --checkers 4` (R3 A), no `--fast-list` | M3 |
 | RCL-009 | unit | TREE whole_drive | WholeDrive=true | 6 extra `--exclude` pairs in 03 s9 order after the marker exclude | M0 |
 | RCL-010 | unit | row 5 gcs | | contains `--dry-run --track-renames`, CLOUDX; no `--max-delete` | M0 |
 | RCL-011 | unit | row 5 smb | | NASX | M3 |

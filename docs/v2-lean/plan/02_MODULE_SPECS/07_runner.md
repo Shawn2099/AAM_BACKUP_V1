@@ -225,19 +225,19 @@ func FYConfig(cfg *config.Config) (fy.Config, error)             // parses fy.ov
 | store (02) | `HasGoodSince(ctx, target, since time.Time) (bool, error)` (zero `since` = no lower bound); `LastGoodForFY(ctx, target, fy) (*store.Run, error)`; `LastGoodForTarget(ctx, target)`; `NewestTerminal(ctx, job, target, fy)`; `NewestWithStatus(ctx, job, target, fy, status)`; `ListRuns(ctx, store.RunFilter{...})` | first-upload state, previous-FY rule, audit one-way, decisions |
 | store (02) | `tx.SetShutdownDetail(ctx, id, json string)`; `tx.SetDecisionID(ctx, id, decisionID)` | Finish (03 s4.2 exceptions) |
 | store (02) | `GetSetting/SetSetting/DeleteSetting`, `GetTime/SetTime`, `GetInt/SetInt`, `GetJSON/SetJSON`; key builders `KeyInstalledAt`, `KeyAdoptedMarkerID(t)`, `KeyBaselineSince(t)`, `KeyNASWokenByUs`, `KeyNASShutdownFailNights`, `KeyFYState(t, fy)`, `KeyFYRetiredAt(t, fy)`, `KeyClockLast`; `KeyFirstRun(target)` (02 s3.7) (03 s3.7 `first_run:<target>`) | settings |
-| store (02) | `MaxStartedAt(ctx) (*time.Time, error)`; `VacuumInto(ctx, dest)`; `PruneBackups(root, keep)`; `PurgeRuns/PurgeNotifications/PurgeIncidents/PurgeDecisions/PurgeConfigChanges(ctx, cutoff) (int, error)` (ER-10) | maint |
+| store (02) | `MaxStartedAt(ctx, excludeRunID int64) (*time.Time, error)`; `VacuumInto(ctx, dest)`; `PruneBackups(root, keep)`; `PurgeRuns/PurgeNotifications/PurgeIncidents/PurgeDecisions/PurgeConfigChanges(ctx, cutoff) (int, error)` (ER-10) | maint |
 | store (02) | `IncidentsByFollowup(ctx, runID)`, `PutIncident(ctx, store.Incident)` | re-pointing of held follow-ups (s6.1b) |
 | fy (05) | `fy.Of`, `fy.FY.Name/Prev/Next/Start`, `fy.ExpectedPasses(cfg fy.Config, now, prev fy.Effective) ([]fy.Pass, error)`, `fy.EffectivePrev(target, now, fy.Stored, installedAt, cfg) fy.Effective` (inside `maint.LoadPrevFY`), `fy.OnGoodRun(e, target, runStartedAt, now) (Effective, Change)`, `fy.OnDeadline(e, target, now, clockAllows, hasQualifyingGood bool) (Effective, Change)`, `fy.OnExtend`, `fy.OnRetire` (errors `fy.ErrNotPreviousFY`), `fy.FoldersToCreate(cfg, now) []fy.FY`; `Change{Writes []fy.Setting; Retired, Held bool; CloseFinal string; CloseRetiredChanged bool}` | passes, retirement, decisions, maint |
 | guard (09) | `guard.Decide(m guard.Measurement, in guard.Inputs) guard.Result` (the single order; `Result.Need` names the next measurement: `probe`, `adopt`, `size`, `walk`, `create_folder`, `dryrun`, `free_space`); `guard.TargetFacts{DestIsLocal, MarkerPresent, RootEmpty, MarkerID, AdoptedID, Adopt *AdoptDecision, RootMissing, FirstRun}` (09 s3.1: `RootMissing` = probe exit 3, `FirstRun` = setting `first_run:<t>`); `guard.G3Input`, `guard.AllowDecision`, `guard.Limits`, `guard.Cap`, `guard.ExpiresAt`, `guard.Backstop(mode, maxDeleteHit, decisionID) (*Verdict, cancelDecision int64)` | guards, plan, decisions |
 | source (09) | `source.FirstRegularFile(ctx, root, ignore) (WalkResult, error)`; `source.CreateFYFolder(parent, f, now) (CreateResult, error)`; `source.Mtimes(root, rel) map[string]Mtime` (via `SourceFS`) | walk, folders, verify |
 | rclone (10) | `Tool.Run(ctx, rclone.Request{Step, Args, Env, RunDir, Limit, HardDeadline, StallWatch, NoOutputLimit, Redact, Handler}) (Result, error)` (error only for an invalid request -> `AAM-SYS-13`); `Tool.CheckVersion(ctx, runDir) (version, fault string)`; builders `BuildProbe/BuildMarkerRead/BuildMarkerWrite/BuildSize/BuildDryRun/BuildTransfer(TransferArgs)/BuildCheck(kind, src, remote, runDir, TreeOpts)` and `MarkerPath`; `ReadStdout(res, max)`, `ParseLsjsonRoot`, `ParseSizeJSON`, `ParseCombined(io.Reader)`; `Result.Summary` (`Plan`, `LockedPaths`, `FinalAttemptErrors`, `FinalErrorCount`, `MaxDeleteHit`), `Result.Stats`, `Result.Killed`, `Result.SpawnErr`; `TransportFault(kind, lines, stderr) rclone.Fault{Code, Retryable, Class, Phrase}`; `Classify(rclone.ClassifyInput{R, Transport, FirstUpload}) rclone.Outcome{Status, Reason, Fault, Retry, Row}`; `Handler{Copied(path), Progress(p)}`. `NoOutputLimit` is 10 s3.3 (R3 D) | all rclone steps |
-| target (core/target; types 12 s3, 11 s3) | `Target`: `Name, Kind, Root, Remote(target.Pass), Env, Prepare(ctx, log, target.PrepareOptions) error` (`*target.FaultError{Code, Retryable}`), `FreeBytes(ctx)` (-1 = n/a), `DestIsLocal(ctx) (bool, error)`, `Finish(ctx, target.FinishInput{AllPassesGood, RetryPending, RunDir}) (target.FinishResult{Attempted, Verified, Skipped, Error, Exit}, error)`. NAS only (type-asserted against an interface the runner declares itself, `versioned`, because core/target cannot name `nas.PurgeInput`): `VersionsDir(fy string, syncStartedAt) string`, `PurgeVersions(ctx, nas.PurgeInput{Now, ClockResult}) nas.PurgeResult`. (defined in 12 s3, file `core/target/target.go`): `target.MarkerInfo`, `target.ParseMarker(b []byte) (MarkerInfo, error)` (`MarkerInfo.ID` lowercase UUID), `target.NewMarkerJSON(id string, now time.Time, targetName, version string) []byte`, `target.NewMarkerID(r io.Reader) (string, error)` | guards, post, finish |
+| target (core/target; types 12 s3, 11 s3) | `Target`: `Name, Kind, Root, Remote(target.Pass), Env, Prepare(ctx, log, target.PrepareOptions) error` (`*target.FaultError{Code, Retryable}`), `FreeBytes(ctx)` (-1 = n/a), `DestIsLocal(ctx, root string) (bool, error)`, `Finish(ctx, target.FinishInput{AllPassesGood, RetryPending, RunDir}) (target.FinishResult{Attempted, Verified, Skipped, Error, Exit}, error)`. NAS only (type-asserted against an interface the runner declares itself, `versioned`, because core/target cannot name `nas.PurgeInput`): `VersionsDir(fy string, syncStartedAt) string`, `PurgeVersions(ctx, nas.PurgeInput{Now, ClockResult}) nas.PurgeResult`. (defined in 12 s3, file `core/target/target.go`): `target.MarkerInfo`, `target.ParseMarker(b []byte) (MarkerInfo, error)` (`MarkerInfo.ID` lowercase UUID), `target.NewMarkerJSON(id string, now time.Time, targetName, version string) []byte`, `target.NewMarkerID(r io.Reader) (string, error)` | guards, post, finish |
 | nas (12) | `nas.NextFailNights(prev int, r target.FinishResult) (next int, raise bool)` (pure) | finish |
-| notify (14) | `Notifier` interface in s3.1; `notify.RunEndInfo{Followup *store.Run, CrashLoop, FirstUploadDone bool, RetiredFY string, Verdicts []notify.Verdict}`; `notify.Event{Code, Target, FY, Guard, Extra, RunID, Vars}`; `notify.IncidentKey(class, target, fy, code, extra)`. `OnRunEnd` is idempotent per run id (14 s6.1 step 0) (a run already processed: no raise, no mail, no Event Log; 14 s6.2 step 4 covers only `LastRunID == runID` of the SAME key) - the sweep re-offers old ABANDONED rows (s6.12) | terminal, sweep |
+| notify (14) | `Notifier` interface in s3.1; `notify.RunEndInfo{Followup *store.Run, CrashLoop, FirstUploadDone bool, RetiredFY string, Verdicts []notify.Verdict}`; `notify.Event{Code, Target, FY, Guard, Extra, RunID, Vars}`; `notify.IncidentKey(class, target, fy, code, extra)`. `OnRunEnd` is idempotent per effect (14 s6.1 step 0): the Event Log write is skipped when its `EVENTLOG` marker for the run id exists, the outcome raise is skipped only when the key's `LastRunID == run.ID`, closing and follow-up release always run - the sweep re-offers old ABANDONED rows (s6.12) | terminal, sweep |
 | verify (13) | `verify.DailyPrecheck`, `verify.DecideDaily`, `verify.NormPath`, `audit.RowWriter` (this spec implements it, s6.3a), `audit.Job.Run(ctx, rows, rw)` | verify, audit |
 | report (16) | `report.Run(ctx, d, kind, scheduledFor) (status, faultCode string)` (bound into `ReportRunner`) | light worker |
 | runlog/applog (25) | `runlog.Create(runLogsDir, startedAt, job, target, fy, id) (runlog.Dir, error)`, `runlog.Open`, `Dir.File(name)`, `runlog.PurgeOlderThan(dir, age, now) ([]string, error)`; `applog.WithRunFile(base, path) (*slog.Logger, io.Closer, error)` | run folder, run.jsonl, maint |
-| clockcheck (27) | `Checker.Check(ctx, now, lastStarted time.Time, p clockcheck.Purpose) clockcheck.Result{Kind, SkewS, Source, ForwardSuspect, Reason}`, `Result.AllowsFYActions()`, `Result.DetailJSON()`, `Result.SettingJSON(at)`. The runner reads `MaxStartedAt` BEFORE its own row is marked RUNNING, so the row itself is never its own reference (27 s3 wants an exclusion parameter; this achieves it without one; earlier passes of the same occurrence do count, harmless) | prepare, maint |
+| clockcheck (27) | `Checker.Check(ctx, now, lastStarted time.Time, p clockcheck.Purpose) clockcheck.Result{Kind, SkewS, Source, ForwardSuspect, Reason}`, `Result.AllowsFYActions()`, `Result.AllowsDeadlineAction()`, `Result.DetailJSON()`, `Result.SettingJSON(at)`; `Result` fields `{Kind, SkewS, Source, Plausible, ForwardSuspect, Reason}`. The runner and maintenance call `store.MaxStartedAt(ctx, <own row id>)` (resolved: excludeRunID, 27 s15), so the row itself is never its own reference | prepare, maint |
 | faults (04) | `faults.Retryable(code) bool`, `faults.Lookup(code)` | retry rows |
 | paths/buildinfo (28) | `paths.Lock()`, `Heartbeat()`, `MaintenanceFlag()`, `DBBackup(day)`, `RunLogsDir()`, `LogsDir()`, `Paths.Root`; `buildinfo.IST()`, `buildinfo.Version` (R3: the earlier `Location()` is gone) | files |
 | sched (08) | calls `EnqueueOccurrence` and `Wake` every tick; job table has rows `(weekly_audit, cloud)` and `(weekly_audit, nas)` (ER-07) | - |
@@ -422,7 +422,7 @@ On a tx error nothing is written and the tick retries the same evaluation next t
 
 ### s6.5 Phase `prepare` [io] (pass.go)
 
-T11 first: `lastStarted := store.MaxStartedAt()` is read BEFORE the row is marked RUNNING (R3, see s3.3 clockcheck row);
+T11 first: `lastStarted := store.MaxStartedAt(ctx, row.ID)` (own row excluded by id; resolved: excludeRunID, see s3.3 clockcheck row);
 `startedAt := now`; `dir := runlog.Create(...)`. Failure -> T10 (`AAM-SYS-05` when `DiskFree(Root) < MinFreeRuntimeBytes` or unmeasurable,
 else `AAM-SYS-13`). Then `tx.MarkRunning(id, RunStart{...})`; failure -> log ERROR, row stays QUEUED, worker waits `TickInterval` (nothing ran).
 Open `run.jsonl` via `applog.WithRunFile`. If this row is the first row of its backup occurrence to start (no other row of the occurrence has `started_at`):
@@ -431,7 +431,7 @@ Open `run.jsonl` via `applog.WithRunFile`. If this row is the first row of its b
 1. **Clock**: `res := Clock.Check(ctx, now, lastStarted, purpose)` with `purpose = ForFY` when `source.mode = fy`, else `ForBackup`
    (weekly_audit uses `ForBackup` unless fy mode); write `detail.clock = res.DetailJSON()` and setting `clock_last = res.SettingJSON(now)`.
    - `res.Kind == SKEWED` -> FAILED `AAM-CLK-03` (Behind-the-last-run is already a SKEWED result in 27 s6.1 step 6).
-   - `OK` -> `Notify.CloseKey(notify.IncidentKey("clock","","","AAM-CLK-03",""), "clock_ok")`.
+   - `OK` -> `Notify.CloseFor(ctx, "", "", []string{"clock"}, "clock_ok")`.
    - `UNVERIFIED` -> continue (`AAM-CLK-02` is a log WARN only).
    - Remember `fyActionsAllowed = res.AllowsFYActions()` (`Kind != SKEWED && !ForwardSuspect`): it feeds `guard.Inputs.MayCreate` and s6.8.6 step 4.
 2. **rclone version**: `Tool.CheckVersion(ctx, runDir)` (limit `StepLimitVersion`, 10 s3.1). `fault == AAM-TOOL-03` -> FAILED `AAM-TOOL-03`;
@@ -472,7 +472,7 @@ Steps (each is `Tool.Run` with the builder named; `StallWatch=false`; stdout rea
    **exit 3 -> `MarkerPresent=false, RootEmpty=true, RootMissing=true`** (R3 D); other exit -> mapping, own code `AAM-DST-12`.
 2. If `MarkerPresent`: **`marker_read`** (`BuildMarkerRead`, row 3, `StepLimitMarker`): exit 0 -> `target.ParseMarker`; parse error -> FAILED `AAM-DST-13`;
    exit 3 or "object not found" -> `MarkerPresent=false` (raced delete); other -> mapping, own code `AAM-DST-12`.
-3. `DestIsLocal(ctx)`: error -> FAILED `AAM-DST-12`.
+3. `DestIsLocal(ctx, root)` (`root` = `Target.Root()`; 12 s3, R3 ER-14): error -> FAILED `AAM-DST-12`.
 4. Fill `m.Target = &TargetFacts{DestIsLocal, MarkerPresent, RootEmpty, RootMissing, MarkerID, AdoptedID: setting adopted_marker_id:<t>,
    FirstRun: setting first_run:<t> == "1", Adopt: open adopt_target decision}` where the decision is `store.OpenDecision(target, "", "adopt_target", now)`
    mapped to `guard.AdoptDecision{ID, Action, SeenMarkerID}` from its `params_json`.
@@ -501,7 +501,7 @@ Steps (each is `Tool.Run` with the builder named; `StallWatch=false`; stdout rea
 2. Numbers: `Plan.Deletes` = raw, `Plan.Moves`, `Plan.Copies`, `Plan.CopyBytes`; `real = guard.CountRealDeletes(raw, moves)`.
 3. `already` [pure over `store.RowsForOccurrence`, rows of the same fy with id < this id]: sum of `files_deleted`; for a row that reached `transfer` in SYNC mode with
    `files_deleted` NULL (killed, no final stats) add its `detail.plan.max_delete` instead (fail-safe upper bound; s15 Q3). (`store.SumDeleted` is NOT used: it counts NULL as 0.)
-4. Decision: `d := store.OpenDecision(target, fy, "allow_deletes", now)`; `used := ` the same NULL-aware sum over `store.RowsUsingDecision(d.ID)` (**NEEDED** 02); cap from `d.ParamsJSON`.
+4. Decision: `d := store.OpenDecision(target, fy, "allow_deletes", now)`; `used := ` the same NULL-aware sum over `store.RowsUsingDecision(ctx, d.ID)` (02 s3.4); cap from `d.ParamsJSON`.
 5. Fill `m.Plan = &guard.G3Input{Target, Raw, Moves, Uploads, Bytes, DestFiles, Already, Limits(cfg.guards), Decision: &guard.AllowDecision{ID, Target, FY, State, ExpiresAt, Cap, UsedDeleted}, Now}`;
    `Decide` returns Mode SYNC (MaxDelete, optional DecisionID) or COPY_ONLY with the G3 verdict, then (NAS) asks for `free_space`.
 6. **Need `free_space`** (NAS only): `FreeBytes(ctx)` (limit `StepLimitProbe`); error/timeout -> FAILED `AAM-NAS-05`; `Decide` yields `fail AAM-DST-11` when `free < bytes + MinFreeNASBytes`.
@@ -611,7 +611,7 @@ Precondition: the caller holds the lock. Steps:
       (R3 D: report and maintenance rows have `deadline_at = scheduled_for + LightJobWindow`, so ABANDONED `weekly_report`, `monthly_report` and `maintenance` rows are retried by the same rule. The old
       "light jobs are never re-run" rule, Q4, is gone.)
    d. else -> no row; `OnRunEnd(row, RunEndInfo{})` (not deferred).
-   e. The Event Log write is inside `OnRunEnd` (14 s6.1 step 1). Idempotency per run id is a NEEDED property of notify (s3.3); the runner does not keep its own "already notified" memo.
+   e. The Event Log write is inside `OnRunEnd` (14 s6.1 step 1). Idempotency per effect (not per call) is a NEEDED property of notify (s3.3, 14 s6.1 step 0); the runner does not keep its own "already notified" memo.
    f. If no row of the occurrence is QUEUED/RUNNING afterwards and job is backup: `endOccurrenceIfComplete`.
 4. QUEUED rows are not touched. Log `startup_step` (step=`sweep`, counts). Return the report.
 
@@ -626,7 +626,7 @@ Precondition: the caller holds the lock. Steps:
 ### s6.14 Light worker dispatch [io]
 
 T11 with `phase=run`, then by job:
-- `maintenance`: `res := Maint.Run(ctx, row)`; status/fault from `res`; `detail.clock = res.Clock.DetailJSON()`.
+- `maintenance`: `res := Maint.Run(ctx, row)` (maint reads `MaxStartedAt(ctx, row.ID)`, s6.15 step 1); status/fault from `res`; `detail.clock = res.Clock.DetailJSON()`.
 - `weekly_report` / `monthly_report`: `status, fault := Report(ctx, kind, scheduled_for)` (16 s3 `report.Run`; it renders, sends through `notify.SendReport` and maps the SMTP outcome to
   `AAM-MAIL-01/02` itself, R3 I). `status == SUCCESS` -> SUCCESS; else FAILED with `fault` (`AAM-SYS-13` if empty).
 - Terminal write (s6.16) without follow-up rows; stop -> T14 (the sweep retries it inside `LightJobWindow`).
@@ -635,7 +635,7 @@ T11 with `phase=run`, then by job:
 ### s6.15 maint.Run [io] (maint package)
 
 Order and gating (R3: the DB backup is NOT gated on clock trust; only the actions that depend on the calendar are):
-1. **Clock**: `res := Clock.Check(ctx, now, store.MaxStartedAt(), ForFY)`; write `clock_last`. `fyOK := res.AllowsFYActions()`, `deadlineOK := res.AllowsDeadlineAction()`. `OK` -> `Notify.CloseKey(clock key, "clock_ok")`.
+1. **Clock**: `lastStarted := store.MaxStartedAt(ctx, row.ID)` (own row excluded); `res := Clock.Check(ctx, now, lastStarted, ForFY)`; write `clock_last`. `fyOK := res.AllowsFYActions()`, `deadlineOK := res.AllowsDeadlineAction()`. `OK` -> `Notify.CloseFor(ctx, "", "", []string{"clock"}, "clock_ok")`.
    Nothing is skipped here; the gates are per step below. A `SKEWED` result makes the final Result FAILED `AAM-CLK-03` (unless an earlier step already failed).
 2. **DB backup** (dbbackup.go; always runs, R3): `name = Paths.DBBackup(now)` (`aam.db.bak-<IST date>`). `store.VacuumInto(ctx, name)` ALWAYS (02 s6.6 replaces a same-day file atomically via a `.tmp`; the earlier
    "file exists -> skip" rule is gone, a second run the same day simply refreshes it). Error -> step failed (`AAM-SYS-05` when runtime free < `MinFreeRuntimeBytes`, else `AAM-SYS-13`).
@@ -955,10 +955,11 @@ Layers: unit = pure helpers; component = tempenv + real SQLite + fakerclone + fa
 | RUN-291 | component | nas row, nas removed | | FAILED AAM-SYS-13 | M3 |
 | RUN-292 | component | full night E2E (fakerclone) | cloud 3 passes, one transport blip | terminal set matches table s5.1 only | M4 |
 | RUN-300 | component | maint all ok | clock OK | SUCCESS; backup file; purge called; Close clock | M1 |
-| RUN-301 | component | clock skewed | | only clock step; FAILED AAM-CLK-03; no purge, no backup | M2 |
-| RUN-302 | component | clock unverified forward-suspect | | FAILED AAM-CLK-03, steps skipped | M2 |
-| RUN-303 | component | clock unverified ok | offline, recent runs | steps run, SUCCESS | M2 |
-| RUN-304 | component | db backup exists today | | skipped, no error | M1 |
+| RUN-301 | component | clock skewed | | DB backup runs; retention, FY folders and deadline steps skipped; FAILED AAM-CLK-03 (s6.15 steps 2-6, s10) | M2 |
+| RUN-302 | component | clock unverified forward-suspect | | DB backup and retention run; FY folders and deadline steps skipped; SUCCESS, WARN log (s10) | M2 |
+| RUN-303 | component | clock unverified ok | offline, recent runs, `Plausible` | all steps run incl. deadline step, SUCCESS | M2 |
+| RUN-303b | component | clock unverified not plausible | offline, `Plausible` false, not forward-suspect, day after the deadline, no good run | folders created (`fyOK`); deadline step skipped (no hold, no FY-01); SUCCESS | M4 |
+| RUN-304 | component | db backup exists today | | refreshed atomically via `.tmp` (s6.15 step 2), no error | M1 |
 | RUN-305 | component | keep 7 | 9 backup files + pre-001 + corrupt | 2 oldest bak deleted; others untouched | M1 |
 | RUN-306 | component | vacuum fails low disk | DiskFree < 1 GiB | FAILED AAM-SYS-05, retention still ran | M1 |
 | RUN-307 | component | retention | rows 91 and 89 days old, newest good row 200 days | 91-day rows purged except newest good; dirs purged | M1 |
@@ -1000,7 +1001,7 @@ Layers: unit = pure helpers; component = tempenv + real SQLite + fakerclone + fa
 - Q1 (interpretation): "Connectivity retried 3 x 30 s" read as 1 + `ConnectRetries` attempts.
 - Q2 (spec 08): a catch-up whose deadline has already passed is still enqueued by 03 s18.2 and ends MISSED/budget per pass (one `AAM-RUN-03` per pass). Reviewer may prefer the tick to record it as a gap.
 - Q3: unknown `files_deleted` of a killed SYNC row is counted as its `--max-delete` (fail-safe, reduces allowance).
-- Q4: light jobs abandoned by a crash are not re-run (deadline NULL); a lost weekly report waits for next week.
-- Q5: maintenance skips DB backup and retention when the clock is untrusted (stricter than 03 s18.7, which gates only FY actions).
+- Q4 (superseded by R3 D): ABANDONED light-job rows are retried inside `LightJobWindow` (s6.12 step 3c).
+- Q5 (superseded by R3): the DB backup is never gated on the clock; retention is skipped only when SKEWED; FY steps follow `AllowsFYActions` / `AllowsDeadlineAction` (s6.15).
 - Q6: `app` must decide how long startup may block in `AcquireLockWait` while a foreground `aam run` holds the lock (SCM start timeout).
 - Errata candidates (also in the final report): E-a `deletes_held` (s6.8.6); E-b retry rows in 03 s18.14; E-c `StepLimitCheck` = remaining budget can fail a good transfer that ended near the deadline (suggest `+ HardKillGrace`); E-d 03 s3.3 says maintenance expires `allow_deletes`, 03 s18.2 step 2 says the tick (this spec follows the tick).

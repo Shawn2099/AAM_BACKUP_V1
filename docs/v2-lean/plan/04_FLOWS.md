@@ -167,7 +167,7 @@ healthcheck, and the occurrence end. F-NIGHTLY-NAS (s3) reuses every step and li
 
 1. Clock: `clockcheck.Check` (F-CLOCK). W: `detail.clock`, settings `clock_last`.
    D: `SKEWED` -> FAILED `AAM-CLK-03` -> Part I. D: offline and behind (`now < max(started_at) - ClockBehindSlack`)
-   -> FAILED `AAM-CLK-03` -> Part I. D: offline, not behind -> `UNVERIFIED` (`Plausible` recorded in `detail.clock`; it gives no deadline action, 27 s6.2), `AAM-CLK-02` in `detail.clock` only
+   -> FAILED `AAM-CLK-03` -> Part I. D: offline, not behind -> `UNVERIFIED` (`Plausible` recorded in `detail.clock`; it only decides the deadline action in maintenance, 27 s6.2), `AAM-CLK-02` in `detail.clock` only
    (no mail), continue. D: `OK` -> close class `clock` (`clock_ok`), continue. (Before going offline the second HTTPS Date source `ClockCheckURLFallback` is tried, 27 s6.1 step 3.)
 2. rclone version: argv 03 s13 row 1 (limit 30 s). D: spawn error -> FAILED `AAM-TOOL-03`. D: first line is not
    `rclone v1.76.0` -> FAILED `AAM-TOOL-01`. W: `runs.rclone_version`, `commands.jsonl`.
@@ -1188,8 +1188,9 @@ Ref: 02/26_app s6 (lifecycle), 02/01_config s6, 02/02_store s6/s10, 02/07_runner
    (retry every `TickInterval`, log `startup_step` waiting).
 7. Delete `run\maintenance.flag` (after the sweep read its purpose).
 8. Report Running to the SCM. Start tick (no enqueue for `StartupGrace`), heavy and light workers, HTTPS (create the
-   self-signed cert when missing, unreadable or expired; never on an IP change). Event Log 1000, event `service_start`.
-   Secrets are read per job (an unreadable file fails jobs with `AAM-SYS-14`, it does not stop the service).
+   self-signed cert when missing, unreadable or expired; never on an IP change). Event Log 100 (R3 id), event `service_start`.
+   Secrets are read fresh on every use (01 s3.3): a CLI `set-secret` takes effect at once, no restart. An unreadable
+   file fails the use with `AAM-SYS-14`; it does not stop the service.
 
 ### F-STOP
 
@@ -1197,13 +1198,13 @@ Ref: 02/26_app s6 (lifecycle), 02/01_config s6, 02/02_store s6/s10, 02/07_runner
 2. A running rclone gets `StopGrace`, then the Job Object is closed (`Killed=stop`).
 3. The RUNNING row -> terminal ABANDONED, `status_reason=upgrade` if `maintenance.flag` purpose is `upgrade`, else `stop`;
    phase kept; `detail.killed=stop`. Light-worker rows the same. No retry row now (the next startup's sweep writes it).
-4. Close HTTP server, DB, Event Log 1001, event `service_stop`. Report Stopped.
+4. Close HTTP server, DB, Event Log 101 (R3 id), event `service_stop`. Report Stopped.
 
 ### F-START / F-STOP E2E tests
 
 | ID | Scenario | Fakes | Steps | Expected | M |
 |---|---|---|---|---|---|
-| E2E-185 | Clean start | FW, FC | start | Event Log 1000; flag deleted; heartbeat written; no enqueue in 3 min | M1 |
+| E2E-185 | Clean start | FW, FC | start | Event Log 100; flag deleted; heartbeat written; no enqueue in 3 min | M1 |
 | E2E-186 | Config invalid / secret in config | FW | unknown key; then `smtp_password = "x"` | exit 5 + 190 with the key and line; second: the specific secret error | M1 |
 | E2E-187 | Reader version refused | - | DB `min_reader_version=99` | exit 6, 191 (R3, ER-03) | M1 |
 | E2E-188 | Migration copy | - | DB at version 1, binary with migration 002 | `aam.pre-002.db` exists, `user_version=2` | M1 |

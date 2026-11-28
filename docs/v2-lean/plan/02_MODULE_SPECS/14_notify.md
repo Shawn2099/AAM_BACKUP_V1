@@ -47,7 +47,7 @@ type Deps struct {
     Log     *slog.Logger
     Env     URLEnv                                  // Hostname, LookupHost, LocalIPv4 (DashboardURL)
 }
-type EventLogWriter interface { Info(id uint32, msg string) error; Warning(id uint32, msg string) error; Error(id uint32, msg string) error }
+type EventLogWriter interface { Info(id int, msg string) error; Warning(id int, msg string) error; Error(id int, msg string) error } // int ids, as winsys.EventLog(id int, typ, msg) (21_winsys.md); ids 1..1000
 func New(d Deps) *Notifier
 
 type RunEndInfo struct {
@@ -73,7 +73,7 @@ func (n *Notifier) OneOff(ctx context.Context, kind, code string, vars map[strin
 func (n *Notifier) SendReport(ctx context.Context, r ReportMail) (ReportResult, error) // R3 I: carries the SMTP detail report needs for AAM-MAIL-01 vs 02 (called by report 16 only; the runner's `Notifier` interface does not carry it)
 type ReportResult struct { Outcome string; SMTPCode int; AuthRejected bool; Quota bool; Err string; MessageID string } // Outcome = a notifications.outcome value; Err short, no password
 func (n *Notifier) Flush(ctx context.Context) error                    // releases expired holds (ReleaseDueHolds) and sends every due mail
-func (n *Notifier) ReleaseDueHolds(ctx context.Context, now time.Time) (int, error) // DB only, no network: clears `held_until` of every open incident whose hold expired (store.HeldExpired) so the next Flush sends it; returns the count. Caller: sched tick step 2 (08 s3.1)
+func (n *Notifier) ReleaseDueHolds(ctx context.Context, now time.Time) (int, error) // DB only, no network: for every open incident from `store.HeldExpired(now)` applies the s6.12 step 1 rule (follow-up RUNNING -> keep holding; QUEUED, terminal non-good or missing -> clear `held_until`) so the next Flush sends it; returns the count released. Caller: sched tick step 2 (08 s3.1)
 func (n *Notifier) Ping(ctx context.Context, kind PingKind)            // PingStart | PingSuccess | PingFail
 func (n *Notifier) WriteLastGood(cfg *config.Config) error
 func ReadLastGood(path string, unprotect func([]byte) ([]byte, error)) (LastGood, string /*password*/, error)
@@ -134,12 +134,15 @@ Mail banner: `''` -> `AAM-MAIL-01` (535/534) or `AAM-MAIL-02` (other final failu
 ## s6 Algorithms
 
 ### s6.1 OnRunEnd(run, info) (I/O)
-0. (R3 F) Idempotent per run id: if `notifications` already has a row with `run_id = run.ID` for this call's kind, or the incident's `LastRunID == run.ID`, return nil without raise, mail or Event Log (the sweep re-offers old ABANDONED rows, 07 s6.12).
-1. Event Log (s6.10) for the terminal status per 03 s4.1 column (statuses without an ID write nothing).
+0. (R3 F, revised 2026-11-28) Idempotent per effect, not per call. The sweep re-offers old ABANDONED rows (07 s6.12), so each effect is checked on its own and a re-offer completes whatever did not finish:
+   - step 1 (Event Log) is skipped when a `notifications` row with `run_id = run.ID` and `kind = 'EVENTLOG'` exists (the marker, s6.10).
+   - step 5 (raise) is skipped only when the incident for its key (s6.2) already has `LastRunID == run.ID`.
+   - steps 2-4 (closing, RetiredFY close, follow-up release) ALWAYS run; each does nothing when nothing is left (a released incident has no hold; a closed incident is not in OpenIncidents).
+1. Event Log (s6.10) for the terminal status per 03 s4.1 column (statuses without an ID write nothing and no marker). After the attempt, insert the `EVENTLOG` marker row (step 0) whatever the write outcome (`WRITTEN` or `WRITE_ERROR`, `incident_key` NULL).
 2. Closing (s6.5) over `OpenIncidents(target=run.Target)` for every terminal row (good or not; a FAILED run whose verdicts contain `G1 PASS` still closes a G1 block).
 3. If `info.RetiredFY != ""`: `CloseKey(IncidentKey("final", run.Target, info.RetiredFY, "AAM-FY-01", ""), "good_run")` (RESOLVED if mailed).
-4. Follow-up release: `IncidentsByFollowup(run.ID)`; for each still open after step 2: if `status.IsGood(run.Job, run.Status)` the incident was not closed by its own rule -> release (mail now, fail toward telling); if not good -> release (03 s18.10 b): clear hold and send now (s6.3).
-5. Raise for the outcome using the table s6.1a. Skip when the code's class is `mail` or the job is not backup/weekly_audit/report/maintenance.
+4. Follow-up release: `IncidentsByFollowup(run.ID)`; for each still open after step 2 and still held (a released incident has no hold, so a re-offer does not mail again): if `status.IsGood(run.Job, status.Status(run.Status))` the incident was not closed by its own rule -> release (mail now, fail toward telling); if not good -> release (03 s18.10 b): clear hold and send now (s6.3).
+5. Raise for the outcome using the table s6.1a. Skip when the code's class is `mail` or the job is not backup/weekly_audit/report/maintenance. Also skip when the incident for `IncidentKey(class, run.Target, run.FY, code, "")` already has `LastRunID == run.ID` (raised for this run before a crash). s6.2 sets `LastRunID` on every raise, so a crash between step 4 and this raise leaves it unset and the raise runs.
 6. LOCKED_FILES: run s6.8 escalation for (target, fy). Any good backup row: s6.8 closing for open `locked` incidents of (target, fy).
 7. `info.FirstUploadDone`: `OneOff(INFO, "AAM-RUN-07", vars, &run.ID)`.
 
@@ -197,7 +200,7 @@ Kind, critical and class come from `faults.Lookup(code)` (03 s6 columns). Key = 
 For each open incident `inc` of the run's target:
 0. (R3 ER-10) Incident set: `OpenIncidents(target = run.Target)`. When `run.Target == ""` (report, maintenance) only incidents with `inc.Target == ""` AND `inc.Job == run.Job` are candidates, so a good weekly_report run closes its own earlier `run_failed` incident and never an unrelated one.
 1. FY filter: proceed only if `inc.FY == ""` or `inc.FY == run.FY` or (`inc.Class == "blocked"` and `*inc.Guard == "TARGET"`). (R3 ER-08: TARGET-guard incident keys carry fy `-`, so they are target-wide by key as well.)
-2. Run-based classes (`run_failed`, `blocked`, `copy_only`, `crash_loop`, `stale`): `status.ClosesIncident(inc.Class, guard, outcome)` where outcome carries job, status, mode, verdicts (spec 03 defines the outcome type). `stale` incidents have fy "" (target-wide). Class `audit` is NOT closed per row (R3 F: occurrence-level, 13 wins over this spec's earlier per-row rule): it is closed only by `AuditEnd` (s3), so one VERIFIED pass of an occurrence cannot close an incident that another pass of the same occurrence is about to re-raise.
+2. Run-based classes (`run_failed`, `blocked`, `copy_only`, `crash_loop`, `stale`): `status.ClosesIncident(status.Incident{Class, Guard, Target, FY, Job}, status.Outcome{Job, Target, FY, Status, Mode, Verdicts}) (closes bool, note string)` (spec 03_status, closes.go; the outcome is built from the run row and its `detail.verdicts`). `stale` incidents have fy "" (target-wide). Class `audit` is NOT closed per row (R3 F: occurrence-level, 13 wins over this spec's earlier per-row rule): it is closed only by `AuditEnd` (s3), so one VERIFIED pass of an occurrence cannot close an incident that another pass of the same occurrence is about to re-raise.
 3. Note: `good_run`, `guard_passed`, `sync_good`, `audit_ok` per 03 s7.3.
 4. Close: `CloseIncident(key, now, note)`. RESOLVED (s6.6) if `inc.FirstMailedAt != nil` and the class's RESOLVED column is "if mailed" (or "good run only" for `final` with note `good_run`).
 Owner-module closes (`CloseKey`/`CloseFor`): classes `clock` (clock_ok), `shutdown` (shutdown_ok, no RESOLVED), `service` (service_ok), `system` (condition_gone, no RESOLVED), `final`/`retired_changed` (decision: no RESOLVED, E-07), `blocked` G1 via retire_folder (decision, RESOLVED if mailed), `locked` (file_copied).
@@ -234,7 +237,7 @@ Closing: for every good backup row of (target, fy) and every open `locked` incid
 - `DashboardURL`: `cfg.Dashboard.PublicURL` without trailing `/` if set; else `https://<host>:<port>` where port = port of `dashboard.listen`, host = `Env.Hostname()` if `Env.LookupHost(host)` succeeds, else the first non-loopback IPv4 of `Env.LocalIPv4()`, else the hostname anyway.
 
 ### s6.10 Event Log (`eventlog.go`)
-Run end: ID per 03 s4.1 column via `status` (200 Information, 201 Warning, 202 Error, 203 Error; R3: ids renumbered into 1..1000 by 21 s6.11, 03 s12 to follow); message `"<Label> - <job> <target> <fy> run <id> <code>"` (empty parts omitted). Mail failure (any final outcome FAILED_TEMP or FAILED_PERM): 2100 Error, message `"<AAM-MAIL-01|02>: <subject> - <error>"`. Event Log write errors: log `eventlog` WARN, never fail the caller.
+Run end: ID per 03 s4.1 column via `status` (200 Information, 201 Warning, 202 Error, 203 Error; R3: ids renumbered into 1..1000 by 21 s6.11, 03 s12 to follow); message `"<Label> - <job> <target> <fy> run <id> <code>"` (empty parts omitted). Mail failure (any final outcome FAILED_TEMP or FAILED_PERM): 210 Error (R3 id, 03 s12; was 2100), message `"<AAM-MAIL-01|02>: <subject> - <error>"`. Event Log write errors: log `eventlog` WARN, never fail the caller.
 
 ### s6.11 Banner (`banner.go`)
 - Outcome FAILED_PERM with smtp_code 535 or 534 (534 UNVERIFIED, SPK-16): `mail_banner = {"code":"AAM-MAIL-01","since":<existing since or now>}`.
@@ -243,7 +246,7 @@ Run end: ID per 03 s4.1 column via `status` (200 Information, 201 Warning, 202 E
 - No incident row is created for class `mail` (the banner is its state; 03 s7.3 row `mail` "no mail possible"). See EC-NTF-3.
 
 ### s6.12 Flush (light worker; idempotent)
-1. `HeldExpired(now)`: for each, look up the follow-up row; RUNNING -> skip; QUEUED, terminal non-good, or missing -> clear hold and send now.
+1. `HeldExpired(now)` (the same rule as `ReleaseDueHolds`, which the tick calls before Flush): for each, look up the follow-up row; RUNNING -> skip; QUEUED, terminal non-good, or missing -> clear hold and send now.
 2. Open MAILED incidents: `NextRepeatAt` <= now -> send repeat (sends+1).
 3. Open PENDING incidents (not held, never mailed): if `LastNotificationFor(key)` is nil or older than `MailResendAfter` (PROPOSED-ADD constant 30 min) -> send now.
 4. Each step stops early on ctx cancel. One SMTP failure does not stop the other incidents, but after a MAIL-01 outcome the rest of this Flush skips sending (every send would fail the same way; avoids hammering Gmail) and records nothing for them.
@@ -364,6 +367,7 @@ Component tests use a temp store, `testsupport/smtpsink` behind the real `mail.S
 | NTF-053 | component | AuditEnd (R3 F) | occurrence rows VERIFIED, PENDING_BACKUP: open AUD-01 incident; then VERIFIED, AUDIT_FAILED | first: AuditEnd(allOK=true) closes `audit_ok` (+RESOLVED if mailed); second: allOK=false closes nothing | M6 |
 | NTF-054 | component | audit incident not closed per row (R3 F) | row 1 VERIFIED then row 2 AUDIT_FAILED of one occurrence with open AUD-01 | incident stays open after row 1's OnRunEnd | M6 |
 | NTF-055 | component | empty-target job match (R3 ER-10) | open `run_failed` incident job=weekly_report target ''; good maintenance run, then good weekly_report run | stays open; closed `good_run` | M6 |
+| NTF-056 | component | per-effect idempotence: crash after release mail, before AAM-RUN-05 raise | ABANDONED CrashLoop run; held RUN-04 incident released by this run's follow-up (mail sent); fault injected after step 4, before step 5; then the same run re-offered to OnRunEnd | second call: no second Event Log write (marker exists), no second release mail, AAM-RUN-05 raised once (incident LastRunID = run.ID) | M2 |
 | INT-NTF-001 | integration | real Event Log source write | VM | entries visible with IDs | M2 |
 
 ## s14 Mutation-check targets

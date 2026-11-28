@@ -45,14 +45,14 @@ func (r Result) DetailJSON() map[string]any      // {"result","skew_s","source"}
 func (r Result) SettingJSON(at time.Time) string // settings clock_last value {"result","at","skew_s"}
 ```
 
-`lastStarted` = newest `runs.started_at` of rows **outside the caller's own occurrence** (runner) or other than the
-caller's own row (maintenance); zero = no history.
+`lastStarted` = newest `runs.started_at` from `store.MaxStartedAt(ctx, ownRunID)`, which excludes the caller's own row (`ownRunID` = its `runs.id`; doctor passes 0; resolved, s15). The caller reads it
+before or after its row is marked RUNNING (the result is the same because its own row is excluded); zero = no history.
 
 ### s3.1 Required from other modules
 
 | Function | Module | Use |
 |---|---|---|
-| `store.MaxStartedAt(ctx, excludeJob, excludeTarget string, excludeScheduledFor time.Time, excludeRunID int64) (time.Time, bool, error)` | store (02) | callers compute `lastStarted` (PROPOSED name) |
+| `store.MaxStartedAt(ctx, excludeRunID int64) (*time.Time, error)` | store (02 s3.3; nil = no history -> pass the zero time) | callers pass their own `runs.id` (0 for doctor) and compute `lastStarted`; the own row is excluded (07 s3.3 clockcheck row; s15 resolved) |
 | `store.SetSetting(ctx, "clock_last", value)` | store | callers persist the newest result |
 | `Notifier.CloseFor(ctx, "", "", []string{"clock"}, "clock_ok")` | notify (14) | callers on Kind OK: close class `clock` with note `clock_ok` |
 
@@ -99,7 +99,7 @@ None (stateless per call).
 |---|---|---|---|---|---|---|
 | runner prepare (backup pass, every pass; audit pass) | start of phase `prepare` | `ForFY` in fy mode, `ForBackup` in whole_drive mode and for weekly_audit | continue; detail.clock; clock_last; close `clock` incident | pass ends FAILED `fault` `AAM-CLK-03` (not retried; class `clock`, key `clock:-:-:AAM-CLK-03`, var `skew`) | continue; `fyActionsAllowed = res.AllowsFYActions()` (true unless ForwardSuspect); no deadline decision in the runner; detail.clock result UNVERIFIED with `plausible`; log `clock` WARN code `AAM-CLK-02` (no mail, no incident) | continue the pass but `MayCreate=false` (no folder creation, guard s6.7 step 5) and do not call `fy.OnGoodRun` at post (`AllowsFYActions()` false); log `clock` WARN `AAM-CLK-02` with `forward_suspect` |
 | core/maint (daily) | before FY actions | `ForFY` | do FY actions (FoldersToCreate, OnDeadline with `clockAllows = res.AllowsDeadlineAction()`, true for OK); close `clock` incident | skip FY actions, do backup copy, end FAILED `AAM-CLK-03` | create folders if `AllowsFYActions()`; OnDeadline with `clockAllows = res.AllowsDeadlineAction()` (true only when `Plausible`; otherwise false, fail closed) | skip both (`AllowsFYActions()` and `AllowsDeadlineAction()` are false), end SUCCESS, log WARN |
-| doctor | on demand | `ForBackup` | shows "clock OK (+n s)" | check FAILED | SKIPPED "could not reach Google" | n/a |
+| doctor | on demand | `ForFY` | shows "clock OK (+n s)" | check FAILED | SKIPPED "could not reach Google" | WARN, forward suspect (19 check row `clock`) |
 
 All callers except doctor write `settings.clock_last = SettingJSON(now)` after every check.
 
@@ -158,7 +158,7 @@ environment is honoured (corporate proxies).
 
 ## s13 Tests
 
-All unit tests use `httptest.NewTLSServer` with the client from the server (`c.Client = srv.Client()`).
+All unit tests use `httptest.NewTLSServer` with the client from the server (`c.Client = srv.Client()`). Rows that expect the offline path (CLK-007..010, 012..015, 017e) point BOTH `URL` and `URLFallback` at a failing server (no Date, TLS-untrusted or timeout) because the second HTTPS Date source is tried before going offline (s6.1 step 3); only CLK-007b lets the fallback answer.
 
 | ID | Layer | Scenario | Inputs | Expected | M |
 |---|---|---|---|---|---|
@@ -183,6 +183,9 @@ All unit tests use `httptest.NewTLSServer` with the client from the server (`c.C
 | CLK-017c | unit | AllowsDeadlineAction plausible offline | UNVERIFIED, Plausible true, ForwardSuspect false | true | M2 |
 | CLK-017d | unit | plausible but forward suspect | UNVERIFIED, Plausible true, ForwardSuspect true | false | M2 |
 | CLK-017e | unit | FY mismatch inside slack (Plausible false) | no internet; lastStarted 2026-04-01 00:02 IST, now 2026-03-31 23:58 IST (4 min behind, inside slack) | UNVERIFIED, Plausible false, AllowsDeadlineAction false, AllowsFYActions true | M2 |
+| CLK-017f | unit | Check computes Plausible true (same FY) | both URLs fail; lastStarted 2026-11-26 02:00 IST, now 2026-11-28 06:00 IST | UNVERIFIED, Plausible true, ForwardSuspect false, AllowsDeadlineAction true | M2 |
+| CLK-017g | unit | Check computes Plausible true across April 1 (next FY) | both URLs fail; lastStarted 2026-03-31 22:00 IST (FY25-26), now 2026-04-01 06:00 IST (FY26-27) | UNVERIFIED, Plausible true | M2 |
+| CLK-017h | unit | Plausible false past the day limit (ForBackup) | both URLs fail; ForBackup; lastStarted = now - 9 d | UNVERIFIED, ForwardSuspect false, Plausible false | M2 |
 | CLK-007b | unit | second HTTPS Date source | primary URL TLS-untrusted or no Date; `URLFallback` answers Date = now | OK, SkewS 0, google | M2 |
 | CLK-018 | unit | DetailJSON / SettingJSON shapes | each kind | 03 s3.6 / s3.7 keys exactly | M2 |
 | CLK-019 | component | runner prepare SKEWED -> FAILED AAM-CLK-03, not retried | fake checker | one FAILED row, no retry row (owned by RUN tests; listed for traceability) | M2 |
@@ -200,7 +203,6 @@ All unit tests use `httptest.NewTLSServer` with the client from the server (`c.C
 
 - SPK-19: Date header through a TLS-inspecting firewall.
 - EC-CLK-1: DECIDED 2026-11-28 (OWNER_DECISIONS_2026-11-28.md decision 2): UNVERIFIED gives folders yes; deadline action only when the plausibility check passes (s6.1 step 6). PROPOSED-ADD `detail_json.clock.forward_suspect` (optional field).
-- Open: the "other target's occurrence refreshes lastStarted" weakness: after an offline forward jump, the first
-  occurrence is suspect, but a later occurrence of the other target sees fresh `started_at` values written at the
-  jumped time and is not. Proposed improvement for Opus: compute `lastStarted` only from rows whose
-  `detail.clock.result = "OK"` or (UNVERIFIED and not forward_suspect).
+- OPEN item resolved: `store.MaxStartedAt(ctx, excludeRunID)` (02 s3.3) excludes the caller's own row; runner prepare and maintenance pass their row id, doctor passes 0.
+- ACCEPTED LIMITATION (inherent): the exclusion removes only the caller's own row. A row of ANOTHER target or job that started while the clock was wrong (offline, so `ForBackup` ran without a forward check, or inside the 8-day limit) has a jumped `started_at` and becomes `lastStarted` for the next check. After the clock is corrected the next offline checks read "behind" (SKEWED) until real time passes that value (as in s10 and 08 OQ-TCK-1); online checks are unaffected (step 5 ignores history). The runner cannot tell which rows were written under a wrong clock.
+- Doctor with an empty `runs` table: `MaxStartedAt` returns nil, `lastStarted` = zero, offline result is `UNVERIFIED`, `Plausible=false`, not suspect; the doctor row shows SKIPPED with "no run history yet", not a failure.

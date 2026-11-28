@@ -83,6 +83,7 @@ makes `New` return an error (caught by a test, WEB-901).
 type Deps struct {
     Paths      paths.Paths                       // spec 28
     Store      *store.DB                         // spec 02
+    Recorder   config.Recorder                   // *store.DB satisfies it (configchanges.go)
     Config     func() *config.Config             // current config (app holds an atomic pointer)
     SetConfig  func(*config.Config)              // app: swap pointer + rewrite last_good_alerts.json (spec 26 s6.6)
     Secrets    *secrets.Store                    // spec 01 (secrets.go)
@@ -114,8 +115,7 @@ type DecisionRequest struct {
     Actor     string    // "web:admin" | "cli:<DOMAIN\user>" (03 s3.3 created_by)
 }
 type PreparedDecision struct {
-    New     store.NewDecision // row + params_json + effects, written by store.CreateDecision
-    Summary string            // one plain-English sentence shown before confirming (CLI) and logged
+    Summary string            // one plain-English sentence shown before confirming (CLI) and logged. ER-09: the decision row and every effect are written by runner.ApplyDecision (07 s6.18), not here; there is no store.NewDecision
 }
 func PrepareDecision(ctx context.Context, d Deps, r DecisionRequest) (PreparedDecision, error)
 var ErrBadRequest  // wrong kind/target/fy/field combination (web 400, cli exit 2)
@@ -138,7 +138,7 @@ L0-L3 only, never `app`, `cli`, `watchdog`).
 | core/fy (05) | `Of(t)`, `Prev`, `Next`, `Name`, `Parse` | FY validation, which FY is "previous" |
 | core/schedule (06) | `Parse(spec)`, `Latest(spec, now)`, `Next(spec, now)` | target period = `Next - Latest` (hero) |
 | core/guard (09) | `Cap(plannedReal int64) int64` (03 s18.6 step 9), `ExpiresAt(createdAt) time.Time`; the extend_final date comes from `fy.OnExtend` (05 s6.8) inside `runner.ApplyDecision` | decision params (pure, never re-implemented here) |
-| config (01) | `Load`, `Validate(cfg) []Problem`, `Save(cfg, actor) error`, `RiskyKeys(changes)`, `RestartKeys(changes)`, `Diff`, `Problem{Key, Level, Msg}` | settings page |
+| config (01) | `Validate(c *Config, env Env) []Problem` (`config.DefaultEnv()`), `Save(ctx, path, old, new *Config, actor, rec Recorder, now) error` (web passes `Paths.Config`, the app's Recorder adapter over `store.RecordConfigChange` (02 s3.8; `Deps.Recorder`, resolved 2026-11-28), `Now()`), `RiskyKeys(ch []Change)`, `RestartKeys(ch []Change)`, `Diff`, `Problem{Key, Level, Msg}` | settings page |
 | secrets (01) | `Store.Get(name) (string, error)`, `Store.Set(name, []byte) ([]Warning, error)` (atomic save), `Store.IsSet(name) (bool, error)`, `ValidateGCSKey([]byte) (clientEmail string, err error)`, `Store.SessionKey()`; every call reads the file fresh (a CLI `set-secret` is seen at once, no cache) | session key, settings/secret |
 | store (02) | `GetSetting`, `SetSetting` (several inside one `db.Write(ctx, func(tx *store.Tx) error)` when they must commit together), `Ping(ctx)`, `GetRun(ctx, id)` (`ErrNotFound`), `ListRuns(ctx, store.RunFilter{Job, Target, Limit, BeforeID})`, `RowsInPeriod(ctx, job, target, from, to)` (half-open), `RunsBetween(ctx, from, to)`, `Running(ctx)`, `HeavyBusy(ctx, heavyJobs)`, `NewestWithStatus(ctx, job, target, fy, status)`, `LastGoodForFY(ctx, target, fy)` / `LastGoodForTarget` (use `status.IsGood`), `OpenIncidents(ctx, target *string)`, `ListOpenDecisions(ctx)`, `DeletedUnderDecision(ctx, decisionID) int64` (sum of `files_deleted`), `OpenOccurrenceExists(ctx, job, target)`; decisions are NOT created here: `runner.ApplyDecision` writes the decision row and its effects in one tx (ER-09) | all pages |
 | core/runner (07) | `Enqueue(ctx, runner.ManualRequest{Job, Target, Actor}) ([]OccurrenceResult, error)`, `ErrBusy` (the 409 rule is checked inside the runner's enqueue transaction), `ApplyDecision(ctx, DecisionRequest) (ApplyResult, error)` with `ErrBadRequest`, `ErrStale`, `ErrClockWrong`, `ErrNotAllowed` | run now, decisions, "Allow cleanup and run now" |
@@ -156,7 +156,7 @@ Writes:
 |---|---|---|
 | `admin_hash`, `viewer_hash` | settings (s3.7) | POST `/settings/password` |
 | `db_restored_from` = `''` | settings (s3.7) | after a successful POST `/settings` save (the "acknowledged by a config save" rule) |
-| decisions rows (+ their creation effects) | `decisions` (s3.3), via `store.CreateDecision` | POST `/decisions` |
+| decisions rows (+ their creation effects) | `decisions` (s3.3), via `runner.ApplyDecision` only (ER-09) | POST `/decisions` |
 | manual QUEUED rows | `runs`, via `runner.Enqueue` only | POST `/trigger/{job}`, "Allow cleanup and run now" |
 | `config.toml` (+ `.bak`, `config_changes`, `schedule_changed_at:*`) | s8.4, via `config.Save` only | POST `/settings` |
 | `secrets.dpapi` fields `smtp_password`, `nas_password`, `gcs_key_json` | s10.5, via `secrets.Set` only | POST `/settings/secret` |
@@ -450,13 +450,12 @@ POST `/decisions` (adminFresh): form `kind`, `target`, `fy`, `from_run_id`, `run
 2. Web-only rule: `from_run_id` is **required** (> 0) for `allow_deletes`, `adopt_target`, and `retire_folder`
    when the prompt is P4; for `retire_folder` from P5 and for `extend_final` it must be 0. Violations -> 400.
    (The web never picks a row the user did not see.)
-3. `PrepareDecision` (s6.9.1). Map errors: `ErrBadRequest` -> 400, `ErrStale` -> 409, `ErrClockWrong` -> 409,
+3. `PrepareDecision` (s6.9.1, preview only; it enforces no precondition, a store read error -> 500). The preconditions are enforced by `runner.ApplyDecision` in step 4; the error mapping used by steps 3 and 4 (`runner` errors, 07 s6.18): `ErrBadRequest` -> 400, `ErrStale` -> 409, `ErrClockWrong` -> 409,
    `ErrNotAllowed` -> 422, any other -> 500. Every error page is `message.html` with the reason and a link
    "Back to the status page".
-4. `store.CreateDecision(p.New)`. A store conflict (another OPEN decision created in between) -> 409.
-5. Log INFO `decision` with `kind`, `target`, `fy`, `decision_id`, `actor`.
-6. If `RunNow`: `Runner.Enqueue({Job: backup, Target, Trigger: manual, Actor: "web:admin"})`.
-   `ErrBusy` -> the decision stays; 303 `/status?done=allowed_queued`.
+4. `res, err := runner.ApplyDecision(ctx, req)` (07 s6.18, ER-09): writes the decision row and all its effects in one tx. Its errors map as in step 3; a lost race (`MarkDecision` conflict) arrives as `ErrStale` -> 409.
+5. Log INFO `decision` with `kind`, `target`, `fy`, `decision_id` (= `res.DecisionID`), `actor`.
+6. If `RunNow`: `ApplyDecision` already called `Enqueue` (manual backup); `res.RunNowRows` holds the rows. `res.RunNowErr` = `ErrBusy` -> the decision stays; 303 `/status?done=allowed_queued`.
 7. 303 `/status?done=<kind>` (or `done=allowed_run_now`). `/status` shows a one-line confirmation for a known
    `done` value ("Saved: cleanup allowed for 48 hours." / "Saved: cleanup allowed; a backup was started." /
    "Saved: cleanup allowed. A backup is already waiting or running; the next backup uses the permission." /
@@ -465,25 +464,20 @@ POST `/decisions` (adminFresh): form `kind`, `target`, `fy`, `from_run_id`, `run
 
 #### s6.9.1 `PrepareDecision` (I/O reads only; writes nothing)
 
-Common checks (in order): `Kind` in the 4 kinds else `ErrBadRequest`; `Target` in the enabled targets of the
-job table else `ErrBadRequest`; `FY` is `''` or matches 03 s1 regex else `ErrBadRequest`; `RunNow` only with
-`allow_deletes` else `ErrBadRequest`; in `whole_drive` mode `FY` must be `''` for every kind; in `fy` mode `FY`
-must be non-empty for every kind except `adopt_target` (which must have `''`) else `ErrBadRequest`. Let
-`cur = fy.Of(now)`, `prev = fy.Prev(cur)`.
+Every precondition check lives in `runner.ApplyDecision` (07 s6.18), not here: the kind, target, FY and field rules, the per-kind row checks, the FY clock check, and the `ErrBadRequest` / `ErrStale` / `ErrNotAllowed` / `ErrClockWrong` cases. This function only builds the preview (UI wording and summary) and writes nothing. `cur = fy.Of(now)`, `prev = fy.Prev(cur)`.
 
-| Kind | Checks (first failure wins) | params_json (03 s3.3) and fields |
-|---|---|---|
-| `allow_deletes` | R = `NewestWithStatus(ctx, backup, t, fy, COPY_ONLY)`; none -> `ErrStale`; `FromRunID != 0 && FromRunID != R.id` -> `ErrStale`; an open incident class `copy_only` for (t, fy) must exist else `ErrStale`; no newer good row with `mode=SYNC` for (t, fy) (id > R.id) else `ErrStale`; `R.planned_deletes` NULL -> `ErrStale` | `planned_real = R.planned_deletes`, `planned_raw = detail.plan.planned_deletes_raw` (0 if absent), `cap = guard.Cap(planned_real)`, `from_run_id = R.id`, `run_now`; `expires_at = now + DecisionTTL`. Effect in the store tx: any OPEN `allow_deletes` of (t, fy) becomes CANCELLED (the newest permission replaces it). |
-| `adopt_target` | R = newest BLOCKED backup row of target t with `status_reason=target` (any fy); none -> `ErrStale`; `FromRunID` mismatch -> `ErrStale`; open incident class `blocked` guard `TARGET` for t else `ErrStale`; `R.fault_code = AAM-DST-07` -> `ErrNotAllowed`; code not in {DST-08, DST-09, DST-10} -> `ErrStale` | action: DST-09 or DST-10 -> `write`, `seen_marker_id=''`; DST-08 -> `read`, `seen_marker_id` = the TARGET verdict's `metrics.seen_marker_id` (PROPOSED-ADD, s15); missing or not a UUID -> `ErrStale`. `from_run_id = R.id`. Effect: any OPEN `adopt_target` of t becomes CANCELLED. |
-| `retire_folder` (from P4, `FromRunID != 0` or CLI with G1) | mode `fy`; `FY == prev` else `ErrNotAllowed` (current/next FY cannot be retired); R = newest BLOCKED backup row of (t, fy) with `status_reason=g1`; mismatch/none -> `ErrStale`; open `blocked` G1 incident for (t, fy) else `ErrStale`; clock check (below) | `why = g1`, `from_run_id = R.id`; effect (store tx): RETIRED row with `status_reason=folder_retired` (03 s18.8), `fy_state=retired`, `fy_retired_at=now`, close G1 incident `close_note=decision` |
-| `retire_folder` (from P5, `FromRunID == 0`, state held) | mode `fy`; `FY == prev` else `ErrNotAllowed`; `fy_state:<t>:<fy> = held` else `ErrStale`; clock check | `why = final_deadline`, `from_run_id = null`; effect: RETIRED row `status_reason=accepted`, `fy_state=retired`, `fy_retired_at=now`, close classes `final` and `retired_changed` for (t, fy) without RESOLVED |
-| `extend_final` | mode `fy`; `FY == prev` else `ErrNotAllowed`; state `held` (H19) **or** an open `retired_changed` incident for (t, fy) (H18) else `ErrStale`; clock check | `days = ExtendFinalDays`, `new_deadline` = the date `fy.OnExtend` returns (base = max(`final_deadline:<t>:<fy>` or the 03 s18.7 default, today IST) + `ExtendFinalDays`; computed inside `runner.ApplyDecision`, shown here only as text) formatted `YYYY-MM-DD`; effect: `final_deadline = new_deadline`, `fy_state=active`, `fy_active_since=now`, close classes `final` and `retired_changed` for (t, fy) without RESOLVED (03 s3.3, [E-07]) |
+| Kind | Preview fields (params_json, 03 s3.3) |
+|---|---|
+| `allow_deletes` | R = the newest COPY_ONLY row of (t, fy), read for display; `planned_real = R.planned_deletes`, `planned_raw = detail.plan.planned_deletes_raw` (0 if absent), `cap = guard.Cap(planned_real)`, `from_run_id = R.id`, `run_now`; `expires_at = now + DecisionTTL` |
+| `adopt_target` | R = the newest BLOCKED target row of t, read for display; `action` = `write` (DST-09, DST-10) or `read` (DST-08, with `seen_marker_id` from the TARGET verdict, s15); `from_run_id = R.id` |
+| `retire_folder` (from P4) | `why = g1`, `from_run_id = R.id` (R = the newest G1 BLOCKED row of (t, fy)) |
+| `retire_folder` (from P5) | `why = final_deadline`, `from_run_id = null` |
+| `extend_final` | `days = ExtendFinalDays`; `new_deadline` as text (`YYYY-MM-DD`, computed by `fy.OnExtend` inside `runner.ApplyDecision`) |
+
+The effects of each kind are in 07 s6.18.
 
 CLI resolution of `retire_folder` when `FromRunID == 0`: if `fy_state` is `held` -> the P5 branch; else the P4
 branch with R = the newest g1 row.
-
-Clock check (FY decisions only: `retire_folder`, `extend_final`): if setting `clock_last` parses and `result =
-SKEWED` -> `ErrClockWrong`. `UNVERIFIED` or missing does not block.
 
 `Summary` texts (also used by `aam decide`):
 - allow_deletes: "Allow cleanup for <target label> <fy>: up to <cap> files may be deleted from the backup until <expires_at HH:MM D Mon>."

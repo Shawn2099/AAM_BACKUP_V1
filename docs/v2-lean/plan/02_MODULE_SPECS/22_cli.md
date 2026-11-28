@@ -44,7 +44,7 @@ func Run(env Env, args []string) int  // the testable core of Main (args without
 Exit code constants (03 s15, R3 / ER-02, ER-03): `ExitOK=0`, `ExitFail=1`, `ExitUsage=2`, `ExitNotElevated=3`,
 `ExitLockHeld=4`, `ExitConfig=5`, `ExitDBNewer=6` (R3 ER-03: the database needs a newer program, `store.ErrReaderVersion`,
 Event Log 191; also the service exit code 6, 26 s3), `ExitBusy=10`. There is no CLI exit code for "database
-unrecoverable": that is a service-only code (26: 9); a CLI verb that cannot open the DB prints the store error and exits 1.
+unrecoverable": that is a service-only code (26: 7); a CLI verb that cannot open the DB prints the store error and exits 1.
 
 ### s3.1 Required from other modules
 

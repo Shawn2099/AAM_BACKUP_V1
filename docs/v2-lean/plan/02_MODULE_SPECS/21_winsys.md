@@ -319,7 +319,7 @@ SCM accepted (does not wait for Running; callers poll `QueryService`).
    that is already right (04 s17 step 7).
 4. `SetRecovery(name, actions, reset, onNonCrash)`: failure actions 1st restart after `1 min`, 2nd after `5 min`, 3rd
    after `15 min`, reset period 1 day (`FailureResetPeriod`, PROPOSED-ADD 24 h), `FailureActionsOnNonCrashFailures` = true
-   (so a service-specific exit code 5/6/7/8 triggers recovery: 26 s15). Idempotent: compares and rewrites only on a
+   (so a service-specific exit code 5/6/7/8/9 triggers recovery: 26 s15). Idempotent: compares and rewrites only on a
    difference.
 5. A password is never logged and never included in any returned error text.
 

@@ -166,10 +166,10 @@ Index: `CREATE INDEX incidents_open ON incidents(target, closed_at);`
 |---|---|---|---|
 | `id` | INTEGER PRIMARY KEY | no | |
 | `incident_key` | TEXT | yes | NULL for reports and one-off INFO |
-| `kind` | TEXT | no | `ACTION`, `WARNING`, `RESOLVED`, `REPORT`, `INFO` |
+| `kind` | TEXT | no | `ACTION`, `WARNING`, `RESOLVED`, `REPORT`, `INFO`, and `EVENTLOG` (NOT a mail: the per-run Event Log marker of 14 s6.1 step 0/1; `audience='alerts'`, `subject='eventlog'`, `incident_key` NULL, `run_id` set; every mail list, count and "last mail" read excludes it, 02 s3.6) |
 | `audience` | TEXT | no | `alerts` or `reports` |
 | `subject` | TEXT | no | |
-| `outcome` | TEXT | no | `SENT`, `HELD`, `FAILED_TEMP`, `FAILED_PERM`, `NO_RECIPIENTS`, `SUPPRESSED` |
+| `outcome` | TEXT | no | `SENT`, `HELD`, `FAILED_TEMP`, `FAILED_PERM`, `NO_RECIPIENTS`, `SUPPRESSED`; for `kind=EVENTLOG` only `WRITTEN` or `WRITE_ERROR` |
 | `error` | TEXT | yes | short error text (never a password) |
 | `smtp_code` | INTEGER | yes | SMTP reply code when known |
 | `message_id` | TEXT | yes | |
@@ -507,7 +507,7 @@ Every backup run end also: writes Event Log (s12), pings `healthcheck_url` (s18.
 
 Decoded with go-toml/v2 `DisallowUnknownFields`. An unknown key fails with its name and line.
 Keys `password`, `smtp_password`, `nas_password`, `gcs_key`, `gcs_key_json`, `session_key` anywhere give the
-specific error "a secret must not be in config.toml; use aam set-secret" (exit 5, Event Log 1900).
+specific error "a secret must not be in config.toml; use aam set-secret" (exit 5, Event Log 190).
 
 ### s8.1 Keys
 
@@ -601,6 +601,10 @@ is a schema change. Saves are atomic: write `config.toml.tmp`, fsync, copy the o
 | `StepLimitCheckMin` | 10 min | runner |
 | `HardKillGrace` | 30 min after `deadline_at` | runner |
 | `StopGrace` | 20 s (rclone time before Job Object close on service stop) | app |
+| `StopWriteSlack` | 10 s (admin Stop budget = `StopGrace` + `StopWriteSlack` = 30 s; time to write the terminal row) | app (26) |
+| `ShutdownStopGrace` | 10 s (rclone stop wait on machine shutdown, `CmdShutdown`) | app (26) |
+| `ShutdownSlack` | 5 s (`ShutdownStopGrace` + `ShutdownSlack` = 15 s, must stay <= the 20 s OS limit; test APP-024) | app (26) |
+| `RestartExitCode` | 9 (service exit code for a restart request; only SCM recovery sees it) | app (26) |
 | `FirstUploadSessionHours` | 10 h | runner |
 | `MinFreeNASBytes` | 5 GiB | runner |
 | `MinFreeRuntimeBytes` | 1 GiB | runner |
@@ -930,6 +934,8 @@ Forms never auto-refresh. `http.CrossOriginProtection` wraps all non-GET routes.
 General: exit 2 = usage error; exit 3 = not elevated (every verb except `version` needs elevation because Root ACL is Administrators/SYSTEM only: `status`, `restore`, `doctor`, `support-bundle`, `mail-test` included; R3: the table cells above now say so) [ER-02]; exit 5 = config invalid; exit 6 = database newer than this binary (reader-version refusal) [ER-03]; the service process on a refused or unrecoverable database exits 6 (reader-version refusal, Event Log 191) or 7 (R3: database unrecoverable after auto-restore failed, Event Log 192; ER-03 follow-up: `26_app` needs its own code, 7). `run` while the service is running inserts manual
 QUEUED rows (the service picks them up within one tick) and returns 0; while the service is stopped it takes
 `backup.lock` and runs in the foreground.
+
+Service exit codes (26_app, Stopped code; Event Log id in brackets): 5 config invalid (190); 6 database newer than this program, reader-version refusal (191); 7 database unrecoverable or migration failed (192); 8 goroutine panic (102); 9 restart request (`RestartExitCode`, 101).
 
 ---
 
