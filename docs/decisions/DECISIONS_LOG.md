@@ -24,3 +24,10 @@ Format: ID | milestone/chunk | question | decision | why | how to change. Status
 | D-016 | Process | Tests and code by different agents | Kept (Haiku A writes tests, Haiku B code). Review-fix tests (F2..F5, C3, N1) were written by the main session | Small, verified fixes; mutation-checked each | n/a |
 | D-017 | M2-C24a doctor | Quick mode and clock check | Quick = offline verdict, no network | Spec 19 s6.2 row 19 | doctor |
 | D-018 | M2-C24a doctor | Constants TickInterval/HeartbeatStaleKill/WatchdogEvery/WatchdogBootDelay live in packages doctor cannot import | Mirrored in doctor.go with comment naming the source | Import-layer rule | doctor.go |
+| D-019 | M2-A4 aam run | Light jobs (maintenance, weekly_report) and the sweep | Foreground, no lock and no sweep (a sweep needs the lock to prove RUNNING rows dead) | Spec 22 s6.2 step 4 vs 07 s6.17 conflict | cli/cmd_run.go |
+| D-020 | M2-A4 aam run | `weekly_audit` without --target | CLI usage error (exit 2), per spec 22 | Runner still accepts "" for all targets | cli/cmd_run.go |
+| D-021 | M2-A4 aam run | ErrBusy message has no row id | Message omits "(row N)" | runner.ErrBusy carries no id | cli/cmd_run.go |
+| D-022 | M2-C24a doctor | user_version newer than binary: spec s6.2 row 5 says FAIL, frozen test DOC-017 says WARN | Follow the test (WARN) for now | Test is the frozen contract; revisit with spec owner | doctor/checks_local.go |
+| D-023 | M2-C24a doctor | store.MaxStartedAt missing | Newest started_at taken from ListRuns(Limit 1000) | Approximation is enough for the heartbeat/last-run row | doctor/checks_service.go |
+| D-024 | M2-C24a doctor | Rows 20-35 and 37 | Not returned until C24b/M3 add them in s6.2 order | Chunked build | doctor/doctor.go |
+| D-025 | M2-C24a doctor | -race cannot run (no cgo here) | Run race detector on the trial box | Environment limit | n/a |

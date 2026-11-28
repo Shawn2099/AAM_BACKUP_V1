@@ -1,0 +1,705 @@
+package doctor
+
+// Local checks (spec s6.2 rows 1-9, 16-19, 36): config, secrets, database, disk, ACLs, folders, certificate,
+// last_good_alerts, clock and installed state. Reads only; nothing is created except a temp file that is removed
+// at once in the log folders (row 8).
+
+import (
+	"context"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"aam/internal/buildinfo"
+	"aam/internal/clockcheck"
+	"aam/internal/config"
+	"aam/internal/core/fy"
+	"aam/internal/notify"
+	"aam/internal/rclone"
+	"aam/internal/secrets"
+	"aam/internal/store"
+	"aam/internal/winsys"
+)
+
+// Clock limits mirror clockcheck's unexported constants (27 s6.1). Keep them in step with that package.
+const (
+	clockSkewLimit           = 10 * time.Minute
+	clockBehindSlack         = 5 * time.Minute
+	clockForwardOfflineLimit = 8 * 24 * time.Hour
+)
+
+// driveRe strips the leading "C:\folder " token that icacls prints on the first line of a listing.
+var driveRe = regexp.MustCompile(`^\s*[A-Za-z]:\\\S*\s+`)
+
+// secretNames are the secret keys; a config.toml line with one of these names is a secret in plain text.
+var secretNames = map[string]bool{
+	secrets.NameSMTPPassword: true,
+	secrets.NameGCSKeyJSON:   true,
+	secrets.NameNASPassword:  true,
+	"session_key":            true,
+}
+
+// ---- row 1: version ----
+
+func checkVersion(ctx context.Context, rs *runState) Check {
+	if _, err := os.Stat(rs.d.Paths.RcloneExe()); err != nil {
+		return failf("rclone.exe missing from the bin folder: reinstall aam")
+	}
+	if rs.d.RcloneVersion == nil {
+		return failf("rclone version check not wired")
+	}
+	got, err := rs.d.RcloneVersion(ctx)
+	if err != nil {
+		return failf("rclone version check failed (%v): reinstall aam", err)
+	}
+	got = normalizeRcloneVersion(got)
+	if got != rclone.RcloneVersion {
+		return warnf("rclone %s differs from pinned %s: reinstall aam", got, rclone.RcloneVersion)
+	}
+	return passf("aam %s, %s, rclone %s", buildinfo.Version, rs.d.Win.OSVersion(), got)
+}
+
+// normalizeRcloneVersion accepts both "v1.76.0" and the raw "rclone v1.76.0 ..." output.
+func normalizeRcloneVersion(s string) string {
+	f := strings.Fields(s)
+	if len(f) == 0 {
+		return ""
+	}
+	if f[0] == "rclone" && len(f) > 1 {
+		return f[1]
+	}
+	return f[0]
+}
+
+// ---- row 2: elevated ----
+
+func checkElevated(_ context.Context, rs *runState) Check {
+	if rs.elevated {
+		return passf("running elevated")
+	}
+	return warnf("not elevated: elevation checks are skipped; run aam doctor as administrator")
+}
+
+// ---- row 3: config ----
+
+func checkConfig(_ context.Context, rs *runState) Check {
+	cfg, probs, err := rs.loadConfig()
+	var errs, warns []config.Problem
+	for _, p := range probs {
+		switch p.Severity {
+		case config.SevError:
+			errs = append(errs, p)
+		case config.SevWarning:
+			warns = append(warns, p)
+		}
+	}
+	if len(errs) > 0 {
+		return failf("%s%s", describeProblem(errs[0], true), moreSuffix(len(errs)-1))
+	}
+	if err != nil {
+		return failf("config.toml cannot be loaded (%v): fix or restore config.toml", err)
+	}
+	if cfg == nil {
+		return failf("config.toml is empty or invalid: fix config.toml")
+	}
+	if len(warns) > 0 {
+		var parts []string
+		for i, p := range warns {
+			if i == 3 {
+				break
+			}
+			parts = append(parts, describeProblem(p, false))
+		}
+		return warnf("%d config warning(s): %s%s", len(warns), strings.Join(parts, "; "), moreSuffix(len(warns)-3))
+	}
+	return passf("loads and validates with no problems")
+}
+
+// describeProblem names the key and line; errors end with the action, warnings do not.
+func describeProblem(p config.Problem, isError bool) string {
+	if secretNames[p.Key] {
+		return fmt.Sprintf("secret %s found in config.toml: remove it and run aam set-secret %s", p.Key, p.Key)
+	}
+	loc := p.Key
+	if p.Line > 0 {
+		loc = fmt.Sprintf("config.toml line %d %s", p.Line, p.Key)
+	}
+	if isError {
+		return fmt.Sprintf("%s: %s: fix config.toml", loc, p.Msg)
+	}
+	return fmt.Sprintf("%s: %s", loc, p.Msg)
+}
+
+func moreSuffix(n int) string {
+	if n <= 0 {
+		return ""
+	}
+	return fmt.Sprintf(" (+%d more)", n)
+}
+
+// ---- row 4: secrets ----
+
+func checkSecrets(_ context.Context, rs *runState) Check {
+	cfg, _ := rs.configUsable()
+	st, err := rs.secretsStore()
+	if err != nil {
+		return secretsUnreadable()
+	}
+	required := []string{secrets.NameSMTPPassword}
+	if cfg.Cloud.Bucket != "" {
+		required = append(required, secrets.NameGCSKeyJSON)
+	}
+	if cfg.NAS != nil && cfg.NAS.Username != "" {
+		required = append(required, secrets.NameNASPassword)
+	}
+	for _, name := range required {
+		ok, err := st.IsSet(name)
+		if err != nil {
+			return secretsUnreadable()
+		}
+		if !ok {
+			return failf("required secret %s is missing: run aam set-secret %s", name, name)
+		}
+	}
+	if cfg.Cloud.Bucket != "" {
+		raw, err := st.Get(secrets.NameGCSKeyJSON)
+		if err != nil {
+			return secretsUnreadable()
+		}
+		if _, err := secrets.ValidateGCSKey([]byte(raw)); err != nil {
+			return failf("gcs_key_json fails the shape check: run aam set-secret gcs_key_json")
+		}
+	}
+	if _, err := st.SessionKey(); err != nil {
+		return failf("session_key missing or invalid (AAM-SYS-14): reinstall with aam install")
+	}
+	return passf("file decrypts; required secrets present for the enabled targets")
+}
+
+func secretsUnreadable() Check {
+	return failf("secrets file unreadable (AAM-SYS-14): restore secrets.dpapi or re-enter secrets with aam set-secret")
+}
+
+// ---- row 5: database ----
+
+func checkDatabase(ctx context.Context, rs *runState) Check {
+	db, err := rs.openDB(ctx)
+	if err != nil {
+		return failf("database cannot be opened (%v): restore aam.db from the newest aam.db.bak-* file", err)
+	}
+	if err := db.Ping(ctx); err != nil {
+		return failf("database does not respond (%v): check aam.db and the service", err)
+	}
+	uv, err := db.UserVersion(ctx)
+	if err != nil {
+		return failf("database schema version unreadable (%v)", err)
+	}
+	newest := db.NewestMigration()
+	if uv < newest {
+		return failf("database not migrated (schema %d of %d): run aam install --upgrade", uv, newest)
+	}
+	var warns []string
+	if uv > newest {
+		warns = append(warns, fmt.Sprintf("schema %d is newer than this build (%d): rolled-back binary", uv, newest))
+	}
+	restored, err := db.GetTime(ctx, store.KeyDBRestoredFrom)
+	switch {
+	case err != nil:
+		warns = append(warns, "restore marker unreadable")
+	case restored != nil && rs.now().Sub(*restored) < 7*24*time.Hour:
+		warns = append(warns, fmt.Sprintf("database restored from a backup %d day(s) ago: check the data",
+			daysSince(rs.now(), *restored)))
+	}
+	backups, err := store.ListBackups(rs.d.Paths.Root)
+	switch {
+	case err != nil:
+		warns = append(warns, "backups cannot be listed")
+	case !hasRecentBackup(backups, rs.now()):
+		warns = append(warns, "no database backup younger than 3 days: check the daily backup")
+	}
+	if len(warns) > 0 {
+		return warnf("%s", strings.Join(warns, "; "))
+	}
+	return passf("opens, schema %d current, recent backup present", uv)
+}
+
+func hasRecentBackup(backups []store.BackupFile, now time.Time) bool {
+	for _, b := range backups {
+		if now.Sub(b.Date) < 3*24*time.Hour {
+			return true
+		}
+	}
+	return false
+}
+
+func daysSince(now, t time.Time) int {
+	return int(now.Sub(t).Hours() / 24)
+}
+
+// ---- row 6: runtime_disk ----
+
+func checkRuntimeDisk(_ context.Context, rs *runState) Check {
+	free, err := rs.d.Win.DiskFreeBytes(rs.d.Paths.Root)
+	if err != nil {
+		return warnf("could not read free space on the runtime volume (%v)", err)
+	}
+	human := fmt.Sprintf("%.1f GiB", float64(free)/float64(1<<30))
+	switch {
+	case free >= 2*MinFreeRuntimeBytes:
+		return passf("%s free on the runtime volume", human)
+	case free >= MinFreeRuntimeBytes:
+		return warnf("%s free on the runtime volume is low: free up disk space", human)
+	default:
+		return failf("%s free on the runtime volume is below the minimum: free up disk space", human)
+	}
+}
+
+// ---- row 7: root_acl ----
+
+func checkRootACL(_ context.Context, rs *runState) Check {
+	txt, err := rs.d.Win.ACLText(rs.d.Paths.Root)
+	if err != nil {
+		return warnf("could not read the ACL of Root (%v)", err)
+	}
+	return evalRootACL(parseACL(txt))
+}
+
+// evalRootACL applies s6.2 row 7: no inherited ACEs, SYSTEM and Administrators full control, the service account
+// with Modify, and no other write principal. Read-only extra principals are a WARN.
+func evalRootACL(grants []aclGrant) Check {
+	for _, g := range grants {
+		if g.inherited {
+			return failf("inherited permissions still on Root: run aam install to repair the ACL")
+		}
+	}
+	var sysFull, adminFull, svcModify bool
+	for _, g := range grants {
+		switch {
+		case isSystemGrant(g):
+			sysFull = sysFull || g.full
+		case isAdminGrant(g):
+			adminFull = adminFull || g.full
+		case isServiceGrant(g):
+			svcModify = svcModify || g.modify
+		}
+	}
+	if !sysFull || !adminFull {
+		return failf("SYSTEM or Administrators lacks Full control on Root: run aam install to repair the ACL")
+	}
+	if !svcModify {
+		return failf("service account lacks Modify on Root: run aam install to repair the ACL")
+	}
+	var reads []string
+	for _, g := range grants {
+		if isSystemGrant(g) || isAdminGrant(g) || isServiceGrant(g) {
+			continue
+		}
+		if g.write {
+			return failf("extra write principal %s on Root: remove it or run aam install to repair the ACL", g.display)
+		}
+		reads = append(reads, g.display)
+	}
+	if len(reads) > 0 {
+		return warnf("extra read principal %s on Root", reads[0])
+	}
+	return passf("Root ACL as expected: SYSTEM and Administrators full, service account modify")
+}
+
+// ---- row 8: log_folders ----
+
+func checkLogFolders(_ context.Context, rs *runState) Check {
+	p := rs.d.Paths
+	folders := []struct{ name, path string }{
+		{"run", p.RunDir()},
+		{"logs", p.LogsDir()},
+		{"run_logs", p.RunLogsDir()},
+		{"tls", p.TLSDir()},
+	}
+	for _, f := range folders {
+		fi, err := os.Stat(f.path)
+		if err != nil || !fi.IsDir() {
+			return failf("%s folder missing or not a folder: run aam install", f.name)
+		}
+	}
+	for _, f := range folders[:2] {
+		if err := probeWritable(f.path); err != nil {
+			return failf("%s folder is not writable: check its ACL", f.name)
+		}
+	}
+	return passf("log, run and tls folders exist and are writable")
+}
+
+// probeWritable creates and removes a temp file, which leaves nothing behind.
+func probeWritable(dir string) error {
+	f, err := os.CreateTemp(dir, ".aam-doctor-*")
+	if err != nil {
+		return err
+	}
+	name := f.Name()
+	if err := f.Close(); err != nil {
+		_ = os.Remove(name)
+		return err
+	}
+	return os.Remove(name)
+}
+
+// ---- row 9: source_folder ----
+
+func checkSourceFolder(_ context.Context, rs *runState) Check {
+	cfg, _ := rs.configUsable()
+	path := cfg.Source.Path
+	fi, err := os.Stat(path)
+	if err != nil {
+		return failf("source.path not found or unreadable: correct source.path in config.toml")
+	}
+	if !fi.IsDir() {
+		return failf("source.path is not a folder: correct source.path in config.toml")
+	}
+	if _, err := os.ReadDir(path); err != nil {
+		return failf("source.path cannot be read: check its ACL")
+	}
+	if cfg.Source.Mode != "fy" {
+		return passf("whole_drive source path readable")
+	}
+
+	cur := fy.Of(rs.now())
+	curName := cur.Name()
+	prevName := cur.Prev().Name()
+	for _, name := range []string{prevName, curName} {
+		lfi, err := os.Lstat(filepath.Join(path, name))
+		if err == nil && isReparsePoint(lfi) {
+			return failf("FY folder %s is a junction or symlink: the guard would block the backup: remove it", name)
+		}
+	}
+	curPath := filepath.Join(path, curName)
+	cfi, err := os.Lstat(curPath)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			return failf("current FY folder %s cannot be inspected", curName)
+		}
+		if rs.folderCreatable(path) {
+			return warnf("current FY folder %s is missing but can be created on the next run", curName)
+		}
+		return failf("current FY folder %s is missing and cannot be created: fix the ACL on source.path", curName)
+	}
+	if !cfi.IsDir() {
+		return failf("current FY folder %s is not a folder", curName)
+	}
+	ents, err := os.ReadDir(curPath)
+	if err != nil {
+		return failf("current FY folder %s cannot be read: check its ACL", curName)
+	}
+	if len(ents) == 0 {
+		return warnf("current FY folder %s is empty", curName)
+	}
+	return passf("source readable; current FY folder %s present", curName)
+}
+
+// folderCreatable is true when the ACL of the parent grants write to the service identity or to a broad group.
+func (rs *runState) folderCreatable(path string) bool {
+	txt, err := rs.d.Win.ACLText(path)
+	if err != nil {
+		return false
+	}
+	for _, g := range parseACL(txt) {
+		if g.write && (isServiceGrant(g) || isBroadGrant(g)) {
+			return true
+		}
+	}
+	return false
+}
+
+// ---- rows 16: tls_cert ----
+
+func checkTLSCert(_ context.Context, rs *runState) Check {
+	p := rs.d.Paths
+	data, err := os.ReadFile(p.TLSCert())
+	if err != nil {
+		if os.IsNotExist(err) {
+			if _, hbErr := os.Stat(p.Heartbeat()); os.IsNotExist(hbErr) {
+				return skipf("service never started: no certificate yet")
+			}
+			return failf("certificate missing after the service ran: start the service once to create it")
+		}
+		return failf("certificate unreadable (%v)", err)
+	}
+	if _, err := os.Stat(p.TLSKey()); err != nil {
+		return failf("private key missing: start the service once to recreate the certificate")
+	}
+	keyTxt, aclErr := rs.d.Win.ACLText(p.TLSKey())
+	if aclErr != nil {
+		return warnf("could not read the key ACL (%v)", aclErr)
+	}
+	for _, g := range parseACL(keyTxt) {
+		if g.write && !isSystemGrant(g) && !isAdminGrant(g) && !isServiceGrant(g) {
+			return failf("private key writable by %s: tighten its ACL", g.display)
+		}
+	}
+	block, _ := pem.Decode(data)
+	if block == nil || block.Type != "CERTIFICATE" {
+		return failf("certificate is not PEM: start the service once to recreate it")
+	}
+	cert, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return failf("certificate cannot be parsed (%v)", err)
+	}
+	now := rs.now()
+	if now.After(cert.NotAfter) {
+		return failf("certificate expired on %s: replace tls\\server.crt", cert.NotAfter.Format("2006-01-02"))
+	}
+	if days := int(cert.NotAfter.Sub(now).Hours() / 24); days < 60 {
+		return warnf("certificate expires in %d day(s): replace tls\\server.crt", days)
+	}
+	var warns []string
+	if ips, err := rs.d.Win.LocalIPv4s(); err == nil && len(ips) > 0 && !anyIPIn(ips, cert.IPAddresses) {
+		warns = append(warns, "certificate SAN lacks the current IPv4 address (cert is unchanged by design)")
+	}
+	if cn, fqdn, err := rs.d.Win.ComputerNames(); err == nil && !hasDNSName(cert.DNSNames, cn, fqdn) {
+		warns = append(warns, "certificate SAN lacks the computer name or FQDN")
+	}
+	if len(warns) > 0 {
+		return warnf("%s", strings.Join(warns, "; "))
+	}
+	return passf("certificate valid until %s", cert.NotAfter.Format("2006-01-02"))
+}
+
+func anyIPIn(ips, san []net.IP) bool {
+	for _, ip := range ips {
+		for _, s := range san {
+			if ip.Equal(s) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hasDNSName(names []string, want ...string) bool {
+	for _, w := range want {
+		if w == "" {
+			continue
+		}
+		for _, n := range names {
+			if strings.EqualFold(n, w) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// ---- row 18: last_good_alerts ----
+
+func checkLastGood(_ context.Context, rs *runState) Check {
+	cfg, _ := rs.configUsable()
+	raw, err := os.ReadFile(rs.d.Paths.LastGoodAlerts())
+	if err != nil {
+		return failf("last_good_alerts.json missing or unreadable: watchdog fallback mail is impossible: save settings again")
+	}
+	var lg notify.LastGood
+	if err := json.Unmarshal(raw, &lg); err != nil {
+		return failf("last_good_alerts.json cannot be parsed: save settings again")
+	}
+	written, err := buildinfo.ParseTS(lg.WrittenAt)
+	if err != nil {
+		return warnf("last_good_alerts.json written_at unreadable")
+	}
+	if fi, err := os.Stat(rs.d.Paths.Config()); err == nil && written.Before(fi.ModTime().Add(-time.Minute)) {
+		return warnf("last_good_alerts.json is older than config.toml: the watchdog fallback would use old values")
+	}
+	n := cfg.Notifications
+	if lg.SMTPHost != n.SMTPHost || !sameList(lg.Alerts, n.Alerts) || !sameList(lg.Reports, n.Reports) {
+		return warnf("last_good_alerts.json recipients or SMTP host differ from config.toml: save settings again")
+	}
+	return passf("last_good_alerts.json is current and matches config.toml")
+}
+
+func sameList(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	seen := map[string]int{}
+	for _, s := range a {
+		seen[s]++
+	}
+	for _, s := range b {
+		seen[s]--
+		if seen[s] < 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// ---- row 19: clock ----
+
+// checkClock: full mode uses the online verdict from Deps.Clock; quick mode (and a missing Clock seam) is offline
+// only, from the newest run start (owner decision 1: quick never calls Deps.Clock).
+func checkClock(ctx context.Context, rs *runState) Check {
+	if !rs.quick && rs.d.Clock != nil {
+		return clockFromOnline(rs.d.Clock(ctx))
+	}
+	return clockOffline(ctx, rs)
+}
+
+func clockFromOnline(res clockcheck.Result) Check {
+	switch res.Kind {
+	case clockcheck.KindOK:
+		skew := res.SkewS
+		if skew < 0 {
+			skew = -skew
+		}
+		if skew >= int64(clockSkewLimit/2/time.Second) {
+			return warnf("clock is %d s off Google: check the Windows time sync", skew)
+		}
+		return passf("clock agrees with Google (skew %d s)", res.SkewS)
+	case clockcheck.KindSkewed:
+		return failf("clock differs from Google by %d s: fix the Windows clock (FY actions are refused)", res.SkewS)
+	default:
+		reason := res.Reason
+		if reason == "" {
+			reason = "no internet time"
+		}
+		if res.ForwardSuspect {
+			return warnf("could not reach Google; offline verdict: %s", reason)
+		}
+		return skipf("could not reach Google; offline verdict: %s", reason)
+	}
+}
+
+func clockOffline(ctx context.Context, rs *runState) Check {
+	db, err := rs.openDB(ctx)
+	if err != nil {
+		return warnf("offline check: database not read, clock unverified")
+	}
+	newest, have, err := newestRunStart(ctx, db)
+	if err != nil {
+		return warnf("offline check: run history unreadable, clock unverified")
+	}
+	return offlineVerdict(rs.now(), newest, have)
+}
+
+// offlineVerdict is the quick-mode clock result (spec s6.2 row 19, s8 constants).
+func offlineVerdict(now, newest time.Time, have bool) Check {
+	if !have {
+		return warnf("offline check: no run history, clock unverified (no internet time)")
+	}
+	if now.Before(newest.Add(-clockBehindSlack)) {
+		return failf("clock is behind the newest run start (%s): fix the Windows clock", newest.Format("2006-01-02 15:04"))
+	}
+	if now.After(newest.Add(clockForwardOfflineLimit)) {
+		return warnf("clock is more than 8 days past the newest run start: check the Windows clock")
+	}
+	return passf("offline check OK: clock consistent with run history (no internet time)")
+}
+
+func newestRunStart(ctx context.Context, db *store.DB) (time.Time, bool, error) {
+	runs, err := db.ListRuns(ctx, store.RunFilter{Limit: 1000})
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	var newest time.Time
+	have := false
+	for _, r := range runs {
+		if r.StartedAt != nil && (!have || r.StartedAt.After(newest)) {
+			newest = *r.StartedAt
+			have = true
+		}
+	}
+	return newest, have, nil
+}
+
+// ---- row 36: installed_state ----
+
+func checkInstalledState(ctx context.Context, rs *runState) Check {
+	cfg, _ := rs.configUsable()
+	db, err := rs.openDB(ctx)
+	if err != nil {
+		return skipf("needs database")
+	}
+	inst, err := db.GetTime(ctx, store.KeyInstalledAt)
+	if err != nil {
+		return warnf("install state unreadable (%v)", err)
+	}
+	if inst == nil {
+		return failf("installed_at missing: setup did not finish: run aam install")
+	}
+	var targets []string
+	if cfg.Cloud.Bucket != "" {
+		targets = append(targets, "cloud")
+	}
+	if cfg.NAS != nil {
+		targets = append(targets, "nas")
+	}
+	var missing []string
+	for _, t := range targets {
+		b, err := db.GetTime(ctx, store.KeyBaselineSince(t))
+		if err != nil {
+			return warnf("baseline state unreadable (%v)", err)
+		}
+		if b == nil {
+			missing = append(missing, t)
+		}
+	}
+	if len(missing) > 0 {
+		return warnf("baseline_since missing for %s: run aam install", strings.Join(missing, ", "))
+	}
+	return passf("installed %s; baselines present for %d target(s)", inst.In(buildinfo.IST()).Format("2006-01-02"), len(targets))
+}
+
+// ---- ACL helpers (icacls text, s7) ----
+
+type aclGrant struct {
+	display   string // principal as printed, path prefix removed
+	lower     string
+	write     bool // M, F or W
+	modify    bool // M or F
+	full      bool // F
+	inherited bool // (I) present: the ACE is inherited
+}
+
+// parseACL reads icacls output. Lines without a ":(" grant are summary or blank lines and are skipped.
+func parseACL(txt string) []aclGrant {
+	var out []aclGrant
+	for _, line := range strings.Split(txt, "\n") {
+		line = strings.TrimRight(line, "\r")
+		i := strings.Index(line, ":(")
+		if i < 0 {
+			continue
+		}
+		name := strings.TrimSpace(driveRe.ReplaceAllString(line[:i], ""))
+		if name == "" {
+			continue
+		}
+		rights := line[i+1:]
+		g := aclGrant{display: name, lower: strings.ToLower(name)}
+		g.full = strings.Contains(rights, "(F)")
+		g.modify = g.full || strings.Contains(rights, "(M)")
+		g.write = g.modify || strings.Contains(rights, "(W)")
+		g.inherited = strings.Contains(rights, "(I)")
+		out = append(out, g)
+	}
+	return out
+}
+
+// serviceAccountName is the account part of winsys.ServiceAccount (".\AamBackupSvc" -> "aambackupsvc").
+var serviceAccountName = strings.ToLower(winsys.ServiceAccount[strings.LastIndex(winsys.ServiceAccount, `\`)+1:])
+
+func isSystemGrant(g aclGrant) bool  { return strings.Contains(g.lower, "system") }
+func isAdminGrant(g aclGrant) bool   { return strings.Contains(g.lower, "administrators") }
+func isServiceGrant(g aclGrant) bool { return strings.Contains(g.lower, serviceAccountName) }
+func isBroadGrant(g aclGrant) bool {
+	return strings.Contains(g.lower, "users") || strings.Contains(g.lower, "everyone")
+}
+
+// isReparsePoint is true for a junction or symlink, which the source guard refuses (row 9).
+func isReparsePoint(fi os.FileInfo) bool {
+	return fi.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0
+}
