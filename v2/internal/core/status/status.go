@@ -1,0 +1,216 @@
+// Package status defines the canonical AAM run status taxonomy, categories, and pure classification helpers.
+package status
+
+import (
+	"strconv"
+	"time"
+)
+
+// Status represents the database text of a run status.
+type Status string
+
+const (
+	Queued          Status = "QUEUED"
+	Running         Status = "RUNNING"
+	Success         Status = "SUCCESS"
+	CopyOnly        Status = "COPY_ONLY"
+	LockedFiles     Status = "LOCKED_FILES"
+	Partial         Status = "PARTIAL"
+	Blocked         Status = "BLOCKED"
+	Failed          Status = "FAILED"
+	CheckFailed     Status = "CHECK_FAILED"
+	Missed          Status = "MISSED"
+	Abandoned       Status = "ABANDONED"
+	Retired         Status = "RETIRED"
+	Verified        Status = "VERIFIED"
+	PendingBackup   Status = "PENDING_BACKUP"
+	AuditIncomplete Status = "AUDIT_INCOMPLETE"
+	AuditFailed     Status = "AUDIT_FAILED"
+)
+
+// Cat groups statuses for UI and reporting.
+type Cat string
+
+const (
+	CatRunning   Cat = "running"
+	CatOK        Cat = "ok"
+	CatAttention Cat = "attention"
+	CatAction    Cat = "action"
+	CatIdle      Cat = "idle"
+)
+
+// CatchupThreshold is the delay beyond which a scheduled run is labelled catch-up.
+const CatchupThreshold = 5 * time.Minute
+
+var allStatuses = []Status{
+	Queued, Running, Success, CopyOnly, LockedFiles, Partial, Blocked, Failed,
+	CheckFailed, Missed, Abandoned, Retired, Verified, PendingBackup, AuditIncomplete, AuditFailed,
+}
+
+var knownSet = func() map[Status]bool {
+	m := make(map[Status]bool, len(allStatuses))
+	for _, s := range allStatuses {
+		m[s] = true
+	}
+	return m
+}()
+
+// All returns the 16 canonical statuses in 03 s4.1 table order.
+func All() []Status {
+	out := make([]Status, len(allStatuses))
+	copy(out, allStatuses)
+	return out
+}
+
+// Parse performs an exact, case-sensitive match against the canonical statuses.
+func Parse(s string) (Status, bool) {
+	st := Status(s)
+	return st, knownSet[st]
+}
+
+// IsTerminal reports whether s is a terminal status. Unknown statuses are terminal.
+func IsTerminal(s Status) bool {
+	return s != Queued && s != Running
+}
+
+// Category returns the UI/reporting category for s. Unknown statuses map to CatAction.
+func Category(s Status) Cat {
+	switch s {
+	case Queued, Running:
+		return CatRunning
+	case Success, Verified, PendingBackup:
+		return CatOK
+	case CopyOnly, LockedFiles, Partial, AuditIncomplete:
+		return CatAttention
+	case Retired:
+		return CatIdle
+	default:
+		return CatAction
+	}
+}
+
+// IsGood reports whether s counts as a good backup outcome for job.
+func IsGood(job string, s Status) bool {
+	if job != "backup" {
+		return false
+	}
+	return s == Success || s == CopyOnly || s == LockedFiles
+}
+
+// GoodStatuses returns the statuses that satisfy IsGood("backup", s).
+func GoodStatuses() []Status {
+	return []Status{Success, CopyOnly, LockedFiles}
+}
+
+// Allowed reports whether status s is legal for job.
+func Allowed(job string, s Status) bool {
+	if !knownSet[s] {
+		return false
+	}
+	switch job {
+	case "backup":
+		switch s {
+		case Queued, Running, Failed, Abandoned, Success, CopyOnly, LockedFiles, Partial, Blocked, CheckFailed, Retired, Missed:
+			return true
+		}
+	case "weekly_audit":
+		switch s {
+		case Queued, Running, Failed, Abandoned, Missed, Verified, PendingBackup, AuditIncomplete, AuditFailed:
+			return true
+		}
+	case "weekly_report", "monthly_report", "maintenance":
+		switch s {
+		case Queued, Running, Failed, Abandoned, Success:
+			return true
+		}
+	}
+	return false
+}
+
+var allowedReasons = map[Status]map[string]bool{
+	Success:     {"": true, "no_changes": true, "nothing_to_do": true},
+	Partial:     {"time_limit": true, "first_upload": true, "errors": true},
+	Failed:      {"fault": true, "unproven": true},
+	Blocked:     {"g1": true, "target": true, "backstop": true},
+	CopyOnly:    {"g3": true},
+	Missed:      {"gap": true, "budget": true, "superseded": true},
+	Abandoned:   {"crash": true, "stop": true, "upgrade": true},
+	Retired:     {"accepted": true, "folder_retired": true},
+	CheckFailed: {"differences": true, "could_not_check": true},
+}
+
+// ReasonAllowed reports whether reason is permitted for status s.
+func ReasonAllowed(s Status, reason string) bool {
+	if !knownSet[s] {
+		return false
+	}
+	if set, ok := allowedReasons[s]; ok {
+		return set[reason]
+	}
+	return reason == ""
+}
+
+// Label returns the human-readable label for status s, reason, and lockedCount.
+func Label(s Status, reason string, lockedCount int) string {
+	switch s {
+	case Queued:
+		return "Waiting"
+	case Running:
+		return "Running"
+	case Success:
+		switch reason {
+		case "no_changes":
+			return "No changes"
+		case "nothing_to_do":
+			return "Nothing to back up yet"
+		default:
+			return "Completed"
+		}
+	case CopyOnly:
+		return "Protected, cleanup waiting"
+	case LockedFiles:
+		if lockedCount == 1 {
+			return "Completed except 1 open file"
+		}
+		if lockedCount >= 2 {
+			return "Completed except " + strconv.Itoa(lockedCount) + " open files"
+		}
+		return "Completed except open files"
+	case Partial:
+		switch reason {
+		case "time_limit":
+			return "Partly done (time limit)"
+		case "first_upload":
+			return "Partly done (first upload)"
+		case "errors":
+			return "Partly done (some files failed)"
+		default:
+			return "Partly done"
+		}
+	case Blocked:
+		return "Safety stop: decision needed"
+	case Failed:
+		return "Failed"
+	case CheckFailed:
+		return "Copied, daily check failed"
+	case Missed:
+		return "Did not run"
+	case Abandoned:
+		return "Interrupted"
+	case Retired:
+		return "FY retired, backup kept"
+	case Verified:
+		return "Verified"
+	case PendingBackup:
+		return "Verified, newer files wait for tonight"
+	case AuditIncomplete:
+		return "Audit could not finish"
+	case AuditFailed:
+		return "Audit found differences"
+	default:
+		if s == "" {
+			return "Unknown"
+		}
+		return string(s)
+	}
+}

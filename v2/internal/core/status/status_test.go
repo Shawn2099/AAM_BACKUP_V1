@@ -65,7 +65,7 @@ func TestSTA004_IsTerminal(t *testing.T) {
 
 // TestSTA005_Category verifies Category mapping for all statuses plus unknown.
 func TestSTA005_Category(t *testing.T) {
-	want := map[status.Status]status.Category{
+	want := map[status.Status]status.Cat{
 		status.Queued:          status.CatRunning,
 		status.Running:         status.CatRunning,
 		status.Success:         status.CatOK,
