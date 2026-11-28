@@ -1,0 +1,26 @@
+# Engineering decisions log (made without waiting for the owner)
+
+Owner rule (2026-11-29): when a spec is silent, ambiguous or contradictory, the engineer picks the best option,
+records it here, and keeps going. Owner reviews at the end and changes anything needed.
+Format: ID | milestone/chunk | question | decision | why | how to change. Status: DECIDED (owner may override).
+
+| ID | Where | Question | Decision | Why | To change |
+|---|---|---|---|---|---|
+| D-001 | M2-C24 doctor | `MinFreeRuntimeBytes` has no value in any spec | 2 GiB | Run folders, logs and DB backups are small; 2 GiB leaves headroom without false alarms | constant in `internal/doctor/doctor.go` (and runner if it gets one) |
+| D-002 | M2-C19 clockcheck | Skew limit: compare exact skew or rounded `SkewS`? | Rounded `SkewS`, strictly greater than limit | Date header has 1 s resolution; exact compare makes the boundary test flaky | `core/clockcheck` Check |
+| D-003 | M2-C19 | Caller-supplied HTTP client | Shallow-copy it, force `CheckRedirect`, keep caller timeout | Never mutate caller state; honours spec step 2 | clockcheck/check.go |
+| D-004 | M2-C19 tests | CLK-007b used one shared httptest cert so "untrusted primary" was not tested | Test uses a server with its own self-signed cert | httptest TLS servers all share one certificate | clockcheck/check_test.go |
+| D-005 | M2-C21 | Milestone row says "key role check + versioning read" but spec 11 says cloud never reads bucket settings | Treat as integration-only (INT-CLD-003/004) + doctor row 22 INFO | Spec 11 s1/s12 and SPK-14 are explicit; objectAdmin key cannot read settings | milestone doc M2.md should be corrected |
+| D-006 | Review C7 | smtp_port 465 rejected although spec range is 1..65535 | Keep rejected | Error text says "not 465" on purpose (STARTTLS only, mail spec rejects implicit TLS) | config/validate.go |
+| D-007 | M2-C23 decide | retire_folder / extend_final in M2 | Return ErrNotAllowed (exit 1) | FY code (fy.OnRetire/OnExtend) is M4 | wire in M4 |
+| D-008 | M2-C23 | PrepareDecision with no COPY_ONLY / BLOCKED row | ErrStale | Nothing to compute cap or write/read choice from | web/decision.go |
+| D-009 | M2-C23 | allow_deletes without --fy | Default to current FY | Matches how rows are scoped | cli/cmd_decide.go |
+| D-010 | M2-C23 | adopt_target action/seen_marker_id derivation | From newest BLOCKED target row verdict: DST-09/10 write, DST-08 read, others ErrNotAllowed | Mirrors TargetGuard table | runner/decision.go |
+| D-011 | M2-C23 | Live CLI wiring builds only the cloud target | Same as app.go until M3 adds NAS | Keeps behaviour consistent | cli/cmd_decide.go |
+| D-012 | M2-C16..18 notify | Constants deviated from spec | RetryAfter 30 min, FollowupGrace 2 h, FailureRepeat 12 h (spec 03 s9) | Spec is authoritative; runner.RetryAfter now aliases notify.RetryAfter (layering: runner imports notify) | notify.go |
+| D-013 | M2-C16..18 notify | Flush with MAIL-01 auth banner set | One send attempt per Flush; if still failing skip rest of the round | Banner clears only on SENT; old code could never recover | notify.go Flush |
+| D-014 | M2-C16..18 | report.tmpl | Not added (reports are M4/M5) | Out of scope | add with reports |
+| D-015 | Review F1 | Guards in production | `EnableGuards: true` in app.New | M2 exit gate needs guards live | app/app.go |
+| D-016 | Process | Tests and code by different agents | Kept (Haiku A writes tests, Haiku B code). Review-fix tests (F2..F5, C3, N1) were written by the main session | Small, verified fixes; mutation-checked each | n/a |
+| D-017 | M2-C24a doctor | Quick mode and clock check | Quick = offline verdict, no network | Spec 19 s6.2 row 19 | doctor |
+| D-018 | M2-C24a doctor | Constants TickInterval/HeartbeatStaleKill/WatchdogEvery/WatchdogBootDelay live in packages doctor cannot import | Mirrored in doctor.go with comment naming the source | Import-layer rule | doctor.go |
