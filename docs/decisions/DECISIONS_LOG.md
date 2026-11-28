@@ -50,3 +50,5 @@ Format: ID | milestone/chunk | question | decision | why | how to change. Status
 | D-042 | M3-C02 fakewin | Unscripted Ports default OPEN (spec 29 s6.7); DiskFree/ARP unscripted return error | Kept; NAS down-tests script closed ports explicitly | Spec rule; one-line flip if wanted | fakewin |
 | D-043 | M3-C02 fakewin | Queue semantics: Ports last value repeats; WNet and Tool results consumed once then default | Follows frozen tests (TSU-061/062, WIN-013) | Tests are the contract | fakewin |
 | D-044 | M3-C02 winsys | Setup interface and its WIN-043 assertion | Deferred to the chunk that creates winsys.Fake | Not needed yet | winsys |
+
+| D-045 | M3-C04 | nas.parseUNC rejects empty folder elements (`\nas\b\x`); a DNS lookup returning zero addresses is an error so DestIsLocal fails closed; default LookupIP uses net.DefaultResolver with ctx. NAS-004..008 (VersionsDir, MagicPacket, Prepare wake half) are written by the chunks that own those symbols (C06, C07, C08), not C04. RedactValues() (required by target.Target) goes into connect.go (C05) where the password lives. | Spec s6.1/s6.11 silent; fail-closed is the safe default. |
