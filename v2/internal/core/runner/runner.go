@@ -341,9 +341,13 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 	}
 
 	cfg := r.d.Config()
+	_ = r.d.Store.Write(ctx, func(tx *store.Tx) error {
+		return tx.SetPhase(ctx, row.ID, "prepare")
+	})
 	if stopped, err := r.prepareWithRetry(ctx, log, tgt); err != nil {
 		if stopped {
-			_ = r.finishTerminal(ctx, row, store.Terminal{
+			// spec 07 s6.13: the stop write uses a fresh context, the stopped ctx would fail it.
+			_ = r.finishTerminal(context.Background(), row, store.Terminal{
 				Status:       string(status.Abandoned),
 				StatusReason: r.stopReason(),
 				EndedAt:      r.now(),
@@ -523,7 +527,7 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 
 	if ctx.Err() != nil {
 		reason := r.stopReason()
-		_ = r.finishTerminal(ctx, row, store.Terminal{
+		_ = r.finishTerminal(context.Background(), row, store.Terminal{
 			Status:       string(status.Abandoned),
 			StatusReason: reason,
 			EndedAt:      r.now(),
@@ -580,7 +584,7 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 		})
 		dv, aborted := r.runDailyVerify(ctx, tgt, rcloneKind(tgt.Kind()), src, remote, rdir.Path, rclone.TreeOpts{WholeDrive: cfg.Source.Mode == "whole_drive"}, syncStarted, res)
 		if aborted {
-			_ = r.finishTerminal(ctx, row, store.Terminal{
+			_ = r.finishTerminal(context.Background(), row, store.Terminal{
 				Status:       string(status.Abandoned),
 				StatusReason: r.stopReason(),
 				EndedAt:      r.now(),

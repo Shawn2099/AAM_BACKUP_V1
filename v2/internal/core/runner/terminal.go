@@ -132,6 +132,11 @@ func (r *Runner) finishTerminalRetry(ctx context.Context, row store.Run, term st
 			}
 		}
 	}
+
+	// Occurrence Finish (spec 07 s6.11). An ABANDONED row is a stop: no Finish (spec 07 s6.13).
+	if term.Status != string(status.Abandoned) {
+		r.endOccurrenceIfComplete(ctx, row)
+	}
 	return nil
 }
 
@@ -147,9 +152,14 @@ func allTerminal(rows []store.Run) bool {
 	return true
 }
 
+// occurrenceGood is the occurrence-good rule of spec 03 s18.1: per fy the newest row decides, and
+// RETIRED rows are ignored.
 func occurrenceGood(rows []store.Run) bool {
 	byFY := make(map[string]store.Run)
 	for _, rw := range rows {
+		if rw.Status == string(status.Retired) {
+			continue
+		}
 		prev, ok := byFY[rw.FY]
 		if !ok || rw.ID > prev.ID {
 			byFY[rw.FY] = rw
