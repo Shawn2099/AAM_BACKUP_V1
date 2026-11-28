@@ -34,9 +34,6 @@ import (
 // the config and the secrets, runs doctor.Run and maps each Check to a DoctorCheck. Doctor only reads; the one write
 // is the zero-byte probe object of row 23 under the cloud prefix.
 
-// errWinNotRead is returned by the winsys reads that this build does not provide yet (see liveWinOps).
-var errWinNotRead = errors.New("not read by this build of aam")
-
 // errRcloneRun is returned when an rclone step could not run to completion (spawn failure or killed).
 var errRcloneRun = errors.New("rclone did not run to completion")
 
@@ -337,9 +334,7 @@ func rcloneFault(res rclone.Result) error {
 	return nil
 }
 
-// liveWinOps is the production doctor.WinOps. Reads that winsys already provides are delegated. The reads that
-// winsys does not provide yet (AccountRights, DiskFreeBytes, EventSourceRegistered, DHCPEnabled, OSVersion) return
-// errWinNotRead, so those rows report that they could not be read instead of a false PASS.
+// liveWinOps is the production doctor.WinOps. Every read is delegated to winsys.
 type liveWinOps struct{}
 
 var _ doctor.WinOps = liveWinOps{}
@@ -354,7 +349,7 @@ func (liveWinOps) QueryServiceConfig(name string) (winsys.ServiceConfig, error) 
 	return winsys.QueryServiceConfig(name)
 }
 
-func (liveWinOps) AccountRights(string) ([]string, error) { return nil, errWinNotRead }
+func (liveWinOps) AccountRights(account string) ([]string, error) { return winsys.AccountRights(account) }
 
 func (liveWinOps) QueryTask(name string) (winsys.TaskInfo, error) {
 	return winsys.QueryTask(name)
@@ -364,16 +359,16 @@ func (liveWinOps) QueryFirewall(name string) (winsys.FirewallRuleInfo, error) {
 	return winsys.QueryFirewall(name)
 }
 
-func (liveWinOps) EventSourceRegistered(string) (bool, error) { return false, errWinNotRead }
+func (liveWinOps) EventSourceRegistered(name string) (bool, error) { return winsys.EventSourceRegistered(name) }
 
-func (liveWinOps) DiskFreeBytes(string) (int64, error) { return 0, errWinNotRead }
+func (liveWinOps) DiskFreeBytes(path string) (int64, error) { return winsys.DiskFreeBytes(path) }
 
 func (liveWinOps) ACLText(path string) (string, error) { return winsys.ACLText(path) }
 
-func (liveWinOps) OSVersion() string { return "OS version not read" }
+func (liveWinOps) OSVersion() string { return winsys.OSVersion() }
 
 func (liveWinOps) ComputerNames() (string, string, error) { return winsys.ComputerNames() }
 
 func (liveWinOps) LocalIPv4s() ([]net.IP, error) { return winsys.LocalIPv4s() }
 
-func (liveWinOps) DHCPEnabled(net.IP) (bool, error) { return false, errWinNotRead }
+func (liveWinOps) DHCPEnabled(ip net.IP) (bool, error) { return winsys.DHCPEnabled(ip) }
