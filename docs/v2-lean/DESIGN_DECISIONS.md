@@ -1,5 +1,7 @@
 # AAM Backup Automation (`v2-lean`) — Design Decisions & Removal Log
 
+> **SUPERSEDED / HISTORY ONLY.** The authority is `GO_ARCHITECTURE_V3.md` (rev 3) plus `plan/` (`03_DATA_AND_FORMATS.md` for data and flags, `plan/02_MODULE_SPECS` for functions). Ports, timeouts, names, libraries and flags in this file may be wrong; do not build from it.
+
 > Living architecture decision record for the `v2-lean` clean-slate rewrite.  
 > Companion to [FINAL_STACK_AND_DEPS.md](FINAL_STACK_AND_DEPS.md).
 
@@ -8,7 +10,7 @@
 ## 1. Core Decisions Locked So Far
 
 ### 1.1 Architecture & Deployment
-* **Language:** Keep **Python 3.14** (`>=3.14,<3.15` — newest release with full Windows Server 2016 support and official Nuitka 4.2+ support; brings native `compression.zstd` for `run_logs`/support bundles and deferred annotations). Do not rewrite in Go/Rust; `rclone.exe` already handles all heavy I/O in Go.
+* **Language:** Keep **Python 3.14** (`>=3.14,<3.15` — newest release with full Windows Server 2016 support and official Nuitka 4.2+ support; brings native `compression.zstd` for `run_logs`/support bundles and deferred annotations). **SUPERSEDED by ERRATA E-32 (Go architecture V3).** ~~Do not rewrite in Go/Rust;~~ `rclone.exe` already handles all heavy I/O in Go.
 * **Packaging & Distribution:** Compile a single unified CLI (`aam.exe ui` / `aam.exe worker` / `aam.exe watchdog`) using **Nuitka (`--standalone`)**, bundle with `rclone.exe` + **Servy v11.0** inside **Inno Setup (`AAMBackupSetup.exe`)**, and code-sign both `.exe`s. Source code is not visible to clients, and no Python/`.venv` install is needed on client servers.
 * **Service Model:** **2 independent peer Windows services** (`AamUI` + `AamWorker`) + `AamWatchdog`, managed by **Servy v11.0** (self-contained build for Windows Server 2016+).
 * **Orchestration:** **Huey (`SqliteHuey`)** in `-k thread -w 2` mode using a dedicated `huey.db` (separate from `manifest.db`), `@huey.lock_task` + `filelock`, and `@huey.on_startup` boot catch-up via `cronsim` + `run_history`.

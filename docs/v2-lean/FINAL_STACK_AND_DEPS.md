@@ -1,5 +1,7 @@
 # AAM Backup Automation (`v2-lean`) — Final Stack & Dependency Specification
 
+> **SUPERSEDED / HISTORY ONLY.** The authority is `GO_ARCHITECTURE_V3.md` (rev 3) plus `plan/` (`03_DATA_AND_FORMATS.md` for data and flags, `plan/02_MODULE_SPECS` for functions). Ports, timeouts, names, libraries and flags in this file may be wrong; do not build from it.
+
 > **Goal:** Zero-headache, client-server-ready backup appliance for Windows Server 2016+ (**Python `>=3.14,<3.15`**) with maximum reliability, minimal custom glue code, and modern, non-deprecated dependencies.
 
 ---
