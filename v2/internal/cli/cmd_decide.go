@@ -14,6 +14,7 @@ import (
 	"aam/internal/config"
 	"aam/internal/core/runner"
 	"aam/internal/core/target"
+	"aam/internal/notify"
 	"aam/internal/paths"
 	"aam/internal/store"
 	"aam/internal/web"
@@ -43,7 +44,6 @@ type DecisionOps interface {
 }
 
 // decideWords are the confirmation words of 22 s6.4 step 3, keyed by kind.
-// retire_folder and extend_final are listed for the usage text; M2 does not accept them yet.
 var decideWords = map[string]string{
 	"allow_deletes": "ALLOW",
 	"adopt_target":  "ADOPT",
@@ -152,19 +152,32 @@ func (o liveDecisionOps) openDB(ctx context.Context) (*store.DB, error) {
 	return db, nil
 }
 
+// loadConfig reads the configuration the FY decisions use (the previous-FY default deadline).
+func (o liveDecisionOps) loadConfig() (*config.Config, error) {
+	cfg, _, err := config.LoadAndValidate(o.paths.Config(), config.DefaultEnv())
+	if err != nil {
+		return nil, fmt.Errorf("config error: %w", err)
+	}
+	return cfg, nil
+}
+
 func (o liveDecisionOps) PrepareDecision(ctx context.Context, r DecisionRequest) (PreparedDecision, error) {
+	cfg, err := o.loadConfig()
+	if err != nil {
+		return PreparedDecision{}, err
+	}
 	db, err := o.openDB(ctx)
 	if err != nil {
 		return PreparedDecision{}, err
 	}
 	defer func() { _ = db.Close() }()
-	return web.PrepareDecision(ctx, web.Deps{Store: db, Now: o.now}, r)
+	return web.PrepareDecision(ctx, web.Deps{Store: db, Now: o.now, Config: func() *config.Config { return cfg }}, r)
 }
 
 func (o liveDecisionOps) ApplyDecision(ctx context.Context, r DecisionRequest) (ApplyResult, error) {
-	cfg, _, err := config.LoadAndValidate(o.paths.Config(), config.DefaultEnv())
+	cfg, err := o.loadConfig()
 	if err != nil {
-		return ApplyResult{}, fmt.Errorf("config error: %w", err)
+		return ApplyResult{}, err
 	}
 	db, err := o.openDB(ctx)
 	if err != nil {
@@ -176,7 +189,10 @@ func (o liveDecisionOps) ApplyDecision(ctx context.Context, r DecisionRequest) (
 	if cfg.Cloud.Bucket != "" {
 		targets["cloud"] = cloud.New(cloud.Options{Bucket: cfg.Cloud.Bucket, Prefix: cfg.Cloud.Prefix})
 	}
-	rn, err := runner.New(runner.Deps{Store: db, Targets: targets, Paths: o.paths, Now: o.now})
+	confFn := func() *config.Config { return cfg }
+	// The notifier only closes incidents here (decision note, no mail), so no Secrets or Send is wired.
+	ntf := notify.New(notify.Deps{DB: db, Config: confFn, Paths: o.paths, Now: o.now})
+	rn, err := runner.New(runner.Deps{Store: db, Targets: targets, Notify: ntf, Config: confFn, Paths: o.paths, Now: o.now})
 	if err != nil {
 		return ApplyResult{}, err
 	}

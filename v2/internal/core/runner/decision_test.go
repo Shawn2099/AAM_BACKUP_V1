@@ -209,8 +209,9 @@ func TestDecisionBadRequestAndNotAllowed(t *testing.T) {
 		{"unknown kind", runner.DecisionRequest{Kind: "bogus", Target: "cloud", Actor: decActor}, runner.ErrBadRequest},
 		{"bad fy", runner.DecisionRequest{Kind: "allow_deletes", Target: "cloud", FY: "2026", Actor: decActor}, runner.ErrBadRequest},
 		{"no actor", runner.DecisionRequest{Kind: "allow_deletes", Target: "cloud", FY: "FY26-27"}, runner.ErrBadRequest},
-		{"retire not in M2", runner.DecisionRequest{Kind: "retire_folder", Target: "cloud", FY: "FY25-26", Actor: decActor}, runner.ErrNotAllowed},
-		{"extend not in M2", runner.DecisionRequest{Kind: "extend_final", Target: "cloud", FY: "FY25-26", Actor: decActor}, runner.ErrNotAllowed},
+		{"retire without a G1 row is stale", runner.DecisionRequest{Kind: "retire_folder", Target: "cloud", FY: "FY25-26", Actor: decActor}, runner.ErrStale},
+		{"extend of the current FY", runner.DecisionRequest{Kind: "extend_final", Target: "cloud", FY: "FY26-27", Actor: decActor}, runner.ErrNotAllowed},
+		{"retire of an older FY", runner.DecisionRequest{Kind: "retire_folder", Target: "cloud", FY: "FY24-25", Actor: decActor}, runner.ErrNotAllowed},
 		{"adopt with fy", runner.DecisionRequest{Kind: "adopt_target", Target: "cloud", FY: "FY26-27", Actor: decActor}, runner.ErrBadRequest},
 	}
 	for _, c := range cases {

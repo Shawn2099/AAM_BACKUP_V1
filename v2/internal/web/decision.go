@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"aam/internal/buildinfo"
+	"aam/internal/config"
 	"aam/internal/core/fy"
 	"aam/internal/core/guard"
 	"aam/internal/core/runner"
@@ -32,8 +33,9 @@ type PreparedDecision struct {
 
 // Deps are the reads PrepareDecision needs.
 type Deps struct {
-	Store *store.DB
-	Now   func() time.Time // nil = time.Now
+	Store  *store.DB
+	Now    func() time.Time      // nil = time.Now
+	Config func() *config.Config // nil or nil result = built-in defaults (the FY preview only)
 }
 
 // PrepareDecision builds the preview for a decision. It writes nothing. Preconditions are enforced by
@@ -87,8 +89,28 @@ func PrepareDecision(ctx context.Context, d Deps, r DecisionRequest) (PreparedDe
 		return PreparedDecision{Summary: fmt.Sprintf(
 			"Use %s as the backup target: its existing backup marker %s will be trusted from now on.", r.Target, seen)}, nil
 
-	case runner.KindRetireFolder, runner.KindExtendFinal:
-		return PreparedDecision{}, fmt.Errorf("%w: %s is not available in this version", ErrNotAllowed, r.Kind)
+	case runner.KindRetireFolder:
+		if err := runner.CheckPrevFY(r.FY, now); err != nil {
+			return PreparedDecision{}, err
+		}
+		return PreparedDecision{Summary: fmt.Sprintf(
+			"Retire %s for %s: it is no longer backed up; its backup is kept.", r.FY, r.Target)}, nil
+
+	case runner.KindExtendFinal:
+		if err := runner.CheckPrevFY(r.FY, now); err != nil {
+			return PreparedDecision{}, err
+		}
+		e, err := runner.DecisionPrevFY(ctx, d.Store, r.Target, now, d.Config)
+		if err != nil {
+			return PreparedDecision{}, err
+		}
+		ext, _, err := fy.OnExtend(e, r.Target, now)
+		if err != nil {
+			return PreparedDecision{}, fmt.Errorf("%w: %w", ErrNotAllowed, err)
+		}
+		return PreparedDecision{Summary: fmt.Sprintf(
+			"Back up %s for %s until %s.", r.FY, r.Target, ext.FinalDeadline.String())}, nil
+
 	default:
 		return PreparedDecision{}, fmt.Errorf("%w: unknown kind %q", ErrBadRequest, r.Kind)
 	}
