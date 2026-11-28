@@ -35,3 +35,8 @@ Format: ID | milestone/chunk | question | decision | why | how to change. Status
 | D-027 | M2-A4 aam run | ServiceState error | Exit 1, never fall through to foreground | Could run a job while service is up | cli/cmd_run.go |
 | D-028 | M2-A4 aam run | `--target nas` | Accepted only when config has [nas]; runner registers the nas target in M3 | NAS leg is M3 | app/app.go (M3) |
 | D-029 | M2-A4 aam run | Phase-change progress lines | Not printed; no runner callback | Cosmetic, add later | cli/cmd_run.go |
+| D-030 | M2-C24b doctor | CloudProbe/MailProbe method sets | Test-writer's design kept (seam interfaces in doctor/checks_cloud.go, checks_mail.go) | Spec left them open | doctor |
+| D-031 | M2-C24b doctor | Bucket settings with objectAdmin key | Production always ErrSettingsDenied -> row SKIPPED "cannot verify with this key" | SPK-14 | cli/doctor_live.go |
+| D-032 | M2-C24b doctor | healthcheck_url probe sends HEAD to base ping URL | Kept (spec 19 row 35 allows); risk: may register a success ping. Owner may switch to DNS/TCP-only | Cheap, spec-allowed | notify/healthcheck.go ProbeHealthcheck |
+| D-033 | M2-C24b doctor | rclone error text matching (auth/bucket-missing) is heuristic | Accepted; verify against real rclone output on trial box | No real GCS here | cli/doctor_live.go |
+| D-034 | M2-C24b doctor | winsys lacks AccountRights, DiskFreeBytes, EventSourceRegistered, DHCPEnabled, OSVersion | Add in follow-up chunk M2-C24c before M2 exit | Otherwise aam doctor FAILs on a real box | winsys |

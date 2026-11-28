@@ -276,6 +276,9 @@ type fixture struct {
 	httpStatus int
 	httpErr    error
 
+	cloud *fakeCloud // Deps.Cloud (C24b rows 20-23), see checks_cloud_test.go
+	mail  *fakeMail  // Deps.Mail (C24b rows 32-35), see checks_mail_test.go
+
 	timeouts Timeouts
 }
 
@@ -292,6 +295,8 @@ func newFixture(t *testing.T) *fixture {
 		rcVer:      rclone.RcloneVersion,
 		clock:      clockcheck.Result{Kind: clockcheck.KindOK, Source: "google"},
 		httpStatus: 200,
+		cloud:      newGoodCloud(),
+		mail:       newGoodMail(),
 		timeouts:   Timeouts{PerCheck: 20 * time.Second, Total: 120 * time.Second},
 	}
 	f.writeGoodFiles()
@@ -465,7 +470,7 @@ func (f *fixture) seedRunStartedAt(at time.Time) {
 	must(f.t, err)
 }
 
-// deps wires every seam to the fixture's mutable fields. Cloud, Mail and NAS stay nil (C24b / M3).
+// deps wires every seam to the fixture's mutable fields. NAS stays nil (M3).
 func (f *fixture) deps() Deps {
 	return Deps{
 		Paths: f.env.Paths,
@@ -493,6 +498,8 @@ func (f *fixture) deps() Deps {
 			}
 			return f.env.DB, nil
 		},
+		Cloud: f.cloud,
+		Mail:  f.mail,
 		Clock: func(ctx context.Context) clockcheck.Result {
 			f.clockCalls.Add(1)
 			return f.clock

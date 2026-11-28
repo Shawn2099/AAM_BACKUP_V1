@@ -100,6 +100,7 @@ func Main(args []string) int {
 		Win:    defaultWinOps{},
 		Decide: liveDecisionOps{paths: p, now: time.Now},
 		Run:    newLiveRunOps(p, time.Now),
+		Doctor: newLiveDoctorOps(p, time.Now),
 	}
 	if len(args) > 0 {
 		args = args[1:]

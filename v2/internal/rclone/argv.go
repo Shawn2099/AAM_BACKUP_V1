@@ -152,6 +152,37 @@ func BuildProbe(k Kind, root, runDir string) ([]string, error) {
 	return args, nil
 }
 
+// BuildProbeObjectWrite returns the zero-byte probe copy of doctor row 23: copyto of the empty local file src to dst.
+func BuildProbeObjectWrite(k Kind, src, dst, runDir string) ([]string, error) {
+	if err := validateKindAndRunDir(k, runDir); err != nil {
+		return nil, err
+	}
+	if src == "" || dst == "" {
+		return nil, fmt.Errorf("%w: empty src or dst", ErrBadArgs)
+	}
+	args := []string{"copyto", src, dst}
+	if k == KindGCS {
+		args = append(args, "--gcs-no-check-bucket")
+	}
+	args = appendLog(args, runDir, "probe_object")
+	args = appendNet(args)
+	return args, nil
+}
+
+// BuildProbeObjectDelete returns the deletefile of the doctor probe object (row 23).
+func BuildProbeObjectDelete(k Kind, dst, runDir string) ([]string, error) {
+	if err := validateKindAndRunDir(k, runDir); err != nil {
+		return nil, err
+	}
+	if dst == "" {
+		return nil, fmt.Errorf("%w: empty dst", ErrBadArgs)
+	}
+	args := []string{"deletefile", dst}
+	args = appendLog(args, runDir, "probe_object_delete")
+	args = appendNet(args)
+	return args, nil
+}
+
 // BuildMarkerRead returns row 3 argv.
 func BuildMarkerRead(k Kind, root, runDir string) ([]string, error) {
 	if err := validateKindAndRunDir(k, runDir); err != nil {

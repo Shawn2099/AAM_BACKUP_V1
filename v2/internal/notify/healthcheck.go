@@ -80,6 +80,23 @@ func (n *Notifier) Ping(ctx context.Context, kind PingKind) {
 	}
 }
 
+// ProbeHealthcheck sends one HEAD to a healthcheck URL and returns the HTTP status (doctor row 35). The caller passes
+// the base URL without a /start or /fail suffix. It does not log. Errors carry no URL, since the URL is a token.
+func ProbeHealthcheck(ctx context.Context, base string) (int, error) {
+	reqCtx, cancel := context.WithTimeout(ctx, HealthcheckTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodHead, base, nil)
+	if err != nil {
+		return 0, errors.New(pingErrText(err))
+	}
+	resp, err := (&http.Client{Timeout: HealthcheckTimeout}).Do(req)
+	if err != nil {
+		return 0, errors.New(pingErrText(err))
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode, nil
+}
+
 // pingErrText returns the error text without the request URL. *url.Error embeds the full URL,
 // and the healthcheck URL is a secret capability token (review N1).
 func pingErrText(err error) string {

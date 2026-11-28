@@ -1,8 +1,9 @@
 // Package doctor runs the read-only readiness checks used by `aam doctor`, setup, the support bundle and upgrade.
 // Spec: docs/v2-lean/plan/02_MODULE_SPECS/19_doctor.md.
 //
-// C24a: the local, service and core rows of s6.2 are implemented (checks_local.go, checks_service.go). The cloud,
-// mail and NAS rows (20-35, 37) belong to C24b and M3 and are not returned yet.
+// C24a: the local, service and core rows of s6.2 are implemented (checks_local.go, checks_service.go).
+// C24b: the cloud rows 20-23 (checks_cloud.go) and mail rows 32-35 (checks_mail.go) are implemented against the
+// CloudProbe and MailProbe seams. The NAS rows (24-31, M3) and first_upload (37) are not returned yet.
 package doctor
 
 import (
@@ -65,12 +66,6 @@ type Timeouts struct {
 	PerCheck time.Duration
 	Total    time.Duration
 }
-
-// CloudProbe wraps cloud.GCS and the rclone probes (C24b). Method set is defined by the C24b chunk.
-type CloudProbe interface{}
-
-// MailProbe wraps mail.Probe (C24b). Method set is defined by the C24b chunk.
-type MailProbe interface{}
 
 // NASProbe wraps nas.SMB (M3). Method set is defined by the M3 chunk.
 type NASProbe interface{}
@@ -137,19 +132,29 @@ type runState struct {
 	dbDone   bool
 	db       *store.DB
 	dbErr    error
+	// Cloud probe memo (checks_cloud.go): the dial and the prefix listing are made at most once per run.
+	reachDone bool
+	reachErr  error
+	listDone  bool
+	listRes   ListResult
+	listErr   error
 }
 
 // checkRow describes one row of the mode: its id, the gates of s6.1 and the function that computes it.
 type checkRow struct {
 	id       string
-	elevated bool // needs an elevated process (s6.1 rule 3)
-	needsCfg bool // needs a usable config.toml (s6.1 rule 2)
+	target   string // "" (global) | "cloud" | "nas" (s6.2 Tgt column)
+	elevated bool   // needs an elevated process (s6.1 rule 3)
+	needsCfg bool   // needs a usable config.toml (s6.1 rule 2)
+	fullOnly bool   // not a quick row (s6.2 Q column empty): never returned in quick mode
 	fn       func(ctx context.Context, rs *runState) Check
 }
 
-// c24aRows is the s6.2 order for the rows C24a owns. Rows 20-35 and 37 are added by C24b and M3.
-func c24aRows() []checkRow {
-	return []checkRow{
+// checkRows is the s6.2 order of every row this package implements so far: the C24a rows (local, service, core),
+// the cloud rows (20-23) and mail rows (32-35), and installed_state (36). The NAS rows (24-31, M3) and first_upload
+// (37) are not added yet. The cloud and mail rows sit between clock (19) and installed_state (36).
+func checkRows() []checkRow {
+	rows := []checkRow{
 		{id: "version", fn: checkVersion},
 		{id: "elevated", fn: checkElevated},
 		{id: "config", fn: checkConfig},
@@ -169,8 +174,10 @@ func c24aRows() []checkRow {
 		{id: "network_address", fn: checkNetworkAddress},
 		{id: "last_good_alerts", needsCfg: true, fn: checkLastGood},
 		{id: "clock", fn: checkClock},
-		{id: "installed_state", needsCfg: true, fn: checkInstalledState},
 	}
+	rows = append(rows, cloudRows()...)
+	rows = append(rows, mailRows()...)
+	return append(rows, checkRow{id: "installed_state", needsCfg: true, fn: checkInstalledState})
 }
 
 // Run returns every check of the mode in the fixed s6.2 order. It never returns an error.
@@ -194,9 +201,12 @@ func Run(ctx context.Context, d Deps, quick bool) []Check {
 	defer rs.closeDB()
 	rs.elevated = isElevated(d.Win)
 
-	rows := c24aRows()
+	rows := checkRows()
 	out := make([]Check, 0, len(rows))
 	for _, r := range rows {
+		if quick && r.fullOnly {
+			continue
+		}
 		out = append(out, rs.runRow(ctx, totalCtx, r, perCheck))
 	}
 
@@ -236,7 +246,8 @@ func (rs *runState) runRow(parent, totalCtx context.Context, r checkRow, perChec
 	t0 := time.Now()
 	c := rs.evalRow(parent, totalCtx, r, perCheck)
 	c.ID = r.id
-	c.Quick = true
+	c.Target = r.target
+	c.Quick = !r.fullOnly
 	c.Message = sanitize(c.Message)
 	if rs.d.Log != nil {
 		rs.d.Log.Debug("doctor check", "check", r.id, "result", string(c.State),

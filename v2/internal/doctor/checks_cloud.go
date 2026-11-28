@@ -1,0 +1,208 @@
+package doctor
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"aam/internal/store"
+)
+
+// Spec: docs/v2-lean/plan/02_MODULE_SPECS/19_doctor.md s6.2 rows 20-23 (cloud, GCS).
+// C24b-C: the bodies of rows 20-23 call CloudProbe (production: cli/doctor_live.go).
+
+// Sentinel errors that a CloudProbe returns. The production probe maps rclone and GCS faults to these so that the
+// rows never parse rclone output themselves.
+var (
+	ErrCloudAuth      = errors.New("cloud auth failed")      // invalid_grant, 401, 403
+	ErrBucketNotFound = errors.New("bucket not found")       // bucket does not exist
+	ErrSettingsDenied = errors.New("bucket settings denied") // storage.buckets.get denied for this key (SPK-14)
+	ErrWriteDenied    = errors.New("probe write denied")     // zero-byte probe copy refused
+)
+
+// ListResult is the outcome of `rclone lsjson --max-depth 1` of gcs:<bucket>/<prefix> plus the marker read (row 21).
+type ListResult struct {
+	Empty         bool   // the prefix holds no objects (brand-new target; rclone exit 3 maps here)
+	MarkerPresent bool   // .AAM_TARGET_MOUNTED exists under the prefix
+	MarkerID      string // marker_id from the marker file when present
+}
+
+// BucketSettings is what storage.buckets.get reports (row 22). Production may not be able to read it (R3 G).
+type BucketSettings struct {
+	VersioningOn              bool // object versioning enabled
+	SoftDeleteDays            int  // soft-delete retention in days (0 = none)
+	NoncurrentDeleteAfterDays int  // lifecycle rule deleting noncurrent versions after N days (0 = no such rule)
+}
+
+// RoleResult is the outcome of the zero-byte probe object round trip (row 23).
+type RoleResult struct {
+	Object  string // name of the probe object that was written
+	Deleted bool   // the delete after the write succeeded
+}
+
+// CloudProbe is the GCS seam of Deps.Cloud. Production wraps cloud.GCS and the rclone probes (rclone.Tool). It makes
+// no bucket-settings API call on its own (R3 G): BucketSettings is expected to return ErrSettingsDenied there.
+type CloudProbe interface {
+	// Reach is a TCP dial plus TLS handshake to storage.googleapis.com:443 (row 20).
+	Reach(ctx context.Context) error
+	// List is lsjson of the prefix plus the marker read (row 21). Auth and bucket faults return the sentinels above.
+	List(ctx context.Context) (ListResult, error)
+	// BucketSettings reads versioning, soft delete and lifecycle (row 22).
+	BucketSettings(ctx context.Context) (BucketSettings, error)
+	// RoleProbe copies and deletes one zero-byte object under the prefix (row 23, the only write doctor makes).
+	RoleProbe(ctx context.Context) (RoleResult, error)
+}
+
+// cloudRows are rows 20-23 of s6.2, target "cloud", full mode only.
+func cloudRows() []checkRow {
+	return []checkRow{
+		{id: "gcs_reachable", target: "cloud", fullOnly: true, needsCfg: true, fn: checkGCSReachable},
+		{id: "gcs_access", target: "cloud", fullOnly: true, needsCfg: true, fn: checkGCSAccess},
+		{id: "gcs_bucket_settings", target: "cloud", fullOnly: true, needsCfg: true, fn: checkGCSBucketSettings},
+		{id: "gcs_role", target: "cloud", fullOnly: true, needsCfg: true, fn: checkGCSRole},
+	}
+}
+
+// noncurrentMinDays is the lifecycle floor of s6.2 row 22 (s8 NoncurrentMinDays, PROPOSED-ADD).
+const noncurrentMinDays = 30
+
+// cloudReach runs CloudProbe.Reach once per run and returns the memoised result.
+func (rs *runState) cloudReach(ctx context.Context) error {
+	rs.mu.Lock()
+	done, err := rs.reachDone, rs.reachErr
+	rs.mu.Unlock()
+	if done {
+		return err
+	}
+	err = rs.d.Cloud.Reach(ctx)
+	rs.mu.Lock()
+	rs.reachDone, rs.reachErr = true, err
+	rs.mu.Unlock()
+	return err
+}
+
+// cloudList runs CloudProbe.List once per run and returns the memoised result.
+func (rs *runState) cloudList(ctx context.Context) (ListResult, error) {
+	rs.mu.Lock()
+	done, res, err := rs.listDone, rs.listRes, rs.listErr
+	rs.mu.Unlock()
+	if done {
+		return res, err
+	}
+	res, err = rs.d.Cloud.List(ctx)
+	rs.mu.Lock()
+	rs.listDone, rs.listRes, rs.listErr = true, res, err
+	rs.mu.Unlock()
+	return res, err
+}
+
+// adoptedMarkerID reads the adopted_marker_id:cloud setting ("" when none is stored).
+func (rs *runState) adoptedMarkerID(ctx context.Context) (string, error) {
+	db, err := rs.openDB(ctx)
+	if err != nil {
+		return "", err
+	}
+	id, _, err := db.GetSetting(ctx, store.KeyAdoptedMarkerID("cloud"))
+	return id, err
+}
+
+// checkGCSReachable is row 20: a TCP dial and TLS handshake to storage.googleapis.com:443.
+func checkGCSReachable(ctx context.Context, rs *runState) Check {
+	if rs.d.Cloud == nil {
+		return skipf("cloud probe not wired")
+	}
+	if err := rs.cloudReach(ctx); err != nil {
+		return failf("cannot reach storage.googleapis.com:443 over TLS: check the internet connection, proxy and firewall")
+	}
+	return passf("storage.googleapis.com:443 reachable over TLS")
+}
+
+// checkGCSAccess is row 21: the prefix listing and the marker read.
+func checkGCSAccess(ctx context.Context, rs *runState) Check {
+	if rs.d.Cloud == nil {
+		return skipf("cloud probe not wired")
+	}
+	if err := rs.cloudReach(ctx); err != nil {
+		return skipf("needs gcs_reachable")
+	}
+	list, err := rs.cloudList(ctx)
+	switch {
+	case errors.Is(err, ErrCloudAuth):
+		return failf("cloud key rejected (auth failed): run aam set-secret gcs_key_json")
+	case errors.Is(err, ErrBucketNotFound):
+		cfg, _ := rs.configUsable()
+		bucket := ""
+		if cfg != nil {
+			bucket = cfg.Cloud.Bucket
+		}
+		return failf("bucket %s not found: check cloud.bucket in config", bucket)
+	case err != nil:
+		return failf("cannot list the target prefix: check the key, the bucket and the network")
+	}
+	if list.Empty {
+		return passf("prefix is empty, marker absent (new target)")
+	}
+	if !list.MarkerPresent {
+		return passf("prefix holds data, marker absent (not adopted yet)")
+	}
+	adopted, err := rs.adoptedMarkerID(ctx)
+	if err != nil {
+		return skipf("cannot read the adopted marker id from the database")
+	}
+	if adopted == "" {
+		return passf("marker present, no adopted id stored yet")
+	}
+	if !strings.EqualFold(list.MarkerID, adopted) {
+		return warnf("marker id differs from the adopted target: review the target before the next backup")
+	}
+	return passf("marker present and matches the adopted target")
+}
+
+// checkGCSBucketSettings is row 22. The production probe cannot read the bucket settings with the objectAdmin key
+// (SPK-14), so it reports ErrSettingsDenied and the row is SKIPPED.
+func checkGCSBucketSettings(ctx context.Context, rs *runState) Check {
+	if rs.d.Cloud == nil {
+		return skipf("cloud probe not wired")
+	}
+	if err := rs.cloudReach(ctx); err != nil {
+		return skipf("needs gcs_reachable")
+	}
+	s, err := rs.d.Cloud.BucketSettings(ctx)
+	switch {
+	case errors.Is(err, ErrSettingsDenied):
+		return skipf("cannot verify with this key: check versioning and lifecycle in the Cloud Console")
+	case err != nil:
+		return warnf("bucket settings could not be read: check versioning and lifecycle in the Cloud Console")
+	case !s.VersioningOn:
+		return warnf("object versioning is off (data loss window): turn it on in the Cloud Console")
+	case s.SoftDeleteDays == 0:
+		return warnf("soft delete is 0 days: set a retention in the Cloud Console")
+	case s.NoncurrentDeleteAfterDays > 0 && s.NoncurrentDeleteAfterDays < noncurrentMinDays:
+		return warnf("lifecycle deletes old versions after %d days (minimum %d): raise it in the Cloud Console",
+			s.NoncurrentDeleteAfterDays, noncurrentMinDays)
+	}
+	return passf("versioning on, soft delete %d days", s.SoftDeleteDays)
+}
+
+// checkGCSRole is row 23: the only write doctor makes, a zero-byte probe object created and deleted again.
+func checkGCSRole(ctx context.Context, rs *runState) Check {
+	if rs.d.Cloud == nil {
+		return skipf("cloud probe not wired")
+	}
+	if err := rs.cloudReach(ctx); err != nil {
+		return skipf("needs gcs_reachable")
+	}
+	if _, err := rs.cloudList(ctx); err != nil {
+		return skipf("needs gcs_access")
+	}
+	res, err := rs.d.Cloud.RoleProbe(ctx)
+	switch {
+	case errors.Is(err, ErrWriteDenied):
+		return failf("key cannot write under the prefix: check the key's bucket role in the Cloud Console")
+	case err != nil:
+		return failf("probe write failed: check the key and the network")
+	case !res.Deleted:
+		return warnf("probe object %s was written but not deleted: remove it in the Cloud Console", res.Object)
+	}
+	return passf("key can write and delete under the prefix")
+}
