@@ -144,7 +144,13 @@ func (s *Scheduler) Tick(ctx context.Context) TickReport {
 		}
 	}
 
-	// 4. Release due holds (decision expiry added in M5).
+	// 4. Expire allow_deletes decisions, then release due holds (08 s6.3 step 4).
+	if s.d.Store != nil {
+		if _, err := s.d.Store.ExpireDecisions(ctx, now); err != nil {
+			rep.Errors = append(rep.Errors, err)
+			s.d.Log.Error("expire decisions failed", applog.KeyEvent, applog.EvTick, "error", err.Error())
+		}
+	}
 	if s.d.Notify != nil {
 		if _, err := s.d.Notify.ReleaseDueHolds(ctx, now); err != nil {
 			rep.Errors = append(rep.Errors, err)
