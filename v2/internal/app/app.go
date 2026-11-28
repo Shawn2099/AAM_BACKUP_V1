@@ -14,6 +14,7 @@ import (
 	"aam/internal/core/runner"
 	"aam/internal/core/sched"
 	"aam/internal/core/target"
+	"aam/internal/nas"
 	"aam/internal/notify"
 	"aam/internal/paths"
 	"aam/internal/rclone"
@@ -66,8 +67,15 @@ type Foreground struct {
 	Log     *slog.Logger
 }
 
-// New composes all long-lived service components.
+// New composes all long-lived service components. The nas target (when [nas] is present) uses the
+// app's own NAS wiring.
 func New(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logger, db *store.DB, nowFn func() time.Time, el notify.EventLogWriter) (*App, error) {
+	return compose(p, cfg, s, log, db, nowFn, el, nas.Deps{})
+}
+
+// compose builds the App. nasDeps overrides the nas target seams; its zero value keeps the app's
+// own NAS wiring (see newNASTarget). New and NewWithNASDeps both go through here.
+func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logger, db *store.DB, nowFn func() time.Time, el notify.EventLogWriter, nasDeps nas.Deps) (*App, error) {
 	if nowFn == nil {
 		nowFn = time.Now
 	}
@@ -119,6 +127,13 @@ func New(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logger, 
 	})
 	a.Targets = map[string]target.Target{
 		"cloud": gcsTarget,
+	}
+	if cfg.NAS != nil {
+		nasTarget, err := newNASTarget(cfg, s, db, log, nowFn, nasDeps)
+		if err != nil {
+			return nil, err
+		}
+		a.Targets["nas"] = nasTarget
 	}
 
 	rnr, err := runner.New(runner.Deps{
