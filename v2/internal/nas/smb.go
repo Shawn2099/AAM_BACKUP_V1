@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"aam/internal/core/target"
@@ -63,6 +64,9 @@ type SMB struct {
 	root      string
 	shareRoot string
 	deps      Deps
+
+	secretMu sync.Mutex // guards password
+	password string     // NAS password read by the last explicit connect; "" otherwise (RedactValues)
 }
 
 // uncPath is the parsed form of a configured UNC path (spec 12 s6.1).
@@ -115,6 +119,18 @@ func New(o Options) (*SMB, error) {
 	}
 	if d.LookupIP == nil {
 		d.LookupIP = systemLookupIP
+	}
+	if d.Sleep == nil {
+		d.Sleep = sleepCtx
+	}
+	if d.Dial == nil {
+		d.Dial = winsys.RealPorts{Timeout: port445DialTimeout}.Dial
+	}
+	if d.SendUDP == nil {
+		d.SendUDP = sendBroadcastUDP
+	}
+	if d.WNet == nil {
+		d.WNet = winsys.RealWNet{}
 	}
 	if d.Log == nil {
 		d.Log = slog.Default()
