@@ -1,0 +1,7 @@
+bin/
+third_party/rclone/*/rclone.exe
+*.db
+*.db-wal
+*.db-shm
+coverage
+*.exe
