@@ -31,3 +31,7 @@ Format: ID | milestone/chunk | question | decision | why | how to change. Status
 | D-023 | M2-C24a doctor | store.MaxStartedAt missing | Newest started_at taken from ListRuns(Limit 1000) | Approximation is enough for the heartbeat/last-run row | doctor/checks_service.go |
 | D-024 | M2-C24a doctor | Rows 20-35 and 37 | Not returned until C24b/M3 add them in s6.2 order | Chunked build | doctor/doctor.go |
 | D-025 | M2-C24a doctor | -race cannot run (no cgo here) | Run race detector on the trial box | Environment limit | n/a |
+| D-026 | M2-A4 aam run | Enqueue returns zero rows | Print "Nothing was queued ... no pass to run", exit 0 | Spec silent | cli/cmd_run.go |
+| D-027 | M2-A4 aam run | ServiceState error | Exit 1, never fall through to foreground | Could run a job while service is up | cli/cmd_run.go |
+| D-028 | M2-A4 aam run | `--target nas` | Accepted only when config has [nas]; runner registers the nas target in M3 | NAS leg is M3 | app/app.go (M3) |
+| D-029 | M2-A4 aam run | Phase-change progress lines | Not printed; no runner callback | Cosmetic, add later | cli/cmd_run.go |

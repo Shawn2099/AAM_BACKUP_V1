@@ -20,7 +20,12 @@ type Lock struct {
 
 // AcquireLock attempts a non-blocking exclusive lock on Root\run\backup.lock.
 func (r *Runner) AcquireLock() (*Lock, error) {
-	lockPath := r.d.Paths.Lock()
+	return AcquireLockAt(r.d.Paths.Lock())
+}
+
+// AcquireLockAt is AcquireLock without a Runner. The foreground `aam run` takes the lock before it opens the
+// store (22 s6.2 step 4), so it cannot build a Runner first.
+func AcquireLockAt(lockPath string) (*Lock, error) {
 	if err := os.MkdirAll(filepath.Dir(lockPath), 0o750); err != nil {
 		return nil, err
 	}

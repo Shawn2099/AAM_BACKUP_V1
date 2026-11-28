@@ -5,130 +5,239 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"os"
+	"io"
 
-	"aam/internal/applog"
-	"aam/internal/buildinfo"
-	"aam/internal/cloud"
 	"aam/internal/config"
 	"aam/internal/core/runner"
 	"aam/internal/core/status"
-	"aam/internal/rclone"
 	"aam/internal/store"
+	"aam/internal/winsys"
 )
 
-type envFileSecrets struct{}
-
-func (envFileSecrets) Get(name string) (string, error) {
-	if name == "gcs_key_json" {
-		if p := os.Getenv("AAM_GCS_KEY_FILE"); p != "" {
-			b, err := os.ReadFile(p)
-			if err != nil {
-				return "", err
-			}
-			return string(b), nil
-		}
-	}
-	return "", errors.New("secret not configured (set AAM_GCS_KEY_FILE in M0)")
+// RunOps is the seam used by `run` (22 s6.2; 07 s3.1, s6.2, s6.17). The live implementation is in runops_live.go;
+// tests fake it.
+type RunOps interface {
+	// Enqueue writes manual QUEUED rows (07 s6.2). runner.ErrBusy when the (job, target) is already queued or running.
+	Enqueue(ctx context.Context, m runner.ManualRequest) ([]runner.OccurrenceResult, error)
+	// AcquireLock takes backup.lock once (07 s6.17). runner.ErrLockHeld when another process holds it.
+	AcquireLock() (RunLock, error)
+	// RunForeground runs the request now while the caller holds the lock (07 s6.17; it sweeps and enqueues itself).
+	RunForeground(ctx context.Context, m runner.ManualRequest) (runner.ForegroundResult, error)
+	// RowInfo reads one terminal pass row for the per-row output line (22 s6.2 step 6). PROPOSED seam, see A4-T report.
+	RowInfo(ctx context.Context, rowID int64) (RunRowInfo, error)
 }
 
+// RunLock is the held backup.lock (07 s3.1 `(*Lock).Release()`).
+type RunLock interface {
+	Release() error
+}
+
+// RunRowInfo is what the CLI prints for one terminal pass row (22 s6.2 step 6). PROPOSED, see A4-T report.
+type RunRowInfo struct {
+	Scope      string // "FY26-27" or "whole drive"
+	Status     string // raw status of 03 s4 (e.g. "SUCCESS")
+	Reason     string
+	Files      int64
+	Bytes      int64
+	FaultTitle string
+}
+
+// runUsage is the usage text of `aam run` (22 s6.2).
+const runUsage = "Usage: aam run <backup|weekly_audit|maintenance|weekly_report|monthly_report> [--target <cloud|nas>]"
+
+// runJobs are the jobs of 03 s1 that `run` accepts.
+var runJobs = map[string]bool{
+	"backup": true, "weekly_audit": true, "maintenance": true, "weekly_report": true, "monthly_report": true,
+}
+
+// runTargetJobs need --target; the other jobs forbid it (22 s6.2 step 1).
+var runTargetJobs = map[string]bool{"backup": true, "weekly_audit": true}
+
+// cmdRun implements `aam run <job> [--target t]` (22 s6.1 steps 1-8, s6.2, s5 mode table).
+// Elevation (step 5) is checked by Run before this function is called.
 func cmdRun(env Env, args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(env.Stderr, "Usage: aam run <job> --target <cloud|nas>")
+		fmt.Fprintln(env.Stderr, runUsage)
 		return ExitUsage
+	}
+	if args[0] == "-h" || args[0] == "--help" {
+		fmt.Fprintln(env.Stdout, runUsage)
+		return ExitOK
 	}
 	job := args[0]
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
-	fs.SetOutput(env.Stderr)
+	fs.SetOutput(io.Discard) // messages are printed below so that they go to the right stream
 	targetName := fs.String("target", "", "backup target (cloud or nas)")
 	if err := fs.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprintln(env.Stdout, runUsage)
 			return ExitOK
 		}
+		fmt.Fprintf(env.Stderr, "%v\n%s\n", err, runUsage)
 		return ExitUsage
 	}
-	if fs.NArg() > 0 || job != "backup" || *targetName != "cloud" {
-		fmt.Fprintln(env.Stderr, "M0 supports: aam run backup --target cloud")
+	if fs.NArg() > 0 {
+		fmt.Fprintf(env.Stderr, "unexpected argument %q\n%s\n", fs.Arg(0), runUsage)
+		return ExitUsage
+	}
+	if !runJobs[job] {
+		fmt.Fprintf(env.Stderr, "Unknown job %q.\n%s\n", job, runUsage)
+		return ExitUsage
+	}
+	tgt := *targetName
+	if runTargetJobs[job] {
+		if tgt == "" {
+			fmt.Fprintf(env.Stderr, "%s needs --target <cloud|nas>.\n", job)
+			return ExitUsage
+		}
+		if tgt != "cloud" && tgt != "nas" {
+			fmt.Fprintf(env.Stderr, "Unknown target %q. Use cloud or nas.\n", tgt)
+			return ExitUsage
+		}
+	} else if tgt != "" {
+		fmt.Fprintf(env.Stderr, "%s does not take --target.\n", job)
 		return ExitUsage
 	}
 
-	cfg, _, err := config.LoadAndValidate(env.Paths.Config(), config.DefaultEnv())
+	cfg, probs, err := config.LoadAndValidate(env.Paths.Config(), config.DefaultEnv())
 	if err != nil {
+		msg := err.Error()
+		for _, p := range probs {
+			if p.Severity != config.SevError {
+				continue
+			}
+			fmt.Fprintf(env.Stderr, "%s (line %d): %s\n", p.Key, p.Line, p.Msg)
+			if msg == err.Error() {
+				msg = p.Msg
+			}
+		}
 		fmt.Fprintf(env.Stderr, "config error: %v\n", err)
-		_ = env.Win.EventLog(190, "Error", err.Error())
+		_ = env.Win.EventLog(190, "Error", msg)
 		return ExitConfig
 	}
-
-	if err := env.Paths.EnsureDirs(); err != nil {
-		fmt.Fprintf(env.Stderr, "paths error: %v\n", err)
+	if tgt == "nas" && cfg.NAS == nil {
+		fmt.Fprintln(env.Stderr, "The NAS target is not enabled in the config.")
+		return ExitUsage
+	}
+	if env.Run == nil {
+		fmt.Fprintln(env.Stderr, "run is not available in this build.")
 		return ExitFail
 	}
 
-	logger, logCloser, err := applog.Open(env.Paths.LogsDir(), applog.Options{
-		Prefix:  "aam",
-		Console: env.Stderr,
-		Now:     env.Now,
-	})
+	state, err := env.Win.ServiceState(winsys.ServiceName)
 	if err != nil {
-		logger = applog.Discard()
-	} else {
-		defer logCloser.Close()
+		fmt.Fprintf(env.Stderr, "Could not read the service state: %v\n", err)
+		return ExitFail
 	}
+	req := runner.ManualRequest{Job: job, Target: tgt, Actor: "cli:" + env.Win.CurrentUser()}
+	ctx := context.Background()
+	if state == "running" {
+		return runQueue(ctx, env, req)
+	}
+	return runForeground(ctx, env, req, runTargetJobs[job])
+}
 
-	db, _, err := store.Open(context.Background(), store.OpenOptions{
-		Mode: store.ModeService,
-		Root: env.Paths.Root,
-		Now:  env.Now,
-	})
-	if err != nil {
-		if errors.Is(err, store.ErrNoDatabase) {
-			db, _, err = store.Open(context.Background(), store.OpenOptions{
-				Mode: store.ModeCreate,
-				Root: env.Paths.Root,
-				Now:  env.Now,
-			})
+// runName is "backup cloud" or "maintenance" (no stray space when there is no target).
+func runName(req runner.ManualRequest) string {
+	if req.Target == "" {
+		return req.Job
+	}
+	return req.Job + " " + req.Target
+}
+
+// runQueue hands the request to the running service (22 s6.2 step 3).
+func runQueue(ctx context.Context, env Env, req runner.ManualRequest) int {
+	res, err := env.Run.Enqueue(ctx, req)
+	switch {
+	case errors.Is(err, runner.ErrBusy):
+		subject := req.Job
+		if req.Target != "" {
+			subject += " of " + req.Target
+		}
+		fmt.Fprintf(env.Stderr, "A %s is already waiting or running. Nothing was queued.\n", subject)
+		return ExitFail
+	case errors.Is(err, store.ErrReaderVersion):
+		return dbNewer(env, err)
+	case err != nil:
+		fmt.Fprintf(env.Stderr, "Could not queue %s: %v\n", runName(req), err)
+		return ExitFail
+	}
+	passes := 0
+	var first int64
+	for _, r := range res {
+		passes += len(r.Passes)
+		if first == 0 && len(r.RowIDs) > 0 {
+			first = r.RowIDs[0]
 		}
 	}
-	if err != nil {
-		if errors.Is(err, store.ErrReaderVersion) {
-			_ = env.Win.EventLog(191, "Error", err.Error())
-			return ExitDBNewer
-		}
-		fmt.Fprintf(env.Stderr, "store error: %v\n", err)
-		return ExitFail
+	if first == 0 {
+		fmt.Fprintf(env.Stdout, "Nothing was queued for %s: there is no pass to run.\n", runName(req))
+		return ExitOK
 	}
-	defer db.Close()
-
-	tool := rclone.NewTool(env.Paths.RcloneExe(), env.Now, 0, logger)
-	tgt := cloud.New(cloud.Options{
-		Bucket:     cfg.Cloud.Bucket,
-		Prefix:     cfg.Cloud.Prefix,
-		SourceMode: cfg.Source.Mode,
-		Secrets:    envFileSecrets{},
-		Log:        logger,
-	})
-
-	res, err := runner.RunM0Pass(context.Background(), db, tool, tgt, runner.PassConfig{
-		SourcePath:   cfg.Source.Path,
-		WholeDrive:   cfg.Source.Mode == "whole_drive",
-		MaxHours:     cfg.Cloud.MaxHours,
-		MaxDelete:    cfg.Guards.MaxDeleteFiles,
-		BWLimit:      cfg.Cloud.BWLimit,
-		RunLogsDir:   env.Paths.RunLogsDir(),
-		AppVersion:   buildinfo.Version,
-		BootID:       buildinfo.TS(env.Now()),
-		PID:          os.Getpid(),
-		Now:          env.Now,
-		NoOutputMins: cfg.Rclone.NoOutputMinutes,
-	}, logger)
-	if err != nil {
-		fmt.Fprintf(env.Stderr, "run error: %v\n", err)
-		return ExitFail
-	}
-
-	fmt.Fprintf(env.Stdout, "Run %d finished: %s (%s)\n", res.RunID, res.Status, status.Label(status.Status(res.Status), res.Reason, 0))
-	if !status.IsGood("backup", status.Status(res.Status)) {
-		return ExitFail
-	}
+	fmt.Fprintf(env.Stdout, "Queued %s (%d pass(es), first row %d)\n", runName(req), passes, first)
+	fmt.Fprintln(env.Stdout, "The service starts it within a minute.")
 	return ExitOK
+}
+
+// runForeground runs the request in this process (22 s6.2 step 4). Heavy jobs hold backup.lock for the whole
+// run and release it last; light jobs take no lock and no sweep (decided, 22 s5).
+func runForeground(ctx context.Context, env Env, req runner.ManualRequest, heavy bool) int {
+	if heavy {
+		lk, err := env.Run.AcquireLock()
+		if errors.Is(err, runner.ErrLockHeld) {
+			fmt.Fprintln(env.Stderr, "Another AAM process holds the backup lock (the service may be starting or stopping). Try again later.")
+			return ExitLockHeld
+		}
+		if err != nil {
+			fmt.Fprintf(env.Stderr, "Could not take the backup lock: %v\n", err)
+			return ExitFail
+		}
+		defer func() {
+			if rerr := lk.Release(); rerr != nil {
+				fmt.Fprintf(env.Stderr, "Warning: could not release the backup lock: %v\n", rerr)
+			}
+		}()
+	}
+
+	res, err := env.Run.RunForeground(ctx, req)
+	switch {
+	case errors.Is(err, context.Canceled):
+		fmt.Fprintln(env.Stdout, "Stopped.")
+		return ExitFail
+	case errors.Is(err, store.ErrReaderVersion):
+		return dbNewer(env, err)
+	case err != nil:
+		fmt.Fprintf(env.Stderr, "Run failed: %v\n", err)
+		return ExitFail
+	}
+	for _, id := range res.RowIDs {
+		info, err := env.Run.RowInfo(ctx, id)
+		if err != nil {
+			fmt.Fprintf(env.Stderr, "Row %d could not be read: %v\n", id, err)
+			continue
+		}
+		fmt.Fprintln(env.Stdout, formatRunRow(info))
+	}
+	if res.AllGood {
+		return ExitOK
+	}
+	fmt.Fprintln(env.Stdout, "The run did not finish good. See the rows above.")
+	return ExitFail
+}
+
+// formatRunRow is the per-row output line (22 s6.2 step 6).
+func formatRunRow(info RunRowInfo) string {
+	label := status.Label(status.Status(info.Status), info.Reason, 0)
+	line := fmt.Sprintf("%s: %s (%d files, %d bytes)", info.Scope, label, info.Files, info.Bytes)
+	if info.FaultTitle != "" {
+		line += " - " + info.FaultTitle
+	}
+	return line
+}
+
+// dbNewer is the exit for store.ErrReaderVersion (22 s6.1 step 8).
+func dbNewer(env Env, err error) int {
+	fmt.Fprintln(env.Stderr, "The database needs a newer version of AAM Backup. Run the installer of the newer version.")
+	_ = env.Win.EventLog(191, "Error", err.Error())
+	return ExitDBNewer
 }

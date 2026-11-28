@@ -47,6 +47,8 @@ type Env struct {
 	Decide DecisionOps
 	// Doctor is the check seam for `doctor` (19 doctor.Run); see cmd_doctor.go.
 	Doctor DoctorOps
+	// Run is the runner seam for `run` (22 s6.2); see cmd_run.go.
+	Run RunOps
 }
 
 type defaultWinOps struct{}
@@ -97,6 +99,7 @@ func Main(args []string) int {
 		Now:    time.Now,
 		Win:    defaultWinOps{},
 		Decide: liveDecisionOps{paths: p, now: time.Now},
+		Run:    newLiveRunOps(p, time.Now),
 	}
 	if len(args) > 0 {
 		args = args[1:]
