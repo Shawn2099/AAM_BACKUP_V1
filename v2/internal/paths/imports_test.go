@@ -103,6 +103,11 @@ func checkLayerImport(fromPkg, toPkg string) error {
 	}
 	// Same layer
 	switch fromLayer {
+	case 0:
+		if toPkg == "buildinfo" {
+			return nil
+		}
+		return fmt.Errorf("same-layer violation: %s (L0) must not import %s (L0)", fromPkg, toPkg)
 	case 1:
 		if l1AllowedPeers[fromPkg][toPkg] {
 			return nil
