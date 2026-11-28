@@ -27,16 +27,6 @@ const (
 	PassOrderNext     = 2
 )
 
-// State is the state of the previous FY for one target.
-type State string
-
-// Previous-FY states (05 s5).
-const (
-	StateActive  State = "active"
-	StateHeld    State = "held"
-	StateRetired State = "retired"
-)
-
 // Pass is one expected pass of a backup or audit occurrence. FY is "" for whole_drive.
 type Pass struct {
 	FY    string
@@ -48,13 +38,6 @@ type Config struct {
 	Mode              string
 	OverlapActivateOn MonthDay
 	OldYearDeadline   MonthDay
-}
-
-// Effective is the previous-FY state for one target. The state-machine fields of 05 s3 (active
-// since, deadline, retired at, source, init, problems) are added with the state machine.
-type Effective struct {
-	FY    FY
-	State State
 }
 
 // ExpectedPasses returns the pass set of an occurrence at now, in order 0,1,2 (05 s6.2).
