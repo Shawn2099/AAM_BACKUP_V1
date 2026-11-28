@@ -103,11 +103,45 @@ func FirstUploadState(ctx context.Context, st FirstUploadReader, target string) 
 	return !good, nil
 }
 
+// nasBudget applies the NAS part of spec 07 s6.1 steps 5-6 to a backup occurrence. The first-upload
+// session k is 1 while the NAS is in first-upload state; the deadline is scheduled_for +
+// FirstUploadSessionHours when k > 0, else + nas.max_hours. A deadline the caller already set (the
+// scheduled tick) is kept. Cloud rows are not changed here.
+func (r *Runner) nasBudget(ctx context.Context, o *OccurrenceSpec) error {
+	if o.Job != "backup" || o.Target != "nas" || r.d.Config == nil {
+		return nil
+	}
+	fu, err := FirstUploadState(ctx, r.d.Store, o.Target)
+	if err != nil {
+		return err
+	}
+	if o.FirstUploadSession == 0 && fu {
+		o.FirstUploadSession = 1
+	}
+	if o.DeadlineAt == nil {
+		hours := 0
+		if cfg := r.d.Config(); cfg != nil && cfg.NAS != nil {
+			hours = cfg.NAS.MaxHours
+		}
+		if o.FirstUploadSession > 0 {
+			hours = FirstUploadSessionHours
+		}
+		if hours > 0 {
+			dl := o.ScheduledFor.Add(time.Duration(hours) * time.Hour)
+			o.DeadlineAt = &dl
+		}
+	}
+	return nil
+}
+
 // WriteOccurrence inserts QUEUED rows for o inside the caller's tx.
 func (r *Runner) WriteOccurrence(ctx context.Context, tx *store.Tx, o OccurrenceSpec) (OccurrenceResult, error) {
 	passes := o.Passes
 	if len(passes) == 0 {
 		passes = []PassSpec{{FY: "", Order: 0}}
+	}
+	if err := r.nasBudget(ctx, &o); err != nil {
+		return OccurrenceResult{}, err
 	}
 	detail := "{}"
 	if o.Actor != "" || o.FirstUploadSession > 0 {
@@ -116,7 +150,8 @@ func (r *Runner) WriteOccurrence(ctx context.Context, tx *store.Tx, o Occurrence
 			m["actor"] = o.Actor
 		}
 		if o.FirstUploadSession > 0 {
-			m["first_upload_session"] = o.FirstUploadSession
+			// spec 07 s6.1 step 7: the first-upload counters start at zero.
+			m["first_upload"] = map[string]any{"session": o.FirstUploadSession, "bytes_done": 0, "bytes_total": 0}
 		}
 		if b, err := json.Marshal(m); err == nil {
 			detail = string(b)

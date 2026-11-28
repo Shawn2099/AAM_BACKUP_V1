@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"time"
 )
 
 // MarkerName is the frozen target identity marker file name (03 s10.2).
@@ -83,4 +84,11 @@ type Target interface {
 	DestIsLocal(ctx context.Context, root string) (bool, error)
 	Finish(ctx context.Context, in FinishInput) (FinishResult, error)
 	RedactValues() []string
+}
+
+// Versioned is the optional interface of a NAS target (spec 07 s6.8.2). The runner type-asserts
+// it: VersionsDir gives the rclone --backup-dir of one pass (the `_versions` folder of spec 12
+// s6.7). A target that does not implement it (cloud) gets an empty BackupDir.
+type Versioned interface {
+	VersionsDir(fy string, syncStartedAt time.Time) string
 }

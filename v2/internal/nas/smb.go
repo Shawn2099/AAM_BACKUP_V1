@@ -202,6 +202,15 @@ func (s *SMB) Host() string { return s.host }
 // ShareRoot returns \\host\share.
 func (s *SMB) ShareRoot() string { return s.shareRoot }
 
+// VersionsDir returns the rclone --backup-dir of one pass on this share (spec 07 s6.8.2, spec 12
+// s6.7). It is the target.Versioned hook the runner type-asserts; the mode is source.mode.
+func (s *SMB) VersionsDir(fy string, syncStartedAt time.Time) string {
+	return VersionsDir(s.root, s.opts.SourceMode, fy, syncStartedAt)
+}
+
+// SMB is the nas target: the runner gets its --backup-dir through target.Versioned.
+var _ target.Versioned = (*SMB)(nil)
+
 // DestIsLocal reports whether the host of root (Root() when root is "") resolves to this
 // machine: loopback, unspecified, this machine's addresses, or this machine's hostname
 // (spec 12 s6.11; guard AAM-DST-07). A failed lookup returns the error (callers fail closed).

@@ -34,6 +34,13 @@ type Notifier interface {
 	Ping(ctx context.Context, kind notify.PingKind)
 }
 
+const (
+	// ConnectRetries is the number of Prepare retries after the first attempt (spec 07 s9).
+	ConnectRetries = 3
+	// ConnectRetryWait is the wait between Prepare attempts (spec 07 s9).
+	ConnectRetryWait = 30 * time.Second
+)
+
 // Deps holds dependencies for Runner.
 type Deps struct {
 	Store        *store.DB
@@ -49,6 +56,10 @@ type Deps struct {
 	PID          int
 	FlagPurpose  func() string
 	EnableGuards bool
+
+	// Sleep waits d or until ctx is done; it serves the Prepare connectivity waits (s6.5 step 4).
+	// Nil means real time. A test passes the fake clock's Sleep so the waits run on fake time.
+	Sleep func(ctx context.Context, d time.Duration) error
 }
 
 // Runner manages the DB run queue and heavy/light workers.
@@ -65,6 +76,9 @@ func New(d Deps) (*Runner, error) {
 	}
 	if d.Now == nil {
 		d.Now = time.Now
+	}
+	if d.Sleep == nil {
+		d.Sleep = realSleep
 	}
 	if d.Log == nil {
 		d.Log = applog.Discard()
@@ -196,6 +210,45 @@ func ptrStr(s string) *string {
 	return &s
 }
 
+// prepareWithRetry runs Target.Prepare with the connectivity retries of spec 07 s6.5 step 4:
+// a retryable AAM-NAS-01 or AAM-NAS-07 is retried up to ConnectRetries times, ConnectRetryWait
+// apart (4 attempts in all). Any other error ends the retries at once. stopped is true when the
+// row was stopped during a wait; the caller then ends the row ABANDONED.
+func (r *Runner) prepareWithRetry(ctx context.Context, log *slog.Logger, tgt target.Target) (bool, error) {
+	for retries := 0; ; retries++ {
+		err := tgt.Prepare(ctx, log, target.PrepareOptions{})
+		if err == nil || retries >= ConnectRetries || !connectRetryable(err) {
+			return false, err
+		}
+		log.Warn("prepare_retry", "attempt", retries+1, "wait", ConnectRetryWait.String(), "err", err.Error())
+		if werr := r.d.Sleep(ctx, ConnectRetryWait); werr != nil {
+			return true, werr
+		}
+	}
+}
+
+// connectRetryable reports whether err is a retryable NAS connectivity fault (spec 07 s6.5 step 4).
+// NAS-02 is excluded: the wake already waited WakeTimeout (spec 12 s3.1).
+func connectRetryable(err error) bool {
+	var fe *target.FaultError
+	if !errors.As(err, &fe) || !fe.Retryable {
+		return false
+	}
+	return fe.Code == faults.CodeNAS01 || fe.Code == faults.CodeNAS07
+}
+
+// realSleep waits d of real time or until ctx is done.
+func realSleep(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
+
 func (r *Runner) executeRow(ctx context.Context, row store.Run) {
 	now := r.now()
 	// Check budget before starting.
@@ -288,7 +341,15 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 	}
 
 	cfg := r.d.Config()
-	if err := tgt.Prepare(ctx, log, target.PrepareOptions{}); err != nil {
+	if stopped, err := r.prepareWithRetry(ctx, log, tgt); err != nil {
+		if stopped {
+			_ = r.finishTerminal(ctx, row, store.Terminal{
+				Status:       string(status.Abandoned),
+				StatusReason: r.stopReason(),
+				EndedAt:      r.now(),
+			}, false)
+			return
+		}
 		code := faults.CodeSYS13
 		var fe *target.FaultError
 		if errors.As(err, &fe) && fe.Code != "" {
@@ -384,6 +445,12 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 		}
 	}
 
+	// spec 07 s6.8.2: the NAS --backup-dir is the target's VersionsDir for this pass; cloud has none.
+	var backupDir string
+	if v, ok := tgt.(target.Versioned); ok {
+		backupDir = v.VersionsDir(row.FY, syncStarted)
+	}
+
 	args, buildErr := rclone.BuildTransfer(rclone.TransferArgs{
 		Kind:        rcloneKind(tgt.Kind()),
 		Mode:        string(mode),
@@ -394,6 +461,7 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 		MaxDelete:   maxDelete,
 		MaxDuration: limit,
 		BwLimit:     bwLimit,
+		BackupDir:   backupDir,
 	})
 	if buildErr != nil {
 		_ = r.finishTerminal(ctx, row, store.Terminal{

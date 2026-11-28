@@ -85,6 +85,7 @@ func (f *stepFakeTool) Run(_ context.Context, req rclone.Request) (rclone.Result
 			Stats: &rclone.Stats{Transfers: 1, Bytes: 100, Deletes: f.dryDeletes},
 			Summary: rclone.Summary{
 				MaxDeleteHit: f.maxDelHit,
+				CopiedCount:  1, // a real transfer logs one "Copied" line per file
 			},
 		}, nil
 	case "check":
