@@ -311,6 +311,16 @@ func (r *Runner) executeRow(ctx context.Context, row store.Run) {
 
 func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 	now := r.now()
+	// spec 07 s5.1 T10 (RUN-290): a fy-mode row without an FY cannot run; no rclone call.
+	if r.fyRowShapeMismatch(row) {
+		_ = r.finishTerminal(ctx, row, store.Terminal{
+			Status:       string(status.Failed),
+			StatusReason: "fault",
+			FaultCode:    ptrStr(faults.CodeSYS13),
+			EndedAt:      now,
+		}, false)
+		return
+	}
 	tgt, ok := r.d.Targets[row.Target]
 	if !ok {
 		_ = r.finishTerminal(ctx, row, store.Terminal{
@@ -344,6 +354,8 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 		r.d.Log.Error("mark running failed", applog.KeyEvent, applog.EvRunStart, applog.KeyRunID, row.ID, "err", err.Error())
 		return
 	}
+	// The terminal tx reads started_at for the good-run rule (05 s6.6); it is the MarkRunning value.
+	row.StartedAt = &now
 
 	if r.d.Notify != nil && row.PassOrder == 0 {
 		r.d.Notify.Ping(ctx, notify.PingStart)

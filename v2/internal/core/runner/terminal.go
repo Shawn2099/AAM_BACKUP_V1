@@ -38,6 +38,7 @@ func (r *Runner) finishTerminalRetry(ctx context.Context, row store.Run, term st
 	var (
 		followup        *store.Run
 		firstUploadDone bool
+		retiredFY       string
 	)
 
 	err := r.d.Store.Write(ctx, func(tx *store.Tx) error {
@@ -56,6 +57,9 @@ func (r *Runner) finishTerminalRetry(ctx context.Context, row store.Run, term st
 		if err := tx.Finish(ctx, row.ID, term); err != nil {
 			return err
 		}
+
+		// spec 07 s6.8.6 step 4: the previous-FY good-run retirement, in this tx. It never fails the tx.
+		retiredFY = r.retirePrevFYInTx(ctx, tx, row, term)
 
 		if retry && term.Status == string(status.Failed) {
 			nb := term.EndedAt.Add(RetryAfter)
@@ -118,6 +122,7 @@ func (r *Runner) finishTerminalRetry(ctx context.Context, row store.Run, term st
 		_ = r.d.Notify.OnRunEnd(ctx, updated, notify.RunEndInfo{
 			Followup:        followup,
 			FirstUploadDone: firstUploadDone,
+			RetiredFY:       retiredFY,
 		})
 	}
 
