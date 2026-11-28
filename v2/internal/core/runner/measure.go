@@ -16,6 +16,7 @@ import (
 	"aam/internal/buildinfo"
 	"aam/internal/config"
 	"aam/internal/core/faults"
+	"aam/internal/core/fy"
 	"aam/internal/core/guard"
 	"aam/internal/core/status"
 	"aam/internal/core/target"
@@ -203,19 +204,26 @@ func (r *Runner) runGuardsAndPlan(ctx context.Context, row store.Run, tgt target
 	tree := rclone.TreeOpts{WholeDrive: cfg.Source.Mode == "whole_drive"}
 
 	in := guard.Inputs{
-		Target:     row.Target,
-		Mode:       cfg.Source.Mode,
-		PassOrder:  row.PassOrder,
-		FY:         row.FY,
-		MayCreate:  false, // M4 enables FY folder creation
+		Target:    row.Target,
+		Mode:      cfg.Source.Mode,
+		PassOrder: row.PassOrder,
+		FY:        row.FY,
+		// FY folder creation (spec 07 s6.6 step 7) is allowed. The clock check that gates it
+		// (s6.5 step 1) is not wired in executeBackupRow yet; see the report (D-076 proposal).
+		MayCreate:  true,
 		MinFreeNAS: MinFreeNASBytes,
 	}
 	var m guard.Measurement
 	curPhase := "prepare"
+	bud := r.budgetOf(row)
 
 	failRes := func(st, reason, fault string, retry bool, verdicts []guard.Verdict, cancelDec int64) guardRunResult {
 		if cancelDec > 0 {
 			_ = r.d.Store.MarkDecision(ctx, cancelDec, "CANCELLED", nil)
+		}
+		if fault == faults.CodeRUN03 {
+			// A step cap <= 0 is MISSED/budget, whichever step reports it (spec 07 s6.4).
+			st, reason = string(status.Missed), "budget"
 		}
 		patch := ""
 		if len(verdicts) > 0 {
@@ -289,7 +297,7 @@ func (r *Runner) runGuardsAndPlan(ctx context.Context, row store.Run, tgt target
 
 		switch dec.Need {
 		case "probe":
-			tf, code, retry, aband := r.measureProbe(ctx, row.Target, tgt, kind, rdir.Path)
+			tf, code, retry, aband := r.measureProbe(ctx, row.Target, tgt, kind, rdir.Path, bud)
 			if aband {
 				return failRes(string(status.Abandoned), r.stopReason(), "", false, dec.Verdicts, 0)
 			}
@@ -299,7 +307,7 @@ func (r *Runner) runGuardsAndPlan(ctx context.Context, row store.Run, tgt target
 			m.Target = tf
 
 		case "adopt":
-			code, retry, aband, blocked := r.performAdopt(ctx, row.ID, row.Target, tgt, kind, rdir.Path, dec.Adopt)
+			code, retry, aband, blocked := r.performAdopt(ctx, row.ID, row.Target, tgt, kind, rdir.Path, dec.Adopt, bud)
 			if aband {
 				return failRes(string(status.Abandoned), r.stopReason(), "", false, dec.Verdicts, 0)
 			}
@@ -312,7 +320,7 @@ func (r *Runner) runGuardsAndPlan(ctx context.Context, row store.Run, tgt target
 			m.AdoptDone = true
 
 		case "size":
-			cnt, code, retry, aband := r.measureSize(ctx, tgt, kind, remote, rdir.Path, tree, dec.Verdicts)
+			cnt, code, retry, aband := r.measureSize(ctx, tgt, kind, remote, rdir.Path, tree, dec.Verdicts, bud)
 			if aband {
 				return failRes(string(status.Abandoned), r.stopReason(), "", false, dec.Verdicts, 0)
 			}
@@ -322,14 +330,31 @@ func (r *Runner) runGuardsAndPlan(ctx context.Context, row store.Run, tgt target
 			m.DestFiles = &cnt
 
 		case "walk":
-			w, code := r.measureWalk(ctx, srcPath)
+			w, code := r.measureWalk(ctx, srcPath, bud)
 			if code != "" {
 				return failRes(string(status.Failed), "fault", code, false, dec.Verdicts, 0)
 			}
 			m.Walk = w
 
+		case "create_folder":
+			// spec 07 s6.6 step 7: the FY folder and its README are created once; the walk then runs
+			// again on the new folder. Order 1 never reaches here (guard.Decide).
+			fyName, perr := fy.Parse(row.FY)
+			if perr != nil {
+				return failRes(string(status.Failed), "fault", faults.CodeSRC04, false, dec.Verdicts, 0)
+			}
+			cr, cerr := source.CreateFYFolder(cfg.Source.Path, fyName, r.now())
+			if cerr != nil {
+				return failRes(string(status.Failed), "fault", faults.CodeSRC04, false, dec.Verdicts, 0)
+			}
+			if cr.ReadmeErr != nil {
+				r.d.Log.Warn("fy_readme_not_written", applog.KeyEvent, "guard", "err", cr.ReadmeErr.Error())
+			}
+			m.FolderCreated = true
+			m.Walk = nil
+
 		case "dryrun":
-			plan, code, retry, aband := r.measureDryRun(ctx, row, tgt, kind, srcPath, remote, rdir.Path, tree, *m.DestFiles, cfg)
+			plan, code, retry, aband := r.measureDryRun(ctx, row, tgt, kind, srcPath, remote, rdir.Path, tree, *m.DestFiles, cfg, bud)
 			if aband {
 				return failRes(string(status.Abandoned), r.stopReason(), "", false, dec.Verdicts, 0)
 			}
@@ -339,7 +364,13 @@ func (r *Runner) runGuardsAndPlan(ctx context.Context, row store.Run, tgt target
 			m.Plan = plan
 
 		case "free_space":
-			free, err := tgt.FreeBytes(ctx)
+			lim, ok := bud.limit(rclone.StepLimitProbe)
+			if !ok {
+				return failRes(string(status.Failed), "fault", faults.CodeRUN03, false, dec.Verdicts, 0)
+			}
+			fctx, cancel := context.WithTimeout(ctx, lim)
+			free, err := tgt.FreeBytes(fctx)
+			cancel()
 			if err != nil {
 				return failRes(string(status.Failed), "fault", faults.CodeNAS05, true, dec.Verdicts, 0)
 			}
@@ -357,17 +388,21 @@ func (r *Runner) stopReason() string {
 	return "stop"
 }
 
-func (r *Runner) measureProbe(ctx context.Context, targetName string, tgt target.Target, kind rclone.Kind, runDir string) (*guard.TargetFacts, string, bool, bool) {
+func (r *Runner) measureProbe(ctx context.Context, targetName string, tgt target.Target, kind rclone.Kind, runDir string, bud stepBudget) (*guard.TargetFacts, string, bool, bool) {
 	args, err := rclone.BuildProbe(kind, tgt.Root(), runDir)
 	if err != nil {
 		return nil, faults.CodeSYS13, false, false
+	}
+	lim, ok := bud.limit(rclone.StepLimitProbe)
+	if !ok {
+		return nil, faults.CodeRUN03, false, false
 	}
 	res, err := r.d.Tool.Run(ctx, rclone.Request{
 		Step:   "probe",
 		Args:   args,
 		Env:    tgt.Env(),
 		RunDir: runDir,
-		Limit:  rclone.StepLimitProbe,
+		Limit:  lim,
 		Redact: tgt.RedactValues(),
 	})
 	if err != nil {
@@ -401,7 +436,7 @@ func (r *Runner) measureProbe(ctx context.Context, targetName string, tgt target
 
 	var markerID string
 	if markerPresent {
-		id, present, code, retry, aband := r.readMarker(ctx, tgt, kind, runDir)
+		id, present, code, retry, aband := r.readMarker(ctx, tgt, kind, runDir, bud)
 		if aband || code != "" {
 			return nil, code, retry, aband
 		}
@@ -430,17 +465,21 @@ func (r *Runner) measureProbe(ctx context.Context, targetName string, tgt target
 	}, "", false, false
 }
 
-func (r *Runner) readMarker(ctx context.Context, tgt target.Target, kind rclone.Kind, runDir string) (id string, present bool, code string, retry, aband bool) {
+func (r *Runner) readMarker(ctx context.Context, tgt target.Target, kind rclone.Kind, runDir string, bud stepBudget) (id string, present bool, code string, retry, aband bool) {
 	args, err := rclone.BuildMarkerRead(kind, tgt.Root(), runDir)
 	if err != nil {
 		return "", false, faults.CodeSYS13, false, false
+	}
+	lim, ok := bud.limit(rclone.StepLimitMarker)
+	if !ok {
+		return "", false, faults.CodeRUN03, false, false
 	}
 	res, err := r.d.Tool.Run(ctx, rclone.Request{
 		Step:   "marker_read",
 		Args:   args,
 		Env:    tgt.Env(),
 		RunDir: runDir,
-		Limit:  rclone.StepLimitMarker,
+		Limit:  lim,
 		Redact: tgt.RedactValues(),
 	})
 	if err != nil {
@@ -468,7 +507,7 @@ func (r *Runner) readMarker(ctx context.Context, tgt target.Target, kind rclone.
 	return info.MarkerID, true, "", false, false
 }
 
-func (r *Runner) performAdopt(ctx context.Context, runID int64, targetName string, tgt target.Target, kind rclone.Kind, runDir string, act guard.AdoptAction) (code string, retry, aband bool, blocked string) {
+func (r *Runner) performAdopt(ctx context.Context, runID int64, targetName string, tgt target.Target, kind rclone.Kind, runDir string, act guard.AdoptAction, bud stepBudget) (code string, retry, aband bool, blocked string) {
 	now := r.now()
 	adoptID := act.AdoptID
 
@@ -494,12 +533,16 @@ func (r *Runner) performAdopt(ctx context.Context, runID int64, targetName strin
 		if err != nil {
 			return faults.CodeSYS13, false, false, ""
 		}
+		lim, ok := bud.limit(rclone.StepLimitMarker)
+		if !ok {
+			return faults.CodeRUN03, false, false, ""
+		}
 		res, err := r.d.Tool.Run(ctx, rclone.Request{
 			Step:   "marker_write",
 			Args:   args,
 			Env:    tgt.Env(),
 			RunDir: runDir,
-			Limit:  rclone.StepLimitMarker,
+			Limit:  lim,
 			Redact: tgt.RedactValues(),
 		})
 		if err != nil {
@@ -509,7 +552,7 @@ func (r *Runner) performAdopt(ctx context.Context, runID int64, targetName strin
 			c, rt, ab := measureFailure(kind, res, faults.CodeDST12)
 			return c, rt, ab, ""
 		}
-		readID, present, c, rt, ab := r.readMarker(ctx, tgt, kind, runDir)
+		readID, present, c, rt, ab := r.readMarker(ctx, tgt, kind, runDir, bud)
 		if ab || c != "" {
 			return c, rt, ab, ""
 		}
@@ -519,7 +562,7 @@ func (r *Runner) performAdopt(ctx context.Context, runID int64, targetName strin
 		adoptID = strings.ToLower(readID)
 
 	case "read":
-		readID, present, c, rt, ab := r.readMarker(ctx, tgt, kind, runDir)
+		readID, present, c, rt, ab := r.readMarker(ctx, tgt, kind, runDir, bud)
 		if ab || c != "" {
 			return c, rt, ab, ""
 		}
@@ -556,17 +599,21 @@ func (r *Runner) performAdopt(ctx context.Context, runID int64, targetName strin
 	return "", false, false, ""
 }
 
-func (r *Runner) measureSize(ctx context.Context, tgt target.Target, kind rclone.Kind, remote, runDir string, tree rclone.TreeOpts, verdicts []guard.Verdict) (int64, string, bool, bool) {
+func (r *Runner) measureSize(ctx context.Context, tgt target.Target, kind rclone.Kind, remote, runDir string, tree rclone.TreeOpts, verdicts []guard.Verdict, bud stepBudget) (int64, string, bool, bool) {
 	args, err := rclone.BuildSize(kind, remote, runDir, tree)
 	if err != nil {
 		return 0, faults.CodeSYS13, false, false
+	}
+	lim, ok := bud.limit(rclone.StepLimitSize)
+	if !ok {
+		return 0, faults.CodeRUN03, false, false
 	}
 	res, err := r.d.Tool.Run(ctx, rclone.Request{
 		Step:   "size",
 		Args:   args,
 		Env:    tgt.Env(),
 		RunDir: runDir,
-		Limit:  rclone.StepLimitSize,
+		Limit:  lim,
 		Redact: tgt.RedactValues(),
 	})
 	if err != nil {
@@ -598,8 +645,12 @@ func (r *Runner) measureSize(ctx context.Context, tgt target.Target, kind rclone
 	return so.Count, "", false, false
 }
 
-func (r *Runner) measureWalk(ctx context.Context, srcPath string) (*guard.Walk, string) {
-	walkCtx, cancel := context.WithTimeout(ctx, rclone.StepLimitProbe)
+func (r *Runner) measureWalk(ctx context.Context, srcPath string, bud stepBudget) (*guard.Walk, string) {
+	lim, ok := bud.limit(rclone.StepLimitProbe)
+	if !ok {
+		return nil, faults.CodeRUN03
+	}
+	walkCtx, cancel := context.WithTimeout(ctx, lim)
 	defer cancel()
 
 	res, err := r.sourceFS().FirstRegularFile(walkCtx, srcPath, G1IgnoreNames)
@@ -631,10 +682,15 @@ func (r *Runner) measureDryRun(
 	tree rclone.TreeOpts,
 	destFiles int64,
 	cfg *config.Config,
+	bud stepBudget,
 ) (*guard.G3Input, string, bool, bool) {
 	args, err := rclone.BuildDryRun(kind, srcPath, remote, runDir, tree)
 	if err != nil {
 		return nil, faults.CodeSYS13, false, false
+	}
+	lim, ok := bud.limit(rclone.StepLimitDryRun)
+	if !ok {
+		return nil, faults.CodeRUN03, false, false
 	}
 	res, err := r.d.Tool.Run(ctx, rclone.Request{
 		Step:          "dryrun",
@@ -642,7 +698,7 @@ func (r *Runner) measureDryRun(
 		Env:           tgt.Env(),
 		Redact:        tgt.RedactValues(),
 		RunDir:        runDir,
-		Limit:         rclone.StepLimitDryRun,
+		Limit:         lim,
 		StallWatch:    true,
 		NoOutputLimit: time.Duration(cfg.Rclone.NoOutputMinutes) * time.Minute,
 	})

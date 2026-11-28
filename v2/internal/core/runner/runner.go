@@ -272,14 +272,10 @@ func realSleep(ctx context.Context, d time.Duration) error {
 
 func (r *Runner) executeRow(ctx context.Context, row store.Run) {
 	now := r.now()
-	// Check budget before starting.
-	if row.DeadlineAt != nil && !now.Before(*row.DeadlineAt) {
-		_ = r.finishTerminal(ctx, row, store.Terminal{
-			Status:       string(status.Missed),
-			StatusReason: "budget",
-			FaultCode:    ptrStr(faults.CodeRUN03),
-			EndedAt:      now,
-		}, false)
+	// Head check before any phase (spec 07 s6.4): backup and weekly_audit rows need more than
+	// BudgetMinRemaining left. Light rows keep their old rule: no start at or after deadline_at.
+	if row.DeadlineAt != nil && headBudgetGone(row, now) {
+		_ = r.finishTerminal(ctx, row, budgetMissedTerminal(now), false)
 		return
 	}
 
@@ -389,6 +385,10 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 		return
 	}
 
+	if _, ok := r.budgetOf(row).limit(rclone.StepLimitVersion); !ok {
+		_ = r.finishTerminal(ctx, row, budgetMissedTerminal(r.now()), false)
+		return
+	}
 	ver, verFault := r.d.Tool.CheckVersion(ctx, rdir.Path)
 	if verFault != "" {
 		_ = r.finishTerminal(ctx, row, store.Terminal{
@@ -441,6 +441,11 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 		}
 	}
 
+	// Transfer-start check (spec 07 s6.4): no time left means MISSED/budget in phase plan, no transfer.
+	if budgetGone(row.DeadlineAt, r.now()) {
+		_ = r.finishTerminal(ctx, row, budgetMissedTerminal(r.now()), false)
+		return
+	}
 	syncStarted := r.now()
 	_ = r.d.Store.Write(ctx, func(tx *store.Tx) error {
 		return tx.StartTransfer(ctx, row.ID, syncStarted)
@@ -466,11 +471,7 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 	if limit <= 0 {
 		limit = 6 * time.Hour
 	}
-	if row.DeadlineAt != nil {
-		if rem := row.DeadlineAt.Sub(r.now()); rem > 0 && rem < limit {
-			limit = rem
-		}
-	}
+	limit = transferMaxDuration(limit, row.DeadlineAt, syncStarted)
 
 	// spec 07 s6.8.2: the NAS --backup-dir is the target's VersionsDir for this pass; cloud has none.
 	var backupDir string
@@ -521,6 +522,11 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 		handler = cf
 	}
 
+	// Hard kill at deadline_at + HardKillGrace (spec 07 s6.8.2); --max-duration ends the run first.
+	var hardDeadline time.Time
+	if row.DeadlineAt != nil {
+		hardDeadline = row.DeadlineAt.Add(HardKillGrace)
+	}
 	res, runErr := r.d.Tool.Run(ctx, rclone.Request{
 		Step:          "transfer",
 		Args:          args,
@@ -528,6 +534,7 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 		RunDir:        rdir.Path,
 		StallWatch:    true,
 		NoOutputLimit: time.Duration(noOutMins) * time.Minute,
+		HardDeadline:  hardDeadline,
 		Redact:        tgt.RedactValues(),
 		Handler:       handler,
 	})
