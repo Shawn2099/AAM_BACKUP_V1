@@ -41,6 +41,18 @@ func (r *Runner) finishTerminalRetry(ctx context.Context, row store.Run, term st
 	)
 
 	err := r.d.Store.Write(ctx, func(tx *store.Tx) error {
+		// spec 07 s6.10 step 2: the first-upload state before this row's terminal tx, read inside the
+		// tx before Finish so the row itself is excluded. A read error is logged and reads as false,
+		// so a settings read failure cannot leave the row unfinished.
+		fuBefore := false
+		if row.Job == "backup" && row.Target != "" {
+			fu, err := FirstUploadState(ctx, tx, row.Target)
+			if err != nil && r.d.Log != nil {
+				r.d.Log.Warn("first_upload_state_read_failed", "err", err.Error())
+			}
+			fuBefore = fu
+		}
+
 		if err := tx.Finish(ctx, row.ID, term); err != nil {
 			return err
 		}
@@ -71,15 +83,15 @@ func (r *Runner) finishTerminalRetry(ctx context.Context, row store.Run, term st
 			}
 		}
 
-		// Check FirstUploadDone transition for good backup runs.
-		if row.Job == "backup" && row.Target != "" && status.IsGood(row.Job, status.Status(term.Status)) {
-			since, err := r.d.Store.GetTime(ctx, store.KeyBaselineSince(row.Target))
-			if err == nil && since != nil {
-				// Mark first upload done if this is the first good run since baseline.
-				goodBefore, err := r.d.Store.HasGoodSince(ctx, row.Target, *since)
-				if err == nil && !goodBefore {
-					firstUploadDone = true
-				}
+		// spec 07 s6.10 step 1: the first good row since the first-upload state began raises INFO once.
+		if row.Job == "backup" && row.Target != "" {
+			firstUploadDone = fuBefore && status.IsGood(row.Job, status.Status(term.Status))
+		}
+
+		// spec 07 s6.10 step 4: continuation of a first-upload occurrence, in this tx.
+		if row.Job == "backup" && row.Target != "" {
+			if err := r.firstUploadContinuation(ctx, tx, row, now); err != nil {
+				return err
 			}
 		}
 		return nil

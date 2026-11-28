@@ -20,8 +20,6 @@ var (
 )
 
 const (
-	// FirstUploadSessionHours is the budget cap when a target is in first-upload state.
-	FirstUploadSessionHours = 10
 	// TickInterval is the default poll/tick interval.
 	TickInterval = 60 * time.Second
 )
@@ -79,28 +77,6 @@ type ManualRequest struct {
 type ForegroundResult struct {
 	RowIDs  []int64
 	AllGood bool
-}
-
-// FirstUploadReader abstracts first-upload queries over *store.DB and *store.Tx.
-type FirstUploadReader interface {
-	GetTime(ctx context.Context, key string) (*time.Time, error)
-	HasGoodSince(ctx context.Context, target string, since time.Time) (bool, error)
-}
-
-// FirstUploadState reports whether target is currently in first-upload state.
-func FirstUploadState(ctx context.Context, st FirstUploadReader, target string) (bool, error) {
-	if target == "" || st == nil {
-		return false, nil
-	}
-	since, err := st.GetTime(ctx, store.KeyBaselineSince(target))
-	if err != nil || since == nil {
-		return false, err
-	}
-	good, err := st.HasGoodSince(ctx, target, *since)
-	if err != nil {
-		return false, err
-	}
-	return !good, nil
 }
 
 // nasBudget applies the NAS part of spec 07 s6.1 steps 5-6 to a backup occurrence. The first-upload

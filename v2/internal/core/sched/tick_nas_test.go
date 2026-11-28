@@ -113,6 +113,21 @@ func TestTCK025_BudgetNormalAndFirstUpload(t *testing.T) {
 							return err
 						}
 					}
+					if !tc.firstUpload {
+						// D-062: with no baseline a target is in first-upload state until a good run
+						// exists (spec 07 s6.10.1), so the "normal" case needs one.
+						ids, err := tx.InsertOccurrence(ctx, []store.NewRun{{Job: "backup", Target: tg, Trigger: "scheduled",
+							ScheduledFor: installed, Status: "QUEUED", DetailJSON: "{}"}})
+						if err != nil {
+							return err
+						}
+						if err = tx.MarkRunning(ctx, ids[0], store.RunStart{StartedAt: installed, BootID: "b0", PID: 9, RunDir: "x"}); err != nil {
+							return err
+						}
+						if err = tx.Finish(ctx, ids[0], store.Terminal{Status: "SUCCESS", EndedAt: installed.Add(time.Minute)}); err != nil {
+							return err
+						}
+					}
 				}
 				return nil
 			}); err != nil {

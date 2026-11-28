@@ -741,10 +741,19 @@ func (d *DB) LastGoodForTarget(ctx context.Context, target string) (*Run, error)
 
 // HasGoodSince reports whether a good backup row for target exists with started_at >= since.
 func (d *DB) HasGoodSince(ctx context.Context, target string, since time.Time) (bool, error) {
+	return hasGoodSinceQ(ctx, d.r, target, since)
+}
+
+// HasGoodSince is the in-transaction form of DB.HasGoodSince; it sees the rows the tx has written.
+func (tx *Tx) HasGoodSince(ctx context.Context, target string, since time.Time) (bool, error) {
+	return hasGoodSinceQ(ctx, tx.tx, target, since)
+}
+
+func hasGoodSinceQ(ctx context.Context, q querier, target string, since time.Time) (bool, error) {
 	ph, args := goodStatusInSQL()
 	qArgs := append([]any{target, buildinfo.TS(since)}, args...)
 	var exists int
-	err := d.r.QueryRowContext(ctx, `
+	err := q.QueryRowContext(ctx, `
 		SELECT EXISTS(SELECT 1 FROM runs WHERE job = 'backup' AND target = ? AND started_at >= ? AND status IN (`+ph+`))`,
 		qArgs...).Scan(&exists)
 	return exists == 1, err

@@ -13,15 +13,15 @@ import (
 
 // Fixed settings keys (03 s3.7).
 const (
-	KeyAdminHash            = "admin_hash"
-	KeyViewerHash           = "viewer_hash"
-	KeyInstalledAt          = "installed_at"
-	KeyNASWokenByUs         = "nas_woken_by_us"
+	KeyAdminHash             = "admin_hash"
+	KeyViewerHash            = "viewer_hash"
+	KeyInstalledAt           = "installed_at"
+	KeyNASWokenByUs          = "nas_woken_by_us"
 	KeyNASShutdownFailNights = "nas_shutdown_fail_nights"
-	KeyMinReaderVersion     = "min_reader_version"
-	KeyMailBanner           = "mail_banner"
-	KeyClockLast            = "clock_last"
-	KeyDBRestoredFrom       = "db_restored_from"
+	KeyMinReaderVersion      = "min_reader_version"
+	KeyMailBanner            = "mail_banner"
+	KeyClockLast             = "clock_last"
+	KeyDBRestoredFrom        = "db_restored_from"
 )
 
 // Key builders matching 03 s3.7.
@@ -104,7 +104,16 @@ func (tx *Tx) SetTime(ctx context.Context, key string, t time.Time) error {
 
 // GetTime reads a timestamp setting; empty or missing returns (nil, nil).
 func (d *DB) GetTime(ctx context.Context, key string) (*time.Time, error) {
-	v, ok, err := d.GetSetting(ctx, key)
+	return getTimeQ(ctx, d.r, key)
+}
+
+// GetTime reads a timestamp setting inside the transaction; empty or missing returns (nil, nil).
+func (tx *Tx) GetTime(ctx context.Context, key string) (*time.Time, error) {
+	return getTimeQ(ctx, tx.tx, key)
+}
+
+func getTimeQ(ctx context.Context, q querier, key string) (*time.Time, error) {
+	v, ok, err := getSettingQ(ctx, q, key)
 	if err != nil || !ok || v == "" {
 		return nil, err
 	}
