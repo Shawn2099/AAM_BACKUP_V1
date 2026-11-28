@@ -4,6 +4,7 @@ import (
 	"context"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -68,5 +69,45 @@ func TestTSU_FakeClockAndTempenvAndFakerclone(t *testing.T) {
 	calls := testsupport.Calls(t, callsPath)
 	if len(calls) != 2 || calls[0].Argv[0] != "version" {
 		t.Fatalf("Calls = %+v", calls)
+	}
+}
+
+// TestM3C02a_NoFakeInProductionBuild: no non-test production package imports a testsupport
+// package in a default build (fakes reach production code only behind testseams, spec 29 s11).
+func TestM3C02a_NoFakeInProductionBuild(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatalf("resolve v2 root: %v", err)
+	}
+	cmd := exec.Command("go", "list", "-f", `{{.ImportPath}}|{{join .Imports ","}}`, "./...")
+	cmd.Dir = root
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("go list: %v", err)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		parts := strings.SplitN(strings.TrimSpace(line), "|", 2)
+		if len(parts) != 2 || strings.Contains(parts[0], "/internal/testsupport") {
+			continue
+		}
+		for _, imp := range strings.Split(parts[1], ",") {
+			if strings.HasPrefix(imp, "aam/internal/testsupport") {
+				t.Errorf("production package %s imports %s in a default build", parts[0], imp)
+			}
+		}
+	}
+}
+
+// TestM3C02a_FakesBuildUnderTestseams: the testsupport packages used by the M3 rows (fakewin,
+// fakerclone, fakeclock) compile under -tags testseams.
+func TestM3C02a_FakesBuildUnderTestseams(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatalf("resolve v2 root: %v", err)
+	}
+	cmd := exec.Command("go", "build", "-tags", "testseams", "./internal/testsupport/...")
+	cmd.Dir = root
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("go build -tags testseams: %v\n%s", err, out)
 	}
 }
