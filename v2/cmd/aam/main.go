@@ -1,11 +1,11 @@
 package main
 
 import (
-	"fmt"
+	"os"
 
-	"aam/internal/buildinfo"
+	"aam/internal/cli"
 )
 
 func main() {
-	fmt.Println(buildinfo.String())
+	os.Exit(cli.Main(os.Args))
 }

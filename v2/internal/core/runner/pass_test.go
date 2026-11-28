@@ -35,8 +35,9 @@ func TestRUN054_055_120_121_M0Pass(t *testing.T) {
 	scriptPath := testsupport.Script{
 		Rules: []testsupport.Rule{
 			{
-				Cmd:  "sync",
-				Exit: 0,
+				Cmd:   "sync",
+				Times: 1,
+				Exit:  0,
 				Log: []map[string]any{
 					{"time": "2026-11-28T18:00:01+05:30", "level": "info", "msg": "Copied (new)", "object": "doc.txt"},
 					{"time": "2026-11-28T18:00:02+05:30", "level": "notice", "msg": "Transferred", "stats": map[string]any{"bytes": 5, "transfers": 1, "errors": 0}},
