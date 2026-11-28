@@ -1,0 +1,1080 @@
+package notify
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"aam/internal/applog"
+	"aam/internal/buildinfo"
+	"aam/internal/config"
+	"aam/internal/core/faults"
+	"aam/internal/core/status"
+	"aam/internal/mail"
+	"aam/internal/paths"
+	"aam/internal/secrets"
+	"aam/internal/store"
+)
+
+const (
+	RetryAfter       = 15 * time.Minute
+	FollowupGrace    = 10 * time.Minute
+	FailureRepeat    = 24 * time.Hour
+	MailResendAfter  = 30 * time.Minute
+)
+
+// EventLogWriter writes entries to the Windows Application Event Log.
+type EventLogWriter interface {
+	Info(id int, msg string) error
+	Warning(id int, msg string) error
+	Error(id int, msg string) error
+}
+
+// Deps holds dependencies for Notifier.
+type Deps struct {
+	DB       *store.DB
+	Config   func() *config.Config
+	Secrets  func() (secrets.Secrets, error)
+	Send     func(ctx context.Context, s mail.Settings, password string, m mail.Mail) mail.Result
+	EventLog EventLogWriter
+	HTTP     *http.Client
+	Protect  func([]byte) ([]byte, error)
+	Paths    paths.Paths
+	Now      func() time.Time
+	Log      *slog.Logger
+	Env      URLEnv
+}
+
+// Notifier is the single alert/notification coordinator.
+type Notifier struct {
+	d Deps
+}
+
+// New constructs a Notifier.
+func New(d Deps) *Notifier {
+	if d.Send == nil {
+		d.Send = mail.Send
+	}
+	if d.Now == nil {
+		d.Now = time.Now
+	}
+	return &Notifier{d: d}
+}
+
+func (n *Notifier) now() time.Time {
+	return n.d.Now().In(buildinfo.IST())
+}
+
+func (n *Notifier) cfg() *config.Config {
+	if n.d.Config == nil {
+		return nil
+	}
+	return n.d.Config()
+}
+
+// RunEndInfo provides extra context for OnRunEnd.
+type RunEndInfo struct {
+	Followup        *store.Run
+	CrashLoop       bool
+	FirstUploadDone bool
+	RetiredFY       string
+	Verdicts        []Verdict
+}
+
+// Verdict is a guard verdict from detail_json.verdicts.
+type Verdict struct {
+	Guard   string `json:"guard"`
+	Verdict string `json:"verdict"`
+}
+
+// Event is a non-run raise.
+type Event struct {
+	Code   string
+	Target string
+	FY     string
+	Guard  string
+	Extra  string
+	RunID  *int64
+	Vars   map[string]string
+}
+
+// ReportMail is a report email payload.
+type ReportMail struct {
+	Subject     string
+	HTML        string
+	Text        string
+	Attachments []mail.Attachment
+	RunID       int64
+}
+
+// ReportResult carries the SMTP outcome of SendReport.
+type ReportResult struct {
+	Outcome      string
+	SMTPCode     int
+	AuthRejected bool
+	Quota        bool
+	Err          string
+	MessageID    string
+}
+
+// IncidentKey builds the canonical incident key per 03 s7.2.
+func IncidentKey(class, target, fy, code, extra string) string {
+	t := target
+	if t == "" {
+		t = "-"
+	}
+	f := fy
+	if f == "" {
+		f = "-"
+	}
+	base := fmt.Sprintf("%s:%s:%s:%s", class, t, f, code)
+	if extra != "" {
+		return base + ":" + extra
+	}
+	return base
+}
+
+// HasRepeatCadence reports whether (class, kind) has a repeat reminder schedule.
+func HasRepeatCadence(class, kind string) bool {
+	switch class {
+	case "run_failed", "audit", "service":
+		return kind == "ACTION"
+	case "crash_loop", "stale", "clock", "blocked", "copy_only", "locked":
+		return true
+	default:
+		return false
+	}
+}
+
+// NextRepeatAt computes the next repeat time if applicable.
+func NextRepeatAt(class, kind string, _ bool, firstMailed, lastSent time.Time, sends int) (time.Time, bool) {
+	if !HasRepeatCadence(class, kind) {
+		return time.Time{}, false
+	}
+	switch class {
+	case "blocked", "copy_only", "locked":
+		var offset time.Duration
+		switch {
+		case sends <= 1:
+			offset = 24 * time.Hour
+		case sends == 2:
+			offset = 3 * 24 * time.Hour
+		case sends == 3:
+			offset = 7 * 24 * time.Hour
+		default:
+			offset = time.Duration(7+(sends-3)*7) * 24 * time.Hour
+		}
+		return firstMailed.Add(offset), true
+	default:
+		return lastSent.Add(FailureRepeat), true
+	}
+}
+
+// Deferrable reports whether a run failure with a follow-up should be held instead of mailed immediately.
+func Deferrable(st, reason string, f faults.Fault, followup *store.Run) bool {
+	if followup == nil || f.Critical {
+		return false
+	}
+	switch status.Status(st) {
+	case status.Failed, status.Abandoned:
+		return true
+	case status.Missed:
+		return reason == "gap" || reason == "superseded"
+	default:
+		return false
+	}
+}
+
+// HeldUntil computes when a deferred incident expires.
+func HeldUntil(followup store.Run) time.Time {
+	base := followup.EnqueuedAt.Add(RetryAfter)
+	if followup.NotBefore != nil {
+		base = *followup.NotBefore
+	}
+	return base.Add(FollowupGrace)
+}
+
+// OnRunEnd handles Event Log, incident closing, follow-up release, and raising for a terminal run row.
+func (n *Notifier) OnRunEnd(ctx context.Context, run store.Run, info RunEndInfo) error {
+	if n.d.DB == nil {
+		return nil
+	}
+	// 1. Event Log marker (idempotent per run.ID).
+	hasEL, err := n.d.DB.HasEventLogMarker(ctx, run.ID)
+	if err != nil {
+		return err
+	}
+	if !hasEL {
+		code := ""
+		if run.FaultCode != nil {
+			code = *run.FaultCode
+		}
+		if elID, elLevel, elMsg := eventLogForRun(run.ID, run.Job, run.Target, run.FY, run.Status, code); elID > 0 {
+			outcome := "WRITTEN"
+			var errStr *string
+			if err := n.writeEventLog(elID, elLevel, elMsg); err != nil {
+				outcome = "WRITE_ERROR"
+				s := err.Error()
+				errStr = &s
+			}
+			_, _ = n.d.DB.InsertNotification(ctx, store.Notification{
+				Kind:      "EVENTLOG",
+				Audience:  "alerts",
+				Subject:   "eventlog",
+				Outcome:   outcome,
+				Error:     errStr,
+				RunID:     &run.ID,
+				CreatedAt: n.now(),
+			})
+		}
+	}
+
+	// 2. Closing open incidents for this target.
+	if err := n.closeMatchingForRun(ctx, run, info); err != nil {
+		return err
+	}
+
+	// 3. RetiredFY close.
+	if info.RetiredFY != "" {
+		_ = n.CloseKey(ctx, IncidentKey("final", run.Target, info.RetiredFY, faults.CodeFY01, ""), "good_run")
+	}
+
+	// 4. Follow-up release.
+	if err := n.releaseFollowups(ctx, run, info); err != nil {
+		return err
+	}
+
+	// 5. Raise for outcome.
+	if err := n.raiseForRun(ctx, run, info); err != nil {
+		return err
+	}
+
+	// 7. FirstUploadDone INFO.
+	if info.FirstUploadDone {
+		_ = n.OneOff(ctx, "INFO", faults.CodeRUN07, map[string]string{
+			"target": faults.TargetPhrase(run.Target),
+		}, &run.ID)
+	}
+	return nil
+}
+
+func (n *Notifier) closeMatchingForRun(ctx context.Context, run store.Run, info RunEndInfo) error {
+	var targetPtr *string
+	if run.Target != "" {
+		t := run.Target
+		targetPtr = &t
+	}
+	open, err := n.d.DB.OpenIncidents(ctx, targetPtr)
+	if err != nil {
+		return err
+	}
+	verdicts := make([]status.Verdict, len(info.Verdicts))
+	for i, v := range info.Verdicts {
+		verdicts[i] = status.Verdict{Guard: v.Guard, Verdict: v.Verdict}
+	}
+	mode := ""
+	if run.Mode != nil {
+		mode = *run.Mode
+	}
+	out := status.Outcome{
+		Job:      run.Job,
+		Target:   run.Target,
+		FY:       run.FY,
+		Status:   status.Status(run.Status),
+		Mode:     mode,
+		Verdicts: verdicts,
+	}
+	for _, inc := range open {
+		if run.Target == "" && (inc.Target != "" || inc.Job != run.Job) {
+			continue
+		}
+		isTargetGuard := inc.Class == "blocked" && inc.Guard != nil && *inc.Guard == "TARGET"
+		if inc.FY != "" && inc.FY != run.FY && !isTargetGuard {
+			continue
+		}
+		if inc.Class == "audit" {
+			continue
+		}
+		guard := ""
+		if inc.Guard != nil {
+			guard = *inc.Guard
+		}
+		closes, note := status.ClosesIncident(status.Incident{
+			Class:  inc.Class,
+			Guard:  guard,
+			Target: inc.Target,
+			FY:     inc.FY,
+			Job:    inc.Job,
+		}, out)
+		if closes {
+			_ = n.closeIncident(ctx, inc, note, &run.ID)
+		}
+	}
+	return nil
+}
+
+func (n *Notifier) releaseFollowups(ctx context.Context, run store.Run, info RunEndInfo) error {
+	held, err := n.d.DB.IncidentsByFollowup(ctx, run.ID)
+	if err != nil {
+		return err
+	}
+	for _, inc := range held {
+		if inc.ClosedAt != nil || inc.HeldUntil == nil {
+			continue
+		}
+		// Clear hold and send now.
+		_ = n.d.DB.Write(ctx, func(tx *store.Tx) error {
+			cur, err := tx.GetIncident(ctx, inc.Key)
+			if err != nil || cur == nil || cur.ClosedAt != nil {
+				return err
+			}
+			cur.HeldUntil = nil
+			return tx.PutIncident(ctx, *cur)
+		})
+		inc.HeldUntil = nil
+		_ = n.sendIncident(ctx, inc, inc.Kind, "", &run.ID)
+	}
+	if info.CrashLoop {
+		// Release any held incidents on the same target/fy.
+		var targetPtr *string
+		if run.Target != "" {
+			t := run.Target
+			targetPtr = &t
+		}
+		all, err := n.d.DB.OpenIncidents(ctx, targetPtr)
+		if err == nil {
+			for _, inc := range all {
+				if inc.HeldUntil == nil || inc.FY != run.FY {
+					continue
+				}
+				_ = n.d.DB.Write(ctx, func(tx *store.Tx) error {
+					cur, err := tx.GetIncident(ctx, inc.Key)
+					if err != nil || cur == nil || cur.ClosedAt != nil {
+						return err
+					}
+					cur.HeldUntil = nil
+					return tx.PutIncident(ctx, *cur)
+				})
+				inc.HeldUntil = nil
+				_ = n.sendIncident(ctx, inc, inc.Kind, "", &run.ID)
+			}
+		}
+	}
+	return nil
+}
+
+func (n *Notifier) raiseForRun(ctx context.Context, run store.Run, info RunEndInfo) error {
+	code, guard, ok := faultCodeForRun(run, info)
+	if !ok {
+		return nil
+	}
+	if code == "" {
+		code = faults.CodeSYS13
+		if n.d.Log != nil {
+			n.d.Log.Error("fault code missing on run", applog.KeyEvent, applog.EvIncident, applog.KeyRunID, run.ID)
+		}
+	}
+	f, found := faults.Lookup(code)
+	if !found || f.Class == "mail" {
+		return nil
+	}
+	switch run.Job {
+	case "backup", "weekly_audit", "weekly_report", "monthly_report", "maintenance":
+	default:
+		return nil
+	}
+	vars := map[string]string{
+		"target": faults.TargetPhrase(run.Target),
+		"fy":     run.FY,
+		"job":    run.Job,
+	}
+	ev := Event{
+		Code:   code,
+		Target: run.Target,
+		FY:     run.FY,
+		Guard:  guard,
+		RunID:  &run.ID,
+		Vars:   vars,
+	}
+	return n.raiseWithFollowup(ctx, ev, run.Job, run.Status, stringOrEmpty(run.StatusReason), info.Followup)
+}
+
+func faultCodeForRun(run store.Run, info RunEndInfo) (code string, guard string, shouldRaise bool) {
+	reason := stringOrEmpty(run.StatusReason)
+	switch status.Status(run.Status) {
+	case status.Success, status.LockedFiles, status.Retired, status.Verified, status.PendingBackup:
+		return "", "", false
+	case status.CopyOnly:
+		return faults.CodeDEL01, "", true
+	case status.Partial:
+		switch reason {
+		case "first_upload":
+			return "", "", false
+		case "time_limit":
+			return faults.CodeRUN01, "", true
+		default:
+			return faults.CodeRUN02, "", true
+		}
+	case status.Blocked:
+		g := ""
+		switch reason {
+		case "g1":
+			g = "G1"
+		case "target":
+			g = "TARGET"
+		case "backstop":
+			g = "BACKSTOP"
+		}
+		return stringOrEmpty(run.FaultCode), g, true
+	case status.Failed, status.CheckFailed:
+		return stringOrEmpty(run.FaultCode), "", true
+	case status.Missed:
+		if reason == "budget" {
+			return faults.CodeRUN03, "", true
+		}
+		return faults.CodeRUN06, "", true
+	case status.Abandoned:
+		if info.CrashLoop {
+			return faults.CodeRUN05, "", true
+		}
+		return faults.CodeRUN04, "", true
+	case status.AuditIncomplete:
+		return faults.CodeAUD02, "", true
+	case status.AuditFailed:
+		return faults.CodeAUD01, "", true
+	default:
+		return "", "", false
+	}
+}
+
+// Raise opens or updates an incident for a non-run event.
+func (n *Notifier) Raise(ctx context.Context, ev Event) error {
+	return n.raiseWithFollowup(ctx, ev, "", "", "", nil)
+}
+
+func (n *Notifier) raiseWithFollowup(ctx context.Context, ev Event, job, runStatus, runReason string, followup *store.Run) error {
+	if n.d.DB == nil {
+		return nil
+	}
+	f, ok := faults.Lookup(ev.Code)
+	if !ok {
+		return fmt.Errorf("notify: unknown fault code %q", ev.Code)
+	}
+	if f.Class == "mail" {
+		return nil
+	}
+
+	keyTarget := ev.Target
+	keyFY := ev.FY
+	if ev.Guard == "TARGET" {
+		keyFY = ""
+	}
+	key := IncidentKey(f.Class, keyTarget, keyFY, ev.Code, ev.Extra)
+
+	varsJSON, _ := json.Marshal(ev.Vars)
+	now := n.now()
+
+	var (
+		toSend   *store.Incident
+		sendKind string
+	)
+
+	err := n.d.DB.Write(ctx, func(tx *store.Tx) error {
+		inc, err := tx.GetIncident(ctx, key)
+		if err != nil {
+			return err
+		}
+		if inc == nil || inc.ClosedAt != nil {
+			var guardPtr *string
+			if ev.Guard != "" {
+				g := ev.Guard
+				guardPtr = &g
+			}
+			fresh := store.Incident{
+				Key:        key,
+				Class:      f.Class,
+				Kind:       string(f.Kind),
+				Critical:   f.Critical,
+				FaultCode:  ev.Code,
+				Target:     keyTarget,
+				FY:         keyFY,
+				Job:        job,
+				Guard:      guardPtr,
+				OpenedAt:   now,
+				LastRunID:  ev.RunID,
+				DetailJSON: string(varsJSON),
+			}
+			if runStatus != "" && Deferrable(runStatus, runReason, f, followup) {
+				hu := HeldUntil(*followup)
+				fid := followup.ID
+				fresh.HeldUntil = &hu
+				fresh.FollowupRunID = &fid
+				if err := tx.PutIncident(ctx, fresh); err != nil {
+					return err
+				}
+				cfg := n.cfg()
+				subj := ev.Code
+				if cfg != nil {
+					subj = Subject(cfg.FirmName, fresh.Kind, fresh.Critical, faults.Render(ev.Code, ev.Vars).Title)
+				}
+				_, err := tx.InsertNotification(ctx, store.Notification{
+					IncidentKey: &key,
+					Kind:        fresh.Kind,
+					Audience:    "alerts",
+					Subject:     subj,
+					Outcome:     "HELD",
+					RunID:       ev.RunID,
+					CreatedAt:   now,
+				})
+				if n.d.Log != nil {
+					n.d.Log.Info("incident held", applog.KeyEvent, applog.EvIncident, applog.KeyCode, ev.Code)
+				}
+				return err
+			}
+			if err := tx.PutIncident(ctx, fresh); err != nil {
+				return err
+			}
+			toSend = &fresh
+			sendKind = fresh.Kind
+			return nil
+		}
+
+		// Existing open incident.
+		if ev.RunID != nil && inc.LastRunID != nil && *ev.RunID == *inc.LastRunID {
+			return nil
+		}
+		inc.LastRunID = ev.RunID
+		inc.DetailJSON = string(varsJSON)
+		inc.Critical = inc.Critical || f.Critical
+
+		escalated := false
+		if inc.Kind == "WARNING" && string(f.Kind) == "ACTION" {
+			inc.Kind = "ACTION"
+			escalated = true
+		}
+
+		if inc.HeldUntil != nil {
+			if followup != nil && (inc.FollowupRunID == nil || followup.ID != *inc.FollowupRunID) {
+				inc.HeldUntil = nil
+				if err := tx.PutIncident(ctx, *inc); err != nil {
+					return err
+				}
+				cp := *inc
+				toSend = &cp
+				sendKind = cp.Kind
+				return nil
+			}
+			return tx.PutIncident(ctx, *inc)
+		}
+
+		if inc.FirstMailedAt == nil || escalated {
+			if err := tx.PutIncident(ctx, *inc); err != nil {
+				return err
+			}
+			cp := *inc
+			toSend = &cp
+			sendKind = cp.Kind
+			return nil
+		}
+
+		// Already mailed, no upgrade -> SUPPRESSED.
+		if err := tx.PutIncident(ctx, *inc); err != nil {
+			return err
+		}
+		nextStr := "never"
+		if inc.FirstMailedAt != nil && inc.LastSentAt != nil {
+			if nt, ok := NextRepeatAt(inc.Class, inc.Kind, inc.Critical, *inc.FirstMailedAt, *inc.LastSentAt, inc.Sends); ok {
+				nextStr = buildinfo.TS(nt)
+			}
+		}
+		msg := fmt.Sprintf("already reported at %s; next reminder %s", buildinfo.TS(*inc.FirstMailedAt), nextStr)
+		cfg := n.cfg()
+		subj := ev.Code
+		if cfg != nil {
+			subj = Subject(cfg.FirmName, inc.Kind, inc.Critical, faults.Render(ev.Code, ev.Vars).Title)
+		}
+		_, err = tx.InsertNotification(ctx, store.Notification{
+			IncidentKey: &key,
+			Kind:        inc.Kind,
+			Audience:    "alerts",
+			Subject:     subj,
+			Outcome:     "SUPPRESSED",
+			Error:       &msg,
+			RunID:       ev.RunID,
+			CreatedAt:   now,
+		})
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if toSend != nil {
+		return n.sendIncident(ctx, *toSend, sendKind, "", ev.RunID)
+	}
+	return nil
+}
+
+func (n *Notifier) sendIncident(ctx context.Context, inc store.Incident, kind, reminder string, runID *int64) error {
+	cfg := n.cfg()
+	if cfg == nil {
+		return nil
+	}
+	var vars map[string]string
+	_ = json.Unmarshal([]byte(inc.DetailJSON), &vars)
+
+	var inReplyTo string
+	var refs []string
+	if inc.RootMessageID != nil && *inc.RootMessageID != "" {
+		inReplyTo = *inc.RootMessageID
+		refs = []string{*inc.RootMessageID}
+	}
+	firstReported := ""
+	if inc.FirstMailedAt != nil {
+		firstReported = buildinfo.TS(*inc.FirstMailedAt)
+	}
+	m := composeAlertMail(cfg, n.d.Env, "alerts", kind, inc.Critical, inc.FaultCode, vars, inc.Target, inc.FY, runID, reminder, firstReported, inReplyTo, refs)
+
+	if len(m.To) == 0 {
+		_, err := n.d.DB.InsertNotification(ctx, store.Notification{
+			IncidentKey: &inc.Key,
+			Kind:        kind,
+			Audience:    "alerts",
+			Subject:     m.Subject,
+			Outcome:     string(mail.NO_RECIPIENTS),
+			RunID:       runID,
+			CreatedAt:   n.now(),
+		})
+		return err
+	}
+
+	var password string
+	if n.d.Secrets == nil {
+		return n.recordSecretsFailure(ctx, &inc.Key, kind, "alerts", m.Subject, runID, "secrets provider not configured")
+	}
+	sec, err := n.d.Secrets()
+	if err != nil {
+		return n.recordSecretsFailure(ctx, &inc.Key, kind, "alerts", m.Subject, runID, fmt.Sprintf("%s: %v", faults.CodeSYS14, err))
+	}
+	password = sec.SMTPPassword
+
+	res := n.d.Send(ctx, mailSettings(cfg), password, m)
+	n.recordMailResult(ctx, &inc.Key, kind, "alerts", m.Subject, runID, res)
+	n.updateBannerFromResult(ctx, res)
+	if res.Outcome == mail.SENT {
+		now := n.now()
+		_ = n.d.DB.Write(ctx, func(tx *store.Tx) error {
+			cur, err := tx.GetIncident(ctx, inc.Key)
+			if err != nil || cur == nil {
+				return err
+			}
+			if cur.FirstMailedAt == nil {
+				cur.FirstMailedAt = &now
+			}
+			if (cur.RootMessageID == nil || *cur.RootMessageID == "") && res.MessageID != "" {
+				mid := res.MessageID
+				cur.RootMessageID = &mid
+			}
+			cur.LastSentAt = &now
+			cur.Sends++
+			return tx.PutIncident(ctx, *cur)
+		})
+	} else if res.Outcome == mail.FAILED_PERM || res.Outcome == mail.FAILED_TEMP {
+		n.writeMailFailureEventLog(res, m.Subject)
+	}
+	return nil
+}
+
+func (n *Notifier) recordSecretsFailure(ctx context.Context, key *string, kind, audience, subject string, runID *int64, errText string) error {
+	n.setBanner(ctx, BannerCodeOther)
+	_, err := n.d.DB.InsertNotification(ctx, store.Notification{
+		IncidentKey: key,
+		Kind:        kind,
+		Audience:    audience,
+		Subject:     subject,
+		Outcome:     string(mail.FAILED_PERM),
+		Error:       &errText,
+		RunID:       runID,
+		CreatedAt:   n.now(),
+	})
+	return err
+}
+
+func (n *Notifier) recordMailResult(ctx context.Context, key *string, kind, audience, subject string, runID *int64, res mail.Result) {
+	var errPtr, midPtr *string
+	var codePtr *int
+	if res.Err != "" {
+		e := res.Err
+		errPtr = &e
+	}
+	if res.MessageID != "" {
+		mid := res.MessageID
+		midPtr = &mid
+	}
+	if res.SMTPCode != 0 {
+		c := res.SMTPCode
+		codePtr = &c
+	}
+	if n.d.DB != nil {
+		_, _ = n.d.DB.InsertNotification(ctx, store.Notification{
+			IncidentKey: key,
+			Kind:        kind,
+			Audience:    audience,
+			Subject:     subject,
+			Outcome:     string(res.Outcome),
+			Error:       errPtr,
+			SMTPCode:    codePtr,
+			MessageID:   midPtr,
+			RunID:       runID,
+			CreatedAt:   n.now(),
+		})
+	}
+	if n.d.Log != nil {
+		n.d.Log.Info("mail send", applog.KeyEvent, applog.EvMail, "outcome", string(res.Outcome), "smtp_code", res.SMTPCode, "attempts", res.Attempts)
+	}
+}
+
+func (n *Notifier) writeMailFailureEventLog(res mail.Result, subject string) {
+	code := BannerCodeOther
+	if res.AuthRejected || res.SMTPCode == 535 || res.SMTPCode == 534 {
+		code = BannerCodeAuth
+	}
+	_ = n.writeEventLog(210, "ERROR", fmt.Sprintf("%s: %s - %s", code, subject, res.Err))
+}
+
+func (n *Notifier) writeEventLog(id int, level, msg string) error {
+	if n.d.EventLog == nil {
+		return nil
+	}
+	var err error
+	switch level {
+	case "INFO":
+		err = n.d.EventLog.Info(id, msg)
+	case "WARN":
+		err = n.d.EventLog.Warning(id, msg)
+	default:
+		err = n.d.EventLog.Error(id, msg)
+	}
+	if err != nil && n.d.Log != nil {
+		n.d.Log.Warn("eventlog write failed", applog.KeyEvent, applog.EvEventlog, "id", id, "err", err.Error())
+	}
+	return err
+}
+
+// CloseKey closes an open incident by exact key and sends RESOLVED if applicable.
+func (n *Notifier) CloseKey(ctx context.Context, key, note string) error {
+	if n.d.DB == nil {
+		return nil
+	}
+	inc, err := n.d.DB.GetIncident(ctx, key)
+	if err != nil || inc == nil || inc.ClosedAt != nil {
+		return err
+	}
+	return n.closeIncident(ctx, *inc, note, nil)
+}
+
+// CloseFor closes open incidents matching target, fy, and classes.
+func (n *Notifier) CloseFor(ctx context.Context, target, fy string, classes []string, note string) ([]string, error) {
+	if n.d.DB == nil {
+		return nil, nil
+	}
+	var tPtr *string
+	if target != "" {
+		t := target
+		tPtr = &t
+	}
+	open, err := n.d.DB.OpenIncidents(ctx, tPtr)
+	if err != nil {
+		return nil, err
+	}
+	classSet := make(map[string]bool, len(classes))
+	for _, c := range classes {
+		classSet[c] = true
+	}
+	var closed []string
+	for _, inc := range open {
+		if fy != "" && inc.FY != "" && inc.FY != fy {
+			continue
+		}
+		if len(classSet) > 0 && !classSet[inc.Class] {
+			continue
+		}
+		if err := n.closeIncident(ctx, inc, note, nil); err == nil {
+			closed = append(closed, inc.Key)
+		}
+	}
+	return closed, nil
+}
+
+// AuditEnd handles occurrence-level close of class audit.
+func (n *Notifier) AuditEnd(ctx context.Context, target string, allOK bool, lastRunID int64) error {
+	if !allOK || n.d.DB == nil {
+		return nil
+	}
+	t := target
+	open, err := n.d.DB.OpenIncidents(ctx, &t)
+	if err != nil {
+		return err
+	}
+	for _, inc := range open {
+		if inc.Class == "audit" {
+			_ = n.closeIncident(ctx, inc, "audit_ok", &lastRunID)
+		}
+	}
+	return nil
+}
+
+func (n *Notifier) closeIncident(ctx context.Context, inc store.Incident, note string, runID *int64) error {
+	if err := n.d.DB.CloseIncident(ctx, inc.Key, n.now(), note); err != nil {
+		return err
+	}
+	if inc.FirstMailedAt == nil || !shouldSendResolved(inc.Class, note) {
+		return nil
+	}
+	return n.sendIncident(ctx, inc, "RESOLVED", "", runID)
+}
+
+func shouldSendResolved(class, note string) bool {
+	switch class {
+	case "run_failed", "blocked", "copy_only", "crash_loop", "stale", "audit", "service", "clock", "locked":
+		return true
+	case "final":
+		return note == "good_run"
+	default:
+		return false
+	}
+}
+
+// OneOff sends an INFO or WARNING mail without creating an incident row.
+func (n *Notifier) OneOff(ctx context.Context, kind, code string, vars map[string]string, runID *int64) error {
+	cfg := n.cfg()
+	if cfg == nil {
+		return nil
+	}
+	audience := "alerts"
+	if kind == "INFO" {
+		audience = "reports"
+	}
+	m := composeAlertMail(cfg, n.d.Env, audience, kind, false, code, vars, "", "", runID, "", "", "", nil)
+	if len(m.To) == 0 {
+		if n.d.DB != nil {
+			_, err := n.d.DB.InsertNotification(ctx, store.Notification{
+				Kind:      kind,
+				Audience:  audience,
+				Subject:   m.Subject,
+				Outcome:   string(mail.NO_RECIPIENTS),
+				RunID:     runID,
+				CreatedAt: n.now(),
+			})
+			return err
+		}
+		return nil
+	}
+	if n.d.Secrets == nil {
+		return n.recordSecretsFailure(ctx, nil, kind, audience, m.Subject, runID, "secrets provider not configured")
+	}
+	sec, err := n.d.Secrets()
+	if err != nil {
+		return n.recordSecretsFailure(ctx, nil, kind, audience, m.Subject, runID, fmt.Sprintf("%s: %v", faults.CodeSYS14, err))
+	}
+	res := n.d.Send(ctx, mailSettings(cfg), sec.SMTPPassword, m)
+	n.recordMailResult(ctx, nil, kind, audience, m.Subject, runID, res)
+	n.updateBannerFromResult(ctx, res)
+	return nil
+}
+
+// SendReport sends a report email to the reports audience.
+func (n *Notifier) SendReport(ctx context.Context, r ReportMail) (ReportResult, error) {
+	cfg := n.cfg()
+	if cfg == nil {
+		return ReportResult{Outcome: string(mail.FAILED_PERM), Err: "nil config"}, nil
+	}
+	to := Recipients(cfg, "reports")
+	if len(to) == 0 {
+		return ReportResult{Outcome: string(mail.NO_RECIPIENTS)}, nil
+	}
+	if n.d.Secrets == nil {
+		_ = n.recordSecretsFailure(ctx, nil, "REPORT", "reports", r.Subject, &r.RunID, "secrets provider not configured")
+		return ReportResult{Outcome: string(mail.FAILED_PERM), Err: "secrets provider not configured"}, nil
+	}
+	sec, err := n.d.Secrets()
+	if err != nil {
+		_ = n.recordSecretsFailure(ctx, nil, "REPORT", "reports", r.Subject, &r.RunID, err.Error())
+		return ReportResult{Outcome: string(mail.FAILED_PERM), Err: err.Error()}, nil
+	}
+	res := n.d.Send(ctx, mailSettings(cfg), sec.SMTPPassword, mail.Mail{
+		To:          to,
+		Subject:     r.Subject,
+		HTML:        r.HTML,
+		Text:        r.Text,
+		Attachments: r.Attachments,
+	})
+	n.recordMailResult(ctx, nil, "REPORT", "reports", r.Subject, &r.RunID, res)
+	n.updateBannerFromResult(ctx, res)
+	return ReportResult{
+		Outcome:      string(res.Outcome),
+		SMTPCode:     res.SMTPCode,
+		AuthRejected: res.AuthRejected,
+		Quota:        res.Quota,
+		Err:          res.Err,
+		MessageID:    res.MessageID,
+	}, nil
+}
+
+// ReleaseDueHolds clears expired holds whose follow-up is QUEUED, terminal non-good, or missing (DB only, no network).
+func (n *Notifier) ReleaseDueHolds(ctx context.Context, now time.Time) (int, error) {
+	if n.d.DB == nil {
+		return 0, nil
+	}
+	expired, err := n.d.DB.HeldExpired(ctx, now)
+	if err != nil {
+		return 0, err
+	}
+	released := 0
+	for _, inc := range expired {
+		if inc.FollowupRunID != nil {
+			f, err := n.d.DB.GetRun(ctx, *inc.FollowupRunID)
+			if err == nil && f.Status == string(status.Running) {
+				continue
+			}
+		}
+		err := n.d.DB.Write(ctx, func(tx *store.Tx) error {
+			cur, err := tx.GetIncident(ctx, inc.Key)
+			if err != nil || cur == nil || cur.ClosedAt != nil || cur.HeldUntil == nil {
+				return err
+			}
+			cur.HeldUntil = nil
+			return tx.PutIncident(ctx, *cur)
+		})
+		if err == nil {
+			released++
+		}
+	}
+	return released, nil
+}
+
+// Flush releases expired holds and sends due PENDING and repeat mails.
+func (n *Notifier) Flush(ctx context.Context) error {
+	if n.d.DB == nil {
+		return nil
+	}
+	now := n.now()
+	if _, err := n.ReleaseDueHolds(ctx, now); err != nil {
+		return err
+	}
+	open, err := n.d.DB.OpenIncidents(ctx, nil)
+	if err != nil {
+		return err
+	}
+	for _, inc := range open {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if inc.HeldUntil != nil {
+			continue
+		}
+		if code, _, ok := n.GetBanner(ctx); ok && code == BannerCodeAuth {
+			break
+		}
+		if inc.FirstMailedAt == nil {
+			last, err := n.d.DB.LastNotificationFor(ctx, inc.Key)
+			if err != nil {
+				continue
+			}
+			if last == nil || now.Sub(last.CreatedAt) >= MailResendAfter {
+				_ = n.sendIncident(ctx, inc, inc.Kind, "", inc.LastRunID)
+			}
+			continue
+		}
+		if inc.LastSentAt != nil {
+			if nextAt, ok := NextRepeatAt(inc.Class, inc.Kind, inc.Critical, *inc.FirstMailedAt, *inc.LastSentAt, inc.Sends); ok {
+				if !now.Before(nextAt) {
+					rem := fmt.Sprintf("First reported %s. Reminder %d.", buildinfo.TS(*inc.FirstMailedAt), inc.Sends)
+					_ = n.sendIncident(ctx, inc, inc.Kind, rem, inc.LastRunID)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// SendTest sends test mail(s) to alerts (and reports if different).
+func (n *Notifier) SendTest(ctx context.Context, samples bool) ([]string, error) {
+	cfg := n.cfg()
+	if cfg == nil {
+		return nil, fmt.Errorf("notify: nil config")
+	}
+	if n.d.Secrets == nil {
+		return nil, fmt.Errorf("notify: secrets provider not configured")
+	}
+	sec, err := n.d.Secrets()
+	if err != nil {
+		return nil, err
+	}
+
+	alertsTo := Recipients(cfg, "alerts")
+	reportsTo := Recipients(cfg, "reports")
+	subj := Subject(cfg.FirmName, "INFO", false, "Test mail")
+
+	var outcomes []string
+	sendOne := func(to []string, s, html, text string) {
+		res := n.d.Send(ctx, mailSettings(cfg), sec.SMTPPassword, mail.Mail{
+			To:      to,
+			Subject: s,
+			HTML:    html,
+			Text:    text,
+		})
+		n.recordMailResult(ctx, nil, "INFO", "alerts", s, nil, res)
+		n.updateBannerFromResult(ctx, res)
+		outcomes = append(outcomes, string(res.Outcome))
+	}
+
+	sendOne(alertsTo, subj, "<p>AAM Backup test mail.</p>", "AAM Backup test mail.")
+	if !equalStringSetsFold(alertsTo, reportsTo) {
+		sendOne(reportsTo, subj, "<p>AAM Backup test mail.</p>", "AAM Backup test mail.")
+	}
+
+	if samples {
+		vars := map[string]string{"target": "cloud", "fy": "FY26-27"}
+		for _, k := range []string{"ACTION", "WARNING", "RESOLVED", "INFO"} {
+			m := composeAlertMail(cfg, n.d.Env, "alerts", k, false, faults.CodeCLD01, vars, "cloud", "FY26-27", nil, "", buildinfo.TS(n.now()), "", nil)
+			sendOne(alertsTo, m.Subject, m.HTML, m.Text)
+		}
+	}
+	return outcomes, nil
+}
+
+func equalStringSetsFold(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	set := make(map[string]bool, len(a))
+	for _, x := range a {
+		set[strings.ToLower(x)] = true
+	}
+	for _, y := range b {
+		if !set[strings.ToLower(y)] {
+			return false
+		}
+	}
+	return true
+}
+
+func mailSettings(cfg *config.Config) mail.Settings {
+	return mail.Settings{
+		Host:     cfg.Notifications.SMTPHost,
+		Port:     cfg.Notifications.SMTPPort,
+		Username: cfg.Notifications.SMTPUsername,
+		Sender:   cfg.Notifications.Sender,
+	}
+}
+
+func stringOrEmpty(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}

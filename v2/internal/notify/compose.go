@@ -1,0 +1,253 @@
+package notify
+
+import (
+	"bytes"
+	"embed"
+	"fmt"
+	"html/template"
+	"net"
+	"os"
+	"strings"
+
+	"aam/internal/config"
+	"aam/internal/core/faults"
+	"aam/internal/core/status"
+	"aam/internal/mail"
+)
+
+//go:embed templates/*.tmpl
+var templatesFS embed.FS
+
+var (
+	actionTmpl   = template.Must(template.ParseFS(templatesFS, "templates/action.tmpl"))
+	resolvedTmpl = template.Must(template.ParseFS(templatesFS, "templates/resolved.tmpl"))
+)
+
+// URLEnv abstracts host/network lookups for DashboardURL.
+type URLEnv struct {
+	Hostname   func() (string, error)
+	LookupHost func(host string) ([]string, error)
+	LocalIPv4  func() ([]string, error)
+}
+
+// Recipients selects and deduplicates case-insensitively the recipient list for audience ("alerts" or "reports").
+func Recipients(cfg *config.Config, audience string) []string {
+	if cfg == nil {
+		return nil
+	}
+	var primary, fallback []string
+	if audience == "reports" {
+		primary = cfg.Notifications.Reports
+		fallback = cfg.Notifications.Alerts
+	} else {
+		primary = cfg.Notifications.Alerts
+		fallback = cfg.Notifications.Reports
+	}
+	src := primary
+	if len(src) == 0 {
+		src = fallback
+	}
+	seen := make(map[string]struct{}, len(src))
+	out := make([]string, 0, len(src))
+	for _, r := range src {
+		r = strings.TrimSpace(r)
+		if r == "" {
+			continue
+		}
+		low := strings.ToLower(r)
+		if _, ok := seen[low]; ok {
+			continue
+		}
+		seen[low] = struct{}{}
+		out = append(out, r)
+	}
+	return out
+}
+
+// Subject formats an alert/info/resolved subject per 03 s7.1.
+func Subject(firmName, kind string, critical bool, title string) string {
+	tag := kind
+	if kind == "ACTION" && critical {
+		tag = "CRITICAL"
+	}
+	return fmt.Sprintf("[AAM %s] %s - %s", tag, firmName, title)
+}
+
+// DashboardURL resolves the base dashboard URL without trailing slash.
+func DashboardURL(cfg *config.Config, env URLEnv) string {
+	if cfg == nil {
+		return ""
+	}
+	if pub := strings.TrimSpace(cfg.Dashboard.PublicURL); pub != "" {
+		return strings.TrimRight(pub, "/")
+	}
+	port := "8443"
+	if _, p, err := net.SplitHostPort(cfg.Dashboard.Listen); err == nil && p != "" {
+		port = p
+	}
+	hostnameFn := env.Hostname
+	if hostnameFn == nil {
+		hostnameFn = os.Hostname
+	}
+	lookupFn := env.LookupHost
+	if lookupFn == nil {
+		lookupFn = net.LookupHost
+	}
+	localIPFn := env.LocalIPv4
+	if localIPFn == nil {
+		localIPFn = defaultLocalIPv4
+	}
+
+	host, _ := hostnameFn()
+	if host != "" {
+		if addrs, err := lookupFn(host); err == nil && len(addrs) > 0 {
+			return fmt.Sprintf("https://%s:%s", host, port)
+		}
+	}
+	if ips, err := localIPFn(); err == nil && len(ips) > 0 {
+		return fmt.Sprintf("https://%s:%s", ips[0], port)
+	}
+	if host == "" {
+		host = "localhost"
+	}
+	return fmt.Sprintf("https://%s:%s", host, port)
+}
+
+func defaultLocalIPv4() ([]string, error) {
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, ifc := range ifaces {
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, err := ifc.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, a := range addrs {
+			if ipnet, ok := a.(*net.IPNet); ok {
+				if v4 := ipnet.IP.To4(); v4 != nil && !v4.IsLoopback() {
+					out = append(out, v4.String())
+				}
+			}
+		}
+	}
+	return out, nil
+}
+
+type alertTemplateData struct {
+	FirmName      string
+	KindLabel     string
+	Title         string
+	What          string
+	Risk          string
+	Steps         string
+	Reminder      string
+	RunRef        string
+	Link          string
+	FirstReported string
+}
+
+func composeAlertMail(cfg *config.Config, env URLEnv, audience, kind string, critical bool, code string, vars map[string]string, target, fy string, runID *int64, reminder, firstReported string, inReplyTo string, refs []string) mail.Mail {
+	rendered := faults.Render(code, vars)
+	subj := Subject(cfg.FirmName, kind, critical, rendered.Title)
+	baseURL := DashboardURL(cfg, env)
+	link := baseURL + "/status"
+	if runID != nil && *runID > 0 {
+		link = fmt.Sprintf("%s/runs/%d", baseURL, *runID)
+	}
+
+	runRef := ""
+	if runID != nil && *runID > 0 {
+		parts := []string{fmt.Sprintf("Run %d", *runID)}
+		if target != "" {
+			parts = append(parts, target)
+		}
+		if fy != "" {
+			parts = append(parts, fy)
+		}
+		runRef = strings.Join(parts, ", ")
+	}
+
+	steps := strings.Join(rendered.Steps, "\n")
+	kindLabel := kind
+	if kind == "ACTION" && critical {
+		kindLabel = "CRITICAL"
+	}
+	data := alertTemplateData{
+		FirmName:      cfg.FirmName,
+		KindLabel:     kindLabel,
+		Title:         rendered.Title,
+		What:          rendered.What,
+		Risk:          rendered.Risk,
+		Steps:         steps,
+		Reminder:      reminder,
+		RunRef:        runRef,
+		Link:          link,
+		FirstReported: firstReported,
+	}
+
+	var htmlBuf bytes.Buffer
+	if kind == "RESOLVED" {
+		_ = resolvedTmpl.Execute(&htmlBuf, data)
+	} else {
+		_ = actionTmpl.Execute(&htmlBuf, data)
+	}
+
+	var textParts []string
+	textParts = append(textParts, fmt.Sprintf("%s — %s: %s", cfg.FirmName, kindLabel, rendered.Title))
+	textParts = append(textParts, "What happened: "+rendered.What)
+	textParts = append(textParts, "Is data at risk: "+rendered.Risk)
+	textParts = append(textParts, "Steps:\n"+steps)
+	if reminder != "" {
+		textParts = append(textParts, reminder)
+	}
+	if firstReported != "" {
+		textParts = append(textParts, "First reported: "+firstReported)
+	}
+	if runRef != "" {
+		textParts = append(textParts, "Run: "+runRef)
+	}
+	textParts = append(textParts, "Dashboard: "+link)
+	textParts = append(textParts, "If you do not get Monday's weekly report, call us.")
+
+	return mail.Mail{
+		To:         Recipients(cfg, audience),
+		Subject:    subj,
+		HTML:       htmlBuf.String(),
+		Text:       strings.Join(textParts, "\n\n"),
+		InReplyTo:  inReplyTo,
+		References: refs,
+	}
+}
+
+func eventLogForRun(runID int64, job, target, fy, st, code string) (id int, level string, msg string) {
+	s := status.Status(st)
+	switch s {
+	case status.Success, status.Verified, status.PendingBackup:
+		id, level = 200, "INFO"
+	case status.CopyOnly, status.LockedFiles, status.Partial, status.AuditIncomplete:
+		id, level = 201, "WARN"
+	case status.Failed, status.CheckFailed, status.Missed, status.Abandoned, status.AuditFailed:
+		id, level = 202, "ERROR"
+	case status.Blocked:
+		id, level = 203, "ERROR"
+	default:
+		return 0, "", ""
+	}
+	parts := []string{status.Label(s, "", 0), "-", job}
+	if target != "" {
+		parts = append(parts, target)
+	}
+	if fy != "" {
+		parts = append(parts, fy)
+	}
+	parts = append(parts, fmt.Sprintf("run %d", runID))
+	if code != "" {
+		parts = append(parts, code)
+	}
+	return id, level, strings.Join(parts, " ")
+}

@@ -1,0 +1,206 @@
+// Package app is the composition root and Windows service lifecycle manager.
+package app
+
+import (
+	"log/slog"
+	"os"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"aam/internal/applog"
+	"aam/internal/cloud"
+	"aam/internal/config"
+	"aam/internal/core/runner"
+	"aam/internal/core/sched"
+	"aam/internal/core/target"
+	"aam/internal/notify"
+	"aam/internal/paths"
+	"aam/internal/rclone"
+	"aam/internal/secrets"
+	"aam/internal/store"
+	"aam/internal/winsys"
+)
+
+const (
+	StopGrace         = 20 * time.Second
+	StopWriteSlack    = 10 * time.Second
+	ShutdownStopGrace = 10 * time.Second
+	ShutdownSlack     = 5 * time.Second
+	RestartExitCode   = 9
+)
+
+// App holds the composed long-lived service components.
+type App struct {
+	Paths   paths.Paths
+	DB      *store.DB
+	Secrets *secrets.Store
+	Notify  *notify.Notifier
+	Tool    *rclone.Tool
+	Targets map[string]target.Target
+	Runner  *runner.Runner
+	Sched   *sched.Scheduler
+	Log     *slog.Logger
+
+	Now      func() time.Time
+	EventLog notify.EventLogWriter
+	BootID   string
+	PID      int
+
+	cfg       atomic.Pointer[config.Config]
+	startTime time.Time
+
+	restartMu sync.Mutex
+	restartCh chan struct{}
+}
+
+// Foreground holds the subset of components used by foreground CLI commands.
+type Foreground struct {
+	Paths   paths.Paths
+	DB      *store.DB
+	Secrets *secrets.Store
+	Notify  *notify.Notifier
+	Tool    *rclone.Tool
+	Targets map[string]target.Target
+	Runner  *runner.Runner
+	Log     *slog.Logger
+}
+
+// New composes all long-lived service components.
+func New(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logger, db *store.DB, nowFn func() time.Time, el notify.EventLogWriter) (*App, error) {
+	if nowFn == nil {
+		nowFn = time.Now
+	}
+	if log == nil {
+		log = applog.Discard()
+	}
+	if el == nil {
+		el = winsys.EventLogAdapter{}
+	}
+
+	a := &App{
+		Paths:     p,
+		DB:        db,
+		Secrets:   s,
+		Log:       log,
+		Now:       nowFn,
+		EventLog:  el,
+		BootID:    winsys.BootID(),
+		PID:       os.Getpid(),
+		startTime: nowFn(),
+		restartCh: make(chan struct{}, 1),
+	}
+	a.cfg.Store(cfg)
+
+	secFn := func() (secrets.Secrets, error) {
+		if s == nil {
+			return secrets.Secrets{}, secrets.ErrNotFound
+		}
+		return s.Snapshot()
+	}
+
+	a.Notify = notify.New(notify.Deps{
+		DB:       db,
+		Config:   a.Config,
+		Secrets:  secFn,
+		EventLog: el,
+		Protect:  winsys.Protect,
+		Paths:    p,
+		Now:      nowFn,
+		Log:      log,
+	})
+
+	a.Tool = rclone.NewTool(p.RcloneExe(), nowFn, StopGrace, log)
+
+	gcsTarget := cloud.New(cloud.Options{
+		Bucket:  cfg.Cloud.Bucket,
+		Prefix:  cfg.Cloud.Prefix,
+		Secrets: s,
+	})
+	a.Targets = map[string]target.Target{
+		"cloud": gcsTarget,
+	}
+
+	rnr, err := runner.New(runner.Deps{
+		Store:   db,
+		Tool:    a.Tool,
+		Targets: a.Targets,
+		Notify:  a.Notify,
+		Config:  a.Config,
+		Paths:   p,
+		Now:     nowFn,
+		Log:     log,
+		BootID:  a.BootID,
+		PID:     a.PID,
+		FlagPurpose: func() string {
+			info, err := sched.ReadMaintenanceFlag(p, nowFn())
+			if err != nil || !info.Fresh {
+				return ""
+			}
+			return info.Purpose
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+	a.Runner = rnr
+
+	a.Sched = sched.New(sched.Deps{
+		Store:  db,
+		Runner: rnr,
+		Notify: a.Notify,
+		Paths:  p,
+		Config: a.Config,
+		Now:    nowFn,
+		Uptime: func() time.Duration { return nowFn().Sub(a.startTime) },
+		PID:    a.PID,
+		BootID: a.BootID,
+		Log:    log,
+	})
+
+	return a, nil
+}
+
+// NewForeground builds the foreground subset (no scheduler, no web).
+func NewForeground(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logger, db *store.DB, nowFn func() time.Time) (*Foreground, error) {
+	a, err := New(p, cfg, s, log, db, nowFn, nil)
+	if err != nil {
+		return nil, err
+	}
+	return &Foreground{
+		Paths:   a.Paths,
+		DB:      a.DB,
+		Secrets: a.Secrets,
+		Notify:  a.Notify,
+		Tool:    a.Tool,
+		Targets: a.Targets,
+		Runner:  a.Runner,
+		Log:     a.Log,
+	}, nil
+}
+
+// Config returns the current live configuration snapshot.
+func (a *App) Config() *config.Config {
+	return a.cfg.Load()
+}
+
+// SetConfig atomically updates the live config and refreshes last_good_alerts.json.
+func (a *App) SetConfig(c *config.Config) {
+	a.cfg.Store(c)
+	if a.Notify != nil {
+		if err := a.Notify.WriteLastGood(c); err != nil && a.Log != nil {
+			a.Log.Warn("WriteLastGood failed after SetConfig", applog.KeyEvent, applog.EvConfigSaved, "err", err.Error())
+		}
+	}
+}
+
+// RequestRestart triggers an asynchronous service stop with RestartExitCode (9).
+func (a *App) RequestRestart() error {
+	a.restartMu.Lock()
+	defer a.restartMu.Unlock()
+	select {
+	case a.restartCh <- struct{}{}:
+	default:
+	}
+	return nil
+}

@@ -4,10 +4,14 @@ package winsys
 
 import (
 	"bytes"
+	"context"
 	"fmt"
+	"io"
+	"net"
 	"os"
 	"sync"
 	"syscall"
+	"time"
 )
 
 const fakeDPAPIMagic = "AAM_FAKE_DPAPI:"
@@ -67,3 +71,60 @@ func (j *fakeJob) Close() error {
 func HideWindowAttr() *syscall.SysProcAttr {
 	return nil
 }
+
+// RunService is a no-op stub on non-Windows.
+func RunService(string, func([]string, <-chan ChangeRequest, chan<- Status) (bool, uint32)) error {
+	return fmt.Errorf("winsys: RunService only supported on Windows")
+}
+
+// IsWindowsService returns false on non-Windows.
+func IsWindowsService() (bool, error) { return false, nil }
+
+// RunSystemTool returns an error on non-Windows.
+func RunSystemTool(context.Context, string, []string, time.Duration) ToolResult {
+	return ToolResult{Exit: -1, SpawnErr: fmt.Errorf("winsys: RunSystemTool only supported on Windows")}
+}
+
+func BootTime() (time.Time, error)       { return time.Now().Round(time.Second), nil }
+func BootID() string                    { return time.Now().Format(time.RFC3339) }
+func IsElevated() bool                  { return os.Geteuid() == 0 }
+func CurrentUser() string               { return os.Getenv("USER") }
+func ComputerNames() (string, string, error) {
+	h, err := os.Hostname()
+	return h, "", err
+}
+func EnablePrivilege(string) error                   { return nil }
+func TerminateProcess(int) error                     { return nil }
+func ReadHidden(string, *os.File, io.Writer) (string, error) { return "", nil }
+func LocalIPv4s() ([]net.IP, error)                  { return nil, nil }
+func AccountSID(string) (string, error)              { return "S-1-5-21-0", nil }
+func SetKeyACL(string) error                         { return nil }
+func ACLText(string) (string, error)                 { return "", nil }
+func EventLog(int, string, string) error             { return nil }
+func RegisterEventSource(string) error               { return nil }
+func RemoveEventSource(string) error                 { return nil }
+func InstallService(InstallSpec) error               { return nil }
+func ConfigureService(InstallSpec) error             { return nil }
+func SetRecovery(string, []RecoveryAction, time.Duration, bool) error { return nil }
+func StartService(string) error                      { return nil }
+func StopService(string, time.Duration) error        { return nil }
+func DeleteService(string) error                     { return nil }
+func QueryService(string) (ServiceInfo, error)       { return ServiceInfo{State: StateNotInstalled}, nil }
+func QueryServiceConfig(string) (ServiceConfig, error) { return ServiceConfig{}, ErrNotInstalled }
+func RegisterTask(TaskSpec) error                    { return nil }
+func DeleteTask(string) error                        { return nil }
+func QueryTask(string) (TaskInfo, error)             { return TaskInfo{}, nil }
+func QueryFirewall(string) (FirewallRuleInfo, error) { return FirewallRuleInfo{}, nil }
+func UserExists(string) (bool, error)                { return false, nil }
+func CreateLocalUser(string, string, string) error   { return nil }
+func SetLocalPassword(string, string) error          { return nil }
+func DeleteLocalUser(string) error                   { return nil }
+func AddAccountRight(string, string) error           { return nil }
+func VerifyLogon(string, string) error               { return nil }
+
+// EventLogAdapter is a no-op on non-Windows.
+type EventLogAdapter struct{}
+
+func (EventLogAdapter) Info(int, string) error    { return nil }
+func (EventLogAdapter) Warning(int, string) error { return nil }
+func (EventLogAdapter) Error(int, string) error   { return nil }

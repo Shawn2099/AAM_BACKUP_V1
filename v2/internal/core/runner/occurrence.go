@@ -1,0 +1,345 @@
+package runner
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"aam/internal/buildinfo"
+	"aam/internal/core/status"
+	"aam/internal/notify"
+	"aam/internal/store"
+)
+
+var (
+	ErrBusy          = errors.New("runner: an occurrence of this (job, target) is QUEUED or RUNNING")
+	ErrUnknownJob    = errors.New("runner: unknown job")
+	ErrUnknownTarget = errors.New("runner: target not configured")
+)
+
+const (
+	// FirstUploadSessionHours is the budget cap when a target is in first-upload state.
+	FirstUploadSessionHours = 10
+	// TickInterval is the default poll/tick interval.
+	TickInterval = 60 * time.Second
+)
+
+// PassSpec describes one pass of an occurrence.
+type PassSpec struct {
+	FY    string
+	Order int
+}
+
+// OccurrenceSpec describes a set of QUEUED rows to write for one occurrence.
+type OccurrenceSpec struct {
+	Job                string
+	Target             string
+	ScheduledFor       time.Time
+	Trigger            string
+	Reason             string
+	Actor              string
+	FirstUploadSession int
+	Passes             []PassSpec
+	DeadlineAt         *time.Time
+	EnqueuedAt         time.Time
+}
+
+// OccurrenceResult summarizes what WriteOccurrence / EnqueueOccurrence wrote.
+type OccurrenceResult struct {
+	RowIDs     []int64
+	Passes     []PassSpec
+	DeadlineAt *time.Time
+	Empty      bool
+}
+
+// GapRow describes a MISSED gap row written alongside a scheduled occurrence.
+type GapRow struct {
+	ScheduledFor time.Time
+	MissedCount  int
+}
+
+// OccurrenceWrite is the scheduled-path input from core/sched.
+type OccurrenceWrite struct {
+	Spec      OccurrenceSpec
+	Gap       *GapRow
+	Supersede bool
+	Worker    string
+}
+
+// ManualRequest triggers a manual run.
+type ManualRequest struct {
+	Job    string
+	Target string
+	Actor  string
+}
+
+// ForegroundResult summarizes RunForeground.
+type ForegroundResult struct {
+	RowIDs  []int64
+	AllGood bool
+}
+
+// FirstUploadReader abstracts first-upload queries over *store.DB and *store.Tx.
+type FirstUploadReader interface {
+	GetTime(ctx context.Context, key string) (*time.Time, error)
+	HasGoodSince(ctx context.Context, target string, since time.Time) (bool, error)
+}
+
+// FirstUploadState reports whether target is currently in first-upload state.
+func FirstUploadState(ctx context.Context, st FirstUploadReader, target string) (bool, error) {
+	if target == "" || st == nil {
+		return false, nil
+	}
+	since, err := st.GetTime(ctx, store.KeyBaselineSince(target))
+	if err != nil || since == nil {
+		return false, err
+	}
+	good, err := st.HasGoodSince(ctx, target, *since)
+	if err != nil {
+		return false, err
+	}
+	return !good, nil
+}
+
+// WriteOccurrence inserts QUEUED rows for o inside the caller's tx.
+func (r *Runner) WriteOccurrence(ctx context.Context, tx *store.Tx, o OccurrenceSpec) (OccurrenceResult, error) {
+	passes := o.Passes
+	if len(passes) == 0 {
+		passes = []PassSpec{{FY: "", Order: 0}}
+	}
+	detail := "{}"
+	if o.Actor != "" || o.FirstUploadSession > 0 {
+		m := map[string]any{}
+		if o.Actor != "" {
+			m["actor"] = o.Actor
+		}
+		if o.FirstUploadSession > 0 {
+			m["first_upload_session"] = o.FirstUploadSession
+		}
+		if b, err := json.Marshal(m); err == nil {
+			detail = string(b)
+		}
+	}
+	var reasonPtr *string
+	if o.Reason != "" {
+		rs := o.Reason
+		reasonPtr = &rs
+	}
+	rows := make([]store.NewRun, len(passes))
+	for i, p := range passes {
+		rows[i] = store.NewRun{
+			Job:          o.Job,
+			Target:       o.Target,
+			FY:           p.FY,
+			PassOrder:    p.Order,
+			Trigger:      o.Trigger,
+			Reason:       reasonPtr,
+			ScheduledFor: o.ScheduledFor,
+			DeadlineAt:   o.DeadlineAt,
+			Status:       string(status.Queued),
+			AppVersion:   buildinfo.Version,
+			DetailJSON:   detail,
+		}
+	}
+	ids, err := tx.InsertOccurrence(ctx, rows)
+	if err != nil {
+		return OccurrenceResult{}, err
+	}
+	return OccurrenceResult{
+		RowIDs:     ids,
+		Passes:     passes,
+		DeadlineAt: o.DeadlineAt,
+		Empty:      len(ids) == 0,
+	}, nil
+}
+
+// EnqueueOccurrence writes gap row + new occurrence + superseding + retry cleanup in one tx, then notifies and wakes.
+func (r *Runner) EnqueueOccurrence(ctx context.Context, w OccurrenceWrite) (OccurrenceResult, error) {
+	now := r.now()
+	var (
+		res            OccurrenceResult
+		gapRow         *store.Run
+		supersededRows []store.Run
+	)
+
+	err := r.d.Store.Write(ctx, func(tx *store.Tx) error {
+		if w.Gap != nil && w.Gap.MissedCount > 0 {
+			detail, _ := json.Marshal(map[string]any{"missed_count": w.Gap.MissedCount})
+			reason := "gap"
+			gapID, err := tx.InsertRun(ctx, store.NewRun{
+				Job:          w.Spec.Job,
+				Target:       w.Spec.Target,
+				FY:           "",
+				PassOrder:    0,
+				Trigger:      "scheduled",
+				ScheduledFor: w.Gap.ScheduledFor,
+				Status:       string(status.Missed),
+				StatusReason: &reason,
+				AppVersion:   buildinfo.Version,
+				DetailJSON:   string(detail),
+				EndedAt:      &now,
+			})
+			if err != nil {
+				return err
+			}
+			gr, err := r.d.Store.GetRun(ctx, gapID)
+			if err == nil {
+				gapRow = &gr
+			}
+		}
+
+		// Collect prior queued rows before inserting new ones.
+		var oldScheduled []store.Run
+		var oldRetries []store.Run
+		if w.Supersede {
+			queued, err := tx.QueuedFor(ctx, w.Spec.Job, w.Spec.Target)
+			if err != nil {
+				return err
+			}
+			for _, q := range queued {
+				if q.Trigger == "retry" {
+					oldRetries = append(oldRetries, q)
+				} else if q.Trigger == "scheduled" && q.ScheduledFor.Before(w.Spec.ScheduledFor) {
+					oldScheduled = append(oldScheduled, q)
+				}
+			}
+		}
+
+		var err error
+		res, err = r.WriteOccurrence(ctx, tx, w.Spec)
+		if err != nil {
+			return err
+		}
+
+		if w.Supersede && len(res.RowIDs) > 0 {
+			firstNewID := res.RowIDs[0]
+			if len(oldScheduled) > 0 {
+				ids := make([]int64, len(oldScheduled))
+				for i, q := range oldScheduled {
+					ids[i] = q.ID
+				}
+				if w.Spec.Job == "backup" || w.Spec.Job == "weekly_audit" {
+					if _, err := tx.Supersede(ctx, ids, firstNewID); err != nil {
+						return err
+					}
+					supersededRows = oldScheduled
+				} else {
+					if _, err := tx.DeleteQueued(ctx, ids); err != nil {
+						return err
+					}
+				}
+			}
+			if len(oldRetries) > 0 {
+				if _, err := tx.DeleteQueuedRetries(ctx, w.Spec.Job, w.Spec.Target); err != nil {
+					return err
+				}
+			}
+			// Re-point held incidents whose followup was superseded/deleted.
+			for _, old := range append(oldScheduled, oldRetries...) {
+				held, err := tx.IncidentsByFollowup(ctx, old.ID)
+				if err != nil {
+					continue
+				}
+				for _, inc := range held {
+					nid := firstNewID
+					inc.FollowupRunID = &nid
+					_ = tx.PutIncident(ctx, inc)
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return OccurrenceResult{}, err
+	}
+
+	if r.d.Notify != nil && len(res.RowIDs) > 0 {
+		firstNew, err := r.d.Store.GetRun(ctx, res.RowIDs[0])
+		if err == nil {
+			if gapRow != nil {
+				_ = r.d.Notify.OnRunEnd(ctx, *gapRow, notify.RunEndInfo{Followup: &firstNew})
+			}
+			for _, sup := range supersededRows {
+				sup.Status = string(status.Missed)
+				sr := "superseded"
+				sup.StatusReason = &sr
+				_ = r.d.Notify.OnRunEnd(ctx, sup, notify.RunEndInfo{Followup: &firstNew})
+			}
+		}
+	}
+	r.Wake()
+	return res, nil
+}
+
+// Enqueue writes a manual occurrence after checking busy state, then wakes workers.
+func (r *Runner) Enqueue(ctx context.Context, m ManualRequest) ([]OccurrenceResult, error) {
+	targets, err := r.resolveTargets(m.Job, m.Target)
+	if err != nil {
+		return nil, err
+	}
+	now := r.now()
+	var results []OccurrenceResult
+
+	err = r.d.Store.Write(ctx, func(tx *store.Tx) error {
+		for _, tgt := range targets {
+			busy, err := r.d.Store.OpenOccurrenceExists(ctx, m.Job, tgt)
+			if err != nil {
+				return err
+			}
+			if busy {
+				return ErrBusy
+			}
+			res, err := r.WriteOccurrence(ctx, tx, OccurrenceSpec{
+				Job:          m.Job,
+				Target:       tgt,
+				ScheduledFor: now,
+				Trigger:      "manual",
+				Actor:        m.Actor,
+				EnqueuedAt:   now,
+			})
+			if err != nil {
+				return err
+			}
+			results = append(results, res)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	r.Wake()
+	return results, nil
+}
+
+func (r *Runner) resolveTargets(job, tgt string) ([]string, error) {
+	switch job {
+	case "backup":
+		if tgt == "" {
+			return nil, fmt.Errorf("%w: target required for backup", ErrUnknownTarget)
+		}
+		if _, ok := r.d.Targets[tgt]; !ok {
+			return nil, fmt.Errorf("%w: %s", ErrUnknownTarget, tgt)
+		}
+		return []string{tgt}, nil
+	case "weekly_audit":
+		if tgt != "" {
+			if _, ok := r.d.Targets[tgt]; !ok {
+				return nil, fmt.Errorf("%w: %s", ErrUnknownTarget, tgt)
+			}
+			return []string{tgt}, nil
+		}
+		var out []string
+		for _, name := range []string{"cloud", "nas"} {
+			if _, ok := r.d.Targets[name]; ok {
+				out = append(out, name)
+			}
+		}
+		return out, nil
+	case "weekly_report", "monthly_report", "maintenance":
+		return []string{""}, nil
+	default:
+		return nil, fmt.Errorf("%w: %s", ErrUnknownJob, job)
+	}
+}

@@ -11,14 +11,35 @@ import (
 	"aam/internal/buildinfo"
 	"aam/internal/config"
 	"aam/internal/paths"
+	"aam/internal/secrets"
 	"aam/internal/store"
 	"aam/internal/testsupport/fakeclock"
 )
+
+type testCipher struct{}
+
+func (testCipher) Protect(plain []byte) ([]byte, error) {
+	out := make([]byte, len("TESTCIPHER:")+len(plain))
+	copy(out, "TESTCIPHER:")
+	copy(out[len("TESTCIPHER:"):], plain)
+	return out, nil
+}
+
+func (testCipher) Unprotect(blob []byte) ([]byte, error) {
+	const prefix = "TESTCIPHER:"
+	if len(blob) < len(prefix) || string(blob[:len(prefix)]) != prefix {
+		return nil, os.ErrInvalid
+	}
+	out := make([]byte, len(blob)-len(prefix))
+	copy(out, blob[len(prefix):])
+	return out, nil
+}
 
 // Options configures New.
 type Options struct {
 	ConfigTOML string
 	NoDB       bool
+	Secrets    map[string]string
 	Now        time.Time
 }
 
@@ -27,6 +48,7 @@ type Env struct {
 	Paths     paths.Paths
 	Config    *config.Config
 	DB        *store.DB
+	Secrets   *secrets.Store
 	Clock     *fakeclock.Clock
 	SourceDir string
 }
@@ -80,10 +102,18 @@ func New(t testing.TB, o Options) *Env {
 		t.Cleanup(func() { _ = db.Close() })
 	}
 
+	sec := secrets.Open(p.Secrets(), testCipher{})
+	for k, v := range o.Secrets {
+		if _, err := sec.Set(k, []byte(v)); err != nil {
+			t.Fatalf("tempenv secrets.Set(%q): %v", k, err)
+		}
+	}
+
 	return &Env{
 		Paths:     p,
 		Config:    cfg,
 		DB:        db,
+		Secrets:   sec,
 		Clock:     clk,
 		SourceDir: src,
 	}

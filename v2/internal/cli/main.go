@@ -9,7 +9,9 @@ import (
 	"os/user"
 	"time"
 
+	"aam/internal/app"
 	"aam/internal/paths"
+	"aam/internal/winsys"
 )
 
 const (
@@ -45,11 +47,30 @@ type Env struct {
 
 type defaultWinOps struct{}
 
-func (defaultWinOps) IsWindowsService() (bool, error)       { return false, nil }
-func (defaultWinOps) IsElevated() bool                      { return true }
-func (defaultWinOps) ServiceState(string) (string, error)   { return "stopped", nil }
-func (defaultWinOps) EventLog(int, string, string) error    { return nil }
-func (defaultWinOps) RunService(context.Context) int        { return 0 }
+func (defaultWinOps) IsWindowsService() (bool, error) { return winsys.IsWindowsService() }
+func (defaultWinOps) IsElevated() bool                { return winsys.IsElevated() }
+func (defaultWinOps) ServiceState(name string) (string, error) {
+	info, err := winsys.QueryService(name)
+	if err != nil {
+		return "stopped", err
+	}
+	switch info.State {
+	case winsys.StateRunning:
+		return "running", nil
+	case winsys.StateStartPending:
+		return "start_pending", nil
+	case winsys.StateStopPending:
+		return "stop_pending", nil
+	case winsys.StateNotInstalled:
+		return "not_installed", nil
+	default:
+		return "stopped", nil
+	}
+}
+func (defaultWinOps) EventLog(id int, typ, msg string) error {
+	return winsys.EventLog(id, typ, msg)
+}
+func (defaultWinOps) RunService(context.Context) int { return app.RunService() }
 func (defaultWinOps) CurrentUser() string {
 	if u, err := user.Current(); err == nil {
 		return u.Username
@@ -106,13 +127,15 @@ func Run(env Env, args []string) int {
 		return cmdVersion(env, rest)
 	}
 
-	if verb != "run" && verb != "status" {
+	switch verb {
+	case "run", "status", "install", "uninstall", "watchdog", "set-secret", "mail-test":
+	default:
 		fmt.Fprintf(env.Stderr, "Unknown command %q.\n", verb)
 		printUsage(env.Stderr)
 		return ExitUsage
 	}
 
-	if !env.Win.IsElevated() {
+	if verb != "watchdog" && !env.Win.IsElevated() {
 		fmt.Fprintln(env.Stderr, "This command needs administrator rights. Open the command prompt with 'Run as administrator'.")
 		return ExitNotElevated
 	}
@@ -122,6 +145,16 @@ func Run(env Env, args []string) int {
 		return cmdStatus(env, rest)
 	case "run":
 		return cmdRun(env, rest)
+	case "install":
+		return cmdInstall(env, rest)
+	case "uninstall":
+		return cmdUninstall(env, rest)
+	case "watchdog":
+		return cmdWatchdog(env, rest)
+	case "set-secret":
+		return cmdSetSecret(env, rest)
+	case "mail-test":
+		return cmdMailTest(env, rest)
 	default:
 		return ExitUsage
 	}
@@ -129,5 +162,5 @@ func Run(env Env, args []string) int {
 
 func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage: aam <command> [flags]")
-	fmt.Fprintln(w, "Commands: run, status, version")
+	fmt.Fprintln(w, "Commands: run, status, install, uninstall, watchdog, set-secret, mail-test, version")
 }

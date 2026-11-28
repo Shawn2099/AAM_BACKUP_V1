@@ -121,6 +121,11 @@ func (m MMDD) String() string {
 	return fmt.Sprintf("%02d-%02d", m.Month, m.Day)
 }
 
+// MarshalText encodes MMDD as "MM-DD" for TOML serialization.
+func (m MMDD) MarshalText() ([]byte, error) {
+	return []byte(m.String()), nil
+}
+
 // Hundredths represents a percentage * 100 as an exact integer (e.g. 12.5% = 1250).
 type Hundredths int64
 
@@ -143,6 +148,11 @@ func (h Hundredths) String() string {
 		return fmt.Sprintf("%d.%d", whole, frac/10)
 	}
 	return fmt.Sprintf("%d.%02d", whole, frac)
+}
+
+// MarshalTOML encodes Hundredths as a bare TOML number (e.g. 10, 12.5).
+func (h Hundredths) MarshalTOML() ([]byte, error) {
+	return []byte(h.String()), nil
 }
 
 // Severity classifies a config Problem as an error or a warning.

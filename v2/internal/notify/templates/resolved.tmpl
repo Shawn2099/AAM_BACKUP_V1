@@ -1,0 +1,11 @@
+<html>
+<body>
+<p><strong>{{.FirmName}}</strong> — RESOLVED: {{.Title}}</p>
+<p><strong>What was wrong:</strong> {{.What}}</p>
+<p><strong>First reported:</strong> {{.FirstReported}}</p>
+{{if .RunRef}}<p><strong>Fixed by:</strong> {{.RunRef}}</p>{{end}}
+<p><a href="{{.Link}}">Open AAM Dashboard</a></p>
+<hr/>
+<p>If you do not get Monday's weekly report, call us.</p>
+</body>
+</html>

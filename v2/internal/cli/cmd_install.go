@@ -1,0 +1,50 @@
+package cli
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+
+	"aam/internal/secrets"
+	"aam/internal/setup"
+	"aam/internal/winsys"
+)
+
+func cmdInstall(env Env, args []string) int {
+	fs := flag.NewFlagSet("install", flag.ContinueOnError)
+	fs.SetOutput(env.Stderr)
+	answersPath := fs.String("answers", "", "path to setup answers JSON")
+	quiet := fs.Bool("quiet", false, "non-interactive")
+	reportPath := fs.String("report", "", "write installation report to file")
+	if err := fs.Parse(args); err != nil {
+		return ExitUsage
+	}
+	if fs.NArg() != 0 {
+		fmt.Fprintln(env.Stderr, "unexpected positional arguments")
+		return ExitUsage
+	}
+
+	sec := secrets.Open(env.Paths.Secrets(), winsys.DPAPI{})
+	res := setup.Install(context.Background(), setup.Deps{
+		Paths:   env.Paths,
+		Secrets: sec,
+		Now:     env.Now,
+	}, setup.Options{
+		AnswersPath: *answersPath,
+		Quiet:       *quiet,
+	})
+
+	if res.Report != "" {
+		_, _ = fmt.Fprint(env.Stdout, res.Report)
+		if *reportPath != "" {
+			if err := os.WriteFile(*reportPath, []byte(res.Report), 0o600); err != nil {
+				_, _ = fmt.Fprintf(env.Stderr, "WARN: write report: %v\n", err)
+			}
+		}
+	}
+	if res.Exit == ExitOK {
+		_, _ = fmt.Fprintln(env.Stdout, "Done.")
+	}
+	return res.Exit
+}

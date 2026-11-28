@@ -1,0 +1,98 @@
+package runlog
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"regexp"
+	"time"
+
+	"aam/internal/buildinfo"
+)
+
+var (
+	reDayDir  = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})$`)
+	reLogFile = regexp.MustCompile(`^(?:aam|watchdog)-(\d{4}-\d{2}-\d{2})\.jsonl$`)
+)
+
+// PurgeOlderThan removes dated run_logs folders or dated aam/watchdog log files older than age.
+// Age must be a positive whole number of days (24h multiples). Missing dir returns nil, nil.
+func PurgeOlderThan(dir string, age time.Duration, now time.Time) ([]string, error) {
+	if age <= 0 || age%(24*time.Hour) != 0 {
+		return nil, fmt.Errorf("runlog: age must be a positive whole number of days, got %v", age)
+	}
+	limitDays := int(age / (24 * time.Hour))
+
+	ist := buildinfo.IST()
+	nowIST := now.In(ist)
+	today := time.Date(nowIST.Year(), nowIST.Month(), nowIST.Day(), 0, 0, 0, 0, ist)
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+
+	var (
+		removed  []string
+		firstErr error
+	)
+
+	for _, ent := range entries {
+		name := ent.Name()
+		var dateStr string
+		var isDir bool
+
+		if ent.IsDir() {
+			m := reDayDir.FindStringSubmatch(name)
+			if m == nil {
+				continue
+			}
+			dateStr = m[1]
+			isDir = true
+		} else if ent.Type().IsRegular() {
+			m := reLogFile.FindStringSubmatch(name)
+			if m == nil {
+				continue
+			}
+			dateStr = m[1]
+			isDir = false
+		} else {
+			continue
+		}
+
+		d, err := time.ParseInLocation("2006-01-02", dateStr, ist)
+		if err != nil {
+			continue
+		}
+		if !d.AddDate(0, 0, limitDays).Before(today) {
+			continue
+		}
+
+		if isDir {
+			err = root.RemoveAll(name)
+		} else {
+			err = root.Remove(name)
+		}
+		if err != nil {
+			if firstErr == nil && !errors.Is(err, os.ErrNotExist) {
+				firstErr = err
+			}
+			continue
+		}
+		removed = append(removed, name)
+	}
+
+	return removed, firstErr
+}
