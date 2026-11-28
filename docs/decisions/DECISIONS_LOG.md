@@ -59,3 +59,5 @@ Format: ID | milestone/chunk | question | decision | why | how to change. Status
 | D-050 | M3-C03 winsys | errNotWindows message generalised to "only available on Windows" (it now covers WNet and ARP stubs too) | Same sentinel for all non-Windows stubs | winsys/fakes_other.go |
 
 | D-051 | M3-C03 | Test and code for M3-C03 were written by one Haiku agent (tests first, red before green). Same rationale as D-035: thin Win32 wrappers whose behaviour is fixed by the OS, verified against the real OS here (WNet err 67, SendARP gateway MAC, UNC disk free). | Process exception, owner may review. |
+
+| D-052 | M3-C08 | M3.md row for C08 says NAS-029..034 but spec 12_nas.md s13 assigns 029..034 to Finish/ShutdownArgs/verify/WNet cancel (C09) and the purge rows are NAS-036..042. Followed the spec: C08 covers NAS-004,005,036..042; C09 covers NAS-029..034. Versions helpers are free functions (VersionsRoot, VersionsDir, ParseStamp, PurgeVersions); SMB gets thin wrappers later. PurgeVersions takes no ctx. Purge ages by IST civil days. | Spec is the authority over the milestone index. |
