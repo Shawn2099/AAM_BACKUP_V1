@@ -2,6 +2,7 @@ package notify
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -59,14 +60,14 @@ func (n *Notifier) Ping(ctx context.Context, kind PingKind) {
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, targetURL, nil)
 	if err != nil {
 		if n.d.Log != nil {
-			n.d.Log.Warn("healthcheck request build failed", applog.KeyEvent, applog.EvHealthcheck, "host", host, "err", err.Error())
+			n.d.Log.Warn("healthcheck request build failed", applog.KeyEvent, applog.EvHealthcheck, "host", host, "err", pingErrText(err))
 		}
 		return
 	}
 	resp, err := client.Do(req)
 	if err != nil {
 		if n.d.Log != nil {
-			n.d.Log.Warn("healthcheck failed", applog.KeyEvent, applog.EvHealthcheck, "host", host, "err", err.Error())
+			n.d.Log.Warn("healthcheck failed", applog.KeyEvent, applog.EvHealthcheck, "host", host, "err", pingErrText(err))
 		}
 		return
 	}
@@ -77,4 +78,14 @@ func (n *Notifier) Ping(ctx context.Context, kind PingKind) {
 			n.d.Log.Warn("healthcheck non-2xx", applog.KeyEvent, applog.EvHealthcheck, "host", host, "status", resp.StatusCode)
 		}
 	}
+}
+
+// pingErrText returns the error text without the request URL. *url.Error embeds the full URL,
+// and the healthcheck URL is a secret capability token (review N1).
+func pingErrText(err error) string {
+	var ue *url.Error
+	if errors.As(err, &ue) && ue.Err != nil {
+		return ue.Op + ": " + ue.Err.Error()
+	}
+	return err.Error()
 }
