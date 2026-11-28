@@ -63,7 +63,9 @@ func NormPath(p string) string {
 
 // DailyPrecheck determines whether the daily check should run for a finished transfer (13 s6.2).
 func DailyPrecheck(kind string, copiedCount int, transfers *int64) (run bool, skipped string, v *DailyVerdict) {
-	if kind == "cloud" {
+	// Only the NAS leg ("nas" in the spec, "smb" as the runtime target kind) uses the
+	// copied-count shortcut; every other kind (cloud, gcs) always runs the check.
+	if kind != "nas" && kind != "smb" {
 		return true, "", nil
 	}
 	if copiedCount == 0 {
