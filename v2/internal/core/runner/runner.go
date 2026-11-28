@@ -76,6 +76,9 @@ func New(d Deps) (*Runner, error) {
 	}, nil
 }
 
+// GuardsEnabled reports whether the M2 guards (G1, target guard, G3, daily verify) run on backup rows.
+func (r *Runner) GuardsEnabled() bool { return r.d.EnableGuards }
+
 func (r *Runner) now() time.Time {
 	return r.d.Now()
 }

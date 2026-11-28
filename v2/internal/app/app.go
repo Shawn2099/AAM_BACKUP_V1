@@ -132,6 +132,8 @@ func New(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logger, 
 		Log:     log,
 		BootID:  a.BootID,
 		PID:     a.PID,
+		// M2: G1, target guard, G3 and the daily verify are mandatory in production (review F1).
+		EnableGuards: true,
 		FlagPurpose: func() string {
 			info, err := sched.ReadMaintenanceFlag(p, nowFn())
 			if err != nil || !info.Fresh {
