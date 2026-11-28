@@ -10,6 +10,7 @@ import (
 	"aam/internal/buildinfo"
 	"aam/internal/config"
 	"aam/internal/core/fy"
+	"aam/internal/core/maint"
 	"aam/internal/core/status"
 	"aam/internal/notify"
 	"aam/internal/store"
@@ -238,7 +239,7 @@ func (r *Runner) resolvePasses(ctx context.Context, tx *store.Tx, o OccurrenceSp
 		return nil, nil, false, err
 	}
 	now := r.now()
-	prev, err := loadPrevFY(ctx, tx, o.Target, now, fcfg)
+	prev, err := maint.LoadPrevFY(ctx, tx, o.Target, now, cfg)
 	if err != nil {
 		return nil, nil, false, err
 	}
@@ -254,50 +255,9 @@ func (r *Runner) resolvePasses(ctx context.Context, tx *store.Tx, o OccurrenceSp
 }
 
 // fyConfig is the pass-relevant subset of the config for core/fy (fy.overlap_activate_on,
-// fy.old_year_deadline and source.mode).
+// fy.old_year_deadline and source.mode). The parse is owned by maint.FYConfig.
 func fyConfig(cfg *config.Config) (fy.Config, error) {
-	ov, err := fy.ParseMonthDay(cfg.FY.OverlapActivateOn.String())
-	if err != nil {
-		return fy.Config{}, err
-	}
-	od, err := fy.ParseMonthDay(cfg.FY.OldYearDeadline.String())
-	if err != nil {
-		return fy.Config{}, err
-	}
-	return fy.Config{Mode: cfg.Source.Mode, OverlapActivateOn: ov, OldYearDeadline: od}, nil
-}
-
-// loadPrevFY reads the previous-FY settings of target (fy_state, fy_active_since, final_deadline,
-// fy_retired_at) and installed_at inside tx, and returns fy.EffectivePrev (spec 07 s6.15.6). Absent
-// keys are passed as zero values. The caller writes the returned Init settings in its tx.
-func loadPrevFY(ctx context.Context, tx *store.Tx, target string, now time.Time, cfg fy.Config) (fy.Effective, error) {
-	p := fy.Of(now).Prev().Name()
-	var st fy.Stored
-	reads := []struct {
-		key string
-		dst *string
-	}{
-		{store.KeyFYState(target, p), &st.State},
-		{store.KeyFYActiveSince(target, p), &st.ActiveSince},
-		{store.KeyFinalDeadline(target, p), &st.FinalDeadline},
-		{store.KeyFYRetiredAt(target, p), &st.RetiredAt},
-	}
-	for _, rd := range reads {
-		v, _, err := tx.GetSetting(ctx, rd.key)
-		if err != nil {
-			return fy.Effective{}, err
-		}
-		*rd.dst = v
-	}
-	inst, err := tx.GetTime(ctx, store.KeyInstalledAt)
-	if err != nil {
-		return fy.Effective{}, err
-	}
-	var installedAt time.Time
-	if inst != nil {
-		installedAt = *inst
-	}
-	return fy.EffectivePrev(target, now, st, installedAt, cfg), nil
+	return maint.FYConfig(cfg)
 }
 
 // fyBudget sets the deadline of a fy-derived cloud backup or weekly_audit occurrence whose caller set

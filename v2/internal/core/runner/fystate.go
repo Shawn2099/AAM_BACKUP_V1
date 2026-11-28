@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"aam/internal/core/fy"
+	"aam/internal/core/maint"
 	"aam/internal/core/status"
 	"aam/internal/store"
 )
@@ -49,12 +50,11 @@ func (r *Runner) retirePrevFYInTx(ctx context.Context, tx *store.Tx, row store.R
 		return ""
 	}
 	end := term.EndedAt
-	fcfg, err := fyConfig(cfg)
-	if err != nil {
+	if _, err := fyConfig(cfg); err != nil {
 		r.logFYWrite("fy_action_skipped", "fy config invalid", err)
 		return ""
 	}
-	prev, err := loadPrevFY(ctx, tx, row.Target, end, fcfg)
+	prev, err := maint.LoadPrevFY(ctx, tx, row.Target, end, cfg)
 	if err != nil {
 		r.logFYWrite("fy_action_skipped", "previous FY state read failed", err)
 		return ""

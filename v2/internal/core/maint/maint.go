@@ -1,0 +1,231 @@
+// Package maint is the daily maintenance job (spec 07 s3.2, s6.15). This file holds the job driver,
+// its wiring and the result types; the FY steps live in fyactions.go.
+package maint
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"time"
+
+	"aam/internal/clockcheck"
+	"aam/internal/config"
+	"aam/internal/core/faults"
+	"aam/internal/core/fy"
+	"aam/internal/notify"
+	"aam/internal/paths"
+	"aam/internal/source"
+	"aam/internal/store"
+)
+
+// Deps is the maintenance job wiring (07 s3.2).
+type Deps struct {
+	Store    *store.DB
+	Notify   MaintNotifier
+	Clock    *clockcheck.Checker
+	Source   MaintSourceFS
+	Config   func() *config.Config
+	Paths    paths.Paths
+	Now      func() time.Time
+	Log      *slog.Logger
+	DiskFree func(path string) (int64, error)
+	Purge    func(dir string, age time.Duration, now time.Time) ([]string, error)
+}
+
+// Job is the maintenance job driver (07 s3.2).
+type Job struct {
+	d Deps
+}
+
+// Result is the outcome of Job.Run (07 s3.2). Status is "SUCCESS" or "FAILED" only.
+type Result struct {
+	Status string
+	Fault  string
+	Clock  clockcheck.Result
+	Steps  []StepResult
+}
+
+// StepResult is one executed step of Job.Run (logged, not stored).
+type StepResult struct {
+	Name string
+	OK   bool
+	Err  string
+}
+
+// MaintNotifier is the notification surface maintenance uses (07 s3.2, 13).
+type MaintNotifier interface {
+	Raise(ctx context.Context, ev notify.Event) error
+	CloseKey(ctx context.Context, key, reason string) error
+	CloseFor(ctx context.Context, target, fyName string, classes []string, reason string) ([]string, error)
+}
+
+// MaintSourceFS creates FY folders in the source (09 s6.9).
+type MaintSourceFS interface {
+	CreateFYFolder(parent string, f fy.FY, now time.Time) (source.CreateResult, error)
+}
+
+// SettingsGetter is satisfied by *store.DB and *store.Tx (07 s3.2).
+type SettingsGetter interface {
+	GetSetting(ctx context.Context, key string) (string, bool, error)
+}
+
+// Status values of Result.Status (03 s4.1).
+const (
+	statusSuccess = "SUCCESS"
+	statusFailed  = "FAILED"
+)
+
+// Step names used in StepResult.Name.
+const (
+	stepClock      = "clock"
+	stepFYFolders  = "fy_folders"
+	stepFYDeadline = "fy_deadline"
+)
+
+// closeOKReason is the CloseFor reason for a clock that agrees with the reference (07 s6.15 step 1).
+const closeOKReason = "clock_ok"
+
+// New returns the maintenance job driver (07 s3.2).
+func New(d Deps) *Job { return &Job{d: d} }
+
+// Run executes the daily maintenance steps for row (07 s6.15). Steps 2 (DB backup) and 3 (retention)
+// are not part of this file set and are not run here.
+func (j *Job) Run(ctx context.Context, row store.Run) Result {
+	now := j.now()
+	cfg := j.cfg()
+	var res Result
+
+	clk, clockErr := j.checkClock(ctx, row, now)
+	res.Clock = clk
+	res.Steps = append(res.Steps, StepResult{Name: stepClock, OK: clockErr == nil, Err: errText(clockErr)})
+	if clockErr != nil {
+		res.Fault = faults.CodeSYS13
+	}
+	if res.Fault == "" && clk.Kind == clockcheck.KindSkewed {
+		res.Fault = faults.CodeCLK03
+	}
+
+	fyOK := clk.AllowsFYActions()
+	deadlineOK := clk.AllowsDeadlineAction()
+
+	// Step 4: FY folders (fy mode and fyOK only, 07 s6.15 step 4).
+	if cfg != nil && cfg.Source.Mode == fy.ModeFY && fyOK {
+		err := j.createFYFolders(now, cfg)
+		res.Steps = append(res.Steps, StepResult{Name: stepFYFolders, OK: err == nil, Err: errText(err)})
+		if err != nil && res.Fault == "" {
+			res.Fault = faults.CodeFY03
+		}
+		if err == nil {
+			j.closeKey(ctx, "system:-:-:"+faults.CodeFY03, "condition_gone")
+		}
+	}
+
+	// Step 5: previous-FY deadline per target (fy mode and deadlineOK only, 07 s6.15 step 5).
+	if cfg != nil && cfg.Source.Mode == fy.ModeFY && deadlineOK {
+		err := j.checkDeadlines(ctx, now, cfg, deadlineOK)
+		res.Steps = append(res.Steps, StepResult{Name: stepFYDeadline, OK: err == nil, Err: errText(err)})
+		if err != nil && res.Fault == "" {
+			res.Fault = faults.CodeSYS13
+		}
+	}
+
+	res.Status = statusSuccess
+	if res.Fault != "" {
+		res.Status = statusFailed
+	}
+	j.log().Info("maintenance", "status", res.Status, "fault", res.Fault, "clock", clk.Kind, "steps", len(res.Steps))
+	return res
+}
+
+// checkClock runs step 1 (07 s6.15): it measures the clock against the newest run start (row excluded),
+// writes clock_last and, on an OK clock, closes the clock class. It returns the clock result and a
+// write error, if any. A SKEWED result is not an error here; Run turns it into AAM-CLK-03.
+func (j *Job) checkClock(ctx context.Context, row store.Run, now time.Time) (clockcheck.Result, error) {
+	last, err := j.lastStarted(ctx, row.ID)
+	if err != nil {
+		// Fail closed: without history an offline clock is UNVERIFIED and not plausible (clockcheck s6.1).
+		j.log().Warn("clock_history_unreadable", "err", err.Error())
+		last = time.Time{}
+	}
+	checker := j.d.Clock
+	if checker == nil {
+		checker = clockcheck.New()
+	}
+	clk := checker.Check(ctx, now, last, clockcheck.ForFY)
+
+	if err := j.d.Store.Write(ctx, func(tx *store.Tx) error {
+		return tx.SetSetting(ctx, store.KeyClockLast, clk.SettingJSON(now))
+	}); err != nil {
+		return clk, err
+	}
+	if clk.Kind == clockcheck.KindOK && j.d.Notify != nil {
+		if _, err := j.d.Notify.CloseFor(ctx, "", "", []string{"clock"}, closeOKReason); err != nil {
+			j.log().Warn("clock_close_failed", "err", err.Error())
+		}
+	}
+	return clk, nil
+}
+
+// lastStarted returns the newest run start in the database, ignoring the row with excludeID. It scans
+// the newest lastStartedScan rows, the same window the doctor uses for the offline clock fallback.
+func (j *Job) lastStarted(ctx context.Context, excludeID int64) (time.Time, error) {
+	runs, err := j.d.Store.ListRuns(ctx, store.RunFilter{Limit: lastStartedScan})
+	if err != nil {
+		return time.Time{}, err
+	}
+	var last time.Time
+	for _, r := range runs {
+		if r.ID == excludeID || r.StartedAt == nil {
+			continue
+		}
+		if r.StartedAt.After(last) {
+			last = *r.StartedAt
+		}
+	}
+	return last, nil
+}
+
+// lastStartedScan is the number of newest run rows scanned for the newest start.
+const lastStartedScan = 1000
+
+// closeKey closes an incident key; a failure is logged, never fails maintenance.
+func (j *Job) closeKey(ctx context.Context, key, reason string) {
+	if j.d.Notify == nil {
+		return
+	}
+	if err := j.d.Notify.CloseKey(ctx, key, reason); err != nil {
+		j.log().Warn("close_key_failed", "key", key, "err", err.Error())
+	}
+}
+
+// now returns the caller's wall clock (Deps.Now, or the real clock when unset).
+func (j *Job) now() time.Time {
+	if j.d.Now != nil {
+		return j.d.Now()
+	}
+	return time.Now()
+}
+
+// cfg returns the current configuration, or nil when no provider is wired.
+func (j *Job) cfg() *config.Config {
+	if j.d.Config == nil {
+		return nil
+	}
+	return j.d.Config()
+}
+
+// log returns the job logger, or a logger that discards everything when none is wired.
+func (j *Job) log() *slog.Logger {
+	if j.d.Log != nil {
+		return j.d.Log
+	}
+	return slog.New(slog.NewTextHandler(io.Discard, nil))
+}
+
+// errText is the error text of a step, "" for nil.
+func errText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
