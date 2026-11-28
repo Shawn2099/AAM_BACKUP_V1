@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"aam/internal/config"
 	"aam/internal/core/status"
 	"aam/internal/store"
 )
@@ -51,6 +52,29 @@ func firstUploadDetail(detailJSON string) (session int, ok bool) {
 		return 0, false
 	}
 	return d.FirstUpload.Session, true
+}
+
+// effectiveSeedBWLimit is the cloud --bwlimit of a row in first-upload state (spec 07 s6.10.6):
+// cloud.seed_bwlimit when it is non-empty and not "off", else cloud.bwlimit.
+func effectiveSeedBWLimit(cfg *config.Config) string {
+	if seed := cfg.Cloud.SeedBWLimit; seed != "" && seed != "off" {
+		return seed
+	}
+	return cfg.Cloud.BWLimit
+}
+
+// firstUploadBWLimit reads detail_json.first_upload.bwlimit of a row, the value frozen at enqueue
+// (spec 07 s6.10.6). ok is false when the key is absent; an empty frozen value is ok with "".
+func firstUploadBWLimit(detailJSON string) (bw string, ok bool) {
+	var d struct {
+		FirstUpload *struct {
+			BWLimit *string `json:"bwlimit"`
+		} `json:"first_upload"`
+	}
+	if err := json.Unmarshal([]byte(detailJSON), &d); err != nil || d.FirstUpload == nil || d.FirstUpload.BWLimit == nil {
+		return "", false
+	}
+	return *d.FirstUpload.BWLimit, true
 }
 
 // continuable reports whether a row's final state asks for a first-upload continuation (spec 07 s6.10

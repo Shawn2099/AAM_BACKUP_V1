@@ -196,6 +196,27 @@ func (r *Runner) RunForeground(ctx context.Context, m ManualRequest) (Foreground
 	return ForegroundResult{RowIDs: allIDs, AllGood: allGood}, nil
 }
 
+// transferBWLimit returns the --bwlimit of a transfer row (spec 07 s6.10.6, 01 config). A NAS row
+// uses nas.bwlimit. A cloud row uses the value frozen at enqueue in detail.first_upload.bwlimit when
+// present; otherwise the seed limit while the cloud target is in first-upload state, else
+// cloud.bwlimit. An empty result means no --bwlimit flag.
+func (r *Runner) transferBWLimit(ctx context.Context, row store.Run, kind rclone.Kind, cfg *config.Config) string {
+	if kind != rclone.KindGCS {
+		if cfg.NAS != nil {
+			return cfg.NAS.BWLimit
+		}
+		return ""
+	}
+	if bw, ok := firstUploadBWLimit(row.DetailJSON); ok {
+		return bw
+	}
+	fu, _ := FirstUploadState(ctx, r.d.Store, row.Target)
+	if fu {
+		return effectiveSeedBWLimit(cfg)
+	}
+	return cfg.Cloud.BWLimit
+}
+
 func rcloneKind(k string) rclone.Kind {
 	if k == "cloud" || k == string(rclone.KindGCS) {
 		return rclone.KindGCS
@@ -438,7 +459,7 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 		src = filepath.Join(cfg.Source.Path, row.FY)
 	}
 	remote := tgt.Remote(pass)
-	bwLimit := cfg.Cloud.SeedBWLimit
+	bwLimit := r.transferBWLimit(ctx, row, rcloneKind(tgt.Kind()), cfg)
 	noOutMins := cfg.Rclone.NoOutputMinutes
 
 	limit := time.Duration(cfg.Cloud.MaxHours) * time.Hour

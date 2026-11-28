@@ -110,6 +110,28 @@ func (r *Runner) nasBudget(ctx context.Context, o *OccurrenceSpec) error {
 	return nil
 }
 
+// freezeBWLimit returns the cloud --bwlimit to freeze into detail.first_upload.bwlimit (spec 07
+// s6.10.6): the effective seed limit of a cloud backup written while the cloud target is in
+// first-upload state. It returns nil for every other occurrence, whose rows read the live config.
+func (r *Runner) freezeBWLimit(ctx context.Context, o OccurrenceSpec) (*string, error) {
+	if o.Job != "backup" || o.Target != "cloud" || r.d.Config == nil {
+		return nil, nil
+	}
+	cfg := r.d.Config()
+	if cfg == nil {
+		return nil, nil
+	}
+	fu, err := FirstUploadState(ctx, r.d.Store, o.Target)
+	if err != nil {
+		return nil, err
+	}
+	if !fu {
+		return nil, nil
+	}
+	bw := effectiveSeedBWLimit(cfg)
+	return &bw, nil
+}
+
 // WriteOccurrence inserts QUEUED rows for o inside the caller's tx.
 func (r *Runner) WriteOccurrence(ctx context.Context, tx *store.Tx, o OccurrenceSpec) (OccurrenceResult, error) {
 	passes := o.Passes
@@ -119,15 +141,29 @@ func (r *Runner) WriteOccurrence(ctx context.Context, tx *store.Tx, o Occurrence
 	if err := r.nasBudget(ctx, &o); err != nil {
 		return OccurrenceResult{}, err
 	}
+	frozenBW, err := r.freezeBWLimit(ctx, o)
+	if err != nil {
+		return OccurrenceResult{}, err
+	}
 	detail := "{}"
-	if o.Actor != "" || o.FirstUploadSession > 0 {
+	if o.Actor != "" || o.FirstUploadSession > 0 || frozenBW != nil {
 		m := map[string]any{}
 		if o.Actor != "" {
 			m["actor"] = o.Actor
 		}
-		if o.FirstUploadSession > 0 {
-			// spec 07 s6.1 step 7: the first-upload counters start at zero.
-			m["first_upload"] = map[string]any{"session": o.FirstUploadSession, "bytes_done": 0, "bytes_total": 0}
+		if o.FirstUploadSession > 0 || frozenBW != nil {
+			fu := map[string]any{}
+			if o.FirstUploadSession > 0 {
+				// spec 07 s6.1 step 7: the first-upload counters start at zero.
+				fu["session"] = o.FirstUploadSession
+				fu["bytes_done"] = 0
+				fu["bytes_total"] = 0
+			}
+			if frozenBW != nil {
+				// spec 07 s6.10.6: the seed limit is frozen at enqueue.
+				fu["bwlimit"] = *frozenBW
+			}
+			m["first_upload"] = fu
 		}
 		if b, err := json.Marshal(m); err == nil {
 			detail = string(b)
