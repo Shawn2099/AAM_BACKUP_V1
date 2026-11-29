@@ -137,14 +137,14 @@ func Run(env Env, args []string) int {
 	}
 
 	switch verb {
-	case "run", "status", "install", "uninstall", "watchdog", "set-secret", "set-password", "mail-test", "decide", "doctor":
+	case "run", "status", "install", "uninstall", "watchdog", "set-secret", "set-password", "mail-test", "decide", "doctor", "restore":
 	default:
 		fmt.Fprintf(env.Stderr, "Unknown command %q.\n", verb)
 		printUsage(env.Stderr)
 		return ExitUsage
 	}
 
-	if verb != "watchdog" && !env.Win.IsElevated() {
+	if verb != "watchdog" && verb != "restore" && !env.Win.IsElevated() {
 		fmt.Fprintln(env.Stderr, "This command needs administrator rights. Open the command prompt with 'Run as administrator'.")
 		return ExitNotElevated
 	}
@@ -170,6 +170,8 @@ func Run(env Env, args []string) int {
 		return cmdDecide(env, rest)
 	case "doctor":
 		return cmdDoctor(env, rest)
+	case "restore":
+		return cmdRestore(env, rest)
 	default:
 		return ExitUsage
 	}
@@ -177,5 +179,5 @@ func Run(env Env, args []string) int {
 
 func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage: aam <command> [flags]")
-	fmt.Fprintln(w, "Commands: run, status, install, uninstall, watchdog, set-secret, set-password, mail-test, version")
+	fmt.Fprintln(w, "Commands: run, status, install, uninstall, watchdog, set-secret, set-password, mail-test, restore, version")
 }

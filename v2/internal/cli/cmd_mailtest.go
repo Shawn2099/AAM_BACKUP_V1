@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"crypto/x509"
 	"flag"
 	"fmt"
 	"time"
@@ -13,6 +14,10 @@ import (
 	"aam/internal/secrets"
 	"aam/internal/winsys"
 )
+
+// mailRootCAs is the trust pool for the SMTP STARTTLS certificate: nil means the system roots (production). Tests set it
+// to the loopback smtpsink CA.
+var mailRootCAs *x509.CertPool
 
 func cmdMailTest(env Env, args []string) int {
 	fs := flag.NewFlagSet("mail-test", flag.ContinueOnError)
@@ -42,6 +47,7 @@ func cmdMailTest(env Env, args []string) int {
 		Config:  func() *config.Config { return cfg },
 		Secrets: func() (secrets.Secrets, error) { return secStore.Snapshot() },
 		Send: func(ctx context.Context, s mail.Settings, pw string, m mail.Mail) mail.Result {
+			s.RootCAs = mailRootCAs
 			return mail.SendWith(ctx, s, pw, m, mail.Options{Attempts: 1, Timeout: 15 * time.Second})
 		},
 		Paths: env.Paths,

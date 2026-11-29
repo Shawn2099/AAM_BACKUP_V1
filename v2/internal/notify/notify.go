@@ -1064,9 +1064,21 @@ func (n *Notifier) SendTest(ctx context.Context, samples bool) ([]string, error)
 	}
 
 	if samples {
+		// One sample per kind (03 s7.1): ACTION, its CRITICAL form (ACTION with critical=true, subject [AAM CRITICAL]),
+		// WARNING, RESOLVED and INFO. Each goes to the alerts list only.
 		vars := map[string]string{"target": "cloud", "fy": "FY26-27"}
-		for _, k := range []string{"ACTION", "WARNING", "RESOLVED", "INFO"} {
-			m := composeAlertMail(cfg, n.d.Env, "alerts", k, false, faults.CodeCLD01, vars, "cloud", "FY26-27", nil, "", buildinfo.TS(n.now()), "", nil)
+		samplesOf := []struct {
+			kind     string
+			critical bool
+		}{
+			{"ACTION", false},
+			{"ACTION", true},
+			{"WARNING", false},
+			{"RESOLVED", false},
+			{"INFO", false},
+		}
+		for _, k := range samplesOf {
+			m := composeAlertMail(cfg, n.d.Env, "alerts", k.kind, k.critical, faults.CodeCLD01, vars, "cloud", "FY26-27", nil, "", buildinfo.TS(n.now()), "", nil)
 			sendOne(alertsTo, m.Subject, m.HTML, m.Text)
 		}
 	}
