@@ -49,7 +49,9 @@ var gcsRules = []faultRule{
 	makeRule("key", "AAM-CLD-04", false, `could not parse json key`, `failed to parse credentials`, `error processing credentials`, `private key should be a pem`, `didn't find section in config file`),
 	makeRule("auth", "AAM-CLD-03", false, `oauth2: cannot fetch token`, `invalid_grant`, `invalid_client`, `unauthorized_client`, `googleapi: error 401`, `invalid jwt`, `\b401 unauthori[sz]ed`),
 	makeRule("quota", "AAM-CLD-07", false, `billing`, `accountdisabled`, `account disabled`, `quotaexceeded`, `quota exceeded`, `usersuspended`, `project .* (closed|disabled)`),
-	makeRule("bucket", "AAM-CLD-06", false, `bucket does not exist`, `bucket not found`, `notfound: bucket`, `the specified bucket does not exist`),
+	// rclone v1.76.0 prints "error listing: directory not found" (exit 3) for a missing GCS bucket;
+	// the GCS backend maps a bucket-level 404 on listing to fs.ErrorDirNotFound.
+	makeRule("bucket", "AAM-CLD-06", false, `bucket does not exist`, `bucket not found`, `notfound: bucket`, `the specified bucket does not exist`, `directory not found`),
 	makeRule("permission", "AAM-CLD-05", false, `googleapi: error 403`, `\b403 forbidden`, `forbidden`, `does not have storage\.`, `permission denied`, `accessdenied`, `access denied`, `insufficient permission`),
 	makeRule("listing", "", false, `error listing`, `couldn't list`, `failed to list`),
 }

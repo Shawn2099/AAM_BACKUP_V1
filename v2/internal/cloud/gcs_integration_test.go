@@ -242,7 +242,8 @@ func TestINT_CLD_004_BucketAndKeyGoldens(t *testing.T) {
 		}
 		low := strings.ToLower(res.Out)
 		if !(strings.Contains(low, "bucket does not exist") || strings.Contains(low, "bucket not found") ||
-			strings.Contains(low, "notfound: bucket") || strings.Contains(low, "the specified bucket does not exist")) {
+			strings.Contains(low, "notfound: bucket") || strings.Contains(low, "the specified bucket does not exist") ||
+			strings.Contains(low, "directory not found")) { // real rclone v1.76.0 listing output for a missing bucket
 			t.Fatalf("missing bucket output does not match G8 (AAM-CLD-06) phrases:\n%s", res.Out)
 		}
 	})
