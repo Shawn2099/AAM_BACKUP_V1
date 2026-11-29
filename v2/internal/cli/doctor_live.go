@@ -51,9 +51,20 @@ func newLiveDoctorOps(p paths.Paths, now func() time.Time) liveDoctorOps {
 	return liveDoctorOps{paths: p, now: now}
 }
 
-// Run loads what doctor needs, runs every check of the mode and returns the results in the s6.2 order. A config that
-// does not load leaves the cloud and mail probes unset, so their rows are SKIPPED and the config check reports why.
+// Run loads what doctor needs, runs every check of the mode and returns the results in the s6.2 order.
 func (o liveDoctorOps) Run(ctx context.Context, quick bool) []DoctorCheck {
+	checks := o.checks(ctx, quick)
+	out := make([]DoctorCheck, 0, len(checks))
+	for _, c := range checks {
+		out = append(out, DoctorCheck{Name: c.ID, Result: string(c.State), Detail: c.Message})
+	}
+	return out
+}
+
+// checks is the doctor.Run call behind Run, with the doctor.Check values unmapped. The support bundle uses it too
+// (24 s3 Env.Doctor). A config that does not load leaves the cloud and mail probes unset, so their rows are SKIPPED
+// and the config check reports why.
+func (o liveDoctorOps) checks(ctx context.Context, quick bool) []doctor.Check {
 	cfg, _, err := config.LoadAndValidate(o.paths.Config(), config.DefaultEnv())
 	if err != nil {
 		cfg = nil
@@ -88,12 +99,7 @@ func (o liveDoctorOps) Run(ctx context.Context, quick bool) []DoctorCheck {
 		d.Mail = liveMailProbe{settings: mailSettingsOf(cfg), sec: sec}
 	}
 
-	checks := doctor.Run(ctx, d, quick)
-	out := make([]DoctorCheck, 0, len(checks))
-	for _, c := range checks {
-		out = append(out, DoctorCheck{Name: c.ID, Result: string(c.State), Detail: c.Message})
-	}
-	return out
+	return doctor.Run(ctx, d, quick)
 }
 
 // rcloneVersion runs `rclone version` through the rclone wrapper. A version that differs from the pinned one is

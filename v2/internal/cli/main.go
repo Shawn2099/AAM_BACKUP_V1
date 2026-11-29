@@ -137,7 +137,7 @@ func Run(env Env, args []string) int {
 	}
 
 	switch verb {
-	case "run", "status", "install", "uninstall", "watchdog", "set-secret", "set-password", "mail-test", "decide", "doctor", "restore":
+	case "run", "status", "install", "uninstall", "watchdog", "set-secret", "set-password", "mail-test", "decide", "doctor", "restore", "support-bundle":
 	default:
 		fmt.Fprintf(env.Stderr, "Unknown command %q.\n", verb)
 		printUsage(env.Stderr)
@@ -172,6 +172,8 @@ func Run(env Env, args []string) int {
 		return cmdDoctor(env, rest)
 	case "restore":
 		return cmdRestore(env, rest)
+	case "support-bundle":
+		return cmdSupportBundle(env, rest)
 	default:
 		return ExitUsage
 	}
@@ -179,5 +181,5 @@ func Run(env Env, args []string) int {
 
 func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage: aam <command> [flags]")
-	fmt.Fprintln(w, "Commands: run, status, install, uninstall, watchdog, set-secret, set-password, mail-test, restore, version")
+	fmt.Fprintln(w, "Commands: run, status, install, uninstall, watchdog, set-secret, set-password, mail-test, restore, support-bundle, version")
 }
