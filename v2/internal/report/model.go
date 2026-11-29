@@ -32,6 +32,9 @@ type Input struct {
 	Targets       []TargetInput
 	OpenIncidents []store.Incident
 	Notifications []store.Notification
+	// DashboardURL is the public dashboard base address (notify.DashboardURL, no trailing slash).
+	// The HTML body links to DashboardURL + "/status" and shows its host in the footer (16 s6.7).
+	DashboardURL string
 }
 
 // TargetInput is one enabled target's rows for the period (16 s3).
@@ -60,6 +63,8 @@ type Model struct {
 	Exceptions    []Exception
 	Mail          MailLine
 	Timeline      []TimelineDay
+	// DashboardURL is copied from Input (16 s3); the renderers read it, Build does not use it.
+	DashboardURL string
 }
 
 // TargetSummary is one target's part of the model (16 s3).
@@ -189,7 +194,7 @@ func Build(in Input) Model {
 	loc := buildinfo.IST()
 	m := Model{
 		Kind: in.Kind, Period: in.Period, FirmName: in.FirmName,
-		GeneratedAt: in.GeneratedAt, AppVersion: in.AppVersion,
+		GeneratedAt: in.GeneratedAt, AppVersion: in.AppVersion, DashboardURL: in.DashboardURL,
 	}
 
 	open := openIncidents(in.OpenIncidents, in.GeneratedAt)
