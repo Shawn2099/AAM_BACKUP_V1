@@ -91,3 +91,19 @@ func heartbeatAge(p paths.Paths, now time.Time) (age time.Duration, readable boo
 func floorSeconds(d time.Duration) int64 {
 	return int64(math.Floor(d.Seconds()))
 }
+
+// staticCSSHandler is GET /static/app.css (17 s6.14): the embedded stylesheet. It is public and
+// reachable before setup (gateExempt). The Cache-Control header comes from the security headers
+// middleware, which is the only place that sets it.
+func staticCSSHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		css, err := staticFS.ReadFile("static/app.css")
+		if err != nil {
+			writeMessage(w, programErrorMessage())
+			return
+		}
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(css)
+	})
+}

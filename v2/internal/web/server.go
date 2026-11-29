@@ -14,7 +14,6 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
-	"html"
 	"io"
 	"log/slog"
 	"net/http"
@@ -78,6 +77,9 @@ type Server struct {
 
 // New builds the production server from the production route table (17 s3.2).
 func New(d ServerDeps) (*Server, error) {
+	if pageTemplatesErr != nil {
+		return nil, pageTemplatesErr
+	}
 	return newServer(d, routeTable(d))
 }
 
@@ -301,27 +303,6 @@ type message struct {
 	Lines    []string
 	LinkHref string
 	LinkText string
-}
-
-// writeMessage writes m with its status code. The page links only the embedded stylesheet.
-func writeMessage(w http.ResponseWriter, m message) {
-	var b strings.Builder
-	b.WriteString("<!doctype html>\n<html lang=\"en\">\n<head>\n")
-	b.WriteString("<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
-	b.WriteString("<title>" + html.EscapeString(m.Title) + " - AAM</title>\n")
-	b.WriteString("<link rel=\"stylesheet\" href=\"" + staticCSSPath + "\">\n")
-	b.WriteString("</head>\n<body>\n<main>\n<h1>" + html.EscapeString(m.Title) + "</h1>\n")
-	for _, line := range m.Lines {
-		b.WriteString("<p>" + html.EscapeString(line) + "</p>\n")
-	}
-	if m.LinkHref != "" {
-		b.WriteString("<p><a href=\"" + html.EscapeString(m.LinkHref) + "\">" + html.EscapeString(m.LinkText) + "</a></p>\n")
-	}
-	b.WriteString("</main>\n</body>\n</html>\n")
-
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(m.Code)
-	_, _ = io.WriteString(w, b.String())
 }
 
 // programErrorMessage is the AAM-SYS-13 page of 17 s6.3 step 1.

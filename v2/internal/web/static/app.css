@@ -1,0 +1,137 @@
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --fg: #1d2329;
+  --muted: #5b6670;
+  --line: #d3d9df;
+  --accent: #1b5fa8;
+  --accent-fg: #ffffff;
+  --warn-bg: #fff4d6;
+  --warn-fg: #6b4a00;
+  --error: #a4161a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15191d;
+    --fg: #e6eaee;
+    --muted: #9aa5b0;
+    --line: #3a434c;
+    --accent: #6aa9ea;
+    --accent-fg: #0d1216;
+    --warn-bg: #3d3010;
+    --warn-fg: #ffe08a;
+    --error: #ff8a8e;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #15191d;
+  --fg: #e6eaee;
+  --muted: #9aa5b0;
+  --line: #3a434c;
+  --accent: #6aa9ea;
+  --accent-fg: #0d1216;
+  --warn-bg: #3d3010;
+  --warn-fg: #ffe08a;
+  --error: #ff8a8e;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+main {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 1rem 16px 2rem;
+}
+
+h1 {
+  font-size: 1.5rem;
+  margin: 1rem 0;
+}
+
+p {
+  margin: 0.5rem 0;
+}
+
+a {
+  color: var(--accent);
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  padding: 0.75rem 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.brand {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.top nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+.logout {
+  margin: 0 0 0 auto;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+input[type="password"] {
+  display: block;
+  width: 100%;
+  max-width: 24rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+label {
+  display: block;
+  font-weight: 600;
+  margin-top: 0.75rem;
+}
+
+button {
+  margin-top: 0.75rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  cursor: pointer;
+}
+
+.error {
+  color: var(--error);
+  font-weight: 600;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}

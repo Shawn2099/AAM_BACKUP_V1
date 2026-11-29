@@ -1,0 +1,5 @@
+{{define "body"}}
+<h1>{{.Title}}</h1>
+{{range .Lines}}<p>{{.}}</p>
+{{end}}{{if .LinkHref}}<p><a href="{{.LinkHref}}">{{.LinkText}}</a></p>
+{{end}}{{end}}

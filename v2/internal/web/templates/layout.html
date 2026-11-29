@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} - AAM</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="top">
+<span class="brand">AAM</span>
+{{if .Nav}}<nav aria-label="Main">
+{{range .Nav}}<a href="{{.Href}}">{{.Label}}</a>
+{{end}}</nav>
+<form method="post" action="/logout" class="logout">
+<button type="submit">Log out</button>
+</form>
+{{end}}</header>
+<main>
+{{template "body" .}}
+</main>
+</body>
+</html>

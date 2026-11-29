@@ -5,21 +5,32 @@ package web
 // chunks (M5-C08..C13). Only /health, POST /logout and GET /{$} are real here.
 
 import (
+	"log/slog"
 	"net/http"
+	"time"
+
+	"aam/internal/password"
 )
 
 // routeTable returns the production routes. The handlers are built from d but touch nothing until a
-// request arrives, so a zero ServerDeps is fine for the table itself.
+// request arrives, so a zero ServerDeps is fine for the table itself. One login gate is shared by
+// every login route of the table, so there is one verification mutex per server (17 s6.5 step 2).
 func routeTable(d ServerDeps) []route {
+	log := d.Log
+	if log == nil {
+		log = slog.Default()
+	}
+	login := newLoginGate(password.Verify, time.Sleep, log)
+
 	return []route{
 		{Pattern: "GET /health", Access: accessPublic, Handler: healthHandler(d)},
-		{Pattern: "GET /static/app.css", Access: accessPublic, Handler: notBuilt()},
+		{Pattern: "GET /static/app.css", Access: accessPublic, Handler: staticCSSHandler()},
 
 		// GET /{$}: the root only. A plain "GET /" would also catch unknown paths.
 		{Pattern: "GET /{$}", Access: accessViewer, Handler: http.HandlerFunc(rootRedirect)},
 
-		{Pattern: "GET /login", Access: accessPublic, Handler: notBuilt()},  // M5-C08
-		{Pattern: "POST /login", Access: accessPublic, Handler: notBuilt()}, // M5-C08
+		{Pattern: "GET /login", Access: accessPublic, Handler: loginPageHandler()},
+		{Pattern: "POST /login", Access: accessPublic, Handler: loginSubmitHandler(d, login)},
 		{Pattern: "POST /logout", Access: accessViewer, Handler: http.HandlerFunc(logoutHandler)},
 
 		{Pattern: "GET /status", Access: accessViewer, Handler: notBuilt()},                 // M5-C08

@@ -1,0 +1,12 @@
+{{define "body"}}
+<h1>Log in</h1>
+{{if .Reauth}}<p>Enter the admin password again to confirm this change.</p>
+{{end}}{{if .Message}}<p class="error" role="alert">{{.Message}}</p>
+{{end}}<form method="post" action="/login" class="stack">
+<label for="password">Password</label>
+<input id="password" type="password" name="password" autocomplete="current-password" autofocus required>
+<input type="hidden" name="next" value="{{.Next}}">
+{{if .Reauth}}<input type="hidden" name="reauth" value="1">
+{{end}}<button type="submit">Log in</button>
+</form>
+{{end}}
