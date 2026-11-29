@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -41,9 +42,34 @@ func printConfigProblems(w io.Writer, err error) string {
 	return msg
 }
 
-// cmdRestore builds the restore.Env from config.toml, the secrets store, an rclone Tool and the production WinOps, then
-// returns the code of restore.Run unchanged (22 s6.1 step 5: restore is not refused here, restore.Run self-elevates).
+// consoleOwnedByThisProcess is the seam for winsys.ConsoleOwnedByThisProcess (tests replace it).
+var consoleOwnedByThisProcess = winsys.ConsoleOwnedByThisProcess
+
+// cmdRestore runs restoreVerb and then holds the window open when this process owns it (see waitBeforeClose), so
+// every exit path of restore leaves its message on screen.
 func cmdRestore(env Env, args []string) int {
+	code := restoreVerb(env, args)
+	waitBeforeClose(env)
+	return code
+}
+
+// waitBeforeClose prints "Press Enter to close." and waits for a line when this process owns its console. The
+// self-elevated copy runs in a console of its own that closes when the process exits, so without the wait its
+// "Done" or error text is never seen. A console shared with a shell (an already-elevated prompt) is left alone. The
+// read stops at a newline or at EOF, so a closed stdin does not hang.
+func waitBeforeClose(env Env) {
+	if !consoleOwnedByThisProcess() {
+		return
+	}
+	fmt.Fprintln(env.Stdout, "Press Enter to close.")
+	if env.Stdin != nil {
+		_, _ = bufio.NewReader(env.Stdin).ReadString('\n')
+	}
+}
+
+// restoreVerb builds the restore.Env from config.toml, the secrets store, an rclone Tool and the production WinOps, then
+// returns the code of restore.Run unchanged (22 s6.1 step 5: restore is not refused here, restore.Run self-elevates).
+func restoreVerb(env Env, args []string) int {
 	flags := flag.NewFlagSet("restore", flag.ContinueOnError)
 	flags.SetOutput(env.Stderr)
 	if err := flags.Parse(args); err != nil {

@@ -86,10 +86,11 @@ func RunSystemTool(context.Context, string, []string, time.Duration) ToolResult 
 	return ToolResult{Exit: -1, SpawnErr: fmt.Errorf("winsys: RunSystemTool only supported on Windows")}
 }
 
-func BootTime() (time.Time, error) { return time.Now().Round(time.Second), nil }
-func BootID() string               { return time.Now().Format(time.RFC3339) }
-func IsElevated() bool             { return os.Geteuid() == 0 }
-func CurrentUser() string          { return os.Getenv("USER") }
+func BootTime() (time.Time, error)    { return time.Now().Round(time.Second), nil }
+func BootID() string                  { return time.Now().Format(time.RFC3339) }
+func IsElevated() bool                { return os.Geteuid() == 0 }
+func ConsoleOwnedByThisProcess() bool { return false }
+func CurrentUser() string             { return os.Getenv("USER") }
 func ComputerNames() (string, string, error) {
 	h, err := os.Hostname()
 	return h, "", err

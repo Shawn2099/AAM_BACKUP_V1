@@ -154,9 +154,14 @@ func Run(env Env, args []string) int {
 		return ExitNotElevated
 	}
 
-	// 22 s6.1 step 6: every verb except version opens the app log once, after the elevation gate.
-	log, closeLog := openVerbLog(env)
-	defer closeLog()
+	// 22 s6.1 step 6: every verb except version opens the app log once, after the elevation gate. restore elevates
+	// itself first (spec 23 s6.1), so a standard user's run does not open the log here: that open would print a WARN
+	// before the elevation prompt. The elevated copy opens it.
+	log, closeLog := applog.Discard(), func() {}
+	if verb != "restore" || env.Win.IsElevated() {
+		log, closeLog = openVerbLog(env)
+	}
+	defer func() { closeLog() }()
 	env.Log = log
 
 	switch verb {

@@ -15,7 +15,17 @@ var (
 	shell32                   = windows.NewLazySystemDLL("shell32.dll")
 	procShellExecuteW         = shell32.NewProc("ShellExecuteW")
 	procSetConsoleCtrlHandler = kernel32.NewProc("SetConsoleCtrlHandler")
+	procGetConsoleProcessList = kernel32.NewProc("GetConsoleProcessList")
 )
+
+// ConsoleOwnedByThisProcess reports whether this process is the only process attached to its console. A console
+// that ShellExecute runas creates for a self-elevated copy belongs to that copy alone, and the window closes as soon
+// as the copy exits. A console shared with a shell (an already-elevated prompt) returns false, as does no console.
+func ConsoleOwnedByThisProcess() bool {
+	var pids [2]uint32
+	ret, _, _ := procGetConsoleProcessList.Call(uintptr(unsafe.Pointer(&pids[0])), uintptr(len(pids)))
+	return ret == 1
+}
 
 // RunElevated starts exe with args through ShellExecuteW verb "runas", which shows the UAC prompt.
 // It returns an error when the prompt is declined or the process cannot be started (spec 23 s6.1).

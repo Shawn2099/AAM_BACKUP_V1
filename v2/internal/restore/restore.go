@@ -632,7 +632,11 @@ func (s *session) checkDest(dest string) (string, bool, error) {
 		}
 	}
 	if s.cfg.NAS != nil {
-		if in, _ := within(dest, s.cfg.NAS.Path, false); in {
+		in, err := insideNASShare(dest, s.cfg.NAS.Path)
+		if err != nil {
+			return "Could not check that folder. Choose another folder.", false, nil
+		}
+		if in {
 			return liveDataMessage, false, nil
 		}
 	}
@@ -950,16 +954,44 @@ func within(child, parent string, resolveFS bool) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	return containedIn(c, p), nil
+}
+
+// insideNASShare reports whether dest lies under the configured NAS backup path (spec 23 s6.7). The destination is
+// resolved through the file system, so a drive letter mapped to the share (Z: -> \\nas\share) or a junction is seen
+// as the share; a destination that does not resolve is an error (fail closed). The NAS path is resolved when the share
+// is reachable. When it is not (NAS off, cloud restore), it is compared as written: a folder on this computer cannot
+// sit inside an unreachable share, and a drive mapped to that share fails to resolve for the destination above.
+func insideNASShare(dest, nasPath string) (bool, error) {
+	if strings.TrimSpace(nasPath) == "" {
+		return false, nil // no NAS path configured: nothing to be inside of (an empty path would resolve to the working folder)
+	}
+	d, err := normalizePath(dest, true)
+	if err != nil {
+		return false, err
+	}
+	root, err := normalizePath(nasPath, true)
+	if err != nil {
+		if root, err = normalizePath(nasPath, false); err != nil {
+			return false, err
+		}
+	}
+	return containedIn(d, root), nil
+}
+
+// containedIn reports whether the normalised path c is p or lies under it; the comparison is element-wise and
+// case-insensitive.
+func containedIn(c, p string) bool {
 	ce, pe := pathElems(c), pathElems(p)
 	if len(pe) == 0 || len(ce) < len(pe) {
-		return false, nil
+		return false
 	}
 	for i := range pe {
 		if !strings.EqualFold(ce[i], pe[i]) {
-			return false, nil
+			return false
 		}
 	}
-	return true, nil
+	return true
 }
 
 func normalizePath(p string, resolveFS bool) (string, error) {
