@@ -13,6 +13,7 @@ import (
 	"aam/internal/applog"
 	"aam/internal/clockcheck"
 	"aam/internal/config"
+	"aam/internal/core/audit"
 	"aam/internal/core/faults"
 	"aam/internal/core/fy"
 	"aam/internal/core/guard"
@@ -23,6 +24,7 @@ import (
 	"aam/internal/notify"
 	"aam/internal/paths"
 	"aam/internal/rclone"
+	"aam/internal/report"
 	"aam/internal/runlog"
 	"aam/internal/store"
 )
@@ -49,6 +51,10 @@ type MaintRunner interface {
 	Run(ctx context.Context, row store.Run) maint.Result
 }
 
+// ReportRunner runs one weekly_report or monthly_report row (spec 07 s6.14, 16 s3): report.Run bound to
+// its Deps. It returns "SUCCESS" or "FAILED" with a fault code (AAM-MAIL-01/02, AAM-SYS-13).
+type ReportRunner func(ctx context.Context, kind report.Kind, scheduledFor time.Time) (status, faultCode string)
+
 // Deps holds dependencies for Runner.
 type Deps struct {
 	Store        *store.DB
@@ -72,6 +78,13 @@ type Deps struct {
 	// Maint runs maintenance rows (07 s6.14). Nil keeps the M1 stub that marks a maintenance row
 	// SUCCESS without doing anything; production composition always sets it.
 	Maint MaintRunner
+
+	// Audit runs weekly_audit occurrences (spec 07 s6.3 step 4, spec 13 s3.2). The runner is its
+	// audit.RowWriter. Nil keeps the M1 stub that marks an audit row SUCCESS without checking anything.
+	Audit *audit.Job
+
+	// Report runs weekly_report and monthly_report rows (spec 07 s6.14). Nil keeps the M1 stub.
+	Report ReportRunner
 
 	// Sleep waits d or until ctx is done; it serves the Prepare connectivity waits (s6.5 step 4).
 	// Nil means real time. A test passes the fake clock's Sleep so the waits run on fake time.
@@ -204,12 +217,27 @@ func (r *Runner) RunForeground(ctx context.Context, m ManualRequest) (Foreground
 			}
 			r.executeRow(ctx, row)
 			after, err := r.d.Store.GetRun(ctx, id)
-			if err != nil || !status.IsGood(after.Job, status.Status(after.Status)) {
+			if err != nil || !foregroundGood(after.Job, status.Status(after.Status)) {
 				allGood = false
 			}
 		}
 	}
 	return ForegroundResult{RowIDs: allIDs, AllGood: allGood}, nil
+}
+
+// foregroundGood reports whether a finished row counts as good for the foreground exit code. Backup
+// rows use status.IsGood. A weekly_audit row is good when the audit verdict is VERIFIED or
+// PENDING_BACKUP (the audit driver's own rule). Other jobs are good when they end SUCCESS.
+// status.IsGood covers backup rows only, so it cannot answer for the other jobs.
+func foregroundGood(job string, s status.Status) bool {
+	switch job {
+	case "backup":
+		return status.IsGood(job, s)
+	case "weekly_audit":
+		return s == status.Verified || s == status.PendingBackup
+	default:
+		return s == status.Success
+	}
 }
 
 // transferBWLimit returns the --bwlimit of a transfer row (spec 07 s6.10.6, 01 config). A NAS row
@@ -288,6 +316,12 @@ func realSleep(ctx context.Context, d time.Duration) error {
 
 func (r *Runner) executeRow(ctx context.Context, row store.Run) {
 	now := r.now()
+	// weekly_audit rows run as one audit.Run per occurrence, not row by row (spec 07 s6.3 step 4).
+	// The audit driver does the head check of each row through RowWriter.
+	if row.Job == "weekly_audit" && r.d.Audit != nil {
+		r.executeAuditOccurrence(ctx, row)
+		return
+	}
 	// Head check before any phase (spec 07 s6.4): backup and weekly_audit rows need more than
 	// BudgetMinRemaining left. Light rows keep their old rule: no start at or after deadline_at.
 	if row.DeadlineAt != nil && headBudgetGone(row, now) {
@@ -297,6 +331,10 @@ func (r *Runner) executeRow(ctx context.Context, row store.Run) {
 
 	if row.Job == "maintenance" && r.d.Maint != nil {
 		r.executeMaintenanceRow(ctx, row, now)
+		return
+	}
+	if (row.Job == "weekly_report" || row.Job == "monthly_report") && r.d.Report != nil {
+		r.executeReportRow(ctx, row, now)
 		return
 	}
 	if row.Job != "backup" {
@@ -397,7 +435,7 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 	// ends the pass FAILED AAM-CLK-03 (not retried) before any NAS wake or guard. Otherwise the
 	// verdict decides whether FY actions run in this pass (fyActionsGated, fystate.go).
 	if cfg.Source.Mode == fy.ModeFY && r.d.Clock != nil {
-		clk := r.checkClock(ctx, log, row, now)
+		clk := r.checkClock(ctx, log, row, now, clockcheck.ForFY)
 		if clk.Kind == clockcheck.KindSkewed {
 			_ = r.finishTerminal(ctx, row, store.Terminal{
 				Status:       string(status.Failed),

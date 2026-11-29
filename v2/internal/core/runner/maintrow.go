@@ -9,6 +9,7 @@ import (
 	"aam/internal/core/faults"
 	"aam/internal/core/maint"
 	"aam/internal/core/status"
+	"aam/internal/report"
 	"aam/internal/runlog"
 	"aam/internal/store"
 )
@@ -65,6 +66,65 @@ func (r *Runner) executeMaintenanceRow(ctx context.Context, row store.Run, now t
 	}
 	if patch, err := json.Marshal(map[string]any{"clock": res.Clock.DetailJSON()}); err == nil {
 		term.DetailPatch = string(patch)
+	}
+	_ = r.finishTerminal(ctx, row, term, false)
+}
+
+// executeReportRow runs a weekly_report or monthly_report row through Deps.Report (spec 07 s6.14). The
+// row is marked RUNNING in phase run, the report function renders and sends the mail, and the terminal
+// row takes SUCCESS, or FAILED with the fault the report function returns (AAM-SYS-13 when it names none).
+// A stop ends the row ABANDONED; the sweep retries it inside LightJobWindow. Light rows write no follow-up.
+func (r *Runner) executeReportRow(ctx context.Context, row store.Run, now time.Time) {
+	kind := report.KindWeekly
+	if row.Job == "monthly_report" {
+		kind = report.KindMonthly
+	}
+	rdir, err := runlog.Create(r.d.Paths.RunLogsDir(), now, row.Job, row.Target, row.FY, row.ID)
+	if err != nil {
+		_ = r.finishTerminal(ctx, row, store.Terminal{
+			Status:       string(status.Failed),
+			StatusReason: "fault",
+			FaultCode:    ptrStr(faults.CodeSYS13),
+			EndedAt:      r.now(),
+		}, false)
+		return
+	}
+	if err := r.d.Store.Write(ctx, func(tx *store.Tx) error {
+		if err := tx.MarkRunning(ctx, row.ID, store.RunStart{
+			StartedAt: now,
+			BootID:    r.d.BootID,
+			PID:       int64(r.d.PID),
+			RunDir:    rdir.Path,
+		}); err != nil {
+			return err
+		}
+		return tx.SetPhase(ctx, row.ID, "run")
+	}); err != nil {
+		r.d.Log.Error("mark running failed", applog.KeyEvent, applog.EvRunStart, applog.KeyRunID, row.ID, "err", err.Error())
+		return
+	}
+
+	st, fault := r.d.Report(ctx, kind, row.ScheduledFor)
+	if ctx.Err() != nil {
+		_ = r.finishTerminal(context.Background(), row, store.Terminal{
+			Status:       string(status.Abandoned),
+			StatusReason: r.stopReason(),
+			EndedAt:      r.now(),
+		}, false)
+		return
+	}
+
+	term := store.Terminal{
+		Status:  string(status.Success),
+		EndedAt: r.now(),
+	}
+	if st != string(status.Success) {
+		if fault == "" {
+			fault = faults.CodeSYS13
+		}
+		term.Status = string(status.Failed)
+		term.StatusReason = "fault"
+		term.FaultCode = ptrStr(fault)
 	}
 	_ = r.finishTerminal(ctx, row, term, false)
 }

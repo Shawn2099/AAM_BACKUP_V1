@@ -35,8 +35,9 @@ func fyActionsGated(ctx context.Context) bool {
 // row). The newest run start excludes the row itself (store.MaxStartedAt). The result is written to
 // detail.clock and settings.clock_last. An OK result closes the clock incident class; an UNVERIFIED
 // result continues with a WARN AAM-CLK-02. Write failures are logged and never change the result.
-// The caller turns a SKEWED result into the pass failure.
-func (r *Runner) checkClock(ctx context.Context, log *slog.Logger, row store.Run, now time.Time) clockcheck.Result {
+// The caller turns a SKEWED result into the pass failure. purpose is ForFY for fy-mode rows and
+// ForBackup otherwise (spec 07 s6.5 step 1).
+func (r *Runner) checkClock(ctx context.Context, log *slog.Logger, row store.Run, now time.Time, purpose clockcheck.Purpose) clockcheck.Result {
 	var lastStarted time.Time
 	last, err := r.d.Store.MaxStartedAt(ctx, row.ID)
 	switch {
@@ -47,7 +48,7 @@ func (r *Runner) checkClock(ctx context.Context, log *slog.Logger, row store.Run
 		lastStarted = *last
 	}
 
-	res := r.d.Clock.Check(ctx, now, lastStarted, clockcheck.ForFY)
+	res := r.d.Clock.Check(ctx, now, lastStarted, purpose)
 
 	if err := r.d.Store.Write(ctx, func(tx *store.Tx) error {
 		patch, err := json.Marshal(map[string]any{"clock": res.DetailJSON()})

@@ -146,7 +146,9 @@ func (r *Runner) WriteOccurrence(ctx context.Context, tx *store.Tx, o Occurrence
 	if err := r.nasBudget(ctx, &o); err != nil {
 		return OccurrenceResult{}, err
 	}
-	if derived {
+	// weekly_audit always gets its deadline (spec 07 s6.1 step 6), in whole_drive mode too; a backup
+	// occurrence keeps the old rule (derived pass sets only).
+	if derived || o.Job == "weekly_audit" {
 		r.fyBudget(&o)
 	}
 	frozenBW, err := r.freezeBWLimit(ctx, o)
