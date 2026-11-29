@@ -463,8 +463,11 @@ func TestINT_NAS_002_SessionInheritedByRclone(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, rclone, "lsjson", s.Root()).CombinedOutput()
+	// The product passes Remote (not Root) to rclone; for a bare share root that carries the
+	// trailing backslash rclone 1.76.0 needs on Windows.
+	remote := s.Remote(target.Pass{})
+	out, err := exec.CommandContext(ctx, rclone, "lsjson", remote).CombinedOutput()
 	if err != nil {
-		t.Fatalf("rclone lsjson %s: %v\n%s", s.Root(), err, out)
+		t.Fatalf("rclone lsjson %s: %v\n%s", remote, err, out)
 	}
 }

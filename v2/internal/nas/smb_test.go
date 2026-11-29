@@ -124,8 +124,8 @@ func TestNAS003_RootRemoteNameKindEnv(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New whole_drive error: %v", err)
 	}
-	if got := wd.Remote(target.Pass{}); got != `\\nas01\b` {
-		t.Errorf("whole_drive Remote = %q, want %q", got, `\\nas01\b`)
+	if got := wd.Remote(target.Pass{}); got != `\\nas01\b\` {
+		t.Errorf("whole_drive Remote = %q, want %q (bare share root gets a trailing backslash, rclone 1.76.0 hang)", got, `\\nas01\b\`)
 	}
 }
 
