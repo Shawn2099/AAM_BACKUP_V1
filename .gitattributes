@@ -8,3 +8,5 @@
 # Notepad on Server 2016 cannot show LF-only files: the template the owner edits there is CRLF
 deploy/config.install.yaml text eol=crlf
 *.json text eol=lf
+# golden fixtures are compared byte for byte: keep LF on every checkout
+v2/internal/report/testdata/*.html text eol=lf
