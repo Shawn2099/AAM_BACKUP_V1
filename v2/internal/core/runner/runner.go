@@ -357,10 +357,20 @@ func (r *Runner) executeRow(ctx context.Context, row store.Run) {
 				RunDir:    rdir.Path,
 			})
 		})
-		_ = r.finishTerminal(ctx, row, store.Terminal{
-			Status:  string(status.Success),
-			EndedAt: r.now(),
-		}, false)
+		// weekly_audit does not end SUCCESS (status.Allowed): with no audit job wired, the stub fails the
+		// row with AAM-SYS-13 instead of writing an illegal terminal that would leave it RUNNING.
+		term := store.Terminal{Status: string(status.Success), EndedAt: r.now()}
+		if row.Job == "weekly_audit" {
+			term = store.Terminal{
+				Status:       string(status.Failed),
+				StatusReason: "fault",
+				FaultCode:    ptrStr(faults.CodeSYS13),
+				EndedAt:      r.now(),
+			}
+		}
+		if err := r.finishTerminal(ctx, row, term, false); err != nil {
+			r.d.Log.Error("finish stub row failed", applog.KeyEvent, applog.EvRunEnd, applog.KeyRunID, row.ID, "err", err.Error())
+		}
 		return
 	}
 

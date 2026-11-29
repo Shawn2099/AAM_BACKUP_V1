@@ -2,6 +2,7 @@
 package app
 
 import (
+	"context"
 	"log/slog"
 	"os"
 	"sync"
@@ -9,9 +10,11 @@ import (
 	"time"
 
 	"aam/internal/applog"
+	"aam/internal/buildinfo"
 	"aam/internal/clockcheck"
 	"aam/internal/cloud"
 	"aam/internal/config"
+	"aam/internal/core/audit"
 	"aam/internal/core/maint"
 	"aam/internal/core/runner"
 	"aam/internal/core/sched"
@@ -19,6 +22,7 @@ import (
 	"aam/internal/notify"
 	"aam/internal/paths"
 	"aam/internal/rclone"
+	"aam/internal/report"
 	"aam/internal/secrets"
 	"aam/internal/store"
 	"aam/internal/winsys"
@@ -112,6 +116,7 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 		DB:       db,
 		Config:   a.Config,
 		Secrets:  secFn,
+		Send:     seams.mailSend,
 		EventLog: el,
 		Protect:  winsys.Protect,
 		Paths:    p,
@@ -121,13 +126,16 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 
 	a.Tool = rclone.NewTool(p.RcloneExe(), nowFn, StopGrace, log)
 
-	gcsTarget := cloud.New(cloud.Options{
+	var cloudTarget target.Target = cloud.New(cloud.Options{
 		Bucket:  cfg.Cloud.Bucket,
 		Prefix:  cfg.Cloud.Prefix,
 		Secrets: s,
 	})
+	if seams.cloud != nil {
+		cloudTarget = seams.cloud
+	}
 	a.Targets = map[string]target.Target{
-		"cloud": gcsTarget,
+		"cloud": cloudTarget,
 	}
 	if cfg.NAS != nil {
 		nasTarget, err := newNASTarget(cfg, s, db, log, nowFn, seams.nas)
@@ -154,6 +162,30 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 		Log:    log,
 	})
 
+	// M6-C20c (D-218): the weekly_audit driver and the weekly/monthly report closure replace the M1 stubs.
+	auditJob := audit.New(audit.Deps{
+		Store:   db,
+		Tool:    *a.Tool,
+		Targets: a.Targets,
+		Notify:  a.Notify,
+		Source:  auditSourceFS{},
+		Config:  a.Config,
+		Now:     nowFn,
+		Log:     log,
+	})
+	reportRun := func(ctx context.Context, kind report.Kind, scheduledFor time.Time) (string, string) {
+		// Env is zero: the dashboard link falls back to the OS hostname and lookup, as the notifier does.
+		return report.Run(ctx, report.Deps{
+			Store:      db,
+			Config:     a.Config,
+			Sender:     a.Notify,
+			Env:        notify.URLEnv{},
+			Now:        nowFn,
+			AppVersion: buildinfo.Version,
+			Log:        log,
+		}, kind, scheduledFor)
+	}
+
 	rnr, err := runner.New(runner.Deps{
 		Store:   db,
 		Tool:    a.Tool,
@@ -167,6 +199,8 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 		PID:     a.PID,
 		Clock:   clk,
 		Maint:   maintJob,
+		Audit:   auditJob,
+		Report:  reportRun,
 		// M2: G1, target guard, G3 and the daily verify are mandatory in production (review F1).
 		EnableGuards: true,
 		FlagPurpose: func() string {

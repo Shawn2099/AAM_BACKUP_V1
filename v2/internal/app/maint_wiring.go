@@ -1,10 +1,13 @@
 package app
 
 import (
+	"context"
 	"time"
 
 	"aam/internal/clockcheck"
 	"aam/internal/core/fy"
+	"aam/internal/core/target"
+	"aam/internal/mail"
 	"aam/internal/nas"
 	"aam/internal/source"
 )
@@ -13,9 +16,14 @@ import (
 // seams keep the app's own NAS wiring and the clock checker is clockcheck.New() (Google URLs, the
 // production HTTP client). Tests set clock to a checker over an httptest server so that no test
 // reaches the network.
+//
+// mailSend replaces the SMTP send function of the notifier (notify.Deps.Send); nil keeps mail.Send.
+// cloud replaces the cloud target that compose would build with cloud.New; nil keeps the GCS target.
 type composeSeams struct {
-	nas   nas.Deps
-	clock *clockcheck.Checker
+	nas      nas.Deps
+	clock    *clockcheck.Checker
+	mailSend func(context.Context, mail.Settings, string, mail.Mail) mail.Result
+	cloud    target.Target
 }
 
 // maintSourceFS is the production maint.MaintSourceFS: it creates FY folders with the source package
