@@ -355,7 +355,8 @@ func (r *Runner) executeRow(ctx context.Context, row store.Run) {
 		return
 	}
 	// Head check before any phase (spec 07 s6.4): backup and weekly_audit rows need more than
-	// BudgetMinRemaining left. Light rows keep their old rule: no start at or after deadline_at.
+	// BudgetMinRemaining left. Light rows (reports, maintenance) skip it and run late; MISSED is not
+	// allowed for them (03 s4.1), see headBudgetGone.
 	if row.DeadlineAt != nil && headBudgetGone(row, now) {
 		_ = r.finishTerminal(ctx, row, budgetMissedTerminal(now), false)
 		return
@@ -779,6 +780,16 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 	}
 	deletesHeld := !(mode == guard.ModeSync && finalStatus == string(status.Success) && errCount == 0)
 	detail["deletes_held"] = deletesHeld
+
+	// spec 07 s6.8.3: locked-file evidence. Only a transfer that ran to its end has a complete stderr
+	// parse; a spawn error or a killed run leaves locked_count and locked_paths out (unknown, not zero).
+	if res.SpawnErr == nil && res.Killed == "" {
+		if err := recordLockedEvidence(detail, rdir, res.Summary.LockedPaths); err != nil {
+			log.Warn("locked_evidence_write_failed", "err", err.Error())
+			delete(detail, "locked_count")
+			delete(detail, "locked_paths")
+		}
+	}
 
 	if decisionID > 0 && mode == guard.ModeSync && status.IsGood("backup", status.Status(finalStatus)) {
 		_ = r.d.Store.MarkDecision(ctx, decisionID, "USED", &row.ID)

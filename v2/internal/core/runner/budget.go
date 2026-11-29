@@ -20,13 +20,16 @@ func budgetGone(deadline *time.Time, now time.Time) bool {
 }
 
 // headBudgetGone is the head check before the first phase of row (spec 07 s6.4). Backup and
-// weekly_audit rows use budgetGone. Light rows keep the old rule (no start at or after the
-// deadline). The caller has checked that row.DeadlineAt is set.
+// weekly_audit rows use budgetGone. Light rows (weekly_report, monthly_report, maintenance) skip the
+// head check: spec 07 s6.4 and s6.1 T9 allow MISSED only for backup and weekly_audit, and the
+// store refuses MISSED for light jobs (03 s4.1). An overdue light row runs late; its report period
+// is derived from scheduled_for, not from the start time (D-235). The caller has checked that
+// row.DeadlineAt is set.
 func headBudgetGone(row store.Run, now time.Time) bool {
 	if row.Job == "backup" || row.Job == "weekly_audit" {
 		return budgetGone(row.DeadlineAt, now)
 	}
-	return !now.Before(*row.DeadlineAt)
+	return false
 }
 
 // transferMaxDuration is the --max-duration of a transfer that starts at now (spec 07 s6.4): the

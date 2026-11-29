@@ -2,8 +2,11 @@ package runner
 
 import (
 	"context"
+	"errors"
 
+	"aam/internal/applog"
 	"aam/internal/buildinfo"
+	"aam/internal/core/faults"
 	"aam/internal/core/status"
 	"aam/internal/notify"
 	"aam/internal/store"
@@ -29,7 +32,44 @@ func faultRetryable(term store.Terminal) bool {
 // that the failure is retryable (spec 07 s6.9 rule 1). The transport retry row is written only for
 // a FAILED row when no transport retry exists yet for the occurrence and fy (rule 2) and the retry
 // keeps more than BudgetMinRemaining before its deadline (rule 3).
+//
+// A terminal the store refuses (03 s4.1 status/reason pair, e.g. MISSED for a report row) must never
+// leave the row QUEUED or RUNNING: the refusal is logged at error level and the row is finished as
+// FAILED with AAM-SYS-13, which every job kind allows. The returned error is the refusal, so a caller
+// that ignores it still gets the refusal logged here.
 func (r *Runner) finishTerminalRetry(ctx context.Context, row store.Run, term store.Terminal, retry bool) error {
+	err := r.finishTerminalWrite(ctx, row, term, retry)
+	if err == nil {
+		return nil
+	}
+	r.logTerminalError(row, term, err)
+	if !errors.Is(err, store.ErrBadStatus) {
+		return err
+	}
+	fallback := store.Terminal{
+		Status:       string(status.Failed),
+		StatusReason: "fault",
+		FaultCode:    ptrStr(faults.CodeSYS13),
+		EndedAt:      term.EndedAt,
+	}
+	if ferr := r.finishTerminalWrite(ctx, row, fallback, false); ferr != nil {
+		r.logTerminalError(row, fallback, ferr)
+	}
+	return err
+}
+
+// logTerminalError logs a failed terminal write at error level. The row id, job and the requested
+// status are logged so the refused pair can be found in the app log.
+func (r *Runner) logTerminalError(row store.Run, term store.Terminal, err error) {
+	if r.d.Log == nil {
+		return
+	}
+	r.d.Log.Error("finish terminal row failed", applog.KeyEvent, applog.EvRunEnd, applog.KeyRunID, row.ID,
+		"job", row.Job, "status", term.Status, "reason", term.StatusReason, "err", err.Error())
+}
+
+// finishTerminalWrite is the single-transaction terminal write behind finishTerminalRetry.
+func (r *Runner) finishTerminalWrite(ctx context.Context, row store.Run, term store.Terminal, retry bool) error {
 	now := r.now()
 	if term.EndedAt.IsZero() {
 		term.EndedAt = now
