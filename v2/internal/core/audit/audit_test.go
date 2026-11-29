@@ -956,8 +956,7 @@ func TestVER117_WholeDriveNoWatch(t *testing.T) {
 
 // TestINTVER001_RealRcloneDestOnlyFile runs the real rclone v1.76.0 (local to local) two-way: a file that
 // exists only on the destination gives a '-' entry, which is never pending, so AUDIT_FAILED.
-// Gated by AAM_TEST_RCLONE (path to rclone.exe v1.76.0). Not covered here: the '!' (unreadable file)
-// case, which needs a Windows-only exclusive lock (SPK-06 still open).
+// Gated by AAM_TEST_RCLONE (path to rclone.exe v1.76.0). The '!' (unreadable file) case is covered in int_ver001_lock_windows_test.go (SPK-06 closed, D-240).
 func TestINTVER001_RealRcloneDestOnlyFile(t *testing.T) {
 	exe := os.Getenv("AAM_TEST_RCLONE")
 	if exe == "" {
