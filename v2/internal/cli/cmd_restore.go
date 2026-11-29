@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"time"
 
@@ -22,6 +23,23 @@ const restoreStopGrace = 5 * time.Second
 
 // restoreRun is the seam for restore.Run; tests replace it to record the restore.Env and return a chosen code.
 var restoreRun = restore.Run
+
+// printConfigProblems prints every error-level problem of a *config.Invalid to w as "<key> (line N): <msg>" (the
+// format of 22 s6.1 step 7) and returns the message of the first one for the Event Log. Any other error is returned
+// as its own text. Warnings from LoadAndValidate are not errors and are not printed here.
+func printConfigProblems(w io.Writer, err error) string {
+	msg := err.Error()
+	var inv *config.Invalid
+	if errors.As(err, &inv) {
+		for _, p := range inv.Problems {
+			fmt.Fprintf(w, "%s (line %d): %s\n", p.Key, p.Line, p.Msg)
+		}
+		if len(inv.Problems) > 0 {
+			msg = inv.Problems[0].Msg
+		}
+	}
+	return msg
+}
 
 // cmdRestore builds the restore.Env from config.toml, the secrets store, an rclone Tool and the production WinOps, then
 // returns the code of restore.Run unchanged (22 s6.1 step 5: restore is not refused here, restore.Run self-elevates).
@@ -44,34 +62,28 @@ func cmdRestore(env Env, args []string) int {
 		if !env.Win.IsElevated() && errors.Is(err, fs.ErrPermission) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
+			log := env.Log
+			if log == nil {
+				log = applog.Discard()
+			}
 			return restoreRun(ctx, restore.Env{
 				In:    env.Stdin,
 				Out:   env.Stdout,
 				Paths: env.Paths,
 				Now:   env.Now,
+				Log:   log,
 				Win:   restore.NewWinOps(),
 			})
 		}
-		msg := err.Error()
-		var inv *config.Invalid
-		if errors.As(err, &inv) {
-			for _, p := range inv.Problems {
-				fmt.Fprintf(env.Stderr, "%s (line %d): %s\n", p.Key, p.Line, p.Msg)
-			}
-			if len(inv.Problems) > 0 {
-				msg = inv.Problems[0].Msg
-			}
-		}
+		msg := printConfigProblems(env.Stderr, err)
 		_ = env.Win.EventLog(190, "ERROR", msg)
 		fmt.Fprintf(env.Stderr, "config invalid: %s\n", msg)
 		return ExitConfig
 	}
 
-	log, closer, lerr := applog.Open(env.Paths.LogsDir(), applog.Options{Prefix: "aam", Console: env.Stderr, Now: env.Now})
-	if lerr != nil {
+	log := env.Log
+	if log == nil {
 		log = applog.Discard()
-	} else {
-		defer func() { _ = closer.Close() }()
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())

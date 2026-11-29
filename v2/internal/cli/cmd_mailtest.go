@@ -31,17 +31,19 @@ func cmdMailTest(env Env, args []string) int {
 		return ExitUsage
 	}
 
-	cfg, probs, err := config.LoadAndValidate(env.Paths.Config(), config.DefaultEnv())
+	cfg, _, err := config.LoadAndValidate(env.Paths.Config(), config.DefaultEnv())
 	if err != nil {
-		msg := err.Error()
-		if len(probs) > 0 {
-			msg = probs[0].Msg
-		}
+		// Error-level problems come back inside *config.Invalid (D-214); LoadAndValidate's warnings are not errors.
+		msg := printConfigProblems(env.Stderr, err)
 		_ = env.Win.EventLog(190, "ERROR", msg)
 		fmt.Fprintf(env.Stderr, "config invalid: %s\n", msg)
 		return ExitConfig
 	}
 
+	log := env.Log
+	if log == nil {
+		log = applog.Discard()
+	}
 	secStore := secrets.Open(env.Paths.Secrets(), winsys.DPAPI{})
 	ntf := notify.New(notify.Deps{
 		Config:  func() *config.Config { return cfg },
@@ -52,7 +54,7 @@ func cmdMailTest(env Env, args []string) int {
 		},
 		Paths: env.Paths,
 		Now:   env.Now,
-		Log:   applog.Discard(),
+		Log:   log,
 	})
 
 	outcomes, err := ntf.SendTest(context.Background(), *samples)

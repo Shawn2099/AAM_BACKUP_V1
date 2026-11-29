@@ -47,6 +47,9 @@ func NewTool(exe string, now func() time.Time, stopGrace time.Duration, log *slo
 	}
 }
 
+// StopGrace returns the stop grace the Tool was built with: how long a stopping rclone run may take before it is killed.
+func (t *Tool) StopGrace() time.Duration { return t.stopGrace }
+
 // Request configures one Tool.Run invocation.
 type Request struct {
 	Step          string

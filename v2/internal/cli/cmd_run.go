@@ -99,18 +99,10 @@ func cmdRun(env Env, args []string) int {
 		return ExitUsage
 	}
 
-	cfg, probs, err := config.LoadAndValidate(env.Paths.Config(), config.DefaultEnv())
+	cfg, _, err := config.LoadAndValidate(env.Paths.Config(), config.DefaultEnv())
 	if err != nil {
-		msg := err.Error()
-		for _, p := range probs {
-			if p.Severity != config.SevError {
-				continue
-			}
-			fmt.Fprintf(env.Stderr, "%s (line %d): %s\n", p.Key, p.Line, p.Msg)
-			if msg == err.Error() {
-				msg = p.Msg
-			}
-		}
+		// Error-level problems come back inside *config.Invalid (D-214); LoadAndValidate's warnings are not errors.
+		msg := printConfigProblems(env.Stderr, err)
 		fmt.Fprintf(env.Stderr, "config error: %v\n", err)
 		_ = env.Win.EventLog(190, "Error", msg)
 		return ExitConfig

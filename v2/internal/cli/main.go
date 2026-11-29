@@ -5,11 +5,13 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/user"
 	"time"
 
 	"aam/internal/app"
+	"aam/internal/applog"
 	"aam/internal/paths"
 	"aam/internal/winsys"
 )
@@ -49,6 +51,9 @@ type Env struct {
 	Doctor DoctorOps
 	// Run is the runner seam for `run` (22 s6.2); see cmd_run.go.
 	Run RunOps
+	// Log is the app log of the verb. Run opens it once (22 s6.1 step 6) and passes it down; a verb called directly
+	// without Run may see nil and must fall back to applog.Discard().
+	Log *slog.Logger
 }
 
 type defaultWinOps struct{}
@@ -149,6 +154,11 @@ func Run(env Env, args []string) int {
 		return ExitNotElevated
 	}
 
+	// 22 s6.1 step 6: every verb except version opens the app log once, after the elevation gate.
+	log, closeLog := openVerbLog(env)
+	defer closeLog()
+	env.Log = log
+
 	switch verb {
 	case "status":
 		return cmdStatus(env, rest)
@@ -177,6 +187,21 @@ func Run(env Env, args []string) int {
 	default:
 		return ExitUsage
 	}
+}
+
+// openVerbLog opens Root\logs\aam-YYYY-MM-DD.jsonl with Console set to Stderr (22 s6.1 step 6). A failure is reported at
+// WARN on Stderr and the verb continues with a discarding logger. With no Root (a zero Paths, as in tests that call Run
+// without paths) no log is opened, so nothing is written under the working directory.
+func openVerbLog(env Env) (*slog.Logger, func()) {
+	if env.Paths.Root == "" {
+		return applog.Discard(), func() {}
+	}
+	log, closer, err := applog.Open(env.Paths.LogsDir(), applog.Options{Prefix: "aam", Console: env.Stderr, Now: env.Now})
+	if err != nil {
+		fmt.Fprintf(env.Stderr, "WARN applog: %v\n", err)
+		return applog.Discard(), func() {}
+	}
+	return log, func() { _ = closer.Close() }
 }
 
 func printUsage(w io.Writer) {
