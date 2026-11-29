@@ -1,0 +1,17 @@
+{{define "body"}}
+<h1>Restore</h1>
+<p class="muted">Plain instructions. Nothing on this page changes a file.</p>
+{{if .HasNAS}}<section id="nas-restore" aria-labelledby="nas-restore-title">
+<h2 id="nas-restore-title">Office NAS copies</h2>
+{{if .FYMode}}{{range .Mirrors}}<p>Mirror of {{.FY}}: <code>{{.Path}}</code></p>
+{{end}}{{else}}<p>Mirror: <code>{{.MirrorPath}}</code></p>
+{{end}}<p>Older copies: <code>{{.OlderCopies}}</code></p>
+<p>Each folder <code>&lt;YYYY-MM-DD_HHmm&gt;_&lt;FY&gt;</code> (or <code>&lt;YYYY-MM-DD_HHmm&gt;</code> in whole-drive mode) holds the files that the backup at that time replaced or deleted, as they were before. It is not a full copy. Folders older than {{.RetentionDays}} days are removed.</p>
+<p>How to restore: open File Explorer on any office PC, paste the path into the address bar, and copy the files you need into a new folder. Do not copy over the live files before checking them.</p>
+</section>
+{{end}}<section id="cloud-restore" aria-labelledby="cloud-restore-title">
+<h2 id="cloud-restore-title">Restore from cloud</h2>
+<p>On the server, open Start &gt; AAM Backup &gt; Restore from cloud. Answer the numbered questions (year, folder). Files are copied into a new folder under <code>{{.CloudRoot}}</code> and nothing is overwritten.</p>
+<p>An older version of a file in Google Cloud can only be restored through the Google Cloud Console: ask support (runbook <code>gcs-noncurrent-restore.md</code>).</p>
+</section>
+{{end}}

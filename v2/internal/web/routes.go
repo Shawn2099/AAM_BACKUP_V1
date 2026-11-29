@@ -1,8 +1,8 @@
 package web
 
 // The route table (17 s5, s13.3). Every row is registered through wrapRole; the role is the only
-// difference between rows. Handlers that are not built yet answer 501 and are replaced by the page
-// chunks (M5-C10..C13). The status, runs and run detail pages are real from C09 on.
+// difference between rows. Every page of M5 is a real handler (the status, runs and run detail pages
+// from C09 on, the rest from C10 to C13).
 
 import (
 	"log/slog"
@@ -43,9 +43,9 @@ func routeTable(d ServerDeps) []route {
 		{Pattern: "POST /settings", Access: accessAdminFresh, Handler: settingsSaveHandler(d)},              // M5-C12
 		{Pattern: "POST /settings/secret", Access: accessAdminFresh, Handler: settingsSecretHandler(d)},     // M5-C12
 		{Pattern: "POST /settings/password", Access: accessAdminFresh, Handler: settingsPasswordHandler(d)}, // M5-C12
-		{Pattern: "POST /settings/restart", Access: accessAdminFresh, Handler: notBuilt()},                  // M5-C13
-		{Pattern: "GET /restore", Access: accessViewer, Handler: notBuilt()},                                // M5-C13
-		{Pattern: "GET /reports", Access: accessViewer, Handler: notBuilt()},                                // M5-C13
+		{Pattern: "POST /settings/restart", Access: accessAdminFresh, Handler: restartHandler(d)},           // M5-C13
+		{Pattern: "GET /restore", Access: accessViewer, Handler: restoreHandler(d)},                         // M5-C13
+		{Pattern: "GET /reports", Access: accessViewer, Handler: reportsHandler(d)},                         // M5-C13
 	}
 }
 
@@ -57,15 +57,4 @@ func rootRedirect(w http.ResponseWriter, _ *http.Request) {
 // logoutHandler is POST /logout (17 s6.5).
 func logoutHandler(w http.ResponseWriter, _ *http.Request) {
 	logoutResponse(w)
-}
-
-// notBuilt is the placeholder of a route whose page chunk has not landed yet.
-func notBuilt() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		writeMessage(w, message{
-			Code:  http.StatusNotImplemented,
-			Title: "Not built yet",
-			Lines: []string{"This page is not part of this build yet."},
-		})
-	})
 }

@@ -74,11 +74,7 @@ func (s *Server) loadGate(w http.ResponseWriter, r *http.Request) (gateState, bo
 		return gateState{}, false
 	}
 	if !found || adminHash == "" {
-		writeMessage(w, message{
-			Code:  http.StatusServiceUnavailable,
-			Title: "AAM is not set up yet",
-			Lines: []string{"On the server, run `aam set-password admin` to create the admin password."},
-		})
+		writeNotSetUp(w)
 		return gateState{}, false
 	}
 	viewerHash, _, err := s.deps.Store.GetSetting(ctx, settingViewerHash)
@@ -92,6 +88,22 @@ func (s *Server) loadGate(w http.ResponseWriter, r *http.Request) (gateState, bo
 		return gateState{}, false
 	}
 	return gateState{adminHash: adminHash, viewerHash: viewerHash, key: key}, true
+}
+
+// writeNotSetUp is the not-set-up answer of 17 s5.2: notsetup.html with status 503. If that page cannot be
+// rendered, the shared message page carries the same title and sentence.
+func writeNotSetUp(w http.ResponseWriter) {
+	const title = "AAM is not set up yet"
+	body, err := renderPage("notsetup", layoutData{Title: title})
+	if err != nil {
+		writeMessage(w, message{
+			Code:  http.StatusServiceUnavailable,
+			Title: title,
+			Lines: []string{"On the server, run `aam set-password admin` to create the admin password."},
+		})
+		return
+	}
+	writeHTMLPage(w, http.StatusServiceUnavailable, body)
 }
 
 // sessionKey reads the 32-byte session key from the secrets file (17 s5.2).

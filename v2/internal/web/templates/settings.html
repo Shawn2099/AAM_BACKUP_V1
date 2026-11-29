@@ -74,6 +74,12 @@
 <button type="submit">Clear the viewer password</button>
 </form>
 </section>
-{{/* M5-C13: the Restart form (POST /settings/restart, 17 s6.11) goes here. */}}
+<section id="restart" aria-labelledby="restart-title">
+<h2 id="restart-title">Restart</h2>
+<p class="muted">Restarts the AAM service. A running backup blocks the restart.</p>
+<form method="post" action="/settings/restart" class="stack">
+<button type="submit">Restart the service</button>
+</form>
+</section>
 </div>
 {{end}}
