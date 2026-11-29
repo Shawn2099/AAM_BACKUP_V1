@@ -1,0 +1,45 @@
+{{define "body"}}
+<h1>Decisions</h1>
+<section aria-labelledby="open-title">
+<h2 id="open-title">Waiting for you</h2>
+{{range .Prompts}}<article class="prompt">
+<h3>{{.Heading}}</h3>
+{{if .Scope}}<p class="muted">{{.Scope}}</p>
+{{end}}{{range .Lines}}<p>{{.}}</p>
+{{end}}{{if .Steps}}<ol>
+{{range .Steps}}<li>{{.}}</li>
+{{end}}</ol>
+{{end}}{{range .Buttons}}<form method="post" action="/decisions" class="inline">
+<input type="hidden" name="kind" value="{{.Kind}}">
+<input type="hidden" name="target" value="{{.Target}}">
+<input type="hidden" name="fy" value="{{.FY}}">
+<input type="hidden" name="from_run_id" value="{{.FromRunID}}">
+<input type="hidden" name="run_now" value="{{.RunNow}}">
+<button type="submit">{{.Text}}</button>
+</form>
+{{end}}{{if and .Buttons (not $.Admin)}}<p class="muted">(admin password needed)</p>
+{{end}}</article>
+{{else}}<p class="muted">Nothing is waiting for a decision.</p>
+{{end}}</section>
+<section aria-labelledby="history-title">
+<h2 id="history-title">Last 30 days</h2>
+{{if .History}}<div class="table-wrap">
+<table class="history">
+<thead>
+<tr><th scope="col">Decision</th><th scope="col">Target</th><th scope="col">FY</th><th scope="col">Created by</th><th scope="col">Created</th><th scope="col">State</th></tr>
+</thead>
+<tbody>
+{{range .History}}<tr>
+<td>{{.Kind}}</td>
+<td>{{.Target}}</td>
+<td>{{.FY}}</td>
+<td>{{.CreatedBy}}</td>
+<td>{{.CreatedAt}}</td>
+<td>{{.State}}</td>
+</tr>
+{{end}}</tbody>
+</table>
+</div>
+{{else}}<p class="muted">No decisions in the last 30 days.</p>
+{{end}}</section>
+{{end}}

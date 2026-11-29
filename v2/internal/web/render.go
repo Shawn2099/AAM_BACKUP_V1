@@ -22,11 +22,12 @@ var staticFS embed.FS
 
 // pageFiles maps each page name to its body template file.
 var pageFiles = map[string]string{
-	"login":   "templates/login.html",
-	"message": "templates/message.html",
-	"status":  "templates/status.html",
-	"runs":    "templates/runs.html",
-	"run":     "templates/run.html",
+	"login":     "templates/login.html",
+	"message":   "templates/message.html",
+	"status":    "templates/status.html",
+	"runs":      "templates/runs.html",
+	"run":       "templates/run.html",
+	"decisions": "templates/decisions.html",
 }
 
 // pageTemplates holds the parsed set of each page; pageTemplatesErr is the parse error, if any.

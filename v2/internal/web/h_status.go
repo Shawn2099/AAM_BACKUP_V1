@@ -19,7 +19,6 @@ import (
 	"aam/internal/core/faults"
 	"aam/internal/core/fy"
 	"aam/internal/core/maint"
-	"aam/internal/core/runner"
 	"aam/internal/store"
 )
 
@@ -152,43 +151,19 @@ func statusPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now ti
 		log.Warn("fy_state_problem", "target", n.target, "fy", n.fy, "problem", n.text)
 	}
 
-	settings, err := d.Store.SettingsWithPrefix(ctx, "")
+	snap, err := promptSnapshot(ctx, d, cfg, now)
 	if err != nil {
 		return statusPage{}, err
 	}
-	incs, err := d.Store.OpenIncidents(ctx, nil)
-	if err != nil {
-		return statusPage{}, err
-	}
-	decs, err := d.Store.ListOpenDecisions(ctx)
-	if err != nil {
-		return statusPage{}, err
-	}
-	deleted := make(map[int64]int64)
-	for _, dec := range decs {
-		if dec.Kind != runner.KindAllowDeletes {
-			continue
-		}
-		n, err := d.Store.DeletedUnderDecision(ctx, dec.ID)
-		if err != nil {
-			return statusPage{}, err
-		}
-		deleted[dec.ID] = n
-	}
-	runs, err := statusRuns(ctx, d, cfg, now)
-	if err != nil {
-		return statusPage{}, err
-	}
+	settings, incs, runs := snap.Settings, snap.Incidents, snap.Runs
 	fcfg, err := maint.FYConfig(cfg)
 	if err != nil {
 		return statusPage{}, err
 	}
 
 	targets := targetNames(cfg)
-	sources := make(map[string]string, len(targets))
 	heroTargets := make([]HeroTarget, 0, len(targets))
 	for _, t := range targets {
-		sources[t] = cfg.Source.Path
 		ht := HeroTarget{Name: t, SourcePath: cfg.Source.Path}
 		if t == "nas" && cfg.NAS != nil {
 			ht.Schedule, ht.MaxHours = cfg.NAS.Schedule, cfg.NAS.MaxHours
@@ -203,10 +178,7 @@ func statusPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now ti
 		FY:          fcfg,
 		InstalledAt: parseInstalledAt(settings[store.KeyInstalledAt]),
 	})
-	prompts := BuildPrompts(PromptInput{
-		Now: now, Settings: settings, Incidents: incs, Runs: runs, Decisions: decs,
-		DeletedUnder: deleted, SourcePaths: sources,
-	})
+	prompts := BuildPrompts(snap)
 	strip := BuildStrip(StripInput{Now: now, Targets: targets, Runs: runs})
 
 	worst := ColourGreen

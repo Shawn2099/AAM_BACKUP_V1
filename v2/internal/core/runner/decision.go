@@ -320,7 +320,8 @@ func (r *Runner) applyRetireFolder(ctx context.Context, q DecisionRequest, now t
 			CreatedBy: q.Actor, CreatedAt: now, State: "USED", UsedRunID: &runID,
 		})
 		res.RetiredRunID = runID
-		classes = append(fyCloseClasses(ch), "blocked")
+		// D-120: retired_changed closes too (03 s table: closed by extend_final or retire_folder; 17 WEB-518).
+		classes = append(fyCloseClasses(ch), "blocked", "retired_changed")
 		return err
 	})
 	if err != nil {
@@ -388,7 +389,7 @@ func AdoptParams(detailJSON string) (action, seenMarkerID string, err error) {
 		case "AAM-DST-09", "AAM-DST-10":
 			return "write", "", nil
 		case "AAM-DST-08":
-			id, _ := v.Metrics["marker_id"].(string)
+			id := SeenMarkerID(v.Metrics)
 			if id == "" {
 				return "", "", fmt.Errorf("%w: DST-08 without a marker id", ErrStale)
 			}
@@ -398,6 +399,16 @@ func AdoptParams(detailJSON string) (action, seenMarkerID string, err error) {
 		}
 	}
 	return "", "", fmt.Errorf("%w: no TARGET verdict on the row", ErrStale)
+}
+
+// SeenMarkerID is the marker id a DST-08 TARGET verdict reports. The key is metrics.seen_marker_id (17 s13.6);
+// metrics.marker_id (the key the producer, guard/targetguard.go, writes today) is the fallback (D-114).
+func SeenMarkerID(metrics map[string]any) string {
+	if id, _ := metrics["seen_marker_id"].(string); id != "" {
+		return id
+	}
+	id, _ := metrics["marker_id"].(string)
+	return id
 }
 
 // pickSource returns the row a decision is based on. It must be the newest terminal row of the scope

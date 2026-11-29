@@ -387,8 +387,7 @@ func seenMarker(detailJSON string) string {
 	}
 	for _, v := range d.Verdicts {
 		if v.Guard == "TARGET" && v.Code == faults.CodeDST08 {
-			id, _ := v.Metrics["marker_id"].(string)
-			return id
+			return runner.SeenMarkerID(v.Metrics)
 		}
 	}
 	return ""

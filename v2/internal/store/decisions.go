@@ -228,6 +228,27 @@ func deletedUnderDecisionQ(ctx context.Context, q querier, decisionID int64) (in
 	return total, err
 }
 
+// ListDecisionsSince returns every decision created at or after since, newest first (the history of
+// GET /decisions, 17 s6.9). The created_at text is IST RFC 3339, the same form CreateDecision writes.
+func (d *DB) ListDecisionsSince(ctx context.Context, since time.Time) ([]Decision, error) {
+	rows, err := d.r.QueryContext(ctx, `
+		SELECT `+decisionSelectCols+`
+		FROM decisions WHERE created_at >= ? ORDER BY id DESC`, buildinfo.TS(since))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Decision
+	for rows.Next() {
+		dec, err := scanDecision(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, dec)
+	}
+	return out, rows.Err()
+}
+
 // GetDecision returns the decision with id, or ErrNotFound.
 func (d *DB) GetDecision(ctx context.Context, id int64) (Decision, error) {
 	row := d.r.QueryRowContext(ctx, `

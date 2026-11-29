@@ -337,14 +337,17 @@ footer {
   overflow-x: auto;
 }
 
-table.runs {
+table.runs,
+table.history {
   width: 100%;
   border-collapse: collapse;
   font-size: 0.9rem;
 }
 
 table.runs th,
-table.runs td {
+table.runs td,
+table.history th,
+table.history td {
   padding: 0.35rem 0.5rem;
   text-align: left;
   vertical-align: top;
