@@ -43,29 +43,29 @@ type WinOps interface {
 // RealWin implements WinOps using package winsys.
 type RealWin struct{}
 
-func (RealWin) IsElevated() bool                         { return winsys.IsElevated() }
-func (RealWin) UserExists(a string) (bool, error)        { return winsys.UserExists(a) }
-func (RealWin) CreateLocalUser(a, p, c string) error     { return winsys.CreateLocalUser(a, p, c) }
-func (RealWin) SetLocalPassword(a, p string) error       { return winsys.SetLocalPassword(a, p) }
-func (RealWin) DeleteLocalUser(a string) error           { return winsys.DeleteLocalUser(a) }
-func (RealWin) AddAccountRight(a, r string) error        { return winsys.AddAccountRight(a, r) }
-func (RealWin) VerifyLogon(a, p string) error            { return winsys.VerifyLogon(a, p) }
-func (RealWin) AccountSID(a string) (string, error)      { return winsys.AccountSID(a) }
+func (RealWin) IsElevated() bool                               { return winsys.IsElevated() }
+func (RealWin) UserExists(a string) (bool, error)              { return winsys.UserExists(a) }
+func (RealWin) CreateLocalUser(a, p, c string) error           { return winsys.CreateLocalUser(a, p, c) }
+func (RealWin) SetLocalPassword(a, p string) error             { return winsys.SetLocalPassword(a, p) }
+func (RealWin) DeleteLocalUser(a string) error                 { return winsys.DeleteLocalUser(a) }
+func (RealWin) AddAccountRight(a, r string) error              { return winsys.AddAccountRight(a, r) }
+func (RealWin) VerifyLogon(a, p string) error                  { return winsys.VerifyLogon(a, p) }
+func (RealWin) AccountSID(a string) (string, error)            { return winsys.AccountSID(a) }
 func (RealWin) ApplyACL(c context.Context, a [][]string) error { return winsys.ApplyACL(c, a) }
-func (RealWin) RegisterEventSource(s string) error       { return winsys.RegisterEventSource(s) }
-func (RealWin) RemoveEventSource(s string) error         { return winsys.RemoveEventSource(s) }
-func (RealWin) InstallService(sp winsys.InstallSpec) error { return winsys.InstallService(sp) }
+func (RealWin) RegisterEventSource(s string) error             { return winsys.RegisterEventSource(s) }
+func (RealWin) RemoveEventSource(s string) error               { return winsys.RemoveEventSource(s) }
+func (RealWin) InstallService(sp winsys.InstallSpec) error     { return winsys.InstallService(sp) }
 func (RealWin) SetRecovery(n string, a []winsys.RecoveryAction, r time.Duration, b bool) error {
 	return winsys.SetRecovery(n, a, r, b)
 }
-func (RealWin) StartService(n string) error                { return winsys.StartService(n) }
+func (RealWin) StartService(n string) error                 { return winsys.StartService(n) }
 func (RealWin) StopService(n string, w time.Duration) error { return winsys.StopService(n, w) }
-func (RealWin) DeleteService(n string) error               { return winsys.DeleteService(n) }
+func (RealWin) DeleteService(n string) error                { return winsys.DeleteService(n) }
 func (RealWin) QueryService(n string) (winsys.ServiceInfo, error) {
 	return winsys.QueryService(n)
 }
-func (RealWin) RegisterTask(sp winsys.TaskSpec) error   { return winsys.RegisterTask(sp) }
-func (RealWin) DeleteTask(n string) error               { return winsys.DeleteTask(n) }
+func (RealWin) RegisterTask(sp winsys.TaskSpec) error { return winsys.RegisterTask(sp) }
+func (RealWin) DeleteTask(n string) error             { return winsys.DeleteTask(n) }
 func (RealWin) QueryFirewall(n string) (winsys.FirewallRuleInfo, error) {
 	return winsys.QueryFirewall(n)
 }
@@ -165,7 +165,9 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 		c := ans.ToConfig()
 		cfg = &c
 		if _, err := os.Stat(d.Paths.Config()); os.IsNotExist(err) {
-			if err := config.Save(d.Paths.Config(), cfg); err != nil {
+			// First install: the database is opened below, so no config_changes row is written here
+			// (rec nil; the install floor is installed_at). See D-151.
+			if err := config.Save(ctx, d.Paths.Config(), nil, cfg, "setup", nil, d.Now()); err != nil {
 				return fail("config", err, 1)
 			}
 		}

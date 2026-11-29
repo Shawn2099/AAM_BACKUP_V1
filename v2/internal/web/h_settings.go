@@ -2,17 +2,20 @@ package web
 
 // GET /settings and POST /settings (17 s6.11). The page is one form over the editable keys of the table
 // settingGroupTable; the secret forms (h_secrets.go) and the password forms (h_password.go) are separate
-// forms on the same page. The save follows 17 s6.11 POST steps 1-3 and 5-9. The risky-key 409 (step 4)
-// and the config_changes record of config.Save (step 5) are C14 and are marked where they go.
+// forms on the same page. The save follows all steps of 17 s6.11 POST: the risky-key 409 (step 4) reads
+// config.RiskyKeys(config.Diff(...)) and store.HeavyBusy; config.Save (step 5) writes the change record.
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"aam/internal/buildinfo"
 	"aam/internal/config"
 	"aam/internal/secrets"
 	"aam/internal/store"
@@ -26,6 +29,32 @@ const nasInstallerNote = "To add or remove the office NAS backup or change the b
 
 // settingsIgnoredKeys are the keys the web never saves (17 s6.11 POST step 1). A submitted one is logged WARN.
 var settingsIgnoredKeys = []string{"source.mode", "schema_version"}
+
+// settingsRecorder is the config.Recorder of a settings save (01 s3.2): it writes the change through
+// store.RecordConfigChange in one transaction. config and store are both L1 and config may not import
+// store, so the adapter lives here (L4, which may import both).
+type settingsRecorder struct {
+	db *store.DB
+}
+
+// RecordConfigChange maps the config record to the store record (Change key/old/new, job/target pairs).
+func (r settingsRecorder) RecordConfigChange(ctx context.Context, rc config.ConfigChangeRecord) error {
+	changes := make([]store.Change, 0, len(rc.Diff))
+	for _, c := range rc.Diff {
+		changes = append(changes, store.Change{Key: c.Key, OldValue: c.Old, NewValue: c.New})
+	}
+	jobs := make([]store.JobTarget, 0, len(rc.ScheduleJobs))
+	for _, jt := range rc.ScheduleJobs {
+		jobs = append(jobs, store.JobTarget{Job: jt.Job, Target: jt.Target})
+	}
+	return r.db.RecordConfigChange(ctx, store.ConfigChangeRecord{
+		At:              rc.At,
+		Actor:           rc.Actor,
+		Changes:         changes,
+		ScheduleJobs:    jobs,
+		ClearDBRestored: rc.ClearDBRestored,
+	})
+}
 
 // Parse errors of a submitted value. The label is put in front of them in the Problem text.
 var (
@@ -42,7 +71,6 @@ type settingField struct {
 	Label   string
 	Hint    string
 	Kind    string
-	Risky   bool // 03 s8.1 risky key; the risky-key 409 of C14 reads it
 	Restart bool // a change needs a dashboard restart (only dashboard.listen)
 	show    func(*config.Config) bool
 	get     func(*config.Config) string
@@ -151,12 +179,6 @@ func linesField(key, label string, get func(*config.Config) []string, set func(*
 	}
 }
 
-// risky marks a field as a risky key (03 s8.1).
-func risky(f settingField) settingField {
-	f.Risky = true
-	return f
-}
-
 func restartKey(f settingField) settingField {
 	f.Restart = true
 	return f
@@ -192,9 +214,9 @@ var settingGroupTable = []settingGroup{
 			func(c *config.Config, v string) { c.FirmName = v }),
 	}},
 	{ID: "source", Title: "Source", Fields: []settingField{
-		risky(textField("source.path", "Source folder",
+		textField("source.path", "Source folder",
 			func(c *config.Config) string { return c.Source.Path },
-			func(c *config.Config, v string) { c.Source.Path = v })),
+			func(c *config.Config, v string) { c.Source.Path = v }),
 	}},
 	{ID: "fy", Title: "Financial year", Fields: []settingField{
 		when(dateField("fy.overlap_activate_on", "Overlap starts (MM-DD)",
@@ -205,12 +227,12 @@ var settingGroupTable = []settingGroup{
 			func(c *config.Config, v config.MMDD) { c.FY.OldYearDeadline = v }), inFY),
 	}},
 	{ID: "cloud", Title: "Cloud backup", Fields: []settingField{
-		risky(textField("cloud.bucket", "Bucket",
+		textField("cloud.bucket", "Bucket",
 			func(c *config.Config) string { return c.Cloud.Bucket },
-			func(c *config.Config, v string) { c.Cloud.Bucket = v })),
-		risky(textField("cloud.prefix", "Prefix",
+			func(c *config.Config, v string) { c.Cloud.Bucket = v }),
+		textField("cloud.prefix", "Prefix",
 			func(c *config.Config) string { return c.Cloud.Prefix },
-			func(c *config.Config, v string) { c.Cloud.Prefix = v })),
+			func(c *config.Config, v string) { c.Cloud.Prefix = v }),
 		hint(textField("cloud.schedule", "Schedule",
 			func(c *config.Config) string { return c.Cloud.Schedule },
 			func(c *config.Config, v string) { c.Cloud.Schedule = v }), hintSchedule),
@@ -222,12 +244,12 @@ var settingGroupTable = []settingGroup{
 			func(c *config.Config, v string) { c.Cloud.BWLimit = v }),
 	}},
 	{ID: "nas", Title: "Office NAS backup", Note: nasInstallerNote, Fields: []settingField{
-		when(risky(textField("nas.path", "Share path",
+		when(textField("nas.path", "Share path",
 			func(c *config.Config) string { return c.NAS.Path },
-			func(c *config.Config, v string) { c.NAS.Path = v })), inNAS),
-		when(risky(textField("nas.username", "Username",
+			func(c *config.Config, v string) { c.NAS.Path = v }), inNAS),
+		when(textField("nas.username", "Username",
 			func(c *config.Config) string { return c.NAS.Username },
-			func(c *config.Config, v string) { c.NAS.Username = v })), inNAS),
+			func(c *config.Config, v string) { c.NAS.Username = v }), inNAS),
 		when(hint(textField("nas.schedule", "Schedule",
 			func(c *config.Config) string { return c.NAS.Schedule },
 			func(c *config.Config, v string) { c.NAS.Schedule = v }), hintSchedule), inNAS),
@@ -254,15 +276,15 @@ var settingGroupTable = []settingGroup{
 			func(c *config.Config, v bool) { c.NAS.ShutdownAfterBackup = v }), inNAS),
 	}},
 	{ID: "safety", Title: "Safety limits", Fields: []settingField{
-		risky(intField("guards.max_delete_files", "Max files to delete", "",
+		intField("guards.max_delete_files", "Max files to delete", "",
 			func(c *config.Config) int64 { return c.Guards.MaxDeleteFiles },
-			func(c *config.Config, v int64) { c.Guards.MaxDeleteFiles = v })),
-		risky(percentField("guards.max_delete_percent", "Max percent to delete",
+			func(c *config.Config, v int64) { c.Guards.MaxDeleteFiles = v }),
+		percentField("guards.max_delete_percent", "Max percent to delete",
 			func(c *config.Config) config.Hundredths { return c.Guards.MaxDeletePercent },
-			func(c *config.Config, v config.Hundredths) { c.Guards.MaxDeletePercent = v })),
-		risky(intField("guards.min_delete_floor_files", "Minimum delete floor (files)", "",
+			func(c *config.Config, v config.Hundredths) { c.Guards.MaxDeletePercent = v }),
+		intField("guards.min_delete_floor_files", "Minimum delete floor (files)", "",
 			func(c *config.Config) int64 { return c.Guards.MinDeleteFloorFiles },
-			func(c *config.Config, v int64) { c.Guards.MinDeleteFloorFiles = v })),
+			func(c *config.Config, v int64) { c.Guards.MinDeleteFloorFiles = v }),
 	}},
 	{ID: "jobs", Title: "Jobs", Fields: []settingField{
 		textField("jobs.weekly_audit", "Weekly audit schedule",
@@ -487,12 +509,33 @@ func settingsSaveHandler(d ServerDeps) http.Handler {
 			return
 		}
 
-		// C14: step 4, the risky-key 409. config.RiskyKeys(changed) and store.HeavyBusy(ctx, backup and
-		// weekly_audit) decide it. The Risky flag of each changed field is already there for that check.
+		// Step 4: a risky key may not change while a heavy job runs (backup or weekly_audit, 02 s6.8). The
+		// check is all-or-nothing: the 409 saves none of the form's keys. A busy row with no deadline_at gives
+		// the sentence without a time (D-145).
+		if risky := config.RiskyKeys(config.Diff(cfg, next)); len(risky) > 0 {
+			busy, until, err := d.Store.HeavyBusy(r.Context(), []string{"backup", "weekly_audit"})
+			if err != nil {
+				log.Error("settings_busy_check", "actor", settingsActor, "err", err.Error())
+				writeMessage(w, programErrorMessage())
+				return
+			}
+			if busy {
+				renderSettings(w, d, http.StatusConflict, cfg, settingsView{
+					vals:     vals,
+					errors:   []string{settingsBusyLine(until, risky)},
+					warnings: ps.warnings,
+				})
+				return
+			}
+		}
 
-		// Step 5: the atomic config write. C14 replaces config.Save(path, cfg) with the recorder form
-		// config.Save(ctx, path, old, new, actor, rec, now) for config_changes and schedule_changed_at.
-		if err := config.Save(d.Paths.Config(), next); err != nil {
+		// Step 5: the atomic config write with the change record (config_changes row and
+		// schedule_changed_at floors in one store transaction, before the replace; db_restored_from cleared).
+		now := time.Now()
+		if d.Now != nil {
+			now = d.Now()
+		}
+		if err := config.Save(r.Context(), d.Paths.Config(), cfg, next, settingsActor, settingsRecorder{db: d.Store}, now); err != nil {
 			log.Error("config_save_failed", "actor", settingsActor, "err", err.Error())
 			renderSettings(w, d, http.StatusInternalServerError, cfg, settingsView{
 				vals:     vals,
@@ -502,13 +545,8 @@ func settingsSaveHandler(d ServerDeps) http.Handler {
 			return
 		}
 
-		// Steps 6-8: the live config, the restored-database banner, the log line.
+		// Steps 6-8: the live config (the restored-database banner was cleared by Save in step 5), the log line.
 		d.SetConfig(next)
-		if err := d.Store.SetSetting(r.Context(), store.KeyDBRestoredFrom, ""); err != nil {
-			log.Error("settings_banner_clear_failed", "actor", settingsActor, "err", err.Error())
-			writeMessage(w, programErrorMessage())
-			return
-		}
 		keys := make([]string, 0, len(changed))
 		restart := false
 		for _, f := range changed {
@@ -526,6 +564,17 @@ func settingsSaveHandler(d ServerDeps) http.Handler {
 		}
 		redirect(w, "/settings?done=saved", http.StatusSeeOther)
 	})
+}
+
+// settingsBusyLine is the 409 sentence of step 4 (17 s6.11). The time is the IST HH:MM of until, the latest
+// deadline_at of the busy occurrences; keys are the risky keys of the change.
+func settingsBusyLine(until *time.Time, keys []string) string {
+	list := strings.Join(keys, ", ")
+	if until == nil {
+		return fmt.Sprintf("A backup is running. Safety-related settings (%s) can be changed after it ends.", list)
+	}
+	return fmt.Sprintf("A backup is running until about %s. Safety-related settings (%s) can be changed after it ends.",
+		until.In(buildinfo.IST()).Format("15:04"), list)
 }
 
 // submittedValue is the form value of f: a check is "on" or "" (absent is false, 17 s6.11); any other

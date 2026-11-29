@@ -769,6 +769,88 @@ func (d *DB) Running(ctx context.Context) ([]Run, error) {
 	return scanRuns(rows)
 }
 
+// HeavyBusy reports whether a heavy job occupies the store (02 s6.8): a RUNNING row of a job in heavyJobs,
+// or a QUEUED row of such a job whose occurrence (job, target, scheduled_for) has a row that is not QUEUED.
+// The second result is the latest deadline_at of the busy occurrences, nil when none is set.
+func (d *DB) HeavyBusy(ctx context.Context, heavyJobs []string) (bool, *time.Time, error) {
+	if len(heavyJobs) == 0 {
+		return false, nil, nil
+	}
+	args := make([]any, len(heavyJobs))
+	for i, j := range heavyJobs {
+		args[i] = j
+	}
+	busyOcc := `SELECT DISTINCT r.job, r.target, r.scheduled_for FROM runs r
+		WHERE r.job IN (` + inPlaceholders(len(heavyJobs)) + `) AND (r.status = 'RUNNING' OR (r.status = 'QUEUED' AND EXISTS (
+			SELECT 1 FROM runs s WHERE s.job = r.job AND s.target = r.target AND s.scheduled_for = r.scheduled_for AND s.status <> 'QUEUED')))`
+	var busy int
+	if err := d.r.QueryRowContext(ctx, `SELECT EXISTS(`+busyOcc+`)`, args...).Scan(&busy); err != nil {
+		return false, nil, err
+	}
+	if busy == 0 {
+		return false, nil, nil
+	}
+	rows, err := d.r.QueryContext(ctx, `SELECT r.deadline_at FROM runs r
+		JOIN (`+busyOcc+`) b ON r.job = b.job AND r.target = b.target AND r.scheduled_for = b.scheduled_for`, args...)
+	if err != nil {
+		return false, nil, err
+	}
+	defer rows.Close()
+	var until *time.Time
+	for rows.Next() {
+		var ns sql.NullString
+		if err := rows.Scan(&ns); err != nil {
+			return false, nil, err
+		}
+		t, err := parseOptDBTime("runs.deadline_at", ns)
+		if err != nil {
+			return false, nil, err
+		}
+		if t != nil && (until == nil || t.After(*until)) {
+			until = t
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false, nil, err
+	}
+	return true, until, nil
+}
+
+// OccurrenceGood reports whether the occurrence (job, target, scheduledFor) is good (02 s3.4, R3 D): per fy
+// the newest row (highest id) decides; RETIRED newest rows are skipped; at least one fy must be considered
+// and every other newest row must be a good status. A QUEUED or RUNNING newest row is not good.
+func (d *DB) OccurrenceGood(ctx context.Context, job, target string, scheduledFor time.Time) (bool, error) {
+	return occurrenceGoodQ(ctx, d.r, job, target, scheduledFor)
+}
+
+// OccurrenceGood is the in-transaction form of DB.OccurrenceGood; it sees the rows the tx has written.
+func (tx *Tx) OccurrenceGood(ctx context.Context, job, target string, scheduledFor time.Time) (bool, error) {
+	return occurrenceGoodQ(ctx, tx.tx, job, target, scheduledFor)
+}
+
+func occurrenceGoodQ(ctx context.Context, q rowsQuerier, job, target string, scheduledFor time.Time) (bool, error) {
+	rows, err := rowsForOccurrenceQ(ctx, q, job, target, scheduledFor)
+	if err != nil {
+		return false, err
+	}
+	newest := make(map[string]Run)
+	for _, r := range rows { // ordered by id, so the last row of each fy is the newest
+		newest[r.FY] = r
+	}
+	if len(newest) == 0 {
+		return false, nil
+	}
+	for _, r := range newest {
+		if r.Status == string(status.Retired) {
+			continue
+		}
+		if !status.IsGood(job, status.Status(r.Status)) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
 // OpenOccurrenceExists reports whether any QUEUED or RUNNING row exists for (job, target).
 func (d *DB) OpenOccurrenceExists(ctx context.Context, job, target string) (bool, error) {
 	var exists int
