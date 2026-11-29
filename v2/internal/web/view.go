@@ -94,9 +94,17 @@ const (
 	firstUploadStartText = "First upload starting"
 )
 
-// BuildHero derives the hero from the snapshot (17 s6.7.1).
+// BuildHero derives the hero with the current FY row only. Callers that have the fy config use
+// buildHeroFY, which adds the previous and next FY rows and the retired lines.
 func BuildHero(in HeroInput) Hero {
-	var h Hero
+	return buildHeroFY(heroFYInput{HeroInput: in}).Hero
+}
+
+// buildHeroFY derives the hero from the snapshot (17 s6.7.1): per target the whole-drive row, then the
+// FY rows of heroFYLines, then the overall answer over every row. Retired previous FYs come back as
+// RetiredLines, not as rows.
+func buildHeroFY(in heroFYInput) heroFYResult {
+	var out heroFYResult
 	var results []rowResult
 	for _, t := range in.Targets {
 		baseline := parseBaseline(in.Settings[store.KeyBaselineSince(t.Name)])
@@ -106,42 +114,95 @@ func BuildHero(in HeroInput) Hero {
 
 		// Whole drive: every FY of the target counts.
 		whole := scope{target: t.Name, anyFY: true}
-		res := evalRow(in.Now, whole, in.Runs, firstUpload, period, maxH)
+		res := evalRow(in.Now, whole, in.Runs, firstUpload, false, period, maxH)
 		res.colour = applyIncidents(res.colour, t.Name, "", in.Incidents)
 		results = append(results, res)
-		h.Rows = append(h.Rows, HeroRow{
+		out.Rows = append(out.Rows, HeroRow{
 			Target: t.Name, Kind: "whole_drive", Label: "Whole drive (" + t.SourcePath + ")",
 			Colour: res.colour, Text: res.text, DataAge: res.dataAge,
 		})
 
-		for _, line := range heroFYRows(in.Now) {
+		lines, retired := heroFYLines(in, t.Name)
+		out.RetiredLines = append(out.RetiredLines, retired...)
+		for _, line := range lines {
 			sc := scope{target: t.Name, fy: line.name}
-			res := evalRow(in.Now, sc, in.Runs, firstUpload, period, maxH)
+			res := evalRow(in.Now, sc, in.Runs, firstUpload, line.held, period, maxH)
 			res.colour = applyIncidents(res.colour, t.Name, line.name, in.Incidents)
 			results = append(results, res)
-			h.Rows = append(h.Rows, HeroRow{
+			out.Rows = append(out.Rows, HeroRow{
 				Target: t.Name, Kind: "fy", FY: line.name, Label: line.label,
 				Colour: res.colour, Text: res.text, DataAge: res.dataAge,
 			})
 		}
 	}
-	h.Overall = overallAnswer(results)
-	return h
+	out.Overall = overallAnswer(results)
+	return out
 }
 
-// fyLine is one FY row of a target.
+// fyLine is one FY row of a target. held marks the previous FY in state held (rule 2).
 type fyLine struct {
 	name  string
 	label string
+	held  bool
 }
 
-// heroFYRows lists the FY rows each target shows. C06 emits the current FY only.
-// EXTENSION POINT (C07): add the previous FY row (17 s6.7.1 fy rule: effective state active or held,
-// label "FY25-26 (last year)") and the next FY row (next pass active, label "FY27-28 (next year)") here,
-// and the grey retired line (fy_retired_at) under the hero.
-func heroFYRows(now time.Time) []fyLine {
-	cur := fy.Of(now).Name()
-	return []fyLine{{name: cur, label: cur + " (this year)"}}
+// heroFYInput is HeroInput plus what the previous and next FY rows need (17 s6.7.1, 05 s6.5): the fy
+// config and the install date (the install floor when fy_state is absent).
+type heroFYInput struct {
+	HeroInput
+	FY          fy.Config
+	InstalledAt time.Time
+}
+
+// heroFYResult is the hero plus the grey retired lines under it (17 s6.7.1).
+type heroFYResult struct {
+	Hero
+	RetiredLines []string
+}
+
+// heroFYLines lists the FY rows of target in order: the current FY, the previous FY when its effective
+// state is active or held ("FY25-26 (last year)"), and the next FY when its pass is active
+// ("FY27-28 (next year)"). A previous FY in state retired gives a retired line instead. Only fy mode has
+// previous and next passes (05 s6.2), so whole_drive and an absent fy config give the current row alone.
+func heroFYLines(in heroFYInput, target string) ([]fyLine, []string) {
+	cur := fy.Of(in.Now)
+	lines := []fyLine{{name: cur.Name(), label: cur.Name() + " (this year)"}}
+	if in.FY.Mode != fy.ModeFY {
+		return lines, nil
+	}
+
+	prev := cur.Prev()
+	st := fy.Stored{
+		State:         in.Settings[store.KeyFYState(target, prev.Name())],
+		ActiveSince:   in.Settings[store.KeyFYActiveSince(target, prev.Name())],
+		FinalDeadline: in.Settings[store.KeyFinalDeadline(target, prev.Name())],
+		RetiredAt:     in.Settings[store.KeyFYRetiredAt(target, prev.Name())],
+	}
+	// The Problems and Init of the effective state are for the caller's writer and log, not the view.
+	e := fy.EffectivePrev(target, in.Now, st, in.InstalledAt, in.FY)
+	var retired []string
+	switch e.State {
+	case fy.StateActive, fy.StateHeld:
+		lines = append(lines, fyLine{
+			name: prev.Name(), label: prev.Name() + " (last year)", held: e.State == fy.StateHeld,
+		})
+	case fy.StateRetired:
+		retired = append(retired, retiredLine(prev.Name(), e.RetiredAt))
+	}
+	if fy.NextActive(in.FY, in.Now) {
+		next := cur.Next()
+		lines = append(lines, fyLine{name: next.Name(), label: next.Name() + " (next year)"})
+	}
+	return lines, retired
+}
+
+// retiredLine is the grey line of a retired previous FY (17 s6.7.1). A missing fy_retired_at drops the
+// date rather than inventing one.
+func retiredLine(name string, at time.Time) string {
+	if at.IsZero() {
+		return name + ": retired, backup kept."
+	}
+	return name + ": retired on " + at.In(buildinfo.IST()).Format("2 Jan 2006") + ", backup kept."
 }
 
 // rowResult is one evaluated hero row before the rows are assembled.
@@ -152,8 +213,9 @@ type rowResult struct {
 	firstUpload bool // amber from rule 1 alone (before any incident)
 }
 
-// evalRow applies the first-match rule table of 17 s6.7.1 (rules 1, 3, 4, 5, 6, 7; rule 2 is C07).
-func evalRow(now time.Time, sc scope, runs []store.Run, firstUpload bool, period, maxH time.Duration) rowResult {
+// evalRow applies the first-match rule table of 17 s6.7.1. held is rule 2: the previous FY row in state
+// held. It is evaluated after rule 1 and before rule 3, as the table orders them.
+func evalRow(now time.Time, sc scope, runs []store.Run, firstUpload, held bool, period, maxH time.Duration) rowResult {
 	good := latestGood(sc, runs)
 	var res rowResult
 	if good != nil {
@@ -166,6 +228,11 @@ func evalRow(now time.Time, sc scope, runs []store.Run, firstUpload bool, period
 		res.colour = ColourAmber
 		res.text = firstUploadText(sc, runs)
 		res.firstUpload = true
+		return res
+	}
+	// Rule 2: the previous FY is held; its final backup never succeeded.
+	if held {
+		res.colour, res.text = ColourRed, "Final backup of "+sc.fy+" never succeeded: decision needed"
 		return res
 	}
 	// Rule 3: no good row for this (target, fy).
