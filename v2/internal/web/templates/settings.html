@@ -1,0 +1,79 @@
+{{define "body"}}
+<h1>Settings</h1>
+{{if .Notice}}<p class="done" role="status">{{.Notice}}</p>
+{{end}}{{range .Errors}}<p class="error" role="alert">{{.}}</p>
+{{end}}{{range .Warnings}}<p class="note">{{.}}</p>
+{{end}}<div class="settings-page">
+<form method="post" action="/settings">
+{{range .Groups}}<section id="g-{{.ID}}" aria-labelledby="g-{{.ID}}-title">
+<h2 id="g-{{.ID}}-title">{{.Title}}</h2>
+{{if .Note}}<p class="muted">{{.Note}}</p>
+{{end}}{{range .Fields}}<div class="field">
+{{if eq .Kind "check"}}<label class="check" for="f-{{.Key}}"><input id="f-{{.Key}}" type="checkbox" name="{{.Key}}" value="on"{{if .Checked}} checked{{end}}> {{.Label}}</label>
+{{else}}<label for="f-{{.Key}}">{{.Label}}</label>
+{{if eq .Kind "lines"}}<textarea id="f-{{.Key}}" name="{{.Key}}" rows="3">{{.Value}}</textarea>
+{{else}}<input id="f-{{.Key}}" type="text" name="{{.Key}}" value="{{.Value}}">
+{{end}}{{end}}{{if .Hint}}<p class="hint">{{.Hint}}</p>
+{{end}}{{range .Problems}}<p class="error" role="alert">{{.}}</p>
+{{end}}</div>
+{{end}}</section>
+{{end}}<button type="submit">Save settings</button>
+</form>
+
+<section id="mail" aria-labelledby="mail-secret-title">
+<h2 id="mail-secret-title">Gmail app password</h2>
+<p>Status: {{if .SMTPSet}}<span>set</span>{{else}}<span>not set</span>{{end}}</p>
+<form method="post" action="/settings/secret" class="stack">
+<input type="hidden" name="name" value="smtp_password">
+<label for="smtp-value">New app password (spaces are removed)</label>
+<input id="smtp-value" type="password" name="value" autocomplete="off">
+<button type="submit">Save app password</button>
+</form>
+</section>
+
+{{if .NASShown}}<section id="nas" aria-labelledby="nas-secret-title">
+<h2 id="nas-secret-title">Office NAS password</h2>
+<p>Status: {{if .NASSet}}<span>set</span>{{else}}<span>not set</span>{{end}}</p>
+<form method="post" action="/settings/secret" class="stack">
+<input type="hidden" name="name" value="nas_password">
+<label for="nas-value">New NAS password</label>
+<input id="nas-value" type="password" name="value" autocomplete="off">
+<button type="submit">Save NAS password</button>
+</form>
+</section>
+{{end}}
+<section id="cloud" aria-labelledby="cloud-secret-title">
+<h2 id="cloud-secret-title">Google Cloud service-account key</h2>
+<p>Status: {{if .GCSSet}}<span>set</span>{{else}}<span>not set</span>{{end}}</p>
+<form method="post" action="/settings/secret" enctype="multipart/form-data" class="stack">
+<input type="hidden" name="name" value="gcs_key_json">
+<label for="gcs-file">Key file (.json)</label>
+<input id="gcs-file" type="file" name="file" accept=".json,application/json">
+<button type="submit">Upload key</button>
+</form>
+</section>
+
+<section id="passwords" aria-labelledby="passwords-title">
+<h2 id="passwords-title">Passwords</h2>
+<p class="muted">Changing a password signs everyone out, including this session.</p>
+<form method="post" action="/settings/password" class="stack">
+<label for="pw-which">Password to change</label>
+<select id="pw-which" name="which">
+<option value="admin">Admin</option>
+<option value="viewer">Viewer</option>
+</select>
+<label for="pw-new">New password</label>
+<input id="pw-new" type="password" name="new" autocomplete="new-password">
+<label for="pw-confirm">Repeat the new password</label>
+<input id="pw-confirm" type="password" name="confirm" autocomplete="new-password">
+<button type="submit">Change password</button>
+</form>
+<form method="post" action="/settings/password" class="stack">
+<input type="hidden" name="which" value="viewer">
+<input type="hidden" name="clear" value="true">
+<button type="submit">Clear the viewer password</button>
+</form>
+</section>
+{{/* M5-C13: the Restart form (POST /settings/restart, 17 s6.11) goes here. */}}
+</div>
+{{end}}

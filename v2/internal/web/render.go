@@ -28,6 +28,7 @@ var pageFiles = map[string]string{
 	"runs":      "templates/runs.html",
 	"run":       "templates/run.html",
 	"decisions": "templates/decisions.html",
+	"settings":  "templates/settings.html",
 }
 
 // pageTemplates holds the parsed set of each page; pageTemplatesErr is the parse error, if any.

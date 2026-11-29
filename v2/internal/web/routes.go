@@ -33,19 +33,19 @@ func routeTable(d ServerDeps) []route {
 		{Pattern: "POST /login", Access: accessPublic, Handler: loginSubmitHandler(d, login)},
 		{Pattern: "POST /logout", Access: accessViewer, Handler: http.HandlerFunc(logoutHandler)},
 
-		{Pattern: "GET /status", Access: accessViewer, Handler: statusHandler(d)},                // M5-C09
-		{Pattern: "GET /runs", Access: accessViewer, Handler: runsHandler(d)},                    // M5-C09
-		{Pattern: "GET /runs/{id}", Access: accessViewer, Handler: runDetailHandler(d)},          // M5-C09
-		{Pattern: "GET /decisions", Access: accessViewer, Handler: decisionsPageHandler(d)},      // M5-C10
-		{Pattern: "POST /decisions", Access: accessAdminFresh, Handler: decisionsPostHandler(d)}, // M5-C10
-		{Pattern: "POST /trigger/{job}", Access: accessAdminFresh, Handler: triggerHandler(d)},   // M5-C11
-		{Pattern: "GET /settings", Access: accessAdminFresh, Handler: notBuilt()},                // M5-C12
-		{Pattern: "POST /settings", Access: accessAdminFresh, Handler: notBuilt()},               // M5-C12
-		{Pattern: "POST /settings/secret", Access: accessAdminFresh, Handler: notBuilt()},        // M5-C12
-		{Pattern: "POST /settings/password", Access: accessAdminFresh, Handler: notBuilt()},      // M5-C12
-		{Pattern: "POST /settings/restart", Access: accessAdminFresh, Handler: notBuilt()},       // M5-C13
-		{Pattern: "GET /restore", Access: accessViewer, Handler: notBuilt()},                     // M5-C13
-		{Pattern: "GET /reports", Access: accessViewer, Handler: notBuilt()},                     // M5-C13
+		{Pattern: "GET /status", Access: accessViewer, Handler: statusHandler(d)},                           // M5-C09
+		{Pattern: "GET /runs", Access: accessViewer, Handler: runsHandler(d)},                               // M5-C09
+		{Pattern: "GET /runs/{id}", Access: accessViewer, Handler: runDetailHandler(d)},                     // M5-C09
+		{Pattern: "GET /decisions", Access: accessViewer, Handler: decisionsPageHandler(d)},                 // M5-C10
+		{Pattern: "POST /decisions", Access: accessAdminFresh, Handler: decisionsPostHandler(d)},            // M5-C10
+		{Pattern: "POST /trigger/{job}", Access: accessAdminFresh, Handler: triggerHandler(d)},              // M5-C11
+		{Pattern: "GET /settings", Access: accessAdminFresh, Handler: settingsPageHandler(d)},               // M5-C12
+		{Pattern: "POST /settings", Access: accessAdminFresh, Handler: settingsSaveHandler(d)},              // M5-C12
+		{Pattern: "POST /settings/secret", Access: accessAdminFresh, Handler: settingsSecretHandler(d)},     // M5-C12
+		{Pattern: "POST /settings/password", Access: accessAdminFresh, Handler: settingsPasswordHandler(d)}, // M5-C12
+		{Pattern: "POST /settings/restart", Access: accessAdminFresh, Handler: notBuilt()},                  // M5-C13
+		{Pattern: "GET /restore", Access: accessViewer, Handler: notBuilt()},                                // M5-C13
+		{Pattern: "GET /reports", Access: accessViewer, Handler: notBuilt()},                                // M5-C13
 	}
 }
 

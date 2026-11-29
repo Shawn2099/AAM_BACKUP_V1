@@ -112,6 +112,44 @@ input[type="password"] {
   color: var(--fg);
 }
 
+input[type="text"],
+textarea,
+select {
+  display: block;
+  width: 100%;
+  max-width: 32rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+/* Settings page (17 s6.11): one block per field; the check rows keep their label inline. */
+.settings-page section {
+  margin-top: 1.5rem;
+}
+
+.field {
+  margin-top: 0.5rem;
+}
+
+.field label.check {
+  font-weight: 400;
+}
+
+.field label.check input {
+  display: inline;
+  width: auto;
+  margin-right: 0.4rem;
+}
+
+.hint {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.9em;
+}
+
 label {
   display: block;
   font-weight: 600;
