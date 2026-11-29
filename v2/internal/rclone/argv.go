@@ -325,3 +325,66 @@ func BuildCheck(k Kind, src, remote, runDir string, t TreeOpts) ([]string, error
 	args = appendTargetX(args, k)
 	return args, nil
 }
+
+// BuildAudit returns rows 12 (gcs) and 13 (smb) argv for the weekly audit check.
+// The check is two-way unless oneWay is set; --one-way then sits right after the diff path.
+func BuildAudit(k Kind, src, remote, runDir string, t TreeOpts, oneWay bool) ([]string, error) {
+	if err := validateKindAndRunDir(k, runDir); err != nil {
+		return nil, err
+	}
+	if src == "" || remote == "" {
+		return nil, fmt.Errorf("%w: empty src or remote", ErrBadArgs)
+	}
+	args := []string{"check", src, remote, "--combined", filepath.Join(runDir, "diff.txt")}
+	if oneWay {
+		args = append(args, "--one-way")
+	}
+	args = appendLog(args, runDir, "audit")
+	args = appendStats(args)
+	args = appendNet(args)
+	args = appendTree(args, t)
+	args = appendTargetX(args, k)
+	return args, nil
+}
+
+// BuildRestore returns row 15 argv (restore copy, never overwrites: --ignore-existing).
+// folder is relative to remote and dest; "" leaves both unchanged. Otherwise the remote side is
+// joined with '/' (object names, backslashes converted) and the local dest side with '\'.
+func BuildRestore(k Kind, remote, folder, dest, runDir string, t TreeOpts) ([]string, error) {
+	if err := validateKindAndRunDir(k, runDir); err != nil {
+		return nil, err
+	}
+	if remote == "" || dest == "" {
+		return nil, fmt.Errorf("%w: empty remote or dest", ErrBadArgs)
+	}
+	src, dst := remote, dest
+	if folder != "" {
+		if !restoreFolderOK(folder) {
+			return nil, fmt.Errorf("%w: restore folder %q must be relative and must not contain ..", ErrBadArgs, folder)
+		}
+		rel := strings.ReplaceAll(folder, `\`, "/")
+		src = strings.TrimRight(remote, "/") + "/" + rel
+		dst = strings.TrimRight(dest, `\`) + `\` + strings.ReplaceAll(rel, "/", `\`)
+	}
+	args := []string{"copy", src, dst, "--ignore-existing"}
+	args = appendLog(args, runDir, "restore")
+	args = appendStats(args)
+	args = appendNet(args)
+	args = appendTree(args, t)
+	args = appendTargetX(args, k)
+	return args, nil
+}
+
+// restoreFolderOK rejects absolute, drive-qualified and parent-escaping restore folders.
+func restoreFolderOK(folder string) bool {
+	f := strings.ReplaceAll(folder, `\`, "/")
+	if strings.HasPrefix(f, "/") || strings.Contains(f, ":") {
+		return false
+	}
+	for _, seg := range strings.Split(f, "/") {
+		if seg == ".." {
+			return false
+		}
+	}
+	return true
+}
