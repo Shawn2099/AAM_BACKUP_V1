@@ -38,7 +38,7 @@ func routeTable(d ServerDeps) []route {
 		{Pattern: "GET /runs/{id}", Access: accessViewer, Handler: runDetailHandler(d)},          // M5-C09
 		{Pattern: "GET /decisions", Access: accessViewer, Handler: decisionsPageHandler(d)},      // M5-C10
 		{Pattern: "POST /decisions", Access: accessAdminFresh, Handler: decisionsPostHandler(d)}, // M5-C10
-		{Pattern: "POST /trigger/{job}", Access: accessAdminFresh, Handler: notBuilt()},          // M5-C11
+		{Pattern: "POST /trigger/{job}", Access: accessAdminFresh, Handler: triggerHandler(d)},   // M5-C11
 		{Pattern: "GET /settings", Access: accessAdminFresh, Handler: notBuilt()},                // M5-C12
 		{Pattern: "POST /settings", Access: accessAdminFresh, Handler: notBuilt()},               // M5-C12
 		{Pattern: "POST /settings/secret", Access: accessAdminFresh, Handler: notBuilt()},        // M5-C12
