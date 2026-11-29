@@ -1,0 +1,348 @@
+package web
+
+// The dashboard server: types, constructor, middleware chain, 404/405 dispatch and the
+// server settings of 17 s6.3. The role gate is in gate.go, the route table in routes.go.
+//
+// Divergence from 17 s3.2: the dependency struct is ServerDeps, not Deps, because decision.go
+// already declares Deps (PrepareDecision). Rename it once decision.go's Deps is renamed (owner).
+// Divergence from 17 s3.2: ServerDeps has no Recorder field; config.Recorder (spec 01) does not
+// exist yet. Serve (17 s3.2) belongs to the server wiring chunk and is not here.
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"errors"
+	"fmt"
+	"html"
+	"io"
+	"log/slog"
+	"net/http"
+	"runtime/debug"
+	"strings"
+	"time"
+
+	"aam/internal/config"
+	"aam/internal/core/faults"
+	"aam/internal/core/runner"
+	"aam/internal/core/sched"
+	"aam/internal/paths"
+	"aam/internal/secrets"
+	"aam/internal/store"
+)
+
+// HTTPMaxBodyBytes is the request body limit of 17 s6.3 step 3 (PROPOSED-ADD: 1 MiB).
+const HTTPMaxBodyBytes = 1 << 20
+
+// Server settings of 17 s6.3.
+const (
+	HTTPReadHeaderTimeout = 10 * time.Second
+	HTTPWriteTimeout      = 60 * time.Second
+	HTTPIdleTimeout       = 2 * HTTPWriteTimeout
+)
+
+// contentSecurityPolicy is the exact policy of 17 s6.3 step 2.
+const contentSecurityPolicy = "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+
+// staticCSSPath is the one public static file (17 s6.14); it is cacheable, every other response is no-store.
+const staticCSSPath = "/static/app.css"
+
+// ServerDeps is 17 s3.2 Deps (see the file comment for the name and the Recorder divergence).
+type ServerDeps struct {
+	Paths     paths.Paths           // spec 28
+	Store     *store.DB             // spec 02
+	Config    func() *config.Config // current config (app holds an atomic pointer)
+	SetConfig func(*config.Config)  // app: swap pointer + rewrite last_good_alerts.json (spec 26 s6.6)
+	Secrets   *secrets.Store        // spec 01
+	Runner    Enqueuer              // spec 07 runner.Runner satisfies it
+	Jobs      func() []sched.JobRow // spec 08 job table
+	Restart   func() error          // app.RequestRestart (spec 26 s6.8)
+	Now       func() time.Time      // composition clock (03 s1 "now")
+	Log       *slog.Logger          // structured log (03 s11.3)
+	Rand      io.Reader             // crypto/rand.Reader in production
+}
+
+// Enqueuer is 17 s3.2 (runner.ErrBusy maps to 409, checked by the handler).
+type Enqueuer interface {
+	Enqueue(ctx context.Context, m runner.ManualRequest) ([]runner.OccurrenceResult, error)
+}
+
+// Server is the dashboard server (17 s3.2). Handler() is the full middleware chain.
+type Server struct {
+	deps    ServerDeps
+	log     *slog.Logger
+	now     func() time.Time
+	mux     *http.ServeMux
+	handler http.Handler
+}
+
+// New builds the production server from the production route table (17 s3.2).
+func New(d ServerDeps) (*Server, error) {
+	return newServer(d, routeTable(d))
+}
+
+// newServer builds the middleware chain (17 s6.3, outermost first) over the given route table.
+// The route table is a parameter so the matrix tests can register probe handlers.
+func newServer(d ServerDeps, routes []route) (*Server, error) {
+	s := &Server{deps: d, log: d.Log, now: clockOf(d)}
+	if s.log == nil {
+		s.log = slog.Default()
+	}
+	mux := http.NewServeMux()
+	if err := s.registerRoutes(mux, routes); err != nil {
+		return nil, err
+	}
+	s.mux = mux
+
+	cop := http.NewCrossOriginProtection()
+	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeMessage(w, message{
+			Code:  http.StatusForbidden,
+			Title: "Request refused",
+			Lines: []string{"This form was sent from another site, so it was refused. Reload the page and try again."},
+		})
+	}))
+
+	var h http.Handler = http.HandlerFunc(s.dispatch)
+	h = s.setupGate(h)     // step 5
+	h = cop.Handler(h)     // step 4
+	h = limitBody(h)       // step 3
+	h = securityHeaders(h) // step 2
+	h = s.recoverPanics(h) // step 1
+	s.handler = h
+	return s, nil
+}
+
+// registerRoutes puts every route behind its role wrapper (step 7). A bad pattern or a duplicate is
+// an error, not a panic, so a broken table fails New.
+func (s *Server) registerRoutes(mux *http.ServeMux, routes []route) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("web: route table: %v", r)
+		}
+	}()
+	for _, rt := range routes {
+		if rt.Handler == nil {
+			return fmt.Errorf("web: route %q has no handler", rt.Pattern)
+		}
+		mux.Handle(rt.Pattern, s.wrapRole(rt.Access, rt.Handler))
+	}
+	return nil
+}
+
+// Handler returns the full middleware chain (17 s3.2).
+func (s *Server) Handler() http.Handler {
+	return s.handler
+}
+
+// httpServer returns the TLS server of 17 s6.3 "Server settings". Serve (not in this chunk) listens
+// on dashboard.listen and hands the listener to ServeTLS on this value.
+func (s *Server) httpServer(cert tls.Certificate) *http.Server {
+	return &http.Server{
+		Handler:           s.handler,
+		ReadHeaderTimeout: HTTPReadHeaderTimeout,
+		WriteTimeout:      HTTPWriteTimeout,
+		IdleTimeout:       HTTPIdleTimeout,
+		TLSConfig: &tls.Config{
+			MinVersion:   tls.VersionTLS12,
+			Certificates: []tls.Certificate{cert},
+		},
+		ErrorLog: slog.NewLogLogger(s.log.Handler(), slog.LevelWarn),
+	}
+}
+
+// dispatch is step 6: the mux. An unknown path is 404 and a wrong method on a known path is 405 with
+// Allow. The stdlib mux answers both with plain text, so the pattern check comes first.
+func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
+	if _, pattern := s.mux.Handler(r); pattern != "" {
+		s.mux.ServeHTTP(w, r)
+		return
+	}
+	if allow := s.allowedMethods(r); len(allow) > 0 {
+		w.Header().Set("Allow", strings.Join(allow, ", "))
+		writeMessage(w, message{
+			Code:  http.StatusMethodNotAllowed,
+			Title: "Method not allowed",
+			Lines: []string{"This address does not accept that kind of request."},
+		})
+		return
+	}
+	writeMessage(w, message{
+		Code:     http.StatusNotFound,
+		Title:    "Page not found",
+		Lines:    []string{"There is no page at this address."},
+		LinkHref: "/status",
+		LinkText: "Go to the status page",
+	})
+}
+
+// allMethods are the methods probed to build an Allow header. GET patterns also match HEAD in the mux.
+var allMethods = []string{
+	http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut,
+	http.MethodPatch, http.MethodDelete, http.MethodOptions,
+}
+
+// allowedMethods lists the methods for which the mux has a route on this path.
+func (s *Server) allowedMethods(r *http.Request) []string {
+	var allow []string
+	for _, m := range allMethods {
+		probe := *r
+		probe.Method = m
+		if _, pattern := s.mux.Handler(&probe); pattern != "" {
+			allow = append(allow, m)
+		}
+	}
+	return allow
+}
+
+// recoverPanics is step 1. A panic is logged (method, path, stack) and answered with the AAM-SYS-13
+// page when no header has gone out yet. http.ErrAbortHandler is re-panicked (the stdlib's own signal).
+func (s *Server) recoverPanics(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tw := &trackingWriter{ResponseWriter: w}
+		defer func() {
+			v := recover()
+			if v == nil {
+				return
+			}
+			if v == http.ErrAbortHandler {
+				panic(v)
+			}
+			s.log.Error("panic", "method", r.Method, "path", r.URL.Path, "stack", string(debug.Stack()))
+			if tw.wrote {
+				return
+			}
+			setSecurityHeaders(tw.Header(), r.URL.Path)
+			writeMessage(tw, programErrorMessage())
+		}()
+		next.ServeHTTP(tw, r)
+	})
+}
+
+// trackingWriter records whether a status line or body has gone out, so a panic can tell whether an
+// error page is still possible.
+type trackingWriter struct {
+	http.ResponseWriter
+	wrote bool
+}
+
+func (t *trackingWriter) WriteHeader(code int) {
+	t.wrote = true
+	t.ResponseWriter.WriteHeader(code)
+}
+
+func (t *trackingWriter) Write(b []byte) (int, error) {
+	t.wrote = true
+	return t.ResponseWriter.Write(b)
+}
+
+// Unwrap lets http.ResponseController reach the underlying writer.
+func (t *trackingWriter) Unwrap() http.ResponseWriter {
+	return t.ResponseWriter
+}
+
+// securityHeaders is step 2: the headers of every response, including errors.
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		setSecurityHeaders(w.Header(), r.URL.Path)
+		next.ServeHTTP(w, r)
+	})
+}
+
+// setSecurityHeaders writes the 17 s6.3 step 2 headers. Never Strict-Transport-Security (H13).
+func setSecurityHeaders(h http.Header, path string) {
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("Referrer-Policy", "same-origin")
+	h.Set("Content-Security-Policy", contentSecurityPolicy)
+	if path == staticCSSPath {
+		h.Set("Cache-Control", "max-age=3600")
+	} else {
+		h.Set("Cache-Control", "no-store")
+	}
+	h.Del("Strict-Transport-Security")
+}
+
+// limitBody is step 3. Every non-GET body is read here, through http.MaxBytesReader, so an oversize
+// body is a 413 before any handler or gate runs. The bytes are handed on for the handler to read.
+func limitBody(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Body == nil {
+			next.ServeHTTP(w, r)
+			return
+		}
+		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, HTTPMaxBodyBytes))
+		if err != nil {
+			var tooBig *http.MaxBytesError
+			if errors.As(err, &tooBig) {
+				writeMessage(w, message{
+					Code:  http.StatusRequestEntityTooLarge,
+					Title: "The form is too large",
+					Lines: []string{"Go back and send less text."},
+				})
+				return
+			}
+			writeMessage(w, message{
+				Code:  http.StatusBadRequest,
+				Title: "The request could not be read",
+				Lines: []string{"Reload the page and try again."},
+			})
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(data))
+		next.ServeHTTP(w, r)
+	})
+}
+
+// message is the shared notice and error page (message.html, 17 s6.3). Text is escaped on output.
+type message struct {
+	Code     int
+	Title    string
+	Lines    []string
+	LinkHref string
+	LinkText string
+}
+
+// writeMessage writes m with its status code. The page links only the embedded stylesheet.
+func writeMessage(w http.ResponseWriter, m message) {
+	var b strings.Builder
+	b.WriteString("<!doctype html>\n<html lang=\"en\">\n<head>\n")
+	b.WriteString("<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
+	b.WriteString("<title>" + html.EscapeString(m.Title) + " - AAM</title>\n")
+	b.WriteString("<link rel=\"stylesheet\" href=\"" + staticCSSPath + "\">\n")
+	b.WriteString("</head>\n<body>\n<main>\n<h1>" + html.EscapeString(m.Title) + "</h1>\n")
+	for _, line := range m.Lines {
+		b.WriteString("<p>" + html.EscapeString(line) + "</p>\n")
+	}
+	if m.LinkHref != "" {
+		b.WriteString("<p><a href=\"" + html.EscapeString(m.LinkHref) + "\">" + html.EscapeString(m.LinkText) + "</a></p>\n")
+	}
+	b.WriteString("</main>\n</body>\n</html>\n")
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(m.Code)
+	_, _ = io.WriteString(w, b.String())
+}
+
+// programErrorMessage is the AAM-SYS-13 page of 17 s6.3 step 1.
+func programErrorMessage() message {
+	return message{
+		Code:  http.StatusInternalServerError,
+		Title: faultTitle(faults.CodeSYS13) + " (" + faults.CodeSYS13 + ")",
+		Lines: []string{"The backup service keeps running."},
+	}
+}
+
+// faultTitle returns the catalogue title of a code (17 s3.3 core/faults).
+func faultTitle(code string) string {
+	f, _ := faults.Lookup(code)
+	return f.Title
+}
+
+// clockOf returns the composition clock, or time.Now when none is given.
+func clockOf(d ServerDeps) func() time.Time {
+	if d.Now != nil {
+		return d.Now
+	}
+	return time.Now
+}

@@ -114,6 +114,12 @@ func (g *loginGate) check(adminHash, viewerHash, pw string) (role, outcome strin
 // logoutResponse writes the POST /logout response (17 s6.5): the session cookie is cleared
 // with the same attributes as a login cookie, then 303 to /login.
 func logoutResponse(w http.ResponseWriter) {
+	clearSessionCookie(w)
+	redirect(w, "/login", http.StatusSeeOther)
+}
+
+// clearSessionCookie expires aam_s with the attributes of a login cookie (17 s6.4, s6.5).
+func clearSessionCookie(w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookieName,
 		Value:    "",
@@ -123,6 +129,4 @@ func logoutResponse(w http.ResponseWriter) {
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 	})
-	w.Header().Set("Location", "/login")
-	w.WriteHeader(http.StatusSeeOther)
 }
