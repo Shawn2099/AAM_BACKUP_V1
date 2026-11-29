@@ -12,6 +12,7 @@ import (
 	"aam/internal/core/sched"
 	"aam/internal/core/status"
 	"aam/internal/store"
+	"aam/internal/testsupport/diskfree"
 	"aam/internal/testsupport/tempenv"
 )
 
@@ -35,11 +36,12 @@ func newTickNASEnv(t *testing.T, now, installed time.Time) (*sched.Scheduler, *t
 	}
 
 	r, err := runner.New(runner.Deps{
-		Store:  env.DB,
-		Paths:  env.Paths,
-		Now:    env.Clock.Now,
-		Log:    applog.Discard(),
-		Config: func() *config.Config { return &cfg },
+		DiskFree: diskfree.Fake,
+		Store:    env.DB,
+		Paths:    env.Paths,
+		Now:      env.Clock.Now,
+		Log:      applog.Discard(),
+		Config:   func() *config.Config { return &cfg },
 	})
 	if err != nil {
 		t.Fatal(err)

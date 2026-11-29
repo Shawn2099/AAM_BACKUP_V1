@@ -16,6 +16,7 @@ import (
 	"aam/internal/core/target"
 	"aam/internal/rclone"
 	"aam/internal/store"
+	"aam/internal/testsupport/diskfree"
 	"aam/internal/testsupport/tempenv"
 )
 
@@ -109,6 +110,7 @@ func newM2Runner(t *testing.T, tool runner.RcloneRunner, srcDir string) (*runner
 	cfg.Guards.MinDeleteFloorFiles = 5
 
 	r, err := runner.New(runner.Deps{
+		DiskFree:     diskfree.Fake,
 		Store:        env.DB,
 		Tool:         tool,
 		Targets:      map[string]target.Target{"cloud": realStubTarget{name: "cloud"}},

@@ -14,6 +14,7 @@ import (
 	"aam/internal/core/target"
 	"aam/internal/rclone"
 	"aam/internal/store"
+	"aam/internal/testsupport/diskfree"
 )
 
 // Regression tests for code-review findings 2-5 (docs/code-review/).
@@ -62,7 +63,8 @@ func newEnvRunner(t *testing.T, tool runner.RcloneRunner, src string) (*runner.R
 	cfg.Source.Mode, cfg.Source.Path = "whole_drive", src
 	cfg.Guards.MaxDeleteFiles, cfg.Guards.MaxDeletePercent, cfg.Guards.MinDeleteFloorFiles = 10, 1000, 5
 	rr, err := runner.New(runner.Deps{
-		Store: env.DB, Tool: tool, EnableGuards: true,
+		DiskFree: diskfree.Fake,
+		Store:    env.DB, Tool: tool, EnableGuards: true,
 		Targets: map[string]target.Target{"cloud": envTarget{realStubTarget{name: "cloud"}}},
 		Notify:  &fakeNotifier{}, Config: func() *config.Config { return &cfg },
 		Paths: env.Paths, Now: env.Clock.Now, BootID: "b1", PID: 1,

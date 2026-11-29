@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"aam/internal/core/target"
+	"aam/internal/testsupport/diskfree"
 )
 
 // mustNew builds a target from a UNC path and fails the test if New rejects it.
@@ -139,6 +140,7 @@ func TestNAS028_DestIsLocal(t *testing.T) {
 		"nas-me":   {net.ParseIP("10.0.0.7")},
 	}
 	deps := Deps{
+		DiskFree: diskfree.Fake,
 		LocalAddrs: func() ([]net.IP, string, error) {
 			return []net.IP{net.ParseIP("10.0.0.7"), net.ParseIP("192.168.1.20")}, "AAM-PC", nil
 		},

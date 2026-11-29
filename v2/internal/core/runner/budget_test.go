@@ -16,6 +16,7 @@ import (
 	"aam/internal/core/target"
 	"aam/internal/rclone"
 	"aam/internal/store"
+	"aam/internal/testsupport/diskfree"
 	"aam/internal/testsupport/fakeclock"
 	"aam/internal/testsupport/tempenv"
 )
@@ -150,6 +151,7 @@ func bdRunner(t *testing.T, tool *bdTool, src, mode string) (*runner.Runner, *te
 	cfg.Guards.MaxDeletePercent = 1000
 	cfg.Guards.MinDeleteFloorFiles = 100
 	r, err := runner.New(runner.Deps{
+		DiskFree:     diskfree.Fake,
 		Store:        env.DB,
 		Tool:         tool,
 		Targets:      map[string]target.Target{"cloud": realStubTarget{name: "cloud"}},

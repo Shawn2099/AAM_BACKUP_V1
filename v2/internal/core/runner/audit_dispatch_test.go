@@ -24,6 +24,7 @@ import (
 	"aam/internal/notify"
 	"aam/internal/report"
 	"aam/internal/store"
+	"aam/internal/testsupport/diskfree"
 	"aam/internal/testsupport/tempenv"
 )
 
@@ -144,16 +145,17 @@ func auDispConfig(env *tempenv.Env) config.Config {
 // auDispDeps is the base runner.Deps of the dispatch tests (no audit job, no report function).
 func auDispDeps(env *tempenv.Env, cfg *config.Config, targets map[string]target.Target, ntf runner.Notifier) runner.Deps {
 	return runner.Deps{
-		Store:   env.DB,
-		Tool:    fakeTool{},
-		Targets: targets,
-		Notify:  ntf,
-		Config:  func() *config.Config { return cfg },
-		Paths:   env.Paths,
-		Now:     env.Clock.Now,
-		Log:     applog.Discard(),
-		BootID:  "2026-11-28T00:00:00+05:30",
-		PID:     1234,
+		DiskFree: diskfree.Fake,
+		Store:    env.DB,
+		Tool:     fakeTool{},
+		Targets:  targets,
+		Notify:   ntf,
+		Config:   func() *config.Config { return cfg },
+		Paths:    env.Paths,
+		Now:      env.Clock.Now,
+		Log:      applog.Discard(),
+		BootID:   "2026-11-28T00:00:00+05:30",
+		PID:      1234,
 	}
 }
 

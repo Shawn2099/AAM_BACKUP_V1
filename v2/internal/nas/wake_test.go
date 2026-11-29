@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"aam/internal/core/target"
+	"aam/internal/testsupport/diskfree"
 	"aam/internal/winsys"
 )
 
@@ -399,6 +400,7 @@ func TestINT_NAS_006_MagicPacketOnWire(t *testing.T) {
 			WoLBroadcast: broadcast,
 			SourceMode:   "fy",
 			Deps: Deps{
+				DiskFree: diskfree.Fake,
 				Sleep:    realSleep,
 				Dial:     winsys.RealPorts{}.Dial,
 				WNet:     winsys.RealWNet{},

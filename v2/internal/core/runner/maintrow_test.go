@@ -13,6 +13,7 @@ import (
 	"aam/internal/core/runner"
 	"aam/internal/core/status"
 	"aam/internal/store"
+	"aam/internal/testsupport/diskfree"
 	"aam/internal/testsupport/tempenv"
 )
 
@@ -41,15 +42,16 @@ func newMaintRunner(t *testing.T, m runner.MaintRunner) (*runner.Runner, *tempen
 	cfg.Source.Mode = "whole_drive"
 	cfg.Cloud.Bucket = "bucket"
 	r, err := runner.New(runner.Deps{
-		Store:  env.DB,
-		Notify: &fakeNotifier{},
-		Config: func() *config.Config { return &cfg },
-		Paths:  env.Paths,
-		Now:    env.Clock.Now,
-		Log:    applog.Discard(),
-		BootID: "2026-11-28T00:00:00+05:30",
-		PID:    1234,
-		Maint:  m,
+		DiskFree: diskfree.Fake,
+		Store:    env.DB,
+		Notify:   &fakeNotifier{},
+		Config:   func() *config.Config { return &cfg },
+		Paths:    env.Paths,
+		Now:      env.Clock.Now,
+		Log:      applog.Discard(),
+		BootID:   "2026-11-28T00:00:00+05:30",
+		PID:      1234,
+		Maint:    m,
 	})
 	if err != nil {
 		t.Fatal(err)

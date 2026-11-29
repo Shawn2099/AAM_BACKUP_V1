@@ -14,6 +14,7 @@ import (
 	"aam/internal/notify"
 	"aam/internal/rclone"
 	"aam/internal/store"
+	"aam/internal/testsupport/diskfree"
 	"aam/internal/testsupport/fakeclock"
 	"aam/internal/testsupport/tempenv"
 )
@@ -121,6 +122,7 @@ func fsRunner(t *testing.T, tool *fsTool, src string) (*runner.Runner, *tempenv.
 	cfg.Guards.MinDeleteFloorFiles = 100
 	ntf := &fsNotifier{ended: map[int64]notify.RunEndInfo{}}
 	r, err := runner.New(runner.Deps{
+		DiskFree:     diskfree.Fake,
 		Store:        env.DB,
 		Tool:         tool,
 		Targets:      map[string]target.Target{mpTarget: realStubTarget{name: mpTarget}},

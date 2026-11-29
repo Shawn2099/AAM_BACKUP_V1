@@ -19,6 +19,7 @@ import (
 	"aam/internal/notify"
 	"aam/internal/rclone"
 	"aam/internal/store"
+	"aam/internal/testsupport/diskfree"
 	"aam/internal/testsupport/tempenv"
 )
 
@@ -109,6 +110,7 @@ func nasRetryRunner(t *testing.T, tool runner.RcloneRunner, tgt target.Target, s
 
 	n := &nasRetryNotifier{}
 	r, err := runner.New(runner.Deps{
+		DiskFree:     diskfree.Fake,
 		Store:        env.DB,
 		Tool:         tool,
 		Targets:      map[string]target.Target{"nas": tgt},

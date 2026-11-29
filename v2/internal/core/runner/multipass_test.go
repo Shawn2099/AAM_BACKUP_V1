@@ -11,6 +11,7 @@ import (
 	"aam/internal/core/runner"
 	"aam/internal/core/status"
 	"aam/internal/store"
+	"aam/internal/testsupport/diskfree"
 	"aam/internal/testsupport/tempenv"
 )
 
@@ -48,10 +49,11 @@ func mpNewRunner(t *testing.T, mode string, now time.Time) (*runner.Runner, *tem
 	cfg := config.Default()
 	cfg.Source.Mode = mode
 	r, err := runner.New(runner.Deps{
-		Store:  env.DB,
-		Config: func() *config.Config { return &cfg },
-		Paths:  env.Paths,
-		Now:    env.Clock.Now,
+		DiskFree: diskfree.Fake,
+		Store:    env.DB,
+		Config:   func() *config.Config { return &cfg },
+		Paths:    env.Paths,
+		Now:      env.Clock.Now,
 	})
 	if err != nil {
 		t.Fatalf("runner.New: %v", err)

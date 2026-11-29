@@ -67,6 +67,7 @@ import (
 	"aam/internal/notify"
 	"aam/internal/secrets"
 	"aam/internal/store"
+	"aam/internal/testsupport/diskfree"
 	"aam/internal/testsupport/tempenv"
 )
 
@@ -155,13 +156,14 @@ func pgEnvNew(t *testing.T, configTOML string, now time.Time) *pgEnv {
 		Log:     logger,
 	})
 	rn, err := runner.New(runner.Deps{
-		Store:   env.DB,
-		Targets: map[string]target.Target{"cloud": nil, "nas": nil},
-		Notify:  nt,
-		Config:  cfg,
-		Paths:   env.Paths,
-		Now:     clock,
-		Log:     logger,
+		DiskFree: diskfree.Fake,
+		Store:    env.DB,
+		Targets:  map[string]target.Target{"cloud": nil, "nas": nil},
+		Notify:   nt,
+		Config:   cfg,
+		Paths:    env.Paths,
+		Now:      clock,
+		Log:      logger,
 	})
 	if err != nil {
 		t.Fatalf("runner.New: %v", err)

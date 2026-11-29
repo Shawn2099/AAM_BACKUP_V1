@@ -16,6 +16,7 @@ import (
 	"aam/internal/core/runner"
 	"aam/internal/paths"
 	"aam/internal/store"
+	"aam/internal/testsupport/diskfree"
 	"aam/internal/winsys"
 )
 
@@ -30,9 +31,10 @@ func newLockRunner(t *testing.T, root, bin string) (*runner.Runner, func()) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	r, err := runner.New(runner.Deps{
-		Store: db,
-		Paths: paths.New(root, bin),
-		Now:   time.Now,
+		DiskFree: diskfree.Fake,
+		Store:    db,
+		Paths:    paths.New(root, bin),
+		Now:      time.Now,
 	})
 	if err != nil {
 		_ = db.Close()

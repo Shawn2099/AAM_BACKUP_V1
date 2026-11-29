@@ -138,7 +138,11 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 		"cloud": cloudTarget,
 	}
 	if cfg.NAS != nil {
-		nasTarget, err := newNASTarget(cfg, s, db, log, nowFn, seams.nas)
+		nasSeams := seams.nas
+		if nasSeams.DiskFree == nil {
+			nasSeams.DiskFree = seams.diskFree
+		}
+		nasTarget, err := newNASTarget(cfg, s, db, log, nowFn, nasSeams)
 		if err != nil {
 			return nil, err
 		}
@@ -201,6 +205,8 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 		Maint:   maintJob,
 		Audit:   auditJob,
 		Report:  reportRun,
+		// nil keeps the real free-space call; tests inject seams.diskFree.
+		DiskFree: seams.diskFree,
 		// M2: G1, target guard, G3 and the daily verify are mandatory in production (review F1).
 		EnableGuards: true,
 		FlagPurpose: func() string {

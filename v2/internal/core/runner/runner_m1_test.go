@@ -16,21 +16,22 @@ import (
 	"aam/internal/notify"
 	"aam/internal/rclone"
 	"aam/internal/store"
+	"aam/internal/testsupport/diskfree"
 	"aam/internal/testsupport/tempenv"
 )
 
 type realStubTarget struct{ name string }
 
-func (s realStubTarget) Name() string                                              { return s.name }
-func (s realStubTarget) Kind() string                                              { return "cloud" }
-func (s realStubTarget) Root() string                                              { return "aam_gcs:bucket" }
-func (s realStubTarget) Remote(target.Pass) string                                 { return "aam_gcs:bucket" }
-func (s realStubTarget) Env() []string                                             { return nil }
+func (s realStubTarget) Name() string              { return s.name }
+func (s realStubTarget) Kind() string              { return "cloud" }
+func (s realStubTarget) Root() string              { return "aam_gcs:bucket" }
+func (s realStubTarget) Remote(target.Pass) string { return "aam_gcs:bucket" }
+func (s realStubTarget) Env() []string             { return nil }
 func (s realStubTarget) Prepare(context.Context, *slog.Logger, target.PrepareOptions) error {
 	return nil
 }
-func (s realStubTarget) FreeBytes(context.Context) (int64, error)                  { return -1, nil }
-func (s realStubTarget) DestIsLocal(context.Context, string) (bool, error)         { return false, nil }
+func (s realStubTarget) FreeBytes(context.Context) (int64, error)          { return -1, nil }
+func (s realStubTarget) DestIsLocal(context.Context, string) (bool, error) { return false, nil }
 func (s realStubTarget) Finish(context.Context, target.FinishInput) (target.FinishResult, error) {
 	return target.FinishResult{}, nil
 }
@@ -59,12 +60,12 @@ func (f *fakeNotifier) OnRunEnd(_ context.Context, r store.Run, _ notify.RunEndI
 	f.ended = append(f.ended, r)
 	return nil
 }
-func (f *fakeNotifier) Raise(context.Context, notify.Event) error                  { return nil }
-func (f *fakeNotifier) CloseKey(context.Context, string, string) error             { return nil }
+func (f *fakeNotifier) Raise(context.Context, notify.Event) error      { return nil }
+func (f *fakeNotifier) CloseKey(context.Context, string, string) error { return nil }
 func (f *fakeNotifier) CloseFor(context.Context, string, string, []string, string) ([]string, error) {
 	return nil, nil
 }
-func (f *fakeNotifier) Flush(context.Context) error          { return nil }
+func (f *fakeNotifier) Flush(context.Context) error               { return nil }
 func (f *fakeNotifier) Ping(_ context.Context, k notify.PingKind) { f.pings = append(f.pings, k) }
 
 func newTestRunner(t *testing.T, exit int) (*runner.Runner, *tempenv.Env, *fakeNotifier) {
@@ -77,8 +78,9 @@ func newTestRunner(t *testing.T, exit int) (*runner.Runner, *tempenv.Env, *fakeN
 
 	ntf := &fakeNotifier{}
 	r, err := runner.New(runner.Deps{
-		Store: env.DB,
-		Tool:  fakeTool{exit: exit},
+		DiskFree: diskfree.Fake,
+		Store:    env.DB,
+		Tool:     fakeTool{exit: exit},
 		Targets: map[string]target.Target{
 			"cloud": realStubTarget{name: "cloud"},
 		},

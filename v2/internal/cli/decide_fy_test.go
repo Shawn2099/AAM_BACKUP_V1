@@ -15,6 +15,7 @@ import (
 	"aam/internal/notify"
 	"aam/internal/paths"
 	"aam/internal/store"
+	"aam/internal/testsupport/diskfree"
 	"aam/internal/web"
 )
 
@@ -53,11 +54,12 @@ func (o realDecideOps) PrepareDecision(ctx context.Context, r cli.DecisionReques
 
 func (o realDecideOps) ApplyDecision(ctx context.Context, r cli.DecisionRequest) (cli.ApplyResult, error) {
 	rn, err := runner.New(runner.Deps{
-		Store:   o.db,
-		Targets: map[string]target.Target{"cloud": nil},
-		Notify:  o.notify,
-		Paths:   o.paths,
-		Now:     func() time.Time { return fyNow },
+		DiskFree: diskfree.Fake,
+		Store:    o.db,
+		Targets:  map[string]target.Target{"cloud": nil},
+		Notify:   o.notify,
+		Paths:    o.paths,
+		Now:      func() time.Time { return fyNow },
 	})
 	if err != nil {
 		return cli.ApplyResult{}, err

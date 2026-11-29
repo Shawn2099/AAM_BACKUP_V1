@@ -39,6 +39,7 @@ import (
 	"aam/internal/secrets"
 	"aam/internal/store"
 	"aam/internal/testsupport"
+	"aam/internal/testsupport/diskfree"
 	"aam/internal/testsupport/fakewin"
 	"aam/internal/testsupport/smtpsink"
 	"aam/internal/testsupport/tempenv"
@@ -235,7 +236,7 @@ func e2eCCompose(t *testing.T, env *tempenv.Env, cfg *config.Config, sink *smtps
 	t.Helper()
 	var hits atomic.Int64
 	a, err := compose(env.Paths, cfg, env.Secrets, nil, env.DB, nowFn, c20cEventLog{},
-		composeSeams{clock: m4Clock(t, env, 0, &hits), mailSend: c20cMailSend(sink), nas: deps})
+		composeSeams{clock: m4Clock(t, env, 0, &hits), mailSend: c20cMailSend(sink), nas: deps, diskFree: diskfree.Fake})
 	if err != nil {
 		t.Fatalf("compose: %v", err)
 	}

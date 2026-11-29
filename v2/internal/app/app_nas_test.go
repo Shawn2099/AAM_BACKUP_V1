@@ -17,6 +17,7 @@ import (
 	"aam/internal/nas"
 	"aam/internal/paths"
 	"aam/internal/store"
+	"aam/internal/testsupport/diskfree"
 	"aam/internal/testsupport/tempenv"
 )
 
@@ -194,7 +195,7 @@ func TestAPPM3_05_PasswordFromSecretsStoreReadFresh(t *testing.T) {
 	lg := slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	wnet := &m3RecWNet{}
 	a, err := app.NewWithNASDeps(m3Paths(t), &cfg, env.Secrets, lg, env.DB, env.Clock.Now, nil,
-		nas.Deps{WNet: wnet, Dial: m3OpenDial, Sleep: m3NoSleep, Log: lg})
+		nas.Deps{DiskFree: diskfree.Fake, WNet: wnet, Dial: m3OpenDial, Sleep: m3NoSleep, Log: lg})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +272,7 @@ func TestAPPM3_07_WoLFieldsMappedToMagicPacket(t *testing.T) {
 		return now
 	}
 	a, err := app.NewWithNASDeps(m3Paths(t), &cfg, env.Secrets, nil, env.DB, env.Clock.Now, nil,
-		nas.Deps{WNet: &m3RecWNet{}, Dial: m3ClosedDial, SendUDP: send, Sleep: m3NoSleep, Now: clock})
+		nas.Deps{DiskFree: diskfree.Fake, WNet: &m3RecWNet{}, Dial: m3ClosedDial, SendUDP: send, Sleep: m3NoSleep, Now: clock})
 	if err != nil {
 		t.Fatal(err)
 	}

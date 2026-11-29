@@ -16,6 +16,7 @@ import (
 	"aam/internal/core/status"
 	"aam/internal/core/target"
 	"aam/internal/store"
+	"aam/internal/testsupport/diskfree"
 	"aam/internal/testsupport/tempenv"
 )
 
@@ -94,6 +95,7 @@ func newNASPassRunner(t *testing.T, tool runner.RcloneRunner, tgt target.Target,
 	cfg.Guards.MinDeleteFloorFiles = 100
 
 	r, err := runner.New(runner.Deps{
+		DiskFree:     diskfree.Fake,
 		Store:        env.DB,
 		Tool:         tool,
 		Targets:      map[string]target.Target{"nas": tgt},

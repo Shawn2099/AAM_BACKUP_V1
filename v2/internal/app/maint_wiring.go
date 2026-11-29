@@ -19,11 +19,14 @@ import (
 //
 // mailSend replaces the SMTP send function of the notifier (notify.Deps.Send); nil keeps mail.Send.
 // cloud replaces the cloud target that compose would build with cloud.New; nil keeps the GCS target.
+// diskFree is the free-space surface of the runner and of the nas target (unless nas.DiskFree is set);
+// nil keeps the real Windows call. Tests set it so no result depends on the machine's disk.
 type composeSeams struct {
 	nas      nas.Deps
 	clock    *clockcheck.Checker
 	mailSend func(context.Context, mail.Settings, string, mail.Mail) mail.Result
 	cloud    target.Target
+	diskFree func(path string) (int64, error)
 }
 
 // maintSourceFS is the production maint.MaintSourceFS: it creates FY folders with the source package

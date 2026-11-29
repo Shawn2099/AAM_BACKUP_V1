@@ -49,6 +49,7 @@ import (
 	"aam/internal/testsupport/tempenv"
 
 	"aam/internal/clockcheck"
+	"aam/internal/testsupport/diskfree"
 )
 
 const (
@@ -359,5 +360,5 @@ type c20cSeams struct {
 // c20cCompose composes the app with the M6-C20c seams. The clock checker is the m4Clock checker of the
 // tests, so compose makes no network call.
 func c20cCompose(p paths.Paths, cfg *config.Config, s *secrets.Store, db *store.DB, nowFn func() time.Time, el notify.EventLogWriter, chk *clockcheck.Checker, w c20cSeams) (*App, error) {
-	return compose(p, cfg, s, nil, db, nowFn, el, composeSeams{clock: chk, mailSend: w.mailSend, cloud: w.cloud})
+	return compose(p, cfg, s, nil, db, nowFn, el, composeSeams{clock: chk, mailSend: w.mailSend, cloud: w.cloud, diskFree: diskfree.Fake})
 }

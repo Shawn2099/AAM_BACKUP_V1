@@ -11,6 +11,7 @@ import (
 	"aam/internal/core/runner"
 	"aam/internal/core/target"
 	"aam/internal/store"
+	"aam/internal/testsupport/diskfree"
 	"aam/internal/testsupport/tempenv"
 )
 
@@ -27,9 +28,10 @@ func newDecEnv(t *testing.T) decEnv {
 	te := tempenv.New(t, tempenv.Options{})
 	now := te.Clock.Now()
 	r, err := runner.New(runner.Deps{
-		Store:   te.DB,
-		Targets: map[string]target.Target{"cloud": nil},
-		Now:     func() time.Time { return now },
+		DiskFree: diskfree.Fake,
+		Store:    te.DB,
+		Targets:  map[string]target.Target{"cloud": nil},
+		Now:      func() time.Time { return now },
 	})
 	if err != nil {
 		t.Fatalf("runner.New: %v", err)

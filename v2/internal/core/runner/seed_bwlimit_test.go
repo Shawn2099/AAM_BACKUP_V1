@@ -11,6 +11,7 @@ import (
 	"aam/internal/core/target"
 	"aam/internal/rclone"
 	"aam/internal/store"
+	"aam/internal/testsupport/diskfree"
 	"aam/internal/testsupport/tempenv"
 )
 
@@ -59,15 +60,16 @@ func sbwNewEnv(t *testing.T, seed, bw string) *sbwEnv {
 
 	tool := &sbwTool{}
 	r, err := runner.New(runner.Deps{
-		Store:   env.DB,
-		Tool:    tool,
-		Targets: map[string]target.Target{"cloud": realStubTarget{name: "cloud"}},
-		Notify:  &fakeNotifier{},
-		Config:  func() *config.Config { return &cfg },
-		Paths:   env.Paths,
-		Now:     env.Clock.Now,
-		BootID:  "b1",
-		PID:     1,
+		DiskFree: diskfree.Fake,
+		Store:    env.DB,
+		Tool:     tool,
+		Targets:  map[string]target.Target{"cloud": realStubTarget{name: "cloud"}},
+		Notify:   &fakeNotifier{},
+		Config:   func() *config.Config { return &cfg },
+		Paths:    env.Paths,
+		Now:      env.Clock.Now,
+		BootID:   "b1",
+		PID:      1,
 	})
 	if err != nil {
 		t.Fatalf("runner.New: %v", err)

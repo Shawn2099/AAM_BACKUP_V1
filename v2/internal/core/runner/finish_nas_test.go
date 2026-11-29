@@ -15,6 +15,7 @@ import (
 	"aam/internal/notify"
 	"aam/internal/rclone"
 	"aam/internal/store"
+	"aam/internal/testsupport/diskfree"
 	"aam/internal/testsupport/tempenv"
 )
 
@@ -72,16 +73,17 @@ func finishRunner(t *testing.T, tool runner.RcloneRunner, targets map[string]tar
 
 	n := &finishNotifier{}
 	r, err := runner.New(runner.Deps{
-		Store:   env.DB,
-		Tool:    tool,
-		Targets: targets,
-		Notify:  n,
-		Config:  func() *config.Config { return &cfg },
-		Paths:   env.Paths,
-		Now:     env.Clock.Now,
-		Sleep:   env.Clock.Sleep,
-		BootID:  "b1",
-		PID:     1,
+		DiskFree: diskfree.Fake,
+		Store:    env.DB,
+		Tool:     tool,
+		Targets:  targets,
+		Notify:   n,
+		Config:   func() *config.Config { return &cfg },
+		Paths:    env.Paths,
+		Now:      env.Clock.Now,
+		Sleep:    env.Clock.Sleep,
+		BootID:   "b1",
+		PID:      1,
 	})
 	if err != nil {
 		t.Fatalf("runner.New: %v", err)

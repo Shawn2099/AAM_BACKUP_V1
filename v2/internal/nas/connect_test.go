@@ -14,6 +14,7 @@ import (
 
 	"aam/internal/core/target"
 	"aam/internal/secrets"
+	"aam/internal/testsupport/diskfree"
 	"aam/internal/testsupport/fakeclock"
 	"aam/internal/testsupport/fakewin"
 	"aam/internal/winsys"
@@ -151,6 +152,7 @@ func newNASRig(t *testing.T, mut func(*Options)) *nasRig {
 		WoLBroadcast:          nasTestBroadcast,
 		VersionsRetentionDays: 90,
 		Deps: Deps{
+			DiskFree: diskfree.Fake,
 			Now:      r.clock.Now,
 			Sleep:    r.sleep,
 			Dial:     r.fw.Dial,
@@ -416,6 +418,7 @@ func TestINT_NAS_001_WNetExplicitAfterOtherCredentials(t *testing.T) {
 		Username:   user,
 		SourceMode: "fy",
 		Deps: Deps{
+			DiskFree: diskfree.Fake,
 			Sleep:    realSleep,
 			Dial:     winsys.RealPorts{}.Dial,
 			WNet:     winsys.RealWNet{},
@@ -444,6 +447,7 @@ func TestINT_NAS_002_SessionInheritedByRclone(t *testing.T) {
 		Username:   user,
 		SourceMode: "fy",
 		Deps: Deps{
+			DiskFree: diskfree.Fake,
 			Sleep:    realSleep,
 			Dial:     winsys.RealPorts{}.Dial,
 			WNet:     winsys.RealWNet{},
