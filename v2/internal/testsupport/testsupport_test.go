@@ -75,6 +75,9 @@ func TestTSU_FakeClockAndTempenvAndFakerclone(t *testing.T) {
 // TestM3C02a_NoFakeInProductionBuild: no non-test production package imports a testsupport
 // package in a default build (fakes reach production code only behind testseams, spec 29 s11).
 func TestM3C02a_NoFakeInProductionBuild(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("needs the go toolchain on PATH")
+	}
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatalf("resolve v2 root: %v", err)
@@ -101,6 +104,9 @@ func TestM3C02a_NoFakeInProductionBuild(t *testing.T) {
 // TestM3C02a_FakesBuildUnderTestseams: the testsupport packages used by the M3 rows (fakewin,
 // fakerclone, fakeclock) compile under -tags testseams.
 func TestM3C02a_FakesBuildUnderTestseams(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("needs the go toolchain on PATH")
+	}
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatalf("resolve v2 root: %v", err)

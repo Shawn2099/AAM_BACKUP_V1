@@ -70,6 +70,9 @@ func TestPTH014_StringDefaults(t *testing.T) {
 
 // TestPTH015_LdflagsBuild verifies -ldflags -X overrides Version in the built binary.
 func TestPTH015_LdflagsBuild(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("needs the go toolchain on PATH")
+	}
 	exeName := "aam"
 	if runtime.GOOS == "windows" {
 		exeName += ".exe"

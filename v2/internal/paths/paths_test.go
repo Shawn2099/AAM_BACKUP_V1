@@ -151,6 +151,9 @@ func TestPTH004_TestseamsOverrides(t *testing.T) {
 		return
 	}
 
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("needs the go toolchain on PATH")
+	}
 	fakeHome := t.TempDir()
 	fakeRclone := filepath.Join(t.TempDir(), "fakerclone.exe")
 

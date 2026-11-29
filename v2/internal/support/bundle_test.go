@@ -761,6 +761,9 @@ func TestSUP010_FailedWriteLeavesNoZipAndNoTmpFile(t *testing.T) {
 
 // SUP-011: support must not be imported by notify or mail. Checked with go list -deps.
 func TestSUP011_NotImportedByNotifyOrMail(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("needs the go toolchain on PATH")
+	}
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatalf("resolve module root: %v", err)

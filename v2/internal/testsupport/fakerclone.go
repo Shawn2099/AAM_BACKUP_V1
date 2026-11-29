@@ -2,6 +2,7 @@ package testsupport
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -57,10 +58,24 @@ var (
 	buildErr  error
 )
 
-// BuildFakerclone compiles internal/testsupport/fakerclone once per test binary.
+// EnvFakerclone names a prebuilt fakerclone executable. When it points at an
+// existing file, BuildFakerclone returns that path and never invokes the go tool.
+const EnvFakerclone = "AAM_TEST_FAKERCLONE"
+
+// BuildFakerclone compiles internal/testsupport/fakerclone once per test binary,
+// or returns the prebuilt executable named by AAM_TEST_FAKERCLONE.
 func BuildFakerclone(t testing.TB) string {
 	t.Helper()
+	if p := os.Getenv(EnvFakerclone); p != "" {
+		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+			return p
+		}
+	}
 	buildOnce.Do(func() {
+		if _, err := exec.LookPath("go"); err != nil {
+			buildErr = fmt.Errorf("go toolchain not found: set %s to a prebuilt fakerclone.exe (%w)", EnvFakerclone, err)
+			return
+		}
 		dir, err := os.MkdirTemp("", "aam-fakerclone-*")
 		if err != nil {
 			buildErr = err
@@ -75,9 +90,7 @@ func BuildFakerclone(t testing.TB) string {
 		cmd := exec.Command("go", "build", "-o", builtExe, "./internal/testsupport/fakerclone")
 		cmd.Dir = modRoot
 		if out, err := cmd.CombinedOutput(); err != nil {
-			buildErr = &exec.ExitError{}
-			_ = out
-			buildErr = err
+			buildErr = fmt.Errorf("go build fakerclone failed (set %s to a prebuilt fakerclone.exe to skip the build): %w\n%s", EnvFakerclone, err, out)
 		}
 	})
 	if buildErr != nil {

@@ -139,6 +139,9 @@ func v2Root(t *testing.T) string {
 
 // TestPTH005_LayerRule checks package dependencies via `go list` and verifies fixture violations fail.
 func TestPTH005_LayerRule(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("needs the go toolchain on PATH")
+	}
 	root := v2Root(t)
 	cmd := exec.Command("go", "list", "-f", `{{.ImportPath}}|{{join .Imports ","}}`, "./...")
 	cmd.Dir = root
