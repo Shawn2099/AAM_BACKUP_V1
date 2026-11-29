@@ -1,0 +1,655 @@
+package web
+
+// View models for the status page: the hero (17 s6.7.1), the 30-night strip (17 s6.7.2) and the
+// running and queued progress lines (17 s6.7.4). Every function here is pure. The caller loads the
+// snapshot (runs, open incidents, settings) and passes the clock in; nothing reads the database,
+// the filesystem or time.Now.
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"sort"
+	"time"
+
+	"aam/internal/buildinfo"
+	"aam/internal/core/faults"
+	"aam/internal/core/fy"
+	"aam/internal/core/schedule"
+	"aam/internal/core/status"
+	"aam/internal/store"
+)
+
+// OverdueGrace is added to period + max_hours before a row turns red as overdue (17 s6.7.1 rule 4).
+// The value is the GO_ARCHITECTURE_V3 constants table entry "Overdue grace 2 h".
+const OverdueGrace = 2 * time.Hour
+
+// Colour is the hero row colour (17 s6.7.1).
+type Colour string
+
+const (
+	ColourGreen Colour = "green"
+	ColourAmber Colour = "amber"
+	ColourRed   Colour = "red"
+)
+
+// colourRank orders the colours for "worst of".
+func colourRank(c Colour) int {
+	switch c {
+	case ColourRed:
+		return 2
+	case ColourAmber:
+		return 1
+	}
+	return 0
+}
+
+func worseColour(a, b Colour) Colour {
+	if colourRank(b) > colourRank(a) {
+		return b
+	}
+	return a
+}
+
+// HeroTarget is one job-table target as the hero needs it.
+type HeroTarget struct {
+	Name       string // "cloud" | "nas"
+	SourcePath string // config source.path, for "Whole drive (<path>)"
+	Schedule   string // schedule spec, e.g. "daily 18:00"
+	MaxHours   int    // target max_hours config key
+}
+
+// HeroInput is the loaded snapshot (17 s6.7). BuildHero is pure over it.
+type HeroInput struct {
+	Now       time.Time
+	Targets   []HeroTarget      // job-table order: cloud first, then nas
+	Settings  map[string]string // raw stored values keyed by store.KeyBaselineSince(target) etc.
+	Runs      []store.Run       // job "backup" rows of all targets, any FY, incl QUEUED/RUNNING
+	Incidents []store.Incident  // open incidents
+}
+
+// HeroRow is one hero line. Kind is "whole_drive" (FY "") or "fy".
+type HeroRow struct {
+	Target  string
+	Kind    string
+	FY      string // "FY26-27" or ""
+	Label   string // "Whole drive (<path>)" or "FY26-27 (this year)"
+	Colour  Colour
+	Text    string
+	DataAge string // "Data age 20 h (target: every 24 h)"; "" when no good row
+}
+
+// Hero is the status hero.
+type Hero struct {
+	Overall string
+	Rows    []HeroRow
+}
+
+// Overall answers above the hero rows (17 s6.7.1).
+const (
+	overallAllGreen      = "Yes. All backups are current."
+	overallFirstUpload   = "Not yet: the first upload is still running."
+	overallAmber         = "Yes, but something needs attention."
+	overallRed           = "No. Action needed."
+	firstUploadStartText = "First upload starting"
+)
+
+// BuildHero derives the hero from the snapshot (17 s6.7.1).
+func BuildHero(in HeroInput) Hero {
+	var h Hero
+	var results []rowResult
+	for _, t := range in.Targets {
+		baseline := parseBaseline(in.Settings[store.KeyBaselineSince(t.Name)])
+		firstUpload := inFirstUpload(t.Name, baseline, in.Runs)
+		period := periodOf(t.Schedule, in.Now)
+		maxH := time.Duration(t.MaxHours) * time.Hour
+
+		// Whole drive: every FY of the target counts.
+		whole := scope{target: t.Name, anyFY: true}
+		res := evalRow(in.Now, whole, in.Runs, firstUpload, period, maxH)
+		res.colour = applyIncidents(res.colour, t.Name, "", in.Incidents)
+		results = append(results, res)
+		h.Rows = append(h.Rows, HeroRow{
+			Target: t.Name, Kind: "whole_drive", Label: "Whole drive (" + t.SourcePath + ")",
+			Colour: res.colour, Text: res.text, DataAge: res.dataAge,
+		})
+
+		for _, line := range heroFYRows(in.Now) {
+			sc := scope{target: t.Name, fy: line.name}
+			res := evalRow(in.Now, sc, in.Runs, firstUpload, period, maxH)
+			res.colour = applyIncidents(res.colour, t.Name, line.name, in.Incidents)
+			results = append(results, res)
+			h.Rows = append(h.Rows, HeroRow{
+				Target: t.Name, Kind: "fy", FY: line.name, Label: line.label,
+				Colour: res.colour, Text: res.text, DataAge: res.dataAge,
+			})
+		}
+	}
+	h.Overall = overallAnswer(results)
+	return h
+}
+
+// fyLine is one FY row of a target.
+type fyLine struct {
+	name  string
+	label string
+}
+
+// heroFYRows lists the FY rows each target shows. C06 emits the current FY only.
+// EXTENSION POINT (C07): add the previous FY row (17 s6.7.1 fy rule: effective state active or held,
+// label "FY25-26 (last year)") and the next FY row (next pass active, label "FY27-28 (next year)") here,
+// and the grey retired line (fy_retired_at) under the hero.
+func heroFYRows(now time.Time) []fyLine {
+	cur := fy.Of(now).Name()
+	return []fyLine{{name: cur, label: cur + " (this year)"}}
+}
+
+// rowResult is one evaluated hero row before the rows are assembled.
+type rowResult struct {
+	colour      Colour
+	text        string
+	dataAge     string
+	firstUpload bool // amber from rule 1 alone (before any incident)
+}
+
+// evalRow applies the first-match rule table of 17 s6.7.1 (rules 1, 3, 4, 5, 6, 7; rule 2 is C07).
+func evalRow(now time.Time, sc scope, runs []store.Run, firstUpload bool, period, maxH time.Duration) rowResult {
+	good := latestGood(sc, runs)
+	var res rowResult
+	if good != nil {
+		age := now.Sub(*good.StartedAt)
+		res.dataAge = fmt.Sprintf("Data age %s (target: every %s)", ageText(age), ageText(period))
+	}
+
+	// Rule 1: first-upload state (target level).
+	if firstUpload {
+		res.colour = ColourAmber
+		res.text = firstUploadText(sc, runs)
+		res.firstUpload = true
+		return res
+	}
+	// Rule 3: no good row for this (target, fy).
+	if good == nil {
+		res.colour, res.text = ColourRed, "Not backed up yet"
+		return res
+	}
+	// Rule 4: overdue. Age is measured from the started_at of the latest good row.
+	age := now.Sub(*good.StartedAt)
+	if age > period+maxH+OverdueGrace {
+		res.colour, res.text = ColourRed, "Not backed up for "+ageText(age)
+		return res
+	}
+	// Rules 5 and 6: category of the newest terminal row.
+	if nt := newestTerminal(sc, runs); nt != nil {
+		d := parseDetail(nt.DetailJSON)
+		switch status.Category(status.Status(nt.Status)) {
+		case status.CatAction:
+			res.colour, res.text = ColourRed, failureText(*nt, d)
+			return res
+		case status.CatAttention:
+			res.colour, res.text = ColourAmber, runLabel(*nt, d)
+			return res
+		}
+	}
+	// Rule 7.
+	res.colour, res.text = ColourGreen, "Protected"
+	return res
+}
+
+// overallAnswer picks the answer above the rows (17 s6.7.1).
+func overallAnswer(results []rowResult) string {
+	worst := ColourGreen
+	for _, r := range results {
+		worst = worseColour(worst, r.colour)
+	}
+	switch worst {
+	case ColourRed:
+		return overallRed
+	case ColourAmber:
+		for _, r := range results {
+			if r.colour == ColourAmber && !r.firstUpload {
+				return overallAmber
+			}
+		}
+		return overallFirstUpload
+	}
+	return overallAllGreen
+}
+
+// applyIncidents raises a row colour from open incidents (17 s6.7.1 incident rule). An ACTION incident
+// raises the row to red and a WARNING raises it to amber. A TARGET-guard incident and a stale incident
+// match every row of the target. Any other incident matches only the row of its own FY.
+func applyIncidents(colour Colour, target, rowFY string, incs []store.Incident) Colour {
+	for _, inc := range incs {
+		if inc.Target != target {
+			continue
+		}
+		guardTarget := inc.Guard != nil && *inc.Guard == "TARGET"
+		if !guardTarget && inc.Class != "stale" && inc.FY != rowFY {
+			continue
+		}
+		switch inc.Kind {
+		case "ACTION":
+			colour = worseColour(colour, ColourRed)
+		case "WARNING":
+			colour = worseColour(colour, ColourAmber)
+		}
+	}
+	return colour
+}
+
+// firstUploadText is rule 1's text: the bytes left from the newest row that carries
+// detail.first_upload, else from the RUNNING progress of the scope.
+func firstUploadText(sc scope, runs []store.Run) string {
+	left, ok := firstUploadLeft(sc, runs)
+	if !ok {
+		return firstUploadStartText
+	}
+	return "First upload in progress: " + faults.FormatBytes(left) + " left"
+}
+
+func firstUploadLeft(sc scope, runs []store.Run) (int64, bool) {
+	var best *store.Run
+	var bestLeft int64
+	for i := range runs {
+		r := &runs[i]
+		if !sc.match(*r) {
+			continue
+		}
+		d := parseDetail(r.DetailJSON)
+		if d.FirstUpload == nil || d.FirstUpload.BytesTotal <= 0 {
+			continue
+		}
+		if best == nil || r.ID > best.ID {
+			best = r
+			bestLeft = clampZero(d.FirstUpload.BytesTotal - d.FirstUpload.BytesDone)
+		}
+	}
+	if best != nil {
+		return bestLeft, true
+	}
+	best = nil
+	for i := range runs {
+		r := &runs[i]
+		if !sc.match(*r) || r.Status != string(status.Running) {
+			continue
+		}
+		d := parseDetail(r.DetailJSON)
+		if d.Progress == nil || d.Progress.TotalBytes <= 0 {
+			continue
+		}
+		if best == nil || r.ID > best.ID {
+			best = r
+			bestLeft = clampZero(d.Progress.TotalBytes - d.Progress.Bytes)
+		}
+	}
+	if best != nil {
+		return bestLeft, true
+	}
+	return 0, false
+}
+
+func clampZero(n int64) int64 {
+	if n < 0 {
+		return 0
+	}
+	return n
+}
+
+// scope selects the backup rows one hero row or one strip is built from. With anyFY the FY is not
+// compared (the whole-drive row).
+type scope struct {
+	target string
+	fy     string
+	anyFY  bool
+}
+
+func (s scope) match(r store.Run) bool {
+	return r.Job == "backup" && r.Target == s.target && (s.anyFY || r.FY == s.fy)
+}
+
+// inFirstUpload is rule 1's target-level test: no good backup row of target started at or after the
+// baseline. A missing or unreadable baseline counts as first-upload state.
+func inFirstUpload(target string, baseline *time.Time, runs []store.Run) bool {
+	if baseline == nil {
+		return true
+	}
+	sc := scope{target: target, anyFY: true}
+	for i := range runs {
+		r := runs[i]
+		if !sc.match(r) || r.StartedAt == nil || !status.IsGood(r.Job, status.Status(r.Status)) {
+			continue
+		}
+		if !r.StartedAt.Before(*baseline) {
+			return false
+		}
+	}
+	return true
+}
+
+// parseBaseline reads a baseline_since setting. Empty or unparsable values give nil.
+func parseBaseline(raw string) *time.Time {
+	if raw == "" {
+		return nil
+	}
+	t, err := buildinfo.ParseTS(raw)
+	if err != nil {
+		return nil
+	}
+	return &t
+}
+
+// periodOf is the schedule period at now: Next - Latest in IST (17 s6.7.1 definitions). An invalid
+// schedule gives 0; config validation rejects those before they reach here.
+func periodOf(spec string, now time.Time) time.Duration {
+	s, err := schedule.Parse(spec)
+	if err != nil {
+		return 0
+	}
+	return schedule.Next(s, now).Sub(schedule.Latest(s, now))
+}
+
+// latestGood is the good backup row of the scope with the latest started_at (ID breaks ties).
+func latestGood(sc scope, runs []store.Run) *store.Run {
+	var best *store.Run
+	for i := range runs {
+		r := &runs[i]
+		if !sc.match(*r) || r.StartedAt == nil || !status.IsGood(r.Job, status.Status(r.Status)) {
+			continue
+		}
+		if best == nil || r.StartedAt.After(*best.StartedAt) ||
+			(r.StartedAt.Equal(*best.StartedAt) && r.ID > best.ID) {
+			best = r
+		}
+	}
+	return best
+}
+
+// newestTerminal is the terminal backup row of the scope with the highest ID. The list order of the
+// runs is not relied on.
+func newestTerminal(sc scope, runs []store.Run) *store.Run {
+	var best *store.Run
+	for i := range runs {
+		r := &runs[i]
+		if !sc.match(*r) || !status.IsTerminal(status.Status(r.Status)) {
+			continue
+		}
+		if best == nil || r.ID > best.ID {
+			best = r
+		}
+	}
+	return best
+}
+
+// runDetail is the part of runs.detail_json the views read (07 s3.6 keys).
+type runDetail struct {
+	FirstUpload *firstUploadDetail `json:"first_upload"`
+	Progress    *progressDetail    `json:"progress"`
+	LockedCount int64              `json:"locked_count"`
+}
+
+type firstUploadDetail struct {
+	BytesDone  int64 `json:"bytes_done"`
+	BytesTotal int64 `json:"bytes_total"`
+}
+
+type progressDetail struct {
+	Bytes          int64  `json:"bytes"`
+	TotalBytes     int64  `json:"total_bytes"`
+	Transfers      int64  `json:"transfers"`
+	TotalTransfers int64  `json:"total_transfers"`
+	UpdatedAt      string `json:"updated_at"`
+}
+
+// parseDetail reads detail_json. A missing or malformed value reads as empty.
+func parseDetail(s string) runDetail {
+	var d runDetail
+	if s == "" {
+		return d
+	}
+	if err := json.Unmarshal([]byte(s), &d); err != nil {
+		return runDetail{}
+	}
+	return d
+}
+
+// runLabel is the status label of a row (status.Label with its reason and locked count).
+func runLabel(r store.Run, d runDetail) string {
+	reason := ""
+	if r.StatusReason != nil {
+		reason = *r.StatusReason
+	}
+	return status.Label(status.Status(r.Status), reason, int(d.LockedCount))
+}
+
+// failureText is "<status label>: <fault title>" for an action row; the label alone when the row has no
+// known fault code (MISSED, ABANDONED and similar).
+func failureText(r store.Run, d runDetail) string {
+	label := runLabel(r, d)
+	if r.FaultCode != nil && *r.FaultCode != "" {
+		if f, ok := faults.Lookup(*r.FaultCode); ok {
+			return label + ": " + f.Title
+		}
+	}
+	return label
+}
+
+// ageText renders an age: "<n> min" below 1 h, "<n> h" below 48 h, else "<n> days", each floored.
+func ageText(d time.Duration) string {
+	if d < 0 {
+		d = 0
+	}
+	switch {
+	case d < time.Hour:
+		return fmt.Sprintf("%d min", int(d/time.Minute))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%d h", int(d/time.Hour))
+	}
+	return fmt.Sprintf("%d days", int(d/(24*time.Hour)))
+}
+
+// BoxState is the state of one strip box.
+type BoxState string
+
+const (
+	BoxNone      BoxState = "none"
+	BoxOK        BoxState = "ok"
+	BoxAttention BoxState = "attention"
+	BoxAction    BoxState = "action"
+)
+
+// StripBox is one of the 30 day boxes (17 s6.7.2).
+type StripBox struct {
+	Date  string // IST day, "2006-01-02"
+	State BoxState
+	Title string // "27 Nov: <label of worst row>"; "27 Nov" when no rows
+	Href  string // "/runs?target=<t>"
+}
+
+// StripRow is the 30-night strip of one target, oldest first.
+type StripRow struct {
+	Target string
+	Boxes  []StripBox
+}
+
+// StripInput is the strip snapshot. Runs may hold any job, target or status.
+type StripInput struct {
+	Now     time.Time
+	Targets []string
+	Runs    []store.Run
+}
+
+const stripDays = 30
+
+// BuildStrip derives the 30-night strip per target (17 s6.7.2). Targets keep the given order.
+func BuildStrip(in StripInput) []StripRow {
+	ist := buildinfo.IST()
+	today := in.Now.In(ist)
+	days := make([]time.Time, stripDays)
+	index := make(map[string]int, stripDays)
+	for i := range days {
+		d := time.Date(today.Year(), today.Month(), today.Day()-(stripDays-1-i), 0, 0, 0, 0, ist)
+		days[i] = d
+		index[d.Format("2006-01-02")] = i
+	}
+
+	rows := make([]StripRow, 0, len(in.Targets))
+	for _, target := range in.Targets {
+		worst := make([]*store.Run, stripDays)
+		for i := range in.Runs {
+			r := &in.Runs[i]
+			if r.Job != "backup" || r.Target != target {
+				continue
+			}
+			st := status.Status(r.Status)
+			if !status.IsTerminal(st) || status.Category(st) == status.CatIdle {
+				continue
+			}
+			when := r.ScheduledFor
+			if r.StartedAt != nil {
+				when = *r.StartedAt
+			}
+			slot, ok := index[when.In(ist).Format("2006-01-02")]
+			if !ok {
+				continue
+			}
+			if worst[slot] == nil || rankOfRun(*r) > rankOfRun(*worst[slot]) ||
+				(rankOfRun(*r) == rankOfRun(*worst[slot]) && r.ID > worst[slot].ID) {
+				worst[slot] = r
+			}
+		}
+
+		boxes := make([]StripBox, stripDays)
+		href := "/runs?target=" + url.QueryEscape(target)
+		for i, d := range days {
+			day := d.Format("2 Jan")
+			box := StripBox{Date: d.Format("2006-01-02"), State: BoxNone, Title: day, Href: href}
+			if w := worst[i]; w != nil {
+				box.State = stripState(status.Category(status.Status(w.Status)))
+				box.Title = day + ": " + runLabel(*w, parseDetail(w.DetailJSON))
+			}
+			boxes[i] = box
+		}
+		rows = append(rows, StripRow{Target: target, Boxes: boxes})
+	}
+	return rows
+}
+
+// rankOfRun orders strip categories for "worst of the day": action > attention > ok.
+func rankOfRun(r store.Run) int {
+	switch status.Category(status.Status(r.Status)) {
+	case status.CatAction:
+		return 3
+	case status.CatAttention:
+		return 2
+	case status.CatOK:
+		return 1
+	}
+	return 0
+}
+
+func stripState(c status.Cat) BoxState {
+	switch c {
+	case status.CatAction:
+		return BoxAction
+	case status.CatAttention:
+		return BoxAttention
+	case status.CatOK:
+		return BoxOK
+	}
+	return BoxNone
+}
+
+// ProgressRow is one running or queued line of the status page (17 s6.7.4).
+type ProgressRow struct {
+	Running bool
+	Heading string // "cloud FY26-27: Copying", or "Waiting: backup cloud FY26-27 (queued 28 Nov 17:30)"
+	Detail  string // "1.0 GiB of 4.0 GiB (25%), 12 of 40 files, updated 20 s ago"; "" without detail.progress
+}
+
+// BuildProgress lists the RUNNING and QUEUED rows, oldest ID first.
+func BuildProgress(runs []store.Run, now time.Time) []ProgressRow {
+	sorted := make([]store.Run, len(runs))
+	copy(sorted, runs)
+	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].ID < sorted[j].ID })
+
+	ist := buildinfo.IST()
+	var out []ProgressRow
+	for _, r := range sorted {
+		switch status.Status(r.Status) {
+		case status.Running:
+			d := parseDetail(r.DetailJSON)
+			row := ProgressRow{Running: true, Heading: joinParts(r.Target, r.FY) + ": " + phaseLabel(r.Phase)}
+			if d.Progress != nil {
+				row.Detail = progressText(*d.Progress, now)
+			}
+			out = append(out, row)
+		case status.Queued:
+			queued := r.EnqueuedAt.In(ist).Format("2 Jan 15:04")
+			out = append(out, ProgressRow{
+				Heading: "Waiting: " + joinParts(r.Job, r.Target, r.FY) + " (queued " + queued + ")",
+			})
+		}
+	}
+	return out
+}
+
+// phaseLabel maps a run phase to its label (17 s6.7.4). An unknown or empty phase reads "Running".
+func phaseLabel(phase string) string {
+	switch phase {
+	case "prepare":
+		return "Preparing"
+	case "guards":
+		return "Safety checks"
+	case "plan":
+		return "Counting changes"
+	case "transfer":
+		return "Copying"
+	case "verify":
+		return "Checking the copy"
+	case "post":
+		return "Finishing"
+	case "check":
+		return "Auditing"
+	}
+	return "Running"
+}
+
+// progressText renders detail.progress: bytes (with percent when total_bytes > 0), files, and the age
+// of the last update when the progress carries updated_at.
+func progressText(p progressDetail, now time.Time) string {
+	s := faults.FormatBytes(p.Bytes) + " of " + faults.FormatBytes(p.TotalBytes)
+	if p.TotalBytes > 0 {
+		s += fmt.Sprintf(" (%d%%)", 100*p.Bytes/p.TotalBytes)
+	}
+	s += ", " + faults.FormatCount(p.Transfers) + " of " + faults.FormatCount(p.TotalTransfers) + " files"
+	if at, err := buildinfo.ParseTS(p.UpdatedAt); err == nil {
+		s += ", updated " + shortAgeText(now.Sub(at)) + " ago"
+	}
+	return s
+}
+
+// shortAgeText is ageText with seconds below one minute.
+func shortAgeText(d time.Duration) string {
+	if d < 0 {
+		d = 0
+	}
+	if d < time.Minute {
+		return fmt.Sprintf("%d s", int(d/time.Second))
+	}
+	return ageText(d)
+}
+
+func joinParts(parts ...string) string {
+	out := ""
+	for _, p := range parts {
+		if p == "" {
+			continue
+		}
+		if out != "" {
+			out += " "
+		}
+		out += p
+	}
+	return out
+}

@@ -50,7 +50,7 @@ type Constants struct {
 // DefaultConstants returns production watchdog constants (03 s9).
 func DefaultConstants() Constants {
 	return Constants{
-		OverdueGrace:          4 * time.Hour,
+		OverdueGrace:          2 * time.Hour,
 		HeartbeatStaleKill:    30 * time.Minute,
 		WatchdogMaxRuntime:    60 * time.Second,
 		StopPendingKill:       10 * time.Minute,

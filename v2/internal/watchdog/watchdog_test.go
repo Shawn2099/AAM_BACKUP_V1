@@ -139,6 +139,6 @@ func TestWDG_Rules0to4(t *testing.T) {
 		OpenIncident: false,
 	}, now, 4*time.Hour)
 	if !od {
-		t.Fatal("expected overdue at 40h > 24+6+4h")
+		t.Fatal("expected overdue at 40h > 24+6+2h")
 	}
 }
