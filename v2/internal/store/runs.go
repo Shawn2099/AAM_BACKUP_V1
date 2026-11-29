@@ -892,6 +892,52 @@ func (d *DB) ListRuns(ctx context.Context, f RunFilter) ([]Run, error) {
 	return scanRuns(rows)
 }
 
+// BackupRowsNewestFirst returns the backup rows of (target, fy) whose status is not QUEUED, RUNNING, MISSED or
+// RETIRED (02 s3.3, R,T), newest id first. ABANDONED rows are included. limit <= 0 returns every matching row:
+// SQLite LIMIT 0 would return nothing, so the LIMIT clause is left out in that case.
+func (d *DB) BackupRowsNewestFirst(ctx context.Context, target, fy string, limit int) ([]Run, error) {
+	return backupRowsNewestFirstQ(ctx, d.r, target, fy, limit)
+}
+
+// BackupRowsNewestFirst is the in-transaction form of DB.BackupRowsNewestFirst.
+func (tx *Tx) BackupRowsNewestFirst(ctx context.Context, target, fy string, limit int) ([]Run, error) {
+	return backupRowsNewestFirstQ(ctx, tx.tx, target, fy, limit)
+}
+
+func backupRowsNewestFirstQ(ctx context.Context, q rowsQuerier, target, fy string, limit int) ([]Run, error) {
+	query := `SELECT ` + runSelectCols + ` FROM runs
+		WHERE job = 'backup' AND target = ? AND fy = ?
+		  AND status NOT IN ('QUEUED', 'RUNNING', 'MISSED', 'RETIRED')
+		ORDER BY id DESC`
+	args := []any{target, fy}
+	if limit > 0 {
+		query += ` LIMIT ?`
+		args = append(args, limit)
+	}
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanRuns(rows)
+}
+
+// RowsInPeriod returns the rows of (job, target) with from <= scheduled_for < to (half-open, 02 s3.3, R),
+// ordered by scheduled_for, id. Rows of every status are returned. Timestamps are written with buildinfo.TS,
+// so the text comparison is the time order.
+func (d *DB) RowsInPeriod(ctx context.Context, job, target string, from, to time.Time) ([]Run, error) {
+	rows, err := d.r.QueryContext(ctx, `
+		SELECT `+runSelectCols+` FROM runs
+		WHERE job = ? AND target = ? AND scheduled_for >= ? AND scheduled_for < ?
+		ORDER BY scheduled_for, id`,
+		job, target, buildinfo.TS(from), buildinfo.TS(to))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanRuns(rows)
+}
+
 // MaxStartedAt returns the newest started_at over all runs whose id is not excludeRunID (0 excludes
 // nothing), or nil when no run has started (spec 02 s3.3; clockcheck s3.1). The caller passes its own
 // runs.id so that its own start does not count as history. started_at is IST RFC3339 text, so the
