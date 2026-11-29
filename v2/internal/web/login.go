@@ -1,0 +1,128 @@
+package web
+
+// Login core and logout response (17 s6.5, s13.2 WEB-113..WEB-123). The verifier, the
+// failure sleeper and the logger are injected, and `now` is passed in, so the logic is
+// testable without a clock or Argon2 on the hot path. The HTTP handler (M5-C08) turns
+// loginResult into a response; nothing here touches a request except logoutResponse.
+
+import (
+	"log/slog"
+	"net/http"
+	"sync"
+	"time"
+
+	"aam/internal/password"
+)
+
+// LoginFailDelay is the sleep after a failed login (17 s8, s6.5).
+const LoginFailDelay = time.Second
+
+// Login outcomes, as written to the `login` log record (17 s9).
+const (
+	outcomeOK        = "ok"
+	outcomeFail      = "fail"
+	outcomeHashError = "hash_error"
+)
+
+// loginGate serialises login verification behind one mutex (17 s6.5 step 2).
+type loginGate struct {
+	mu     sync.Mutex
+	verify func(phc, pw string) (bool, error)
+	sleep  func(time.Duration)
+	log    *slog.Logger
+}
+
+// loginResult is what the login handler needs from one attempt.
+type loginResult struct {
+	Status   int           // 303 on success, 400 for an empty or oversize password, 401 for a failure
+	Message  string        // body text for 400 and 401; empty on 303
+	Role     string        // roleAdmin or roleViewer on success; "" otherwise
+	Claims   sessionClaims // on success: Issued = now; AdminUnix = now for admin, 0 for viewer
+	Location string        // on success: safeNext(next); empty otherwise
+}
+
+// newLoginGate builds the gate. verify is password.Verify in production, sleep is
+// time.Sleep, and log receives one "login" record per attempt that reached verification.
+func newLoginGate(verify func(phc, pw string) (bool, error), sleep func(time.Duration), log *slog.Logger) *loginGate {
+	return &loginGate{verify: verify, sleep: sleep, log: log}
+}
+
+// attempt runs the 17 s6.5 steps 1-6 for one POST /login. adminHash and viewerHash are the
+// stored PHC strings ("" means not set). A failure sleeps LoginFailDelay while the mutex is held.
+func (g *loginGate) attempt(adminHash, viewerHash, pw, next string, now time.Time) loginResult {
+	// Step 1: an empty or oversize password is refused before any verification or sleep.
+	if pw == "" || len(pw) > password.PasswordMaxLength {
+		return loginResult{Status: http.StatusBadRequest, Message: "Enter the password."}
+	}
+
+	role, outcome := g.gated(adminHash, viewerHash, pw)
+	switch outcome {
+	case outcomeOK:
+		g.log.Info("login", "outcome", outcomeOK, "role", role)
+		claims := sessionClaims{
+			Role:   role,
+			Issued: now.Unix(),
+			FP:     password.Fingerprint(adminHash, viewerHash),
+		}
+		if role == roleAdmin {
+			claims.AdminUnix = now.Unix()
+		}
+		return loginResult{Status: http.StatusSeeOther, Role: role, Claims: claims, Location: safeNext(next)}
+	case outcomeHashError:
+		g.log.Error("login", "outcome", outcomeHashError)
+	default:
+		g.log.Info("login", "outcome", outcomeFail)
+	}
+	return loginResult{Status: http.StatusUnauthorized, Message: "Wrong password."}
+}
+
+// gated runs the verification under the global mutex (17 s6.5 steps 2-5). Every failure,
+// including a hash error, sleeps LoginFailDelay before the mutex is released.
+func (g *loginGate) gated(adminHash, viewerHash, pw string) (role, outcome string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	role, outcome = g.check(adminHash, viewerHash, pw)
+	if outcome != outcomeOK {
+		g.sleep(LoginFailDelay)
+	}
+	return role, outcome
+}
+
+// check verifies pw against the admin hash, then the viewer hash when one is set. A Verify
+// error stops at once: the viewer hash is not tried after an error on either hash.
+func (g *loginGate) check(adminHash, viewerHash, pw string) (role, outcome string) {
+	ok, err := g.verify(adminHash, pw)
+	if err != nil {
+		return "", outcomeHashError
+	}
+	if ok {
+		return roleAdmin, outcomeOK
+	}
+	if viewerHash == "" {
+		return "", outcomeFail
+	}
+	ok, err = g.verify(viewerHash, pw)
+	if err != nil {
+		return "", outcomeHashError
+	}
+	if ok {
+		return roleViewer, outcomeOK
+	}
+	return "", outcomeFail
+}
+
+// logoutResponse writes the POST /logout response (17 s6.5): the session cookie is cleared
+// with the same attributes as a login cookie, then 303 to /login.
+func logoutResponse(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1, // written as Max-Age=0
+		Secure:   true,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+	})
+	w.Header().Set("Location", "/login")
+	w.WriteHeader(http.StatusSeeOther)
+}
