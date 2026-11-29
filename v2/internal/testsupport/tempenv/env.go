@@ -103,6 +103,11 @@ func New(t testing.TB, o Options) *Env {
 	}
 
 	sec := secrets.Open(p.Secrets(), testCipher{})
+	if len(o.Secrets) > 0 {
+		if err := sec.Create(); err != nil {
+			t.Fatalf("tempenv secrets.Create: %v", err)
+		}
+	}
 	for k, v := range o.Secrets {
 		if _, err := sec.Set(k, []byte(v)); err != nil {
 			t.Fatalf("tempenv secrets.Set(%q): %v", k, err)

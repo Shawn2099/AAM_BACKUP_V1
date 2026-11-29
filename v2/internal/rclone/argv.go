@@ -375,6 +375,21 @@ func BuildRestore(k Kind, remote, folder, dest, runDir string, t TreeOpts) ([]st
 	return args, nil
 }
 
+// BuildRestoreList returns the restore_list argv (spec 23 s7, PROPOSED row 16): one level of folders
+// under path. Exit 3 means the path is missing; the caller maps it.
+func BuildRestoreList(k Kind, path, runDir string) ([]string, error) {
+	if err := validateKindAndRunDir(k, runDir); err != nil {
+		return nil, err
+	}
+	if path == "" {
+		return nil, fmt.Errorf("%w: empty path", ErrBadArgs)
+	}
+	args := []string{"lsjson", path, "--max-depth", "1", "--dirs-only", "--no-mimetype"}
+	args = appendLog(args, runDir, "restore_list")
+	args = appendNet(args)
+	return args, nil
+}
+
 // restoreFolderOK rejects absolute, drive-qualified and parent-escaping restore folders.
 func restoreFolderOK(folder string) bool {
 	f := strings.ReplaceAll(folder, `\`, "/")

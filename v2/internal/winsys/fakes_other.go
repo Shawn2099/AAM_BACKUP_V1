@@ -156,3 +156,9 @@ func DHCPEnabled(net.IP) (bool, error) { return false, nil }
 
 // OSVersion names the non-Windows build; it is never empty.
 func OSVersion() string { return "non-Windows build (fake)" }
+
+// RunElevated is the non-Windows stand-in for ShellExecute "runas": always an error.
+func RunElevated(string, []string) error { return errNotWindows }
+
+// NotifyConsoleClose is the non-Windows stand-in: nothing is ever delivered, stop is a no-op.
+func NotifyConsoleClose(func()) (stop func()) { return func() {} }
