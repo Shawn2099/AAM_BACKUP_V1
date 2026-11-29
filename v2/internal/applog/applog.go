@@ -53,6 +53,7 @@ const (
 	EvNASShutdown  = "nas_shutdown"
 	EvRetention    = "retention"
 	EvPanic        = "panic"
+	EvPasswordSet  = "password_set"
 )
 
 // LogReopenAfter is the minimum interval before retrying a failed log file open.
