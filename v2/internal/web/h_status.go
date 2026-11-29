@@ -34,19 +34,20 @@ const statusRecentRows = 1000
 // statusPage is the data of status.html.
 type statusPage struct {
 	layoutData
-	Admin     bool // admin session: the buttons need no password hint
-	Done      string
-	Banners   []Banner
-	Hero      Hero
-	Groups    []heroGroup // the hero rows, one group per target
-	HeroClass string      // colour class of the hero: "green", "amber" or "red"
-	Retired   []string
-	Prompts   []promptView
-	Progress  []ProgressRow
-	AuditRuns []runNowView // "Run safety audit now" per target (17 s6.10); empty when every target is busy or has no audit row
-	Strip     []stripView
-	Version   string
-	Updated   string // "13:30:00 IST"
+	Admin      bool // admin session: the buttons need no password hint
+	Done       string
+	Banners    []Banner
+	Hero       Hero
+	Groups     []heroGroup // the hero rows, one group per target
+	HeroClass  string      // colour class of the hero: "green", "amber" or "red"
+	Retired    []string
+	Prompts    []promptView
+	Progress   []ProgressRow
+	BackupRuns []runNowView // "Run backup now" per target (17 s6.10); empty when every target is busy or has no backup row
+	AuditRuns  []runNowView // "Run safety audit now" per target (17 s6.10); empty when every target is busy or has no audit row
+	Strip      []stripView
+	Version    string
+	Updated    string // "13:30:00 IST"
 }
 
 // promptView is a Prompt with its buttons as form values (17 s6.7.3).
@@ -68,30 +69,42 @@ type buttonView struct {
 	RunNow    string
 }
 
-// runNowView is one "Run safety audit now" form of the status page (17 s6.10). Label is the target's
-// display name, shown above the button; Target is the form value.
+// runNowView is one "Run backup now" or "Run safety audit now" form of the status page (17 s6.10).
+// Label is the target's display name, shown above the button; Target is the form value.
 type runNowView struct {
 	Label  string
 	Target string
 }
 
+// backupRunNow lists the targets that get a "Run backup now" button (17 s6.10), the same rule as
+// auditRunNow for the backup job.
+func backupRunNow(d ServerDeps, cfg *config.Config, runs []store.Run) []runNowView {
+	return runNowFor(d, cfg, runs, "backup")
+}
+
 // auditRunNow lists the targets that get a "Run safety audit now" button (17 s6.10): a target with an
-// enabled weekly_audit job-table row and no QUEUED or RUNNING weekly_audit row. The busy check reads the
-// runs of the snapshot; the 409 of the trigger handler stays the real guard.
+// enabled weekly_audit job-table row and no QUEUED or RUNNING weekly_audit row.
 func auditRunNow(d ServerDeps, cfg *config.Config, runs []store.Run) []runNowView {
+	return runNowFor(d, cfg, runs, "weekly_audit")
+}
+
+// runNowFor lists the targets whose run-now button for job is shown (17 s6.10): a target with an enabled
+// job-table row for job and no QUEUED or RUNNING row of job. The busy check reads the runs of the
+// snapshot; the 409 of the trigger handler stays the real guard.
+func runNowFor(d ServerDeps, cfg *config.Config, runs []store.Run, job string) []runNowView {
 	if d.Jobs == nil {
 		return nil
 	}
 	busy := make(map[string]bool)
 	for _, r := range runs {
 		s := status.Status(r.Status)
-		if r.Job == "weekly_audit" && (s == status.Queued || s == status.Running) {
+		if r.Job == job && (s == status.Queued || s == status.Running) {
 			busy[r.Target] = true
 		}
 	}
 	var out []runNowView
 	for _, t := range targetNames(cfg) {
-		if busy[t] || !hasEnabledJob(d, cfg, "weekly_audit", t) {
+		if busy[t] || !hasEnabledJob(d, cfg, job, t) {
 			continue
 		}
 		out = append(out, runNowView{Label: targetDisplayName(t), Target: t})
@@ -241,6 +254,7 @@ func statusPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now ti
 		Retired:    uniqueLines(hero.RetiredLines),
 		Prompts:    promptViews(prompts),
 		Progress:   BuildProgress(runs, now),
+		BackupRuns: backupRunNow(d, cfg, runs),
 		AuditRuns:  auditRunNow(d, cfg, runs),
 		Version:    buildinfo.Version,
 		Updated:    now.In(buildinfo.IST()).Format("15:04:05") + " IST",
