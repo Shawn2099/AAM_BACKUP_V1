@@ -180,14 +180,28 @@ func Run(ctx context.Context, e Env) int {
 	if e.RestoreRoot == "" {
 		e.RestoreRoot = defaultRestoreRoot
 	}
-	if e.Win == nil || e.Tool == nil || e.Config == nil {
+	if e.Win == nil {
+		fmt.Fprintln(e.Out, "Restore is not set up correctly.")
+		return exitFail
+	}
+	in := e.In
+	if in == nil {
+		in = strings.NewReader("") // no input: readLine reads it as "q", so nothing blocks
+	}
+	// A standard user may have no readable config.toml (Config nil). Elevate first; the elevated copy
+	// loads the config itself. Only the elevated run needs Config and Tool.
+	if !e.Win.IsElevated() {
+		s := &session{e: e, in: bufio.NewReader(in), out: e.Out, log: e.Log}
+		return s.elevate()
+	}
+	if e.Tool == nil || e.Config == nil {
 		fmt.Fprintln(e.Out, "Restore is not set up correctly.")
 		return exitFail
 	}
 	now := e.Now().In(buildinfo.IST())
 	s := &session{
 		e:           e,
-		in:          bufio.NewReader(e.In),
+		in:          bufio.NewReader(in),
 		out:         e.Out,
 		log:         e.Log,
 		cfg:         e.Config,
@@ -196,10 +210,6 @@ func Run(ctx context.Context, e Env) int {
 		restoreRoot: e.RestoreRoot,
 	}
 	s.logDir = filepath.Join(s.restoreRoot, s.stamp) + restoreLogSuffix
-
-	if !e.Win.IsElevated() {
-		return s.elevate()
-	}
 
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()

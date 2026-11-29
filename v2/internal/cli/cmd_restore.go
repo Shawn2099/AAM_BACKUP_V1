@@ -39,11 +39,18 @@ func cmdRestore(env Env, args []string) int {
 	cfg, _, err := config.LoadAndValidate(env.Paths.Config(), config.DefaultEnv())
 	if err != nil {
 		// A standard user cannot read Root (22 s6.1 step 5, 03 s10.1), so a non-elevated read of config.toml can fail with
-		// access denied. That is not an invalid config: exit 3 without Event Log 190. restore.Run cannot take over here
-		// because it needs a Config before its own elevation step (see the report).
+		// access denied. That is not an invalid config: no Event Log 190. restore.Run takes over with Config nil and
+		// self-elevates before it needs the config; the elevated copy loads it again.
 		if !env.Win.IsElevated() && errors.Is(err, fs.ErrPermission) {
-			fmt.Fprintln(env.Stderr, "This command needs administrator rights. Open the command prompt with 'Run as administrator'.")
-			return ExitNotElevated
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			return restoreRun(ctx, restore.Env{
+				In:    env.Stdin,
+				Out:   env.Stdout,
+				Paths: env.Paths,
+				Now:   env.Now,
+				Win:   restore.NewWinOps(),
+			})
 		}
 		msg := err.Error()
 		var inv *config.Invalid

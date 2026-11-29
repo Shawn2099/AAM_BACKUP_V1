@@ -701,3 +701,70 @@ func TestINTRST001_RealRcloneCopyNeverOverwrites(t *testing.T) {
 		t.Errorf("new file not restored: %q", b)
 	}
 }
+
+// bareElevateEnv is an Env with no Config, no Tool and no input: what a standard user gets when config.toml cannot
+// be read. Only the elevation surface of fakeWin is used on these paths, so the embedded fakewin stays nil.
+func bareElevateEnv(win *fakeWin) (Env, *bytes.Buffer) {
+	out := &bytes.Buffer{}
+	return Env{Out: out, Win: win}, out
+}
+
+// RST-020: not elevated with no Config and no Tool -> Run elevates first (RunElevated "restore", exit 0 when started),
+// without the "not set up correctly" refusal. The elevated copy loads config.toml itself.
+func TestD215_NotElevatedNoConfigElevatesFirst(t *testing.T) {
+	win := &fakeWin{elevated: false}
+	e, out := bareElevateEnv(win)
+	if code := Run(context.Background(), e); code != 0 {
+		t.Fatalf("exit = %d, want 0; out:\n%s", code, out.String())
+	}
+	if len(win.runElevArgs) != 1 || len(win.runElevArgs[0]) != 1 || win.runElevArgs[0][0] != "restore" {
+		t.Errorf("RunElevated args = %v, want exactly one call with [restore]", win.runElevArgs)
+	}
+	if !strings.Contains(out.String(), elevateMessage) {
+		t.Errorf("missing elevation message; out:\n%s", out.String())
+	}
+	if strings.Contains(out.String(), "not set up correctly") {
+		t.Errorf("refused as not set up correctly before elevating; out:\n%s", out.String())
+	}
+}
+
+// RST-021: not elevated with no Config and no Tool, RunElevated fails -> exit 3 with the declined/failed message.
+func TestD215_NotElevatedNoConfigElevationFails(t *testing.T) {
+	win := &fakeWin{elevated: false, runElevErr: errors.New("uac declined")}
+	e, out := bareElevateEnv(win)
+	if code := Run(context.Background(), e); code != exitNotElevated {
+		t.Fatalf("exit = %d, want %d; out:\n%s", code, exitNotElevated, out.String())
+	}
+	if len(win.runElevArgs) != 1 {
+		t.Errorf("RunElevated calls = %d, want 1", len(win.runElevArgs))
+	}
+	if !strings.Contains(out.String(), elevateFailMessage) {
+		t.Errorf("missing declined/failed message; out:\n%s", out.String())
+	}
+}
+
+// RST-022: elevated with no Config -> exit 1 "not set up correctly"; nothing is elevated and no prompt is shown.
+func TestD215_ElevatedNoConfigNotSetUp(t *testing.T) {
+	win := &fakeWin{elevated: true}
+	e, out := bareElevateEnv(win)
+	if code := Run(context.Background(), e); code != 1 {
+		t.Fatalf("exit = %d, want 1; out:\n%s", code, out.String())
+	}
+	if !strings.Contains(out.String(), "Restore is not set up correctly.") {
+		t.Errorf("missing not-set-up message; out:\n%s", out.String())
+	}
+	if len(win.runElevArgs) != 0 {
+		t.Errorf("RunElevated calls = %d, want 0 when already elevated", len(win.runElevArgs))
+	}
+}
+
+// RST-023: no WinOps -> exit 1 "not set up correctly" before anything else, whatever the other fields are.
+func TestD215_NoWinOpsNotSetUp(t *testing.T) {
+	out := &bytes.Buffer{}
+	if code := Run(context.Background(), Env{Out: out}); code != 1 {
+		t.Fatalf("exit = %d, want 1; out:\n%s", code, out.String())
+	}
+	if !strings.Contains(out.String(), "Restore is not set up correctly.") {
+		t.Errorf("missing not-set-up message; out:\n%s", out.String())
+	}
+}

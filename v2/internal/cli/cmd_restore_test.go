@@ -15,7 +15,10 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strconv"
@@ -296,5 +299,88 @@ func writeTestFile(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// denyOwnRead makes path unreadable for the current user with an icacls deny ACE (the way a standard user meets
+// Root, 03 s10.1) and checks that os.ReadFile now fails with fs.ErrPermission. It skips when icacls cannot do it
+// here. The ACL is reset at cleanup, before t.TempDir removes the folder.
+func denyOwnRead(t *testing.T, path string) {
+	t.Helper()
+	user := os.Getenv("USERNAME")
+	if user == "" {
+		t.Skip("USERNAME not set; cannot build a read-deny ACE")
+	}
+	if out, err := exec.Command("icacls", path, "/deny", user+":(R)").CombinedOutput(); err != nil {
+		t.Skipf("icacls deny not available: %v: %s", err, out)
+	}
+	t.Cleanup(func() { _ = exec.Command("icacls", path, "/reset").Run() })
+	if _, err := os.ReadFile(path); !errors.Is(err, fs.ErrPermission) {
+		t.Skipf("config.toml still readable after deny ACE (err=%v); cannot reach the permission path", err)
+	}
+}
+
+// CLI-004 (restore row, 22 s6.1 step 5, D-215): not elevated and config.toml unreadable (access denied) -> the verb does
+// not exit 3 itself and writes no Event Log 190. restoreRun is called with Config nil so restore.Run self-elevates, and
+// its code is returned unchanged.
+func TestCLI004_RestoreUnreadableConfigNotElevatedHandsToRun(t *testing.T) {
+	rig := newRestoreRig(t, false, restoreCfgTOML(t, "smtp.gmail.com", 587))
+	denyOwnRead(t, rig.p.Config())
+	calls := fakeRestore(t, ExitOK)
+
+	code := Run(rig.env, []string{"restore"})
+	if code != ExitOK {
+		t.Fatalf("unreadable config, not elevated: exit=%d, want %d passed through from restore.Run (stderr=%q)", code, ExitOK, rig.errb.String())
+	}
+	if len(*calls) != 1 {
+		t.Fatalf("unreadable config, not elevated: restore.Run called %d times, want 1", len(*calls))
+	}
+	e := (*calls)[0]
+	if e.Config != nil {
+		t.Errorf("Env.Config = %+v, want nil so that restore.Run elevates before it needs the config", e.Config)
+	}
+	if e.Tool != nil || e.Secrets != nil {
+		t.Errorf("Env.Tool/Secrets set (%v/%v), want nil on the not-elevated hand-over", e.Tool != nil, e.Secrets != nil)
+	}
+	if !reflect.DeepEqual(e.Paths, rig.p) {
+		t.Errorf("Env.Paths = %+v, want the cli paths %+v", e.Paths, rig.p)
+	}
+	if e.In != rig.env.Stdin || e.Out != rig.env.Stdout {
+		t.Errorf("Env.In/Out are not the cli Stdin/Stdout")
+	}
+	if e.Win == nil || reflect.TypeOf(e.Win) != reflect.TypeOf(restore.NewWinOps()) {
+		t.Errorf("Env.Win has type %T, want the production WinOps from restore.NewWinOps()", e.Win)
+	}
+	if strings.Contains(rig.errb.String(), "needs administrator rights") {
+		t.Errorf("cli printed its own elevation refusal (stderr=%q)", rig.errb.String())
+	}
+	for _, id := range rig.win.eventIDs {
+		if id == 190 {
+			t.Errorf("Event Log 190 written for an unreadable (not invalid) config; ids=%v", rig.win.eventIDs)
+		}
+	}
+}
+
+// CLI-004 (restore row, 22 s6.1 step 7): not elevated and config.toml invalid (not a permission error) -> exit 5 and
+// Event Log 190 as before; restore.Run is not called.
+func TestCLI004_RestoreInvalidConfigNotElevatedExit5(t *testing.T) {
+	rig := newRestoreRig(t, false, "this is = not [valid\n")
+	calls := fakeRestore(t, ExitOK)
+
+	code := Run(rig.env, []string{"restore"})
+	if code != ExitConfig {
+		t.Fatalf("invalid config, not elevated: exit=%d, want %d (stderr=%q)", code, ExitConfig, rig.errb.String())
+	}
+	if len(*calls) != 0 {
+		t.Errorf("invalid config, not elevated: restore.Run was called %d times, want 0", len(*calls))
+	}
+	n := 0
+	for _, id := range rig.win.eventIDs {
+		if id == 190 {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("invalid config, not elevated: Event Log 190 count = %d, want 1 (ids=%v)", n, rig.win.eventIDs)
 	}
 }
