@@ -1,0 +1,70 @@
+package runner
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"aam/internal/applog"
+	"aam/internal/core/faults"
+	"aam/internal/core/maint"
+	"aam/internal/core/status"
+	"aam/internal/runlog"
+	"aam/internal/store"
+)
+
+// executeMaintenanceRow runs a maintenance row through Deps.Maint (spec 07 s6.14). The row is marked
+// RUNNING, maint.Run does the steps of s6.15, and the terminal row takes its status and fault from the
+// Result (a FAILED result without a fault is AAM-SYS-13). The clock verdict goes to detail.clock. A
+// stop (context done) ends the row ABANDONED with the stop or upgrade reason (s6.13) and no follow-up.
+func (r *Runner) executeMaintenanceRow(ctx context.Context, row store.Run, now time.Time) {
+	rdir, err := runlog.Create(r.d.Paths.RunLogsDir(), now, row.Job, row.Target, row.FY, row.ID)
+	if err != nil {
+		_ = r.finishTerminal(ctx, row, store.Terminal{
+			Status:       string(status.Failed),
+			StatusReason: "fault",
+			FaultCode:    ptrStr(faults.CodeSYS13),
+			EndedAt:      r.now(),
+		}, false)
+		return
+	}
+	if err := r.d.Store.Write(ctx, func(tx *store.Tx) error {
+		return tx.MarkRunning(ctx, row.ID, store.RunStart{
+			StartedAt: now,
+			BootID:    r.d.BootID,
+			PID:       int64(r.d.PID),
+			RunDir:    rdir.Path,
+		})
+	}); err != nil {
+		r.d.Log.Error("mark running failed", applog.KeyEvent, applog.EvRunStart, applog.KeyRunID, row.ID, "err", err.Error())
+		return
+	}
+
+	res := r.d.Maint.Run(ctx, row)
+	if ctx.Err() != nil {
+		_ = r.finishTerminal(context.Background(), row, store.Terminal{
+			Status:       string(status.Abandoned),
+			StatusReason: r.stopReason(),
+			EndedAt:      r.now(),
+		}, false)
+		return
+	}
+
+	term := store.Terminal{
+		Status:  string(status.Success),
+		EndedAt: r.now(),
+	}
+	if res.Status != maint.StatusSuccess {
+		fault := res.Fault
+		if fault == "" {
+			fault = faults.CodeSYS13
+		}
+		term.Status = string(status.Failed)
+		term.StatusReason = "fault"
+		term.FaultCode = ptrStr(fault)
+	}
+	if patch, err := json.Marshal(map[string]any{"clock": res.Clock.DetailJSON()}); err == nil {
+		term.DetailPatch = string(patch)
+	}
+	_ = r.finishTerminal(ctx, row, term, false)
+}

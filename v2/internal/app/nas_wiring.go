@@ -24,7 +24,7 @@ var errNASNoStore = errors.New("nas: no settings store")
 // target's side-effect seams (WNet, Dial, SendUDP, Sleep, Now, ...); unset fields keep the app's
 // own wiring (Secrets = the live secrets store, Settings = db, ClockResult = NASClockResult(db)).
 func NewWithNASDeps(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logger, db *store.DB, nowFn func() time.Time, el notify.EventLogWriter, nasDeps nas.Deps) (*App, error) {
-	return compose(p, cfg, s, log, db, nowFn, el, nasDeps)
+	return compose(p, cfg, s, log, db, nowFn, el, composeSeams{nas: nasDeps})
 }
 
 // newNASTarget builds the nas target from cfg.NAS and cfg.Source.Mode. Each seam set in over is used

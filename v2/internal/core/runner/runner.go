@@ -16,6 +16,7 @@ import (
 	"aam/internal/core/faults"
 	"aam/internal/core/fy"
 	"aam/internal/core/guard"
+	"aam/internal/core/maint"
 	"aam/internal/core/status"
 	"aam/internal/core/target"
 	"aam/internal/core/verify"
@@ -43,6 +44,11 @@ const (
 	ConnectRetryWait = 30 * time.Second
 )
 
+// MaintRunner runs one maintenance row (spec 07 s6.14, s6.15). *maint.Job satisfies it.
+type MaintRunner interface {
+	Run(ctx context.Context, row store.Run) maint.Result
+}
+
 // Deps holds dependencies for Runner.
 type Deps struct {
 	Store        *store.DB
@@ -62,6 +68,10 @@ type Deps struct {
 	// Clock is the clock checker of the prepare clock gate (07 s6.5 step 1, 27 s6.2). It runs for
 	// fy-mode rows only. Nil means no gate: every FY action is allowed, as before M4-C16b.
 	Clock *clockcheck.Checker
+
+	// Maint runs maintenance rows (07 s6.14). Nil keeps the M1 stub that marks a maintenance row
+	// SUCCESS without doing anything; production composition always sets it.
+	Maint MaintRunner
 
 	// Sleep waits d or until ctx is done; it serves the Prepare connectivity waits (s6.5 step 4).
 	// Nil means real time. A test passes the fake clock's Sleep so the waits run on fake time.
@@ -285,6 +295,10 @@ func (r *Runner) executeRow(ctx context.Context, row store.Run) {
 		return
 	}
 
+	if row.Job == "maintenance" && r.d.Maint != nil {
+		r.executeMaintenanceRow(ctx, row, now)
+		return
+	}
 	if row.Job != "backup" {
 		// M1 light jobs / audit stub: mark running then complete SUCCESS.
 		rdir, err := runlog.Create(r.d.Paths.RunLogsDir(), now, row.Job, row.Target, row.FY, row.ID)

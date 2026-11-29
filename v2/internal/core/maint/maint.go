@@ -69,10 +69,10 @@ type SettingsGetter interface {
 	GetSetting(ctx context.Context, key string) (string, bool, error)
 }
 
-// Status values of Result.Status (03 s4.1).
+// Status values of Result.Status (03 s4.1). Exported so the runner maps a Result to its row.
 const (
-	statusSuccess = "SUCCESS"
-	statusFailed  = "FAILED"
+	StatusSuccess = "SUCCESS"
+	StatusFailed  = "FAILED"
 )
 
 // Step names used in StepResult.Name.
@@ -129,9 +129,9 @@ func (j *Job) Run(ctx context.Context, row store.Run) Result {
 		}
 	}
 
-	res.Status = statusSuccess
+	res.Status = StatusSuccess
 	if res.Fault != "" {
-		res.Status = statusFailed
+		res.Status = StatusFailed
 	}
 	j.log().Info("maintenance", "status", res.Status, "fault", res.Fault, "clock", clk.Kind, "steps", len(res.Steps))
 	return res

@@ -9,12 +9,13 @@ import (
 	"time"
 
 	"aam/internal/applog"
+	"aam/internal/clockcheck"
 	"aam/internal/cloud"
 	"aam/internal/config"
+	"aam/internal/core/maint"
 	"aam/internal/core/runner"
 	"aam/internal/core/sched"
 	"aam/internal/core/target"
-	"aam/internal/nas"
 	"aam/internal/notify"
 	"aam/internal/paths"
 	"aam/internal/rclone"
@@ -70,12 +71,12 @@ type Foreground struct {
 // New composes all long-lived service components. The nas target (when [nas] is present) uses the
 // app's own NAS wiring.
 func New(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logger, db *store.DB, nowFn func() time.Time, el notify.EventLogWriter) (*App, error) {
-	return compose(p, cfg, s, log, db, nowFn, el, nas.Deps{})
+	return compose(p, cfg, s, log, db, nowFn, el, composeSeams{})
 }
 
-// compose builds the App. nasDeps overrides the nas target seams; its zero value keeps the app's
-// own NAS wiring (see newNASTarget). New and NewWithNASDeps both go through here.
-func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logger, db *store.DB, nowFn func() time.Time, el notify.EventLogWriter, nasDeps nas.Deps) (*App, error) {
+// compose builds the App. seams overrides the test seams (see composeSeams); its zero value keeps the
+// production wiring. New and NewWithNASDeps both go through here.
+func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logger, db *store.DB, nowFn func() time.Time, el notify.EventLogWriter, seams composeSeams) (*App, error) {
 	if nowFn == nil {
 		nowFn = time.Now
 	}
@@ -129,12 +130,29 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 		"cloud": gcsTarget,
 	}
 	if cfg.NAS != nil {
-		nasTarget, err := newNASTarget(cfg, s, db, log, nowFn, nasDeps)
+		nasTarget, err := newNASTarget(cfg, s, db, log, nowFn, seams.nas)
 		if err != nil {
 			return nil, err
 		}
 		a.Targets["nas"] = nasTarget
 	}
+
+	// M4: the FY clock gate (07 s6.5 step 1) and the daily maintenance job (07 s6.14, s6.15) share one
+	// clock checker. Maintenance rows run through maintJob (runner Deps.Maint).
+	clk := seams.clock
+	if clk == nil {
+		clk = clockcheck.New()
+	}
+	maintJob := maint.New(maint.Deps{
+		Store:  db,
+		Notify: a.Notify,
+		Clock:  clk,
+		Source: maintSourceFS{},
+		Config: a.Config,
+		Paths:  p,
+		Now:    nowFn,
+		Log:    log,
+	})
 
 	rnr, err := runner.New(runner.Deps{
 		Store:   db,
@@ -147,6 +165,8 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 		Log:     log,
 		BootID:  a.BootID,
 		PID:     a.PID,
+		Clock:   clk,
+		Maint:   maintJob,
 		// M2: G1, target guard, G3 and the daily verify are mandatory in production (review F1).
 		EnableGuards: true,
 		FlagPurpose: func() string {
