@@ -1,0 +1,204 @@
+package report
+
+// The I/O driver of the report package (spec 16 s2, s3, s6.10). Run is the scheduled job: the runner calls
+// it for weekly_report and monthly_report (spec 07 s6.14). LoadInput is the store read shared by Run and the
+// web download handler (h_report_download.go), so both build the same Input from the same rows.
+
+import (
+	"context"
+	"log/slog"
+	"time"
+
+	"aam/internal/buildinfo"
+	"aam/internal/config"
+	"aam/internal/core/faults"
+	"aam/internal/core/fy"
+	"aam/internal/mail"
+	"aam/internal/notify"
+	"aam/internal/store"
+)
+
+// ReportSender is the part of *notify.Notifier that Run uses (spec 14 s3, SendReport).
+type ReportSender interface {
+	SendReport(ctx context.Context, r notify.ReportMail) (notify.ReportResult, error)
+}
+
+// Deps holds what Run needs (spec 16 s3). Store, Config, Sender and Now are required. The dashboard
+// address is notify.DashboardURL(cfg, Env). Log may be nil (no logging). AppVersion "" means buildinfo.Version.
+type Deps struct {
+	Store      *store.DB
+	Config     func() *config.Config
+	Sender     ReportSender
+	Env        notify.URLEnv
+	Now        func() time.Time
+	AppVersion string
+	Log        *slog.Logger
+}
+
+// Run builds the report of the period that scheduledFor belongs to (Weekly or Monthly, spec 16 s6.1),
+// sends it through d.Sender and returns ("SUCCESS", "") or ("FAILED", fault) (spec 16 s6.10, 07 s6.14).
+// Every failure before the send fails closed with AAM-SYS-13 and sends nothing.
+func Run(ctx context.Context, d Deps, kind Kind, scheduledFor time.Time) (status, faultCode string) {
+	log := d.logger()
+	if d.Store == nil || d.Config == nil || d.Sender == nil || d.Now == nil {
+		log.Error("report_run", "kind", string(kind), "err", "report deps not wired")
+		return "FAILED", faults.CodeSYS13
+	}
+	var p Period
+	switch kind {
+	case KindWeekly:
+		p = Weekly(scheduledFor.Add(-time.Nanosecond)) // Tue 00:00 catch-up maps to the Monday before it (16 s6.1)
+	case KindMonthly:
+		p = Monthly(scheduledFor)
+	default:
+		log.Error("report_run", "kind", string(kind), "err", "unknown report kind")
+		return "FAILED", faults.CodeSYS13
+	}
+	cfg := d.Config()
+	if cfg == nil {
+		log.Error("report_run", "kind", string(kind), "period", p.ID(), "err", "no config loaded")
+		return "FAILED", faults.CodeSYS13
+	}
+	appVersion := d.AppVersion
+	if appVersion == "" {
+		appVersion = buildinfo.Version
+	}
+
+	in, rows, err := LoadInput(ctx, d.Store, cfg, p, notify.DashboardURL(cfg, d.Env), d.Now(), appVersion)
+	if err != nil {
+		log.Error("report_run", "kind", string(kind), "period", p.ID(), "err", err.Error())
+		return "FAILED", faults.CodeSYS13
+	}
+	m := Build(in)
+	html, err := RenderHTML(m)
+	if err != nil {
+		log.Error("report_run", "kind", string(kind), "period", p.ID(), "err", err.Error())
+		return "FAILED", faults.CodeSYS13
+	}
+	csvBody, err := RenderCSV(m, rows)
+	if err != nil {
+		log.Error("report_run", "kind", string(kind), "period", p.ID(), "err", err.Error())
+		return "FAILED", faults.CodeSYS13
+	}
+
+	msg := notify.ComposeReportMail(string(kind), p.ID(), Subject(m), html, "", csvBody, 0)
+	res, err := d.Sender.SendReport(ctx, msg)
+	if err != nil {
+		log.Error("report_run", "kind", string(kind), "period", p.ID(), "err", err.Error())
+		return "FAILED", faults.CodeMAIL02
+	}
+	switch {
+	case res.Outcome == string(mail.SENT):
+		return "SUCCESS", ""
+	case res.AuthRejected:
+		log.Error("report_run", "kind", string(kind), "period", p.ID(), "outcome", res.Outcome, "smtp_code", res.SMTPCode)
+		return "FAILED", faults.CodeMAIL01
+	default:
+		log.Error("report_run", "kind", string(kind), "period", p.ID(), "outcome", res.Outcome, "smtp_code", res.SMTPCode)
+		return "FAILED", faults.CodeMAIL02
+	}
+}
+
+// logger returns d.Log, or a logger that discards everything when none is set.
+func (d Deps) logger() *slog.Logger {
+	if d.Log != nil {
+		return d.Log
+	}
+	return slog.New(slog.DiscardHandler)
+}
+
+// LoadInput loads the report input of period p from the store (16 s6.10 step 2) for every enabled target,
+// and returns the run rows of the period that the CSV lists (backup rows, then audit rows, per target).
+// dashboardURL is the public base address for the report links (no trailing slash, "" for none). The
+// caller picks it: the scheduled Run uses notify.DashboardURL, the web download uses dashboard.public_url.
+// Build filters the rows again, so the store reads only need to be right in the period's window.
+func LoadInput(ctx context.Context, db *store.DB, cfg *config.Config, p Period, dashboardURL string, now time.Time, appVersion string) (Input, []store.Run, error) {
+	in := Input{
+		Kind:         p.Kind,
+		Period:       p,
+		FirmName:     cfg.FirmName,
+		GeneratedAt:  now,
+		AppVersion:   appVersion,
+		DashboardURL: dashboardURL,
+	}
+	var rows []store.Run
+	currentFY := fy.Of(now).Name()
+	for _, target := range TargetNames(cfg) {
+		backup, err := db.RowsInPeriod(ctx, "backup", target, p.Start, p.End)
+		if err != nil {
+			return Input{}, nil, err
+		}
+		audits, err := db.RowsInPeriod(ctx, "weekly_audit", target, p.Start, p.End)
+		if err != nil {
+			return Input{}, nil, err
+		}
+		ti := TargetInput{Target: target, BackupRows: backup, AuditRows: audits}
+
+		baseline, err := db.GetTime(ctx, store.KeyBaselineSince(target))
+		if err != nil {
+			return Input{}, nil, err
+		}
+		if baseline != nil {
+			good, err := db.HasGoodSince(ctx, target, *baseline)
+			if err != nil {
+				return Input{}, nil, err
+			}
+			ti.FirstUpload = !good
+		}
+
+		if ti.LastAudit, err = db.NewestTerminal(ctx, "weekly_audit", target, ""); err != nil {
+			return Input{}, nil, err
+		}
+		if ti.LastGood, err = db.LastGoodForTarget(ctx, target); err != nil {
+			return Input{}, nil, err
+		}
+		for _, name := range fysOf(backup, currentFY) {
+			g, err := db.LastGoodForFY(ctx, target, name)
+			if err != nil {
+				return Input{}, nil, err
+			}
+			if g != nil {
+				ti.NewestGoodPerFY = append(ti.NewestGoodPerFY, *g)
+			}
+		}
+
+		in.Targets = append(in.Targets, ti)
+		rows = append(rows, backup...)
+		rows = append(rows, audits...)
+	}
+
+	incidents, err := db.OpenIncidents(ctx, nil)
+	if err != nil {
+		return Input{}, nil, err
+	}
+	notes, err := db.NotificationsBetween(ctx, p.Start, p.End)
+	if err != nil {
+		return Input{}, nil, err
+	}
+	in.OpenIncidents = incidents
+	in.Notifications = notes
+	return in, rows, nil
+}
+
+// TargetNames lists the configured backup targets in job-table order: cloud, then nas when configured.
+func TargetNames(cfg *config.Config) []string {
+	out := []string{"cloud"}
+	if cfg.NAS != nil {
+		out = append(out, "nas")
+	}
+	return out
+}
+
+// fysOf returns the distinct FY names of the rows, in first-seen order, plus the current FY (16 s3:
+// LastGoodForFY for each FY seen in BackupRows plus the current FY).
+func fysOf(rows []store.Run, current string) []string {
+	seen := map[string]bool{current: true}
+	out := []string{current}
+	for _, r := range rows {
+		if !seen[r.FY] {
+			seen[r.FY] = true
+			out = append(out, r.FY)
+		}
+	}
+	return out
+}

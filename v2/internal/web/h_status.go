@@ -20,6 +20,7 @@ import (
 	"aam/internal/core/fy"
 	"aam/internal/core/maint"
 	"aam/internal/core/status"
+	"aam/internal/report"
 	"aam/internal/store"
 )
 
@@ -402,11 +403,7 @@ func parseInstalledAt(raw string) time.Time {
 
 // targetNames lists the configured backup targets in job-table order: cloud, then nas when configured.
 func targetNames(cfg *config.Config) []string {
-	out := []string{"cloud"}
-	if cfg.NAS != nil {
-		out = append(out, "nas")
-	}
-	return out
+	return report.TargetNames(cfg)
 }
 
 // configOf returns the current config, or nil when none is loaded.

@@ -5,18 +5,14 @@ package web
 // YYYY-MM-DD, monthly: YYYY-MM). The PDF is M7: its address answers 404 until then.
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"path"
 	"strings"
-	"time"
 
 	"aam/internal/buildinfo"
 	"aam/internal/config"
-	"aam/internal/core/fy"
 	"aam/internal/report"
-	"aam/internal/store"
 )
 
 // reportDownloadHandler is GET /reports/{kind}/{file} (17 s6.13).
@@ -55,7 +51,7 @@ func reportDownloadHandler(d ServerDeps) http.Handler {
 			return
 		}
 
-		in, rows, err := reportInputOf(r.Context(), d.Store, cfg, p, now)
+		in, rows, err := report.LoadInput(r.Context(), d.Store, cfg, p, dashboardBaseURL(cfg), now, buildinfo.Version)
 		if err != nil {
 			log.Error("report_download", "kind", string(kind), "period", p.ID(), "err", err.Error())
 			writeMessage(w, programErrorMessage())
@@ -103,91 +99,6 @@ func writeReportNotFound(w http.ResponseWriter) {
 		LinkHref: "/reports",
 		LinkText: "Go to the reports page",
 	})
-}
-
-// reportInputOf loads the report input of period p from the store (16 s6.10 step 2) for every enabled
-// target, and returns the run rows of the period that the CSV lists (backup rows, then audit rows).
-// Build filters the rows again, so the store reads only need to be right in the period's window.
-func reportInputOf(ctx context.Context, db *store.DB, cfg *config.Config, p report.Period, now time.Time) (report.Input, []store.Run, error) {
-	in := report.Input{
-		Kind:         p.Kind,
-		Period:       p,
-		FirmName:     cfg.FirmName,
-		GeneratedAt:  now,
-		AppVersion:   buildinfo.Version,
-		DashboardURL: dashboardBaseURL(cfg),
-	}
-	var rows []store.Run
-	currentFY := fy.Of(now).Name()
-	for _, target := range targetNames(cfg) {
-		backup, err := db.RowsInPeriod(ctx, "backup", target, p.Start, p.End)
-		if err != nil {
-			return report.Input{}, nil, err
-		}
-		audits, err := db.RowsInPeriod(ctx, "weekly_audit", target, p.Start, p.End)
-		if err != nil {
-			return report.Input{}, nil, err
-		}
-		ti := report.TargetInput{Target: target, BackupRows: backup, AuditRows: audits}
-
-		baseline, err := db.GetTime(ctx, store.KeyBaselineSince(target))
-		if err != nil {
-			return report.Input{}, nil, err
-		}
-		if baseline != nil {
-			good, err := db.HasGoodSince(ctx, target, *baseline)
-			if err != nil {
-				return report.Input{}, nil, err
-			}
-			ti.FirstUpload = !good
-		}
-
-		if ti.LastAudit, err = db.NewestTerminal(ctx, "weekly_audit", target, ""); err != nil {
-			return report.Input{}, nil, err
-		}
-		if ti.LastGood, err = db.LastGoodForTarget(ctx, target); err != nil {
-			return report.Input{}, nil, err
-		}
-		for _, name := range fysOf(backup, currentFY) {
-			g, err := db.LastGoodForFY(ctx, target, name)
-			if err != nil {
-				return report.Input{}, nil, err
-			}
-			if g != nil {
-				ti.NewestGoodPerFY = append(ti.NewestGoodPerFY, *g)
-			}
-		}
-
-		in.Targets = append(in.Targets, ti)
-		rows = append(rows, backup...)
-		rows = append(rows, audits...)
-	}
-
-	incidents, err := db.OpenIncidents(ctx, nil)
-	if err != nil {
-		return report.Input{}, nil, err
-	}
-	notes, err := db.NotificationsBetween(ctx, p.Start, p.End)
-	if err != nil {
-		return report.Input{}, nil, err
-	}
-	in.OpenIncidents = incidents
-	in.Notifications = notes
-	return in, rows, nil
-}
-
-// fysOf returns the distinct FY names of the rows, in first-seen order, plus the current FY (16 s3:
-// LastGoodForFY for each FY seen in BackupRows plus the current FY).
-func fysOf(rows []store.Run, current string) []string {
-	seen := map[string]bool{current: true}
-	out := []string{current}
-	for _, r := range rows {
-		if !seen[r.FY] {
-			seen[r.FY] = true
-			out = append(out, r.FY)
-		}
-	}
-	return out
 }
 
 // dashboardBaseURL is the public dashboard base address for the report links: dashboard.public_url without
