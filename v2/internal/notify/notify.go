@@ -254,6 +254,11 @@ func (n *Notifier) OnRunEnd(ctx context.Context, run store.Run, info RunEndInfo)
 		return err
 	}
 
+	// 6. Locked files: escalation and file_copied closing (14 s6.8). Runs after the raise, as in 14 s6.1.
+	if err := n.lockedFilesRunEnd(ctx, run); err != nil {
+		return err
+	}
+
 	// 7. FirstUploadDone INFO.
 	if info.FirstUploadDone {
 		_ = n.OneOff(ctx, "INFO", faults.CodeRUN07, map[string]string{

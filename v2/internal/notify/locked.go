@@ -1,7 +1,10 @@
 package notify
 
 import (
+	"crypto/sha1"
+	"encoding/hex"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -84,4 +87,19 @@ func lockedBaselineHolds(rows []LockedRow, lower string, baselineSince *time.Tim
 		}
 	}
 	return since >= lockedMinBaselineRows
+}
+
+// lockedHash12 is the key part of an AAM-LCK-01 incident for path P (14 s6.8 step 4): the first 12 hex
+// digits of sha1(lower(P)).
+func lockedHash12(path string) string {
+	sum := sha1.Sum([]byte(strings.ToLower(path)))
+	return hex.EncodeToString(sum[:])[:12]
+}
+
+// lockedFileCopied is the closing rule of 14 s6.8: an open locked incident for path closes with
+// file_copied when a good backup row does not list the path. rowPaths is that row's locked set keyed
+// by lower-case path.
+func lockedFileCopied(path string, rowPaths map[string]string) bool {
+	_, still := rowPaths[strings.ToLower(path)]
+	return !still
 }
