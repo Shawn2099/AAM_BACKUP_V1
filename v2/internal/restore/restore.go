@@ -939,7 +939,7 @@ func restoreSource(base, folder string) string {
 }
 
 // within reports whether child is parent or lies under it. With resolveFS, both paths go through their
-// existing ancestors and EvalSymlinks (junctions and symlinks followed); the comparison is case-insensitive
+// existing ancestors and winsys.ResolveFinalPath (junctions and symlinks followed); the comparison is case-insensitive
 // and element by element, so C:\Data2 is not inside C:\Data (spec 23 s6.7).
 func within(child, parent string, resolveFS bool) (bool, error) {
 	c, err := normalizePath(child, resolveFS)
@@ -988,7 +988,7 @@ func normalizePath(p string, resolveFS bool) (string, error) {
 		tail = append([]string{filepath.Base(cur)}, tail...)
 		cur = parent
 	}
-	real, err := filepath.EvalSymlinks(cur)
+	real, err := winsys.ResolveFinalPath(cur)
 	if err != nil {
 		return "", err
 	}

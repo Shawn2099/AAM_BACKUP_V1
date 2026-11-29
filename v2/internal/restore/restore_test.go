@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -100,6 +101,13 @@ type fakeWin struct {
 	runElevErr  error
 	runElevArgs [][]string
 	free        int64
+	// aclArgvs records every icacls argv passed to ApplyACL, in call order (RST-021).
+	aclArgvs [][]string
+	// onACL, when set, runs at each ApplyACL call before it returns (RST-021 ordering).
+	onACL func()
+	// consoleFn is the handler registered by NotifyConsoleClose; the test fires it to act as Ctrl+C (RST-022).
+	mu        sync.Mutex
+	consoleFn func()
 }
 
 func (w *fakeWin) IsElevated() bool { return w.elevated }
@@ -110,10 +118,37 @@ func (w *fakeWin) RunElevated(_ string, args []string) error {
 }
 
 func (w *fakeWin) DiskFreeBytes(string) (int64, error)        { return w.free, nil }
-func (w *fakeWin) ApplyACL(context.Context, [][]string) error { return nil }
+func (w *fakeWin) ApplyACL(_ context.Context, argvs [][]string) error {
+	w.aclArgvs = append(w.aclArgvs, argvs...)
+	if w.onACL != nil {
+		w.onACL()
+	}
+	return nil
+}
 func (w *fakeWin) AccountSID(string) (string, error)          { return "S-1-5-32-544", nil }
 func (w *fakeWin) CurrentUser() string                        { return `TEST\tester` }
-func (w *fakeWin) NotifyConsoleClose(func()) (stop func())    { return func() {} }
+func (w *fakeWin) NotifyConsoleClose(fn func()) (stop func()) {
+	w.mu.Lock()
+	w.consoleFn = fn
+	w.mu.Unlock()
+	return func() {
+		w.mu.Lock()
+		w.consoleFn = nil
+		w.mu.Unlock()
+	}
+}
+
+// fireConsoleClose calls the handler Run registered, as Ctrl+C or console close would. It reports false if none is set.
+func (w *fakeWin) fireConsoleClose() bool {
+	w.mu.Lock()
+	fn := w.consoleFn
+	w.mu.Unlock()
+	if fn == nil {
+		return false
+	}
+	fn()
+	return true
+}
 
 var _ WinOps = (*fakeWin)(nil)
 
