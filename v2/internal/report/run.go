@@ -18,6 +18,21 @@ import (
 	"aam/internal/store"
 )
 
+// runIDKey carries the sched/queue Run id of the weekly_report or monthly_report row on the context.
+type runIDKey struct{}
+
+// WithRunID returns ctx carrying the Run id of the report row that calls Run, so the report mail is stored
+// with its own run id (notifications.run_id) instead of 0. The runner sets it; Run reads it.
+func WithRunID(ctx context.Context, id int64) context.Context {
+	return context.WithValue(ctx, runIDKey{}, id)
+}
+
+// runIDFrom returns the Run id set by WithRunID, or 0 when none is set (a call outside the runner).
+func runIDFrom(ctx context.Context) int64 {
+	id, _ := ctx.Value(runIDKey{}).(int64)
+	return id
+}
+
 // ReportSender is the part of *notify.Notifier that Run uses (spec 14 s3, SendReport).
 type ReportSender interface {
 	SendReport(ctx context.Context, r notify.ReportMail) (notify.ReportResult, error)
@@ -47,7 +62,7 @@ func Run(ctx context.Context, d Deps, kind Kind, scheduledFor time.Time) (status
 	var p Period
 	switch kind {
 	case KindWeekly:
-		p = Weekly(scheduledFor.Add(-time.Nanosecond)) // Tue 00:00 catch-up maps to the Monday before it (16 s6.1)
+		p = weeklyPeriodFor(scheduledFor)
 	case KindMonthly:
 		p = Monthly(scheduledFor)
 	default:
@@ -81,7 +96,7 @@ func Run(ctx context.Context, d Deps, kind Kind, scheduledFor time.Time) (status
 		return "FAILED", faults.CodeSYS13
 	}
 
-	msg := notify.ComposeReportMail(string(kind), p.ID(), Subject(m), html, "", csvBody, 0)
+	msg := notify.ComposeReportMail(string(kind), p.ID(), Subject(m), html, "", csvBody, runIDFrom(ctx))
 	res, err := d.Sender.SendReport(ctx, msg)
 	if err != nil {
 		log.Error("report_run", "kind", string(kind), "period", p.ID(), "err", err.Error())
@@ -97,6 +112,19 @@ func Run(ctx context.Context, d Deps, kind Kind, scheduledFor time.Time) (status
 		log.Error("report_run", "kind", string(kind), "period", p.ID(), "outcome", res.Outcome, "smtp_code", res.SMTPCode)
 		return "FAILED", faults.CodeMAIL02
 	}
+}
+
+// weeklyPeriodFor returns the weekly period of a scheduled report (spec 16 s6.1). The report of a week is
+// due Monday 08:00 IST, so the period is the one whose report Monday is the most recent Monday on or before
+// scheduledFor. A late catch-up (Tue, Wed or later, server was off) therefore still reports the previous
+// Monday's period, and a Monday or Tuesday 00:00 catch-up reports the same period as before. Period math
+// itself (Weekly, period.go) is unchanged.
+func weeklyPeriodFor(scheduledFor time.Time) Period {
+	loc := buildinfo.IST()
+	t := scheduledFor.In(loc)
+	y, m, d := t.Date()
+	sinceMonday := (int(t.Weekday()) + 6) % 7 // Monday=0 .. Sunday=6
+	return Weekly(time.Date(y, m, d-sinceMonday, 0, 0, 0, 0, loc))
 }
 
 // logger returns d.Log, or a logger that discards everything when none is set.

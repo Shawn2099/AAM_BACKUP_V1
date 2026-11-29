@@ -27,6 +27,7 @@ import (
 	"aam/internal/report"
 	"aam/internal/runlog"
 	"aam/internal/store"
+	"aam/internal/winsys"
 )
 
 // Notifier abstracts *notify.Notifier for runner.
@@ -89,7 +90,15 @@ type Deps struct {
 	// Sleep waits d or until ctx is done; it serves the Prepare connectivity waits (s6.5 step 4).
 	// Nil means real time. A test passes the fake clock's Sleep so the waits run on fake time.
 	Sleep func(ctx context.Context, d time.Duration) error
+
+	// DiskFree returns the bytes free to the caller on the volume holding path (spec 07 s6.5 step 3,
+	// spec 21 DiskFreeBytes). Nil means the Windows call (winsys.RealDiskFree).
+	DiskFree func(path string) (int64, error)
 }
+
+// MinFreeRuntimeBytes is the runtime free-space floor (spec 03 s9: 1 GiB). Below it, or when the free space
+// cannot be read, a prepare or run-folder step fails with AAM-SYS-05.
+const MinFreeRuntimeBytes = int64(1) << 30
 
 // Runner manages the DB run queue and heavy/light workers.
 type Runner struct {
@@ -109,6 +118,9 @@ func New(d Deps) (*Runner, error) {
 	if d.Sleep == nil {
 		d.Sleep = realSleep
 	}
+	if d.DiskFree == nil {
+		d.DiskFree = winsys.RealDiskFree{}.DiskFreeBytes
+	}
 	if d.Log == nil {
 		d.Log = applog.Discard()
 	}
@@ -117,6 +129,26 @@ func New(d Deps) (*Runner, error) {
 		heavyWake: make(chan struct{}, 1),
 		lightWake: make(chan struct{}, 1),
 	}, nil
+}
+
+// runtimeFreeFault is the runtime free-space check of spec 07 s6.5 step 3: "" when DiskFree(Paths.Root) is at
+// least MinFreeRuntimeBytes, AAM-SYS-05 when it is below the floor or cannot be read.
+func (r *Runner) runtimeFreeFault() string {
+	free, err := r.d.DiskFree(r.d.Paths.Root)
+	if err != nil || free < MinFreeRuntimeBytes {
+		if r.d.Log != nil {
+			r.d.Log.Warn("runtime_disk_low", applog.KeyEvent, applog.EvRunStart, "free_bytes", free, "min_bytes", MinFreeRuntimeBytes, "err", errString(err))
+		}
+		return faults.CodeSYS05
+	}
+	return ""
+}
+
+func errString(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
 }
 
 // GuardsEnabled reports whether the M2 guards (G1, target guard, G3, daily verify) run on backup rows.
@@ -402,10 +434,15 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 
 	rdir, err := runlog.Create(r.d.Paths.RunLogsDir(), now, row.Job, row.Target, row.FY, row.ID)
 	if err != nil {
+		// spec 07 T10: the run folder failure is AAM-SYS-05 when the runtime disk is short, else AAM-SYS-13.
+		code := r.runtimeFreeFault()
+		if code == "" {
+			code = faults.CodeSYS13
+		}
 		_ = r.finishTerminal(ctx, row, store.Terminal{
 			Status:       string(status.Failed),
 			StatusReason: "fault",
-			FaultCode:    ptrStr(faults.CodeSYS13),
+			FaultCode:    ptrStr(code),
 			EndedAt:      r.now(),
 		}, false)
 		return
@@ -456,6 +493,16 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 			return
 		}
 		ctx = withFYActions(ctx, clk.AllowsFYActions())
+	}
+	// spec 07 s6.5 step 3: runtime free space is checked before Target.Prepare (no NAS wake on a full disk).
+	if code := r.runtimeFreeFault(); code != "" {
+		_ = r.finishTerminal(ctx, row, store.Terminal{
+			Status:       string(status.Failed),
+			StatusReason: "fault",
+			FaultCode:    ptrStr(code),
+			EndedAt:      r.now(),
+		}, false)
+		return
 	}
 	if stopped, err := r.prepareWithRetry(ctx, log, tgt); err != nil {
 		if stopped {

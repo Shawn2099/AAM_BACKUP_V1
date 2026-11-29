@@ -311,6 +311,11 @@ func (r *Runner) Prepare(ctx context.Context, row store.Run, tgt target.Target) 
 		})
 	}
 
+	// spec 07 s6.5 step 3: runtime free space before Target.Prepare (AAM-SYS-05 is a local prepare fault).
+	if code := r.runtimeFreeFault(); code != "" {
+		out.Fault = code
+		return out, nil
+	}
 	stopped, err := r.prepareWithRetry(ctx, log, tgt)
 	if err != nil {
 		if stopped {
