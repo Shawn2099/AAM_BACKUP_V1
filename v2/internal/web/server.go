@@ -6,7 +6,7 @@ package web
 // Divergence from 17 s3.2: the dependency struct is ServerDeps, not Deps, because decision.go
 // already declares Deps (PrepareDecision). Rename it once decision.go's Deps is renamed (owner).
 // Divergence from 17 s3.2: ServerDeps has no Recorder field; config.Recorder (spec 01) does not
-// exist yet. Serve (17 s3.2) belongs to the server wiring chunk and is not here.
+// exist yet. Serve (17 s3.2) is in this file, after httpServer.
 
 import (
 	"bytes"
@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"runtime/debug"
 	"strings"
@@ -137,8 +138,50 @@ func (s *Server) Handler() http.Handler {
 	return s.handler
 }
 
-// httpServer returns the TLS server of 17 s6.3 "Server settings". Serve (not in this chunk) listens
-// on dashboard.listen and hands the listener to ServeTLS on this value.
+// ServeShutdownTimeout bounds the graceful stop of Serve: in-flight requests get this long to finish
+// before the connections are closed (26 s6.7 step 4, web Shutdown 5 s).
+const ServeShutdownTimeout = 5 * time.Second
+
+// Serve listens on Config().Dashboard.Listen and serves the middleware chain over TLS with cert
+// (17 s3.2). It returns when ctx is done, after in-flight requests finish or ServeShutdownTimeout
+// has passed, and then the port is free again. A listen failure (port in use, bad address) is
+// returned as the *net.OpError from net.Listen; the caller logs it and may retry. A clean stop
+// returns nil.
+func (s *Server) Serve(ctx context.Context, cert tls.Certificate) error {
+	if s.deps.Config == nil {
+		return errors.New("web: Serve needs a Config func")
+	}
+	ln, err := net.Listen("tcp", s.deps.Config().Dashboard.Listen)
+	if err != nil {
+		return err
+	}
+
+	srv := s.httpServer(cert)
+	errCh := make(chan error, 1)
+	go func() { errCh <- srv.ServeTLS(ln, "", "") }()
+
+	select {
+	case err := <-errCh:
+		// The server stopped without a Shutdown call; the listener is already closed.
+		return err
+	case <-ctx.Done():
+	}
+
+	shutCtx, cancel := context.WithTimeout(context.Background(), ServeShutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(shutCtx); err != nil {
+		_ = srv.Close()
+		<-errCh
+		return fmt.Errorf("web: shutdown: %w", err)
+	}
+	if err := <-errCh; err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+// httpServer returns the TLS server of 17 s6.3 "Server settings". Serve listens on dashboard.listen
+// and runs ServeTLS on this value.
 func (s *Server) httpServer(cert tls.Certificate) *http.Server {
 	return &http.Server{
 		Handler:           s.handler,

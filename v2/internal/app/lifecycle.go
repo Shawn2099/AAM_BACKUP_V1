@@ -221,7 +221,9 @@ func Execute(opts Options, _ []string, r <-chan winsys.ChangeRequest, s chan<- w
 		log.Warn("delete maintenance.flag failed", applog.KeyEvent, applog.EvStartupStep, "step", 7, "err", err.Error())
 	}
 
-	// Step 8: Report Running, Event Log 100, start sched + runner goroutines.
+	// Step 8: the dashboard's certificate and server first (a failure disables the dashboard for this
+	// run only), then report Running, Event Log 100, start sched + runner + web goroutines.
+	dash, dashCert, dashOK := a.dashboardSetup(log)
 	sendStatus(winsys.Status{
 		State:   winsys.StateRunning,
 		Accepts: winsys.AcceptStop | winsys.AcceptShutdown,
@@ -231,6 +233,7 @@ func Execute(opts Options, _ []string, r <-chan winsys.ChangeRequest, s chan<- w
 
 	schedCtx, cancelSched := context.WithCancel(context.Background())
 	workCtx, cancelWork := context.WithCancel(context.Background())
+	webCtx, cancelWeb := context.WithCancel(context.Background())
 	panicCh := make(chan struct{}, 2)
 
 	var wg sync.WaitGroup
@@ -254,6 +257,9 @@ func Execute(opts Options, _ []string, r <-chan winsys.ChangeRequest, s chan<- w
 
 	guard("sched", func() { a.Sched.Run(schedCtx) })
 	guard("runner", func() { _ = a.Runner.Run(workCtx) })
+	if dashOK {
+		guard("web", func() { serveDashboard(webCtx, dash, dashCert, log, sched.TickInterval) })
+	}
 
 	var exitCode uint32
 	var budget = StopGrace + StopWriteSlack
@@ -297,6 +303,7 @@ loop:
 	})
 	cancelSched()
 	cancelWork()
+	cancelWeb() // web Shutdown: in-flight requests finish, bounded (26 s6.7 step 4)
 
 	done := make(chan struct{})
 	go func() {
