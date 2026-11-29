@@ -3,7 +3,7 @@ package web
 // ---------------------------------------------------------------------------
 // M5-C05 tests: server, CrossOriginProtection, route table and gate
 // (17 s3.2, s5.1, s5.2, s6.3, s6.15; s13.3 WEB-201..218 and WEB-220..230).
-// WEB-219 is M6 (CSV report download) and is not in this chunk.
+// WEB-219 (CSV report download, M6-C16) is in the route table of srvSpecRoutes since M6-C16 registered it.
 // WEB-227 (refresh tags) needs the real page templates of M5-C08..C13 and is
 // skipped with a DEFERRED reason.
 //
@@ -73,6 +73,7 @@ func srvSpecRoutes() []route {
 		{Pattern: "POST /settings/restart", Access: accessAdminFresh},
 		{Pattern: "GET /restore", Access: accessViewer},
 		{Pattern: "GET /reports", Access: accessViewer},
+		{Pattern: "GET /reports/{kind}/{file}", Access: accessViewer}, // M6-C16 (WEB-219)
 	}
 }
 
@@ -126,7 +127,8 @@ func srvSetHandler(routes []route, pattern string, h http.Handler) {
 // srvConcrete turns a route pattern into one request line.
 func srvConcrete(pattern string) (method, path string) {
 	method, path, _ = strings.Cut(pattern, " ")
-	path = strings.NewReplacer("{$}", "", "{id}", "5", "{job}", "backup").Replace(path)
+	path = strings.NewReplacer("{$}", "", "{id}", "5", "{job}", "backup",
+		"{kind}", "weekly", "{file}", "2026-11-23.csv").Replace(path)
 	return method, path
 }
 

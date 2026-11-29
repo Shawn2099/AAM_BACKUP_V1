@@ -6,8 +6,8 @@ package web
 // messages (WEB-430). The status page as a component (WEB-429) is in h_status_test.go.
 //
 // Not here: WEB-415..419 (strip) are in view_test.go under M5-C06 and are green there; they are not
-// repeated. WEB-425 (P6 / P6b) is M6 (17 s13.5) and is skipped. WEB-426 still lists the P6 button
-// text, so it stays red until P6 lands.
+// repeated. WEB-425 (P6 / P6b) is M6-C16 and lives in m6_deferred_test.go. WEB-426 covers the P6 button
+// text too.
 //
 // Data comes from the real SQLite store (tempenv) and the fixed clocks of view_test.go. Helpers are
 // reused by name: vwIST, vwNow, vwEnv, vwSetup, vwBaseline, vwRun, vwAddRun, vwHero, vwFYRow,
@@ -544,7 +544,7 @@ func TestWEB424_HeldPrompt(t *testing.T) {
 }
 
 // WEB-426: every prompt rendered in one scene; the button texts are exactly the seven of s6.7.3.
-// Needs P6 (M6) for the last text, so this is red until P6 lands.
+// The last text is the P6 button of M6-C16.
 func TestWEB426_ButtonTexts(t *testing.T) {
 	env := vwSetup(t, vwNow)
 	attAddRun(t, env, attRun{vwRun: vwRun{Status: "SUCCESS", FY: vwFY, Started: vwNow.Add(-20 * time.Hour)}})

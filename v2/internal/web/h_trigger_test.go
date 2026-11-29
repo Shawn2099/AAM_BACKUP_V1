@@ -2,7 +2,7 @@ package web
 
 // ---------------------------------------------------------------------------
 // M5-C11 tests: run-now handler POST /trigger/{job} (17 s6.10; s13.7 WEB-601..604).
-// WEB-605 is M6 (weekly_audit on nas) and is not in this chunk.
+// WEB-605 (weekly_audit on nas) is M6-C16 and lives in m6_deferred_test.go.
 //
 // IDs follow M5.md row C11. Spec 17 s13.7 uses the same numbers, so there is no renumbering here
 // (D-102 does not apply to this range).

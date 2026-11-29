@@ -2,7 +2,7 @@ package web
 
 // ---------------------------------------------------------------------------
 // M5-C10 tests: decision handlers (17 s6.9, s6.9.1; s13.6 WEB-501..529).
-// WEB-522 is M6 (extend_final on a retired FY, H18) and is not in this chunk.
+// WEB-522 (extend_final on a retired FY, H18) is M6-C16 and lives in m6_deferred_test.go.
 //
 // Real SQLite, the real runner.ApplyDecision (07 s6.18) and the real notify.Notifier, so the FY
 // incident closes and the "no RESOLVED row" check run on production code. Only the mail sender
@@ -768,7 +768,7 @@ func TestWEB521_ExtendDeadlineInFuture(t *testing.T) {
 }
 
 // WEB-523: extend_final on an active previous FY with no incident (neither held nor retired_changed). 409.
-// WEB-522 (H18, a retired FY) is M6 and is not here.
+// WEB-522 (H18, a retired FY) is M6-C16 and is in m6_deferred_test.go.
 func TestWEB523_ExtendNeither(t *testing.T) {
 	cfg, _ := hstConfig(t, "fy", false)
 	e := hdEnv(t, cfg, srvNow)

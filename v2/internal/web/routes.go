@@ -46,6 +46,7 @@ func routeTable(d ServerDeps) []route {
 		{Pattern: "POST /settings/restart", Access: accessAdminFresh, Handler: restartHandler(d)},           // M5-C13
 		{Pattern: "GET /restore", Access: accessViewer, Handler: restoreHandler(d)},                         // M5-C13
 		{Pattern: "GET /reports", Access: accessViewer, Handler: reportsHandler(d)},                         // M5-C13
+		{Pattern: "GET /reports/{kind}/{file}", Access: accessViewer, Handler: reportDownloadHandler(d)},    // M6-C16
 	}
 }
 

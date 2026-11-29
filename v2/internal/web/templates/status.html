@@ -42,6 +42,15 @@
 {{range .Progress}}<li>{{.Heading}}{{if .Detail}} <span class="muted">{{.Detail}}</span>{{end}}</li>
 {{end}}</ul>
 </section>
+{{end}}{{if .AuditRuns}}<section aria-labelledby="run-title">
+<h2 id="run-title">Run now</h2>
+{{range .AuditRuns}}<form method="post" action="/trigger/weekly_audit" class="inline">
+<input type="hidden" name="target" value="{{.Target}}">
+<p class="muted">{{.Label}}</p>
+<button type="submit">Run safety audit now</button>
+</form>
+{{end}}{{if not $.Admin}}<p class="muted">(admin password needed)</p>
+{{end}}</section>
 {{end}}
 <section aria-labelledby="strip-title">
 <h2 id="strip-title">Last 30 nights</h2>

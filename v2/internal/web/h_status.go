@@ -19,6 +19,7 @@ import (
 	"aam/internal/core/faults"
 	"aam/internal/core/fy"
 	"aam/internal/core/maint"
+	"aam/internal/core/status"
 	"aam/internal/store"
 )
 
@@ -41,6 +42,7 @@ type statusPage struct {
 	Retired   []string
 	Prompts   []promptView
 	Progress  []ProgressRow
+	AuditRuns []runNowView // "Run safety audit now" per target (17 s6.10); empty when every target is busy or has no audit row
 	Strip     []stripView
 	Version   string
 	Updated   string // "13:30:00 IST"
@@ -63,6 +65,47 @@ type buttonView struct {
 	FY        string
 	FromRunID string
 	RunNow    string
+}
+
+// runNowView is one "Run safety audit now" form of the status page (17 s6.10). Label is the target's
+// display name, shown above the button; Target is the form value.
+type runNowView struct {
+	Label  string
+	Target string
+}
+
+// auditRunNow lists the targets that get a "Run safety audit now" button (17 s6.10): a target with an
+// enabled weekly_audit job-table row and no QUEUED or RUNNING weekly_audit row. The busy check reads the
+// runs of the snapshot; the 409 of the trigger handler stays the real guard.
+func auditRunNow(d ServerDeps, cfg *config.Config, runs []store.Run) []runNowView {
+	if d.Jobs == nil {
+		return nil
+	}
+	busy := make(map[string]bool)
+	for _, r := range runs {
+		s := status.Status(r.Status)
+		if r.Job == "weekly_audit" && (s == status.Queued || s == status.Running) {
+			busy[r.Target] = true
+		}
+	}
+	var out []runNowView
+	for _, t := range targetNames(cfg) {
+		if busy[t] || !hasEnabledJob(d, cfg, "weekly_audit", t) {
+			continue
+		}
+		out = append(out, runNowView{Label: targetDisplayName(t), Target: t})
+	}
+	return out
+}
+
+// hasEnabledJob reports whether the job table has an enabled row for (job, target) under cfg.
+func hasEnabledJob(d ServerDeps, cfg *config.Config, job, target string) bool {
+	for _, jr := range d.Jobs() {
+		if jr.Job == job && jr.Target == target {
+			return jr.Enabled != nil && jr.Enabled(cfg)
+		}
+	}
+	return false
 }
 
 // heroGroup is the hero rows of one target under the target's name. The row labels of 17 s6.7.1 carry no
@@ -197,6 +240,7 @@ func statusPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now ti
 		Retired:    uniqueLines(hero.RetiredLines),
 		Prompts:    promptViews(prompts),
 		Progress:   BuildProgress(runs, now),
+		AuditRuns:  auditRunNow(d, cfg, runs),
 		Version:    buildinfo.Version,
 		Updated:    now.In(buildinfo.IST()).Format("15:04:05") + " IST",
 	}

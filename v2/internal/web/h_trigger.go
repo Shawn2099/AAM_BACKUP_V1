@@ -73,12 +73,7 @@ func triggerAllowed(d ServerDeps, cfg *config.Config, job, target string) bool {
 	if !contains(targetNames(cfg), target) || d.Jobs == nil {
 		return false
 	}
-	for _, jr := range d.Jobs() {
-		if jr.Job == job && jr.Target == target {
-			return jr.Enabled != nil && jr.Enabled(cfg)
-		}
-	}
-	return false
+	return hasEnabledJob(d, cfg, job, target)
 }
 
 // writeTriggerRefused is the 400 of a run-now form that does not match the server (17 s6.10 step 2).
