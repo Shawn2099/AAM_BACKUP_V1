@@ -1,0 +1,65 @@
+{{define "kvlist"}}<dl class="facts">
+{{range .}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>
+{{end}}</dl>
+{{end}}
+{{define "body"}}
+<h1>Run {{.ID}}</h1>
+<p class="summary"><span class="pill {{.Cat}}">{{.StatusLabel}}</span> {{.Summary}}</p>
+{{if .Catchup}}<p class="note">Catch-up run: this backup started more than 5 minutes after it was due.</p>
+{{end}}{{if .Superseded}}<p>This row was superseded by run <a href="/runs/{{.Superseded}}">{{.Superseded}}</a>.</p>
+{{end}}
+{{if .Fault}}<section class="fault" aria-labelledby="fault-title">
+<h2 id="fault-title">{{.Fault.Title}}</h2>
+<h3>What happened</h3>
+<p class="fault-text">{{.Fault.What}}</p>
+<h3>Is data at risk?</h3>
+<p class="fault-text">{{.Fault.Risk}}</p>
+{{if .Fault.Steps}}<h3>What to do</h3>
+<ol>
+{{range .Fault.Steps}}<li>{{.}}</li>
+{{end}}</ol>
+{{end}}</section>
+{{end}}
+{{if .Unreadable}}<p class="error" role="alert">details unreadable</p>
+{{else}}
+{{if .Checks}}<section>
+<h2>Checks</h2>
+<ul>
+{{range .Checks}}<li>{{.}}</li>
+{{end}}</ul>
+</section>
+{{end}}
+{{if .Plan}}<section>
+<h2>Cleanup plan</h2>
+{{template "kvlist" .Plan}}
+{{if .TopFolders}}<h3>Largest deletions</h3>
+<ul>
+{{range .TopFolders}}<li>{{.}}</li>
+{{end}}</ul>
+{{end}}</section>
+{{end}}
+{{if .Cleanup}}<section>
+<h2>Cleanup</h2>
+{{template "kvlist" .Cleanup}}
+</section>
+{{end}}
+{{if .Locked}}<section>
+<h2>Open files</h2>
+{{template "kvlist" .Locked}}
+{{if .LockedPaths}}<ul>
+{{range .LockedPaths}}<li>{{.}}</li>
+{{end}}</ul>
+{{end}}{{if .LockedMore}}<p class="muted">and {{.LockedMore}} more</p>
+{{end}}</section>
+{{end}}
+{{if .Other}}<section>
+<h2>Other details</h2>
+{{template "kvlist" .Other}}
+</section>
+{{end}}
+{{end}}
+<section>
+<h2>Row details</h2>
+{{template "kvlist" .Columns}}
+</section>
+{{end}}

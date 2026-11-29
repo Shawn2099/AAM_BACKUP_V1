@@ -24,6 +24,9 @@ var staticFS embed.FS
 var pageFiles = map[string]string{
 	"login":   "templates/login.html",
 	"message": "templates/message.html",
+	"status":  "templates/status.html",
+	"runs":    "templates/runs.html",
+	"run":     "templates/run.html",
 }
 
 // pageTemplates holds the parsed set of each page; pageTemplatesErr is the parse error, if any.
@@ -43,8 +46,9 @@ func parsePageTemplates() (map[string]*template.Template, error) {
 
 // layoutData is what layout.html needs on every page: the title and the nav (empty when anonymous).
 type layoutData struct {
-	Title string
-	Nav   []navItem
+	Title   string
+	Nav     []navItem
+	Refresh string // meta refresh seconds; "" for none (F39)
 }
 
 // navItem is one link of the layout nav (17 s7): label and href.

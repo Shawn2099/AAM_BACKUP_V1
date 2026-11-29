@@ -128,6 +128,19 @@ func (s *Server) gateBroken(w http.ResponseWriter, state string, err error) {
 	})
 }
 
+// claimsCtxKey is the context key of the decoded session claims of a request that passed a role wrapper.
+type claimsCtxKey struct{}
+
+// roleOf returns the role of the session that passed the role wrapper ("" when none did). Pages use it
+// for the nav and for the admin-only hints.
+func roleOf(ctx context.Context) string {
+	c, ok := ctx.Value(claimsCtxKey{}).(sessionClaims)
+	if !ok {
+		return ""
+	}
+	return c.Role
+}
+
 // access is the role wrapper of one route (17 s6.3 step 7).
 type access int
 
@@ -162,6 +175,7 @@ func (s *Server) wrapRole(a access, next http.Handler) http.Handler {
 			s.redirectToLogin(w, r)
 			return
 		}
+		r = r.WithContext(context.WithValue(r.Context(), claimsCtxKey{}, claims))
 		if a == accessAdminFresh {
 			if claims.Role != roleAdmin {
 				writeMessage(w, message{

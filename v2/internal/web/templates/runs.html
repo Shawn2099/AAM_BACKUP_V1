@@ -1,0 +1,26 @@
+{{define "body"}}
+<h1>Runs</h1>
+<nav class="filter" aria-label="Filter runs">{{range $i, $f := .Filters}}{{if $i}} · {{end}}<a href="{{$f.Href}}">{{$f.Label}}</a>{{end}}</nav>
+{{if .Rows}}<div class="table-wrap">
+<table class="runs">
+<thead>
+<tr><th scope="col">Run</th><th scope="col">Job</th><th scope="col">Target</th><th scope="col">FY</th><th scope="col">Trigger</th><th scope="col">Scheduled</th><th scope="col">Started</th><th scope="col">Ended</th><th scope="col">Status</th><th scope="col">Fault</th></tr>
+</thead>
+<tbody>
+{{range .Rows}}<tr class="{{.Cat}}">
+<td><a href="/runs/{{.ID}}">{{.ID}}</a></td>
+<td>{{.Job}}</td>
+<td>{{.Target}}</td>
+<td>{{.FY}}</td>
+<td>{{.Trigger}}</td>
+<td>{{.Scheduled}}</td>
+<td>{{.Started}}</td>
+<td>{{.Ended}}</td>
+<td><span class="pill {{.Cat}}">{{.Status}}</span></td>
+<td>{{.Fault}}</td>
+</tr>
+{{end}}</tbody>
+</table>
+</div>
+{{else}}<p>No runs yet.</p>
+{{end}}{{end}}

@@ -9,6 +9,7 @@
   --warn-bg: #fff4d6;
   --warn-fg: #6b4a00;
   --error: #a4161a;
+  --ok: #1d6b3a;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -22,6 +23,7 @@
     --warn-bg: #3d3010;
     --warn-fg: #ffe08a;
     --error: #ff8a8e;
+    --ok: #7bd39a;
   }
 }
 
@@ -35,6 +37,7 @@
   --warn-bg: #3d3010;
   --warn-fg: #ffe08a;
   --error: #ff8a8e;
+  --ok: #7bd39a;
 }
 
 * {
@@ -134,4 +137,261 @@ button {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+}
+
+/* Status, runs and run detail (17 s6.7..s6.9). Colour is by class; no inline style anywhere. */
+.muted {
+  color: var(--muted);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.done {
+  font-weight: 600;
+}
+
+.banner {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.banner p {
+  margin: 0;
+}
+
+.banner.red {
+  border-color: var(--error);
+  color: var(--error);
+  font-weight: 600;
+}
+
+.banner.amber {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+
+.hero {
+  margin-top: 0.5rem;
+  padding-left: 1rem;
+  border-left: 4px solid var(--line);
+}
+
+.hero.green {
+  border-left-color: var(--ok);
+}
+
+.hero.amber {
+  border-left-color: var(--warn-fg);
+}
+
+.hero.red {
+  border-left-color: var(--error);
+}
+
+.answer {
+  margin: 0.25rem 0 0.5rem;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.group-title {
+  margin: 0.75rem 0 0.1rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows li {
+  padding: 0.2rem 0;
+}
+
+.row.amber .row-text {
+  color: var(--warn-fg);
+}
+
+.row.red .row-text {
+  color: var(--error);
+  font-weight: 600;
+}
+
+.prompt {
+  margin: 0.75rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.prompt h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1.05rem;
+}
+
+.prompt p {
+  margin: 0.25rem 0;
+}
+
+form.inline {
+  display: inline-block;
+  margin: 0 0.5rem 0 0;
+}
+
+form.inline button {
+  margin-top: 0.5rem;
+}
+
+.progress {
+  padding-left: 1.25rem;
+}
+
+.strip {
+  margin: 0.5rem 0 1rem;
+}
+
+.strip h3 {
+  margin: 0 0 0.25rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.boxes {
+  display: grid;
+  grid-template-columns: repeat(30, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.box {
+  display: block;
+  height: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+}
+
+.box.ok {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+
+.box.attention {
+  background: var(--warn-fg);
+  border-color: var(--warn-fg);
+}
+
+.box.action {
+  background: var(--error);
+  border-color: var(--error);
+}
+
+footer {
+  margin-top: 2rem;
+  font-size: 0.9rem;
+}
+
+.filter {
+  margin: 0.5rem 0 1rem;
+}
+
+.pill {
+  display: inline-block;
+  padding: 0 0.5rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.cat-ok {
+  color: var(--ok);
+}
+
+.cat-attention {
+  color: var(--warn-fg);
+}
+
+.cat-action {
+  color: var(--error);
+}
+
+.cat-running {
+  color: var(--accent);
+}
+
+.cat-idle {
+  color: var(--muted);
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table.runs {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+table.runs th,
+table.runs td {
+  padding: 0.35rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+
+.note {
+  padding-left: 0.75rem;
+  border-left: 4px solid var(--accent);
+}
+
+.fault {
+  margin: 1rem 0;
+  padding: 0.5rem 1rem;
+  border-left: 4px solid var(--error);
+}
+
+.fault h2 {
+  font-size: 1.15rem;
+}
+
+.fault h3 {
+  margin: 0.75rem 0 0.1rem;
+  font-size: 0.95rem;
+}
+
+.fault-text {
+  margin: 0;
+}
+
+.facts {
+  margin: 0;
+}
+
+.facts > div {
+  display: grid;
+  grid-template-columns: minmax(7rem, 12rem) minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+  padding: 0.25rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }

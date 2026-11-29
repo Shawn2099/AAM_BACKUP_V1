@@ -2,7 +2,7 @@ package web
 
 // The route table (17 s5, s13.3). Every row is registered through wrapRole; the role is the only
 // difference between rows. Handlers that are not built yet answer 501 and are replaced by the page
-// chunks (M5-C08..C13). Only /health, POST /logout and GET /{$} are real here.
+// chunks (M5-C10..C13). The status, runs and run detail pages are real from C09 on.
 
 import (
 	"log/slog"
@@ -33,9 +33,9 @@ func routeTable(d ServerDeps) []route {
 		{Pattern: "POST /login", Access: accessPublic, Handler: loginSubmitHandler(d, login)},
 		{Pattern: "POST /logout", Access: accessViewer, Handler: http.HandlerFunc(logoutHandler)},
 
-		{Pattern: "GET /status", Access: accessViewer, Handler: notBuilt()},                 // M5-C08
-		{Pattern: "GET /runs", Access: accessViewer, Handler: notBuilt()},                   // M5-C09
-		{Pattern: "GET /runs/{id}", Access: accessViewer, Handler: notBuilt()},              // M5-C09
+		{Pattern: "GET /status", Access: accessViewer, Handler: statusHandler(d)},           // M5-C09
+		{Pattern: "GET /runs", Access: accessViewer, Handler: runsHandler(d)},               // M5-C09
+		{Pattern: "GET /runs/{id}", Access: accessViewer, Handler: runDetailHandler(d)},     // M5-C09
 		{Pattern: "GET /decisions", Access: accessViewer, Handler: notBuilt()},              // M5-C10
 		{Pattern: "POST /decisions", Access: accessAdminFresh, Handler: notBuilt()},         // M5-C10
 		{Pattern: "POST /trigger/{job}", Access: accessAdminFresh, Handler: notBuilt()},     // M5-C11

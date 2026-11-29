@@ -2,8 +2,8 @@ package web
 
 // Tests for the M5-C07 scope of the status page (17 s6.7): the previous and next FY hero rows and the
 // grey retired line (s6.7.1, WEB-409, 412..414), the Needs-attention decision prompts (s6.7.3,
-// WEB-420..424, 426), the banners (s6.7.5, WEB-427), the progress text (s6.7.4, WEB-428), the status
-// page as a component (WEB-429) and the done messages (WEB-430).
+// WEB-420..424, 426), the banners (s6.7.5, WEB-427), the progress text (s6.7.4, WEB-428) and the done
+// messages (WEB-430). The status page as a component (WEB-429) is in h_status_test.go.
 //
 // Not here: WEB-415..419 (strip) are in view_test.go under M5-C06 and are green there; they are not
 // repeated. WEB-425 (P6 / P6b) is M6 (17 s13.5) and is skipped. WEB-426 still lists the P6 button
@@ -22,15 +22,12 @@ package web
 
 import (
 	"context"
-	"crypto/rand"
 	"fmt"
-	"net/http"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
-	"aam/internal/buildinfo"
 	"aam/internal/core/faults"
 	"aam/internal/core/fy"
 	"aam/internal/store"
@@ -733,82 +730,6 @@ func TestWEB428_ProgressPercent(t *testing.T) {
 			t.Errorf("detail = %q, want no percent when total_bytes is 0", rows[0].Detail)
 		}
 	})
-}
-
-// ---------------------------------------------------------------------------
-// Status page as a component (17 s6.7). WEB-429.
-// ---------------------------------------------------------------------------
-
-// attStatusEnv is newSrvEnv with the real route table, so GET /status reaches the status handler.
-// It is written out here because newSrvEnv takes the routes already built.
-func attStatusEnv(t *testing.T) *srvEnv {
-	t.Helper()
-	env := tempenv.New(t, tempenv.Options{Now: srvNow})
-	if err := env.Secrets.Create(); err != nil {
-		t.Fatalf("secrets.Create: %v", err)
-	}
-	key, err := env.Secrets.SessionKey()
-	if err != nil {
-		t.Fatalf("SessionKey: %v", err)
-	}
-	logger, logs := tlsLogger()
-	e := &srvEnv{env: env, key: key, logs: logs, runner: &srvRunner{}}
-	d := ServerDeps{
-		Paths:   env.Paths,
-		Store:   env.DB,
-		Secrets: env.Secrets,
-		Runner:  e.runner,
-		Restart: func() error {
-			e.restarts++
-			return nil
-		},
-		Now:  func() time.Time { return srvNow },
-		Log:  logger,
-		Rand: rand.Reader,
-	}
-	srv, err := newServer(d, routeTable(d))
-	if err != nil {
-		t.Fatalf("newServer: %v", err)
-	}
-	e.srv = srv
-	return e.ready(t)
-}
-
-// WEB-429: GET /status as a viewer answers 200 with the hero, the prompts, the version and 30 strip
-// boxes per target (each box links to /runs?target=<t>).
-func TestWEB429_StatusPageComponent(t *testing.T) {
-	t.Skip("DEFERRED to M5-C09 (status handler)")
-	e := attStatusEnv(t)
-	env := e.env
-	now := srvNow
-	for _, tg := range []string{"cloud", "nas"} {
-		attBaseline(t, env, tg, now)
-		attAddRun(t, env, attRun{vwRun: vwRun{Target: tg, Status: "SUCCESS", FY: vwFY, Started: now.Add(-20 * time.Hour)}})
-	}
-	attAddRun(t, env, attRun{vwRun: vwRun{Status: "COPY_ONLY", Reason: "g3", FY: vwFY, Started: now.Add(-2 * time.Hour), Fault: faults.CodeDEL01}, Planned: 100})
-	attIncident(t, env, attInc("copy_only", "ACTION", faults.CodeDEL01, "cloud", vwFY, ""))
-
-	rec := e.do(t, srvReq{method: http.MethodGet, path: "/status", sess: srvSessViewer})
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /status = %d, want 200", rec.Code)
-	}
-	body := rec.Body.String()
-	for _, want := range []string{
-		"Am I protected?",
-		"Yes, but something needs attention.",
-		"Allow cleanup",
-		"Last updated",
-		buildinfo.Version,
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("status page lacks %q", want)
-		}
-	}
-	for _, tg := range []string{"cloud", "nas"} {
-		if n := strings.Count(body, `href="/runs?target=`+tg+`"`); n != 30 {
-			t.Errorf("strip boxes for %s = %d, want 30", tg, n)
-		}
-	}
 }
 
 // ---------------------------------------------------------------------------

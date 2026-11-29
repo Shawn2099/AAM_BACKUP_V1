@@ -1,0 +1,54 @@
+{{define "body"}}
+{{if .Done}}<p class="done" role="status">{{.Done}}</p>
+{{end}}{{range .Banners}}<div class="banner {{.Colour}}" role="status">
+<p>{{.Text}}{{if .Link}} <a href="{{.Link}}">Open Settings</a>{{end}}</p>
+</div>
+{{end}}
+<section class="hero {{.HeroClass}}" aria-labelledby="hero-title">
+<h1 id="hero-title">Am I protected?</h1>
+<p class="answer">{{.Hero.Overall}}</p>
+{{range .Groups}}<div class="group">
+<h2 class="group-title">{{.Label}}</h2>
+<ul class="rows">
+{{range .Rows}}<li class="row {{.Colour}}"><span class="row-label">{{.Label}}</span>: <span class="row-text">{{.Text}}</span>{{if .DataAge}} <span class="muted">{{.DataAge}}</span>{{end}}</li>
+{{end}}</ul>
+</div>
+{{end}}{{range .Retired}}<p class="muted">{{.}}</p>
+{{end}}</section>
+{{if .Prompts}}<section aria-labelledby="decisions-title">
+<h2 id="decisions-title">Decisions for you</h2>
+{{range .Prompts}}<article class="prompt">
+<h3>{{.Heading}}</h3>
+{{if .Scope}}<p class="muted">{{.Scope}}</p>
+{{end}}{{range .Lines}}<p>{{.}}</p>
+{{end}}{{if .Steps}}<ol>
+{{range .Steps}}<li>{{.}}</li>
+{{end}}</ol>
+{{end}}{{range .Buttons}}<form method="post" action="/decisions" class="inline">
+<input type="hidden" name="kind" value="{{.Kind}}">
+<input type="hidden" name="target" value="{{.Target}}">
+<input type="hidden" name="fy" value="{{.FY}}">
+<input type="hidden" name="from_run_id" value="{{.FromRunID}}">
+<input type="hidden" name="run_now" value="{{.RunNow}}">
+<button type="submit">{{.Text}}</button>
+</form>
+{{end}}{{if and .Buttons (not $.Admin)}}<p class="muted">(admin password needed)</p>
+{{end}}</article>
+{{end}}</section>
+{{end}}
+{{if .Progress}}<section aria-labelledby="progress-title">
+<h2 id="progress-title">Running now</h2>
+<ul class="progress">
+{{range .Progress}}<li>{{.Heading}}{{if .Detail}} <span class="muted">{{.Detail}}</span>{{end}}</li>
+{{end}}</ul>
+</section>
+{{end}}
+<section aria-labelledby="strip-title">
+<h2 id="strip-title">Last 30 nights</h2>
+{{range .Strip}}<div class="strip">
+<h3>{{.Label}}</h3>
+<div class="boxes">{{range .Boxes}}<a class="box {{.State}}" href="{{.Href}}" title="{{.Title}}"><span class="sr-only">{{.Title}}</span></a>{{end}}</div>
+</div>
+{{end}}</section>
+<footer class="muted">AAM {{.Version}} · Last updated {{.Updated}}</footer>
+{{end}}
