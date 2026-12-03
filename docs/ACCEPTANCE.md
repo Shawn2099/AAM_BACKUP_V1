@@ -59,25 +59,27 @@ Priority: all rows are Must unless marked.
 | ID | Requirement (short) | Shown by | Levels | Phase | State |
 |---|---|---|---|---|---|
 | FY-1 | Open current year; next year from 1 January (P181) | Rule tests; L06 | U, L | D | — |
-| FY-2 | Use or create next-year folder on 1 January, in the current folder's style (P182) | L06 variants | L | D | — |
+| FY-2 | Use or create next-year folder on 1 January, in the current folder's style (P182); nothing new on 31 December (P181) | L06 variants (31 December night and 1 January) | L | D | — |
 | FY-3 | Names tolerant of case and spacing; first destination name kept (P117) | Name tests (written); L09 | U, L | D | built (rule only) |
 | FY-4 | Two folders for one year: both, with a warning; look-alikes shown | Name tests; L09 | U, L | D | built (rule only) |
 | FY-5 | Final backup from 1 April, retried daily to 30 April | L07 | U, L | D | — |
 | FY-6 | Final counts only if started on or after 1 April, nothing skipped, check passed | Rule tests; L07; R5 test | U, L | A, D | — |
 | FY-7 | Retire on success, per destination | L07 | L | D | — |
-| FY-8 | After 30 April: held; "7 more days" or "accept" | L07 with the operator | U, L | D | — |
+| FY-8 | After 30 April: held; "7 more days" or "accept"; an empty old year at its final backup is held with a mail, not retired (P185) | L07 with the operator; sim rows 187, 188 | U, L | D | — |
+| FY-12 | Final full compare that cannot finish one night: that night SUCCESS, no failure mail, compare again next night; no clean compare by 06:00 on 1 May: held (P84, P186) | L07; sim row 187 | U, L | D | — |
 | FY-9 | Installed in April: current year only | Rule tests | U | D | — |
-| FY-10 | Missed year steps happen on return | L06 (off over New Year), L20-B | L | D | — |
+| FY-10 | Missed year steps (1 January, 1 April) happen on return | L06 (off over New Year), L20-B | L | D | — |
 | FY-11 | Both open years every run; neither starved | Time-sharing tests (written); L04 | U, L | C | built (rule only) |
 
 ### Time
 
 | ID | Requirement (short) | Shown by | Levels | Phase | State |
 |---|---|---|---|---|---|
-| TIME-1 | Clock checked against internet time | Clock tests; every lane | C, L | C | — |
-| TIME-2 | Verified wrong: pause, critical mail | L12; certificate-date case | C, L | C | — |
+| TIME-1 | Windows clock trusted; saved last known good time; running-time jump check; internet comparison with 5 minute tolerance (P166) | Clock tests; every lane | C, L | C | — |
+| TIME-2 | In doubt: Windows Time started if needed and a sync tried (not on a domain controller); right afterwards: carry on, no mail. Behind the last good time, or still wrong after the sync: pause, critical mail (P166) | L12; certificate-date case | C, L | C | — |
 | TIME-3 | Resumes by itself; catches up | L12 | L | C | — |
-| TIME-4 | Cannot check: no backup, no purge; folder still created | L05, L06 (no internet on the 31st) | C, L | C | — |
+| TIME-4 | Offline with nothing wrong: the backup runs (P166); the scheduler queues nothing while the clock is judged wrong (P160); folder still created | L05, L06 (no internet on 1 January) | C, L | C | — |
+| TIME-6 | Domain controller: no change of the time, no `w32tm /resync`, Windows Time service not started; one mail over 5 minutes off; pause only when behind the last good time or over 1 hour off (P171) | L12 with a lab domain-controller role; sim rows 185, 186 | C, L | C | — |
 | TIME-5 | Records from a wrong clock never stop later backups | R3 test; L12; L20-D | U, L | C | — |
 
 ### Safety
@@ -87,7 +89,7 @@ Priority: all rows are Must unless marked.
 | SAFE-1 | Missing or empty source never empties a destination | Guard tests on the real walk; L15; wrong volume (P119) | C, L | B | — |
 | SAFE-2 | Unknown destination not written until accepted | Marker tests; L15 | C, L | B | — |
 | SAFE-3 | Deletions applied in the same run | L00 day 4; L09 | C, L | A, B | — |
-| SAFE-4 | Large deletion: critical mail, 3 days | L09; proof 8 | C, L | B | — |
+| SAFE-4 | Large deletion: one critical mail, retried until sent; no daily repeat (P164); a reminder every 7 days only while a critical fault stays open | L09; proof 8 | C, L | B | — |
 | SAFE-5 | That mail retried until sent | L05 (mail down), A2–A4 tests | C, L | F | — |
 | SAFE-6 | NAS file leaves main only into `_versions` | Judge "nothing lost", all lanes; proof 6 | C, L, H | B | — |
 | SAFE-7 | Unreadable file or folder stops nothing else | Proof 4; L10 | C, L | B | — |
@@ -105,6 +107,8 @@ Priority: all rows are Must unless marked.
 | ID | Requirement (short) | Shown by | Levels | Phase | State |
 |---|---|---|---|---|---|
 | CFG-1 | Schedules per destination, daily to monthly; manual only and off (Should) | Schedule tests; manual-only test | U, C | C, later | — |
+| CFG-6 | Destination switched off: no backups, checks or missed mails; one last mail listing open problems, closed only by approval; greyed "Off since <date>"; report lines (P165, P183) | Settings test; L03; sim row 189 | C, L | UI round | — |
+| CFG-7 | Names ending in a dot or space: skipped, one mail per year folder for both destinations, one resolved mail; weekly check skips them; no retirement (P159, P184) | Rule tests; L09; sim row 190 | U, L | B | — |
 | CFG-3 | Night window; gentle stop; nothing in the daytime | Window tests (written); L02, L04; proof 12 | U, L | C | built (rule only) |
 | CFG-5 | Installer asks, does all setup; editable later | Proof 16; L15; R7 test | T, L | G | — |
 | CAP-1 | Warn at 80%; never delete to make room | L13 | L | B | — |
@@ -112,7 +116,7 @@ Priority: all rows are Must unless marked.
 | CFG-2 | Manual-only destination still reminds (Should) | Rule test | U | later | — |
 | NAS-1 | Wake, back up, check, shut down; optional | L00, L03, L16 (stand-in); proof 5 | L, H | B, H | — |
 | MAIL-1 | Two lists | Mail tests; judge "mail" | C, L | F | — |
-| MAIL-2 | Only critical matters mailed | Judge "mail" exact set, all lanes; L20-A sends reports only | L | F | — |
+| MAIL-2 | Only critical matters mailed; one fault, one mail, one when resolved, 7-day reminder for a critical fault only (P164) | Judge "mail" exact set, all lanes; L20-A sends reports only | L | F | — |
 | MAIL-3 | Stopped backups noticed within 24 hours | L14; proof 15; morning-check tests | U, T, L | F | — |
 | REP-1 | Weekly and monthly reports, correct content | L20 (128 reports against the judge's record); R8 test | C, L | F | — |
 | UI-1 | Status, settings, run now, verify now, decisions | Operator actor through the dashboard or the command line | L | UI round | — |
@@ -168,7 +172,7 @@ Each is closed only by a test that fails on the old code and passes on the new.
 | 6 | Full NAS disk | L13 (virtual disk), H | Real NAS | B, H | — |
 | 7 | Bucket versions 90 days | H | Real bucket | H | — |
 | 8 | Deletion count from the log, with a cut-off night | C (local run in progress) | — | 0 | — |
-| 9 | Clock resync as SYSTEM | L12 (lab date), H | A machine whose clock may be moved | C, H | — |
+| 9 | Clock rules (P166 sync on non-domain-controller servers; P171 no sync on a domain controller) | L12 (lab date), H | A machine whose clock may be moved | C, H | — |
 | 10 | Weekly check time at full size | T | 200 GB of lab data | E | — |
 | 11 | Lost snapshot through the product | T; L11 | Trial box | B | — |
 | 12 | Gentle stop | Done as experiment A12; L04 | — | C | accepted (P97) |
@@ -185,7 +189,7 @@ Every Must scenario has a lane. Scenarios that only hardware can show are marked
 
 | Lane | Scenarios |
 |---|---|
-| L00 demo, L01 | SC-01, 02, 03, 11, 13, 21 (demo crosses 31 December) |
+| L00 demo, L01 | SC-01, 02, 03, 11, 13, 21 (demo crosses New Year: nothing new on 31 December, the next year on 1 January) |
 | L02 | SC-10, 29, 30, 31 |
 | L03 | SC-27, 33 |
 | L04 | SC-19, 42, 43, 56 |

@@ -174,6 +174,7 @@ The lab build takes its two time inputs from the scenario, so any clock history 
 - **Internet time:** the lab build reads the address of the time server from a lab setting instead of Google's. The harness runs that server on the machine, over HTTPS with a lab certificate, and the scenario says what it answers: the true lab date, a different date, nothing (line down), a slow answer, or a certificate that is not valid for the date.
 - In a lab build the certificate check uses the lab date, as Windows would use the machine's date. So "clock years out, so certificates fail" happens for real.
 - A release build ignores both settings and always asks Google (one test proves it).
+- **Domain role (P171), to be added:** the clock lanes also need the program to see the machine as a domain controller or not, and to see whether a sync was asked for. How the lab build takes this (a lab setting like the other two) is not designed yet; the real `Win32_ComputerSystem.DomainRole` of the lab machine is not changed.
 
 | Clock event in a scenario | Machine date | Internet time |
 |---|---|---|
@@ -239,14 +240,14 @@ Each lane is run on the trial box. "Days" are lab days.
 | L02 Three-day outage | 10 | Power cut at 02:10 on night 3 during the NAS run; server off for 3 days; back at 10:00 | Nothing runs in the daytime; catch-up that night; leftover snapshot removed at start; NAS left on is shut down; one mail at most; destinations match the next morning | SC-10, 29, 30 |
 | L03 NAS off for a long time | 21 | NAS does not wake for 10 nights, then returns; variant: off across 31 March | Cloud good every night; one NAS mail, not ten; NAS catches up; in the variant the old year is held for the NAS only | SC-27, 33 |
 | L04 Slow server | 7 | 2 cores, memory cap, busy disk; 50 GB copied in on day 2 (office size scaled) | Runs stop at the window end and continue; both years progress; cloud not starved; heartbeat stays fresh; watchdog kills nothing | SC-19, 56 |
-| L05 Internet down | 8 | Line down Friday night to Monday; line drops for minutes during an upload; mail server down two days | No backup and no purge while down; one summary mail when back; catch-up; no critical mail lost or sent twice | SC-38, 39, 41 |
-| L06 Year end | 6 | 29 December to 3 January. Variants: server on; server off over New Year; no internet on the 31st; staff made the next folder early with an odd name | Next-year folder used or created once; backed up from that night; no alarm for an empty folder | SC-17, 21 |
-| L07 April | 35 | 28 March to 2 May. A clean old year on one destination; on the other, one unreadable file all month; staff move client folders from old to new year | Final backup counts only from 1 April; full compare runs; clean destination retires; the other is held on 1 May; "7 more days" then "accept" by the operator | SC-12, 22, 23, 24 |
+| L05 Internet down | 8 | Line down Friday night to Monday; line drops for minutes during an upload; mail server down two days | Clock trusted while offline with nothing wrong (P166): the NAS backs up, the cloud fails with a named cause; one summary mail when back; catch-up; no critical mail lost or sent twice | SC-38, 39, 41 |
+| L06 Year end | 6 | 29 December to 3 January. Variants: server on; server off over New Year; no internet on 1 January; staff made the next folder early with an odd name | 31 December night: nothing new, one year open. From 1 January: next-year folder used or created once; backed up from the first run started on or after it; no alarm for an empty folder | SC-17, 21 |
+| L07 April | 35 | 28 March to 2 May. A clean old year on one destination; on the other, one unreadable file all month; staff move client folders from old to new year | Final backup counts only from 1 April; full compare runs; clean destination retires; the other is held on 1 May; "7 more days" then "accept" by the operator. Variants: the final full compare cannot finish one night (stays SUCCESS, no failure mail, repeated next night, held if none is clean by 06:00 on 1 May, P186); an empty old year (held with a mail, P185) | SC-12, 22, 23, 24 |
 | L08 Deadline week | 6 | Staff until 01:00; many open and locked files; saves during the run | No torn file; saves after the snapshot arrive the next night; staff file opens not slowed noticeably | SC-50 |
-| L09 Mistakes | 8 | 8,000 files deleted by mistake; a year folder renamed (small change, then a real rename); empty next-year folder deleted; files saved outside year folders; two folders for one year | Deletions applied and recoverable; three daily mails; small rename keeps the same destination folder; real rename stops that year with one mail and changes nothing at the destination | SC-15, 16, 18, 28 |
+| L09 Mistakes | 8 | 8,000 files deleted by mistake; a year folder renamed (small change, then a real rename); empty next-year folder deleted; files saved outside year folders; two folders for one year | Deletions applied and recoverable; one mail, retried until sent (P164); names ending in a dot or space mailed once per year folder (P159, P184); small rename keeps the same destination folder; real rename stops that year with one mail and changes nothing at the destination | SC-15, 16, 18, 28 |
 | L10 Unreadable things | 8 | A denied file; a denied folder; the same file denied for 4 nights; a file held open on the NAS | Other files copied and other deletions applied; folder copy untouched; critical on the third night; recovery when access returns | SC-04, 05, 20 |
 | L11 Snapshot trouble | 6 | VSS disabled one night; competing snapshot; shadow storage too small so the snapshot is lost mid-run; another tool's snapshot present | Runs from the drive and says so; a lost snapshot gives FAILED with nothing deleted; the other tool's snapshot survives | SC-08, 09, 47 |
-| L12 Clock | 8 | Lab date a month ahead for a day, then corrected; date years out after a power cut | Paused; nothing purged; no year action; mail stored and sent after; schedules resume at once | SC-44, 45 |
+| L12 Clock | 8 | Lab date a month ahead for a day, then corrected; date years out after a power cut; the same on a lab domain controller | Not a domain controller: a sync is tried at the first doubt and the run goes on if it works (P166); a clock behind the last good time or still wrong is paused. Domain controller: no sync, one mail, paused only behind the last good time or over 1 hour off (P171). Nothing purged while paused; no year action; mail stored and sent after; schedules resume at once | SC-44, 45 |
 | L13 Disks | 6 | NAS reaches 80%, then full; program data volume low; source volume nearly full | Warning at 80%; when full the run fails and every file is in main or `_versions`; repair after space is freed | SC-37 |
 | L14 Service trouble | 4 (real time) | Crash once; crash loop; hang; stop by a person; upgrade over a running backup | Three restarts then none; one watchdog start per 24 hours; hang killed after two checks; long run not killed; one mail each; upgrade clean | SC-32, 49, 51, 52 |
 | L15 Source switched | 6 | Operator moves the source to another drive; later a different volume appears at the same letter | Checks rerun; volume accepted by the operator; nothing mirrored from an unaccepted volume | P119, P123 |
@@ -284,29 +285,29 @@ Below the table, every difference is listed with the file or mail concerned, the
 
 Two lengths are standard for every condition set below: **14 lab days** (quick, run after each product phase) and **2 lab years** (run before release and after any change to years, time or retention).
 
-The two-year lane starts on 1 December and runs for 730 lab days, so it crosses two 31 Decembers and two Aprils. Each variant is its own lane and they run side by side.
+The two-year lane starts on 1 December and runs for 730 lab days, so it crosses two New Years (31 December into 1 January; the next year activates on 1 January, P181) and two Aprils. Each variant is its own lane and they run side by side.
 
 | Variant | Conditions |
 |---|---|
 | A Calm | Normal staff, nothing goes wrong. The base line |
 | B Real life | Faults spread over the two years, from a seed: several power cuts, one 3-day and one 9-day outage, NAS off for 10 nights and once across 31 March, internet down for a weekend several times, mail password revoked once, update restarts in the window, staff mistakes each quarter, deadline weeks, an unreadable file through one April |
 | C Slow server | 2 cores, memory cap, busy disk, slow line; one large copy each quarter |
-| D Bad clock | The clock events of section 4 spread over the two years: jumps ahead and back, drift, a dead battery after a power cut, internet time down or wrong, including on 31 December and 1 April |
+| D Bad clock | The clock events of section 4 spread over the two years: jumps ahead and back, drift, a dead battery after a power cut, internet time down or wrong, including on 1 January and 1 April; part of the lane with the lab machine in the domain-controller role (P171: no sync, one mail, pause only when behind the last good time or over 1 hour off) |
 | E Whole-drive mode | Variant A and part of B without year folders |
 
 What only the long lanes can show:
 
 | Subject | Must show |
 |---|---|
-| Years | Each year opens on 31 December, gets its final backup in April and retires, twice, per destination; a held year is handled by the operator; no year is recreated or backed up after it retires |
-| Old versions | A file deleted or changed on lab day N is in `_versions` until day N+90 and gone after; nothing is purged while the clock is unconfirmed |
+| Years | Each year opens on 1 January (nothing new on 31 December), gets its final backup in April and retires, twice, per destination; a held year is handled by the operator; no year is recreated or backed up after it retires |
+| Old versions | A file deleted or changed on lab day N is in `_versions` until day N+90 and gone after; nothing is purged while the clock is judged wrong (P166) |
 | Checks | About 104 weekly checks per destination: none falsely VERIFIED, none silently missed; planted damage is found and repaired |
 | Reports | About 104 weekly and 24 monthly reports, each sent once, each agreeing with the judge's own record of that period |
 | Mail | The whole two years' mail is exactly the expected set; a calm lane sends reports only |
 | Growth | Database, logs and run folders stay within their limits; the program's own housekeeping keeps up; no slow-down from the first month to the last |
 | Leftovers | No snapshot, process or connection of the program is left after any night |
 | Recovery | After every fault in variants B, C and D the destinations match again within the expected number of nights, with no person involved unless the scenario says so |
-| Clock | No backup, purge or year step happens on an unconfirmed date; nothing written while the clock was wrong stops later backups |
+| Clock | No backup, purge or year step happens while the clock is judged wrong (P166, P171); offline with nothing wrong the backup runs; nothing written while the clock was wrong stops later backups |
 
 Output of a long lane: the daily result table, one line per lab day (statuses, mails, year states, sizes), every failure with its lab date, and a summary report. The lane can be stopped and resumed from its last complete lab day.
 

@@ -44,7 +44,7 @@ Evidence tags:
 | SC-10 | Snapshot left behind after a crash | Must | Persistent snapshots stay [exp] | |
 | SC-50 | Filing-deadline week: staff work past 23:00 | Must | Without VSS: locked files and skipped deletions [exp] | |
 | **B. What staff do with files and folders** |||||
-| SC-11 | Client folder renamed inside a year | Should | Cloud re-uploads and counts deletions [code] | |
+| SC-11 | Client folder renamed inside a year | Should | Both targets use `--track-renames`: a rename is a server-side copy, not counted as a deletion (P174) [code] | |
 | SC-12 | Client folders moved from old to new year | Should | Mass-deletion mail likely [inf] | OWNER |
 | SC-13 | Folder zipped, original deleted | Should | Held for approval [code] | |
 | SC-14 | Deletion noticed after 90 days | Must | Lost by design [inf] | OWNER |
@@ -55,7 +55,7 @@ Evidence tags:
 | SC-19 | 50-100 GB copied in one day | Must | Budgets 18 h vs a 7 h window [code] | |
 | SC-20 | Staff edit or save files on the NAS copy | Should | Edits overwritten; open file blocks deletions [exp] | OWNER |
 | **C. Financial-year edges** |||||
-| SC-21 | 31 December night (server on, off, or offline) | Must | Largely built; untested on real dates [code] | |
+| SC-21 | 31 December night and 1 January (server on, off, or offline); the next year activates on 1 January (P181) | Must | Largely built; the default is now `01-01`; untested on real dates [code] | |
 | SC-22 | 1 April night: NAS starts before midnight | Must | Pre-midnight run does not count [code] | |
 | SC-23 | Old year's final backup keeps failing | Must | Copy-only can retire the year [code] | OWNER |
 | SC-24 | 30 April to 1 May midnight | Must | Undefined [unk] | OWNER |
@@ -195,9 +195,9 @@ Evidence tags:
 ### SC-11 Client folder renamed inside a year
 - **Happens:** "ABC Pvt Ltd" (3,000 files, 4 GB) is renamed "ABC Private Limited".
 - **Expected:** Destinations follow the rename. No large-deletion mail for a rename.
-- **Likely today:** NAS: renamed server-side with `--track-renames` [exp A2b, code `argv.go:307`]. Cloud: the transfer has no `--track-renames`, deliberately (a test forbids it, `rclone_pure_test.go:124`) [code `argv.go:302`], although the dry run plans with it [code `argv.go:258`]. So the cloud re-uploads 4 GB and deletes 3,000 objects, which may cross the large-deletion limit [inf].
-- **Test:** Real rclone against a test bucket, with and without `--track-renames` on the cloud transfer.
-- **Pass:** No critical mail for a pure rename; cloud upload small if `--track-renames` is added.
+- **Likely today:** Both targets use `--track-renames` (default hash strategy) since P174. NAS: renamed server-side [exp A2b]. Cloud: a rename is a server-side copy; the old name's `Deleted` line is dropped from the deletion count (`CountDeletions`, `renames_excluded`), so a rename is not a deletion and does not count towards the large-deletion limit. Evidence: `experiments/2026-12-03_track_renames_backupdir.md` (1,200 renames, nothing copied, `_versions` empty) and `experiments/2026-12-03_track_renames_gcs.md` (small test against the real bucket passed); a full-scale test is still to be done. `--check-first` is not used (P174).
+- **Test:** Real rclone against a test bucket with the lab key (done at small scale); full scale later.
+- **Pass:** No critical mail for a pure rename; a small upload only.
 - **Priority:** Should.
 
 ### SC-12 Client folders moved from the old year to the new year
@@ -228,10 +228,10 @@ Evidence tags:
 
 ### SC-15 Large accidental deletion noticed the next day
 - **Happens:** Someone deletes `FY26-27\Clients\M-P` (8,000 files) by mistake.
-- **Expected:** Deletions applied; critical mail with count and folders, once a day for 3 days, retried until sent (P43, P45, SAFE-4, SAFE-5); files recoverable from versions.
+- **Expected:** Deletions applied; **one** critical mail with count and folders, retried until sent (P43, P164, SAFE-4, SAFE-5); for a critical fault only, a reminder every 7 days while it stays open (P164). P45 asked for once a day for 3 days; P164 replaced that. Files recoverable from versions.
 - **Likely today:** Code holds the deletions and waits for approval, and caps them with `--max-delete` [code `argv.go:297`, `core/runner/runner.go:554`].
 - **Test:** Local rclone plus unit test of the mail rule.
-- **Pass:** Main copy matches the source; all 8,000 in versions; three mails on three days; restore of one file works.
+- **Pass:** Main copy matches the source; all 8,000 in versions; one mail, sent even if the first attempts fail; restore of one file works.
 - **Priority:** Must.
 
 ### SC-16 Year folder renamed, moved or deleted
@@ -247,9 +247,9 @@ Evidence tags:
 - **Happens:** In November someone creates `FY 2027-28` and starts saving work in it.
 - **Expected:** Not backed up until 1 January (P11, P181). On 1 January it is recognised despite the different spelling (FY-3) and used, not duplicated (FY-2, P182). A year-like folder that does not match is shown to the user (FY-4).
 - **Likely today:** Exact `FYyy-yy` only [code `core/fy/fy.go:17`]; the NAS versions stamp also assumes that form [code `nas/versions.go:56`].
-- **Test:** Unit (matching table); local rclone on 31 December via a test clock.
+- **Test:** Unit (matching table); local rclone on 1 January via a test clock.
 - **Pass:** One year folder, the staff one, used on both destinations; no `FY27-28` created beside it.
-- **OWNER:** Should the dashboard say that files in an early next-year folder are not protected until 31 December?
+- **OWNER:** Should the dashboard say that files in an early next-year folder are not protected until 1 January? (Settled by P136: only if the warning is reliable and accurate.)
 - **Priority:** Should.
 
 ### SC-18 Files saved outside year folders
@@ -280,12 +280,12 @@ Evidence tags:
 
 ## C. Financial-year edges
 
-### SC-21 31 December night
-- **Happens:** The run starting 31 December 23:00. Variants: the server is off over New Year; there is no internet that night.
-- **Expected:** Next year's folder used or created (FY-2, P56) and backed up from that night on both destinations; an empty folder raises no alarm. If the server is off, done on return (FY-10). With no internet the folder is still created but nothing is backed up (P56, TIME-4), unless the date is plainly wrong (P68).
+### SC-21 31 December night and 1 January
+- **Happens:** The run starting 31 December 23:00 and the first night after midnight. The next year becomes active on 1 January, 00:00 IST, not on 31 December (P181). Variants: the server is off over New Year; there is no internet that night.
+- **Expected:** On 31 December night nothing new happens: one year folder is still open. On 1 January the next year's folder is used or created (FY-2, P56, P182) and it is backed up from the first run started on or after that moment, on both destinations; an empty folder raises no alarm. (A run that starts at 23:00 on 31 December starts before the activation, as with SC-22; that reading is derived from P181, not stated by the owner.) If the server is off, done on return (FY-10). With no internet and nothing else wrong the backup runs (P166); the folder is created unless the date is plainly wrong (P56, P68).
 - **Likely today:** Largely built [code `core/fy`, `core/maint/fyactions.go`]; only exact names. A real date edge has never been run (STATUS section 4).
-- **Test:** Unit tests with an injected time, plus a live-box simulator lane (`TestLiveboxLane`, `-lb.days`) on the trial box across 31 December. The real clock cannot be moved without failing the internet clock check (P55).
-- **Pass:** Next-year folder at both destinations by 1 January morning; no mail.
+- **Test:** Unit tests with an injected time, plus a live-box simulator lane (`TestLiveboxLane`, `-lb.days`) on the trial box across 31 December and 1 January. The real clock cannot be moved on a production box (P168); the harness moves the lab date (P131).
+- **Pass:** Nothing new on 31 December night; next-year folder at both destinations by the morning of 1 January; no mail.
 - **Priority:** Must.
 
 ### SC-22 1 April night
@@ -298,7 +298,7 @@ Evidence tags:
 
 ### SC-23 Old year's final backup keeps failing
 - **Happens:** All April, one file in the old year is unreadable (SC-04), or the old year's pass never finishes inside the window.
-- **Expected:** Retried daily to 30 April; then held, and the dashboard offers "7 more days" or "accept and retire" (P15, FY-8). Only SUCCESS with its check passed retires (P14).
+- **Expected:** Retried daily to 30 April; then held, and the dashboard offers "7 more days" or "accept and retire" (P15, FY-8). Only SUCCESS with its check passed retires (P14). If the final full comparison cannot finish one night (window or budget ran out, or it could not check), that night stays SUCCESS with no failure mail and the comparison runs again the next night; with no clean comparison by 06:00 on 1 May the year is held (P84, P186). An old year whose folder is empty at its final backup is held with a mail, not retired automatically (P185).
 - **Likely today:** Copy-only and locked-file runs can retire the year (R5) [code `core/runner/runner.go:723`, STATUS]. Hold, extend and retire exist [code `core/fy/final.go:259`, `:278`, `:306`].
 - **Test:** Unit; local rclone for the unreadable file.
 - **Pass:** No retirement with any skipped file; one critical mail on 1 May; "7 more days" resumes retries.
@@ -328,7 +328,7 @@ Evidence tags:
 - **Expected:** April: only the current year; the previous year is never backed up by the program (FY-9, P33). February: both years (FY-1).
 - **Likely today:** As expected [code `core/fy/final.go:181`].
 - **Test:** Unit.
-- **Pass:** The dashboard says plainly that the previous year needs the separate bulk backup (P23).
+- **Pass:** The dashboard says plainly that the previous year needs the separate bulk backup, which is manual and outside the program (P23, P178).
 - **Priority:** Should.
 
 ### SC-27 One destination behind over a year end
@@ -431,10 +431,10 @@ Evidence tags:
 
 ### SC-38 Internet down for several days
 - **Happens:** The ISP line is down from Friday to Monday.
-- **Expected:** No backup at all, NAS included (P55, P72); no old versions deleted (TIME-4); alert when the line returns; catch-up the next window. Nobody can be mailed meanwhile; dashboard only.
+- **Expected (P166, replaces P55 and P72):** Offline with nothing wrong the clock is trusted, so the NAS backup runs; the cloud cannot and fails with a named cause. With a clock that is also wrong, the clock rules of section 11 apply (pause; no old versions deleted). One summary mail when the line returns; catch-up the next window. Nobody can be mailed meanwhile; dashboard only.
 - **Likely today:** An unverified clock continues with a warning, so backups run [code `core/runner/clockgate.go:76`]. The clock gate is applied only in FY mode (ARCHITECTURE section 11). NAS versions are purged unless the clock is verified wrong [code `nas/versions.go:136`].
 - **Test:** Unit; trial box with the outbound connection blocked.
-- **Pass:** No run, no purge, dashboard banner, one alert when online.
+- **Pass:** NAS run as normal, cloud failure named, dashboard banner, one alert when online (P164).
 - **Priority:** Must.
 
 ### SC-39 Internet drops during an upload; slow line
@@ -483,11 +483,11 @@ Evidence tags:
 
 ### SC-44 Clock years off after a power cut
 - **Happens:** A dead CMOS battery makes the server start in 2019.
-- **Expected:** Pause backups and send a critical mail (TIME-2); resume once fixed (TIME-3); no year actions (P68).
-- **Likely today:** The HTTPS clock check fails certificate checks, so it reads "cannot be checked" and pauses (ARCHITECTURE section 11). The SMTP connection also uses TLS and will likely fail the same way, so **the critical mail cannot be sent** [inf]. Windows Time may refuse a correction this large [inf].
+- **Expected (P166, P171):** On a server that is not a domain controller: when in doubt trigger a Windows sync; if the clock is then right carry on with no mail; if it is behind the last known good time or still disagrees with internet time after the sync, pause and send a critical mail (TIME-2); resume once fixed (TIME-3); no year actions (P68). On a domain controller (the client's server): never change the time and never resync; one mail when more than 5 minutes off internet time; pause only when behind the last known good time (a 2019 clock is) or more than 1 hour off.
+- **Likely today:** The HTTPS clock check fails certificate checks, so it reads "cannot be checked" and pauses (ARCHITECTURE section 11, which describes the P166/P171 design; the new verdict is not wired yet). The SMTP connection also uses TLS and will likely fail the same way, so **the critical mail cannot be sent** [inf]. Windows Time may refuse a correction this large [inf].
 - **Test:** Trial box: set the clock back years (lab only, with the production service considered).
 - **Pass:** Paused; no year created; dashboard message; mail sent once the clock is fixed.
-- **OWNER:** P22 says the program "corrects for or fixes" a wrong clock. May it set the server clock itself?
+- **Settled:** The program never sets the clock itself (P87). It asks Windows to sync only on servers that are not domain controllers (P166); on a domain controller it does not even do that (P171).
 - **Priority:** Must.
 
 ### SC-45 Clock jumps forward, then is corrected
@@ -591,7 +591,7 @@ Settled on 2026-12-03:
 
 - SC-23, SC-24: full compare and last chance 06:00 on 1 May (P84);
 - SC-30: daytime Run now and Verify now allowed (P86);
-- SC-44: resync only, never set the clock (P87);
+- SC-44: never set the clock (P87); sync when in doubt on a non-domain-controller server (P166); on a domain controller no change and no resync (P171);
 - SC-46: Indian time only (P89);
 - SC-33: keep the program's wake and shutdown, with the NAS timers as fallback (P90);
 - SC-20: staff read-only (P92);
@@ -604,6 +604,6 @@ Still open:
 
 1. **SC-27:** a suggestion is with the owner (`ACCEPTANCE.md` section 8, item 6).
 
-Also settled on 2026-12-03: SC-12 (P135), SC-17 and SC-18 (P136), SC-43 (P137).
+Also settled on 2026-12-03: SC-12 (P135), SC-17 and SC-18 (P136), SC-43 (P137). SC-15: one mail, retried until sent (P164). SC-11: `--track-renames` on both targets (P174). SC-21: the next year activates on 1 January (P181). SC-23: P185, P186. A destination switched off: P165, P183. Odd names ending in a dot or space: P159, P184.
 
 Tool and mechanism questions were settled (`ARCHITECTURE.md` section 23).

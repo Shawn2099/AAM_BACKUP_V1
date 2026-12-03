@@ -27,7 +27,7 @@ Every input below can be set by a scenario. "How" is the real mechanism; nothing
 |---|---|---|
 | Machine date and time | true; ahead; behind; drifting; years out; jump during a run; jump back before the last run | Lab date offset (`HARNESS.md` section 4) |
 | Internet time | true; wrong by seconds, minutes, a day, years; no answer; slow answer; bad certificate; answer without a date | Local time server |
-| Calendar position | ordinary day; Sunday; public holiday; 31 December; 1 January; 29 February; 31 March; 1 April; 30 April; 1 May; deadline weeks | Lane start date and length |
+| Calendar position | ordinary day; Sunday; public holiday; 31 December (nothing yet); 1 January (the next year activates, P181); 29 February; 31 March; 1 April; 30 April; 1 May; deadline weeks | Lane start date and length |
 | Windows time zone | Indian time; another zone; changed while running | Lab setting read where the program reads the zone |
 
 ### 2.2 Source files and folders
@@ -123,7 +123,7 @@ Not possible with a folder (real bucket, phase H): refused key, billing off, rat
 | Reaction to mail | at once; next working morning; after a week; never |
 | Dashboard | Run now and Verify now (idle, during a run, twice quickly); "7 more days"; "accept and retire"; accept a destination; accept a source volume; confirm bucket versioning |
 | Settings | schedule, window, budgets, retention to its minimum, speed limit, wake and shutdown, source switched, NAS password (right and wrong), mail password |
-| Admin acts | stop the service and forget it; restart the server in the daytime; upgrade during a run; uninstall and reinstall; install in April, on 31 December, on 1 April |
+| Admin acts | stop the service and forget it; restart the server in the daytime; upgrade during a run; uninstall and reinstall; install in April, on 31 December, on 1 January, on 1 April |
 
 ## 3. Inside: the flow that must be seen
 
@@ -177,7 +177,7 @@ No secret and no file content ever goes into the trace; command lines are writte
 | Check | Rule |
 |---|---|
 | Order | Steps appear in the order above; none is missing; none runs twice unless the flow says so (one rerun at most) |
-| No work before its gate | No NAS wake before the clock is confirmed; no transfer before the guards pass; no purge, year closing or repair on an unconfirmed clock; no rerun unless every condition is recorded true |
+| No work before its gate | No NAS wake before the clock is confirmed; no transfer before the guards pass; no purge, year closing or repair while the clock is judged wrong (P166, P171); no rerun unless every condition is recorded true |
 | Commands | Every rclone command line equals the one the architecture gives for that step: no forbidden flag (`--ignore-errors`, `--delete-excluded`), source path inside the snapshot when one exists, the same snapshot for every step of a run |
 | Timing | Scheduled work starts and ends inside the window (the gentle stop may run over by minutes); each pass's limit equals the time left divided by passes left; no two heavy steps overlap |
 | Reasons | Every "did not run", "skipped", "blocked" and "failed" carries a reason, and the reason matches the input that caused it |
@@ -278,12 +278,14 @@ Frequency is how often a real office meets it: **D** daily, **W** weekly, **M** 
 | 32 | new: file larger than the remaining window | R | Never finishes in one night at this speed: reported plainly after N nights, not silently retried for ever | L17 |
 | 33 | No snapshot and a file is written, grown, deleted or renamed during the run | M (on fallback nights) | Not SUCCESS, or caught by the check; next night good | L11 |
 | 34 | new: file outside year folders, or a look-alike year folder | W | Not backed up; shown only if certain (P136) | L09 |
+| 190 | new: names ending in a dot or a space, in several year folders | R | Skipped; mailed once per year folder for NAS and cloud together; one "resolved" mail when fixed; run and deletions not blocked; weekly check skips them; a final pass with them does not retire the year (P159, P184) | L09 |
+| 191 | new: client folder renamed inside a year, on both destinations | Y | `--track-renames`: server-side copy, not counted as deletions, no large-deletion mail (P174) | L09 |
 
 ### 7.3 Deletions and mistakes
 
 | # | Situation | Freq | Expected | Lane |
 |---|---|---|---|---|
-| 40 | 8,000 files deleted by mistake | Y | Applied; in `_versions`; mail three days | L00, L09 |
+| 40 | 8,000 files deleted by mistake | Y | Applied; in `_versions`; one mail, retried until sent (P164) | L00, L09 |
 | 41 | Staff move folders from old to new year in April | Y | Applied; one mail naming folders (P135) | L07 |
 | 42 | Source restored from an older copy by the admin | R | Mirror follows; large-deletion mail; newer files recoverable 90 days | L09 new |
 | 43 | Deleted file wanted after 91 days | Y | Gone, as designed | L20 |
@@ -296,8 +298,8 @@ Frequency is how often a real office meets it: **D** daily, **W** weekly, **M** 
 
 | # | Situation | Freq | Expected | Lane |
 |---|---|---|---|---|
-| 50 | 31 December: folder exists; does not; odd name; made early | Y | Used or created once; backed up from that night | L06 |
-| 51 | Server off, or no internet, on 31 December | R | Done on return; folder still created offline | L06 |
+| 50 | 31 December night, then 1 January: folder exists; does not; odd name; made early | Y | 31 December: nothing yet, one year open. 1 January: folder used or created once (P182), backed up from the first run started on or after it (P181) | L06 |
+| 51 | Server off, or no internet, on 1 January | R | Done on return; folder still created offline; the backup runs offline when nothing is wrong (P166) | L06 |
 | 52 | 1 April: NAS run starts before midnight | Y | Does not count; next night does | L07 |
 | 53 | Final backup with full compare succeeds | Y | Year retires per destination | L07 |
 | 54 | Unreadable file all April | R | Held on 1 May; operator chooses | L07 |
@@ -306,9 +308,12 @@ Frequency is how often a real office meets it: **D** daily, **W** weekly, **M** 
 | 57 | Empty next-year folder deleted | R | Created again, no critical mail | L09 |
 | 58 | Two folders for one year | R | Both backed up; one warning | L09 |
 | 59 | One destination behind over a year end | R | Held for that destination; operator's two choices (P139) | L03 |
-| 60 | Installed in April, on 31 December, on 1 April at midnight | R | Years opened as the rules say | L06 |
+| 60 | Installed in April, on 31 December, on 1 January, on 1 April at midnight | R | Years opened as the rules say: one year on 31 December, two from 1 January (P181) | L06 |
 | 61 | new: power cut during the final backup or its full compare | R | Not retired; repeated the next night | L07 |
 | 62 | new: old year folder deleted before its final backup; deleted after it retired | R | Before: stop and mail. After: nothing happens, copy kept | L07 |
+| 187 | new: final full compare cannot finish one night (window or budget ran out, or it could not check) | R | That night stays SUCCESS, no failure mail; year stays open; compare again next night. No clean compare by 06:00 on 1 May: held (P84, P186) | L07 |
+| 188 | new: old year folder empty at its final backup | X | Not retired; held with a mail when the empty pass is seen; operator chooses "7 more days" or "accept and retire" (P185) | L07 |
+| 189 | new: operator switches a destination off; later back on | R | Open problems mailed once in one mail and stay open until approved on the dashboard; no backups, checks or missed mails; shown greyed as "Off since <date>"; a run queued at that moment does not run; reports carry the off-since and 14-days-unchecked lines (P165, P183) | L03 |
 | 63 | new: 29 February | every 4 years | An ordinary day | L20 |
 | 64 | new: a file with the next year's folder name already exists | X | No folder created over it; named fault | L06 |
 
@@ -316,14 +321,16 @@ Frequency is how often a real office meets it: **D** daily, **W** weekly, **M** 
 
 | # | Situation | Freq | Expected | Lane |
 |---|---|---|---|---|
-| 70 | Internet down for a weekend | Y | No backup, no purge; one summary mail after | L05 |
-| 71 | Clock a month ahead, then corrected | R | Paused; nothing purged; resumes at once | L12 |
-| 72 | Clock years out after a power cut | R | Verified wrong; critical mail stored, sent later | L12 |
-| 73 | new: clock behind by days | R | Paused the same way | L12 |
+| 70 | Internet down for a weekend | Y | Clock trusted, nothing looks wrong, so the NAS backs up (P166); the cloud fails with a named cause; one summary mail after (P164) | L05 |
+| 71 | Clock a month ahead, then corrected | R | Not a domain controller: sync tried at the first doubt (P166), no pause and no mail if it works; if not, paused, nothing purged, resumes at once when corrected. Domain controller: no sync; one mail; paused (over 1 hour off, P171); nothing purged | L12 |
+| 72 | Clock years out after a power cut | R | Verified wrong (behind the last good time; over 1 hour off); critical mail stored, sent later; on a domain controller no sync is tried (P171) | L12 |
+| 73 | new: clock behind by days | R | Behind the last known good time: paused the same way (P166, P171) | L12 |
 | 74 | new: clock corrected by minutes during a run | M | Run limit unaffected | L12 |
-| 75 | new: internet time itself wrong, or slow, or answering without a date | R | "Cannot check": paused, not "wrong clock" unless confirmed twice | L12 |
-| 76 | new: clock wrong exactly on 31 December or 1 April | X | No year step taken on the wrong date; taken once corrected | L20-D |
+| 75 | new: internet time itself wrong, or slow, or answering without a date | R | No answer or no date: "cannot check", the run goes on while nothing else looks wrong (P166). Answer that disagrees: sync tried (not on a domain controller), then paused only if it still disagrees; not called "wrong clock" unless confirmed twice | L12 |
+| 76 | new: clock wrong exactly on 1 January or 1 April | X | No year step taken on the wrong date; taken once corrected | L20-D |
 | 77 | new: Windows time zone changed | R | Schedules stay on Indian time; doctor warns | L12 |
+| 185 | new: the server is a domain controller (`DomainRole` 4 or 5) and its clock is 10 minutes off internet time | R | No `w32tm /resync`, Windows Time service not started; one mail; backups go on. At 2 hours off, or behind the last good time: paused (P171) | L12 |
+| 186 | new: domain role cannot be read | X | Treated as a domain controller (planned wiring, `PROGRESS.md`) | L12 |
 
 ### 7.6 Machine and service
 
@@ -385,7 +392,7 @@ Frequency is how often a real office meets it: **D** daily, **W** weekly, **M** 
 | # | Situation | Freq | Expected | Lane |
 |---|---|---|---|---|
 | 130 | Line drops for minutes in mid-upload | M | Retried inside the run; PARTIAL at worst; no mail for one night | L05 |
-| 131 | Unreachable for days | Y | Covered by the clock rule: paused | L05 |
+| 131 | Unreachable for days | Y | Covered by the clock rule: with nothing else wrong the run goes on and the cloud fails with a named cause (P166, replaces "paused") | L05 |
 | 132 | Slow line all week | Y | Backlog reported after N nights | L04, L17 |
 | 133 | Key file removed | R | Named fault; one mail; NAS unaffected | L05 |
 | 134 | new: bucket stand-in has another marker, or none | X | BLOCKED | L15 |
@@ -419,7 +426,7 @@ Real trouble comes in pairs. Each pair below is a case of its own.
 |---|---|---|
 | 170 | Power cut during the final April backup | L07 |
 | 171 | NAS off while the clock is wrong | L12 |
-| 172 | Internet down on 31 December; on 1 April; on 30 April | L06, L07 |
+| 172 | Internet down on 1 January; on 1 April; on 30 April | L06, L07 |
 | 173 | Mass deletion on a night the window cuts the run off | L09 |
 | 174 | Mass deletion while one file is unreadable | L10 |
 | 175 | No snapshot on a deadline night with open files | L11 |

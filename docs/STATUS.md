@@ -9,6 +9,18 @@ As of 2026-12-03, branch `aam-rclone-go`. The code was reviewed at commit `6c73b
 
 Nothing was tested against a real NAS, cloud bucket or installed service. The simulator and test helpers were not reviewed. The race detector could not run.
 
+## Update, 2026-12-04: decisions P164 to P186 and how they reach the documents
+
+Sections 0 to 4 below were written on 2026-12-03 and describe the code as reviewed then. Where a later decision changes the wanted behaviour, the decision wins (`DECISIONS.md`); the current build state is in `PROGRESS.md` and `git log`. Points that matter when reading the tables below:
+
+- **Clock (P166, P171):** the wanted design is trust the Windows clock, saved last known good time, jump check, 5 minute internet tolerance, a Windows sync when in doubt on a server that is not a domain controller, pause and mail only when still wrong; on a domain controller never change or resync the time, mail over 5 minutes off, pause only behind the last good time or over 1 hour off. Offline with nothing wrong the backup runs. The pure verdict and the read-only time reader exist (`core/schedule/clock.go`, `winsys/timesvc.go`) but are **not wired** into the scheduler and runner; the older pause (commit 4832856) is still what runs. `ARCHITECTURE.md` section 11 describes the design.
+- **Years (P181, P182, P84, P184, P185, P186):** the next year activates on 1 January (default `01-01`; a config saved earlier with `12-31` keeps it). The old year's last chance ends 06:00 on the morning after the deadline. An unfinished final full comparison leaves the year open without a failure mail (P186); an empty old year is held with a mail (P185). Whether P185 and P186 are in the code is not recorded here: check `core/fy` and `core/runner` before relying on it.
+- **Mail (P164):** one mail per fault, one when resolved, a 7-day reminder for critical faults only. `PROGRESS.md` records the large-deletion mail as "one mail per night it happens"; P164 text says one mail, retried until sent (the two differ; not settled by the decisions).
+- **rclone (P174):** `--check-first` removed; `--track-renames` on the cloud as on the NAS.
+- **Snapshot lost (P175):** the pass is retried once from the live drive (built). The shadow-storage placement at install is a manual administrator step (`RUNBOOK.md`).
+- **Odd names (P159, P184):** skipped and mailed once per year folder; the weekly check skips them (built).
+- **Destination off (P165, P183):** built in part (`PROGRESS.md` item 6); the rest, and the dashboard side, are in `UI.md` rows 18 and 45.
+
 ## 0. Build progress (`PLAN.md`)
 
 The build started on 2026-12-03 (P122). Baseline before any change: `go build`, `go vet` and `go test ./...` passed in `v2/`. Finished pieces are committed and pushed as they are verified. Sections 1 to 4 describe the code as reviewed and are updated as each phase is checked.
@@ -81,9 +93,9 @@ Committed so far: pure rules (`19a0623`), Local System service (`8488aff`). Both
 | A run's time budget counts from its scheduled time, so waiting in the queue can turn it into MISSED. | P53 |
 | Large deletions are held for approval instead of applied and reported. | P43 |
 | Only shared admin and viewer passwords; no per-person login. | P44 |
-| A wrong clock does not pause backups. | P29 |
+| A wrong clock does not pause backups. (Superseded in design by P166 and P171; the new verdict is not wired yet.) | P29, P166, P171 |
 | No manual-only setting. | C3 |
-| Old NAS versions are purged when the clock cannot be checked, so a forward date jump could delete all of them (code read, `internal/nas/versions.go:136`; not run). | P55 |
+| Old NAS versions are purged when the clock cannot be checked, so a forward date jump could delete all of them (code read, `internal/nas/versions.go:136`; not run). | P55, P166 |
 | Locked files give a PARTIAL run and the older NAS copy leaves the live folder into `_versions`, where the 90-day purge applies. | P26 |
 | Year folder names must match exactly for backup: a pass reads `source\FYyy-yy` and writes `<dest>/FYyy-yy`. With the client's style `FY 26-27` the pass is FAILED AAM-SRC-01; with `FY 26-27` and `FY26-27` both present only `FY26-27` is backed up and the other is ignored without a warning (checked 2026-12-03, `core/runner/p182_names_test.go`). Folder creation is fixed (P182): it reuses any matching folder and copies the current folder's style. | P17, P115, P117, P182 |
 | The installer script has wrong file paths and should fail to compile (not run). | C6 |
