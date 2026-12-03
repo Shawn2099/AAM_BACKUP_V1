@@ -29,6 +29,7 @@ import (
 	"aam/internal/clockcheck"
 	"aam/internal/config"
 	"aam/internal/core/fy"
+	"aam/internal/core/sched"
 	"aam/internal/notify"
 	"aam/internal/paths"
 	"aam/internal/rclone"
@@ -377,11 +378,13 @@ func (f *fixture) writeTLS(notAfter time.Time, ips []net.IP, dns []string) {
 	writeFile(f.t, f.env.Paths.TLSKey(), string(keyPEM), time.Time{})
 }
 
-// writeHeartbeat writes Root\run\heartbeat with a timestamp that is age old (content and mtime agree).
+// writeHeartbeat writes the heartbeat file with the real writer (core/sched), with a time that is age old
+// (content and mtime agree).
 func (f *fixture) writeHeartbeat(age time.Duration) {
 	f.t.Helper()
 	at := fixedNow.Add(-age)
-	writeFile(f.t, f.env.Paths.Heartbeat(), buildinfo.TS(at), at)
+	must(f.t, sched.WriteHeartbeat(f.env.Paths, at, 4242, "boot-1"))
+	must(f.t, os.Chtimes(f.env.Paths.Heartbeat(), at, at))
 }
 
 // writeWatchdogState writes watchdog_state.json with a last_run that is age old.

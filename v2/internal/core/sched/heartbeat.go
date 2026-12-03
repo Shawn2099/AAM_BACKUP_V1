@@ -2,6 +2,7 @@ package sched
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -52,6 +53,33 @@ func WriteHeartbeat(p paths.Paths, now time.Time, pid int, bootID string) error 
 		return err
 	}
 	return os.Rename(tmp, hbPath)
+}
+
+// Heartbeat is a heartbeat file as read back by ReadHeartbeat.
+type Heartbeat struct {
+	At      time.Time
+	PID     int
+	Version string
+	BootID  string
+}
+
+// ReadHeartbeat reads the run folder's heartbeat file, the file WriteHeartbeat writes. A missing file returns an error
+// for which os.IsNotExist (or errors.Is(err, fs.ErrNotExist)) is true; an unparsable file returns another error.
+// It is the one reader of the format: doctor uses it.
+func ReadHeartbeat(p paths.Paths) (Heartbeat, error) {
+	raw, err := os.ReadFile(p.Heartbeat())
+	if err != nil {
+		return Heartbeat{}, err
+	}
+	var hb heartbeatPayload
+	if err := json.Unmarshal(raw, &hb); err != nil {
+		return Heartbeat{}, fmt.Errorf("heartbeat file is not valid: %w", err)
+	}
+	at, err := buildinfo.ParseTS(hb.At)
+	if err != nil {
+		return Heartbeat{}, fmt.Errorf("heartbeat time %q is not valid: %w", hb.At, err)
+	}
+	return Heartbeat{At: at, PID: hb.PID, Version: hb.Version, BootID: hb.BootID}, nil
 }
 
 // MaintenanceFlagInfo holds the parsed maintenance.flag fields.

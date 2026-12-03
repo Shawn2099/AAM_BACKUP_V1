@@ -8,12 +8,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"os"
 	"strings"
 	"time"
 
 	"aam/internal/buildinfo"
+	"aam/internal/core/sched"
 	"aam/internal/winsys"
 )
 
@@ -134,14 +136,14 @@ func checkHeartbeat(_ context.Context, rs *runState) Check {
 	if info.State != winsys.StateRunning {
 		return skipf("service not running")
 	}
-	raw, err := os.ReadFile(rs.d.Paths.Heartbeat())
+	hb, err := sched.ReadHeartbeat(rs.d.Paths)
 	if err != nil {
-		return warnf("no heartbeat file yet: the service has not ticked")
+		if errors.Is(err, fs.ErrNotExist) {
+			return failf("no heartbeat file: the service is running but has not written one")
+		}
+		return failf("heartbeat file cannot be read (%v)", err)
 	}
-	ts, err := buildinfo.ParseTS(strings.TrimSpace(string(raw)))
-	if err != nil {
-		return warnf("heartbeat file unreadable")
-	}
+	ts := hb.At
 	age := rs.now().Sub(ts)
 	switch {
 	case age < 0:

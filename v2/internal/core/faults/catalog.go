@@ -358,8 +358,8 @@ var catalog = []Fault{
 	{
 		Code: CodeSYS03, Title: "Backup overdue", Kind: KindAction, Status: "(watchdog)", Retry: "no", Class: "stale",
 		Who:   []Who{WhoYou, WhoSupport},
-		What:  "The {target} has had no good backup since {last_good}, longer than its schedule allows.",
-		Risk:  "Changes made after {last_good} are not in this backup.",
+		What:  "There has been no good backup to the {target} since {last_good}, longer than its schedule allows.",
+		Risk:  "Changes made after {last_good} may not be backed up yet.",
 		Steps: []string{"Open the dashboard and look at the latest runs of the {target}.", phraseFwd},
 		Vars:  []string{"target", "last_good"},
 	},
@@ -411,6 +411,14 @@ var catalog = []Fault{
 		Steps: []string{phraseFwd + " (urgent)."},
 		Vars:  nil,
 	},
+	{
+		Code: CodeSYS15, Title: "Watchdog cannot save its notes: no automatic restarts", Kind: KindAction, Status: "(watchdog)", Retry: "no", Class: "service",
+		Who:   []Who{WhoSupport},
+		What:  "The watchdog, which restarts the backup program if it stops or freezes, cannot save its own notes file on this server.",
+		Risk:  "Your existing backups are safe. Until this is fixed the watchdog will not restart or end the backup program, so a stopped program stays stopped.",
+		Steps: []string{phraseFwd},
+		Vars:  nil,
+	},
 
 	// Service (watchdog)
 	{
@@ -430,9 +438,9 @@ var catalog = []Fault{
 		Vars:  nil,
 	},
 	{
-		Code: CodeSVC03, Title: "Automatic restarts paused (too many in one hour)", Kind: KindAction, Critical: true, Status: "(watchdog)", Retry: "no", Class: "service",
+		Code: CodeSVC03, Title: "Automatic restart paused (already restarted in the last 24 hours)", Kind: KindAction, Critical: true, Status: "(watchdog)", Retry: "no", Class: "service",
 		Who:   []Who{WhoSupport},
-		What:  "The backup program restarted too often within one hour, so automatic restarts are paused to avoid a loop.",
+		What:  "The backup program was already restarted automatically within the last 24 hours, so the watchdog does not restart it again, to avoid a loop.",
 		Risk:  "Your existing backups are safe, but no new backups run until it is fixed.",
 		Steps: []string{phraseFwd + " (urgent)."},
 		Vars:  nil,

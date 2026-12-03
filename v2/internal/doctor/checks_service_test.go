@@ -1,6 +1,7 @@
 package doctor
 
 import (
+	"os"
 	"testing"
 	"time"
 
@@ -85,6 +86,23 @@ func TestDOC025_Heartbeat(t *testing.T) {
 		f := newFixture(t)
 		f.writeHeartbeat(31 * time.Minute)
 		wantRow(t, f.run(true), "heartbeat", Fail)
+	})
+	t.Run("missing file fails with a clear message", func(t *testing.T) {
+		f := newFixture(t)
+		must(t, os.Remove(f.env.Paths.Heartbeat()))
+		wantContains(t, wantRow(t, f.run(true), "heartbeat", Fail), "no heartbeat file")
+	})
+	t.Run("unreadable content fails", func(t *testing.T) {
+		for _, body := range []string{"not json", "{}", "2026-12-03T10:00:00+05:30"} {
+			f := newFixture(t)
+			writeFile(t, f.env.Paths.Heartbeat(), body, time.Time{})
+			wantContains(t, wantRow(t, f.run(true), "heartbeat", Fail), "cannot be read")
+		}
+	})
+	t.Run("future dated is not stale but reported", func(t *testing.T) {
+		f := newFixture(t)
+		f.writeHeartbeat(-10 * time.Minute)
+		wantContains(t, wantRow(t, f.run(true), "heartbeat", Warn), "future")
 	})
 	t.Run("service stopped", func(t *testing.T) {
 		f := newFixture(t)

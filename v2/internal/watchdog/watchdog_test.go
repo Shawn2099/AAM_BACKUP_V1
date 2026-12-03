@@ -327,7 +327,7 @@ func TestRunUnwritableStateStartsNothing(t *testing.T) {
 	}
 	n := 0
 	for _, e := range r.ntf.raised {
-		if e.Code == faults.CodeSYS13 && e.Extra == "watchdog_state" {
+		if e.Code == faults.CodeSYS15 && e.Extra == "watchdog_state" {
 			n++
 		}
 	}

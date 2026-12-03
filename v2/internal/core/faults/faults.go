@@ -232,11 +232,7 @@ func Render(code string, vars map[string]string) Rendered {
 	for k := range varFallbacks {
 		v := cleanVar(k, vars[k])
 		if k == "target" {
-			if v == "cloud" || v == "nas" {
-				v = TargetPhrase(v)
-			} else {
-				v = ""
-			}
+			v = targetsPhrase(v)
 		}
 		if v != "" {
 			norm[k] = v
@@ -271,6 +267,20 @@ func Render(code string, vars map[string]string) Rendered {
 		Who:     who,
 		Missing: missing,
 	}
+}
+
+// targetsPhrase turns the "target" variable into text. It is "cloud", "nas" or a comma-separated list of them
+// ("cloud,nas"): a list reads "A and B". Anything else is empty (the fallback text is used).
+func targetsPhrase(v string) string {
+	var phrases []string
+	for _, name := range strings.Split(v, ",") {
+		name = strings.TrimSpace(name)
+		if name != "cloud" && name != "nas" {
+			return ""
+		}
+		phrases = append(phrases, TargetPhrase(name))
+	}
+	return strings.Join(phrases, " and ")
 }
 
 // TargetPhrase returns the plain-English phrase for a target name.

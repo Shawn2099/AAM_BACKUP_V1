@@ -10,3 +10,14 @@ deploy/config.install.yaml text eol=crlf
 *.json text eol=lf
 # golden fixtures are compared byte for byte: keep LF on every checkout
 v2/internal/report/testdata/*.html text eol=lf
+# Go sources, embedded templates/assets, migrations, scenarios and goldens are read byte for byte
+# (//go:embed, testdata): a CRLF checkout must not change what the program or the tests see
+*.go text eol=lf
+go.mod text eol=lf
+go.sum text eol=lf
+v2/**/*.tmpl text eol=lf
+v2/**/*.html text eol=lf
+v2/**/*.css text eol=lf
+v2/**/*.sql text eol=lf
+v2/**/*.toml text eol=lf
+dist/THIRD_PARTY_LICENSES.txt text eol=lf

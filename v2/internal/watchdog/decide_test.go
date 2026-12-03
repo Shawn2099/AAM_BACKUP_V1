@@ -407,7 +407,7 @@ func TestMissedVarsAndRecord(t *testing.T) {
 	}
 	two := []DestResult{{Name: "nas", Due: due.Add(30 * time.Minute), Missed: true}, {Name: "cloud", Due: due, Missed: true}}
 	v = MissedVars(two)
-	if v["target"] != "" || !strings.Contains(v["last_good"], "online backup") || !strings.Contains(v["last_good"], "office NAS backup") {
+	if v["target"] != "cloud,nas" || !strings.Contains(v["last_good"], "online backup") || !strings.Contains(v["last_good"], "office NAS backup") {
 		t.Fatalf("two destination vars = %v", v)
 	}
 	if MissedVars([]DestResult{{Name: "cloud"}}) != nil {

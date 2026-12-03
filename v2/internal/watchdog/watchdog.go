@@ -315,7 +315,7 @@ var (
 	keySVC01        = notify.IncidentKey("service", "", "", faults.CodeSVC01, "")
 	keySVC03        = notify.IncidentKey("service", "", "", faults.CodeSVC03, "") // older builds raised it
 	keyMissed       = notify.IncidentKey("stale", "", "", faults.CodeSYS03, missedExtra)
-	keyStateProblem = notify.IncidentKey("run_failed", "", "", faults.CodeSYS13, stateExtra)
+	keyStateProblem = notify.IncidentKey("service", "", "", faults.CodeSYS15, stateExtra)
 )
 
 const (

@@ -156,82 +156,63 @@ func TestLBORA24StatusFetch(t *testing.T) {
 	})
 }
 
-// TestLBORA25Watchdog covers GO-STAT-03 with watchdog.Overdue at a fixed IST time.
-// Limit = Period + MaxHours + grace. With Period 24h, MaxHours 2h and grace 2h the limit is 28h.
+// TestLBORA25Watchdog covers GO-STAT-03 with watchdog.EvaluateDest at a fixed IST time. The schedule is
+// "daily 02:00", so at 10:00 on 1 Dec the last due time is 02:00 the same day.
 func TestLBORA25Watchdog(t *testing.T) {
 	now := time.Date(2026, 12, 1, 10, 0, 0, 0, buildinfo.IST())
-	const grace = 2 * time.Hour
-	base := watchdog.OverdueTarget{Period: 24 * time.Hour, MaxHours: 2 * time.Hour}
-	with := func(name string, lastGood time.Time) watchdog.OverdueTarget {
-		tg := base
-		tg.Name = name
-		tg.LastGood = lastGood
-		return tg
+	good := func(started time.Time) []watchdog.RunRow {
+		return []watchdog.RunRow{{Status: "SUCCESS", StartedAt: started}}
 	}
+	dest := func(name string, rows []watchdog.RunRow) watchdog.DestInput {
+		return watchdog.DestInput{Name: name, Schedule: "daily 02:00", Rows: rows}
+	}
+	var zero time.Time
 
-	t.Run("pass_fresh_target", func(t *testing.T) {
-		c := CheckWatchdog([]watchdog.OverdueTarget{with("nas", now.Add(-20*time.Hour))}, now, grace)
+	t.Run("pass_good_run_since_due", func(t *testing.T) {
+		c := CheckWatchdog([]watchdog.DestInput{dest("nas", good(now.Add(-7*time.Hour)))}, now, zero, true)
 		oraWantVerdict(t, c, Pass)
 		if c.Observed != "nas=false" {
 			t.Fatalf("observed %v", c.Observed)
 		}
 	})
 
-	t.Run("pass_one_second_before_limit", func(t *testing.T) {
-		c := CheckWatchdog([]watchdog.OverdueTarget{with("nas", now.Add(-28*time.Hour+time.Second))}, now, grace)
-		oraWantVerdict(t, c, Pass)
-	})
-
-	t.Run("fail_exactly_at_limit", func(t *testing.T) {
-		c := CheckWatchdog([]watchdog.OverdueTarget{with("nas", now.Add(-28*time.Hour))}, now, grace)
+	t.Run("fail_good_run_before_due", func(t *testing.T) {
+		c := CheckWatchdog([]watchdog.DestInput{dest("nas", good(now.Add(-9*time.Hour)))}, now, zero, true)
 		oraWantVerdict(t, c, Fail)
-		oraWantEvidence(t, c, "nas overdue since "+now.Format(time.RFC3339))
+		oraWantEvidence(t, c, "nas missed: no good run since")
 	})
 
-	t.Run("fail_long_overdue", func(t *testing.T) {
-		c := CheckWatchdog([]watchdog.OverdueTarget{with("nas", now.Add(-30*time.Hour))}, now, grace)
-		oraWantVerdict(t, c, Fail)
+	t.Run("fail_no_rows", func(t *testing.T) {
+		oraWantVerdict(t, CheckWatchdog([]watchdog.DestInput{dest("cloud", nil)}, now, zero, true), Fail)
 	})
 
-	t.Run("pass_open_incident_suppresses", func(t *testing.T) {
-		tg := with("nas", now.Add(-100*time.Hour))
-		tg.OpenIncident = true
-		oraWantVerdict(t, CheckWatchdog([]watchdog.OverdueTarget{tg}, now, grace), Pass)
+	t.Run("pass_installed_after_due", func(t *testing.T) {
+		oraWantVerdict(t, CheckWatchdog([]watchdog.DestInput{dest("cloud", nil)}, now, now.Add(-time.Hour), true), Pass)
 	})
 
-	t.Run("fail_never_good_uses_installed_at", func(t *testing.T) {
-		tg := base
-		tg.Name = "cloud"
-		tg.InstalledAt = now.Add(-30 * time.Hour)
-		oraWantVerdict(t, CheckWatchdog([]watchdog.OverdueTarget{tg}, now, grace), Fail)
+	t.Run("running_counts_only_with_live_service", func(t *testing.T) {
+		rows := []watchdog.RunRow{{Status: "RUNNING", StartedAt: now.Add(-time.Hour)}}
+		oraWantVerdict(t, CheckWatchdog([]watchdog.DestInput{dest("cloud", rows)}, now, zero, true), Pass)
+		oraWantVerdict(t, CheckWatchdog([]watchdog.DestInput{dest("cloud", rows)}, now, zero, false), Fail)
 	})
 
-	t.Run("default_period_is_24h_when_unset", func(t *testing.T) {
-		tg := watchdog.OverdueTarget{Name: "cloud", LastGood: now.Add(-25 * time.Hour)}
-		// Limit 24h + 0 + 2h grace = 26h: 25h old is not late.
-		oraWantVerdict(t, CheckWatchdog([]watchdog.OverdueTarget{tg}, now, grace), Pass)
-		tg.LastGood = now.Add(-27 * time.Hour)
-		oraWantVerdict(t, CheckWatchdog([]watchdog.OverdueTarget{tg}, now, grace), Fail)
-	})
-
-	t.Run("fail_lists_only_the_late_target", func(t *testing.T) {
-		targets := []watchdog.OverdueTarget{
-			with("fresh", now.Add(-1*time.Hour)),
-			with("late", now.Add(-40*time.Hour)),
+	t.Run("fail_lists_only_the_missed_destination", func(t *testing.T) {
+		dests := []watchdog.DestInput{
+			dest("fresh", good(now.Add(-1*time.Hour))),
+			dest("late", good(now.Add(-40*time.Hour))),
 		}
-		c := CheckWatchdog(targets, now, grace)
+		c := CheckWatchdog(dests, now, zero, true)
 		oraWantVerdict(t, c, Fail)
 		if len(c.Evidence) != 1 {
 			t.Fatalf("want one evidence line, got %v", c.Evidence)
 		}
-		oraWantEvidence(t, c, "late overdue since")
+		oraWantEvidence(t, c, "late missed")
 		if c.Observed != "fresh=false late=true" {
 			t.Fatalf("observed %v", c.Observed)
 		}
 	})
 
 	t.Run("not_run_no_targets", func(t *testing.T) {
-		c := CheckWatchdog(nil, now, grace)
-		oraWantVerdict(t, c, NotRun)
+		oraWantVerdict(t, CheckWatchdog(nil, now, zero, true), NotRun)
 	})
 }

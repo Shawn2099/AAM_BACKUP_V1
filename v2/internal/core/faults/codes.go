@@ -60,6 +60,7 @@ const (
 	CodeSYS12 = "AAM-SYS-12"
 	CodeSYS13 = "AAM-SYS-13"
 	CodeSYS14 = "AAM-SYS-14"
+	CodeSYS15 = "AAM-SYS-15"
 
 	CodeSVC01 = "AAM-SVC-01"
 	CodeSVC02 = "AAM-SVC-02"

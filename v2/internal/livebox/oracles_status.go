@@ -94,29 +94,30 @@ func CheckStatusFetch(code int, body string) Check {
 	return statVerdict(c, problems)
 }
 
-// CheckWatchdog (GO-STAT-03): watchdog.Overdue per target at now (run it at both probes, 09:00 and
-// 23:30). On a healthy day no target is overdue. grace is the watchdog grace of the lane config.
-func CheckWatchdog(targets []watchdog.OverdueTarget, now time.Time, grace time.Duration) Check {
+// CheckWatchdog (GO-STAT-03): watchdog.EvaluateDest per destination at now (run it at both probes, 09:00
+// and 23:30). On a healthy day no destination missed its last due backup. installedAt and serviceAlive are
+// passed to the rule as the watchdog passes them.
+func CheckWatchdog(dests []watchdog.DestInput, now, installedAt time.Time, serviceAlive bool) Check {
 	c := Check{
 		ID:       "GO-STAT-03",
-		Expected: fmt.Sprintf("no target overdue at %s (grace %s)", now.Format(time.RFC3339), grace),
+		Expected: fmt.Sprintf("no destination missed its last due backup at %s", now.Format(time.RFC3339)),
 	}
-	if len(targets) == 0 {
+	if len(dests) == 0 {
 		c.Verdict = NotRun
 		c.Observed = "no targets"
 		return c
 	}
-	var overdue []string
-	seen := make([]string, 0, len(targets))
-	for _, t := range targets {
-		late, since := watchdog.Overdue(t, now, grace)
-		seen = append(seen, fmt.Sprintf("%s=%t", t.Name, late))
-		if late {
-			overdue = append(overdue, fmt.Sprintf("%s overdue since %s", t.Name, since.Format(time.RFC3339)))
+	var missed []string
+	seen := make([]string, 0, len(dests))
+	for _, d := range dests {
+		res := watchdog.EvaluateDest(d, now, installedAt, serviceAlive)
+		seen = append(seen, fmt.Sprintf("%s=%t", d.Name, res.Missed))
+		if res.Missed {
+			missed = append(missed, fmt.Sprintf("%s missed: %s", d.Name, res.Why))
 		}
 	}
 	c.Observed = strings.Join(seen, " ")
-	return statVerdict(c, overdue)
+	return statVerdict(c, missed)
 }
 
 // statVerdict sets PASS when there are no problems, FAIL with the problems as evidence otherwise.

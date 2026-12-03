@@ -55,7 +55,7 @@ const (
 	AlertDBUnreadable AlertKind = "db_unreadable"
 	// AlertConfigInvalid: the settings file could not be loaded (SYS12).
 	AlertConfigInvalid AlertKind = "config_invalid"
-	// AlertStateUnwritable: the state file cannot be written, so nothing is started or killed (SYS13 for now).
+	// AlertStateUnwritable: the state file cannot be written, so nothing is started or killed (SYS15).
 	AlertStateUnwritable AlertKind = "state_unwritable"
 )
 
@@ -75,7 +75,7 @@ func (k AlertKind) Code() string {
 	case AlertConfigInvalid:
 		return faults.CodeSYS12
 	default:
-		return faults.CodeSYS13
+		return faults.CodeSYS15
 	}
 }
 
@@ -437,7 +437,12 @@ func MissedVars(results []DestResult) map[string]string {
 		for i, r := range missed {
 			parts[i] = faults.TargetPhrase(r.Name) + ": " + when(r)
 		}
+		names := make([]string, len(missed))
+		for i, r := range missed {
+			names[i] = r.Name
+		}
 		return map[string]string{
+			"target":    strings.Join(names, ","),
 			"last_good": "their scheduled times (" + strings.Join(parts, "; ") + ")",
 		}
 	}

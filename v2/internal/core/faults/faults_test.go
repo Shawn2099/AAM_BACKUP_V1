@@ -76,10 +76,11 @@ var expectedFaults = []struct {
 	{"AAM-SYS-12", "Settings file is invalid: backups stopped", KindAction, true, "system"},
 	{"AAM-SYS-13", "Unexpected program error", KindAction, false, "run_failed"},
 	{"AAM-SYS-14", "Stored passwords cannot be read", KindAction, false, "run_failed"},
+	{"AAM-SYS-15", "Watchdog cannot save its notes: no automatic restarts", KindAction, false, "service"},
 	// Service (4)
 	{"AAM-SVC-01", "Backup service stopped and could not be restarted", KindAction, true, "service"},
 	{"AAM-SVC-02", "Backup service hung while stopping and was killed", KindWarning, false, "service"},
-	{"AAM-SVC-03", "Automatic restarts paused (too many in one hour)", KindAction, true, "service"},
+	{"AAM-SVC-03", "Automatic restart paused (already restarted in the last 24 hours)", KindAction, true, "service"},
 	{"AAM-SVC-04", "Backup service stopped responding and was restarted", KindWarning, false, "service"},
 	// Tool (4)
 	{"AAM-TOOL-01", "Backup tool version mismatch", KindAction, false, "run_failed"},
@@ -94,8 +95,8 @@ var expectedFaults = []struct {
 
 func TestFLT001_002_003_Catalogue(t *testing.T) {
 	all := All()
-	if len(all) != 59 {
-		t.Fatalf("FLT-001: All() len = %d, want 59", len(all))
+	if len(all) != 60 {
+		t.Fatalf("FLT-001: All() len = %d, want 60", len(all))
 	}
 	byCode := make(map[string]Fault, len(all))
 	for _, f := range all {
@@ -283,5 +284,31 @@ func TestFLT021_CodeConstantsMatchCatalogue(t *testing.T) {
 		if !consts[f.Code] {
 			t.Errorf("FLT-021 missing constant for %s", f.Code)
 		}
+	}
+}
+
+func TestRenderTargetList(t *testing.T) {
+	r := Render(CodeSYS03, map[string]string{"target": "cloud,nas", "last_good": "their scheduled times"})
+	if len(r.Missing) != 0 {
+		t.Fatalf("missing = %v", r.Missing)
+	}
+	if !strings.Contains(r.What, "online backup (Google Cloud) and office NAS backup") {
+		t.Fatalf("what = %q", r.What)
+	}
+	// An unknown name anywhere in the list falls back to the plain word, as a single unknown target does.
+	r = Render(CodeSYS03, map[string]string{"target": "cloud,tape", "last_good": "x"})
+	if strings.Contains(r.What, "Google Cloud") || len(r.Missing) != 1 || r.Missing[0] != "target" {
+		t.Fatalf("bad list: what = %q missing = %v", r.What, r.Missing)
+	}
+}
+
+func TestWatchdogTexts(t *testing.T) {
+	r := Render(CodeSYS15, nil)
+	if len(r.Missing) != 0 || strings.Contains(r.What+r.Risk, "{") {
+		t.Fatalf("SYS-15 render: %+v", r)
+	}
+	f, _ := Lookup(CodeSVC03)
+	if strings.Contains(f.Title+f.What, "per hour") || strings.Contains(f.Title+f.What, "one hour") || !strings.Contains(f.What, "24 hours") {
+		t.Fatalf("SVC-03 still describes the old rule: %q / %q", f.Title, f.What)
 	}
 }

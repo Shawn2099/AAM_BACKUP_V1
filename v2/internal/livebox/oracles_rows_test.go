@@ -606,7 +606,7 @@ func TestLBORA10FYConfigAndFolders(t *testing.T) {
 	})
 	t.Run("fail extra FY folder", func(t *testing.T) {
 		db := orrOpen(t)
-		extra := orrSourceRoot(t, "FY25-26", "FY26-27", "FY27-28")
+		extra := orrSourceRoot(t, "FY26-27", "FY27-28", "FY28-29") // a later year than planned (past years may stay)
 		f := facts()
 		f.SourceRoot = extra
 		c := check(t, db, day, f)

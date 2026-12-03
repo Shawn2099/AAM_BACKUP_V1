@@ -34,8 +34,6 @@ import (
 
 var lbProdLock = flag.String("lb.prod-lock", `C:\AAMBackup\runtime\backup.lock`, "production backup.lock path (S-GO-10 pauses while it exists)")
 
-const lbWatchdogGrace = 2 * time.Hour
-
 // lbFrozen are the two snapshots of a retired (target, FY) copy: cheap for ordinary days, full for special days.
 type lbFrozen struct {
 	Cheap livebox.TreeSnapshot `json:"cheap"`
@@ -526,30 +524,28 @@ func (l *lbLane) probe(ev livebox.Event) {
 	if inst != nil {
 		installed = *inst
 	}
-	var targets []watchdog.OverdueTarget
+	var targets []watchdog.DestInput
 	for _, tgt := range []struct {
-		name string
-		max  int
-	}{{"cloud", e.Cfg.Cloud.MaxHours}, {"nas", e.Cfg.NAS.MaxHours}} {
-		var last time.Time
-		if lg, err := e.DB.LastGoodForTarget(l.ctx, tgt.name); err == nil && lg != nil && lg.StartedAt != nil {
-			last = *lg.StartedAt
-		}
-		open := false
-		tn := tgt.name
-		if incs, err := e.DB.OpenIncidents(l.ctx, &tn); err == nil {
-			for _, inc := range incs {
-				if inc.Kind == "ACTION" {
-					open = true
+		name  string
+		sched string
+	}{{"cloud", e.Cfg.Cloud.Schedule}, {"nas", e.Cfg.NAS.Schedule}} {
+		d := watchdog.DestInput{Name: tgt.name, Schedule: tgt.sched}
+		job, tn := "backup", tgt.name
+		if runs, err := e.DB.ListRuns(l.ctx, store.RunFilter{Job: &job, Target: &tn, Limit: 50}); err == nil {
+			for _, r := range runs {
+				row := watchdog.RunRow{Status: r.Status}
+				if r.StatusReason != nil {
+					row.Reason = *r.StatusReason
 				}
+				if r.StartedAt != nil {
+					row.StartedAt = *r.StartedAt
+				}
+				d.Rows = append(d.Rows, row)
 			}
 		}
-		targets = append(targets, watchdog.OverdueTarget{
-			Name: tgt.name, LastGood: last, InstalledAt: installed, Period: 24 * time.Hour,
-			MaxHours: time.Duration(tgt.max) * time.Hour, OpenIncident: open,
-		})
+		targets = append(targets, d)
 	}
-	l.add(livebox.CheckWatchdog(targets, now, lbWatchdogGrace))
+	l.add(livebox.CheckWatchdog(targets, now, installed, true))
 }
 
 // ---------------------------------------------------------------- end of day oracles
