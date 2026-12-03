@@ -409,6 +409,46 @@ func OpenJob(name string) (*Job, error) {
 	return &Job{h: windows.Handle(r)}, nil
 }
 
+// checkLabTask refuses any task name other than the lane's lab task.
+func checkLabTask(name, lab string) error {
+	if lab == "" || name != lab || !strings.HasPrefix(name, "AamLab") {
+		return fmt.Errorf("refused: task %q is not the lane's lab task %q", name, lab)
+	}
+	return nil
+}
+
+// DeleteLabTask removes the lab product's watchdog task; absent is fine.
+func DeleteLabTask(name, lab string) error {
+	if err := checkLabTask(name, lab); err != nil {
+		return err
+	}
+	_, err := PS(60*time.Second, fmt.Sprintf("Unregister-ScheduledTask -TaskName %s -Confirm:$false -ErrorAction SilentlyContinue", Q(name)))
+	return err
+}
+
+// RemoveLabDashboardRule removes the lab product's dashboard firewall rule (made by netsh with this name);
+// absent is fine. Only "AAM Lab Dashboard <lab service>" is accepted.
+func RemoveLabDashboardRule(name, labService string) error {
+	if err := checkLab(labService, labService); err != nil {
+		return err
+	}
+	if name != "AAM Lab Dashboard "+labService {
+		return fmt.Errorf("refused: firewall rule %q is not the lane's lab dashboard rule", name)
+	}
+	_, err := PS(60*time.Second, fmt.Sprintf("Get-NetFirewallRule -DisplayName %s -ErrorAction SilentlyContinue | Remove-NetFirewallRule", Q(name)))
+	return err
+}
+
+// RemoveLabEventSource removes the lab product's Application Event Log source; absent is fine.
+func RemoveLabEventSource(name, labService string) error {
+	if err := checkLab(name, labService); err != nil {
+		return err
+	}
+	key := `HKLM:\SYSTEM\CurrentControlSet\Services\EventLog\Application\` + name
+	_, err := PS(60*time.Second, fmt.Sprintf("Remove-Item -LiteralPath %s -Recurse -ErrorAction SilentlyContinue", Q(key)))
+	return err
+}
+
 // LabTask enables or disables the lab watchdog task (only a task whose name starts with AamLab and equals
 // the lane's task name).
 func LabTask(name, lab string, enable bool) error {
