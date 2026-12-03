@@ -61,6 +61,49 @@ The NAS keeping period is changed in the program's settings; the cloud period on
 
 - [ ] Version 1 is unsigned (P108): compare the installer's SHA-256 after copying it, unblock it if Windows marks it as downloaded, and report any antivirus false alarm to Microsoft.
 - [ ] Have ready for the installer (P110): source folder, NAS address, share, user, password and MAC address, bucket and key file, mail account and app password, both mail lists, admin login.
+- [ ] The installer writes an answers file and runs `aam install --answers <file> --quiet [--report <file>]` as administrator. A first install (no `config.toml` yet) without `--answers` stops with a usage error (exit 2). Without `--answers` on an installed machine, install re-runs from the existing `config.toml`.
+
+### Answers file
+
+JSON, one object; an unknown key is refused. Sample with every key: `docs/answers.sample.json` (placeholders only). The file is zeroed and deleted as soon as it is read, also when install then fails. Windows paths need `\\` in JSON.
+
+| Key | Required | Meaning |
+|---|---|---|
+| `firm_name` | yes | Firm name shown in mail and the dashboard. |
+| `source_mode` | no | `fy` (year folders) or `whole_drive` (default). |
+| `source_path` | yes | Source folder or drive, for example `E:\`. |
+| `cloud_bucket` | yes | GCS bucket name. |
+| `cloud_prefix` | no | Folder inside the bucket; empty for the bucket root. |
+| `cloud_schedule` | no | For example `daily 18:00`; empty for the default. |
+| `cloud_max_hours` | no | Cloud run budget, 1–23; 0 for the default. |
+| `smtp_host`, `smtp_port` | no | Default `smtp.gmail.com`, 587. |
+| `smtp_username` | yes (for mail) | Sending account. |
+| `sender` | no | From address; default `smtp_username`. |
+| `alerts`, `reports` | alerts yes | Mail lists (JSON arrays). |
+| `healthcheck_url` | no | Outside heartbeat address (P100). |
+| `dashboard_listen` | no | Default `0.0.0.0:8443`. |
+| `public_url` | no | Dashboard address used in mail links. |
+| `smtp_password` | yes (for mail) | Gmail app password; stored in the secrets store, spaces removed. |
+| `gcs_key_json` | one of these two, or neither if the key was stored with `aam set-secret gcs_key_json` | The service-account key as JSON text. |
+| `gcs_key_file` | | Absolute path of the key file. Install reads it and stores the key; the file is left where it is. |
+| `admin_password` | no (the wizard always sends it) | Dashboard admin password, at least 10 characters, no control characters. Only its hash is stored, as `aam set-password admin` does. Without it, run `aam set-password admin` after install. |
+| `viewer_password` | no | Optional viewer login; same rules, must differ from the admin password. |
+| `nas_path` | no | `\\host\share\folder`; empty means no NAS, and every other `nas_*` key must then be empty. |
+| `nas_username`, `nas_password` | no | NAS login; the password goes to the secrets store. |
+| `nas_schedule`, `nas_max_hours` | no | For example `daily 01:00`; budget 1–23, 0 for the default. |
+| `nas_retention_days` | no | `_versions` keep period, 7–3650; 0 for the default (90). |
+| `nas_wake_mac`, `nas_wake_broadcast` | no | Wake-on-LAN; both or neither. |
+| `nas_shutdown_after_backup` | no | `true` to shut the NAS down after its backup. |
+
+Secrets (`smtp_password`, the GCS key, `nas_password`, the dashboard passwords) never go into `config.toml`, a log or the install report (P150).
+
+### Install checks
+
+After the secrets are stored and before `config.toml` is written, install checks the destinations and prints the result in its report:
+
+- **Cloud (must pass):** lists the bucket folder, writes and deletes one empty object `.aam-install-probe`. Any cloud fault (key, login, bucket, permission, quota, network, TLS, missing `rclone.exe`) stops the install with exit 1 before `config.toml`, the database, the service and the task are made; correct the answers and run install again.
+- **NAS (advisory):** port 445 check (no wake packet), ARP lookup of the MAC when `nas_wake_mac` is empty, the harmless `shutdown /m \\host /a` (abort) only when `nas_shutdown_after_backup` is true, and a small canary file created, read back and deleted in the NAS folder. A NAS that is off, unreachable or refusing is a warning; the install goes on and `config.toml` keeps the answers as given. These checks run as the administrator running install, not as Local System; `aam doctor` checks as the service.
+- A lab build skips both checks.
 - [ ] Service runs as Local System (P52). Recovery shows restart, restart, restart, then no action: `sc qfailure AamBackup`.
 - [ ] Watchdog task `\AAM\Watchdog` present, running as SYSTEM.
 - [ ] Logins created per person (P44).

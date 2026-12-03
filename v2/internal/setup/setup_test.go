@@ -91,14 +91,14 @@ func TestSET_InstallAndUninstall(t *testing.T) {
 	sec := secrets.Open(p.Secrets(), fakeCipher{})
 
 	// Not elevated -> exit 3
-	resNoElev := setup.Install(context.Background(), setup.Deps{Win: fw, Paths: p, Secrets: sec}, setup.Options{AnswersPath: ansPath})
+	resNoElev := setup.Install(context.Background(), setup.Deps{Win: fw, Paths: p, Secrets: sec, Probes: okProbes}, setup.Options{AnswersPath: ansPath})
 	if resNoElev.Exit != 3 {
 		t.Fatalf("expected exit 3 when not elevated, got %+v", resNoElev)
 	}
 
 	// Elevated install
 	fw.elevated = true
-	res := setup.Install(context.Background(), setup.Deps{Win: fw, Paths: p, Secrets: sec}, setup.Options{AnswersPath: ansPath})
+	res := setup.Install(context.Background(), setup.Deps{Win: fw, Paths: p, Secrets: sec, Probes: okProbes}, setup.Options{AnswersPath: ansPath})
 	if res.Exit != 0 {
 		t.Fatalf("Install failed: %+v", res)
 	}
@@ -124,7 +124,7 @@ func TestSET_InstallAndUninstall(t *testing.T) {
 	}
 
 	// Re-run without answers (idempotent)
-	res2 := setup.Install(context.Background(), setup.Deps{Win: fw, Paths: p, Secrets: sec}, setup.Options{})
+	res2 := setup.Install(context.Background(), setup.Deps{Win: fw, Paths: p, Secrets: sec, Probes: okProbes}, setup.Options{})
 	if res2.Exit != 0 {
 		t.Fatalf("Idempotent re-run failed: %+v", res2)
 	}

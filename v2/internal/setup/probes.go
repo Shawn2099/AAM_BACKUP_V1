@@ -117,7 +117,7 @@ func RunProbes(ctx context.Context, d ProbeDeps, in ProbeInput) ProbeReport {
 			if f, ok := faults.Lookup(r.GCS.Fault); ok {
 				title = f.Title
 			}
-			r.fail(fmt.Sprintf("%s: %s. The cloud target is not enqueued; fix the Google Cloud key or bucket on the dashboard Settings page and run install again", r.GCS.Fault, title))
+			r.fail(fmt.Sprintf("%s: %s. The cloud target cannot be used; fix the Google Cloud key or bucket and run install again", r.GCS.Fault, title))
 		}
 		if r.GCS.Warn != "" {
 			r.warn(r.GCS.Warn)

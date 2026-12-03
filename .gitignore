@@ -13,6 +13,8 @@ rclone_local.conf
 # Test data is the exception.
 *.json
 !v2/**/testdata/**/*.json
+# The answers sample holds placeholders only (no secret).
+!docs/answers.sample.json
 
 # Worker-agent runs: claims, full logs and reports stay local
 agent_runs/

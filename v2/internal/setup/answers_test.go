@@ -191,7 +191,7 @@ func TestInstallWithNASAnswers(t *testing.T) {
 	_ = os.WriteFile(ansPath, b, 0o600)
 	fw := &fakeWin{elevated: true, users: map[string]bool{}, svcState: winsys.StateStopped}
 	sec := secrets.Open(p.Secrets(), fakeCipher{})
-	res := setup.Install(context.Background(), setup.Deps{Win: fw, Paths: p, Secrets: sec}, setup.Options{AnswersPath: ansPath})
+	res := setup.Install(context.Background(), setup.Deps{Win: fw, Paths: p, Secrets: sec, Probes: okProbes}, setup.Options{AnswersPath: ansPath})
 	if res.Exit != 0 {
 		t.Fatalf("install: %+v", res)
 	}

@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"strings"
 
 	"aam/internal/config"
+	"aam/internal/password"
 	"aam/internal/secrets"
 )
 
@@ -33,7 +35,18 @@ type Answers struct {
 	DashboardListen string   `json:"dashboard_listen"`
 	PublicURL       string   `json:"public_url"`
 	SMTPPassword    string   `json:"smtp_password"`
-	GCSKeyJSON      string   `json:"gcs_key_json"`
+
+	// The GCS service-account key: either the JSON text itself (gcs_key_json) or the absolute path of the key
+	// file (gcs_key_file), never both. Neither is allowed when the key is already stored (set-secret): the
+	// install's cloud probe then checks the stored key. The key file is read, never moved or deleted.
+	GCSKeyJSON string `json:"gcs_key_json"`
+	GCSKeyFile string `json:"gcs_key_file"`
+
+	// Dashboard passwords, plain values like smtp_password. Install stores only their hashes (settings
+	// admin_hash and viewer_hash, as `aam set-password` does); the values are never written to config.toml,
+	// a log or the report. Both are optional; the viewer login exists only when viewer_password is set.
+	AdminPassword  string `json:"admin_password"`
+	ViewerPassword string `json:"viewer_password"`
 
 	// NAS leg (optional). An empty nas_path means no NAS; every other nas_* field then must be empty too.
 	// nas_password goes to the secrets store (secrets.NameNASPassword), like smtp_password; it is never
@@ -54,6 +67,9 @@ type Answers struct {
 func (a Answers) Validate() error {
 	if strings.TrimSpace(a.FirmName) == "" || strings.TrimSpace(a.SourcePath) == "" || strings.TrimSpace(a.CloudBucket) == "" {
 		return errors.New("setup: answers missing required fields (firm_name, source_path, cloud_bucket)")
+	}
+	if err := a.validateSecrets(); err != nil {
+		return err
 	}
 	if a.CloudMaxHours < 0 || a.CloudMaxHours > 23 {
 		return fmt.Errorf("setup: cloud_max_hours %d must be between 1 and 23 (0 for the default)", a.CloudMaxHours)
@@ -83,7 +99,96 @@ func (a Answers) Validate() error {
 	return nil
 }
 
+// validateSecrets applies the secrets store's and set-password's rules to the secret values, so a bad value
+// stops the install before anything is written. No error text contains a secret value.
+func (a Answers) validateSecrets() error {
+	if a.GCSKeyJSON != "" && a.GCSKeyFile != "" {
+		return errors.New("setup: answers set both gcs_key_json and gcs_key_file; give only one")
+	}
+	if a.GCSKeyFile != "" && !filepath.IsAbs(a.GCSKeyFile) {
+		return fmt.Errorf("setup: gcs_key_file %q must be an absolute path", a.GCSKeyFile)
+	}
+	if a.GCSKeyJSON != "" {
+		if _, err := secrets.ValidateGCSKey([]byte(a.GCSKeyJSON)); err != nil {
+			return fmt.Errorf("setup: gcs_key_json: %w", err)
+		}
+	}
+	if a.SMTPPassword != "" {
+		if _, _, err := secrets.NormalizeSMTPPassword(a.SMTPPassword); err != nil {
+			return fmt.Errorf("setup: smtp_password: %w", err)
+		}
+	}
+	if a.NASPassword != "" {
+		if err := secrets.ValidateNASPassword(a.NASPassword); err != nil {
+			return fmt.Errorf("setup: nas_password: %w", err)
+		}
+	}
+	if a.AdminPassword != "" {
+		if err := password.CheckNew(a.AdminPassword); err != nil {
+			return fmt.Errorf("setup: admin_password is not accepted: %w", err)
+		}
+	}
+	if a.ViewerPassword != "" {
+		if err := password.CheckNew(a.ViewerPassword); err != nil {
+			return fmt.Errorf("setup: viewer_password is not accepted: %w", err)
+		}
+		if a.ViewerPassword == a.AdminPassword {
+			return errors.New("setup: admin_password and viewer_password must be different")
+		}
+	}
+	return nil
+}
+
+// gcsKeyFileMax bounds the key file read (the stored key itself is limited to secrets.GCSKeyMaxBytes).
+const gcsKeyFileMax = 4 * secrets.GCSKeyMaxBytes
+
+// LoadKeyFile reads gcs_key_file into GCSKeyJSON and checks it with the secrets store's key rules. It does
+// nothing when gcs_key_file is empty. The file is left where it is (the owner keeps their copy).
+func (a *Answers) LoadKeyFile() error {
+	if a.GCSKeyFile == "" {
+		return nil
+	}
+	fi, err := os.Stat(a.GCSKeyFile)
+	if err != nil {
+		return fmt.Errorf("setup: gcs_key_file %q cannot be read: %w", a.GCSKeyFile, err)
+	}
+	if !fi.Mode().IsRegular() {
+		return fmt.Errorf("setup: gcs_key_file %q is not a file", a.GCSKeyFile)
+	}
+	if fi.Size() > gcsKeyFileMax {
+		return fmt.Errorf("setup: gcs_key_file %q is too large for a key file", a.GCSKeyFile)
+	}
+	raw, err := os.ReadFile(a.GCSKeyFile)
+	if err != nil {
+		return fmt.Errorf("setup: gcs_key_file %q cannot be read: %w", a.GCSKeyFile, err)
+	}
+	if _, err := secrets.ValidateGCSKey(raw); err != nil {
+		return fmt.Errorf("setup: gcs_key_file %q: %w", a.GCSKeyFile, err)
+	}
+	a.GCSKeyJSON = string(raw)
+	return nil
+}
+
+// ParseAnswers parses and validates answers JSON. Unknown keys are refused, so a misspelt key (a password
+// under a wrong name, say) cannot be dropped silently. It reads no file and changes nothing.
+func ParseAnswers(raw []byte) (Answers, error) {
+	var a Answers
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&a); err != nil {
+		return Answers{}, fmt.Errorf("setup: parse answers: %w", err)
+	}
+	if dec.More() {
+		return Answers{}, errors.New("setup: parse answers: extra data after the JSON object")
+	}
+	if err := a.Validate(); err != nil {
+		return Answers{}, err
+	}
+	return a, nil
+}
+
 // ReadAnswers reads the JSON answers file, then overwrites it with zeros, syncs, closes, and deletes it.
+// It then parses and validates the answers and loads gcs_key_file, if given, into GCSKeyJSON.
 func ReadAnswers(path string) (Answers, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -93,11 +198,11 @@ func ReadAnswers(path string) (Answers, error) {
 	if err := shredAndRemove(path, len(raw)); err != nil {
 		return Answers{}, fmt.Errorf("setup: destroy answers file: %w", err)
 	}
-	var a Answers
-	if err := json.Unmarshal(raw, &a); err != nil {
-		return Answers{}, fmt.Errorf("setup: parse answers: %w", err)
+	a, err := ParseAnswers(raw)
+	if err != nil {
+		return Answers{}, err
 	}
-	if err := a.Validate(); err != nil {
+	if err := a.LoadKeyFile(); err != nil {
 		return Answers{}, err
 	}
 	return a, nil
