@@ -11,6 +11,12 @@ import (
 	"aam/internal/winsys"
 )
 
+// cleanSecretText drops a leading UTF-8 byte order mark (PowerShell 5.1 Set-Content and Out-File can add
+// one, which would silently become part of a password) and the trailing line end.
+func cleanSecretText(s string) string {
+	return strings.TrimRight(strings.TrimPrefix(s, "\xef\xbb\xbf"), "\r\n")
+}
+
 func cmdSetSecret(env Env, args []string) int {
 	fs := flag.NewFlagSet("set-secret", flag.ContinueOnError)
 	fs.SetOutput(env.Stderr)
@@ -40,14 +46,14 @@ func cmdSetSecret(env Env, args []string) int {
 			fmt.Fprintf(env.Stderr, "read file: %v\n", err)
 			return ExitFail
 		}
-		val = b
+		val = []byte(cleanSecretText(string(b)))
 	} else {
 		var raw string
 		var err error
 		if env.Stdin != nil && env.Stdin != os.Stdin {
 			b, rerr := io.ReadAll(env.Stdin)
 			err = rerr
-			raw = strings.TrimRight(string(b), "\r\n")
+			raw = cleanSecretText(string(b))
 		} else {
 			raw, err = winsys.ReadHidden("Enter secret value: ", os.Stdin, env.Stderr)
 		}
