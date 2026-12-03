@@ -484,7 +484,7 @@ The Inno Setup wizard asks, then `aam install --answers <file>` does all the wor
 
 - **Asked:** install location; source folder and mode; NAS address, share, user, password and MAC address; bucket and key file; mail account and app password; alert and report lists; admin login. Schedules and the rest take defaults.
 - **Done by setup:** files, folders and permissions, service and recovery, watchdog task, firewall rule, saved secrets, destination markers, then the checks above and a test mail.
-- **A failed check does not undo the install** (for example, NAS off): it is named at the end and on the dashboard, and fixed there.
+- **A failed check does not undo the install** (for example, NAS off): it is named at the end and on the dashboard, and fixed there. This holds for the cloud check too (P197): a bad key, bucket or network is reported prominently, raised as the cloud incident on the dashboard, and the install completes (exit 0). A re-run with an answers file rewrites `config.toml` from it. `admin_password` is required on a first install (P198). Install checks run as the installing administrator, not the service; `aam doctor` is the check as the service, and detected values are printed, never written to config.
 - The answers file holds passwords: readable by administrators only and deleted when setup ends, also on failure.
 - **Not done by setup** (RUNBOOK): NAS user, share permissions and wake-up settings; creating the bucket, its versioning and lifecycle; the mail app password; the pen drive.
 - **Editable later:** every answer except the install location can be changed in the dashboard, and takes effect without a restart (R7 must be fixed). Changing the source or a destination runs the checks again and goes through the marker accept flow.

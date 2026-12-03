@@ -63,10 +63,19 @@ func cmdInstall(env Env, args []string) int {
 		}
 	}
 	if res.Exit == setup.ExitAnswersRequired && !*upgrade {
-		_, _ = fmt.Fprintf(env.Stderr, "%v\nusage: aam install --answers <file> [--quiet] [--report <file>]\n", setup.ErrAnswersRequired)
+		if *answersPath != "" {
+			_, _ = fmt.Fprintf(env.Stderr, "%v\n", setup.ErrAdminPasswordRequired)
+		} else {
+			_, _ = fmt.Fprintf(env.Stderr, "%v\nusage: aam install --answers <file> [--quiet] [--report <file>]\n", setup.ErrAnswersRequired)
+		}
 	}
 	if res.Exit == ExitOK {
-		_, _ = fmt.Fprintln(env.Stdout, "Done.")
+		if res.Warned {
+			// P197: installed, but a check failed; exit stays 0 (no "installed with warnings" code exists).
+			_, _ = fmt.Fprintln(env.Stdout, "Done, WITH WARNINGS: see the warning above.")
+		} else {
+			_, _ = fmt.Fprintln(env.Stdout, "Done.")
+		}
 	}
 	return res.Exit
 }

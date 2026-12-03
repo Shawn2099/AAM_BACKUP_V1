@@ -59,7 +59,7 @@ func newInstallFixture(t *testing.T) *installFixture {
 func (f *installFixture) minimalAnswers() setup.Answers {
 	return setup.Answers{
 		FirmName: "Test Firm", SourceMode: "whole_drive", SourcePath: f.src, CloudBucket: "aam-test",
-		SMTPUsername: "a@example.test", Alerts: []string{"ops@example.test"}, SMTPPassword: "abcdefghijklmnop",
+		SMTPUsername: "a@example.test", Alerts: []string{"ops@example.test"}, SMTPPassword: "abcdefghijklmnop", AdminPassword: testAdminPW,
 	}
 }
 
@@ -267,12 +267,77 @@ func TestInstallSetsDashboardPasswords(t *testing.T) {
 	}
 }
 
-// TestInstallWithoutAdminPassword: install goes on and the report says how to set it.
-func TestInstallWithoutAdminPassword(t *testing.T) {
+// TestInstallFirstNeedsAdminPassword (P198): a first install without admin_password is refused with the usage
+// code before anything is created; with it, the install goes through.
+func TestInstallFirstNeedsAdminPassword(t *testing.T) {
 	f := newInstallFixture(t)
-	res := f.install(t, f.minimalAnswers(), okProbes)
-	if res.Exit != 0 || !strings.Contains(res.Report, "aam set-password admin") {
+	a := f.minimalAnswers()
+	a.AdminPassword = ""
+	res := f.install(t, a, okProbes)
+	if res.Exit != setup.ExitAnswersRequired || !strings.Contains(res.Report, "admin_password is required") {
 		t.Fatalf("install: exit %d\n%s", res.Exit, res.Report)
+	}
+	if _, err := os.Stat(f.p.Root); !os.IsNotExist(err) {
+		t.Fatalf("install root was created: %v", err)
+	}
+	if f.fw.svcSpec.Name != "" {
+		t.Fatal("a service was installed")
+	}
+	if res := f.install(t, f.minimalAnswers(), okProbes); res.Exit != 0 {
+		t.Fatalf("install with admin_password: %+v", res)
+	}
+}
+
+// TestInstallRerunAdminPasswordOptional (P198): a re-run without admin_password keeps the stored hash; with
+// one it replaces it.
+func TestInstallRerunAdminPasswordOptional(t *testing.T) {
+	f := newInstallFixture(t)
+	if res := f.install(t, f.minimalAnswers(), okProbes); res.Exit != 0 {
+		t.Fatalf("install: %+v", res)
+	}
+	a := f.minimalAnswers()
+	a.AdminPassword = ""
+	res := f.install(t, a, okProbes)
+	if res.Exit != 0 || !strings.Contains(res.Report, "dashboard_password: unchanged") {
+		t.Fatalf("re-run without admin_password: exit %d\n%s", res.Exit, res.Report)
+	}
+	verify := func(pw string) bool {
+		db := openTool(t, f.p)
+		h, _, _ := db.GetSetting(context.Background(), store.KeyAdminHash)
+		ok, _ := password.Verify(h, pw)
+		return ok
+	}
+	if !verify(testAdminPW) {
+		t.Fatal("stored admin password lost on a re-run without one")
+	}
+	a.AdminPassword = "other-admin-9876"
+	if res := f.install(t, a, okProbes); res.Exit != 0 {
+		t.Fatalf("re-run with a new admin_password: %+v", res)
+	}
+	if !verify("other-admin-9876") {
+		t.Fatal("admin_password of a re-run did not replace the stored one")
+	}
+}
+
+// TestInstallRerunWithoutAnswersKeepsConfig: a re-run with no answers file leaves config.toml alone.
+func TestInstallRerunWithoutAnswersKeepsConfig(t *testing.T) {
+	f := newInstallFixture(t)
+	a := f.minimalAnswers()
+	a.CloudBucket = "first-bucket"
+	if res := f.install(t, a, okProbes); res.Exit != 0 {
+		t.Fatalf("install: %+v", res)
+	}
+	before, err := os.ReadFile(f.p.Config())
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := setup.Install(context.Background(), setup.Deps{Win: f.fw, Paths: f.p, Secrets: f.sec, Probes: okProbes}, setup.Options{Quiet: true})
+	if res.Exit != 0 {
+		t.Fatalf("re-run: %+v", res)
+	}
+	after, _ := os.ReadFile(f.p.Config())
+	if string(before) != string(after) {
+		t.Fatal("config.toml changed by a re-run without an answers file")
 	}
 }
 
@@ -369,44 +434,6 @@ func TestInstallProbesAdvisoryNAS(t *testing.T) {
 	}
 }
 
-// TestInstallProbesCloudFailClosed: a cloud fault stops the install before config, database and Windows
-// objects; a re-run with corrected answers installs with the new bucket.
-func TestInstallProbesCloudFailClosed(t *testing.T) {
-	f := newInstallFixture(t)
-	a := f.minimalAnswers()
-	a.CloudBucket = "wrong-bucket"
-	bad := func(context.Context, setup.ProbeDeps, setup.ProbeInput) setup.ProbeReport {
-		return setup.ProbeReport{
-			Exit: 1, CloudFailed: true, GCS: setup.GCSProbeResult{Fault: "AAM-CLD-06"},
-			Report: "WARN the NAS is off\nFAIL AAM-CLD-06: Bucket not found. fix it\n",
-		}
-	}
-	res := f.install(t, a, bad)
-	if res.Exit != 1 || !strings.Contains(res.Report, "FAIL AAM-CLD-06") || !strings.Contains(res.Report, "probes: failed") {
-		t.Fatalf("install: exit %d\n%s", res.Exit, res.Report)
-	}
-	for _, p := range []string{f.p.Config(), f.p.DB()} {
-		if _, err := os.Stat(p); !os.IsNotExist(err) {
-			t.Fatalf("%s exists after a failed cloud check: %v", p, err)
-		}
-	}
-	if f.fw.svcSpec.Name != "" || f.fw.taskReg || f.fw.fwExists {
-		t.Fatalf("Windows objects made after a failed cloud check: %+v", f.fw)
-	}
-
-	a.CloudBucket = "right-bucket"
-	if res := f.install(t, a, okProbes); res.Exit != 0 {
-		t.Fatalf("re-run: %+v", res)
-	}
-	cfg, err := config.Load(f.p.Config())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.Cloud.Bucket != "right-bucket" {
-		t.Fatalf("bucket = %q", cfg.Cloud.Bucket)
-	}
-}
-
 // TestInstallProbeWiring: install hands the probes the answers, the stored secrets, the bundled rclone and
 // the run folder; the NAS password is saved through the secrets store.
 func TestInstallProbeWiring(t *testing.T) {
@@ -485,8 +512,115 @@ func TestInstallRealCloudProbeOK(t *testing.T) {
 	}
 }
 
+// badCloud is a probe run that finds one cloud fault.
+func badCloud(code string) func(context.Context, setup.ProbeDeps, setup.ProbeInput) setup.ProbeReport {
+	return func(context.Context, setup.ProbeDeps, setup.ProbeInput) setup.ProbeReport {
+		return setup.ProbeReport{
+			Exit: 1, CloudFailed: true, GCS: setup.GCSProbeResult{Fault: code},
+			Report: "WARN the NAS is off\nFAIL " + code + ": cloud check failed. fix it\n",
+		}
+	}
+}
+
+func openCloudIncidents(t *testing.T, p paths.Paths) []store.Incident {
+	t.Helper()
+	target := "cloud"
+	incs, err := openTool(t, p).OpenIncidents(context.Background(), &target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return incs
+}
+
+// TestInstallCloudFailureInstallsAnyway (P197): a cloud fault never stops the install. Everything is made, the
+// report names the fault class prominently, and the dashboard lists the cloud fault as an open incident. A
+// re-run with corrected answers rewrites config.toml (the new bucket is used) and closes that incident.
+func TestInstallCloudFailureInstallsAnyway(t *testing.T) {
+	f := newInstallFixture(t)
+	a := f.minimalAnswers()
+	a.CloudBucket = "wrong-bucket"
+	res := f.install(t, a, badCloud("AAM-CLD-06"))
+	if res.Exit != 0 || !res.Warned {
+		t.Fatalf("install: exit %d warned %v\n%s", res.Exit, res.Warned, res.Report)
+	}
+	for _, want := range []string{"probes: warning", "!!! WARNING: the Google Cloud check FAILED (AAM-CLD-06: bucket", "FAIL AAM-CLD-06",
+		"ran as the administrator running install, not as the service", "`aam doctor` is the check as the service"} {
+		if !strings.Contains(res.Report, want) {
+			t.Errorf("report lacks %q:\n%s", want, res.Report)
+		}
+	}
+	for _, p := range []string{f.p.Config(), f.p.DB()} {
+		if _, err := os.Stat(p); err != nil {
+			t.Fatalf("%s missing after a failed cloud check: %v", p, err)
+		}
+	}
+	if f.fw.svcSpec.Name == "" || !f.fw.taskReg || f.fw.svcState != winsys.StateRunning {
+		t.Fatalf("Windows objects not made: %+v", f.fw)
+	}
+	incs := openCloudIncidents(t, f.p)
+	if len(incs) != 1 || incs[0].FaultCode != "AAM-CLD-06" || incs[0].Target != "cloud" {
+		t.Fatalf("open cloud incidents = %+v", incs)
+	}
+
+	// The same failure again opens no second incident.
+	if res := f.install(t, a, badCloud("AAM-CLD-06")); res.Exit != 0 || len(openCloudIncidents(t, f.p)) != 1 {
+		t.Fatalf("re-run with the same failure: exit %d, incidents %+v", res.Exit, openCloudIncidents(t, f.p))
+	}
+
+	a.CloudBucket = "right-bucket"
+	res = f.install(t, a, okProbes)
+	if res.Exit != 0 || res.Warned {
+		t.Fatalf("re-run: %+v", res)
+	}
+	cfg, err := config.Load(f.p.Config())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Cloud.Bucket != "right-bucket" {
+		t.Fatalf("bucket = %q, want right-bucket", cfg.Cloud.Bucket)
+	}
+	if incs := openCloudIncidents(t, f.p); len(incs) != 0 {
+		t.Fatalf("incident still open after a passing check: %+v", incs)
+	}
+}
+
+// TestInstallCloudFaultClasses: every cloud fault names its class in the report.
+func TestInstallCloudFaultClasses(t *testing.T) {
+	for code, class := range map[string]string{
+		"AAM-CLD-01": "network", "AAM-CLD-02": "network/TLS", "AAM-CLD-03": "key", "AAM-CLD-04": "key",
+		"AAM-CLD-06": "bucket", "AAM-TOOL-03": "rclone missing",
+	} {
+		f := newInstallFixture(t)
+		res := f.install(t, f.minimalAnswers(), badCloud(code))
+		if res.Exit != 0 || !strings.Contains(res.Report, "("+code+": "+class) {
+			t.Errorf("%s: exit %d, want class %q\n%s", code, res.Exit, class, res.Report)
+		}
+	}
+}
+
+// TestInstallRerunRewritesConfigFromAnswers (P197): a re-run with an answers file replaces config.toml.
+func TestInstallRerunRewritesConfigFromAnswers(t *testing.T) {
+	f := newInstallFixture(t)
+	a := f.minimalAnswers()
+	if res := f.install(t, a, okProbes); res.Exit != 0 {
+		t.Fatalf("install: %+v", res)
+	}
+	a.FirmName = "Renamed Firm"
+	a.CloudPrefix = "other"
+	if res := f.install(t, a, okProbes); res.Exit != 0 {
+		t.Fatalf("re-run: %+v", res)
+	}
+	cfg, err := config.Load(f.p.Config())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.FirmName != "Renamed Firm" || cfg.Cloud.Prefix != "other" {
+		t.Fatalf("config not rewritten: %+v", cfg)
+	}
+}
+
 // TestInstallRealCloudProbeRefused: the real RunProbes on the target install builds, with the key from the
-// secrets store, over a fake rclone that answers 401: the install fails closed.
+// secrets store, over a fake rclone that answers 401: the install completes with the cloud warning.
 func TestInstallRealCloudProbeRefused(t *testing.T) {
 	f := newInstallFixture(t)
 	real, _ := realProbes(t, []testsupport.Rule{
@@ -495,17 +629,20 @@ func TestInstallRealCloudProbeRefused(t *testing.T) {
 	a := f.minimalAnswers()
 	a.GCSKeyJSON = validGCSKey
 	res := f.install(t, a, real)
-	if res.Exit != 1 || !strings.Contains(res.Report, "FAIL AAM-CLD-03") {
+	if res.Exit != 0 || !res.Warned || !strings.Contains(res.Report, "FAIL AAM-CLD-03") {
 		t.Fatalf("install: exit %d\n%s", res.Exit, res.Report)
 	}
-	if _, err := os.Stat(f.p.Config()); !os.IsNotExist(err) {
-		t.Fatal("config.toml written after a refused key")
+	if _, err := os.Stat(f.p.Config()); err != nil {
+		t.Fatalf("config.toml missing after a refused key: %v", err)
+	}
+	if incs := openCloudIncidents(t, f.p); len(incs) != 1 || incs[0].FaultCode != "AAM-CLD-03" {
+		t.Fatalf("incidents = %+v", incs)
 	}
 
-	// No key anywhere: the cloud probe cannot load one (AAM-CLD-04) and the install fails closed too.
+	// No key anywhere: the cloud probe cannot load one (AAM-CLD-04); the install completes too.
 	g := newInstallFixture(t)
 	res = g.install(t, g.minimalAnswers(), real)
-	if res.Exit != 1 || !strings.Contains(res.Report, "AAM-CLD-04") {
+	if res.Exit != 0 || !strings.Contains(res.Report, "AAM-CLD-04") {
 		t.Fatalf("install without a key: exit %d\n%s", res.Exit, res.Report)
 	}
 }

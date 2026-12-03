@@ -179,6 +179,7 @@ func Answers(in Inputs) ([]byte, error) {
 		"smtp_username":    in.MailUser,
 		"sender":           in.MailUser,
 		"alerts":           in.Alerts,
+		"admin_password":   in.AdminPassword, // P198: required on a first install (the file is shredded after reading)
 		"dashboard_listen": fmt.Sprintf("0.0.0.0:%d", p.DashboardPort),
 	}
 	for _, s := range sc.Program.Schedules {

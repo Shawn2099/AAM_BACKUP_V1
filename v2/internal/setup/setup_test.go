@@ -75,13 +75,14 @@ func TestSET_InstallAndUninstall(t *testing.T) {
 
 	ansPath := filepath.Join(base, "answers.json")
 	ansBytes, _ := json.Marshal(setup.Answers{
-		FirmName:     "Test Firm",
-		SourceMode:   "whole_drive",
-		SourcePath:   src,
-		CloudBucket:  "aam-test",
-		SMTPUsername: "a@example.test",
-		Alerts:       []string{"ops@example.test"},
-		SMTPPassword: "app-secret-1234",
+		FirmName:      "Test Firm",
+		AdminPassword: testAdminPW,
+		SourceMode:    "whole_drive",
+		SourcePath:    src,
+		CloudBucket:   "aam-test",
+		SMTPUsername:  "a@example.test",
+		Alerts:        []string{"ops@example.test"},
+		SMTPPassword:  "app-secret-1234",
 	})
 	if err := os.WriteFile(ansPath, ansBytes, 0o600); err != nil {
 		t.Fatal(err)

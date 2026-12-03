@@ -61,7 +61,7 @@ The NAS keeping period is changed in the program's settings; the cloud period on
 
 - [ ] Version 1 is unsigned (P108): compare the installer's SHA-256 after copying it, unblock it if Windows marks it as downloaded, and report any antivirus false alarm to Microsoft.
 - [ ] Have ready for the installer (P110): source folder, NAS address, share, user, password and MAC address, bucket and key file, mail account and app password, both mail lists, admin login.
-- [ ] The installer writes an answers file and runs `aam install --answers <file> --quiet [--report <file>]` as administrator. A first install (no `config.toml` yet) without `--answers` stops with a usage error (exit 2). Without `--answers` on an installed machine, install re-runs from the existing `config.toml`.
+- [ ] The installer writes an answers file and runs `aam install --answers <file> --quiet [--report <file>]` as administrator. A first install (no `config.toml` yet) without `--answers`, or with answers that have no `admin_password`, stops with a usage error (exit 2) before anything is created (P198). A re-run **with** `--answers` rewrites `config.toml` from those answers and replaces the stored secrets that the answers give (P197), so a wrong bucket or key is corrected by running install again. Without `--answers` on an installed machine, install re-runs from the existing `config.toml` and leaves it as it is.
 
 ### Answers file
 
@@ -86,7 +86,7 @@ JSON, one object; an unknown key is refused. Sample with every key: `docs/answer
 | `smtp_password` | yes (for mail) | Gmail app password; stored in the secrets store, spaces removed. |
 | `gcs_key_json` | one of these two, or neither if the key was stored with `aam set-secret gcs_key_json` | The service-account key as JSON text. |
 | `gcs_key_file` | | Absolute path of the key file. Install reads it and stores the key; the file is left where it is. |
-| `admin_password` | no (the wizard always sends it) | Dashboard admin password, at least 10 characters, no control characters. Only its hash is stored, as `aam set-password admin` does. Without it, run `aam set-password admin` after install. |
+| `admin_password` | **yes on a first install** (no `config.toml` yet); optional on a re-run (P198) | Dashboard admin password, at least 10 characters, no control characters. Only its hash is stored, as `aam set-password admin` does. On a re-run, giving one replaces the stored password; leaving it out keeps it. |
 | `viewer_password` | no | Optional viewer login; same rules, must differ from the admin password. |
 | `nas_path` | no | `\\host\share\folder`; empty means no NAS, and every other `nas_*` key must then be empty. |
 | `nas_username`, `nas_password` | no | NAS login; the password goes to the secrets store. |
@@ -99,11 +99,11 @@ Secrets (`smtp_password`, the GCS key, `nas_password`, the dashboard passwords) 
 
 ### Install checks
 
-After the secrets are stored and before `config.toml` is written, install checks the destinations and prints the result in its report:
+After the secrets are stored, install checks the destinations and prints the result in its report. **A failed check never stops the install (P197).**
 
-- **Cloud (must pass):** lists the bucket folder, writes and deletes one empty object `.aam-install-probe`. Any cloud fault (key, login, bucket, permission, quota, network, TLS, missing `rclone.exe`) stops the install with exit 1 before `config.toml`, the database, the service and the task are made; correct the answers and run install again. *Proposed, awaiting the owner:* ARCHITECTURE section 17 says a failed check does not undo the install and is fixed on the dashboard; failing closed on every cloud fault (also no internet or a blocked TLS connection) is the builder's reading of "fail only on a bad key or bucket".
-- **NAS (advisory):** port 445 check (no wake packet), ARP lookup of the MAC when `nas_wake_mac` is empty, the harmless `shutdown /m \\host /a` (abort) only when `nas_shutdown_after_backup` is true, and a small canary file created, read back and deleted in the NAS folder. A NAS that is off, unreachable or refusing is a warning; the install goes on and `config.toml` keeps the answers as given. These checks run as the administrator running install, not as Local System; `aam doctor` checks as the service.
-- A lab build skips both checks.
+- **Cloud:** lists the bucket folder, writes and deletes one empty object `.aam-install-probe`. If it fails (key, login, bucket, permission, quota, no internet, blocked TLS, missing `rclone.exe`), install still makes `config.toml`, the database, the service and the task. The report names the fault class in a `!!! WARNING` block and the `probes` step shows `warning`; the CLI ends with `Done, WITH WARNINGS`. The exit code stays 0, because the CLI has no separate "installed with warnings" code (exit codes: 0 ok, 1 failure, 2 usage, 3 not elevated). The failure is also raised on the dashboard as the open cloud incident for that fault (the incident the app would raise on the first run; the notifier mails it like any other). Fix it by running install again with corrected answers (a passing check closes that incident), or in the dashboard. Fault classes: key (`AAM-CLD-03`, `AAM-CLD-04`), bucket (`AAM-CLD-06`), bucket permission (`AAM-CLD-05`), account or quota (`AAM-CLD-07`), network (`AAM-CLD-01`), network/TLS (`AAM-CLD-02`), rclone missing (`AAM-TOOL-03`).
+- **NAS (advisory):** port 445 check (no wake packet), ARP lookup of the MAC when `nas_wake_mac` is empty, the harmless `shutdown /m \\host /a` (abort) only when `nas_shutdown_after_backup` is true, and a small canary file created, read back and deleted in the NAS folder. A NAS that is off, unreachable or refusing is a warning; the install goes on and `config.toml` keeps the answers as given. These checks run as the administrator running install, not as Local System, and the report says so (P198); `aam doctor` is the check as the service. A value found by a check (for example the NAS MAC) is printed for you to enter in the dashboard Settings; it is never written to `config.toml`.
+- A lab build skips both checks. The lab installer puts `admin_password` in its answers file.
 - [ ] Service runs as Local System (P52). Recovery shows restart, restart, restart, then no action: `sc qfailure AamBackup`.
 - [ ] Watchdog task `\AAM\Watchdog` present, running as SYSTEM.
 - [ ] Logins created per person (P44).

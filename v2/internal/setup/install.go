@@ -80,6 +80,10 @@ const ExitAnswersRequired = 2
 // ErrAnswersRequired is the error of a first install (no config.toml) started without --answers.
 var ErrAnswersRequired = errors.New("an answers file is required for a first install (no config.toml yet): aam install --answers <file>")
 
+// ErrAdminPasswordRequired is the error of a first install whose answers have no admin_password (P198): without
+// it the dashboard has no login to fix anything with. A re-run keeps the stored one.
+var ErrAdminPasswordRequired = errors.New("admin_password is required in the answers file on a first install (no config.toml yet); it is optional on a re-run")
+
 // Options configures Install.
 type Options struct {
 	AnswersPath string
@@ -95,7 +99,10 @@ type StepResult struct {
 
 // Result is returned by Install and Uninstall.
 type Result struct {
-	Exit   int
+	Exit int
+	// Warned is true when the install completed but a check failed (P197: exit stays 0; the CLI has no
+	// "installed with warnings" code). The report and the dashboard carry the details.
+	Warned bool
 	Steps  []StepResult
 	Report string
 }
@@ -111,6 +118,7 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 
 	var (
 		steps    []StepResult
+		warned   bool   // a check failed; the install went on (P197)
 		probeOut string // the probe section of the report, printed after the steps
 	)
 	fail := func(name string, err error, code int) Result {
@@ -136,6 +144,11 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 			return fail("answers", err, 1)
 		}
 		hasAnswers = true
+		// P198: a first install needs the admin password, or the dashboard has no login. Refused before
+		// anything is created.
+		if _, serr := os.Stat(d.Paths.Config()); os.IsNotExist(serr) && ans.AdminPassword == "" {
+			return fail("answers", ErrAdminPasswordRequired, ExitAnswersRequired)
+		}
 		steps = append(steps, StepResult{Name: "answers", State: "done"})
 	} else {
 		// A first install has nothing to re-run from: say so instead of failing on the missing config.toml.
@@ -157,9 +170,8 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 	}
 	steps = append(steps, StepResult{Name: "acl", State: "done"})
 
-	// 4. Secrets, probes, then config, DB and the dashboard passwords. The probes run on the stored secrets
-	// and before config.toml is written, so a bad cloud key or bucket stops the install with nothing but the
-	// secrets saved, and a re-run with corrected answers starts clean (config.toml is written only when absent).
+	// 4. Secrets, probes, then config, DB and the dashboard passwords. The probes run on the stored secrets.
+	// A failed check never stops the install (P197): it is reported and raised on the dashboard.
 	var cfg *config.Config
 	if hasAnswers {
 		c := ans.ToConfig()
@@ -184,19 +196,22 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 			steps = append(steps, StepResult{Name: "secrets", State: "done"})
 		}
 
-		step, out, ok := runInstallProbes(ctx, d, ans, cfg)
+		step, out, cloudFault, probesRan := runInstallProbes(ctx, d, ans, cfg)
 		probeOut = out
 		steps = append(steps, step)
-		if !ok {
-			return Result{Exit: 1, Steps: steps, Report: formatReport(steps) + probeOut}
-		}
+		warned = cloudFault != ""
 
-		if _, err := os.Stat(d.Paths.Config()); os.IsNotExist(err) {
-			// First install: the database is opened below, so no config_changes row is written here
-			// (rec nil; the install floor is installed_at). See D-151.
-			if err := config.Save(ctx, d.Paths.Config(), nil, cfg, "setup", nil, d.Now()); err != nil {
-				return fail("config", err, 1)
-			}
+		// P197: with an answers file config.toml is always rewritten from the answers (a first install writes
+		// it, a re-run replaces it), so a wrong bucket is corrected by running install again. The old file
+		// is the diff base: an unchanged config is not rewritten, and Save keeps one .bak.
+		var old *config.Config
+		if _, err := os.Stat(d.Paths.Config()); err == nil {
+			old, _ = config.Load(d.Paths.Config())
+		}
+		// The database is opened below, so no config_changes row is written here (rec nil; the install
+		// floor is installed_at). See D-151.
+		if err := config.Save(ctx, d.Paths.Config(), old, cfg, "setup", nil, d.Now()); err != nil {
+			return fail("config", err, 1)
 		}
 		if err := ApplyParentACL(ctx, d.Win, cfg.Source.Path); err != nil {
 			return fail("acl_source_parent", err, 1)
@@ -206,6 +221,9 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 			return fail("store", err, 1)
 		}
 		seedInstallTargets(ctx, db, cfg, d.Now())
+		if probesRan {
+			recordCloudCheck(ctx, db, cloudFault, d.Now())
+		}
 		pwStep, pwErr := setDashboardPasswords(ctx, db, ans)
 		_ = db.Close()
 		if pwErr != nil {
@@ -256,7 +274,7 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 		steps = append(steps, StepResult{Name: "start_service", State: "unchanged"})
 	}
 
-	return Result{Exit: 0, Steps: steps, Report: formatReport(steps) + probeOut}
+	return Result{Exit: 0, Warned: warned, Steps: steps, Report: formatReport(steps) + probeOut}
 }
 
 func seedInstallTargets(ctx context.Context, db *store.DB, cfg *config.Config, now time.Time) {
