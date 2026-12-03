@@ -122,7 +122,7 @@ func (a *Actor) officeEvent(e scenario.Event, first, last, day int, t time.Time)
 			if dir {
 				p = a.pickClient(a.curYear(t))
 			} else {
-				p = a.pickFile(func(f string) bool { return len(f) < 180 })
+				p = a.pickOpenFile(func(f string) bool { return len(f) < 180 })
 			}
 		}
 		if p == "" || a.busyBelow(p) {
@@ -147,7 +147,7 @@ func (a *Actor) officeEvent(e scenario.Event, first, last, day int, t time.Time)
 		return nil
 	case "open_overnight":
 		for k := 0; k < e.ParamInt("files", 2); k++ {
-			f := a.pickFile(func(f string) bool {
+			f := a.pickOpenFile(func(f string) bool {
 				x := strings.ToLower(path.Ext(f))
 				return x == ".docx" || x == ".xlsx"
 			})
@@ -174,7 +174,7 @@ func (a *Actor) officeEvent(e scenario.Event, first, last, day int, t time.Time)
 		// it first saves a new version the ordinary way (handle closed), as in exp A1.
 		p := e.ParamString("path", "")
 		if p == "" {
-			p = a.pickFile(nil)
+			p = a.pickOpenFile(nil)
 		}
 		if p == "" || a.busyAt(p) {
 			return nil

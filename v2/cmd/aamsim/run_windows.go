@@ -936,8 +936,9 @@ func (c *controller) morning(n int) error {
 		}
 	}
 	mails, _ := mailsink.Load(actors.MailDir(c.env))
+	mailFrom, mailTo := timeline.MailBounds(c.sc.DayDate(n), n, c.sc.JudgeAtDuration())
 	for _, m := range mails {
-		if !m.LabTime.Before(nightFrom) && m.LabTime.Before(nightTo) {
+		if !m.LabTime.Before(mailFrom) && m.LabTime.Before(mailTo) {
 			row.Mails = append(row.Mails, m.Subject)
 		}
 	}
@@ -948,9 +949,10 @@ func (c *controller) morning(n int) error {
 	// Closed years (P191, P194): years already finished when the lane starts are never backed up by the
 	// program (only by the hand first upload, which the lab does not play), so in year mode the judge does
 	// not expect them. The stand-in copies the whole source, so nothing is closed for it.
+	// The office's events pick their random files by the same rule (Scenario.OpenYear).
 	closedBefore := 0
 	if mode == "year" {
-		closedBefore = scenario.FYStart(c.sc.DayDate(1))
+		closedBefore = c.sc.ClosedBefore()
 	}
 	judged := map[string]bool{}
 	allPass := true

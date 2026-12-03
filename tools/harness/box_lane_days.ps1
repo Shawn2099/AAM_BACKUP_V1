@@ -69,6 +69,10 @@ for ($d = $FromDay; $d -le $ToDay; $d++) {
     if ($resume) { $a += '--resume' }
     $a += $sc
     Status "day $d start: aamsim $($a -join ' ')"
+    # The mail sink (<lane>\results\mail\mail-NNNNNN.eml): the chunk's mails are the files it adds. The day
+    # row's list is kept too; it is the mails in the row's window (L00d: the row and the sink disagreed).
+    $sink = Join-Path $base 'results\mail'
+    $mailsBefore = @(Get-ChildItem -Path $sink -Filter 'mail-*.eml' -ErrorAction SilentlyContinue).Count
     $p = Start-Process -FilePath "$Kit\aamsim.exe" -ArgumentList $a -WorkingDirectory $Kit -NoNewWindow -PassThru `
         -RedirectStandardOutput $out -RedirectStandardError "$out.err"
     $null = $p.Handle # cache the handle now, or ExitCode comes back empty after the exit (Windows PowerShell 5.1)
@@ -78,8 +82,14 @@ for ($d = $FromDay; $d -le $ToDay; $d++) {
     $res = Join-Path $base 'results'
     if (Test-Path $res) { Copy-Item $out, "$out.err" $res -Force -ErrorAction SilentlyContinue }
     $row = Join-Path $res ("day-{0:D2}.json" -f $d)
-    $judge = '(no day row)'
-    if (Test-Path $row) { $j = Get-Content $row -Raw | ConvertFrom-Json; $judge = "$($j.judge); targets: " + (($j.targets | % { "$($_.name)=$($_.judge)" }) -join ', ') + "; mails $(@($j.mails | Where-Object { $_ }).Count)" }
+    $mailsNew = @(Get-ChildItem -Path $sink -Filter 'mail-*.eml' -ErrorAction SilentlyContinue).Count - $mailsBefore
+    $judge = "(no day row); mails sent $mailsNew"
+    if (Test-Path $row) {
+        $j = Get-Content $row -Raw | ConvertFrom-Json
+        # @($null).Count is 1 in PowerShell: count only real subjects (JSON "mails": null is none).
+        $inRow = @($j.mails | Where-Object { $_ }).Count
+        $judge = "$($j.judge); targets: " + (($j.targets | % { "$($_.name)=$($_.judge)" }) -join ', ') + "; mails sent $mailsNew (day row lists $inRow)"
+    }
     Status "day $d end: exit $code; $judge"
     if ("$code" -ne '0') { Status "STOP: aamsim exit $code on day $d (nothing purged)"; exit 1 }
     if ($StopOnDiff -and $judge -like '*differences*') { Status "STOP: judge differences on day $d (nothing purged)"; exit 1 }
