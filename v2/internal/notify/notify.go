@@ -27,8 +27,10 @@ const (
 	// RetryAfter mirrors the runner's retry delay (spec 03 s9); runner.RetryAfter aliases it.
 	RetryAfter      = 30 * time.Minute
 	FollowupGrace   = 2 * time.Hour
-	FailureRepeat   = 12 * time.Hour
 	MailResendAfter = 30 * time.Minute
+	// CriticalReminder: an open critical incident is mailed again this long after its last mail (P164). Nothing
+	// else repeats: one mail when a fault starts, one when it is resolved.
+	CriticalReminder = 7 * 24 * time.Hour
 )
 
 // ErrNotSent means a mail was tried and did not go out: no settings, the stored password could not be read,
@@ -158,46 +160,16 @@ func IncidentKey(class, target, fy, code, extra string) string {
 	return base
 }
 
-// HasRepeatCadence reports whether (class, kind) has a repeat reminder schedule.
-func HasRepeatCadence(class, kind string) bool {
-	switch class {
-	case "run_failed", "audit", "service":
-		return kind == "ACTION"
-	case "crash_loop", "stale", "clock", "blocked", "locked", "deletion":
-		return true
-	default:
-		return false
-	}
-}
-
-// NextRepeatAt computes the next repeat time if applicable.
-func NextRepeatAt(class, kind string, _ bool, firstMailed, lastSent time.Time, sends int) (time.Time, bool) {
-	if !HasRepeatCadence(class, kind) {
+// NextRepeatAt is the time of the next reminder mail for an open, already mailed incident. P164: one mail when
+// a fault starts, one when it is resolved, open faults are listed in the weekly report; only a critical incident
+// gets a reminder, CriticalReminder after its last mail, for as long as it stays open. The large-deletion notice
+// (class "deletion") is a one-off event, not a lasting state, and is never repeated (this replaces P45's once a
+// day for 3 days). kind, firstMailed and sends are unused; the signature is kept for the callers.
+func NextRepeatAt(class, _ string, critical bool, _, lastSent time.Time, _ int) (time.Time, bool) {
+	if !critical || class == "deletion" {
 		return time.Time{}, false
 	}
-	switch class {
-	case "deletion":
-		// P45: once a day for DeletionMailDays days, counting the first mail.
-		if sends >= DeletionMailDays {
-			return time.Time{}, false
-		}
-		return lastSent.Add(24 * time.Hour), true
-	case "blocked", "locked":
-		var offset time.Duration
-		switch {
-		case sends <= 1:
-			offset = 24 * time.Hour
-		case sends == 2:
-			offset = 3 * 24 * time.Hour
-		case sends == 3:
-			offset = 7 * 24 * time.Hour
-		default:
-			offset = time.Duration(7+(sends-3)*7) * 24 * time.Hour
-		}
-		return firstMailed.Add(offset), true
-	default:
-		return lastSent.Add(FailureRepeat), true
-	}
+	return lastSent.Add(CriticalReminder), true
 }
 
 // Deferrable reports whether a run failure with a follow-up should be held instead of mailed immediately.
@@ -1069,7 +1041,7 @@ func (n *Notifier) releaseDueHolds(ctx context.Context, now time.Time) (map[stri
 	return released, nil
 }
 
-// Flush releases expired holds and sends due PENDING and repeat mails.
+// Flush releases expired holds and sends due PENDING mails and the reminders of open critical incidents (P164).
 // While the auth banner (535) is set, Flush makes one send attempt; if that attempt fails the
 // banner stays set and the rest of the round is skipped (spec 14 s6.11, s6.12 step 4, s10).
 func (n *Notifier) Flush(ctx context.Context) error {

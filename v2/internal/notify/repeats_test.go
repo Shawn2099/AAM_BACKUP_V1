@@ -4,6 +4,7 @@ package notify_test
 // (NTF-018..022). Written from the spec, not from the implementation.
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -69,81 +70,109 @@ func TestNTF020_EscalationWarningToActionSameKey(t *testing.T) {
 	t.Skip("NTF-020 needs a test-only fault catalog entry (WARNING code escalated to ACTION on the same key); no hook is exported to tests")
 }
 
-// NTF-021: NextRepeatAt per class/kind and decision cadence k = 1..6.
-// Spec: ACTION run_failed/audit/service/crash_loop/stale/clock/blocked... rules, 03 s7.3 and 14 s6.7.
+// NTF-021 (P164, replaces the 12 h FailureRepeat, the blocked/locked 1-3-7-14 d ladder and the 3-day deletion
+// cadence): only a critical incident gets a reminder, CriticalReminder (7 d) after its last mail. Non-critical
+// incidents never repeat; the large-deletion notice never repeats though it is critical.
 func TestNTF021_NextRepeatAt(t *testing.T) {
 	first := time.Date(2026, time.November, 1, 8, 0, 0, 0, time.UTC)
 	last := first.Add(3 * time.Hour)
-	const day = 24 * time.Hour
 
-	// FailureRepeat cadence (spec 12 h).
-	for _, class := range []string{"run_failed", "audit", "service", "crash_loop", "stale", "clock"} {
-		got, ok := notify.NextRepeatAt(class, "ACTION", false, first, last, 1)
-		if !ok || !got.Equal(last.Add(12*time.Hour)) {
-			t.Errorf("NextRepeatAt(%s, ACTION) = (%v, %v), want (lastSent + 12h, true)", class, got, ok)
+	if notify.CriticalReminder != 7*24*time.Hour {
+		t.Fatalf("CriticalReminder = %v, want 7 d (P164)", notify.CriticalReminder)
+	}
+	classes := []string{"run_failed", "audit", "service", "crash_loop", "stale", "clock", "blocked", "locked",
+		"final", "retired_changed", "shutdown", "system", "mail", "serial", "snapshot"}
+	for _, class := range classes {
+		for _, kind := range []string{"ACTION", "WARNING"} {
+			for k := 1; k <= 6; k++ {
+				if at, ok := notify.NextRepeatAt(class, kind, false, first, last, k); ok {
+					t.Errorf("non-critical NextRepeatAt(%s, %s, sends=%d) = %v; P164 says never", class, kind, k, at)
+				}
+				got, ok := notify.NextRepeatAt(class, kind, true, first, last, k)
+				if !ok || !got.Equal(last.Add(7*24*time.Hour)) {
+					t.Errorf("critical NextRepeatAt(%s, %s, sends=%d) = (%v, %v), want (lastSent + 7 d, true)", class, kind, k, got, ok)
+				}
+			}
 		}
 	}
-
-	// WARNING never repeats.
-	if _, ok := notify.NextRepeatAt("run_failed", "WARNING", false, first, last, 1); ok {
-		t.Errorf("NextRepeatAt(run_failed, WARNING) repeats; spec says never")
-	}
-	if _, ok := notify.NextRepeatAt("audit", "WARNING", false, first, last, 1); ok {
-		t.Errorf("NextRepeatAt(audit, WARNING) repeats; spec says never")
-	}
-
-	// Never-repeating classes.
-	for _, class := range []string{"final", "retired_changed", "shutdown", "system", "mail"} {
-		if _, ok := notify.NextRepeatAt(class, "ACTION", false, first, last, 1); ok {
-			t.Errorf("NextRepeatAt(%s) repeats; spec says never", class)
-		}
-	}
-
-	// Decision cadence: reminder k (k = sends) due at firstMailed + d_k:
-	// d_1 = 1 d, d_2 = 3 d, d_3 = 7 d, d_k = 7 d + (k-3)*7 d for k >= 4.
-	want := map[int]time.Duration{1: 1 * day, 2: 3 * day, 3: 7 * day, 4: 14 * day, 5: 21 * day, 6: 28 * day}
-	for k := 1; k <= 6; k++ {
-		got, ok := notify.NextRepeatAt("blocked", "ACTION", false, first, last, k)
-		if !ok {
-			t.Errorf("blocked k=%d: no repeat, want first-mailed + %v", k, want[k])
-			continue
-		}
-		if !got.Equal(first.Add(want[k])) {
-			t.Errorf("blocked k=%d: repeat at %v, want firstMailed + %v = %v", k, got, want[k], first.Add(want[k]))
+	for k := 1; k <= 4; k++ {
+		if at, ok := notify.NextRepeatAt("deletion", "ACTION", true, first, last, k); ok {
+			t.Errorf("deletion sends=%d repeats at %v; P164 says one mail", k, at)
 		}
 	}
 }
 
-// NTF-022: Flush sends the repeat at the boundary. Repeat due at lastSent + FailureRepeat (12 h):
-// none at due - 1 s, one threaded mail at due.
-func TestNTF022_FlushRepeatBoundaryThreaded(t *testing.T) {
+// NTF-022 (P164): Flush never repeats a non-critical incident: no mail at the old 12 h boundary, nor at 7 d.
+func TestNTF022_FlushNoRepeatForNonCritical(t *testing.T) {
 	rig := newNTFRig(t, ntfRigOpts{alerts: []string{"ops@example.test"}})
 	key := notify.IncidentKey("run_failed", "cloud", "FY26-27", faults.CodeCLD01, "")
 
 	run := ntfRun(t, rig.Env, "FAILED", ntfCode(faults.CodeCLD01), ntfReason("fault"))
 	ntfMustOnRunEnd(t, rig, run, notify.RunEndInfo{})
 	inc := ntfIncident(t, rig.Env, key)
-	if inc == nil || inc.LastSentAt == nil || inc.RootMessageID == nil {
-		t.Fatalf("incident not mailed: %+v", inc)
+	if inc == nil || inc.LastSentAt == nil || inc.Critical {
+		t.Fatalf("incident not mailed or unexpectedly critical: %+v", inc)
 	}
-	due := inc.LastSentAt.Add(12 * time.Hour)
+	for _, after := range []time.Duration{12 * time.Hour, 7 * 24 * time.Hour, 30 * 24 * time.Hour} {
+		ntfSetClock(rig, inc.LastSentAt.Add(after))
+		ntfMustFlush(t, rig)
+		if got := len(rig.Sink.Mails()); got != 1 {
+			t.Fatalf("Flush %v after the mail: %d mails, want 1 (no repeat)", after, got)
+		}
+	}
+}
+
+// NTF-022b (P164): an open critical incident gets one threaded reminder 7 d after its last mail and another 7 d
+// later; none 1 s early, none twice in a round, and none once the incident is closed.
+func TestNTF022b_FlushCriticalReminderEvery7Days(t *testing.T) {
+	rig := newNTFRig(t, ntfRigOpts{alerts: []string{"ops@example.test"}})
+	ctx := context.Background()
+	if err := rig.N.Raise(ctx, notify.Event{Code: faults.CodeSVC01}); err != nil {
+		t.Fatalf("Raise: %v", err)
+	}
+	key := notify.IncidentKey("service", "", "", faults.CodeSVC01, "")
+	inc := ntfIncident(t, rig.Env, key)
+	if inc == nil || inc.LastSentAt == nil || inc.RootMessageID == nil || !inc.Critical {
+		t.Fatalf("critical incident not mailed: %+v", inc)
+	}
+	if got := len(rig.Sink.Mails()); got != 1 {
+		t.Fatalf("after Raise: %d mails, want 1", got)
+	}
+	due := inc.LastSentAt.Add(7 * 24 * time.Hour)
 
 	ntfSetClock(rig, due.Add(-time.Second))
 	ntfMustFlush(t, rig)
 	if got := len(rig.Sink.Mails()); got != 1 {
-		t.Fatalf("Flush at due-1s: %d mails, want 1 (no repeat yet)", got)
+		t.Fatalf("Flush at 7 d - 1 s: %d mails, want 1", got)
 	}
-
 	ntfSetClock(rig, due)
 	ntfMustFlush(t, rig)
+	ntfMustFlush(t, rig) // a second Flush at the same time sends nothing more
 	mails := rig.Sink.Mails()
 	if len(mails) != 2 {
-		t.Fatalf("Flush at due: %d mails, want 2 (one repeat)", len(mails))
+		t.Fatalf("Flush at 7 d: %d mails, want 2 (one reminder)", len(mails))
 	}
 	if got := mails[1].Headers.Get("In-Reply-To"); got == "" || got != *inc.RootMessageID {
-		t.Errorf("repeat In-Reply-To = %q, want root message id %q", got, *inc.RootMessageID)
+		t.Errorf("reminder In-Reply-To = %q, want root message id %q", got, *inc.RootMessageID)
 	}
 	if mails[1].Subject != mails[0].Subject {
-		t.Errorf("repeat subject %q differs from original %q (spec: repeat subject = original)", mails[1].Subject, mails[0].Subject)
+		t.Errorf("reminder subject %q differs from original %q", mails[1].Subject, mails[0].Subject)
+	}
+
+	inc = ntfIncident(t, rig.Env, key)
+	ntfSetClock(rig, inc.LastSentAt.Add(7*24*time.Hour))
+	ntfMustFlush(t, rig)
+	if got := len(rig.Sink.Mails()); got != 3 {
+		t.Fatalf("Flush at 14 d: %d mails, want 3 (second reminder)", got)
+	}
+
+	if err := rig.N.CloseKey(ctx, key, "test"); err != nil {
+		t.Fatalf("CloseKey: %v", err)
+	}
+	afterClose := len(rig.Sink.Mails())
+	ntfSetClock(rig, rig.Env.Clock.Now().Add(30*24*time.Hour))
+	ntfMustFlush(t, rig)
+	if got := len(rig.Sink.Mails()); got != afterClose {
+		t.Fatalf("Flush after close: %d mails, want %d (a closed incident gets no reminder)", got, afterClose)
 	}
 }

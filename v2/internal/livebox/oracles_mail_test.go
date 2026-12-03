@@ -130,15 +130,16 @@ func TestLBORA12MailExactCounts(t *testing.T) {
 
 // ---- LB-ORA-13 GO-M1: repeat spacing per incident key against notify.NextRepeatAt ----
 
-// orrM1Check builds one blocked incident whose SENT mails are at sends, then runs MailChecks on day.
-func orrM1Check(t *testing.T, sends []time.Time, day time.Time) Check {
+// orrM1Check builds one blocked incident (critical or not) whose SENT mails are at sends, then runs MailChecks
+// on day.
+func orrM1Check(t *testing.T, critical bool, sends []time.Time, day time.Time) Check {
 	t.Helper()
 	m := orrMailFixture(t)
 	key := notify.IncidentKey("blocked", "cloud", "FY26-27", faults.CodeSRC03, "")
 	first, last := sends[0], sends[len(sends)-1]
 	m.incident(store.Incident{Key: key, Class: "blocked", Kind: "ACTION", FaultCode: faults.CodeSRC03,
 		Target: "cloud", FY: "FY26-27", Job: "backup", OpenedAt: first, FirstMailedAt: &first,
-		LastSentAt: &last, Sends: len(sends)})
+		LastSentAt: &last, Sends: len(sends), Critical: critical})
 	for _, at := range sends {
 		m.mail(store.Notification{IncidentKey: orrStrPtr(key), Kind: "ACTION", Audience: "alerts",
 			Subject: orrSubjDelAction, CreatedAt: at})
@@ -147,43 +148,40 @@ func orrM1Check(t *testing.T, sends []time.Time, day time.Time) Check {
 }
 
 func TestLBORA13RepeatCadenceLadder(t *testing.T) {
-	// Blocked class ladder from the first mail: 24 h, 3 d, 7 d, then 14 d (notify.NextRepeatAt).
+	// P164: a critical incident is reminded every 7 d after its last mail (notify.NextRepeatAt); a non-critical
+	// one has no reminder, and GO-M1 then only holds two sends of the key minResendGap (12 h) apart.
 	t0 := orrIST(2027, time.April, 5, 2, 0)
-	s1 := t0.Add(24 * time.Hour)     // 2027-04-06 02:00
-	s2 := t0.Add(72 * time.Hour)     // 2027-04-08 02:00
-	s3 := t0.Add(7 * 24 * time.Hour) // 2027-04-12 02:00
-	s4 := t0.Add(14 * 24 * time.Hour)
+	w1 := t0.Add(7 * 24 * time.Hour)  // 2027-04-12 02:00
+	w2 := t0.Add(14 * 24 * time.Hour) // 2027-04-19 02:00
 
-	t.Run("ladder matches notify.NextRepeatAt", func(t *testing.T) {
-		want := map[int]time.Time{1: s1, 2: s2, 3: s3, 4: s4}
-		for n, w := range want {
-			got, ok := notify.NextRepeatAt("blocked", "ACTION", false, t0, t0, n)
-			if !ok || !got.Equal(w) {
-				t.Fatalf("NextRepeatAt sends=%d: got %v ok=%v, want %v", n, got, ok, w)
-			}
+	t.Run("critical cadence matches notify.NextRepeatAt", func(t *testing.T) {
+		got, ok := notify.NextRepeatAt("blocked", "ACTION", true, t0, t0, 1)
+		if !ok || !got.Equal(w1) {
+			t.Fatalf("NextRepeatAt critical: got %v ok=%v, want %v", got, ok, w1)
+		}
+		if _, ok := notify.NextRepeatAt("blocked", "ACTION", false, t0, t0, 1); ok {
+			t.Fatal("NextRepeatAt non-critical: want no reminder")
 		}
 	})
-	t.Run("pass second send exactly 24 h after the first", func(t *testing.T) {
-		orrWant(t, orrM1Check(t, []time.Time{t0, s1}, s1), Pass)
+	t.Run("pass critical reminder exactly 7 d after the first", func(t *testing.T) {
+		orrWant(t, orrM1Check(t, true, []time.Time{t0, w1}, w1), Pass)
 	})
-	t.Run("fail second send 23 h after the first", func(t *testing.T) {
-		c := orrM1Check(t, []time.Time{t0, t0.Add(23 * time.Hour)}, t0.Add(23*time.Hour))
+	t.Run("fail critical reminder 1 h early", func(t *testing.T) {
+		early := w1.Add(-time.Hour)
+		c := orrM1Check(t, true, []time.Time{t0, early}, early)
 		orrWant(t, c, Fail)
 		orrHasEvidence(t, c, "earliest allowed")
 	})
-	t.Run("pass third send exactly 3 d after the first", func(t *testing.T) {
-		orrWant(t, orrM1Check(t, []time.Time{t0, s1, s2}, s2), Pass)
+	t.Run("pass second critical reminder 7 d after the first reminder", func(t *testing.T) {
+		orrWant(t, orrM1Check(t, true, []time.Time{t0, w1, w2}, w2), Pass)
 	})
-	t.Run("fail third send 1 h early", func(t *testing.T) {
-		early := s2.Add(-time.Hour)
-		orrWant(t, orrM1Check(t, []time.Time{t0, s1, early}, early), Fail)
+	t.Run("fail non-critical second send 11 h after the first", func(t *testing.T) {
+		at := t0.Add(11 * time.Hour)
+		orrWant(t, orrM1Check(t, false, []time.Time{t0, at}, at), Fail)
 	})
-	t.Run("pass fourth and fifth sends on the ladder", func(t *testing.T) {
-		orrWant(t, orrM1Check(t, []time.Time{t0, s1, s2, s3, s4}, s4), Pass)
-	})
-	t.Run("fail fourth send 1 h early", func(t *testing.T) {
-		early := s3.Add(-time.Hour)
-		orrWant(t, orrM1Check(t, []time.Time{t0, s1, s2, early}, early), Fail)
+	t.Run("pass non-critical second send 24 h later (key raised again)", func(t *testing.T) {
+		at := t0.Add(24 * time.Hour)
+		orrWant(t, orrM1Check(t, false, []time.Time{t0, at}, at), Pass)
 	})
 }
 

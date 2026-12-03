@@ -20,8 +20,6 @@ const (
 	// WithoutSnapshotCriticalNights: "several nights in a row is critical" (ARCHITECTURE s5). The documents give
 	// no number; 3 matches the skipped-files rule.
 	WithoutSnapshotCriticalNights = 3
-	// DeletionMailDays: the large-deletion mail goes once a day for 3 days (P45, SAFE-4).
-	DeletionMailDays = 3
 	// listRuneBudget keeps a rendered list under faults' 500-rune cap on one variable, with room for "and N more".
 	listRuneBudget = 440
 )
@@ -65,7 +63,7 @@ type RunFactsIn struct {
 
 // RunFactsOut is what OnRunEnd does for the row.
 type RunFactsOut struct {
-	Deletion      bool // raise AAM-DEL-01 (critical, once a day for 3 days)
+	Deletion      bool // raise AAM-DEL-01 (critical, one mail per night over the limit, no repeats: P164)
 	Serial        bool // raise AAM-SRC-05 (critical, once per new serial)
 	SerialClose   bool // the recorded serial is back (or acknowledged): close AAM-SRC-05
 	Snapshot      bool // raise AAM-SNP-01 (critical)

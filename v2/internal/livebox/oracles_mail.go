@@ -80,6 +80,10 @@ func notificationCode(n store.Notification, inc *store.Incident, plannedCodes []
 	return ""
 }
 
+// minResendGap is GO-M1's floor between two sends of one key that has no reminder: the 12 h of the old
+// notify.FailureRepeat, kept so a key closed and raised again the next night still passes.
+const minResendGap = 12 * time.Hour
+
 func isProblemKind(kind string) bool {
 	return kind == "ACTION" || kind == "WARNING" || kind == "RESOLVED"
 }
@@ -87,8 +91,8 @@ func isProblemKind(kind string) bool {
 // MailChecks returns GO-MAIL-01 and GO-M1..M5 for one sim day. sink must hold the messages sent that day.
 //   - GO-MAIL-01: the day's SENT mails per (kind, code) equal day.Mails. Entries with Code "" match any code
 //     of their kind; their total must equal the planned total.
-//   - GO-M1: a repeat for one incident key is not sent before notify.NextRepeatAt (or, when the class has no
-//     repeat cadence, before notify.FailureRepeat after the last send).
+//   - GO-M1: a repeat for one incident key is not sent before notify.NextRepeatAt (or, when there is no
+//     reminder, before minResendGap after the last send).
 //   - GO-M2: no ACTION, WARNING, RESOLVED or critical mail on a healthy day (not an injection day, and the day
 //     before was not one either).
 //   - GO-M3: at most 4 ACTION and WARNING mails per day.
@@ -217,7 +221,9 @@ func MailChecks(ctx context.Context, db *store.DB, day PlannedDay, rules MailRul
 			first, last := list[0].CreatedAt, list[j-1].CreatedAt
 			next, ok := notify.NextRepeatAt(inc.Class, inc.Kind, inc.Critical, first, last, j)
 			if !ok {
-				next = last.Add(notify.FailureRepeat)
+				// No reminder for this class (P164). A second send can still be a new lifecycle of the same key
+				// (closed, then raised again) or an escalation, so only a minimum spacing is checked.
+				next = last.Add(minResendGap)
 			}
 			if n.CreatedAt.Before(next) {
 				m1 = append(m1, fmt.Sprintf("%s: key %s sent %s, earliest allowed %s (send %d)",
