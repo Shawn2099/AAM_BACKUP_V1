@@ -132,7 +132,7 @@ func (m *Manager) CleanLeftovers(ctx context.Context) (CleanReport, error) {
 	listedDone := false
 	for _, r := range rows {
 		if r.ShadowID != "" {
-			if err := m.deleteRecorded(ctx, r.ShadowID, "leftover"); err != nil {
+			if err := m.deleteRecorded(ctx, r.ShadowID, r.DevicePath, "leftover"); err != nil {
 				rep.Failed = append(rep.Failed, CleanFailure{ShadowID: r.ShadowID, Err: err})
 				continue
 			}
@@ -168,9 +168,14 @@ func (m *Manager) CleanLeftovers(ctx context.Context) (CleanReport, error) {
 	return rep, nil
 }
 
-// deleteRecorded deletes a recorded snapshot and marks its row deleted. Deleting first and marking second
-// means a crash in between only repeats the (idempotent) delete next time.
-func (m *Manager) deleteRecorded(ctx context.Context, id, note string) error {
+// deleteRecorded removes the snapshot's name (derived from the recorded ID, and only while it points at
+// the recorded device path), deletes the recorded snapshot and marks its row deleted. Each step is
+// idempotent and the row is marked last, so a crash or failure anywhere only repeats the steps next time
+// and a row is never closed while its name or snapshot may remain.
+func (m *Manager) deleteRecorded(ctx context.Context, id, devicePath, note string) error {
+	if err := m.VSS.UnaliasSnapshot(id, devicePath); err != nil {
+		return err
+	}
 	if err := m.VSS.DeleteSnapshot(ctx, id); err != nil {
 		return err
 	}
@@ -185,7 +190,7 @@ type Lease struct {
 	m *Manager
 
 	Source   string            // source path as asked
-	ReadPath string            // path to read: inside the snapshot, or the resolved source when FromDrive. Never filepath.Clean it: a volume root keeps its trailing backslash
+	ReadPath string            // path to read: inside the snapshot through its name (\\?\AAMSNAP_<GUID>\..., see winsys.AliasSnapshot), or the resolved source when FromDrive. Never filepath.Clean it: a volume root keeps its trailing backslash
 	Volume   winsys.VolumeInfo // the source's volume
 	Serial   string            // volume serial XXXX-XXXX ("" if the volume was not read)
 	Snapshot winsys.Snapshot   // zero when FromDrive
@@ -239,13 +244,13 @@ func (m *Manager) acquire(ctx context.Context, src string, runID *int64) (*Lease
 	for attempt := 1; attempt <= 2; attempt++ {
 		snap, err := m.createOnce(ctx, vi, runID)
 		if err == nil {
-			path, perr := winsys.SnapshotPath(snap, vi.Mount, vi.RealPath)
+			path, perr := m.readPath(snap, vi)
 			if perr == nil {
 				l.Snapshot, l.ReadPath = snap, path
 				m.log().Info("snapshot made", "shadow_id", snap.ID, "device", snap.DevicePath, "read_path", path, "attempt", attempt)
 				return l, nil
 			}
-			_ = m.deleteRecorded(ctx, snap.ID, "unusable: "+perr.Error())
+			_ = m.deleteRecorded(ctx, snap.ID, snap.DevicePath, "unusable: "+perr.Error())
 			err = perr
 		}
 		if errors.Is(err, ErrLedger) {
@@ -263,6 +268,21 @@ func (m *Manager) acquire(ctx context.Context, src string, runID *int64) (*Lease
 	l.fromDrive()
 	l.CreateErr = l.Attempts[len(l.Attempts)-1]
 	return l, nil
+}
+
+// readPath checks the source is on the snapshot's volume, then names the snapshot and returns the source
+// read through that name. rclone 1.76.0 cannot list the root of \\?\GLOBALROOT\Device\...\ but lists
+// \\?\AAMSNAP_<GUID>\ (experiment 2026-12-03, case 6c), so a whole-drive source and a folder source are
+// read the same way. The ID is already in the ledger, so cleanup can always remove the name.
+func (m *Manager) readPath(snap winsys.Snapshot, vi winsys.VolumeInfo) (string, error) {
+	if _, err := winsys.SnapshotPath(snap, vi.Mount, vi.RealPath); err != nil {
+		return "", err
+	}
+	root, err := m.VSS.AliasSnapshot(snap)
+	if err != nil {
+		return "", err
+	}
+	return winsys.SnapshotPathUnder(snap, root, vi.Mount, vi.RealPath)
 }
 
 // fromDrive reads the drive itself: the resolved real path (junctions and links followed, B4), the same
@@ -310,7 +330,7 @@ func (m *Manager) createOnce(ctx context.Context, vi winsys.VolumeInfo, runID *i
 	}
 	if cerr != nil {
 		if snap.ID != "" {
-			_ = m.deleteRecorded(wctx, snap.ID, "unusable: "+cerr.Error())
+			_ = m.deleteRecorded(wctx, snap.ID, snap.DevicePath, "unusable: "+cerr.Error())
 		} else if !outcomeUnknown(cerr) {
 			// Windows made nothing: close the intent now. After a timeout the row stays 'creating' and is
 			// closed as abandoned (with suspects reported) once it is stale.
@@ -321,7 +341,7 @@ func (m *Manager) createOnce(ctx context.Context, vi winsys.VolumeInfo, runID *i
 		return winsys.Snapshot{}, cerr
 	}
 	if snap.Volume != "" && !winsys.SameVolume(snap.Volume, vi.GUIDPath) {
-		_ = m.deleteRecorded(wctx, snap.ID, "wrong volume "+snap.Volume)
+		_ = m.deleteRecorded(wctx, snap.ID, snap.DevicePath, "wrong volume "+snap.Volume)
 		return winsys.Snapshot{}, fmt.Errorf("%w: asked %s, got %s", ErrWrongVolume, vi.GUIDPath, snap.Volume)
 	}
 	return snap, nil
@@ -350,7 +370,7 @@ func (l *Lease) Release(ctx context.Context) error {
 	}
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), orDefault(l.m.ReleaseTimeout, DefaultReleaseTimeout))
 	defer cancel()
-	if err := l.m.deleteRecorded(rctx, l.Snapshot.ID, "released"); err != nil {
+	if err := l.m.deleteRecorded(rctx, l.Snapshot.ID, l.Snapshot.DevicePath, "released"); err != nil {
 		l.m.log().Warn("snapshot release failed; left for cleanup", "shadow_id", l.Snapshot.ID, "err", err)
 		return err
 	}

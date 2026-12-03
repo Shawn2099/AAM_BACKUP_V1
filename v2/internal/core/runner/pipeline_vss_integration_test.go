@@ -4,19 +4,23 @@ package runner_test
 
 // The run pipeline with REAL VSS snapshots on Windows Server 2016 (run elevated or as SYSTEM) and the real rclone
 // 1.76.0. Both destinations are local folders. No path mapping: the guard walk, Mtimes, ProbeReadable, the
-// measure walk and rclone all read \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopyN\... paths.
+// measure walk and rclone all read the snapshot through its DOS device name, \\?\AAMSNAP_<GUID>\... (its target
+// is \Device\HarddiskVolumeShadowCopyN; rclone cannot list the root of the GLOBALROOT device path itself).
 //
 // Environment (all required, the tests skip without them):
 //
 //	AAM_TEST_VSS=1            enable
 //	AAM_TEST_RCLONE           path to rclone.exe 1.76.0
 //	AAM_TEST_VSS_BASE         lab folder on the volume to snapshot, e.g. E:\aam_lab\pipe_vss (everything is made below it)
+//	AAM_TEST_VSS_ROOT         case 6c only: the root of a small lab volume made for the test (a VHD), e.g. Q:\
+//	                          (it is synced as a whole drive; never a real drive)
 //
 // Only snapshots these tests made are deleted, by the ID the ledger recorded.
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -32,6 +36,7 @@ import (
 	"aam/internal/core/snap"
 	"aam/internal/core/target"
 	"aam/internal/flowtrace"
+	"aam/internal/nas"
 	"aam/internal/rclone"
 	"aam/internal/source"
 	"aam/internal/store"
@@ -83,6 +88,7 @@ type vOpts struct {
 	db         *store.DB
 	stale      time.Duration
 	nas        bool
+	wholeDrive bool // source mode whole_drive; srcPath is the volume root and no year folders are made
 }
 
 type vRig struct {
@@ -97,6 +103,7 @@ type vRig struct {
 	cldRoot string
 	trace   string
 	db      *store.DB
+	whole   bool
 }
 
 func newVRig(t *testing.T, o vOpts) *vRig {
@@ -112,6 +119,10 @@ func newVRig(t *testing.T, o vOpts) *vRig {
 	nasRoot, cldRoot := filepath.Join(caseDir, "nas"), filepath.Join(caseDir, "bucket")
 	if o.years == nil {
 		o.years = []string{"FY26-27"}
+	}
+	if o.wholeDrive {
+		src = o.srcPath
+		o.years = nil
 	}
 	for _, y := range o.years {
 		if err := os.MkdirAll(filepath.Join(src, y), 0o755); err != nil {
@@ -129,6 +140,9 @@ func newVRig(t *testing.T, o vOpts) *vRig {
 	}
 	cfg := config.Default()
 	cfg.Source.Mode = "fy"
+	if o.wholeDrive {
+		cfg.Source.Mode = "whole_drive"
+	}
 	cfg.Source.Path = src
 	if o.srcPath != "" {
 		cfg.Source.Path = o.srcPath
@@ -149,6 +163,10 @@ func newVRig(t *testing.T, o vOpts) *vRig {
 	mgr := &snap.Manager{VSS: winsys.VSS{}, Ledger: db, Now: time.Now, RetryWait: 3 * time.Second, StaleIntent: o.stale}
 	hook := &vSnapHook{Snapshotter: runner.SnapManager(mgr), after: o.after}
 	traceDir := filepath.Join(caseDir, "trace")
+	var nasTgt target.Target = &realNAS{pipeTarget{name: "nas", kind: "nas", root: nasRoot}}
+	if o.wholeDrive {
+		nasTgt = &wholeNAS{realNAS{pipeTarget{name: "nas", kind: "nas", root: nasRoot}}}
+	}
 	boot := "vss-" + o.name
 	if o.checkNight {
 		boot += "-check" // a second runner over the same trace folder needs its own boot id
@@ -157,7 +175,7 @@ func newVRig(t *testing.T, o vOpts) *vRig {
 		DiskFree:     diskfree.Fake,
 		Store:        db,
 		Tool:         rclone.NewTool(exe, time.Now, 2*time.Second, applog.Discard()),
-		Targets:      map[string]target.Target{"nas": &realNAS{pipeTarget{name: "nas", kind: "nas", root: nasRoot}}, "cloud": &pipeTarget{name: "cloud", kind: "cloud", root: cldRoot}},
+		Targets:      map[string]target.Target{"nas": nasTgt, "cloud": &pipeTarget{name: "cloud", kind: "cloud", root: cldRoot}},
 		Notify:       &fakeNotifier{},
 		Config:       func() *config.Config { return &cfg },
 		Paths:        env.Paths,
@@ -176,7 +194,15 @@ func newVRig(t *testing.T, o vOpts) *vRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &vRig{t: t, r: r, env: env, mgr: mgr, hook: hook, caseDir: caseDir, src: src, nasRoot: nasRoot, cldRoot: cldRoot, trace: traceDir, db: db}
+	return &vRig{t: t, r: r, env: env, mgr: mgr, hook: hook, caseDir: caseDir, src: src, nasRoot: nasRoot, cldRoot: cldRoot, trace: traceDir, db: db, whole: o.wholeDrive}
+}
+
+// wholeNAS keeps `_versions` beside the mirror root in whole_drive mode, as the product's nas.VersionsDir does
+// (a --backup-dir inside the synced root is a fatal rclone error).
+type wholeNAS struct{ realNAS }
+
+func (t *wholeNAS) VersionsDir(fy string, at time.Time) string {
+	return nas.VersionsDir(t.root, nas.ModeWholeDrive, fy, at)
 }
 
 // night runs one occurrence of target over the given years and returns the final rows.
@@ -189,6 +215,9 @@ func (g *vRig) night(targetName string, years ...string) []store.Run {
 	var passes []runner.PassSpec
 	for i, y := range years {
 		passes = append(passes, runner.PassSpec{FY: y, Order: i + 1})
+	}
+	if g.whole {
+		passes = []runner.PassSpec{{FY: "", Order: 0}}
 	}
 	var res runner.OccurrenceResult
 	now := time.Now()
@@ -275,14 +304,33 @@ func (g *vRig) wantNoneOfOurs() {
 		if err != nil || ex {
 			g.t.Fatalf("snapshot %s still exists (%v, %v)", s.ShadowID, ex, err)
 		}
+		wantNoName(g.t, s.ShadowID)
 	}
 	g.t.Logf("EVIDENCE no snapshot of ours remains (%d recorded, all deleted in Windows and in the ledger)", len(srows))
+}
+
+// wantNoName fails when the snapshot's DOS device name (AAMSNAP_<GUID>) is still defined.
+func wantNoName(t *testing.T, id string) {
+	t.Helper()
+	name, err := winsys.SnapshotAliasName(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := winsys.QueryDosDevice(name); err != nil || len(got) != 0 {
+		t.Fatalf("name %s still defined: %v (%v)", name, got, err)
+	}
 }
 
 // cleanupIDs deletes our own recorded snapshots if a test failed halfway.
 func (g *vRig) cleanupIDs() {
 	g.t.Cleanup(func() {
 		ctx := context.Background()
+		rows, _ := g.db.SnapshotRows(ctx)
+		for _, r := range rows {
+			if r.ShadowID != "" {
+				_ = winsys.VSS{}.UnaliasSnapshot(r.ShadowID, r.DevicePath)
+			}
+		}
 		for _, id := range g.hook.ids {
 			if ex, _ := (winsys.VSS{}).SnapshotExists(ctx, id); ex {
 				_ = winsys.VSS{}.DeleteSnapshot(ctx, id)
@@ -307,8 +355,8 @@ func TestVSS_1_CleanRunYearMode(t *testing.T) {
 	rows := g.night("cloud")
 	ids := g.evidence(rows)
 	wantRow(t, rows[0], "SUCCESS")
-	if len(ids) != 1 || !strings.HasPrefix(g.hook.reads[0], `\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy`) {
-		t.Fatalf("ids %v reads %v: not a real snapshot path", ids, g.hook.reads)
+	if len(ids) != 1 || !strings.HasPrefix(g.hook.reads[0], `\\?\AAMSNAP_`) {
+		t.Fatalf("ids %v reads %v: not a read through the snapshot's name", ids, g.hook.reads)
 	}
 	if v := detailOf(t, rows[0])["verify"].(map[string]any); v["Pass"] != true {
 		t.Fatalf("quick check %v", v)
@@ -524,92 +572,185 @@ func TestVSS_6b_SourceThroughJunction(t *testing.T) {
 	g.wantNoneOfOurs()
 }
 
-// TestVSS_6c_VolumeRootReadPath: a source at the volume root would sync the whole drive (other people's lab
-// folders), so the pipeline is not run there. The pieces that read a root read path with its trailing
-// backslash are: Acquire, the guard walk, Mtimes, ProbeReadable and rclone itself (listing, depth 1).
-func TestVSS_6c_VolumeRootReadPath(t *testing.T) {
+// TestVSS_6c_WholeDriveRoot: a whole-drive source at the root of a small lab volume (a VHD made for the test,
+// AAM_TEST_VSS_ROOT). rclone 1.76.0 cannot list \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopyN\ (experiment
+// 2026-12-03), so the lease reads through the snapshot's DOS device name \\?\AAMSNAP_<GUID>\. Part 1 checks
+// the lease, every Go reader and rclone on that root, and that removing the name leaves the snapshot and the
+// live drive as they were. Part 2 runs the pipeline in whole_drive mode: sync and quick check, then a check
+// night with full check and repair, all reading the snapshot root.
+func TestVSS_6c_WholeDriveRoot(t *testing.T) {
 	base := vssBase(t)
+	root := os.Getenv("AAM_TEST_VSS_ROOT")
+	if root == "" {
+		t.Skip(`set AAM_TEST_VSS_ROOT to the root of a lab volume made for this test (e.g. a VHD at Q:\)`)
+	}
+	if !strings.HasSuffix(root, `\`) {
+		root += `\`
+	}
+	if len(root) != 3 || strings.EqualFold(filepath.VolumeName(root), filepath.VolumeName(base)) {
+		t.Fatalf("AAM_TEST_VSS_ROOT %q must be the drive root of a separate lab volume", root)
+	}
 	ctx := context.Background()
 	exe := os.Getenv("AAM_TEST_RCLONE")
-	db, _, err := store.Open(ctx, store.OpenOptions{Mode: store.ModeCreate, Root: filepath.Join(base, "c6c_db")})
-	if err != nil {
-		if mk := os.MkdirAll(filepath.Join(base, "c6c_db"), 0o755); mk != nil {
-			t.Fatal(mk)
-		}
-		db, _, err = store.Open(ctx, store.OpenOptions{Mode: store.ModeCreate, Root: filepath.Join(base, "c6c_db")})
-		if err != nil {
-			t.Fatal(err)
+
+	// The lab volume: plain files, a Malayalam name, a path over 260 characters, a file held open with no
+	// sharing, and a symbolic link and a junction (the product's --skip-links must skip both).
+	seedFiles(t, root, "a.txt", `Acc\ledger.txt`, `Acc\Sub\b.txt`)
+	writeFile(t, root+"മലയാളം [2] ഫയൽ.txt", "malayalam name")
+	deep := root // keep the backslash: filepath.Join("Q:", x) would give the relative "Q:x"
+	for i := 0; len(deep) < 300; i++ {
+		deep = filepath.Join(deep, fmt.Sprintf("long_folder_name_%02d_abcdefghij", i))
+	}
+	long := filepath.Join(deep, "ലെഡ്ജർ ദീർഘ.txt")
+	writeFile(t, long, "long path and malayalam")
+	for _, l := range []struct{ flag, name string }{{"/D", "inner_symlink"}, {"/J", "inner_junction"}} {
+		if out, err := exec.Command("cmd", "/c", "mklink", l.flag, root+`Acc\`+l.name, root+`Acc\Sub`).CombinedOutput(); err != nil {
+			t.Fatalf("mklink %s: %v %s", l.flag, err, out)
 		}
 	}
-	defer db.Close()
-	writeFile(t, filepath.Join(base, "c6c_db", "before_snapshot.txt"), "x")
-	mgr := &snap.Manager{VSS: winsys.VSS{}, Ledger: db, Now: time.Now, RetryWait: 3 * time.Second}
-	root := filepath.VolumeName(base) + `\`
-	l, err := mgr.Acquire(ctx, root)
+	held := root + "Ledger.xlsx"
+	writeFile(t, held, "held ledger content")
+	vHoldOpen(t, held)
+	if _, err := os.ReadFile(held); err == nil {
+		t.Fatal("live read of the held file succeeded: the lock is not exclusive")
+	}
+
+	g := newVRig(t, vOpts{name: "c6c", wholeDrive: true, srcPath: root})
+	g.cleanupIDs()
+
+	// ---- part 1: the lease on the root ----
+	l, err := g.mgr.Acquire(ctx, root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Release(ctx)
+	t.Cleanup(func() {
+		if ex, _ := (winsys.VSS{}).SnapshotExists(ctx, l.Snapshot.ID); ex {
+			_ = winsys.VSS{}.DeleteSnapshot(ctx, l.Snapshot.ID)
+		}
+	})
 	if l.FromDrive {
 		t.Fatalf("from drive: %v %v", l.CannotSnapshot, l.CreateErr)
 	}
-	t.Logf("EVIDENCE root lease: snapshot %s read path %q", l.Snapshot.ID, l.ReadPath)
-	if !strings.HasSuffix(l.ReadPath, `\`) {
-		t.Fatalf("no trailing backslash: %q", l.ReadPath)
+	name, _ := winsys.SnapshotAliasName(l.Snapshot.ID)
+	t.Logf("EVIDENCE root lease: snapshot %s device %s read path %q", l.Snapshot.ID, l.Snapshot.DevicePath, l.ReadPath)
+	if l.ReadPath != `\\?\`+name+`\` {
+		t.Fatalf("read path %q, want \\\\?\\%s\\", l.ReadPath, name)
+	}
+	targets, err := winsys.QueryDosDevice(name)
+	t.Logf("EVIDENCE name %s -> %v (%v)", name, targets, err)
+	if len(targets) != 1 || `\\?\GLOBALROOT`+targets[0] != l.Snapshot.DevicePath {
+		t.Fatalf("name target %v, want the snapshot device %s", targets, l.Snapshot.DevicePath)
 	}
 	wr, err := source.FirstRegularFile(ctx, l.ReadPath, nil)
 	t.Logf("EVIDENCE FirstRegularFile(root): %+v err %v", wr, err)
 	if err != nil {
 		t.Fatalf("FirstRegularFile: %v", err)
 	}
-	rel := strings.TrimPrefix(filepath.Join(base, "c6c_db"), root)
-	t.Logf("EVIDENCE ProbeReadable dir %s: %v", rel, func() string { ok, w := source.ProbeReadable(l.ReadPath, rel, true); return fmt.Sprint(ok, " ", w) }())
-	if ok, w := source.ProbeReadable(l.ReadPath, rel, true); !ok {
-		t.Fatalf("ProbeReadable(root, %s) = false %s", rel, w)
+	if ok, w := source.ProbeReadable(l.ReadPath, "Acc", true); !ok {
+		t.Fatalf("ProbeReadable(root, Acc) = false %s", w)
 	}
-	relFile := strings.TrimPrefix(filepath.Join(base, "c6c_db", "before_snapshot.txt"), root)
-	if ok, w := source.ProbeReadable(l.ReadPath, relFile, false); !ok || w != "" {
-		t.Fatalf("ProbeReadable of a file that existed before the snapshot = %v %q", ok, w)
+	if ok, w := source.ProbeReadable(l.ReadPath, `Acc\ledger.txt`, false); !ok || w != "" {
+		t.Fatalf("ProbeReadable(root, Acc\\ledger.txt) = %v %q", ok, w)
 	}
-	mt := source.Mtimes(l.ReadPath, []string{relFile})
-	t.Logf("EVIDENCE Mtimes(root read path, %s) = %+v", relFile, mt)
-	if len(mt) != 1 {
+	if mt := source.Mtimes(l.ReadPath, []string{`Acc\ledger.txt`}); len(mt) != 1 {
 		t.Fatalf("Mtimes returned %d entries, want 1", len(mt))
 	}
-	// A file created after the snapshot must not be visible in it (ProbeReadable reports a missing file as readable + not_found).
-	writeFile(t, filepath.Join(base, "c6c_db", "after_snapshot.txt"), "x")
-	relAfter := strings.TrimPrefix(filepath.Join(base, "c6c_db", "after_snapshot.txt"), root)
-	if ok, w := source.ProbeReadable(l.ReadPath, relAfter, false); !ok || w != "not_found" {
+	writeFile(t, root+"after_snapshot.txt", "x")
+	if ok, w := source.ProbeReadable(l.ReadPath, "after_snapshot.txt", false); !ok || w != "not_found" {
 		t.Fatalf("file created after the snapshot: ProbeReadable = %v %q, want true not_found", ok, w)
 	}
-	t.Logf("EVIDENCE file created after the snapshot is not_found in the snapshot root (as expected)")
-	// How rclone 1.76.0 reads the snapshot root in its different spellings (the product passes ReadPath as is).
-	sub := strings.Split(rel, `\`)[0] // aam_lab, a folder at the volume root
-	variants := []struct{ name, path string }{
-		{"exact ReadPath (trailing backslash)", l.ReadPath},
-		{"trailing backslash removed", strings.TrimRight(l.ReadPath, `\`)},
-		{"ReadPath + dot", l.ReadPath + "."},
-		{"child folder " + sub, l.ReadPath + sub},
+	lsf := func(p string) (string, error) {
+		out, err := exec.Command(exe, "lsf", "-R", "--skip-links", p).Output()
+		return string(out), err
 	}
-	rootOK := false
-	for i, v := range variants {
-		out, err := exec.Command(exe, "lsf", "--max-depth", "1", v.path).CombinedOutput()
-		t.Logf("EVIDENCE rclone lsf %-38s %q: err %v; output %.300q", v.name, v.path, err, out)
-		if i == 0 && err == nil {
-			rootOK = true
+	out, err := lsf(l.ReadPath)
+	t.Logf("EVIDENCE rclone lsf -R --skip-links %s: err %v; output %.600q", l.ReadPath, err, out)
+	if err != nil {
+		t.Fatalf("rclone cannot list the root read path: %v", err)
+	}
+	for _, want := range []string{"a.txt\n", "Acc/Sub/b.txt\n", "മലയാളം [2] ഫയൽ.txt\n", "Ledger.xlsx\n", "ലെഡ്ജർ ദീർഘ.txt\n"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("root listing lacks %q", want)
 		}
 	}
-	if !rootOK {
-		t.Errorf("rclone cannot list the snapshot root read path %q (see the variants above)", l.ReadPath)
+	for _, not := range []string{"inner_symlink", "inner_junction", "after_snapshot.txt"} {
+		if strings.Contains(out, not) {
+			t.Fatalf("root listing has %q", not)
+		}
 	}
-	if err := l.Release(ctx); err != nil {
+	viaName, err1 := lsf(l.ReadPath + "Acc")
+	viaDev, err2 := lsf(l.Snapshot.DevicePath + `\Acc`)
+	t.Logf("EVIDENCE lsf Acc through the name %q (%v), through the device path %q (%v)", viaName, err1, viaDev, err2)
+	if err1 != nil || err2 != nil || viaName != viaDev {
+		t.Fatal("a folder lists differently through the name and through the device path")
+	}
+	// Removing the name removes only the name: the snapshot and the live drive are untouched.
+	if err := (winsys.VSS{}).UnaliasSnapshot(l.Snapshot.ID, l.Snapshot.DevicePath); err != nil {
 		t.Fatal(err)
 	}
-	rows, _ := db.SnapshotRows(ctx)
-	for _, r := range rows {
-		if r.State != store.SnapDeleted {
-			t.Fatalf("ledger row not deleted: %+v", r)
+	wantNoName(t, l.Snapshot.ID)
+	if got := readFile(t, l.Snapshot.DevicePath+`\Acc\ledger.txt`); got != `content of Acc\ledger.txt` {
+		t.Fatalf("snapshot file after the name was removed = %q", got)
+	}
+	if got := readFile(t, root+`Acc\ledger.txt`); got != `content of Acc\ledger.txt` {
+		t.Fatalf("live file after the name was removed = %q", got)
+	}
+	t.Logf("EVIDENCE name removed; snapshot and live files still read")
+	if err := l.Release(ctx); err != nil {
+		t.Fatalf("Release after the name was already removed: %v", err)
+	}
+	if ex, err := (winsys.VSS{}).SnapshotExists(ctx, l.Snapshot.ID); ex || err != nil {
+		t.Fatalf("snapshot after Release: %v %v", ex, err)
+	}
+	_ = os.Remove(root + "after_snapshot.txt")
+
+	// ---- part 2: the pipeline, whole_drive mode ----
+	rows := g.night("nas")
+	g.evidence(rows)
+	wantRow(t, rows[0], "SUCCESS")
+	if len(g.hook.reads) != 1 || !strings.HasPrefix(g.hook.reads[0], `\\?\AAMSNAP_`) || !strings.HasSuffix(g.hook.reads[0], `\`) {
+		t.Fatalf("pipeline read paths %v", g.hook.reads)
+	}
+	if v := detailOf(t, rows[0])["verify"].(map[string]any); v["Pass"] != true {
+		t.Fatalf("quick check %v", v)
+	}
+	for f, want := range map[string]string{"a.txt": "content of a.txt", `Acc\Sub\b.txt`: `content of Acc\Sub\b.txt`, "മലയാളം [2] ഫയൽ.txt": "malayalam name", "Ledger.xlsx": "held ledger content"} {
+		if got := readFile(t, filepath.Join(g.nasRoot, f)); got != want {
+			t.Fatalf("%s at the destination = %q", f, got)
 		}
+	}
+	dstLong := filepath.Join(g.nasRoot, strings.TrimPrefix(long, root))
+	if got := readFile(t, `\\?\`+dstLong); got != "long path and malayalam" {
+		t.Fatalf("long destination file = %q", got)
+	}
+	for _, not := range []string{`Acc\inner_symlink`, `Acc\inner_junction`, "System Volume Information"} {
+		if _, err := os.Lstat(filepath.Join(g.nasRoot, not)); err == nil {
+			t.Fatalf("%s reached the destination", not)
+		}
+	}
+	t.Logf("EVIDENCE night 1: files copied from the snapshot root, links and System Volume Information skipped, long path %d", len(dstLong))
+
+	// Check night: a damaged destination file (same size and time) is found and repaired from the root.
+	dst := filepath.Join(g.nasRoot, "a.txt")
+	st, _ := os.Stat(dst)
+	writeFile(t, dst, strings.Repeat("X", int(st.Size())))
+	_ = os.Chtimes(dst, st.ModTime(), st.ModTime())
+	g2 := newVRig(t, vOpts{name: "c6c", wholeDrive: true, srcPath: root, checkNight: true, db: g.db})
+	g2.cleanupIDs()
+	rows = g2.night("nas")
+	g2.evidence(rows)
+	wantRow(t, rows[0], "SUCCESS")
+	fc := detailOf(t, rows[0])["full_check"].(map[string]any)
+	if fc["result"] != "repaired" || fc["repaired_paths"].(float64) != 1 {
+		t.Fatalf("full_check = %v", fc)
+	}
+	if got := readFile(t, dst); got != "content of a.txt" {
+		t.Fatalf("a.txt at the destination = %q after the repair", got)
+	}
+	g2.wantNoneOfOurs()
+	checkRealTrace(t, g2.trace)
+	if got := readFile(t, root+`Acc\ledger.txt`); got != `content of Acc\ledger.txt` {
+		t.Fatalf("live file at the end = %q", got)
 	}
 }
 
@@ -718,6 +859,14 @@ func TestVSS_8_StartupCleanup(t *testing.T) {
 	if ex, err := vss.SnapshotExists(ctx, id); !ex || err != nil {
 		t.Fatalf("the killed run's snapshot should persist: (%v, %v)", ex, err)
 	}
+	idName, _ := winsys.SnapshotAliasName(id)
+	nameTargets, _ := winsys.QueryDosDevice(idName)
+	t.Logf("EVIDENCE the killed run's snapshot name %s -> %v", idName, nameTargets)
+	if len(nameTargets) == 1 {
+		t.Cleanup(func() { _ = vss.UnaliasSnapshot(id, `\\?\GLOBALROOT`+nameTargets[0]) })
+	} else {
+		t.Fatalf("the killed run's name %s should persist: %v", idName, nameTargets)
+	}
 
 	db, _, err := store.Open(ctx, store.OpenOptions{Mode: store.ModeService, Root: childRoot})
 	if err != nil {
@@ -732,7 +881,15 @@ func TestVSS_8_StartupCleanup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hand, err := vss.CreateSnapshot(ctx, vi.GUIDPath)
+	var hand winsys.Snapshot
+	for try := 1; ; try++ {
+		hand, err = vss.CreateSnapshot(ctx, vi.GUIDPath)
+		if err == nil || try == 4 || !errors.Is(err, winsys.ErrSnapBusy) {
+			break
+		}
+		t.Logf("EVIDENCE hand-made snapshot attempt %d: %v; waiting", try, err)
+		time.Sleep(15 * time.Second)
+	}
 	if err != nil {
 		t.Fatalf("hand-made snapshot: %v", err)
 	}
@@ -753,7 +910,8 @@ func TestVSS_8_StartupCleanup(t *testing.T) {
 	if ex, err := vss.SnapshotExists(ctx, id); ex || err != nil {
 		t.Fatalf("recorded leftover %s still exists after the startup cleanup: (%v, %v)", id, ex, err)
 	}
-	t.Logf("EVIDENCE recorded leftover %s removed", id)
+	wantNoName(t, id)
+	t.Logf("EVIDENCE recorded leftover %s and its name %s removed", id, idName)
 	if ex, err := vss.SnapshotExists(ctx, hand.ID); !ex || err != nil {
 		t.Fatalf("hand-made snapshot %s was removed or unreadable: (%v, %v)", hand.ID, ex, err)
 	}

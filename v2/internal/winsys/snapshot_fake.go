@@ -22,9 +22,15 @@ type FakeSnapshots struct {
 	// CreateErrs scripts create results: nil = success; ErrSnapNoDevice = made but no device path (the
 	// snapshot exists and its ID is returned); ErrFakeOrphan = made but the ID is lost (as when the
 	// process dies right after Windows made it); anything else = failure with nothing made.
-	CreateErrs []error
-	ListErrs   []error
-	DeleteErrs []error // a scripted delete error leaves the snapshot listed
+	CreateErrs  []error
+	ListErrs    []error
+	DeleteErrs  []error // a scripted delete error leaves the snapshot listed
+	AliasErrs   []error
+	UnaliasErrs []error
+	// Aliased: AliasSnapshot returns \\?\AAMSNAP_<GUID>\ as the real one does; false returns the device
+	// path's root so read paths look as they did before names were used.
+	Aliased bool
+	aliases map[string]string // ID -> device path of each name still defined
 
 	// Now gives CreatedAt; nil means a fixed clock.
 	Now func() time.Time
@@ -184,6 +190,63 @@ func (f *FakeSnapshots) DeleteSnapshot(ctx context.Context, id string) error {
 	f.init()
 	delete(f.snaps, nid)
 	return nil
+}
+
+// AliasSnapshot follows AliasErrs. With Aliased it returns the real name's root (\\?\AAMSNAP_<GUID>\);
+// otherwise the device path's root, so tests that look at read paths see the device path.
+func (f *FakeSnapshots) AliasSnapshot(snap Snapshot) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Calls = append(f.Calls, "alias "+snap.ID)
+	if err := pop(&f.AliasErrs); err != nil {
+		return "", err
+	}
+	if _, err := aliasTarget(snap.DevicePath); err != nil {
+		return "", err
+	}
+	root := snap.DevicePath + `\`
+	if f.Aliased {
+		r, err := SnapshotAliasRoot(snap.ID)
+		if err != nil {
+			return "", err
+		}
+		root = r
+	}
+	if f.aliases == nil {
+		f.aliases = map[string]string{}
+	}
+	f.aliases[strings.ToUpper(snap.ID)] = snap.DevicePath
+	return root, nil
+}
+
+// UnaliasSnapshot follows UnaliasErrs; only a name with this device path is removed; none is success.
+func (f *FakeSnapshots) UnaliasSnapshot(id, devicePath string) error {
+	if devicePath == "" {
+		return nil
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Calls = append(f.Calls, "unalias "+strings.ToUpper(id))
+	if err := pop(&f.UnaliasErrs); err != nil {
+		return err
+	}
+	if d, ok := f.aliases[strings.ToUpper(id)]; ok && d == devicePath {
+		delete(f.aliases, strings.ToUpper(id))
+	}
+	return nil
+}
+
+// AliasedIDs returns the IDs whose name is still defined (for test assertions).
+func (f *FakeSnapshots) AliasedIDs() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for _, id := range f.order {
+		if _, ok := f.aliases[id]; ok {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // ShadowStorage reports nothing.

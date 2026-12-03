@@ -38,6 +38,12 @@ type Snapshots interface {
 	// ShadowStorage reports the shadow storage associations for volume (all when volume is empty). It
 	// changes nothing (P105).
 	ShadowStorage(ctx context.Context, volume string) ([]ShadowStorageInfo, error)
+	// AliasSnapshot gives a snapshot this program made its drive-less DOS device name and returns the
+	// root to read through it (\\?\AAMSNAP_<GUID>\, see snapshot_alias.go): rclone cannot list the root
+	// of the device path itself.
+	AliasSnapshot(snap Snapshot) (string, error)
+	// UnaliasSnapshot removes that name (only while it points at devicePath); not defined is success.
+	UnaliasSnapshot(id, devicePath string) error
 }
 
 // CannotSnapshotReason says why a source runs from the drive without trying a snapshot. Empty means a

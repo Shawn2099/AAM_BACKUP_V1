@@ -25,9 +25,11 @@ var ErrSnapQuery = errors.New("winsys: snapshot query failed")
 // VSS is the real Snapshots surface. The zero value uses Windows PowerShell 5.1, vssadmin and the Win32
 // volume calls; the function fields exist so tests can script the tool output.
 type VSS struct {
-	PowerShell  func(ctx context.Context, script string, env []string, limit time.Duration) ToolResult
-	Tool        func(ctx context.Context, name string, args []string, limit time.Duration) ToolResult
-	Volume      func(path string) (VolumeInfo, error)
+	PowerShell func(ctx context.Context, script string, env []string, limit time.Duration) ToolResult
+	Tool       func(ctx context.Context, name string, args []string, limit time.Duration) ToolResult
+	Volume     func(path string) (VolumeInfo, error)
+	// DosDevice replaces DefineDosDeviceW (flags, name, raw target); nil is the real call.
+	DosDevice   func(flags uint32, name, target string) error
 	CreateLimit time.Duration
 	QueryLimit  time.Duration
 }

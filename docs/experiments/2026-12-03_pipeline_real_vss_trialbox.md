@@ -25,6 +25,34 @@ How: new test file `v2/internal/core/runner/pipeline_vss_integration_test.go` (b
 2. No other product bug found. The Go readers (guard walk, `Mtimes`, `ProbeReadable`, `Lstat`/`filepath.Dir` in the measure walk) and rclone `sync`, `check`, `copy` all work on snapshot paths, including paths over 260 characters and Malayalam names.
 3. Case 7 outcome for the owner: a lost snapshot gives a FAILED pass (AAM-SRC-01), not a rerun and not a read from the live drive.
 
+## Follow-up: reading a whole-drive root from a snapshot (finding 1)
+
+Done the same day under `E:\aam_lab\pipe_root`, as SYSTEM, on a small lab volume made for it: a 1 GB expandable VHD (diskpart), NTFS, given a free letter (Q:), snapshotted with `Win32_ShadowCopy.Create` (ClientAccessible), then detached and deleted. No real drive was synced. Content: plain files, a Malayalam name, a path of 328 characters ending in a Malayalam name, a file held open with no sharing by another process, and a directory symlink and a junction inside the volume.
+
+Each spelling of the snapshot root (device `HarddiskVolumeShadowCopy81`) was tried with `rclone lsf -R --skip-links`, `rclone sync --skip-links --create-empty-src-dirs --ignore-case` (System Volume Information and $RECYCLE.BIN excluded) and `rclone check --one-way --files-from-raw`:
+
+| Candidate | Path given to rclone | lsf / sync / check |
+|---|---|---|
+| A, device root (today's product) | `\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy81\` | exit 3 / 3 / 3, "directory not found" |
+| B1 | `\\.\GLOBALROOT\Device\HarddiskVolumeShadowCopy81\` (rclone turns it into `\\?\UNC\.\...`) | 3 / 3 / 3 |
+| B2 | `\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy81\.\` | 3 / 3 / 3 |
+| B3, DOS device name | `DefineDosDevice(DDD_RAW_TARGET_PATH, "AAMSNAPTEST1", "\Device\HarddiskVolumeShadowCopy81")`, read as `\\?\AAMSNAPTEST1\` | 0 / 0 / 0 |
+| B4 | the same name as `\\.\AAMSNAPTEST1\` (rclone turns it into `\\?\UNC\.\...`) | 3 / 3 / 3 |
+| C, directory symlink | `mklink /d E:\aam_lab\pipe_root\links\snap1 \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy81\`, read as `...\snap1` and `...\snap1\` | 0 / 0 / 0 |
+
+With B3 and C the sync copied the snapshot's version of a file changed on the live drive after the snapshot, the held file's full content, the Malayalam name and the 328-character path (351 characters at the destination). Neither the inner symlink nor the inner junction was listed or copied. A second run compared `rclone lsf -R` of a folder through the device path and through the DOS device name, with `--skip-links` and with `--links`: the output was identical, so the name does not change how rclone treats links inside the snapshot. The `--files-from-raw` check of a list written without a BOM (a.txt, a sub-folder file, the Malayalam name) gave "3 matching files, 0 differences". The first run's list was written by PowerShell with a BOM and matched only 3 of 4 lines, so that run is not evidence. Removing the name (`DDD_REMOVE_DEFINITION | DDD_EXACT_MATCH_ON_REMOVE`, with the exact target) worked. Removing it again failed with error 2 (ERROR_FILE_NOT_FOUND). An exact-match removal with a different target also failed with error 2 and left the name in place. The snapshot stayed readable through its device path after the name was gone. Removing the symlink with `rmdir` (the link itself) also left the snapshot readable. The live-drive checks in both scripts were void: a PowerShell variable clash (`$r`/`$R` are one variable) replaced the drive root. The live drive is checked in the Go test below.
+
+**Chosen: B3, a DOS device name per snapshot.**
+- It leaves nothing in the file system, so removing it cannot delete through anything.
+- It needs no folder under the data root, no `paths` change, no app wiring and no ledger migration. The name `AAMSNAP_<GUID>` is derived from the recorded snapshot ID, and the exact-match target `\Device\HarddiskVolumeShadowCopyN` comes from the recorded device path (P151: only what the program recorded is removed).
+- The service runs as LocalSystem, so the name is in the global namespace. It survives a killed process until it is removed or the machine restarts. After a restart, removing it again is harmless (not defined counts as success).
+
+The symlink (C) worked as well, but it would need a program-owned folder, an app wiring change, and a guarded removal of a file-system reparse point.
+
+Product change: `winsys.Snapshots` gained `AliasSnapshot` and `UnaliasSnapshot` (`v2/internal/winsys/snapshot_alias.go`, `dosdevice_windows.go`). `snap.Manager` names the snapshot right after its ID is recorded. `Lease.ReadPath` is now `\\?\AAMSNAP_<GUID>\` for a whole-drive root and `\\?\AAMSNAP_<GUID>\<folder>` for a folder. On every delete path (Release, start-up cleanup, unusable or wrong-volume snapshot) the order is: remove the name, delete the snapshot, then mark the row. If the name cannot be made, the attempt fails: the snapshot is deleted, one retry follows, then the run reads from the drive. If the name cannot be removed, the snapshot and its row stay for the next cleanup. Runner and audit needed no change: they read `ReadPath`.
+
+Re-run on the box: see the results table below.
+
 ## Box end state
 
 Our folder and our scheduled tasks removed; `vssadmin list shadows` (run as SYSTEM) listed no shadow copies at all and none of the 20 snapshot IDs this work recorded; all our rows were `deleted`. Service `AamBackup` was Running before and after. Other lab folders were left as they were.
