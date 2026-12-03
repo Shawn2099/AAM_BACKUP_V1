@@ -125,6 +125,9 @@ func (p Paths) WatchdogLog(day time.Time) string {
 // RunLogsDir returns Root\run_logs.
 func (p Paths) RunLogsDir() string { return filepath.Join(p.Root, "run_logs") }
 
+// TraceDir returns Root\trace, the flow trace folder (SIMULATION.md s3.1a, P142).
+func (p Paths) TraceDir() string { return filepath.Join(p.Root, "trace") }
+
 // TLSDir returns Root\tls.
 func (p Paths) TLSDir() string { return filepath.Join(p.Root, "tls") }
 

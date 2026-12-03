@@ -133,6 +133,14 @@ var errNotWindows = errors.New("winsys: this call is only available on Windows")
 // AccountRights has no account database off Windows; no account holds any right.
 func AccountRights(string) ([]string, error) { return nil, nil }
 
+// RunPowerShell returns an error on non-Windows.
+func RunPowerShell(context.Context, string, []string, time.Duration) ToolResult {
+	return ToolResult{Exit: -1, SpawnErr: errNotWindows}
+}
+
+// VolumeOf has no volumes to snapshot off Windows; use FakeSnapshots in tests.
+func VolumeOf(string) (VolumeInfo, error) { return VolumeInfo{}, errNotWindows }
+
 // DiskFreeBytes is not read off Windows; the caller reports the row as unread.
 func DiskFreeBytes(string) (int64, error) { return 0, errNotWindows }
 

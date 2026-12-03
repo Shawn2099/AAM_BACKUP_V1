@@ -99,6 +99,7 @@ type rawNotifications struct {
 	Alerts         *[]string `toml:"alerts"`
 	Reports        *[]string `toml:"reports"`
 	HealthcheckURL *string   `toml:"healthcheck_url"`
+	Support        *[]string `toml:"support"`
 }
 
 type rawDashboard struct {
@@ -303,6 +304,9 @@ func Load(path string) (*Config, error) {
 		}
 		if raw.Notifications.HealthcheckURL != nil {
 			cfg.Notifications.HealthcheckURL = *raw.Notifications.HealthcheckURL
+		}
+		if raw.Notifications.Support != nil {
+			cfg.Notifications.Support = *raw.Notifications.Support
 		}
 	}
 

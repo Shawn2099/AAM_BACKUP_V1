@@ -186,8 +186,9 @@ func TestNTF005_032_033_034_037_BannerAndFailures(t *testing.T) {
 
 	// NTF-005: NO_RECIPIENTS
 	nNoRecip, _, _ := newTestNotifier(t, sink, nil, nil, nil)
-	if err := nNoRecip.OneOff(ctx, "WARNING", faults.CodeSYS10, nil, nil); err != nil {
-		t.Fatal(err)
+	// A one-off with no recipients is recorded and reported as not sent (review finding D).
+	if err := nNoRecip.OneOff(ctx, "WARNING", faults.CodeSYS10, nil, nil); !errors.Is(err, notify.ErrNotSent) {
+		t.Fatalf("OneOff without recipients = %v, want ErrNotSent", err)
 	}
 
 	// NTF-032: 535 sets MAIL-01 banner

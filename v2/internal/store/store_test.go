@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -36,8 +37,8 @@ func openCreatedDB(t *testing.T, root string) *store.DB {
 	return db
 }
 
-// newestMigration is the number of the newest embedded migration (002_statuses_p43.sql).
-const newestMigration = 2
+// newestMigration is the number of the newest embedded migration (004_incident_claim.sql).
+const newestMigration = 5
 
 // only001 is a migration set holding only 001_init.sql: a version-1 program.
 func only001(t *testing.T) fstest.MapFS {
@@ -60,8 +61,8 @@ func openV1DB(t *testing.T, root string) {
 	_ = db.Close()
 }
 
-// TestSTO001_ModeCreateFreshDB verifies user_version, min_reader_version (2 since migration 002), 6 tables,
-// and 5 indexes.
+// TestSTO001_ModeCreateFreshDB verifies user_version, min_reader_version (2 since migration 002), 8 tables,
+// and 7 indexes (003 adds snapshots and snapshots_shadow_id; 005 skipped_paths and skipped_paths_key).
 func TestSTO001_ModeCreateFreshDB(t *testing.T) {
 	root := t.TempDir()
 	db := openCreatedDB(t, root)
@@ -81,16 +82,16 @@ func TestSTO001_ModeCreateFreshDB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListObjects(table): %v", err)
 	}
-	if len(tables) != 6 {
-		t.Fatalf("table count = %d (%v), want 6", len(tables), tables)
+	if len(tables) != 8 {
+		t.Fatalf("table count = %d (%v), want 8", len(tables), tables)
 	}
 
 	indexes, err := db.ListObjects(ctx, "index")
 	if err != nil {
 		t.Fatalf("ListObjects(index): %v", err)
 	}
-	if len(indexes) != 5 {
-		t.Fatalf("index count = %d (%v), want 5", len(indexes), indexes)
+	if len(indexes) != 7 {
+		t.Fatalf("index count = %d (%v), want 7", len(indexes), indexes)
 	}
 }
 
@@ -195,7 +196,7 @@ func TestSTO011_015_Migrations(t *testing.T) {
 		root := t.TempDir()
 		db := openCreatedDB(t, root)
 		if err := db.Write(ctx, func(tx *store.Tx) error {
-			return tx.SetSetting(ctx, "min_reader_version", "3")
+			return tx.SetSetting(ctx, "min_reader_version", strconv.Itoa(newestMigration+1))
 		}); err != nil {
 			t.Fatal(err)
 		}

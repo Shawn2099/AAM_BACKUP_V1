@@ -22,14 +22,32 @@ func SameBoot(a, b string) bool {
 	return diff <= BootIDTolerance
 }
 
+// systemTools maps each allow-listed tool to its file below the Windows system folder
+// (%SystemRoot%\System32). Tools are always started by this full path, never by bare name, so a
+// file of the same name in the working folder or on PATH is never run (finding B12).
+var systemTools = map[string]string{
+	"icacls":      `icacls.exe`,
+	"netsh":       `netsh.exe`,
+	"schtasks":    `schtasks.exe`,
+	"shutdown":    `shutdown.exe`,
+	"eventcreate": `eventcreate.exe`,
+	"vssadmin":    `vssadmin.exe`,
+	"powershell":  `WindowsPowerShell\v1.0\powershell.exe`,
+}
+
 // AllowedTool reports whether name is in the RunSystemTool allow-list.
 func AllowedTool(name string) bool {
-	switch strings.ToLower(strings.TrimSpace(name)) {
-	case "icacls", "netsh", "schtasks", "shutdown", "eventcreate":
-		return true
-	default:
-		return false
+	_, ok := systemTools[strings.ToLower(strings.TrimSpace(name))]
+	return ok
+}
+
+// systemToolPath returns the full path of an allow-listed tool below sysDir (the System32 folder).
+func systemToolPath(sysDir, name string) (string, bool) {
+	rel, ok := systemTools[strings.ToLower(strings.TrimSpace(name))]
+	if !ok || sysDir == "" {
+		return "", false
 	}
+	return strings.TrimRight(sysDir, `\`) + `\` + rel, true
 }
 
 // AllowedRight reports whether right is in the LSA/privilege allow-list.

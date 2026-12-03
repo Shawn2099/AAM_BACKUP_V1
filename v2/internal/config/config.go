@@ -101,6 +101,9 @@ type Notifications struct {
 	Alerts         []string `toml:"alerts"`
 	Reports        []string `toml:"reports"`
 	HealthcheckURL string   `toml:"healthcheck_url"`
+	// Support lists extra addresses (the vendor, "us" in P94) that also receive the watchdog's alerts, through
+	// notify and through the watchdog's direct fallback mail. Optional; empty by default.
+	Support []string `toml:"support,omitempty"`
 }
 
 // Dashboard configures the embedded HTTPS web dashboard.

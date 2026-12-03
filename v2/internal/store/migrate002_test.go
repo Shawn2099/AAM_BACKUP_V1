@@ -69,8 +69,8 @@ func TestSTO090_Migration002(t *testing.T) {
 		t.Fatalf("open with migration 002: %v", err)
 	}
 	defer db.Close()
-	if rep.UserVersion != 2 || len(rep.Applied) != 1 || rep.Applied[0] != 2 {
-		t.Fatalf("OpenReport = %+v, want 002 applied", rep)
+	if rep.UserVersion != newestMigration || len(rep.Applied) < 1 || rep.Applied[0] != 2 {
+		t.Fatalf("OpenReport = %+v, want 002 (and later) applied", rep)
 	}
 	if _, err := os.Stat(filepath.Join(root, "aam.pre-002.db")); err != nil {
 		t.Errorf("pre-migration copy missing: %v", err)

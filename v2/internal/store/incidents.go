@@ -30,7 +30,15 @@ type Incident struct {
 	CloseNote     *string
 	RootMessageID *string
 	DetailJSON    string
+	// SendingUntil is the claim of a process that is mailing the incident right now (migration 004, A3). It is
+	// read here but written only by ClaimIncidentSend and ReleaseIncidentSend: PutIncident never changes it.
+	SendingUntil *time.Time
 }
+
+// incidentCols is the column list every incident SELECT reads, in scanIncident order.
+const incidentCols = `"key", class, kind, critical, fault_code, target, fy, job, guard,
+	opened_at, last_run_id, first_mailed_at, last_sent_at, sends,
+	held_until, followup_run_id, closed_at, close_note, root_message_id, detail_json, sending_until`
 
 // GetIncident returns the incident for key, or (nil, nil) if not found.
 func (d *DB) GetIncident(ctx context.Context, key string) (*Incident, error) {
@@ -44,9 +52,7 @@ func (tx *Tx) GetIncident(ctx context.Context, key string) (*Incident, error) {
 
 func getIncidentQ(ctx context.Context, q querier, key string) (*Incident, error) {
 	row := q.QueryRowContext(ctx, `
-		SELECT "key", class, kind, critical, fault_code, target, fy, job, guard,
-			opened_at, last_run_id, first_mailed_at, last_sent_at, sends,
-			held_until, followup_run_id, closed_at, close_note, root_message_id, detail_json
+		SELECT `+incidentCols+`
 		FROM incidents WHERE "key" = ?`, key)
 	inc, err := scanIncident(row)
 	if err == sql.ErrNoRows {
@@ -58,7 +64,9 @@ func getIncidentQ(ctx context.Context, q querier, key string) (*Incident, error)
 	return &inc, nil
 }
 
-// PutIncident inserts or replaces an incident row.
+// PutIncident inserts an incident row or updates every column of an existing one, except the send claim
+// (sending_until): a claim belongs to the process that is mailing, and a Put from a struct read earlier must
+// neither drop nor restore it.
 func (tx *Tx) PutIncident(ctx context.Context, inc Incident) error {
 	detail := inc.DetailJSON
 	if detail == "" {
@@ -82,11 +90,19 @@ func (tx *Tx) PutIncident(ctx context.Context, inc Incident) error {
 		closedAt = buildinfo.TS(*inc.ClosedAt)
 	}
 	_, err := tx.tx.ExecContext(ctx, `
-		INSERT OR REPLACE INTO incidents (
+		INSERT INTO incidents (
 			"key", class, kind, critical, fault_code, target, fy, job, guard,
 			opened_at, last_run_id, first_mailed_at, last_sent_at, sends,
 			held_until, followup_run_id, closed_at, close_note, root_message_id, detail_json
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT("key") DO UPDATE SET
+			class = excluded.class, kind = excluded.kind, critical = excluded.critical,
+			fault_code = excluded.fault_code, target = excluded.target, fy = excluded.fy, job = excluded.job,
+			guard = excluded.guard, opened_at = excluded.opened_at, last_run_id = excluded.last_run_id,
+			first_mailed_at = excluded.first_mailed_at, last_sent_at = excluded.last_sent_at, sends = excluded.sends,
+			held_until = excluded.held_until, followup_run_id = excluded.followup_run_id,
+			closed_at = excluded.closed_at, close_note = excluded.close_note,
+			root_message_id = excluded.root_message_id, detail_json = excluded.detail_json`,
 		inc.Key, inc.Class, inc.Kind, crit, inc.FaultCode, inc.Target, inc.FY, inc.Job, inc.Guard,
 		buildinfo.TS(inc.OpenedAt), inc.LastRunID, firstMailed, lastSent, inc.Sends,
 		heldUntil, inc.FollowupRunID, closedAt, inc.CloseNote, inc.RootMessageID, detail,
@@ -94,17 +110,38 @@ func (tx *Tx) PutIncident(ctx context.Context, inc Incident) error {
 	return err
 }
 
-// PutIncident inserts or replaces an incident in its own transaction.
+// PutIncident inserts or updates an incident in its own transaction.
 func (d *DB) PutIncident(ctx context.Context, inc Incident) error {
 	return d.Write(ctx, func(tx *Tx) error { return tx.PutIncident(ctx, inc) })
 }
 
 // CloseIncident marks an open incident as closed. Already closed or missing is not an error.
 func (tx *Tx) CloseIncident(ctx context.Context, key string, at time.Time, note string) error {
-	_, err := tx.tx.ExecContext(ctx, `
-		UPDATE incidents SET closed_at = ?, close_note = ?, held_until = NULL
-		WHERE "key" = ? AND closed_at IS NULL`, buildinfo.TS(at), note, key)
+	_, err := tx.closeOpen(ctx, key, at, note)
 	return err
+}
+
+func (tx *Tx) closeOpen(ctx context.Context, key string, at time.Time, note string) (bool, error) {
+	res, err := tx.tx.ExecContext(ctx, `
+		UPDATE incidents SET closed_at = ?, close_note = ?, held_until = NULL, sending_until = NULL
+		WHERE "key" = ? AND closed_at IS NULL`, buildinfo.TS(at), note, key)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// CloseOpenIncident closes the incident if it is open and reports whether this call closed it. Only the caller
+// that closed it may send its RESOLVED mail, so two processes closing the same incident mail it once.
+func (d *DB) CloseOpenIncident(ctx context.Context, key string, at time.Time, note string) (bool, error) {
+	var closed bool
+	err := d.Write(ctx, func(tx *Tx) error {
+		var err error
+		closed, err = tx.closeOpen(ctx, key, at, note)
+		return err
+	})
+	return closed, err
 }
 
 // CloseIncident marks an open incident as closed in its own transaction.
@@ -131,15 +168,11 @@ func openIncidentsQ(ctx context.Context, q rowsQuerier, target *string) ([]Incid
 	var err error
 	if target != nil {
 		rows, err = q.QueryContext(ctx, `
-			SELECT "key", class, kind, critical, fault_code, target, fy, job, guard,
-				opened_at, last_run_id, first_mailed_at, last_sent_at, sends,
-				held_until, followup_run_id, closed_at, close_note, root_message_id, detail_json
+			SELECT `+incidentCols+`
 			FROM incidents WHERE closed_at IS NULL AND target = ? ORDER BY opened_at`, *target)
 	} else {
 		rows, err = q.QueryContext(ctx, `
-			SELECT "key", class, kind, critical, fault_code, target, fy, job, guard,
-				opened_at, last_run_id, first_mailed_at, last_sent_at, sends,
-				held_until, followup_run_id, closed_at, close_note, root_message_id, detail_json
+			SELECT `+incidentCols+`
 			FROM incidents WHERE closed_at IS NULL ORDER BY opened_at`)
 	}
 	if err != nil {
@@ -161,9 +194,7 @@ func (tx *Tx) HeldExpired(ctx context.Context, now time.Time) ([]Incident, error
 
 func heldExpiredQ(ctx context.Context, q rowsQuerier, now time.Time) ([]Incident, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT "key", class, kind, critical, fault_code, target, fy, job, guard,
-			opened_at, last_run_id, first_mailed_at, last_sent_at, sends,
-			held_until, followup_run_id, closed_at, close_note, root_message_id, detail_json
+		SELECT `+incidentCols+`
 		FROM incidents WHERE closed_at IS NULL AND held_until IS NOT NULL AND held_until < ?`, buildinfo.TS(now))
 	if err != nil {
 		return nil, err
@@ -184,9 +215,7 @@ func (tx *Tx) IncidentsByFollowup(ctx context.Context, runID int64) ([]Incident,
 
 func incidentsByFollowupQ(ctx context.Context, q rowsQuerier, runID int64) ([]Incident, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT "key", class, kind, critical, fault_code, target, fy, job, guard,
-			opened_at, last_run_id, first_mailed_at, last_sent_at, sends,
-			held_until, followup_run_id, closed_at, close_note, root_message_id, detail_json
+		SELECT `+incidentCols+`
 		FROM incidents WHERE closed_at IS NULL AND followup_run_id = ?`, runID)
 	if err != nil {
 		return nil, err
@@ -217,7 +246,7 @@ func scanIncidents(rows *sql.Rows) ([]Incident, error) {
 func scanIncident(s interface{ Scan(dest ...any) error }) (Incident, error) {
 	var inc Incident
 	var crit int
-	var guard, firstMailed, lastSent, heldUntil, closedAt, closeNote, rootMsgID sql.NullString
+	var guard, firstMailed, lastSent, heldUntil, closedAt, closeNote, rootMsgID, sendingUntil sql.NullString
 	var lastRunID, followupID sql.NullInt64
 	var openedStr string
 
@@ -226,6 +255,7 @@ func scanIncident(s interface{ Scan(dest ...any) error }) (Incident, error) {
 		&inc.Target, &inc.FY, &inc.Job, &guard,
 		&openedStr, &lastRunID, &firstMailed, &lastSent, &inc.Sends,
 		&heldUntil, &followupID, &closedAt, &closeNote, &rootMsgID, &inc.DetailJSON,
+		&sendingUntil,
 	)
 	if err != nil {
 		return Incident{}, err
@@ -244,6 +274,9 @@ func scanIncident(s interface{ Scan(dest ...any) error }) (Incident, error) {
 		return Incident{}, err
 	}
 	if inc.ClosedAt, err = parseOptDBTime("incidents.closed_at", closedAt); err != nil {
+		return Incident{}, err
+	}
+	if inc.SendingUntil, err = parseOptDBTime("incidents.sending_until", sendingUntil); err != nil {
 		return Incident{}, err
 	}
 	inc.Guard = nullStrPtr(guard)

@@ -89,6 +89,7 @@ var diffFields = []diffField{
 	{key: "notifications.sender", get: func(c *Config) string { return c.Notifications.Sender }},
 	{key: "notifications.alerts", get: func(c *Config) string { return listText(c.Notifications.Alerts) }},
 	{key: "notifications.reports", get: func(c *Config) string { return listText(c.Notifications.Reports) }},
+	{key: "notifications.support", get: func(c *Config) string { return listText(c.Notifications.Support) }},
 	{key: "notifications.healthcheck_url", get: func(c *Config) string { return c.Notifications.HealthcheckURL }},
 	{key: "dashboard.listen", get: func(c *Config) string { return c.Dashboard.Listen }},
 	{key: "dashboard.public_url", get: func(c *Config) string { return c.Dashboard.PublicURL }},

@@ -23,8 +23,20 @@ type State struct {
 	StaleCount int `json:"stale_count"`
 	// StalePID is the service PID of those stale readings; a new PID restarts the count.
 	StalePID uint32 `json:"stale_pid,omitempty"`
-	// LastStaleAt is the time of the latest stale reading; an old one does not chain.
+	// LastStaleAt is the time of the latest counted stale reading; an old one does not chain.
 	LastStaleAt time.Time `json:"last_stale_at,omitzero"`
+	// StaleHeartbeatAt is the heartbeat value at the first stale reading (zero: missing). A kill needs the same
+	// value on the second reading: the heartbeat did not move (review finding A).
+	StaleHeartbeatAt time.Time `json:"stale_heartbeat_at,omitzero"`
+	// LastHeartbeatAt is the heartbeat value seen on the latest pass (zero: missing), for the future-dated
+	// heartbeat rule (review finding L).
+	LastHeartbeatAt time.Time `json:"last_heartbeat_at,omitzero"`
+	// LastFrozenKill is the latest kill of a frozen service: at most one per FrozenKillLimit (review finding I).
+	LastFrozenKill time.Time `json:"last_frozen_kill,omitzero"`
+	// StoppedSince is the first pass that found the service STOPPED (review finding H).
+	StoppedSince time.Time `json:"stopped_since,omitzero"`
+	// StartPendingSince is the first pass that found the service in START_PENDING (review finding N).
+	StartPendingSince time.Time `json:"start_pending_since,omitzero"`
 	// StopPendingSince is the first pass that found the service in STOP_PENDING.
 	StopPendingSince time.Time `json:"stop_pending_since,omitzero"`
 	// LastMorningCheck is the IST date (2006-01-02) of the latest completed morning check.
@@ -33,11 +45,19 @@ type State struct {
 	Alerts map[string]time.Time `json:"alerts,omitempty"`
 	// MissedDue holds, per destination named in the open missed-backup alert, the due time it missed.
 	MissedDue map[string]time.Time `json:"missed_due,omitempty"`
+	// PendingMail holds, per kill alert kind, the time of a kill whose mail has not gone out yet. It is retried
+	// on later passes (through notify, else directly) until sent or PendingMailMaxAge old (review finding D).
+	PendingMail map[string]time.Time `json:"pending_mail,omitempty"`
 }
 
 // NewState returns an empty state of the current version.
 func NewState() State {
-	return State{Version: StateVersion, Alerts: map[string]time.Time{}, MissedDue: map[string]time.Time{}}
+	return State{Version: StateVersion, Alerts: map[string]time.Time{}, MissedDue: map[string]time.Time{}, PendingMail: map[string]time.Time{}}
+}
+
+// resetStale clears the stale-heartbeat count.
+func (s *State) resetStale() {
+	s.StaleCount, s.StalePID, s.LastStaleAt, s.StaleHeartbeatAt = 0, 0, time.Time{}, time.Time{}
 }
 
 // clone returns a deep copy, so the pure functions never change their input.
@@ -51,21 +71,32 @@ func (s State) clone() State {
 	for k, v := range s.MissedDue {
 		out.MissedDue[k] = v
 	}
+	out.PendingMail = make(map[string]time.Time, len(s.PendingMail))
+	for k, v := range s.PendingMail {
+		out.PendingMail[k] = v
+	}
 	return out
 }
 
-// ErrStateCorrupt is returned by LoadState when the file exists but cannot be read or parsed.
-var ErrStateCorrupt = errors.New("watchdog: state file unreadable")
+// ErrStateCorrupt is returned by LoadState when the file was read but cannot be parsed. Only then may the
+// watchdog replace it with a fresh one.
+var ErrStateCorrupt = errors.New("watchdog: state file corrupt")
+
+// ErrStateUnreadable is returned by LoadState when the file exists but could not be read (locked by an
+// antivirus or backup agent, access denied). Its content is unknown: the watchdog must neither act on an empty
+// state nor overwrite the file (review finding E).
+var ErrStateUnreadable = errors.New("watchdog: state file unreadable")
 
 // LoadState reads the state file. A missing file gives an empty state and no error (first pass). A file that
-// cannot be read or parsed gives an empty state and an error wrapping ErrStateCorrupt.
+// cannot be read gives an empty state and an error wrapping ErrStateUnreadable; one that cannot be parsed, an
+// empty state and an error wrapping ErrStateCorrupt.
 func LoadState(path string) (State, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return NewState(), nil
 		}
-		return NewState(), errors.Join(ErrStateCorrupt, err)
+		return NewState(), errors.Join(ErrStateUnreadable, err)
 	}
 	var st State
 	if err := json.Unmarshal(raw, &st); err != nil {
@@ -80,6 +111,9 @@ func LoadState(path string) (State, error) {
 	}
 	if st.MissedDue == nil {
 		st.MissedDue = map[string]time.Time{}
+	}
+	if st.PendingMail == nil {
+		st.PendingMail = map[string]time.Time{}
 	}
 	return st, nil
 }

@@ -15,14 +15,16 @@ import (
 
 // LastGood mirrors Root\last_good_alerts.json (03 s10.7).
 type LastGood struct {
-	WrittenAt         string   `json:"written_at"`
-	FirmName          string   `json:"firm_name"`
-	SMTPHost          string   `json:"smtp_host"`
-	SMTPPort          int      `json:"smtp_port"`
-	SMTPUsername      string   `json:"smtp_username"`
-	Sender            string   `json:"sender"`
-	Alerts            []string `json:"alerts"`
-	Reports           []string `json:"reports"`
+	WrittenAt    string   `json:"written_at"`
+	FirmName     string   `json:"firm_name"`
+	SMTPHost     string   `json:"smtp_host"`
+	SMTPPort     int      `json:"smtp_port"`
+	SMTPUsername string   `json:"smtp_username"`
+	Sender       string   `json:"sender"`
+	Alerts       []string `json:"alerts"`
+	Reports      []string `json:"reports"`
+	// Support is notifications.support: extra recipients of watchdog mail (P94). Absent in older files.
+	Support           []string `json:"support,omitempty"`
 	PublicURL         string   `json:"public_url"`
 	SMTPPasswordDPAPI string   `json:"smtp_password_dpapi"`
 }
@@ -76,6 +78,7 @@ func (n *Notifier) WriteLastGood(cfg *config.Config) error {
 		Sender:            cfg.Notifications.Sender,
 		Alerts:            alerts,
 		Reports:           reports,
+		Support:           append([]string(nil), cfg.Notifications.Support...),
 		PublicURL:         DashboardURL(cfg, n.d.Env),
 		SMTPPasswordDPAPI: encPassword,
 	}

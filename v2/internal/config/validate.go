@@ -178,6 +178,7 @@ func Validate(c *Config, env Env) []Problem {
 	}
 	checkEmailList("notifications.alerts", c.Notifications.Alerts)
 	checkEmailList("notifications.reports", c.Notifications.Reports)
+	checkEmailList("notifications.support", c.Notifications.Support)
 	if !validOptionalHTTPSURL(c.Notifications.HealthcheckURL, true) {
 		addErr("notifications.healthcheck_url", "format", "notifications.healthcheck_url must be empty or an https:// URL without userinfo or fragment")
 	}

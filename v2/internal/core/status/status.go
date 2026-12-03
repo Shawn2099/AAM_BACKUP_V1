@@ -145,6 +145,10 @@ var allowedReasons = map[Status]map[string]bool{
 	CheckFailed: {"differences": true, "could_not_check": true},
 }
 
+// ReasonFirstUpload is the status_reason of a PARTIAL backup pass that stopped because the first upload
+// continues the next night. It is progress, not a failure (no mail, not a missed backup).
+const ReasonFirstUpload = "first_upload"
+
 // ReasonAllowed reports whether reason is permitted for status s.
 func ReasonAllowed(s Status, reason string) bool {
 	if !knownSet[s] {

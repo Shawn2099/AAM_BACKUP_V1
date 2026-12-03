@@ -3,6 +3,7 @@ package notify
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -28,6 +29,19 @@ const (
 	FailureRepeat   = 12 * time.Hour
 	MailResendAfter = 30 * time.Minute
 )
+
+// ErrNotSent means a mail was tried and did not go out: no settings, the stored password could not be read,
+// no recipients, or SMTP refused or failed. An incident stays stored and unmailed and is retried later. Only
+// RaiseAndMail and OneOff return it; the watchdog then falls back to its direct mail (review finding D).
+var ErrNotSent = errors.New("notify: mail not sent")
+
+// ignoreNotSent drops ErrNotSent for callers whose contract is "stored; mailed now or later".
+func ignoreNotSent(err error) error {
+	if errors.Is(err, ErrNotSent) {
+		return nil
+	}
+	return err
+}
 
 // EventLogWriter writes entries to the Windows Application Event Log.
 type EventLogWriter interface {
@@ -425,7 +439,7 @@ func (n *Notifier) raiseForRun(ctx context.Context, run store.Run, info RunEndIn
 		RunID:  &run.ID,
 		Vars:   vars,
 	}
-	return n.raiseWithFollowup(ctx, ev, run.Job, run.Status, stringOrEmpty(run.StatusReason), info.Followup)
+	return ignoreNotSent(n.raiseWithFollowup(ctx, ev, run.Job, run.Status, stringOrEmpty(run.StatusReason), info.Followup))
 }
 
 func faultCodeForRun(run store.Run, info RunEndInfo) (code string, guard string, shouldRaise bool) {
@@ -472,8 +486,17 @@ func faultCodeForRun(run store.Run, info RunEndInfo) (code string, guard string,
 	}
 }
 
-// Raise opens or updates an incident for a non-run event.
+// Raise opens or updates an incident for a non-run event. A mail that could not go out now is not an error:
+// the incident stays stored and is retried by Flush.
 func (n *Notifier) Raise(ctx context.Context, ev Event) error {
+	return ignoreNotSent(n.raiseWithFollowup(ctx, ev, "", "", "", nil))
+}
+
+// RaiseAndMail is Raise for a caller that has another way to deliver the alert (the watchdog's direct mail).
+// It returns an error wrapping ErrNotSent when this call tried to mail the incident and the mail did not go
+// out. It returns nil when the mail was sent, when none was due (already mailed, held), and when another
+// process holds the send claim, because that process is mailing it.
+func (n *Notifier) RaiseAndMail(ctx context.Context, ev Event) error {
 	return n.raiseWithFollowup(ctx, ev, "", "", "", nil)
 }
 
@@ -646,10 +669,33 @@ func (n *Notifier) raiseWithFollowup(ctx context.Context, ev Event, job, runStat
 	return nil
 }
 
+// sendIncident mails inc once. Except for RESOLVED (sent only by the caller that closed the incident), it first
+// claims the incident in the database (A3, review finding C): if another process holds the claim or has mailed
+// it since inc was read, nothing is sent and the result is nil. A mail that did not go out returns an error
+// wrapping ErrNotSent.
 func (n *Notifier) sendIncident(ctx context.Context, inc store.Incident, kind, reminder string, runID *int64) error {
 	cfg := n.cfg()
 	if cfg == nil {
-		return nil
+		return fmt.Errorf("%w: no settings", ErrNotSent)
+	}
+	if kind != "RESOLVED" {
+		ok, token, err := n.d.DB.ClaimIncidentSend(ctx, inc.Key, inc.Sends, n.now(), store.IncidentClaimTTL)
+		if err != nil {
+			// Not claimed and not sent; the stored incident is retried by a later Flush.
+			return fmt.Errorf("%w: send claim failed: %v", ErrNotSent, err)
+		}
+		if !ok {
+			if n.d.Log != nil {
+				n.d.Log.Info("incident mail skipped: another process is sending it or has sent it",
+					applog.KeyEvent, applog.EvIncident, applog.KeyCode, inc.FaultCode)
+			}
+			return nil
+		}
+		defer func() {
+			if err := n.d.DB.ReleaseIncidentSend(context.WithoutCancel(ctx), inc.Key, token); err != nil && n.d.Log != nil {
+				n.d.Log.Warn("incident send claim not released (it expires by itself)", applog.KeyEvent, applog.EvIncident, "err", err.Error())
+			}
+		}()
 	}
 	var vars map[string]string
 	_ = json.Unmarshal([]byte(inc.DetailJSON), &vars)
@@ -676,16 +722,18 @@ func (n *Notifier) sendIncident(ctx context.Context, inc store.Incident, kind, r
 			RunID:       runID,
 			CreatedAt:   n.now(),
 		})
-		return err
+		return errors.Join(fmt.Errorf("%w: no recipients", ErrNotSent), err)
 	}
 
 	var password string
 	if n.d.Secrets == nil {
-		return n.recordSecretsFailure(ctx, &inc.Key, kind, "alerts", m.Subject, runID, "secrets provider not configured")
+		err := n.recordSecretsFailure(ctx, &inc.Key, kind, "alerts", m.Subject, runID, "secrets provider not configured")
+		return errors.Join(fmt.Errorf("%w: secrets provider not configured", ErrNotSent), err)
 	}
 	sec, err := n.d.Secrets()
 	if err != nil {
-		return n.recordSecretsFailure(ctx, &inc.Key, kind, "alerts", m.Subject, runID, fmt.Sprintf("%s: %v", faults.CodeSYS14, err))
+		rerr := n.recordSecretsFailure(ctx, &inc.Key, kind, "alerts", m.Subject, runID, fmt.Sprintf("%s: %v", faults.CodeSYS14, err))
+		return errors.Join(fmt.Errorf("%w: stored password unreadable: %v", ErrNotSent, err), rerr)
 	}
 	password = sec.SMTPPassword
 
@@ -710,10 +758,12 @@ func (n *Notifier) sendIncident(ctx context.Context, inc store.Incident, kind, r
 			cur.Sends++
 			return tx.PutIncident(ctx, *cur)
 		})
-	} else if res.Outcome == mail.FAILED_PERM || res.Outcome == mail.FAILED_TEMP {
+		return nil
+	}
+	if res.Outcome == mail.FAILED_PERM || res.Outcome == mail.FAILED_TEMP {
 		n.writeMailFailureEventLog(res, m.Subject)
 	}
-	return nil
+	return fmt.Errorf("%w: %s (code %d): %s", ErrNotSent, res.Outcome, res.SMTPCode, res.Err)
 }
 
 func (n *Notifier) recordSecretsFailure(ctx context.Context, key *string, kind, audience, subject string, runID *int64, errText string) error {
@@ -855,14 +905,18 @@ func (n *Notifier) AuditEnd(ctx context.Context, target string, allOK bool, last
 	return nil
 }
 
+// closeIncident closes inc and mails RESOLVED when it was mailed. Only the caller whose UPDATE closed it sends
+// the RESOLVED mail, so the service and the watchdog closing it at once mail it once (review finding C). A
+// RESOLVED mail that does not go out is not an error: the incident is closed.
 func (n *Notifier) closeIncident(ctx context.Context, inc store.Incident, note string, runID *int64) error {
-	if err := n.d.DB.CloseIncident(ctx, inc.Key, n.now(), note); err != nil {
+	closed, err := n.d.DB.CloseOpenIncident(ctx, inc.Key, n.now(), note)
+	if err != nil || !closed {
 		return err
 	}
 	if inc.FirstMailedAt == nil || !shouldSendResolved(inc.Class, note) {
 		return nil
 	}
-	return n.sendIncident(ctx, inc, "RESOLVED", "", runID)
+	return ignoreNotSent(n.sendIncident(ctx, inc, "RESOLVED", "", runID))
 }
 
 func shouldSendResolved(class, note string) bool {
@@ -876,11 +930,13 @@ func shouldSendResolved(class, note string) bool {
 	}
 }
 
-// OneOff sends an INFO or WARNING mail without creating an incident row.
+// OneOff sends an INFO or WARNING mail without creating an incident row. It is one attempt with no retry: it
+// returns an error wrapping ErrNotSent when the mail did not go out, so a caller that must deliver it (the
+// watchdog's kill mails) can try again later or send it directly.
 func (n *Notifier) OneOff(ctx context.Context, kind, code string, vars map[string]string, runID *int64) error {
 	cfg := n.cfg()
 	if cfg == nil {
-		return nil
+		return fmt.Errorf("%w: no settings", ErrNotSent)
 	}
 	audience := "alerts"
 	if kind == "INFO" {
@@ -897,20 +953,25 @@ func (n *Notifier) OneOff(ctx context.Context, kind, code string, vars map[strin
 				RunID:     runID,
 				CreatedAt: n.now(),
 			})
-			return err
+			return errors.Join(fmt.Errorf("%w: no recipients", ErrNotSent), err)
 		}
-		return nil
+		return fmt.Errorf("%w: no recipients", ErrNotSent)
 	}
 	if n.d.Secrets == nil {
-		return n.recordSecretsFailure(ctx, nil, kind, audience, m.Subject, runID, "secrets provider not configured")
+		err := n.recordSecretsFailure(ctx, nil, kind, audience, m.Subject, runID, "secrets provider not configured")
+		return errors.Join(fmt.Errorf("%w: secrets provider not configured", ErrNotSent), err)
 	}
 	sec, err := n.d.Secrets()
 	if err != nil {
-		return n.recordSecretsFailure(ctx, nil, kind, audience, m.Subject, runID, fmt.Sprintf("%s: %v", faults.CodeSYS14, err))
+		rerr := n.recordSecretsFailure(ctx, nil, kind, audience, m.Subject, runID, fmt.Sprintf("%s: %v", faults.CodeSYS14, err))
+		return errors.Join(fmt.Errorf("%w: stored password unreadable: %v", ErrNotSent, err), rerr)
 	}
 	res := n.d.Send(ctx, mailSettings(cfg), sec.SMTPPassword, m)
 	n.recordMailResult(ctx, nil, kind, audience, m.Subject, runID, res)
 	n.updateBannerFromResult(ctx, res)
+	if res.Outcome != mail.SENT {
+		return fmt.Errorf("%w: %s (code %d): %s", ErrNotSent, res.Outcome, res.SMTPCode, res.Err)
+	}
 	return nil
 }
 

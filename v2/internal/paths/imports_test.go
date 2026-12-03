@@ -36,6 +36,7 @@ var packageLayers = map[string]int{
 	"mail":       1,
 	"clockcheck": 1,
 	"source":     1,
+	"flowtrace":  1,
 	// L2 tools and legs
 	"rclone": 2,
 	"cloud":  2,
@@ -47,6 +48,7 @@ var packageLayers = map[string]int{
 	"core/maint":  3,
 	"core/runner": 3,
 	"core/sched":  3,
+	"core/snap":   3,
 	// L4 entry points
 	"doctor":   4,
 	"setup":    4,
@@ -59,6 +61,7 @@ var packageLayers = map[string]int{
 }
 
 var l3Order = map[string]int{
+	"core/snap":   0, // source snapshot manager: imports only L1 (winsys, store, applog); runner and audit use it
 	"notify":      1,
 	"report":      2,
 	"core/audit":  3,

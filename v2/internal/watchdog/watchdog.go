@@ -42,9 +42,10 @@ type WinOps interface {
 	EventLog(id int, typ, msg string) error
 }
 
-// Notifier is the part of *notify.Notifier the watchdog uses.
+// Notifier is the part of *notify.Notifier the watchdog uses. RaiseAndMail and OneOff return an error wrapping
+// notify.ErrNotSent when the mail did not go out, so the watchdog can send it directly instead.
 type Notifier interface {
-	Raise(ctx context.Context, e notify.Event) error
+	RaiseAndMail(ctx context.Context, e notify.Event) error
 	CloseKey(ctx context.Context, key, note string) error
 	OneOff(ctx context.Context, kind, code string, vars map[string]string, runID *int64) error
 	Flush(ctx context.Context) error
@@ -158,13 +159,23 @@ func (p *pass) addAlert(k AlertKind) {
 func (p *pass) run() {
 	statePath := p.d.Paths.WatchdogState()
 
-	// 1. State. An unreadable file is replaced by a fresh one first; if that cannot be written, alert only.
+	// 1. State. A file that cannot be parsed is replaced by a fresh one first (with LastStart = now, so the reset
+	// can never give an extra start); if that cannot be written, alert only. A file that cannot be read (locked,
+	// access denied) is left alone: its content is unknown, so this pass starts and kills nothing and saves
+	// nothing (review finding E).
 	st, loadErr := LoadState(statePath)
 	p.writable = true
-	reset := false
-	if loadErr != nil {
+	reset, unreadable := false, false
+	switch {
+	case loadErr == nil:
+	case errors.Is(loadErr, ErrStateUnreadable):
+		unreadable = true
+		p.writable = false
+		p.warn("watchdog state unreadable: nothing started or killed this pass, file left as it is", "err", loadErr.Error())
+	default:
 		reset = true
-		p.warn("watchdog state unreadable: writing a fresh one", "err", loadErr.Error())
+		st.LastStart = p.now
+		p.warn("watchdog state corrupt: writing a fresh one", "err", loadErr.Error())
 		if err := SaveState(statePath, st); err != nil {
 			p.writable = false
 			p.warn("watchdog state not writable", "err", err.Error())
@@ -172,11 +183,17 @@ func (p *pass) run() {
 	}
 
 	// 2. Facts.
-	in := Input{Now: p.now, State: st, StateReset: reset}
-	if fi, err := sched.ReadMaintenanceFlag(p.d.Paths, p.now); err != nil {
-		p.warn("maintenance flag unreadable: treated as absent", "err", err.Error())
-	} else {
-		in.Maintenance = fi.Fresh
+	in := Input{Now: p.now, State: st, StateReset: reset, StateUnreadable: unreadable}
+	fi, flagErr := sched.ReadMaintenanceFlag(p.d.Paths, p.now)
+	var flagTime time.Time
+	if flagErr != nil {
+		if lfi, err := os.Lstat(p.d.Paths.MaintenanceFlag()); err == nil {
+			flagTime = lfi.ModTime()
+		}
+	}
+	in.Maintenance = MaintenanceActive(fi.Fresh, flagErr, flagTime, p.now, sched.MaintenanceFlagMaxAge)
+	if flagErr != nil {
+		p.warn("maintenance flag exists but cannot be read", "err", flagErr.Error(), "treated_as_present", in.Maintenance)
 	}
 	svc, qErr := p.d.Win.QueryService(p.d.ServiceName)
 	if qErr != nil {
@@ -202,7 +219,7 @@ func (p *pass) run() {
 	}
 	if !p.writable {
 		plan = GateUnwritable(plan)
-		p.event("ERROR", "watchdog state file cannot be written: nothing is started or killed")
+		p.event("ERROR", "watchdog state file cannot be read or written: nothing is started or killed")
 	}
 	p.st = plan.State
 	for _, a := range plan.Alerts {
@@ -228,7 +245,16 @@ func (p *pass) run() {
 		}
 	}
 	if plan.Kill && p.kill(plan.KillPID) {
-		p.addAlert(plan.KillAlert)
+		// The kill mail is kept in the state until it has gone out, through notify or directly (finding D).
+		if p.st.PendingMail == nil {
+			p.st.PendingMail = map[string]time.Time{}
+		}
+		p.st.PendingMail[string(plan.KillAlert)] = p.now
+		if p.writable {
+			if err := SaveState(statePath, p.st); err != nil {
+				p.warn("watchdog state not writable after the kill", "err", err.Error())
+			}
+		}
 	}
 
 	// 5. Settings and database: closing, morning check and mail.
@@ -238,8 +264,13 @@ func (p *pass) run() {
 		p.warn("settings unreadable", "err", cfgErr.Error())
 		p.addAlert(AlertConfigInvalid)
 	} else if opened, err := p.d.OpenDB(p.ctx); err != nil {
-		p.warn("database unreadable", "err", err.Error())
-		p.addAlert(AlertDBUnreadable)
+		if DBOpenAlert(errors.Is(err, store.ErrNotMigrated), in.Maintenance) {
+			p.warn("database unreadable", "err", err.Error())
+			p.addAlert(AlertDBUnreadable)
+		} else {
+			// Upgrade in progress, or a new program whose migration the service has not run yet (finding J).
+			p.info("database not opened: upgrade in progress or not yet migrated by the service; database work skipped", "err", err.Error())
+		}
 	} else {
 		db = opened
 		defer func() { _ = db.Close() }()
@@ -263,13 +294,14 @@ func (p *pass) run() {
 		p.databaseWork(db, ntf, cfg, plan)
 	}
 	p.deliver(db, ntf)
+	p.deliverPending(ntf)
 	if p.morningRan && (len(p.missed) == 0 || p.missedDelivered) {
 		p.st.LastMorningCheck = MorningDate(p.now)
 	}
 
 	// Nobody else sends mail while the service is stopped: send what it left queued. Not while it runs (nor
-	// under a maintenance flag, when an upgrade may start it), so the two processes never send the same queued
-	// mail (A3 is not yet in notify).
+	// under a maintenance flag, when an upgrade may start it): the service flushes then. The send claim in notify
+	// (A3) keeps the two processes from mailing one incident twice even if they overlap.
 	if ntf != nil && qErr == nil && svc.State == winsys.StateStopped && !started && !in.Maintenance {
 		if err := ntf.Flush(p.ctx); err != nil {
 			p.warn("flush of queued mail failed", "err", err.Error())
@@ -423,7 +455,7 @@ func (p *pass) morningCheck(db *store.DB, cfg *config.Config, serviceAlive bool)
 func toRunRows(rows []store.Run) []RunRow {
 	out := make([]RunRow, 0, len(rows))
 	for _, r := range rows {
-		rr := RunRow{Status: r.Status}
+		rr := RunRow{Status: r.Status, ScheduledFor: r.ScheduledFor}
 		if r.StatusReason != nil {
 			rr.Reason = *r.StatusReason
 		}
@@ -436,18 +468,25 @@ func toRunRows(rows []store.Run) []RunRow {
 }
 
 // deliver sends this pass's alerts: through notify (stored, then sent) when the database is usable, otherwise
-// directly, at most once per day per kind. Database and settings problems always go directly.
+// directly, at most once per day per kind. Database and settings problems always go directly. When notify
+// stored an alert but could not mail it (settings, stored password, SMTP: notify.ErrNotSent), the direct mail
+// is tried as well (finding D); the stored incident is still retried later.
 func (p *pass) deliver(db *store.DB, ntf Notifier) {
 	for _, k := range p.alerts {
 		p.event("WARN", "watchdog alert: "+string(k)+" ("+k.Code()+")")
 		delivered := false
 		if ntf == nil || k == AlertDBUnreadable || k == AlertConfigInvalid {
 			delivered = p.fallback(k)
-		} else if err := p.viaNotify(db, ntf, k); err != nil {
+		} else if err := p.viaNotify(db, ntf, k); err == nil {
+			delivered = true
+		} else if errors.Is(err, notify.ErrNotSent) {
+			p.warn("alert stored but not mailed: sending directly too", "alert", string(k), "err", err.Error())
+			p.fallback(k)
+			// Stored counts as delivered for the morning date: the stored incident's mail is retried.
+			delivered = true
+		} else {
 			p.warn("alert through notify failed: sending directly", "alert", string(k), "err", err.Error())
 			delivered = p.fallback(k)
-		} else {
-			delivered = true
 		}
 		if k == AlertMissed {
 			p.missedDelivered = delivered
@@ -455,21 +494,53 @@ func (p *pass) deliver(db *store.DB, ntf Notifier) {
 	}
 }
 
+// deliverPending sends the kill mails still in State.PendingMail (finding D): through notify, else directly
+// (daily limit per kind). A sent mail is removed; one older than PendingMailMaxAge is dropped. Without a
+// writable state a sent mail could not be removed and would go again every pass, so nothing is tried then.
+func (p *pass) deliverPending(ntf Notifier) {
+	if len(p.st.PendingMail) == 0 || !p.writable {
+		return
+	}
+	try, drop := PendingDue(p.st.PendingMail, p.now)
+	for _, k := range drop {
+		p.warn("kill mail not delivered within a day: dropped", "alert", string(k))
+		delete(p.st.PendingMail, string(k))
+	}
+	for _, k := range try {
+		p.event("WARN", "watchdog alert: "+string(k)+" ("+k.Code()+")")
+		sent := false
+		if ntf != nil {
+			// A warning, one mail per kill, no open incident left behind (so no RESOLVED mail either).
+			err := ntf.OneOff(p.ctx, "WARNING", k.Code(), nil, nil)
+			if err == nil {
+				sent = true
+			} else {
+				p.warn("kill mail through notify not sent: sending directly", "alert", string(k), "err", err.Error())
+			}
+		}
+		if !sent {
+			sent = p.fallback(k)
+		}
+		if sent {
+			delete(p.st.PendingMail, string(k))
+		}
+	}
+}
+
 func (p *pass) viaNotify(db *store.DB, ntf Notifier, k AlertKind) error {
 	switch k {
-	case AlertKilledFrozen, AlertKilledStopPending:
-		// A warning, one mail per kill, no open incident left behind (so no RESOLVED mail either).
-		return ntf.OneOff(p.ctx, "WARNING", k.Code(), nil, nil)
 	case AlertMissed:
 		ev := notify.Event{Code: k.Code(), Extra: missedExtra, Vars: MissedVars(p.missed)}
 		if !p.writable {
 			// The morning check repeats every pass without a state file: raise only while not yet mailed.
 			return p.raiseOnce(db, ntf, keyMissed, ev)
 		}
-		return ntf.Raise(p.ctx, ev)
+		return ntf.RaiseAndMail(p.ctx, ev)
 	case AlertStateUnwritable:
 		return p.raiseOnce(db, ntf, keyStateProblem, notify.Event{Code: k.Code(), Extra: stateExtra})
-	default: // AlertStoppedAgain, AlertStartFailed
+	case AlertFrozenAgain:
+		return p.raiseOnce(db, ntf, keySVC03, notify.Event{Code: k.Code()})
+	default: // AlertStoppedAgain, AlertStartFailed, AlertStartStuck
 		return p.raiseOnce(db, ntf, keySVC01, notify.Event{Code: k.Code()})
 	}
 }
@@ -480,7 +551,7 @@ func (p *pass) raiseOnce(db *store.DB, ntf Notifier, key string, ev notify.Event
 	if inc, err := db.GetIncident(p.ctx, key); err == nil && inc != nil && inc.ClosedAt == nil && inc.FirstMailedAt != nil {
 		return nil
 	}
-	return ntf.Raise(p.ctx, ev)
+	return ntf.RaiseAndMail(p.ctx, ev)
 }
 
 // fallback sends k directly when the daily limit allows; it reports whether a mail went out.

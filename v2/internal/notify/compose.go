@@ -68,6 +68,37 @@ func Recipients(cfg *config.Config, audience string) []string {
 	return out
 }
 
+// RecipientsFor is Recipients plus, for a watchdog alert on the alerts audience, notifications.support (P94:
+// watchdog mail also goes "to us"), deduplicated case-insensitively.
+func RecipientsFor(cfg *config.Config, audience, code string) []string {
+	out := Recipients(cfg, audience)
+	if cfg == nil || audience != "alerts" || !faults.IsWatchdogCode(code) {
+		return out
+	}
+	return AppendUnique(out, cfg.Notifications.Support)
+}
+
+// AppendUnique appends the trimmed, non-empty addresses of extra that are not yet in list (case-insensitive).
+func AppendUnique(list, extra []string) []string {
+	seen := make(map[string]struct{}, len(list)+len(extra))
+	for _, r := range list {
+		seen[strings.ToLower(strings.TrimSpace(r))] = struct{}{}
+	}
+	for _, r := range extra {
+		r = strings.TrimSpace(r)
+		if r == "" {
+			continue
+		}
+		low := strings.ToLower(r)
+		if _, ok := seen[low]; ok {
+			continue
+		}
+		seen[low] = struct{}{}
+		list = append(list, r)
+	}
+	return list
+}
+
 // Subject formats an alert/info/resolved subject per 03 s7.1.
 func Subject(firmName, kind string, critical bool, title string) string {
 	tag := kind
@@ -228,7 +259,7 @@ func composeAlertMail(cfg *config.Config, env URLEnv, audience, kind string, cri
 	textParts = append(textParts, "If you do not get Monday's weekly report, call us.")
 
 	return mail.Mail{
-		To:         Recipients(cfg, audience),
+		To:         RecipientsFor(cfg, audience, code),
 		Subject:    subj,
 		HTML:       htmlBuf.String(),
 		Text:       strings.Join(textParts, "\n\n"),

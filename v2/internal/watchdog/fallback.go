@@ -40,6 +40,8 @@ func (f DefaultFallback) Send(ctx context.Context, code string, _ time.Time) err
 	if len(to) == 0 {
 		to = lg.Reports
 	}
+	// P94: watchdog mail also goes "to us" (notifications.support, empty by default).
+	to = notify.AppendUnique(append([]string(nil), to...), lg.Support)
 	if len(to) == 0 {
 		return fmt.Errorf("watchdog fallback: no recipients in last_good_alerts.json")
 	}

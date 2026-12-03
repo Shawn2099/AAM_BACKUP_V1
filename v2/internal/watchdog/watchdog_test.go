@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"syscall"
 	"testing"
 	"time"
@@ -39,14 +40,15 @@ func (f *fakeWin) EventLog(_ int, _, msg string) error {
 }
 
 type fakeNotifier struct {
-	raised   []notify.Event
-	closed   []string
-	oneOffs  []string
-	flushes  int
-	raiseErr error
+	raised    []notify.Event
+	closed    []string
+	oneOffs   []string
+	flushes   int
+	raiseErr  error
+	oneOffErr error
 }
 
-func (f *fakeNotifier) Raise(_ context.Context, e notify.Event) error {
+func (f *fakeNotifier) RaiseAndMail(_ context.Context, e notify.Event) error {
 	f.raised = append(f.raised, e)
 	return f.raiseErr
 }
@@ -56,7 +58,7 @@ func (f *fakeNotifier) CloseKey(_ context.Context, key, _ string) error {
 }
 func (f *fakeNotifier) OneOff(_ context.Context, _, code string, _ map[string]string, _ *int64) error {
 	f.oneOffs = append(f.oneOffs, code)
-	return nil
+	return f.oneOffErr
 }
 func (f *fakeNotifier) Flush(context.Context) error { f.flushes++; return nil }
 
@@ -151,21 +153,43 @@ func TestRunWiringRequired(t *testing.T) {
 	}
 }
 
+// markStoppedFor records the service as seen stopped for d before r.now (past or within StoppedGrace).
+func (r *rig) markStoppedFor(d time.Duration) {
+	st := r.state()
+	st.StoppedSince = r.now.Add(-d)
+	st.LastRun = r.now.Add(-10 * time.Minute)
+	if err := watchdog.SaveState(r.env.Paths.WatchdogState(), st); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
 func TestRunStartOncePer24h(t *testing.T) {
 	r := newRig(t)
 	r.markMorningDone()
 	r.win.info = winsys.ServiceInfo{State: winsys.StateStopped, StartType: "automatic"}
 
+	// First sighting: Windows recovery or the delayed start may still be pending (finding H).
+	r.run()
+	if r.win.starts != 0 {
+		t.Fatalf("started on the first sighting: starts = %d", r.win.starts)
+	}
+	r.now = base.Add(10 * time.Minute)
+	r.run()
+	if r.win.starts != 0 {
+		t.Fatalf("started 10 min after the first sighting: starts = %d", r.win.starts)
+	}
+	r.now = base.Add(20 * time.Minute)
 	r.run()
 	if r.win.starts != 1 {
 		t.Fatalf("starts = %d, want 1", r.win.starts)
 	}
-	if st := r.state(); !st.LastStart.Equal(base) {
+	startAt := r.now
+	if st := r.state(); !st.LastStart.Equal(startAt) {
 		t.Fatalf("LastStart = %v", st.LastStart)
 	}
 
 	// Still stopped 10 minutes later: no second start, one SVC01 alert through notify.
-	r.now = base.Add(10 * time.Minute)
+	r.now = startAt.Add(10 * time.Minute)
 	r.run()
 	if r.win.starts != 1 {
 		t.Fatalf("starts after second pass = %d, want 1", r.win.starts)
@@ -179,7 +203,7 @@ func TestRunStartOncePer24h(t *testing.T) {
 	}
 
 	// 24 h after the start: one more start.
-	r.now = base.Add(24 * time.Hour)
+	r.now = startAt.Add(24 * time.Hour)
 	r.markMorningDoneKeeping()
 	r.run()
 	if r.win.starts != 2 {
@@ -199,6 +223,7 @@ func (r *rig) markMorningDoneKeeping() {
 func TestRunStartFailureAlerts(t *testing.T) {
 	r := newRig(t)
 	r.markMorningDone()
+	r.markStoppedFor(20 * time.Minute)
 	r.win.info = winsys.ServiceInfo{State: winsys.StateStopped, StartType: "automatic"}
 	r.win.startErr = errors.New("access denied")
 	r.run()
@@ -213,9 +238,13 @@ func TestRunStartFailureAlerts(t *testing.T) {
 func TestRunStartAlreadyRunningIsNoFailure(t *testing.T) {
 	r := newRig(t)
 	r.markMorningDone()
+	r.markStoppedFor(20 * time.Minute)
 	r.win.info = winsys.ServiceInfo{State: winsys.StateStopped, StartType: "automatic"}
 	r.win.startErr = fmt.Errorf("start: %w", syscall.Errno(1056)) // ERROR_SERVICE_ALREADY_RUNNING
 	r.run()
+	if r.win.starts != 1 {
+		t.Fatalf("starts = %d, want 1 attempt", r.win.starts)
+	}
 	if len(r.ntf.raised) != 0 {
 		t.Fatalf("raised = %v on an already-running service", r.ntf.codes())
 	}
@@ -234,6 +263,7 @@ func TestRunDisabledNeverStarted(t *testing.T) {
 func TestRunMaintenanceFlag(t *testing.T) {
 	r := newRig(t)
 	r.markMorningDone()
+	r.markStoppedFor(20 * time.Minute)
 	flag, _ := json.Marshal(map[string]string{"created_at": buildinfo.TS(base.Add(-5 * time.Minute))})
 	if err := os.WriteFile(r.env.Paths.MaintenanceFlag(), flag, 0o600); err != nil {
 		t.Fatal(err)
@@ -291,7 +321,9 @@ func TestRunHealthyClosesServiceAlert(t *testing.T) {
 	}
 }
 
-func TestRunCorruptStateWritesFreshAndDefersStart(t *testing.T) {
+// Finding E: a state file that cannot be parsed is replaced by a fresh one with LastStart = now, so the reset
+// can never give an extra start within 24 h.
+func TestRunCorruptStateNeverGivesAnExtraStart(t *testing.T) {
 	r := newRig(t)
 	if err := os.WriteFile(r.env.Paths.WatchdogState(), []byte("{not json"), 0o600); err != nil {
 		t.Fatal(err)
@@ -301,13 +333,22 @@ func TestRunCorruptStateWritesFreshAndDefersStart(t *testing.T) {
 	if r.win.starts != 0 {
 		t.Fatal("started on the pass that found the state corrupt")
 	}
-	if _, err := watchdog.LoadState(r.env.Paths.WatchdogState()); err != nil {
+	st, err := watchdog.LoadState(r.env.Paths.WatchdogState())
+	if err != nil {
 		t.Fatalf("state not rewritten: %v", err)
 	}
-	r.now = base.Add(10 * time.Minute)
-	r.run()
-	if r.win.starts != 1 {
-		t.Fatalf("starts on the next pass = %d, want 1", r.win.starts)
+	if !st.LastStart.Equal(base) {
+		t.Fatalf("LastStart after reset = %v, want %v", st.LastStart, base)
+	}
+	for i := 1; i <= 4; i++ {
+		r.now = base.Add(time.Duration(i) * 10 * time.Minute)
+		r.run()
+	}
+	if r.win.starts != 0 {
+		t.Fatalf("starts within 24 h of a state reset = %d, want 0", r.win.starts)
+	}
+	if got := r.ntf.codes(); !slices.Contains(got, faults.CodeSVC01) {
+		t.Fatalf("raised = %v, want the stopped alert", got)
 	}
 }
 

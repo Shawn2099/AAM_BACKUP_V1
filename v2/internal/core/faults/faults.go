@@ -123,6 +123,17 @@ func cloneFault(f Fault) Fault {
 	return f
 }
 
+// IsWatchdogCode reports whether code is an alert the watchdog raises (ARCHITECTURE s14): the morning missed
+// check, database and settings failures it mails directly, its own state problem and the service alerts. Their
+// mail also goes to notifications.support ("to us", P94).
+func IsWatchdogCode(code string) bool {
+	switch code {
+	case CodeSYS03, CodeSYS11, CodeSYS12, CodeSYS15, CodeSVC01, CodeSVC02, CodeSVC03, CodeSVC04:
+		return true
+	}
+	return false
+}
+
 // Lookup returns the Fault for code, or (AAM-SYS-13, false) if unknown.
 func Lookup(code string) (Fault, bool) {
 	if f, ok := byCode[code]; ok {

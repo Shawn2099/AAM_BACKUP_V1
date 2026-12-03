@@ -18,12 +18,29 @@ func ist(y int, mo time.Month, d, h, mi int) time.Time {
 // T0 is a Thursday, 10:00 IST.
 var t0 = ist(2026, time.December, 3, 10, 0)
 
-func running(pid uint32, hb time.Time) Input {
-	return Input{Now: t0, QueryOK: true, Service: winsys.StateRunning, StartType: "automatic", PID: pid, HeartbeatOK: true, HeartbeatAt: hb, State: NewState()}
+// prevPass is a state whose latest pass ran one task period (10 minutes) before t0.
+func prevPass() State {
+	st := NewState()
+	st.LastRun = t0.Add(-10 * time.Minute)
+	return st
 }
 
+func running(pid uint32, hb time.Time) Input {
+	return Input{Now: t0, QueryOK: true, Service: winsys.StateRunning, StartType: "automatic", PID: pid, HeartbeatOK: true, HeartbeatAt: hb, State: prevPass()}
+}
+
+// stopped is a service seen stopped for 20 minutes, past StoppedGrace.
 func stopped(startType string) Input {
-	return Input{Now: t0, QueryOK: true, Service: winsys.StateStopped, StartType: startType, State: NewState()}
+	st := prevPass()
+	st.StoppedSince = t0.Add(-20 * time.Minute)
+	return Input{Now: t0, QueryOK: true, Service: winsys.StateStopped, StartType: startType, State: st}
+}
+
+// staleOnce sets one earlier stale reading of pid 10 minutes before t0 with heartbeat value hb (zero: missing).
+func staleOnce(pid uint32, hb time.Time) func(*State) {
+	return func(s *State) {
+		s.StaleCount, s.StalePID, s.LastStaleAt, s.StaleHeartbeatAt = 1, pid, t0.Add(-10*time.Minute), hb
+	}
 }
 
 func TestDecideService(t *testing.T) {
@@ -40,7 +57,48 @@ func TestDecideService(t *testing.T) {
 		check   func(t *testing.T, p Plan)
 	}{
 		{
-			name:  "first stopped sighting starts and records the start",
+			// Finding H: Windows recovery waits 1, 5 or 15 minutes, the delayed auto-start a few minutes after boot.
+			name: "first stopped sighting: wait, record since when",
+			in:   Input{Now: t0, QueryOK: true, Service: winsys.StateStopped, StartType: "automatic", State: prevPass()},
+			check: func(t *testing.T, p Plan) {
+				if !p.State.StoppedSince.Equal(t0) || !p.State.LastStart.IsZero() {
+					t.Fatalf("state = %+v", p.State)
+				}
+			},
+		},
+		{
+			// Finding H, the review's scenario: third crash of the day, Windows waits 15 minutes; within 24 h of the
+			// watchdog's own start. Seen stopped 10 minutes: no "stopped again" alert yet.
+			name: "stopped 10 min within 24 h of a watchdog start: no alert while Windows recovery may still run",
+			in: withState(stopped("automatic"), func(s *State) {
+				s.StoppedSince, s.LastStart = t0.Add(-10*time.Minute), t0.Add(-5*time.Hour)
+			}),
+		},
+		{
+			name: "stopped 15 min 59 s: still waiting",
+			in:   withState(stopped("automatic"), func(s *State) { s.StoppedSince = t0.Add(-StoppedGrace + time.Second) }),
+		},
+		{
+			name: "stopped since a future time (clock went back): timer restarts",
+			in:   withState(stopped("automatic"), func(s *State) { s.StoppedSince = t0.Add(time.Hour) }),
+			check: func(t *testing.T, p Plan) {
+				if !p.State.StoppedSince.Equal(t0) {
+					t.Fatalf("StoppedSince = %v", p.State.StoppedSince)
+				}
+			},
+		},
+		{
+			name:    "running again: stopped timer cleared",
+			in:      withState(running(7, t0.Add(-time.Minute)), func(s *State) { s.StoppedSince = t0.Add(-time.Hour) }),
+			healthy: true,
+			check: func(t *testing.T, p Plan) {
+				if !p.State.StoppedSince.IsZero() {
+					t.Fatalf("StoppedSince = %v", p.State.StoppedSince)
+				}
+			},
+		},
+		{
+			name:  "stopped past the grace: starts and records the start",
 			in:    stopped("automatic"),
 			start: true,
 			check: func(t *testing.T, p Plan) {
@@ -100,7 +158,7 @@ func TestDecideService(t *testing.T) {
 		},
 		{
 			name:    "running, fresh heartbeat: healthy, count reset",
-			in:      withState(running(7, t0.Add(-time.Minute)), func(s *State) { s.StaleCount, s.StalePID, s.LastStaleAt = 1, 7, t0.Add(-10*time.Minute) }),
+			in:      withState(running(7, t0.Add(-time.Minute)), staleOnce(7, t0.Add(-45*time.Minute))),
 			healthy: true,
 			check: func(t *testing.T, p Plan) {
 				if p.State.StaleCount != 0 {
@@ -112,30 +170,30 @@ func TestDecideService(t *testing.T) {
 			name: "one stale heartbeat never kills",
 			in:   running(7, t0.Add(-45*time.Minute)),
 			check: func(t *testing.T, p Plan) {
-				if p.State.StaleCount != 1 || p.State.StalePID != 7 || !p.State.LastStaleAt.Equal(t0) {
+				if p.State.StaleCount != 1 || p.State.StalePID != 7 || !p.State.LastStaleAt.Equal(t0) || !p.State.StaleHeartbeatAt.Equal(t0.Add(-45*time.Minute)) {
 					t.Fatalf("state = %+v", p.State)
 				}
 			},
 		},
 		{
-			name: "two stale readings in a row kill",
-			in:   withState(running(7, t0.Add(-55*time.Minute)), func(s *State) { s.StaleCount, s.StalePID, s.LastStaleAt = 1, 7, t0.Add(-10*time.Minute) }),
+			name: "two stale readings 10 min apart, heartbeat unchanged: kill",
+			in:   withState(running(7, t0.Add(-55*time.Minute)), staleOnce(7, t0.Add(-55*time.Minute))),
 			kill: true,
 			check: func(t *testing.T, p Plan) {
-				if p.KillPID != 7 || p.KillAlert != AlertKilledFrozen || p.State.StaleCount != 0 {
+				if p.KillPID != 7 || p.KillAlert != AlertKilledFrozen || p.State.StaleCount != 0 || !p.State.LastFrozenKill.Equal(t0) {
 					t.Fatalf("plan = %+v", p)
 				}
 			},
 		},
 		{
 			name: "missing heartbeat twice in a row kills",
-			in: withState(Input{Now: t0, QueryOK: true, Service: winsys.StateRunning, StartType: "automatic", PID: 7, State: NewState()},
-				func(s *State) { s.StaleCount, s.StalePID, s.LastStaleAt = 1, 7, t0.Add(-10*time.Minute) }),
+			in: withState(Input{Now: t0, QueryOK: true, Service: winsys.StateRunning, StartType: "automatic", PID: 7, State: prevPass()},
+				staleOnce(7, time.Time{})),
 			kill: true,
 		},
 		{
 			name: "two stale readings but a new PID: count restarts",
-			in:   withState(running(8, t0.Add(-55*time.Minute)), func(s *State) { s.StaleCount, s.StalePID, s.LastStaleAt = 1, 7, t0.Add(-10*time.Minute) }),
+			in:   withState(running(8, t0.Add(-55*time.Minute)), staleOnce(7, t0.Add(-55*time.Minute))),
 			check: func(t *testing.T, p Plan) {
 				if p.State.StaleCount != 1 || p.State.StalePID != 8 {
 					t.Fatalf("state = %+v", p.State)
@@ -144,7 +202,7 @@ func TestDecideService(t *testing.T) {
 		},
 		{
 			name:    "heartbeat dated in the future is not stale",
-			in:      withState(running(7, t0.Add(3*time.Hour)), func(s *State) { s.StaleCount, s.StalePID, s.LastStaleAt = 1, 7, t0.Add(-10*time.Minute) }),
+			in:      withState(running(7, t0.Add(3*time.Hour)), staleOnce(7, t0.Add(-55*time.Minute))),
 			healthy: true,
 			check: func(t *testing.T, p Plan) {
 				if p.State.StaleCount != 0 {
@@ -156,7 +214,10 @@ func TestDecideService(t *testing.T) {
 			// The clock jumped 2 h forward between two checks: the earlier stale reading is 2 h 10 min old by the
 			// new clock, so it does not chain, and the heartbeat (old clock) looks stale once.
 			name: "clock jump forward 2 h between checks: one stale reading, no kill",
-			in:   withState(running(7, t0.Add(-2*time.Hour-time.Minute)), func(s *State) { s.StaleCount, s.StalePID, s.LastStaleAt = 1, 7, t0.Add(-2*time.Hour-10*time.Minute) }),
+			in: withState(running(7, t0.Add(-2*time.Hour-time.Minute)), func(s *State) {
+				s.StaleCount, s.StalePID, s.LastStaleAt, s.StaleHeartbeatAt = 1, 7, t0.Add(-2*time.Hour-10*time.Minute), t0.Add(-2*time.Hour-time.Minute)
+				s.LastRun = t0.Add(-2*time.Hour - 10*time.Minute)
+			}),
 			check: func(t *testing.T, p Plan) {
 				if p.State.StaleCount != 1 {
 					t.Fatalf("StaleCount = %d, want 1", p.State.StaleCount)
@@ -175,7 +236,7 @@ func TestDecideService(t *testing.T) {
 		{
 			name: "frozen under maintenance flag: not killed",
 			in: func() Input {
-				in := withState(running(7, t0.Add(-55*time.Minute)), func(s *State) { s.StaleCount, s.StalePID, s.LastStaleAt = 1, 7, t0.Add(-10*time.Minute) })
+				in := withState(running(7, t0.Add(-55*time.Minute)), staleOnce(7, t0.Add(-55*time.Minute)))
 				in.Maintenance = true
 				return in
 			}(),
@@ -282,7 +343,7 @@ func TestGateUnwritable(t *testing.T) {
 	}
 	k := Decide(func() Input {
 		in := running(7, t0.Add(-55*time.Minute))
-		in.State.StaleCount, in.State.StalePID, in.State.LastStaleAt = 1, 7, t0.Add(-10*time.Minute)
+		staleOnce(7, t0.Add(-55*time.Minute))(&in.State)
 		return in
 	}())
 	if g := GateUnwritable(k); g.Kill || g.KillPID != 0 {
@@ -389,7 +450,9 @@ func TestFallbackAllowed(t *testing.T) {
 		{ist(2026, 12, 3, 6, 59), false},
 		{ist(2026, 12, 3, 7, 0), true},
 		{ist(2026, 12, 3, 7, 9), true},
-		{ist(2026, 12, 3, 7, 10), false},
+		{ist(2026, 12, 3, 7, 10), true}, // finding K: a pass late by up to 5 minutes still lands in the slot
+		{ist(2026, 12, 3, 7, 14), true},
+		{ist(2026, 12, 3, 7, 15), false},
 		{ist(2026, 12, 3, 10, 0), false},
 	} {
 		if got := FallbackAllowed(AlertDBUnreadable, c.now, NewState(), false); got != c.want {

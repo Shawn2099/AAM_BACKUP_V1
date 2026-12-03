@@ -367,6 +367,7 @@ func cloneConfig(c *config.Config) *config.Config {
 	}
 	out.Notifications.Alerts = append([]string(nil), c.Notifications.Alerts...)
 	out.Notifications.Reports = append([]string(nil), c.Notifications.Reports...)
+	out.Notifications.Support = append([]string(nil), c.Notifications.Support...)
 	return &out
 }
 
