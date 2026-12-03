@@ -15,6 +15,7 @@ func TestPlanPass(t *testing.T) {
 		dirs []string
 		f    FY
 		rem  string
+		any  bool // backed up to the other destination
 		want PassPlan
 	}{
 		{
@@ -68,6 +69,16 @@ func TestPlanPass(t *testing.T) {
 			want: PassPlan{Folder: pf("FY26-27", "FY26-27"), Missing: true},
 		},
 		{
+			name: "backed up to the other destination only, folder gone: stops here too, never planned for creation (P78)",
+			dirs: []string{"Archive", "FY 26-27"}, f: next, any: true,
+			want: PassPlan{Folder: pf("FY 27-28", "FY 27-28"), Missing: true, BackedUp: true},
+		},
+		{
+			name: "backed up to the other destination only, folder present: first copy here uses its own name",
+			dirs: []string{"FY 26-27"}, f: cur, any: true,
+			want: PassPlan{Folder: pf("FY 26-27", "FY 26-27"), BackedUp: true, Remember: "FY 26-27"},
+		},
+		{
 			name: "two folders for one year: the year stops (P192)",
 			dirs: []string{"FY26-27", "FY 26-27", "Archive"}, f: cur,
 			want: PassPlan{Folder: pf("FY 26-27", "FY 26-27"), Several: []string{"FY 26-27", "FY26-27"}, Remember: "FY 26-27"},
@@ -80,8 +91,8 @@ func TestPlanPass(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, dirs := range [][]string{tc.dirs, reversed(tc.dirs)} {
-				if got := PlanPass(dirs, tc.f, tc.rem); !reflect.DeepEqual(got, tc.want) {
-					t.Errorf("PlanPass(%q, %s, %q)\n got %+v\nwant %+v", dirs, tc.f.Name(), tc.rem, got, tc.want)
+				if got := PlanPass(dirs, tc.f, tc.rem, tc.any || tc.rem != ""); !reflect.DeepEqual(got, tc.want) {
+					t.Errorf("PlanPass(%q, %s, %q, %v)\n got %+v\nwant %+v", dirs, tc.f.Name(), tc.rem, tc.any, got, tc.want)
 				}
 			}
 		})

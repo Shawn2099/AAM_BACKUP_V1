@@ -113,6 +113,8 @@ type Store interface {
 	HasGoodSince(ctx context.Context, target string, since time.Time) (bool, error)
 	// YearDestName is the destination folder name remembered for a year (P117) and whether a copy of it started.
 	YearDestName(ctx context.Context, target, fyName string) (string, bool, error)
+	// YearBackedUpAnywhere reports a year backed up to any destination (P78).
+	YearBackedUpAnywhere(ctx context.Context, fyName string) (bool, error)
 }
 
 // Notifier is the notify surface the audit uses (*notify.Notifier satisfies it).
@@ -669,7 +671,11 @@ func (j *Job) yearFolder(ctx context.Context, cfg *config.Config, row store.Run,
 	if err != nil {
 		return nil, err
 	}
-	p := fy.PlanPass(dirs, f, fy.RememberedOrLegacy(rem, f, copied))
+	anywhere, err := j.d.Store.YearBackedUpAnywhere(ctx, row.FY)
+	if err != nil {
+		return nil, err
+	}
+	p := fy.PlanPass(dirs, f, fy.RememberedOrLegacy(rem, f, copied), anywhere)
 	return &p, nil
 }
 

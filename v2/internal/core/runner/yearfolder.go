@@ -35,8 +35,13 @@ func (r *Runner) planYearFolder(ctx context.Context, row store.Run, mode, readRo
 		r.d.Log.Warn("remembered year folder unreadable", applog.KeyRunID, row.ID, "err", err.Error())
 		return nil, faults.CodeSYS13
 	}
+	anywhere, err := r.d.Store.YearBackedUpAnywhere(ctx, row.FY)
+	if err != nil {
+		r.d.Log.Warn("year backed-up state unreadable", applog.KeyRunID, row.ID, "err", err.Error())
+		return nil, faults.CodeSYS13
+	}
 	known := fy.RememberedOrLegacy(rem, f, copied)
-	p := fy.PlanPass(dirs, f, known)
+	p := fy.PlanPass(dirs, f, known, anywhere)
 	if rem == "" && known != "" && !p.Missing {
 		// A year copied before P117: its canonical destination name is stored at this pass's copy.
 		p.Remember = known

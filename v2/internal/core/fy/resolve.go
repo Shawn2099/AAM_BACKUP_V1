@@ -27,9 +27,9 @@ type PassPlan struct {
 	// Missing: no source folder matches the year (renamed to something that does not match, deleted,
 	// or not made yet). Folder then names the folder that is looked for.
 	Missing bool
-	// BackedUp: the year was backed up to this destination before. A missing folder then stops the
-	// year with a critical mail and is never created again (P78, P115, P191); otherwise it may be
-	// created (P116, P182).
+	// BackedUp: the year was backed up before, to this destination or to the other one. A missing
+	// folder then stops the year with a critical mail and is never created again, by either
+	// destination's pass (P78, P115, P191); otherwise it may be created (P116, P182).
 	BackedUp bool
 	// Several lists the source folders when more than one matches the year (sorted). The year stops
 	// on both destinations with one mail naming them, and resumes once only one is left (P192).
@@ -40,7 +40,9 @@ type PassPlan struct {
 }
 
 // PlanPass decides the folder of year f's pass from the names of the source root's direct subfolders as
-// the pass reads them and the destination name remembered for the year on this destination (P17, P78,
+// the pass reads them, the destination name remembered for the year on this destination, and whether the
+// year was backed up to any destination (backedUpAnywhere: one source folder, so a year copied to the NAS
+// only is as much "backed up" for the cloud's pass) (P17, P78,
 // P85, P113, P115, P116, P117, P178, P182, P192, FY-3). It is the one rule for every reader of a year
 // folder: backup passes and the audit.
 //
@@ -54,9 +56,9 @@ type PassPlan struct {
 //     backed-up year looks for the name a new folder would get (PlanFolder).
 //
 // The result does not depend on listing order.
-func PlanPass(dirs []string, f FY, remembered string) PassPlan {
+func PlanPass(dirs []string, f FY, remembered string, backedUpAnywhere bool) PassPlan {
 	res := ResolveFolders(dirs, []FY{f})[f]
-	plan := PassPlan{BackedUp: remembered != ""}
+	plan := PassPlan{BackedUp: remembered != "" || backedUpAnywhere}
 	switch {
 	case res.None():
 		plan.Missing = true

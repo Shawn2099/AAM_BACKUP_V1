@@ -354,3 +354,26 @@ func TestYearFolder_LegacyCopyKeepsCanonicalDestination(t *testing.T) {
 		t.Fatalf("legacy name not stored: %q", v)
 	}
 }
+
+// P78 across destinations: a year copied to the NAS only (the cloud did not run that night) whose folder then goes
+// missing stops on the cloud too. The cloud's pass must not create the folder again: an empty new folder would end
+// the cloud's pass good, close the mail, and leave the NAS blocked on an empty source.
+func TestYearFolder_BackedUpOnOneDestinationOnlyNotRecreatedByTheOther(t *testing.T) {
+	g := yfRig(t, true, "Archive", "FY 26-27", "FY 27-28")
+	g.yfNight("nas", yfJan2)
+	if err := os.RemoveAll(filepath.Join(g.src, "FY 27-28")); err != nil {
+		t.Fatal(err)
+	}
+	before := p182Dirs(t, g.src)
+	g.env.Clock.Advance(24 * time.Hour)
+	for _, tn := range []string{"cloud", "nas"} {
+		rows := g.yfNight(tn, yfJan2.Add(24*time.Hour))
+		g.wantStatus(rows[yfNext].ID, "FAILED", "fault", faults.CodeFY05)
+	}
+	if got := p182Dirs(t, g.src); !reflect.DeepEqual(got, before) {
+		t.Fatalf("source folders %v -> %v: the folder backed up to the NAS was made again by the cloud's pass", before, got)
+	}
+	if inc := g.yfOpenIncidents(); len(inc) != 1 || inc[0].FY != yfNext || inc[0].Sends != 1 {
+		t.Fatalf("incidents = %+v, want one for %s mailed once", inc, yfNext)
+	}
+}
