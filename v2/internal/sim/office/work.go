@@ -546,7 +546,7 @@ func (a *Actor) largeDaily(i int, t time.Time) error {
 // sameSizeRewrite writes a file twice within two seconds, both times with the same size.
 func (a *Actor) sameSizeRewrite(rel string) error {
 	if rel == "" {
-		rel = a.pickFile(nil)
+		rel = a.pickOpenFile(nil)
 	}
 	if rel == "" || a.busyAt(rel) {
 		return nil
@@ -571,7 +571,7 @@ func (a *Actor) sameSizeRewrite(rel string) error {
 // were (exp A9); if Windows does change the time, it is recorded in the journal, not hidden.
 func (a *Actor) mmapWrite(rel string) error {
 	if rel == "" {
-		rel = a.pickFile(func(f string) bool { return a.sizes[f] >= 4096 })
+		rel = a.pickOpenFile(func(f string) bool { return a.sizes[f] >= 4096 })
 	}
 	if rel == "" || a.busyAt(rel) {
 		return nil

@@ -11,7 +11,7 @@
 #   cloud run; 1 January activates FY27-28 (P181, P182).
 # Lane folder on the share: \\DESKTOP-N7II2M6\aam_nas\aam_sim_L00e only (FY26-27, _versions and the root
 # marker of the share are never touched). The bucket is the local stand-in. Small data: 90 files of 0.5 to
-# 2 MB (about 45 in each year), 8 clients per year, so the mistake deletes about 25 to 30 files of FY26-27.
+# 2 MB (about 45 in each year), 8 clients per year, so the mistake deletes over 30 of the about 65 files of FY26-27.
 #
 # The share password is never in this file: aamsim takes it from AAM_INT_NAS_PASSWORD, which the launcher
 # (tools/harness/box_lane_days.ps1 -NasSecretDpapi) sets in memory only.
@@ -69,14 +69,14 @@ actor = "office"
 event = "deny_file"
 params = { hours = 20.0 }
 
-# Day 2 16:40, after night 1's backup: whole client folders of FY26-27 deleted by mistake, at least 25 files
-# (over the limit of 20 for a year of about 50 files).
+# Day 2 16:40, after night 1's backup: whole client folders of FY26-27 deleted by mistake, at least 34 files
+# (over the limit of 20 for a year of about 65 files, with a margin for names the program does not copy).
 [[events]]
 day = 2
 at = "16:40"
 actor = "office"
 event = "mass_delete"
-params = { files = 25, year = "FY26-27" }
+params = { files = 34, year = "FY26-27" }
 
 # Night 2: the mail server is down from 21:00 to 03:00, over both night-2 runs.
 [[events]]

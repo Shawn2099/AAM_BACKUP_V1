@@ -47,6 +47,30 @@ func TestEventsPickOpenYears(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// The special writers (same_size_rewrite, mmap_write) with no path pick an open year too.
+	for k := 0; k < 10; k++ {
+		if err := f.a.sameSizeRewrite(""); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.a.mmapWrite(""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = f.jw.Sync()
+	special := 0
+	for _, l := range actionLines(t, f.jpath) {
+		x := strings.Split(l, "|") // op|path|to|dir|kind|...
+		if x[0] != "write" || (x[4] != "rewrite" && x[4] != "mmap") {
+			continue
+		}
+		special++
+		if !strings.HasPrefix(x[1], "FY26-27/") {
+			t.Fatalf("a special writer changed a file outside the open year: %s", l)
+		}
+	}
+	if special == 0 {
+		t.Fatal("the special writers changed nothing")
+	}
 	if len(f.a.denied) == 0 {
 		t.Fatal("deny_file denied nothing")
 	}
