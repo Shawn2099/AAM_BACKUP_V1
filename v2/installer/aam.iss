@@ -5,7 +5,9 @@
 ; a folder only Administrators and SYSTEM can open, runs `aam.exe install --answers <file> --quiet`, deletes the
 ; folder (aam.exe also zeroes and deletes the file on read), and shows the install report. The report (no
 ; secrets) is kept as %ProgramData%\AAM\install-report-<time>.txt.
-; Upgrade (config.toml exists): no wizard pages; `aam.exe install --upgrade` keeps the settings.
+; Upgrade (config.toml exists): no wizard pages. The new files go to a staging folder under {tmp}, and the
+; installed {app}\aam.exe runs `install --upgrade --new-bin <staging>`: it stops the service, keeps the old
+; binaries as *.prev, copies the new ones into {app} and starts the service; the settings are kept.
 ; Silent first install: AAMBackupSetup-<ver>.exe /VERYSILENT /ANSWERS=<absolute path of an answers file>.
 ;
 ; Build with tools\build.ps1 -Installer (it passes MyAppVersion and DistDir).
@@ -44,9 +46,14 @@ SolidCompression=yes
 WizardStyle=modern
 
 [Files]
-Source: "{#DistDir}\aam.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#RcloneExe}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#DistDir}\THIRD_PARTY_LICENSES.txt"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+; First install: straight into {app}.
+Source: "{#DistDir}\aam.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: not IsUpgrade
+Source: "{#RcloneExe}"; DestDir: "{app}"; Flags: ignoreversion; Check: not IsUpgrade
+Source: "{#DistDir}\THIRD_PARTY_LICENSES.txt"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist; Check: not IsUpgrade
+; Upgrade: staged. The running service keeps {app}\aam.exe until `aam install --upgrade` swaps the files.
+Source: "{#DistDir}\aam.exe"; DestDir: "{tmp}\aam-newbin"; Flags: ignoreversion; Check: IsUpgrade
+Source: "{#RcloneExe}"; DestDir: "{tmp}\aam-newbin"; Flags: ignoreversion; Check: IsUpgrade
+Source: "{#DistDir}\THIRD_PARTY_LICENSES.txt"; DestDir: "{tmp}\aam-newbin"; Flags: ignoreversion skipifsourcedoesntexist; Check: IsUpgrade
 
 [Icons]
 Name: "{group}\Restore AAM Backup"; Filename: "{app}\{#MyAppExeName}"; Parameters: "restore"
@@ -243,6 +250,11 @@ end;
 
 // ---------------------------------------------------------------- setup start
 
+function IsUpgrade(): Boolean;
+begin
+  Result := UpgradeMode;
+end;
+
 function InitializeSetup(): Boolean;
 begin
   Result := True;
@@ -251,8 +263,17 @@ begin
   AnswersDir := '';
   if UpgradeMode then
   begin
+    if AnswersParam <> '' then
+    begin
+      // An upgrade keeps the settings; new answers on an installed machine go to aam.exe directly.
+      SuppressibleMsgBox('AAM Backup is already installed, so setup upgrades it and keeps its settings; ' +
+        'it does not take /ANSWERS. To apply an answers file, run as administrator:' + #13#10 +
+        'aam.exe install --answers <file> --quiet' + #13#10 + #13#10 +
+        'The answers file was not touched: ' + AnswersParam, mbCriticalError, MB_OK, IDOK);
+      Result := False;
+      Exit;
+    end;
     Log('Existing install found: upgrade, settings are kept.');
-    AnswersParam := '';
     Exit;
   end;
   if AnswersParam <> '' then
@@ -494,7 +515,7 @@ begin
   TmpReport := ExpandConstant('{tmp}\aam-report.txt');
   TmpOut := ExpandConstant('{tmp}\aam-output.txt');
   if UpgradeMode then
-    Params := 'install --upgrade --quiet --new-bin "' + ExpandConstant('{app}') + '" --report "' + TmpReport + '"'
+    Params := 'install --upgrade --quiet --new-bin "' + ExpandConstant('{tmp}\aam-newbin') + '" --report "' + TmpReport + '"'
   else
   begin
     if AnswersParam <> '' then
@@ -539,10 +560,15 @@ begin
   end
   else if RC = 0 then
     Head := 'AAM Backup is set up.'
+  else if UpgradeMode then
+    Head := 'aam.exe install --upgrade ended with exit code ' + IntToStr(RC) + '. Read the report below. ' +
+      'The previous program files are kept as aam.exe.prev and rclone.exe.prev in ' + ExpandConstant('{app}') + '.'
+  else if FileExists(ExpandConstant('{commonappdata}\AAM\config.toml')) then
+    Head := 'aam.exe install ended with exit code ' + IntToStr(RC) + '. AAM Backup is installed with these settings. ' +
+      'Read the report below; fix the cause on the dashboard, or run "aam.exe install --answers <file>" as administrator.'
   else
-    Head := 'aam.exe install ended with exit code ' + IntToStr(RC) + '. The program files are installed. ' +
-      'Read the report below, correct the cause and run setup again (or "aam.exe install --answers <file>"), ' +
-      'or fix it on the dashboard.';
+    Head := 'aam.exe install ended with exit code ' + IntToStr(RC) + '. The program files are installed but not set up. ' +
+      'Read the report below, correct the cause and run this setup again.';
   if Kept <> '' then Head := Head + #13#10 + 'Report saved: ' + Kept;
   Log(Head);
   Log('aam.exe install exit code: ' + IntToStr(RC));
