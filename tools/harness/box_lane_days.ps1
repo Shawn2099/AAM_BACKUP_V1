@@ -19,7 +19,8 @@
 # lane's folder) as well as the status file in the kit folder.
 #
 # A day "fails" when aamsim exits non-zero, or (with -StopOnDiff, the default) when the day's row has judge
-# differences. The lane's state, results and box objects are kept for inspection; resume with -FromDay N.
+# differences. -NoStopOnDiff runs every day (`-StopOnDiff $false` binds only under -Command, not -File).
+# The lane's state, results and box objects are kept for inspection; resume with -FromDay N.
 # It never touches C:\AAMBackup* or the AamBackup services.
 param(
     [string]$Kit = 'C:\aam_labkit',
@@ -28,11 +29,13 @@ param(
     [int]$ToDay = 3,
     [string]$LabRoot = 'C:\aam_sim',
     [bool]$StopOnDiff = $true,
+    [switch]$NoStopOnDiff,   # run every day even with judge differences (a [bool] cannot be given with -File)
     [string]$NasSecretDpapi = '',
     [string]$NasSecretKey = 'nas_password',
     [string]$LogDir = ''
 )
 $ErrorActionPreference = 'Stop'
+if ($NoStopOnDiff) { $StopOnDiff = $false }
 $sc = Join-Path $Kit $Scenario
 $name = (Select-String -Path $sc -Pattern '^name\s*=\s*"(L\d\d[^"_]*)' | Select-Object -First 1).Matches.Groups[1].Value
 $base = Join-Path $LabRoot $name
