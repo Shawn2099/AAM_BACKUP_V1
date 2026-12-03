@@ -21,6 +21,7 @@ var expectedFaults = []struct {
 	{"AAM-SRC-02", "Source folder cannot be read", KindAction, false, "run_failed"},
 	{"AAM-SRC-03", "Source looks empty but the backup has files", KindAction, false, "blocked"},
 	{"AAM-SRC-04", "Financial-year folder could not be created", KindAction, false, "run_failed"},
+	{"AAM-SRC-05", "The source drive has changed", KindAction, true, "serial"},
 	// Target (7)
 	{"AAM-DST-07", "Backup target is this server", KindAction, false, "blocked"},
 	{"AAM-DST-08", "Backup target is a different disk or bucket", KindAction, false, "blocked"},
@@ -45,7 +46,10 @@ var expectedFaults = []struct {
 	{"AAM-CLD-05", "Not allowed to save in the bucket", KindAction, false, "run_failed"},
 	{"AAM-CLD-06", "Bucket not found", KindAction, false, "run_failed"},
 	{"AAM-CLD-07", "Google Cloud account or quota problem", KindAction, false, "run_failed"},
-	// Deletions (3)
+	// Deletions (1)
+	{"AAM-DEL-01", "Many files were deleted from the backup", KindAction, true, "deletion"},
+	// Snapshot (1)
+	{"AAM-SNP-01", "Backups are running without a snapshot", KindAction, true, "snapshot"},
 	// Checks (2)
 	{"AAM-CHK-01", "Daily check found differences after the copy", KindAction, false, "run_failed"},
 	{"AAM-CHK-02", "Daily check could not run", KindAction, false, "run_failed"},
@@ -59,7 +63,7 @@ var expectedFaults = []struct {
 	{"AAM-AUD-01", "Weekly safety audit found differences", KindAction, false, "audit"},
 	{"AAM-AUD-02", "Weekly safety audit could not finish", KindWarning, false, "audit"},
 	// Locked (1)
-	{"AAM-LCK-01", "A file has not been backed up because it is always open", KindAction, false, "locked"},
+	{"AAM-LCK-01", "Files have not been backed up for 3 nights or more", KindAction, true, "locked"},
 	// Runs (7)
 	{"AAM-RUN-01", "Backup reached its time limit", KindWarning, false, "run_failed"},
 	{"AAM-RUN-02", "Some files could not be copied", KindWarning, false, "run_failed"},
@@ -95,8 +99,8 @@ var expectedFaults = []struct {
 
 func TestFLT001_002_003_Catalogue(t *testing.T) {
 	all := All()
-	if len(all) != 60 {
-		t.Fatalf("FLT-001: All() len = %d, want 60", len(all))
+	if len(all) != 63 {
+		t.Fatalf("FLT-001: All() len = %d, want 63", len(all))
 	}
 	byCode := make(map[string]Fault, len(all))
 	for _, f := range all {

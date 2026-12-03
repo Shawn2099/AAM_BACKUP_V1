@@ -162,7 +162,7 @@ func HasRepeatCadence(class, kind string) bool {
 	switch class {
 	case "run_failed", "audit", "service":
 		return kind == "ACTION"
-	case "crash_loop", "stale", "clock", "blocked", "locked":
+	case "crash_loop", "stale", "clock", "blocked", "locked", "deletion":
 		return true
 	default:
 		return false
@@ -175,6 +175,12 @@ func NextRepeatAt(class, kind string, _ bool, firstMailed, lastSent time.Time, s
 		return time.Time{}, false
 	}
 	switch class {
+	case "deletion":
+		// P45: once a day for DeletionMailDays days, counting the first mail.
+		if sends >= DeletionMailDays {
+			return time.Time{}, false
+		}
+		return lastSent.Add(24 * time.Hour), true
 	case "blocked", "locked":
 		var offset time.Duration
 		switch {
@@ -272,9 +278,11 @@ func (n *Notifier) OnRunEnd(ctx context.Context, run store.Run, info RunEndInfo)
 		return err
 	}
 
-	// 6. Locked files: escalation and file_copied closing (14 s6.8). Runs after the raise, as in 14 s6.1.
-	if err := n.lockedFilesRunEnd(ctx, run); err != nil && n.d.Log != nil {
-		n.d.Log.Warn("locked files check failed", "run_id", run.ID, "error", err.Error())
+	// 6. The run facts of a backup row: large deletion, changed source volume, without a snapshot, and the
+	// skipped files at 3 nights (one incident listing the paths, A6). Runs after the raise, as in 14 s6.1; a
+	// failure here is logged and never stops the rest of OnRunEnd.
+	if err := n.runFactsRunEnd(ctx, run); err != nil && n.d.Log != nil {
+		n.d.Log.Warn("run facts check failed", "run_id", run.ID, "error", err.Error())
 	}
 
 	// 7. FirstUploadDone INFO.
@@ -921,7 +929,7 @@ func (n *Notifier) closeIncident(ctx context.Context, inc store.Incident, note s
 
 func shouldSendResolved(class, note string) bool {
 	switch class {
-	case "run_failed", "blocked", "crash_loop", "stale", "audit", "service", "clock", "locked":
+	case "run_failed", "blocked", "crash_loop", "stale", "audit", "service", "clock", "locked", "snapshot":
 		return true
 	case "final":
 		return note == "good_run"

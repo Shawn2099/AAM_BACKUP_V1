@@ -1,0 +1,188 @@
+package notify
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+
+	"aam/internal/core/faults"
+	"aam/internal/core/status"
+	"aam/internal/store"
+)
+
+// runFactsRunEnd turns the facts a finished backup row records in detail_json into incidents (P43/P45 large
+// deletion, P147 changed source volume, P54 without a snapshot, ARCHITECTURE s6 skipped files and A6 one mail
+// per run). The rules are in RunFactsDecide; this gathers the inputs and applies the result. Every part runs even
+// when another fails; the errors are joined.
+func (n *Notifier) runFactsRunEnd(ctx context.Context, run store.Run) error {
+	if run.Job != "backup" || run.Target == "" {
+		return nil
+	}
+	switch status.Status(run.Status) {
+	case status.Queued, status.Running, status.Missed, status.Retired:
+		return nil
+	}
+	facts := parseRunFacts(run.DetailJSON)
+	in := RunFactsIn{
+		WithoutSnapshot: facts.WithoutSnapshot,
+		Good:            status.IsGood(run.Job, status.Status(run.Status)),
+	}
+	if facts.Deletions != nil && facts.Deletions.OverLimit != nil {
+		in.OverLimit = *facts.Deletions.OverLimit
+	}
+	if facts.SourceVolume != nil {
+		in.SerialVerdict = facts.SourceVolume.Verdict
+	}
+
+	var errs []error
+	if facts.WithoutSnapshot != nil && *facts.WithoutSnapshot {
+		nights, err := n.snapshotNights(ctx, run)
+		errs = append(errs, err)
+		in.SnapshotNights = nights
+	}
+	var critical []store.SkippedPath
+	if run.FY != "" {
+		rows, err := n.d.DB.SkippedPaths(ctx, run.Target, run.FY)
+		if err != nil {
+			// Unknown: neither raise nor close on this row.
+			errs = append(errs, err)
+			in.Good = false
+		} else {
+			critical = SkippedCriticalPaths(rows, run.ID)
+			in.SkippedCritical = len(critical)
+		}
+	}
+
+	out := RunFactsDecide(in)
+	runID := run.ID
+	target := faults.TargetPhrase(run.Target)
+
+	if out.Deletion {
+		d := facts.Deletions
+		vars := map[string]string{"target": target, "fy": run.FY, "count": faults.FormatCount(int64(d.Files)), "top_folders": folderLine(facts)}
+		if d.Limit != nil {
+			vars["allowance"] = faults.FormatCount(*d.Limit)
+		}
+		// One incident per destination, year and night, so a retry on the same night does not mail again.
+		errs = append(errs, n.Raise(ctx, Event{Code: faults.CodeDEL01, Target: run.Target, FY: run.FY, Extra: nightOf(run.ScheduledFor), RunID: &runID, Vars: vars}))
+	}
+	errs = append(errs, n.closeDeletionNotices(ctx, run))
+
+	if out.Serial {
+		// One source for every destination: the key has no target or year, and the new serial, so a later night
+		// with the same new disk is the same incident (once per change).
+		vars := map[string]string{}
+		if cfg := n.cfg(); cfg != nil {
+			vars["source"] = cfg.Source.Path
+		}
+		errs = append(errs, n.Raise(ctx, Event{Code: faults.CodeSRC05, Extra: facts.SourceVolume.Current, RunID: &runID, Vars: vars}))
+	}
+	if out.SerialClose {
+		errs = append(errs, n.closeClass(ctx, nil, "", "serial", "serial_same", runID))
+	}
+
+	if out.Snapshot {
+		vars := map[string]string{"target": target, "days": strconv.Itoa(in.SnapshotNights)}
+		errs = append(errs, n.Raise(ctx, Event{Code: faults.CodeSNP01, Target: run.Target, RunID: &runID, Vars: vars}))
+	}
+	if out.SnapshotClose {
+		t := run.Target
+		errs = append(errs, n.closeClass(ctx, &t, "", "snapshot", "snapshot_made", runID))
+	}
+
+	if out.Skipped {
+		paths := make([]string, len(critical))
+		longest := 0
+		for i, p := range critical {
+			paths[i] = p.Path
+			if p.Streak > longest {
+				longest = p.Streak
+			}
+		}
+		vars := map[string]string{"target": target, "fy": run.FY, "count": strconv.Itoa(len(critical)),
+			"days": strconv.Itoa(longest), "paths": ListLine(paths, listRuneBudget)}
+		errs = append(errs, n.Raise(ctx, Event{Code: faults.CodeLCK01, Target: run.Target, FY: run.FY, RunID: &runID, Vars: vars}))
+	}
+	if out.SkippedClose {
+		t := run.Target
+		errs = append(errs, n.closeClass(ctx, &t, run.FY, "locked", "file_copied", runID))
+	}
+	return errors.Join(errs...)
+}
+
+// folderLine is the "top_folders" text of a large deletion: "Folder (N files)" items, most files first.
+func folderLine(f runFacts) string {
+	if f.Deletions == nil {
+		return ""
+	}
+	items := make([]string, 0, len(f.Deletions.Folders))
+	for _, fc := range f.Deletions.Folders {
+		name := fc.Folder
+		if name == "" {
+			name = "(top folder)"
+		}
+		items = append(items, fmt.Sprintf("%s (%s files)", name, faults.FormatCount(int64(fc.Files))))
+	}
+	return ListLine(items, listRuneBudget)
+}
+
+// snapshotNights counts the newest consecutive nights of (target, fy) backed up without a snapshot: the newest
+// row of each night, stopping at a night with a snapshot or with no record of it.
+func (n *Notifier) snapshotNights(ctx context.Context, run store.Run) (int, error) {
+	older, err := n.d.DB.BackupRowsNewestFirst(ctx, run.Target, run.FY, 0)
+	if err != nil {
+		return 0, err
+	}
+	all := []store.Run{run}
+	for _, r := range older {
+		if r.ID < run.ID {
+			all = append(all, r)
+		}
+	}
+	seen := map[string]bool{}
+	var flags []*bool
+	for _, r := range all {
+		night := nightOf(r.ScheduledFor)
+		if seen[night] {
+			continue
+		}
+		seen[night] = true
+		flags = append(flags, parseRunFacts(r.DetailJSON).WithoutSnapshot)
+	}
+	return SnapshotNightsInRow(flags), nil
+}
+
+// closeClass closes the open incidents of class for target (nil = every target) and fy ("" = any year).
+func (n *Notifier) closeClass(ctx context.Context, target *string, fy, class, note string, runID int64) error {
+	open, err := n.d.DB.OpenIncidents(ctx, target)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, inc := range open {
+		if inc.Class != class || (fy != "" && inc.FY != fy) {
+			continue
+		}
+		errs = append(errs, n.closeIncident(ctx, inc, note, &runID))
+	}
+	return errors.Join(errs...)
+}
+
+// closeDeletionNotices closes the large-deletion incidents of (target, fy) that have had their DeletionMailDays
+// mails (P45). Nothing is held, so there is nothing else to wait for; no RESOLVED mail.
+func (n *Notifier) closeDeletionNotices(ctx context.Context, run store.Run) error {
+	t := run.Target
+	open, err := n.d.DB.OpenIncidents(ctx, &t)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, inc := range open {
+		if inc.Class != "deletion" || inc.FY != run.FY || inc.Sends < DeletionMailDays {
+			continue
+		}
+		errs = append(errs, n.closeIncident(ctx, inc, "notice_done", nil))
+	}
+	return errors.Join(errs...)
+}

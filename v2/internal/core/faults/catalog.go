@@ -39,6 +39,15 @@ var catalog = []Fault{
 		Steps: []string{"Create the folder {fy} inside {source} by hand (right-click, New, Folder).", "If that also fails, forward this email to support."},
 		Vars:  []string{"fy", "source"},
 	},
+	{
+		// P147: reported, never a block. One mail per new serial; the dashboard notice stays until acknowledged.
+		Code: CodeSRC05, Title: "The source drive has changed", Kind: KindAction, Critical: true, Status: "(any; report only)", Retry: "no", Class: "serial",
+		Who:   []Who{WhoYou, WhoSupport},
+		What:  "The disk that holds {source} is not the one recorded at setup (its volume serial number changed). This is expected after a disk was replaced or restored from a backup. The backup went on as normal.",
+		Risk:  "Not if the disk was changed on purpose. If nobody changed it, the backup may be reading a different disk than before.",
+		Steps: []string{"If the disk was replaced or restored on purpose: open the dashboard and acknowledge the notice.", "If nobody changed the disk, call support before tonight's backup."},
+		Vars:  []string{"source"},
+	},
 
 	// Backup target (both legs)
 	{
@@ -214,6 +223,26 @@ var catalog = []Fault{
 		Vars:  nil,
 	},
 
+	// Deletions (P43, P45, SAFE-4): applied and reported, never held.
+	{
+		Code: CodeDEL01, Title: "Many files were deleted from the backup", Kind: KindAction, Critical: true, Status: "(any; report only)", Retry: "no", Class: "deletion",
+		Who:   []Who{WhoYou},
+		What:  "Tonight's {target} of {fy} removed {count} files from the backup, more than the set limit of {allowance}, because they were deleted, moved or renamed on the server. Folders with the most deletions: {top_folders}",
+		Risk:  "Not yet. The removed files are kept for 90 days among the backup's old versions and can be restored.",
+		Steps: []string{"Check with your staff that these files were deleted or moved on purpose. If so, nothing is needed.", "If not, call support at once: the files can be restored for 90 days."},
+		Vars:  []string{"target", "fy", "count", "allowance", "top_folders"},
+	},
+
+	// Snapshot (P54, P157, ARCHITECTURE s5)
+	{
+		Code: CodeSNP01, Title: "Backups are running without a snapshot", Kind: KindAction, Critical: true, Status: "(any; report only)", Retry: "no", Class: "snapshot",
+		Who:   []Who{WhoSupport},
+		What:  "The {target} has run without a snapshot of the source drive for {days} nights in a row, so it read the files directly from the drive.",
+		Risk:  "Files that were open at backup time may have been skipped. All other files are backed up.",
+		Steps: []string{phraseFwd + " The Windows snapshot service (Volume Shadow Copy) on the server needs checking."},
+		Vars:  []string{"target", "days"},
+	},
+
 	// Checks
 	{
 		Code: CodeCHK01, Title: "Daily check found differences after the copy", Kind: KindAction, Status: "CHECK_FAILED", Retry: "no", Class: "run_failed",
@@ -286,14 +315,14 @@ var catalog = []Fault{
 		Vars:  []string{"target"},
 	},
 
-	// Locked files
+	// Skipped (locked or unreadable) files: one mail per run listing the paths (A6), at 3 nights (ARCHITECTURE s13).
 	{
-		Code: CodeLCK01, Title: "A file has not been backed up because it is always open", Kind: KindAction, Status: "(SKIPPED_FILES)", Retry: "no", Class: "locked",
+		Code: CodeLCK01, Title: "Files have not been backed up for 3 nights or more", Kind: KindAction, Critical: true, Status: "(SKIPPED_FILES)", Retry: "no", Class: "locked",
 		Who:   []Who{WhoYou},
-		What:  "{path} has not been backed up to the {target} for {days} days, because a program keeps it open at backup time.",
-		Risk:  "The latest version of this one file is not in the backup. All other files are backed up.",
-		Steps: []string{"Close the program that keeps it open (for example Tally or Excel) before the backup time.", "If it must stay open, ask us about VSS."},
-		Vars:  []string{"path", "target", "days"},
+		What:  "{count} files or folders could not be read for the {target} of {fy} on 3 or more nights in a row (the longest for {days} nights), so their latest versions are not in the backup: {paths}",
+		Risk:  "The latest versions of these files are not in the backup. All other files are backed up.",
+		Steps: []string{"Close the programs that keep these files open (for example Tally or Excel) before the backup time, or check that the backup may read them.", "If they must stay open, tell support."},
+		Vars:  []string{"count", "target", "fy", "days", "paths"},
 	},
 
 	// Runs

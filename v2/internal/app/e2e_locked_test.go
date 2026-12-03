@@ -1,24 +1,24 @@
 package app
 
-// E2E-144 (04 FLOWS s12, row "Locked escalation (a) and (b)"): the composed app's notifier raises one
-// AAM-LCK-01 ACTION for a locked path and closes it with file_copied when a later good row no longer lists it.
+// E2E-144, brought to ARCHITECTURE s6 and s13 ("a file skipped 3 nights is critical", one mail per run, A6):
+// the composed app's notifier raises one critical AAM-LCK-01 for (target, year) when a path's skipped_paths
+// streak reaches 3, and closes it with file_copied when a later good row no longer skips it. The 7-row rule and
+// the baseline rule (b) are gone.
 //
 // Rigs: the composed app from c20cCompose (real SQLite in tempenv, loopback SMTP sink with AUTH and STARTTLS,
-// fake clock). The backup rows are seeded with detail_json {"locked_count":1,"locked_paths":[P]} because the
-// runner does not write those keys yet (D-237 is being added by another agent). The ending row is handed to
-// the composed notifier's OnRunEnd directly, as the runner does at run end. Rows are seeded one night at a
-// time, oldest first, so each OnRunEnd sees only the rows that exist at that point.
+// fake clock). Each night writes the row's detail (skipped, locked_count, locked_paths) and its skipped_paths
+// record as the runner's pipeline does, then hands the row to the composed notifier's OnRunEnd. Rows are seeded
+// one night at a time, oldest first.
 
 import (
 	"context"
-	"crypto/sha1"
-	"encoding/hex"
 	"encoding/json"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"aam/internal/buildinfo"
 	"aam/internal/core/faults"
 	"aam/internal/notify"
 	"aam/internal/store"
@@ -32,20 +32,25 @@ const (
 	e2eDAlertMail  = "ops@example.test"
 )
 
-// e2eDLockedDetail is the detail_json of a backup row that lists the given locked paths (07 s6.8.3).
-func e2eDLockedDetail(count int, paths ...string) string {
-	if paths == nil {
-		paths = []string{}
-	}
-	b, _ := json.Marshal(map[string]any{"locked_count": count, "locked_paths": paths})
-	return string(b)
-}
-
-// e2eDNight inserts one terminal backup row for (cloud, FY26-27) started at the given night, and returns it.
-func e2eDNight(t *testing.T, env *tempenv.Env, at time.Time, detail string) store.Run {
+// e2eDNight inserts one terminal backup row for (cloud, FY26-27) started at the given night that skipped the
+// given paths, records them in skipped_paths as the runner's recordSkipped does, and returns the row.
+func e2eDNight(t *testing.T, env *tempenv.Env, at time.Time, paths ...string) store.Run {
 	t.Helper()
 	ctx := context.Background()
 	env.Clock.Set(at)
+	if paths == nil {
+		paths = []string{}
+	}
+	d := map[string]any{"locked_count": len(paths), "locked_paths": paths, "without_snapshot": false}
+	var sp []map[string]string
+	for _, p := range paths {
+		sp = append(sp, map[string]string{"path": p, "kind": "file"})
+	}
+	if len(sp) > 0 {
+		d["skipped"] = sp
+	}
+	b, _ := json.Marshal(d)
+	detail := string(b)
 	var id int64
 	if err := env.DB.Write(ctx, func(tx *store.Tx) error {
 		var err error
@@ -60,7 +65,20 @@ func e2eDNight(t *testing.T, env *tempenv.Env, at time.Time, detail string) stor
 	}); err != nil {
 		t.Fatalf("insert backup row at %s: %v", at, err)
 	}
-	term := store.Terminal{Status: "SUCCESS", EndedAt: at, DetailPatch: "{}"}
+	st := "SUCCESS"
+	if len(paths) > 0 {
+		st = "SKIPPED_FILES"
+		night := at.In(buildinfo.IST())
+		rec := store.SkippedRecord{Target: "cloud", FY: e2eDLockedFY, Night: night.Format("2006-01-02"),
+			PrevNight: night.AddDate(0, 0, -1).Format("2006-01-02"), RunID: id}
+		for _, p := range paths {
+			rec.Paths = append(rec.Paths, store.SkippedPathIn{Path: p, Kind: "file", Msg: "locked"})
+		}
+		if err := env.DB.RecordSkippedPaths(ctx, rec); err != nil {
+			t.Fatalf("record skipped paths: %v", err)
+		}
+	}
+	term := store.Terminal{Status: st, EndedAt: at, DetailPatch: "{}"}
 	if err := env.DB.Write(ctx, func(tx *store.Tx) error { return tx.Finish(ctx, id, term) }); err != nil {
 		t.Fatalf("finish backup row %d: %v", id, err)
 	}
@@ -90,10 +108,9 @@ func e2eDMailCount(sink *smtpsink.Sink, prefix string) int {
 	return n
 }
 
-// e2eDIncidentKey is the incident key of the locked path on cloud FY26-27 (14 s6.8 step 4).
+// e2eDIncidentKey is the skipped-files incident key of cloud FY26-27: one per destination and year (A6).
 func e2eDIncidentKey() string {
-	sum := sha1.Sum([]byte(strings.ToLower(e2eDLockedPath)))
-	return notify.IncidentKey("locked", "cloud", e2eDLockedFY, faults.CodeLCK01, hex.EncodeToString(sum[:])[:12])
+	return notify.IncidentKey("locked", "cloud", e2eDLockedFY, faults.CodeLCK01, "")
 }
 
 // e2eDCompose composes the app with the loopback sink, and alerts set so ACTION mails have a recipient.
@@ -110,43 +127,41 @@ func e2eDCompose(t *testing.T, env *tempenv.Env, sink *smtpsink.Sink) *App {
 	return a
 }
 
-// TestE2E_144a_SevenNightsLockedOneActionThenFileCopied: the path is locked in each of 7 nights, which raises
-// exactly one AAM-LCK-01 ACTION. The next night a good row no longer lists it, which closes the incident with
-// note file_copied and sends one RESOLVED mail.
-func TestE2E_144a_SevenNightsLockedOneActionThenFileCopied(t *testing.T) {
+// TestE2E_144a_ThreeNightsSkippedOneCriticalThenFileCopied: the path is skipped on 3 nights in a row, which
+// raises exactly one critical AAM-LCK-01. The next night a good row no longer skips it, which closes the incident
+// with note file_copied and sends one RESOLVED mail.
+func TestE2E_144a_ThreeNightsSkippedOneCriticalThenFileCopied(t *testing.T) {
 	env := c20cEnv(t)
 	sink := c20cSink(t)
 	a := e2eDCompose(t, env, sink)
 	base := env.Clock.Now()
 	night := func(i int) time.Time { return base.Add(-time.Duration(i) * 24 * time.Hour) }
 
-	// Nights 6..0 (oldest first), each listing the path. The 7th night (i=0) is the one that escalates.
-	for i := 6; i >= 0; i-- {
-		run := e2eDNight(t, env, night(i), e2eDLockedDetail(1, e2eDLockedPath))
-		e2eDEnd(t, a, run)
+	// Nights 2..0 (oldest first), each skipping the path. The 3rd night (i=0) is the one that escalates.
+	for i := 2; i >= 0; i-- {
+		e2eDEnd(t, a, e2eDNight(t, env, night(i), e2eDLockedPath))
 		if i > 0 {
-			if n := e2eDMailCount(sink, "[AAM ACTION] "); n != 0 {
-				t.Fatalf("after %d locked nights ACTION mails = %d, want 0 before the 7th", 7-i, n)
+			if n := len(sink.Mails()); n != 0 {
+				t.Fatalf("after %d skipped nights mails = %d, want 0 before the 3rd", 3-i, n)
 			}
 		}
 	}
 	if n := len(sink.Mails()); n != 1 {
-		t.Fatalf("after 7 locked nights total mails = %d, want exactly 1 ACTION", n)
+		t.Fatalf("after 3 skipped nights total mails = %d, want exactly 1", n)
 	}
-	if n := e2eDMailCount(sink, "[AAM ACTION] "); n != 1 {
-		t.Fatalf("ACTION mails naming the path = %d, want 1", n)
+	if n := e2eDMailCount(sink, "[AAM CRITICAL] "); n != 1 {
+		t.Fatalf("CRITICAL mails naming the path = %d, want 1", n)
 	}
 
-	// Night 8: a good row that does not list the path closes the incident as file_copied.
-	copied := e2eDNight(t, env, night(-1), e2eDLockedDetail(0))
-	e2eDEnd(t, a, copied)
+	// Night 4: a good row that does not skip the path closes the incident as file_copied.
+	e2eDEnd(t, a, e2eDNight(t, env, night(-1)))
 
 	inc, err := env.DB.GetIncident(context.Background(), e2eDIncidentKey())
 	if err != nil {
 		t.Fatalf("GetIncident: %v", err)
 	}
 	if inc == nil {
-		t.Fatalf("no locked incident for the path")
+		t.Fatalf("no skipped-files incident")
 	}
 	if inc.ClosedAt == nil {
 		t.Fatalf("incident still open after a good row without the path")
@@ -157,15 +172,14 @@ func TestE2E_144a_SevenNightsLockedOneActionThenFileCopied(t *testing.T) {
 	if n := e2eDMailCount(sink, "[AAM RESOLVED] "); n != 1 {
 		t.Errorf("RESOLVED mails naming the path = %d, want 1", n)
 	}
-	if n := e2eDMailCount(sink, "[AAM ACTION] "); n != 1 {
-		t.Errorf("ACTION mails after close = %d, want still 1", n)
+	if n := e2eDMailCount(sink, "[AAM CRITICAL] "); n != 1 {
+		t.Errorf("CRITICAL mails after close = %d, want still 1", n)
 	}
 }
 
-// TestE2E_144b_BaselineTwoRowsLockedOneAction: with baseline_since:cloud set, the path locked in both of the
-// first two rows since the baseline raises one ACTION (rule b, days 2). The older row before the baseline
-// does not list the path.
-func TestE2E_144b_BaselineTwoRowsLockedOneAction(t *testing.T) {
+// TestE2E_144b_BaselineRuleGone: the old rule (b) escalated after two rows since baseline_since. Under the
+// 3-night rule two skipped nights since the baseline mail nothing; the third does, with days 3.
+func TestE2E_144b_BaselineRuleGone(t *testing.T) {
 	env := c20cEnv(t)
 	sink := c20cSink(t)
 	a := e2eDCompose(t, env, sink)
@@ -174,33 +188,29 @@ func TestE2E_144b_BaselineTwoRowsLockedOneAction(t *testing.T) {
 
 	ctx := context.Background()
 	if err := env.DB.Write(ctx, func(tx *store.Tx) error {
-		return tx.SetTime(ctx, store.KeyBaselineSince("cloud"), night(0).Add(-36*time.Hour))
+		return tx.SetTime(ctx, store.KeyBaselineSince("cloud"), night(1).Add(-12*time.Hour))
 	}); err != nil {
 		t.Fatalf("SetTime(baseline_since:cloud): %v", err)
 	}
-
-	e2eDEnd(t, a, e2eDNight(t, env, night(2), e2eDLockedDetail(0)))
-	e2eDEnd(t, a, e2eDNight(t, env, night(1), e2eDLockedDetail(1, e2eDLockedPath)))
+	e2eDEnd(t, a, e2eDNight(t, env, night(3)))
+	e2eDEnd(t, a, e2eDNight(t, env, night(2), e2eDLockedPath))
+	e2eDEnd(t, a, e2eDNight(t, env, night(1), e2eDLockedPath))
 	if n := len(sink.Mails()); n != 0 {
-		t.Fatalf("after one locked row since baseline total mails = %d, want 0", n)
+		t.Fatalf("after two skipped nights since the baseline mails = %d, want 0", n)
 	}
-	e2eDEnd(t, a, e2eDNight(t, env, night(0), e2eDLockedDetail(1, e2eDLockedPath)))
-
-	if n := len(sink.Mails()); n != 1 {
-		t.Fatalf("total mails after two locked rows since baseline = %d, want exactly 1", n)
-	}
-	if n := e2eDMailCount(sink, "[AAM ACTION] "); n != 1 {
-		t.Fatalf("ACTION mails naming the path = %d, want 1", n)
+	e2eDEnd(t, a, e2eDNight(t, env, night(0), e2eDLockedPath))
+	if n := e2eDMailCount(sink, "[AAM CRITICAL] "); n != 1 || len(sink.Mails()) != 1 {
+		t.Fatalf("mails after the third night = %d (naming the path %d), want exactly 1", len(sink.Mails()), n)
 	}
 	inc, err := env.DB.GetIncident(ctx, e2eDIncidentKey())
 	if err != nil || inc == nil {
-		t.Fatalf("locked incident missing: %v", err)
+		t.Fatalf("skipped-files incident missing: %v", err)
 	}
 	var vars map[string]string
 	if err := json.Unmarshal([]byte(inc.DetailJSON), &vars); err != nil {
 		t.Fatalf("incident detail_json: %v", err)
 	}
-	if vars["days"] != "2" {
-		t.Errorf("incident days = %q, want 2 (rule b)", vars["days"])
+	if vars["days"] != "3" || vars["count"] != "1" {
+		t.Errorf("incident vars = %+v, want days 3, count 1", vars)
 	}
 }

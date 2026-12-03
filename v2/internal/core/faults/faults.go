@@ -79,6 +79,7 @@ var varFallbacks = map[string]string{
 	"retired_at":    "it stopped being backed up",
 	"hours":         "the set number of",
 	"path":          "a file",
+	"paths":         "(the list is on the dashboard)",
 	"days":          "several",
 	"nas_host":      "the NAS",
 	"missed":        "One or more",

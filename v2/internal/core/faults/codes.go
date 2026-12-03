@@ -6,6 +6,7 @@ const (
 	CodeSRC02 = "AAM-SRC-02"
 	CodeSRC03 = "AAM-SRC-03"
 	CodeSRC04 = "AAM-SRC-04"
+	CodeSRC05 = "AAM-SRC-05"
 
 	CodeDST07 = "AAM-DST-07"
 	CodeDST08 = "AAM-DST-08"
@@ -30,6 +31,10 @@ const (
 	CodeCLD05 = "AAM-CLD-05"
 	CodeCLD06 = "AAM-CLD-06"
 	CodeCLD07 = "AAM-CLD-07"
+
+	CodeDEL01 = "AAM-DEL-01"
+
+	CodeSNP01 = "AAM-SNP-01"
 
 	CodeCHK01 = "AAM-CHK-01"
 	CodeCHK02 = "AAM-CHK-02"
