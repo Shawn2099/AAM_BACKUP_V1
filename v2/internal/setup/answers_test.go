@@ -120,12 +120,9 @@ func TestAnswersNASValidateRefuses(t *testing.T) {
 		"max hours 24":            func(a *setup.Answers) { a.NASMaxHours = 24 },
 		"max hours negative":      func(a *setup.Answers) { a.NASMaxHours = -1 },
 		"mac without broadcast":   func(a *setup.Answers) { a.NASWakeBroadcast = "" },
-		"broadcast without mac":   func(a *setup.Answers) { a.NASWakeMAC = ""; a.NASShutdownAfterBackup = false },
-		"shutdown without wake": func(a *setup.Answers) {
-			a.NASWakeMAC, a.NASWakeBroadcast = "", ""
-		},
-		"password without user": func(a *setup.Answers) { a.NASUsername = "" },
-		"no firm":               func(a *setup.Answers) { a.FirmName = " " },
+		"broadcast without mac":   func(a *setup.Answers) { a.NASWakeMAC = "" },
+		"password without user":   func(a *setup.Answers) { a.NASUsername = "" },
+		"no firm":                 func(a *setup.Answers) { a.FirmName = " " },
 	}
 	for name, mut := range cases {
 		a := nasAnswers(src)

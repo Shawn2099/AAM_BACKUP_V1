@@ -75,9 +75,6 @@ func (a Answers) Validate() error {
 	if (a.NASWakeMAC == "") != (a.NASWakeBroadcast == "") {
 		return errors.New("setup: nas_wake_mac and nas_wake_broadcast go together")
 	}
-	if a.NASShutdownAfterBackup && a.NASWakeMAC == "" {
-		return errors.New("setup: nas_shutdown_after_backup needs nas_wake_mac (the NAS is shut down only when the program woke it)")
-	}
 	if a.NASPassword != "" && a.NASUsername == "" {
 		return errors.New("setup: nas_password without nas_username")
 	}

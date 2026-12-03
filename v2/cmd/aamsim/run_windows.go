@@ -72,6 +72,7 @@ type controller struct {
 	dry      bool
 	standin  bool
 	rclone   string
+	aam      string // the lab build of aam.exe (-tags testseams) to install
 	untilDay int
 	near     time.Duration
 	logw     io.Writer
@@ -101,17 +102,20 @@ type controller struct {
 	report   *timeline.Report
 	notes    map[int][]string
 	officeT0 time.Time
+
+	productInstalled bool
 }
 
 func cmdRun(args []string) error {
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
-	dry := fs.Bool("dry", false, "play the scenario with all actors against no product (the lab build does not exist yet)")
+	dry := fs.Bool("dry", false, "play the scenario with all actors against no product (without --dry the lab build given by --aam is installed)")
 	standin := fs.Bool("standin", false, "with --dry: install the clearly-marked stand-in program (NOT the product) as the lab service")
 	resume := fs.Bool("resume", false, "continue from the last complete lab day")
 	labRoot := fs.String("lab-root", labfile.DefaultRoots.Lab, "harness and program-data root")
 	srcRoot := fs.String("src-root", labfile.DefaultRoots.Src, "source root")
 	destRoot := fs.String("dest-root", labfile.DefaultRoots.Dest, "NAS share and bucket stand-in root")
-	rclone := fs.String("rclone", "", "rclone.exe 1.76.0 to copy into the lane (stand-in)")
+	rclone := fs.String("rclone", "", "rclone.exe 1.76.0 to copy into the lane (product or stand-in)")
+	aam := fs.String("aam", "", "the lab build of aam.exe (go build -tags testseams) to copy into the lane and install")
 	untilDay := fs.Int("until-day", 0, "stop after judging this lab day (0: the whole lane)")
 	near := fs.Duration("near", timelapse.DefaultNear, "real-speed margin around schedule points and events (lab time); shorter only for quick dry checks")
 	_ = fs.Parse(args)
@@ -129,7 +133,7 @@ func cmdRun(args []string) error {
 	if err != nil {
 		return err
 	}
-	c := &controller{sc: sc, scPath: fs.Arg(0), plan: plan, dry: *dry, standin: *standin, rclone: *rclone, untilDay: *untilDay, near: *near, notes: map[int][]string{}}
+	c := &controller{sc: sc, scPath: fs.Arg(0), plan: plan, dry: *dry, standin: *standin, rclone: *rclone, aam: *aam, untilDay: *untilDay, near: *near, notes: map[int][]string{}}
 	return c.run(*resume)
 }
 
@@ -370,7 +374,11 @@ func (c *controller) vhd(name, mount string, mb int) error {
 }
 
 func (c *controller) closeActors() {
-	if c.standin && c.plan.ServiceName != "" {
+	if c.productInstalled && c.plan.TaskName != "" {
+		// The watchdog task would start the service again: disabled first (cleanup removes both).
+		_ = win.LabTask(c.plan.TaskName, c.plan.TaskName, false)
+	}
+	if (c.standin || c.productInstalled) && c.plan.ServiceName != "" {
 		_ = win.StopLabService(c.plan.ServiceName, c.plan.ServiceName, time.Minute)
 	}
 	if c.office != nil {
@@ -396,13 +404,11 @@ func (c *controller) closeActors() {
 	}
 }
 
-// install is the hook where the lab build of the product is installed by its real installer path under
-// the lab names (H2). The lab build does not exist yet, so a product lane stops here.
+// install installs the lab build of the product by its real installer path under the lab names
+// (install_windows.go), or in a dry run the stand-in or nothing.
 func (c *controller) install() error {
 	if !c.dry {
-		// ===== H2 HOOK: install the lab product here (real installer, lab names, AAM_LAB_FILE on the
-		// service and the watchdog task). Not built yet. =====
-		return errors.New("H2 HOOK: the lab build of the product does not exist yet; run with --dry")
+		return c.installProduct()
 	}
 	if !c.standin {
 		c.logf("dry run: no product and no stand-in; the actors and the time-lapse run against nothing")
