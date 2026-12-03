@@ -149,7 +149,10 @@ func (w *Watcher) Tick(ctx context.Context) (paused bool) {
 	now := w.d.Now()
 	st, err := w.load(ctx)
 	if err != nil {
-		w.d.Log.Warn("clock state unreadable", applog.KeyEvent, applog.EvClock, "err", err.Error())
+		// Without the stored episode nothing is known: report paused (queue nothing) and write nothing, so a
+		// read failure never erases an open pause, its mail flags or the last good time.
+		w.d.Log.Warn("clock state unreadable: nothing is queued", applog.KeyEvent, applog.EvClock, "err", err.Error())
+		return true
 	}
 	if st.Episode.Open {
 		if w.haveFull && w.sinceFull(now) < guard.ClockRecheck {
@@ -174,16 +177,18 @@ func (w *Watcher) Tick(ctx context.Context) (paused bool) {
 }
 
 // Paused reports whether the stored episode pauses backups. An unreadable state is not paused here; the run's
-// own check decides.
+// own check decides (and fails closed on it).
 func (w *Watcher) Paused(ctx context.Context) bool {
 	st, err := w.load(ctx)
 	return err == nil && st.Episode.Pause
 }
 
 func (w *Watcher) full(ctx context.Context, now, lastStarted time.Time, p clockcheck.Purpose) Outcome {
-	st, err := w.load(ctx)
-	if err != nil {
-		w.d.Log.Warn("clock state unreadable", applog.KeyEvent, applog.EvClock, "err", err.Error())
+	st, loadErr := w.load(ctx)
+	if loadErr != nil {
+		// The verdict below then has no last good time and no episode. Nothing is written, raised or closed, so
+		// the stored episode survives a read failure; the run itself pauses (see the end of this function).
+		w.d.Log.Warn("clock state unreadable", applog.KeyEvent, applog.EvClock, "err", loadErr.Error())
 	}
 	dc := w.isDC(ctx)
 	m := w.measure(ctx, now)
@@ -218,16 +223,23 @@ func (w *Watcher) full(ctx context.Context, now, lastStarted time.Time, p clockc
 	}
 
 	res := resultOf(f, v, step, m, lastStarted, p)
-	w.raise(ctx, f, &step)
-	next := stored{LastGood: st.LastGood, Episode: step.Next}
-	if step.SaveLastGood {
-		next.LastGood = f.Now
-	}
-	if err := w.save(ctx, next, &res, f.Now); err != nil {
-		w.d.Log.Warn("clock state not written", applog.KeyEvent, applog.EvClock, "err", err.Error())
-	}
-	if step.Close {
-		w.close(ctx)
+	if loadErr != nil {
+		// A missing measurement is never "assume fine": without the stored state the run pauses.
+		step.Pause = true
+		res.Kind = clockcheck.KindSkewed
+		res.Reason = "backups paused: the clock state could not be read"
+	} else {
+		w.raise(ctx, f, &step)
+		next := stored{LastGood: st.LastGood, Episode: step.Next}
+		if step.SaveLastGood {
+			next.LastGood = f.Now
+		}
+		if err := w.save(ctx, next, &res, f.Now); err != nil {
+			w.d.Log.Warn("clock state not written", applog.KeyEvent, applog.EvClock, "err", err.Error())
+		}
+		if step.Close {
+			w.close(ctx)
+		}
 	}
 	lvl := slog.LevelInfo
 	if step.Pause || v.Kind == schedule.ClockWrong {

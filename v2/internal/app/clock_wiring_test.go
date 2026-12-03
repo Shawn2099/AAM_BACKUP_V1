@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -139,6 +140,10 @@ func TestComposedClockDomainControllerNeverChangesTime(t *testing.T) {
 			if inc == nil || inc.ClosedAt != nil {
 				t.Fatalf("incident %s = %+v, want open", key, inc)
 			}
+			// The row's own end (FAILED AAM-CLK-03) must not wipe the watcher's {skew}.
+			if cur, err := env.DB.GetIncident(context.Background(), key); err != nil || cur == nil || !strings.Contains(cur.DetailJSON, "2 h 0 min behind internet time") {
+				t.Errorf("incident detail = %+v (%v), want the skew", cur, err)
+			}
 			if got := rec.starts.Load(); got != tc.wantActions {
 				t.Errorf("time service starts = %d, want %d", got, tc.wantActions)
 			}
@@ -151,6 +156,10 @@ func TestComposedClockDomainControllerNeverChangesTime(t *testing.T) {
 			// The pause is the composed scheduler's too: it queues nothing while the clock is wrong (P160).
 			if !a.ClockWatch.Paused(context.Background()) {
 				t.Error("the composed clock watcher does not report the pause")
+			}
+			env.Clock.Advance(4 * time.Minute) // past the scheduler's startup grace
+			if rep := a.Sched.Tick(context.Background()); rep.Skipped != "clock_paused" {
+				t.Errorf("composed scheduler tick = %+v, want skipped clock_paused", rep)
 			}
 		})
 	}
@@ -179,11 +188,15 @@ func TestComposedClockWatcherWired(t *testing.T) {
 	}
 }
 
-// Production compose (no seams) reads the real domain role and uses the real time actions; a test that sets the
-// clock checker without timeOps gets no role reader, so it can never resync the test machine (P171).
+// Production compose (no seams) reads the real domain role and uses the real time actions; inside a test binary,
+// and in a test that sets the clock checker without timeOps, there is no role reader, so a test can never start
+// the time service or resync the test machine's clock (P171).
 func TestTimeOpsFor(t *testing.T) {
-	if ops := timeOpsFor(composeSeams{}); ops.isDC == nil || ops.start == nil || ops.resync == nil {
-		t.Fatal("production compose has no domain role reader or time actions")
+	if ops := realTimeOps(); ops.isDC == nil || ops.start == nil || ops.resync == nil {
+		t.Fatal("production time ops lack a domain role reader or time actions")
+	}
+	if ops := timeOpsFor(composeSeams{}); ops.isDC != nil || ops.start != nil || ops.resync != nil {
+		t.Fatal("a test binary composing with no seams got the real time actions")
 	}
 	if ops := timeOpsFor(composeSeams{clock: &clockcheck.Checker{}}); ops.isDC != nil || ops.start != nil || ops.resync != nil {
 		t.Fatal("a test compose with a clock seam got the real time actions")

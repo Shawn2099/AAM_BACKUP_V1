@@ -398,3 +398,26 @@ func TestOfflineUnverifiedRuns(t *testing.T) {
 		t.Fatalf("offline nothing wrong: raised %v resyncs %d", w.codes(), w.resyncs)
 	}
 }
+
+// An unreadable clock state is never "assume fine": the tick reports paused, the run check pauses, and nothing
+// is written, raised or closed, so the stored episode is not erased.
+func TestUnreadableStateFailsClosed(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	if err := w.env.DB.SetSetting(ctx, store.KeyClockState, "{broken"); err != nil {
+		t.Fatal(err)
+	}
+	wt := w.watcher(false)
+	if !wt.Tick(ctx) {
+		t.Fatal("tick on an unreadable state reported not paused")
+	}
+	if r := check(wt, w).Result; r.Kind != clockcheck.KindSkewed {
+		t.Fatalf("check on an unreadable state = %+v, want SKEWED (paused)", r)
+	}
+	if got := stateOf(t, w); got != "{broken" {
+		t.Fatalf("state overwritten: %q", got)
+	}
+	if len(w.raised) != 0 || w.closes != 0 {
+		t.Fatalf("raised %v closes %d on an unreadable state", w.codes(), w.closes)
+	}
+}

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"testing"
 	"time"
 
 	"aam/internal/clockcheck"
@@ -45,14 +46,21 @@ type timeOps struct {
 	settle time.Duration // the wait after a resync; zero keeps clockwatch.DefaultSyncSettle
 }
 
-// timeOpsFor picks the clock watcher's Windows surface for compose (see composeSeams.timeOps).
+// timeOpsFor picks the clock watcher's Windows surface for compose (see composeSeams.timeOps). Inside a test
+// binary (testing.Testing) the real actions are never used unless a test passes them as timeOps: a test that
+// composes the production way (New, Execute) must not start the time service or resync the machine.
 func timeOpsFor(s composeSeams) timeOps {
 	switch {
 	case s.timeOps != nil:
 		return *s.timeOps
-	case s.clock != nil:
+	case s.clock != nil, testing.Testing():
 		return timeOps{}
 	}
+	return realTimeOps()
+}
+
+// realTimeOps is the production surface: winsys reads the domain role and runs the two time actions.
+func realTimeOps() timeOps {
 	q := winsys.TimeQuery{}
 	return timeOps{isDC: q.IsDomainController, start: q.StartTimeService, resync: q.Resync}
 }
