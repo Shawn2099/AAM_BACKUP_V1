@@ -29,6 +29,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -104,6 +105,8 @@ type lbSinks struct {
 	cur  *smtpsink.Sink
 	born time.Time
 	old  []smtpsink.Mail
+
+	down atomic.Bool // fault smtp_down: the mail server refuses the connection
 }
 
 func newLbSinks(t *testing.T, every time.Duration) *lbSinks {
@@ -122,6 +125,9 @@ func (s *lbSinks) send(ctx context.Context, set mail.Settings, pw string, m mail
 	set.Host = host
 	set.Port = port
 	set.RootCAs = cur.CA()
+	if s.down.Load() {
+		set.Port = 1 // nothing listens there
+	}
 	return mail.SendWith(ctx, set, pw, m, mail.Options{
 		Backoff:  []time.Duration{50 * time.Millisecond, 200 * time.Millisecond},
 		Attempts: 3,
@@ -241,6 +247,9 @@ type lbEnv struct {
 	LaneRclone string
 	RcloneSHA  string
 	Log        *slog.Logger
+
+	ClockSkew atomic.Int64 // nanoseconds the internet time differs from the PC clock
+	DiskLow   atomic.Bool  // the PC disk is almost full
 	logFile    *os.File
 }
 
@@ -549,7 +558,7 @@ func newLbEnv(t *testing.T, c lbConf) (*lbEnv, error) {
 	})
 
 	clockSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Date", e.Clock.Now().UTC().Format(http.TimeFormat))
+		w.Header().Set("Date", e.Clock.Now().Add(time.Duration(e.ClockSkew.Load())).UTC().Format(http.TimeFormat))
 		w.WriteHeader(http.StatusOK)
 	}))
 	t.Cleanup(clockSrv.Close)
@@ -559,6 +568,16 @@ func newLbEnv(t *testing.T, c lbConf) (*lbEnv, error) {
 	seams := composeSeams{nas: e.NASDeps, clock: chk, mailSend: e.Sinks.send, cloud: e.Cloud}
 	if c.Dev {
 		seams.diskFree = diskfree.Fake // the dev PC is nearly full; the box uses the real call (nil)
+	}
+	base := seams.diskFree
+	if base == nil {
+		base = winsys.DiskFreeBytes
+	}
+	seams.diskFree = func(p string) (int64, error) {
+		if e.DiskLow.Load() {
+			return 1 << 20, nil
+		}
+		return base(p)
 	}
 	app, err := compose(e.Paths, cfg, e.Secrets, e.Log, db, e.Clock.Now, c20cEventLog{}, seams)
 	if err != nil {

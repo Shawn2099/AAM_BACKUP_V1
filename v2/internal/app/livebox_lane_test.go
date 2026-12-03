@@ -96,6 +96,9 @@ type lbLane struct {
 	lastProcs      []livebox.LiveProcess
 	selfProcs      int
 	inject         []time.Time
+
+	faults map[string]string // YYYY-MM-DD -> fault name
+	flt    *lbFault          // the fault active today
 }
 
 func (l *lbLane) add(cs ...livebox.Check) {
@@ -103,6 +106,7 @@ func (l *lbLane) add(cs ...livebox.Check) {
 		if c.Day == "" {
 			c.Day = l.dayKey
 		}
+		l.excuse(&c)
 		l.checks = append(l.checks, c)
 	}
 }
@@ -927,6 +931,10 @@ func (l *lbLane) runDay() error {
 	if err := l.churn(); err != nil {
 		return err
 	}
+	if err := l.faultStart(); err != nil {
+		return fmt.Errorf("fault: %w", err)
+	}
+	defer l.faultRevert()
 
 	// The instants of the day: every full hour, the calendar events, and the 10:00 user slot.
 	byTime := map[time.Time][]livebox.Event{}
@@ -965,6 +973,9 @@ func (l *lbLane) runDay() error {
 			limit = times[i+1]
 		}
 		evs := byTime[t]
+		if l.flt != nil && l.flt.name == "pc_off" {
+			continue // the office PC is switched off: no tick, no user
+		}
 		if err := l.instant(evs, limit); err != nil {
 			return err
 		}
@@ -979,6 +990,10 @@ func (l *lbLane) runDay() error {
 		e.Sinks.rotateIfDue()
 	}
 	e.Clock.Set(endOfDay)
+	if err := l.faultJudge(); err != nil {
+		return fmt.Errorf("fault oracle: %w", err)
+	}
+	l.faultRevert()
 	return l.endOfDay()
 }
 
@@ -1095,6 +1110,9 @@ func TestLiveboxLane(t *testing.T) {
 		}
 	}
 	l.versionsBefore = l.versionsNow()
+	if l.faults, err = lbParseFaults(*lbFaultsFlag); err != nil {
+		t.Fatal(err)
+	}
 
 	finish := func(reason string) {
 		_ = ev.WriteSummary(map[string]any{

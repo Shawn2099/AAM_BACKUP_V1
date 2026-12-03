@@ -68,6 +68,24 @@ type NASSpies struct {
 	calls     []SpyCall
 	packets   int
 	shutdowns int
+	faults    NASFaults
+}
+
+// NASFaults are the real-life NAS troubles the lane can switch on.
+type NASFaults struct {
+	NoWake   bool  // the box ignores Wake-on-LAN (powered off at the wall, cable out)
+	AuthErr  error // WNet answers this (password changed on the NAS)
+	FullDisk bool  // the share reports almost no free space
+}
+
+// SetFaults replaces the active faults. NoWake also puts the model to sleep.
+func (s *NASSpies) SetFaults(f NASFaults) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.faults = f
+	if f.NoWake {
+		s.awake = false
+	}
 }
 
 // NewNASSpies validates cfg and returns the spy set, with the NAS asleep.
@@ -219,6 +237,10 @@ func (s *NASSpies) sendUDP(addr string, payload []byte) error {
 		}
 	}
 	s.packets++
+	if s.faults.NoWake {
+		s.record("SendUDP", addr, []string{mac.String()}, "magic packet: NAS does not answer (fault)")
+		return nil
+	}
 	s.awake = true
 	s.record("SendUDP", addr, []string{mac.String()}, "magic packet: NAS awake (nothing sent)")
 	return nil
@@ -274,8 +296,12 @@ func (s *NASSpies) sleep(ctx context.Context, d time.Duration) error {
 func (s *NASSpies) diskFree(path string) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.record("DiskFree", path, nil, fmt.Sprintf("%d bytes", s.cfg.FreeBytes))
-	return s.cfg.FreeBytes, nil
+	free := s.cfg.FreeBytes
+	if s.faults.FullDisk {
+		free = 1 << 20
+	}
+	s.record("DiskFree", path, nil, fmt.Sprintf("%d bytes", free))
+	return free, nil
 }
 
 func (s *NASSpies) localAddrs() ([]net.IP, string, error) {
@@ -311,6 +337,10 @@ type spyWNet struct{ s *NASSpies }
 func (w spyWNet) Add(remote, user, _ string, explicit bool) error {
 	w.s.mu.Lock()
 	defer w.s.mu.Unlock()
+	if err := w.s.faults.AuthErr; err != nil {
+		w.s.record("WNet", "Add", []string{remote, user, fmt.Sprint(explicit)}, "refused (fault): "+err.Error())
+		return err
+	}
 	w.s.record("WNet", "Add", []string{remote, user, fmt.Sprint(explicit)}, "recorded (password not logged)")
 	return nil
 }
