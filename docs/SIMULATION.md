@@ -141,7 +141,7 @@ Outputs can look right by luck. So the program must also be seen to take the rig
 | S5 | Prepare | began | rclone version; disk space; NAS: wake sent, port open after N seconds, login result, free space; test write result for main, `_versions` or the bucket |
 | S6 | Guards | began | volume serial result; marker result; source walk result; decision |
 | S7 | Pass | year pass began | year, order, time share |
-| S7a | Transfer | rclone started | the exact command line, exit code, counts |
+| S7a | Transfer | rclone started | the exact command line, exit code, counts; on the NAS the start data carries `partial_cleanup` (P202) |
 | S7b | Rerun decision | evaluated | each condition of the rule and its value; paths excluded; paths refused |
 | S7c | Rerun | rclone started | command line, exit code, counts |
 | S7d | Quick check | rclone started | command line, files compared, differences |
