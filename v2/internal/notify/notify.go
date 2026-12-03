@@ -1043,6 +1043,7 @@ func (n *Notifier) releaseDueHolds(ctx context.Context, now time.Time) (map[stri
 }
 
 // Flush releases expired holds and sends due PENDING mails and the reminders of open critical incidents (P164).
+// Incidents of a destination that is switched off are skipped: they were mailed one last time at switch-off (P183).
 // While the auth banner (535) is set, Flush makes one send attempt; if that attempt fails the
 // banner stays set and the rest of the round is skipped (spec 14 s6.11, s6.12 step 4, s10).
 func (n *Notifier) Flush(ctx context.Context) error {
@@ -1066,7 +1067,7 @@ func (n *Notifier) Flush(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if inc.HeldUntil != nil {
+		if inc.HeldUntil != nil || n.destOff(inc.Target) {
 			continue
 		}
 		if authBlocked && attempted {

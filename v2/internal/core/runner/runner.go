@@ -351,6 +351,10 @@ func realSleep(ctx context.Context, d time.Duration) error {
 
 func (r *Runner) executeRow(ctx context.Context, row store.Run) {
 	now := r.now()
+	// A destination switched off after its row was queued does not run (P183).
+	if r.skipOffTarget(ctx, row) {
+		return
+	}
 	// weekly_audit rows run as one audit.Run per occurrence, not row by row (spec 07 s6.3 step 4).
 	// The audit driver does the head check of each row through RowWriter.
 	if row.Job == "weekly_audit" && r.d.Audit != nil {

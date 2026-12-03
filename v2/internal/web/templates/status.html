@@ -7,7 +7,7 @@
 <section class="hero {{.HeroClass}}" aria-labelledby="hero-title">
 <h1 id="hero-title">Am I protected?</h1>
 <p class="answer">{{.Hero.Overall}}</p>
-{{range .Groups}}<div class="group">
+{{range .Groups}}<div class="group{{if .Off}} off{{end}}">
 <h2 class="group-title">{{.Label}}</h2>
 <ul class="rows">
 {{range .Rows}}<li class="row {{.Colour}}"><span class="row-label">{{.Label}}</span>: <span class="row-text">{{.Text}}</span>{{if .DataAge}} <span class="muted">{{.DataAge}}</span>{{end}}</li>

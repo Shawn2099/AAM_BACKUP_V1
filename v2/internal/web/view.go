@@ -31,6 +31,9 @@ const (
 	ColourGreen Colour = "green"
 	ColourAmber Colour = "amber"
 	ColourRed   Colour = "red"
+	// ColourOff greys the row of a destination that is switched off (P183). It ranks like green: an off
+	// destination never makes the overall answer worse.
+	ColourOff Colour = "off"
 )
 
 // colourRank orders the colours for "worst of".
@@ -53,10 +56,12 @@ func worseColour(a, b Colour) Colour {
 
 // HeroTarget is one job-table target as the hero needs it.
 type HeroTarget struct {
-	Name       string // "cloud" | "nas"
-	SourcePath string // config source.path, for "Whole drive (<path>)"
-	Schedule   string // schedule spec, e.g. "daily 18:00"
-	MaxHours   int    // target max_hours config key
+	Name       string    // "cloud" | "nas"
+	SourcePath string    // config source.path, for "Whole drive (<path>)"
+	Schedule   string    // schedule spec, e.g. "daily 18:00"
+	MaxHours   int       // target max_hours config key
+	Off        bool      // schedule "off" (P165): one grey "Off since" row, left out of the overall answer
+	OffSince   time.Time // when the scheduler first saw it off; zero when not recorded yet
 }
 
 // HeroInput is the loaded snapshot (17 s6.7). BuildHero is pure over it.
@@ -92,6 +97,7 @@ const (
 	overallAmber         = "Yes, but something needs attention."
 	overallRed           = "No. Action needed."
 	firstUploadStartText = "First upload starting"
+	overallAllOff        = "No. Every backup destination is turned off."
 )
 
 // BuildHero derives the hero with the current FY row only. Callers that have the fy config use
@@ -106,7 +112,16 @@ func BuildHero(in HeroInput) Hero {
 func buildHeroFY(in heroFYInput) heroFYResult {
 	var out heroFYResult
 	var results []rowResult
+	anyOff := false
 	for _, t := range in.Targets {
+		if t.Off {
+			anyOff = true
+			out.Rows = append(out.Rows, HeroRow{
+				Target: t.Name, Kind: "off", Label: "Whole drive (" + t.SourcePath + ")",
+				Colour: ColourOff, Text: OffSinceText(t.OffSince) + ": no backups and no checks",
+			})
+			continue
+		}
 		baseline := parseBaseline(in.Settings[store.KeyBaselineSince(t.Name)])
 		firstUpload := inFirstUpload(t.Name, baseline, in.Runs)
 		period := periodOf(t.Schedule, in.Now)
@@ -136,6 +151,9 @@ func buildHeroFY(in heroFYInput) heroFYResult {
 		}
 	}
 	out.Overall = overallAnswer(results)
+	if len(results) == 0 && anyOff {
+		out.Overall = overallAllOff
+	}
 	return out
 }
 
@@ -438,7 +456,7 @@ func newestTerminal(sc scope, runs []store.Run) *store.Run {
 	var best *store.Run
 	for i := range runs {
 		r := &runs[i]
-		if !sc.match(*r) || !status.IsTerminal(status.Status(r.Status)) {
+		if !sc.match(*r) || !status.IsTerminal(status.Status(r.Status)) || endedDestOff(*r) {
 			continue
 		}
 		if best == nil || r.ID > best.ID {
@@ -569,7 +587,7 @@ func BuildStrip(in StripInput) []StripRow {
 				continue
 			}
 			st := status.Status(r.Status)
-			if !status.IsTerminal(st) || status.Category(st) == status.CatIdle {
+			if !status.IsTerminal(st) || status.Category(st) == status.CatIdle || endedDestOff(*r) {
 				continue
 			}
 			when := r.ScheduledFor

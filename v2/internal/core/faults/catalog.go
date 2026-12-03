@@ -106,6 +106,16 @@ var catalog = []Fault{
 		Steps: []string{"Do not delete or edit the marker file.", phraseFwd},
 		Vars:  []string{"dest", "last_good", "target"},
 	},
+	{
+		// P183: one mail when a destination is switched off while it still has open problems. They stay open
+		// until someone approves closing them on the dashboard; nothing else is mailed for them while it is off.
+		Code: CodeDST14, Title: "Backup destination turned off with open problems", Kind: KindWarning, Status: "(switched off)", Retry: "-", Class: "",
+		Who:   []Who{WhoYou, WhoSupport},
+		What:  "The {target} was turned off on {when}. These problems were still open: {faults}. This is the last mail about them while it stays off.",
+		Risk:  "There are no backups to the {target} while it is turned off. The copy already there is kept as it is.",
+		Steps: []string{"If the {target} was turned off on purpose: open the dashboard and approve closing these problems.", "If not, turn its schedule back on in Settings, or call support."},
+		Vars:  []string{"target", "when", "faults"},
+	},
 
 	// NAS
 	{

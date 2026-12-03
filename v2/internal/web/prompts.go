@@ -22,7 +22,7 @@ import (
 // run_now go with it.
 type Button struct {
 	Text      string
-	Kind      string // adopt_target | retire_folder | extend_final
+	Kind      string // adopt_target | retire_folder | extend_final | close_off_faults
 	Target    string
 	FY        string
 	FromRunID int64
@@ -50,17 +50,66 @@ type PromptInput struct {
 	// SourcePaths is config source.path per target, for the folder names in P4 and P6. A target
 	// missing from the map leaves the folder name out of those lines.
 	SourcePaths map[string]string
+	// OffTargets are the configured destinations whose schedule is "off", with the time the scheduler first saw
+	// them off (zero when not recorded yet). Their open faults get the P8 prompt (P183).
+	OffTargets map[string]time.Time
 }
 
 // BuildPrompts builds the open decision prompts: for each open incident in the order given, the prompts
-// of its class (P1..P4b, P6, P6b, P7); then P5 for every held previous FY in the settings.
+// of its class (P1..P4b, P6, P6b, P7); then P5 for every held previous FY in the settings; then P8 for every
+// switched-off destination with open faults.
 func BuildPrompts(in PromptInput) []Prompt {
 	prev := fy.Of(in.Now).Prev()
 	var out []Prompt
 	for _, inc := range in.Incidents {
 		out = append(out, incidentPrompts(in, inc, prev)...)
 	}
-	return append(out, heldPrompts(in, prev)...)
+	out = append(out, heldPrompts(in, prev)...)
+	return append(out, offPrompts(in)...)
+}
+
+// offPrompts is P8 (P183): a destination that is switched off still has open faults. They were mailed one last
+// time at switch-off and stay open until someone approves closing them (close_off_faults). Cloud first, then NAS.
+func offPrompts(in PromptInput) []Prompt {
+	var out []Prompt
+	for _, target := range []string{"cloud", "nas"} {
+		since, off := in.OffTargets[target]
+		if !off {
+			continue
+		}
+		var lines []string
+		for _, inc := range in.Incidents {
+			if inc.Target != target {
+				continue
+			}
+			line := inc.FaultCode + " " + faultTitle(inc.FaultCode)
+			if inc.FY != "" {
+				line += ", " + inc.FY
+			}
+			lines = append(lines, line+" (since "+inc.OpenedAt.In(buildinfo.IST()).Format("2 Jan 2006")+")")
+		}
+		if len(lines) == 0 {
+			continue
+		}
+		p := Prompt{
+			Code: "P8", Target: target,
+			Heading: capFirst(faults.TargetPhrase(target)) + " is turned off: close its open problems?",
+			Lines:   append([]string{OffSinceText(since) + ". These problems are still open:"}, lines...),
+			Steps:   []string{"If it was turned off on purpose, approve closing them. Until then they stay open."},
+			Buttons: []Button{{Text: "Approve closing these problems", Kind: runner.KindCloseOffFaults, Target: target}},
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// OffSinceText is "Off since <date>" of a switched-off destination (P183), or "Off" when the time the scheduler
+// first saw it off is not recorded yet.
+func OffSinceText(since time.Time) string {
+	if since.IsZero() {
+		return "Off"
+	}
+	return "Off since " + since.In(buildinfo.IST()).Format("2 Jan 2006")
 }
 
 // incidentPrompts maps one open incident to its prompt rows of 17 s6.7.3.
@@ -243,6 +292,8 @@ func DoneMessage(done string) string {
 		return "Saved: the folder is retired; its backup is kept."
 	case "extend_final":
 		return "Saved: this year is backed up for 7 more days."
+	case runner.KindCloseOffFaults:
+		return "Saved: the open problems of the turned-off destination are closed."
 	case "run_now":
 		return "Run started."
 	}
