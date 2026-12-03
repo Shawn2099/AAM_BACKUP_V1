@@ -109,16 +109,17 @@ func TestNTF051_PartialFirstUploadSendsNothing(t *testing.T) {
 		}
 	})
 
-	t.Run("control_partial_time_limit_still_warns", func(t *testing.T) {
+	// P190: one night at the time limit is dashboard-only; the mail needs 3 nights in a row
+	// (TestP190_TimeLimitMailedOnlyAfterThreeNightsInARow is the positive control).
+	t.Run("single_partial_time_limit_is_silent_too", func(t *testing.T) {
 		rig := newNTFRig(t, ntfRigOpts{alerts: []string{"ops@example.test"}, reports: []string{"rep@example.test"}})
 		run := ntfRun(t, rig.Env, "PARTIAL", ntfReason("time_limit"))
 
 		ntfMustOnRunEnd(t, rig, run, notify.RunEndInfo{})
 		ntfMustFlush(t, rig)
 
-		mails := rig.Sink.Mails()
-		if len(mails) != 1 || !strings.HasPrefix(mails[0].Subject, "[AAM WARNING] Firm - ") {
-			t.Fatalf("control: mails = %v, want one [AAM WARNING] (AAM-RUN-01)", mailSubjects(mails))
+		if mails := rig.Sink.Mails(); len(mails) != 0 {
+			t.Fatalf("mails = %v, want none", mailSubjects(mails))
 		}
 	})
 }
