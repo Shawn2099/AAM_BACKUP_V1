@@ -249,7 +249,7 @@ func TestNTF033_BannerClearedOnSent(t *testing.T) {
 		t.Fatalf("expected MAIL-01, got %q %v", code, ok)
 	}
 	pw = "good"
-	_ = n.OneOff(ctx, "INFO", faults.CodeRUN07, map[string]string{"target": "cloud"}, nil)
+	_ = n.OneOff(ctx, "WARNING", faults.CodeSVC04, nil, nil)
 	if code, _, ok := n.GetBanner(ctx); ok {
 		t.Fatalf("expected banner cleared, got %q", code)
 	}

@@ -24,19 +24,17 @@ func TestNTF007_WarningAndInfoBodies(t *testing.T) {
 	if err := rig.N.OneOff(ctxBG(), "WARNING", faults.CodeSVC04, nil, nil); err != nil {
 		t.Fatalf("OneOff WARNING: %v", err)
 	}
+	// AAM-RUN-07 (INFO) is no longer mailed (P201): the one-off is a no-op.
 	if err := rig.N.OneOff(ctxBG(), "INFO", faults.CodeRUN07, map[string]string{"target": "cloud"}, nil); err != nil {
 		t.Fatalf("OneOff INFO: %v", err)
 	}
 
 	mails := rig.Sink.Mails()
-	if len(mails) != 2 {
-		t.Fatalf("got %d mails, want 2", len(mails))
+	if len(mails) != 1 {
+		t.Fatalf("got %d mails, want 1 (RUN-07 is not mailed, P201)", len(mails))
 	}
 	if !strings.HasPrefix(mails[0].Subject, "[AAM WARNING] Firm - ") {
 		t.Errorf("WARNING subject = %q", mails[0].Subject)
-	}
-	if !strings.HasPrefix(mails[1].Subject, "[AAM INFO] Firm - ") {
-		t.Errorf("INFO subject = %q", mails[1].Subject)
 	}
 	for _, m := range mails {
 		for _, part := range []string{"What happened", "Is data at risk", "Steps"} {

@@ -15,7 +15,7 @@ import (
 // C1: a warning is dashboard-only. Raised through the real notifier it sends no mail, and the dashboard still
 // shows it: the destination's year row turns amber and the overall answer says something needs attention.
 func TestC1_DashboardOnlyWarningShownOnDashboard(t *testing.T) {
-	for _, code := range []string{faults.CodeRUN02, faults.CodeRUN03, faults.CodeRUN06, faults.CodeAUD02} {
+	for _, code := range []string{faults.CodeRUN02, faults.CodeRUN06, faults.CodeAUD02} {
 		t.Run(code, func(t *testing.T) {
 			env := vwSetup(t, vwNow)
 			attAddRun(t, env, attRun{vwRun: vwRun{Status: "SUCCESS", FY: vwFY, Started: vwNow.Add(-20 * time.Hour)}})

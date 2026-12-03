@@ -2,66 +2,34 @@ package notify_test
 
 import (
 	"context"
-	"fmt"
-	"strings"
 	"sync/atomic"
 	"testing"
 
 	"aam/internal/notify"
 )
 
-// NTF-046: INFO AAM-RUN-07 on FirstUploadDone goes to the reports audience only.
-// The mail is a notification with no incident row (OneOff), run_id set, outcome SENT.
+// NTF-046 (changed by P201): AAM-RUN-07 "Initial backup complete" is not mailed. The runner still tells notify
+// (RunEndInfo.FirstUploadDone); no mail, no incident and no notification row follow.
 func TestNTF046_FirstUploadDoneInfoToReports(t *testing.T) {
-	t.Run("first_upload_done_sends_info_to_reports", func(t *testing.T) {
+	t.Run("first_upload_done_sends_no_mail", func(t *testing.T) {
 		rig := newNTFRig(t, ntfRigOpts{alerts: []string{"ops@example.test"}, reports: []string{"rep@example.test"}})
 		run := ntfRun(t, rig.Env, "SUCCESS")
 
 		ntfMustOnRunEnd(t, rig, run, notify.RunEndInfo{FirstUploadDone: true})
 		ntfMustFlush(t, rig)
 
-		mails := rig.Sink.Mails()
-		if len(mails) != 1 {
-			t.Fatalf("got %d mails, want 1 INFO (RUN-07); subjects=%v", len(mails), mailSubjects(mails))
+		if mails := rig.Sink.Mails(); len(mails) != 0 {
+			t.Fatalf("got %d mails, want 0 (RUN-07 is not mailed, P201); subjects=%v", len(mails), mailSubjects(mails))
 		}
-		m := mails[0]
-		if !strings.HasPrefix(m.Subject, "[AAM INFO] Firm - ") {
-			t.Errorf("Subject = %q, want prefix %q", m.Subject, "[AAM INFO] Firm - ")
+		if rows := ntfNotifications(t, rig.Env); len(rows) != 0 {
+			t.Errorf("notifications = %+v, want none", rows)
 		}
-		if len(m.To) != 1 || m.To[0] != "rep@example.test" {
-			t.Errorf("envelope To = %v, want exactly [rep@example.test] (reports audience, not alerts)", m.To)
-		}
-		if !strings.Contains(m.Body, fmt.Sprintf("/runs/%d", run.ID)) {
-			t.Errorf("body lacks run link /runs/%d", run.ID)
-		}
-
-		rows := ntfNotifications(t, rig.Env)
-		if len(rows) != 1 {
-			t.Fatalf("notifications = %+v, want exactly one row", rows)
-		}
-		row := rows[0]
-		if row.Kind != "INFO" {
-			t.Errorf("notification kind = %q, want INFO", row.Kind)
-		}
-		if row.Audience != "reports" {
-			t.Errorf("notification audience = %q, want reports", row.Audience)
-		}
-		if row.IncidentKey != nil {
-			t.Errorf("notification incident_key = %q, want NULL (OneOff has no incident)", *row.IncidentKey)
-		}
-		if row.RunID == nil || *row.RunID != run.ID {
-			t.Errorf("notification run_id = %v, want %d", row.RunID, run.ID)
-		}
-		if row.Outcome != "SENT" {
-			t.Errorf("notification outcome = %q, want SENT", row.Outcome)
-		}
-
 		incs, err := rig.Env.DB.OpenIncidents(context.Background(), nil)
 		if err != nil {
 			t.Fatalf("OpenIncidents: %v", err)
 		}
 		if len(incs) != 0 {
-			t.Errorf("open incidents = %d, want 0 (RUN-07 is a one-off INFO, no incident row)", len(incs))
+			t.Errorf("open incidents = %d, want 0", len(incs))
 		}
 	})
 

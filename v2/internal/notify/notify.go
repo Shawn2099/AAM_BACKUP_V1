@@ -258,12 +258,7 @@ func (n *Notifier) OnRunEnd(ctx context.Context, run store.Run, info RunEndInfo)
 		n.d.Log.Warn("run facts check failed", "run_id", run.ID, "error", err.Error())
 	}
 
-	// 7. FirstUploadDone INFO.
-	if info.FirstUploadDone {
-		_ = n.OneOff(ctx, "INFO", faults.CodeRUN07, map[string]string{
-			"target": faults.TargetPhrase(run.Target),
-		}, &run.ID)
-	}
+	// 7. FirstUploadDone: AAM-RUN-07 is not mailed (P201); the flag stays in RunEndInfo as the runner's record.
 	return nil
 }
 
@@ -420,6 +415,17 @@ func (n *Notifier) raiseForRun(ctx context.Context, run store.Run, info RunEndIn
 	f, found := faults.Lookup(code)
 	if !found || f.Class == "mail" {
 		return nil
+	}
+	// P201: a night with no time left (MISSED budget) is on the dashboard only. It is mailed after
+	// TimeLimitMailNights nights in a row without a full night, counted together with the time-limit nights.
+	if code == faults.CodeRUN03 {
+		nights, err := n.timeLimitNights(ctx, run)
+		if err != nil {
+			return err
+		}
+		if nights < TimeLimitMailNights {
+			return nil
+		}
 	}
 	// The audit skips a target whose first upload is still running. Nothing is wrong: no mail (13 s6.4 step 2c).
 	if run.Job == "weekly_audit" && strings.Contains(run.DetailJSON, `"verdict":"first_upload"`) {

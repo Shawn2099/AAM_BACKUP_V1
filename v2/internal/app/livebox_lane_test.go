@@ -533,7 +533,7 @@ func (l *lbLane) probe(ev livebox.Event) {
 		job, tn := "backup", tgt.name
 		if runs, err := e.DB.ListRuns(l.ctx, store.RunFilter{Job: &job, Target: &tn, Limit: 50}); err == nil {
 			for _, r := range runs {
-				row := watchdog.RunRow{Status: r.Status}
+				row := watchdog.RunRow{FY: r.FY, Status: r.Status, ScheduledFor: r.ScheduledFor}
 				if r.StatusReason != nil {
 					row.Reason = *r.StatusReason
 				}
