@@ -506,7 +506,7 @@ The Inno Setup wizard asks, then `aam install --answers <file>` does all the wor
 | 6 | Full NAS disk | Small virtual disk as share | Each file in main or `_versions` |
 | 7 | GCS versions 90 days; soft-delete cost | Test bucket | Noncurrent present, current untouched; bytes measured |
 | 8 | Deletion count from log | Known deletions, NAS and bucket | Counts match. **Done locally** (exact, including a cut-off night); SMB and a real bucket remain |
-| 9 | Clock rules (P166, P171) | Lab clock off by minutes, then by years; a domain-controller lab case | Non-domain-controller: minutes fixed by a sync with no mail; years reported and paused. Domain controller: no sync, one mail, pause only when behind the last good time or over 1 hour off |
+| 9 | Clock rules (P188) | Lab clock off by minutes, then by years; a domain-controller lab case | Every server alike: no sync; minutes off: no pause, no mail; over 1 hour off or behind the last good time: one mail, paused |
 | 10 | Weekly check time | 200 GB on trial box | Fits the plan |
 | 11 | Lost snapshot in product code | B3 through the runner | FAILED, no rerun, nothing deleted |
 | 12 | Gentle stop (`--check-first` is not used, P174; the experiment name is historical) | Rerun A11 (done as A12) | Queued files absent from main (accepted, P97) |

@@ -322,8 +322,8 @@ Frequency is how often a real office meets it: **D** daily, **W** weekly, **M** 
 | # | Situation | Freq | Expected | Lane |
 |---|---|---|---|---|
 | 70 | Internet down for a weekend | Y | Clock trusted, nothing looks wrong, so the NAS backs up (P166); the cloud fails with a named cause; one summary mail after (P164) | L05 |
-| 71 | Clock a month ahead, then corrected | R | Not a domain controller: sync tried at the first doubt (P166), no pause and no mail if it works; if not, paused, nothing purged, resumes at once when corrected. Domain controller: no sync; one mail; paused (over 1 hour off, P171); nothing purged | L12 |
-| 72 | Clock years out after a power cut | R | Verified wrong (behind the last good time; over 1 hour off); critical mail stored, sent later; on a domain controller no sync is tried (P171) | L12 |
+| 71 | Clock a month ahead, then corrected | R | No sync on any server (P188); over 1 hour off internet time: paused, one critical mail, nothing purged, scheduler queues nothing; resumes at once when corrected, with one resolved mail (P164) | L12 |
+| 72 | Clock years out after a power cut | R | Verified wrong (behind the last good time; over 1 hour off); critical mail stored, sent later; no sync is tried on any server (P188) | L12 |
 | 73 | new: clock behind by days | R | Behind the last known good time: paused the same way (P166, P171) | L12 |
 | 74 | new: clock corrected by minutes during a run | M | Run limit unaffected | L12 |
 | 75 | new: internet time itself wrong, or slow, or answering without a date | R | No answer or no date: "cannot check", the run goes on while nothing else looks wrong (P166). Answer that disagrees: sync tried (not on a domain controller), then paused only if it still disagrees; not called "wrong clock" unless confirmed twice | L12 |

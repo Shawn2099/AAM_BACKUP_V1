@@ -60,10 +60,10 @@ Each destination keeps its own list of **open years**; every backup covers all o
 | ID | Requirement |
 |---|---|
 | TIME-1 | Trust the Windows clock by default. Keep a saved last known good time; check the clock against internet time when it is reachable, with a 5 minute tolerance; compare it with the machine's running time to see a jump (P22, P166). |
-| TIME-2 | When in doubt, start the Windows Time service if needed and trigger a sync (`w32tm /resync`), then check again. If the clock is now right, carry on with no mail. Pause backups and send a critical mail only when the clock is behind the last known good time, or still disagrees with internet time after the sync (P166, replaces P29). Show it on the dashboard. |
+| TIME-2 | Version 1 (P188), every server alike: the program never changes the time (no Windows Time start, no `w32tm /resync`); backups pause, with one critical mail, only when the clock is behind the last known good time or more than 1 hour off internet time; no separate 5-minute mail. Show it on the dashboard. (Replaces the resync of P166 for v1; resync for ordinary servers may come in v1.1.) |
 | TIME-3 | Resume by itself once the clock is right again, and catch up what was missed. |
 | TIME-4 | Offline with nothing wrong: the backup runs (P166, replaces P55 and P72). The scheduler queues nothing while the clock is judged wrong (P160). The next year folder is created unless the date is plainly wrong (P56, P68). |
-| TIME-6 | On a domain controller (`DomainRole` 4 or 5) the program never changes the time: no start of the Windows Time service, no `w32tm /resync`; it only reads the time status and the event log. One mail when the clock is more than 5 minutes off internet time. Backups pause only when the clock is behind the last known good time or more than 1 hour off. If the domain's time server has no external source, a person sets one at install (P171). |
+| TIME-6 | Domain controllers follow the same v1 rule as TIME-2 (P188 replaces the 5-minute mail of P171). Detection by `DomainRole` 4 or 5 is kept for reporting. If the domain's time server has no external source, a person sets one at install. |
 | TIME-5 | Dates recorded while the clock was wrong must never stop later backups silently. |
 
 ## 6. Safety
@@ -115,7 +115,7 @@ Each destination keeps its own list of **open years**; every backup covers all o
 | Final year backup | May be made without a snapshot if nothing was skipped and the check passed (P83). Includes a full comparison of the old year; last chance is the night of 30 April, ending 06:00 on 1 May, and "7 more days" ends 06:00 the morning after the new last day (P84, P184). If the full comparison cannot finish one night (window or budget ran out, or it could not check), that night stays SUCCESS with no failure mail, the year stays open and the comparison runs again the next night; with no clean comparison by 06:00 on 1 May the year is held (P186). An old year whose folder is empty at its final backup is held with a mail, not retired automatically; someone decides with "7 more days" or "accept and retire" (P185). |
 | Year folder names | A difference only in capitals or spaces is the same folder (P85). A backed-up year folder is never recreated (P78). |
 | Manual actions | "Run now" and "Verify now" work in the daytime (P86). |
-| Wrong clock | Non-domain-controller servers: trigger a Windows sync when in doubt, pause and mail only if still wrong or behind the last good time (P166). Domain controller: never change or resync the time; mail over 5 minutes off; pause only when behind the last good time or over 1 hour off (P171). The program never sets the clock itself (P87). |
+| Wrong clock | Version 1 (P188), every server alike: the program never changes the time (no Windows Time start, no `w32tm /resync`); backups pause, with one critical mail, only when the clock is behind the last known good time or more than 1 hour off internet time; no separate 5-minute mail. The program never sets the clock itself (P87). |
 | Weekly check | NAS Saturday night, cloud Sunday night (P88). |
 | NAS | Staff read-only; only the backup user writes (P92). |
 | Mail and watchdog | Mail only on trouble plus reports; watchdog stops after 3 restarts; its mail goes to the firm and us; no alarm for a run still progressing (P93 to P95). |
