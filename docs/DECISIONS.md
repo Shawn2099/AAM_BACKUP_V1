@@ -166,6 +166,7 @@ The plan in `PLAN.md` listed these as recommendations. The owner replied "fix th
 | P144 | On the trial box the old `AamBackup` service and other services may be stopped or killed when the tests need it. Replaces the "never touch" rule for that service; the no-restart rule (P143) stays. |
 | P145 | The real mail (SMTP) login and the real Google Cloud Storage key of the existing install on the trial box (also present on the development PC) may be used for tests. Uploads to the bucket stay small, so no large bill is created: lab data only, under its own folder in the bucket, never the full-size data. Secrets are never written to the repository, the documents, logs kept in the repository, or chat. Refines P124. |
 | P146 | The development PC may be used as the real NAS destination for tests, as in the existing install's settings (the login may be in Windows Credential Manager). It is **never woken or shut down**: wake and shutdown are off for it. Refines P124 and P63. |
+| P147 | A changed source volume serial number does **not** block the backup. It is reported: one critical mail and a dashboard notice until a user acknowledges it. The run goes on. Blocking stays only for what already blocks: a missing or empty source (SAFE-1) and a backed-up year folder that is missing (P78). Replaces the blocking part of P119. Reason: a disk replaced and restored from backup gets a new serial number, and stopping every backup until someone clicks would do more harm. |
 
 ## Carried over from the archived feature checklist
 

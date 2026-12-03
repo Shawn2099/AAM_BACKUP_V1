@@ -139,7 +139,7 @@ No record found that these passed:
 
 - NAS backup end to end against a real remote NAS (an unresolved Windows error 1312 was seen on the test server).
 - Wake-on-LAN and NAS shutdown on real hardware.
-- Reading files the service account is denied. On the trial box rclone as SYSTEM failed on a deny-read file where `robocopy /B` worked (experiment A9), so backup privilege does not help rclone.
+- Reading files the service account is denied. On the trial box rclone as SYSTEM failed on a deny-read file where `robocopy /B` worked (experiment A9). In that test the backup privilege was disabled in the starting process, so whether an enabled privilege lets rclone read such files is **not settled**; trial-box experiment E17 tests it.
 - Installer on a clean machine; upgrade then rollback.
 - Code signing.
 - Real Gmail delivery of reports.

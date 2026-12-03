@@ -289,7 +289,8 @@ Frequency is how often a real office meets it: **D** daily, **W** weekly, **M** 
 | 43 | Deleted file wanted after 91 days | Y | Gone, as designed | L20 |
 | 44 | new: source emptied (all files gone, folders stay) | X | BLOCKED; destinations untouched; critical mail | L15 |
 | 45 | new: source drive missing at night | R | No run; destinations untouched; mail | L15 |
-| 46 | new: a different disk at the source letter | X | BLOCKED until accepted | L15 |
+| 46 | new: a different disk at the source letter | X | Reported by critical mail, run goes on (P147); BLOCKED only if it is empty or a backed-up year folder is missing | L15 |
+| 47 | new: source disk replaced and restored from backup (new serial, same content) | R | Reported once; backups continue; nothing recopied or deleted | L15 |
 
 ### 7.4 Years
 

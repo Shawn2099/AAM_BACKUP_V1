@@ -86,7 +86,7 @@ A run is one destination on one night, with one pass per open year (or one pass 
 1 clock      internet time confirms the clock, else no run (section 11); before the NAS is woken
 2 snapshot   one for the whole run, of the source volume; else the drive itself (section 5)
 3 prepare    rclone version, local disk; NAS: wake, connect; free space
-4 guards     right source volume; right destination (marker); source present and not empty
+4 guards     source volume serial (report only); right destination (marker); source present and not empty
 5 transfer   rclone sync per pass; one rerun skipping unreadable paths (section 6)
 6 verify     check of the files just copied, from the same snapshot (section 12)
 7 record     status per pass, counts, incidents
@@ -96,7 +96,7 @@ A run is one destination on one night, with one pass per open year (or one pass 
 **[d6] Rules added in draft 6.**
 
 - **One snapshot per run.** Every pass, the check and any repair of that run read the same snapshot. The guard walk reads it too, so the guard and rclone see the same files.
-- **Source identity (P119).** Setup records the serial number of the source volume. If the volume at the source path has another serial, the run is BLOCKED with a critical mail until a user accepts the new volume, as for a destination (SAFE-2). Without this, another disk at the same drive letter would be mirrored and the real backup moved into versions.
+- **Source identity (P119, P147).** Setup records the serial number of the source volume. If the volume at the source path has another serial, the run **goes on** and the change is reported: one critical mail, and a notice on the dashboard until a user acknowledges it, which records the new serial. It does not block, because a disk replaced and restored from backup has a new serial and its backups must not stop. What still blocks a wrong disk: an empty or missing source (SAFE-1) and a missing backed-up year folder (P78). What is left uncovered: a different disk that holds folders with the same names but other content is mirrored; the large-deletion mail and 90 days of old versions are the cover, as for any large deletion (P43).
 - **Empty folders.** A year folder that has never held a backed-up file may be empty: SUCCESS, nothing to do (SC-21). A folder or source that was backed up with files and is now empty is BLOCKED (SAFE-1).
 - **Settings** are read once when the run starts and the destinations are built from them then (R7).
 - **Switching the source (P123).** The source may be any local drive or folder and can be changed in the dashboard. A change takes effect at the next run and:
@@ -113,11 +113,11 @@ A run is one destination on one night, with one pass per open year (or one pass 
   | Source exists and can be listed; has real files | Step 4, on the snapshot |
   | NAS awake, port 445 answers | Step 3 |
   | Destination marker present | Step 4 |
-  | Destination unchanged since the last good run | Step 4 (marker ID), plus the source volume serial |
+  | Destination unchanged since the last good run | Step 4 (marker ID). New: a changed source volume serial is reported, not blocked (P147) |
   | Bucket reachable with the key | Step 3 (listing of the bucket root) |
   | NAS free space | Step 3: a fixed minimum, and the 80% warning. The old "enough for tonight's copy" check is gone with the dry run: the size of tonight's copy is not known in advance |
   | Planned deletions within limits (dry run) | Removed (P43): deletions are applied and reported |
-  | Service holds the backup privilege | Not needed: Local System, and files are read from the snapshot |
+  | Service holds the backup privilege | **Open, being tested (trial-box experiment E17).** The old check served robocopy's backup mode. The earlier conclusion that the privilege does not help rclone rests on a test where the privilege was disabled in the starting process [exp A9]. The service does enable it (`app/lifecycle.go`), and rclone may then be able to read files whose permissions deny it. Until E17 is done, the plan assumes denied files are skipped (P70) and the doctor keeps its privilege check |
   | **Destination writable** (write, read back, delete a small test file) | **Was only in setup and `aam doctor`. Added to step 3 for every run, for NAS main, NAS `_versions` and the bucket.** Reason: with main or `_versions` not writable, a run moves old copies away and then cannot write the new ones [exp A8]. A failed test write ends the run FAILED with a named cause before anything is moved. *Added by the main session as the safer choice; awaits the owner's confirmation (`ACCEPTANCE.md` section 8, item 10).* |
   | rclone present and the pinned version | Step 3 |
   | Program data disk has space | Step 3 |

@@ -64,7 +64,7 @@ Every step writes its start, end, outcome and reason to the flow trace (P142, `S
 
 | Case | Rule | Where |
 |---|---|---|
-| Another disk appears at the source drive letter | Volume serial recorded at setup; mismatch is BLOCKED until accepted (P119) | Arch. 4 |
+| Another disk appears at the source drive letter, or the disk is replaced | Volume serial recorded at setup; a change is reported by critical mail and the run goes on (P147). An empty source or a missing year folder still blocks | Arch. 4 |
 | Empty next-year folder | Passes if it never held a backed-up file; blocks if it did | Arch. 4 |
 | Unknown rclone error text on the first attempt | No rerun; PARTIAL | Arch. 6 |
 | A destination error that reads like a locked source file | The program opens the path at the source itself; a path it can open is never excluded | Arch. 6 |
