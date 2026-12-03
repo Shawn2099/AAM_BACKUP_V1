@@ -38,7 +38,7 @@ The first idea was no VSS: a locked file is picked up by a later night. Decided 
 ## Test machines
 
 - Trial box: Windows Server 2016, reached with `ssh innoviztawinserver2016`. `E:` and `F:` are empty test drives.
-- The owner gave full freedom on this box on 2026-12-03 (P132): settings, data and restarts as the tests need.
+- The owner gave full freedom on this box on 2026-12-03 (P132), **except restarting it** (P143). The development PC is not restarted either.
 - It runs an older AAM backup service. Until the owner says otherwise, `C:\AAMBackup` and that service are still left alone. Lab work stays in `aam_lab` folders with lab names and cleans up after itself.
 - We have **no access to the client's server**. No second machine for NAS wake and shutdown tests yet (P63).
 - Experiment reports are in `experiments/`. The locked-file and VSS experiments finished on 2026-12-03 and the box was cleaned up.

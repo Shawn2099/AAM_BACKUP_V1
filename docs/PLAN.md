@@ -104,6 +104,7 @@ Each phase is finished only when its suite passes on the trial box, not only on 
 
 - The box has no Go. Test binaries are built here (`go test -c`, tags `testseams` and `integration` as needed), copied to `C:am_lab` with `rclone.exe`, and run there as SYSTEM through a temporary scheduled task, as the earlier experiments did.
 - Sources are `aam_lab` folders on `E:` and `F:`; destinations are `aam_lab` folders on the other drive.
+- **Never restart the trial box or the development PC (P143).** Nothing that needs a restart is installed or changed.
 - Never touch `C:\AAMBackup` or the `AamBackup` service. A lab copy of the service uses its own name and folder.
 - Only snapshots whose IDs the test recorded are deleted. Every run ends by listing snapshots, tasks, shares and lab folders to confirm nothing is left.
 - Results go to `docs/experiments/` with the date, and into the table below.
@@ -175,7 +176,7 @@ Accepted (P138): on set days the harness operator copies files back from NAS mai
 
 ### Changes made to the trial box by the lab
 
-Only these, all removed at the end of each run, all listed in the run's report: a lab service and watchdog task with lab names; lab folders `aam_lab` on `C:`, `E:`, `F:`; virtual disk files and their volumes; one extra local IP address; firewall rules naming only lab programs or that address; one local user for the NAS stand-in; shares named `aam_lab*`; snapshots of lab volumes only. The owner allows anything on this box (P132), including restarts. Still left alone unless the owner says otherwise: the old `AamBackup` service and `C:\AAMBackup`. The real clock is not moved, because the internet time check and that service depend on it; lab dates are used instead.
+Only these, all removed at the end of each run, all listed in the run's report: a lab service and watchdog task with lab names; lab folders `aam_lab` on `C:`, `E:`, `F:`; virtual disk files and their volumes; one extra local IP address; firewall rules naming only lab programs or that address; one local user for the NAS stand-in; shares named `aam_lab*`; snapshots of lab volumes only. The owner allows anything on this box (P132) **except a restart (P143)**; the development PC is not restarted either. Still left alone unless the owner says otherwise: the old `AamBackup` service and `C:\AAMBackup`. The real clock is not moved, because the internet time check and that service depend on it; lab dates are used instead.
 
 ## 9. Risks to the plan
 

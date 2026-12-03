@@ -103,7 +103,7 @@ Not possible with a folder (real bucket, phase H): refused key, billing off, rat
 
 | Input | Values | How |
 |---|---|---|
-| Power | cut at a random moment; cut at each named step of a run (section 3); cut during a database write; restart for updates at 03:00; sleep and resume in mid-run | Process-tree kill timed against the trace; real restart where the lane says so |
+| Power | cut at a random moment; cut at each named step of a run (section 3); cut during a database write; restart for updates at 03:00; sleep and resume in mid-run | Process-tree kill timed against the trace; service stop and start for a restart. No real restart of the machine (P143) |
 | Service | stopped by a person; disabled; crashes once; crash loop; hangs; stuck stopping; two copies started | Service manager; lab crash builds; process suspend |
 | Watchdog task | normal; disabled; delayed | Task Scheduler |
 | Load | 1, 2, 8 cores; memory cap; another program using the disk; another program using the CPU | Affinity, job object, load process |

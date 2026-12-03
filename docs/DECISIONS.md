@@ -162,6 +162,7 @@ The plan in `PLAN.md` listed these as recommendations. The owner replied "fix th
 | P140 | Version 1 is built for Windows Server 2016 only. Windows 10 and 11 are out of version 1: no build work, tests or proofs for them now. Replaces C6 for version 1; refines P134. |
 | P141 | Sonnet or Haiku subagents may be used to run experiments, on the trial box or on the development PC. Refines P126. |
 | P142 | The simulation only fakes the program's inputs and watches what happens (`SIMULATION.md`). It never starts a backup or any other work by hand: the program follows its own flow. A person's action is played only where the scenario says a person acts, through the dashboard, command line or installer. The inputs, the flow that must be seen inside, the outputs and the catalogue of common and rare situations are fixed in that document. The program writes a flow trace of every step so the path can be checked, not only the result. |
+| P143 | The build runs end to end without waiting for the owner. Anything may be done on the trial box **except restarting it**; the development PC is not restarted either. Power cuts and restarts are simulated by killing or stopping the lab service. Refines P132. |
 
 ## Carried over from the archived feature checklist
 

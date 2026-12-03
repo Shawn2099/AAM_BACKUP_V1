@@ -82,7 +82,7 @@ Inputs: number of staff, actions per person per hour, mix of action kinds, file-
 
 | Event | How it is done |
 |---|---|
-| Power cut | Kill the lab service and its whole process tree at once, with no notice. Optional and only with the owner's approval per run: a real reboot of the box |
+| Power cut | Kill the lab service and its whole process tree at once, with no notice. The box itself is never restarted (P143) |
 | Server off for hours or days | Service and watchdog task stopped; the lab date moves on (time-lapse) or real time passes |
 | Windows Update restart at 03:00 | Service stop, pause, start |
 | Service crash, crash loop, hang | Kill the process; a lab binary that exits at start; suspend the process |
@@ -302,7 +302,7 @@ Left for the real NAS and bucket (phase H of `PLAN.md`):
 - bucket versions, the 90-day rule and cost (Proof 7); content comparison against a real bucket (Proof 14);
 - real upload speed; real Gmail delivery; real Tally data opening after restore (Proof 3);
 - Windows 10/11: out of version 1 (P140);
-- a real power cut with the disk cache lost, unless the owner approves real restarts of the trial box.
+- a real power cut with the disk cache lost, and snapshots across a real restart: the trial box is never restarted (P143).
 
 ## 10. Results
 
