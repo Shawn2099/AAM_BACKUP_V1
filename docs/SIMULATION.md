@@ -359,7 +359,7 @@ Frequency is how often a real office meets it: **D** daily, **W** weekly, **M** 
 | 103 | Our leftover snapshot from a killed run | Y | Removed at start; others untouched | L02, L11 |
 | 104 | "Previous Versions" snapshots present | D for some clients | Still there afterwards | L11 |
 | 105 | new: source volume too full to snapshot | R | From the drive, and say so | L13 |
-| 106 | new: power cut while the snapshot is being made or deleted | R | No orphan after the next start | L02 variants |
+| 106 | new: power cut while the snapshot is being made or deleted | R | No snapshot whose ID the program recorded remains after the next start. A snapshot Windows finished after the program died has no recorded ID: it is reported as a suspect and never deleted, because it cannot be told apart from another product's snapshot (P67) | L02 variants |
 
 ### 7.8 NAS
 
