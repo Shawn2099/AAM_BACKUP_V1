@@ -83,7 +83,7 @@ var varFallbacks = map[string]string{
 	"days":          "several",
 	"nas_host":      "the NAS",
 	"missed":        "One or more",
-	"skew":          "more than 10 minutes off",
+	"skew":          "not right",
 	"version":       "a different version",
 	"when":          "last night",
 	"period":        "this period",

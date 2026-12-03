@@ -590,7 +590,7 @@ func (n *Notifier) raiseWithFollowup(ctx context.Context, ev Event, job, runStat
 			return nil
 		}
 		inc.LastRunID = ev.RunID
-		inc.DetailJSON = string(varsJSON)
+		inc.DetailJSON = mergeVarsJSON(inc.DetailJSON, ev.Vars)
 		inc.Critical = inc.Critical || f.Critical
 
 		escalated := false
@@ -1197,4 +1197,28 @@ func stringOrEmpty(p *string) string {
 		return ""
 	}
 	return *p
+}
+
+// mergeVarsJSON is the detail of an open incident raised again: the new event's variables over the stored ones.
+// A variable the new event does not carry keeps its stored value, so a later raise of the same fault from another
+// path (for example a run row ending with the clock fault the clock watcher raised with {skew}) does not erase
+// it. A stored detail that is not a JSON object is replaced.
+func mergeVarsJSON(stored string, vars map[string]string) string {
+	merged := map[string]any{}
+	if stored != "" {
+		if err := json.Unmarshal([]byte(stored), &merged); err != nil || merged == nil {
+			merged = map[string]any{}
+		}
+	}
+	for k, v := range vars {
+		merged[k] = v
+	}
+	if len(merged) == 0 && vars == nil {
+		return "null"
+	}
+	bs, err := json.Marshal(merged)
+	if err != nil {
+		return stored
+	}
+	return string(bs)
 }

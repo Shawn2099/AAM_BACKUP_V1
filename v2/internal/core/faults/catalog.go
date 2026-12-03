@@ -286,7 +286,8 @@ var catalog = []Fault{
 	{
 		// P29: a verified wrong clock pauses backups (QUEUED, tried again every few minutes, MISSED at the deadline).
 		// Also the maintenance row and a refused "Verify now" end FAILED with this code.
-		Code: CodeCLK03, Title: "Backups paused: the server clock is wrong", Kind: KindAction, Status: "(paused; maintenance and Verify now FAILED)", Retry: "no", Class: "clock",
+		// P49, PRD: a wrong clock that pauses backups is a critical mail, so P164's 7-day reminder applies (P188).
+		Code: CodeCLK03, Title: "Backups paused: the server clock is wrong", Kind: KindAction, Critical: true, Status: "(paused; maintenance and Verify now FAILED)", Retry: "no", Class: "clock",
 		Who:   []Who{WhoIT},
 		What:  "The server's date or time is {skew}. A wrong date can put files in the wrong financial year, so backups, checks and year changes are paused until the clock is right. The dashboard shows a clock warning.",
 		Risk:  "Your existing backups are safe. Work saved while backups are paused is not backed up yet.",

@@ -278,7 +278,7 @@ func (r *Runner) Prepare(ctx context.Context, row store.Run, tgt target.Target) 
 	defer done()
 
 	out := audit.PrepareOutcome{FYActionsAllowed: true}
-	if r.d.Clock != nil {
+	if r.d.ClockWatch != nil {
 		purpose := clockcheck.ForBackup
 		if r.d.Config().Source.Mode == fy.ModeFY {
 			purpose = clockcheck.ForFY

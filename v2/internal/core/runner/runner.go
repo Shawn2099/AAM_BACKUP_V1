@@ -11,6 +11,7 @@ import (
 	"aam/internal/clockcheck"
 	"aam/internal/config"
 	"aam/internal/core/audit"
+	"aam/internal/core/clockwatch"
 	"aam/internal/core/faults"
 	"aam/internal/core/maint"
 	"aam/internal/core/status"
@@ -67,9 +68,13 @@ type Deps struct {
 	FlagPurpose  func() string
 	EnableGuards bool
 
-	// Clock is the clock checker of the prepare clock gate (07 s6.5 step 1, 27 s6.2). It runs for
-	// fy-mode rows only. Nil means no gate: every FY action is allowed, as before M4-C16b.
+	// Clock is the internet time source of the clock gate (07 s6.5 step 1, 27 s6.2). Nil (with ClockWatch
+	// nil) means no gate: every FY action is allowed, as before M4-C16b.
 	Clock *clockcheck.Checker
+
+	// ClockWatch applies the clock verdict (P188) and is shared with the scheduler and maintenance.
+	// Production sets it. Nil with Clock set: New builds one over Clock.
+	ClockWatch *clockwatch.Watcher
 
 	// Maint runs maintenance rows (07 s6.14). Nil keeps the M1 stub that marks a maintenance row
 	// SUCCESS without doing anything; production composition always sets it.
@@ -132,6 +137,13 @@ func New(d Deps) (*Runner, error) {
 	}
 	if d.Log == nil {
 		d.Log = applog.Discard()
+	}
+	if d.ClockWatch == nil && d.Clock != nil {
+		wd := clockwatch.Deps{Store: d.Store, Measure: d.Clock, Now: d.Now, Log: d.Log}
+		if d.Notify != nil {
+			wd.Notify = d.Notify
+		}
+		d.ClockWatch = clockwatch.New(wd)
 	}
 	return &Runner{
 		d:         d,

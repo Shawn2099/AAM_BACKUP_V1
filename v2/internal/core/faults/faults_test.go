@@ -56,7 +56,7 @@ var expectedFaults = []struct {
 	{"AAM-CHK-02", "Daily check could not run", KindAction, false, "run_failed"},
 	// Clock (2)
 	{"AAM-CLK-02", "Backups paused: the server clock could not be checked", KindInfo, false, "clock"},
-	{"AAM-CLK-03", "Backups paused: the server clock is wrong", KindAction, false, "clock"},
+	{"AAM-CLK-03", "Backups paused: the server clock is wrong", KindAction, true, "clock"}, // critical (P49, P188)
 	// FY (3; FY-02 is the removed retired_changed)
 	{"AAM-FY-01", "Final backup of the previous financial year never succeeded", KindAction, true, "final"},
 	{"AAM-FY-04", "Previous financial-year folder is empty at its final backup", KindAction, true, "final"},
@@ -337,7 +337,7 @@ func TestClockTextsSayPaused(t *testing.T) {
 			}
 		}
 	}
-	if r := Render(CodeCLK03, nil); !strings.Contains(r.What, "more than 10 minutes off") {
+	if r := Render(CodeCLK03, nil); !strings.Contains(r.What, "is not right") {
 		t.Errorf("CLK-03 What = %q, want the skew fallback", r.What)
 	}
 }

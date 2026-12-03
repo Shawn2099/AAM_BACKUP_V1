@@ -748,10 +748,11 @@ func TestVER108_PrepareLocalFault(t *testing.T) {
 	}
 }
 
-// TestAuditClockGate: "Verify now" uses the backup run's clock rule (guard.DecideClockGate). Only a confirmed
-// clock runs the check. A wrong clock ends FAILED AAM-CLK-03 and one that could not be checked FAILED AAM-CLK-02,
-// even when the prepare itself went on (UNVERIFIED) or failed on the target after the check; the detail says it
-// did not run because of the clock, no snapshot is made and no check runs. No clock record (no clock wired) runs.
+// TestAuditClockGate: "Verify now" uses the backup run's clock rule (guard.DecideClockGate). A wrong clock ends
+// FAILED AAM-CLK-03 and an unreadable record FAILED AAM-CLK-02; the detail says it did not run because of the
+// clock, no snapshot is made and no check runs. Since P166 (7) a clock without internet time (UNVERIFIED) runs
+// the check like a backup, and so does a clock 5 minutes to 1 hour off (OFF, P188). No clock record (no
+// clock wired) runs.
 func TestAuditClockGate(t *testing.T) {
 	cases := []struct {
 		name       string
@@ -761,13 +762,15 @@ func TestAuditClockGate(t *testing.T) {
 		wantStatus string
 		wantFault  string
 		wantReason string
+		wantChecks int // when wantReason is ""
 	}{
-		{"wrong clock", `{"result":"SKEWED","skew_s":900,"source":"google"}`, false, "AAM-CLK-03", "FAILED", "AAM-CLK-03", "clock_wrong"},
-		{"cannot check, prepare went on", `{"result":"UNVERIFIED","skew_s":0,"source":"none","plausible":true}`, true, "", "FAILED", "AAM-CLK-02", "clock_cannot_check"},
-		{"cannot check, target fault after", `{"result":"UNVERIFIED","skew_s":0,"source":"none"}`, false, "NAS-02", "FAILED", "AAM-CLK-02", "clock_cannot_check"},
-		{"unreadable record", `{"skew_s":0}`, true, "", "FAILED", "AAM-CLK-02", "clock_cannot_check"},
-		{"confirmed", `{"result":"OK","skew_s":1,"source":"google"}`, true, "", "VERIFIED", "", ""},
-		{"not wired", "", true, "", "VERIFIED", "", ""},
+		{"wrong clock", `{"result":"SKEWED","skew_s":900,"source":"google"}`, false, "AAM-CLK-03", "FAILED", "AAM-CLK-03", "clock_wrong", 0},
+		{"no internet time, prepare went on", `{"result":"UNVERIFIED","skew_s":0,"source":"none","plausible":true}`, true, "", "VERIFIED", "", "", 1},
+		{"no internet time, target fault after", `{"result":"UNVERIFIED","skew_s":0,"source":"none"}`, false, "NAS-02", "AUDIT_INCOMPLETE", "AAM-AUD-02", "", 0},
+		{"off below 1 h", `{"result":"OFF","skew_s":900,"source":"google"}`, true, "", "VERIFIED", "", "", 1},
+		{"unreadable record", `{"skew_s":0}`, true, "", "FAILED", "AAM-CLK-02", "clock_cannot_check", 0},
+		{"confirmed", `{"result":"OK","skew_s":1,"source":"google"}`, true, "", "VERIFIED", "", "", 1},
+		{"not wired", "", true, "", "VERIFIED", "", "", 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -789,8 +792,8 @@ func TestAuditClockGate(t *testing.T) {
 			}
 			checks := len(fx.checksFor(row.ID))
 			if tc.wantReason == "" {
-				if checks != 1 {
-					t.Fatalf("check calls = %d, want 1", checks)
+				if checks != tc.wantChecks {
+					t.Fatalf("check calls = %d, want %d", checks, tc.wantChecks)
 				}
 				return
 			}

@@ -151,12 +151,14 @@ func fcFolderExists(t *testing.T, src, name string) bool {
 }
 
 // Case (a): a SKEWED clock pauses the run (phase C, P29: was FAILED AAM-CLK-03), records the SKEWED result in
-// clock_last, and creates no FY folder for the current FY.
+// clock_last, and creates no FY folder for the current FY. The clock is 2 hours behind internet time: the
+// runner's own watcher has no domain role reader, so it applies the domain controller rule (P171), which
+// pauses above 1 hour (1 hour exactly only mails).
 func TestM4C16bSkewedClockBlocksFYFolderCreation(t *testing.T) {
 	cur, prev, _ := bdFYs()
 	src := bdSource(t, prev) // the current FY folder is missing
 	tool := &fsTool{inner: bdGuardTool()}
-	r, env, _ := fcRunner(t, tool, src, fcChecker(t, bdT0.Add(time.Hour)))
+	r, env, _ := fcRunner(t, tool, src, fcChecker(t, bdT0.Add(2*time.Hour)))
 	mpSeed(t, env, mpStored("active", ""))
 	rows := bdWrite(t, r, env, bdT0.Add(2*time.Hour), runner.PassSpec{FY: cur, Order: 0})
 	bdExec(r, rows[0])
@@ -175,8 +177,9 @@ func TestM4C16bSkewedClockBlocksFYFolderCreation(t *testing.T) {
 	}
 }
 
-// Case (b): a forward-suspect clock is an unconfirmed clock: phase C pauses the run (P55; it used to keep the
-// pass going with FY actions off). Either way the previous FY is not retired and no missing folder is created.
+// Case (b): a forward-suspect clock without internet time. P166 (7) replaces phase C's pause (P55): offline with
+// nothing wrong the backup runs, with FY actions off (P68). The previous FY is not retired and no missing folder
+// is created (the pass then fails the missing source folder, AAM-SRC-01).
 func TestM4C16bForwardSuspectBlocksFYActions(t *testing.T) {
 	cur, prev, _ := bdFYs()
 
@@ -191,8 +194,8 @@ func TestM4C16bForwardSuspectBlocksFYActions(t *testing.T) {
 		bdExec(r, rows[0])
 
 		row := nasPassRow(t, env, rows[0].ID)
-		if row.Status != string(status.Queued) || row.NotBefore == nil {
-			t.Fatalf("status = %s (reason %s, fault %s), want QUEUED: an unconfirmed clock pauses the run (P55)",
+		if row.Status != string(status.Success) {
+			t.Fatalf("status = %s (reason %s, fault %s), want SUCCESS: offline, the backup runs (P166 (7))",
 				row.Status, bdPtr(row.StatusReason), bdPtr(row.FaultCode))
 		}
 		_ = ntf
@@ -214,8 +217,9 @@ func TestM4C16bForwardSuspectBlocksFYActions(t *testing.T) {
 			t.Errorf("FY folder %s was created on a forward-suspect clock, want none (MayCreate false)", cur)
 		}
 		row := nasPassRow(t, env, rows[0].ID)
-		if row.Status != string(status.Queued) {
-			t.Errorf("status = %s (fault %s), want QUEUED: paused (P55)", row.Status, bdPtr(row.FaultCode))
+		if row.Status != string(status.Failed) || bdPtr(row.FaultCode) != faults.CodeSRC01 {
+			t.Errorf("status = %s (fault %s), want FAILED AAM-SRC-01: it ran (P166 (7)) without creating the folder",
+				row.Status, bdPtr(row.FaultCode))
 		}
 	})
 }

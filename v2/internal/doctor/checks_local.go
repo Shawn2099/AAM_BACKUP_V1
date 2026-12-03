@@ -27,9 +27,10 @@ import (
 	"aam/internal/store"
 )
 
-// Clock limits mirror clockcheck's unexported constants (27 s6.1). Keep them in step with that package.
+// Clock limits mirror clockcheck's constants (27 s6.1). Keep them in step with that package. The skew limit is
+// P166's 5 minutes (it replaced the 10-minute rule).
 const (
-	clockSkewLimit           = 10 * time.Minute
+	clockSkewLimit           = clockcheck.SkewLimit
 	clockBehindSlack         = 5 * time.Minute
 	clockForwardOfflineLimit = 8 * 24 * time.Hour
 )

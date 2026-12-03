@@ -21,9 +21,10 @@ import (
 	"aam/internal/testsupport/tempenv"
 )
 
-// "Verify now" on an unconfirmed clock, through the composed app (real runner prepare, real notify): the check
-// does not run, the row ends FAILED with the clock code and says why, and the clock incident is opened under the
-// one key for the PC clock. A wrong clock gives AAM-CLK-03; a clock that cannot be checked gives AAM-CLK-02.
+// "Verify now" on a clock judged wrong, through the composed app (real runner prepare, real notify): the check
+// does not run, the row ends FAILED with AAM-CLK-03 and says why, and the clock incident is opened under the one
+// key for the PC clock. A clock that cannot be checked no longer stops it (P166 (7)):
+// TestComposedClockNoInternetRunsCheck.
 func TestAuditClockGateWiring(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -36,9 +37,6 @@ func TestAuditClockGateWiring(t *testing.T) {
 				w.Header().Set("Date", now().Add(2*time.Hour).UTC().Format(http.TimeFormat))
 			})
 		}, faults.CodeCLK03, "clock_wrong"},
-		{"cannot check", func(t *testing.T, _ func() time.Time, hits *atomic.Int64) *clockcheck.Checker {
-			return acClock(t, hits, func(w http.ResponseWriter) { w.Header()["Date"] = nil })
-		}, faults.CodeCLK02, "clock_cannot_check"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

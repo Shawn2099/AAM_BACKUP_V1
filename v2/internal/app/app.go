@@ -15,6 +15,7 @@ import (
 	"aam/internal/cloud"
 	"aam/internal/config"
 	"aam/internal/core/audit"
+	"aam/internal/core/clockwatch"
 	"aam/internal/core/maint"
 	"aam/internal/core/runner"
 	"aam/internal/core/sched"
@@ -50,6 +51,8 @@ type App struct {
 	Runner  *runner.Runner
 	Sched   *sched.Scheduler
 	Log     *slog.Logger
+	// ClockWatch is the one clock watcher of the scheduler, the runner and maintenance (P188).
+	ClockWatch *clockwatch.Watcher
 
 	Now      func() time.Time
 	EventLog notify.EventLogWriter
@@ -166,15 +169,29 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 	if clk == nil {
 		clk = ClockChecker(nowFn)
 	}
+	// One clock watcher (P188) for the scheduler, the runner and maintenance: one episode, one mail. It only
+	// reads the time. Mono is this process's running time; Go's monotonic clock does not follow Windows time
+	// corrections.
+	monoStart := time.Now()
+	clockWatch := clockwatch.New(clockwatch.Deps{
+		Store:   db,
+		Notify:  a.Notify,
+		Measure: clk,
+		Now:     nowFn,
+		Mono:    func() time.Duration { return time.Since(monoStart) },
+		Log:     log,
+	})
+	a.ClockWatch = clockWatch
 	maintJob := maint.New(maint.Deps{
-		Store:  db,
-		Notify: a.Notify,
-		Clock:  clk,
-		Source: maintSourceFS{},
-		Config: a.Config,
-		Paths:  p,
-		Now:    nowFn,
-		Log:    log,
+		Store:      db,
+		Notify:     a.Notify,
+		Clock:      clk,
+		ClockWatch: clockWatch,
+		Source:     maintSourceFS{},
+		Config:     a.Config,
+		Paths:      p,
+		Now:        nowFn,
+		Log:        log,
 	})
 
 	// The snapshot manager keeps its ledger in the database; it deletes only snapshots it recorded (P67, P151).
@@ -216,20 +233,21 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 	trace := flowtrace.New(p.TraceDir(), fmt.Sprintf("%s/pid%d/%s", a.BootID, a.PID, a.startTime.UTC().Format("20060102T150405.000Z")), nowFn, log)
 
 	rnr, err := runner.New(runner.Deps{
-		Store:   db,
-		Tool:    a.Tool,
-		Targets: a.Targets,
-		Notify:  a.Notify,
-		Config:  a.Config,
-		Paths:   p,
-		Now:     nowFn,
-		Log:     log,
-		BootID:  a.BootID,
-		PID:     a.PID,
-		Clock:   clk,
-		Maint:   maintJob,
-		Audit:   auditJob,
-		Report:  reportRun,
+		Store:      db,
+		Tool:       a.Tool,
+		Targets:    a.Targets,
+		Notify:     a.Notify,
+		Config:     a.Config,
+		Paths:      p,
+		Now:        nowFn,
+		Log:        log,
+		BootID:     a.BootID,
+		PID:        a.PID,
+		Clock:      clk,
+		ClockWatch: clockWatch,
+		Maint:      maintJob,
+		Audit:      auditJob,
+		Report:     reportRun,
 		// nil keeps the real free-space call; tests inject seams.diskFree.
 		DiskFree: seams.diskFree,
 		// Phase B: one source snapshot per run (core/snap over Windows VSS), the flow trace and the check nights.
@@ -252,6 +270,7 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 	a.Runner = rnr
 
 	a.Sched = sched.New(sched.Deps{
+		Clock:  clockWatch,
 		Store:  db,
 		Runner: rnr,
 		Notify: a.Notify,

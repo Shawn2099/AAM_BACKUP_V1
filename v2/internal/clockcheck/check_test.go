@@ -155,9 +155,9 @@ func TestCLK001_OKSmallSkew(t *testing.T) {
 	}
 }
 
-// CLK-002: ahead exactly 10 min is still OK (limit is strict).
+// CLK-002: ahead exactly 5 min is still OK (limit is strict; P166 (4) replaced the 10-minute limit).
 func TestCLK002_AheadExactlyLimitIsOK(t *testing.T) {
-	srv := tlsServer(t, dateHandler(dateValue(base.Add(-600*time.Second))))
+	srv := tlsServer(t, dateHandler(dateValue(base.Add(-300*time.Second))))
 	c := checkerOn(srv)
 	res := check(c, base, time.Time{}, clockcheck.ForFY)
 	if res.Kind != kOK {
@@ -165,23 +165,23 @@ func TestCLK002_AheadExactlyLimitIsOK(t *testing.T) {
 	}
 }
 
-// CLK-003: ahead 10 min 1 s is SKEWED.
+// CLK-003: ahead 5 min 1 s is SKEWED.
 func TestCLK003_AheadOverLimitIsSkewed(t *testing.T) {
-	srv := tlsServer(t, dateHandler(dateValue(base.Add(-601*time.Second))))
+	srv := tlsServer(t, dateHandler(dateValue(base.Add(-301*time.Second))))
 	c := checkerOn(srv)
 	res := check(c, base, time.Time{}, clockcheck.ForFY)
-	if res.Kind != kSKEWED || res.SkewS != 601 || res.Source != srcGoogle {
-		t.Fatalf("got %+v, want SKEWED, SkewS 601, google", res)
+	if res.Kind != kSKEWED || res.SkewS != 301 || res.Source != srcGoogle {
+		t.Fatalf("got %+v, want SKEWED, SkewS 301, google", res)
 	}
 }
 
-// CLK-004: behind 10 min 1 s is SKEWED with a negative skew (abs applied to the comparison).
+// CLK-004: behind 5 min 1 s is SKEWED with a negative skew (abs applied to the comparison).
 func TestCLK004_BehindOverLimitIsSkewed(t *testing.T) {
-	srv := tlsServer(t, dateHandler(dateValue(base.Add(601*time.Second))))
+	srv := tlsServer(t, dateHandler(dateValue(base.Add(301*time.Second))))
 	c := checkerOn(srv)
 	res := check(c, base, time.Time{}, clockcheck.ForFY)
-	if res.Kind != kSKEWED || res.SkewS != -601 {
-		t.Fatalf("got %+v, want SKEWED, SkewS -601", res)
+	if res.Kind != kSKEWED || res.SkewS != -301 {
+		t.Fatalf("got %+v, want SKEWED, SkewS -301", res)
 	}
 }
 

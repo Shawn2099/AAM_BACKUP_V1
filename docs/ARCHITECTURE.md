@@ -302,9 +302,11 @@ Changed:
 
 New: remembered names, the P78 stop, the final full compare. Removed: retired-year watch (`core/verify/retiredwatch.go`).
 
-## 11. Time check (P22, P160, P166, P171, TIME-1 to TIME-5)
+## 11. Time check (P22, P160, P166, P171, P188, TIME-1 to TIME-5)
 
-Replaces the older design (pause whenever the clock cannot be checked: P29, P55, P72; ask Windows to resync only: P87). **State:** the pure verdict is in `core/schedule/clock.go` and a read-only reader of the Windows Time status and the domain role is in `winsys/timesvc.go`; neither is wired into `core/sched` or `core/runner` yet (`PROGRESS.md`). The code still has the pause built in commit 4832856, which pauses whenever the clock cannot be checked; that is the behaviour to be replaced.
+**Version 1 (P188), built:** one read-only rule on every server, domain controller or not. The program never changes the time (no Windows Time start, no `w32tm /resync`). Backups pause, with one critical AAM-CLK-03 mail (P49, P164), only when the clock is behind the last known good time or more than 1 hour off internet time (a certificate-date error counts as far off). 5–59 minutes off: backups run with no mail, but no purge, year step or last-good update. No internet time and nothing wrong: backups run. One mail per episode; the episode ends on positive evidence with one resolve mail. Wired through `core/clockwatch` into `sched`, `runner` and `maint`; an unreadable clock state pauses. Not yet: a paused run's rows end MISSED at due plus budget, not at 06:00 (d6, needs the window gate of section 3). The P166/P171 text below is the fuller design; its resync part and the 5-minute mail are deferred to v1.1.
+
+Replaces the older design (pause whenever the clock cannot be checked: P29, P55, P72; ask Windows to resync only: P87).
 
 **Servers that are not domain controllers (P166).**
 

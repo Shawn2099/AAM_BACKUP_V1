@@ -22,6 +22,7 @@ const (
 	KeyMailBanner            = "mail_banner"
 	KeyClockLast             = "clock_last"
 	KeyClockPause            = "clock_pause" // guard.ClockPause JSON: backups paused by the clock, since when (P29, P55)
+	KeyClockState            = "clock_state" // core/clockwatch: last known good time and the clock episode (P164, P166, P171)
 	KeyDBRestoredFrom        = "db_restored_from"
 )
 

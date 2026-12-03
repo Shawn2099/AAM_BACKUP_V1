@@ -11,6 +11,7 @@ import (
 	"aam/internal/applog"
 	"aam/internal/buildinfo"
 	"aam/internal/config"
+	"aam/internal/core/clockwatch"
 	"aam/internal/core/runner"
 	"aam/internal/core/schedule"
 	"aam/internal/notify"
@@ -37,6 +38,10 @@ type Deps struct {
 	PID    int
 	BootID string
 	Log    *slog.Logger
+	// Clock is the shared clock watcher (P188). Each tick lets it compare the clock with the running time
+	// (P166 (3)); while it pauses backups the tick queues nothing, MISSED rows included (P160). Nil: no clock
+	// check here.
+	Clock *clockwatch.Watcher
 }
 
 // Occ summarizes one enqueued occurrence or gap row.
@@ -50,7 +55,7 @@ type Occ struct {
 // TickReport summarizes one Tick evaluation.
 type TickReport struct {
 	HeartbeatErr error
-	Skipped      string // "" | "startup_grace" | "maintenance_flag"
+	Skipped      string // "" | "startup_grace" | "maintenance_flag" | "clock_paused"
 	Enqueued     []Occ
 	GapRows      []Occ
 	Errors       []error
@@ -65,6 +70,8 @@ type Scheduler struct {
 	lastFlagIgnored time.Time
 	// auditKeyLogged is the jobs.weekly_audit value last logged as ignored ("" when none was).
 	auditKeyLogged string
+	// clockPaused: the last tick found backups paused by the clock (logged once per pause).
+	clockPaused bool
 }
 
 // New constructs a Scheduler.
@@ -154,6 +161,24 @@ func (s *Scheduler) Tick(ctx context.Context) TickReport {
 			s.d.Log.Error("release due holds failed", applog.KeyEvent, applog.EvTick, "error", err.Error())
 		}
 	}
+
+	// 4b. Clock (P166 (3), P188). While the verdict pauses backups nothing is queued: no backup, report or
+	// maintenance row and no MISSED row is written under a wrong clock (P160). The due occurrences are queued, or
+	// recorded MISSED, by the first tick after the pause ends.
+	if s.d.Clock != nil && s.d.Clock.Tick(ctx) {
+		rep.Skipped = "clock_paused"
+		s.mu.Lock()
+		first := !s.clockPaused
+		s.clockPaused = true
+		s.mu.Unlock()
+		if first {
+			s.d.Log.Warn("clock paused: nothing is queued", applog.KeyEvent, applog.EvTick)
+		}
+		return rep
+	}
+	s.mu.Lock()
+	s.clockPaused = false
+	s.mu.Unlock()
 
 	cfg := s.cfg()
 	if cfg == nil || s.d.Store == nil || s.d.Runner == nil {
