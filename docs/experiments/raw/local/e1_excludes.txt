@@ -1,0 +1,5 @@
+/shut/**
+/മലയാളം/മലയാളം \[2\].txt
+/work/denied.txt
+/work/locked excl.txt
+/work/range.dat

@@ -130,6 +130,31 @@ Newest owner decisions win. Anything under `archive/` is not binding.
 | P115 | A small variation of a year folder's name is picked up as it is; the program renames nothing. A backed-up year folder renamed to anything else, or missing, stops that year with a mail (P78); the program does not search or guess, and backup resumes at the next run once staff restore a proper name. There is no screen for pointing it elsewhere. Staff follow the procedure. |
 | P116 | If the empty next-year folder the program created is deleted, it is simply created again, with no critical mail. |
 
+### Build plan (2026-12-03, evening)
+
+The plan in `PLAN.md` listed these as recommendations. The owner replied "fix the edge cases we missed and add that to the architecture and plan", which is recorded here as accepting them. Any of them can be reversed before its phase is built.
+
+| ID | Decision |
+|---|---|
+| P117 | A year's destination folder name is fixed at its first backup. A later change of capitals or spacing at the source uses the same destination folder. Refines P115. |
+| P118 | The weekly full check follows that destination's backup and reads the same snapshot. "Verify now" uses a fresh snapshot and lists files changed since the last backup separately. Refines P88. |
+| P119 | The source volume's serial number is recorded at setup. A different volume at the source path blocks the backup, with a critical mail, until a user accepts it. |
+| P120 | Default budgets: NAS 3 hours, the cloud the rest of the window. On check nights both backups run before the check. |
+| P121 | Edge-case rules of architecture draft 6: when the skip rerun is allowed (at most 200 paths, known errors only); NAS versions period at least 30 days; a cloud run is blocked until bucket versioning is confirmed; a certificate-date error counts as a wrong clock; no self-repair when over 1% of files differ; time limits on the scheduler's database calls; VERIFIED needs at least one compared file. |
+| P122 | The build follows the phases in `PLAN.md`: the run pipeline and the watchdog are rewritten, the rest of the code is kept and patched. Opus and Sonnet subagents may be used to build. |
+| P123 | The source drive or folder can be switched. `E:` was only an example: the source is whatever is set at install, on any drive, and can be changed later in the dashboard. Strengthens P64. |
+| P124 | Tests use the real rclone and real VSS snapshots, not fakes. During development and first testing the NAS and the cloud bucket are local folders; the owner will provide the real NAS and bucket for the final tests. |
+| P125 | Everything must be shown to work on the trial box (Windows Server 2016) and validated there. |
+| P126 | Roles: the main session (Fable) only plans, orchestrates and verifies. Opus and Sonnet subagents do the building, the tests and the experiments. Refines P122. |
+| P127 | The live harness is rebuilt (`HARNESS.md`): the real installed program, real rclone, real VSS, real files and locks, with simulated staff and a simulated server room. Nothing is faked; only local addresses are used. NAS wake and shutdown are invoked through the program's real code but never reach a real machine. It replaces the live-box simulator. |
+| P128 | The harness must cover real-life cases such as a 3-day outage, a NAS off for a long time and a server limited to 2 cores. The scenarios, inputs and pass rules are kept in `HARNESS.md`. |
+| P129 | The dashboard is not redesigned in this build; something else is planned for it. A UI edit is made now only when the build needs it. Every UI change the core makes necessary is recorded in `UI.md` and done in the next round. Confirms C5. |
+| P130 | Known fault, accepted: a two-digit year from 70 to 99 in a year folder name is read as 19xx by the new name matching and as 20xx by the older parser. It has no effect before 2070. |
+| P131 | Simulations run for 14 days and for 2 years, under different conditions, with the real program on the real machine. The harness feeds the clock: the lab build takes the machine date and the internet-time address from the scenario, so wrong, jumping or unreachable clocks can be played. A release build ignores these settings. Refines P127. |
+| P132 | Full freedom on the trial box: settings may be changed, data added or deleted, whatever the tests need. *Main session's reading, to be confirmed: the existing `AamBackup` service and `C:\AAMBackup` are still left alone, because the project rules say never to touch them.* |
+| P133 | Commit and push regularly on `aam-rclone-go`, without asking each time. Each commit is a verified piece. Replaces "commit when the owner asks". |
+| P134 | Version 1 is deliverable software: installable and usable by the client, not a prototype. Everything must work on Windows Server 2016 first; Windows 10 and 11 follow. The release gates in `ACCEPTANCE.md` section 2 apply. Refines C6. |
+
 ## Carried over from the archived feature checklist
 
 Recorded there as decided on 2026-12-03. To be confirmed when `PRD.md` is written.

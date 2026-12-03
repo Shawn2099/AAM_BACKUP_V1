@@ -1,0 +1,22 @@
+exit=0
+stats: {"bytes":0,"checks":11,"deletedDirs":2,"deletes":4,"elapsedTime":0.0293703,"errors":0,"eta":null,"fatalError":false,"listed":10,"renames":4,"retryError":false,"serverSideCopies":0,"serverSideCopyBytes":0,"serverSideMoveBytes":168,"serverSideMoves":4,"speed":0,"totalBytes":0,"totalChecks":11,"totalTransfers":0,"transferTime":0.0158228,"transfers":0,"updatedDirs":0}
+info | Making map for --track-renames | Local file system at //?/C:/Users/malliath/AppData/Local/Temp/claude/375bbbc63af10e62/c20f8171-b6b5-48bd-b5ed-7db6258e4edc/scratchpad/rclone_lab/e2/dirs/dest/FY26-27 | *local.Fs
+info | Finished making map for --track-renames | Local file system at //?/C:/Users/malliath/AppData/Local/Temp/claude/375bbbc63af10e62/c20f8171-b6b5-48bd-b5ed-7db6258e4edc/scratchpad/rclone_lab/e2/dirs/dest/FY26-27 | *local.Fs
+info | Moved (server-side) | gone/f1.txt | *local.Object
+info | Moved into backup dir | gone/f1.txt | *local.Object
+info | Moved (server-side) | keep/b.txt | *local.Object
+info | Moved into backup dir | keep/b.txt | *local.Object
+info | Moved (server-side) | gone/f2.txt | *local.Object
+info | Moved (server-side) | gone/f3.txt | *local.Object
+info | Moved into backup dir | gone/f2.txt | *local.Object
+info | Moved into backup dir | gone/f3.txt | *local.Object
+info | Removing directory | gone/emptysub | string
+info | Removing directory | gone | string
+info | There was nothing to transfer |  | 
+main:
+keep\a.txt = a
+versions:
+s1\gone\f1.txt = <55 chars>
+s1\gone\f2.txt = <55 chars>
+s1\gone\f3.txt = <55 chars>
+s1\keep\b.txt = bee

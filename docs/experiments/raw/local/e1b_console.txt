@@ -1,0 +1,14 @@
+##### E1b probe: classify each error object by reading it at the source, right after the run (holds still active)
+  case: real source errors (exit 1, 1.19 s)
+    shut                       failed to open directory "shut": open \\?\C:\Users\malliath\   -> SOURCE UNREADABLE (list failed)
+    work/locked excl.txt       Failed to copy: failed to open source object: The process ca   -> SOURCE UNREADABLE (read failed)
+    work/denied.txt            Failed to copy: failed to open source object: Access is deni   -> SOURCE UNREADABLE (read failed)
+    work/range.dat             Failed to copy: read \\?\C:\Users\malliath\AppData\Local\Tem   -> SOURCE UNREADABLE (read failed)
+  case: (a) destination held (excl) (exit 1)
+    dst/over.txt               Failed to copy: failed to open source object: The process ca   -> source readable
+    dst/over.txt               Not deleting source as copy failed: failed to open source ob   -> source readable
+  case: (a) destination held (shareR) (exit 1)
+    dst/over.txt               Couldn't delete: remove \\?\C:\Users\malliath\AppData\Local\   -> source readable
+  case: (d) destination main denies creation (exit 1)
+    toplevel.txt               Failed to copy: The system cannot find the file specified.     -> source readable
+    newtop.txt                 Failed to copy: The system cannot find the file specified.     -> source readable

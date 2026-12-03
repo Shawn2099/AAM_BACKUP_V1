@@ -1,0 +1,192 @@
+# AAM Backup: build plan (draft 1, 2026-12-03)
+
+How `ARCHITECTURE.md` (draft 6) is built. Decisions are in `DECISIONS.md` (P117–P122 belong to this plan). Paths are under `v2/internal/`.
+
+## 1. Reuse or rewrite
+
+| Code | Choice | Why |
+|---|---|---|
+| `store`, `config`, `secrets`, `mail`, `applog`, `runlog`, `clockcheck`, `nas`, `cloud`, `report`, `web`, `doctor`, `core/fy` state machine, `core/schedule`, `rclone/exec.go`, the JSON log reader | Keep, patch | The review faults in them are local. |
+| Backup path in `core/runner` (`executeBackupRow`, `measure.go`, `decision.go`), `rclone/classify.go` | Rewrite | Built around the dry run, the deletion hold, COPY_ONLY and a deadline counted from the scheduled time. All of these go. |
+| `watchdog` | Rewrite | Not working (R1, R2); the rules changed (P102). |
+| Dry run, `guard/g3.go`, allow-deletes decisions, `--max-delete`, COPY_ONLY, `verify/retiredwatch.go`, first-upload session and seed speed limit, `watchdog/overdue.go`, `setup/account.go` | Delete | Removed by P43, P13, P52, P58, P102. |
+
+## 2. Phases
+
+Each phase is tested through the real wiring before the next one starts. "Steps" are those of `ARCHITECTURE.md` section 22.
+
+| Phase | Work | Steps | Pass |
+|---|---|---|---|
+| 0 | Proofs 1, 2, 4, 8, 11, 13. Save real rclone logs as test fixtures. | 1 | Recorded in `experiments/` |
+| A | Local System; fourth recovery entry; database migration 002; statuses; delete the code listed above. | 2, part of 6 | `sc qfailure` shows no action after 3; tests pass |
+| B | New run pipeline: snapshot, guards, sync, skip rerun, hash check of copied files, deletion count, statuses. | 6, 7, 8 | Experiment cases A10 and B3 pass through the real wiring |
+| C | Clock gate; night window; budgets from the actual start; time sharing; R3. | 4, 5 | Nothing scheduled outside 23:00–06:00; no run or purge on an unconfirmed clock |
+| D | Year names; remembered names; the P78 stop; final full compare; R5. | 9 | Simulator lanes over 31 December, 1 April, 30 April to 1 May |
+| E | Weekly full check on the backup's snapshot; self-repair; R4. | 10 | Proofs 14, 17; no false VERIFIED |
+| F | Watchdog; morning check; mail faults A1–A4; C1; first-upload quiet. | 3, 11 | Proof 15 |
+| G | Setup checks; installer; settings without restart (R7). | 12, 13 | Proofs 16, 18 |
+| H | Proofs 5, 6, 7, 9, 10; 14 nights unattended. | 14 | Destinations match the source |
+
+Phase F does not depend on B to E and is built alongside them. Pure rules (window, budgets, year names, rerun rule, watchdog decisions) are written and table-tested ahead of the phase that wires them.
+
+### The dashboard is not redesigned (P129)
+
+Something else is planned for the UI. During this build:
+
+- a page is edited only when the build would not compile without it, or when it would show something false;
+- each such edit, and every UI change the core makes necessary, is recorded in `UI.md` for the next round;
+- any action a user must take (accept a volume, confirm bucket versioning, "7 more days") must also work from the command line, so the core does not wait for a page.
+
+## 3. The run pipeline (phase B)
+
+One run is one destination on one night.
+
+1. Confirm the clock, before the NAS is woken, in both modes.
+2. Delete leftover snapshots named in the database. Create one snapshot for the whole run; write its ID to the database before first use. No snapshot: retry once, then run from the drive.
+3. Prepare the destination. Check the source volume serial and the destination marker.
+4. For each open year, in alternating order:
+   1. source present and not empty (walk the snapshot);
+   2. sync, `--retries 1`, limit = time left divided by passes left;
+   3. one rerun with an exclude list, only if the rule in `ARCHITECTURE.md` section 6 allows it;
+   4. hash check of the files copied by both attempts;
+   5. on a check night or for a final year backup: full check, repair, second check.
+5. Record status, counts and skipped paths. Delete the snapshot. Purge old versions (confirmed clock only). Shut the NAS down.
+
+A failed pass does not stop the next. Any step that cannot gather a fact it needs ends the pass FAILED.
+
+## 4. Edge cases and their rules
+
+| Case | Rule | Where |
+|---|---|---|
+| Another disk appears at the source drive letter | Volume serial recorded at setup; mismatch is BLOCKED until accepted (P119) | Arch. 4 |
+| Empty next-year folder | Passes if it never held a backed-up file; blocks if it did | Arch. 4 |
+| Unknown rclone error text on the first attempt | No rerun; PARTIAL | Arch. 6 |
+| A destination error that reads like a locked source file | The program opens the path at the source itself; a path it can open is never excluded | Arch. 6 |
+| Snapshot dropped during the run | Exit 3 or snapshot ID no longer listed: FAILED, no rerun | Arch. 5, 6 |
+| More than 200 unreadable paths | No rerun; PARTIAL; treated as a broken source | Arch. 6 |
+| NAS night cut off at 06:00 | Queued changed files look like deletions; count may be high, never low; settled by Proof 8 | Arch. 9 |
+| Year folder renamed with other capitals or spacing | Same destination folder as before (P117) | Arch. 10 |
+| Retention period typed too small | Minimum 30 days | Arch. 7 |
+| Bucket versioning never confirmed | Cloud run BLOCKED | Arch. 8 |
+| Clock years out | Certificate-date error counts as verified wrong; critical mail stored | Arch. 11 |
+| Clock corrected during a run | Limits use the monotonic clock | Arch. 3 |
+| Internet back after several nights | One summary mail | Arch. 11 |
+| Files changed between the backup and the weekly check | Check reads the backup's snapshot, so there are none (P118) | Arch. 12 |
+| Check compared nothing | Never VERIFIED; "nothing to compare" for an empty folder | Arch. 12 |
+| Many files differ in a full check | Over 1% (at least 50): report, no repair | Arch. 12 |
+| A database call blocks the scheduler tick | Time limit on every tick database call; no transaction held across rclone | Arch. 14 |
+| Watchdog state file unreadable | Write a fresh one; if that fails, alert only, start nothing | Arch. 14 |
+| Heartbeat dated in the future | Not stale | Arch. 14 |
+| Service and watchdog send the same mail | Mail is claimed in the stored queue before sending | Arch. 14 |
+| NAS, cloud and a full check do not fit one night | Backups first; the check gets what is left and resumes the next night (P120) | Arch. 3 |
+| NAS left on after a crash | Already handled: the `nas_woken_by_us` flag (`nas/shutdown.go`) | — |
+
+## 5. Testing (P124, P125)
+
+- **Real rclone.** Every test of the run pipeline, the checks and the repair uses the real rclone 1.76.0, started from the composed app. Only the clock, mail and install paths are substituted.
+- **Real VSS.** Snapshot tests create, read and delete real snapshots. They need administrator or SYSTEM rights, so they run on the trial box (and on a Windows 10/11 machine for Proof 1).
+- **Local destinations for now.** The NAS destination is a local folder, or a share on the same machine; the cloud destination is a local folder that stands in for the bucket, through a test-only setting that release builds ignore. The real NAS and the real bucket come from the owner for the final tests (phase H).
+- **What local destinations cannot show:** wake, shutdown and login on a real NAS (Proof 5), a full NAS disk on real hardware (Proof 6), bucket versions and lifecycle (Proof 7), content comparison against a real bucket (Proof 14), upload speed. These stay open until phase H.
+- **The fake rclone** is kept only for what the real one cannot be made to do on demand: a hang with no output, and a kill at an exact moment.
+- Pure rules are table-tested in the L0 packages.
+- **The real-life harness (`HARNESS.md`, P127)** runs the installed program for days with simulated staff and a simulated server room. Date edges, outages and slow-server cases run as its lanes. It replaces the live-box simulator.
+- **Any source path.** The suites run with the source on at least two different drives and once as a sub-folder, and once with the source switched between runs (P123).
+
+### Trial box validation (Windows Server 2016)
+
+Each phase is finished only when its suite passes on the trial box, not only on the development machine.
+
+- The box has no Go. Test binaries are built here (`go test -c`, tags `testseams` and `integration` as needed), copied to `C:am_lab` with `rclone.exe`, and run there as SYSTEM through a temporary scheduled task, as the earlier experiments did.
+- Sources are `aam_lab` folders on `E:` and `F:`; destinations are `aam_lab` folders on the other drive.
+- Never touch `C:\AAMBackup` or the `AamBackup` service. A lab copy of the service uses its own name and folder.
+- Only snapshots whose IDs the test recorded are deleted. Every run ends by listing snapshots, tasks, shares and lab folders to confirm nothing is left.
+- Results go to `docs/experiments/` with the date, and into the table below.
+
+| Phase | Trial box result |
+|---|---|
+| Baseline (before the build) | Not yet run |
+
+## 6. Acceptance
+
+What must be shown before release, at which level, and its state: `ACCEPTANCE.md`. A phase is finished when its rows there are shown on the trial box, not when its code is written.
+
+## 7. How the work is split and checked (P126)
+
+- The main session plans, gives each agent its own packages, and checks every result. Opus agents take the hard or risky parts (run pipeline, watchdog, harness); Sonnet agents take bounded parts (pure rules, setup, experiments).
+- Agents working at the same time never share a package. Work on the same package is done one agent after another.
+- An agent's report is a claim. Before a piece counts as built, the main session reruns format, vet and tests for its packages, then the whole suite once the tree is whole, and reads the parts that carry risk (anything that deletes, purges, kills or sends).
+- A second agent reviews each rewritten part (run pipeline, watchdog, harness judge) before it is run on the trial box.
+- Each verified piece is committed and pushed on its own (P133).
+
+### Order of the remaining agent work
+
+| Order | Work | Agent | Depends on |
+|---|---|---|---|
+| 1 | Phase A deletions; watchdog; local proofs; harness H1 | Opus, Opus, Sonnet, Opus | running |
+| 2 | Review of phase A and the watchdog; whole suite; trial-box unit run | Opus (review), Sonnet (trial-box runner) | 1 |
+| 3 | Phase B, part 1: snapshot create, delete, list and ledger (`winsys`, `store`); exclude-list builder and log rules from the local proofs (`rclone`) | Opus, Sonnet | 1, proofs 4 and 8 |
+| 4 | Phase B, part 2: the new run pipeline in `core/runner`, with the real-rclone component suite | Opus | 3 |
+| 5 | Harness H2 (lab settings in the product) and H3 (other actors, time-lapse, demo report) | Opus, Sonnet | 1; owner's answer on trial-box changes |
+| 6 | Demo L00 on the trial box; proofs 2 and 11 | Sonnet runs, main session reads | 4, 5 |
+| 7 | Phase C (clock gate, window, budgets), then D (years), then E (checks, repair) | Opus each, one after another: all touch `core/runner` and `core/sched` | 4 |
+| 8 | Phase F remainder (mail faults, morning check wiring), phase G (setup checks, installer, client survey) | Sonnet, Opus | 7 |
+| 9 | Remaining lanes, two-year lanes, soak, hardware proofs | Sonnet runs, main session reads | 8; owner's NAS and bucket |
+
+## 8. Tasks outside the phases
+
+Planned here so they are not forgotten. None changes the core.
+
+### First upload of the existing data (P58)
+
+The first copy of a year of about 200 GB cannot fit one night on an office line.
+
+- **NAS:** the nightly run is enough. On the local network 200 GB takes a few nights; each night continues where the last stopped. No separate tool.
+- **Cloud:** the same nightly runs continue it (section 15 of the architecture), and "not finished" stays quiet. How many nights depends on the upload speed, which is not known. At 10 Mbit/s, 200 GB takes about 45 hours of transfer, so about a week of 7-hour nights; at 2 Mbit/s over a month.
+- **If that is too slow:** a person starts "Run now" for the cloud in the daytime or over a weekend with a speed limit, which is already allowed (P86). The run has no window limit and can be stopped and resumed.
+- **To decide after the client survey:** whether the nightly path is enough or a weekend run is planned at install.
+- **Test:** lane L17.
+
+### Older years (P23)
+
+Years before the current one are copied once, by hand, with rclone, into the same destinations beside the program's folders. They carry no program marker of their own, and the program never touches a year it did not back up (CORE-12). `RUNBOOK.md` gets the exact commands and a check command; a test confirms a hand-copied old year is never changed or reported by the program.
+
+### Client survey before install
+
+We have no access to the client's server. A read-only command, `aam survey`, run once by the firm's staff, writes one text file to send to us:
+
+- Windows version, time zone, clock against internet time;
+- drives, free space, the source folder's size and file count, year folder names found;
+- existing snapshots and shadow storage settings; other backup software services;
+- Windows Update restart time; power plan; uptime history;
+- upload speed to Google (a short timed upload to nowhere is not possible without the bucket, so: a download and upload test against the bucket once the key exists, else skipped);
+- NAS: reachable, share readable, wake-on-LAN settings of the network card if readable.
+
+It changes nothing and contains no file names unless asked. It reuses the doctor's checks. Built in phase G.
+
+### Restore drill
+
+Proposed (`ACCEPTANCE.md` section 8, item 4): on set days the harness operator copies files back from NAS main, NAS `_versions` and the bucket stand-in and the judge compares them with the journal.
+
+### Changes made to the trial box by the lab
+
+Only these, all removed at the end of each run, all listed in the run's report: a lab service and watchdog task with lab names; lab folders `aam_lab` on `C:`, `E:`, `F:`; virtual disk files and their volumes; one extra local IP address; firewall rules naming only lab programs or that address; one local user for the NAS stand-in; shares named `aam_lab*`; snapshots of lab volumes only. The owner allows anything on this box (P132), including restarts. Still left alone unless the owner says otherwise: the old `AamBackup` service and `C:\AAMBackup`. The real clock is not moved, because the internet time check and that service depend on it; lab dates are used instead.
+
+## 9. Risks to the plan
+
+| Risk | Effect | Answer |
+|---|---|---|
+| The rclone log cannot tell deletions from changes on a cut-off night | Large-deletion mail may over-count | Proof 8 first; the rule "may be high, never low" |
+| Go file calls cannot read the snapshot path | Guard cannot walk the snapshot | Shown on the trial box at the start of phase B; else the guard uses rclone's own listing |
+| Snapshots unsupported on Windows 10/11 | No snapshot there | Already decided: run from the drive (P106) |
+| Error 1312 for Local System on the real NAS | NAS login fails | rclone's own SMB backend (proof 5b) |
+| The time-lapse clock hides or invents a fault | Wrong conclusions | Repeat on the real clock before believing; the 14 real nights |
+| Two years of lab time takes too long | Late feedback | Run variants side by side; resume after a stop; 14-day lanes after each phase |
+| Agents' work in one tree collides | Broken builds, lost edits | One package, one agent; commits per verified piece |
+| The trial box also runs production | Harm to the running service | Lab names everywhere; safety check in the judge every morning |
+| Server 2016 support ends 13 January 2027 | Certificates, Defender | Doctor's certificate check; accepted (P101) |
+
+## 10. Progress
+
+| Date | Done |
+|---|---|
+| 2026-12-03 | Plan written; architecture draft 6. Build started: see `STATUS.md`. |

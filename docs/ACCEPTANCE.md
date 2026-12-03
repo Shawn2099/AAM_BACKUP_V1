@@ -1,0 +1,236 @@
+# AAM Backup: test and acceptance matrix (draft 1, 2026-12-03)
+
+What must be shown before version 1 is released, where it is shown, and its state. Requirement IDs are from `PRD.md`, scenarios (SC) from `SCENARIOS.md`, proofs from `ARCHITECTURE.md` section 18, findings (R, I, B, A) from `STATUS.md`, lanes (L) from `HARNESS.md`, phases from `PLAN.md`.
+
+## 1. How to read
+
+**Levels of test**
+
+| Level | Meaning |
+|---|---|
+| U | Table test of a pure rule (no files, no clock) |
+| C | Component test: the composed program with the real rclone on local folders |
+| T | Trial box (Windows Server 2016): real service, real snapshots, `aam_lab` only |
+| L | Harness lane on the trial box (`HARNESS.md`); L00 is the small demo |
+| H | Needs something from the owner: real NAS, real bucket, Gmail, Windows 10/11, Tally |
+
+**State:** `—` not started; `built` code written and its own tests pass; `shown` passed at every level listed; `failed`; `waived` accepted by the owner (decision named).
+
+A row is accepted only when it is `shown` at **every** level in its "Levels" column. Nothing is marked `shown` from an agent's report alone: the main session reruns it.
+
+## 2. Release gates
+
+Version 1 is deliverable software (P134). It is released when all of these hold. Everything is shown on Windows Server 2016 first.
+
+| Gate | Condition |
+|---|---|
+| G1 | Every Must row in sections 3 to 5 is `shown` or `waived` |
+| G2 | The demo (L00) and lanes L01 to L18 pass on the trial box at 14 lab days |
+| G3 | The two-year lanes (L20 A to E) pass |
+| G4 | L19: 14 real nights unattended, destinations match every morning, no unexpected mail |
+| G5 | Proofs 5, 6, 7, 14 pass on the real NAS and bucket; proof 9 on a lab clock |
+| G6 | Installer: clean install, upgrade over a running service, uninstall, on Server 2016. Windows 10 and 11 follow after Server 2016 passes (P134) |
+| G7 | A release build ignores every lab setting; `go vet`, tests and `govulncheck` clean; licences file regenerated |
+| G8 | `STATUS.md` lists no open finding rated most serious (R) or install (I) |
+
+## 3. Requirements
+
+Priority: all rows are Must unless marked.
+
+### Core
+
+| ID | Requirement (short) | Shown by | Levels | Phase | State |
+|---|---|---|---|---|---|
+| CORE-1 | One source, any drive or folder, switchable | Suites on two drives and a sub-folder; L15 | C, T, L | B, G | — |
+| CORE-2 | Whole mode backs up everything | L20-E; excludes test (system folders, any case, B3) | C, L | B | — |
+| CORE-3 | Year mode backs up only year folders | L00, L01; files outside year folders never at a destination | C, L | B, D | — |
+| CORE-4 | Two destinations, clean start, marker | Marker write and adopt tests; first run in L00 | C, L | B | — |
+| CORE-5 | Each destination mirrors the source | Judge "main copy" every morning, all lanes; proof 13 | C, L | B | — |
+| CORE-6 | Changed and deleted files recoverable 90 days | NAS: judge "nothing lost", purge on day 90 in L20. Cloud: proof 7 | C, L, H | B, H | — |
+| CORE-7 | Year copies never removed | L07, L20: retired year's copy unchanged to the end | L | D | — |
+| CORE-8 | Destinations independent; one at a time; budget from start | L03 (NAS off, cloud good); L04 (budgets); scheduler tests | U, C, L | C | — |
+| CORE-9 | Runs without a user; catch-up after absence | L02; scheduler tests | U, L | C | — |
+| CORE-10 | Never reported good unless it was | Judge "honest status", all lanes; R4, B5, B9 tests | C, L | B, E | — |
+| CORE-11 | Snapshot, fallback to drive, skip unreadable, lock and temp files excluded | Proofs 4, 11; L00, L10, L11 | C, T, L | B | — |
+| CORE-12 | Judges only what it backed up | L06 (install dates), SC-26 tests | U, L | D | — |
+
+### Financial years
+
+| ID | Requirement (short) | Shown by | Levels | Phase | State |
+|---|---|---|---|---|---|
+| FY-1 | Open current year; next year from 31 December | Rule tests; L06 | U, L | D | — |
+| FY-2 | Use or create next-year folder on 31 December | L06 variants | L | D | — |
+| FY-3 | Names tolerant of case and spacing; first destination name kept (P117) | Name tests (written); L09 | U, L | D | built (rule only) |
+| FY-4 | Two folders for one year: both, with a warning; look-alikes shown | Name tests; L09 | U, L | D | built (rule only) |
+| FY-5 | Final backup from 1 April, retried daily to 30 April | L07 | U, L | D | — |
+| FY-6 | Final counts only if started on or after 1 April, nothing skipped, check passed | Rule tests; L07; R5 test | U, L | A, D | — |
+| FY-7 | Retire on success, per destination | L07 | L | D | — |
+| FY-8 | After 30 April: held; "7 more days" or "accept" | L07 with the operator | U, L | D | — |
+| FY-9 | Installed in April: current year only | Rule tests | U | D | — |
+| FY-10 | Missed year steps happen on return | L06 (off over New Year), L20-B | L | D | — |
+| FY-11 | Both open years every run; neither starved | Time-sharing tests (written); L04 | U, L | C | built (rule only) |
+
+### Time
+
+| ID | Requirement (short) | Shown by | Levels | Phase | State |
+|---|---|---|---|---|---|
+| TIME-1 | Clock checked against internet time | Clock tests; every lane | C, L | C | — |
+| TIME-2 | Verified wrong: pause, critical mail | L12; certificate-date case | C, L | C | — |
+| TIME-3 | Resumes by itself; catches up | L12 | L | C | — |
+| TIME-4 | Cannot check: no backup, no purge; folder still created | L05, L06 (no internet on the 31st) | C, L | C | — |
+| TIME-5 | Records from a wrong clock never stop later backups | R3 test; L12; L20-D | U, L | C | — |
+
+### Safety
+
+| ID | Requirement (short) | Shown by | Levels | Phase | State |
+|---|---|---|---|---|---|
+| SAFE-1 | Missing or empty source never empties a destination | Guard tests on the real walk; L15; wrong volume (P119) | C, L | B | — |
+| SAFE-2 | Unknown destination not written until accepted | Marker tests; L15 | C, L | B | — |
+| SAFE-3 | Deletions applied in the same run | L00 day 4; L09 | C, L | A, B | — |
+| SAFE-4 | Large deletion: critical mail, 3 days | L09; proof 8 | C, L | B | — |
+| SAFE-5 | That mail retried until sent | L05 (mail down), A2–A4 tests | C, L | F | — |
+| SAFE-6 | NAS file leaves main only into `_versions` | Judge "nothing lost", all lanes; proof 6 | C, L, H | B | — |
+| SAFE-7 | Unreadable file or folder stops nothing else | Proof 4; L10 | C, L | B | — |
+
+### Verification
+
+| ID | Requirement (short) | Shown by | Levels | Phase | State |
+|---|---|---|---|---|---|
+| VER-1 | Selectable per destination | Settings tests | C | E | — |
+| VER-2 | Check after each backup; full check weekly; self-repair | L18; proofs 14, 17; R4 test | C, L, H | B, E | — |
+| VER-3 | Verify by hand | Operator in L18; "changed since backup" listed apart | L | E | — |
+
+### Add-ons
+
+| ID | Requirement (short) | Shown by | Levels | Phase | State |
+|---|---|---|---|---|---|
+| CFG-1 | Schedules per destination, daily to monthly; manual only and off (Should) | Schedule tests; manual-only test | U, C | C, later | — |
+| CFG-3 | Night window; gentle stop; nothing in the daytime | Window tests (written); L02, L04; proof 12 | U, L | C | built (rule only) |
+| CFG-5 | Installer asks, does all setup; editable later | Proof 16; L15; R7 test | T, L | G | — |
+| CAP-1 | Warn at 80%; never delete to make room | L13 | L | B | — |
+| AUD-1 | Own logins; audit trail (Should for version 1: UI round) | Audit-trail test for every operator action; logins in `UI.md` | C | UI round | — |
+| CFG-2 | Manual-only destination still reminds (Should) | Rule test | U | later | — |
+| NAS-1 | Wake, back up, check, shut down; optional | L00, L03, L16 (stand-in); proof 5 | L, H | B, H | — |
+| MAIL-1 | Two lists | Mail tests; judge "mail" | C, L | F | — |
+| MAIL-2 | Only critical matters mailed | Judge "mail" exact set, all lanes; L20-A sends reports only | L | F | — |
+| MAIL-3 | Stopped backups noticed within 24 hours | L14; proof 15; morning-check tests | U, T, L | F | — |
+| REP-1 | Weekly and monthly reports, correct content | L20 (128 reports against the judge's record); R8 test | C, L | F | — |
+| UI-1 | Status, settings, run now, verify now, decisions | Operator actor through the dashboard or the command line | L | UI round | — |
+| OPS-1 | EXE install, upgrade, rollback | Proofs 16, 18; I1–I6 tests | T | G | — |
+
+## 4. Review findings
+
+Each is closed only by a test that fails on the old code and passes on the new.
+
+| ID | Finding (short) | Fixed in | Shown by | State |
+|---|---|---|---|---|
+| R1 | Watchdog cannot restart or kill | F | Proof 15; L14 | — |
+| R2 | Watchdog cannot mail | F | Proof 15; L14 | — |
+| R3 | Schedules stop after a clock that was ahead | C | U; L12 | — |
+| R4 | False VERIFIED | E | C; L18 | — |
+| R5 | Year retired with locked files | A, D | U; L07 | — |
+| R6 | One unlistable folder stops all copying | A (dry run removed), B | C; L10 | — |
+| R7 | Settings need a restart | B, G | C; L15 | — |
+| R8 | Report shows PROTECTED for a week with missed nights | F | C; L20 | — |
+| I1–I4 | Upgrade arguments, no restore on failure, stopped service, running backup | G | Proof 16 | — |
+| I5 | Upgrade overwrites the account | A | U (written); proof 16 | built |
+| I6 | Unquoted service path; inherited permission | A | U (written); T | built |
+| B1 | NAS restore hang on a bare share | later (restore is out of scope, P20) | — | waived for version 1 |
+| B2 | File names read as cloud fault codes | B | C | — |
+| B3 | Recycle bin not excluded in other case | B | C | — |
+| B4 | Junction source reported unreadable | B | C, T | — |
+| B5 | Unreadable subfolders give "nothing to back up" | B | C | — |
+| B6 | Failed database read treated as fine | B | C | — |
+| B7 | Stop during early phases recorded as a crash | B | C | — |
+| B8 | Worker retries with no delay | B | C | — |
+| B9 | Failed `copied.txt` still SUCCESS | B | C | — |
+| B10 | Failed final write leaves RUNNING | B | C | — |
+| B11 | Running run reported as superseded | C | C | — |
+| B12 | System tools started by bare name; stray `rclone.conf` | B | C, T | — |
+| A1–A4 | Crash alerts repeated; reminders every minute; duplicate mail; lost one-off mail | F | C; L05, L14 | — |
+| A5 | Fallback mail uses the old password | F | C | — |
+| A6 | One mail per locked file | B, F | C; L10 | — |
+| A7 | Last-good alert file not restricted | F | C | — |
+| A8 | Doctor cannot read the heartbeat | F | C | — |
+| A9, A12 | Status page wording; report styling | UI round (`UI.md` 21, 22) | — | deferred (P129) |
+| A10 | Support bundle leaks file names | G | C | — |
+| A11 | Unauthenticated requests can tie up memory | G | C | — |
+
+## 5. Proofs
+
+| # | What | Where | Needs | Phase | State |
+|---|---|---|---|---|---|
+| 1 | Snapshot on Windows 10/11 | H | Elevated window on a Windows 10 or 11 machine | 0 | — |
+| 2 | Shadow storage; Previous Versions kept | T; L11 | Trial box | 0, B | — |
+| 3 | Tally opens a snapshot copy (Should) | H | Tally install | H | — |
+| 4 | Skip rerun in the product; `--retries 1` | C (local run in progress), T | — | 0, B | — |
+| 5, 5b | NAS wake, connect, shutdown as Local System | H | Real NAS, two servers | H | — |
+| 6 | Full NAS disk | L13 (virtual disk), H | Real NAS | B, H | — |
+| 7 | Bucket versions 90 days | H | Real bucket | H | — |
+| 8 | Deletion count from the log, with a cut-off night | C (local run in progress) | — | 0 | — |
+| 9 | Clock resync as SYSTEM | L12 (lab date), H | A machine whose clock may be moved | C, H | — |
+| 10 | Weekly check time at full size | T | 200 GB of lab data | E | — |
+| 11 | Lost snapshot through the product | T; L11 | Trial box | B | — |
+| 12 | Gentle stop | Done as experiment A12; L04 | — | C | accepted (P97) |
+| 13 | Same-size change within 2 s | C (local run in progress); L18 | — | 0 | — |
+| 14 | Cloud check compares contents | L18 (stand-in), H | Real bucket | E, H | — |
+| 15 | Watchdog and recovery | T; L14 | Trial box, lab service | F | — |
+| 16 | Upgrade over a running install | T | Trial box, lab service | G | — |
+| 17 | Self-repair | C; L18 | — | E | — |
+| 18 | Defender on the unsigned build | T, H | Clean Server 2016 and Windows 11 | G | — |
+
+## 6. Scenarios to lanes
+
+Every Must scenario has a lane. Scenarios that only hardware can show are marked H.
+
+| Lane | Scenarios |
+|---|---|
+| L00 demo, L01 | SC-01, 02, 03, 11, 13, 21 (demo crosses 31 December) |
+| L02 | SC-10, 29, 30, 31 |
+| L03 | SC-27, 33 |
+| L04 | SC-19, 42, 43, 56 |
+| L05 | SC-38, 39, 41 |
+| L06 | SC-17, 21, 26 |
+| L07 | SC-12, 22, 23, 24, 25 |
+| L08 | SC-06, 50 |
+| L09 | SC-14, 15, 16, 18, 28 |
+| L10 | SC-04, 05, 20, 48 |
+| L11 | SC-08, 09, 47 |
+| L12 | SC-44, 45 |
+| L13 | SC-37 |
+| L14 | SC-32, 49, 51, 52 |
+| L15 | SC-55 (new install adopts destinations), P119, P123 |
+| L16 | SC-34, 35, 36 |
+| L18 | SC-07, 53, 54 |
+| H only | SC-33 and SC-36 on real hardware, SC-40 (bucket settings), SC-46 is waived (P89) |
+
+## 7. Order of acceptance
+
+| After phase | Run |
+|---|---|
+| A | Full unit suite here and on the trial box; lab service installs as Local System beside production and is removed cleanly |
+| B | Component suite with real rclone here and on the trial box; proofs 2, 4, 11; demo L00; L01, L10, L11, L13 |
+| C | L02, L04, L05, L12; demo again |
+| D | L06, L07, L09; demo again |
+| E | L18; proofs 10, 17 |
+| F | L03, L14, L16; proof 15 |
+| G | L15; proofs 16, 18 |
+| H | L08, L17, L19, L20 A to E; hardware proofs 1, 3, 5, 6, 7, 9, 14 |
+
+The demo (L00) is rerun after every phase; its expected-against-actual report is kept each time, so the differences can be seen to shrink.
+
+## 8. Waiting for the owner
+
+Proposed by the main session on 2026-12-03, with a recommendation each. Until answered, the recommendation is **not** acted on where it changes a machine or the repository history.
+
+| # | Question | Recommendation |
+|---|---|---|
+| 1 | Changes to the trial box for the lab | **Answered (P132):** full freedom. The old `AamBackup` service and `C:\AAMBackup` are still left alone unless the owner says otherwise |
+| 2 | Commits | **Answered (P133):** commit and push regularly |
+| 3 | Release gates | **Answered (P134):** version 1 is deliverable software; Server 2016 first |
+| 4 | A restore drill in the harness (copy a file back from NAS main, `_versions` and the bucket stand-in) although restore features are out of scope (P20) | Add; it is the only proof a backup can be used |
+| 5 | SC-12: critical mail when staff move folders between years in April | Accept the mail for version 1; name the folders in it |
+| 6 | SC-27: a year two behind on one destination | Offer "accept and retire" only; bulk backup is by hand (P23) |
+| 7 | SC-43: large files that change daily (PST, Tally data) | Back up as they are; show the space used by old versions |
+| 8 | SC-17, SC-18: warn about an early next-year folder and files outside year folders | Yes, in the UI round (`UI.md` 23) |
+| 9 | Windows 10/11 | **Answered (P134):** Server 2016 first; Windows 10 and 11 after |

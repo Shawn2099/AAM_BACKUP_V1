@@ -1,0 +1,69 @@
+=== nas_small  truth: D=5 C=5 N=5 R=2  queued-not-copied=0   stats: deletes=5 renames=12 transfers=10 checks=51 serverSideMoves=12
+  naive 1: count all 'Moved (server-side)' (plain, into backup) = 10  (D+C = 10)
+  naive 2: 'Moved (server-side)' objects with no 'Copied' line for the same object = 5  (D + queued-not-copied = 5)
+  rule A : lines with msg == 'Moved into backup dir' = 5;  object set equals truth D: True
+  rule A': A minus objects that still exist at the source: 5
+  stats.deletes = 5 (equals D: True);  stats.renames = 12 (= D + C + R = 12 in a full run)
+  rename lines: 'Moved (server-side) to:' objects=2, 'Renamed from' objects=2; set of 'to:' objects equals old names of R: True
+  plain moves cover: all D in set: True; all C in set: True
+  queued-not-copied objects: all have a plain move and no copy line: 0 of 0; any of them has a 'Moved into backup dir': 0
+  samples:
+    {"level":"info","msg":"Moved into backup dir","object":"g2/d_2.txt","objectType":"*local.Object","source":"operations/operations.go:590"}
+    {"level":"info","msg":"Moved (server-side)","object":"g2/c_2.txt","objectType":"*local.Object","source":"operations/operations.go:501"}
+    {"level":"info","msg":"Moved (server-side) to: renamed/r_0_new.txt","object":"g0/r_0.txt","objectType":"*local.Object","source":"operations/operations.go:499"}
+    {"level":"info","msg":"Renamed from \"g0/r_0.txt\"","object":"renamed/r_0_new.txt","objectType":"*local.Object","source":"sync/sync.go:782"}
+    {"level":"info","msg":"Copied (new)","object":"g2/n_2.txt","objectType":"*local.Object","source":"operations/copy.go:387"}
+=== nas_large  truth: D=300 C=200 N=100 R=20  queued-not-copied=0   stats: deletes=300 renames=520 transfers=300 checks=1252 serverSideMoves=520
+  naive 1: count all 'Moved (server-side)' (plain, into backup) = 500  (D+C = 500)
+  naive 2: 'Moved (server-side)' objects with no 'Copied' line for the same object = 300  (D + queued-not-copied = 300)
+  rule A : lines with msg == 'Moved into backup dir' = 300;  object set equals truth D: True
+  rule A': A minus objects that still exist at the source: 300
+  stats.deletes = 300 (equals D: True);  stats.renames = 520 (= D + C + R = 520 in a full run)
+  rename lines: 'Moved (server-side) to:' objects=20, 'Renamed from' objects=20; set of 'to:' objects equals old names of R: True
+  plain moves cover: all D in set: True; all C in set: True
+  queued-not-copied objects: all have a plain move and no copy line: 0 of 0; any of them has a 'Moved into backup dir': 0
+  samples:
+    {"level":"info","msg":"Moved into backup dir","object":"g4/d_84.txt","objectType":"*local.Object","source":"operations/operations.go:590"}
+    {"level":"info","msg":"Moved (server-side)","object":"g3/c_113.txt","objectType":"*local.Object","source":"operations/operations.go:501"}
+    {"level":"info","msg":"Moved (server-side) to: renamed/r_11_new.txt","object":"g1/r_11.txt","objectType":"*local.Object","source":"operations/operations.go:499"}
+    {"level":"info","msg":"Renamed from \"g1/r_11.txt\"","object":"renamed/r_11_new.txt","objectType":"*local.Object","source":"sync/sync.go:782"}
+    {"level":"info","msg":"Copied (new)","object":"g3/n_13.txt","objectType":"*local.Object","source":"operations/copy.go:387"}
+=== nas_cut  truth: D=10 C=12 N=3 R=2  queued-not-copied=8   stats: deletes=10 renames=24 transfers=7 checks=70 serverSideMoves=24
+  naive 1: count all 'Moved (server-side)' (plain, into backup) = 22  (D+C = 22)
+  naive 2: 'Moved (server-side)' objects with no 'Copied' line for the same object = 18  (D + queued-not-copied = 18)
+  rule A : lines with msg == 'Moved into backup dir' = 10;  object set equals truth D: True
+  rule A': A minus objects that still exist at the source: 10
+  stats.deletes = 10 (equals D: True);  stats.renames = 24 (= D + C + R = 24 in a full run)
+  rename lines: 'Moved (server-side) to:' objects=2, 'Renamed from' objects=2; set of 'to:' objects equals old names of R: True
+  plain moves cover: all D in set: True; all C in set: True
+  queued-not-copied objects: all have a plain move and no copy line: 8 of 8; any of them has a 'Moved into backup dir': 0
+  samples:
+    {"level":"info","msg":"Moved into backup dir","object":"g1/d_1.txt","objectType":"*local.Object","source":"operations/operations.go:590"}
+    {"level":"info","msg":"Moved (server-side)","object":"g2/c_2.txt","objectType":"*local.Object","source":"operations/operations.go:501"}
+    {"level":"info","msg":"Moved (server-side) to: renamed/r_0_new.txt","object":"g0/r_0.txt","objectType":"*local.Object","source":"operations/operations.go:499"}
+    {"level":"info","msg":"Renamed from \"g0/r_0.txt\"","object":"renamed/r_0_new.txt","objectType":"*local.Object","source":"sync/sync.go:782"}
+    {"level":"info","msg":"Copied (new)","object":"g2/n_2.txt","objectType":"*local.Object","source":"operations/copy.go:387"}
+=== cloud_small  truth: D=5 C=5 N=5 R=2  queued-not-copied=0   stats: deletes=7 renames=0 transfers=12 checks=38 serverSideMoves=0
+  rule : lines with msg == 'Deleted' = 7 ; stats.deletes = 7 ; D = 5, R (old names deleted, new names uploaded) = 2 ; D+R = 7
+  'Deleted' object set equals D + old rename names: True
+  changed files are logged as 'Copied (replaced existing)': 5 (C = 5; queued-not-copied = 0)
+  samples:
+    {"level":"info","msg":"Copied (new)","object":"g0/n_0.txt","objectType":"*local.Object","source":"operations/copy.go:387"}
+    {"level":"info","msg":"Copied (replaced existing)","object":"g1/c_1.txt","objectType":"*local.Object","source":"operations/copy.go:387"}
+    {"level":"info","msg":"Deleted","object":"g0/d_0.txt","objectType":"*local.Object","source":"operations/operations.go:590"}
+=== cloud_large  truth: D=300 C=200 N=100 R=20  queued-not-copied=0   stats: deletes=320 renames=0 transfers=320 checks=731 serverSideMoves=0
+  rule : lines with msg == 'Deleted' = 320 ; stats.deletes = 320 ; D = 300, R (old names deleted, new names uploaded) = 20 ; D+R = 320
+  'Deleted' object set equals D + old rename names: True
+  changed files are logged as 'Copied (replaced existing)': 200 (C = 200; queued-not-copied = 0)
+  samples:
+    {"level":"info","msg":"Copied (new)","object":"g3/n_3.txt","objectType":"*local.Object","source":"operations/copy.go:387"}
+    {"level":"info","msg":"Copied (replaced existing)","object":"g3/c_103.txt","objectType":"*local.Object","source":"operations/copy.go:387"}
+    {"level":"info","msg":"Deleted","object":"g3/r_13.txt","objectType":"*local.Object","source":"operations/operations.go:590"}
+=== cloud_cut  truth: D=10 C=12 N=3 R=2  queued-not-copied=8   stats: deletes=12 renames=0 transfers=9 checks=45 serverSideMoves=0
+  rule : lines with msg == 'Deleted' = 12 ; stats.deletes = 12 ; D = 10, R (old names deleted, new names uploaded) = 2 ; D+R = 12
+  'Deleted' object set equals D + old rename names: True
+  changed files are logged as 'Copied (replaced existing)': 4 (C = 12; queued-not-copied = 8)
+  samples:
+    {"level":"info","msg":"Copied (new)","object":"g0/n_0.txt","objectType":"*local.Object","source":"operations/copy.go:387"}
+    {"level":"info","msg":"Copied (replaced existing)","object":"g0/c_0.txt","objectType":"*local.Object","source":"operations/copy.go:387"}
+    {"level":"info","msg":"Deleted","object":"g0/r_0.txt","objectType":"*local.Object","source":"operations/operations.go:590"}

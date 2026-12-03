@@ -9,6 +9,20 @@ As of 2026-12-03, branch `aam-rclone-go`. The code was reviewed at commit `6c73b
 
 Nothing was tested against a real NAS, cloud bucket or installed service. The simulator and test helpers were not reviewed. The race detector could not run.
 
+## 0. Build progress (`PLAN.md`)
+
+The build started on 2026-12-03 (P122). Baseline before any change: `go build`, `go vet` and `go test ./...` passed in `v2/`. Nothing below is committed yet. Sections 1 to 4 describe the code as reviewed and are updated as each phase is checked.
+
+| Phase | Part | State on 2026-12-03 |
+|---|---|---|
+| 0 | Proofs 4, 8, 13 with local rclone | Done on local folders (`experiments/2026-12-03_local_rclone.md`); written into `ARCHITECTURE.md` sections 6, 9, 18. SMB, a snapshot source and a real bucket remain |
+| 0 | Proofs 1, 2, 11 (need the trial box or an elevated Windows 11 window) | Not started |
+| A | Remove dry run, deletion hold, `--max-delete`, COPY_ONLY, retired-year watch, first-upload session; status rename; migration 002 | In progress |
+| A | Local System; fourth recovery entry; service account removed; I5 and I6 (path quoting, inherited permission) | Written; its unit tests pass when rerun by the main session. Not proven on a real install (Proof 15, trial box) |
+| F | Watchdog rewrite | In progress |
+| C, D | Pure rules: night window and budgets; year folder names (not wired yet) | Written; agent's own tests pass; not yet checked by the main session |
+| Harness | Step H1 of `HARNESS.md`: scenario format, journal, office actor, judge | In progress |
+
 ## 1. What exists
 
 | Area | State |

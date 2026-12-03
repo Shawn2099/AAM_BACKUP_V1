@@ -1,0 +1,107 @@
+﻿=== nas_small (nas) D=5 C=5 N=5 R=2 unchanged=20 cut=False: exit=0 secs=0.22
+  args: sync C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e2\nas_small\src C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e2\nas_small\dest\FY26-27 --max-duration 14366s --cutoff-mode SOFT --check-first --transfers 4 --track-renames --delete-after --create-empty-src-dirs --backup-dir C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e2\nas_small\dest\_versions\s1 --use-json-log --log-file C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\logs\e2_nas_small.jsonl --log-level INFO --stats 1m --stats-log-level NOTICE --retries 1 --retries-sleep 30s --low-level-retries 10 --timeout 5m --contimeout 60s --modify-window 2s --skip-links --exclude /.AAM_TARGET_MOUNTED --ignore-case-sync --checkers 4
+  seed exit=0
+  changed files whose destination copy differs from source after the run (queued, not copied): 0
+  stats: {"bytes":3250,"checks":51,"deletedDirs":0,"deletes":5,"elapsedTime":0.0581298,"errors":0,"eta":null,"fatalError":false,"listed":85,"renames":12,"retryError":false,"serverSideCopies":0,"serverSideCopyBytes":0,"serverSideMoveBytes":9000,"serverSideMoves":12,"speed":0,"totalBytes":3250,"totalChecks":51,"totalTransfers":10,"transferTime":0.0255989,"transfers":10,"updatedDirs":7}
+  msg histogram (level | msg-with-names-removed | objectType) :
+       10  info | Moved (server-side) | *local.Object
+       10  info | Copied (new) | *local.Object
+        6  info | Set directory modification time (using SetModTime) | *local.Directory
+        5  info | Moved into backup dir | *local.Object
+        2  info | Renamed from <path> | *local.Object
+        2  info | Moved (server-side) to: <path> | *local.Object
+        1  info | Made directory with metadata (mtime=#-#-#T#:#:#.#+#:#) | string
+        1  info | Transfer session SOFT deadline: <path> #:#:# | *local.Fs
+        1  info | Running all checks before starting transfers | *local.Fs
+        1  info | Finished making map for --track-renames | *local.Fs
+        1  info | Making map for --track-renames | *local.Fs
+        1  info | Checks finished, now starting transfers | *local.Fs
+=== cloud_small (cloud) D=5 C=5 N=5 R=2 unchanged=20 cut=False: exit=0 secs=0.19
+  args: sync C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e2\cloud_small\src C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e2\cloud_small\dest --max-duration 14366s --cutoff-mode SOFT --check-first --transfers 4 --gcs-no-check-bucket --gcs-storage-class STANDARD --buffer-size 64M --use-json-log --log-file C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\logs\e2_cloud_small.jsonl --log-level INFO --stats 1m --stats-log-level NOTICE --retries 1 --retries-sleep 30s --low-level-retries 10 --timeout 5m --contimeout 60s --modify-window 2s --skip-links --exclude /.AAM_TARGET_MOUNTED --fast-list --checkers 8
+  seed exit=0
+  changed files whose destination copy differs from source after the run (queued, not copied): 0
+  stats: {"bytes":9250,"checks":38,"deletedDirs":0,"deletes":7,"elapsedTime":0.0350122,"errors":0,"eta":null,"fatalError":false,"listed":85,"renames":0,"retryError":false,"serverSideCopies":0,"serverSideCopyBytes":0,"serverSideMoveBytes":0,"serverSideMoves":0,"speed":0,"totalBytes":9250,"totalChecks":38,"totalTransfers":12,"transferTime":0.0086079,"transfers":12,"updatedDirs":6}
+  msg histogram (level | msg-with-names-removed | objectType) :
+        7  info | Deleted | *local.Object
+        7  info | Copied (new) | *local.Object
+        5  info | Copied (replaced existing) | *local.Object
+        5  info | Set directory modification time (using SetModTime) | *local.Directory
+        1  info | Set directory modification time (using DirSetModTime) | string
+        1  info | Running all checks before starting transfers | *local.Fs
+        1  info | Checks finished, now starting transfers | *local.Fs
+        1  info | Transfer session SOFT deadline: <path> #:#:# | *local.Fs
+=== nas_large (nas) D=300 C=200 N=100 R=20 unchanged=200 cut=False: exit=0 secs=1.37
+  args: sync C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e2\nas_large\src C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e2\nas_large\dest\FY26-27 --max-duration 14366s --cutoff-mode SOFT --check-first --transfers 4 --track-renames --delete-after --create-empty-src-dirs --backup-dir C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e2\nas_large\dest\_versions\s1 --use-json-log --log-file C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\logs\e2_nas_large.jsonl --log-level INFO --stats 1m --stats-log-level NOTICE --retries 1 --retries-sleep 30s --low-level-retries 10 --timeout 5m --contimeout 60s --modify-window 2s --skip-links --exclude /.AAM_TARGET_MOUNTED --ignore-case-sync --checkers 4
+  seed exit=0
+  changed files whose destination copy differs from source after the run (queued, not copied): 0
+  stats: {"bytes":105000,"checks":1252,"deletedDirs":0,"deletes":300,"elapsedTime":1.2139252,"errors":0,"eta":null,"fatalError":false,"listed":1261,"renames":520,"retryError":false,"serverSideCopies":0,"serverSideCopyBytes":0,"serverSideMoveBytes":210000,"serverSideMoves":520,"speed":0,"totalBytes":105000,"totalChecks":1252,"totalTransfers":300,"transferTime":1.1616478,"transfers":300,"updatedDirs":12}
+  msg histogram (level | msg-with-names-removed | objectType) :
+      500  info | Moved (server-side) | *local.Object
+      300  info | Moved into backup dir | *local.Object
+      300  info | Copied (new) | *local.Object
+       20  info | Moved (server-side) to: <path> | *local.Object
+       20  info | Renamed from <path> | *local.Object
+       11  info | Set directory modification time (using SetModTime) | *local.Directory
+        1  info | Checks finished, now starting transfers | *local.Fs
+        1  info | Running all checks before starting transfers | *local.Fs
+        1  info | Made directory with metadata (mtime=#-#-#T#:#:#.#+#:#) | string
+        1  info | Transfer session SOFT deadline: <path> #:#:# | *local.Fs
+        1  info | Finished making map for --track-renames | *local.Fs
+        1  info | Making map for --track-renames | *local.Fs
+=== cloud_large (cloud) D=300 C=200 N=100 R=20 unchanged=200 cut=False: exit=0 secs=0.38
+  args: sync C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e2\cloud_large\src C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e2\cloud_large\dest --max-duration 14366s --cutoff-mode SOFT --check-first --transfers 4 --gcs-no-check-bucket --gcs-storage-class STANDARD --buffer-size 64M --use-json-log --log-file C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\logs\e2_cloud_large.jsonl --log-level INFO --stats 1m --stats-log-level NOTICE --retries 1 --retries-sleep 30s --low-level-retries 10 --timeout 5m --contimeout 60s --modify-window 2s --skip-links --exclude /.AAM_TARGET_MOUNTED --fast-list --checkers 8
+  seed exit=0
+  changed files whose destination copy differs from source after the run (queued, not copied): 0
+  stats: {"bytes":165000,"checks":731,"deletedDirs":0,"deletes":320,"elapsedTime":0.2268313,"errors":0,"eta":null,"fatalError":false,"listed":1261,"renames":0,"retryError":false,"serverSideCopies":0,"serverSideCopyBytes":0,"serverSideMoveBytes":0,"serverSideMoves":0,"speed":0,"totalBytes":165000,"totalChecks":731,"totalTransfers":320,"transferTime":0.2114631,"transfers":320,"updatedDirs":11}
+  msg histogram (level | msg-with-names-removed | objectType) :
+      320  info | Deleted | *local.Object
+      200  info | Copied (replaced existing) | *local.Object
+      120  info | Copied (new) | *local.Object
+       10  info | Set directory modification time (using SetModTime) | *local.Directory
+        1  info | Set directory modification time (using DirSetModTime) | string
+        1  info | Transfer session SOFT deadline: <path> #:#:# | *local.Fs
+        1  info | Checks finished, now starting transfers | *local.Fs
+        1  info | Running all checks before starting transfers | *local.Fs
+=== nas_cut (nas) D=10 C=12 N=3 R=2 unchanged=10 cut=True: exit=10 secs=8.15
+  args: sync C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e2\nas_cut\src C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e2\nas_cut\dest\FY26-27 --max-duration 6s --cutoff-mode SOFT --check-first --transfers 4 --track-renames --delete-after --create-empty-src-dirs --backup-dir C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e2\nas_cut\dest\_versions\s1 --bwlimit 10M --use-json-log --log-file C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\logs\e2_nas_cut.jsonl --log-level INFO --stats 1m --stats-log-level NOTICE --retries 1 --retries-sleep 30s --low-level-retries 10 --timeout 5m --contimeout 60s --modify-window 2s --skip-links --exclude /.AAM_TARGET_MOUNTED --ignore-case-sync --checkers 4
+  seed exit=0
+  changed files whose destination copy differs from source after the run (queued, not copied): 8
+  stats: {"bytes":83886830,"checks":70,"deletedDirs":0,"deletes":10,"elapsedTime":7.9872374,"errors":1,"eta":14,"fatalError":true,"lastError":"max transfer duration reached as set by --max-duration","listed":82,"renames":24,"retryError":false,"serverSideCopies":0,"serverSideCopyBytes":0,"serverSideMoveBytes":251667240,"serverSideMoves":24,"speed":11232509.42857143,"totalBytes":251658990,"totalChecks":70,"totalTransfers":15,"transferTime":7.9757963,"transfers":7,"updatedDirs":12}
+  msg histogram (level | msg-with-names-removed | objectType) :
+       22  info | Moved (server-side) | *local.Object
+       11  info | Set directory modification time (using SetModTime) | *local.Directory
+       10  info | Moved into backup dir | *local.Object
+        7  info | Copied (new) | *local.Object
+        2  info | Renamed from <path> | *local.Object
+        2  info | Moved (server-side) to: <path> | *local.Object
+        1  error | max transfer duration reached as set by --max-duration | *local.Fs
+        1  notice | Failed to sync: max transfer duration reached as set by --max-duration | 
+        1  error | Fatal error received - not attempting retries | 
+        1  error | Cancelling sync due to fatal error: max transfer duration reached as set by --max-duration | 
+        1  info | Made directory with metadata (mtime=#-#-#T#:#:#.#+#:#) | string
+        1  info | Transfer session SOFT deadline: <path> #:#:# | *local.Fs
+        1  info | Running all checks before starting transfers | *local.Fs
+        1  info | Making map for --track-renames | *local.Fs
+        1  info | Checks finished, now starting transfers | *local.Fs
+        1  info | Starting bandwidth limiter at #Mi <path> | 
+        1  info | Finished making map for --track-renames | *local.Fs
+=== cloud_cut (cloud) D=10 C=12 N=3 R=2 unchanged=10 cut=True: exit=10 secs=8.15
+  args: sync C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e2\cloud_cut\src C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e2\cloud_cut\dest --max-duration 6s --cutoff-mode SOFT --check-first --transfers 4 --gcs-no-check-bucket --gcs-storage-class STANDARD --buffer-size 64M --bwlimit 10M --use-json-log --log-file C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\logs\e2_cloud_cut.jsonl --log-level INFO --stats 1m --stats-log-level NOTICE --retries 1 --retries-sleep 30s --low-level-retries 10 --timeout 5m --contimeout 60s --modify-window 2s --skip-links --exclude /.AAM_TARGET_MOUNTED --fast-list --checkers 8
+  seed exit=0
+  changed files whose destination copy differs from source after the run (queued, not copied): 8
+  stats: {"bytes":83892830,"checks":45,"deletedDirs":0,"deletes":12,"elapsedTime":7.9971148,"errors":1,"eta":14,"fatalError":true,"lastError":"max transfer duration reached as set by --max-duration","listed":82,"renames":0,"retryError":false,"serverSideCopies":0,"serverSideCopyBytes":0,"serverSideMoveBytes":0,"serverSideMoves":0,"speed":11233366.57142857,"totalBytes":251664990,"totalChecks":45,"totalTransfers":17,"transferTime":7.9877584,"transfers":9,"updatedDirs":11}
+  msg histogram (level | msg-with-names-removed | objectType) :
+       12  info | Deleted | *local.Object
+       10  info | Set directory modification time (using SetModTime) | *local.Directory
+        5  info | Copied (new) | *local.Object
+        4  info | Copied (replaced existing) | *local.Object
+        1  error | Cancelling sync due to fatal error: max transfer duration reached as set by --max-duration | 
+        1  error | max transfer duration reached as set by --max-duration | *local.Fs
+        1  notice | Failed to sync: max transfer duration reached as set by --max-duration | 
+        1  error | Fatal error received - not attempting retries | 
+        1  info | Set directory modification time (using DirSetModTime) | string
+        1  info | Transfer session SOFT deadline: <path> #:#:# | *local.Fs
+        1  info | Running all checks before starting transfers | *local.Fs
+        1  info | Starting bandwidth limiter at #Mi <path> | 
+        1  info | Checks finished, now starting transfers | *local.Fs
+

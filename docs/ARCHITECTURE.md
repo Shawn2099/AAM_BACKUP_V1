@@ -1,6 +1,6 @@
-# AAM Backup: core architecture (draft 5, 2026-12-03)
+# AAM Backup: core architecture (draft 6, 2026-12-03)
 
-Replaces draft 4. Covers the core (backup, years, time, safety, checks), the alerts and watchdog they depend on, and the final stack. Sources:
+Replaces draft 5. Draft 6 adds the edge-case rules found in the code read before the build (P117–P122); they are marked **[d6]**. The build phases are in `PLAN.md`. Covers the core (backup, years, time, safety, checks), the alerts and watchdog they depend on, and the final stack. Sources:
 
 - requirements from `PRD.md`;
 - decisions (P*, C*) from `DECISIONS.md`;
@@ -63,7 +63,11 @@ Windows server (source drive, also a file share)
 - Run limit: the smaller of its budget and the time left to 06:00. The budget counts from the **actual start**; defaults are set during the build.
 - **Gentle stop:** rclone `--max-duration` with `--cutoff-mode SOFT` starts no new file and lets transfers in progress finish [exp A11]. A hard kill later stays as the backstop.
 - Nothing scheduled runs in the daytime. Each run is a full mirror, so the next window covers a missed night (P73).
-- With two open years, each pass gets the remaining time divided by the passes left, so neither is always last (FY-11) [inf].
+- With two open years, each pass gets the remaining time divided by the passes left, and the order of the years alternates each night, so neither is always last (FY-11) [inf].
+- **[d6] Default budgets (P120):** NAS 3 hours; the cloud gets the rest of the window. So the NAS cannot use the whole night every night.
+- **[d6] Check nights (P120):** both backups run first; the full check gets the time that is left. A check that cannot finish is AUDIT_INCOMPLETE, never VERIFIED, and is tried again the next night.
+- **[d6]** A queued run that has not started by 06:00 ends MISSED; a run paused by the clock (section 11) waits in the queue until then.
+- **[d6]** Durations inside a run are measured on the monotonic clock, so a Windows time correction during a run does not move its limit.
 - Settings are read when a run starts.
 
 **Code:** changed:
@@ -79,15 +83,28 @@ Kept: SOFT cutoff (`rclone/argv.go:300`), hard kill (`core/runner/runner.go:667`
 A run is one destination on one night, with one pass per open year (or one pass in whole mode). A failed pass does not stop the next.
 
 ```text
-1 clock      internet time confirms the clock, else no run (section 11)
-2 snapshot   of the source volume; else the drive itself (section 5)
+1 clock      internet time confirms the clock, else no run (section 11); before the NAS is woken
+2 snapshot   one for the whole run, of the source volume; else the drive itself (section 5)
 3 prepare    rclone version, local disk; NAS: wake, connect; free space
-4 guards     right destination (marker); source present and not empty
+4 guards     right source volume; right destination (marker); source present and not empty
 5 transfer   rclone sync per pass; one rerun skipping unreadable paths (section 6)
 6 verify     check of the files just copied, from the same snapshot (section 12)
 7 record     status per pass, counts, incidents
 8 finish     delete snapshot; NAS: purge old versions, shut down
 ```
+
+**[d6] Rules added in draft 6.**
+
+- **One snapshot per run.** Every pass, the check and any repair of that run read the same snapshot. The guard walk reads it too, so the guard and rclone see the same files.
+- **Source identity (P119).** Setup records the serial number of the source volume. If the volume at the source path has another serial, the run is BLOCKED with a critical mail until a user accepts the new volume, as for a destination (SAFE-2). Without this, another disk at the same drive letter would be mirrored and the real backup moved into versions.
+- **Empty folders.** A year folder that has never held a backed-up file may be empty: SUCCESS, nothing to do (SC-21). A folder or source that was backed up with files and is now empty is BLOCKED (SAFE-1).
+- **Settings** are read once when the run starts and the destinations are built from them then (R7).
+- **Switching the source (P123).** The source may be any local drive or folder and can be changed in the dashboard. A change takes effect at the next run and:
+  - runs the setup checks for the new path (readable, volume found, test snapshot);
+  - asks a user to accept the new source volume (P119), because the next run will make each destination mirror the new source;
+  - in year mode, treats the remembered year folders as missing until folders with proper names exist at the new path (P78, P115): no year is recreated by itself.
+  - Nothing in the code may name a drive letter; a code search on 2026-12-03 found none outside tests.
+- **Database writes in a run are short.** No transaction stays open while rclone runs (section 14, heartbeat).
 
 - **The dry run goes.** It planned deletions for the approval hold, which P43 removed. Without it, one unlistable folder no longer stops all copying (R6) [inf].
 - Excluded: `~$*`, `~WRL*.tmp`, `Thumbs.db`, `desktop.ini` (CORE-11). Use `--ignore-case` so `$Recycle.Bin` is caught in any case (B3).
@@ -119,6 +136,8 @@ New: the snapshot step.
   - WMI snapshots survive a crash until deleted [exp B1, B5].
   - Delete by ID with CIM, or with `vssadmin delete shadows /shadow={id}` (client and server, V12).
 - Locked files are read from the snapshot. A file that denies the service stays denied (section 6) [exp B2].
+- **[d6] Finding the volume:** from the source path with `GetVolumePathName`. A source on a network path, or a volume Windows cannot snapshot, runs from the drive and says so. A source reached through a junction is resolved first (B4).
+- **[d6] Snapshot path:** the source path below the volume root is appended to the snapshot device path; a source that is the volume root needs the trailing backslash. Go's own file calls must read this path as well as rclone (the guard walk uses it); proven at phase B.
 - **No snapshot:** retry once, then run from the drive with the same rules (P54, P70). The dashboard says so; several nights in a row is critical. Errors:
   - rv 6 (no space);
   - rv 9 (another snapshot in progress);
@@ -149,9 +168,20 @@ Any read error makes rclone skip **all** deletions [exp A1, A6]. The tested way 
 
 - No rerun if the snapshot is gone or the source root failed: it would exclude healthy files [exp B3, inf].
 - No third attempt; a failed rerun is PARTIAL [inf].
+- **[d6] When the rerun is allowed (P121).** All of these must hold; otherwise the pass ends PARTIAL or FAILED with no rerun:
+  - the exit code is not 3, 7 or 10 and rclone reported no fatal error;
+  - every error line is one of the proven source-read messages and names an object. One unknown error text makes the pass ineligible;
+  - **the text is not enough** [local exp, finding 2]: a destination file held open logs the same `Failed to copy: failed to open source object: ... being used by another process` as a locked source file. So two more conditions:
+    - no `Not deleting source as copy failed`, `Couldn't move` or `Couldn't delete` line exists for the same object;
+    - **the program itself tries to open the path at the source** (in the snapshot when one is used; a listing for a folder) and it fails. A path the program can open is never excluded. In the local experiment this separated all 9 cases (4 real source errors, 5 destination cases);
+  - no source-root error;
+  - Windows still lists the snapshot ID (when a snapshot is in use);
+  - the exclude list has at most 200 paths. More than that points to a broken source, not to locked files.
+- **[d6]** The rerun uses the same `_versions` run folder as the first attempt, so one night has one folder.
+- **[d6]** Skipped paths are kept per destination and year with the first and last night seen. That record drives "skipped 3 nights is critical" and one mail per run, not per file (A6).
 - Only source errors count. A file held open on the NAS still blocks deletions [exp A7] (open point 2).
 - A skipped changed file is missing from NAS main (its old copy is in `_versions`) until it is readable. P70 accepts this [exp A10].
-- `--retries 3` repeats the whole sync for one denied file [exp B2]. With the rerun, `--retries 1` should do [inf] (Proof 4).
+- `--retries 3` repeats the whole sync for one denied file [exp B2]. With the rerun, `--retries 1` is used. rclone still waits `--retries-sleep` after the last attempt (30 s measured), so that is lowered as well [local exp, finding 5]. Shown with real rclone on local folders (`experiments/2026-12-03_local_rclone.md`); still to show in product code, over SMB and from a snapshot (Proof 4).
 
 **Code:** new: exclude-list builder (pure, beside `rclone/jsonlog.go`), rerun in the runner. Kept: locked-path evidence (`core/runner/locked.go`). Changed: one mail per locked file (A6).
 
@@ -164,6 +194,8 @@ Any read error makes rclone skip **all** deletions [exp A1, A6]. The tested way 
 - **NAS account:** a local **non-admin** user that alone may write to the share (P92). Grant it "Force shutdown from a remote system" directly; as a non-admin its token is not filtered (V27, accepted, P102–P107).
 - rclone writes to the UNC path with `--backup-dir`. A changed or deleted file is **moved** to `_versions\<year>\<run time>` first (P46). In every test a file left main only into `_versions` [exp A1, A7, A8].
 - `_versions` older than the set period (default 90 days, editable in settings, P112) is purged, only on a confirmed clock.
+  - **[d6]** The period cannot be set below 30 days (P121; the code allows 7 today, `config/validate.go:114`). A typing mistake would otherwise purge everything on the next run.
+  - **[d6]** Only folders whose names match the program's own run stamp are purged.
 - Warn on the dashboard at 80% full; never delete to make room.
 - **If Local System cannot connect (error 1312):** switch the NAS remote to rclone's own SMB backend, which logs in itself without a Windows logon session (Proof 5b). P52 chose Local System; a dedicated account was never tested for snapshots [exp B1], so the fallback is the SMB backend, not a service account.
 
@@ -180,6 +212,7 @@ UNPROVEN: wake, connect and shutdown on real servers as Local System (Proof 5); 
 - Old versions are kept by bucket versioning and a rule deleting noncurrent versions 90 days after they become noncurrent, with no count limit.
 - Soft delete (on by default, 7 days) keeps each removed version about 7 more days at cost (V32).
 - The key cannot read bucket settings, so **setup enables the cloud only after the owner confirms them**. There is no runtime copy-only mode.
+- **[d6]** The confirmation is stored (who, when) and the runner checks it: a cloud run without it is BLOCKED (P121). A deletion in a bucket without versioning cannot be undone.
 
 UNPROVEN: the client's bucket keeps versions 90 days (Proof 7).
 
@@ -192,7 +225,12 @@ UNPROVEN: the client's bucket keeps versions 90 days (Proof 7).
 - Destination without this install's marker: not written until a user accepts (SAFE-2).
 - Deletions are counted per year from rclone's log. Over the limit (10% of files, at most 500, at least 20): critical mail with the count and folders, once a day for 3 sent mails, retried until sent.
 
-UNPROVEN: the log names every NAS deletion done as a move (Proof 8).
+- **[d6] Counting on the NAS.** A changed file and a deleted file both leave main by a move to `_versions`, but the log tells them apart [local exp, findings 7–9]: a deleted file gets a line with the message `Moved into backup dir`; a changed file gets only `Moved (server-side)`. Counting distinct objects with `Moved into backup dir` gave the exact number in 3 of 3 runs, including a night cut off with 8 changed files still queued. It agrees with rclone's `deletes` figure. `renames` and `serverSideMoves` must not be used: they include every move.
+- **[d6] Counting in the cloud:** lines with the message `Deleted`. A renamed file counts as a deletion there, because the cloud transfer has no rename tracking (SC-11). The mail says so when renames are likely.
+- Shown on local folders with rclone 1.76.0 only. Over SMB and against a real bucket it is still to be shown (Proof 8).
+- **[d6]** The limit is measured against the number of files at the destination recorded by the last good run. No extra listing is made for it.
+
+UNPROVEN: the same log lines over SMB and from a real bucket (Proof 8).
 
 **Code:** changed: hold, approval and `--max-delete` removed (`rclone/argv.go:297`, `core/guard/g3.go`, `core/runner/decision.go:107`). Kept: limits (`config/defaults.go:16`), marker guard.
 
@@ -215,6 +253,9 @@ UNPROVEN: the log names every NAS deletion done as a move (Proof 8).
 - The last chance is the night of 30 April, ending 06:00 on 1 May. A permanently unreadable file means HELD for the user (C2).
 - Retired years are never backed up again or removed (P13, P30, P71).
 - **Names:** `FY`, optional space, `-` or `_`, two- or four-digit years one apart, any case (P17, P85). The source name is used at the destination and remembered.
+  - **[d6] The destination name is fixed at the first backup (P117).** If staff later change only capitals or spacing, the same destination folder is used. Otherwise the whole year would be uploaded again under the new name and the old copy would go stale.
+- **[d6] Final backup and repair:** if the full comparison finds differences, repair runs (section 12); if the second check is then clean, the final backup counts.
+- **[d6]** The full comparison of the old year runs only after a pass that ended SUCCESS, so April nights with a skipped file do not spend hours comparing.
 - A backed-up year folder renamed or missing: stop that year, send a critical mail, never recreate it (P78); backup resumes once staff restore a proper name (P115). An empty next-year folder that was deleted is created again, without a critical mail (P116). Two folders for one year: back up both and warn.
 - Installed in April: current year only (P33). Whole mode: none of this.
 
@@ -242,6 +283,10 @@ New: remembered names, the P78 stop, the final full compare. Removed: retired-ye
 - While paused: recheck every few minutes, ask Windows to resync (`w32tm /resync`), resume in the window. The program never sets the clock (P87).
 - On a server not in a domain, Windows will not correct more than 15 hours by default (V30), so a clock years out stays paused until a person fixes it (Proof 9).
 - Run records dated in the future are ignored and reported (TIME-5).
+- **[d6]** The gate is one state for the whole program (confirmed, wrong, cannot check), set by the check and read by the scheduler, the runner, the purge, year closing and repair. A confirmed result is reused for 10 minutes.
+- **[d6] Clock years out:** the HTTPS check then fails on the certificate's dates. That error is treated as **verified wrong**, not "cannot check", so the critical mail is raised and stored (SC-44, P121).
+- **[d6]** Because runs happen only on a confirmed clock, run times written from now on can be trusted by the year rules.
+- **[d6]** When the internet returns after several paused nights, one summary mail is sent, not one per night (P35).
 
 **Code:** kept: `clockcheck/check.go`. Changed: gate only in FY mode, wrong clock fails, unverified proceeds (`core/runner/runner.go:486`); R3 (`core/sched/tick.go:264`). New: `w32tm` in the tool allow-list.
 
@@ -249,7 +294,9 @@ New: remembered names, the P78 stop, the final full compare. Removed: retired-ye
 
 - **After each run, both destinations:** `rclone check --one-way --files-from-raw copied.txt --combined`, hashing **the files just copied** from the same snapshot. Local and GCS share MD5, so the cloud check compares contents once `--size-only` is dropped (V19, Proof 14).
   - `--files-from-raw` cannot be combined with excludes. The list is explicit, so none are needed.
-- **Weekly:** a full `rclone check --combined` from a fresh snapshot. The old year's final backup includes one (P84).
+- **Weekly:** a full `rclone check --combined`. The old year's final backup includes one (P84).
+  - **[d6] Same snapshot as that night's backup (P118).** The weekly check follows that destination's backup and reads the same snapshot, so every difference is a real fault. With a fresh snapshot, files staff changed in between would look the same as damage. If the backup did not end SUCCESS or SKIPPED_FILES, the check waits for the next night.
+  - **[d6] "Verify now"** in the daytime uses a fresh snapshot. Differences in files changed after the last good backup are listed as "changed since backup"; they are not faults and are not repaired.
 - **Self-repair (P99):**
   1. Take the paths marked `*` (different) or `+` (missing at the destination) from the check file.
   2. Copy them again **from the same snapshot the check read** (a fresh read could copy a file changed since): `rclone copy --files-from-raw repair.txt --ignore-times`. NAS repairs keep `--backup-dir`, so the bad copy goes to `_versions`.
@@ -258,8 +305,10 @@ New: remembered names, the P78 stop, the final full compare. Removed: retired-ye
   - Without `--ignore-times`, a file with the same size and time is skipped (SC-07).
   - Only when the source could be read, the destination marker is right and the clock is confirmed.
   - Never delete as part of repair: `-` lines are left to the next sync.
+  - **[d6]** No repair when more than 1% of the compared files (at least 50) differ: report only. That many points to a wrong destination or snapshot, not to damage (P121).
   - The conditions are accepted (P103); Proof 17 tests them.
 - Skipped and excluded paths are listed, not compared. A check that compared nothing is never VERIFIED.
+  - **[d6]** VERIFIED needs at least one compared file. An empty year folder gives "nothing to compare", a separate result.
 - Hashing took about 50 s per GB [exp B2]; 400 GB is over 5 hours [inf] (Proof 10).
 
 **Code:** kept: NAS check from `copied.txt` (`rclone/argv.go:324`), weekly audit (`core/audit/audit.go`). Changed: the cloud check uses sizes only (`rclone/argv.go:333`); R4 (`core/audit/audit.go:263`); B9. New: `copied.txt` for cloud passes (today only the NAS leg writes it, `core/runner/runner.go:646`); the repair step.
@@ -295,6 +344,8 @@ A run is good only if every year's pass is (FY-11). A file skipped 3 nights is c
      - Killing the service closes its job object, which ends rclone.
      - Windows counts the kill as a failure and restarts the service within the same 3.
      - The heartbeat is written every minute by the scheduler tick (`core/sched/heartbeat.go`, `core/sched/tick.go:119`), not by the backup worker. So a long rclone run does not make it stale. To confirm at build: the tick never waits on the worker (Proof 15); otherwise P95 breaks.
+     - **[d6]** Code read: the tick writes the heartbeat and then makes database calls in the same loop. If one blocks, later heartbeats stop and a healthy service would be killed. So every database call in the tick has a time limit, and the worker never holds a transaction while rclone runs (P121).
+     - **[d6]** A heartbeat dated in the future (the clock went back) is not stale.
    - **Morning check** (first watchdog pass after 07:00, once a day):
      1. For each scheduled destination, work out from the schedule when it was last due.
      2. Look for a run since then that ended SUCCESS or SKIPPED_FILES.
@@ -302,6 +353,9 @@ A run is good only if every year's pass is (FY-11). A file skipped 3 nights is c
      - An unreadable database is also an alert.
      - Only the watchdog sends this mail.
      - This replaces "24 h period + max hours + 2 h grace" (`watchdog/overdue.go:32`), which assumes a daily schedule and fires after about 30 hours.
+   - **[d6] Watchdog state** (last start, stale count, last morning check) is one small file. If it cannot be read, a fresh one is written first; if it cannot be written, the watchdog only alerts and starts nothing, so a bad file cannot cause a restart loop.
+   - **[d6]** A service set to disabled or manual is never started; the morning check still reports missed backups.
+   - **[d6]** The service and the watchdog take mail from the same stored queue; a mail is claimed before sending so it cannot go twice (A3).
    - **Sending:** the task runs as SYSTEM, so it decrypts the mail password itself (DPAPI machine scope, V34) and queues through `notify`. If the database cannot open, it sends directly (`watchdog/fallback.go`). This fixes R1 and R2. Its mail goes to the firm's alert list and to us (P94). It sends alerts only; reports come from the service (P96).
 3. **Outside heartbeat (optional, P100):** after each run the service pings `notifications.healthcheck_url` (existing, `notify/healthcheck.go`; empty by default). It is the only layer that notices a server that is switched off. Nothing requires it.
 
@@ -375,17 +429,17 @@ The Inno Setup wizard asks, then `aam install --answers <file>` does all the wor
 | 1 | WMI snapshot on Windows 10/11 | B1, B2 on such a machine, as SYSTEM | Create, read, delete work |
 | 2 | Shadow storage; "Previous Versions" kept | Trial box, Previous Versions on E: | Theirs survive; location reported |
 | 3 | Tally from a snapshot while open | Tally install | Opens without repair |
-| 4 | Skip rerun in product code; `--retries 1` | A10 cases, local rclone | Deletions applied, SKIPPED_FILES |
+| 4 | Skip rerun in product code; `--retries 1` | A10 cases, local rclone | Deletions applied, SKIPPED_FILES. **Groundwork done locally:** log rules and the source-open probe (section 6); product code remains |
 | 5 | NAS wake, connect, shutdown as Local System | Two servers, 14 nights, plus another mapping; non-admin NAS user with the shutdown right | No fault |
 | 5b | rclone SMB backend as the NAS remote (only if 5 shows 1312) | Same, with `--backup-dir` | Moves to `_versions` server-side; no fault |
 | 6 | Full NAS disk | Small virtual disk as share | Each file in main or `_versions` |
 | 7 | GCS versions 90 days; soft-delete cost | Test bucket | Noncurrent present, current untouched; bytes measured |
-| 8 | Deletion count from log | Known deletions, NAS and bucket | Counts match |
+| 8 | Deletion count from log | Known deletions, NAS and bucket | Counts match. **Done locally** (exact, including a cut-off night); SMB and a real bucket remain |
 | 9 | Clock resync as SYSTEM | Lab clock off by minutes, then by years | Minutes fixed; years reported and paused |
 | 10 | Weekly check time | 200 GB on trial box | Fits the plan |
 | 11 | Lost snapshot in product code | B3 through the runner | FAILED, no rerun, nothing deleted |
 | 12 | Gentle stop without `--check-first` | Rerun A11 (done as A12) | Queued files absent from main (accepted, P97) |
-| 13 | Same-size change within 2 s | Rerun B4 with and without `--modify-window 2s`, content check | Every change copied; then drop the flag (V18) |
+| 13 | Same-size change within 2 s | Rerun B4 with and without `--modify-window 2s`, content check | Every change copied; then drop the flag (V18). **Done locally:** with the flag 8 of 20 changes were never copied; without it 20 of 20, and no false copies (NTFS to NTFS). The flag is removed in phase B; SMB to a real NAS is rechecked in phase H |
 | 14 | Cloud check compares contents | Change one object's bytes in a test bucket, same size | Reported as different |
 | 15 | Watchdog and recovery | Trial box lab copy: crash 4 times; stop; suspend; long rclone run | Recovery restarts 3 times only; one start per 24 h; frozen killed; long run not killed; one mail each |
 | 16 | Upgrade over a running install | Installer on Server 2016 with the service running, silent | Service stopped first, new binary, service back, no "in use" |
@@ -458,6 +512,8 @@ Rule: do not reinvent; prefer Windows and rclone features; keep it simple; swap 
 
 ## 22. Build order
 
+**[d6]** The build follows the phases in `PLAN.md` (P122), which regroup these steps: steps 5 to 8 and 10 all change the same run pipeline, which is rewritten as one piece. The steps and their pass conditions below still apply.
+
 Each step is tested through the real wiring.
 
 | Step | Work | Pass |
@@ -479,4 +535,4 @@ Each step is tested through the real wiring.
 
 ## 23. Owner decisions on this draft
 
-All proposals of this draft were accepted (P102–P107). Code signing (P108) and AI access (P109) are v2.
+All proposals of draft 5 were accepted (P102–P107). Code signing (P108) and AI access (P109) are v2. The draft 6 rules were accepted as P117–P122.
