@@ -33,6 +33,7 @@ var systemTools = map[string]string{
 	"eventcreate": `eventcreate.exe`,
 	"vssadmin":    `vssadmin.exe`,
 	"powershell":  `WindowsPowerShell\v1.0\powershell.exe`,
+	"w32tm":       `w32tm.exe`, // read-only status query (timesvc.go)
 }
 
 // AllowedTool reports whether name is in the RunSystemTool allow-list.
