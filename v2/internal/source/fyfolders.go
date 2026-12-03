@@ -24,11 +24,20 @@ type CreateResult struct {
 	Created       bool
 	ReadmeWritten bool
 	ReadmeErr     error
+	// Name is the year's folder under parent: the existing match, or the folder just created.
+	Name string
+	// Others are further existing folders that match the same year (fy.PlanFolder); none is touched.
+	Others []string
 }
 
-// CreateFYFolder creates parent\<FY> one level deep and writes README_FY.txt into it (09 s6.9).
-// An existing folder (also a case-only difference on Windows) is left untouched. The parent is
-// never created. A README failure is reported in ReadmeErr and is not an error of the call.
+// CreateFYFolder makes sure parent holds a folder for year f, one level deep (09 s6.9, P17, P182).
+// It first lists parent's direct subfolders: any folder that matches the year (fy.MatchFolder:
+// capitals, spaces and the other small variations of P85) is used as it is and nothing is created.
+// Only when none matches is a folder created, named in the style of the previous year's folder
+// (fy.PlanFolder), with README_FY.txt inside. The parent is never created; a parent that cannot
+// be listed is an error, never "no folder found". A non-folder entry (file, link, junction) that
+// matches the year while no real folder does is ErrNotDir. A README failure is reported in
+// ReadmeErr and is not an error of the call.
 func CreateFYFolder(parent string, f fy.FY, now time.Time) (CreateResult, error) {
 	pi, err := os.Lstat(parent)
 	if err != nil {
@@ -38,11 +47,34 @@ func CreateFYFolder(parent string, f fy.FY, now time.Time) (CreateResult, error)
 		return CreateResult{}, fmt.Errorf("%w: %q is not a directory", ErrParentMissing, parent)
 	}
 
-	p := filepath.Join(parent, f.Name())
+	entries, err := os.ReadDir(parent)
+	if err != nil {
+		return CreateResult{}, fmt.Errorf("%w: list %s: %v", ErrCreateFailed, parent, err)
+	}
+	var dirs []string
+	notDir := ""
+	for _, e := range entries {
+		if e.IsDir() {
+			dirs = append(dirs, e.Name())
+			continue
+		}
+		if y, ok := fy.MatchFolder(e.Name()); ok && y == f && notDir == "" {
+			notDir = e.Name()
+		}
+	}
+	plan := fy.PlanFolder(dirs, f)
+	if plan.Exists {
+		return CreateResult{Name: plan.Name, Others: plan.Others}, nil
+	}
+	if notDir != "" {
+		return CreateResult{}, fmt.Errorf("%w: %s", ErrNotDir, filepath.Join(parent, notDir))
+	}
+
+	p := filepath.Join(parent, plan.Name)
 	ci, err := os.Lstat(p)
 	switch {
 	case err == nil && ci.IsDir():
-		return CreateResult{}, nil
+		return CreateResult{Name: plan.Name}, nil
 	case err == nil:
 		return CreateResult{}, fmt.Errorf("%w: %s", ErrNotDir, p)
 	case !errors.Is(err, fs.ErrNotExist):
@@ -55,7 +87,7 @@ func CreateFYFolder(parent string, f fy.FY, now time.Time) (CreateResult, error)
 			ci, lerr := os.Lstat(p)
 			switch {
 			case lerr == nil && ci.IsDir():
-				return CreateResult{}, nil
+				return CreateResult{Name: plan.Name}, nil
 			case lerr == nil:
 				return CreateResult{}, fmt.Errorf("%w: %s", ErrNotDir, p)
 			}
@@ -63,7 +95,7 @@ func CreateFYFolder(parent string, f fy.FY, now time.Time) (CreateResult, error)
 		return CreateResult{}, fmt.Errorf("%w: %v", ErrCreateFailed, err)
 	}
 
-	res := CreateResult{Created: true}
+	res := CreateResult{Created: true, Name: plan.Name}
 	res.ReadmeErr = writeFYReadme(filepath.Join(p, fyReadmeName), ReadmeText(f, now))
 	res.ReadmeWritten = res.ReadmeErr == nil
 	return res, nil

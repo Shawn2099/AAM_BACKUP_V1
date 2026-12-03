@@ -58,8 +58,8 @@ Priority: all rows are Must unless marked.
 
 | ID | Requirement (short) | Shown by | Levels | Phase | State |
 |---|---|---|---|---|---|
-| FY-1 | Open current year; next year from 31 December | Rule tests; L06 | U, L | D | — |
-| FY-2 | Use or create next-year folder on 31 December | L06 variants | L | D | — |
+| FY-1 | Open current year; next year from 1 January (P181) | Rule tests; L06 | U, L | D | — |
+| FY-2 | Use or create next-year folder on 1 January, in the current folder's style (P182) | L06 variants | L | D | — |
 | FY-3 | Names tolerant of case and spacing; first destination name kept (P117) | Name tests (written); L09 | U, L | D | built (rule only) |
 | FY-4 | Two folders for one year: both, with a warning; look-alikes shown | Name tests; L09 | U, L | D | built (rule only) |
 | FY-5 | Final backup from 1 April, retried daily to 30 April | L07 | U, L | D | — |

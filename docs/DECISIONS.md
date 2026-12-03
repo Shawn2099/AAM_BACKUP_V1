@@ -21,7 +21,7 @@ Newest owner decisions win. Anything under `archive/` is not binding.
 | ID | Decision |
 |---|---|
 | P10 | The core is automatic backup of one source to GCS and NAS with rclone, in whole mode (everything) or FY mode (year folders only). Email, reports and UI are add-ons. |
-| P11 | FY mode: current year; from 31 December also the next year; from 1 April a final backup of the old year, retried daily; the old year retires only when it succeeds or the user accepts. |
+| P11 | FY mode: current year; from 31 December (changed to 1 January by P181) also the next year; from 1 April a final backup of the old year, retried daily; the old year retires only when it succeeds or the user accepts. |
 | P12 | Older years are bulk backed up separately, by hand. The program picks up the current year, and the next year if present, and moves its year pointer automatically. |
 | P13 | Retired means no more backups. Watching retired years for later changes is out of scope. |
 | P14 | A final backup counts only if it started on or after 1 April, skipped or locked no file, and passed verification. NAS and cloud retire separately. |

@@ -333,7 +333,7 @@ mode = "fy"
 path = %s
 
 [fy]
-overlap_activate_on = "12-31"
+overlap_activate_on = "01-01"
 old_year_deadline = "04-30"
 
 [cloud]
