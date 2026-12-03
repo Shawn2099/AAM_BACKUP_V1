@@ -6,6 +6,7 @@ import (
 	"aam/internal/core/fy"
 	"aam/internal/core/maint"
 	"aam/internal/core/status"
+	"aam/internal/core/verify"
 	"aam/internal/store"
 )
 
@@ -23,7 +24,7 @@ func (r *Runner) fyRowShapeMismatch(row store.Run) bool {
 // retirePrevFYInTx applies the previous-FY good-run rule (spec 07 s6.8.6 step 4, 05 s6.6) inside the
 // terminal tx of row, after tx.Finish. It runs only for a backup pass of order 1 (the previous FY)
 // whose final status is SUCCESS (status.RetiresYear: a SKIPPED_FILES pass never retires a year, R5), in
-// fy mode. The state is read with loadPrevFY, changed with
+// fy mode, and whose detail records a clean full comparison of the year (P84, verify.FinalCompareClean). The state is read with loadPrevFY, changed with
 // fy.OnGoodRun and written with the caller's tx, so the writes commit with the row.
 //
 // A write or read failure is logged and never changes the row's status (spec 07 s6.8.6): the
@@ -67,7 +68,14 @@ func (r *Runner) retirePrevFYInTx(ctx context.Context, tx *store.Tx, row store.R
 	if row.FY != prev.FY.Name() {
 		return ""
 	}
-	_, ch := fy.OnGoodRun(prev, row.Target, *row.StartedAt, end)
+	// P84: the final backup counts only with a clean full comparison of the year, read from the detail
+	// this terminal writes (detail.full_check). A terminal without one cannot retire the year.
+	clean := verify.FinalCompareClean(term.StatusReason, term.DetailPatch)
+	_, ch := fy.OnGoodRun(prev, row.Target, *row.StartedAt, end, clean)
+	if !clean && prev.State != fy.StateRetired && r.d.Log != nil {
+		r.d.Log.Info("fy_action_skipped", "reason", "final backup needs a clean full comparison (P84)",
+			"target", row.Target, "fy", prev.FY.Name(), "run_id", row.ID)
+	}
 
 	// The first-use or repair settings of the previous FY (05 s6.5) are written with the change, as
 	// the caller's writer tx requires; the change itself follows them.

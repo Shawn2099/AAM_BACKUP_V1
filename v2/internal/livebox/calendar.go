@@ -83,7 +83,8 @@ type Event struct {
 // PassExpect is one expected pass of a backup occurrence (fy.ExpectedPasses output).
 // At identifies the occurrence; Order is fy.PassOrderCurrent (0), Previous (1) or Next (2). FullCheck is true on
 // the target's check night (verify.IsCheckNight: NAS Saturday night, cloud Sunday night, the night being the
-// run time minus 12 hours): the backup row then carries detail.full_check with a HealthyFullCheck result.
+// run time minus 12 hours), and on the previous year's pass on any night (its final backup, P84,
+// fy.FinalCompareRequired): the backup row then carries detail.full_check with a HealthyFullCheck result.
 type PassExpect struct {
 	At        time.Time
 	Job       string
@@ -134,7 +135,8 @@ type Day struct {
 //     present at the 02:01 cloud run of 31 Dec as well (LB-CAL-10: that pass creates FY<next> itself, see
 //     the calendar note in the report);
 //   - the previous pass (order 1) of a target is active from 1 Apr 00:00 and is retired by that target's
-//     first SUCCESS pass (OnGoodRun, the run started after ActiveSince), so on 1 Apr both targets have two
+//     first SUCCESS pass (OnGoodRun, the run started after ActiveSince, with the clean full comparison that
+//     pass always runs, P84: that pass has FullCheck set on any night), so on 1 Apr both targets have two
 //     passes and from 2 Apr one (healthy); a previous pass still active after the old-year deadline is held
 //     at the 05:00 maintenance and then drops out;
 //   - no rollover job, no final rows, no activation or announce mails (GO-MAIL-01);
@@ -322,9 +324,11 @@ func (c *calendar) buildDay(i int, d fy.Date, prev *Day) (Day, error) {
 			}
 			checkNight := verify.IsCheckNight(o.target, o.at)
 			for _, p := range ps {
+				// P84: the previous year's SUCCESS pass (its final backup) includes the full comparison on any night.
+				full := checkNight || fy.FinalCompareRequired(fy.ModeFY, p.Order, p.FY, o.at, StatusSuccess)
 				day.Passes = append(day.Passes, PassExpect{
 					At: o.at, Job: o.job, Target: o.target, FY: p.FY, Order: p.Order,
-					Allowed: []string{StatusSuccess}, FullCheck: checkNight,
+					Allowed: []string{StatusSuccess}, FullCheck: full,
 				})
 			}
 			// Healthy lane: the previous FY is retired by the target's first SUCCESS pass after ActiveSince.

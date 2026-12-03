@@ -759,7 +759,7 @@ func (b *backupRun) closeOut(ctx context.Context) {
 		s8.end(flowtrace.Skip, "not_fy_mode", nil)
 	} else {
 		s8.end(flowtrace.OK, "", map[string]any{"retired": retired, "fy_actions_allowed": b.clockKind == "" || b.fyActions,
-			"rule": "previous year retires on a SUCCESS pass started on or after 1 April (fy.OnGoodRun)"})
+			"rule": "previous year retires on a SUCCESS pass started on or after 1 April with a clean full comparison (fy.OnGoodRun, P84)"})
 	}
 
 	// S9: finish.

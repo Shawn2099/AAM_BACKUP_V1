@@ -317,7 +317,7 @@ func TestFY209_OnGoodRunCountsAtBoundary(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			e2, ch := fy.OnGoodRun(e, tNAS, c.started, now)
+			e2, ch := fy.OnGoodRun(e, tNAS, c.started, now, true)
 			if e2.State != fy.StateRetired {
 				t.Errorf("State = %q, want retired", e2.State)
 			}
@@ -342,7 +342,7 @@ func TestFY209_OnGoodRunCountsAtBoundary(t *testing.T) {
 func TestFY210_OnGoodRunOneSecondBeforeActiveSince(t *testing.T) {
 	cfg := finalCfg(t)
 	e := fy.EffectivePrev(tNAS, istTime(2027, time.June, 1, 8, 0, 0), storedActive(), istTime(2026, time.November, 27, 10, 0, 0), cfg)
-	e2, ch := fy.OnGoodRun(e, tNAS, istTime(2027, time.March, 31, 23, 59, 59), istTime(2027, time.June, 2, 9, 0, 0))
+	e2, ch := fy.OnGoodRun(e, tNAS, istTime(2027, time.March, 31, 23, 59, 59), istTime(2027, time.June, 2, 9, 0, 0), true)
 	if e2.State != fy.StateActive {
 		t.Errorf("State = %q, want active (run predates activation)", e2.State)
 	}
@@ -357,7 +357,7 @@ func TestFY211_OnGoodRunFromHeld(t *testing.T) {
 	if e.State != fy.StateHeld {
 		t.Fatalf("precondition: State = %q, want held", e.State)
 	}
-	e2, ch := fy.OnGoodRun(e, tNAS, istTime(2027, time.April, 1, 0, 0, 0), istTime(2027, time.June, 2, 9, 0, 0))
+	e2, ch := fy.OnGoodRun(e, tNAS, istTime(2027, time.April, 1, 0, 0, 0), istTime(2027, time.June, 2, 9, 0, 0), true)
 	if e2.State != fy.StateRetired {
 		t.Errorf("State = %q, want retired", e2.State)
 	}
@@ -377,7 +377,7 @@ func TestFY212_OnGoodRunWhenRetired(t *testing.T) {
 	st.State = "retired"
 	st.RetiredAt = "2027-05-01T10:00:00+05:30"
 	e := fy.EffectivePrev(tNAS, istTime(2027, time.June, 1, 8, 0, 0), st, istTime(2026, time.November, 27, 10, 0, 0), cfg)
-	e2, ch := fy.OnGoodRun(e, tNAS, istTime(2027, time.May, 5, 9, 0, 0), istTime(2027, time.June, 2, 9, 0, 0))
+	e2, ch := fy.OnGoodRun(e, tNAS, istTime(2027, time.May, 5, 9, 0, 0), istTime(2027, time.June, 2, 9, 0, 0), true)
 	if e2.State != fy.StateRetired {
 		t.Errorf("State = %q, want retired", e2.State)
 	}

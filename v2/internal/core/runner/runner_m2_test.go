@@ -86,6 +86,12 @@ func (f *stepFakeTool) Run(_ context.Context, req rclone.Request) (rclone.Result
 			_ = os.WriteFile(filepath.Join(req.RunDir, "diff.txt"), []byte(f.diffContent), 0o600)
 		}
 		return rclone.Result{Step: "check", Exit: f.checkExit}, nil
+	case "full_check", "recheck":
+		// An unscripted full check is clean (the final backup of the old year needs one, P84).
+		if p := argAfter(req.Args, "--combined"); p != "" {
+			_ = os.WriteFile(p, []byte("= doc.txt\n"), 0o600)
+		}
+		return rclone.Result{Step: req.Step, Exit: 0}, nil
 	default:
 		return rclone.Result{Step: req.Step, Exit: 0}, nil
 	}

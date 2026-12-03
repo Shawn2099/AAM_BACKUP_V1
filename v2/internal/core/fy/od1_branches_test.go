@@ -159,7 +159,7 @@ func TestFY406_RebootMidRetryGoodRetryRetires(t *testing.T) {
 		t.Fatalf("order-1 pass of FY26-27 missing at 18:00: %+v", passes)
 	}
 
-	e2, ch := fy.OnGoodRun(e, calCloud, calAt("2027-04-01 19:30"), calAt("2027-04-01 19:45"))
+	e2, ch := fy.OnGoodRun(e, calCloud, calAt("2027-04-01 19:30"), calAt("2027-04-01 19:45"), true)
 	if !ch.Retired || ch.CloseFinal != "good_run" {
 		t.Errorf("retry good: Retired=%v CloseFinal=%q, want retired with good_run", ch.Retired, ch.CloseFinal)
 	}
@@ -172,7 +172,7 @@ func TestFY406_RebootMidRetryGoodRetryRetires(t *testing.T) {
 	_ = e2
 
 	// A run that started before ActiveSince (2027-04-01 00:00) does not count (E-07).
-	if _, ch0 := fy.OnGoodRun(e, calCloud, calAt("2027-03-31 23:00"), calAt("2027-04-01 19:45")); ch0.Retired {
+	if _, ch0 := fy.OnGoodRun(e, calCloud, calAt("2027-03-31 23:00"), calAt("2027-04-01 19:45"), true); ch0.Retired {
 		t.Errorf("run started before ActiveSince retired the FY")
 	}
 }
@@ -228,7 +228,7 @@ func TestFY409_RetirementIsSilent(t *testing.T) {
 	// Silent retirement from an active FY with no incident: Retired, and the ledger stays empty.
 	n1 := calAt("2027-04-01 18:00")
 	e1 := fy.EffectivePrev(calCloud, n1, fy.Stored{}, installed, cfg)
-	if _, ch := fy.OnGoodRun(e1, calCloud, n1, n1); !ch.Retired {
+	if _, ch := fy.OnGoodRun(e1, calCloud, n1, n1, true); !ch.Retired {
 		t.Errorf("good run on Apr 1: Retired not set")
 	} else {
 		led := newCalLedger()
@@ -248,7 +248,7 @@ func TestFY409_RetirementIsSilent(t *testing.T) {
 	}
 	led := newCalLedger()
 	led.raise(hold, calCloud, "FY26-27")
-	_, chGood := fy.OnGoodRun(eHeld, calCloud, calAt("2027-04-01 18:00"), calAt("2027-05-02 07:00"))
+	_, chGood := fy.OnGoodRun(eHeld, calCloud, calAt("2027-04-01 18:00"), calAt("2027-05-02 07:00"), true)
 	if !chGood.Retired {
 		t.Fatalf("queued good run after hold: Retired not set")
 	}
