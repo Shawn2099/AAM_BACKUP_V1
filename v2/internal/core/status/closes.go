@@ -7,7 +7,12 @@ type Incident struct {
 	Target string
 	FY     string
 	Job    string
+	// Fault is the incident's fault code (store.Incident.FaultCode). Only AAM-CHK-01 changes the rule today.
+	Fault string
 }
+
+// FaultCheckDifferences is faults.CodeCHK01 (a test keeps the two equal; L0 packages do not import each other).
+const FaultCheckDifferences = "AAM-CHK-01"
 
 // Verdict records one guard verdict from runs.detail_json.verdicts.
 type Verdict struct {
@@ -46,6 +51,15 @@ func ClosesIncident(inc Incident, out Outcome) (closes bool, note string) {
 
 	switch inc.Class {
 	case "run_failed":
+		// AAM-CHK-01 (the full check found differences) closes only on a later full check of the same target
+		// (and year) that ran to the end with nothing left. A good backup, an unfinished check, or a check that
+		// did not run says nothing about the files that differed.
+		if inc.Fault == FaultCheckDifferences {
+			if out.Job == "backup" && sameT && (inc.FY == "" || sameFY) && out.FullCheckClean {
+				return true, "check_ok"
+			}
+			return false, ""
+		}
 		switch inc.Job {
 		case "weekly_report", "monthly_report", "maintenance":
 			if out.Job == inc.Job && out.Status == Success {
