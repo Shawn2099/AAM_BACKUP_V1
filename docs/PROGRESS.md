@@ -115,3 +115,5 @@ First tasks next session, before the stopped ones where they overlap:
 ## Client server survey (P167)
 
 Files in `docs/client server evidance/` are NOT committed (client host name, users, addresses). Year-folder mode stays first: the client will move to top-level FY folders. To plan: D: has only about 52 GB free (snapshot storage); domain controller (time sync care); 434,000 files, 2 cores; Tally, Winman, Access data; the one-time move of old data into year folders (large deletion notice, re-copy or `--track-renames`).
+
+Owner, later the same day (P168 to P170): this server is the real version 1 target, a production domain controller: nothing may destabilise it; web research on domain-controller risks (time sync, snapshots, shadow storage) was started. Old years go to one archive folder, uploaded once in bulk and not part of the nightly backup (needs design). One year folder until 31 December, two from 1 January. Plan for rename tracking and low free space on D:. Install only after the client has moved to the new layout.
