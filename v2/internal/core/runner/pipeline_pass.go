@@ -389,6 +389,16 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 		b.finishPass(ctx, p, budgetMissedTerminal(r.now()), false, nil, "budget")
 		return
 	}
+	// A killed run's partial files in the NAS year folder are removed first (partial_leftovers experiment).
+	cleanup := b.cleanPartials(ctx, p)
+	if ctx.Err() != nil {
+		b.recordPass(ctx, p, store.Terminal{Status: string(status.Abandoned), StatusReason: r.stopReason()}, false, detail, nil)
+		b.abandonAll(ctx)
+		return
+	}
+	if cleanup != nil {
+		detail["partial_cleanup"] = cleanup
+	}
 	syncStarted := r.now()
 	var limit time.Duration
 	var share map[string]any
@@ -444,7 +454,11 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 	}
 
 	// S7a: the sync.
-	s7a := b.tr.start("S7a", row.ID, row.FY, nil)
+	var s7aData map[string]any
+	if cleanup != nil {
+		s7aData = map[string]any{"partial_cleanup": cleanup}
+	}
+	s7a := b.tr.start("S7a", row.ID, row.FY, s7aData)
 	first := b.runSync(ctx, p, syncStep, args, hard, readSrc)
 	o, rs := attemptOutcome(first)
 	s7a.end(o, rs, attemptData(first))
@@ -854,6 +868,56 @@ func (b *backupRun) snapshotAfterAttempt(ctx context.Context, p *passRow, first 
 		p.live = &liveRetry{syncStarted: syncStarted, limit: limit, end: end, detail: data, ev: first.ev}
 	}
 	return ss
+}
+
+// cleanPartials deletes rclone's partial files (`<name>.<8 hex>.aampartial`) from the pass's NAS year folder
+// before the sync, with rclone's own delete and a filter that matches nothing else (rclone.BuildPartialCleanup).
+// A killed rclone (power cut, hard kill) leaves them; the next sync would otherwise fail to move them into
+// `_versions` and end PARTIAL (docs/experiments/2026-12-04_partial_leftovers.md). It runs only after the guards
+// passed (the marker proved the share is ours) and only on the NAS: the cloud makes no partial files. A failure is
+// recorded and the sync goes ahead: the sync reports its own errors. nil means no cleanup ran.
+func (b *backupRun) cleanPartials(ctx context.Context, p *passRow) map[string]any {
+	if b.kind != rclone.KindSMB || !b.r.d.EnableGuards {
+		return nil
+	}
+	remote := passRemote(b.tgt, p.row, p.yf)
+	d := map[string]any{"folder": remote}
+	args, err := rclone.BuildPartialCleanup(b.kind, remote, p.dir.Path)
+	if err != nil {
+		d["error"] = "argv: " + err.Error()
+		return d
+	}
+	lim, ok := b.r.budgetOf(p.row).limit(rclone.StepLimitSize)
+	if !ok {
+		d["error"] = "budget"
+		return d
+	}
+	res, rerr := b.r.d.Tool.Run(ctx, rclone.Request{Step: rclone.PartialCleanupStep, Args: args, Env: b.tgt.Env(),
+		RunDir: p.dir.Path, Limit: lim, Redact: b.tgt.RedactValues()})
+	if rerr != nil {
+		d["error"] = rerr.Error()
+		return d
+	}
+	out := rclone.ReadPartialCleanup(res, p.dir.Path)
+	d["exit"] = res.Exit
+	d["deleted"] = len(out.Deleted)
+	if len(out.Deleted) > 0 {
+		paths := out.Deleted
+		if len(paths) > 20 {
+			paths = paths[:20]
+		}
+		d["paths"] = paths
+	}
+	if out.NoFolder {
+		d["no_folder"] = true
+	}
+	if out.Err != "" {
+		d["error"] = out.Err
+		b.log.Warn("partial file cleanup failed; the sync goes ahead", "target", p.row.Target, "fy", p.row.FY, "err", out.Err)
+	} else if len(out.Deleted) > 0 {
+		b.log.Info("removed partial files left by an interrupted run", "target", p.row.Target, "fy", p.row.FY, "files", len(out.Deleted))
+	}
+	return d
 }
 
 // rerun is S7c: one more sync with the exclude list, the same `_versions` folder and what is left of the limit.

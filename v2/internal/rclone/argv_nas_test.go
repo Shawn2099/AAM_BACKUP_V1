@@ -168,6 +168,7 @@ func TestRCL014_BuildTransferSMBSyncExact(t *testing.T) {
 			"--track-renames", "--delete-after",
 			"--create-empty-src-dirs",
 			"--backup-dir", nasVersionsDir,
+			"--partial-suffix", ".aampartial",
 		},
 		nasLogFlags("transfer"),
 		nasStatsFlags(),

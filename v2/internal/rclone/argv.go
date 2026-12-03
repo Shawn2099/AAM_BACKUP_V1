@@ -310,6 +310,9 @@ func BuildTransfer(a TransferArgs) ([]string, error) {
 	} else {
 		args = append(args, "--transfers", TransfersNAS, "--track-renames", "--delete-after")
 		args = append(args, "--create-empty-src-dirs", "--backup-dir", a.BackupDir)
+		// A distinctive partial name, so the cleanup before each NAS sync can find a killed run's leftovers
+		// (BuildPartialCleanup, partials.go).
+		args = append(args, "--partial-suffix", PartialSuffix)
 	}
 
 	if a.BwLimit != "" {
