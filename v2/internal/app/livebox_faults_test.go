@@ -85,9 +85,9 @@ func (l *lbLane) excuse(c *livebox.Check) {
 			return
 		}
 	}
-	for back := 0; back <= 1; back++ {
+	for back := 0; back <= 4; back++ {
 		d := l.day.Date.Start().Add(12*time.Hour).AddDate(0, 0, -back).Format("2006-01-02")
-		if name := l.faults[d]; name != "" {
+		if name := l.faults[d]; name != "" && back < lbRecoverDays(name) {
 			c.Verdict = livebox.Known
 			c.Observed = fmt.Sprintf("excused (%s on %s): %v", name, d, c.Observed)
 			return
@@ -373,10 +373,24 @@ func (l *lbLane) faultJudge() error {
 	return nil
 }
 
-// recoveryJudge: two days after a fault the lane must be healthy again without help.
+// lbRecoverDays is how long after a fault the lane must be healthy again. After ransomware the copies
+// hold the encrypted files too, and their removal waits for the owner (approval after 3 days).
+func lbRecoverDays(name string) int {
+	if name == "ransomware" {
+		return 5
+	}
+	return 2
+}
+
+// recoveryJudge: after a fault the lane must be healthy again.
 func (l *lbLane) recoveryJudge() error {
-	d := l.day.Date.Start().Add(12*time.Hour).AddDate(0, 0, -2).Format("2006-01-02")
-	name := l.faults[d]
+	d, name := "", ""
+	for _, back := range []int{2, 5} {
+		day := l.day.Date.Start().Add(12*time.Hour).AddDate(0, 0, -back).Format("2006-01-02")
+		if n := l.faults[day]; n != "" && lbRecoverDays(n) == back {
+			d, name = day, n
+		}
+	}
 	if name == "" {
 		return nil
 	}
@@ -413,7 +427,7 @@ func (l *lbLane) recoveryJudge() error {
 	if len(bad) > 0 || !good[livebox.TargetCloud] || !good[livebox.TargetNAS] {
 		v = livebox.Fail
 	}
-	l.add(livebox.Check{ID: "GO-FLT-05", Verdict: v, Expected: name + " on " + d + ": both targets back to SUCCESS and no problem left open two days later",
+	l.add(livebox.Check{ID: "GO-FLT-05", Verdict: v, Expected: name + " on " + d + ": both targets back to SUCCESS and no problem left open after recovery",
 		Observed: fmt.Sprintf("good=%v bad=%v", good, bad)})
 	return nil
 }
