@@ -40,7 +40,7 @@ The build started on 2026-12-03 (P122). Baseline before any change: `go build`, 
 | Not started | Year handling | |
 | Not started | Weekly check and repair | |
 | Not started | Mail and reports | |
-| Not started | Installer | |
+| Built, not run | Installer | 2026-12-04, branch `installer-wizard`: wizard writes the answers file and runs `aam install`; upgrades stage the new files; `build.ps1 -Installer` (RUNBOOK s6). Compiles; not yet run on a machine. |
 | Not started | `aam survey` | |
 | Not started | Lanes, soak, release gates | |
 
@@ -98,8 +98,8 @@ Committed so far: pure rules (`19a0623`), Local System service (`8488aff`). Both
 | Old NAS versions are purged when the clock cannot be checked, so a forward date jump could delete all of them (code read, `internal/nas/versions.go:136`; not run). | P55, P166 |
 | Locked files give a PARTIAL run and the older NAS copy leaves the live folder into `_versions`, where the 90-day purge applies. | P26 |
 | Fixed 2026-12-04 (branch `fy-resolution`): year folders are resolved by name in any small variation (`fy.PlanPass`); the destination name is fixed at the first copy (P117); a backed-up year whose folder is gone stops with AAM-FY-05 and is never recreated (P78, P191); two folders for one year stop with AAM-FY-06 (P192). Tests: `core/runner/p182_names_test.go` (2 January, `Archive`, `FY 26-27`, `FY 27-28`, NAS and cloud). Not run on the trial box yet. | P17, P78, P115, P116, P117, P182, P191, P192 |
-| The installer script has wrong file paths and should fail to compile (not run). | C6 |
-| The installer does not stop the service before copying `aam.exe` over the running binary (`installer/aam.iss`; checked). | C6 |
+| Fixed 2026-12-04 (branch `installer-wizard`): the installer script's file paths are corrected and it compiles (`build.ps1 -Installer`). Not run yet. | C6 |
+| Fixed 2026-12-04 (branch `installer-wizard`): on an upgrade the installer stages the new files in its temporary folder and the installed `aam.exe install --upgrade` stops the service before swapping them. Not run yet. | C6 |
 | The daily cloud check compares sizes only (`internal/rclone/argv.go:333`; checked). | P18 |
 | All rclone commands use `--modify-window 2s` (`internal/rclone/argv.go:120`), which can hide a same-size change made within 2 seconds. | CORE-5 |
 | `go.mod` marks direct imports (`x/sys`, `go-mail`, `go-toml`, `maroto`, `sqlite`) as `// indirect` (checked). | — |
@@ -123,7 +123,7 @@ Committed so far: pure rules (`19a0623`), Local System service (`8488aff`). Both
 
 | ID | Finding | Where | Confidence |
 |---|---|---|---|
-| I1 | The installer passes the install folder as the new-binaries folder, so every upgrade fails after stopping the service. The fresh-install step passes no answers file. | `installer/aam.iss:37`, `internal/setup/upgrade.go:209` | Arguments checked; effect reported |
+| I1 | The installer passes the install folder as the new-binaries folder, so every upgrade fails after stopping the service. The fresh-install step passes no answers file. | `installer/aam.iss:37`, `internal/setup/upgrade.go:209` | Fixed in the script 2026-12-04 (branch `installer-wizard`: staging folder as `--new-bin`, wizard answers file); not run yet |
 | I2 | A failed upgrade does not restart the service or restore the old binary. | `internal/setup/upgrade.go:264` | Reported |
 | I3 | Rollback and upgrade abort when the service is already stopped. | `internal/winsys/service_windows.go:234` | Reported |
 | I4 | Upgrade does not wait for a running backup or run the follow-up check. | `internal/cli/cmd_install.go:28` | Reported |

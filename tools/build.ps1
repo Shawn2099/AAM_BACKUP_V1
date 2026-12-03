@@ -1,6 +1,8 @@
 param(
     [string]$Version = "2.0.0",
-    [string]$OutDir = "dist"
+    [string]$OutDir = "dist",
+    # Also build the Inno Setup installer dist\AAMBackupSetup-<version>.exe (needs Inno Setup 6).
+    [switch]$Installer
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -29,3 +31,30 @@ try {
     Pop-Location
 }
 "Built $(Join-Path $dist 'aam.exe')"
+
+if (-not $Installer) { return }
+
+# Find ISCC.exe: per-user install, machine-wide installs, then PATH.
+$candidates = @(
+    (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe"),
+    (Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"),
+    (Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe")
+)
+$iscc = $candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+if (-not $iscc) {
+    $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+    if ($cmd) { $iscc = $cmd.Source }
+}
+if (-not $iscc) {
+    throw "ISCC.exe (Inno Setup 6) not found. Looked in: $($candidates -join '; ') and PATH. Install Inno Setup 6 from https://jrsoftware.org/isdl.php"
+}
+"ISCC: $iscc"
+
+$iss = Join-Path $root "v2\installer\aam.iss"
+$setupName = "AAMBackupSetup-$Version"
+& $iscc /Q "/DMyAppVersion=$Version" "/DDistDir=$dist" "/O$dist" "/F$setupName" $iss
+if ($LASTEXITCODE -ne 0) { throw "ISCC failed (exit $LASTEXITCODE)" }
+$setup = Join-Path $dist "$setupName.exe"
+if (-not (Test-Path $setup)) { throw "Installer not found after ISCC: $setup" }
+"Built $setup"
+"Installer SHA256: $((Get-FileHash $setup -Algorithm SHA256).Hash)"
