@@ -214,6 +214,7 @@ The plan in `PLAN.md` listed these as recommendations. The owner replied "fix th
 | P192 | 2026-12-04, owner. Replaces "back up both" in FY-4 for v1: when two folders match one year, that year is stopped on both destinations with one mail naming the folders, and resumes by itself once only one matching folder remains. Other years keep running. |
 | P193 | 2026-12-04, owner. The default schedule is NAS at 23:00, then the cloud straight after, both stopping at 06:00 (P57, CFG-3). Nothing runs in office hours by default; times stay adjustable. Replaces the code defaults cloud 18:00 and NAS 01:00. |
 | P194 | 2026-12-04, owner. The first full upload (P58, P177) is done by hand with rclone, not by the program. Nothing new is needed afterwards: the destination is accepted through the existing marker flow (SAFE-2), and the first nightly run is a normal sync that finds the files already there. |
+| P195 | 2026-12-04, *derived from P159, not asked.* Names ending in a dot or space do not count toward the 200-path rerun limit (P121); the limit stays for locked and unreadable files only. Otherwise more than 200 such names would block deletions every night, which P159 forbids. |
 
 ## Carried over from the archived feature checklist
 
