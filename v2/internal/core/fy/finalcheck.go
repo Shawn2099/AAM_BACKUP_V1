@@ -13,3 +13,19 @@ func FinalCompareRequired(mode string, passOrder int, passFY string, now time.Ti
 	return mode == ModeFY && passOrder == PassOrderPrevious && passFY != "" &&
 		passFY == Of(now).Prev().Name() && passStatus == "SUCCESS"
 }
+
+// OnEmptyFinal applies a final backup of the previous FY that found the year folder empty at both ends
+// (P185): an empty old year is unusual and is never retired automatically. Like a final backup that did
+// not succeed by the deadline, the year is held at once, and the caller raises the hold mail; the user
+// decides with the existing "7 more days" (OnExtend) or "accept and retire" (OnRetire). A run that started
+// before ActiveSince does not count (E-07); only an active year is held.
+func OnEmptyFinal(e Effective, target string, runStartedAt time.Time) (Effective, Change) {
+	if e.State != StateActive || runStartedAt.Before(e.ActiveSince) {
+		return e, Change{}
+	}
+	e.State = StateHeld
+	return e, Change{
+		Writes: []Setting{{Key: stateKey(target, e.FY), Value: string(StateHeld)}},
+		Held:   true,
+	}
+}

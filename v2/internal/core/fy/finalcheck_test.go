@@ -78,3 +78,29 @@ func TestOnGoodRunNeedsCleanFullCompare(t *testing.T) {
 		t.Errorf("retired year changed: %+v", ch)
 	}
 }
+
+// TestOnEmptyFinal (P185): a final pass that found the old year empty holds an active year at once, with the
+// fy_state write and Held set (the caller raises the hold mail); never retires; leaves held, retired and runs
+// started before ActiveSince alone.
+func TestOnEmptyFinal(t *testing.T) {
+	cfg := finalCfg(t)
+	e := fy.EffectivePrev(tNAS, istTime(2027, time.June, 1, 8, 0, 0), storedActive(), istTime(2026, time.November, 27, 10, 0, 0), cfg)
+	after := istTime(2027, time.April, 1, 22, 0, 0)
+
+	e2, ch := fy.OnEmptyFinal(e, tNAS, after)
+	if e2.State != fy.StateHeld || !ch.Held || ch.Retired {
+		t.Fatalf("State = %q, Held = %v, Retired = %v, want held", e2.State, ch.Held, ch.Retired)
+	}
+	checkWrites(t, "Writes", ch.Writes, map[string]string{kState: "held"})
+
+	if _, ch := fy.OnEmptyFinal(e, tNAS, istTime(2027, time.March, 31, 22, 0, 0)); ch.Held || len(ch.Writes) != 0 {
+		t.Errorf("run before ActiveSince changed the year: %+v", ch)
+	}
+	if _, ch := fy.OnEmptyFinal(e2, tNAS, after); ch.Held || len(ch.Writes) != 0 {
+		t.Errorf("held year changed again: %+v", ch)
+	}
+	retired, _ := fy.OnGoodRun(e, tNAS, after, after, true)
+	if _, ch := fy.OnEmptyFinal(retired, tNAS, after); ch.Held || len(ch.Writes) != 0 {
+		t.Errorf("retired year changed: %+v", ch)
+	}
+}

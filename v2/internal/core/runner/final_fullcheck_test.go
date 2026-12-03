@@ -8,12 +8,15 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"aam/internal/core/faults"
 	"aam/internal/core/runner"
 	"aam/internal/core/verify"
+	"aam/internal/notify"
 	"aam/internal/store"
 )
 
@@ -27,9 +30,12 @@ func neverCheckNight(string, time.Time) bool { return false }
 
 // finRig is a fy-mode cloud rig with both years at the source, no weekly check night, and (when clockOK) an
 // Internet time source that follows the test clock so every night's clock is confirmed (repair needs it).
-func finRig(t *testing.T, clockOK bool) *pipeRig {
+func finRig(t *testing.T, clockOK bool, mods ...func(*pipeOpts)) *pipeRig {
 	t.Helper()
 	o := pipeOpts{years: []string{finPrev, finCur}, nightRule: neverCheckNight}
+	for _, m := range mods {
+		m(&o)
+	}
 	if clockOK {
 		o.clock = fcChecker(t, bdT0)
 	}
@@ -228,5 +234,73 @@ func TestFinalBackup_CutOffCompareRetriesNextNight(t *testing.T) {
 	}
 	if st := finState(g); st != "retired" {
 		t.Fatalf("fy_state = %q, want retired after the clean comparison", st)
+	}
+}
+
+// finNotifier records the events the runner raises.
+type finNotifier struct {
+	fakeNotifier
+	raised []notify.Event
+}
+
+func (f *finNotifier) Raise(_ context.Context, ev notify.Event) error {
+	f.raised = append(f.raised, ev)
+	return nil
+}
+
+// finPrevOnly writes one QUEUED cloud occurrence at `at` with the previous year's pass (order 1) only.
+func finPrevOnly(g *pipeRig, at time.Time, trigger string) store.Run {
+	g.t.Helper()
+	ctx := context.Background()
+	var res runner.OccurrenceResult
+	if err := g.env.DB.Write(ctx, func(tx *store.Tx) error {
+		var err error
+		res, err = g.r.WriteOccurrence(ctx, tx, runner.OccurrenceSpec{Job: "backup", Target: "cloud", ScheduledFor: at, Trigger: trigger,
+			Passes: []runner.PassSpec{{FY: finPrev, Order: 1}}, EnqueuedAt: at})
+		return err
+	}); err != nil {
+		g.t.Fatalf("WriteOccurrence: %v", err)
+	}
+	return g.row(res.RowIDs[0])
+}
+
+// P185: an old year empty at the source and at the backup (nothing_to_do) is not retired: it is held at once
+// and AAM-FY-04 is raised for it, with the same hold the dashboard buttons act on.
+func TestFinalBackup_EmptyYearHeld(t *testing.T) {
+	ntf := &finNotifier{}
+	g := finRig(t, true, func(o *pipeOpts) { o.notify = ntf })
+	if err := os.Remove(filepath.Join(g.src, finPrev, "doc.txt")); err != nil {
+		t.Fatal(err)
+	}
+	g.tool.guard.sizeStdout = `{"count":0,"bytes":0}`
+	prev := finPrevOnly(g, bdT0, "scheduled")
+	g.run(context.Background(), prev)
+	g.wantStatus(prev.ID, "SUCCESS", "nothing_to_do", "")
+	if n := len(g.tool.steps("full_check")); n != 0 {
+		t.Fatalf("full checks = %d, want 0 (nothing to compare)", n)
+	}
+	if st := finState(g); st != "held" {
+		t.Fatalf("fy_state = %q, want held", st)
+	}
+	if len(ntf.raised) != 1 || ntf.raised[0].Code != faults.CodeFY04 || ntf.raised[0].Target != "cloud" || ntf.raised[0].FY != finPrev {
+		t.Fatalf("raised = %+v, want one %s for cloud %s", ntf.raised, faults.CodeFY04, finPrev)
+	}
+}
+
+// P184 and P83: a final pass that meets names ending in a dot or a space ends SKIPPED_FILES, so it does not run
+// the final comparison and does not retire the year, even with a clean sync of everything else.
+func TestFinalBackup_OddNamesSkippedFilesDoesNotRetire(t *testing.T) {
+	g := finRig(t, true, func(o *pipeOpts) { o.probe = notFound })
+	g.tool.on("transfer", pStep{exit: 1, log: []map[string]any{lnCopied("a.txt"), lnOddFile("Clients/report."), lnOddDir("Old "),
+		lnNotDeleting(), lnStats(1, 2, 0)}})
+	g.tool.on("rerun", pStep{log: []map[string]any{lnStats(0, 0, 0)}})
+	prev := finPrevOnly(g, bdT0, "manual")
+	g.run(context.Background(), prev)
+	g.wantStatus(prev.ID, "SKIPPED_FILES", "*", "")
+	if n := len(g.tool.steps("full_check")); n != 0 {
+		t.Fatalf("full checks = %d, want 0 (a SKIPPED_FILES pass cannot retire the year)", n)
+	}
+	if st := finState(g); st == "retired" {
+		t.Fatal("year retired by a SKIPPED_FILES final pass")
 	}
 }

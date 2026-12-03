@@ -194,8 +194,22 @@ func (r *mtRig) goodRun(target, fyName string, started time.Time) {
 	r.runWith(target, fyName, started, "SUCCESS")
 }
 
-// runWith inserts a finished backup row of target for fyName with status st that started at started.
+// mtCleanFinal is the detail of a real final pass of the old year: it always carries the full comparison (P84).
+const mtCleanFinal = `{"full_check":{"ran":true,"result":"verified"}}`
+
+// runWith inserts a finished backup row of target for fyName with status st that started at started. A SUCCESS
+// row carries a clean full comparison, as the runner's final pass of the old year writes it (P84).
 func (r *mtRig) runWith(target, fyName string, started time.Time, st string) {
+	r.t.Helper()
+	detail := ""
+	if st == "SUCCESS" {
+		detail = mtCleanFinal
+	}
+	r.runDetail(target, fyName, started, st, "", detail)
+}
+
+// runDetail is runWith with the row's status_reason and detail JSON given.
+func (r *mtRig) runDetail(target, fyName string, started time.Time, st, reason, detail string) {
 	r.t.Helper()
 	ctx := context.Background()
 	if err := r.env.DB.Write(ctx, func(tx *store.Tx) error {
@@ -209,7 +223,7 @@ func (r *mtRig) runWith(target, fyName string, started time.Time, st string) {
 		if err := tx.MarkRunning(ctx, id, store.RunStart{StartedAt: started, BootID: "boot", PID: 1}); err != nil {
 			return err
 		}
-		return tx.Finish(ctx, id, store.Terminal{Status: st, EndedAt: started.Add(time.Hour)})
+		return tx.Finish(ctx, id, store.Terminal{Status: st, StatusReason: reason, EndedAt: started.Add(time.Hour), DetailPatch: detail})
 	}); err != nil {
 		r.t.Fatalf("insert %s run: %v", st, err)
 	}
@@ -657,5 +671,42 @@ func TestRUN303b_UnverifiedNotPlausibleCreatesFoldersNoDeadline(t *testing.T) {
 	}
 	if st, _ := r.setting(store.KeyFYState(mtTarget, mtPrevFY)); st == "held" {
 		t.Errorf("fy_state = held, want no deadline decision")
+	}
+}
+
+// P84, P186: at the deadline (06:00 on 1 May) a SUCCESS pass qualifies only with a clean full comparison of the
+// year. A comparison that was cut off, could not check, or never ran (a quick check only, or an empty year that
+// was nothing_to_do, P185) leaves the year held with AAM-FY-01, never retired.
+func TestP186_DeadlineNeedsCleanFinalCompare(t *testing.T) {
+	cases := []struct {
+		name, reason, detail, want string
+	}{
+		{"clean comparison", "", mtCleanFinal, "retired"},
+		{"repaired then clean", "", `{"full_check":{"ran":true,"result":"repaired","repaired_paths":1}}`, "retired"},
+		{"cut off by the window", "", `{"full_check":{"ran":true,"result":"incomplete"}}`, "held"},
+		{"could not check", "", `{"full_check":{"ran":true,"result":"could_not_check"}}`, "held"},
+		{"quick check only", "", `{"verify":{"Pass":true}}`, "held"},
+		{"empty year", "nothing_to_do", `{"nothing_to_do":true}`, "held"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := mtNewRig(t, mtAt(2026, 5, 1, 6, 0), mtClockOK)
+			r.seedInstalled()
+			r.seedPrev(mtTarget, "active")
+			r.runDetail(mtTarget, mtPrevFY, mtAt(2026, 4, 30, 22, 0), "SUCCESS", c.reason, c.detail)
+
+			res := r.run(mtAt(2026, 5, 1, 6, 0))
+			mtWantStatus(t, c.name, res, "SUCCESS")
+			if st, _ := r.setting(store.KeyFYState(mtTarget, mtPrevFY)); st != c.want {
+				t.Fatalf("fy_state = %q, want %s", st, c.want)
+			}
+			wantRaise := 0
+			if c.want == "held" {
+				wantRaise = 1
+			}
+			if n := len(r.raisedFY01()); n != wantRaise {
+				t.Errorf("%d AAM-FY-01 raised, want %d", n, wantRaise)
+			}
+		})
 	}
 }

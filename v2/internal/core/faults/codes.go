@@ -43,6 +43,7 @@ const (
 	CodeCLK03 = "AAM-CLK-03"
 
 	CodeFY01 = "AAM-FY-01"
+	CodeFY04 = "AAM-FY-04"
 	CodeFY03 = "AAM-FY-03"
 
 	CodeAUD01 = "AAM-AUD-01"

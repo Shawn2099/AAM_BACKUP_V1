@@ -8,6 +8,7 @@ import (
 	"aam/internal/applog"
 	"aam/internal/buildinfo"
 	"aam/internal/core/faults"
+	"aam/internal/core/fy"
 	"aam/internal/core/status"
 	"aam/internal/notify"
 	"aam/internal/store"
@@ -80,6 +81,7 @@ func (r *Runner) finishTerminalWrite(ctx context.Context, row store.Run, term st
 		followup        *store.Run
 		firstUploadDone bool
 		retiredFY       string
+		heldPrev        *fy.Effective
 	)
 
 	err := r.d.Store.Write(ctx, func(tx *store.Tx) error {
@@ -100,7 +102,8 @@ func (r *Runner) finishTerminalWrite(ctx context.Context, row store.Run, term st
 		}
 
 		// spec 07 s6.8.6 step 4: the previous-FY good-run retirement, in this tx. It never fails the tx.
-		retiredFY = r.retirePrevFYInTx(ctx, tx, row, term)
+		pr := r.retirePrevFYInTx(ctx, tx, row, term)
+		retiredFY, heldPrev = pr.retiredFY, pr.held
 
 		if retry && term.Status == string(status.Failed) {
 			nb := term.EndedAt.Add(RetryAfter)
@@ -150,6 +153,11 @@ func (r *Runner) finishTerminalWrite(ctx context.Context, row store.Run, term st
 			updated.FaultCode = term.FaultCode
 		}
 		updated.EndedAt = &term.EndedAt
+	}
+
+	// P185: an old year held by its empty final backup raises its hold mail once the hold is committed.
+	if heldPrev != nil {
+		r.raiseEmptyFinalHeld(ctx, row, *heldPrev)
 	}
 
 	info := notify.RunEndInfo{
