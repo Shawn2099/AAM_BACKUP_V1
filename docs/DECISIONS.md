@@ -154,6 +154,9 @@ The plan in `PLAN.md` listed these as recommendations. The owner replied "fix th
 | P132 | Full freedom on the trial box: settings may be changed, data added or deleted, whatever the tests need. *Main session's reading, to be confirmed: the existing `AamBackup` service and `C:\AAMBackup` are still left alone, because the project rules say never to touch them.* |
 | P133 | Commit and push regularly on `aam-rclone-go`, without asking each time. Each commit is a verified piece. Replaces "commit when the owner asks". |
 | P134 | Version 1 is deliverable software: installable and usable by the client, not a prototype. Everything must work on Windows Server 2016 first; Windows 10 and 11 follow. The release gates in `ACCEPTANCE.md` section 2 apply. Refines C6. |
+| P135 | SC-12: when staff move client folders from the old year to the new one in April, the large-deletion mail is acceptable. It names the folders. |
+| P136 | SC-17, SC-18: warn about an early or oddly named next-year folder, and about files outside year folders, only if the warning is reliable and accurate. A warning that can be wrong is not shown. |
+| P137 | SC-43: large files that change every day (PST, Tally data) are backed up as they are. |
 
 ## Carried over from the archived feature checklist
 

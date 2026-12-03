@@ -602,6 +602,8 @@ Settled on 2026-12-03:
 
 Still open:
 
-1. **SC-12, SC-17, SC-18, SC-27, SC-43:** smaller points listed under each scenario.
+1. **SC-27:** a suggestion is with the owner (`ACCEPTANCE.md` section 8, item 6).
+
+Also settled on 2026-12-03: SC-12 (P135), SC-17 and SC-18 (P136), SC-43 (P137).
 
 Tool and mechanism questions were settled (`ARCHITECTURE.md` section 23).

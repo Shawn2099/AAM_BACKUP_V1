@@ -41,4 +41,4 @@ The dashboard is not redesigned during the core build: something else is planned
 | 20 | Settings take effect without a restart; the page must not say "saved" before they do | R7 | R7 |
 | 21 | Whole-drive mode always shows "Action needed"; extra whole-drive row in year mode | `web/view.go:106` | A9 |
 | 22 | HTML reports lose their styling in the dashboard | `web/h_report_download.go:66` | A12 |
-| 23 | Open: show files saved outside year folders; say that an early next-year folder is not protected until 31 December | not decided | SC-17, SC-18 |
+| 23 | Show files saved outside year folders; say that an early next-year folder is not protected until 31 December. Only if the warning is reliable and accurate (P136): exact name rules, no guessing | year-folder record, source listing | SC-17, SC-18 |

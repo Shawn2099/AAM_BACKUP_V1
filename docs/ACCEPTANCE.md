@@ -229,8 +229,8 @@ Proposed by the main session on 2026-12-03, with a recommendation each. Until an
 | 2 | Commits | **Answered (P133):** commit and push regularly |
 | 3 | Release gates | **Answered (P134):** version 1 is deliverable software; Server 2016 first |
 | 4 | A restore drill in the harness (copy a file back from NAS main, `_versions` and the bucket stand-in) although restore features are out of scope (P20) | Add; it is the only proof a backup can be used |
-| 5 | SC-12: critical mail when staff move folders between years in April | Accept the mail for version 1; name the folders in it |
-| 6 | SC-27: a year two behind on one destination | Offer "accept and retire" only; bulk backup is by hand (P23) |
-| 7 | SC-43: large files that change daily (PST, Tally data) | Back up as they are; show the space used by old versions |
-| 8 | SC-17, SC-18: warn about an early next-year folder and files outside year folders | Yes, in the UI round (`UI.md` 23) |
+| 5 | SC-12 | **Answered (P135):** the mail is acceptable; it names the folders |
+| 6 | SC-27: a year left unfinished on one destination for more than a year | **Open; suggestion given 2026-12-03:** treat any unfinished year like the previous year: it stays held for that destination with the same two choices. "7 more days" backs it up nightly again until its final backup succeeds (this is the manual sync); "accept and retire" closes it. No new mechanism |
+| 7 | SC-43 | **Answered (P137):** backed up as they are |
+| 8 | SC-17, SC-18 | **Answered (P136):** only if reliable and accurate; in the UI round |
 | 9 | Windows 10/11 | **Answered (P134):** Server 2016 first; Windows 10 and 11 after |
