@@ -265,7 +265,9 @@ UNPROVEN: the same log lines over SMB and from a real bucket (Proof 8).
                                          --"accept and retire"--> RETIRED
 ```
 
-- Per destination. The current year always; the next year from 1 January (P181). Its folder is created even offline, unless the date is plainly wrong (P56, P68). A folder that already matches the year is used; otherwise it is created in the naming style of the current year's folder (P182).
+- Per destination. The current year always; the next year from 1 January, 00:00 IST (P181; default `fy.overlap_activate_on = 01-01`, was `12-31`). Its folder is created even offline, unless the date is plainly wrong (P56, P68).
+  - A config saved with `12-31` keeps it: the whole config is written on save, so the new default does not reach an existing `config.toml`. No production install of the Go build exists; a trial-box config saved before P181 must be changed to `01-01` by hand or on the settings page.
+- **Folder creation (P182):** before creating a year's folder the program lists the source's direct subfolders and uses any folder that matches that year (`fy.MatchFolder`); only if none does is one created, named in the style of the previous year's folder (`fy.StyledName`: `FY 26-27` gives `FY 27-28`, `fy26-27` gives `fy27-28`, `FY2026-27` gives `FY2027-28`), or `FYyy-yy` when there is none to copy. Pure rule `fy.PlanFolder`; file work `source.CreateFYFolder`, used by maintenance and by the runner's `create_folder` step. Other folders (`Archive`) are never touched.
 - **Final backup** counts only if all of these hold (P14, P83, P84):
   - it started on or after 1 April;
   - nothing was skipped;
@@ -287,7 +289,7 @@ UNPROVEN: the same log lines over SMB and from a real bucket (Proof 8).
 
 Changed:
 
-- exact names only (`core/fy/fy.go:17`);
+- exact names only (`core/fy/fy.go:17`). **Still open:** a backup or audit pass reads `source\<FYyy-yy>` and writes `<dest>/FYyy-yy` (`runner.passSource`, `Target.Remote`, `audit.sourceRoot`, `restore`). With a variant name such as `FY 26-27` the pass is FAILED AAM-SRC-01 (since P182 it no longer creates an empty `FY26-27` and reports a false SUCCESS). With two folders for one year (`FY 26-27` and `FY26-27`) only the exact `FY26-27` is backed up and the other is ignored without a warning. Name resolution (`fy.ResolveFolders`, `fy.DestName`, P115, P117) and "back up both and warn" are not wired yet;
 - R5: locked or copy-only runs retire a year (`core/runner/runner.go:723`, `fystate.go:34`).
 
 New: remembered names, the P78 stop, the final full compare. Removed: retired-year watch (`core/verify/retiredwatch.go`).

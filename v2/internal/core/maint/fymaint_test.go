@@ -274,22 +274,22 @@ func mtWantStatus(t *testing.T, when string, res Result, status string) {
 	}
 }
 
-// RUN-308: on the activation day (Dec 31, 05 s6.3) the next FY folder is created with the current one,
-// and AAM-FY-03 is closed (condition gone). The day before, only the current folder exists.
+// RUN-308: on the activation day (1 Jan by default, P181; 05 s6.3) the next FY folder is created with the
+// current one, and AAM-FY-03 is closed (condition gone). On 31 Dec only the current folder exists.
 func TestRUN308_FolderCreationActivationDay(t *testing.T) {
-	r := mtNewRig(t, mtAt(2026, 12, 30, 6, 0), mtClockOK)
+	r := mtNewRig(t, mtAt(2026, 12, 31, 6, 0), mtClockOK)
 	r.seedInstalled()
 
-	res := r.run(mtAt(2026, 12, 30, 6, 0))
-	mtWantStatus(t, "Dec 30", res, "SUCCESS")
+	res := r.run(mtAt(2026, 12, 31, 6, 0))
+	mtWantStatus(t, "Dec 31", res, "SUCCESS")
 	if got := mtFolders(t, r.src); !reflect.DeepEqual(got, []string{"FY26-27"}) {
-		t.Errorf("Dec 30 folders = %v, want [FY26-27] (next FY not active before Dec 31)", got)
+		t.Errorf("Dec 31 folders = %v, want [FY26-27] (next FY not active before 1 Jan, P181)", got)
 	}
 
-	res = r.run(mtAt(2026, 12, 31, 6, 0))
-	mtWantStatus(t, "Dec 31", res, "SUCCESS")
+	res = r.run(mtAt(2027, 1, 1, 6, 0))
+	mtWantStatus(t, "Jan 1", res, "SUCCESS")
 	if got := mtFolders(t, r.src); !reflect.DeepEqual(got, []string{"FY26-27", "FY27-28"}) {
-		t.Errorf("Dec 31 folders = %v, want [FY26-27 FY27-28]", got)
+		t.Errorf("Jan 1 folders = %v, want [FY26-27 FY27-28]", got)
 	}
 	if _, err := os.Stat(filepath.Join(r.src, "FY27-28", "README_FY.txt")); err != nil {
 		t.Errorf("README_FY.txt not written into FY27-28: %v", err)
