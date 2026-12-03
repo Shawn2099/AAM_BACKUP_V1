@@ -3,6 +3,8 @@ package rclone
 import (
 	"strconv"
 	"strings"
+
+	"aam/internal/core/guard"
 )
 
 // SkipKind says whether a skipped path is a file or a folder (with everything below it).
@@ -18,6 +20,10 @@ type SkipCandidate struct {
 	Path string   // rclone object: relative to the sync root, with '/'
 	Kind SkipKind // file or folder
 	Msg  string   // the log message that named it
+	// Unsupported is true when the path has a name Windows cannot hand to rclone (ends in a dot or a space,
+	// guard.UnsupportedNameError, P159). Such a path is skipped without a source probe (the probe cannot open it
+	// either and reads it as missing) and is not a locked file: it is listed in its own mail, not in AAM-LCK-01.
+	Unsupported bool
 }
 
 // Classification is the sorting of a log's error lines for the skip rerun.
@@ -59,7 +65,8 @@ func ClassifyDetailed(ev Evidence) Classification {
 			k := string(kind) + "\x00" + e.Object
 			if !seen[k] {
 				seen[k] = true
-				c.Candidates = append(c.Candidates, SkipCandidate{Path: e.Object, Kind: kind, Msg: e.Msg})
+				c.Candidates = append(c.Candidates, SkipCandidate{Path: e.Object, Kind: kind, Msg: e.Msg,
+					Unsupported: guard.UnsupportedNameError(e.Level, e.Msg, e.Object)})
 			}
 		}
 	}

@@ -518,7 +518,9 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 		var locked []string
 		if st == status.SkippedFiles {
 			for _, c := range skipped {
-				locked = append(locked, c.Path)
+				if !c.Unsupported {
+					locked = append(locked, c.Path)
+				}
 			}
 		} else {
 			for path := range unreadable {
@@ -533,10 +535,20 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 	}
 	if len(skipped) > 0 {
 		var sp []map[string]string
+		var odd []string
 		for _, c := range skipped {
-			sp = append(sp, map[string]string{"path": c.Path, "kind": string(c.Kind)})
+			m := map[string]string{"path": c.Path, "kind": string(c.Kind)}
+			if c.Unsupported {
+				m["why"] = "unsupported_name"
+				odd = append(odd, c.Path)
+			}
+			sp = append(sp, m)
 		}
 		detail["skipped"] = sp
+		if len(odd) > 0 {
+			// P159: names ending in a dot or a space, skipped; notify mails the list once (AAM-NAM-01).
+			detail["unsupported_names"] = odd
+		}
 	}
 
 	// S7d: quick hash check of the files both attempts copied, from the same read path.
@@ -605,7 +617,7 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 		term.FilesTransferred, term.BytesTransferred, term.Errors, term.FilesDeleted = &ft, &bt, &errs, &files
 	}
 	if out.Status == status.SkippedFiles && len(out.Skipped) > 0 {
-		b.recordSkipped(ctx, row, out.Skipped)
+		b.recordSkipped(ctx, row, lockedOnly(out.Skipped))
 	}
 	retry := st == status.Failed && (out.Retry || faultRetryable(term))
 	b.recordPass(ctx, p, term, retry, detail, map[string]any{"deletions": dc.Files, "over_limit": dels["over_limit"], "skipped": len(skipped), "row": out.Row, "pass_reason": out.Reason})
@@ -685,6 +697,11 @@ func (b *backupRun) decideRerun(ctx context.Context, p *passRow, first attempt, 
 	var probeData []map[string]any
 	if len(class.Candidates) <= rclone.DefaultRerunCap {
 		for _, c := range class.Candidates {
+			if c.Unsupported {
+				// P159: a name ending in a dot or a space; no probe can open it (DecideRerun needs none).
+				probeData = append(probeData, map[string]any{"path": c.Path, "kind": c.Kind, "readable": false, "detail": "unsupported_name"})
+				continue
+			}
 			ok, why := probe(readSrc, c.Path, c.Kind == rclone.SkipFolder)
 			probes = append(probes, rclone.ProbeResult{Path: c.Path, Readable: ok})
 			if !ok {
@@ -927,6 +944,18 @@ func (b *backupRun) recordSkipped(ctx context.Context, row store.Run, skipped []
 	if err := b.r.d.Store.RecordSkippedPaths(ctx, store.SkippedRecord{Target: row.Target, FY: row.FY, Night: night, PrevNight: prev, RunID: row.ID, Paths: in}); err != nil {
 		b.log.Warn("skipped paths not recorded", applog.KeyRunID, row.ID, "err", err.Error())
 	}
+}
+
+// lockedOnly drops the unsupported names (P159) from a skipped list: they are not locked files, so they do not
+// count toward AAM-LCK-01's nights; AAM-NAM-01 lists them instead.
+func lockedOnly(skipped []rclone.SkipCandidate) []rclone.SkipCandidate {
+	var out []rclone.SkipCandidate
+	for _, c := range skipped {
+		if !c.Unsupported {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // dedupeFold drops paths that differ from an earlier one only in letter case (Windows paths), keeping the first

@@ -191,7 +191,7 @@ var (
 	// ATTENTION rule 6: these classes, or any WARNING incident. copy_only (P43) and retired_changed (P13)
 	// are gone; migration 002 closes their open incidents.
 	attentionIncidentClasses = map[string]bool{
-		"locked": true, "shutdown": true,
+		"locked": true, "shutdown": true, "names": true,
 	}
 	// Open decisions listed for the owner (16 s6.4).
 	decisionClasses = map[string]bool{

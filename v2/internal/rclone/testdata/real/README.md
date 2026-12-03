@@ -19,6 +19,7 @@ as written by the experiment scripts.
 | `e1_neg_d_main_denied.jsonl` | destination refuses file creation: `Failed to copy: The system cannot find the file specified.` |
 | `e2_nas_small`, `e2_cloud_small`, `e2_nas_cut`, `e2_cloud_cut` (`.jsonl` and `.truth.json`) | deletion counting runs (5 and 10 deleted, renames, the cut-off night with 8 queued files) |
 | `e2_dirs.jsonl` | folder deletions: deletes 4, deletedDirs 2 |
+| `p159_odd_names.jsonl` | P159 (not from the local experiments; a local run of 2026-12-03, user folder replaced by `E:\aam_lab\p159`): files `trailing dot.`, `trailing space.txt ` and folders `dir dot.`, `dir space ` beside `plain.txt`, exit 1, errors 4, deletions withheld. The rerun with the exclude list (`/trailing dot.`, `/trailing space.txt[ ]`, `/dir dot./**`, `/dir space /**`) exits 0 and applies the deletion. |
 
 Not copied (size): `e2_nas_large.jsonl` (211 KB) and `e2_cloud_large.jsonl` (118 KB), the 300-deletion runs.
 Exit codes are not stored in the files; the tests use the codes from the experiment report (1, 3, 0, 10).
