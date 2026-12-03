@@ -29,7 +29,7 @@ Version 1 is deliverable software for **Windows Server 2016 only** (P134, P140).
 | G3 | The two-year lanes (L20 A to E) pass |
 | G4 | L19: 14 real nights unattended, destinations match every morning, no unexpected mail |
 | G5 | Proofs 5, 6, 7, 14 pass on the real NAS and bucket; proof 9 on a lab clock |
-| G6 | Installer: clean install, upgrade over a running service, uninstall, on Server 2016 |
+| G6 | Installer: clean install, uninstall, and an upgrade from one version 1 build to the next over a running service, on Server 2016. Upgrading from builds before version 1 is not required (P148) |
 | G7 | A release build ignores every lab setting; `go vet`, tests and `govulncheck` clean; licences file regenerated |
 | G8 | `STATUS.md` lists no open finding rated most serious (R) or install (I) |
 

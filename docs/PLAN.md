@@ -4,6 +4,8 @@ How `ARCHITECTURE.md` (draft 6) is built. Decisions are in `DECISIONS.md` (P117â
 
 **Target (P140):** version 1 is built and proven for Windows Server 2016 only. Windows 10 and 11 get no build work, tests or proofs in version 1; on them the program is unsupported, not blocked.
 
+**Fresh install (P148):** old databases and installs are not carried over. No effort goes into converting data from earlier builds; the existing install on the trial box may be removed and replaced. Database changes during the build still go in as numbered migrations, so that upgrades work from version 1 onwards, but they do not have to handle every old state.
+
 **Experiments (P141):** Sonnet or Haiku agents run experiments on the trial box or the development PC; the main session reads and checks their reports.
 
 ## 1. Reuse or rewrite
