@@ -350,6 +350,9 @@ func TestInstallProbesAdvisoryNAS(t *testing.T) {
 	if res.Exit != 0 {
 		t.Fatalf("install: exit %d\n%s", res.Exit, res.Report)
 	}
+	if !strings.Contains(res.Report, "probes: done (cloud ok, 2 warning(s))") {
+		t.Fatalf("probe step should count the NAS FAIL turned WARN:\n%s", res.Report)
+	}
 	if strings.Contains(res.Report, "FAIL ") || !strings.Contains(res.Report, "WARN AAM-NAS-03") ||
 		!strings.Contains(res.Report, "config.toml is written as answered") {
 		t.Fatalf("report:\n%s", res.Report)
@@ -438,21 +441,57 @@ func TestInstallProbeWiring(t *testing.T) {
 	}
 }
 
+// realProbes runs the real RunProbes with the fake rclone scripted by rules in place of the bundled one.
+// It returns the probe seam and the calls file.
+func realProbes(t *testing.T, rules []testsupport.Rule) (func(context.Context, setup.ProbeDeps, setup.ProbeInput) setup.ProbeReport, string) {
+	t.Helper()
+	dir := t.TempDir()
+	script := testsupport.Script{Rules: rules}.Write(t, dir)
+	calls := filepath.Join(dir, "calls.jsonl")
+	t.Setenv("AAM_FAKERCLONE_SCRIPT", script)
+	t.Setenv("AAM_FAKERCLONE_CALLS", calls)
+	exe := testsupport.BuildFakerclone(t)
+	return func(ctx context.Context, d setup.ProbeDeps, in setup.ProbeInput) setup.ProbeReport {
+		d.RcloneExe = exe
+		return setup.RunProbes(ctx, d, in)
+	}, calls
+}
+
+// TestInstallRealCloudProbeOK: the path of every production install. The real RunProbes lists, writes and
+// deletes the probe object with the stored key and the run folder as scratch, and the install completes.
+func TestInstallRealCloudProbeOK(t *testing.T) {
+	f := newInstallFixture(t)
+	real, calls := realProbes(t, okGCSRules())
+	a := f.minimalAnswers()
+	a.GCSKeyFile = writeKeyFile(t, validGCSKey)
+	a.AdminPassword = testAdminPW
+	res := f.install(t, a, real)
+	if res.Exit != 0 || !strings.Contains(res.Report, "probes: done (cloud ok, 0 warning(s))") {
+		t.Fatalf("install: exit %d\n%s", res.Exit, res.Report)
+	}
+	seen := map[string]bool{}
+	for _, c := range testsupport.Calls(t, calls) {
+		if len(c.Argv) > 0 {
+			seen[c.Argv[0]] = true
+		}
+	}
+	for _, cmd := range []string{"lsjson", "copyto", "deletefile"} {
+		if !seen[cmd] {
+			t.Errorf("rclone %s not run; calls %v", cmd, seen)
+		}
+	}
+	if f.fw.svcState != winsys.StateRunning {
+		t.Fatal("service not started")
+	}
+}
+
 // TestInstallRealCloudProbeRefused: the real RunProbes on the target install builds, with the key from the
 // secrets store, over a fake rclone that answers 401: the install fails closed.
 func TestInstallRealCloudProbeRefused(t *testing.T) {
 	f := newInstallFixture(t)
-	dir := t.TempDir()
-	script := testsupport.Script{Rules: []testsupport.Rule{
+	real, _ := realProbes(t, []testsupport.Rule{
 		{Cmd: "lsjson", Exit: 1, Stderr: "googleapi: Error 401: Invalid Credentials"},
-	}}.Write(t, dir)
-	t.Setenv("AAM_FAKERCLONE_SCRIPT", script)
-	t.Setenv("AAM_FAKERCLONE_CALLS", filepath.Join(dir, "calls.jsonl"))
-	exe := testsupport.BuildFakerclone(t)
-	real := func(ctx context.Context, d setup.ProbeDeps, in setup.ProbeInput) setup.ProbeReport {
-		d.RcloneExe = exe
-		return setup.RunProbes(ctx, d, in)
-	}
+	})
 	a := f.minimalAnswers()
 	a.GCSKeyJSON = validGCSKey
 	res := f.install(t, a, real)

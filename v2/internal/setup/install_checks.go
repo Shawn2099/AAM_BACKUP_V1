@@ -67,9 +67,10 @@ func runInstallProbes(ctx context.Context, d Deps, ans Answers, cfg *config.Conf
 	}
 	r := run(ctx, pd, in)
 
+	lines := installProbeLines(r)
 	var sb strings.Builder
 	sb.WriteString(probesHeader)
-	sb.WriteString(installProbeLines(r))
+	sb.WriteString(lines)
 	if in.NASEnabled {
 		sb.WriteString(probesIdentity)
 		sb.WriteString(probesAsAnswer)
@@ -78,7 +79,7 @@ func runInstallProbes(ctx context.Context, d Deps, ans Answers, cfg *config.Conf
 		sb.WriteString(probesCloudStop)
 		return StepResult{Name: "probes", State: "failed", Detail: "cloud check " + r.GCS.Fault}, sb.String(), false
 	}
-	detail := fmt.Sprintf("cloud ok, %d warning(s)", len(r.Warnings))
+	detail := fmt.Sprintf("cloud ok, %d warning(s)", strings.Count("\n"+lines, "\nWARN "))
 	return StepResult{Name: "probes", State: "done", Detail: detail}, sb.String(), true
 }
 
