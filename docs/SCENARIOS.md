@@ -1,4 +1,4 @@
-# AAM Backup: real-life scenarios (draft 1, 2026-12-03)
+# AAM Backup: real-life scenarios (draft 2, 2026-12-03)
 
 Situations a CA firm can really meet that could break the design. Each one says what should happen, what is likely today, and how to prove it. Requirement IDs are from `PRD.md`, decision IDs (P*, C*) from `DECISIONS.md`. Ransomware is out of scope (P9). `archive/REAL_LIFE_SCENARIOS.md` was used as source material only.
 
@@ -12,7 +12,7 @@ Situations a CA firm can really meet that could break the design. Each one says 
 Evidence tags:
 
 - **[code]** checked by reading the code (file and line given);
-- **[exp]** shown by experiment on the trial box (`experiments/2026-12-03_locks_vss.md`, still partial; section given);
+- **[exp]** shown by experiment on the trial box (`experiments/2026-12-03_locks_vss.md`, finished 2026-12-03; section given);
 - **[inf]** inferred, not run;
 - **[unk]** unknown.
 
@@ -90,6 +90,13 @@ Evidence tags:
 | SC-48 | Antivirus blocks rclone or holds NAS files | Should | Open NAS file blocks deletions [exp] | |
 | **I. Being told in time** |||||
 | SC-49 | Backups silently stop | Must | Overdue after about 30 h, not 24 h [code] | |
+| **J. Added from the tool review (draft 2)** |||||
+| SC-51 | Service crashes again and again | Must | Restarted every 15 min for ever [code] | |
+| SC-52 | Upgrade while the service runs | Must | Installer copies over the running binary [code] | |
+| SC-53 | Same-size change saved within 2 s of the last copy | Must | May never be copied [exp B4, inf] | |
+| SC-54 | Cloud object changed but same size | Must | Daily cloud check compares sizes only [code] | |
+| SC-55 | Server replaced or rebuilt | Should | Saved secrets cannot be decrypted on the new machine [inf] | |
+| SC-56 | Long rclone run while the watchdog checks | Must | Unknown whether the heartbeat stays fresh [code read] | |
 
 ---
 
@@ -113,7 +120,7 @@ Evidence tags:
 
 ### SC-03 Tally open at midnight
 - **Happens:** An accountant leaves Tally running on a company overnight (rare at this client, normal elsewhere). Tally holds its data files locked.
-- **Expected:** Copied from the snapshot (P69). Crash-consistent only; whether Tally opens it cleanly is ARCHITECTURE item 10.5.
+- **Expected:** Copied from the snapshot (P69). Crash-consistent only; whether Tally opens it cleanly is ARCHITECTURE Proof 3.
 - **Likely today:** Code: exclusive and byte-range locked changed files exit 1; the old copy is moved to `_versions` **before** the read fails, so main has no copy; **all deletions are skipped** [exp A1]. Design with VSS: locked files are copied [exp B2]. Tally consistency [unk].
 - **Test:** Trial box for the lock (done in B2). Tally itself needs a Tally install: restore a snapshot copy taken while a company is open and open it in Tally.
 - **Pass:** Run SUCCESS; restored company opens without repair.
@@ -153,7 +160,7 @@ Evidence tags:
 
 ### SC-08 Snapshot cannot be made
 - **Happens:** The VSS service is disabled, another program is creating a snapshot at the same moment, or shadow storage is full.
-- **Expected:** Retry shortly, then back up from the drive itself (P54, P69). Per P70 deletions still proceed. Unreadable files named. Critical mail if it happens several nights in a row (ARCHITECTURE section 4).
+- **Expected:** Retry shortly, then back up from the drive itself (P54, P69). Per P70 deletions still proceed. Unreadable files named. Critical mail if it happens several nights in a row (ARCHITECTURE section 5).
 - **Likely today:** Code: no VSS at all; the service runs as a limited account [code, STATUS]. Design: WMI and `vssadmin` work as SYSTEM, fail as LOCAL SERVICE [exp B1]. `vssadmin create shadow` and `diskshadow` are Server-only tools, so on Windows 10/11 (C6) only WMI or the VSS API remain [inf].
 - **Test:** Trial box: stop the VSS service; run a second snapshot creation in parallel. Windows 10/11 machine for the WMI path.
 - **Pass:** Run goes on from the drive, says "no snapshot" on the dashboard, names any locked file, and does not claim SUCCESS if anything was skipped.
@@ -161,7 +168,7 @@ Evidence tags:
 
 ### SC-09 Snapshot lost during the run
 - **Happens:** Someone copies many GB at night, or a database writes heavily, so shadow storage overflows and Windows drops the snapshot mid-run.
-- **Expected:** The run FAILS; nothing is deleted at the destination; it must never look like deleted files (ARCHITECTURE item 10.3).
+- **Expected:** The run FAILS; nothing is deleted at the destination; it must never look like deleted files (ARCHITECTURE Proof 11).
 - **Likely today:** Unproven [unk]. If rclone sees the source vanish while listing, the behaviour depends on SC-04 (c).
 - **Test:** Trial box: set shadow storage to its minimum (`vssadmin resize shadowstorage`), start a run, write more than that during it.
 - **Pass:** No destination file deleted or moved to `_versions` by the failed run; status FAILED; snapshot gone afterwards.
@@ -177,7 +184,7 @@ Evidence tags:
 
 ### SC-50 Filing-deadline week: staff work past 23:00
 - **Happens:** In the nights before 15 April, 31 July, 30 September and 31 October, several staff work until 01:00. Excel, PDFs and Tally are open and being saved during the run.
-- **Expected:** The run works from the snapshot: open files are copied as last saved before the snapshot (P69). Saves after the snapshot are copied the next night. Edits not yet saved on staff PCs are never captured (ARCHITECTURE section 4). The backup should not make the shared server noticeably slow for them; NAS and cloud speed limits are settings (P37), and the defaults [unk].
+- **Expected:** The run works from the snapshot: open files are copied as last saved before the snapshot (P69). Saves after the snapshot are copied the next night. Edits not yet saved on staff PCs are never captured (ARCHITECTURE section 5). The backup should not make the shared server noticeably slow for them; NAS and cloud speed limits are settings (P37), and the defaults [unk].
 - **Likely today:** Code (no VSS): open-for-write files fail, their old NAS copy moves to `_versions`, and **all deletions are skipped** that night [exp A1]; files written during the copy can fail or be torn [exp A4]. Design: snapshot copy [exp B2].
 - **Test:** Trial box: a script that keeps opening, locking and saving files across a run, from a second process over SMB.
 - **Pass:** Run completes without torn files; files saved after the snapshot match the source after the next night; staff-side file opens not delayed noticeably (time a scripted open/save during the run).
@@ -310,7 +317,7 @@ Evidence tags:
 ### SC-25 Staff keep working in last year's folder after April
 - **Happens:** Income-tax returns, tax audits and their revisions for the year just ended are prepared from April to October. US returns are due mid-April and extended returns mid-October. If staff save that work in the **old** year folder, it is edited for months after it retires.
 - **Expected by decisions:** After retirement, no backup of later edits (P13, P71). The work done after the final backup is not protected anywhere.
-- **Likely today:** As decided [code: retired years are skipped; the retired-year watch is to be removed, ARCHITECTURE section 7].
+- **Likely today:** As decided [code: retired years are skipped; the retired-year watch is to be removed, ARCHITECTURE section 10].
 - **Test:** None until the rule is confirmed; then unit.
 - **Pass:** The owner has confirmed with the firm which folder post-April work goes into.
 - **OWNER:** Confirm with the firm. A successful final backup on 1 April retires the year at once (P11, P14; code `OnGoodRun`, `core/fy/final.go:250`), so moving the 30 April retry deadline does not help; the existing `fy.old_year_deadline` setting is only that deadline (bounded 2 April to 30 June, `final.go:114`). If old-year folders stay busy until October, the setting that matters is **the date from which a final backup may count** (for example 1 November instead of 1 April), with the old year backed up nightly until then.
@@ -370,7 +377,7 @@ Evidence tags:
 
 ### SC-32 Service stops or hangs
 - **Happens:** The service crashes, hangs, or is stopped by someone.
-- **Expected:** Watchdog restarts it and sends mail on its own (ARCHITECTURE section 9).
+- **Expected:** Watchdog restarts it and sends mail on its own (ARCHITECTURE section 14).
 - **Likely today:** The watchdog cannot restart the service and its mails have no secrets (R1, R2) [code `cli/cmd_watchdog.go:25`, `watchdog/watchdog.go:216`].
 - **Test:** Trial box: stop and suspend the service.
 - **Pass:** Restarted within minutes; one mail.
@@ -425,7 +432,7 @@ Evidence tags:
 ### SC-38 Internet down for several days
 - **Happens:** The ISP line is down from Friday to Monday.
 - **Expected:** No backup at all, NAS included (P55, P72); no old versions deleted (TIME-4); alert when the line returns; catch-up the next window. Nobody can be mailed meanwhile; dashboard only.
-- **Likely today:** An unverified clock continues with a warning, so backups run [code `core/runner/clockgate.go:76`]. The clock gate is applied only in FY mode (ARCHITECTURE section 6). NAS versions are purged unless the clock is verified wrong [code `nas/versions.go:136`].
+- **Likely today:** An unverified clock continues with a warning, so backups run [code `core/runner/clockgate.go:76`]. The clock gate is applied only in FY mode (ARCHITECTURE section 11). NAS versions are purged unless the clock is verified wrong [code `nas/versions.go:136`].
 - **Test:** Unit; trial box with the outbound connection blocked.
 - **Pass:** No run, no purge, dashboard banner, one alert when online.
 - **Priority:** Must.
@@ -440,7 +447,7 @@ Evidence tags:
 
 ### SC-40 Cloud key, billing or bucket rule changed
 - **Happens:** The client's Google admin deletes the key, billing lapses, versioning is turned off, or a lifecycle rule is set by age instead of "days since noncurrent", which deletes current files.
-- **Expected:** Clear fault without endless retries; versioning re-confirmed periodically (CORE-6, ARCHITECTURE section 4).
+- **Expected:** Clear fault without endless retries; versioning re-confirmed periodically (CORE-6, ARCHITECTURE section 8).
 - **Likely today:** The key cannot read bucket settings [code `doctor/checks_cloud.go:161`]; folder names can be mistaken for a billing fault (B2, reported).
 - **Test:** Real test bucket.
 - **Pass:** Each case gives its own message; no retry storm.
@@ -477,7 +484,7 @@ Evidence tags:
 ### SC-44 Clock years off after a power cut
 - **Happens:** A dead CMOS battery makes the server start in 2019.
 - **Expected:** Pause backups and send a critical mail (TIME-2); resume once fixed (TIME-3); no year actions (P68).
-- **Likely today:** The HTTPS clock check fails certificate checks, so it reads "cannot be checked" and pauses (ARCHITECTURE section 6). The SMTP connection also uses TLS and will likely fail the same way, so **the critical mail cannot be sent** [inf]. Windows Time may refuse a correction this large [inf].
+- **Likely today:** The HTTPS clock check fails certificate checks, so it reads "cannot be checked" and pauses (ARCHITECTURE section 11). The SMTP connection also uses TLS and will likely fail the same way, so **the critical mail cannot be sent** [inf]. Windows Time may refuse a correction this large [inf].
 - **Test:** Trial box: set the clock back years (lab only, with the production service considered).
 - **Pass:** Paused; no year created; dashboard message; mail sent once the clock is fixed.
 - **OWNER:** P22 says the program "corrects for or fixes" a wrong clock. May it set the server clock itself?
@@ -528,14 +535,73 @@ Evidence tags:
 - **Pass:** Mail by about 07:00 the morning after the first missed night.
 - **Priority:** Must.
 
+## J. Added from the tool review
+
+### SC-51 Service crashes again and again
+- **Happens:** A fault makes the service exit soon after every start.
+- **Expected:** 3 restarts, then no more, and one alert mail (P94). The watchdog makes at most one more start per 24 hours (ARCHITECTURE section 14, not yet accepted).
+- **Likely today:** Windows repeats the last recovery action for ever, so the service restarts every 15 minutes (`setup/service.go:23`; Microsoft `SERVICE_FAILURE_ACTIONS`). The watchdog allows 3 starts per rolling hour (`watchdog/watchdog.go:61`).
+- **Test:** Trial box, lab copy: a test build that exits at once; check `sc qfailure` and the System log over 24 hours.
+- **Pass:** Exactly 3 recovery restarts and at most one watchdog start in 24 hours; one mail.
+- **Priority:** Must.
+
+### SC-52 Upgrade while the service runs
+- **Happens:** We run the new installer on the server by remote desktop, possibly while a backup runs.
+- **Expected:** The installer stops the service (after the running backup stops gently), replaces the files, starts the service again; rollback on failure.
+- **Likely today:** `installer/aam.iss` copies `aam.exe` before anything stops the service; I1–I6 in STATUS [code].
+- **Test:** Server 2016, service running, silent install with a log (ARCHITECTURE Proof 16).
+- **Pass:** No "file in use"; new version running; backup resumes next window.
+- **Priority:** Must.
+
+### SC-53 Same-size change saved within 2 seconds of the last copy
+- **Happens:** A program saves a file twice in quick succession with the same size, and the snapshot holds the first save.
+- **Expected:** The next night copies the second save.
+- **Likely today:** `--modify-window 2s` (`rclone/argv.go:120`) treats the file as unchanged; in 3 of 9 lab cycles a change was not copied [exp B4]. The cause is inferred.
+- **Test:** Rerun B4 with and without the flag, checking contents (Proof 13).
+- **Pass:** Every change copied without the flag; then the flag is removed.
+- **Priority:** Must.
+
+### SC-54 Cloud object differs but has the same size
+- **Happens:** An upload is damaged, or a file changes without changing size (SC-07).
+- **Expected:** The check reports it and self-repair copies it again (P99).
+- **Likely today:** The daily cloud check uses `--size-only` (`rclone/argv.go:333`), so it cannot see this [code].
+- **Test:** Test bucket: replace one object's bytes, same size; run the check (Proof 14), then repair (Proof 17).
+- **Pass:** Reported, recopied, then matching.
+- **Priority:** Must.
+
+### SC-55 Server replaced or rebuilt
+- **Happens:** The server fails and the program is installed on a new one.
+- **Expected:** The new install adopts the destinations through the marker (SAFE-2); keys and passwords come from the pen drive (P75).
+- **Likely today:** Secrets are DPAPI machine-scope and cannot be decrypted elsewhere (Microsoft `CryptProtectData`) [inf].
+- **Test:** Encrypt on the trial box, try to decrypt on another machine; then a fresh install using the pen drive.
+- **Pass:** Setup asks for the secrets again and the destinations are adopted without re-uploading.
+- **Priority:** Should.
+
+### SC-56 Long rclone run while the watchdog checks
+- **Happens:** The first upload or a weekly check runs for hours.
+- **Expected:** The watchdog does not kill it (P95, P98).
+- **Likely today:** The heartbeat is written by the scheduler tick (`core/sched/tick.go:119`), not by the worker, so it should stay fresh [code read]. Whether the tick can wait on the worker is not checked.
+- **Test:** Part of Proof 15: a run longer than an hour with `--bwlimit`.
+- **Pass:** Heartbeat fresh throughout; no kill.
+- **Priority:** Must.
+
 ## Owner decisions needed
+
+Settled on 2026-12-03:
+
+- SC-23, SC-24: full compare and last chance 06:00 on 1 May (P84);
+- SC-30: daytime Run now and Verify now allowed (P86);
+- SC-44: resync only, never set the clock (P87);
+- SC-46: Indian time only (P89);
+- SC-33: keep the program's wake and shutdown, with the NAS timers as fallback (P90);
+- SC-20: staff read-only (P92);
+- SC-16 (1): a case or spacing difference is the same folder (P85).
+
+Still open:
 
 1. **SC-25:** Which folder holds post-April work on last year (returns, audits, US extensions)? If the old year folder, should the final backup only count from a later date (for example 1 November)?
 2. **SC-14:** Is 90 days of old versions enough, given that deleted files are noticed late?
-3. **SC-23:** Should the old year's final backup include a full compare?
-4. **SC-24:** Is the last chance for the final backup the night of 30 April, ending 06:00 on 1 May?
-5. **SC-16:** Does a case or spacing rename of a year folder count as "renamed" under P78? How does the user repoint it? Is deleting an empty new-year folder worth a critical mail?
-6. **SC-30:** Are "Run now" and "Verify now" allowed in the daytime?
-7. **SC-44:** May the program set the server clock itself?
-8. **SC-33:** Use the NAS's own wake timer and scheduled shutdown instead of remote wake and shutdown?
-9. **SC-12, SC-17, SC-18, SC-20, SC-27, SC-43, SC-46:** smaller points listed under each scenario.
+3. **SC-16 (2, 3):** How does the user repoint a renamed year folder? Is deleting an empty new-year folder worth a critical mail?
+4. **SC-12, SC-17, SC-18, SC-27, SC-43:** smaller points listed under each scenario.
+
+Tool and mechanism questions are in `ARCHITECTURE.md` section 23.

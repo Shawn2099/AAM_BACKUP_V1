@@ -7,7 +7,7 @@ Background and working agreements, so they need not be repeated. Requirements ar
 - A chartered accountancy (CA) firm with clients in India and in the US.
 - Indian work follows April to March; US work follows the calendar year. Staff save **everything inside the April–March `FY…` folders**, and will be trained to keep doing so. There are no separate calendar-year folders.
 - January to March, both the current and the next FY folder are in use.
-- The source drive is `E:` on a Windows Server 2016 machine, which is also a file share used from staff PCs.
+- The source drive is `E:` on a Windows Server 2016 machine, which is also a file share used from staff PCs. The client stays on Server 2016 (P101), although its extended support ends 13 January 2027 (Microsoft's listed end).
 - Use is mostly in the daytime; at night about nine times out of ten nobody is working. Tally being open at midnight is unlikely.
 - About 200 GB per year; about 10 GB changes per day; under about 1 GB would change during a backup run (owner's estimates, not measured).
 - The NAS is a second Windows server on the same network, normally switched off.
@@ -43,15 +43,15 @@ The first idea was no VSS: a locked file is picked up by a later night. Decided 
 
 ## Where things stand
 
-- Requirements at draft 10. Architecture needs revising for P69 to P76 once the experiments finish.
-- Still ideating: no build yet.
-- Running: locked-file and VSS experiments on the trial box (`experiments/2026-12-03_locks_vss.md`).
-- No program code has been changed since the review.
+- Requirements at draft 12, architecture at draft 5 (with the final stack), runbook at draft 2.
+- The locked-file and VSS experiments are finished (`experiments/2026-12-03_locks_vss.md`). They answered the VSS questions on space, failure behaviour and leftovers.
+- Tool research was written by a small model; only what `research/VERIFIED.md` confirms counts. The raw reports are in `archive/research/`; `research/mcp.md` and `research/code_signing.md` are unverified notes for v2.
+- Still ideating: no build yet. No program code has been changed since the review.
 
 ## Still to be settled
 
-- VSS details (space, failure behaviour, leftovers), from the experiment report.
-- The 7-hour window against today's 10 hours of run-time limits; set during the build.
+- The questions in `SCENARIOS.md`, "Owner decisions needed".
+- Run-time budgets inside the 7-hour window; set during the build.
 
 ## To be checked when we can
 

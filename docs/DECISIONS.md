@@ -113,6 +113,16 @@ Newest owner decisions win. Anything under `archive/` is not binding.
 | P98 | If the service is proven frozen, the watchdog may kill or restart it. |
 | P99 | The program repairs problems itself when it is confident: after a full check, copy again the files whose contents differ. |
 | P100 | The outside heartbeat is optional: provision is in the first version, and nothing requires it. Refines P61. |
+| P101 | The client stays on Windows Server 2016. |
+| P102 | Watchdog as proposed: Windows does the 3 restarts, then the task starts it at most once per 24 hours and otherwise only alerts. Frozen means a heartbeat 30 minutes old on two checks in a row. Missed-backup check after 07:00. |
+| P103 | Self-repair as proposed: only differing or missing files, with a readable source, the right destination marker and a confirmed clock; never delete. |
+| P104 | The NAS backup user is not an administrator; it is granted the remote-shutdown right. To be proven. |
+| P105 | Setup only reports the snapshot storage location, size and existing snapshots; it changes nothing. |
+| P106 | On Windows 10 and 11, back up from the drive until snapshots there are proven. |
+| P107 | Cloud soft delete stays at Google's default. |
+| P108 | Code signing is left to v2; version 1 ships unsigned. |
+| P109 | AI access (MCP) is left to v2. |
+| P110 | The installer is effortless: the user gives the install location, mail settings and the other required details, and the installer does all the setup. Everything entered can be edited later in the dashboard. |
 
 ## Carried over from the archived feature checklist
 

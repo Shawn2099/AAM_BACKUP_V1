@@ -1,4 +1,4 @@
-# AAM Backup: product requirements (draft 11, 2026-12-03)
+# AAM Backup: product requirements (draft 12, 2026-12-03)
 
 Items marked **OPEN** are undecided; see section 9. Decision numbers (P*, C*) are in `DECISIONS.md`.
 
@@ -90,15 +90,16 @@ Each destination keeps its own list of **open years**; every backup covers all o
 | ID | Requirement |
 |---|---|
 | CFG-1 | Schedules, frequencies and times are configurable, separately for NAS and cloud (P19). Anything from daily to monthly (P31), plus manual only and off. |
-| CFG-3 | By default all jobs, including the weekly check, run between 23:00 and 06:00, every day of the week (P57, P62): NAS at 23:00, then cloud; the weekly check on Saturday night (P68). At the window end no new file is started and files in progress finish (P80); nothing else runs past it or in the daytime; what was missed or cut off is done the next night (P73). Times, run-time budgets and speed limits, including no limit, are adjustable (P37). |
+| CFG-3 | By default all jobs, including the weekly check, run between 23:00 and 06:00, every day of the week (P57, P62): NAS at 23:00, then cloud; the weekly check on Saturday night for the NAS and Sunday night for the cloud (P88). At the window end no new file is started and files in progress finish (P80); nothing else runs past it or in the daytime; what was missed or cut off is done the next night (P73). Times, run-time budgets and speed limits, including no limit, are adjustable (P37). |
 | CFG-4 | The large first upload is a separate task (P58). |
+| CFG-5 | The installer asks for the install location, mail settings and other required details and does all setup itself. Everything entered, except the install location, can be edited later in the dashboard (P110). |
 | CAP-1 | Warn when the NAS is 80% full. Never delete to make room. |
 | AUD-1 | Each person has their own login (P44). Any logged-in user may approve. Every approval, settings change and manual run is recorded with who, when and what (P38). An admin adds and removes logins. |
 | CFG-2 | A manual-only destination still reminds the user when its copy is old and before the April deadline (C3). |
 | NAS-1 | The NAS is normally off: wake it, back up, check, shut it down (P59). Waking and shutdown are optional settings, for a NAS that stays on (P64). |
 | MAIL-1 | Two recipient lists: alerts and reports (P28). |
 | MAIL-2 | Mail only critical and urgent matters; no spam. Everything else stays on the dashboard (P35, C1). Scheduled reports are mailed. |
-| MAIL-3 | Backups that have stopped are noticed within 24 hours where the machine is on (P8). A powered-off machine is not covered until the heartbeat service is added (P27). |
+| MAIL-3 | Backups that have stopped are noticed within 24 hours where the machine is on (P8). A powered-off machine is covered only if the optional outside heartbeat is set up (P100). |
 | REP-1 | Weekly and monthly reports by mail, with configurable timing. The weekly report shows backed up or not per destination and year, deletions, uncopied files and space left (P41). |
 | UI-1 | Dashboard: status, settings, run now, verify now, and the decisions the program asks for. |
 | OPS-1 | Install by EXE, with upgrade and rollback. Updates are run by hand (P41). |
@@ -115,13 +116,18 @@ Each destination keeps its own list of **open years**; every backup covers all o
 | NAS | Staff read-only; only the backup user writes (P92). |
 | Mail and watchdog | Mail only on trouble plus reports; watchdog stops after 3 restarts; its mail goes to the firm and us; no alarm for a run still progressing (P93 to P95). |
 | Time zone | Indian time only in the first version (P89). |
+| Watchdog | Sends alerts only; reports come from the main program (P96). It may kill or restart the service only when it is proven frozen (P98). |
+| Accepted delays | Changes made between two backups, or missed at the end of a window, wait for the next backup; nothing extra is built for them (P97). |
+| Self-repair | When confident, the program copies again the files a full check found different (P99). |
+| Outside heartbeat | Optional: the first version can ping one; nothing requires it (P100). |
+| Client server | Stays on Windows Server 2016 (P101), whose extended support ends 13 January 2027 (Microsoft's listed end). |
 
 ## Out of scope for now
 
-Restore features (P20), bulk backup of old years (P23), watching retired years for changes (P13), the external heartbeat service itself (v2; the first version leaves provision for it, P61), the large first upload, handled as a separate task (P58), ransomware protection (P9), UI redesign (C5).
+Restore features (P20), bulk backup of old years (P23), watching retired years for changes (P13), running an outside heartbeat service of our own (the first version can ping one; using it is optional, P100), the large first upload, handled as a separate task (P58), ransomware protection (P9), UI redesign (C5).
 
 ## 9. Open items
 
-See `CONTEXT.md`, "Still to be settled".
+Requirement questions: `SCENARIOS.md`, "Owner decisions needed". Design and tool questions: `ARCHITECTURE.md` section 23.
 
 Critical mail (approved, P49): backups failing or stopped, wrong clock, unusually many deletions, old year not finished, destination full or unrecognised, files uncopied for several days.

@@ -1,6 +1,6 @@
 # Status
 
-As of 2026-12-03, commit `6c73bca`, branch `aam-rclone-go`. `go test ./...` passes in `v2/`. The tests mostly use fake rclone, NAS, cloud and mail, so a pass does not prove behaviour on real hardware. Paths below are under `v2/`.
+As of 2026-12-03, branch `aam-rclone-go`. The code was reviewed at commit `6c73bca`; later commits changed documents only. `go test ./...` passes in `v2/`. The tests mostly use fake rclone, NAS, cloud and mail, so a pass does not prove behaviour on real hardware. Paths below are under `v2/`.
 
 **Confidence** in the review findings:
 
@@ -31,10 +31,11 @@ Nothing was tested against a real NAS, cloud bucket or installed service. The si
 |---|---|
 | Older cloud copies depend on bucket versioning and lifecycle settings made by hand; the program does not enforce them. | P24 |
 | `healthcheck_url` is empty by default and the watchdog does not work, so a stopped or powered-off server may tell nobody. | P8, P27 |
-| The overdue alert is designed to fire only after the schedule period plus the maximum run hours plus 2 hours without a good run (about 30 to 32 hours for daily defaults; from the archived design, not rechecked in code). | P8 |
+| The overdue alert fires only after 24 hours plus the maximum run hours plus 2 hours without a good run, about 30 hours or more. The period is fixed at 24 hours whatever the schedule (`internal/watchdog/overdue.go:32`, `watchdog.go:252`; checked). | P8 |
+| Windows service recovery restarts the service every 15 minutes for ever after the third failure. Microsoft documents that the last action repeats (`internal/setup/service.go:23`; checked). The watchdog also allows 3 starts per rolling hour (`internal/watchdog/watchdog.go:61`). | P94 |
 | Warnings are still mailed. | C1 |
 | No VSS snapshot; the service runs as a limited account, not Local System. | P51, P52 |
-| Tested with real rclone on a local folder: on the NAS, a changed file that is locked or denied leaves the main folder before the new copy can be read. That it lands in `_versions` is likely but not confirmed (`archive/LOCKED_FILES_PROOF.md`). | P46 |
+| On the NAS, a changed file that is locked or denied leaves the main folder (moved to `_versions`) before the new copy can be read. Confirmed on the trial box (`experiments/2026-12-03_locks_vss.md`, A1). | P46 |
 | Same test: while any file is unreadable, no deletions are applied, so the copy stops matching the source. | P30, P43 |
 | A run's time budget counts from its scheduled time, so waiting in the queue can turn it into MISSED. | P53 |
 | Large deletions are held for approval instead of applied and reported. | P43 |
@@ -45,6 +46,10 @@ Nothing was tested against a real NAS, cloud bucket or installed service. The si
 | Locked files give a PARTIAL run and the older NAS copy leaves the live folder into `_versions`, where the 90-day purge applies. | P26 |
 | Year folder names must match exactly; variants in case or spacing are not accepted (not rechecked in code). | P17 |
 | The installer script has wrong file paths and should fail to compile (not run). | C6 |
+| The installer does not stop the service before copying `aam.exe` over the running binary (`installer/aam.iss`; checked). | C6 |
+| The daily cloud check compares sizes only (`internal/rclone/argv.go:333`; checked). | P18 |
+| All rclone commands use `--modify-window 2s` (`internal/rclone/argv.go:120`), which can hide a same-size change made within 2 seconds. | CORE-5 |
+| `go.mod` marks direct imports (`x/sys`, `go-mail`, `go-toml`, `maroto`, `sqlite`) as `// indirect` (checked). | — |
 
 ## 3. Review findings
 
@@ -112,7 +117,7 @@ No record found that these passed:
 
 - NAS backup end to end against a real remote NAS (an unresolved Windows error 1312 was seen on the test server).
 - Wake-on-LAN and NAS shutdown on real hardware.
-- Reading files the service account is denied, using backup privilege.
+- Reading files the service account is denied. On the trial box rclone as SYSTEM failed on a deny-read file where `robocopy /B` worked (experiment A9), so backup privilege does not help rclone.
 - Installer on a clean machine; upgrade then rollback.
 - Code signing.
 - Real Gmail delivery of reports.

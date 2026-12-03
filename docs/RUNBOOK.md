@@ -1,0 +1,87 @@
+# Runbook: setup and go-live checklist
+
+Draft 2, 2026-12-03. Checked against official pages and `ARCHITECTURE.md` draft 5. Sources are in `research/VERIFIED.md` (V-number = row there). **(to verify)** means not yet tested on real hardware or a real bucket. Confirm it during testing and correct this file.
+
+## 1. Server (Windows Server 2016, stays on it: P101)
+
+- [ ] Owner told: extended support ends **13 January 2027** (Microsoft's listed end). After that there are no security updates unless Extended Security Updates are bought; they are offered until January 2030 (V3).
+- [ ] All available Windows updates installed, including root certificates, so Google and Gmail connections work. `aam doctor` reports any certificate (x509) fault **(to verify)**.
+- [ ] Time zone is India (P89). Windows Time is syncing: `w32tm /query /status`. If the server is not in a domain, Windows will not correct an error over 15 hours by itself (V30); fix a clock that far out by hand.
+- [ ] Internet reachable at night (no backup without it, P72).
+- [ ] Server does not sleep. Update restarts do not fall between 23:00 and 06:00 (P60).
+- [ ] Volume Shadow Copy service start type is Manual or Automatic, not Disabled. With it disabled, snapshots fail [exp B5].
+- [ ] Shadow copy storage for the source drive: record `vssadmin list shadowstorage` and `vssadmin list shadows`, and any "Previous Versions" schedule, **before** changing anything. With no storage set, a snapshot's changes can land on `C:` with no size limit [exp B-lifetime]. Our run needs about 1 GB per GB overwritten during the run; the minimum accepted size is about 300 MB [exp B4, B5]. Whether to set a size is an owner question (ARCHITECTURE section 22). Whether our snapshot pushes out existing ones is **(to verify, SC-47)**.
+- [ ] Antivirus does not block or quarantine `aam.exe` or `rclone.exe` (check after install with a Defender scan) **(to verify)**.
+- [ ] All work, Indian and US, is saved inside the `FYxx-xx` folders (P65). Staff told not to rename a year folder (P78).
+
+## 2. NAS (second Windows server)
+
+- [ ] A dedicated **local user, not an administrator**, for backups. Strong password, set to **never expire** (SC-34).
+- [ ] Only that user can write to the backup share. Staff have **read-only** access and can copy from it (P92). Set both the share and the folder (NTFS) permissions.
+- [ ] A new, empty destination folder (P21).
+- [ ] Remote shutdown: in Local Security Policy, grant the backup user **"Force shutdown from a remote system"** and **"Shut down the system"**. Being a non-admin avoids the remote UAC filtering of local admin accounts **(to verify, Proof 5; V27)**. Do not set `LocalAccountTokenFilterPolicy` without the owner.
+- [ ] Firewall on the NAS allows file sharing (TCP 445) and remote shutdown (the built-in "Remote Shutdown" rule group) from the backup server only **(rule names to verify)**.
+- [ ] Wake-on-LAN enabled in the BIOS and on the network adapter ("Wake on Magic Packet", "Allow this device to wake the computer"). Tested from a full shutdown **(to verify)**. The program's `shutdown /s` is always a full shutdown; Fast Startup applies only with `/hybrid` and only to Windows 10/11, so on a Windows Server NAS it is not a factor (V28).
+- [ ] Fixed IP address; MAC address noted.
+- [ ] Fallback if wake or shutdown fails: BIOS wake timer before 23:00 and a scheduled shutdown on the NAS after 06:00 (P90). A fixed shutdown time can cut a run that is still going.
+- [ ] Nobody on the backup server maps the NAS under a different account (error 1219).
+- [ ] Login as Local System tested; error 1312 not seen **(to verify, Proof 5)**.
+- [ ] SMB signing left on (Windows default); no guest access (V29).
+
+## 3. Google Cloud Storage (client owns the bucket, P40)
+
+- [ ] Billing active on the client's account, with a budget alert.
+- [ ] Bucket created for this backup only, empty; region chosen with the client.
+- [ ] Public access prevention on; uniform bucket-level access on.
+- [ ] Storage class **Standard**. The program writes Standard (`--gcs-storage-class STANDARD`). Colder classes have minimum storage periods and early-deletion charges.
+- [ ] **Object versioning on** (owner confirms at setup, P68).
+- [ ] **Lifecycle rule:** action Delete, condition "days since becoming noncurrent" = 90 (`daysSinceNoncurrentTime: 90`). No rule on the number of versions (P34, P74). No age rule that would delete live objects.
+- [ ] Soft delete: on by default with 7 days; noncurrent versions removed by the lifecycle rule are then kept soft-deleted for those 7 days and billed (V32). Keep the default unless the owner chooses otherwise.
+- [ ] Service account with object access to this bucket only (for example Storage Object Admin granted on the bucket). Reading bucket settings needs `storage.buckets.get` in addition, only if the program is ever made to check them **(exact roles to verify with a test bucket, Proof 7)**.
+- [ ] Key file created and entered in the program. Some newer Google organisations block key creation by policy (V33) **(to verify on the client's project)**.
+
+## 4. Email
+
+- [ ] Sending account owned by the client, with 2-Step Verification and an app password. For a Google Workspace account the option may be hidden by the admin (V31).
+- [ ] SMTP: `smtp.gmail.com`, port 587 with STARTTLS (the program refuses 465).
+- [ ] Alert list (including our address for watchdog mail, P94) and report list (P28).
+- [ ] Test mail received, not in spam.
+- [ ] Rule: after any password change on that account, create a new app password and enter it; Google revokes the old one (V31). The dashboard shows "mail not sending".
+
+## 5. Keys and passwords
+
+- [ ] Cloud key, NAS user and password, mail app password and admin login copied to a pen drive kept off the server (P75). The saved copies on the server cannot be decrypted on another machine (V34), so the pen drive is the only way to rebuild.
+- [ ] Told to the client: any program or person with a login on the server could recover the saved passwords (DPAPI machine scope, V34), so limit who can log in.
+
+## 6. Install
+
+- [ ] Version 1 is unsigned (P108): compare the installer's SHA-256 after copying it, unblock it if Windows marks it as downloaded, and report any antivirus false alarm to Microsoft.
+- [ ] Have ready for the installer (P110): source folder, NAS address, share, user, password and MAC address, bucket and key file, mail account and app password, both mail lists, admin login.
+- [ ] Service runs as Local System (P52). Recovery shows restart, restart, restart, then no action: `sc qfailure AamBackup`.
+- [ ] Watchdog task `\AAM\Watchdog` present, running as SYSTEM.
+- [ ] Logins created per person (P44).
+- [ ] Optional: outside heartbeat address (P100).
+- [ ] The large first upload planned separately (P58).
+
+## 7. Before go-live: prove it
+
+Proof numbers are from ARCHITECTURE section 18.
+
+- [ ] Backup to a real second server and a real bucket.
+- [ ] NAS wake, login and shutdown on the real hardware (P63, Proof 5).
+- [ ] Open and locked files, including Tally (Proof 3).
+- [ ] A same-size change saved within 2 seconds is still copied (Proof 13).
+- [ ] Power cut, network loss, NAS off, wrong clock.
+- [ ] Simulated 31 December and April final backup.
+- [ ] Watchdog: stopped service, crash loop (no fourth restart), frozen service, missed night; mails received (Proof 15).
+- [ ] Upgrade over a running install (Proof 16).
+- [ ] About two weeks unattended (proposed, not yet agreed).
+- [ ] **Restore tried once** from the NAS and from the cloud, including an older version.
+
+## 8. Manual restore (program restore is out of scope, P20)
+
+- **NAS:** copy the file from the backup folder. Older or deleted files are under `_versions\<year>\<run time>` for 90 days. A file the last run could not finish may be only in `_versions` [exp A11]; look there too.
+- **Cloud (to verify):** in the Google Cloud console open the bucket, turn on "Show deleted data" to see older (noncurrent) versions, and download the one wanted (90 days). Soft-deleted objects (up to 7 days after removal) must be restored first.
+- Restore to a new folder, never over the live source, and check the file opens.
+
+Steps to be confirmed during testing.
