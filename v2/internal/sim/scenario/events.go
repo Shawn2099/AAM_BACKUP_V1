@@ -45,6 +45,11 @@ type EventSpec struct {
 
 var hours = map[string]string{"hours": pFloat}
 
+// keyRemovedNA: the product keeps the bucket key in its secrets store (set-secret gcs_key_json) and never
+// reads the harness's key file, and it has no way to remove a stored secret (set-secret refuses an empty
+// key). Moving the harness's file away would change nothing the product sees, so the event is not done.
+const keyRemovedNA = "the product has no way to remove a stored bucket key (set-secret refuses an empty key)"
+
 func with(m map[string]string, kv ...string) map[string]string {
 	out := map[string]string{}
 	for k, v := range m {
@@ -112,8 +117,8 @@ var Catalogue = map[string]map[string]EventSpec{
 		"reachable":       {Kind: KindPoint},
 		"read_only":       {Kind: KindState, Params: hours},
 		"slow":            {Kind: KindState, Params: hours, NotAvailable: "a folder stand-in cannot be slow without a filter driver"},
-		"key_removed":     {Kind: KindState, Params: hours},
-		"key_restored":    {Kind: KindPoint},
+		"key_removed":     {Kind: KindState, Params: hours, NotAvailable: keyRemovedNA},
+		"key_restored":    {Kind: KindPoint, NotAvailable: keyRemovedNA},
 		"object_changed":  {Kind: KindPoint, Params: map[string]string{"count": pInt, "path": pString}},
 		"object_deleted":  {Kind: KindPoint, Params: map[string]string{"count": pInt, "path": pString}},
 		"marker_removed":  {Kind: KindPoint},
