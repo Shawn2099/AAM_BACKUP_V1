@@ -366,23 +366,39 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 		return
 	}
 	syncStarted := r.now()
-	limit, share := b.passLimit(p, syncStarted)
+	var limit time.Duration
+	var share map[string]any
+	versionsAt, syncStep := syncStarted, "transfer"
+	if p.live == nil {
+		limit, share = b.passLimit(p, syncStarted)
+	} else {
+		// The retry from the live drive (P175): what is left of the pass's share, not a second share (FY-11),
+		// and the first attempt's `_versions` folder (one folder for the night, ARCHITECTURE s6 d6).
+		limit = transferMaxDuration(p.live.limit, &p.live.end, syncStarted)
+		share = map[string]any{"attempt": liveRetryStep, "after": guard.SnapReasonRetryLive, "limit_s": int64(limit / time.Second)}
+		versionsAt, syncStep = p.live.syncStarted, liveRetryStep
+		detail["snapshot_lost"] = p.live.detail
+		detail["without_snapshot"] = true
+	}
 	if limit < time.Second {
 		// Never a zero --max-duration (rclone reads it as "no limit").
-		b.finishPass(ctx, p, budgetMissedTerminal(syncStarted), false, nil, "budget")
+		b.finishPass(ctx, p, budgetMissedTerminal(syncStarted), false, detail, "budget")
 		return
 	}
 	share["order"], share["read_path"] = row.PassOrder, readSrc
 	s7 := b.tr.start("S7", row.ID, row.FY, share)
 	defer s7.endIfOpen(flowtrace.Fail, "aborted")
-	_ = r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.StartTransfer(ctx, row.ID, syncStarted) })
-	_ = r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.SetMode(ctx, row.ID, transferModeSync, nil) })
+	if p.live == nil {
+		_ = r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.StartTransfer(ctx, row.ID, syncStarted) })
+		_ = r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.SetMode(ctx, row.ID, transferModeSync, nil) })
+	}
 
 	remote := b.tgt.Remote(target.Pass{FY: row.FY})
 	var backupDir string
 	if v, ok := b.tgt.(target.Versioned); ok {
-		// One `_versions` folder per night: the rerun and any repair use the first attempt's stamp.
-		backupDir = v.VersionsDir(row.FY, syncStarted)
+		// One `_versions` folder per night: the rerun, the live-drive retry and any repair use the first attempt's
+		// stamp.
+		backupDir = v.VersionsDir(row.FY, versionsAt)
 	}
 	tree := rclone.TreeOpts{WholeDrive: b.cfg.Source.Mode == "whole_drive"}
 	var hard time.Time
@@ -391,6 +407,9 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 	}
 	ta := rclone.TransferArgs{Kind: b.kind, Src: readSrc, Remote: remote, RunDir: p.dir.Path, Tree: tree, MaxDuration: limit,
 		BwLimit: transferBWLimit(b.kind, b.cfg), BackupDir: backupDir}
+	if syncStep != "transfer" {
+		ta.LogStep = syncStep // its own log: the lost attempt's log stays as it was
+	}
 	args, err := rclone.BuildTransfer(ta)
 	if err != nil {
 		s7.end(flowtrace.Fail, "argv", map[string]any{"err": err.Error()})
@@ -400,7 +419,7 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 
 	// S7a: the sync.
 	s7a := b.tr.start("S7a", row.ID, row.FY, nil)
-	first := b.runSync(ctx, p, "transfer", args, hard, readSrc)
+	first := b.runSync(ctx, p, syncStep, args, hard, readSrc)
 	o, rs := attemptOutcome(first)
 	s7a.end(o, rs, attemptData(first))
 	if ctx.Err() != nil {
@@ -408,6 +427,18 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 		b.recordPass(ctx, p, store.Terminal{Status: string(status.Abandoned), StatusReason: r.stopReason()}, false, detail, nil)
 		b.abandonAll(ctx)
 		return
+	}
+
+	// Snapshot lost during the sync (P175): retry the pass once from the live drive, guards included.
+	snapState := b.snapshotAfterAttempt(ctx, p, first, limit, syncStarted)
+	if snapState.retry {
+		s7.end(flowtrace.Fail, guard.SnapReasonRetryLive, snapState.data)
+		b.runPass(ctx, p)
+		return
+	}
+	if snapState.data != nil {
+		detail["snapshot_lost"] = snapState.data
+		detail["without_snapshot"] = true
 	}
 
 	firstUpload, fuErr := FirstUploadState(ctx, r.d.Store, row.Target)
@@ -425,7 +456,7 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 	var second *attempt
 	unreadable := map[string]bool{}
 	if first.res.SpawnErr == nil && first.res.Killed == "" && first.res.Exit != 0 && first.res.Exit != 10 {
-		dec, unreadable = b.decideRerun(ctx, p, first, readSrc)
+		dec, unreadable = b.decideRerun(ctx, p, first, readSrc, snapState)
 		if dec.Allowed {
 			second = b.rerun(ctx, p, ta, dec, hard, readSrc, detail)
 			if ctx.Err() != nil {
@@ -454,6 +485,12 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 		evs = append(evs, second.ev)
 	}
 	copied := unionCopied(evs)
+	if p.live != nil {
+		// Files the lost attempt copied from the snapshot are checked too, against the drive the retry read. Its
+		// stats and deletions stay out of the counts (rclone deletes nothing when the snapshot is lost [exp B3]);
+		// they are in detail.snapshot_lost.
+		copied = unionCopied([]rclone.Evidence{p.live.ev, {Copied: copied}})
+	}
 	dc := rclone.CountDeletions(mergeDeletions(evs), b.kind)
 	dels := map[string]any{"files": dc.Files, "folders": dc.Top(10), "includes_renames": dc.IncludesRenames,
 		"stats_known": dc.StatsKnown, "consistent": dc.Consistent}
@@ -634,7 +671,7 @@ func (b *backupRun) lastFinishedCheck(ctx context.Context, row store.Run) *time.
 
 // decideRerun is S7b: every condition of DecideRerun, with the program's own source-open probe of each candidate
 // on the read path and the snapshot still listed. It returns the decision and the probed-unreadable paths.
-func (b *backupRun) decideRerun(ctx context.Context, p *passRow, first attempt, readSrc string) (rclone.RerunDecision, map[string]bool) {
+func (b *backupRun) decideRerun(ctx context.Context, p *passRow, first attempt, readSrc string, ss snapAfter) (rclone.RerunDecision, map[string]bool) {
 	row := p.row
 	s7b := b.tr.start("S7b", row.ID, row.FY, nil)
 	defer s7b.endIfOpen(flowtrace.Fail, "aborted")
@@ -656,16 +693,9 @@ func (b *backupRun) decideRerun(ctx context.Context, p *passRow, first attempt, 
 			probeData = append(probeData, map[string]any{"path": c.Path, "kind": c.Kind, "readable": ok, "detail": why})
 		}
 	}
-	inUse := !b.snap.FromDrive()
-	exists := false
-	var existsErr string
-	if inUse {
-		ok, err := b.snap.Exists(ctx)
-		exists = err == nil && ok // an error is never "still there"
-		if err != nil {
-			existsErr = err.Error()
-		}
-	}
+	// The snapshot facts of the attempt (snapshotAfterAttempt): it read a snapshot, and Windows still lists it.
+	// The lease may since have been switched to the drive; the attempt's facts are what count here.
+	inUse, exists, existsErr := ss.inUse, ss.listed, ss.listErr
 	dec := rclone.DecideRerun(rclone.RerunInput{
 		Exit:                first.res.Exit,
 		Fatal:               first.ev.HasFatal(),
@@ -694,6 +724,84 @@ func (b *backupRun) decideRerun(ctx context.Context, p *passRow, first attempt, 
 		s7b.end(flowtrace.Skip, dec.Reason, data)
 	}
 	return dec, unreadable
+}
+
+// liveRetryStep is the rclone step (and log name) of a pass retried from the live drive (P175).
+const liveRetryStep = "live_retry"
+
+// liveRetry is what the retry of a pass from the live drive keeps of the attempt that lost its snapshot.
+type liveRetry struct {
+	syncStarted time.Time       // the lost attempt's start: the night's `_versions` stamp
+	limit       time.Duration   // the lost attempt's --max-duration
+	end         time.Time       // the end of the lost attempt's share: the retry and its rerun end by then
+	detail      map[string]any  // detail.snapshot_lost of the row
+	ev          rclone.Evidence // the lost attempt's evidence (its copied files are checked too)
+}
+
+// snapAfter is the snapshot facts after a sync attempt: whether it read a snapshot, whether Windows still lists
+// it, and, when the snapshot was lost, whether the pass is retried from the live drive.
+type snapAfter struct {
+	inUse   bool
+	listed  bool
+	listErr string
+	retry   bool
+	data    map[string]any // the facts of a lost snapshot (trace and detail.snapshot_lost); nil otherwise
+}
+
+// snapshotAfterAttempt asks Windows whether the snapshot is still listed after a failed attempt and applies
+// guard.DecideSnapshotLost (P175). On a loss the lost snapshot is released, the rest of the run reads the drive
+// (every live row says "without a snapshot", so AAM-SNP-01 counts this night), and, when allowed, p.live is set
+// for the retry. One question to Windows per attempt: decideRerun reuses the answer.
+func (b *backupRun) snapshotAfterAttempt(ctx context.Context, p *passRow, first attempt, limit time.Duration, syncStarted time.Time) snapAfter {
+	ss := snapAfter{inUse: !b.snap.FromDrive()}
+	end := syncStarted.Add(limit) // the end of the lost attempt's share (its --max-duration)
+	in := guard.SnapshotLostInput{
+		SnapshotInUse:  ss.inUse,
+		AlreadyRetried: p.live != nil,
+		Exit:           first.res.Exit,
+		Ended:          first.res.SpawnErr != nil || first.res.Killed != "",
+	}
+	dec := guard.DecideSnapshotLost(in)
+	if dec.NeedListing {
+		ok, err := b.snap.Exists(ctx)
+		switch {
+		case err != nil: // an error is never "still there" nor "gone"
+			in.Listing, ss.listErr = guard.ListingUnknown, err.Error()
+		case ok:
+			in.Listing, ss.listed = guard.ListingListed, true
+		default:
+			in.Listing = guard.ListingGone
+		}
+		in.TimeLeft = transferMaxDuration(limit, &end, b.r.now())
+		dec = guard.DecideSnapshotLost(in)
+	}
+	if !dec.Lost {
+		return ss
+	}
+	lost := b.snap
+	drive := drivePath(lost, b.cfg.Source.Path)
+	data := map[string]any{"reason": dec.Reason, "retry_from_drive": dec.Retry, "snapshot_id": lost.ID(), "drive": drive,
+		"time_left_s": int64(in.TimeLeft / time.Second), "lost_attempt": attemptData(first)}
+	// The snapshot is gone; its ledger row and name are closed now (a failed release is left for the cleanup).
+	if err := lost.Release(context.WithoutCancel(ctx)); err != nil {
+		data["release_error"] = err.Error()
+	} else {
+		data["released"] = true
+	}
+	b.snap = lostSnapshot{lost: lost, drive: drive}
+	b.mergeAll(ctx, map[string]any{"snapshot": b.snap.Facts(), "without_snapshot": true}, 0)
+	if bs, err := json.Marshal(map[string]any{"snapshot_lost": data}); err == nil {
+		id := p.row.ID
+		_ = b.r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.MergeDetail(ctx, id, string(bs)) })
+	}
+	b.log.Warn("snapshot lost during the sync; the run reads the drive from now on (P175)", applog.KeyRunID, p.row.ID,
+		"fy", p.row.FY, "retry_from_drive", dec.Retry, "reason", dec.Reason)
+	ss.data = data
+	if dec.Retry {
+		ss.retry = true
+		p.live = &liveRetry{syncStarted: syncStarted, limit: limit, end: end, detail: data, ev: first.ev}
+	}
+	return ss
 }
 
 // rerun is S7c: one more sync with the exclude list, the same `_versions` folder and what is left of the limit.
@@ -725,6 +833,9 @@ func (b *backupRun) rerun(ctx context.Context, p *passRow, ta rclone.TransferArg
 	end := row.DeadlineAt
 	if p.passEnd != nil {
 		end = p.passEnd
+	}
+	if p.live != nil {
+		end = &p.live.end // a pass retried from the drive keeps the lost attempt's share (P175)
 	}
 	ta.MaxDuration = transferMaxDuration(ta.MaxDuration, end, now)
 	if ta.MaxDuration < time.Second {

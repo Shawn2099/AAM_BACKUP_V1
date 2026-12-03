@@ -162,7 +162,7 @@ New: the snapshot step.
   - rv 6 (no space);
   - rv 9 (another snapshot in progress);
   - an "Initialization failure" exception (VSS disabled) [exp B5].
-- **Snapshot lost mid-run:** rclone exits 3, deletes nothing and loses nothing [exp B3, B5]. FAILED, with no skip rerun; the next night repeats.
+- **Snapshot lost mid-run:** rclone exits 3, deletes nothing and loses nothing [exp B3, B5]. **(P175)** When a sync attempt fails and Windows confirms the snapshot is no longer listed, the lost snapshot is released and the rest of the run reads the drive. The pass is retried once from the live drive: guards again, then a sync with step and log `live_retry`, the same `_versions` folder, and only what is left of the lost attempt's share. Files still locked are skipped by the usual rerun (P70). The status follows the retry. The row records `snapshot_lost` (reason `snapshot_lost_retry_live_drive`) and `without_snapshot: true`, so the AAM-SNP-01 rule counts the night. No mail of its own. The flow trace shows S7 ending `fail snapshot_lost_retry_live_drive`, then S6 and S7 again. No retry when less than a second of the share is left, or when the listing fails (a missing measurement is never "gone"); the pass is then FAILED, as before. Rule: `guard.DecideSnapshotLost`. Not covered: a loss that ends in a kill (stall), or one noticed only at the guards or in the checks.
 - **Windows 10/11:** out of version 1 (P140). Microsoft documents `Win32_ShadowCopy` as "no client supported" (V11); Proof 1 and client support are for a later version.
 - **Shadow storage:** the default location may be `C:` with no limit [exp B-lifetime]; a small cap drops the snapshot [exp B5]. Setup reports location, maximum and existing snapshots, and changes nothing (accepted, P102–P107).
 
@@ -186,7 +186,7 @@ Any read error makes rclone skip **all** deletions [exp A1, A6]. The tested way 
 3. Rerun once with `--exclude-from`. Deletions are applied; an unlistable folder's copy stays untouched.
 4. Name the skipped paths on the dashboard and in the run.
 
-- No rerun if the snapshot is gone or the source root failed: it would exclude healthy files [exp B3, inf].
+- No rerun if the snapshot is gone or the source root failed: it would exclude healthy files [exp B3, inf]. A lost snapshot instead gets the live-drive retry of section 5 (P175), whose own failed reads may get this rerun.
 - No third attempt; a failed rerun is PARTIAL [inf].
 - **[d6] When the rerun is allowed (P121).** All of these must hold; otherwise the pass ends PARTIAL or FAILED with no rerun:
   - the exit code is not 3, 7 or 10 and rclone reported no fatal error;

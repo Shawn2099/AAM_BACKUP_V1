@@ -118,7 +118,8 @@ func TestPipe_SnapshotFailedRunsFromDrive(t *testing.T) {
 	g.wantNoSnapshotLeft()
 }
 
-// The snapshot disappears during the sync (storage ran out): FAILED, no rerun, nothing more read.
+// The snapshot disappears during the sync (storage ran out) and the pass's share is used up: FAILED, no rerun,
+// no live-drive retry (P175 needs time left), nothing more read. The row still says "without a snapshot".
 func TestPipe_SnapshotLostMidRun(t *testing.T) {
 	g := newPipeRig(t, pipeOpts{probe: unreadable})
 	g.tool.on("transfer", pStep{exit: 1, log: []map[string]any{lnCopied("a.txt"), lnLocked("Ledger.xlsx"), lnNotDeleting(), lnStats(1, 1, 0)},
@@ -126,15 +127,20 @@ func TestPipe_SnapshotLostMidRun(t *testing.T) {
 			for _, id := range g.vss.Listed() {
 				g.vss.Drop(id)
 			}
+			g.env.Clock.Advance(7 * time.Hour) // past the 6 h transfer share
 		}})
 	rows := g.occurrence("cloud", nil)
 	g.run(context.Background(), rows[0])
 	g.wantStatus(rows[0].ID, "FAILED", "fault", faults.CodeSRC01)
-	if p := g.detail(rows[0].ID)["pass"].(map[string]any); p["reason"] != "snapshot_lost" {
+	d := g.detail(rows[0].ID)
+	if p := d["pass"].(map[string]any); p["reason"] != "snapshot_lost" {
 		t.Fatalf("pass detail = %v", p)
 	}
-	if n := len(g.tool.steps("rerun")); n != 0 {
-		t.Fatalf("reruns = %d, want 0", n)
+	if sl, _ := d["snapshot_lost"].(map[string]any); sl["reason"] != "no_time_left" || sl["retry_from_drive"] != false || d["without_snapshot"] != true {
+		t.Fatalf("snapshot_lost = %v, without_snapshot = %v", d["snapshot_lost"], d["without_snapshot"])
+	}
+	if n := len(g.tool.steps("rerun")) + len(g.tool.steps("live_retry")); n != 0 {
+		t.Fatalf("reruns and live retries = %d, want 0", n)
 	}
 	recs := g.traceRecs()
 	checkTrace(t, recs)
