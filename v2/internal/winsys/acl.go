@@ -22,37 +22,37 @@ func formatSIDGrant(sid string) string {
 	return "*" + sid
 }
 
+// The service runs as Local System (P52), so every service ACL grants SYSTEM and Administrators only.
+
 // ACLRootArgv builds icacls commands for Root: grant FIRST, then inheritance off, then remove broad groups.
-func ACLRootArgv(root, serviceSID string) [][]string {
-	svc := formatSIDGrant(serviceSID)
+func ACLRootArgv(root string) [][]string {
 	return [][]string{
-		{root, "/grant", sidSystem + ":(OI)(CI)F", sidAdministrators + ":(OI)(CI)F", svc + ":(OI)(CI)F"},
+		{root, "/grant", sidSystem + ":(OI)(CI)F", sidAdministrators + ":(OI)(CI)F"},
 		{root, "/inheritance:r"},
 		{root, "/remove:g", sidUsers, sidAuthenticated, sidEveryone},
 	}
 }
 
 // ACLRootRepairArgv builds recursive icacls commands for Root repair.
-func ACLRootRepairArgv(root, serviceSID string) [][]string {
-	svc := formatSIDGrant(serviceSID)
+func ACLRootRepairArgv(root string) [][]string {
 	return [][]string{
-		{root, "/grant", sidSystem + ":(OI)(CI)F", sidAdministrators + ":(OI)(CI)F", svc + ":(OI)(CI)F", "/T", "/C"},
+		{root, "/grant", sidSystem + ":(OI)(CI)F", sidAdministrators + ":(OI)(CI)F", "/T", "/C"},
 		{root, "/inheritance:r", "/T", "/C"},
 		{root, "/remove:g", sidUsers, sidAuthenticated, sidEveryone, "/T", "/C"},
 	}
 }
 
-// ACLSourceParentArgv builds an icacls grant for source parent folder creation.
-func ACLSourceParentArgv(parent, serviceSID string) []string {
-	svc := formatSIDGrant(serviceSID)
-	return []string{parent, "/grant", svc + ":(CI)AD"}
+// ACLSourceParentArgv builds an icacls grant that lets SYSTEM create the FY folders in the source's parent
+// folder. (AD) has no inheritance flag, so it applies to that one folder and is not inherited by its
+// subfolders (STATUS I6).
+func ACLSourceParentArgv(parent string) []string {
+	return []string{parent, "/grant", sidSystem + ":(AD)"}
 }
 
-// ACLKeyArgv builds icacls commands for TLS private key read access.
-func ACLKeyArgv(path, serviceSID string) [][]string {
-	svc := formatSIDGrant(serviceSID)
+// ACLKeyArgv builds icacls commands for the TLS private key: SYSTEM and Administrators only.
+func ACLKeyArgv(path string) [][]string {
 	return [][]string{
-		{path, "/grant", sidSystem + ":F", sidAdministrators + ":F", svc + ":R"},
+		{path, "/grant", sidSystem + ":F", sidAdministrators + ":F"},
 		{path, "/inheritance:r"},
 		{path, "/remove:g", sidUsers, sidAuthenticated, sidEveryone},
 	}

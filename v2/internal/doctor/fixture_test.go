@@ -47,7 +47,6 @@ const secretsCipherPrefix = "TESTCIPHER:"
 // goodACLText is an icacls listing of Root that satisfies s6.2 row 7.
 const goodACLText = `C:\aam NT AUTHORITY\SYSTEM:(OI)(CI)(F)
          BUILTIN\Administrators:(OI)(CI)(F)
-         TESTPC\AamBackupSvc:(OI)(CI)(M)
 
 Successfully processed 1 files; Failed processing 0 files
 `
@@ -127,6 +126,7 @@ func newGoodWin() *fakeWin {
 				{Type: "restart", Delay: 1 * time.Minute},
 				{Type: "restart", Delay: 5 * time.Minute},
 				{Type: "restart", Delay: 15 * time.Minute},
+				{Type: "none"},
 			},
 			FailureResetPeriod:       24 * time.Hour,
 			FailureActionsOnNonCrash: true,

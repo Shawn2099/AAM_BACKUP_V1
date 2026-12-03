@@ -7,16 +7,15 @@ import (
 	"aam/internal/winsys"
 )
 
-// TestDOC023_BackupPrivilege: the service account holds SeBackupPrivilege (PASS); without it, FAIL.
+// TestDOC023_BackupPrivilege: Local System holds SeBackupPrivilege (PASS); any other account FAILs.
 func TestDOC023_BackupPrivilege(t *testing.T) {
-	t.Run("rights present", func(t *testing.T) {
+	t.Run("local system", func(t *testing.T) {
 		f := newFixture(t)
-		f.win.rights = []string{"SeServiceLogonRight", "SeBackupPrivilege"}
 		wantRow(t, f.run(true), "backup_privilege", Pass)
 	})
-	t.Run("SeBackupPrivilege missing", func(t *testing.T) {
+	t.Run("dedicated account", func(t *testing.T) {
 		f := newFixture(t)
-		f.win.rights = []string{"SeServiceLogonRight"}
+		f.win.svcCfg.Account = `.\AamBackupSvc`
 		wantRow(t, f.run(true), "backup_privilege", Fail)
 	})
 }
@@ -37,8 +36,17 @@ func TestDOC024_ServiceState(t *testing.T) {
 			f.win.svcInfo.State = winsys.StateNotInstalled
 		}, Fail},
 		{"wrong account", func(f *fixture) {
-			f.win.svcCfg.Account = "LocalSystem"
+			f.win.svcCfg.Account = `.\AamBackupSvc`
 		}, Fail},
+		{"old recovery, 3 restarts and no 4th action", func(f *fixture) {
+			f.win.svcCfg.Recovery = f.win.svcCfg.Recovery[:3]
+		}, Warn},
+		{"4th recovery action restarts again", func(f *fixture) {
+			f.win.svcCfg.Recovery[3] = winsys.RecoveryAction{Type: "restart", Delay: time.Hour}
+		}, Warn},
+		{"no recovery actions", func(f *fixture) {
+			f.win.svcCfg.Recovery = nil
+		}, Warn},
 		{"disabled", func(f *fixture) {
 			f.win.svcCfg.StartType = "disabled"
 			f.win.svcInfo.StartType = "disabled"

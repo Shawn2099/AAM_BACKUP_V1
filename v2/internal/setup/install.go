@@ -18,13 +18,7 @@ import (
 // WinOps abstracts winsys operations for setup (real in production, fake in tests).
 type WinOps interface {
 	IsElevated() bool
-	UserExists(account string) (bool, error)
-	CreateLocalUser(account, password, comment string) error
-	SetLocalPassword(account, password string) error
 	DeleteLocalUser(account string) error
-	AddAccountRight(account, right string) error
-	VerifyLogon(account, password string) error
-	AccountSID(account string) (string, error)
 	ApplyACL(ctx context.Context, argvs [][]string) error
 	RegisterEventSource(source string) error
 	RemoveEventSource(source string) error
@@ -44,13 +38,7 @@ type WinOps interface {
 type RealWin struct{}
 
 func (RealWin) IsElevated() bool                               { return winsys.IsElevated() }
-func (RealWin) UserExists(a string) (bool, error)              { return winsys.UserExists(a) }
-func (RealWin) CreateLocalUser(a, p, c string) error           { return winsys.CreateLocalUser(a, p, c) }
-func (RealWin) SetLocalPassword(a, p string) error             { return winsys.SetLocalPassword(a, p) }
 func (RealWin) DeleteLocalUser(a string) error                 { return winsys.DeleteLocalUser(a) }
-func (RealWin) AddAccountRight(a, r string) error              { return winsys.AddAccountRight(a, r) }
-func (RealWin) VerifyLogon(a, p string) error                  { return winsys.VerifyLogon(a, p) }
-func (RealWin) AccountSID(a string) (string, error)            { return winsys.AccountSID(a) }
 func (RealWin) ApplyACL(c context.Context, a [][]string) error { return winsys.ApplyACL(c, a) }
 func (RealWin) RegisterEventSource(s string) error             { return winsys.RegisterEventSource(s) }
 func (RealWin) RemoveEventSource(s string) error               { return winsys.RemoveEventSource(s) }
@@ -139,22 +127,14 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 		steps = append(steps, StepResult{Name: "answers", State: "skipped"})
 	}
 
-	// 2. Service account.
-	account := winsys.ServiceAccount
-	if hasAnswers && ans.ServiceAccount != "" {
-		account = ans.ServiceAccount
-	}
-	svcPass, err := EnsureAccount(d.Win, account)
-	if err != nil {
-		return fail("account", err, 1)
-	}
-	steps = append(steps, StepResult{Name: "account", State: "done", Detail: account})
+	// 2. Service account: always Local System (P52). Nothing is created; no password exists.
+	steps = append(steps, StepResult{Name: "account", State: "done", Detail: winsys.ServiceAccount})
 
 	// 3. Root dirs + ACLs.
 	if err := d.Paths.EnsureDirs(); err != nil {
 		return fail("dirs", err, 1)
 	}
-	if err := ApplyRootACL(ctx, d.Win, d.Paths.Root, account); err != nil {
+	if err := ApplyRootACL(ctx, d.Win, d.Paths.Root); err != nil {
 		return fail("acl_root", err, 1)
 	}
 	steps = append(steps, StepResult{Name: "acl", State: "done"})
@@ -181,7 +161,7 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 				return fail("secrets", err, 1)
 			}
 		}
-		if err := ApplyParentACL(ctx, d.Win, cfg.Source.Path, account); err != nil {
+		if err := ApplyParentACL(ctx, d.Win, cfg.Source.Path); err != nil {
 			return fail("acl_source_parent", err, 1)
 		}
 		db, _, err := store.Open(ctx, store.OpenOptions{Mode: store.ModeCreate, Root: d.Paths.Root, Now: d.Now})
@@ -211,7 +191,7 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 	if err := EnsureFirewall(ctx, d.Win, cfg.Dashboard.Listen); err != nil {
 		return fail("firewall", err, 1)
 	}
-	if err := EnsureService(d.Win, d.Paths.AamExe(), account, svcPass); err != nil {
+	if err := EnsureService(d.Win, d.Paths.AamExe()); err != nil {
 		return fail("service", err, 1)
 	}
 	if err := EnsureWatchdogTask(d.Win, d.Paths.AamExe(), d.Paths.RunDir(), d.Now()); err != nil {

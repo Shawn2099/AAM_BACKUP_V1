@@ -1,6 +1,7 @@
 package winsys_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -9,7 +10,7 @@ import (
 
 func TestWIN_PureHelpers(t *testing.T) {
 	// ACLRootArgv order: grant first, inheritance:r, remove:g
-	argvs := winsys.ACLRootArgv(`C:\ProgramData\AAM`, "S-1-5-21-100")
+	argvs := winsys.ACLRootArgv(`C:\ProgramData\AAM`)
 	if len(argvs) != 3 || argvs[0][1] != "/grant" || argvs[1][1] != "/inheritance:r" || argvs[2][1] != "/remove:g" {
 		t.Fatalf("ACLRootArgv = %+v", argvs)
 	}
@@ -39,10 +40,46 @@ func TestWIN_PureHelpers(t *testing.T) {
 	if winsys.SameBoot("2026-11-28T00:00:00+05:30", "2026-11-28T00:05:00+05:30") {
 		t.Fatal("expected SameBoot false beyond 120s")
 	}
+}
 
-	// RandomPassword
-	pw, err := winsys.RandomPassword(24)
-	if err != nil || len(pw) != 24 {
-		t.Fatalf("RandomPassword = %q, err=%v", pw, err)
+// TestWIN_ACLArgvSystemAndAdminsOnly: no service ACL names any account except SYSTEM and Administrators (P52), and the
+// source-parent grant is not inherited by subfolders (STATUS I6).
+func TestWIN_ACLArgvSystemAndAdminsOnly(t *testing.T) {
+	var all [][]string
+	all = append(all, winsys.ACLRootArgv(`C:\AAM`)...)
+	all = append(all, winsys.ACLRootRepairArgv(`C:\AAM`)...)
+	all = append(all, winsys.ACLKeyArgv(`C:\AAM	ls.key`)...)
+	all = append(all, winsys.ACLSourceParentArgv(`D:\Data`))
+	for _, argv := range all {
+		for i, a := range argv {
+			if i >= 2 && strings.HasPrefix(argv[1], "/grant") && strings.Contains(a, ":") && !strings.HasPrefix(a, "/") {
+				if !strings.HasPrefix(a, "*S-1-5-18:") && !strings.HasPrefix(a, "*S-1-5-32-544:") {
+					t.Errorf("grant to a principal other than SYSTEM/Administrators: %v", argv)
+				}
+			}
+		}
+	}
+	p := winsys.ACLSourceParentArgv(`D:\Data`)
+	if p[len(p)-1] != "*S-1-5-18:(AD)" || strings.Contains(p[len(p)-1], "CI") || strings.Contains(p[len(p)-1], "OI") {
+		t.Fatalf("source parent grant = %v, want SYSTEM (AD) with no inheritance flags", p)
+	}
+}
+
+// TestWIN_BinaryPathName: a path with spaces is quoted (an unquoted C:\Program Files\... path is a service-path
+// hijack risk, STATUS I6).
+func TestWIN_BinaryPathName(t *testing.T) {
+	cases := []struct {
+		exe  string
+		args []string
+		want string
+	}{
+		{`C:\AAMBackupinam.exe`, nil, `C:\AAMBackupinam.exe`},
+		{`C:\Program Files\AAMam.exe`, nil, `"C:\Program Files\AAMam.exe"`},
+		{`C:\Program Files\AAMam.exe`, []string{"service", "--x=a b"}, `"C:\Program Files\AAMam.exe" service "--x=a b"`},
+	}
+	for _, c := range cases {
+		if got := winsys.BinaryPathName(c.exe, c.args); got != c.want {
+			t.Errorf("BinaryPathName(%q,%v) = %q, want %q", c.exe, c.args, got, c.want)
+		}
 	}
 }

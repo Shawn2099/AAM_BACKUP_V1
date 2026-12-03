@@ -142,11 +142,7 @@ func ConfigureService(sp InstallSpec) error {
 	if err != nil {
 		return err
 	}
-	bin := sp.BinaryPath
-	if len(sp.Args) > 0 {
-		bin = `"` + sp.BinaryPath + `" ` + strings.Join(sp.Args, " ")
-	}
-	cur.BinaryPathName = bin
+	cur.BinaryPathName = BinaryPathName(sp.BinaryPath, sp.Args)
 	if sp.DisplayName != "" {
 		cur.DisplayName = sp.DisplayName
 	}

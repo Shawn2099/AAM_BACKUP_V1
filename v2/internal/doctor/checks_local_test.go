@@ -222,7 +222,7 @@ func TestDOC020_RootACL(t *testing.T) {
 	t.Run("inheritance on", func(t *testing.T) {
 		f := newFixture(t)
 		f.win.acl[f.env.Paths.Root] = strings.Replace(goodACLText,
-			"TESTPC\\AamBackupSvc:(OI)(CI)(M)", "TESTPC\\AamBackupSvc:(I)(OI)(CI)(M)", 1)
+			`BUILTIN\Administrators:(OI)(CI)(F)`, `BUILTIN\Administrators:(I)(OI)(CI)(F)`, 1)
 		wantRow(t, f.run(true), "root_acl", Fail)
 	})
 }

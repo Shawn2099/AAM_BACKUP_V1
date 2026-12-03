@@ -1,8 +1,6 @@
 package winsys
 
 import (
-	"crypto/rand"
-	"math/big"
 	"strings"
 	"time"
 )
@@ -44,22 +42,20 @@ func AllowedRight(right string) bool {
 	}
 }
 
-// RandomPassword generates a cryptographically random password of length >= 24.
-func RandomPassword(length int) (string, error) {
-	if length < 24 {
-		length = 24
-	}
-	const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#%^&*()-_=+"
-	out := make([]byte, length)
-	max := big.NewInt(int64(len(alphabet)))
-	for i := range out {
-		n, err := rand.Int(rand.Reader, max)
-		if err != nil {
-			return "", err
+// BinaryPathName builds the service command line: the executable path quoted when it has spaces (so a path such
+// as C:\Program Files\AAMam.exe cannot be read as C:\Program), then each argument escaped the same way.
+func BinaryPathName(exe string, args []string) string {
+	q := func(v string) string {
+		if v == "" || strings.ContainsAny(v, " 	") {
+			return `"` + v + `"`
 		}
-		out[i] = alphabet[n.Int64()]
+		return v
 	}
-	return string(out), nil
+	b := q(exe)
+	for _, a := range args {
+		b += " " + q(a)
+	}
+	return b
 }
 
 // ParseFirewallRule parses `netsh advfirewall firewall show rule name=...` output into FirewallRuleInfo.

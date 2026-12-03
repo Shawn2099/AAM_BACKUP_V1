@@ -33,17 +33,15 @@ reports = ["ops@example.test"]
 
 type lifecycleFakeWin struct {
 	RealWin
-	elevated  bool
-	ops       []string
-	queryErr  error
-	stopErr   error
-	startErr  error
-	lastSvc   winsys.InstallSpec
+	elevated bool
+	ops      []string
+	queryErr error
+	stopErr  error
+	startErr error
+	lastSvc  winsys.InstallSpec
+	recovery []winsys.RecoveryAction
 }
 
-func (f *lifecycleFakeWin) AccountSID(string) (string, error) {
-	return "S-1-5-21-0-0-0-1001", nil
-}
 func (f *lifecycleFakeWin) IsElevated() bool { return f.elevated }
 func (f *lifecycleFakeWin) ApplyACL(context.Context, [][]string) error {
 	return nil
@@ -56,7 +54,8 @@ func (f *lifecycleFakeWin) QueryFirewall(string) (winsys.FirewallRuleInfo, error
 func (f *lifecycleFakeWin) RunSystemTool(context.Context, string, []string, time.Duration) winsys.ToolResult {
 	return winsys.ToolResult{Exit: 0}
 }
-func (f *lifecycleFakeWin) SetRecovery(string, []winsys.RecoveryAction, time.Duration, bool) error {
+func (f *lifecycleFakeWin) SetRecovery(_ string, a []winsys.RecoveryAction, _ time.Duration, _ bool) error {
+	f.recovery = a
 	return nil
 }
 func (f *lifecycleFakeWin) RegisterTask(winsys.TaskSpec) error { return nil }
@@ -131,8 +130,12 @@ func TestUpgradeAndRollback(t *testing.T) {
 	if res.Exit != 0 {
 		t.Fatalf("Upgrade exit = %d, want 0; report:\n%s", res.Exit, res.Report)
 	}
-	if fw.lastSvc.Password != "" {
-		t.Errorf("Upgrade must not reset service password, got %q", fw.lastSvc.Password)
+	// STATUS I5: an upgrade sets the account to Local System (no password) and re-applies 3 restarts then none.
+	if fw.lastSvc.Account != "LocalSystem" || fw.lastSvc.Password != "" {
+		t.Errorf("Upgrade service spec = %+v, want Account LocalSystem and no password", fw.lastSvc)
+	}
+	if n := len(fw.recovery); n != 4 || fw.recovery[3].Type != "none" || fw.recovery[2].Type != "restart" {
+		t.Errorf("Upgrade recovery = %+v, want 3 restarts then none", fw.recovery)
 	}
 	if got, _ := os.ReadFile(p.AamExe()); string(got) != "new-aam" {
 		t.Errorf("aam.exe = %q, want new-aam", got)

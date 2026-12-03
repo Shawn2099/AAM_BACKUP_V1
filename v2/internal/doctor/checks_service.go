@@ -24,26 +24,30 @@ func (rs *runState) serviceInfo() (winsys.ServiceInfo, error) {
 
 // ---- row 10: backup_privilege ----
 
+// checkBackupPrivilege: the service runs as Local System, which always holds SeBackupPrivilege and the logon
+// right, so there is nothing to look up. The row passes when the installed account is Local System.
 func checkBackupPrivilege(_ context.Context, rs *runState) Check {
-	rights, err := rs.d.Win.AccountRights(winsys.ServiceAccount)
+	cfg, err := rs.d.Win.QueryServiceConfig(winsys.ServiceName)
 	if err != nil {
-		return warnf("could not read the rights of %s (%v)", winsys.ServiceAccount, err)
-	}
-	have := map[string]bool{}
-	for _, r := range rights {
-		have[r] = true
-	}
-	var missing []string
-	for _, want := range []string{"SeBackupPrivilege", "SeServiceLogonRight"} {
-		if !have[want] {
-			missing = append(missing, want)
+		if errors.Is(err, winsys.ErrNotInstalled) {
+			return failf("service %s is not installed: run aam install", winsys.ServiceName)
 		}
+		return warnf("could not read the account of %s (%v)", winsys.ServiceName, err)
 	}
-	if len(missing) > 0 {
-		return failf("%s lacks %s: run aam install to repair the account rights", winsys.ServiceAccount,
-			strings.Join(missing, ", "))
+	if !isLocalSystem(cfg.Account) {
+		return failf("service runs as %s, so it may lack SeBackupPrivilege: run aam install to set Local System", cfg.Account)
 	}
-	return passf("%s holds SeBackupPrivilege and SeServiceLogonRight", winsys.ServiceAccount)
+	return passf("service runs as Local System, which holds SeBackupPrivilege")
+}
+
+// isLocalSystem reports whether the SCM account name means Local System. SCM returns "LocalSystem"; the tool
+// forms "NT AUTHORITY\SYSTEM" and "SYSTEM" are accepted too.
+func isLocalSystem(account string) bool {
+	switch strings.ToLower(account) {
+	case "localsystem", `nt authority\system`, "system":
+		return true
+	}
+	return false
 }
 
 // ---- row 11: service ----
@@ -63,7 +67,7 @@ func checkService(_ context.Context, rs *runState) Check {
 		}
 		return warnf("could not read the configuration of %s (%v)", winsys.ServiceName, err)
 	}
-	if cfg.Account != winsys.ServiceAccount {
+	if !isLocalSystem(cfg.Account) {
 		return failf("service runs as %s, expected %s: run aam install", cfg.Account, winsys.ServiceAccount)
 	}
 	if cfg.StartType == "disabled" || info.StartType == "disabled" {
@@ -84,7 +88,7 @@ func checkService(_ context.Context, rs *runState) Check {
 		warns = append(warns, "automatic start is not delayed")
 	}
 	if !recoveryMatches(cfg.Recovery) {
-		warns = append(warns, "recovery actions differ from setup (1, 5, 15 min)")
+		warns = append(warns, "recovery actions differ from setup (restart after 1, 5 and 15 min, then no action)")
 	}
 	if !cfg.FailureActionsOnNonCrash {
 		warns = append(warns, "recovery does not cover non-crash failures")
@@ -95,14 +99,25 @@ func checkService(_ context.Context, rs *runState) Check {
 	return passf("installed as %s, automatic delayed start, running", winsys.ServiceAccount)
 }
 
-// recoveryMatches is the s6.2 row 11 recovery shape: restart after 1, 5 and 15 minutes.
+// recoveryMatches is the s6.2 row 11 recovery shape (P94): restart after 1, 5 and 15 minutes, then no action.
+// Windows may report the actions padded to a fixed count, so only the first four are compared and any extra
+// action must also be "none".
 func recoveryMatches(actions []winsys.RecoveryAction) bool {
-	want := []time.Duration{1 * time.Minute, 5 * time.Minute, 15 * time.Minute}
-	if len(actions) != len(want) {
+	want := []winsys.RecoveryAction{
+		{Type: "restart", Delay: 1 * time.Minute},
+		{Type: "restart", Delay: 5 * time.Minute},
+		{Type: "restart", Delay: 15 * time.Minute},
+		{Type: "none"},
+	}
+	if len(actions) < len(want) {
 		return false
 	}
 	for i, a := range actions {
-		if a.Type != "restart" || a.Delay != want[i] {
+		if i < len(want) {
+			if a.Type != want[i].Type || (a.Type == "restart" && a.Delay != want[i].Delay) {
+				return false
+			}
+		} else if a.Type != "none" {
 			return false
 		}
 	}

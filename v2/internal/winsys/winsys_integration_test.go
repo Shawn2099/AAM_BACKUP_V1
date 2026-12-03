@@ -129,6 +129,7 @@ func TestINT_WIN_001_002_ServiceLifecycleVM(t *testing.T) {
 		{Type: "restart", Delay: 1 * time.Minute},
 		{Type: "restart", Delay: 5 * time.Minute},
 		{Type: "restart", Delay: 15 * time.Minute},
+		{Type: "none"},
 	}
 	if err := winsys.SetRecovery(testSvc, recovery, 24*time.Hour, true); err != nil {
 		t.Fatalf("SetRecovery: %v", err)
@@ -140,7 +141,7 @@ func TestINT_WIN_001_002_ServiceLifecycleVM(t *testing.T) {
 	if cfg.StartType != "automatic" || !cfg.Delayed || !cfg.FailureActionsOnNonCrash {
 		t.Fatalf("unexpected ServiceConfig: %+v", cfg)
 	}
-	if len(cfg.Recovery) != 3 {
+	if len(cfg.Recovery) < 4 || cfg.Recovery[3].Type != "none" {
 		t.Fatalf("unexpected Recovery len=%d: %+v", len(cfg.Recovery), cfg.Recovery)
 	}
 }

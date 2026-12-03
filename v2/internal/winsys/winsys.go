@@ -10,8 +10,11 @@ import (
 const (
 	// ServiceName is the Windows service name (03 s9).
 	ServiceName = "AamBackup"
-	// ServiceAccount is the Windows service account name (03 s9).
-	ServiceAccount = `.\AamBackupSvc`
+	// ServiceAccount is the account the service runs as: Local System (P52, P82). SCM reports it as "LocalSystem".
+	ServiceAccount = "LocalSystem"
+	// LegacyServiceAccount is the dedicated account older installs created. Nothing creates it now; uninstall
+	// removes it if it is still there.
+	LegacyServiceAccount = `.\AamBackupSvc`
 	// EventSource is the Windows Application Event Log source (03 s9).
 	EventSource = "AamBackup"
 	// TaskName is the scheduled watchdog task name (03 s9).

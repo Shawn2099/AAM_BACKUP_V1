@@ -260,8 +260,9 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) Result {
 	}
 	steps = append(steps, StepResult{Name: "swap_binaries", State: "done"})
 
-	// 7. Re-apply ACLs and Windows objects idempotently (never reset service account password).
-	if err := ApplyRootACL(ctx, d.Win, d.Paths.Root, winsys.ServiceAccount); err != nil {
+	// 7. Re-apply ACLs and Windows objects idempotently. EnsureService sets the account to Local System every time,
+	// so an upgrade of an older install (dedicated account, or an account changed by hand) ends on Local System (STATUS I5).
+	if err := ApplyRootACL(ctx, d.Win, d.Paths.Root); err != nil {
 		return fail("acls", err, 1)
 	}
 	if err := d.Win.RegisterEventSource(winsys.EventSource); err != nil {
@@ -270,7 +271,7 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) Result {
 	if err := EnsureFirewall(ctx, d.Win, cfg.Dashboard.Listen); err != nil {
 		return fail("firewall", err, 1)
 	}
-	if err := EnsureService(d.Win, aamExe, winsys.ServiceAccount, ""); err != nil {
+	if err := EnsureService(d.Win, aamExe); err != nil {
 		return fail("service", err, 1)
 	}
 	if err := EnsureWatchdogTask(d.Win, aamExe, d.Paths.RunDir(), d.Now()); err != nil {

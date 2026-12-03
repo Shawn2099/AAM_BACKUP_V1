@@ -9,7 +9,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// AccountSID resolves a Windows account name (e.g. .\AamBackupSvc) to its string SID.
+// AccountSID resolves a Windows account name (e.g. .\Admin) to its string SID.
 func AccountSID(account string) (string, error) {
 	sid, _, _, err := windows.LookupSID("", stripLocalPrefix(account))
 	if err != nil {
@@ -18,13 +18,9 @@ func AccountSID(account string) (string, error) {
 	return sid.String(), nil
 }
 
-// SetKeyACL restricts a TLS private key file to SYSTEM, Administrators, and the service account.
+// SetKeyACL restricts a TLS private key file to SYSTEM (the service) and Administrators.
 func SetKeyACL(path string) error {
-	sid, err := AccountSID(ServiceAccount)
-	if err != nil {
-		return err
-	}
-	return ApplyACL(context.Background(), ACLKeyArgv(path, sid))
+	return ApplyACL(context.Background(), ACLKeyArgv(path))
 }
 
 // ACLText returns `icacls <path>` output.

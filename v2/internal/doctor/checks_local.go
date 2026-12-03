@@ -25,7 +25,6 @@ import (
 	"aam/internal/rclone"
 	"aam/internal/secrets"
 	"aam/internal/store"
-	"aam/internal/winsys"
 )
 
 // Clock limits mirror clockcheck's unexported constants (27 s6.1). Keep them in step with that package.
@@ -271,34 +270,29 @@ func checkRootACL(_ context.Context, rs *runState) Check {
 	return evalRootACL(parseACL(txt))
 }
 
-// evalRootACL applies s6.2 row 7: no inherited ACEs, SYSTEM and Administrators full control, the service account
-// with Modify, and no other write principal. Read-only extra principals are a WARN.
+// evalRootACL applies s6.2 row 7: no inherited ACEs, SYSTEM (the service) and Administrators full control, and no
+// other write principal. Read-only extra principals are a WARN.
 func evalRootACL(grants []aclGrant) Check {
 	for _, g := range grants {
 		if g.inherited {
 			return failf("inherited permissions still on Root: run aam install to repair the ACL")
 		}
 	}
-	var sysFull, adminFull, svcModify bool
+	var sysFull, adminFull bool
 	for _, g := range grants {
 		switch {
 		case isSystemGrant(g):
 			sysFull = sysFull || g.full
 		case isAdminGrant(g):
 			adminFull = adminFull || g.full
-		case isServiceGrant(g):
-			svcModify = svcModify || g.modify
 		}
 	}
 	if !sysFull || !adminFull {
 		return failf("SYSTEM or Administrators lacks Full control on Root: run aam install to repair the ACL")
 	}
-	if !svcModify {
-		return failf("service account lacks Modify on Root: run aam install to repair the ACL")
-	}
 	var reads []string
 	for _, g := range grants {
-		if isSystemGrant(g) || isAdminGrant(g) || isServiceGrant(g) {
+		if isSystemGrant(g) || isAdminGrant(g) {
 			continue
 		}
 		if g.write {
@@ -309,7 +303,7 @@ func evalRootACL(grants []aclGrant) Check {
 	if len(reads) > 0 {
 		return warnf("extra read principal %s on Root", reads[0])
 	}
-	return passf("Root ACL as expected: SYSTEM and Administrators full, service account modify")
+	return passf("Root ACL as expected: SYSTEM and Administrators full, no other write principal")
 }
 
 // ---- row 8: log_folders ----
@@ -402,14 +396,14 @@ func checkSourceFolder(_ context.Context, rs *runState) Check {
 	return passf("source readable; current FY folder %s present", curName)
 }
 
-// folderCreatable is true when the ACL of the parent grants write to the service identity or to a broad group.
+// folderCreatable is true when the ACL of the parent grants write to SYSTEM (the service) or to a broad group.
 func (rs *runState) folderCreatable(path string) bool {
 	txt, err := rs.d.Win.ACLText(path)
 	if err != nil {
 		return false
 	}
 	for _, g := range parseACL(txt) {
-		if g.write && (isServiceGrant(g) || isBroadGrant(g)) {
+		if g.write && (isSystemGrant(g) || isBroadGrant(g)) {
 			return true
 		}
 	}
@@ -438,7 +432,7 @@ func checkTLSCert(_ context.Context, rs *runState) Check {
 		return warnf("could not read the key ACL (%v)", aclErr)
 	}
 	for _, g := range parseACL(keyTxt) {
-		if g.write && !isSystemGrant(g) && !isAdminGrant(g) && !isServiceGrant(g) {
+		if g.write && !isSystemGrant(g) && !isAdminGrant(g) {
 			return failf("private key writable by %s: tighten its ACL", g.display)
 		}
 	}
@@ -689,12 +683,8 @@ func parseACL(txt string) []aclGrant {
 	return out
 }
 
-// serviceAccountName is the account part of winsys.ServiceAccount (".\AamBackupSvc" -> "aambackupsvc").
-var serviceAccountName = strings.ToLower(winsys.ServiceAccount[strings.LastIndex(winsys.ServiceAccount, `\`)+1:])
-
-func isSystemGrant(g aclGrant) bool  { return strings.Contains(g.lower, "system") }
-func isAdminGrant(g aclGrant) bool   { return strings.Contains(g.lower, "administrators") }
-func isServiceGrant(g aclGrant) bool { return strings.Contains(g.lower, serviceAccountName) }
+func isSystemGrant(g aclGrant) bool { return strings.Contains(g.lower, "system") }
+func isAdminGrant(g aclGrant) bool  { return strings.Contains(g.lower, "administrators") }
 func isBroadGrant(g aclGrant) bool {
 	return strings.Contains(g.lower, "users") || strings.Contains(g.lower, "everyone")
 }

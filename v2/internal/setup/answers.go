@@ -14,24 +14,23 @@ import (
 
 // Answers holds the installer's JSON answers file (03 s10.8).
 type Answers struct {
-	FirmName       string   `json:"firm_name"`
-	SourceMode     string   `json:"source_mode"`
-	SourcePath     string   `json:"source_path"`
-	CloudBucket    string   `json:"cloud_bucket"`
-	CloudPrefix    string   `json:"cloud_prefix"`
-	CloudSchedule  string   `json:"cloud_schedule"`
-	SMTPHost       string   `json:"smtp_host"`
-	SMTPPort       int      `json:"smtp_port"`
-	SMTPUsername   string   `json:"smtp_username"`
-	Sender         string   `json:"sender"`
-	Alerts         []string `json:"alerts"`
-	Reports        []string `json:"reports"`
-	HealthcheckURL string   `json:"healthcheck_url"`
-	DashboardListen string  `json:"dashboard_listen"`
-	PublicURL      string   `json:"public_url"`
-	SMTPPassword   string   `json:"smtp_password"`
-	GCSKeyJSON     string   `json:"gcs_key_json"`
-	ServiceAccount string   `json:"service_account"`
+	FirmName        string   `json:"firm_name"`
+	SourceMode      string   `json:"source_mode"`
+	SourcePath      string   `json:"source_path"`
+	CloudBucket     string   `json:"cloud_bucket"`
+	CloudPrefix     string   `json:"cloud_prefix"`
+	CloudSchedule   string   `json:"cloud_schedule"`
+	SMTPHost        string   `json:"smtp_host"`
+	SMTPPort        int      `json:"smtp_port"`
+	SMTPUsername    string   `json:"smtp_username"`
+	Sender          string   `json:"sender"`
+	Alerts          []string `json:"alerts"`
+	Reports         []string `json:"reports"`
+	HealthcheckURL  string   `json:"healthcheck_url"`
+	DashboardListen string   `json:"dashboard_listen"`
+	PublicURL       string   `json:"public_url"`
+	SMTPPassword    string   `json:"smtp_password"`
+	GCSKeyJSON      string   `json:"gcs_key_json"`
 }
 
 // ReadAnswers reads the JSON answers file, then overwrites it with zeros, syncs, closes, and deletes it.
@@ -122,12 +121,4 @@ func (a Answers) ApplySecrets(st *secrets.Store) error {
 		}
 	}
 	return nil
-}
-
-// SplitAccount splits ".\AamBackupSvc" into (".", "AamBackupSvc").
-func SplitAccount(a string) (domain, user string) {
-	if idx := strings.IndexByte(a, '\\'); idx >= 0 {
-		return a[:idx], a[idx+1:]
-	}
-	return ".", a
 }

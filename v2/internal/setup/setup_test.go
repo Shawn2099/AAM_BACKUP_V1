@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -20,26 +21,34 @@ type fakeWin struct {
 	svcState winsys.State
 	taskReg  bool
 	fwExists bool
+
+	svcSpec    winsys.InstallSpec
+	recovery   []winsys.RecoveryAction
+	reset      time.Duration
+	onNonCrash bool
+	deleted    []string
 }
 
-func (f *fakeWin) IsElevated() bool                         { return f.elevated }
-func (f *fakeWin) UserExists(a string) (bool, error)        { return f.users[a], nil }
-func (f *fakeWin) CreateLocalUser(a, _, _ string) error     { f.users[a] = true; return nil }
-func (f *fakeWin) SetLocalPassword(string, string) error    { return nil }
-func (f *fakeWin) DeleteLocalUser(a string) error           { delete(f.users, a); return nil }
-func (f *fakeWin) AddAccountRight(string, string) error     { return nil }
-func (f *fakeWin) VerifyLogon(string, string) error         { return nil }
-func (f *fakeWin) AccountSID(string) (string, error)        { return "S-1-5-21-999", nil }
-func (f *fakeWin) ApplyACL(context.Context, [][]string) error { return nil }
-func (f *fakeWin) RegisterEventSource(string) error         { return nil }
-func (f *fakeWin) RemoveEventSource(string) error           { return nil }
-func (f *fakeWin) InstallService(winsys.InstallSpec) error  { return nil }
-func (f *fakeWin) SetRecovery(string, []winsys.RecoveryAction, time.Duration, bool) error {
+func (f *fakeWin) IsElevated() bool { return f.elevated }
+func (f *fakeWin) DeleteLocalUser(a string) error {
+	f.deleted = append(f.deleted, a)
+	delete(f.users, a)
 	return nil
 }
-func (f *fakeWin) StartService(string) error                { f.svcState = winsys.StateRunning; return nil }
-func (f *fakeWin) StopService(string, time.Duration) error  { f.svcState = winsys.StateStopped; return nil }
-func (f *fakeWin) DeleteService(string) error               { f.svcState = winsys.StateNotInstalled; return nil }
+func (f *fakeWin) ApplyACL(context.Context, [][]string) error { return nil }
+func (f *fakeWin) RegisterEventSource(string) error           { return nil }
+func (f *fakeWin) RemoveEventSource(string) error             { return nil }
+func (f *fakeWin) InstallService(sp winsys.InstallSpec) error { f.svcSpec = sp; return nil }
+func (f *fakeWin) SetRecovery(_ string, a []winsys.RecoveryAction, r time.Duration, b bool) error {
+	f.recovery, f.reset, f.onNonCrash = a, r, b
+	return nil
+}
+func (f *fakeWin) StartService(string) error { f.svcState = winsys.StateRunning; return nil }
+func (f *fakeWin) StopService(string, time.Duration) error {
+	f.svcState = winsys.StateStopped
+	return nil
+}
+func (f *fakeWin) DeleteService(string) error { f.svcState = winsys.StateNotInstalled; return nil }
 func (f *fakeWin) QueryService(string) (winsys.ServiceInfo, error) {
 	return winsys.ServiceInfo{State: f.svcState}, nil
 }
@@ -66,13 +75,13 @@ func TestSET_InstallAndUninstall(t *testing.T) {
 
 	ansPath := filepath.Join(base, "answers.json")
 	ansBytes, _ := json.Marshal(setup.Answers{
-		FirmName:      "Test Firm",
-		SourceMode:    "whole_drive",
-		SourcePath:    src,
-		CloudBucket:   "aam-test",
-		SMTPUsername:  "a@example.test",
-		Alerts:        []string{"ops@example.test"},
-		SMTPPassword:  "app-secret-1234",
+		FirmName:     "Test Firm",
+		SourceMode:   "whole_drive",
+		SourcePath:   src,
+		CloudBucket:  "aam-test",
+		SMTPUsername: "a@example.test",
+		Alerts:       []string{"ops@example.test"},
+		SMTPPassword: "app-secret-1234",
 	})
 	if err := os.WriteFile(ansPath, ansBytes, 0o600); err != nil {
 		t.Fatal(err)
@@ -100,6 +109,20 @@ func TestSET_InstallAndUninstall(t *testing.T) {
 		t.Fatalf("expected task/service/firewall provisioned, got %+v", fw)
 	}
 
+	// P52 / P94: Local System with no password, and 3 restarts then no action.
+	if fw.svcSpec.Account != "LocalSystem" || fw.svcSpec.Password != "" {
+		t.Fatalf("service spec = %+v, want Account LocalSystem and no password", fw.svcSpec)
+	}
+	wantRec := []winsys.RecoveryAction{
+		{Type: "restart", Delay: time.Minute},
+		{Type: "restart", Delay: 5 * time.Minute},
+		{Type: "restart", Delay: 15 * time.Minute},
+		{Type: "none"},
+	}
+	if !reflect.DeepEqual(fw.recovery, wantRec) || fw.reset != 24*time.Hour || !fw.onNonCrash {
+		t.Fatalf("recovery = %+v reset=%v nonCrash=%v, want %+v / 24h / true", fw.recovery, fw.reset, fw.onNonCrash, wantRec)
+	}
+
 	// Re-run without answers (idempotent)
 	res2 := setup.Install(context.Background(), setup.Deps{Win: fw, Paths: p, Secrets: sec}, setup.Options{})
 	if res2.Exit != 0 {
@@ -110,5 +133,24 @@ func TestSET_InstallAndUninstall(t *testing.T) {
 	uRes := setup.Uninstall(context.Background(), setup.Deps{Win: fw, Paths: p}, true, false)
 	if uRes.Exit != 0 || fw.taskReg || fw.svcState != winsys.StateNotInstalled {
 		t.Fatalf("Uninstall failed: %+v fw=%+v", uRes, fw)
+	}
+	if len(fw.deleted) != 0 {
+		t.Fatalf("a plain uninstall must not delete accounts, deleted %v", fw.deleted)
+	}
+}
+
+// TestUninstallPurgeRemovesLegacyAccount: a purge removes the AamBackupSvc account an older install may have left.
+func TestUninstallPurgeRemovesLegacyAccount(t *testing.T) {
+	p := paths.Paths{Root: filepath.Join(t.TempDir(), "root")}
+	if err := os.MkdirAll(p.RunDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fw := &fakeWin{elevated: true, users: map[string]bool{}, svcState: winsys.StateStopped}
+	res := setup.Uninstall(context.Background(), setup.Deps{Win: fw, Paths: p}, false, true)
+	if res.Exit != 0 {
+		t.Fatalf("Uninstall purge: %+v", res)
+	}
+	if len(fw.deleted) != 1 || fw.deleted[0] != `.\AamBackupSvc` {
+		t.Fatalf("deleted accounts = %v, want [AamBackupSvc]", fw.deleted)
 	}
 }
