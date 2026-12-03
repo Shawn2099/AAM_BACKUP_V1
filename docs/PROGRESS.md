@@ -11,7 +11,7 @@ Pushed on `aam-rclone-go` (verified: build, vet, livebox vet, full `go test -tim
 | One mail per fault, resolve mail, 7-day reminder for critical only; large deletion one mail per night it happens (P164) | `notify` |
 | AAM-CHK-01 closes only on a later clean full check | `core/status/closes.go`, `notify.go` passes the fault code |
 | Destination off / manual-only, weekly report: off since, 14 days unchecked, open faults (P165). Values `manual`/`off` provisional (P180) | `core/schedule/mode.go`, `config/destmode.go`, `sched`, `runner`, `report`, `watchdog` |
-| Clock verdict, pure (P166 + P171 domain controller rule); read-only `w32tm` status and DC role in `winsys`. NOT wired | `core/schedule/clock.go`, `winsys/timesvc.go` |
+| Clock verdict, pure (P166 + P171 domain controller rule); read-only `w32tm` status and DC role in `winsys`. Wired on branch `clock-wiring` (not merged): `core/clockwatch` shared by `sched`, `runner`, `maint`; offline runs; pause only per verdict; one mail per episode (AAM-CLK-03 paused, new AAM-CLK-04 DC off below 1 h); certificate-date error = clock far off; 10-minute rule replaced by 5 minutes; `w32tm /resync /nowait` and W32Time start on non-DC only | `core/schedule/clock.go`, `core/clockwatch`, `winsys/timesvc.go`, `clockcheck/check.go` |
 | Doctor checks: time source, shadow storage placement and free space, AD database and SYSVOL not inside the source | `doctor/checks_host.go`, `winsys/adpaths*.go`, `winsys/disk*.go` |
 | rclone: `--check-first` removed; `--track-renames` on GCS too (P174) | `rclone/argv.go` |
 | Research and experiments: domain controller, VSS writers (ClientAccessible = "No writers"), track-renames local and GCS | `research/2026-12-03_domain_controller.md`, `experiments/2026-12-03_*` |
@@ -23,7 +23,7 @@ Running or next, in order:
 
 1. Harness install hook (agent on a worktree branch) then the 3-day cut of L00 on the trial box with the real lab build.
 2. Flag tuning on the trial box, NAS side running (`experiments/2026-12-03_flags_tuning_nas.md`); GCS side next (fast-list memory, transfers, buffer size, `--gcs-bucket-policy-only`). Candidates from research: NAS `--transfers 2`, `--multi-thread-streams 0`; GCS `--transfers 3`, `--buffer-size 16M`. Keep the `hash` rename strategy.
-3. Wire the clock verdict into `sched`/`runner` (treat an unreadable DC role as DC; one mail per episode; reset drift after sync; retire the old 10-minute rule in `clockcheck`; `fetchDate` certificate error).
+3. Wire the clock verdict into `sched`/`runner`: built on branch `clock-wiring`, to review and merge. Build-lead choices there: 15 s wait after a resync; a pause ends only on internet time agreeing (or, for "behind last good", the clock no longer behind); a domain controller that goes from "off" to "paused" gets a second mail (AAM-CLK-03 after AAM-CLK-04); purge, self-repair and year steps keep needing a confirmed clock; queued rows of a paused run end MISSED at their budget deadline (due + max hours), not at 06:00.
 4. P175: retry a pass once from the live drive when the snapshot is lost.
 5. P159: names ending in a dot or space are skipped and listed in one mail.
 6. P165 leftovers: faults open when a destination is switched off stay open; queued runs at switch-off may still run; the dashboard still shows off destinations; the new report lines also appear in the monthly report.

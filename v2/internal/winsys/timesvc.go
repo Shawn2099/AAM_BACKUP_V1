@@ -9,8 +9,10 @@ import (
 	"time"
 )
 
-// Read-only time facts for the clock verdict (P166, P171): whether this machine is a domain controller, and
-// the Windows Time service status. Nothing here changes the time or starts a service.
+// Time facts for the clock verdict (P166, P171): whether this machine is a domain controller, and the Windows
+// Time service status (read-only). The two actions, StartTimeService and Resync, exist for P166 (5) on a
+// machine that is NOT a domain controller; the caller (core/clockwatch) must never call them on a domain
+// controller or when the role could not be read (P171). Nothing here sets the clock.
 
 // DefaultTimeQueryLimit bounds each query below.
 const DefaultTimeQueryLimit = 60 * time.Second
@@ -24,6 +26,9 @@ type TimeQuery struct {
 	PowerShell func(ctx context.Context, script string, env []string, limit time.Duration) ToolResult
 	Tool       func(ctx context.Context, name string, args []string, limit time.Duration) ToolResult
 	Limit      time.Duration
+	// QuerySvc and StartSvc replace QueryService and StartService in tests.
+	QuerySvc func(name string) (ServiceInfo, error)
+	StartSvc func(name string) error
 }
 
 func (q TimeQuery) ps() func(context.Context, string, []string, time.Duration) ToolResult {
@@ -237,4 +242,42 @@ func toolErr(res ToolResult) error {
 		return fmt.Errorf("%w: exit %d: %s", ErrTimeQuery, res.Exit, msg)
 	}
 	return nil
+}
+
+// TimeServiceName is the Windows Time service.
+const TimeServiceName = "W32Time"
+
+// w32tmResyncArgs asks the time service to resync and returns at once: there is no documented source for the
+// exit codes of a waiting /resync, so the caller measures the clock again afterwards (PROGRESS, P166 research).
+var w32tmResyncArgs = []string{"/resync", "/nowait"}
+
+// StartTimeService starts the Windows Time service when it is not running (a workgroup server stops it at
+// boot). Never call it on a domain controller (P171).
+func (q TimeQuery) StartTimeService(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	query, start := QueryService, StartService
+	if q.QuerySvc != nil {
+		query = q.QuerySvc
+	}
+	if q.StartSvc != nil {
+		start = q.StartSvc
+	}
+	if info, err := query(TimeServiceName); err == nil && info.State == StateRunning {
+		return nil
+	}
+	if err := start(TimeServiceName); err != nil {
+		// Started by someone else in between: running is what was wanted.
+		if info, qerr := query(TimeServiceName); qerr == nil && info.State == StateRunning {
+			return nil
+		}
+		return fmt.Errorf("%w: start %s: %v", ErrTimeQuery, TimeServiceName, err)
+	}
+	return nil
+}
+
+// Resync runs `w32tm /resync /nowait`. Never call it on a domain controller (P171).
+func (q TimeQuery) Resync(ctx context.Context) error {
+	return toolErr(q.tool()(ctx, "w32tm", w32tmResyncArgs, q.limit()))
 }

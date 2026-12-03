@@ -293,7 +293,7 @@ New: remembered names, the P78 stop, the final full compare. Removed: retired-ye
 
 ## 11. Time check (P22, P29, P55, P72, P87, TIME-1 to TIME-5)
 
-**Replaced by P166 (all servers) and P171 (domain controllers); the table below is the older design.** Pure verdict in `core/schedule/clock.go`, not yet wired.
+**Replaced by P166 (all servers) and P171 (domain controllers); the table below is the older design.** Pure verdict and episode rules in `core/schedule/clock.go`; applied by `core/clockwatch` (one watcher shared by the scheduler tick, the run start and maintenance; state in settings `clock_state`). Results the gates read: SKEWED (paused), OFF (domain controller 5 min to 1 h off: runs, mails AAM-CLK-04), OK (internet time agrees), UNVERIFIED (no internet time: runs). Purge, self-repair and year steps still need OK (or, for year steps, a plausible UNVERIFIED as before).
 
 | Clock | NAS and cloud backups | Open year | Close year | Purge versions |
 |---|---|---|---|---|

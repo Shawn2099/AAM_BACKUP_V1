@@ -283,6 +283,17 @@ var catalog = []Fault{
 		Steps: []string{"Ask your IT person to correct the server's date and time (Windows Settings, Time and language, Sync now). If Windows does not correct it, set the date and time by hand.", "Nothing else is needed: backups start again by themselves a few minutes after the clock is right, and you get a mail then."},
 		Vars:  []string{"skew"},
 	},
+	{
+		// P171: a domain controller whose clock is more than 5 minutes but at most 1 hour off internet time. The
+		// program never changes a domain controller's time, and backups go on; one mail per episode (P164). Above
+		// 1 hour the clock pauses backups and AAM-CLK-03 is raised as well.
+		Code: CodeCLK04, Title: "The server clock is off internet time", Kind: KindAction, Status: "(backups run)", Retry: "-", Class: "clock",
+		Who:   []Who{WhoIT},
+		What:  "The server's clock is {skew}. This server is a domain controller, so the backup program does not change its time; backups go on. If the difference grows past one hour, backups pause until it is corrected.",
+		Risk:  "Your backups are safe and still run. Staff computers take their time from this server, so their clocks are off too.",
+		Steps: []string{"Ask your IT person to check the domain's time source (w32tm /query /status) and give this server an external time source if it has none.", "Nothing else is needed: you get a mail when the clock agrees with internet time again."},
+		Vars:  []string{"skew"},
+	},
 
 	// Financial year
 	{

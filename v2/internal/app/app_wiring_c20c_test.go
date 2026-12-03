@@ -356,10 +356,11 @@ func c20cPtrTime(t time.Time) *time.Time { return &t }
 type c20cSeams struct {
 	mailSend func(context.Context, mail.Settings, string, mail.Mail) mail.Result
 	cloud    target.Target
+	timeOps  *timeOps // nil: no domain role reader (the clock watcher treats the machine as a domain controller)
 }
 
 // c20cCompose composes the app with the M6-C20c seams. The clock checker is the m4Clock checker of the
 // tests, so compose makes no network call.
 func c20cCompose(p paths.Paths, cfg *config.Config, s *secrets.Store, db *store.DB, nowFn func() time.Time, el notify.EventLogWriter, chk *clockcheck.Checker, w c20cSeams) (*App, error) {
-	return compose(p, cfg, s, nil, db, nowFn, el, composeSeams{clock: chk, mailSend: w.mailSend, cloud: w.cloud, diskFree: diskfree.Fake, snapshots: &winsys.FakeSnapshots{}})
+	return compose(p, cfg, s, nil, db, nowFn, el, composeSeams{clock: chk, mailSend: w.mailSend, cloud: w.cloud, diskFree: diskfree.Fake, snapshots: &winsys.FakeSnapshots{}, timeOps: w.timeOps})
 }

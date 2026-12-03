@@ -33,6 +33,7 @@ const (
 	ClockOK         = "OK"
 	ClockSkewed     = "SKEWED"
 	ClockUnverified = "UNVERIFIED"
+	ClockOff        = "OFF" // a domain controller off internet time below its pause limit (P171)
 )
 
 // ClockConfirmedReuse is how long a confirmed clock check is reused (ARCHITECTURE s11 [d6]).
@@ -42,21 +43,22 @@ const ClockConfirmedReuse = 10 * time.Minute
 // minutes"; 5 minutes is the build's choice.
 const ClockRecheck = 5 * time.Minute
 
-// ClockGate is what a backup run does with its clock check (ARCHITECTURE s11, P29, P55, P72).
+// ClockGate is what a backup run does with its clock result (P166, P171; replaces ARCHITECTURE s11's table).
 type ClockGate struct {
-	Run        bool   // the clock is confirmed: the run goes on
+	Run        bool   // the run goes on
 	Paused     bool   // no backup: the rows wait in the queue for the next check
 	Reason     string // "" when Run; "clock_wrong" or "clock_cannot_check"
-	RaiseWrong bool   // a verified wrong clock: the critical clock incident (AAM-CLK-03) is raised
+	RaiseWrong bool   // the clock is judged wrong: the fault is AAM-CLK-03 (core/clockwatch raises the incident)
 }
 
-// DecideClockGate maps a clock result to the gate. Only a confirmed clock ("OK") runs a backup, NAS included
-// (P55, P72). A wrong clock pauses with a critical mail (P29); a clock that cannot be checked pauses and is shown
-// on the dashboard (mail when the internet is back is notify's). An unknown or empty kind is "cannot check":
-// a missing measurement is never "assume fine".
+// DecideClockGate maps a clock result (clockcheck.Kind, as core/clockwatch maps its verdict) to the gate. Only
+// a clock judged wrong ("SKEWED": the verdict paused) pauses a backup (P166 (6), P171). A clock without
+// internet time ("UNVERIFIED") runs (P166 (7): offline with nothing wrong, the backup runs), and so does a domain
+// controller off internet time below its pause limit ("OFF", P171). An unknown or empty kind is "cannot check"
+// and pauses: a missing or unreadable result is never "assume fine".
 func DecideClockGate(kind string) ClockGate {
 	switch kind {
-	case ClockOK:
+	case ClockOK, ClockUnverified, ClockOff:
 		return ClockGate{Run: true}
 	case ClockSkewed:
 		return ClockGate{Paused: true, Reason: "clock_wrong", RaiseWrong: true}
@@ -123,8 +125,9 @@ func PauseRecheckAt(now time.Time, deadline *time.Time) time.Time {
 }
 
 // PurgeAllowed reports whether old versions may be purged after a run (ARCHITECTURE s7, s11): only on a
-// confirmed clock ("OK"). A clock that is wrong or could not be checked purges nothing, because a date jumped
-// forward would purge every old version. reason is "" when allowed, else "clock_<kind>" or "clock_not_checked".
+// confirmed clock ("OK": internet time agrees). A clock that is wrong, off, or not confirmed by internet time
+// purges nothing, because a date jumped forward would purge every old version. P166 lets backups run without
+// internet time; it does not say the purge may, so the purge keeps the stricter rule. reason is "" when allowed, else "clock_<kind>" or "clock_not_checked".
 func PurgeAllowed(clockKind string) (bool, string) {
 	switch clockKind {
 	case "OK":

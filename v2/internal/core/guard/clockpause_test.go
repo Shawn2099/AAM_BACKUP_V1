@@ -13,7 +13,8 @@ func TestDecideClockGate(t *testing.T) {
 	}{
 		{ClockOK, ClockGate{Run: true}, "confirmed runs"},
 		{ClockSkewed, ClockGate{Paused: true, Reason: "clock_wrong", RaiseWrong: true}, "wrong: paused, critical mail (P29)"},
-		{ClockUnverified, ClockGate{Paused: true, Reason: "clock_cannot_check"}, "cannot check: paused (P55, P72)"},
+		{ClockUnverified, ClockGate{Run: true}, "no internet time: runs (P166 (7) replaces P55, P72)"},
+		{ClockOff, ClockGate{Run: true}, "domain controller off below 1 h: runs (P171)"},
 		{"", ClockGate{Paused: true, Reason: "clock_cannot_check"}, "no result is never fine"},
 		{"odd", ClockGate{Paused: true, Reason: "clock_cannot_check"}, "unknown kind"},
 	}
@@ -51,7 +52,8 @@ func TestNextClockPause(t *testing.T) {
 	t0 := time.Date(2026, 12, 3, 23, 0, 0, 0, time.UTC)
 	t1 := t0.Add(5 * time.Minute)
 	rc := t1.Add(ClockRecheck)
-	paused := &ClockPause{Paused: true, Since: t0, Kind: ClockUnverified, LastCheck: t0}
+	// Since P166 only a clock judged wrong (SKEWED) or an unreadable result ("") pauses; UNVERIFIED runs.
+	paused := &ClockPause{Paused: true, Since: t0, Kind: ClockSkewed, LastCheck: t0}
 	ended := &ClockPause{Since: t0, Kind: ClockOK, LastCheck: t0}
 	cases := []struct {
 		name           string
@@ -64,13 +66,16 @@ func TestNextClockPause(t *testing.T) {
 	}{
 		{"confirmed, no pause: nothing stored", nil, ClockOK, true, false, time.Time{}, false, false},
 		{"confirmed after an ended pause: nothing new", ended, ClockOK, true, false, time.Time{}, false, false},
-		{"first unconfirmed check starts the pause", nil, ClockUnverified, false, true, t1, true, false},
+		{"no internet time: nothing stored (P166 (7))", nil, ClockUnverified, true, false, time.Time{}, false, false},
+		{"unreadable result starts the pause", nil, "", false, true, t1, true, false},
 		{"first wrong check starts the pause", nil, ClockSkewed, false, true, t1, true, false},
 		{"a pause that ended starts again", ended, ClockSkewed, false, true, t1, true, false},
-		{"still unconfirmed keeps since", paused, ClockUnverified, false, true, t0, false, false},
+		{"still unreadable keeps since", paused, "", false, true, t0, false, false},
+		{"no internet time ends the pause", paused, ClockUnverified, false, false, t0, false, true},
+		{"off below the DC limit ends the pause", paused, ClockOff, false, false, t0, false, true},
 		{"kind changes, since kept", paused, ClockSkewed, false, true, t0, false, false},
 		{"confirmed ends the pause", paused, ClockOK, false, false, t0, false, true},
-		{"since in the future restarts", &ClockPause{Paused: true, Since: t1.Add(time.Hour)}, ClockUnverified, false, true, t1, true, false},
+		{"since in the future restarts", &ClockPause{Paused: true, Since: t1.Add(time.Hour)}, ClockSkewed, false, true, t1, true, false},
 	}
 	for _, c := range cases {
 		got, st, en := NextClockPause(c.prev, c.kind, t1, rc)

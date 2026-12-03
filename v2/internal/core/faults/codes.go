@@ -41,6 +41,7 @@ const (
 
 	CodeCLK02 = "AAM-CLK-02"
 	CodeCLK03 = "AAM-CLK-03"
+	CodeCLK04 = "AAM-CLK-04"
 
 	CodeFY01 = "AAM-FY-01"
 	CodeFY03 = "AAM-FY-03"

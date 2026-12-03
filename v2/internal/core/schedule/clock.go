@@ -10,7 +10,7 @@ import "time"
 //
 //	condition                                   | non-DC, sync not tried | non-DC, sync tried  | DC (never syncs)
 //	--------------------------------------------+------------------------+---------------------+---------------------
-//	internet offset > 1 h                       | TrySync                | Wrong pause+mail    | Wrong pause+mail
+//	internet offset > 1 h, or certificate date  | TrySync                | Wrong pause+mail    | Wrong pause+mail
 //	internet offset > 5 min, behind last good   | TrySync                | Wrong pause+mail    | Wrong pause+mail
 //	internet offset > 5 min                     | TrySync                | Wrong pause+mail    | Wrong mail only
 //	internet within 5 min (wins over last good; | OK                     | OK                  | OK
@@ -20,6 +20,8 @@ import "time"
 //	                                            |                        |  alone never pauses)|  done; note jump)
 //	no internet, nothing wrong                  | OK                     | OK                  | OK
 //
+// A certificate-date error (InternetCertDate) is evidence: the HTTPS certificate of the time server is not valid
+// at the machine's date, so the clock is far off (P121, ARCHITECTURE s11 [d6]); it counts as more than 1 h off.
 // "No internet" covers both unreachable and error: neither is evidence about the clock. Offsets are taken as
 // absolute values; the limits are strict (exactly 5 min or exactly 1 h is still within). A zero last good
 // time (first run) is never "behind". OK and TrySync never pause or mail; a pause always mails (P29). Mailing
@@ -43,6 +45,9 @@ const (
 	InternetError
 	// InternetMeasured: Offset holds the clock minus internet time.
 	InternetMeasured
+	// InternetCertDate: the time server's certificate is expired or not yet valid at the machine's date. No
+	// offset is known; the clock is judged far off (P121).
+	InternetCertDate
 )
 
 // ClockFacts are the inputs of DecideClock.
@@ -79,6 +84,7 @@ const (
 	ReasonInternetOff    ClockReason = "internet_off"     // more than ClockTolerance off internet time
 	ReasonInternetFarOff ClockReason = "internet_far_off" // more than DCPauseOffset off internet time
 	ReasonJump           ClockReason = "jump"
+	ReasonCertDate       ClockReason = "cert_date" // the time server's certificate is not valid at the clock's date
 )
 
 // ClockNote is information for the log on an OK verdict; it never pauses or mails.
@@ -125,6 +131,13 @@ func DecideClock(f ClockFacts) ClockVerdict {
 			v.Note = NoteSyncFailed
 		}
 		return v
+	}
+
+	if f.Internet == InternetCertDate {
+		if f.DomainController {
+			return ClockVerdict{Kind: ClockWrong, Reason: ReasonCertDate, Pause: true, Mail: true}
+		}
+		return doubt(ReasonCertDate)
 	}
 
 	if f.Internet == InternetMeasured {
@@ -175,4 +188,103 @@ func behindLastGood(f ClockFacts) bool {
 		return false
 	}
 	return f.LastGood.Sub(f.Now) > ClockTolerance
+}
+
+// Clock episode lifecycle (P164 one mail per episode, P166, P171). Pure: the caller loads the stored episode,
+// gathers the facts, takes the verdict, then applies the step and stores Next.
+//
+// An episode opens on the first TRY_SYNC or WRONG verdict and holds the sync attempt, so a condition that
+// lasts over many checks causes at most one resync (SyncTried stays set until the episode ends). Each incident
+// is raised once per episode: RaiseOff for the "off, backups go on" mail (domain controller, P171) and
+// RaisePause for the "paused" mail; a later step down from pause to off sends nothing.
+//
+// An episode that reached WRONG ends only on positive evidence:
+//   - internet time agrees with the clock (an OK verdict with Internet measured), or
+//   - the episode was opened by "behind last good" and the clock is no longer behind (OK without internet).
+//
+// Otherwise an OK verdict without internet (for example the internet dropped while the clock was off) keeps the
+// episode and its pause as they were (Held). An episode that only doubted (TRY_SYNC, never WRONG) ends on any
+// OK verdict. When the episode ends, the clock incidents are closed.
+//
+// The saved last good time is set to Now only on an OK verdict that is not a held episode and not an
+// unconfirmed jump, and only when Now is later than the saved value, or when internet time showed the saved
+// value is ahead (NoteLastGoodAhead: it was written under a wrong clock, so it is replaced).
+//
+// The caller also re-baselines its drift measurement after every check and after every resync (the resync may
+// step the clock; that step is not a jump).
+
+// ClockEpisode is the stored state of the current clock episode. The zero value is "no episode".
+type ClockEpisode struct {
+	Open        bool        `json:"open"`
+	Since       time.Time   `json:"since"`
+	Reason      ClockReason `json:"reason,omitempty"`
+	Wrong       bool        `json:"wrong"` // a WRONG verdict was reached in this episode
+	Pause       bool        `json:"pause"` // backups are paused (the last WRONG verdict paused)
+	SyncTried   bool        `json:"sync_tried"`
+	SyncOK      bool        `json:"sync_ok"`
+	MailedOff   bool        `json:"mailed_off"`   // the "off, backups go on" incident was raised
+	MailedPause bool        `json:"mailed_pause"` // the "paused" incident was raised
+}
+
+// ClockStep is what the caller does after one check.
+type ClockStep struct {
+	Next         ClockEpisode
+	Pause        bool // backups pause and the scheduler queues nothing (P160, P166 (7))
+	Held         bool // OK verdict without the evidence that ends a WRONG episode: the episode stays as it was
+	RaiseOff     bool // raise the "clock off, backups go on" incident (domain controller, P171)
+	RaisePause   bool // raise the "backups paused, clock wrong" incident
+	Close        bool // close the clock incidents (episode ended, or internet time confirmed the clock)
+	SaveLastGood bool // store Facts.Now as the last known good time
+}
+
+// NextClockStep applies verdict v, taken on facts f, to the stored episode prev.
+func NextClockStep(prev ClockEpisode, f ClockFacts, v ClockVerdict) ClockStep {
+	open := func() ClockEpisode {
+		n := prev
+		if !n.Open {
+			n = ClockEpisode{Open: true, Since: f.Now}
+		}
+		return n
+	}
+	switch v.Kind {
+	case ClockWrong:
+		n := open()
+		n.Reason, n.Wrong, n.Pause = v.Reason, true, v.Pause
+		if f.SyncTried {
+			n.SyncTried, n.SyncOK = true, f.SyncOK
+		}
+		st := ClockStep{Next: n, Pause: v.Pause}
+		if v.Pause && !prev.MailedPause {
+			st.RaisePause, st.Next.MailedPause = true, true
+		}
+		if !v.Pause && !prev.MailedOff && !prev.MailedPause {
+			st.RaiseOff, st.Next.MailedOff = true, true
+		}
+		return st
+	case ClockTrySync:
+		n := open()
+		if !n.Wrong {
+			n.Reason = v.Reason
+		}
+		return ClockStep{Next: n, Pause: n.Pause}
+	}
+	// OK.
+	if prev.Open && prev.Wrong && !endsWrongEpisode(prev, f) {
+		return ClockStep{Next: prev, Pause: prev.Pause, Held: true}
+	}
+	st := ClockStep{Close: prev.Wrong || f.Internet == InternetMeasured}
+	if v.Note != NoteJumpUnconfirmed &&
+		(f.LastGood.IsZero() || f.Now.After(f.LastGood) || v.Note == NoteLastGoodAhead) {
+		st.SaveLastGood = true
+	}
+	return st
+}
+
+// endsWrongEpisode reports whether f is positive evidence that the clock is right again (see above). It is
+// called only for an OK verdict.
+func endsWrongEpisode(prev ClockEpisode, f ClockFacts) bool {
+	if f.Internet == InternetMeasured {
+		return true
+	}
+	return prev.Reason == ReasonBehindLastGood && f.Internet != InternetCertDate
 }

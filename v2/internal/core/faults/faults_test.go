@@ -56,6 +56,7 @@ var expectedFaults = []struct {
 	// Clock (2)
 	{"AAM-CLK-02", "Backups paused: the server clock could not be checked", KindInfo, false, "clock"},
 	{"AAM-CLK-03", "Backups paused: the server clock is wrong", KindAction, false, "clock"},
+	{"AAM-CLK-04", "The server clock is off internet time", KindAction, false, "clock"},
 	// FY (3)
 	{"AAM-FY-01", "Final backup of the previous financial year never succeeded", KindAction, true, "final"},
 	{"AAM-FY-03", "Next financial-year folder could not be created", KindWarning, false, "system"},
@@ -99,8 +100,8 @@ var expectedFaults = []struct {
 
 func TestFLT001_002_003_Catalogue(t *testing.T) {
 	all := All()
-	if len(all) != 63 {
-		t.Fatalf("FLT-001: All() len = %d, want 63", len(all))
+	if len(all) != 64 {
+		t.Fatalf("FLT-001: All() len = %d, want 64", len(all))
 	}
 	byCode := make(map[string]Fault, len(all))
 	for _, f := range all {
@@ -334,7 +335,7 @@ func TestClockTextsSayPaused(t *testing.T) {
 			}
 		}
 	}
-	if r := Render(CodeCLK03, nil); !strings.Contains(r.What, "more than 10 minutes off") {
+	if r := Render(CodeCLK03, nil); !strings.Contains(r.What, "more than 5 minutes off") {
 		t.Errorf("CLK-03 What = %q, want the skew fallback", r.What)
 	}
 }

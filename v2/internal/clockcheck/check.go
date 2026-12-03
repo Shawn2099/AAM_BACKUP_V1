@@ -1,6 +1,7 @@
-// Package clockcheck tells whether the wall clock can be trusted (27 s3).
-// It compares the local clock with the Date header of a Google HTTPS endpoint and falls
-// back to the run history when no Google Date can be obtained.
+// Package clockcheck measures the wall clock against internet time (27 s3, P166 (4)).
+// It compares the local clock with the Date header of a Google HTTPS endpoint (Measure) and falls
+// back to the run history when no Google Date can be obtained (Check, used by the doctor). The
+// clock verdict itself (pause, mail, resync) is schedule.DecideClock, applied by core/clockwatch.
 package clockcheck
 
 import (
@@ -8,11 +9,13 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"math"
 	"net/http"
 	"time"
 
 	"aam/internal/core/fy"
+	"aam/internal/core/schedule"
 )
 
 // Purpose says which fallback rules apply to a check (27 s3).
@@ -23,14 +26,21 @@ const (
 	ForFY                    // FY actions: backward and forward fallback
 )
 
-// Kind is "OK" | "SKEWED" | "UNVERIFIED".
+// Kind is "OK" | "SKEWED" | "UNVERIFIED" | "OFF".
 type Kind string
 
 const (
-	KindOK         Kind = "OK"
-	KindSkewed     Kind = "SKEWED"
-	KindUnverified Kind = "UNVERIFIED"
+	KindOK         Kind = "OK"         // internet time confirms the clock
+	KindSkewed     Kind = "SKEWED"     // the clock is judged wrong and backups are paused
+	KindUnverified Kind = "UNVERIFIED" // no internet time; the clock is trusted (P166 (1), (7))
+	// KindOff: the clock is off internet time but not paused: a domain controller between ClockTolerance and
+	// DCPauseOffset (P171). Backups run; it is not a confirmed clock (no purge, no year step).
+	KindOff Kind = "OFF"
 )
+
+// SkewLimit is the agreement allowed between the clock and internet time (P166 (4): 5 minutes). It replaces
+// the earlier 10-minute limit.
+const SkewLimit = schedule.ClockTolerance
 
 const (
 	sourceGoogle  = "google"
@@ -40,7 +50,6 @@ const (
 	defaultClockURL          = "https://storage.googleapis.com"
 	clockCheckURLFallback    = "https://www.googleapis.com"
 	clockCheckTimeout        = 10 * time.Second
-	clockSkewLimit           = 10 * time.Minute
 	clockBehindSlack         = 5 * time.Minute
 	clockForwardOfflineLimit = 8 * 24 * time.Hour
 )
@@ -51,12 +60,18 @@ type Result struct {
 	Source         string // "google" | "offline"
 	Plausible      bool   // UNVERIFIED only
 	ForwardSuspect bool   // offline only, ForFY only
-	Reason         string
+	// HistoryBehind: offline, the clock is behind the newest run start (the older rule that made the clock
+	// SKEWED). The pause now follows the clock verdict (P166); year steps stay refused (P68).
+	HistoryBehind bool
+	Reason        string
+	// Verdict is the clock verdict reason (schedule.ClockReason) when the result comes from core/clockwatch.
+	Verdict string
 }
 
-// AllowsFYActions is true unless the clock is SKEWED or the offline clock looks jumped forward.
+// AllowsFYActions is true unless the clock is SKEWED or OFF, or the offline clock looks jumped forward or is
+// behind the run history.
 func (r Result) AllowsFYActions() bool {
-	return r.Kind != KindSkewed && !r.ForwardSuspect
+	return r.Kind != KindSkewed && r.Kind != KindOff && !r.ForwardSuspect && !r.HistoryBehind
 }
 
 // AllowsDeadlineAction is true when the clock is OK, or UNVERIFIED but plausible and not forward suspect.
@@ -105,8 +120,21 @@ func defaultClient() *http.Client {
 
 func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
-// Check runs s6.1. now is the caller's wall clock; lastStarted is the newest run start (zero = no history).
-func (c *Checker) Check(ctx context.Context, now time.Time, lastStarted time.Time, p Purpose) Result {
+// Measurement is one internet time measurement.
+type Measurement struct {
+	State  schedule.InternetState
+	Offset time.Duration // clock minus internet time; only for InternetMeasured
+	Err    string        // why no time was measured ("" when measured)
+}
+
+// SkewS is Offset in whole seconds.
+func (m Measurement) SkewS() int64 { return int64(math.Round(m.Offset.Seconds())) }
+
+// Measure asks the primary source, then the fallback, for internet time. now is the caller's wall clock at the
+// start; the time the request took is added. A certificate-date error (the server's certificate is expired or
+// not yet valid at the machine's date) is InternetCertDate: evidence of a clock far off (P121), not "cannot
+// check". It is reported when no source gave a time and at least one failed on the certificate date.
+func (c *Checker) Measure(ctx context.Context, now time.Time) Measurement {
 	t0 := time.Now()
 
 	base := c.Client
@@ -117,46 +145,82 @@ func (c *Checker) Check(ctx context.Context, now time.Time, lastStarted time.Tim
 	client := *base
 	client.CheckRedirect = noRedirect
 
-	serverDate, ok := fetchDate(ctx, &client, c.URL)
-	if !ok {
-		serverDate, ok = fetchDate(ctx, &client, c.URLFallback)
+	serverDate, st, why := fetchDate(ctx, &client, c.URL)
+	if st != schedule.InternetMeasured {
+		d2, st2, why2 := fetchDate(ctx, &client, c.URLFallback)
+		switch {
+		case st2 == schedule.InternetMeasured:
+			serverDate, st, why = d2, st2, ""
+		case st != schedule.InternetCertDate && st2 == schedule.InternetCertDate:
+			st, why = st2, why2
+		case why == "":
+			st, why = st2, why2
+		}
 	}
-	if ok {
-		local := now.Add(time.Since(t0))
-		skewS := int64(math.Round(local.Sub(serverDate).Seconds()))
-		if skewS > int64(clockSkewLimit/time.Second) || skewS < -int64(clockSkewLimit/time.Second) {
+	if st != schedule.InternetMeasured {
+		return Measurement{State: st, Err: why}
+	}
+	local := now.Add(time.Since(t0))
+	return Measurement{State: schedule.InternetMeasured, Offset: local.Sub(serverDate)}
+}
+
+// Check runs s6.1. now is the caller's wall clock; lastStarted is the newest run start (zero = no history).
+// The doctor uses it; the service's verdict is core/clockwatch.
+func (c *Checker) Check(ctx context.Context, now time.Time, lastStarted time.Time, p Purpose) Result {
+	m := c.Measure(ctx, now)
+	switch m.State {
+	case schedule.InternetMeasured:
+		skewS := m.SkewS()
+		if skewS > int64(SkewLimit/time.Second) || skewS < -int64(SkewLimit/time.Second) {
 			return Result{Kind: KindSkewed, SkewS: skewS, Source: sourceGoogle, Reason: "server clock differs from Google by more than the limit"}
 		}
 		return Result{Kind: KindOK, SkewS: skewS, Source: sourceGoogle, Reason: "server clock agrees with Google"}
+	case schedule.InternetCertDate:
+		return Result{Kind: KindSkewed, Source: sourceGoogle, Reason: CertDateReason}
 	}
-	return offline(now, lastStarted, p)
+	return Offline(now, lastStarted, p)
 }
 
+// CertDateReason is the Result.Reason of a certificate-date error.
+const CertDateReason = "the internet time server's certificate is not valid at the server's date: the clock is far off"
+
 // fetchDate sends HEAD to url and returns its Date header. Any HTTP status counts; redirects are not followed.
-func fetchDate(ctx context.Context, client *http.Client, url string) (time.Time, bool) {
+// The state is InternetMeasured, InternetCertDate (TLS certificate expired or not yet valid at this clock),
+// InternetUnreachable (no answer) or InternetError (an answer without a usable Date); why says what failed.
+func fetchDate(ctx context.Context, client *http.Client, url string) (time.Time, schedule.InternetState, string) {
 	if url == "" {
-		return time.Time{}, false
+		return time.Time{}, schedule.InternetUnreachable, ""
 	}
 	reqCtx, cancel := context.WithTimeout(ctx, clockCheckTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodHead, url, nil)
 	if err != nil {
-		return time.Time{}, false
+		return time.Time{}, schedule.InternetError, err.Error()
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return time.Time{}, false
+		if IsCertDateError(err) {
+			return time.Time{}, schedule.InternetCertDate, err.Error()
+		}
+		return time.Time{}, schedule.InternetUnreachable, err.Error()
 	}
 	resp.Body.Close()
 	d, err := http.ParseTime(resp.Header.Get("Date"))
 	if err != nil {
-		return time.Time{}, false
+		return time.Time{}, schedule.InternetError, "no usable Date header"
 	}
-	return d, true
+	return d, schedule.InternetMeasured, ""
 }
 
-// offline is the s6.1 step 6 fallback based on run history.
-func offline(now, lastStarted time.Time, p Purpose) Result {
+// IsCertDateError reports whether err is a TLS certificate that is expired or not yet valid at the time the
+// check used (x509 reason Expired covers both).
+func IsCertDateError(err error) bool {
+	var inv x509.CertificateInvalidError
+	return errors.As(err, &inv) && inv.Reason == x509.Expired
+}
+
+// Offline is the s6.1 step 6 fallback based on run history.
+func Offline(now, lastStarted time.Time, p Purpose) Result {
 	if lastStarted.IsZero() {
 		return Result{Kind: KindUnverified, Source: sourceOffline, Reason: "no internet time and no run history"}
 	}
@@ -202,6 +266,12 @@ func (r Result) DetailJSON() map[string]any {
 	}
 	if r.ForwardSuspect {
 		m["forward_suspect"] = true
+	}
+	if r.HistoryBehind {
+		m["history_behind"] = true
+	}
+	if r.Verdict != "" {
+		m["verdict"] = r.Verdict
 	}
 	return m
 }

@@ -242,54 +242,28 @@ func clockPause(t *testing.T, g *pipeRig) *guard.ClockPause {
 	return &p
 }
 
-// A clock that cannot be checked pauses the run: the rows stay QUEUED for the next check, nothing is taken, woken
-// or copied, and "paused since" is stored. The first confirmed check ends the pause and the backup runs.
-func TestPipe_ClockCannotCheckPauses(t *testing.T) {
+// A clock that cannot be checked no longer pauses the run (P166 (7) replaces P55, P72): offline with nothing
+// wrong the backup runs, nothing is stored as a pause, and the run records the UNVERIFIED result.
+func TestPipe_ClockCannotCheckRuns(t *testing.T) {
 	nas := nasTarget()
-	woke := 0
-	nas.prepare = func(context.Context) error { woke++; return nil }
 	chk := fcOfflineChecker(t)
 	g := newPipeRig(t, pipeOpts{years: []string{"FY25-26", "FY26-27"}, targets: []target.Target{nas}, clock: chk})
 	rows := g.occurrence("nas", ptrT(bdT0.Add(7*time.Hour)))
 	g.run(context.Background(), rows[0])
 	for _, r := range rows {
-		got := g.row(r.ID)
-		if got.Status != "QUEUED" || got.StartedAt != nil || got.NotBefore == nil || !got.NotBefore.Equal(bdT0.Add(guard.ClockRecheck)) {
-			t.Fatalf("row %d = %s started %v not_before %v, want QUEUED until the recheck", r.ID, got.Status, got.StartedAt, got.NotBefore)
-		}
+		g.wantStatus(r.ID, "SUCCESS", "*", "")
 	}
-	if woke != 0 || len(g.vss.Calls) != 0 || len(g.tool.steps("transfer")) != 0 {
-		t.Fatalf("paused run did work: woke %d snapshot calls %v transfers %d", woke, g.vss.Calls, len(g.tool.steps("transfer")))
+	if p := clockPause(t, g); p != nil && p.Paused {
+		t.Fatalf("clock_pause = %+v, want no pause", p)
 	}
-	p := clockPause(t, g)
-	if p == nil || !p.Paused || !p.Since.Equal(bdT0) || p.Kind != "UNVERIFIED" || p.Reason != "clock_cannot_check" {
-		t.Fatalf("clock_pause = %+v", p)
+	if c := g.detail(rows[0].ID)["clock"].(map[string]any); c["result"] != "UNVERIFIED" || c["source"] != "offline" {
+		t.Fatalf("clock = %v, want UNVERIFIED offline", c)
 	}
 	recs := g.traceRecs()
 	checkTrace(t, recs)
-	if e := ends(recs, "S2"); len(e) != 1 || e[0].Outcome != "block" || e[0].Reason != "clock_cannot_check" || dataOf(e[0])["paused_since"] == nil {
+	if e := ends(recs, "S2"); len(e) != 1 || e[0].Outcome != "ok" {
 		t.Fatalf("S2 = %+v", e)
 	}
-	if n := len(ends(recs, "S9")); n != 0 {
-		t.Fatalf("close-out ran on a paused run")
-	}
-	// Still no internet 5 minutes later: since is kept.
-	g.env.Clock.Advance(guard.ClockRecheck)
-	g.run(context.Background(), g.row(rows[0].ID))
-	if p := clockPause(t, g); p == nil || !p.Paused || !p.Since.Equal(bdT0) {
-		t.Fatalf("clock_pause after a second check = %+v", p)
-	}
-	// The internet is back: the pause ends and the backup runs.
-	g.env.Clock.Advance(guard.ClockRecheck)
-	chk.URL = fcChecker(t, g.env.Clock.Now()).URL
-	g.run(context.Background(), g.row(rows[0].ID))
-	for _, r := range rows {
-		g.wantStatus(r.ID, "SUCCESS", "*", "")
-	}
-	if p := clockPause(t, g); p == nil || p.Paused || p.EndedAt == nil || !p.Since.Equal(bdT0) {
-		t.Fatalf("clock_pause after the pause = %+v", p)
-	}
-	checkTrace(t, g.traceRecs())
 	g.wantNoSnapshotLeft()
 }
 
@@ -345,11 +319,12 @@ func TestPipe_ConfirmedClockReused(t *testing.T) {
 	if c := g.detail(second[0].ID)["clock"].(map[string]any); c["source"] != "reused" {
 		t.Fatalf("clock = %v", c)
 	}
-	// Past 10 minutes it checks again, and pauses.
+	// Past 10 minutes it checks again: no internet time now, and the run goes on (P166 (7)).
 	g.env.Clock.Advance(2 * time.Minute)
 	third := g.occurrenceAt("cloud", bdT0.Add(time.Minute), nil)
 	g.run(context.Background(), third[0])
-	if got := g.row(third[0].ID); got.Status != "QUEUED" {
-		t.Fatalf("third run = %s, want QUEUED (paused)", got.Status)
+	g.wantStatus(third[0].ID, "SUCCESS", "*", "")
+	if c := g.detail(third[0].ID)["clock"].(map[string]any); c["source"] != "offline" || c["result"] != "UNVERIFIED" {
+		t.Fatalf("third clock = %v, want a new offline check", c)
 	}
 }

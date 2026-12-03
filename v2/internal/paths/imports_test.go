@@ -43,13 +43,14 @@ var packageLayers = map[string]int{
 	"cloud":  2,
 	"nas":    2,
 	// L3 services
-	"notify":      3,
-	"report":      3,
-	"core/audit":  3,
-	"core/maint":  3,
-	"core/runner": 3,
-	"core/sched":  3,
-	"core/snap":   3,
+	"notify":          3,
+	"core/clockwatch": 3,
+	"report":          3,
+	"core/audit":      3,
+	"core/maint":      3,
+	"core/runner":     3,
+	"core/sched":      3,
+	"core/snap":       3,
 	// L4 entry points
 	"doctor":   4,
 	"setup":    4,
@@ -62,13 +63,14 @@ var packageLayers = map[string]int{
 }
 
 var l3Order = map[string]int{
-	"core/snap":   0, // source snapshot manager: imports only L1 (winsys, store, applog); runner and audit use it
-	"notify":      1,
-	"report":      2,
-	"core/audit":  3,
-	"core/maint":  4,
-	"core/runner": 5,
-	"core/sched":  6,
+	"core/snap":       0, // source snapshot manager: imports only L1 (winsys, store, applog); runner and audit use it
+	"notify":          1,
+	"core/clockwatch": 2, // clock verdict applied (P166, P171): imports notify; maint, runner and sched share one
+	"report":          3,
+	"core/audit":      4,
+	"core/maint":      5,
+	"core/runner":     6,
+	"core/sched":      7,
 }
 
 var l4Order = map[string]int{

@@ -33,7 +33,7 @@ var systemTools = map[string]string{
 	"eventcreate": `eventcreate.exe`,
 	"vssadmin":    `vssadmin.exe`,
 	"powershell":  `WindowsPowerShell\v1.0\powershell.exe`,
-	"w32tm":       `w32tm.exe`, // read-only status query (timesvc.go)
+	"w32tm":       `w32tm.exe`, // status query; /resync /nowait on a machine that is not a domain controller (timesvc.go, P166, P171)
 }
 
 // AllowedTool reports whether name is in the RunSystemTool allow-list.

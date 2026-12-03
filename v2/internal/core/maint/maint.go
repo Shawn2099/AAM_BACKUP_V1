@@ -10,6 +10,7 @@ import (
 
 	"aam/internal/clockcheck"
 	"aam/internal/config"
+	"aam/internal/core/clockwatch"
 	"aam/internal/core/faults"
 	"aam/internal/core/fy"
 	"aam/internal/notify"
@@ -20,16 +21,19 @@ import (
 
 // Deps is the maintenance job wiring (07 s3.2).
 type Deps struct {
-	Store    *store.DB
-	Notify   MaintNotifier
-	Clock    *clockcheck.Checker
-	Source   MaintSourceFS
-	Config   func() *config.Config
-	Paths    paths.Paths
-	Now      func() time.Time
-	Log      *slog.Logger
-	DiskFree func(path string) (int64, error)
-	Purge    func(dir string, age time.Duration, now time.Time) ([]string, error)
+	Store  *store.DB
+	Notify MaintNotifier
+	Clock  *clockcheck.Checker
+	// ClockWatch applies the clock verdict (P166, P171), shared with the runner and the scheduler. Nil: New
+	// builds one over Clock (clockcheck.New() when Clock is nil too) that never changes the time.
+	ClockWatch *clockwatch.Watcher
+	Source     MaintSourceFS
+	Config     func() *config.Config
+	Paths      paths.Paths
+	Now        func() time.Time
+	Log        *slog.Logger
+	DiskFree   func(path string) (int64, error)
+	Purge      func(dir string, age time.Duration, now time.Time) ([]string, error)
 }
 
 // Job is the maintenance job driver (07 s3.2).
@@ -82,11 +86,21 @@ const (
 	stepFYDeadline = "fy_deadline"
 )
 
-// closeOKReason is the CloseFor reason for a clock that agrees with the reference (07 s6.15 step 1).
-const closeOKReason = "clock_ok"
-
 // New returns the maintenance job driver (07 s3.2).
-func New(d Deps) *Job { return &Job{d: d} }
+func New(d Deps) *Job {
+	if d.ClockWatch == nil {
+		checker := d.Clock
+		if checker == nil {
+			checker = clockcheck.New()
+		}
+		wd := clockwatch.Deps{Store: d.Store, Measure: checker, Now: d.Now, Log: d.Log}
+		if d.Notify != nil {
+			wd.Notify = d.Notify
+		}
+		d.ClockWatch = clockwatch.New(wd)
+	}
+	return &Job{d: d}
+}
 
 // Run executes the daily maintenance steps for row (07 s6.15).
 func (j *Job) Run(ctx context.Context, row store.Run) Result {
@@ -152,9 +166,10 @@ func (j *Job) Run(ctx context.Context, row store.Run) Result {
 	return res
 }
 
-// checkClock runs step 1 (07 s6.15): it measures the clock against the newest run start (row excluded),
-// writes clock_last and, on an OK clock, closes the clock class. It returns the clock result and a
-// write error, if any. A SKEWED result is not an error here; Run turns it into AAM-CLK-03.
+// checkClock runs step 1 (07 s6.15) through the shared clock watcher (P166, P171): the newest run start (row
+// excluded) gives the year-step facts of a result without internet time. The watcher writes clock_last and
+// clock_state and raises or closes the clock incidents (one mail per episode, P164). A SKEWED result is not an
+// error here; Run turns it into AAM-CLK-03. The error is always nil (kept for the step record).
 func (j *Job) checkClock(ctx context.Context, row store.Run, now time.Time) (clockcheck.Result, error) {
 	last, err := j.lastStarted(ctx, row.ID)
 	if err != nil {
@@ -162,23 +177,7 @@ func (j *Job) checkClock(ctx context.Context, row store.Run, now time.Time) (clo
 		j.log().Warn("clock_history_unreadable", "err", err.Error())
 		last = time.Time{}
 	}
-	checker := j.d.Clock
-	if checker == nil {
-		checker = clockcheck.New()
-	}
-	clk := checker.Check(ctx, now, last, clockcheck.ForFY)
-
-	if err := j.d.Store.Write(ctx, func(tx *store.Tx) error {
-		return tx.SetSetting(ctx, store.KeyClockLast, clk.SettingJSON(now))
-	}); err != nil {
-		return clk, err
-	}
-	if clk.Kind == clockcheck.KindOK && j.d.Notify != nil {
-		if _, err := j.d.Notify.CloseFor(ctx, "", "", []string{"clock"}, closeOKReason); err != nil {
-			j.log().Warn("clock_close_failed", "err", err.Error())
-		}
-	}
-	return clk, nil
+	return j.d.ClockWatch.Check(ctx, now, last, clockcheck.ForFY), nil
 }
 
 // lastStarted returns the newest run start in the database, ignoring the row with excludeID (27 s3.1,

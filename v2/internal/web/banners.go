@@ -75,7 +75,9 @@ func mailBanner(raw string, log *slog.Logger) (Banner, bool) {
 	return Banner{}, false
 }
 
-// clockBanner reads the clock_last setting: a SKEWED result is a red banner, OK shows nothing.
+// clockBanner reads the clock_last setting: a SKEWED result (backups paused, P166, P171) is a red banner, OFF (a
+// domain controller off internet time, backups go on) an amber one; OK and UNVERIFIED (no internet time, the
+// clock is trusted) show nothing.
 func clockBanner(raw string, log *slog.Logger) (Banner, bool) {
 	if raw == "" {
 		return Banner{}, false
@@ -90,12 +92,25 @@ func clockBanner(raw string, log *slog.Logger) (Banner, bool) {
 	}
 	switch v.Result {
 	case "SKEWED":
+		if v.SkewS == 0 {
+			// Behind the last known good time, or a certificate-date error: no measured offset.
+			return Banner{
+				Colour: ColourRed,
+				Text:   "The server clock is wrong. Backups and year changes are stopped until it is fixed.",
+			}, true
+		}
 		return Banner{
 			Colour: ColourRed,
 			Text: fmt.Sprintf("The server clock is wrong by about %d s. Backups and year changes are stopped until "+
 				"it is fixed.", v.SkewS),
 		}, true
-	case "OK":
+	case "OFF":
+		return Banner{
+			Colour: ColourAmber,
+			Text: fmt.Sprintf("The server clock is off internet time by about %d s. Backups go on; year changes wait "+
+				"until it is corrected.", v.SkewS),
+		}, true
+	case "OK", "UNVERIFIED":
 		return Banner{}, false
 	}
 	warnBanner(log, store.KeyClockLast, "unknown result "+v.Result)

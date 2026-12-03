@@ -193,7 +193,7 @@ func (b *backupRun) run(ctx context.Context) {
 	b.tgt, b.kind = tgt, rcloneKind(tgt.Kind())
 	s1.end(flowtrace.OK, "", b.s1Data(now))
 
-	// S2: clock. Only a confirmed clock runs a backup (P55); otherwise the run is paused.
+	// S2: clock. The run pauses only when the clock verdict pauses (P166, P171).
 	if !b.clockStep(ctx) {
 		return
 	}
@@ -328,17 +328,18 @@ func (b *backupRun) s1Data(now time.Time) map[string]any {
 	return d
 }
 
-// clockStep is S2, the clock gate (ARCHITECTURE s11, P29, P55, P72). Only a confirmed clock runs the backup; a
-// confirmed result less than 10 minutes old is reused. A wrong clock or one that cannot be checked pauses the run:
-// its rows stay QUEUED until the next check (guard.PauseRecheckAt), a wrong clock raises the critical clock
-// incident, and settings clock_pause records since when backups are paused. It returns false when the run stops
-// here (paused).
+// clockStep is S2, the clock gate (P166, P171; they replace ARCHITECTURE s11's table). A confirmed result less
+// than 10 minutes old is reused; otherwise the shared clock watcher checks. Only a clock the verdict judges wrong
+// pauses the run (SKEWED): its rows stay QUEUED until the next check (guard.PauseRecheckAt) and end MISSED at
+// their deadline, and settings clock_pause records since when backups are paused. Without internet time the run
+// goes on (P166 (7)). The watcher raises and closes the clock incidents (one mail per episode, P164). It returns
+// false when the run stops here (paused).
 func (b *backupRun) clockStep(ctx context.Context) bool {
 	r := b.r
 	first := b.firstLive()
 	s2 := b.tr.start("S2", first.row.ID, "", nil)
 	defer s2.endIfOpen(flowtrace.Fail, "aborted")
-	if r.d.Clock == nil {
+	if r.d.ClockWatch == nil {
 		s2.end(flowtrace.Skip, "clock_not_wired", nil)
 		return true
 	}
@@ -388,14 +389,7 @@ func (b *backupRun) clockStep(ctx context.Context) bool {
 		return true
 	}
 
-	// Paused: no snapshot, no wake, no backup, no purge, no year step.
-	if gate.RaiseWrong && r.d.Notify != nil && (started || prev == nil || prev.Kind != guard.ClockSkewed) {
-		runID := first.row.ID
-		if err := r.d.Notify.Raise(ctx, notify.Event{Code: faults.CodeCLK03, RunID: &runID}); err != nil {
-			data["raise_error"] = err.Error()
-		}
-		data["raised"] = faults.CodeCLK03
-	}
+	// Paused: no snapshot, no wake, no backup, no purge, no year step. The watcher has raised the incident.
 	var ids []int64
 	for _, p := range b.live() {
 		ids = append(ids, p.row.ID)
@@ -466,7 +460,7 @@ func (r *Runner) writeDefer(ctx context.Context, ids []int64, at time.Time) (int
 
 // withClock puts the clock verdict for FY actions in ctx (fyActionsGated), as the per-row runner did.
 func (b *backupRun) withClock(ctx context.Context) context.Context {
-	if b.r.d.Clock == nil || b.clockKind == "" {
+	if b.r.d.ClockWatch == nil || b.clockKind == "" {
 		return ctx
 	}
 	return withFYActions(ctx, b.fyActions)

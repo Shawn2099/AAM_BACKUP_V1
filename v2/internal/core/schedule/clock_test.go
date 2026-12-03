@@ -64,6 +64,11 @@ func TestDecideClockTable(t *testing.T) {
 		{"offline, jump after sync", with(with(offline(InternetUnreachable), jump(time.Hour)), tried(false)),
 			ClockVerdict{Kind: ClockOK, Note: NoteJumpUnconfirmed}, ClockVerdict{Kind: ClockOK, Note: NoteJumpUnconfirmed}},
 		{"offline, nothing wrong after sync", with(offline(InternetUnreachable), tried(false)), ok, ok},
+		// P121: a certificate-date error is evidence of a clock far off, not "cannot check".
+		{"certificate date error", offline(InternetCertDate), try(ReasonCertDate), wrong(ReasonCertDate, "")},
+		{"certificate date error after good sync", with(offline(InternetCertDate), tried(true)), wrong(ReasonCertDate, ""), wrong(ReasonCertDate, "")},
+		{"certificate date error after failed sync", with(offline(InternetCertDate), tried(false)), wrong(ReasonCertDate, NoteSyncFailed), wrong(ReasonCertDate, "")},
+		{"certificate date error wins over last good and jump", with(with(offline(InternetCertDate), behind), jump(time.Hour)), try(ReasonCertDate), wrong(ReasonCertDate, "")},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
