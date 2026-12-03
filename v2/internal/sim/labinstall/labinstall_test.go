@@ -199,7 +199,7 @@ func TestInputsRefused(t *testing.T) {
 
 // TestAnswersAreValidForTheProduct: the answers file the driver writes is read by the product's own
 // setup.Answers and gives a config that config.Validate accepts (with the NAS address not local, as in the
-// lab build, which drops TEST-NET-1 from this machine's addresses only in the nas target; see the report).
+// lab build, which drops TEST-NET-1 from this machine's addresses in config.DefaultEnv and the nas target).
 func TestAnswersAreValidForTheProduct(t *testing.T) {
 	in := inputs(t)
 	b, err := Answers(in)

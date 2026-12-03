@@ -1,6 +1,6 @@
 // Package lab is the product side of the lab settings contract (docs/HARNESS.md section 1, "The lab
 // settings contract"). The harness writes one flat file per lane (internal/sim/labfile); a lab build (build
-// tag testseams) reads it once per process and the composition root (app, cli, setup) applies it.
+// tag testseams) reads it once per process and the composition root (app, cli, setup; config for its address rule) applies it.
 //
 // Only the files with the testseams build constraint know the environment variable that names the file or
 // read the file. In a release build Current always returns (nil, nil): nothing here can become active, and

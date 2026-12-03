@@ -450,6 +450,9 @@ func (n *NAS) fileOpen(ev scenario.Event, begin bool) error {
 	} else {
 		var files []string
 		_ = filepath.WalkDir(p.NASMain, func(path string, d os.DirEntry, err error) error {
+			if err == nil && d.IsDir() && d.Name() == "_versions" {
+				return filepath.SkipDir // staff files only: in year mode `_versions` is inside main
+			}
 			if err == nil && !d.IsDir() {
 				files = append(files, path)
 			}
