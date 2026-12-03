@@ -561,7 +561,8 @@ func (l *lbLane) probe(ev livebox.Event) {
 	// Until the user has approved, a held target rightly makes the page not green.
 	held := false
 	for _, w := range l.held() {
-		unapproved := l.conf.ApproveDays <= 0 || !ev.At.After(l.approvalAt())
+		// Approval at 10:00 takes effect at each target's next run; the cloud's is 02:01 the next night.
+		unapproved := l.conf.ApproveDays <= 0 || ev.At.Before(l.approvalAt().Add(17*time.Hour))
 		held = held || (w.Incident && unapproved)
 	}
 	if !(l.dayIdx == 0 && name == "0900") && !isDec31 && !held {
