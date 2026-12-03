@@ -11,6 +11,7 @@
 //	aamsim cleanup [--purge] <lane | scenario.toml>
 //	aamsim labfile <scenario.toml> [-out FILE]     (write and check the lab settings file only)
 //	aamsim diskload -dir D -mb N -minutes M [-churn] (helper started by the server actor)
+//	aamsim naswarm -secrets F -user U -local UNC -remote UNC -out F [-limit D] (helper started as SYSTEM by the NAS actor)
 //
 // Times are lab times, RFC 3339 or "2006-01-02T15:04" (Indian time).
 package main
@@ -60,6 +61,8 @@ func main() {
 		err = cmdCleanup(os.Args[2:])
 	case "diskload":
 		err = cmdDiskload(os.Args[2:])
+	case "naswarm":
+		err = cmdNaswarm(os.Args[2:])
 	case "labfile":
 		err = cmdLabfile(os.Args[2:])
 	case "-h", "-help", "--help", "help":

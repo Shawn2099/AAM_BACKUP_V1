@@ -4,6 +4,7 @@ package main
 
 import (
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"aam/cmd/aamsim/internal/win"
 	"aam/internal/sim/labfile"
 	"aam/internal/sim/ledger"
+	"aam/internal/sim/naswarm"
 	"aam/internal/sim/scenario"
 )
 
@@ -56,6 +58,34 @@ func cmdCleanup(args []string) error {
 	}
 	fmt.Printf("cleanup of %s: %d entries\n", p.Lane, len(lines))
 	return err
+}
+
+// cmdNaswarm is the NAS stand-in's warm-up helper. The NAS actor starts it as SYSTEM (the product's logon
+// session kind) through a one-shot scheduled task. It reads the NAS user's password from the lane's secrets
+// file (never from its command line), runs naswarm.Warm and writes the result as JSON to -out.
+func cmdNaswarm(args []string) error {
+	fs := flag.NewFlagSet("naswarm", flag.ExitOnError)
+	secretsFile := fs.String("secrets", "", "the lane's lab_secrets.json")
+	user := fs.String("user", "", "the NAS user")
+	local := fs.String("local", "", `\\127.0.0.1\<share>`)
+	remote := fs.String("remote", "", `\\<stand-in address>\<share>`)
+	limit := fs.Duration("limit", naswarm.DefaultLimit, "how long the address form is retried")
+	out := fs.String("out", "", "result file (JSON)")
+	_ = fs.Parse(args)
+	if *secretsFile == "" || *user == "" || *local == "" || *remote == "" || *out == "" {
+		return errors.New("naswarm needs -secrets, -user, -local, -remote and -out")
+	}
+	b, err := os.ReadFile(*secretsFile)
+	if err != nil {
+		return err
+	}
+	var s actors.Secrets
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("%s: %w", *secretsFile, err)
+	}
+	r := naswarm.Warm(win.WNetUser{User: *user, Password: s.NASPassword}, naswarm.Options{Local: *local, Remote: *remote, Limit: *limit})
+	rb, _ := json.MarshalIndent(r, "", "  ")
+	return labfile.WriteAtomic(*out, rb)
 }
 
 // cmdDiskload is the disk-load helper the server actor starts: it writes and reads a file in a lab folder

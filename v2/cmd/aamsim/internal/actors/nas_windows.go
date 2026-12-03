@@ -18,6 +18,7 @@ import (
 	"aam/cmd/aamsim/internal/win"
 	"aam/internal/sim/ledger"
 	"aam/internal/sim/nasoff"
+	"aam/internal/sim/naswarm"
 	"aam/internal/sim/scenario"
 	"aam/internal/sim/wake"
 )
@@ -97,8 +98,20 @@ func NewNAS(e *Env) (*NAS, error) {
 	return n, nil
 }
 
-// Start puts the NAS in its starting state.
+// Start puts the NAS in its starting state. First it warms the stand-in address (package naswarm): the
+// product is not running a NAS night while the harness starts (first run: not installed yet; resume: after
+// a morning judgment), so the address can be up for as long as the warm-up needs.
 func (n *NAS) Start(on bool) error {
+	if n.e.Admin {
+		if _, err := naswarm.PowerOn(n.steps(func(r naswarm.Result) {
+			n.e.Out("nas", "pre-warm at lane start: "+r.Summary())
+			if !r.OK {
+				n.e.Note("nas", "LAB FAULT (harness, not the product): pre-warm of the stand-in address failed: "+r.Summary())
+			}
+		})); err != nil {
+			return err
+		}
+	}
 	if on {
 		return n.PowerOn("start: lane begins with the NAS on")
 	}
@@ -122,29 +135,78 @@ func (n *NAS) PowerOn(why string) error {
 	if err := win.RemoveRule(p.Prefix + "nas_off"); err == nil {
 		n.e.Undone(ledger.KindFirewall, p.Prefix+"nas_off", "NAS on")
 	}
-	// The share first, the address last: the port opens only when the share is ready, as on a NAS whose
-	// file service is up by the time it answers on 445 (the SMB server listens on every local address).
-	if err := n.e.Make(ledger.KindShare, p.ShareName, map[string]string{"path": p.NASDir}, func() error {
-		return win.CreateShare(p.ShareName, p.NASDir, p.NASUser)
-	}); err != nil {
-		return err
+	_, err := naswarm.PowerOn(n.steps(func(r naswarm.Result) {
+		// Wait until the port answers, as a booting machine would.
+		open := false
+		for i := 0; i < 20 && !open; i++ {
+			open = win.PortOpen(net.JoinHostPort(p.NASIP, "445"), 2*time.Second)
+			if !open {
+				time.Sleep(500 * time.Millisecond)
+			}
+		}
+		n.mu.Lock()
+		n.on, n.booting = true, false
+		n.mu.Unlock()
+		n.e.Out("nas", fmt.Sprintf("NAS on (%s); port 445 at %s open: %v; %s", why, p.NASIP, open, r.Summary()))
+		// The product connects about 15 s after it first sees the port (5 s poll, 10 s stability wait). A
+		// warm-up that failed, or took longer than that, may have let it log on to a cold address: that
+		// night's NAS-03 (Win32 86) is then the lab's fault.
+		if !r.OK || r.Took >= 10*time.Second {
+			n.e.Note("nas", fmt.Sprintf("LAB FAULT (harness, not the product): the stand-in address was not ready at once at power-on (%s); a NAS login failure (Win32 86) this night is the lab's", r.Summary()))
+		}
+	}))
+	return err
+}
+
+// steps are the stand-in's power-on steps (naswarm.PowerOn): the share first, then the address (from here
+// port 445 answers: Windows Firewall does not filter traffic to the machine's own addresses), then the
+// warm-up, and open last.
+func (n *NAS) steps(open func(naswarm.Result)) naswarm.Steps {
+	p := n.e.Plan
+	return naswarm.Steps{
+		ShareUp: func() error {
+			return n.e.Make(ledger.KindShare, p.ShareName, map[string]string{"path": p.NASDir}, func() error {
+				return win.CreateShare(p.ShareName, p.NASDir, p.NASUser)
+			})
+		},
+		IPUp: func() error {
+			return n.e.Make(ledger.KindIP, p.NASIP, nil, func() error { return win.AddLoopbackIP(p.NASIP) })
+		},
+		Warm: n.warm,
+		Open: open,
 	}
-	if err := n.e.Make(ledger.KindIP, p.NASIP, nil, func() error { return win.AddLoopbackIP(p.NASIP) }); err != nil {
-		return err
-	}
-	// Wait until the port answers, as a booting machine would.
-	open := false
-	for i := 0; i < 20 && !open; i++ {
-		open = win.PortOpen(net.JoinHostPort(p.NASIP, "445"), 2*time.Second)
-		if !open {
-			time.Sleep(500 * time.Millisecond)
+}
+
+// warm runs `aamsim naswarm` as SYSTEM (the product's service account) through a one-shot task and reads
+// its result. The two connections are in the ledger while the helper runs, so a killed helper leaves
+// nothing that cleanup does not remove.
+func (n *NAS) warm() naswarm.Result {
+	p := n.e.Plan
+	local, remote := `\\127.0.0.1\`+p.ShareName, p.NASUNC()
+	dir := filepath.Join(p.Base, "tasks")
+	out := filepath.Join(dir, "naswarm.json")
+	_ = os.Remove(out)
+	var seqs []int64
+	for _, unc := range []string{local, remote} {
+		if s, err := n.e.Ledger.Intent(ledger.KindNetUse, unc, map[string]string{"user": p.NASUser}); err == nil {
+			seqs = append(seqs, s)
 		}
 	}
-	n.mu.Lock()
-	n.on, n.booting = true, false
-	n.mu.Unlock()
-	n.e.Out("nas", fmt.Sprintf("NAS on (%s); port 445 at %s open: %v", why, p.NASIP, open))
-	return nil
+	cmd := fmt.Sprintf(`"%s" naswarm -secrets "%s" -user %s -local %s -remote %s -limit %s -out "%s"`,
+		n.e.Exe, filepath.Join(p.Secrets, SecretsFile), p.NASUser, local, remote, naswarm.DefaultLimit, out)
+	_, rerr := win.RunAsSystem(p.Prefix+"naswarm", dir, cmd, naswarm.DefaultLimit+3*time.Minute)
+	var r naswarm.Result
+	b, err := os.ReadFile(out)
+	if err == nil {
+		err = json.Unmarshal(b, &r)
+	}
+	if err != nil {
+		r = naswarm.Result{Err: fmt.Sprintf("warm-up helper: %v (task: %v)", err, rerr)}
+	}
+	for _, s := range seqs {
+		_ = n.e.Ledger.Mark(s, ledger.Undone, "warm-up helper finished (it disconnects both)")
+	}
+	return r
 }
 
 // PowerOff removes the share and the address and blocks the port.
