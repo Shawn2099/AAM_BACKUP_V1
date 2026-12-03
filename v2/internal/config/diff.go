@@ -195,10 +195,7 @@ func ScheduleJobs(ch []Change) []JobTarget {
 			add("backup", "nas")
 		case nasPresenceKey:
 			add("backup", "nas")
-			add("weekly_audit", "nas")
-		case "jobs.weekly_audit":
-			add("weekly_audit", "cloud")
-			add("weekly_audit", "nas")
+		// jobs.weekly_audit is ignored (P118, P120): weekly_audit is manual only and has no schedule floor.
 		case "jobs.weekly_report":
 			add("weekly_report", "")
 		case "jobs.monthly_report":

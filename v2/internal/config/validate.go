@@ -139,8 +139,9 @@ func Validate(c *Config, env Env) []Problem {
 	}
 
 	// Jobs
-	if !validScheduleGrammar(c.Jobs.WeeklyAudit) {
-		addErr("jobs.weekly_audit", "format", "jobs.weekly_audit must match 'daily HH:MM', 'weekly <day> HH:MM', or 'monthly <1..28> HH:MM'")
+	// jobs.weekly_audit is no longer a schedule (P118, P120): any value loads, and a set value is only a warning.
+	if c.Jobs.WeeklyAudit != "" {
+		addWarn("jobs.weekly_audit", "ignored", "jobs.weekly_audit is ignored: the weekly full check now runs inside the backup on check nights (NAS Saturday, cloud Sunday); Verify now runs a check on demand. Remove the key.")
 	}
 	if c.Jobs.AuditMaxHours < 1 || c.Jobs.AuditMaxHours > 23 {
 		addErr("jobs.audit_max_hours", "bound", "jobs.audit_max_hours must be between 1 and 23")
@@ -229,22 +230,11 @@ func Validate(c *Config, env Env) []Problem {
 
 	// Heavy-job schedule overlap warnings (06 s6.6)
 	cloudSp, cloudErr := schedule.Parse(c.Cloud.Schedule)
-	auditSp, auditErr := schedule.Parse(c.Jobs.WeeklyAudit)
-	if cloudErr == nil && auditErr == nil {
-		if _, ok := schedule.FirstOverlap(cloudSp, c.Cloud.MaxHours, auditSp, c.Jobs.AuditMaxHours); ok {
-			addWarn("cloud.schedule", "schedule_overlap", "cloud.schedule window overlaps with jobs.weekly_audit")
-		}
-	}
 	if c.NAS != nil {
 		if nasSp, nasErr := schedule.Parse(c.NAS.Schedule); nasErr == nil {
 			if cloudErr == nil {
 				if _, ok := schedule.FirstOverlap(cloudSp, c.Cloud.MaxHours, nasSp, c.NAS.MaxHours); ok {
 					addWarn("nas.schedule", "schedule_overlap", "cloud.schedule window overlaps with nas.schedule")
-				}
-			}
-			if auditErr == nil {
-				if _, ok := schedule.FirstOverlap(nasSp, c.NAS.MaxHours, auditSp, c.Jobs.AuditMaxHours); ok {
-					addWarn("nas.schedule", "schedule_overlap", "nas.schedule window overlaps with jobs.weekly_audit")
 				}
 			}
 		}

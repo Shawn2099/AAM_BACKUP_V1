@@ -1,5 +1,9 @@
 // Package audit is the weekly_audit job driver for one target occurrence (spec 13 s3.2, s6.4, s6.6).
 //
+// weekly_audit is no longer scheduled: the weekly full check runs inside the backup on check nights (P118,
+// P120). This driver is the on-demand "Verify now". It reads the source from one fresh snapshot per occurrence
+// (Deps.Snapshots, P118), never from the live drive while a snapshot can be made.
+//
 // The driver runs the audit rows of one occurrence in id order: head check, start, prepare, the
 // first-upload guard, the one-way rule, rclone check --combined, verdict, the retired-FY watch on the
 // last row, and Finish. Row writes go through RowWriter (implemented by core/runner); the audit never
@@ -23,11 +27,13 @@ import (
 	"aam/internal/core/faults"
 	"aam/internal/core/fy"
 	"aam/internal/core/guard"
+	"aam/internal/core/snap"
 	"aam/internal/core/status"
 	"aam/internal/core/target"
 	"aam/internal/core/verify"
 	"aam/internal/notify"
 	"aam/internal/rclone"
+	"aam/internal/source"
 	"aam/internal/store"
 )
 
@@ -117,6 +123,12 @@ type SourceFS interface {
 	NewestTime(ctx context.Context, folder string, ignore []string) (verify.TimeInfo, error)
 }
 
+// Snapshotter makes the source snapshot of an occurrence (*snap.Manager satisfies it). The lease is released
+// when the occurrence ends; leftovers after a crash are deleted by the ledger cleanup (P67, P151).
+type Snapshotter interface {
+	AcquireForRun(ctx context.Context, sourcePath string, runID int64) (*snap.Lease, error)
+}
+
 // Deps holds the audit job dependencies (spec 13 s3.2).
 type Deps struct {
 	Store   Store
@@ -127,6 +139,63 @@ type Deps struct {
 	Config  func() *config.Config
 	Now     func() time.Time
 	Log     *slog.Logger
+	// Snapshots makes one source snapshot per occurrence (P118). Nil reads the drive itself.
+	Snapshots Snapshotter
+}
+
+// occSnap is the snapshot of one occurrence, made at the first row that reaches the check.
+type occSnap struct {
+	lease *snap.Lease
+	facts map[string]any
+}
+
+// release deletes the occurrence's snapshot, with a context that survives a stop.
+func (j *Job) release(ctx context.Context, s *occSnap) {
+	if s.lease == nil || s.lease.FromDrive {
+		return
+	}
+	if err := s.lease.Release(context.WithoutCancel(ctx)); err != nil {
+		j.d.Log.Warn("audit snapshot release failed", "shadow_id", s.lease.Snapshot.ID, "err", err.Error())
+	}
+}
+
+// acquire makes the occurrence's snapshot once. ok is false only for a ledger failure (no snapshot is made
+// without a ledger row: the row fails, SYS-13); a stop is returned as ctx.Err. Any other failure reads the drive
+// and says so in the detail (without_snapshot), as the backup run does.
+func (j *Job) acquire(ctx context.Context, s *occSnap, src string, runID int64) (ok bool, err error) {
+	if s.lease != nil {
+		return true, nil
+	}
+	if j.d.Snapshots == nil {
+		s.lease = &snap.Lease{Source: src, ReadPath: src, FromDrive: true}
+		s.facts = map[string]any{"read_path": src, "from_drive": true, "reason": "snapshots_not_configured"}
+		return true, nil
+	}
+	l, aerr := j.d.Snapshots.AcquireForRun(ctx, src, runID)
+	switch {
+	case aerr == nil:
+		s.lease = l
+		s.facts = map[string]any{"read_path": l.ReadPath, "from_drive": l.FromDrive}
+		if !l.FromDrive {
+			s.facts["id"] = l.Snapshot.ID
+		}
+		if l.CannotSnapshot != "" {
+			s.facts["cannot_snapshot"] = string(l.CannotSnapshot)
+		}
+		if l.CreateErr != nil {
+			s.facts["create_error"] = l.CreateErr.Error()
+		}
+		return true, nil
+	case ctx.Err() != nil:
+		return false, ctx.Err()
+	case errors.Is(aerr, snap.ErrLedger):
+		j.d.Log.Error("audit snapshot ledger failed", "run_id", runID, "err", aerr.Error())
+		return false, nil
+	}
+	j.d.Log.Warn("source volume not found; audit reads the drive", "run_id", runID, "err", aerr.Error())
+	s.lease = &snap.Lease{Source: src, ReadPath: src, FromDrive: true}
+	s.facts = map[string]any{"read_path": src, "from_drive": true, "reason": "source_volume_not_found"}
+	return true, nil
 }
 
 // Job is the weekly_audit driver for one target occurrence.
@@ -168,13 +237,15 @@ func (j *Job) Run(ctx context.Context, rows []store.Run, rw RowWriter) error {
 	var errs []error
 	allOK := true
 	stopped := false
+	occ := &occSnap{}
+	defer j.release(ctx, occ)
 	for i, r := range ordered {
 		if ctx.Err() != nil {
 			stopped = true
 			break
 		}
 		last := i == len(ordered)-1
-		st, stop, err := j.runRow(ctx, rw, t, cfg, r, last, &errs)
+		st, stop, err := j.runRow(ctx, rw, t, cfg, r, last, occ, &errs)
 		if err != nil {
 			return err
 		}
@@ -203,7 +274,7 @@ func (j *Job) Run(ctx context.Context, rows []store.Run, rw RowWriter) error {
 // runRow drives one audit row. It returns the row's terminal status, stop=true when the row was
 // stopped (the caller ends the occurrence), and an error only when the row writer fails. Notify and
 // watch errors are appended to errs.
-func (j *Job) runRow(ctx context.Context, rw RowWriter, t target.Target, cfg *config.Config, row store.Run, last bool, errs *[]error) (string, bool, error) {
+func (j *Job) runRow(ctx context.Context, rw RowWriter, t target.Target, cfg *config.Config, row store.Run, last bool, occ *occSnap, errs *[]error) (string, bool, error) {
 	// Step a: head check. The runner writes MISSED/budget itself when it refuses.
 	ok, err := rw.HeadCheck(ctx, row)
 	if err != nil {
@@ -271,6 +342,17 @@ func (j *Job) runRow(ctx context.Context, rw RowWriter, t target.Target, cfg *co
 		return "", false, fmt.Errorf("one-way basis row %d: %w", row.ID, err)
 	}
 
+	// The source is read from the occurrence's snapshot (P118), made once at the first row that gets here,
+	// before the budget is measured so the time the snapshot takes counts against it.
+	if ok, serr := j.acquire(ctx, occ, cfg.Source.Path, row.ID); serr != nil {
+		return "", true, j.abandon(ctx, rw, row)
+	} else if !ok {
+		st, err := j.finish(ctx, rw, row, Outcome{Status: statusFailed, Fault: faults.CodeSYS13, Detail: base})
+		return st, false, err
+	}
+	base["snapshot"] = occ.facts
+	base["without_snapshot"] = occ.lease.FromDrive
+
 	// Step e: budget, then the check. The budget check runs before the phase changes to check, so a
 	// row that runs out of budget is never shown in the check phase.
 	now := j.d.Now()
@@ -283,6 +365,7 @@ func (j *Job) runRow(ctx context.Context, rw RowWriter, t target.Target, cfg *co
 		}
 		limit = remaining
 	}
+
 	if err := rw.SetPhase(ctx, row.ID, "check"); err != nil {
 		return "", false, fmt.Errorf("set phase row %d: %w", row.ID, err)
 	}
@@ -292,7 +375,7 @@ func (j *Job) runRow(ctx context.Context, rw RowWriter, t target.Target, cfg *co
 	}
 	runDir := *row.RunDir
 	kind := rclone.Kind(t.Kind())
-	src := sourceRoot(cfg, row.FY)
+	src := sourceRoot(cfg, occ.lease.ReadPath, row.FY)
 	remote := t.Remote(target.Pass{FY: row.FY})
 	args, buildErr := rclone.BuildAudit(kind, src, remote, runDir, rclone.TreeOpts{WholeDrive: cfg.Source.Mode == "whole_drive"}, oneWay)
 
@@ -468,13 +551,14 @@ func (j *Job) entryTimes(src, remote string, kind rclone.Kind, entries []rclone.
 	return srcTimes, destTimes
 }
 
-// sourceRoot is the source folder of a pass: the FY folder in fy mode, the source path otherwise
-// (the runner uses the same rule for transfers).
-func sourceRoot(cfg *config.Config, fyName string) string {
+// sourceRoot is the source folder of a pass under root (the snapshot read path, or the drive): the FY folder in
+// fy mode, root otherwise (the runner uses the same rule for transfers). root is never cleaned: a volume or
+// snapshot root keeps its trailing backslash.
+func sourceRoot(cfg *config.Config, root, fyName string) string {
 	if cfg.Source.Mode == fy.ModeFY && fyName != "" {
-		return filepath.Join(cfg.Source.Path, fyName)
+		return source.JoinRel(root, fyName)
 	}
-	return cfg.Source.Path
+	return root
 }
 
 // readDiff parses a --combined file. ok is false when the file is missing or does not parse.

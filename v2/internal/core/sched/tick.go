@@ -63,6 +63,8 @@ type Scheduler struct {
 	procStartWall   time.Time
 	loggedInstErr   bool
 	lastFlagIgnored time.Time
+	// auditKeyLogged is the jobs.weekly_audit value last logged as ignored ("" when none was).
+	auditKeyLogged string
 }
 
 // New constructs a Scheduler.
@@ -158,13 +160,15 @@ func (s *Scheduler) Tick(ctx context.Context) TickReport {
 		return rep
 	}
 
-	// 5. Evaluate job table candidates.
+	s.logIgnoredAuditKey(cfg)
+
+	// 5. Evaluate job table candidates. Manual-only rows (weekly_audit) are never queued and never MISSED.
 	var cands []candidate
 	for idx, row := range Jobs() {
 		if ctx.Err() != nil {
 			return rep
 		}
-		if !row.Enabled(cfg) {
+		if row.ManualOnly || !row.Enabled(cfg) {
 			continue
 		}
 		cand, ok, err := s.evalRow(ctx, cfg, row, idx, now)
@@ -325,4 +329,20 @@ func (s *Scheduler) cfg() *config.Config {
 		return nil
 	}
 	return s.d.Config()
+}
+
+// logIgnoredAuditKey writes one warning per service start (and again when the value changes) while config.toml
+// still sets jobs.weekly_audit: the key is ignored, because the weekly full check runs inside the backup on check
+// nights on the backup's own snapshot (P118, P120).
+func (s *Scheduler) logIgnoredAuditKey(cfg *config.Config) {
+	v := cfg.Jobs.WeeklyAudit
+	s.mu.Lock()
+	already := s.auditKeyLogged == v
+	s.auditKeyLogged = v
+	s.mu.Unlock()
+	if v == "" || already {
+		return
+	}
+	s.d.Log.Warn("weekly_audit_schedule_ignored", applog.KeyEvent, applog.EvTick, "value", v,
+		"why", "jobs.weekly_audit is ignored: the weekly full check runs inside the backup on check nights; Verify now runs the check on demand")
 }

@@ -20,7 +20,7 @@ func Default() Config {
 			NoOutputMinutes: 45,
 		},
 		Jobs: Jobs{
-			WeeklyAudit:   "weekly sun 06:00",
+			WeeklyAudit:   "", // ignored: the weekly full check runs inside the backup on check nights (P118, P120)
 			AuditMaxHours: 8,
 			WeeklyReport:  true,
 			MonthlyReport: true,

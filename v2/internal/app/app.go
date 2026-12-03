@@ -170,16 +170,25 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 		Log:    log,
 	})
 
-	// M6-C20c (D-218): the weekly_audit driver and the weekly/monthly report closure replace the M1 stubs.
+	// The snapshot manager keeps its ledger in the database; it deletes only snapshots it recorded (P67, P151).
+	var vss winsys.Snapshots = winsys.VSS{}
+	if seams.snapshots != nil {
+		vss = seams.snapshots
+	}
+	snapMgr := &snap.Manager{VSS: vss, Ledger: db, Now: nowFn, Log: log}
+
+	// M6-C20c (D-218): the weekly_audit driver ("Verify now", on its own snapshot, P118) and the weekly/monthly
+	// report closure replace the M1 stubs.
 	auditJob := audit.New(audit.Deps{
-		Store:   db,
-		Tool:    *a.Tool,
-		Targets: a.Targets,
-		Notify:  a.Notify,
-		Source:  auditSourceFS{},
-		Config:  a.Config,
-		Now:     nowFn,
-		Log:     log,
+		Store:     db,
+		Tool:      *a.Tool,
+		Targets:   a.Targets,
+		Notify:    a.Notify,
+		Source:    auditSourceFS{},
+		Config:    a.Config,
+		Now:       nowFn,
+		Log:       log,
+		Snapshots: snapMgr,
 	})
 	reportRun := func(ctx context.Context, kind report.Kind, scheduledFor time.Time) (string, string) {
 		// Env is zero: the dashboard link falls back to the OS hostname and lookup, as the notifier does.
@@ -194,12 +203,6 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 		}, kind, scheduledFor)
 	}
 
-	// The snapshot manager keeps its ledger in the database; it deletes only snapshots it recorded (P67, P151).
-	var vss winsys.Snapshots = winsys.VSS{}
-	if seams.snapshots != nil {
-		vss = seams.snapshots
-	}
-	snapMgr := &snap.Manager{VSS: vss, Ledger: db, Now: nowFn, Log: log}
 	// The trace "boot" is this process start (SIMULATION s3.1a): the machine boot ID alone would be shared by the
 	// service, `aam run` and the watchdog, each restarting seq at 1.
 	trace := flowtrace.New(p.TraceDir(), fmt.Sprintf("%s/pid%d/%s", a.BootID, a.PID, a.startTime.UTC().Format("20060102T150405.000Z")), nowFn, log)

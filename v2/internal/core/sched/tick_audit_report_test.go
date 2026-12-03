@@ -91,48 +91,50 @@ func missedCountOf(t *testing.T, r store.Run) int {
 	return int(v)
 }
 
-// TCK-026: weekly_audit is one occurrence per target. With [nas] present the Sunday 06:00 occurrence
-// enqueues a cloud row and a nas row, each with deadline due+audit_max_hours (8 h). Without [nas] only
-// the cloud row is written. The clock is 01:00 UTC on Sunday 29 Nov, which is 06:30 IST, so a due time
-// computed in UTC would not fire at all.
-func TestTCK026_WeeklyAuditOneRowPerTarget(t *testing.T) {
+// TCK-026, changed by P118/P120: the weekly full check runs inside the backup on check nights, so the scheduler
+// no longer queues weekly_audit. Even with jobs.weekly_audit set and the Sunday 06:00 time passed, a tick writes no
+// weekly_audit row for either target. The job-table rows stay (manual only: "Verify now" and the dashboard read
+// them), heavy, with the audit_max_hours budget; the nas row is enabled only with [nas].
+func TestTCK026_WeeklyAuditNotScheduled(t *testing.T) {
 	ctx := context.Background()
 	ist := buildinfo.IST()
 	installed := time.Date(2026, 11, 28, 10, 0, 0, 0, ist)
-	auditDue := time.Date(2026, 11, 29, 6, 0, 0, 0, ist)
-	nowUTC := time.Date(2026, 11, 29, 1, 0, 0, 0, time.UTC)
+	nowUTC := time.Date(2026, 11, 29, 1, 0, 0, 0, time.UTC) // Sunday 06:30 IST
 
-	t.Run("nas_present_two_rows", func(t *testing.T) {
+	t.Run("nas_present_no_rows", func(t *testing.T) {
 		s, env, cfg := newTickNASEnv(t, nowUTC, installed)
+		cfg.Jobs.WeeklyAudit = "weekly sun 06:00" // an old config still sets it: ignored
 		seedScheduleFloors(t, env, installed, jobTarget{"weekly_audit", "cloud"}, jobTarget{"weekly_audit", "nas"})
 
-		rep := s.Tick(ctx)
-		if len(rep.Errors) != 0 {
-			t.Fatalf("tick errors: %v", rep.Errors)
+		for i := 0; i < 2; i++ {
+			rep := s.Tick(ctx)
+			if len(rep.Errors) != 0 {
+				t.Fatalf("tick errors: %v", rep.Errors)
+			}
+			for _, occ := range append(append([]sched.Occ{}, rep.Enqueued...), rep.GapRows...) {
+				if occ.Job == "weekly_audit" {
+					t.Fatalf("tick wrote a weekly_audit occurrence: %+v", occ)
+				}
+			}
 		}
 		for _, tg := range []string{"cloud", "nas"} {
-			rows := listTickRuns(t, env, "weekly_audit", tg)
-			row := queuedScheduledAt(rows, auditDue)
-			if row == nil {
-				t.Fatalf("no QUEUED weekly_audit/%s row for %v; rows=%+v", tg, auditDue, rows)
-			}
-			if n := countRowsAt(rows, auditDue); n != 1 {
-				t.Fatalf("weekly_audit/%s has %d rows at %v, want 1", tg, n, auditDue)
-			}
-			if want := auditDue.Add(8 * time.Hour); row.DeadlineAt == nil || !row.DeadlineAt.Equal(want) {
-				t.Fatalf("weekly_audit/%s deadline = %v, want %v (due+8h)", tg, row.DeadlineAt, want)
+			if rows := listTickRuns(t, env, "weekly_audit", tg); len(rows) != 0 {
+				t.Fatalf("weekly_audit/%s has %d rows, want none: %+v", tg, len(rows), rows)
 			}
 		}
 
-		// Job table rows for weekly_audit (s6.1 rows 3-4).
 		seen := map[string]bool{}
 		for _, row := range sched.Jobs() {
 			if row.Job != "weekly_audit" {
 				continue
 			}
 			seen[row.Target] = true
-			if row.Worker != "heavy" || !row.HasMissed {
-				t.Fatalf("weekly_audit/%s worker=%s hasMissed=%v, want heavy/true", row.Target, row.Worker, row.HasMissed)
+			if !row.ManualOnly || row.HasMissed || row.Worker != "heavy" {
+				t.Fatalf("weekly_audit/%s manualOnly=%v hasMissed=%v worker=%s, want true/false/heavy",
+					row.Target, row.ManualOnly, row.HasMissed, row.Worker)
+			}
+			if !row.Enabled(cfg) {
+				t.Fatalf("weekly_audit/%s not enabled: Verify now needs it", row.Target)
 			}
 			if got := row.Budget(cfg); got != 8*time.Hour {
 				t.Fatalf("weekly_audit/%s budget = %v, want 8h", row.Target, got)
@@ -141,36 +143,17 @@ func TestTCK026_WeeklyAuditOneRowPerTarget(t *testing.T) {
 		if !seen["cloud"] || !seen["nas"] {
 			t.Fatalf("job table weekly_audit targets = %v, want cloud and nas", seen)
 		}
-
-		// Second tick at the same instant enqueues no audit occurrence (dedupe, TCK-015/203 spirit).
-		rep2 := s.Tick(ctx)
-		for _, occ := range rep2.Enqueued {
-			if occ.Job == "weekly_audit" {
-				t.Fatalf("second tick re-enqueued weekly_audit: %+v", occ)
-			}
-		}
-		for _, tg := range []string{"cloud", "nas"} {
-			if n := countRowsAt(listTickRuns(t, env, "weekly_audit", tg), auditDue); n != 1 {
-				t.Fatalf("after second tick weekly_audit/%s has %d rows at %v, want 1", tg, n, auditDue)
-			}
-		}
 	})
 
-	t.Run("no_nas_only_cloud_row", func(t *testing.T) {
-		s, env, cfg := newTickNASEnv(t, nowUTC, installed)
+	t.Run("empty_key_still_enabled_for_verify_now", func(t *testing.T) {
+		_, _, cfg := newTickNASEnv(t, nowUTC, installed)
+		cfg.Jobs.WeeklyAudit = ""
+		for _, row := range sched.Jobs() {
+			if row.Job == "weekly_audit" && !row.Enabled(cfg) {
+				t.Fatalf("weekly_audit/%s disabled by an empty jobs.weekly_audit", row.Target)
+			}
+		}
 		cfg.NAS = nil
-		seedScheduleFloors(t, env, installed, jobTarget{"weekly_audit", "cloud"})
-
-		rep := s.Tick(ctx)
-		if len(rep.Errors) != 0 {
-			t.Fatalf("tick errors: %v", rep.Errors)
-		}
-		if queuedScheduledAt(listTickRuns(t, env, "weekly_audit", "cloud"), auditDue) == nil {
-			t.Fatalf("no QUEUED weekly_audit/cloud row for %v", auditDue)
-		}
-		if rows := listTickRuns(t, env, "weekly_audit", "nas"); len(rows) != 0 {
-			t.Fatalf("weekly_audit/nas has %d rows without [nas], want none", len(rows))
-		}
 		for _, row := range sched.Jobs() {
 			if row.Job == "weekly_audit" && row.Target == "nas" && row.Enabled(cfg) {
 				t.Fatalf("weekly_audit/nas enabled without [nas]")
@@ -179,62 +162,33 @@ func TestTCK026_WeeklyAuditOneRowPerTarget(t *testing.T) {
 	})
 }
 
-// TCK-026 catch-up (supplementary): weekly_audit has HasMissed=yes, so skipped Sundays become one
-// MISSED gap row per target. The two targets are measured separately. The cloud leg has a last row
-// on 15 Nov (one skipped Sunday, 22 Nov). The nas leg has no row since install on 10 Nov (two skipped
-// Sundays, 15 and 22 Nov, one gap row with missed_count 2). Neither target masks the other.
-func TestTCK026_WeeklyAuditCatchUpIsPerTarget(t *testing.T) {
+// TCK-026 catch-up, changed by P118/P120: skipped Sundays no longer give MISSED gap rows. An old finished
+// weekly_audit row stays readable and untouched.
+func TestTCK026_WeeklyAuditNoCatchUp(t *testing.T) {
 	ctx := context.Background()
 	ist := buildinfo.IST()
 	installed := time.Date(2026, 11, 10, 10, 0, 0, 0, ist)
-	auditDue := time.Date(2026, 11, 29, 6, 0, 0, 0, ist)
 	nowUTC := time.Date(2026, 11, 29, 1, 0, 0, 0, time.UTC)
+	old := time.Date(2026, 11, 15, 6, 0, 0, 0, ist)
 
-	s, env, _ := newTickNASEnv(t, nowUTC, installed)
+	s, env, cfg := newTickNASEnv(t, nowUTC, installed)
+	cfg.Jobs.WeeklyAudit = "weekly sun 06:00"
 	seedScheduleFloors(t, env, installed, jobTarget{"weekly_audit", "cloud"}, jobTarget{"weekly_audit", "nas"})
-	seedFinishedScheduled(t, env, "weekly_audit", "cloud", time.Date(2026, 11, 15, 6, 0, 0, 0, ist), status.Verified)
+	seedFinishedScheduled(t, env, "weekly_audit", "cloud", old, status.Verified)
 
 	rep := s.Tick(ctx)
 	if len(rep.Errors) != 0 {
 		t.Fatalf("tick errors: %v", rep.Errors)
 	}
-
 	cloudRows := listTickRuns(t, env, "weekly_audit", "cloud")
-	cloudGap := gapRowsOf(cloudRows)
-	if len(cloudGap) != 1 {
-		t.Fatalf("weekly_audit/cloud gap rows = %d, want 1; rows=%+v", len(cloudGap), cloudRows)
+	if len(cloudRows) != 1 || cloudRows[0].Status != string(status.Verified) || !cloudRows[0].ScheduledFor.Equal(old) {
+		t.Fatalf("weekly_audit/cloud rows = %+v, want only the old VERIFIED row", cloudRows)
 	}
-	if want := time.Date(2026, 11, 22, 6, 0, 0, 0, ist); !cloudGap[0].ScheduledFor.Equal(want) {
-		t.Fatalf("weekly_audit/cloud gap scheduled_for = %v, want %v", cloudGap[0].ScheduledFor, want)
+	if g := gapRowsOf(cloudRows); len(g) != 0 {
+		t.Fatalf("weekly_audit/cloud gap rows = %d, want 0", len(g))
 	}
-	if n := missedCountOf(t, cloudGap[0]); n != 1 {
-		t.Fatalf("weekly_audit/cloud missed_count = %d, want 1", n)
-	}
-	if queuedScheduledAt(cloudRows, auditDue) == nil {
-		t.Fatalf("no QUEUED weekly_audit/cloud row for %v", auditDue)
-	}
-
-	nasRows := listTickRuns(t, env, "weekly_audit", "nas")
-	nasGap := gapRowsOf(nasRows)
-	if len(nasGap) != 1 {
-		t.Fatalf("weekly_audit/nas gap rows = %d, want 1; rows=%+v", len(nasGap), nasRows)
-	}
-	if want := time.Date(2026, 11, 15, 6, 0, 0, 0, ist); !nasGap[0].ScheduledFor.Equal(want) {
-		t.Fatalf("weekly_audit/nas gap scheduled_for = %v, want %v", nasGap[0].ScheduledFor, want)
-	}
-	if n := missedCountOf(t, nasGap[0]); n != 2 {
-		t.Fatalf("weekly_audit/nas missed_count = %d, want 2", n)
-	}
-	if queuedScheduledAt(nasRows, auditDue) == nil {
-		t.Fatalf("no QUEUED weekly_audit/nas row for %v", auditDue)
-	}
-
-	// Idempotent: the next tick at the same instant writes no audit rows.
-	rep2 := s.Tick(ctx)
-	for _, occ := range append(append([]sched.Occ{}, rep2.Enqueued...), rep2.GapRows...) {
-		if occ.Job == "weekly_audit" {
-			t.Fatalf("second tick wrote weekly_audit occurrence again: %+v", occ)
-		}
+	if rows := listTickRuns(t, env, "weekly_audit", "nas"); len(rows) != 0 {
+		t.Fatalf("weekly_audit/nas rows = %+v, want none", rows)
 	}
 }
 

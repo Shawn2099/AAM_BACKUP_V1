@@ -69,6 +69,7 @@ type fixture struct {
 	src       *fakeSource
 	cloud     *fakeTarget
 	nas       *fakeTarget
+	snaps     Snapshotter // nil reads the drive
 }
 
 func newFixture(t *testing.T, o fixtureOpt) *fixture {
@@ -240,14 +241,15 @@ func (fx *fixture) runCtx(ctx context.Context, rows ...store.Run) error {
 	fx.t.Setenv("AAM_FAKERCLONE_CALLS", fx.callsPath)
 	tool := rclone.NewTool(fx.exe, fx.env.Clock.Now, fx.stopGrace, nil)
 	job := New(Deps{
-		Store:   fx.env.DB,
-		Tool:    *tool,
-		Targets: map[string]target.Target{"cloud": fx.cloud, "nas": fx.nas},
-		Notify:  fx.notify,
-		Source:  fx.src,
-		Config:  func() *config.Config { return &fx.cfg },
-		Now:     fx.env.Clock.Now,
-		Log:     slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Store:     fx.env.DB,
+		Tool:      *tool,
+		Targets:   map[string]target.Target{"cloud": fx.cloud, "nas": fx.nas},
+		Notify:    fx.notify,
+		Source:    fx.src,
+		Config:    func() *config.Config { return &fx.cfg },
+		Now:       fx.env.Clock.Now,
+		Log:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Snapshots: fx.snaps,
 	})
 	return job.Run(ctx, rows, fx.rw)
 }
