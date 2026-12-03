@@ -5,7 +5,8 @@ import (
 	"strings"
 )
 
-// DefaultRerunCap is the most paths a rerun may exclude (ARCHITECTURE section 6): more than that points to
+// DefaultRerunCap is the most locked or unreadable paths a rerun may exclude (ARCHITECTURE section 6; names ending
+// in a dot or a space do not count, P159): more than that points to
 // a broken source, not to locked files.
 const DefaultRerunCap = 200
 

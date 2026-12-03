@@ -45,8 +45,7 @@ type Answers struct {
 	NASShutdownAfterBackup bool   `json:"nas_shutdown_after_backup"`
 }
 
-// NAS defaults, the same as config's [nas] table defaults (config.defaultNAS, unexported there;
-// TestAnswersNASDefaultsMatchConfig keeps them equal).
+// Retention default of the answers; schedule and budget come from config.DefaultNAS (P193).
 const (
 	answersNASRetentionDays = 90
 )

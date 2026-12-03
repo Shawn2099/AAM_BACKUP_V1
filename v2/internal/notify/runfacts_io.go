@@ -98,7 +98,7 @@ func (n *Notifier) runFactsRunEnd(ctx context.Context, run store.Run) error {
 	}
 
 	if out.TimeLimit {
-		vars := map[string]string{"target": target, "fy": run.FY, "days": strconv.Itoa(in.TimeLimitNights)}
+		vars := map[string]string{"target": target, "fy": run.FY}
 		errs = append(errs, n.Raise(ctx, Event{Code: faults.CodeRUN01, Target: run.Target, FY: run.FY, RunID: &runID, Vars: vars}))
 	}
 

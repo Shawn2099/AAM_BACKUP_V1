@@ -82,7 +82,7 @@ func TestNTF046_FirstUploadDoneInfoToReports(t *testing.T) {
 }
 
 // NTF-051: PARTIAL first_upload raises nothing: no mail, no incident, no notification row.
-// The control sub-case proves the rig does send for PARTIAL time_limit, so the empty result is meaningful.
+// PARTIAL time_limit is silent too for a single night (P190); the control that does mail is PARTIAL errors.
 func TestNTF051_PartialFirstUploadSendsNothing(t *testing.T) {
 	t.Run("partial_first_upload_is_silent", func(t *testing.T) {
 		rig := newNTFRig(t, ntfRigOpts{alerts: []string{"ops@example.test"}, reports: []string{"rep@example.test"}})

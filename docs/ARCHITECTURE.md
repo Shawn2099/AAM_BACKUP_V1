@@ -373,7 +373,7 @@ The scheduler queues nothing (backups, reports, maintenance) while the clock is 
 |---|---|---|---|
 | SUCCESS | All copied, deletions applied, check passed | yes | **yes** |
 | SKIPPED_FILES | Same, except named unreadable paths | yes | no |
-| PARTIAL | Window ended or errors remained | no | no |
+| PARTIAL | Window ended or errors remained. A night that stops at the time limit (`time_limit`) is on the dashboard only; AAM-RUN-01 is mailed once when it happens 3 nights in a row for the same destination and year (`notify.TimeLimitMailNights`, P190, C1, P164) and closes on a good night | no | no |
 | CHECK_FAILED | Check found a difference that repair did not fix | no | no |
 | FAILED, BLOCKED, MISSED, ABANDONED | Did not complete | no | no |
 

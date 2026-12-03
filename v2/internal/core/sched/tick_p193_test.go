@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"aam/internal/buildinfo"
+	"aam/internal/config"
 	"aam/internal/store"
 )
 
@@ -19,8 +20,9 @@ func TestTickP193_NASQueuedBeforeCloudAtTheSameMinute(t *testing.T) {
 	due := time.Date(2026, 11, 28, 23, 0, 0, 0, ist)
 
 	s, env, cfg := newTickNASEnv(t, now, installed)
-	cfg.Cloud.Schedule, cfg.Cloud.MaxHours = "daily 23:00", 7
-	cfg.NAS.Schedule, cfg.NAS.MaxHours = "daily 23:00", 3
+	d, dn := config.Default(), config.DefaultNAS()
+	cfg.Cloud.Schedule, cfg.Cloud.MaxHours = d.Cloud.Schedule, d.Cloud.MaxHours
+	cfg.NAS.Schedule, cfg.NAS.MaxHours = dn.Schedule, dn.MaxHours
 	if err := env.DB.Write(ctx, func(tx *store.Tx) error {
 		for _, tg := range []string{"cloud", "nas"} {
 			if err := tx.SetTime(ctx, store.KeyScheduleChangedAt("backup", tg), installed); err != nil {
