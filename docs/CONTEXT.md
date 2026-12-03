@@ -30,7 +30,8 @@ The first idea was no VSS: a locked file is picked up by a later night. Decided 
 
 - Agree requirements and architecture before changing code.
 - Prove behaviour by experiment or a verified source; say what is unproven.
-- Roles (P126): the main session plans, orchestrates and verifies; Opus and Sonnet subagents build, test and run experiments. Haiku is used for research.
+- Roles (P126, P141): the main session plans, orchestrates and verifies; Opus and Sonnet subagents build and test; Sonnet or Haiku subagents run experiments on the trial box or the development PC. Haiku is also used for research.
+- Version 1 targets Windows Server 2016 only (P140).
 - Replies: plain, short, with a recommendation.
 - Commit and push regularly on `aam-rclone-go`, each commit a verified piece (P133). Branch and author rules are in `../AGENTS.md`.
 

@@ -20,7 +20,7 @@ A row is accepted only when it is `shown` at **every** level in its "Levels" col
 
 ## 2. Release gates
 
-Version 1 is deliverable software (P134). It is released when all of these hold. Everything is shown on Windows Server 2016 first.
+Version 1 is deliverable software for **Windows Server 2016 only** (P134, P140). It is released when all of these hold. Accepted by the owner (P138).
 
 | Gate | Condition |
 |---|---|
@@ -29,7 +29,7 @@ Version 1 is deliverable software (P134). It is released when all of these hold.
 | G3 | The two-year lanes (L20 A to E) pass |
 | G4 | L19: 14 real nights unattended, destinations match every morning, no unexpected mail |
 | G5 | Proofs 5, 6, 7, 14 pass on the real NAS and bucket; proof 9 on a lab clock |
-| G6 | Installer: clean install, upgrade over a running service, uninstall, on Server 2016. Windows 10 and 11 follow after Server 2016 passes (P134) |
+| G6 | Installer: clean install, upgrade over a running service, uninstall, on Server 2016 |
 | G7 | A release build ignores every lab setting; `go vet`, tests and `govulncheck` clean; licences file regenerated |
 | G8 | `STATUS.md` lists no open finding rated most serious (R) or install (I) |
 
@@ -160,7 +160,7 @@ Each is closed only by a test that fails on the old code and passes on the new.
 
 | # | What | Where | Needs | Phase | State |
 |---|---|---|---|---|---|
-| 1 | Snapshot on Windows 10/11 | H | Elevated window on a Windows 10 or 11 machine | 0 | — |
+| 1 | Snapshot on Windows 10/11 | H | — | after version 1 | out of version 1 (P140) |
 | 2 | Shadow storage; Previous Versions kept | T; L11 | Trial box | 0, B | — |
 | 3 | Tally opens a snapshot copy (Should) | H | Tally install | H | — |
 | 4 | Skip rerun in the product; `--retries 1` | C (local run in progress), T | — | 0, B | — |
@@ -177,7 +177,7 @@ Each is closed only by a test that fails on the old code and passes on the new.
 | 15 | Watchdog and recovery | T; L14 | Trial box, lab service | F | — |
 | 16 | Upgrade over a running install | T | Trial box, lab service | G | — |
 | 17 | Self-repair | C; L18 | — | E | — |
-| 18 | Defender on the unsigned build | T, H | Clean Server 2016 and Windows 11 | G | — |
+| 18 | Defender on the unsigned build | T | Clean Server 2016 (Windows 11 is out of version 1, P140) | G | — |
 
 ## 6. Scenarios to lanes
 
@@ -219,18 +219,18 @@ Every Must scenario has a lane. Scenarios that only hardware can show are marked
 
 The demo (L00) is rerun after every phase; its expected-against-actual report is kept each time, so the differences can be seen to shrink.
 
-## 8. Waiting for the owner
+## 8. Owner's answers
 
-Proposed by the main session on 2026-12-03, with a recommendation each. Until answered, the recommendation is **not** acted on where it changes a machine or the repository history.
+All items were accepted on 2026-12-03 (P132–P140). Nothing is waiting.
 
 | # | Question | Recommendation |
 |---|---|---|
 | 1 | Changes to the trial box for the lab | **Answered (P132):** full freedom. The old `AamBackup` service and `C:\AAMBackup` are still left alone unless the owner says otherwise |
 | 2 | Commits | **Answered (P133):** commit and push regularly |
 | 3 | Release gates | **Answered (P134):** version 1 is deliverable software; Server 2016 first |
-| 4 | A restore drill in the harness (copy a file back from NAS main, `_versions` and the bucket stand-in) although restore features are out of scope (P20) | Add; it is the only proof a backup can be used |
+| 4 | Restore drill in the harness | **Answered (P138):** added |
 | 5 | SC-12 | **Answered (P135):** the mail is acceptable; it names the folders |
-| 6 | SC-27: a year left unfinished on one destination for more than a year | **Open; suggestion given 2026-12-03:** treat any unfinished year like the previous year: it stays held for that destination with the same two choices. "7 more days" backs it up nightly again until its final backup succeeds (this is the manual sync); "accept and retire" closes it. No new mechanism |
+| 6 | SC-27 | **Answered (P139):** an unfinished year stays held; "7 more days" backs it up nightly again; "accept and retire" closes it |
 | 7 | SC-43 | **Answered (P137):** backed up as they are |
 | 8 | SC-17, SC-18 | **Answered (P136):** only if reliable and accurate; in the UI round |
-| 9 | Windows 10/11 | **Answered (P134):** Server 2016 first; Windows 10 and 11 after |
+| 9 | Windows 10/11 | **Answered (P140):** version 1 is Server 2016 only |

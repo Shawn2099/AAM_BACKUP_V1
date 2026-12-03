@@ -143,7 +143,7 @@ New: the snapshot step.
   - rv 9 (another snapshot in progress);
   - an "Initialization failure" exception (VSS disabled) [exp B5].
 - **Snapshot lost mid-run:** rclone exits 3, deletes nothing and loses nothing [exp B3, B5]. FAILED, with no skip rerun; the next night repeats.
-- **Windows 10/11:** Microsoft documents `Win32_ShadowCopy` as "no client supported" (V11). Until Proof 1 passes, client Windows runs from the drive and says so (accepted, P102–P107).
+- **Windows 10/11:** out of version 1 (P140). Microsoft documents `Win32_ShadowCopy` as "no client supported" (V11); Proof 1 and client support are for a later version.
 - **Shadow storage:** the default location may be `C:` with no limit [exp B-lifetime]; a small cap drops the snapshot [exp B5]. Setup reports location, maximum and existing snapshots, and changes nothing (accepted, P102–P107).
 
 UNPROVEN: Windows 10/11 (Proof 1), storage and "Previous Versions" (Proof 2), Tally consistency (Proof 3), lost snapshot through the product (Proof 11).

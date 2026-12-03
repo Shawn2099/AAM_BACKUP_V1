@@ -157,6 +157,10 @@ The plan in `PLAN.md` listed these as recommendations. The owner replied "fix th
 | P135 | SC-12: when staff move client folders from the old year to the new one in April, the large-deletion mail is acceptable. It names the folders. |
 | P136 | SC-17, SC-18: warn about an early or oddly named next-year folder, and about files outside year folders, only if the warning is reliable and accurate. A warning that can be wrong is not shown. |
 | P137 | SC-43: large files that change every day (PST, Tally data) are backed up as they are. |
+| P138 | Everything listed in `ACCEPTANCE.md` section 8 is accepted as recommended: the release gates, and a restore drill in the harness (files copied back from NAS main, `_versions` and the bucket stand-in and compared). |
+| P139 | SC-27: any year left unfinished on a destination is treated like the previous year. It stays held for that destination; "7 more days" backs it up nightly again until its final backup succeeds; "accept and retire" closes it. No separate manual sync. |
+| P140 | Version 1 is built for Windows Server 2016 only. Windows 10 and 11 are out of version 1: no build work, tests or proofs for them now. Replaces C6 for version 1; refines P134. |
+| P141 | Sonnet or Haiku subagents may be used to run experiments, on the trial box or on the development PC. Refines P126. |
 
 ## Carried over from the archived feature checklist
 

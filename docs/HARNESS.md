@@ -172,6 +172,7 @@ Every lab morning, and at the end of the lane.
 | Honest status | SUCCESS only when the judge's own comparison is clean; a clean comparison is not reported as failed without a named cause |
 | Years | Open, final, held and retired states per destination match the calendar and the scenario; no retirement with a skipped file; no year folder recreated |
 | Mail | The exact set expected: each critical mail present once per day at most, none missing, none extra, none for warnings |
+| Restore drill (P138) | On set days the operator copies files back from NAS main, NAS `_versions` and the bucket stand-in; each must equal the version in the journal |
 | Time | Nothing scheduled ran outside the window; manual runs excepted |
 | Leftovers | No snapshot made by the program remains; snapshots made by others still exist; no stray rclone process; NAS off when it should be |
 | Told in time | A stopped or failing backup produces a mail by the next 07:00 check |
@@ -298,7 +299,7 @@ Left for the real NAS and bucket (phase H of `PLAN.md`):
 - a real NAS disk filling (Proof 6);
 - bucket versions, the 90-day rule and cost (Proof 7); content comparison against a real bucket (Proof 14);
 - real upload speed; real Gmail delivery; real Tally data opening after restore (Proof 3);
-- Windows 10/11 (the harness runs there too, once Proof 1 passes);
+- Windows 10/11: out of version 1 (P140);
 - a real power cut with the disk cache lost, unless the owner approves real restarts of the trial box.
 
 ## 10. Results

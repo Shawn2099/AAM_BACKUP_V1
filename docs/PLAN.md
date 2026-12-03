@@ -2,6 +2,10 @@
 
 How `ARCHITECTURE.md` (draft 6) is built. Decisions are in `DECISIONS.md` (P117–P122 belong to this plan). Paths are under `v2/internal/`.
 
+**Target (P140):** version 1 is built and proven for Windows Server 2016 only. Windows 10 and 11 get no build work, tests or proofs in version 1; on them the program is unsupported, not blocked.
+
+**Experiments (P141):** Sonnet or Haiku agents run experiments on the trial box or the development PC; the main session reads and checks their reports.
+
 ## 1. Reuse or rewrite
 
 | Code | Choice | Why |
@@ -165,7 +169,7 @@ It changes nothing and contains no file names unless asked. It reuses the doctor
 
 ### Restore drill
 
-Proposed (`ACCEPTANCE.md` section 8, item 4): on set days the harness operator copies files back from NAS main, NAS `_versions` and the bucket stand-in and the judge compares them with the journal.
+Accepted (P138): on set days the harness operator copies files back from NAS main, NAS `_versions` and the bucket stand-in and the judge compares them with the journal.
 
 ### Changes made to the trial box by the lab
 
