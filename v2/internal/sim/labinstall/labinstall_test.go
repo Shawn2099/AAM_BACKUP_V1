@@ -186,7 +186,10 @@ func TestInstallStopsAtFailure(t *testing.T) {
 func TestInputsRefused(t *testing.T) {
 	cases := map[string]func(*Inputs){
 		"exe outside bin":  func(in *Inputs) { in.Exe = `C:\AAMBackup\aam.exe` },
-		"remote nas":       func(in *Inputs) { in.Scenario.Lab.NAS = "remote" },
+		"remote scenario, stand-in plan": func(in *Inputs) { in.Scenario.Lab.NAS = "remote" },
+		"remote plan, stand-in scenario": func(in *Inputs) {
+			_ = in.Plan.UseRemoteNAS(`\\HOST\aam_nas\aam_sim_x`, "u")
+		},
 		"mail user":        func(in *Inputs) { in.MailUser = "aamlab-L00c" },
 		"no admin pass":    func(in *Inputs) { in.AdminPassword = "" },
 		"admin pass lines": func(in *Inputs) { in.AdminPassword = "a\nb" },

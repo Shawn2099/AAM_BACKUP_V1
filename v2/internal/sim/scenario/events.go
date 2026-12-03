@@ -17,6 +17,11 @@ type Lab struct {
 	NASVolumeMB   int     `toml:"nas_volume_mb"`    // > 0: the NAS share is on a lab virtual disk of this size
 	SourceVolMB   int     `toml:"source_volume_mb"` // > 0: the source is on a lab virtual disk of this size
 	JudgeAt       string  `toml:"judge_at"`         // lab time of the morning judgment, default "07:30"
+	// NASPath and NASUser are for nas = "remote" only: the lane's own folder on the real NAS share
+	// (\\host\share\aam_sim_<lane>; the product's nas.path is its "main" subfolder) and the share login. The
+	// password is never in a scenario: aamsim takes it from AAM_INT_NAS_PASSWORD (labfile.RemoteNASPasswordEnv).
+	NASPath string `toml:"nas_path"`
+	NASUser string `toml:"nas_user"`
 	ReactionDelay string  `toml:"-"`
 }
 

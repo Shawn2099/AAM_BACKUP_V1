@@ -24,7 +24,7 @@ func LedgerPath(p labfile.Plan) string { return filepath.Join(p.Base, "ledger.js
 func GuardFor(p labfile.Plan) ledger.Guard {
 	return ledger.Guard{
 		Prefix:     p.Prefix,
-		Roots:      []string{p.Base, filepath.Dir(p.Source), filepath.Dir(p.NASDir)},
+		Roots:      p.PurgeRoots(),
 		LabService: p.ServiceName,
 		LabTask:    p.TaskName,
 	}
@@ -90,8 +90,9 @@ func Cleanup(p labfile.Plan, purge bool, log func(string, ...any)) ([]string, er
 	// Lab objects not in the ledger but named for the lane (from a run whose ledger was lost) are listed,
 	// not touched: the guard refuses to remove what was not recorded.
 	if purge {
-		for _, d := range []string{p.Base, filepath.Dir(p.Source), filepath.Dir(p.NASDir)} {
-			if !strings.Contains(strings.ToLower(d), `\aam_sim\`) {
+		for _, d := range p.PurgeRoots() {
+			// A remote NAS lane folder (\\host\share\aam_sim...) was checked by labfile.UseRemoteNAS.
+			if !strings.Contains(strings.ToLower(d), `\aam_sim\`) && !(p.NASRemote && d == p.NASDir) {
 				lines = append(lines, "purge refused for "+d)
 				continue
 			}

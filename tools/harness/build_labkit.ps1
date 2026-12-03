@@ -29,11 +29,14 @@ try {
     if ($LASTEXITCODE) { throw 'aamsim build failed' }
     & go build -trimpath -tags sim -o (Join-Path $Out 'aamsim-nasoff.exe') ./cmd/aamsim-nasoff
     if ($LASTEXITCODE) { throw 'aamsim-nasoff build failed' }
+    & go build -trimpath -o (Join-Path $Out 'nasprobe.exe') ./cmd/nasprobe
+    if ($LASTEXITCODE) { throw 'nasprobe build failed' }
     & go build -trimpath -tags testseams -ldflags "-s -w -X aam/internal/buildinfo.Version=lab-$rev" -o (Join-Path $Out 'aam.exe') ./cmd/aam
     if ($LASTEXITCODE) { throw 'lab aam build failed' }
 } finally { Pop-Location }
 Copy-Item $Rclone (Join-Path $Out 'rclone.exe') -Force
 Copy-Item (Join-Path $v2 'internal\sim\scenarios\*.toml') $Out -Force
+Copy-Item (Join-Path $PSScriptRoot 'box_lane*.ps1') $Out -Force
 & (Join-Path $Out 'rclone.exe') version | Select-Object -First 1
 "lab kit at $Out (HEAD $rev)"
 Get-ChildItem $Out | Format-Table Name, Length

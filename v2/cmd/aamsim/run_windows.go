@@ -104,6 +104,7 @@ type controller struct {
 	officeT0 time.Time
 
 	productInstalled bool
+	remoteNASUser    *win.WNetUser // the harness's own logon to a real NAS share (lab.nas = "remote")
 }
 
 func cmdRun(args []string) error {
@@ -129,7 +130,7 @@ func cmdRun(args []string) error {
 	if err != nil {
 		return err
 	}
-	plan, err := labfile.NewPlan(sc.Lane.Name, sc.LabIndex(), labfile.Roots{Lab: *labRoot, Src: *srcRoot, Dest: *destRoot})
+	plan, err := lanePlan(sc, labfile.Roots{Lab: *labRoot, Src: *srcRoot, Dest: *destRoot})
 	if err != nil {
 		return err
 	}
@@ -288,6 +289,18 @@ func (c *controller) startActors(admin bool) error {
 	if err != nil {
 		return err
 	}
+	if p.NASRemote {
+		// The real share's password comes from the environment, in memory only: it replaces the generated
+		// stand-in password for this process and is never saved (lab_secrets.json keeps the generated one).
+		pw := os.Getenv(labfile.RemoteNASPasswordEnv)
+		if pw == "" {
+			return fmt.Errorf("remote NAS lane: %s is not set", labfile.RemoteNASPasswordEnv)
+		}
+		sec.NASPassword = pw
+		if err := c.remoteNAS(sec); err != nil {
+			return err
+		}
+	}
 	c.obs, err = actors.OpenObserver(filepath.Join(p.Results, "observed.jsonl"))
 	if err != nil {
 		return err
@@ -344,7 +357,23 @@ func (c *controller) startActors(admin bool) error {
 	c.oper = actors.NewOperator(c.env)
 	c.tail = &trace.Tail{Dir: filepath.Join(p.Home, "trace")}
 	c.logf("actors up: mail 127.0.0.1:%d, internet time https://127.0.0.1:%d, wake 127.0.0.1:%d, NAS %s",
-		p.MailPort, p.NettimePort, p.WakePort, p.NASUNC())
+		p.MailPort, p.NettimePort, p.WakePort, p.NASMainUNC())
+	return nil
+}
+
+// remoteNAS logs the harness on to the real NAS share (in its own logon session, with the lane's user) and
+// makes the lane's main folder, as the client's own NAS folder exists before the program is installed. The
+// judge reads the destination through this logon. It never touches anything outside the lane's folder.
+func (c *controller) remoteNAS(sec *actors.Secrets) error {
+	p := c.plan
+	w := win.WNetUser{User: p.NASUser, Password: sec.NASPassword}
+	if err := w.Connect(p.NASShareRoot); err != nil {
+		return fmt.Errorf("remote NAS logon to %s as %s: %w", p.NASShareRoot, p.NASUser, err)
+	}
+	if err := os.MkdirAll(p.NASMain, 0o755); err != nil {
+		return fmt.Errorf("remote NAS lane folder: %w", err)
+	}
+	c.remoteNASUser = &w
 	return nil
 }
 
@@ -396,6 +425,10 @@ func (c *controller) closeActors() {
 	}
 	if c.nettime != nil {
 		c.nettime.Close()
+	}
+	if c.remoteNASUser != nil {
+		// After the lab service is stopped above: the harness's own logon only.
+		_ = c.remoteNASUser.Disconnect(c.plan.NASShareRoot)
 	}
 	if c.jw != nil {
 		_ = c.jw.Close()
@@ -948,6 +981,12 @@ func (c *controller) morning(n int) error {
 		dest, versions := p.CloudRoot, ""
 		if s.Target == "nas" {
 			dest, versions = p.NASMain, p.VersionsFor(mode)
+			if c.remoteNASUser != nil {
+				// Log on again (a no-op when the logon is still there) so the judge can read the real share.
+				if err := c.remoteNASUser.Connect(p.NASShareRoot); err != nil {
+					c.logf("remote NAS logon before judging: %v", err)
+				}
+			}
 		}
 		switch {
 		case start.IsZero():

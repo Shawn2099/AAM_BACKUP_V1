@@ -25,6 +25,16 @@ func (s *Scenario) validateLab(add func(string, ...any)) {
 	if l.NAS == "remote" && (s.Program.Wake || s.Program.Shutdown) {
 		add("lab.nas = \"remote\" (a real other machine) needs program.wake = false and program.shutdown = false")
 	}
+	if l.NAS == "remote" {
+		if err := CheckRemoteNASPath(l.NASPath); err != nil {
+			add("lab.nas_path: %v", err)
+		}
+		if strings.TrimSpace(l.NASUser) == "" {
+			add("lab.nas = \"remote\" needs lab.nas_user (the share login)")
+		}
+	} else if l.NASPath != "" || l.NASUser != "" {
+		add("lab.nas_path and lab.nas_user are only for lab.nas = \"remote\"")
+	}
 	if l.NASMAC != "" && !macRe.MatchString(l.NASMAC) {
 		add("lab.nas_mac %q is not a MAC address", l.NASMAC)
 	}
@@ -44,6 +54,28 @@ func (s *Scenario) validateLab(add func(string, ...any)) {
 			}
 		}
 	}
+}
+
+// CheckRemoteNASPath accepts only \\host\share\<folder>[\...] whose last folder starts with "aam_sim": the
+// lane's own folder on a real NAS share, never the share root or a folder of the real backup (P146: the
+// development PC's share also holds the client-style FY and _versions folders, which a lane never touches).
+func CheckRemoteNASPath(p string) error {
+	if !strings.HasPrefix(p, `\\`) {
+		return fmt.Errorf(`%q is not a UNC path \\host\share\aam_sim_<lane>`, p)
+	}
+	parts := strings.Split(strings.TrimPrefix(p, `\\`), `\`)
+	if len(parts) < 3 {
+		return fmt.Errorf("%q has no folder below the share: a lane writes only in its own aam_sim folder", p)
+	}
+	for _, x := range parts {
+		if x == "" || x == "." || x == ".." || strings.ContainsAny(x, "/:*?\"<>|") {
+			return fmt.Errorf("%q has an empty or invalid element %q", p, x)
+		}
+	}
+	if !strings.HasPrefix(strings.ToLower(parts[len(parts)-1]), "aam_sim") {
+		return fmt.Errorf("%q: the lane folder's name must start with aam_sim", p)
+	}
+	return nil
 }
 
 // LabIndex returns the lane's lab index: lab.index when set, else the lane name's two digits.

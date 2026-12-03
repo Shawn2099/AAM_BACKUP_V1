@@ -34,12 +34,30 @@ func cmdCleanup(args []string) error {
 	}
 	lane := fs.Arg(0)
 	idx := *index
-	if s, err := scenario.Load(lane); err == nil {
-		lane, idx = s.Lane.Name, s.LabIndex()
+	roots := labfile.Roots{Lab: *labRoot, Src: *srcRoot, Dest: *destRoot}
+	var p labfile.Plan
+	var err error
+	if s, serr := scenario.Load(lane); serr == nil {
+		p, err = lanePlan(s, roots) // a remote-NAS lane's folder on the share is known only from its scenario
+	} else {
+		p, err = labfile.NewPlan(lane, idx, roots)
 	}
-	p, err := labfile.NewPlan(lane, idx, labfile.Roots{Lab: *labRoot, Src: *srcRoot, Dest: *destRoot})
 	if err != nil {
 		return err
+	}
+	if p.NASRemote && *purge {
+		// The purge removes the lane's folder on the real share: log on first, with the password from the
+		// environment (never a file). Without it the purge of that folder fails and says so.
+		if pw := os.Getenv(labfile.RemoteNASPasswordEnv); pw != "" {
+			w := win.WNetUser{User: p.NASUser, Password: pw}
+			if cerr := w.Connect(p.NASShareRoot); cerr != nil {
+				fmt.Printf("remote NAS logon %s: %v\n", p.NASShareRoot, cerr)
+			} else {
+				defer func() { _ = w.Disconnect(p.NASShareRoot) }()
+			}
+		} else {
+			fmt.Printf("remote NAS: %s is not set; the purge of %s may fail\n", labfile.RemoteNASPasswordEnv, p.NASDir)
+		}
 	}
 	if _, err := os.Stat(actors.LedgerPath(p)); err != nil {
 		return fmt.Errorf("no ledger at %s", actors.LedgerPath(p))

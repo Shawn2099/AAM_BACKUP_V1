@@ -13,6 +13,8 @@
 //	nasprobe -remote \\HOST\share -user aambackup [-qualify] -pwfile C:\secure\pw.txt
 //
 //	-qualify   pass the user as HOST\user (HOST taken from -remote) instead of the bare name
+//	-subdir    a folder below the share (one name starting with aam_sim, e.g. a harness lane's folder): it is
+//	           made if missing (and kept), and the test file is written and deleted inside it instead
 //	-pwfile    a file holding the password (one line; a trailing CR/LF and a UTF-8 BOM are stripped). The
 //	           probe deletes it right after reading it. Put it in a folder only Administrators and SYSTEM can
 //	           read.
@@ -59,9 +61,11 @@ func main() {
 	user := flag.String("user", "", "NAS user (bare name)")
 	qualify := flag.Bool("qualify", false, `pass the user as HOST\user`)
 	pwfile := flag.String("pwfile", "", "file holding the password; deleted after reading")
+	subdir := flag.String("subdir", "", "folder below the share (aam_sim...) to make and write the test file in")
 	flag.Parse()
-	if !strings.HasPrefix(*remote, `\\`) || *user == "" || *pwfile == "" {
-		fmt.Fprintln(os.Stderr, `usage: nasprobe -remote \\HOST\share -user U [-qualify] -pwfile F`)
+	if !strings.HasPrefix(*remote, `\\`) || *user == "" || *pwfile == "" ||
+		(*subdir != "" && (!strings.HasPrefix(strings.ToLower(*subdir), "aam_sim") || strings.ContainsAny(*subdir, `\/:.`))) {
+		fmt.Fprintln(os.Stderr, `usage: nasprobe -remote \\HOST\share -user U [-qualify] [-subdir aam_sim...] -pwfile F`)
 		os.Exit(2)
 	}
 	b, err := os.ReadFile(*pwfile)
@@ -84,7 +88,14 @@ func main() {
 	if cerr != nil {
 		os.Exit(1)
 	}
-	f := filepath.Join(*remote, fmt.Sprintf("nasprobe_%d.tmp", time.Now().UnixNano()))
+	dir := *remote
+	if *subdir != "" {
+		dir = filepath.Join(*remote, *subdir)
+		merr := os.MkdirAll(dir, 0o755)
+		fmt.Println("mkdir "+*subdir+":", code(merr))
+		ok = ok && merr == nil
+	}
+	f := filepath.Join(dir, fmt.Sprintf("nasprobe_%d.tmp", time.Now().UnixNano()))
 	werr := os.WriteFile(f, []byte{'x'}, 0o644)
 	fmt.Println("write:", code(werr))
 	ok = ok && werr == nil
