@@ -215,6 +215,7 @@ The plan in `PLAN.md` listed these as recommendations. The owner replied "fix th
 | P193 | 2026-12-04, owner. The default schedule is NAS at 23:00, then the cloud straight after, both stopping at 06:00 (P57, CFG-3). Nothing runs in office hours by default; times stay adjustable. Replaces the code defaults cloud 18:00 and NAS 01:00. |
 | P194 | 2026-12-04, owner. The first full upload (P58, P177) is done by hand with rclone, not by the program. Nothing new is needed afterwards: the destination is accepted through the existing marker flow (SAFE-2), and the first nightly run is a normal sync that finds the files already there. |
 | P195 | 2026-12-04, *derived from P159, not asked.* Names ending in a dot or space do not count toward the 200-path rerun limit (P121); the limit stays for locked and unreadable files only. Otherwise more than 200 such names would block deletions every night, which P159 forbids. |
+| P196 | 2026-12-04, *derived from P78, P192, FY-3 and P117, not asked.* (1) Two folders for one year (AAM-FY-06) is a critical mail like the P78 stop (AAM-FY-05), because that year is not backed up while it lasts; so P164's 7-day reminder applies. (2) The hand first upload (P194) must use each source year folder's exact name at the destination, or the first nightly run copies the year again under its source name. (3) "Backed up" for P78 means backed up to either destination, so a cloud pass never recreates a folder copied only to the NAS. |
 
 ## Carried over from the archived feature checklist
 

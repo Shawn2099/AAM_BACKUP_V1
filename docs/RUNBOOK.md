@@ -65,7 +65,7 @@ The NAS keeping period is changed in the program's settings; the cloud period on
 - [ ] Watchdog task `\AAM\Watchdog` present, running as SYSTEM.
 - [ ] Logins created per person (P44).
 - [ ] Optional: outside heartbeat address (P100).
-- [ ] **The first full upload (about 400 GB) is one separate manual run (P177, P58),** done by us, continuous, not by the nightly schedule. Plan the time over the office link (P173). Install happens after the client has moved to the year-folder layout (P173), so the first run is a fresh upload.
+- [ ] **The first full upload (about 400 GB) is one separate manual run (P177, P58),** done by us, continuous, not by the nightly schedule. Plan the time over the office link (P173). Install happens after the client has moved to the year-folder layout (P173), so the first run is a fresh upload. Copy each year folder to the destination under **exactly the same name as at the source** (for example `FY 26-27`, not `FY26-27`); the program keeps the source folder's name at the destination (FY-3, P117), so any other name makes the first nightly run copy the whole year again. Then run one backup (it stops at the destination check) and accept the destination with `aam decide adopt_target --target nas` and `--target cloud` (SAFE-2, P194). `aam doctor` shows this as the `first_upload` row.
 - [ ] **The archive folder upload is manual and outside the program (P178).** The client dumps old years into one archive folder at the source root (for example `E:\Archive`, next to `E:\FY 26-27` and `E:\FY 27-28`); we upload it once by hand. The program handles only the year folders and leaves the archive folder alone.
 
 ## 7. Before go-live: prove it
