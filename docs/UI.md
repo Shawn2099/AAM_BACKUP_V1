@@ -23,10 +23,10 @@ The dashboard is not redesigned during the core build: something else is planned
 | # | What the user needs | Where the core provides it | Source |
 |---|---|---|---|
 | 1 | Statuses: SKIPPED_FILES replaces LOCKED_FILES; COPY_ONLY is gone; wording and colours | `core/status` | Arch. 13 |
-| 2 | Deletion approval pages and prompts removed; instead a notice of a large deletion with count and folders | incidents | P43, P45 |
+| 2 | Deletion approval pages and prompts removed; instead a notice of a large deletion with count and folders (one mail only, P164) | incidents | P43, P45, P164 |
 | 3 | "Backed up without a snapshot" on a run and on the status page; critical after several nights | run detail | P54, Arch. 5 |
 | 4 | List of skipped paths per destination and year, with first and last night | skipped-paths record | P70, Arch. 6 |
-| 5 | Clock state banner: paused (wrong clock, or cannot check), with since when | clock gate state | P29, P55 |
+| 5 | Clock state banner: paused (wrong clock), with since when. Under P166 a clock that only "cannot be checked" no longer pauses backups; items 39 to 42 still describe the older pause and are to be read with P166 and P171 (see item 44) | clock gate state | P29, P55, P166, P171 |
 | 6 | Acknowledge a changed source volume (a notice, not a block); switch the source drive or folder, with the checks' results | incident + settings | P147, P123 |
 | 7 | Confirm bucket versioning (who, when); cloud blocked until confirmed | settings | P121, Arch. 8 |
 | 8 | Year states per destination: open, final due, held, retired; "7 more days" and "accept and retire" (exists; check wording) | `core/fy` state | P15, P84 |
@@ -39,12 +39,12 @@ The dashboard is not redesigned during the core build: something else is planned
 | 15 | Watchdog and mail health: last watchdog pass, "mail is not sending", stored unsent mails | watchdog state, outbox | P94, SC-41 |
 | 16 | Setup check results after install and on demand (snapshot test, shadow storage, recovery actions, update restart time, NAS password expiry, pen drive) | `doctor` | Arch. 17 |
 | 17 | Per-person logins; an admin adds and removes them; audit trail view | to be built | P44, P48, P38 |
-| 18 | Manual-only and off per destination; reminders for a manual-only destination | to be built | C3, CFG-1 |
+| 18 | Manual-only and off per destination; reminders for a manual-only destination. A destination that is off stays on the dashboard, greyed, as "Off since <date>"; one last mail lists its open problems and the dashboard asks for approval to close them (they stay open until someone approves). The weekly and monthly reports carry the off-since and 14-days-unchecked lines (item 45). The values `manual` and `off` are provisional until settings and wording are standardised (P180) | to be built | C3, CFG-1, P165, P183, P180 |
 | 19 | "Send report now" | to be built | STATUS section 1 |
 | 20 | Settings take effect without a restart; the page must not say "saved" before they do | R7 | R7 |
 | 21 | Whole-drive mode always shows "Action needed"; extra whole-drive row in year mode | `web/view.go:106` | A9 |
 | 22 | HTML reports lose their styling in the dashboard | `web/h_report_download.go:66` | A12 |
-| 23 | Show files saved outside year folders; say that an early next-year folder is not protected until 31 December. Only if the warning is reliable and accurate (P136): exact name rules, no guessing | year-folder record, source listing | SC-17, SC-18 |
+| 23 | Show files saved outside year folders; say that an early next-year folder is not protected until 1 January (P181). Only if the warning is reliable and accurate (P136): exact name rules, no guessing | year-folder record, source listing | SC-17, SC-18 |
 | 24 | Run detail of old rows still shows the "Cleanup plan" section (dry-run figures) and the phase label "Counting changes"; neither occurs for new rows. Drop or mark as history | `web/h_runs.go` `planRows`, `web/view.go` `phaseLabel` | P43 |
 | 25 | Remove the leftover `run_now` hidden input and `Button.RunNow` from decision forms | `web/prompts.go`, `web/h_status.go`, templates | P43 |
 | 26 | The "changed retired year" prompt (P6) and extend-final on a retired year with an open `retired_changed` incident can no longer appear (the watch is gone, migration 002 closes old incidents); remove them | `web/prompts.go` `changedPrompts`, `web/h_decisions.go` | P13 |
@@ -65,3 +65,7 @@ The dashboard is not redesigned during the core build: something else is planned
 | 41 | "Verify now" on an unconfirmed clock does not run: its run detail should say "did not run: the server clock is not confirmed" (wrong, or cannot check), not show a check failure. The Verify now button may show the same reason while backups are paused | weekly_audit row FAILED, fault AAM-CLK-03 or AAM-CLK-02, `detail.audit.not_run` = `clock_not_confirmed`, `detail.audit.reason`, `detail.clock` | P55, P72, P86 |
 | 42 | "Run now" while backups are paused: say the run is queued and waits for a confirmed clock | `clock_pause` | P55, P86 |
 | 43 | Lab build only (tag `testseams`, lab file active): the dashboard title and every page header must say "LAB BUILD lane <lane>" (HARNESS.md lab rules); the dashboard already listens on the lab port. A release build shows nothing | `lab.Active()`, `Settings.Banner()` (the app logs it at every log start already) | HARNESS.md section 1 |
+| 44 | Clock under P166 and P171: a domain controller must show that the program never changes its time and what it does instead (one mail over 5 minutes off; pause only behind the last good time or over 1 hour off); a server that is not a domain controller shows "sync tried" before any pause or mail. A clock that only cannot be checked does not pause backups, so the banner of items 5, 39 and 40 and the refusal of items 41 and 42 apply only to a clock judged wrong (P166). The settings page shows whether Windows time sync is configured | clock verdict, `winsys/timesvc.go` | P166, P171 |
+| 45 | Destination switched off (P165, P183): greyed row "Off since <date>"; a prompt to approve closing its open problems (they stay open until approved); report lines for off-since and for 14 days unchecked; no missed-run alarms | destination setting, incidents | P165, P183 |
+| 46 | Names ending in a dot or a space (P159, P184): list per year folder, mailed once for NAS and cloud together, with a "resolved" notice when fixed | run detail `detail.unsupported_names`, incident AAM-NAM-01 | P159, P184 |
+| 47 | Old year held because its folder is empty at the final backup (P185): say so plainly and offer the existing "7 more days" and "accept and retire" buttons. An unfinished final full comparison (P186) is not a failure: show "comparison will run again tonight" and no failure colour | year state, final-compare result | P185, P186 |

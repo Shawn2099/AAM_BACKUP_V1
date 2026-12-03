@@ -7,10 +7,12 @@ Draft 2, 2026-12-03. Checked against official pages and `ARCHITECTURE.md` draft 
 - [ ] Owner told: extended support ends **13 January 2027** (Microsoft's listed end). After that there are no security updates unless Extended Security Updates are bought; they are offered until January 2030 (V3).
 - [ ] All available Windows updates installed, including root certificates, so Google and Gmail connections work. `aam doctor` reports any certificate (x509) fault **(to verify)**.
 - [ ] Time zone is India (P89). Windows Time is syncing: `w32tm /query /status`. If the server is not in a domain, Windows will not correct an error over 15 hours by itself (V30); fix a clock that far out by hand.
-- [ ] Internet reachable at night (no backup without it, P72).
+- [ ] **Domain controller (P171).** Find out whether the server is one (`DomainRole` 4 or 5; the client's server is, P167). The program never changes the time there: it does not start the Windows Time service and does not run `w32tm /resync`. If the domain's time server has **no external source**, a person sets one at install; the program never does. Check which server holds the PDC emulator role and what its time source is (follow-up survey, P172).
+- [ ] Internet reachable at night. Offline with nothing wrong the NAS backup still runs (P166, which replaces P72); the cloud cannot.
 - [ ] Server does not sleep. Update restarts do not fall between 23:00 and 06:00 (P60).
 - [ ] Volume Shadow Copy service start type is Manual or Automatic, not Disabled. With it disabled, snapshots fail [exp B5].
-- [ ] Shadow copy storage for the source drive: record `vssadmin list shadowstorage` and `vssadmin list shadows`, and any "Previous Versions" schedule, **before** changing anything. With no storage set, a snapshot's changes can land on `C:` with no size limit [exp B-lifetime]. Our run needs about 1 GB per GB overwritten during the run; the minimum accepted size is about 300 MB [exp B4, B5]. Whether to set a size is an owner question (ARCHITECTURE section 22). Whether our snapshot pushes out existing ones is **(to verify, SC-47)**.
+- [ ] Shadow copy storage for the source drive: record `vssadmin list shadowstorage` and `vssadmin list shadows`, and any "Previous Versions" schedule, **before** changing anything. With no storage set, a snapshot's changes can land on `C:` with no size limit [exp B-lifetime]. Our run needs about 1 GB per GB overwritten during the run; the minimum accepted size is about 300 MB [exp B4, B5]. Setting a size is done at install, see the next item (P175). Whether our snapshot pushes out existing ones is **(to verify, SC-47)**.
+- [ ] **Shadow storage placed by an administrator (P175).** For the **configured source drive** (set in the program's config, not assumed to be `E:` or `D:`, P123; the client's data drive is to be confirmed by the survey, P172), place the shadow storage on **another drive** with a **size cap**. First check that no existing shadow copies would be lost (the lists recorded in the previous item). The program does not do this itself; setup only reports (P105). If a snapshot is lost in the middle of a run, the program retries that pass once from the live drive and skips files still locked (P175, P70).
 - [ ] Antivirus does not block or quarantine `aam.exe` or `rclone.exe` (check after install with a Defender scan) **(to verify)**.
 - [ ] All work, Indian and US, is saved inside the `FYxx-xx` folders (P65). Staff told not to rename a year folder (P78).
 
@@ -63,7 +65,8 @@ The NAS keeping period is changed in the program's settings; the cloud period on
 - [ ] Watchdog task `\AAM\Watchdog` present, running as SYSTEM.
 - [ ] Logins created per person (P44).
 - [ ] Optional: outside heartbeat address (P100).
-- [ ] The large first upload planned separately (P58).
+- [ ] **The first full upload (about 400 GB) is one separate manual run (P177, P58),** done by us, continuous, not by the nightly schedule. Plan the time over the office link (P173). Install happens after the client has moved to the year-folder layout (P173), so the first run is a fresh upload.
+- [ ] **The archive folder upload is manual and outside the program (P178).** The client dumps old years into one archive folder at the source root (for example `E:\Archive`, next to `E:\FY 26-27` and `E:\FY 27-28`); we upload it once by hand. The program handles only the year folders and leaves the archive folder alone.
 
 ## 7. Before go-live: prove it
 
@@ -73,8 +76,8 @@ Proof numbers are from ARCHITECTURE section 18.
 - [ ] NAS wake, login and shutdown on the real hardware (P63, Proof 5).
 - [ ] Open and locked files, including Tally (Proof 3).
 - [ ] A same-size change saved within 2 seconds is still copied (Proof 13).
-- [ ] Power cut, network loss, NAS off, wrong clock.
-- [ ] Simulated 31 December and April final backup.
+- [ ] Power cut, network loss, NAS off, wrong clock (on a domain controller: mail only, the program does not resync, P171).
+- [ ] Simulated year end (nothing new on 31 December; the next year on 1 January, P181) and the April final backup (with its full comparison).
 - [ ] Watchdog: stopped service, crash loop (no fourth restart), frozen service, missed night; mails received (Proof 15).
 - [ ] Upgrade over a running install (Proof 16).
 - [ ] About two weeks unattended (proposed, not yet agreed).

@@ -8,9 +8,9 @@ A Windows program that automatically backs up an office's source folder to a NAS
 
 - First client: a CA firm with Indian and US clients; all work is saved in April–March FY folders (P65). Background is in `CONTEXT.md`.
 - Must work on any supported server: nothing depends on one client's drive letters, sizes or hardware (P64). The lines below describe the first client.
-- Windows Server 2016, normally on all day, sometimes off (P5). Install must also work on Windows 10 and 11 (C6).
+- Windows Server 2016, normally on all day, sometimes off (P5). Version 1 is for Windows Server 2016 only; Windows 10 and 11 are out of version 1 (P140, which replaces C6 for now).
 - About 200 GB per year (P25).
-- The source is a local disk (`E:`) on that server. The NAS is a second Windows server on the same local network (P36).
+- The source is a local disk on that server (`E:` was only an example; it is set at install and can be changed, P123). The client's server survey lists the data on `D:`; which drive holds the data is still to be confirmed (P172). The NAS is a second Windows server on the same local network (P36).
 - `E:` is also a file share: staff work on it all day from their own PCs, so open files are normal (P50).
 - The client owns the GCS bucket and the sending email account (P40). We support through remote desktop (P39).
 - Firm staff receive the mails and call us for a restore or a breakage (P4, P28).
@@ -50,19 +50,20 @@ Each destination keeps its own list of **open years**; every backup covers all o
 | FY-5 | From 1 April, take a final backup of the old year, retrying daily until 30 April (P11, P15). The new year is backed up regardless. |
 | FY-6 | A final backup counts only if it started on or after 1 April, skipped or locked no file, and passed verification (P14). |
 | FY-7 | On success the old year retires: no more backups of it (P13). NAS and cloud retire separately. |
-| FY-8 | After 30 April without success, backups of the old year stop. The dashboard offers **7 more days** (resume retrying) or **accept and retire** (P15). |
+| FY-8 | After 30 April without success, backups of the old year stop. The dashboard offers **7 more days** (resume retrying) or **accept and retire** (P15). An old year whose folder is empty at its final backup is held the same way, with a mail, and not retired automatically (P185). |
 | FY-9 | Installed in April, only the current year is opened. A final backup is taken only of a year the program was already backing up (P23, P33). |
-| FY-10 | After downtime over 31 December or 1 April, the missed steps happen on return. |
+| FY-10 | After downtime over 1 January or 1 April, the missed steps happen on return (P181). |
 | FY-11 | While two years are open (January to March, and in April until the old year's final backup succeeds), every run backs up and tracks **both**, for each destination. One year failing or running out of time never hides or skips the other, and a run is successful only if every open year is. |
 
 ## 5. Core: correct time
 
 | ID | Requirement |
 |---|---|
-| TIME-1 | Check the clock against internet time (P22). |
-| TIME-2 | If the clock is verified wrong, **pause backups** and send a critical mail (P29). Show it on the dashboard. |
+| TIME-1 | Trust the Windows clock by default. Keep a saved last known good time; check the clock against internet time when it is reachable, with a 5 minute tolerance; compare it with the machine's running time to see a jump (P22, P166). |
+| TIME-2 | When in doubt, start the Windows Time service if needed and trigger a sync (`w32tm /resync`), then check again. If the clock is now right, carry on with no mail. Pause backups and send a critical mail only when the clock is behind the last known good time, or still disagrees with internet time after the sync (P166, replaces P29). Show it on the dashboard. |
 | TIME-3 | Resume by itself once the clock is right again, and catch up what was missed. |
-| TIME-4 | If internet time cannot be reached, **no backup runs** and no old data is deleted; retry, resume when it is confirmed, and alert (P55). The next year folder is still created (P56), unless the date is plainly wrong (P68). |
+| TIME-4 | Offline with nothing wrong: the backup runs (P166, replaces P55 and P72). The scheduler queues nothing while the clock is judged wrong (P160). The next year folder is created unless the date is plainly wrong (P56, P68). |
+| TIME-6 | On a domain controller (`DomainRole` 4 or 5) the program never changes the time: no start of the Windows Time service, no `w32tm /resync`; it only reads the time status and the event log. One mail when the clock is more than 5 minutes off internet time. Backups pause only when the clock is behind the last known good time or more than 1 hour off. If the domain's time server has no external source, a person sets one at install (P171). |
 | TIME-5 | Dates recorded while the clock was wrong must never stop later backups silently. |
 
 ## 6. Safety
@@ -89,16 +90,19 @@ Each destination keeps its own list of **open years**; every backup covers all o
 
 | ID | Requirement |
 |---|---|
-| CFG-1 | Schedules, frequencies and times are configurable, separately for NAS and cloud (P19). Anything from daily to monthly (P31), plus manual only and off. |
+| CFG-1 | Schedules, frequencies and times are configurable, separately for NAS and cloud (P19). Anything from daily to monthly (P31), plus manual only and off. The values `manual` and `off` are provisional until settings and wording are standardised (P180). |
+| CFG-6 | A destination that is switched off has no backups, no checks and no missed-run mails. Its open problems are mailed one last time, in one mail listing them, and stay open until someone approves closing them on the dashboard. It stays on the dashboard, greyed, as "Off since <date>". The weekly and monthly reports say it is off and since when, and warn when a destination has not been checked for 14 days. A manual-only destination gets its full check with the first manual run when the last full check is 7 or more days old (P165, P183). |
+| CFG-7 | File or folder names ending in a dot or a space cannot be copied: they are skipped and mailed once per year folder, for NAS and cloud together, with one "resolved" mail when they are fixed. They do not fail the run or block that night's deletions, and the weekly full check skips them. A final pass with such names does not retire the year (P159, P184). |
 | CFG-3 | By default all jobs, including the weekly check, run between 23:00 and 06:00, every day of the week (P57, P62): NAS at 23:00, then cloud; the weekly check on Saturday night for the NAS and Sunday night for the cloud (P88). At the window end no new file is started and files in progress finish (P80); nothing else runs past it or in the daytime; what was missed or cut off is done the next night (P73). Times, run-time budgets and speed limits, including no limit, are adjustable (P37). |
-| CFG-4 | The large first upload is a separate task (P58). |
+| CFG-4 | The large first upload (about 400 GB) is one continuous run, done separately by us, not by the nightly schedule (P58, P177). |
+| CFG-8 | The archive of old years is manual and outside the program: the client puts old years in one archive folder and we upload it once by hand. The program handles only the year folders and leaves every other folder alone (P178, replaces P169 and P176). |
 | CFG-5 | The installer asks for the install location, mail settings and other required details and does all setup itself. Everything entered, except the install location, can be edited later in the dashboard (P110). |
 | CAP-1 | Warn when the NAS is 80% full. Never delete to make room. |
 | AUD-1 | Each person has their own login (P44). Any logged-in user may approve. Every approval, settings change and manual run is recorded with who, when and what (P38). An admin adds and removes logins. |
 | CFG-2 | A manual-only destination still reminds the user when its copy is old and before the April deadline (C3). |
 | NAS-1 | The NAS is normally off: wake it, back up, check, shut it down (P59). Waking and shutdown are optional settings, for a NAS that stays on (P64). |
 | MAIL-1 | Two recipient lists: alerts and reports (P28). |
-| MAIL-2 | Mail only critical and urgent matters; no spam. Everything else stays on the dashboard (P35, C1). Scheduled reports are mailed. |
+| MAIL-2 | Mail only critical and urgent matters; no spam. Everything else stays on the dashboard (P35, C1). Scheduled reports are mailed. One fault, one mail: one when a fault starts, one when it is resolved, open faults listed in the weekly report, and for a critical fault only a reminder every 7 days while it stays open (P164). |
 | MAIL-3 | Backups that have stopped are noticed within 24 hours where the machine is on (P8). A powered-off machine is covered only if the optional outside heartbeat is set up (P100). |
 | REP-1 | Weekly and monthly reports by mail, with configurable timing. The weekly report shows backed up or not per destination and year, deletions, uncopied files and space left (P41). |
 | UI-1 | Dashboard: status, settings, run now, verify now, and the decisions the program asks for. |
@@ -108,10 +112,10 @@ Each destination keeps its own list of **open years**; every backup covers all o
 
 | Topic | Rule |
 |---|---|
-| Final year backup | May be made without a snapshot if nothing was skipped and the check passed; includes a full comparison; last chance is the night of 30 April, ending 06:00 on 1 May (P83, P84). |
+| Final year backup | May be made without a snapshot if nothing was skipped and the check passed (P83). Includes a full comparison of the old year; last chance is the night of 30 April, ending 06:00 on 1 May, and "7 more days" ends 06:00 the morning after the new last day (P84, P184). If the full comparison cannot finish one night (window or budget ran out, or it could not check), that night stays SUCCESS with no failure mail, the year stays open and the comparison runs again the next night; with no clean comparison by 06:00 on 1 May the year is held (P186). An old year whose folder is empty at its final backup is held with a mail, not retired automatically; someone decides with "7 more days" or "accept and retire" (P185). |
 | Year folder names | A difference only in capitals or spaces is the same folder (P85). A backed-up year folder is never recreated (P78). |
 | Manual actions | "Run now" and "Verify now" work in the daytime (P86). |
-| Wrong clock | Ask Windows to resync and alert; never set the clock (P87). |
+| Wrong clock | Non-domain-controller servers: trigger a Windows sync when in doubt, pause and mail only if still wrong or behind the last good time (P166). Domain controller: never change or resync the time; mail over 5 minutes off; pause only when behind the last good time or over 1 hour off (P171). The program never sets the clock itself (P87). |
 | Weekly check | NAS Saturday night, cloud Sunday night (P88). |
 | NAS | Staff read-only; only the backup user writes (P92). |
 | Mail and watchdog | Mail only on trouble plus reports; watchdog stops after 3 restarts; its mail goes to the firm and us; no alarm for a run still progressing (P93 to P95). |
@@ -124,7 +128,7 @@ Each destination keeps its own list of **open years**; every backup covers all o
 
 ## Out of scope for now
 
-Restore features (P20), bulk backup of old years (P23), watching retired years for changes (P13), running an outside heartbeat service of our own (the first version can ping one; using it is optional, P100), the large first upload, handled as a separate task (P58), ransomware protection (P9), UI redesign (C5).
+Restore features (P20), bulk backup of old years (P23; done by hand outside the program, P178), watching retired years for changes (P13), running an outside heartbeat service of our own (the first version can ping one; using it is optional, P100), the large first upload, handled as a separate task (P58), ransomware protection (P9), UI redesign (C5).
 
 ## 9. Open items
 

@@ -26,8 +26,8 @@ Each phase is tested through the real wiring before the next one starts. "Steps"
 | 0 | Proofs 1, 2, 4, 8, 11, 13. Save real rclone logs as test fixtures. | 1 | Recorded in `experiments/` |
 | A | Local System; fourth recovery entry; database migration 002; statuses; delete the code listed above. | 2, part of 6 | `sc qfailure` shows no action after 3; tests pass |
 | B | New run pipeline: snapshot, guards, sync, skip rerun, hash check of copied files, deletion count, statuses. | 6, 7, 8 | Experiment cases A10 and B3 pass through the real wiring |
-| C | Clock gate; night window; budgets from the actual start; time sharing; R3. | 4, 5 | Nothing scheduled outside 23:00–06:00; no run or purge on an unconfirmed clock |
-| D | Year names; remembered names; the P78 stop; final full compare; R5. | 9 | Simulator lanes over 31 December, 1 April, 30 April to 1 May |
+| C | Clock gate by the P166 and P171 rules; night window; budgets from the actual start; time sharing; R3. | 4, 5 | Nothing scheduled outside 23:00–06:00; no run or purge while the clock is judged wrong; on a domain controller no sync |
+| D | Year names; remembered names; the P78 stop; final full compare (P84, P186); empty old year held (P185); 1 January activation (P181); folder creation in the client's style (P182); R5. | 9 | Simulator lanes over 31 December (nothing new) and 1 January (next year), 1 April, 30 April to 1 May |
 | E | Weekly full check on the backup's snapshot; self-repair; R4. | 10 | Proofs 14, 17; no false VERIFIED |
 | F | Watchdog; morning check; mail faults A1–A4; C1; first-upload quiet. | 3, 11 | Proof 15 |
 | G | Setup checks; installer; settings without restart (R7). | 12, 13 | Proofs 16, 18 |
