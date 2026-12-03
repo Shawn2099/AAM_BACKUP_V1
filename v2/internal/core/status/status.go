@@ -139,11 +139,16 @@ var allowedReasons = map[Status]map[string]bool{
 	Partial:     {"time_limit": true, "first_upload": true, "errors": true},
 	Failed:      {"fault": true, "unproven": true},
 	Blocked:     {"g1": true, "target": true},
-	Missed:      {"gap": true, "budget": true, "superseded": true},
-	Abandoned:   {"crash": true, "stop": true, "upgrade": true},
+	Missed:      {"gap": true, "budget": true, "superseded": true, ReasonClockAhead: true},
+	Abandoned:   {"crash": true, "stop": true, "upgrade": true, ReasonClockAhead: true},
 	Retired:     {"accepted": true, "folder_retired": true},
 	CheckFailed: {"differences": true, "could_not_check": true},
 }
+
+// ReasonClockAhead is the status_reason of a QUEUED row the scheduler ended without running because its
+// scheduled_for lies in the future: it was queued while the server clock was ahead, then the clock was corrected
+// (TIME-5, schedule.ClockAheadFor). MISSED for jobs that have it, ABANDONED for the others. No mail.
+const ReasonClockAhead = "clock_ahead"
 
 // ReasonFirstUpload is the status_reason of a PARTIAL backup pass that stopped because the first upload
 // continues the next night. It is progress, not a failure (no mail, not a missed backup).
@@ -202,8 +207,14 @@ func Label(s Status, reason string, lockedCount int) string {
 	case CheckFailed:
 		return "Copied, daily check failed"
 	case Missed:
+		if reason == ReasonClockAhead {
+			return "Did not run (queued while the clock was ahead)"
+		}
 		return "Did not run"
 	case Abandoned:
+		if reason == ReasonClockAhead {
+			return "Did not run (queued while the clock was ahead)"
+		}
 		return "Interrupted"
 	case Retired:
 		return "FY retired, backup kept"

@@ -1,0 +1,254 @@
+package sched_test
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"aam/internal/buildinfo"
+	"aam/internal/core/sched"
+	"aam/internal/core/status"
+	"aam/internal/store"
+	"aam/internal/testsupport/tempenv"
+)
+
+// A clock that jumped forward and was then corrected (R3, TIME-5, SC-45). The rows the scheduler wrote under the
+// jumped clock are dated in the future once the clock is right. They must not stop later nights: the scheduler
+// ignores them, ends the waiting ones without running them, and queues each real night as usual.
+
+// seedGoodBackup writes one SUCCESS scheduled backup row of target at at.
+func seedGoodBackup(t *testing.T, env *tempenv.Env, target, fy string, at time.Time) {
+	t.Helper()
+	ctx := context.Background()
+	if err := env.DB.Write(ctx, func(tx *store.Tx) error {
+		ids, err := tx.InsertOccurrence(ctx, []store.NewRun{{Job: "backup", Target: target, FY: fy, Trigger: "scheduled",
+			ScheduledFor: at, Status: "QUEUED", DetailJSON: "{}"}})
+		if err != nil {
+			return err
+		}
+		if err = tx.MarkRunning(ctx, ids[0], store.RunStart{StartedAt: at, BootID: "b0", PID: 9, RunDir: "x"}); err != nil {
+			return err
+		}
+		return tx.Finish(ctx, ids[0], store.Terminal{Status: "SUCCESS", EndedAt: at.Add(time.Minute)})
+	}); err != nil {
+		t.Fatalf("seed good backup: %v", err)
+	}
+}
+
+// backupEnqueuedAt reports whether rep enqueued the backup of target for at.
+func backupEnqueuedAt(rep sched.TickReport, target string, at time.Time) bool {
+	for _, o := range rep.Enqueued {
+		if o.Job == "backup" && o.Target == target && o.ScheduledFor.Equal(at) {
+			return true
+		}
+	}
+	return false
+}
+
+func backupGapRows(rep sched.TickReport, target string) int {
+	n := 0
+	for _, o := range rep.GapRows {
+		if o.Job == "backup" && o.Target == target {
+			n++
+		}
+	}
+	return n
+}
+
+func isClockAhead(r store.Run) bool {
+	return strings.Contains(r.DetailJSON, `"clock_ahead"`)
+}
+
+func noTickErrors(t *testing.T, step string, rep sched.TickReport) {
+	t.Helper()
+	if len(rep.Errors) != 0 {
+		t.Fatalf("%s: tick errors %v", step, rep.Errors)
+	}
+}
+
+// The clock jumps 3 days ahead: the tick queues that "night" and writes a MISSED gap row for the 2 nights between.
+// After the correction the queued row is ended (MISSED clock_ahead, not run), the gap row is marked, and every
+// real night is queued, including the nights whose dates the jumped rows carry.
+func TestClockAheadQueuedAndGapRowsDoNotBlockLaterNights(t *testing.T) {
+	s, env, _ := setupSched(t, 10*time.Minute)
+	ctx := context.Background()
+	ist := buildinfo.IST()
+	at := func(d, h, m int) time.Time { return time.Date(2026, 11, d, h, m, 0, 0, ist) }
+	seedGoodBackup(t, env, "cloud", "", at(28, 18, 0))
+
+	// The jump: Dec 1 22:00 (Nov 31 normalises to Dec 1).
+	jumped := at(31, 18, 0)
+	env.Clock.Set(at(31, 22, 0))
+	rep := s.Tick(ctx)
+	noTickErrors(t, "jump", rep)
+	if !backupEnqueuedAt(rep, "cloud", jumped) || backupGapRows(rep, "cloud") != 1 {
+		t.Fatalf("jump tick: %+v, want Dec 1 18:00 queued with one gap row", rep)
+	}
+
+	// The correction.
+	env.Clock.Set(at(28, 22, 30))
+	rep = s.Tick(ctx)
+	noTickErrors(t, "correction", rep)
+	if backupEnqueuedAt(rep, "cloud", at(28, 18, 0)) {
+		t.Fatalf("correction tick queued Nov 28 again: %+v", rep)
+	}
+	rows := listTickRuns(t, env, "backup", "cloud")
+	for _, r := range rows {
+		if !r.ScheduledFor.After(env.Clock.Now()) {
+			if isClockAhead(r) {
+				t.Fatalf("row %d (%s) is not in the future but was marked: %s", r.ID, buildinfo.TS(r.ScheduledFor), r.DetailJSON)
+			}
+			continue
+		}
+		if !isClockAhead(r) {
+			t.Fatalf("future row %d (%s, %s) not marked clock_ahead: %s", r.ID, buildinfo.TS(r.ScheduledFor), r.Status, r.DetailJSON)
+		}
+		if r.Status == string(status.Queued) || r.Status == string(status.Running) {
+			t.Fatalf("future row %d still %s after the correction", r.ID, r.Status)
+		}
+		if r.ScheduledFor.Equal(jumped) && (r.Status != string(status.Missed) || r.StatusReason == nil || *r.StatusReason != "clock_ahead") {
+			t.Fatalf("jumped occurrence ended as %s/%v, want MISSED clock_ahead", r.Status, r.StatusReason)
+		}
+	}
+	if next, err := env.DB.NextRunnable(ctx, []string{"backup"}, env.Clock.Now()); err != nil || next != nil {
+		t.Fatalf("NextRunnable after correction = %+v, %v; want nothing to run", next, err)
+	}
+	// A second tick does not touch the marked rows again.
+	if rep = s.Tick(ctx); len(rep.Enqueued) != 0 || len(rep.Errors) != 0 {
+		t.Fatalf("second correction tick: %+v", rep)
+	}
+
+	// Each real night is queued, with no gap: Nov 29 (the gap row's date), Nov 30, Dec 1 (the ended row's date).
+	for _, night := range []time.Time{at(29, 18, 0), at(30, 18, 0), at(31, 18, 0)} {
+		env.Clock.Set(night.Add(5 * time.Minute))
+		rep = s.Tick(ctx)
+		noTickErrors(t, buildinfo.TS(night), rep)
+		if !backupEnqueuedAt(rep, "cloud", night) || backupGapRows(rep, "cloud") != 0 {
+			t.Fatalf("night %s: %+v, want it queued with no gap", buildinfo.TS(night), rep)
+		}
+		var last int64
+		for _, r := range listTickRuns(t, env, "backup", "cloud") {
+			if r.ScheduledFor.Equal(night) && r.Status == string(status.Queued) && r.ID > last {
+				last = r.ID
+			}
+		}
+		if err := env.DB.Write(ctx, func(tx *store.Tx) error {
+			if err := tx.MarkRunning(ctx, last, store.RunStart{StartedAt: night, BootID: "b0", PID: 9, RunDir: "x"}); err != nil {
+				return err
+			}
+			return tx.Finish(ctx, last, store.Terminal{Status: "SUCCESS", EndedAt: night.Add(time.Minute)})
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// The MISSED-row variant: the clock jumps one day ahead, the tick queues that night and the runner ends it MISSED
+// (budget) while the clock is still ahead. After the correction that terminal row must not block its real night.
+func TestClockAheadMissedRowDoesNotBlockItsRealNight(t *testing.T) {
+	s, env, _ := setupSched(t, 10*time.Minute)
+	ctx := context.Background()
+	ist := buildinfo.IST()
+	at := func(d, h, m int) time.Time { return time.Date(2026, 11, d, h, m, 0, 0, ist) }
+	seedGoodBackup(t, env, "cloud", "", at(28, 18, 0))
+
+	env.Clock.Set(at(29, 22, 0))
+	rep := s.Tick(ctx)
+	if !backupEnqueuedAt(rep, "cloud", at(29, 18, 0)) || len(rep.Enqueued[0].RowIDs) == 0 {
+		t.Fatalf("jump tick: %+v", rep)
+	}
+	id := rep.Enqueued[0].RowIDs[0]
+	if err := env.DB.Write(ctx, func(tx *store.Tx) error {
+		return tx.Finish(ctx, id, store.Terminal{Status: "MISSED", StatusReason: "budget", EndedAt: at(30, 0, 0)})
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	env.Clock.Set(at(28, 22, 30))
+	noTickErrors(t, "correction", s.Tick(ctx))
+	r, err := env.DB.GetRun(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Status != "MISSED" || r.StatusReason == nil || *r.StatusReason != "budget" || !isClockAhead(r) {
+		t.Fatalf("terminal future row = %s/%v %s; want kept MISSED budget, marked clock_ahead", r.Status, r.StatusReason, r.DetailJSON)
+	}
+
+	env.Clock.Set(at(29, 18, 5))
+	rep = s.Tick(ctx)
+	noTickErrors(t, "real night", rep)
+	if !backupEnqueuedAt(rep, "cloud", at(29, 18, 0)) || backupGapRows(rep, "cloud") != 0 {
+		t.Fatalf("real Nov 29: %+v, want it queued with no gap", rep)
+	}
+}
+
+// A jump of two years across a financial-year boundary (FY mode). The rows queued under the jump carry the wrong
+// years; after the correction none of them may run, and the next real night is queued with the real year.
+func TestClockAheadTwoYearsAcrossFYBoundary(t *testing.T) {
+	ctx := context.Background()
+	ist := buildinfo.IST()
+	realNow := time.Date(2027, 3, 30, 22, 0, 0, 0, ist)
+	installed := time.Date(2026, 2, 10, 10, 0, 0, 0, ist)
+	s, env := fyTickSetup(t, realNow, installed)
+	fyTickSeed(t, env, installed, "", time.Date(2027, 3, 30, 18, 0, 0, 0, ist))
+
+	jumpedDue := time.Date(2029, 4, 2, 18, 0, 0, 0, ist)
+	env.Clock.Set(time.Date(2029, 4, 2, 22, 0, 0, 0, ist))
+	rep := s.Tick(ctx)
+	noTickErrors(t, "jump", rep)
+	if !backupEnqueuedAt(rep, fyTickTarget, jumpedDue) {
+		t.Fatalf("jump tick: %+v", rep)
+	}
+	var jumpedFYs []string
+	for _, r := range fyTickScheduledAt(listTickRuns(t, env, "backup", fyTickTarget), jumpedDue) {
+		jumpedFYs = append(jumpedFYs, r.FY)
+	}
+
+	env.Clock.Set(realNow.Add(30 * time.Minute))
+	noTickErrors(t, "correction", s.Tick(ctx))
+	for _, r := range listTickRuns(t, env, "backup", fyTickTarget) {
+		if r.ScheduledFor.After(env.Clock.Now()) && (r.Status == "QUEUED" || !isClockAhead(r)) {
+			t.Fatalf("future row %d (%s %s) = %s %s after the correction", r.ID, r.FY, buildinfo.TS(r.ScheduledFor), r.Status, r.DetailJSON)
+		}
+	}
+	if next, err := env.DB.NextRunnable(ctx, []string{"backup"}, env.Clock.Now()); err != nil || next != nil {
+		t.Fatalf("NextRunnable after correction = %+v, %v (jumped FYs %v)", next, err, jumpedFYs)
+	}
+
+	night := time.Date(2027, 3, 31, 18, 0, 0, 0, ist)
+	env.Clock.Set(night.Add(5 * time.Minute))
+	rep = s.Tick(ctx)
+	noTickErrors(t, "real night", rep)
+	if !backupEnqueuedAt(rep, fyTickTarget, night) || backupGapRows(rep, fyTickTarget) != 0 {
+		t.Fatalf("real Mar 31: %+v, want it queued with no gap", rep)
+	}
+	got := fyTickScheduledAt(listTickRuns(t, env, "backup", fyTickTarget), night)
+	if len(got) == 0 || got[0].FY != "FY26-27" {
+		t.Fatalf("real night rows %+v, want FY26-27 first (jumped rows had %v)", got, jumpedFYs)
+	}
+}
+
+// The first tick ever for a job runs under the jumped clock, so schedule_changed_at (the floor) is written in the
+// future. After the correction that floor must not hold back the real nights.
+func TestClockAheadFutureFloorDoesNotBlock(t *testing.T) {
+	ctx := context.Background()
+	ist := buildinfo.IST()
+	at := func(d, h, m int) time.Time { return time.Date(2026, 11, d, h, m, 0, 0, ist) }
+	s, env, cfg := newTickNASEnv(t, at(28, 22, 0), at(20, 10, 0))
+	cfg.NAS = nil
+
+	env.Clock.Set(at(31, 22, 0))
+	noTickErrors(t, "jump", s.Tick(ctx))
+	chg, err := env.DB.GetTime(ctx, store.KeyScheduleChangedAt("backup", "cloud"))
+	if err != nil || chg == nil || !chg.Equal(at(31, 22, 0)) {
+		t.Fatalf("first sight under the jump: schedule_changed_at = %v, %v", chg, err)
+	}
+
+	env.Clock.Set(at(29, 18, 5))
+	rep := s.Tick(ctx)
+	noTickErrors(t, "real night", rep)
+	if !backupEnqueuedAt(rep, "cloud", at(29, 18, 0)) || backupGapRows(rep, "cloud") != 0 {
+		t.Fatalf("real Nov 29 with a future floor: %+v, want it queued with no gap", rep)
+	}
+}

@@ -410,24 +410,26 @@ func (tx *Tx) InsertOccurrence(ctx context.Context, rows []NewRun) ([]int64, err
 	return ids, nil
 }
 
-// HasRowsFor reports whether any run row exists for (job, target, scheduledFor).
+// HasRowsFor reports whether any run row exists for (job, target, scheduledFor). Rows marked clock_ahead do not
+// count (TIME-5): their date was written by a clock that was ahead.
 func (d *DB) HasRowsFor(ctx context.Context, job, target string, scheduledFor time.Time) (bool, error) {
 	return hasRowsForQ(ctx, d.r, job, target, scheduledFor)
 }
 
-// HasRowsFor reports whether any run row exists inside tx.
+// HasRowsFor reports whether any run row exists inside tx. Rows marked clock_ahead do not count (TIME-5).
 func (tx *Tx) HasRowsFor(ctx context.Context, job, target string, scheduledFor time.Time) (bool, error) {
 	return hasRowsForQ(ctx, tx.tx, job, target, scheduledFor)
 }
 
 func hasRowsForQ(ctx context.Context, q querier, job, target string, scheduledFor time.Time) (bool, error) {
 	var exists int
-	err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM runs WHERE job = ? AND target = ? AND scheduled_for = ?)`,
+	err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM runs WHERE job = ? AND target = ? AND scheduled_for = ? AND `+notClockAhead+`)`,
 		job, target, buildinfo.TS(scheduledFor)).Scan(&exists)
 	return exists == 1, err
 }
 
-// NewestScheduledFor returns the maximum scheduled_for for (job, target, trigger), or nil.
+// NewestScheduledFor returns the maximum scheduled_for for (job, target, trigger), or nil. Rows marked
+// clock_ahead (dated in the future by a clock that was ahead, see MarkClockAhead) do not count (TIME-5).
 func (d *DB) NewestScheduledFor(ctx context.Context, job, target, trigger string) (*time.Time, error) {
 	return newestScheduledForQ(ctx, d.r, job, target, trigger)
 }
@@ -439,7 +441,7 @@ func (tx *Tx) NewestScheduledFor(ctx context.Context, job, target, trigger strin
 
 func newestScheduledForQ(ctx context.Context, q querier, job, target, trigger string) (*time.Time, error) {
 	var ns sql.NullString
-	err := q.QueryRowContext(ctx, `SELECT MAX(scheduled_for) FROM runs WHERE job = ? AND target = ? AND "trigger" = ?`,
+	err := q.QueryRowContext(ctx, `SELECT MAX(scheduled_for) FROM runs WHERE job = ? AND target = ? AND "trigger" = ? AND `+notClockAhead,
 		job, target, trigger).Scan(&ns)
 	if err != nil {
 		return nil, err
@@ -1005,7 +1007,7 @@ func (d *DB) ExplainPlansForTest(ctx context.Context) (map[string]string, error)
 		"NextRunnable": `EXPLAIN QUERY PLAN SELECT id FROM runs WHERE status IN ('QUEUED','RUNNING') AND status='QUEUED' AND (not_before IS NULL OR not_before <= '2027-04-01T00:00:00+05:30') AND job IN ('backup') ORDER BY id LIMIT 1`,
 		"QueuedFor":    `EXPLAIN QUERY PLAN SELECT id FROM runs WHERE status IN ('QUEUED','RUNNING') AND +job='backup' AND +target='cloud' ORDER BY id`,
 		"Running":      `EXPLAIN QUERY PLAN SELECT id FROM runs WHERE status IN ('QUEUED','RUNNING') AND status='RUNNING'`,
-		"HasRowsFor":   `EXPLAIN QUERY PLAN SELECT EXISTS(SELECT 1 FROM runs WHERE job='backup' AND target='cloud' AND scheduled_for='2027-04-01T18:00:00+05:30')`,
+		"HasRowsFor":   `EXPLAIN QUERY PLAN SELECT EXISTS(SELECT 1 FROM runs WHERE job='backup' AND target='cloud' AND scheduled_for='2027-04-01T18:00:00+05:30' AND ` + notClockAhead + `)`,
 	}
 	out := make(map[string]string, len(queries))
 	for name, q := range queries {

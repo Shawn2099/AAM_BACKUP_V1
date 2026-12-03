@@ -170,15 +170,15 @@ func TestSTA009_ReasonAllowedExhaustive(t *testing.T) {
 		"", "no_changes", "nothing_to_do", "time_limit", "first_upload", "errors",
 		"fault", "unproven", "g1", "target", "backstop", "g3",
 		"gap", "budget", "superseded", "crash", "stop", "upgrade",
-		"accepted", "folder_retired", "differences", "could_not_check", "x",
+		"accepted", "folder_retired", "differences", "could_not_check", "clock_ahead", "x",
 	}
 	allowedMap := map[status.Status]map[string]bool{
 		status.Success:     {"": true, "no_changes": true, "nothing_to_do": true},
 		status.Partial:     {"time_limit": true, "first_upload": true, "errors": true},
 		status.Failed:      {"fault": true, "unproven": true},
 		status.Blocked:     {"g1": true, "target": true},
-		status.Missed:      {"gap": true, "budget": true, "superseded": true},
-		status.Abandoned:   {"crash": true, "stop": true, "upgrade": true},
+		status.Missed:      {"gap": true, "budget": true, "superseded": true, "clock_ahead": true},
+		status.Abandoned:   {"crash": true, "stop": true, "upgrade": true, "clock_ahead": true},
 		status.Retired:     {"accepted": true, "folder_retired": true},
 		status.CheckFailed: {"differences": true, "could_not_check": true},
 	}

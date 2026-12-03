@@ -1,0 +1,384 @@
+package sched
+
+import (
+	"context"
+	"log/slog"
+	"runtime/debug"
+	"sort"
+	"sync"
+	"time"
+
+	"aam/internal/applog"
+	"aam/internal/buildinfo"
+	"aam/internal/config"
+	"aam/internal/core/runner"
+	"aam/internal/core/schedule"
+	"aam/internal/core/status"
+	"aam/internal/notify"
+	"aam/internal/paths"
+	"aam/internal/store"
+)
+
+const (
+	// TickInterval is the wall-clock evaluation interval (03 s9).
+	TickInterval = 60 * time.Second
+	// StartupGrace is the initial grace window after service start (03 s9).
+	StartupGrace = 3 * time.Minute
+)
+
+// Deps holds dependencies for Scheduler.
+type Deps struct {
+	Store  *store.DB
+	Runner *runner.Runner
+	Notify *notify.Notifier
+	Paths  paths.Paths
+	Config func() *config.Config
+	Now    func() time.Time
+	Uptime func() time.Duration
+	PID    int
+	BootID string
+	Log    *slog.Logger
+}
+
+// Occ summarizes one enqueued occurrence or gap row.
+type Occ struct {
+	Job          string
+	Target       string
+	ScheduledFor time.Time
+	RowIDs       []int64
+}
+
+// TickReport summarizes one Tick evaluation.
+type TickReport struct {
+	HeartbeatErr error
+	Skipped      string // "" | "startup_grace" | "maintenance_flag"
+	Enqueued     []Occ
+	GapRows      []Occ
+	Errors       []error
+}
+
+// Scheduler runs the 60-second evaluation tick.
+type Scheduler struct {
+	d               Deps
+	mu              sync.Mutex
+	procStartWall   time.Time
+	loggedInstErr   bool
+	lastFlagIgnored time.Time
+	// auditKeyLogged is the jobs.weekly_audit value last logged as ignored ("" when none was).
+	auditKeyLogged string
+}
+
+// New constructs a Scheduler.
+func New(d Deps) *Scheduler {
+	if d.Now == nil {
+		d.Now = time.Now
+	}
+	if d.Uptime == nil {
+		d.Uptime = func() time.Duration { return StartupGrace }
+	}
+	if d.Log == nil {
+		d.Log = applog.Discard()
+	}
+	return &Scheduler{d: d}
+}
+
+// Run ticks immediately, then every TickInterval until ctx is cancelled.
+func (s *Scheduler) Run(ctx context.Context) {
+	s.safeTick(ctx)
+	ticker := time.NewTicker(TickInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			s.safeTick(ctx)
+		}
+	}
+}
+
+func (s *Scheduler) safeTick(ctx context.Context) {
+	defer func() {
+		if r := recover(); r != nil {
+			s.d.Log.Error("tick panic", applog.KeyEvent, applog.EvPanic, "panic", r, "stack", string(debug.Stack()))
+		}
+	}()
+	s.Tick(ctx)
+}
+
+type candidate struct {
+	idx int
+	due time.Time
+	row JobRow
+	w   runner.OccurrenceWrite
+}
+
+// Tick performs one deterministic evaluation at Now().
+func (s *Scheduler) Tick(ctx context.Context) TickReport {
+	now := s.d.Now().In(buildinfo.IST())
+	var rep TickReport
+
+	// 1. Heartbeat.
+	if err := WriteHeartbeat(s.d.Paths, now, s.d.PID, s.d.BootID); err != nil {
+		rep.HeartbeatErr = err
+		s.d.Log.Error("heartbeat write failed", applog.KeyEvent, applog.EvTick, "error", err.Error())
+	}
+
+	// 2. Startup grace.
+	if s.d.Uptime() < StartupGrace {
+		rep.Skipped = "startup_grace"
+		return rep
+	}
+
+	// 3. Maintenance flag.
+	flagInfo, ferr := ReadMaintenanceFlag(s.d.Paths, now)
+	if ferr != nil {
+		s.d.Log.Error("maintenance.flag read failed", applog.KeyEvent, applog.EvTick, "error", ferr.Error())
+	} else if flagInfo.Fresh {
+		rep.Skipped = "maintenance_flag"
+		return rep
+	} else if !flagInfo.CreatedAt.IsZero() {
+		s.mu.Lock()
+		already := s.lastFlagIgnored.Equal(flagInfo.CreatedAt)
+		s.lastFlagIgnored = flagInfo.CreatedAt
+		s.mu.Unlock()
+		if !already {
+			s.d.Log.Warn("maintenance_flag_ignored", applog.KeyEvent, applog.EvTick, "created_at", buildinfo.TS(flagInfo.CreatedAt))
+		}
+	}
+
+	// 4. Release due mail holds (08 s6.3 step 4). allow_deletes decisions are gone (P43), so there is
+	// nothing to expire.
+	if s.d.Notify != nil {
+		if _, err := s.d.Notify.ReleaseDueHolds(ctx, now); err != nil {
+			rep.Errors = append(rep.Errors, err)
+			s.d.Log.Error("release due holds failed", applog.KeyEvent, applog.EvTick, "error", err.Error())
+		}
+	}
+
+	cfg := s.cfg()
+	if cfg == nil || s.d.Store == nil || s.d.Runner == nil {
+		return rep
+	}
+
+	s.logIgnoredAuditKey(cfg)
+	s.sweepClockAhead(ctx, now)
+
+	// 5. Evaluate job table candidates. Manual-only rows (weekly_audit) are never queued and never MISSED.
+	var cands []candidate
+	for idx, row := range Jobs() {
+		if ctx.Err() != nil {
+			return rep
+		}
+		if row.ManualOnly || !row.Enabled(cfg) {
+			continue
+		}
+		cand, ok, err := s.evalRow(ctx, cfg, row, idx, now)
+		if err != nil {
+			rep.Errors = append(rep.Errors, err)
+			continue
+		}
+		if ok {
+			cands = append(cands, cand)
+		}
+	}
+
+	// 6. Sort ascending by due, preserving job-table order on ties.
+	sort.Slice(cands, func(i, j int) bool {
+		if !cands[i].due.Equal(cands[j].due) {
+			return cands[i].due.Before(cands[j].due)
+		}
+		return cands[i].idx < cands[j].idx
+	})
+
+	for _, c := range cands {
+		if ctx.Err() != nil {
+			return rep
+		}
+		res, err := s.d.Runner.EnqueueOccurrence(ctx, c.w)
+		if err != nil {
+			rep.Errors = append(rep.Errors, err)
+			s.d.Log.Error("enqueue failed", applog.KeyEvent, applog.EvEnqueue, applog.KeyJob, c.row.Job, applog.KeyTarget, c.row.Target, "error", err.Error())
+			continue
+		}
+		rep.Enqueued = append(rep.Enqueued, Occ{
+			Job:          c.row.Job,
+			Target:       c.row.Target,
+			ScheduledFor: c.due,
+			RowIDs:       res.RowIDs,
+		})
+		if c.w.Gap != nil {
+			rep.GapRows = append(rep.GapRows, Occ{
+				Job:          c.row.Job,
+				Target:       c.row.Target,
+				ScheduledFor: c.w.Gap.ScheduledFor,
+			})
+		}
+		s.d.Log.Info("enqueued occurrence", applog.KeyEvent, applog.EvEnqueue, applog.KeyJob, c.row.Job, applog.KeyTarget, c.row.Target, "scheduled_for", buildinfo.TS(c.due), "passes", len(res.RowIDs))
+	}
+
+	return rep
+}
+
+func (s *Scheduler) evalRow(ctx context.Context, cfg *config.Config, row JobRow, idx int, now time.Time) (candidate, bool, error) {
+	spec, err := schedule.Parse(row.Spec(cfg))
+	if err != nil {
+		s.d.Log.Error("invalid schedule", applog.KeyEvent, applog.EvTick, applog.KeyJob, row.Job, applog.KeyTarget, row.Target, "error", err.Error())
+		return candidate{}, false, err
+	}
+	due := schedule.Latest(spec, now)
+
+	// Floor: max(installed_at, schedule_changed_at:<job>:<target>)
+	inst := s.installedAt(ctx, now)
+	chgKey := store.KeyScheduleChangedAt(row.Job, row.Target)
+	chg, err := s.d.Store.GetTime(ctx, chgKey)
+	if err == nil && chg == nil {
+		// First sight check: if no prior scheduled row exists, write chg = now.
+		last, lerr := s.d.Store.NewestScheduledFor(ctx, row.Job, row.Target, "scheduled")
+		if lerr == nil && last == nil {
+			_ = s.d.Store.Write(ctx, func(tx *store.Tx) error {
+				return tx.SetTime(ctx, chgKey, now)
+			})
+			chg = &now
+			s.d.Log.Info("first_sight floor", applog.KeyEvent, applog.EvEnqueue, applog.KeyJob, row.Job, applog.KeyTarget, row.Target)
+		}
+	}
+
+	floor := inst
+	if chg != nil && chg.After(floor) {
+		floor = *chg
+	}
+	floor = schedule.EffectiveFloor(floor, due, now)
+
+	if !due.After(floor) {
+		return candidate{}, false, nil
+	}
+
+	exists, err := s.d.Store.HasRowsFor(ctx, row.Job, row.Target, due)
+	if err != nil || exists {
+		return candidate{}, false, err
+	}
+
+	last, err := s.d.Store.NewestScheduledFor(ctx, row.Job, row.Target, "scheduled")
+	if err != nil {
+		return candidate{}, false, err
+	}
+	if last != nil && !due.After(*last) {
+		return candidate{}, false, nil
+	}
+
+	from := floor
+	if last != nil && last.After(from) {
+		from = *last
+	}
+	firstMissed, nMissed := schedule.Between(spec, from, due)
+	var gap *runner.GapRow
+	if nMissed > 0 {
+		if row.HasMissed {
+			gap = &runner.GapRow{ScheduledFor: firstMissed, MissedCount: nMissed}
+			s.d.Log.Warn("missed occurrences", applog.KeyEvent, applog.EvMissed, applog.KeyJob, row.Job, applog.KeyTarget, row.Target, "count", nMissed)
+		} else {
+			s.d.Log.Info("skipped light occurrences", applog.KeyEvent, applog.EvMissed, applog.KeyJob, row.Job, applog.KeyTarget, row.Target, "count", nMissed)
+		}
+	}
+
+	budget := row.Budget(cfg)
+	var deadline *time.Time
+	if budget > 0 {
+		dl := due.Add(budget)
+		deadline = &dl
+	}
+
+	return candidate{
+		idx: idx,
+		due: due,
+		row: row,
+		w: runner.OccurrenceWrite{
+			Spec: runner.OccurrenceSpec{
+				Job:          row.Job,
+				Target:       row.Target,
+				ScheduledFor: due,
+				Trigger:      "scheduled",
+				DeadlineAt:   deadline,
+				EnqueuedAt:   now,
+			},
+			Gap:       gap,
+			Supersede: true,
+			Worker:    row.Worker,
+		},
+	}, true, nil
+}
+
+// sweepClockAhead ends or marks the rows dated later than now plus schedule.FutureTolerance (TIME-5, R3): they
+// were written while the clock was ahead. No mail; a log line reports them.
+func (s *Scheduler) sweepClockAhead(ctx context.Context, now time.Time) {
+	limit := schedule.FutureLimit(now)
+	rows, err := s.d.Store.FutureDatedRows(ctx, limit)
+	if err != nil || len(rows) == 0 {
+		return
+	}
+	patch := store.ClockAheadPatch(now, limit)
+	ended, marked := 0, 0
+	_ = s.d.Store.Write(ctx, func(tx *store.Tx) error {
+		for _, r := range rows {
+			switch schedule.ClockAheadFor(r.Status) {
+			case schedule.ClockAheadEnd:
+				st := status.Missed
+				if !status.Allowed(r.Job, st) {
+					st = status.Abandoned
+				}
+				if ok, err := tx.EndClockAhead(ctx, r.ID, st, patch, now); err == nil && ok {
+					ended++
+				}
+			case schedule.ClockAheadMark:
+				if ok, err := tx.MarkClockAhead(ctx, r.ID, patch); err == nil && ok {
+					marked++
+				}
+			}
+		}
+		return nil
+	})
+	s.d.Log.Warn("clock_ahead_rows", applog.KeyEvent, applog.EvTick, "ended", ended, "marked", marked,
+		"why", "rows dated in the future were written while the clock was ahead; they are ignored")
+}
+
+func (s *Scheduler) installedAt(ctx context.Context, now time.Time) time.Time {
+	if s.d.Store != nil {
+		if t, err := s.d.Store.GetTime(ctx, store.KeyInstalledAt); err == nil && t != nil {
+			return *t
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.procStartWall.IsZero() {
+		s.procStartWall = now.Add(-s.d.Uptime())
+	}
+	if !s.loggedInstErr {
+		s.loggedInstErr = true
+		s.d.Log.Error("installed_at missing", applog.KeyEvent, applog.EvTick, "problem", "installed_at")
+	}
+	return s.procStartWall
+}
+
+func (s *Scheduler) cfg() *config.Config {
+	if s.d.Config == nil {
+		return nil
+	}
+	return s.d.Config()
+}
+
+// logIgnoredAuditKey writes one warning per service start (and again when the value changes) while config.toml
+// still sets jobs.weekly_audit: the key is ignored, because the weekly full check runs inside the backup on check
+// nights on the backup's own snapshot (P118, P120).
+func (s *Scheduler) logIgnoredAuditKey(cfg *config.Config) {
+	v := cfg.Jobs.WeeklyAudit
+	s.mu.Lock()
+	already := s.auditKeyLogged == v
+	s.auditKeyLogged = v
+	s.mu.Unlock()
+	if v == "" || already {
+		return
+	}
+	s.d.Log.Warn("weekly_audit_schedule_ignored", applog.KeyEvent, applog.EvTick, "value", v,
+		"why", "jobs.weekly_audit is ignored: the weekly full check runs inside the backup on check nights; Verify now runs the check on demand")
+}
