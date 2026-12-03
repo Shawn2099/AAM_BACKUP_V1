@@ -334,6 +334,7 @@ func (n *Notifier) closeMatchingForRun(ctx context.Context, run store.Run, info 
 			Target: inc.Target,
 			FY:     inc.FY,
 			Job:    inc.Job,
+			Fault:  inc.FaultCode,
 		}, out)
 		if closes {
 			_ = n.closeIncident(ctx, inc, note, &run.ID)

@@ -164,7 +164,6 @@ func TestRCL014_BuildTransferSMBSyncExact(t *testing.T) {
 			"sync", `E:\Data`, nasRoot,
 			"--max-duration", "21540s",
 			"--cutoff-mode", "SOFT",
-			"--check-first",
 			"--transfers", "4",
 			"--track-renames", "--delete-after",
 			"--create-empty-src-dirs",

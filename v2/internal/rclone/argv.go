@@ -293,10 +293,12 @@ func BuildTransfer(a TransferArgs) ([]string, error) {
 	// Always rclone sync, with no --max-delete: deletions are applied in the same run (P43).
 	args := []string{"sync", a.Src, a.Remote}
 	durS := strconv.FormatInt(int64(a.MaxDuration/time.Second), 10) + "s"
-	args = append(args, "--max-duration", durS, "--cutoff-mode", "SOFT", "--check-first")
+	// No --check-first (P174): a cut-off run left changed files missing from main (E1).
+	args = append(args, "--max-duration", durS, "--cutoff-mode", "SOFT")
 
 	if a.Kind == KindGCS {
-		args = append(args, "--transfers", TransfersCloud, "--gcs-no-check-bucket", "--gcs-storage-class", "STANDARD", "--buffer-size", "64M")
+		// --track-renames on GCS renames by server-side copy, no re-upload (P174, track_renames_gcs experiment).
+		args = append(args, "--transfers", TransfersCloud, "--gcs-no-check-bucket", "--gcs-storage-class", "STANDARD", "--buffer-size", "64M", "--track-renames")
 	} else {
 		args = append(args, "--transfers", TransfersNAS, "--track-renames", "--delete-after")
 		args = append(args, "--create-empty-src-dirs", "--backup-dir", a.BackupDir)

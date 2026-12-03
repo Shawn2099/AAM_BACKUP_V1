@@ -101,13 +101,20 @@ func TestRCL016_017_018_024_025_026_ArgvValidationAndNeverPassed(t *testing.T) {
 		}
 	}
 
-	// RCL-024: never-passed flags
-	for _, flag := range []string{"--error-on-no-transfer", "--partial-suffix", "--ignore-errors", "--config", "--track-renames", "--backup-dir"} {
+	// RCL-024: never-passed flags (--track-renames is passed since P174; --check-first is gone)
+	for _, flag := range []string{"--error-on-no-transfer", "--partial-suffix", "--ignore-errors", "--config", "--backup-dir", "--check-first"} {
 		for _, a := range bwArgs {
 			if a == flag {
 				t.Errorf("gcs SYNC emitted forbidden flag %s", flag)
 			}
 		}
+	}
+	found := false
+	for _, a := range bwArgs {
+		found = found || a == "--track-renames"
+	}
+	if !found {
+		t.Errorf("gcs SYNC lacks --track-renames (P174)")
 	}
 
 	if got := rclone.LogPath(runDir, "transfer"); got != `C:\R\transfer.rclone.jsonl` {
