@@ -595,13 +595,13 @@ Settled on 2026-12-03:
 - SC-46: Indian time only (P89);
 - SC-33: keep the program's wake and shutdown, with the NAS timers as fallback (P90);
 - SC-20: staff read-only (P92);
-- SC-16 (1): a case or spacing difference is the same folder (P85).
+- SC-16 (1): a case or spacing difference is the same folder (P85);
+- SC-25: the old year folder is not used after 1 April (P111);
+- SC-14: the NAS period is editable, the cloud period is the lifecycle rule (P112);
+- SC-16 (2, 3): no repointing, staff restore the name; a deleted empty next-year folder is created again (P115, P116).
 
 Still open:
 
-1. **SC-25:** Which folder holds post-April work on last year (returns, audits, US extensions)? If the old year folder, should the final backup only count from a later date (for example 1 November)?
-2. **SC-14:** Is 90 days of old versions enough, given that deleted files are noticed late?
-3. **SC-16 (2, 3):** How does the user repoint a renamed year folder? Is deleting an empty new-year folder worth a critical mail?
-4. **SC-12, SC-17, SC-18, SC-27, SC-43:** smaller points listed under each scenario.
+1. **SC-12, SC-17, SC-18, SC-27, SC-43:** smaller points listed under each scenario.
 
-Tool and mechanism questions are in `ARCHITECTURE.md` section 23.
+Tool and mechanism questions were settled (`ARCHITECTURE.md` section 23).

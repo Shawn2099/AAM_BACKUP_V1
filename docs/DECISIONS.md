@@ -123,6 +123,12 @@ Newest owner decisions win. Anything under `archive/` is not binding.
 | P108 | Code signing is left to v2; version 1 ships unsigned. |
 | P109 | AI access (MCP) is left to v2. |
 | P110 | The installer is effortless: the user gives the install location, mail settings and the other required details, and the installer does all the setup. Everything entered can be edited later in the dashboard. |
+| P111 | The firm's staff do not use the old year's folder after 1 April. Closing it after the final backup loses nothing. Settles SC-25. |
+| P112 | The 90 days of old versions is editable in settings for the NAS. For the cloud it is set in the bucket's lifecycle rule. Settles SC-14; refines P24 and P34. |
+| P113 | Two modes only: year folders, or the whole drive. A year folder is `FYxx-yy`, allowing only small variations such as capitals and spaces. Other naming styles are not supported. |
+| P114 | In year-folder mode the program backs up only what it creates or picks up in its own format (P113), nothing else. |
+| P115 | A small variation of a year folder's name is picked up as it is; the program renames nothing. A backed-up year folder renamed to anything else, or missing, stops that year with a mail (P78); the program does not search or guess, and backup resumes at the next run once staff restore a proper name. There is no screen for pointing it elsewhere. Staff follow the procedure. |
+| P116 | If the empty next-year folder the program created is deleted, it is simply created again, with no critical mail. |
 
 ## Carried over from the archived feature checklist
 

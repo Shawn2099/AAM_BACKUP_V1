@@ -29,7 +29,7 @@ A Windows program that automatically backs up an office's source folder to a NAS
 | CORE-3 | **FY mode:** only financial-year folders (1 April to 31 March). Everything else is ignored (P16). |
 | CORE-4 | Two destinations, NAS and GCS, both through rclone, each starting as a new, clean location (P21). |
 | CORE-5 | Each destination mirrors the source (P24). |
-| CORE-6 | Files deleted or changed at the source stay recoverable for 90 days: on the NAS in `_versions`, in GCS through bucket versioning and lifecycle (P24, P34). The owner confirms the bucket settings at setup, because today's cloud key cannot read them. |
+| CORE-6 | Files deleted or changed at the source stay recoverable for 90 days: on the NAS in `_versions`, in GCS through bucket versioning and lifecycle (P24, P34). The NAS period is editable in settings; the cloud period is set in the bucket's lifecycle rule (P112). The owner confirms the bucket settings at setup, because today's cloud key cannot read them. |
 | CORE-7 | Year copies, retired or not, are never removed (P30). Only files changed or deleted at the source leave the current copy. |
 | CORE-8 | NAS and cloud back up the same files and years, but are configured, scheduled and tracked separately (P19, P42). Jobs run one at a time. A failed or unavailable destination never stops the other; a long run makes the other wait, at most for its time budget. A budget counts from when the run starts (P53). |
 | CORE-9 | Scheduled runs happen without a user. Runs missed while the machine or destination was away are caught up. |
@@ -45,7 +45,7 @@ Each destination keeps its own list of **open years**; every backup covers all o
 |---|---|
 | FY-1 | At install, open the current year; from 31 December to 31 March also the next year. |
 | FY-2 | On 31 December, use the next year's folder if it exists, else create it (P17). |
-| FY-3 | Recognise folder names despite differences in case, spacing and similar, for example `FY26-27`, `fy 26-27` (P17). The copy keeps the source folder's name. |
+| FY-3 | Recognise folder names despite differences in case, spacing and similar, for example `FY26-27`, `fy 26-27` (P17). The copy keeps the source folder's name. Only `FYxx-yy` and such small variations are supported; otherwise use whole-drive mode (P113). |
 | FY-4 | If two folders match one year, back up both and warn. If a folder looks like a year but does not match, show it to the user. |
 | FY-5 | From 1 April, take a final backup of the old year, retrying daily until 30 April (P11, P15). The new year is backed up regardless. |
 | FY-6 | A final backup counts only if it started on or after 1 April, skipped or locked no file, and passed verification (P14). |
@@ -128,6 +128,6 @@ Restore features (P20), bulk backup of old years (P23), watching retired years f
 
 ## 9. Open items
 
-Requirement questions: `SCENARIOS.md`, "Owner decisions needed". Design and tool questions: `ARCHITECTURE.md` section 23.
+Requirement questions: `SCENARIOS.md`, "Owner decisions needed". Design and tool questions are settled (`ARCHITECTURE.md` section 23).
 
 Critical mail (approved, P49): backups failing or stopped, wrong clock, unusually many deletions, old year not finished, destination full or unrecognised, files uncopied for several days.

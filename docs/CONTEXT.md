@@ -6,7 +6,7 @@ Background and working agreements, so they need not be repeated. Requirements ar
 
 - A chartered accountancy (CA) firm with clients in India and in the US.
 - Indian work follows April to March; US work follows the calendar year. Staff save **everything inside the April–March `FY…` folders**, and will be trained to keep doing so. There are no separate calendar-year folders.
-- January to March, both the current and the next FY folder are in use.
+- January to March, both the current and the next FY folder are in use. After 1 April staff do not use the old year's folder (P111).
 - The source drive is `E:` on a Windows Server 2016 machine, which is also a file share used from staff PCs. The client stays on Server 2016 (P101), although its extended support ends 13 January 2027 (Microsoft's listed end).
 - Use is mostly in the daytime; at night about nine times out of ten nobody is working. Tally being open at midnight is unlikely.
 - About 200 GB per year; about 10 GB changes per day; under about 1 GB would change during a backup run (owner's estimates, not measured).
@@ -30,7 +30,7 @@ The first idea was no VSS: a locked file is picked up by a later night. Decided 
 
 - Agree requirements and architecture before changing code.
 - Prove behaviour by experiment or a verified source; say what is unproven.
-- Use subagents when the owner asks, for example for experiments.
+- Use subagents when the owner asks: so far Haiku for research, Opus for architecture and reviews.
 - Replies: plain, short, with a recommendation.
 - Commit when the owner asks. Branch and author rules are in `../AGENTS.md`.
 
@@ -52,6 +52,11 @@ The first idea was no VSS: a locked file is picked up by a later night. Decided 
 
 - The questions in `SCENARIOS.md`, "Owner decisions needed".
 - Run-time budgets inside the 7-hour window; set during the build.
+
+## Ideas raised, not decided
+
+- A small script run once on the NAS to do its manual setup steps.
+- About two weeks unattended as the test for "version 1 is done".
 
 ## To be checked when we can
 

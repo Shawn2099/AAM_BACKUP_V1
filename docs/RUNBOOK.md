@@ -40,6 +40,8 @@ Draft 2, 2026-12-03. Checked against official pages and `ARCHITECTURE.md` draft 
 - [ ] Service account with object access to this bucket only (for example Storage Object Admin granted on the bucket). Reading bucket settings needs `storage.buckets.get` in addition, only if the program is ever made to check them **(exact roles to verify with a test bucket, Proof 7)**.
 - [ ] Key file created and entered in the program. Some newer Google organisations block key creation by policy (V33) **(to verify on the client's project)**.
 
+The NAS keeping period is changed in the program's settings; the cloud period only by editing this lifecycle rule (P112).
+
 ## 4. Email
 
 - [ ] Sending account owned by the client, with 2-Step Verification and an app password. For a Google Workspace account the option may be hidden by the admin (V31).

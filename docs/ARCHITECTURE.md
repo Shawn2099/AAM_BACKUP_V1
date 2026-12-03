@@ -163,7 +163,7 @@ Any read error makes rclone skip **all** deletions [exp A1, A6]. The tested way 
 - Wake and shutdown can be turned off for an always-on NAS. The NAS's own timers are the fallback plan (P90).
 - **NAS account:** a local **non-admin** user that alone may write to the share (P92). Grant it "Force shutdown from a remote system" directly; as a non-admin its token is not filtered (V27, accepted, P102–P107).
 - rclone writes to the UNC path with `--backup-dir`. A changed or deleted file is **moved** to `_versions\<year>\<run time>` first (P46). In every test a file left main only into `_versions` [exp A1, A7, A8].
-- `_versions` older than 90 days is purged, only on a confirmed clock.
+- `_versions` older than the set period (default 90 days, editable in settings, P112) is purged, only on a confirmed clock.
 - Warn on the dashboard at 80% full; never delete to make room.
 - **If Local System cannot connect (error 1312):** switch the NAS remote to rclone's own SMB backend, which logs in itself without a Windows logon session (Proof 5b). P52 chose Local System; a dedicated account was never tested for snapshots [exp B1], so the fallback is the SMB backend, not a service account.
 
@@ -215,7 +215,7 @@ UNPROVEN: the log names every NAS deletion done as a move (Proof 8).
 - The last chance is the night of 30 April, ending 06:00 on 1 May. A permanently unreadable file means HELD for the user (C2).
 - Retired years are never backed up again or removed (P13, P30, P71).
 - **Names:** `FY`, optional space, `-` or `_`, two- or four-digit years one apart, any case (P17, P85). The source name is used at the destination and remembered.
-- A backed-up year folder renamed or missing: stop that year, send a critical mail, never recreate it (P78). Two folders for one year: back up both and warn.
+- A backed-up year folder renamed or missing: stop that year, send a critical mail, never recreate it (P78); backup resumes once staff restore a proper name (P115). An empty next-year folder that was deleted is created again, without a critical mail (P116). Two folders for one year: back up both and warn.
 - Installed in April: current year only (P33). Whole mode: none of this.
 
 **Code:** kept:
