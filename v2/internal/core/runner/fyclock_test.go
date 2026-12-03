@@ -150,8 +150,8 @@ func fcFolderExists(t *testing.T, src, name string) bool {
 	return false
 }
 
-// Case (a): a SKEWED clock fails the pass at prepare with AAM-CLK-03 (07 s6.5 step 1), records the
-// SKEWED result in clock_last, and creates no FY folder for the current FY.
+// Case (a): a SKEWED clock pauses the run (phase C, P29: was FAILED AAM-CLK-03), records the SKEWED result in
+// clock_last, and creates no FY folder for the current FY.
 func TestM4C16bSkewedClockBlocksFYFolderCreation(t *testing.T) {
 	cur, prev, _ := bdFYs()
 	src := bdSource(t, prev) // the current FY folder is missing
@@ -164,19 +164,19 @@ func TestM4C16bSkewedClockBlocksFYFolderCreation(t *testing.T) {
 	if fcFolderExists(t, src, cur) {
 		t.Errorf("FY folder %s was created on a SKEWED clock, want none (07 s6.5 step 1, MayCreate false)", cur)
 	}
+	// Phase C (P29, ARCHITECTURE s11): a wrong clock pauses the run; the row waits in the queue.
 	row := nasPassRow(t, env, rows[0].ID)
-	if row.Status != string(status.Failed) || bdPtr(row.FaultCode) != faults.CodeCLK03 {
-		t.Errorf("status = %s (fault %s), want FAILED AAM-CLK-03 at prepare (07 s6.5 step 1)",
-			row.Status, bdPtr(row.FaultCode))
+	if row.Status != string(status.Queued) || row.NotBefore == nil {
+		t.Errorf("status = %s (fault %s, not_before %v), want QUEUED and paused (P29)",
+			row.Status, bdPtr(row.FaultCode), row.NotBefore)
 	}
 	if v, _ := mpGetSetting(t, env, store.KeyClockLast); !strings.Contains(v, "SKEWED") {
 		t.Errorf("clock_last = %q, want the SKEWED result (07 s6.5 step 1)", v)
 	}
 }
 
-// Case (b): a forward-suspect clock keeps the pass going but fyActionsAllowed is false. A good
-// previous-FY pass must leave fy_state active and the row SUCCESS. A current-FY pass must not create
-// its missing folder.
+// Case (b): a forward-suspect clock is an unconfirmed clock: phase C pauses the run (P55; it used to keep the
+// pass going with FY actions off). Either way the previous FY is not retired and no missing folder is created.
 func TestM4C16bForwardSuspectBlocksFYActions(t *testing.T) {
 	cur, prev, _ := bdFYs()
 
@@ -191,11 +191,14 @@ func TestM4C16bForwardSuspectBlocksFYActions(t *testing.T) {
 		bdExec(r, rows[0])
 
 		row := nasPassRow(t, env, rows[0].ID)
-		if row.Status != string(status.Success) {
-			t.Fatalf("status = %s (reason %s, fault %s), want SUCCESS: a forward-suspect clock continues the pass (07 s6.5 step 1)",
+		if row.Status != string(status.Queued) || row.NotBefore == nil {
+			t.Fatalf("status = %s (reason %s, fault %s), want QUEUED: an unconfirmed clock pauses the run (P55)",
 				row.Status, bdPtr(row.StatusReason), bdPtr(row.FaultCode))
 		}
-		fsWantUnchanged(t, env, ntf, rows[0].ID, "active")
+		_ = ntf
+		if v, _ := mpGetSetting(t, env, store.KeyFYState(mpTarget, prev)); !strings.Contains(v, "active") {
+			t.Fatalf("fy_state = %q, want still active", v)
+		}
 	})
 
 	t.Run("cur_fy_folder_not_created", func(t *testing.T) {
@@ -210,11 +213,9 @@ func TestM4C16bForwardSuspectBlocksFYActions(t *testing.T) {
 		if fcFolderExists(t, src, cur) {
 			t.Errorf("FY folder %s was created on a forward-suspect clock, want none (MayCreate false)", cur)
 		}
-		// With no creation allowed, Decide finds the source missing: G1 FAIL AAM-SRC-01 (07 s6.6).
 		row := nasPassRow(t, env, rows[0].ID)
-		if row.Status != string(status.Failed) || bdPtr(row.FaultCode) != faults.CodeSRC01 {
-			t.Errorf("status = %s (fault %s), want FAILED AAM-SRC-01 from guard Decide (MayCreate false)",
-				row.Status, bdPtr(row.FaultCode))
+		if row.Status != string(status.Queued) {
+			t.Errorf("status = %s (fault %s), want QUEUED: paused (P55)", row.Status, bdPtr(row.FaultCode))
 		}
 	})
 }

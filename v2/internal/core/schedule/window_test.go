@@ -174,6 +174,33 @@ func TestPassShare(t *testing.T) {
 	}
 }
 
+func TestPassLimit(t *testing.T) {
+	h := time.Hour
+	tests := []struct {
+		name    string
+		cap     time.Duration
+		rem     time.Duration
+		left    int
+		want    time.Duration
+		wantErr bool
+	}{
+		{"two years share the night", 6 * h, 6 * h, 2, 3 * h, false},
+		{"last pass gets what is left", 6 * h, 2*h + 30*time.Minute, 1, 2*h + 30*time.Minute, false},
+		{"cap smaller than share", h, 6 * h, 2, h, false},
+		{"three years", 0, 3 * h, 3, h, false},
+		{"whole seconds", 0, 3*time.Second + 500*time.Millisecond, 2, time.Second, false},
+		{"nothing left", 6 * h, 0, 2, 0, false},
+		{"past the deadline", 6 * h, -h, 1, 0, false},
+		{"no pass left", 6 * h, h, 0, 0, true},
+	}
+	for _, tc := range tests {
+		got, err := PassLimit(tc.cap, tc.rem, tc.left)
+		if (err != nil) != tc.wantErr || got != tc.want {
+			t.Errorf("%s: PassLimit(%v,%v,%d) = %v,%v want %v,err=%v", tc.name, tc.cap, tc.rem, tc.left, got, err, tc.want, tc.wantErr)
+		}
+	}
+}
+
 func TestPassOrder(t *testing.T) {
 	in := []string{"FY26-27", "FY27-28"}
 	orig := append([]string(nil), in...)

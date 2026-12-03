@@ -5,8 +5,10 @@ package runner
 // One run is one destination on one night: the QUEUED rows of one occurrence (one row per open year) that are
 // runnable now. It runs as
 //
-//	S1 run picked     every row RUNNING, with its own run folder
-//	S2 clock          clock check (both modes); a wrong clock fails every row (AAM-CLK-03)
+//	S1 run picked     the years in this night's alternating order (FY-11); the head budget check
+//	S2 clock          clock gate (both modes): only a confirmed clock runs; a wrong clock or one that cannot be
+//	                  checked pauses the run, its rows stay QUEUED until the next check (P29, P55). Then every
+//	                  row RUNNING, with its own run folder
 //	S3 leftovers      delete the snapshots the ledger records and that are still there (P67, P151)
 //	S4 snapshot       ONE snapshot of the source volume for the whole run, or the drive itself
 //	S5 prepare        local disk, rclone version, wake and connect (Target.Prepare)
@@ -31,6 +33,7 @@ import (
 	"log/slog"
 	"runtime/debug"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -40,6 +43,7 @@ import (
 	"aam/internal/core/faults"
 	"aam/internal/core/fy"
 	"aam/internal/core/guard"
+	"aam/internal/core/schedule"
 	"aam/internal/core/status"
 	"aam/internal/core/target"
 	"aam/internal/flowtrace"
@@ -55,6 +59,8 @@ type passRow struct {
 	dir     runlog.Dir
 	done    bool
 	started bool
+	pos     int        // 1-based place in the run's order (alternating, FY-11)
+	passEnd *time.Time // the end of this pass's time share; nil without a deadline
 }
 
 // backupRun is the state of one run.
@@ -77,6 +83,8 @@ type backupRun struct {
 	fyActions     bool
 	rcloneVersion string
 	stopped       bool
+	paused        bool // S2 paused the run: its rows wait in the queue, nothing else runs (ARCHITECTURE s11)
+	night         schedule.Night
 }
 
 // executeBackupRun runs the occurrence of first as one run.
@@ -152,18 +160,29 @@ func (b *backupRun) run(ctx context.Context) {
 	r := b.r
 	b.cfg = r.d.Config()
 
-	// S1: run picked.
+	// S1: run picked, its years put in this night's order. No row is started before the clock gate, so a run
+	// paused by the clock leaves its rows QUEUED.
 	s1 := b.tr.start("S1", b.rows[0].row.ID, "", nil)
 	defer s1.endIfOpen(flowtrace.Fail, "aborted")
 	now := r.now()
+	b.orderRows()
+	var gone []*passRow
 	for _, p := range b.rows {
 		if p.row.DeadlineAt != nil && headBudgetGone(p.row, now) {
-			b.finishPass(ctx, p, budgetMissedTerminal(now), false, nil, "budget")
+			gone = append(gone, p)
 		}
 	}
-	if b.firstLive() == nil {
+	if len(gone) == len(b.rows) {
+		// Every row is past its budget (a run paused by the clock until its deadline ends here, MISSED). S1 ends
+		// first, so the trace shows the run stopped before the per-row records.
 		s1.end(flowtrace.Skip, "no_pass_to_run", b.s1Data(now))
+		for _, p := range gone {
+			b.finishPass(ctx, p, budgetMissedTerminal(now), false, nil, "budget")
+		}
 		return
+	}
+	for _, p := range gone {
+		b.finishPass(ctx, p, budgetMissedTerminal(now), false, nil, "budget")
 	}
 	tgt, ok := r.d.Targets[b.rows[0].row.Target]
 	if !ok || b.cfg == nil {
@@ -172,13 +191,20 @@ func (b *backupRun) run(ctx context.Context) {
 		return
 	}
 	b.tgt, b.kind = tgt, rcloneKind(tgt.Kind())
+	s1.end(flowtrace.OK, "", b.s1Data(now))
+
+	// S2: clock. Only a confirmed clock runs a backup (P55); otherwise the run is paused.
+	if !b.clockStep(ctx) {
+		return
+	}
+
 	// The first row starts now (its folder holds the run-level logs); every other row starts with its own pass,
 	// so a row that never ran keeps started_at NULL and, after a power cut, stays QUEUED for the next start.
+	now = r.now()
 	for p := b.firstLive(); p != nil && !p.started; p = b.firstLive() {
 		b.startRow(ctx, p, now)
 	}
 	if b.firstLive() == nil {
-		s1.end(flowtrace.Skip, "no_pass_to_run", b.s1Data(now))
 		return
 	}
 	if r.d.Notify != nil {
@@ -187,12 +213,7 @@ func (b *backupRun) run(ctx context.Context) {
 	lg, done := r.rowLogger(b.firstLive().dir.Path)
 	defer done()
 	b.log = lg
-	s1.end(flowtrace.OK, "", b.s1Data(now))
 
-	// S2: clock.
-	if !b.clockStep(ctx) {
-		return
-	}
 	if ctx = b.withClock(ctx); ctx.Err() != nil {
 		b.abandonAll(ctx)
 		return
@@ -258,20 +279,60 @@ func (b *backupRun) startRow(ctx context.Context, p *passRow, now time.Time) {
 	p.row.RunDir = &dir
 }
 
+// orderRows puts the run's years in this night's order (FY-11, ARCHITECTURE s3): sorted by year name, then rotated
+// by the night's day number (schedule.PassOrder), so with two open years the order flips night by night and
+// neither is always last. The night comes from the rows' scheduled time, a stored fact, never from process memory.
+// row.PassOrder (current, previous, next) is left as it is: the guards read it.
+func (b *backupRun) orderRows() {
+	sort.SliceStable(b.rows, func(i, j int) bool {
+		if b.rows[i].row.FY != b.rows[j].row.FY {
+			return b.rows[i].row.FY < b.rows[j].row.FY
+		}
+		return b.rows[i].row.ID < b.rows[j].row.ID
+	})
+	b.night = schedule.NightOf(schedule.DefaultWindow(), b.rows[0].row.ScheduledFor)
+	idx := make([]string, len(b.rows))
+	for i := range b.rows {
+		idx[i] = strconv.Itoa(i)
+	}
+	sorted := b.rows
+	b.rows = make([]*passRow, 0, len(sorted))
+	for i, s := range schedule.PassOrder(idx, b.night) {
+		n, _ := strconv.Atoi(s)
+		p := sorted[n]
+		p.pos = i + 1
+		b.rows = append(b.rows, p)
+	}
+}
+
 func (b *backupRun) s1Data(now time.Time) map[string]any {
 	var years []string
 	for _, p := range b.rows {
 		years = append(years, p.row.FY)
 	}
-	d := map[string]any{"target": b.rows[0].row.Target, "years": years, "scheduled_for": b.rows[0].row.ScheduledFor, "trigger": b.rows[0].row.Trigger}
+	d := map[string]any{"target": b.rows[0].row.Target, "years": years, "order": years, "scheduled_for": b.rows[0].row.ScheduledFor,
+		"trigger": b.rows[0].row.Trigger, "night": fmt.Sprintf("%04d-%02d-%02d", b.night.Year, int(b.night.Month), b.night.Day),
+		"order_rule": "years sorted by name, rotated by the night's day number (schedule.PassOrder, FY-11)"}
 	if dl := b.rows[0].row.DeadlineAt; dl != nil {
 		d["deadline"] = *dl
 		d["time_left_s"] = int64(dl.Sub(now) / time.Second)
+		if n := len(b.live()); n > 0 && b.cfg != nil && b.tgt != nil {
+			if share, err := schedule.PassLimit(transferHours(b.kind, b.cfg), dl.Sub(now), n); err == nil {
+				d["first_share_s"] = int64(share / time.Second)
+			}
+			d["share_rule"] = "each pass: time left to the deadline divided by the passes left, capped by the transfer hours (schedule.PassLimit)"
+		}
+	} else {
+		d["share_rule"] = "no deadline: each pass is limited by the transfer hours only"
 	}
 	return d
 }
 
-// clockStep is S2. It returns false when the run ended (wrong clock).
+// clockStep is S2, the clock gate (ARCHITECTURE s11, P29, P55, P72). Only a confirmed clock runs the backup; a
+// confirmed result less than 10 minutes old is reused. A wrong clock or one that cannot be checked pauses the run:
+// its rows stay QUEUED until the next check (guard.PauseRecheckAt), a wrong clock raises the critical clock
+// incident, and settings clock_pause records since when backups are paused. It returns false when the run stops
+// here (paused).
 func (b *backupRun) clockStep(ctx context.Context) bool {
 	r := b.r
 	first := b.firstLive()
@@ -281,28 +342,126 @@ func (b *backupRun) clockStep(ctx context.Context) bool {
 		s2.end(flowtrace.Skip, "clock_not_wired", nil)
 		return true
 	}
-	purpose := clockcheck.ForBackup
-	if b.cfg.Source.Mode == fy.ModeFY {
-		purpose = clockcheck.ForFY
+	now := r.now()
+	var clk clockcheck.Result
+	lastKind, lastAt := r.lastClock(ctx)
+	reused := guard.ReuseConfirmed(lastKind, lastAt, now)
+	if reused {
+		clk = clockcheck.Result{Kind: clockcheck.KindOK, Source: "reused", Reason: "confirmed less than 10 minutes ago"}
+		cd := clk.DetailJSON()
+		cd["confirmed_at"] = lastAt.Format(time.RFC3339)
+		b.mergeAll(ctx, map[string]any{"clock": cd}, 0)
+	} else {
+		purpose := clockcheck.ForBackup
+		if b.cfg.Source.Mode == fy.ModeFY {
+			purpose = clockcheck.ForFY
+		}
+		clk = r.checkClock(ctx, b.log, first.row, now, purpose)
+		b.mergeAll(ctx, map[string]any{"clock": clk.DetailJSON()}, first.row.ID)
 	}
-	clk := r.checkClock(ctx, b.log, first.row, r.now(), purpose)
 	b.clockKind = string(clk.Kind)
-	b.mergeAll(ctx, map[string]any{"clock": clk.DetailJSON()}, first.row.ID)
-	data := map[string]any{"kind": string(clk.Kind), "skew_s": clk.SkewS, "source": clk.Source, "confirmed": clk.Kind == clockcheck.KindOK,
-		"fy_actions_allowed": clk.AllowsFYActions()}
 	b.fyActions = clk.AllowsFYActions()
-	switch clk.Kind {
-	case clockcheck.KindSkewed:
-		s2.end(flowtrace.Block, "clock_wrong", data)
-		b.failAll(ctx, failTerm(faults.CodeCLK03), false)
-		return false
-	case clockcheck.KindUnverified:
-		// The pause of an unconfirmed clock is phase C. Until then the backup runs; purge and year steps do not.
-		s2.end(flowtrace.OK, "clock_unverified", data)
-	default:
-		s2.end(flowtrace.OK, "", data)
+	gate := guard.DecideClockGate(b.clockKind)
+	data := map[string]any{"kind": string(clk.Kind), "skew_s": clk.SkewS, "source": clk.Source, "confirmed": gate.Run,
+		"reused": reused, "fy_actions_allowed": clk.AllowsFYActions(), "paused": gate.Paused}
+
+	// The pause state: since when, until the first confirmed check.
+	prev, perr := r.readClockPause(ctx)
+	if perr != nil {
+		data["pause_state_error"] = perr.Error()
 	}
-	return true
+	recheck := guard.PauseRecheckAt(now, first.row.DeadlineAt)
+	next, started, ended := guard.NextClockPause(prev, b.clockKind, now, recheck)
+	if next != nil {
+		if err := r.writeClockPause(ctx, next); err != nil {
+			data["pause_write_error"] = err.Error()
+		}
+		data["paused_since"] = next.Since
+		data["pause_started"] = started
+		if ended {
+			data["pause_ended_at"] = *next.EndedAt
+			data["paused_for_s"] = int64(now.Sub(next.Since) / time.Second)
+		}
+	}
+	if gate.Run {
+		s2.end(flowtrace.OK, "", data)
+		return true
+	}
+
+	// Paused: no snapshot, no wake, no backup, no purge, no year step.
+	if gate.RaiseWrong && r.d.Notify != nil && (started || prev == nil || prev.Kind != guard.ClockSkewed) {
+		runID := first.row.ID
+		if err := r.d.Notify.Raise(ctx, notify.Event{Code: faults.CodeCLK03, RunID: &runID}); err != nil {
+			data["raise_error"] = err.Error()
+		}
+		data["raised"] = faults.CodeCLK03
+	}
+	var ids []int64
+	for _, p := range b.live() {
+		ids = append(ids, p.row.ID)
+	}
+	if _, err := r.writeDefer(ctx, ids, recheck); err != nil {
+		data["defer_error"] = err.Error()
+		b.log.Error("paused rows not deferred", applog.KeyEvent, applog.EvClock, "err", err.Error())
+	}
+	data["recheck_at"] = recheck
+	data["rows_waiting"] = ids
+	data["deadline"] = first.row.DeadlineAt
+	b.log.Warn("backup paused by the clock", applog.KeyEvent, applog.EvClock, "reason", gate.Reason, "kind", b.clockKind, "recheck_at", recheck.Format(time.RFC3339))
+	s2.end(flowtrace.Block, gate.Reason, data)
+	b.paused = true
+	return false
+}
+
+// lastClock is the stored last clock result (settings clock_last). A missing or unreadable value gives "".
+func (r *Runner) lastClock(ctx context.Context) (string, time.Time) {
+	raw, ok, err := r.d.Store.GetSetting(ctx, store.KeyClockLast)
+	if err != nil || !ok {
+		return "", time.Time{}
+	}
+	var v struct {
+		Result string `json:"result"`
+		At     string `json:"at"`
+	}
+	if json.Unmarshal([]byte(raw), &v) != nil {
+		return "", time.Time{}
+	}
+	at, err := time.Parse(time.RFC3339, v.At)
+	if err != nil {
+		return "", time.Time{}
+	}
+	return v.Result, at
+}
+
+// readClockPause reads settings clock_pause; nil when none.
+func (r *Runner) readClockPause(ctx context.Context) (*guard.ClockPause, error) {
+	raw, ok, err := r.d.Store.GetSetting(ctx, store.KeyClockPause)
+	if err != nil || !ok || raw == "" {
+		return nil, err
+	}
+	var p guard.ClockPause
+	if err := json.Unmarshal([]byte(raw), &p); err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
+func (r *Runner) writeClockPause(ctx context.Context, p *guard.ClockPause) error {
+	bs, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	return r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.SetSetting(ctx, store.KeyClockPause, string(bs)) })
+}
+
+func (r *Runner) writeDefer(ctx context.Context, ids []int64, at time.Time) (int, error) {
+	n := 0
+	err := r.d.Store.Write(ctx, func(tx *store.Tx) error {
+		var err error
+		n, err = tx.DeferQueued(ctx, ids, at)
+		return err
+	})
+	return n, err
 }
 
 // withClock puts the clock verdict for FY actions in ctx (fyActionsGated), as the per-row runner did.
@@ -459,7 +618,7 @@ func (b *backupRun) abandonAll(ctx context.Context) {
 
 // finishPass records a row that ends without (more of) its pass: S7 and S7f around the terminal write.
 func (b *backupRun) finishPass(ctx context.Context, p *passRow, term store.Terminal, retry bool, detail map[string]any, why string) {
-	s7 := b.tr.start("S7", p.row.ID, p.row.FY, map[string]any{"order": p.row.PassOrder, "ran": false})
+	s7 := b.tr.start("S7", p.row.ID, p.row.FY, map[string]any{"order": p.row.PassOrder, "position": p.pos, "of": len(b.rows), "ran": false})
 	b.recordPass(ctx, p, term, retry, detail, map[string]any{"why": why})
 	outcome, reason := passTraceOutcome(term, why)
 	s7.end(outcome, reason, nil)
@@ -573,6 +732,11 @@ func (b *backupRun) closeOut(ctx context.Context) {
 			}
 		}
 	}()
+	if b.paused {
+		// Paused by the clock at S2: the rows wait in the queue; nothing was taken, woken or started, so there is
+		// no year step, no purge, no shutdown and no ping.
+		return
+	}
 	// Rows still open (an early return that forgot one) end FAILED, so none stays RUNNING.
 	for _, p := range b.live() {
 		b.finishPass(wctx, p, failTerm(faults.CodeSYS13), false, nil, "not_ended")

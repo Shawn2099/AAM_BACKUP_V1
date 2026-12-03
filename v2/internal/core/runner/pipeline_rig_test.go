@@ -247,7 +247,8 @@ type pipeOpts struct {
 	createErrs []error
 	probe      func(root, rel string, folder bool) (bool, string)
 	checkNight bool
-	clockOK    bool // a clock checker that confirms the clock
+	nightRule  func(target string, scheduledFor time.Time) bool // overrides checkNight
+	clockOK    bool                                             // a clock checker that confirms the clock
 	clock      *clockcheck.Checker
 	notify     runner.Notifier
 	snapshots  runner.Snapshotter // overrides the fake manager
@@ -364,6 +365,9 @@ func newPipeRig(t *testing.T, o pipeOpts) *pipeRig {
 	}
 	if o.checkNight {
 		d.CheckNight = func(string, time.Time) bool { return true }
+	}
+	if o.nightRule != nil {
+		d.CheckNight = o.nightRule
 	}
 	if o.clockOK {
 		d.Clock = fcChecker(t, bdT0)
@@ -609,6 +613,11 @@ func checkTrace(t *testing.T, recs []tRec) {
 				continue
 			}
 			open[k]++
+			if r.Step == "S1" {
+				// A new run of the same occurrence (a run paused by the clock and picked again, a transport retry):
+				// the step order starts again.
+				prev, seen, stopped = "", map[string]bool{}, false
+			}
 			if r.Step == "S7" {
 				reruns = 0
 			}

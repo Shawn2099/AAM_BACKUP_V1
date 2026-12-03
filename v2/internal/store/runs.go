@@ -492,6 +492,25 @@ func (tx *Tx) Supersede(ctx context.Context, ids []int64, byID int64) (int, erro
 	return int(n), err
 }
 
+// DeferQueued sets not_before of the QUEUED rows in ids (a run paused by the clock waits in the queue until its
+// next clock check, ARCHITECTURE s3, s11). Rows no longer QUEUED are left alone. It returns the count changed.
+func (tx *Tx) DeferQueued(ctx context.Context, ids []int64, notBefore time.Time) (int, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	args := make([]any, 0, len(ids)+1)
+	args = append(args, buildinfo.TS(notBefore))
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	res, err := tx.tx.ExecContext(ctx, `UPDATE runs SET not_before = ? WHERE status = 'QUEUED' AND id IN (`+inPlaceholders(len(ids))+`)`, args...)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	return int(n), err
+}
+
 // DeleteQueued deletes QUEUED rows in ids and returns the count deleted.
 func (tx *Tx) DeleteQueued(ctx context.Context, ids []int64) (int, error) {
 	if len(ids) == 0 {

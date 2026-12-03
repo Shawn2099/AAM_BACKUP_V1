@@ -370,14 +370,15 @@ func TestRUN204_FirstUploadQueuesNoContinuation(t *testing.T) {
 		t.Fatalf("rows = %d, want 2", len(rows))
 	}
 
-	bdExec(r, rows[0])
-	first := nasPassRow(t, env, rows[0].ID)
+	ordered := rowsInRunOrder(rows) // the night's alternating order (FY-11)
+	bdExec(r, ordered[0])
+	first := nasPassRow(t, env, ordered[0].ID)
 	if first.Status != string(status.Partial) || first.StatusReason == nil || *first.StatusReason != "first_upload" {
-		t.Fatalf("precondition: pass 0 status=%s reason=%v, want PARTIAL first_upload",
+		t.Fatalf("precondition: first pass status=%s reason=%v, want PARTIAL first_upload",
 			first.Status, bdPtr(first.StatusReason))
 	}
-	bdExec(r, rows[1])
-	bdWantMissedBudget(t, nasPassRow(t, env, rows[1].ID))
+	bdExec(r, ordered[1])
+	bdWantMissedBudget(t, nasPassRow(t, env, ordered[1].ID))
 
 	job, tgt := "backup", mpTarget
 	all, err := env.DB.ListRuns(context.Background(), store.RunFilter{Job: &job, Target: &tgt})
@@ -442,14 +443,22 @@ func TestRUN292_FullNightThreePassesOneTransportBlip(t *testing.T) {
 		t.Fatalf("rows = %d, want 3", len(rows))
 	}
 
-	bdExec(r, rows[0])
-	blip := nasPassRow(t, env, rows[0].ID)
+	// The run takes the years in the night's alternating order (FY-11); the first transfer is the blip. The
+	// next year's empty new folder may come first and need no transfer, so the blip row is found by status.
+	ordered := rowsInRunOrder(rows)
+	bdExec(r, ordered[0])
+	var blip store.Run
+	for _, rw := range ordered {
+		if got := nasPassRow(t, env, rw.ID); got.Status == string(status.Failed) {
+			blip = got
+		}
+	}
 	if blip.Status != string(status.Failed) || blip.FaultCode == nil || *blip.FaultCode != faults.CodeCLD01 {
 		t.Fatalf("precondition: current pass status=%s fault=%v, want FAILED %s",
 			blip.Status, bdPtr(blip.FaultCode), faults.CodeCLD01)
 	}
-	bdExec(r, rows[1])
-	bdExec(r, rows[2])
+	bdExec(r, ordered[1])
+	bdExec(r, ordered[2])
 
 	job, tgt := "backup", mpTarget
 	all, err := env.DB.ListRuns(context.Background(), store.RunFilter{Job: &job, Target: &tgt})
@@ -468,9 +477,13 @@ func TestRUN292_FullNightThreePassesOneTransportBlip(t *testing.T) {
 	env.Clock.Advance(31 * time.Minute)
 	bdExec(r, retry[0])
 
-	ids := []int64{rows[0].ID, rows[1].ID, rows[2].ID, retry[0].ID}
-	want := []string{
-		string(status.Failed), string(status.Success), string(status.Success), string(status.Success),
+	ids := []int64{blip.ID, retry[0].ID}
+	want := []string{string(status.Failed), string(status.Success)}
+	for _, rw := range ordered {
+		if rw.ID != blip.ID {
+			ids = append(ids, rw.ID)
+			want = append(want, string(status.Success))
+		}
 	}
 	allowed := map[status.Status]bool{
 		status.Success: true, status.SkippedFiles: true, status.Partial: true,
@@ -489,5 +502,19 @@ func TestRUN292_FullNightThreePassesOneTransportBlip(t *testing.T) {
 	if n := len(all); n != 4 {
 		t.Errorf("backup rows = %d, want 4 (three passes and one transport retry)", n)
 	}
-	fsWantRetired(t, env, ntf, rows[1].ID)
+	// The previous year retires on its good pass: its own row, or the retry row when its pass took the blip.
+	if blip.FY != prev {
+		fsWantRetired(t, env, ntf, rows[1].ID)
+		return
+	}
+	if v, _ := mpGetSetting(t, env, store.KeyFYState(mpTarget, mpPrevFY)); v != "retired" {
+		t.Fatalf("fy_state = %q, want retired after the good retry of the previous FY", v)
+	}
+	good := nasPassRow(t, env, retry[0].ID)
+	if got := mpGetStamp(t, env, store.KeyFYRetiredAt(mpTarget, mpPrevFY)); good.EndedAt == nil || !got.Equal(*good.EndedAt) {
+		t.Fatalf("fy_retired_at = %s, want the retry's terminal time %v", got, good.EndedAt)
+	}
+	if info := ntf.ended[retry[0].ID]; info.RetiredFY != mpPrevFY {
+		t.Fatalf("RunEndInfo.RetiredFY = %q, want %q", info.RetiredFY, mpPrevFY)
+	}
 }

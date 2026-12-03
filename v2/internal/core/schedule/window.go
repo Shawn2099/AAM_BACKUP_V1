@@ -135,6 +135,22 @@ func PassShare(remaining time.Duration, passesLeft int) (time.Duration, error) {
 	return remaining / time.Duration(passesLeft), nil
 }
 
+// PassLimit is the time limit of the pass about to start (FY-11, ARCHITECTURE s3, PLAN s3 step 4.2): the smaller
+// of maxCap and the pass's share of the time left in the run's budget (PassShare), cut to whole seconds, so the
+// first year cannot use the whole night. The documents give no minimum share; a share below the caller's
+// "budget gone" threshold is the caller's to refuse. passesLeft counts this pass. maxCap <= 0 means no cap.
+func PassLimit(maxCap, remaining time.Duration, passesLeft int) (time.Duration, error) {
+	share, err := PassShare(remaining, passesLeft)
+	if err != nil {
+		return 0, err
+	}
+	share = share / time.Second * time.Second
+	if maxCap > 0 && maxCap < share {
+		return maxCap, nil
+	}
+	return share, nil
+}
+
 // PassOrder returns names rotated by the night's day number, so with two
 // open years the order flips every night and neither is always last. It is
 // deterministic from the date, one name is unchanged, and the input is not

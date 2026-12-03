@@ -16,6 +16,7 @@ import (
 	"aam/internal/applog"
 	"aam/internal/core/faults"
 	"aam/internal/core/guard"
+	"aam/internal/core/schedule"
 	"aam/internal/core/status"
 	"aam/internal/core/target"
 	"aam/internal/core/verify"
@@ -306,6 +307,50 @@ func (b *backupRun) runPass(ctx context.Context, p *passRow) {
 	b.transferPass(ctx, p, readSrc, gr)
 }
 
+// passLimit is the sync limit of pass p starting at now (FY-11, ARCHITECTURE s3, PLAN s3 step 4.2): the time left
+// to the run's deadline divided by the passes left (this one included), capped by the transfer hours
+// (schedule.PassLimit). It sets p.passEnd, which also bounds the rerun and, except on the last pass, the checks.
+// Without a deadline (a manual run) the transfer hours alone limit the pass, as before. It returns the limit and
+// the trace facts of the share.
+func (b *backupRun) passLimit(p *passRow, now time.Time) (time.Duration, map[string]any) {
+	maxCap := transferHours(b.kind, b.cfg)
+	left := len(b.live())
+	d := map[string]any{"position": p.pos, "of": len(b.rows), "passes_left": left, "cap_s": int64(maxCap / time.Second)}
+	dl := p.row.DeadlineAt
+	if dl == nil || left < 1 {
+		d["limit_s"] = int64(maxCap / time.Second)
+		d["share"] = "no_deadline"
+		return maxCap, d
+	}
+	limit, err := schedule.PassLimit(maxCap, dl.Sub(now), left)
+	if err != nil {
+		limit = transferMaxDuration(maxCap, dl, now)
+	}
+	end := now.Add(limit)
+	p.passEnd = &end
+	d["time_left_s"] = int64(dl.Sub(now) / time.Second)
+	d["share_s"] = int64(limit / time.Second)
+	d["limit_s"] = int64(limit / time.Second)
+	d["pass_end"] = end
+	return limit, d
+}
+
+// shareLeft caps own by what is left of p's time share at now. The last pass of the run is not capped: on a
+// check night the check gets the time that is left (P120). ok is false when the share is used up.
+func (b *backupRun) shareLeft(p *passRow, own time.Duration) (time.Duration, bool) {
+	if p.passEnd == nil || len(b.live()) <= 1 {
+		return own, true
+	}
+	left := p.passEnd.Sub(b.r.now()) / time.Second * time.Second
+	if left <= 0 {
+		return 0, false
+	}
+	if left < own {
+		return left, true
+	}
+	return own, true
+}
+
 // transferPass is S7 of one year once its guards passed.
 func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string, gr guardRunResult) {
 	r := b.r
@@ -321,8 +366,14 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 		return
 	}
 	syncStarted := r.now()
-	limit := transferMaxDuration(transferHours(b.kind, b.cfg), row.DeadlineAt, syncStarted)
-	s7 := b.tr.start("S7", row.ID, row.FY, map[string]any{"order": row.PassOrder, "limit_s": int64(limit / time.Second), "read_path": readSrc})
+	limit, share := b.passLimit(p, syncStarted)
+	if limit < time.Second {
+		// Never a zero --max-duration (rclone reads it as "no limit").
+		b.finishPass(ctx, p, budgetMissedTerminal(syncStarted), false, nil, "budget")
+		return
+	}
+	share["order"], share["read_path"] = row.PassOrder, readSrc
+	s7 := b.tr.start("S7", row.ID, row.FY, share)
 	defer s7.endIfOpen(flowtrace.Fail, "aborted")
 	_ = r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.StartTransfer(ctx, row.ID, syncStarted) })
 	_ = r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.SetMode(ctx, row.ID, transferModeSync, nil) })
@@ -470,7 +521,12 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 
 	// S7e: on a check night, the full check of the year on the same snapshot, repair, second check.
 	// A "Run now" is never a check night: the weekly check follows the scheduled night's backup (P88, P118).
-	checkNight := r.d.CheckNight != nil && row.Trigger != "manual" && r.d.CheckNight(row.Target, row.ScheduledFor)
+	// The check also runs on the nights after one that did not finish (P120), from the stored records of this year.
+	checkNight, checkDue := false, ""
+	if r.d.CheckNight != nil && row.Trigger != "manual" {
+		checkNight, checkDue = verify.FullCheckDue(verify.FullCheckDueInput{Target: row.Target, ScheduledFor: row.ScheduledFor,
+			History: b.fullCheckHistory(ctx, row), IsCheckNight: r.d.CheckNight})
+	}
 	if want, why := verify.FullCheckWanted(checkNight, string(st)); want {
 		fc, aborted := b.fullCheck(ctx, p, readSrc, remote, backupDir, tree, skipped)
 		if aborted {
@@ -480,11 +536,13 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 			return
 		}
 		detail["full_check"] = fc
+		detail["full_check_due"] = checkDue
 		if fc.CheckFails {
 			st, reason, fault = status.CheckFailed, "differences", faults.CodeCHK01
 		}
 	} else if checkNight {
 		detail["full_check"] = map[string]any{"ran": false, "why": why}
+		detail["full_check_due"] = checkDue
 	}
 
 	// S7f: record the row and the skipped paths.
@@ -510,6 +568,27 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 	b.recordPass(ctx, p, term, retry, detail, map[string]any{"deletions": dc.Files, "over_limit": dels["over_limit"], "skipped": len(skipped), "row": out.Row, "pass_reason": out.Reason})
 	so, sr := passTraceOutcome(term, "")
 	s7.end(so, sr, nil)
+}
+
+// fullCheckHistory is the full-check records of the earlier backup rows of row's destination and year (newest
+// 20), the stored facts verify.FullCheckDue reads. An unreadable history gives none: no retry, the regular check
+// night still runs.
+func (b *backupRun) fullCheckHistory(ctx context.Context, row store.Run) []verify.FullCheckRecord {
+	rows, err := b.r.d.Store.BackupRowsNewestFirst(ctx, row.Target, row.FY, 20)
+	if err != nil {
+		b.log.Warn("full check history unreadable; no retry tonight", applog.KeyRunID, row.ID, "err", err.Error())
+		return nil
+	}
+	var out []verify.FullCheckRecord
+	for _, h := range rows {
+		if h.ID == row.ID || h.Trigger == "manual" {
+			continue
+		}
+		if rec, ok := verify.ParseFullCheckRecord(h.ScheduledFor, h.DetailJSON); ok {
+			out = append(out, rec)
+		}
+	}
+	return out
 }
 
 // decideRerun is S7b: every condition of DecideRerun, with the program's own source-open probe of each candidate
@@ -601,7 +680,12 @@ func (b *backupRun) rerun(ctx context.Context, p *passRow, ta rclone.TransferArg
 		s7c.end(flowtrace.Skip, "budget", nil)
 		return nil
 	}
-	ta.MaxDuration = transferMaxDuration(ta.MaxDuration, row.DeadlineAt, now)
+	// What is left of the pass's share, not a second share (FY-11).
+	end := row.DeadlineAt
+	if p.passEnd != nil {
+		end = p.passEnd
+	}
+	ta.MaxDuration = transferMaxDuration(ta.MaxDuration, end, now)
 	if ta.MaxDuration < time.Second {
 		detail["rerun_not_run"] = "budget"
 		s7c.end(flowtrace.Skip, "budget", nil)

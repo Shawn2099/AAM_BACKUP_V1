@@ -332,8 +332,8 @@ func TestRUN044_StepCapFromDeadlinePlusGrace(t *testing.T) {
 }
 
 // RUN-046: a failed pass does not stop the next pass of the same occurrence. Pass 0 FAILED,
-// pass 1 runs. The passes share one deadline_at, so pass 1's --max-duration is what is left
-// after pass 0's size step used 100 s.
+// pass 1 runs. The passes share one deadline_at, so the last pass's --max-duration is all that is
+// left after the first pass's size step used 100 s.
 func TestRUN046_FailedPassDoesNotStopNextPass(t *testing.T) {
 	cur, prev, _ := bdFYs()
 	deadline := bdT0.Add(2 * time.Hour)
@@ -357,10 +357,12 @@ func TestRUN046_FailedPassDoesNotStopNextPass(t *testing.T) {
 	bdExec(r, rows[0])
 	bdExec(r, rows[1])
 
-	if got := nasPassRow(t, env, rows[0].ID).Status; got != string(status.Failed) {
-		t.Fatalf("pass 0 status = %s, want FAILED", got)
+	// The run's order alternates by night (FY-11): the first pass in that order fails, the second runs.
+	ordered := rowsInRunOrder(rows)
+	if got := nasPassRow(t, env, ordered[0].ID).Status; got != string(status.Failed) {
+		t.Fatalf("first pass status = %s, want FAILED", got)
 	}
-	second := nasPassRow(t, env, rows[1].ID)
+	second := nasPassRow(t, env, ordered[1].ID)
 	if second.StartedAt == nil || second.Status == string(status.Missed) {
 		t.Fatalf("pass 1 did not run: status=%s started=%v", second.Status, second.StartedAt)
 	}
@@ -391,18 +393,20 @@ func TestBudget_LaterPassBelowMinimumIsMissedNotRun(t *testing.T) {
 		t.Fatalf("rows = %d, want 2", len(rows))
 	}
 
-	bdExec(r, rows[0])
-	if got := tool.lastMaxDuration(); got != "7200s" {
-		t.Fatalf("pass 0 --max-duration = %q, want 7200s", got)
+	ordered := rowsInRunOrder(rows)
+	bdExec(r, ordered[0])
+	// The first of two passes gets half the time left (FY-11 time share).
+	if got := tool.lastMaxDuration(); got != "3600s" {
+		t.Fatalf("first pass --max-duration = %q, want 3600s", got)
 	}
 	before := len(tool.steps)
 
-	bdExec(r, rows[1])
+	bdExec(r, ordered[1])
 
 	if len(tool.steps) != before {
-		t.Fatalf("pass 1 made rclone calls %v, want none", tool.steps[before:])
+		t.Fatalf("second pass made rclone calls %v, want none", tool.steps[before:])
 	}
-	row := nasPassRow(t, env, rows[1].ID)
+	row := nasPassRow(t, env, ordered[1].ID)
 	bdWantMissedBudget(t, row)
 	if row.StartedAt != nil || row.Phase != "" {
 		t.Fatalf("MISSED budget before any phase: started=%v phase=%q, want NULL and empty", row.StartedAt, row.Phase)

@@ -362,8 +362,9 @@ func TestRUN253_NotAllGoodKeepsWokenFlag(t *testing.T) {
 	tool.second = &fail
 	r.ExecuteRowForTest(ctx, rowA)
 
-	if got := nasPassRow(t, env, rowB.ID); got.Status != string(status.Failed) {
-		t.Fatalf("pass 2 status=%s, want FAILED", got.Status)
+	// The second pass in the night's alternating order (FY-11) is the one whose transfer failed.
+	if got := nasPassRow(t, env, rowsInRunOrder([]store.Run{rowA, rowB})[1].ID); got.Status != string(status.Failed) {
+		t.Fatalf("second pass status=%s, want FAILED", got.Status)
 	}
 	finishWantCalls(t, tgt, 1)
 	if tgt.calls[0].AllPassesGood {

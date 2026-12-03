@@ -21,6 +21,7 @@ const (
 	KeyMinReaderVersion      = "min_reader_version"
 	KeyMailBanner            = "mail_banner"
 	KeyClockLast             = "clock_last"
+	KeyClockPause            = "clock_pause" // guard.ClockPause JSON: backups paused by the clock, since when (P29, P55)
 	KeyDBRestoredFrom        = "db_restored_from"
 )
 

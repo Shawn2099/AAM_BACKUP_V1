@@ -11,6 +11,7 @@ import (
 
 	"aam/internal/core/faults"
 	"aam/internal/core/runner"
+	"aam/internal/notify"
 	"aam/internal/store"
 )
 
@@ -50,15 +51,10 @@ func TestPipeNotify_FailedPassRaisesIncident(t *testing.T) {
 	}
 }
 
-// The same file skipped two nights in a row since the baseline: notify reads detail.locked_paths of the rows
-// the run recorded and raises AAM-LCK-01 for that file (14 s6.8 rule b).
+// The same file skipped three nights in a row: notify reads the skipped-path streaks the run recorded and raises
+// AAM-LCK-01 once for the destination and year (one incident per destination and year, no path in the key).
 func TestPipeNotify_SkippedFileReachesLockedEscalation(t *testing.T) {
 	g := newPipeRig(t, pipeOpts{realNotify: true, probe: unreadable})
-	if err := g.env.DB.Write(context.Background(), func(tx *store.Tx) error {
-		return tx.SetTime(context.Background(), store.KeyBaselineSince("cloud"), bdT0.Add(-time.Hour))
-	}); err != nil {
-		t.Fatal(err)
-	}
 	night := func(at time.Time) store.Run {
 		g.tool.on("transfer", pStep{exit: 1, log: []map[string]any{lnCopied("a.txt"), lnLocked("Acc/Ledger.xlsx"), lnStats(1, 1, 0)}})
 		g.tool.on("rerun", pStep{log: []map[string]any{lnStats(0, 0, 0)}})
@@ -67,18 +63,24 @@ func TestPipeNotify_SkippedFileReachesLockedEscalation(t *testing.T) {
 		g.wantStatus(rows[0].ID, "SKIPPED_FILES", "", "")
 		return rows[0]
 	}
-	night(bdT0)
-	if inc := openIncidents(t, g, "cloud"); len(inc) != 0 {
-		t.Fatalf("after one night: %+v", inc)
+	var last store.Run
+	for i := 0; i < 3; i++ {
+		if i > 0 {
+			if inc := openIncidents(t, g, "cloud"); len(inc) != 0 {
+				t.Fatalf("after %d nights: %+v", i, inc)
+			}
+			g.env.Clock.Advance(24 * time.Hour)
+		}
+		last = night(bdT0.Add(time.Duration(i) * 24 * time.Hour))
 	}
-	g.env.Clock.Advance(24 * time.Hour)
-	second := night(bdT0.Add(24 * time.Hour))
+	f, _ := faults.Lookup(faults.CodeLCK01)
+	wantKey := notify.IncidentKey(f.Class, "cloud", "FY26-27", faults.CodeLCK01, "")
 	inc := openIncidents(t, g, "cloud")
-	if len(inc) != 1 || inc[0].FaultCode != faults.CodeLCK01 || inc[0].LastRunID == nil || *inc[0].LastRunID != second.ID {
-		t.Fatalf("incidents after two nights = %+v", inc)
+	if len(inc) != 1 || inc[0].FaultCode != faults.CodeLCK01 || inc[0].Key != wantKey || inc[0].LastRunID == nil || *inc[0].LastRunID != last.ID {
+		t.Fatalf("incidents after three nights = %+v, want one %s with key %s", inc, faults.CodeLCK01, wantKey)
 	}
 	sk, _ := g.env.DB.SkippedPaths(context.Background(), "cloud", "FY26-27")
-	if len(sk) != 1 || sk[0].Streak != 2 || sk[0].Nights != 2 {
+	if len(sk) != 1 || sk[0].Streak != 3 || sk[0].Nights != 3 {
 		t.Fatalf("skipped record = %+v", sk)
 	}
 }

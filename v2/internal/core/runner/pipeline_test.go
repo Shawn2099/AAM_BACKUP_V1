@@ -538,7 +538,8 @@ func TestPipe_TestWriteFails(t *testing.T) {
 	g.wantNoSnapshotLeft()
 }
 
-// A wrong clock fails every row before anything else (no snapshot, no wake).
+// A wrong clock pauses the run before anything else (no snapshot, no wake): every row stays QUEUED (P29;
+// TestPipe_WrongClockPausesUntilDeadline covers the rest).
 func TestPipe_WrongClock(t *testing.T) {
 	nas := nasTarget()
 	woke := false
@@ -546,10 +547,9 @@ func TestPipe_WrongClock(t *testing.T) {
 	// The reference clock is two days ahead of the server.
 	g := newPipeRig(t, pipeOpts{years: []string{"FY25-26", "FY26-27"}, targets: []target.Target{nas}, clock: fcChecker(t, bdT0.Add(48*time.Hour))})
 	rows := g.occurrence("nas", nil)
-	g2 := g
-	g2.run(context.Background(), rows[0])
+	g.run(context.Background(), rows[0])
 	for _, r := range rows {
-		g2.wantStatus(r.ID, "FAILED", "fault", faults.CodeCLK03)
+		g.wantStatus(r.ID, "QUEUED", "", "")
 	}
 	if woke {
 		t.Fatal("NAS woken on a wrong clock")
@@ -557,9 +557,9 @@ func TestPipe_WrongClock(t *testing.T) {
 	if len(g.vss.Calls) != 0 {
 		t.Fatalf("snapshot calls on a wrong clock: %v", g.vss.Calls)
 	}
-	recs := g2.traceRecs()
+	recs := g.traceRecs()
 	checkTrace(t, recs)
-	if e := ends(recs, "S2")[0]; e.Outcome != "block" {
+	if e := ends(recs, "S2")[0]; e.Outcome != "block" || e.Reason != "clock_wrong" {
 		t.Fatalf("S2 = %+v", e)
 	}
 }

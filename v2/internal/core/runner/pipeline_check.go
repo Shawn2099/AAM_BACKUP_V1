@@ -52,6 +52,18 @@ func (b *backupRun) stepLimit(p *passRow, own time.Duration) (time.Duration, boo
 	return b.r.budgetOf(p.row).limit(own)
 }
 
+// checkLimit is the wall limit of a full check, repair or second check (S7e): stepLimit, and on every pass but
+// the run's last also what is left of the pass's time share, so a year's check cannot starve the next year's
+// backup. The last pass's check gets the time that is left (P120: backups first, the check gets the rest). A
+// check cut short is "incomplete", never VERIFIED.
+func (b *backupRun) checkLimit(p *passRow, own time.Duration) (time.Duration, bool) {
+	lim, ok := b.stepLimit(p, own)
+	if !ok {
+		return 0, false
+	}
+	return b.shareLeft(p, lim)
+}
+
 // quickCheck is S7d: rclone check --one-way --files-from-raw copied.txt, hashing the files both attempts copied,
 // from the same read path (ARCHITECTURE s12). copied.txt is the union of both attempts' "Copied" lines; a list
 // that cannot be written means the check cannot run (never SUCCESS, B9). aborted is true on a stop.
@@ -169,7 +181,7 @@ func (b *backupRun) fullCheck(ctx context.Context, p *passRow, readSrc, remote, 
 	if len(skipped) > 0 {
 		args = append(args, "--exclude-from", filepath.Join(p.dir.Path, "exclude.txt"))
 	}
-	lim, ok := b.stepLimit(p, StepLimitFullCheck)
+	lim, ok := b.checkLimit(p, StepLimitFullCheck)
 	if !ok {
 		sc.end(flowtrace.Skip, "budget", nil)
 		out.FullCheckVerdict = verify.FullCheckVerdict{Result: verify.FullIncomplete}
@@ -239,7 +251,7 @@ func (b *backupRun) repair(ctx context.Context, p *passRow, readSrc, remote, bac
 		sr.end(flowtrace.Fail, "argv", map[string]any{"err": err.Error()})
 		return false, recheck, false
 	}
-	lim, ok := b.stepLimit(p, StepLimitFullCheck)
+	lim, ok := b.checkLimit(p, StepLimitFullCheck)
 	if !ok {
 		sr.end(flowtrace.Skip, "budget", nil)
 		return false, recheck, false
@@ -264,7 +276,7 @@ func (b *backupRun) repair(ctx context.Context, p *passRow, readSrc, remote, bac
 		sc.end(flowtrace.Fail, "argv", map[string]any{"err": err.Error()})
 		return true, recheck, false
 	}
-	lim, ok = b.stepLimit(p, StepLimitFullCheck)
+	lim, ok = b.checkLimit(p, StepLimitFullCheck)
 	if !ok {
 		sc.end(flowtrace.Skip, "budget", nil)
 		return true, recheck, false
