@@ -1,0 +1,68 @@
+[19:47:30] building 5 GB files
+=== mt_default_old  oldCopyInMain=True extra=[] kill 8 s after the .partial file appears  [19:49:41]
+killed=True after 273s ; rclone running: 0
+AFTER KILL main:
+    big.bin.03f54266.partial  25,68,97,024 bytes
+    other.bin.fcc8bc25.partial  25,68,97,024 bytes
+    small.txt  1 bytes
+AFTER KILL versions:
+    run1\big.bin  5,36,87,09,120 bytes
+NEXT SYNC exit=1 secs=356.5  Copied=2  ERR=6  movedBeforeFirstCopied=0
+  ERR: Couldn't move: rename \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt_default_old\\FY26-27\\other.bin.fcc8bc25.partial \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt_default_old\\_versions\\run2\\other.bin.fcc8bc25.
+  ERR: Couldn't move: rename \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt_default_old\\FY26-27\\big.bin.03f54266.partial \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt_default_old\\_versions\\run2\\big.bin.03f54266.part
+  ERR: Couldn't move into backup dir: rename \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt_default_old\\FY26-27\\other.bin.fcc8bc25.partial \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt_default_old\\_versions\\run2\\oth
+  ERR: Couldn't move into backup dir: rename \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt_default_old\\FY26-27\\big.bin.03f54266.partial \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt_default_old\\_versions\\run2\\big.b
+  ERR: not deleting directories as there were IO errors
+  ERR: Attempt 1/1 failed with 3 errors and: failed to delete 2 files
+  log: {"time":"2026-12-03T20:00:13.1101132+05:30","level":"error","msg":"Couldn't move: rename \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt_default_old\\FY26-27\\other.bin.fcc8bc25.partial \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt_default_old\\_versions\\run2\\other.bin.fc
+  log: {"time":"2026-12-03T20:00:13.1101132+05:30","level":"error","msg":"Couldn't move: rename \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt_default_old\\FY26-27\\big.bin.03f54266.partial \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt_default_old\\_versions\\run2\\big.bin.03f542
+  log: {"time":"2026-12-03T20:00:13.1101132+05:30","level":"error","msg":"Couldn't move into backup dir: rename \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt_default_old\\FY26-27\\other.bin.fcc8bc25.partial \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt_default_old\\_versions\\ru
+  log: {"time":"2026-12-03T20:00:13.1101132+05:30","level":"error","msg":"Couldn't move into backup dir: rename \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt_default_old\\FY26-27\\big.bin.03f54266.partial \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt_default_old\\_versions\\run2
+AFTER NEXT main:
+    big.bin  5,36,87,09,120 bytes
+    other.bin  5,36,87,09,120 bytes
+    small.txt  1 bytes
+AFTER NEXT versions:
+    run1\big.bin  5,36,87,09,120 bytes
+quick check (--size-only) exit=0 2026/12/03 20:00:18 NOTICE: Local file system at //?/UNC/localhost/aam_lab$/e5/mt_default_old/FY26-27: 3 matching files
+
+full check (two-way, hashes) exit=0 2026/12/03 20:05:21 NOTICE: Local file system at //?/UNC/localhost/aam_lab$/e5/mt_default_old/FY26-27: 0 differences found
+ | 2026/12/03 20:05:21 NOTICE: Local file system at //?/UNC/localhost/aam_lab$/e5/mt_default_old/FY26-27: 3 matching files
+
+=== mt1_old  oldCopyInMain=True extra=[--multi-thread-streams 1] kill 8 s after the .partial file appears  [20:06:00]
+killed=True after 305s ; rclone running: 0
+AFTER KILL main:
+    big.bin.03f54266.partial  23,69,74,080 bytes
+    other.bin.fcc8bc25.partial  23,69,74,080 bytes
+    small.txt  1 bytes
+AFTER KILL versions:
+    run1\big.bin  5,36,87,09,120 bytes
+NEXT SYNC exit=1 secs=373.5  Copied=2  ERR=6  movedBeforeFirstCopied=0
+  ERR: Couldn't move: rename \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt1_old\\FY26-27\\big.bin.03f54266.partial \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt1_old\\_versions\\run2\\big.bin.03f54266.partial: The syste
+  ERR: Couldn't move into backup dir: rename \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt1_old\\FY26-27\\big.bin.03f54266.partial \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt1_old\\_versions\\run2\\big.bin.03f54266.pa
+  ERR: Couldn't move: rename \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt1_old\\FY26-27\\other.bin.fcc8bc25.partial \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt1_old\\_versions\\run2\\other.bin.fcc8bc25.partial: The s
+  ERR: Couldn't move into backup dir: rename \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt1_old\\FY26-27\\other.bin.fcc8bc25.partial \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt1_old\\_versions\\run2\\other.bin.fcc8bc2
+  ERR: not deleting directories as there were IO errors
+  ERR: Attempt 1/1 failed with 3 errors and: failed to delete 2 files
+  log: {"time":"2026-12-03T20:17:22.8559739+05:30","level":"error","msg":"Couldn't move: rename \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt1_old\\FY26-27\\big.bin.03f54266.partial \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt1_old\\_versions\\run2\\big.bin.03f54266.partial: Th
+  log: {"time":"2026-12-03T20:17:22.8559739+05:30","level":"error","msg":"Couldn't move into backup dir: rename \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt1_old\\FY26-27\\big.bin.03f54266.partial \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt1_old\\_versions\\run2\\big.bin.03f5
+  log: {"time":"2026-12-03T20:17:22.8559739+05:30","level":"error","msg":"Couldn't move: rename \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt1_old\\FY26-27\\other.bin.fcc8bc25.partial \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt1_old\\_versions\\run2\\other.bin.fcc8bc25.partial
+  log: {"time":"2026-12-03T20:17:22.8564754+05:30","level":"error","msg":"Couldn't move into backup dir: rename \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt1_old\\FY26-27\\other.bin.fcc8bc25.partial \\\\?\\UNC\\localhost\\aam_lab$\\e5\\mt1_old\\_versions\\run2\\other.bin.
+AFTER NEXT main:
+    big.bin  5,36,87,09,120 bytes
+    other.bin  5,36,87,09,120 bytes
+    small.txt  1 bytes
+AFTER NEXT versions:
+    run1\big.bin  5,36,87,09,120 bytes
+quick check (--size-only) exit=0 2026/12/03 20:17:27 NOTICE: Local file system at //?/UNC/localhost/aam_lab$/e5/mt1_old/FY26-27: 3 matching files
+
+full check (two-way, hashes) exit=0 2026/12/03 20:22:26 NOTICE: Local file system at //?/UNC/localhost/aam_lab$/e5/mt1_old/FY26-27: 0 differences found
+ | 2026/12/03 20:22:26 NOTICE: Local file system at //?/UNC/localhost/aam_lab$/e5/mt1_old/FY26-27: 3 matching files
+
+=== mt_default_new  oldCopyInMain=False extra=[] kill 8 s after the .partial file appears  [20:22:26]
+killed=True after 137s ; rclone running: 0
+AFTER KILL main:
+    big.bin.03f54266.partial  19,71,28,192 bytes
+    other.bin.fcc8bc25.partial  24,53,62,688 bytes
+    small.txt  1 bytes
+AFTER KILL versions:

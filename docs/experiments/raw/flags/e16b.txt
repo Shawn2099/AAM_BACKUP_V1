@@ -1,0 +1,79 @@
+=== E16 variant noflush [20:29:44]  initial size=96256 mtime=20:29:42.142 md5=E80C1DA302735BF95F716451CC94CC35
+  holder wrote: stage1 size=154624 md5=1DED8A3277A77B625F57DE0E1B70035D ; stage2 (extra 8 KB unflushed) md5=135DB2587201143D3307C597927B7909 ; handle.Length=154624
+  Get-Item while open: size=154624 mtime=20:29:42.142
+  dir: 03-12-2026  20:29            96,256 tally.dat
+2026/12/03 20:29:49 NOTICE: Config file "C:\\aam_lab\\none.conf" not found - using defaults
+  rclone lsf live: tally.dat;96256;2026-12-03 20:29:42
+  LIVE sync: exit=0 movedBeforeFirstCopied=-1 errors=[]  dest size=96256 content=OLD
+  snapshot {8406D076-4A1D-4724-A3F1-0C6AA79DA18B} created in 1336 ms; device=\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy93 ; path=\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy93\aam_lab\e16\noflush
+  snapshot file via .NET: size=154624 mtime=20:29:42.142 md5=STAGE2(all written)
+2026/12/03 20:29:52 NOTICE: Config file "C:\\aam_lab\\none.conf" not found - using defaults
+  rclone lsf snapshot: tally.dat;96256;2026-12-03 20:29:42
+  SNAPSHOT sync: exit=0 movedBeforeFirstCopied=-1 errors=[]  dest size=96256 content=OLD
+  check snapshot vs dest exit=1 2026/12/03 20:29:52 NOTICE: Failed to check: 1 differences found
+
+  deleted snapshot {8406D076-4A1D-4724-A3F1-0C6AA79DA18B}; remaining shadows=0
+  after handle closed: size=154624 mtime=20:29:52.637 md5=STAGE2(all written)
+  LIVE sync after close: exit=0 Copied=1  Moved (server-side)=1  movedBeforeFirstCopied=1 dest content=STAGE2(all written)
+=== E16 variant flush [20:29:55]  initial size=96256 mtime=20:29:52.848 md5=E80C1DA302735BF95F716451CC94CC35
+  holder wrote: stage1 size=154624 md5=1DED8A3277A77B625F57DE0E1B70035D ; stage2 (extra 8 KB unflushed) md5=135DB2587201143D3307C597927B7909 ; handle.Length=154624
+  Get-Item while open: size=154624 mtime=20:29:52.848
+  dir: 03-12-2026  20:29            96,256 tally.dat
+2026/12/03 20:30:00 NOTICE: Config file "C:\\aam_lab\\none.conf" not found - using defaults
+  rclone lsf live: tally.dat;96256;2026-12-03 20:29:52
+  LIVE sync: exit=0 movedBeforeFirstCopied=-1 errors=[]  dest size=96256 content=OLD
+  snapshot {DE64B9A1-5120-4EBC-A01B-269ABAF44138} created in 2292 ms; device=\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy94 ; path=\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy94\aam_lab\e16\flush
+  snapshot file via .NET: size=154624 mtime=20:29:52.848 md5=STAGE2(all written)
+2026/12/03 20:30:04 NOTICE: Config file "C:\\aam_lab\\none.conf" not found - using defaults
+  rclone lsf snapshot: tally.dat;96256;2026-12-03 20:29:52
+  SNAPSHOT sync: exit=0 movedBeforeFirstCopied=-1 errors=[]  dest size=96256 content=OLD
+  check snapshot vs dest exit=1 2026/12/03 20:30:04 NOTICE: Failed to check: 1 differences found
+
+  deleted snapshot {DE64B9A1-5120-4EBC-A01B-269ABAF44138}; remaining shadows=0
+  after handle closed: size=154624 mtime=20:30:04.638 md5=STAGE2(all written)
+  LIVE sync after close: exit=0 Copied=1  Moved (server-side)=1  movedBeforeFirstCopied=1 dest content=STAGE2(all written)
+=== E16 variant flushdisk [20:30:08]  initial size=96256 mtime=20:30:05.983 md5=E80C1DA302735BF95F716451CC94CC35
+  holder wrote: stage1 size=154624 md5=1DED8A3277A77B625F57DE0E1B70035D ; stage2 (extra 8 KB unflushed) md5=135DB2587201143D3307C597927B7909 ; handle.Length=154624
+  Get-Item while open: size=154624 mtime=20:30:12.805
+  dir: 03-12-2026  20:30           154,624 tally.dat
+2026/12/03 20:30:14 NOTICE: Config file "C:\\aam_lab\\none.conf" not found - using defaults
+  rclone lsf live: tally.dat;154624;2026-12-03 20:30:12
+Get-Item : Cannot find path 'F:\aam_lab\e16\flushdisk_live\FY26-27\tally.dat' 
+because it does not exist.
+At C:\aam_lab\scripts\e16.ps1:35 char:99
++ ...  errors=[$($s.errors -join ' || ')]  dest size=$((Get-Item $d).Length ...
++                                                       ~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (F:\aam_lab\e16\...26-27\tally.d 
+   at:String) [Get-Item], ItemNotFoundException
+    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.GetIt 
+   emCommand
+ 
+  LIVE sync: exit=1 ERR=4  Moved (server-side)=1  movedBeforeFirstCopied=-1 errors=[Failed to copy: failed to open source object: The process cannot access the file because it is being used by another process. || not deleting files as there were IO errors || not deleting directories as there were IO errors || Attempt 1/1 failed with 1 errors and: failed to open source object: The process cannot access the file because it is being used by another process.]  dest size=0 content=OTHER
+  snapshot {728069D7-5B95-4083-AA8F-4F03F8233394} created in 3005 ms; device=\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy95 ; path=\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy95\aam_lab\e16\flushdisk
+  snapshot file via .NET: size=154624 mtime=20:30:12.805 md5=STAGE2(all written)
+2026/12/03 20:30:24 NOTICE: Config file "C:\\aam_lab\\none.conf" not found - using defaults
+  rclone lsf snapshot: tally.dat;154624;2026-12-03 20:30:12
+  SNAPSHOT sync: exit=0 Copied=1  Moved (server-side)=1  movedBeforeFirstCopied=1 errors=[]  dest size=154624 content=STAGE2(all written)
+  check snapshot vs dest exit=0 2026/12/03 20:30:25 NOTICE: Local file system at //?/UNC/localhost/aam_lab$/e16/flushdisk_snap/FY26-27: 1 matching files
+
+  deleted snapshot {728069D7-5B95-4083-AA8F-4F03F8233394}; remaining shadows=0
+  after handle closed: size=154624 mtime=20:30:25.344 md5=STAGE2(all written)
+  LIVE sync after close: exit=0 Copied=1  movedBeforeFirstCopied=0 dest content=STAGE2(all written)
+=== E16 variant range [20:30:30]  initial size=96256 mtime=20:30:27.584 md5=E80C1DA302735BF95F716451CC94CC35
+  holder wrote: stage1 size=154624 md5=1DED8A3277A77B625F57DE0E1B70035D ; stage2 (extra 8 KB unflushed) md5=135DB2587201143D3307C597927B7909 ; handle.Length=154624
+  Get-Item while open: size=154624 mtime=20:30:27.584
+  dir: 03-12-2026  20:30            96,256 tally.dat
+2026/12/03 20:30:35 NOTICE: Config file "C:\\aam_lab\\none.conf" not found - using defaults
+  rclone lsf live: tally.dat;96256;2026-12-03 20:30:27
+  LIVE sync: exit=0 movedBeforeFirstCopied=-1 errors=[]  dest size=96256 content=OLD
+  snapshot {C654B9F5-6409-404A-952A-9D20E2FBC9C9} created in 1282 ms; device=\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy96 ; path=\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy96\aam_lab\e16\range
+  snapshot file via .NET: size=154624 mtime=20:30:27.584 md5=STAGE2(all written)
+2026/12/03 20:30:38 NOTICE: Config file "C:\\aam_lab\\none.conf" not found - using defaults
+  rclone lsf snapshot: tally.dat;96256;2026-12-03 20:30:27
+  SNAPSHOT sync: exit=0 movedBeforeFirstCopied=-1 errors=[]  dest size=96256 content=OLD
+  check snapshot vs dest exit=1 2026/12/03 20:30:38 NOTICE: Failed to check: 1 differences found
+
+  deleted snapshot {C654B9F5-6409-404A-952A-9D20E2FBC9C9}; remaining shadows=0
+  after handle closed: size=154624 mtime=20:30:38.631 md5=STAGE2(all written)
+  LIVE sync after close: exit=0 Copied=1  Moved (server-side)=1  movedBeforeFirstCopied=1 dest content=STAGE2(all written)
+ALL DONE

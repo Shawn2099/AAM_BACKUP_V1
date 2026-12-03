@@ -1,0 +1,13 @@
+=== VARIANT a  [18:48:44]
+cmd: rclone sync E:\aam_lab\e1\src \\localhost\aam_lab$\e1\w\FY26-27 --max-duration 180s --cutoff-mode SOFT --check-first --transfers 4 --track-renames --delete-after --create-empty-src-dirs --backup-dir \\localhost\aam_lab$\e1\w\_versions\run1 --bwlimit 20M --use-json-log --log-file C:\aam_lab\out\log\e1_a.jsonl --log-level INFO --stats 1m --stats-log-level NOTICE --retries 1 --retries-sleep 5s --low-level-retries 10 --timeout 5m --contimeout 60s --skip-links --exclude /.AAM_TARGET_MOUNTED --ignore-case-sync --checkers 4
+RUN1 exit=10 secs=458.7  Copied=4  ERR=3  Moved (server-side)=12406  Moved into backup dir=300  Renamed=100  movedBeforeFirstCopied=12106
+  errors: max transfer duration reached as set by --max-duration || Cancelling sync due to fatal error: max transfer duration reached as set by --max-duration || Fatal error received - not attempting retries
+AFTER RUN1: absent=12002  absentBig=2  updatedSmall=0  delLeftInMain=0  renamedApplied=100  versionsFiles=12306  missingVsSrc=12002  sizeOrTimeDiff=0  extraInMain=0
+RERUN (product flags, no cut) exit=0 secs=219.7  Copied=12002  movedBeforeFirstCopied=0
+AFTER RERUN: absent=0  absentBig=0  updatedSmall=12000  delLeftInMain=0  renamedApplied=100  versionsFiles=12306  missingVsSrc=0  sizeOrTimeDiff=0  extraInMain=0
+2026/12/03 19:14:53 NOTICE: Local file system at 
+//?/UNC/localhost/aam_lab$/e1/w/FY26-27: 0 differences found
+2026/12/03 19:14:53 NOTICE: Local file system at 
+//?/UNC/localhost/aam_lab$/e1/w/FY26-27: 6 matching files
+check bigs exit=0
+ALL DONE

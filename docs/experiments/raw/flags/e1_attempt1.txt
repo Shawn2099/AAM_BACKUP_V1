@@ -1,0 +1,5 @@
+=== VARIANT a  [18:36:31]
+cmd: rclone sync E:\aam_lab\e1\src \\localhost\aam_lab$\e1\w\FY26-27 --max-duration 60s --cutoff-mode SOFT --check-first --transfers 4 --track-renames --delete-after --create-empty-src-dirs --backup-dir \\localhost\aam_lab$\e1\w\_versions\run1 --bwlimit 60M --use-json-log --log-file C:\aam_lab\out\log\e1_a.jsonl --log-level INFO --stats 1m --stats-log-level NOTICE --retries 1 --retries-sleep 5s --low-level-retries 10 --timeout 5m --contimeout 60s --skip-links --exclude /.AAM_TARGET_MOUNTED --ignore-case-sync --checkers 4
+RUN1 exit=10 secs=309.7  ERR=3  Moved (server-side)=404  Moved into backup dir=300  Renamed=100  movedBeforeFirstCopied=-1
+  errors: max transfer duration reached as set by --max-duration || Cancelling sync due to fatal error: max transfer duration reached as set by --max-duration || Fatal error received - not attempting retries
+AFTER RUN1: absent=4  absentBig=4  updatedSmall=0  delLeftInMain=0  renamedApplied=100  versionsFiles=304  missingVsSrc=4  sizeOrTimeDiff=12002  extraInMain=0

@@ -1,0 +1,9 @@
+[17:57:37] creating source
+[18:05:14] source ready: 30006 files
+parsing ""msg":"((?:[^"\]|\.)*)"" - Unterminated [] set.
+At C:\aam_lab\scripts\flags_lib.ps1:35 char:8
++     if($l -match '"msg":"((?:[^"\]|\.)*)"'){ $m=$Matches[1]
++        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (:) [], ArgumentException
+    + FullyQualifiedErrorId : System.ArgumentException
+ 
