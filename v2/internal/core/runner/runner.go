@@ -289,7 +289,7 @@ func foregroundGood(job string, s status.Status) bool {
 	case "backup":
 		return status.IsGood(job, s)
 	case "weekly_audit":
-		return s == status.Verified || s == status.PendingBackup
+		return s == status.Verified || s == status.PendingBackup || s == status.Success // SUCCESS: nothing to compare
 	default:
 		return s == status.Success
 	}

@@ -682,6 +682,10 @@ func (b *backupRun) lastFinishedCheck(ctx context.Context, row store.Run) *time.
 			recs = append(recs, verify.FullCheckRecord{ScheduledFor: *a.EndedAt, Ran: true, Result: verify.FullVerified})
 		case status.AuditFailed:
 			recs = append(recs, verify.FullCheckRecord{ScheduledFor: *a.EndedAt, Ran: true, Result: verify.FullDifferences})
+		case status.Success:
+			if a.StatusReason != nil && *a.StatusReason == status.ReasonNothingToCompare {
+				recs = append(recs, verify.FullCheckRecord{ScheduledFor: *a.EndedAt, Ran: true, Result: verify.FullNothingToCompare})
+			}
 		}
 	}
 	return verify.NewestFinishedCheck(recs)

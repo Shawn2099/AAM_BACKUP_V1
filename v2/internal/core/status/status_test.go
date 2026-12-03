@@ -143,7 +143,8 @@ func TestSTA008_AllowedExhaustive(t *testing.T) {
 			switch s {
 			case status.Queued, status.Running, status.Failed, status.Abandoned,
 				status.Missed, status.Verified, status.PendingBackup,
-				status.AuditIncomplete, status.AuditFailed:
+				status.AuditIncomplete, status.AuditFailed,
+				status.Success: // Success: a check that compared nothing (R4), reason nothing_to_compare
 				return true
 			}
 		case "weekly_report", "monthly_report", "maintenance":
@@ -173,7 +174,7 @@ func TestSTA009_ReasonAllowedExhaustive(t *testing.T) {
 		"accepted", "folder_retired", "differences", "could_not_check", "clock_ahead", "dest_off", "x",
 	}
 	allowedMap := map[status.Status]map[string]bool{
-		status.Success:     {"": true, "no_changes": true, "nothing_to_do": true},
+		status.Success:     {"": true, "no_changes": true, "nothing_to_do": true, "nothing_to_compare": true},
 		status.Partial:     {"time_limit": true, "first_upload": true, "errors": true},
 		status.Failed:      {"fault": true, "unproven": true},
 		status.Blocked:     {"g1": true, "target": true},
