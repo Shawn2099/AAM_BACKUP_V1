@@ -15,6 +15,7 @@ This file is the place to resume from if the session ends. Branch `aam-rclone-go
 
 | Commit | Piece |
 |---|---|
+| `017eb64` | Harness H2: the product honours the lab settings file in `testseams` builds only (`internal/lab`); release build proven to ignore it |
 | `a387c7b` | Clock pause mail texts; "Verify now" does not run on an unconfirmed clock; reports and incident closing count the in-run full check; livebox expects no scheduled audit rows |
 | `ce4e501` | Run pipeline proven with real VSS on the trial box (report in `experiments/2026-12-03_pipeline_real_vss_trialbox.md`) |
 | `4832856` | Phase C: time share between years, alternating year order, clock pause (rows stay queued, retried every 5 minutes), retry of an unfinished full check (P120) |
@@ -27,12 +28,14 @@ This file is the place to resume from if the session ends. Branch `aam-rclone-go
 | `1747a21` | Phase B part 1: rclone log evidence, rerun rule, exclude list, deletion counts |
 | `04d6328` | Fix-ups: line endings, livebox build, doctor heartbeat, watchdog mail texts |
 
+All four agents below were told to wrap up at 20:45 on 2026-12-03 because the session limit was near: leave the tree building, clean the trial box, report. Check the trial box for leftovers before new work (`aam_lab_*` and `aam_piperoot_exp` tasks, `E:am_lab`, `C:am_lab`, `aam_sim` folders, shadow copies).
+
 ## In progress when this was written (work is uncommitted in the tree)
 
 | Task | Files it owns | State |
 |---|---|---|
 | Whole-drive source fix: rclone cannot list the root of a snapshot device path, so a source such as `E:\` fails in the sync. Agent is testing a link or device alias on the trial box and fixing it in the snapshot layer | `winsys/snapshot_alias*.go`, `winsys/dosdevice_*.go`, `winsys/snapshot*.go`, `core/snap/snap.go`, `core/snap/alias_test.go`, `core/runner` read path | Running |
-| Harness H2: the product honours the lab settings file in `testseams` builds only (home, service name, ports, clock offset, time URL, SMTP, NAS stand-in, shutdown stand-in, wake address, bucket stand-in) | `internal/lab/`, `app/lab_wiring*.go`, `app/{app,lifecycle,nas_wiring,service}.go`, `cli/*`, `clockcheck/*`, `cloud/local.go`, `paths/root_*.go`, `paths/imports_test.go`, `setup/*`, `winsys/{service_windows,winsys,labtool_testseams*}.go`, `docs/HARNESS.md` | Running |
+| Harness install hook: `aamsim run` installs and drives the real lab build (was stand-in only); then a 3-day cut of L00 on the trial box with the real product. Told to wrap up before any box work | `cmd/aamsim*`, `internal/sim/*`, small changes in `setup`, `cli` | Wrapping up |
 | Flag experiments E1 to E14 subset, E16 (Tally-style write), E17 (backup privilege) on the trial box | `docs/experiments/scripts/flags/*`, report `docs/experiments/2026-12-03_rclone_flags_trialbox.md` | Running |
 | Scheduler after a forward clock jump; AAM-CHK-01 must close only on a clean check | `core/sched`, `core/schedule`, `core/status`, `core/faults`, `notify` tests | Running |
 
