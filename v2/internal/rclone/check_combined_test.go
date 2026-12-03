@@ -93,7 +93,7 @@ func TestRCL021_BuildAuditOneWayFlagPosition(t *testing.T) {
 				name += " oneWay=false"
 			}
 
-			got, err := BuildAudit(tc.kind, src, tc.remote, runDir, TreeOpts{}, oneWay)
+			got, err := BuildAudit(tc.kind, src, tc.remote, runDir, TreeOpts{}, oneWay, "")
 			if err != nil {
 				t.Fatalf("%s: BuildAudit: %v", name, err)
 			}
@@ -117,7 +117,7 @@ func TestRCL022_BuildAuditSMBRowUsesNASX(t *testing.T) {
 	const remote = `\\nas\b\Data`
 
 	for _, oneWay := range []bool{false, true} {
-		got, err := BuildAudit(KindSMB, src, remote, runDir, TreeOpts{}, oneWay)
+		got, err := BuildAudit(KindSMB, src, remote, runDir, TreeOpts{}, oneWay, "")
 		if err != nil {
 			t.Fatalf("BuildAudit smb oneWay=%v: %v", oneWay, err)
 		}
