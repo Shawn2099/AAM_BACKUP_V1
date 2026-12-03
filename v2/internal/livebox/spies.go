@@ -49,6 +49,9 @@ type NASSpyConfig struct {
 	WoLBroadcast string
 	// Now is the lane clock. It stamps every call.
 	Now func() time.Time
+	// Advance moves the lane clock when the product sleeps. Nil leaves the clock alone, and then any
+	// product loop that ends on a deadline never ends.
+	Advance func(time.Duration)
 	// FreeBytes is the answer DiskFree gives for every path.
 	FreeBytes int64
 	// LocalIPs and LocalHost are what LocalAddrs reports. The default is the TEST-NET-1 address
@@ -57,6 +60,10 @@ type NASSpyConfig struct {
 	LocalIPs  []net.IP
 	LocalHost string
 }
+
+// spyCallCap stops a runaway loop long before it exhausts memory (a long healthy lane resets nothing,
+// about 100 calls a day).
+const spyCallCap = 500_000
 
 // NASSpies is the set of spies for one lane. Build it with NewNASSpies and pass its Deps to the NAS
 // target. It is safe for concurrent use.
@@ -143,6 +150,9 @@ func (s *NASSpies) Deps(base nas.Deps) nas.Deps {
 
 // record appends one call under the lock. Callers hold s.mu or call through record's own lock.
 func (s *NASSpies) record(surface, name string, args []string, result string) {
+	if len(s.calls) >= spyCallCap {
+		panic(fmt.Sprintf("livebox spy: %d calls, the product or the harness is looping (last: %s %s)", spyCallCap, surface, name))
+	}
 	s.calls = append(s.calls, SpyCall{At: s.cfg.Now(), Surface: surface, Name: name, Args: args, Result: result})
 }
 
@@ -285,11 +295,14 @@ func (s *NASSpies) runTool(ctx context.Context, name string, args []string, limi
 	return winsys.ToolResult{Exit: -1, SpawnErr: fmt.Errorf("livebox spy: tool %q is not modelled and is not run", name)}
 }
 
-// sleep is a no-op: the wait is recorded but not performed, so wake and verify loops never block.
+// sleep never waits in real time, but simulated time passes, so wake and verify loops reach their deadlines.
 func (s *NASSpies) sleep(ctx context.Context, d time.Duration) error {
 	s.mu.Lock()
-	s.record("Sleep", d.String(), nil, "no-op")
+	s.record("Sleep", d.String(), nil, "simulated")
 	s.mu.Unlock()
+	if s.cfg.Advance != nil {
+		s.cfg.Advance(d)
+	}
 	return ctx.Err()
 }
 

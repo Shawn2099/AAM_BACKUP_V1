@@ -544,6 +544,7 @@ func newLbEnv(t *testing.T, c lbConf) (*lbEnv, error) {
 		WoLMAC:       lbWoLMAC,
 		WoLBroadcast: lbWoLBroadcast,
 		Now:          e.Clock.Now,
+		Advance:      e.Clock.Advance,
 		FreeBytes:    1 << 40,
 	})
 	if err != nil {
