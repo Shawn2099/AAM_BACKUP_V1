@@ -162,6 +162,26 @@ action = "add_login"
 			t.Errorf("not reported as not available: %s\n%s", want, ni)
 		}
 	}
+	// The bucket key cannot be removed from the product's secrets store: key_removed is not available.
+	s3, err := Parse([]byte(minimal + `
+[[events]]
+day = 1
+actor = "cloud"
+event = "key_removed"
+[[events]]
+day = 2
+actor = "cloud"
+event = "key_restored"
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ni = strings.Join(s3.NotImplemented(), "\n")
+	for _, want := range []string{"cloud key_removed", "cloud key_restored"} {
+		if !strings.Contains(ni, want) {
+			t.Errorf("not reported as not available: %s\n%s", want, ni)
+		}
+	}
 }
 
 func TestForbiddenAndParams(t *testing.T) {

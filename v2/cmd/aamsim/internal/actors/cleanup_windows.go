@@ -26,6 +26,7 @@ func GuardFor(p labfile.Plan) ledger.Guard {
 		Prefix:     p.Prefix,
 		Roots:      []string{p.Base, filepath.Dir(p.Source), filepath.Dir(p.NASDir)},
 		LabService: p.ServiceName,
+		LabTask:    p.TaskName,
 	}
 }
 
@@ -221,6 +222,14 @@ func undo(p labfile.Plan, x ledger.Entry, purge bool) error {
 		return nil // the lab service is removed with the lab install (H2), or restarted by the next resume
 	case ledger.KindService:
 		return win.DeleteLabService(x.Name, p.ServiceName)
+	case ledger.KindLabTask:
+		return win.DeleteLabTask(x.Name, p.TaskName)
+	case ledger.KindLabService:
+		return win.DeleteLabService(x.Name, p.ServiceName)
+	case ledger.KindLabFirewall:
+		return win.RemoveLabDashboardRule(x.Name, p.ServiceName)
+	case ledger.KindLabEventSource:
+		return win.RemoveLabEventSource(x.Name, p.ServiceName)
 	case ledger.KindSharePerm:
 		return nil
 	}

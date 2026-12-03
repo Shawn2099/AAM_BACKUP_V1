@@ -88,3 +88,64 @@ func TestGuardRefuses(t *testing.T) {
 		}
 	}
 }
+
+func TestGuardLabProductNames(t *testing.T) {
+	g := Guard{Roots: []string{`C:\aam_sim\L00`}, LabService: "AamLab_L00", LabTask: "AamLabWatchdog_L00"}
+	good := []struct{ kind, name string }{
+		{KindLabService, "AamLab_L00"},
+		{KindLabEventSource, "AamLab_L00"},
+		{KindLabTask, "AamLabWatchdog_L00"},
+		{KindLabFirewall, "AAM Lab Dashboard AamLab_L00"},
+	}
+	for _, x := range good {
+		if err := g.Check(x.kind, x.name); err != nil {
+			t.Errorf("%s %q refused: %v", x.kind, x.name, err)
+		}
+	}
+	bad := []struct{ kind, name string }{
+		// production
+		{KindLabService, "AamBackup"},
+		{KindLabService, "aambackup"},
+		{KindLabEventSource, "AamBackup"},
+		{KindLabTask, `\AAM\Watchdog`},
+		{KindLabFirewall, "AAM Backup Dashboard"},
+		{KindLabService, `.\AamBackupSvc`},
+		// another lane
+		{KindLabService, "AamLab_L01"},
+		{KindLabTask, "AamLabWatchdog_L01"},
+		{KindLabFirewall, "AAM Lab Dashboard AamLab_L01"},
+		{KindLabEventSource, "AamLab_L01"},
+		// case variants and near misses
+		{KindLabService, "aamlab_l00"},
+		{KindLabTask, "AAMLABWATCHDOG_L00"},
+		{KindLabFirewall, "aam lab dashboard AamLab_L00"},
+		{KindLabFirewall, "AAM Lab Dashboard"},
+		{KindLabService, "AamLab_L00 "},
+		{KindLabTask, "AamLab_L00"},
+		{KindLabService, ""},
+	}
+	for _, b := range bad {
+		if err := g.Check(b.kind, b.name); err == nil {
+			t.Errorf("%s %q accepted", b.kind, b.name)
+		}
+	}
+	// A guard whose own names are production (a broken plan) accepts nothing of these kinds.
+	for _, pg := range []Guard{
+		{LabService: "AamBackup", LabTask: `\AAM\Watchdog`},
+		{LabService: "aamlab_L00", LabTask: "aamlabWatchdog_L00"},
+		{},
+	} {
+		for _, x := range []struct{ kind, name string }{
+			{KindLabService, pg.LabService}, {KindLabEventSource, pg.LabService},
+			{KindLabTask, pg.LabTask}, {KindLabFirewall, LabFirewallRule(pg.LabService)},
+		} {
+			if err := pg.Check(x.kind, x.name); err == nil {
+				t.Errorf("guard %+v accepted %s %q", pg, x.kind, x.name)
+			}
+		}
+	}
+	// The aam_sim_ kinds still refuse lab product names.
+	if err := g.Check(KindTask, "AamLabWatchdog_L00"); err == nil {
+		t.Error("KindTask accepted a product task name")
+	}
+}

@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -207,7 +208,7 @@ func LoadOrMakeSecrets(p labfile.Plan, admin bool) (*Secrets, error) {
 			return nil, fmt.Errorf("restricting %s: %w", p.Secrets, err)
 		}
 	}
-	s := &Secrets{NASPassword: randPass(), NAS2Password: randPass(), MailUser: "aamlab-" + p.Short, MailPassword: randPass(), DashboardPass: randPass()}
+	s := &Secrets{NASPassword: randPass(), NAS2Password: randPass(), MailUser: "aamlab-" + strings.ToLower(p.Short) + "@lab.invalid", MailPassword: randPass(), DashboardPass: randPass()}
 	return s, s.Save(p)
 }
 

@@ -3,6 +3,7 @@
 package actors
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -14,6 +15,8 @@ import (
 	"time"
 
 	"aam/cmd/aamsim/internal/win"
+	"aam/internal/sim/fakekey"
+	"aam/internal/sim/labfile"
 	"aam/internal/sim/ledger"
 	"aam/internal/sim/scenario"
 )
@@ -40,11 +43,17 @@ func NewCloud(e *Env) (*Cloud, error) {
 	if err := os.MkdirAll(p.Quarantine, 0o755); err != nil {
 		return nil, err
 	}
-	if _, err := os.Stat(p.CloudKey); os.IsNotExist(err) {
+	// The stand-in's key: service-account shaped so `aam set-secret gcs_key_json --file` accepts it, but
+	// clearly fake (internal/sim/fakekey). A missing file, or an older stand-in file in another shape, is
+	// (re)written; a file that is not a fake key is never overwritten silently.
+	if b, err := os.ReadFile(p.CloudKey); err != nil || fakekey.IsFake(b) != nil {
+		if err == nil && !bytes.Contains(b, []byte("aamsim_lab_stand_in")) {
+			return nil, fmt.Errorf("%s is not a harness fake key; remove it by hand", p.CloudKey)
+		}
 		if err := os.MkdirAll(filepath.Dir(p.CloudKey), 0o700); err != nil {
 			return nil, err
 		}
-		if err := os.WriteFile(p.CloudKey, []byte(`{"type":"aamsim_lab_stand_in","note":"not a real key"}`+"\n"), 0o600); err != nil {
+		if err := labfile.WriteAtomic(p.CloudKey, fakekey.New(p.Lane)); err != nil {
 			return nil, err
 		}
 	}
