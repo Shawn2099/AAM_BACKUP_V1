@@ -239,3 +239,14 @@ func TestClockIncidentIsOneForAllTargets(t *testing.T) {
 		t.Fatal("no incident under clock:-:-:AAM-CLK-03")
 	}
 }
+
+// An audit skipped because the first upload is still running is not a problem (13 s6.4 step 2c).
+func TestFirstUploadAuditSendsNoMail(t *testing.T) {
+	rig := newNTFRig(t, ntfRigOpts{alerts: []string{"ops@example.test"}})
+	r := ntfRun(t, rig.Env, "AUDIT_INCOMPLETE", ntfJob("weekly_audit"), ntfCode(faults.CodeAUD02))
+	r.DetailJSON = `{"audit":{"verdict":"first_upload"}}`
+	ntfMustOnRunEnd(t, rig, r, notify.RunEndInfo{})
+	if got := rig.Sink.Mails(); len(got) != 0 {
+		t.Fatalf("mails for a skipped audit: %v", mailSubjects(got))
+	}
+}

@@ -403,6 +403,10 @@ func (n *Notifier) raiseForRun(ctx context.Context, run store.Run, info RunEndIn
 	if !found || f.Class == "mail" {
 		return nil
 	}
+	// The audit skips a target whose first upload is still running. Nothing is wrong: no mail (13 s6.4 step 2c).
+	if run.Job == "weekly_audit" && strings.Contains(run.DetailJSON, `"verdict":"first_upload"`) {
+		return nil
+	}
 	switch run.Job {
 	case "backup", "weekly_audit", "weekly_report", "monthly_report", "maintenance":
 	default:

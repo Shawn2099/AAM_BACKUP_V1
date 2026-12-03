@@ -254,6 +254,18 @@ func (j *Job) runRow(ctx context.Context, rw RowWriter, t target.Target, cfg *co
 		return st, false, err
 	}
 
+	// A new year folder holds only README_FY.txt and the backup rightly copies nothing (G1). A check
+	// would report that note as missing every week, so there is nothing to compare.
+	prior, err := j.d.Store.LastGoodForFY(ctx, row.Target, row.FY)
+	if err != nil {
+		return "", false, fmt.Errorf("last backup row %d: %w", row.ID, err)
+	}
+	if prior != nil && prior.StatusReason != nil && *prior.StatusReason == "nothing_to_do" {
+		base["audit"] = map[string]any{"verdict": statusVerified, "nothing_to_do": true}
+		st, err := j.finish(ctx, rw, row, Outcome{Status: statusVerified, Detail: base})
+		return st, false, err
+	}
+
 	// Step d: one-way unless the newest transferred backup row is a healthy two-way SYNC (F13, R3 D).
 	oneWay, err := j.oneWay(ctx, row)
 	if err != nil {

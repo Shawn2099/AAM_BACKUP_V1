@@ -911,6 +911,23 @@ func TestVER115_FirstUploadGuard(t *testing.T) {
 	}
 }
 
+// The last backup had nothing to copy (a new year folder with only the product's note): the audit
+// does not report the note as missing.
+func TestAuditNothingToDoVerified(t *testing.T) {
+	fx := newFixture(t, fixtureOpt{})
+	fx.seedBackup("cloud", auditFY, backupSeed{status: "SUCCESS", statusReason: "nothing_to_do"})
+	row := fx.addAuditRow("cloud", auditFY, 1, fx.deadline(6*time.Hour))
+	fx.checkRule(row, 0, cleanDiff)
+	fx.mustRun(row)
+
+	if got := fx.finalOf(row.ID).Status; got != "VERIFIED" {
+		t.Fatalf("status = %s, want VERIFIED", got)
+	}
+	if n := len(fx.checksFor(row.ID)); n != 0 {
+		t.Fatalf("check calls = %d, want 0", n)
+	}
+}
+
 // TestVER116_ReadOnly: a full audit with every kind of entry calls only rclone check (no write commands).
 func TestVER116_ReadOnly(t *testing.T) {
 	fx := newFixture(t, fixtureOpt{})

@@ -392,7 +392,19 @@ func checkConfigAndFolders(day PlannedDay, facts FYFacts) (violations []string, 
 	sort.Strings(got)
 	sort.Strings(want)
 	observed = got
-	if strings.Join(got, ",") != strings.Join(want, ",") {
+	// Folders of past years stay on the server; every folder of this day must exist and none may be later.
+	have := map[string]bool{}
+	for _, g := range got {
+		have[g] = true
+	}
+	bad := false
+	for _, w := range want {
+		bad = bad || !have[w]
+	}
+	if len(want) > 0 && len(got) > 0 && got[len(got)-1] > want[len(want)-1] {
+		bad = true
+	}
+	if bad {
 		violations = append(violations, fmt.Sprintf("%s: FY folders %v, expected %v", dk, got, want))
 	}
 	return violations, observed, false
