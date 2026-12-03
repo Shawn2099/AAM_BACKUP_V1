@@ -306,7 +306,7 @@ Frequency is how often a real office meets it: **D** daily, **W** weekly, **M** 
 | 55 | 30 April night crossing midnight | Y | Counts until 06:00 on 1 May | L07 |
 | 56 | Year folder renamed slightly; renamed to something else; missing | R | Same destination folder; or stop with one mail; resumes when restored | L09 |
 | 57 | Empty next-year folder deleted | R | Created again, no critical mail | L09 |
-| 58 | Two folders for one year | R | Both backed up; one warning | L09 |
+| 58 | Two folders for one year | R | That year stops on both destinations; one mail; resumes when one is left (P192) | L09 |
 | 59 | One destination behind over a year end | R | Held for that destination; operator's two choices (P139) | L03 |
 | 60 | Installed in April, on 31 December, on 1 January, on 1 April at midnight | R | Years opened as the rules say: one year on 31 December, two from 1 January (P181) | L06 |
 | 61 | new: power cut during the final backup or its full compare | R | Not retired; repeated the next night | L07 |

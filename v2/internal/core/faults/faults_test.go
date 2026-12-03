@@ -57,10 +57,12 @@ var expectedFaults = []struct {
 	// Clock (2)
 	{"AAM-CLK-02", "Backups paused: the server clock could not be checked", KindInfo, false, "clock"},
 	{"AAM-CLK-03", "Backups paused: the server clock is wrong", KindAction, true, "clock"}, // critical (P49, P188)
-	// FY (3; FY-02 is the removed retired_changed)
+	// FY (5; FY-02 is the removed retired_changed)
 	{"AAM-FY-01", "Final backup of the previous financial year never succeeded", KindAction, true, "final"},
 	{"AAM-FY-04", "Previous financial-year folder is empty at its final backup", KindAction, true, "final"},
 	{"AAM-FY-03", "Next financial-year folder could not be created", KindWarning, false, "system"},
+	{"AAM-FY-05", "Financial-year folder missing or renamed", KindAction, true, "yearfolder"},
+	{"AAM-FY-06", "Two folders for one financial year", KindAction, true, "yearfolder"},
 	// Audit (2)
 	{"AAM-AUD-01", "Weekly safety audit found differences", KindAction, false, "audit"},
 	{"AAM-AUD-02", "Weekly safety audit could not finish", KindWarning, false, "audit"},
@@ -102,8 +104,8 @@ var expectedFaults = []struct {
 
 func TestFLT001_002_003_Catalogue(t *testing.T) {
 	all := All()
-	if len(all) != 66 {
-		t.Fatalf("FLT-001: All() len = %d, want 66", len(all))
+	if len(all) != 68 {
+		t.Fatalf("FLT-001: All() len = %d, want 68", len(all))
 	}
 	byCode := make(map[string]Fault, len(all))
 	for _, f := range all {

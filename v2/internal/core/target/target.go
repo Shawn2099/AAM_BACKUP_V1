@@ -23,6 +23,17 @@ type MarkerInfo struct {
 type Pass struct {
 	FY        string
 	PassOrder int
+	// Folder is the year's folder name at the destination (fy.PlanPass: the name fixed at the year's first
+	// backup, P117, or the source folder's own name, FY-3). "" means the canonical FY.
+	Folder string
+}
+
+// Dir is the destination folder of the pass under the target root: Folder, else FY ("" in whole mode).
+func (p Pass) Dir() string {
+	if p.Folder != "" {
+		return p.Folder
+	}
+	return p.FY
 }
 
 // Probe holds the result of probing a target root.

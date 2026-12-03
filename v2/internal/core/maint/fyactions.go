@@ -78,8 +78,11 @@ func LoadPrevFY(ctx context.Context, g SettingsGetter, target string, now time.T
 }
 
 // createFYFolders is step 4 (07 s6.15): it creates every FY folder that fy.FoldersToCreate lists under
-// the source path. The parent is never created; a missing parent or any error fails the step.
-func (j *Job) createFYFolders(now time.Time, cfg *config.Config) error {
+// the source path. The parent is never created; a missing parent or any error fails the step. A year already
+// backed up to any destination is never created again: its missing folder stops that year's backup with a mail
+// instead (P78, P191); only a never backed-up year, such as the empty next-year folder deleted by staff, is made
+// again (P116).
+func (j *Job) createFYFolders(ctx context.Context, now time.Time, cfg *config.Config) error {
 	fcfg, err := FYConfig(cfg)
 	if err != nil {
 		return err
@@ -88,6 +91,15 @@ func (j *Job) createFYFolders(now time.Time, cfg *config.Config) error {
 		return errNoSource
 	}
 	for _, f := range fy.FoldersToCreate(fcfg, now) {
+		if j.d.Store != nil {
+			backedUp, err := j.d.Store.YearBackedUpAnywhere(ctx, f.Name())
+			if err != nil {
+				return fmt.Errorf("year %s backed up: %w", f.Name(), err)
+			}
+			if backedUp {
+				continue
+			}
+		}
 		// A folder that already matches the year in any small variation is used as it is; a new one
 		// copies the current year's naming style (P182, source.CreateFYFolder).
 		res, err := j.d.Source.CreateFYFolder(cfg.Source.Path, f, now)

@@ -51,10 +51,10 @@ func (l *Local) Remote(p target.Pass) string {
 	if p.FY == "" {
 		return l.Root()
 	}
-	if p.FY == "." || p.FY == ".." || strings.ContainsAny(p.FY, `\/:`) {
+	if d := p.Dir(); d == "." || d == ".." || strings.ContainsAny(d, `\/:`) {
 		return ""
 	}
-	return "aam_gcs:" + filepath.Join(l.root, p.FY)
+	return "aam_gcs:" + filepath.Join(l.root, p.Dir())
 }
 
 // Env returns the local-backend switch once Prepare succeeded (nil before, as the GCS target).

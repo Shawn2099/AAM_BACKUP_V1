@@ -71,10 +71,10 @@ func (c *CloudTarget) LocalPath(p target.Pass) (string, error) {
 	if p.FY == "" {
 		return c.bucketDir, nil
 	}
-	if !ctLeafOK(p.FY) {
-		return "", fmt.Errorf("cloud target: FY %q is not a single path element", p.FY)
+	if !ctLeafOK(p.Dir()) {
+		return "", fmt.Errorf("cloud target: FY %q is not a single path element", p.Dir())
 	}
-	return filepath.Join(c.bucketDir, p.FY), nil
+	return filepath.Join(c.bucketDir, p.Dir()), nil
 }
 
 // MarkerPath is the identity marker of one pass: <LocalPath>\.AAM_TARGET_MOUNTED.

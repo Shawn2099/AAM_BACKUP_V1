@@ -89,6 +89,11 @@ func newFixture(t *testing.T, o fixtureOpt) *fixture {
 		fx.cfg.Source.Mode = o.sourceMode
 	}
 	fx.cfg.Source.Path = env.SourceDir
+	// The year's folder exists at the source: a year backed up before whose folder is missing stops the audit
+	// with AAM-FY-04 (P78), as it stops the backup.
+	if err := os.MkdirAll(filepath.Join(env.SourceDir, auditFY), 0o750); err != nil {
+		t.Fatal(err)
+	}
 	if fx.exe == "" {
 		fx.exe = testsupport.BuildFakerclone(t)
 	}

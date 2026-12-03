@@ -43,6 +43,16 @@ func hasGuardPass(verdicts []Verdict, guard string) bool {
 	return false
 }
 
+// hasGuardNotFailed reports a verdict of guard that is not FAIL (PASS, BLOCK, ADOPTED).
+func hasGuardNotFailed(verdicts []Verdict, guard string) bool {
+	for _, v := range verdicts {
+		if v.Guard == guard && v.Verdict != "FAIL" {
+			return true
+		}
+	}
+	return false
+}
+
 // ClosesIncident reports whether out closes inc per 03 s7.3.
 func ClosesIncident(inc Incident, out Outcome) (closes bool, note string) {
 	good := IsGood(out.Job, out.Status)
@@ -82,6 +92,15 @@ func ClosesIncident(inc Incident, out Outcome) (closes bool, note string) {
 			if out.Job == "backup" && sameT && sameFY && hasGuardPass(out.Verdicts, inc.Guard) {
 				return true, "guard_passed"
 			}
+		}
+		return false, ""
+	case "yearfolder":
+		// AAM-FY-05 / AAM-FY-06 (P78, P192): one incident per year for every destination (no target). It closes
+		// once a backup pass of the year on any destination got past the year-folder rules: its G1 check found
+		// the folder (exactly one matching folder; PASS, or BLOCK for an empty one), or the row is good. A missing
+		// source root (G1 FAIL) does not close it.
+		if out.Job == "backup" && sameFY && (good || hasGuardNotFailed(out.Verdicts, "G1")) {
+			return true, "folder_found"
 		}
 		return false, ""
 	case "crash_loop":

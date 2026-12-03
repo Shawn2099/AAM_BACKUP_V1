@@ -161,10 +161,11 @@ type session struct {
 	redact       []string
 	cleanupOnce  sync.Once
 
-	fy     string
-	base   string // remote (cloud) or UNC folder (NAS) that rclone copies from, before the chosen folder
-	folder string // chosen folder relative to base; "" = everything
-	copied bool   // copy step reached (for the result log line)
+	fy       string // the canonical year (FYyy-yy) of the chosen folder; "" in whole-drive mode
+	fyFolder string // the year's folder at the destination as named there (P117, FY-3)
+	base     string // remote (cloud) or UNC folder (NAS) that rclone copies from, before the chosen folder
+	folder   string // chosen folder relative to base; "" = everything
+	copied   bool   // copy step reached (for the result log line)
 }
 
 // Run is the restore entry point (23 s3). It returns exit 0 when restored (or when the elevated copy was started),
@@ -284,11 +285,11 @@ func (s *session) run() error {
 	if err := s.chooseTarget(); err != nil {
 		return err
 	}
-	fy, err := s.chooseFY()
+	yearFolder, canon, err := s.chooseFY()
 	if err != nil {
 		return err
 	}
-	s.fy = fy
+	s.fy, s.fyFolder = canon, yearFolder
 	base, err := s.choosePoint()
 	if err != nil {
 		return err
@@ -440,32 +441,44 @@ func (s *session) useNAS() error {
 }
 
 // chooseFY lists the FY folders at the target root, newest first (spec 23 s6.4). whole_drive skips it.
-func (s *session) chooseFY() (string, error) {
+//
+// The year folders at the destination are named as at the source when they were first backed up (FY-3, P117),
+// so every name that matches a year in a small variation (fy.MatchFolder) is offered as it is. It returns the
+// chosen folder and its canonical year.
+func (s *session) chooseFY() (string, string, error) {
 	if s.mode != nas.ModeFY {
-		return "", nil
+		return "", "", nil
 	}
 	items, err := s.listDirs(s.tgt.Root())
 	if errors.Is(err, errNotFound) {
 		items, err = nil, nil
 	}
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	type choice struct {
 		name  string
+		canon string
 		start int
 	}
 	var fys []choice
 	for _, it := range items {
-		f, perr := fy.Parse(it.Name)
-		if perr == nil {
-			fys = append(fys, choice{name: it.Name, start: f.StartYear})
+		if !it.IsDir {
+			continue
+		}
+		if f, ok := fy.MatchFolder(it.Name); ok {
+			fys = append(fys, choice{name: it.Name, canon: f.Name(), start: f.StartYear})
 		}
 	}
-	sort.Slice(fys, func(i, j int) bool { return fys[i].start > fys[j].start })
+	sort.Slice(fys, func(i, j int) bool {
+		if fys[i].start != fys[j].start {
+			return fys[i].start > fys[j].start
+		}
+		return fys[i].name < fys[j].name
+	})
 	if len(fys) == 0 {
 		fmt.Fprintln(s.out, noFYMessage)
-		return "", errAbort
+		return "", "", errAbort
 	}
 	fmt.Fprintln(s.out, "Which financial year?")
 	for i, c := range fys {
@@ -476,15 +489,15 @@ func (s *session) chooseFY() (string, error) {
 		return perr == nil && n >= 1 && n <= len(fys), nil
 	})
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	n, _ := strconv.Atoi(ans)
-	return fys[n-1].name, nil
+	return fys[n-1].name, fys[n-1].canon, nil
 }
 
 // choosePoint returns the base to copy from: the latest mirror, or a NAS _versions folder (spec 23 s6.5).
 func (s *session) choosePoint() (string, error) {
-	latest := s.tgt.Remote(target.Pass{FY: s.fy})
+	latest := s.tgt.Remote(target.Pass{FY: s.fy, Folder: s.fyFolder})
 	if s.kind == rclone.KindGCS {
 		fmt.Fprintln(s.out, noticeCloudFull)
 		return latest, nil

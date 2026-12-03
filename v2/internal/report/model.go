@@ -186,7 +186,7 @@ var (
 	// AT RISK rule 3: ACTION incidents of these classes.
 	atRiskIncidentClasses = map[string]bool{
 		"run_failed": true, "blocked": true, "crash_loop": true, "stale": true,
-		"clock": true, "final": true, "audit": true,
+		"clock": true, "final": true, "audit": true, "yearfolder": true,
 	}
 	// ATTENTION rule 6: these classes, or any WARNING incident. copy_only (P43) and retired_changed (P13)
 	// are gone; migration 002 closes their open incidents.

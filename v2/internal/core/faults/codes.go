@@ -44,8 +44,10 @@ const (
 	CodeCLK03 = "AAM-CLK-03"
 
 	CodeFY01 = "AAM-FY-01"
-	CodeFY04 = "AAM-FY-04"
 	CodeFY03 = "AAM-FY-03"
+	CodeFY04 = "AAM-FY-04"
+	CodeFY05 = "AAM-FY-05" // a backed-up year folder is missing or renamed: that year stops (P78, P115, P191)
+	CodeFY06 = "AAM-FY-06" // two folders match one year: that year stops until one is left (P192)
 
 	CodeAUD01 = "AAM-AUD-01"
 	CodeAUD02 = "AAM-AUD-02"

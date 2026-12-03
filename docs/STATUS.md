@@ -97,7 +97,7 @@ Committed so far: pure rules (`19a0623`), Local System service (`8488aff`). Both
 | No manual-only setting. | C3 |
 | Old NAS versions are purged when the clock cannot be checked, so a forward date jump could delete all of them (code read, `internal/nas/versions.go:136`; not run). | P55, P166 |
 | Locked files give a PARTIAL run and the older NAS copy leaves the live folder into `_versions`, where the 90-day purge applies. | P26 |
-| Year folder names must match exactly for backup: a pass reads `source\FYyy-yy` and writes `<dest>/FYyy-yy`. With the client's style `FY 26-27` the pass is FAILED AAM-SRC-01; with `FY 26-27` and `FY26-27` both present only `FY26-27` is backed up and the other is ignored without a warning (checked 2026-12-03, `core/runner/p182_names_test.go`). Folder creation is fixed (P182): it reuses any matching folder and copies the current folder's style. | P17, P115, P117, P182 |
+| Fixed 2026-12-04 (branch `fy-resolution`): year folders are resolved by name in any small variation (`fy.PlanPass`); the destination name is fixed at the first copy (P117); a backed-up year whose folder is gone stops with AAM-FY-05 and is never recreated (P78, P191); two folders for one year stop with AAM-FY-06 (P192). Tests: `core/runner/p182_names_test.go` (2 January, `Archive`, `FY 26-27`, `FY 27-28`, NAS and cloud). Not run on the trial box yet. | P17, P78, P115, P116, P117, P182, P191, P192 |
 | The installer script has wrong file paths and should fail to compile (not run). | C6 |
 | The installer does not stop the service before copying `aam.exe` over the running binary (`installer/aam.iss`; checked). | C6 |
 | The daily cloud check compares sizes only (`internal/rclone/argv.go:333`; checked). | P18 |

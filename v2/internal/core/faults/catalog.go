@@ -322,6 +322,27 @@ var catalog = []Fault{
 		Steps: []string{"Create the folder {fy} inside {source} by hand.", "If that fails too, forward this email to support."},
 		Vars:  []string{"fy", "source"},
 	},
+	{
+		// P78, P115: one incident per year, not per destination (the NAS and the cloud read the same source
+		// folder), so one mail. The pass of that year stops; the folder is never created again; the backup
+		// resumes by itself at the next run once a folder of that year is back.
+		Code: CodeFY05, Title: "Financial-year folder missing or renamed", Kind: KindAction, Critical: true, Status: "FAILED", Retry: "no", Class: "yearfolder",
+		Who:   []Who{WhoYou, WhoSupport},
+		What:  "The folder of {fy}, named {folder}, is no longer in {source}. It was backed up before, so it may have been renamed, moved or deleted. The backup of {fy} has stopped; the other years are backed up as normal.",
+		Risk:  "Your backup copy of {fy} is safe and unchanged: nothing was copied or deleted. Work saved in {fy} is not protected until the folder is back.",
+		Steps: []string{"Check on the server what happened to {folder}. If it was renamed, give it back its name (small changes of capitals or spaces are fine); if it was moved or deleted, put it back.", "The next backup continues by itself and you get one more mail. The program never creates this folder again by itself. If unsure, call support."},
+		Vars:  []string{"fy", "folder", "source"},
+	},
+	{
+		// P192 (replaces "back up both" of FY-4 for v1): the year stops on both destinations with one mail per
+		// year naming the folders (P164), and resumes by itself once only one matching folder is left.
+		Code: CodeFY06, Title: "Two folders for one financial year", Kind: KindAction, Critical: true, Status: "FAILED", Retry: "no", Class: "yearfolder",
+		Who:   []Who{WhoYou},
+		What:  "{source} has more than one folder for {fy}: {folders}. The backup cannot tell which one is right, so the backup of {fy} has stopped; the other years are backed up as normal.",
+		Risk:  "Your backup copy of {fy} is safe and unchanged: nothing was copied or deleted. Work saved in {fy} is not protected until only one folder is left.",
+		Steps: []string{"Keep one folder for {fy}: move the files of the others into it, then delete the empty ones.", "The next backup continues by itself and you get one more mail. If unsure, call support."},
+		Vars:  []string{"fy", "folders", "source"},
+	},
 
 	// Weekly audit
 	{

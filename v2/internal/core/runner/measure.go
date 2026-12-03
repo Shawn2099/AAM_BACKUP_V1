@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -47,6 +48,8 @@ var G1IgnoreNames = []string{
 type SourceFS interface {
 	FirstRegularFile(ctx context.Context, root string, ignore []string) (source.WalkResult, error)
 	Mtimes(root string, rel []string) map[string]source.Mtime
+	// ListDirs lists root's direct subfolders (source.ListDirs), the facts of fy.PlanPass.
+	ListDirs(root string) ([]string, error)
 }
 
 type defaultSourceFS struct{}
@@ -58,6 +61,8 @@ func (defaultSourceFS) FirstRegularFile(ctx context.Context, root string, ignore
 func (defaultSourceFS) Mtimes(root string, rel []string) map[string]source.Mtime {
 	return source.Mtimes(root, rel)
 }
+
+func (defaultSourceFS) ListDirs(root string) ([]string, error) { return source.ListDirs(root) }
 
 func (r *Runner) sourceFS() SourceFS {
 	if r.d.Source != nil {
@@ -114,10 +119,14 @@ type guardRunResult struct {
 // run reads it (inside the run's snapshot, or the drive when there is none), so the guard walk sees the same
 // files as rclone (ARCHITECTURE s4 [d6]). drivePath is the same folder on the drive: a year folder this pass
 // creates (create_folder) is not in a snapshot taken before it, so the walk after the creation reads the drive.
-func (r *Runner) runGuardsAndPlan(ctx context.Context, row store.Run, tgt target.Target, rdir runlog.Dir, cfg *config.Config, readPath, drivePath string) guardRunResult {
+//
+// plan is the year's folder (planYearFolder; nil in whole-drive mode). The size step measures its destination
+// folder, so the empty-source block (AAM-SRC-03) compares the right folder. A folder found or made by
+// create_folder under another name updates plan.
+func (r *Runner) runGuardsAndPlan(ctx context.Context, row store.Run, tgt target.Target, rdir runlog.Dir, cfg *config.Config, readPath, drivePath string, plan *fy.PassPlan) guardRunResult {
 	kind := rcloneKind(tgt.Kind())
 	srcPath := readPath
-	remote := tgt.Remote(target.Pass{FY: row.FY})
+	remote := passRemote(tgt, row, plan)
 	tree := rclone.TreeOpts{WholeDrive: cfg.Source.Mode == "whole_drive"}
 
 	in := guard.Inputs{
@@ -129,6 +138,10 @@ func (r *Runner) runGuardsAndPlan(ctx context.Context, row store.Run, tgt target
 		// FY actions (s6.5 step 1, fyActionsGated). Without a clock gate it is allowed.
 		MayCreate:  !fyActionsGated(ctx),
 		MinFreeNAS: MinFreeNASBytes,
+	}
+	if plan != nil {
+		in.BackedUp = plan.BackedUp
+		in.SeveralFolders = len(plan.Several) > 1
 	}
 	var m guard.Measurement
 	curPhase := "prepare"
@@ -263,6 +276,24 @@ func (r *Runner) runGuardsAndPlan(ctx context.Context, row store.Run, tgt target
 			}
 			m.FolderCreated = true
 			m.Walk = nil
+			if plan != nil && cr.Name != "" {
+				if len(cr.Others) > 0 {
+					// The drive holds several folders of the year that the read root did not (P192).
+					plan.Several = append([]string{cr.Name}, cr.Others...)
+					sort.Strings(plan.Several)
+					in.SeveralFolders = true
+				}
+				if cr.Name != plan.Folder.Source {
+					// The folder found or made on the drive is named otherwise than planned: never backed up here
+					// (create_folder runs only then), so its own name is the destination's (FY-3, P182).
+					plan.Folder = fy.PassFolder{Source: cr.Name, Dest: cr.Name}
+					plan.Remember = cr.Name
+					drivePath = source.JoinRel(cfg.Source.Path, cr.Name)
+					remote = passRemote(tgt, row, plan)
+					m.DestFiles = nil
+				}
+				plan.Missing = false
+			}
 
 		case "free_space":
 			lim, ok := bud.limit(rclone.StepLimitProbe)
