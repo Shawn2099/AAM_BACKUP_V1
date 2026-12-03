@@ -20,8 +20,8 @@ var ErrBadExcludePath = errors.New("rclone: path cannot be an exclude rule")
 // --ignore-case).
 //
 // It refuses (error, no output) an empty list and any path that is empty, has a NUL, CR, LF or other control
-// character, a backslash (rclone objects use '/'), a "." or ".." segment, an empty segment, invalid UTF-8,
-// or a file name ending in a space or tab ("--exclude-from" trims line ends, so such a rule would not match).
+// character, a backslash (rclone objects use '/'), a "." or ".." segment, an empty segment or invalid UTF-8.
+// A file name ending in a space ends its rule with "[ ]" ("--exclude-from" trims line ends, P159).
 // A refused path means no rerun: it is better to end the pass PARTIAL than to exclude the wrong thing.
 func BuildExcludeList(paths []SkipCandidate) ([]byte, error) {
 	if len(paths) == 0 {
@@ -39,10 +39,6 @@ func BuildExcludeList(paths []SkipCandidate) ([]byte, error) {
 		}
 		if c.Kind != SkipFile && c.Kind != SkipFolder {
 			return nil, fmt.Errorf("%w: kind %q of %q", ErrBadExcludePath, c.Kind, c.Path)
-		}
-		if c.Kind == SkipFile && strings.TrimRight(p, " 	") != p {
-			// --exclude-from trims the end of each line, so the rule would not match the file.
-			return nil, fmt.Errorf("%w: file name ends with a space in %q", ErrBadExcludePath, p)
 		}
 		items = append(items, item{p, c.Kind})
 	}
@@ -78,9 +74,11 @@ func BuildExcludeList(paths []SkipCandidate) ([]byte, error) {
 			continue
 		}
 		out.WriteByte('/')
-		out.WriteString(escapeGlob(it.path))
 		if it.kind == SkipFolder {
+			out.WriteString(escapeGlob(it.path))
 			out.WriteString("/**")
+		} else {
+			out.WriteString(fileRule(it.path))
 		}
 		out.WriteByte('\n')
 	}
@@ -111,6 +109,15 @@ func cleanExcludePath(p string) (string, error) {
 		}
 	}
 	return p, nil
+}
+
+// fileRule is the escaped rule text of a file path. A final space becomes the class "[ ]": --exclude-from trims
+// the end of each line, so a bare trailing space would be lost and the rule would not match (P159, E4).
+func fileRule(p string) string {
+	if strings.HasSuffix(p, " ") {
+		return escapeGlob(p[:len(p)-1]) + "[ ]"
+	}
+	return escapeGlob(p)
 }
 
 // escapeGlob puts a backslash before every rclone glob metacharacter.

@@ -245,7 +245,7 @@ Evidence tags:
 
 ### SC-17 Next year's folder made early or with an odd name
 - **Happens:** In November someone creates `FY 2027-28` and starts saving work in it.
-- **Expected:** Not backed up until 31 December (P11). On 31 December it is recognised despite the different spelling (FY-3) and used, not duplicated (FY-2). A year-like folder that does not match is shown to the user (FY-4).
+- **Expected:** Not backed up until 1 January (P11, P181). On 1 January it is recognised despite the different spelling (FY-3) and used, not duplicated (FY-2, P182). A year-like folder that does not match is shown to the user (FY-4).
 - **Likely today:** Exact `FYyy-yy` only [code `core/fy/fy.go:17`]; the NAS versions stamp also assumes that form [code `nas/versions.go:56`].
 - **Test:** Unit (matching table); local rclone on 31 December via a test clock.
 - **Pass:** One year folder, the staff one, used on both destinations; no `FY27-28` created beside it.

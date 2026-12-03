@@ -330,6 +330,17 @@ var catalog = []Fault{
 		Vars:  []string{"count", "target", "fy", "days", "paths"},
 	},
 
+	// Names Windows cannot hand to rclone (P159): skipped every night without failing the run, one mail per year
+	// folder when they first appear and one when they are gone (P164).
+	{
+		Code: CodeNAM01, Title: "Some file or folder names cannot be backed up", Kind: KindAction, Status: "(SKIPPED_FILES)", Retry: "no", Class: "names",
+		Who:   []Who{WhoYou},
+		What:  "{count} files or folders in {fy} have a name that ends in a dot or a space. Windows programs cannot copy such names, so they are left out of every backup: {paths}",
+		Risk:  "These files or folders are not in the backup. All other files are backed up and old copies are cleaned up as normal.",
+		Steps: []string{"Rename each one so that the name does not end in a dot or a space (for example remove the dot or space at the end).", "The next backup copies them; you get one more mail when none are left."},
+		Vars:  []string{"count", "fy", "paths"},
+	},
+
 	// Runs
 	{
 		Code: CodeRUN01, Title: "Backup reached its time limit", Kind: KindWarning, Status: "PARTIAL time_limit", Retry: "no", Class: "run_failed",

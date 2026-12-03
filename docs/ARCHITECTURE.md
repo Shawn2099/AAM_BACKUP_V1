@@ -162,7 +162,7 @@ New: the snapshot step.
   - rv 6 (no space);
   - rv 9 (another snapshot in progress);
   - an "Initialization failure" exception (VSS disabled) [exp B5].
-- **Snapshot lost mid-run:** rclone exits 3, deletes nothing and loses nothing [exp B3, B5]. FAILED, with no skip rerun; the next night repeats.
+- **Snapshot lost mid-run:** rclone exits 3, deletes nothing and loses nothing [exp B3, B5]. **(P175)** When a sync attempt fails and Windows confirms the snapshot is no longer listed, the lost snapshot is released and the rest of the run reads the drive. The pass is retried once from the live drive: guards again, then a sync with step and log `live_retry`, the same `_versions` folder, and only what is left of the lost attempt's share. Files still locked are skipped by the usual rerun (P70). The status follows the retry. The row records `snapshot_lost` (reason `snapshot_lost_retry_live_drive`) and `without_snapshot: true`, so the AAM-SNP-01 rule counts the night. No mail of its own. The flow trace shows S7 ending `fail snapshot_lost_retry_live_drive`, then S6 and S7 again. No retry when less than a second of the share is left, or when the listing fails (a missing measurement is never "gone"); the pass is then FAILED, as before. Rule: `guard.DecideSnapshotLost`. Not covered: a loss that ends in a kill (stall), or one noticed only at the guards or in the checks.
 - **Windows 10/11:** out of version 1 (P140). Microsoft documents `Win32_ShadowCopy` as "no client supported" (V11); Proof 1 and client support are for a later version.
 - **Shadow storage:** the default location may be `C:` with no limit [exp B-lifetime]; a small cap drops the snapshot [exp B5]. Setup reports location, maximum and existing snapshots, and changes nothing (accepted, P102–P107).
 
@@ -186,7 +186,7 @@ Any read error makes rclone skip **all** deletions [exp A1, A6]. The tested way 
 3. Rerun once with `--exclude-from`. Deletions are applied; an unlistable folder's copy stays untouched.
 4. Name the skipped paths on the dashboard and in the run.
 
-- No rerun if the snapshot is gone or the source root failed: it would exclude healthy files [exp B3, inf].
+- No rerun if the snapshot is gone or the source root failed: it would exclude healthy files [exp B3, inf]. A lost snapshot instead gets the live-drive retry of section 5 (P175), whose own failed reads may get this rerun.
 - No third attempt; a failed rerun is PARTIAL [inf].
 - **[d6] When the rerun is allowed (P121).** All of these must hold; otherwise the pass ends PARTIAL or FAILED with no rerun:
   - the exit code is not 3, 7 or 10 and rclone reported no fatal error;
@@ -199,6 +199,7 @@ Any read error makes rclone skip **all** deletions [exp A1, A6]. The tested way 
   - the exclude list has at most 200 paths. More than that points to a broken source, not to locked files.
 - **[d6]** The rerun uses the same `_versions` run folder as the first attempt, so one night has one folder.
 - **[d6]** Skipped paths are kept per destination and year with the first and last night seen. That record drives "skipped 3 nights is critical" and one mail per run, not per file (A6).
+- **Names ending in a dot or a space (P159).** rclone names every such path in the log (`object` is the real name; `Failed to copy: failed to open source object:` for a file, `error reading source directory:` for a folder), so no pre-scan is needed. `core/guard.UnsupportedNameError` (pure: source-read message prefix plus a name segment ending in `.` or space; the Windows error text is not matched because it depends on the language) marks the candidate. It needs no source probe (the probe cannot open it either and reads it as missing); the rerun excludes it (a final space is written `[ ]` because `--exclude-from` trims line ends), deletions are applied and the pass is SKIPPED_FILES. Such paths are not locked files: not in `skipped_paths` or `locked_paths`, so no AAM-LCK-01. The row's `detail.unsupported_names` raises AAM-NAM-01 (ACTION, not critical), one incident per year folder for all destinations (same source names), mailed once (P164) and closed with one RESOLVED mail by the next good row of that year without such names. Not covered: precomposed and decomposed twin names (E4) give no log line; more than 200 such names exceed the rerun cap and the pass stays PARTIAL.
 - Only source errors count. A file held open on the NAS still blocks deletions [exp A7] (open point 2).
 - A skipped changed file is missing from NAS main (its old copy is in `_versions`) until it is readable. P70 accepts this [exp A10].
 - `--retries 3` repeats the whole sync for one denied file [exp B2]. With the rerun, `--retries 1` is used. rclone still waits `--retries-sleep` after the last attempt (30 s measured), so that is lowered as well [local exp, finding 5]. Shown with real rclone on local folders (`experiments/2026-12-03_local_rclone.md`); still to show in product code, over SMB and from a snapshot (Proof 4).
@@ -246,7 +247,7 @@ UNPROVEN: the client's bucket keeps versions 90 days (Proof 7).
 - Deletions are counted per year from rclone's log. Over the limit (10% of files, at most 500, at least 20): one critical mail with the count and folders, retried until sent (P164).
 
 - **[d6] Counting on the NAS.** A changed file and a deleted file both leave main by a move to `_versions`, but the log tells them apart [local exp, findings 7–9]: a deleted file gets a line with the message `Moved into backup dir`; a changed file gets only `Moved (server-side)`. Counting distinct objects with `Moved into backup dir` gave the exact number in 3 of 3 runs, including a night cut off with 8 changed files still queued. It agrees with rclone's `deletes` figure. `renames` and `serverSideMoves` must not be used: they include every move.
-- **[d6] Counting in the cloud:** lines with the message `Deleted`. **(P174)** The cloud transfer now uses `--track-renames`: a rename is a server-side copy plus a `Deleted` line, so renames must not be counted as deletions; to check in the counter.
+- **[d6] Counting in the cloud:** lines with the message `Deleted`. **(P174)** The cloud transfer now uses `--track-renames`: a rename is a server-side copy, a `Deleted` line for the old name, then `Renamed from "<old>"` on the new name. `CountDeletions` drops any `Deleted` object that is the old name of a `Renamed from` line (reported as `renames_excluded`). On the NAS a rename logs only `Renamed from`. There is no pre-run dry-run count, so nothing else to change.
 - Shown on local folders with rclone 1.76.0 only. Over SMB and against a real bucket it is still to be shown (Proof 8).
 - **[d6]** The limit is measured against the number of files at the destination recorded by the last good run. No extra listing is made for it.
 
@@ -264,7 +265,9 @@ UNPROVEN: the same log lines over SMB and from a real bucket (Proof 8).
                                          --"accept and retire"--> RETIRED
 ```
 
-- Per destination. The current year always; the next year from 1 January (P181). Its folder is created even offline, unless the date is plainly wrong (P56, P68). A folder that already matches the year is used; otherwise it is created in the naming style of the current year's folder (P182).
+- Per destination. The current year always; the next year from 1 January, 00:00 IST (P181; default `fy.overlap_activate_on = 01-01`, was `12-31`). Its folder is created even offline, unless the date is plainly wrong (P56, P68).
+  - A config saved with `12-31` keeps it: the whole config is written on save, so the new default does not reach an existing `config.toml`. No production install of the Go build exists; a trial-box config saved before P181 must be changed to `01-01` by hand or on the settings page.
+- **Folder creation (P182):** before creating a year's folder the program lists the source's direct subfolders and uses any folder that matches that year (`fy.MatchFolder`); only if none does is one created, named in the style of the previous year's folder (`fy.StyledName`: `FY 26-27` gives `FY 27-28`, `fy26-27` gives `fy27-28`, `FY2026-27` gives `FY2027-28`), or `FYyy-yy` when there is none to copy. Pure rule `fy.PlanFolder`; file work `source.CreateFYFolder`, used by maintenance and by the runner's `create_folder` step. Other folders (`Archive`) are never touched.
 - **Final backup** counts only if all of these hold (P14, P83, P84):
   - it started on or after 1 April;
   - nothing was skipped;
@@ -286,7 +289,7 @@ UNPROVEN: the same log lines over SMB and from a real bucket (Proof 8).
 
 Changed:
 
-- exact names only (`core/fy/fy.go:17`);
+- exact names only (`core/fy/fy.go:17`). **Still open:** a backup or audit pass reads `source\<FYyy-yy>` and writes `<dest>/FYyy-yy` (`runner.passSource`, `Target.Remote`, `audit.sourceRoot`, `restore`). With a variant name such as `FY 26-27` the pass is FAILED AAM-SRC-01 (since P182 it no longer creates an empty `FY26-27` and reports a false SUCCESS). With two folders for one year (`FY 26-27` and `FY26-27`) only the exact `FY26-27` is backed up and the other is ignored without a warning. Name resolution (`fy.ResolveFolders`, `fy.DestName`, P115, P117) and "back up both and warn" are not wired yet;
 - R5: locked or copy-only runs retire a year (`core/runner/runner.go:723`, `fystate.go:34`).
 
 New: remembered names, the P78 stop, the final full compare. Removed: retired-year watch (`core/verify/retiredwatch.go`).

@@ -179,7 +179,18 @@ func (b *backupRun) fullCheck(ctx context.Context, p *passRow, readSrc, remote, 
 		return out, false
 	}
 	if len(skipped) > 0 {
-		args = append(args, "--exclude-from", filepath.Join(p.dir.Path, "exclude.txt"))
+		// The file is written here too: the rerun may not have run (budget), and a missing --exclude-from file fails the check.
+		file := filepath.Join(p.dir.Path, "exclude.txt")
+		list, lerr := rclone.BuildExcludeList(skipped)
+		if lerr == nil {
+			lerr = os.WriteFile(file, list, 0o600)
+		}
+		if lerr != nil {
+			sc.end(flowtrace.Fail, "exclude_list", map[string]any{"err": lerr.Error()})
+			out.FullCheckVerdict = verify.DecideFullCheck(verify.FullCheckInput{})
+			return out, false
+		}
+		args = append(args, "--exclude-from", file)
 	}
 	lim, ok := b.checkLimit(p, StepLimitFullCheck)
 	if !ok {

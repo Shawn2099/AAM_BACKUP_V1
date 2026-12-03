@@ -142,6 +142,9 @@ type Deps struct {
 	Log     *slog.Logger
 	// Snapshots makes one source snapshot per occurrence (P118). Nil reads the drive itself.
 	Snapshots Snapshotter
+	// OddNames lists the source names ending in a dot or a space under root (P159). The weekly check skips them
+	// with the same exclude list as the nightly rerun (P184). Nil skips nothing.
+	OddNames func(ctx context.Context, root string) ([]rclone.SkipCandidate, error)
 }
 
 // occSnap is the snapshot of one occurrence, made at the first row that reaches the check.
@@ -385,7 +388,18 @@ func (j *Job) runRow(ctx context.Context, rw RowWriter, t target.Target, cfg *co
 	kind := rclone.Kind(t.Kind())
 	src := sourceRoot(cfg, occ.lease.ReadPath, row.FY)
 	remote := t.Remote(target.Pass{FY: row.FY})
-	args, buildErr := rclone.BuildAudit(kind, src, remote, runDir, rclone.TreeOpts{WholeDrive: cfg.Source.Mode == "whole_drive"}, oneWay)
+	excludeFile, excludeErr := j.writeOddExclude(ctx, src, runDir)
+	if excludeErr != nil {
+		if ctx.Err() != nil {
+			return "", true, j.abandon(ctx, rw, row)
+		}
+		base["odd_names_error"] = excludeErr.Error()
+	}
+	args, buildErr := rclone.BuildAudit(kind, src, remote, runDir, rclone.TreeOpts{WholeDrive: cfg.Source.Mode == "whole_drive"}, oneWay, excludeFile)
+	if excludeErr != nil && buildErr == nil {
+		// The skip list cannot be made: a check without it would fail on those names, so it does not run.
+		buildErr = excludeErr
+	}
 
 	spawnErr := buildErr != nil
 	var res rclone.Result
@@ -632,4 +646,25 @@ func normKeys(m map[string]verify.TimeInfo) map[string]verify.TimeInfo {
 		out[verify.NormPath(k)] = v
 	}
 	return out
+}
+
+// writeOddExclude writes exclude.txt in the run folder for the source names ending in a dot or a space, built by
+// rclone.BuildExcludeList like the rerun's list (P184), and returns its path ("" when there are none).
+func (j *Job) writeOddExclude(ctx context.Context, src, runDir string) (string, error) {
+	if j.d.OddNames == nil {
+		return "", nil
+	}
+	odd, err := j.d.OddNames(ctx, src)
+	if err != nil || len(odd) == 0 {
+		return "", err
+	}
+	list, err := rclone.BuildExcludeList(odd)
+	if err != nil {
+		return "", err
+	}
+	file := filepath.Join(runDir, "exclude.txt")
+	if err := os.WriteFile(file, list, 0o600); err != nil {
+		return "", err
+	}
+	return file, nil
 }

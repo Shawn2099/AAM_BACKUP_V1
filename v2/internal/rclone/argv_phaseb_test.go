@@ -49,7 +49,7 @@ func allBuilt(t *testing.T) map[string][]string {
 		add(n+"transfer", a, err)
 		a, err = BuildCheck(k, `E:\S`, root, d, tr)
 		add(n+"check", a, err)
-		a, err = BuildAudit(k, `E:\S`, root, d, tr, false)
+		a, err = BuildAudit(k, `E:\S`, root, d, tr, false, "")
 		add(n+"audit", a, err)
 		a, err = BuildRestore(k, root, "", `D:\R`, d, tr)
 		add(n+"restore", a, err)

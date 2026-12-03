@@ -8,7 +8,9 @@
 // and undo is written to succeed either way.
 //
 // The ledger also refuses names the harness must never act on: objects without the aam_sim_ prefix,
-// paths outside the lane's roots, addresses outside TEST-NET-1, snapshots without a GUID it recorded.
+// paths outside the lane's roots, addresses outside TEST-NET-1, snapshots without a GUID it recorded. The
+// lab product's own objects (service, watchdog task, dashboard firewall rule, Event Log source) are accepted
+// only under the lane's exact AamLab names; production names are always refused.
 package ledger
 
 import (
@@ -48,7 +50,22 @@ const (
 	KindSharePerm   = "shareperm"    // share access change; Name = share
 	KindServiceStop = "service_stop" // lab service stopped by the harness; Name = service
 	KindService     = "service"      // a service the harness created under the lab name (dry-run stand-in)
+
+	// Objects the lab build of the product makes under its lab names when the harness runs `aam install`
+	// (internal/app LabInit, internal/lab). Each name must equal the plan's exactly (case included); a
+	// production name (AamBackup, \AAM\Watchdog, "AAM Backup Dashboard") or another lane's is refused.
+	KindLabService     = "lab_service"      // the product's lab service; Name = Guard.LabService
+	KindLabTask        = "lab_task"         // the product's lab watchdog task; Name = Guard.LabTask
+	KindLabFirewall    = "lab_fwrule"       // the lab dashboard rule; Name = LabFirewallRule(Guard.LabService)
+	KindLabEventSource = "lab_event_source" // the Event Log source; Name = Guard.LabService
 )
+
+// LabFirewallRule is the product's lab dashboard firewall rule name for a lab service (internal/lab
+// Settings.FirewallRule, copied: the harness does not import the product's lab package).
+func LabFirewallRule(service string) string { return "AAM Lab Dashboard " + service }
+
+// productionObjects are names the harness may never act on, whatever the plan says.
+var productionObjects = []string{"aambackup", `\aam\watchdog`, "aam backup dashboard", `.\aambackupsvc`}
 
 // Entry states.
 const (
@@ -76,6 +93,30 @@ type Guard struct {
 	Roots  []string // lab folders of the lane; paths must lie inside one
 	// LabService is the only service name the harness may stop, start, limit or kill.
 	LabService string
+	// LabTask is the lab product's watchdog task name (the plan's task name).
+	LabTask string
+}
+
+// labObject checks a product lab object name: exactly want, want starts with AamLab, and neither is a
+// production name.
+func labObject(kind, name, want string) error {
+	for _, prod := range productionObjects {
+		if strings.EqualFold(strings.TrimSpace(name), prod) {
+			return fmt.Errorf("ledger: %s %q is a production name", kind, name)
+		}
+	}
+	if want == "" {
+		return fmt.Errorf("ledger: %s %q: the lane has no lab name for it", kind, name)
+	}
+	if name != want {
+		return fmt.Errorf("ledger: %s %q is not the lane's %q", kind, name, want)
+	}
+	return nil
+}
+
+// labPrefixed reports whether n is a lab product name (starts with AamLab, exact case).
+func labPrefixed(n string) bool {
+	return strings.HasPrefix(n, "AamLab") && !strings.EqualFold(n, "AamBackup")
 }
 
 var guidRe = regexp.MustCompile(`^\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}$`)
@@ -122,6 +163,21 @@ func (g Guard) Check(kind, name string) error {
 		if !strings.HasPrefix(strings.ToLower(name), "aam_sim_") {
 			return fmt.Errorf("ledger: share %q does not start with aam_sim_", name)
 		}
+	case KindLabService, KindLabEventSource:
+		if !labPrefixed(g.LabService) {
+			return fmt.Errorf("ledger: %s %q: the lane's service %q is not an AamLab name", kind, name, g.LabService)
+		}
+		return labObject(kind, name, g.LabService)
+	case KindLabTask:
+		if !labPrefixed(g.LabTask) {
+			return fmt.Errorf("ledger: %s %q: the lane's task %q is not an AamLab name", kind, name, g.LabTask)
+		}
+		return labObject(kind, name, g.LabTask)
+	case KindLabFirewall:
+		if !labPrefixed(g.LabService) {
+			return fmt.Errorf("ledger: %s %q: the lane's service %q is not an AamLab name", kind, name, g.LabService)
+		}
+		return labObject(kind, name, LabFirewallRule(g.LabService))
 	default:
 		return fmt.Errorf("ledger: unknown kind %q", kind)
 	}

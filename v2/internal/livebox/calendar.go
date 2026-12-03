@@ -41,7 +41,7 @@ const (
 )
 
 // Healthy results of a check night's detail.full_check: the check compared at least one file and found no
-// difference, or the year folder is empty at both ends (a next-FY folder from 31 Dec).
+// difference, or the year folder is empty at both ends (a next-FY folder from 1 Jan, P181).
 var HealthyFullCheck = []string{verify.FullVerified, verify.FullNothingToCompare}
 
 // Expected mail labels. Both report labels are stored as notifications.kind REPORT (notify.SendReport);
@@ -68,7 +68,7 @@ func DefaultLaneConfig() LaneConfig {
 	return LaneConfig{
 		CloudSchedule:   "daily 02:01",
 		NASSchedule:     "daily 21:01",
-		ActivateOn:      "12-31",
+		ActivateOn:      "01-01", // P181
 		OldYearDeadline: "04-30",
 	}
 }
@@ -132,7 +132,7 @@ type Day struct {
 // BuildCalendar returns the healthy-lane calendar for days days from start (IST), with the Go FY deltas of
 // the test matrix section 2:
 //   - the next pass (order 2) is present from 00:00 of the activation day (fy.ActivationTime), so it is
-//     present at the 02:01 cloud run of 31 Dec as well (LB-CAL-10: that pass creates FY<next> itself, see
+//     present at the 02:01 cloud run of 1 Jan as well (P181; LB-CAL-10: that pass creates FY<next> itself, see
 //     the calendar note in the report);
 //   - the previous pass (order 1) of a target is active from 1 Apr 00:00 and is retired by that target's
 //     first SUCCESS pass (OnGoodRun, the run started after ActiveSince, with the clean full comparison that
@@ -344,12 +344,12 @@ func (c *calendar) buildDay(i int, d fy.Date, prev *Day) (Day, error) {
 		case JobMaintenance:
 			// OnDeadline (clock allowed): an active previous FY past its deadline is held, which drops its pass.
 			if r, ok := c.recs[prevKey{target: TargetCloud, prev: fy.Of(o.at).Prev().Name()}]; ok {
-				if r.state == fy.StateActive && d.After(r.deadline) {
+				if r.state == fy.StateActive && !o.at.Before(fy.FinalDeadlineAt(r.deadline)) {
 					r.state = fy.StateHeld
 				}
 			}
 			if r, ok := c.recs[prevKey{target: TargetNAS, prev: fy.Of(o.at).Prev().Name()}]; ok {
-				if r.state == fy.StateActive && d.After(r.deadline) {
+				if r.state == fy.StateActive && !o.at.Before(fy.FinalDeadlineAt(r.deadline)) {
 					r.state = fy.StateHeld
 				}
 			}

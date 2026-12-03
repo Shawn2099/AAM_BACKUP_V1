@@ -139,6 +139,42 @@ func (d fromDriveSnapshot) Facts() map[string]any {
 func (d fromDriveSnapshot) Exists(context.Context) (bool, error) { return false, snap.ErrNoSnapshot }
 func (d fromDriveSnapshot) Release(context.Context) error        { return nil }
 
+// lostSnapshot is the lease of a run whose snapshot was lost mid-run (P175): from then on the run reads the drive
+// itself, and every later row says it was backed up without a snapshot. The lost snapshot is released when the
+// loss is found (lost.Release), so Release here does nothing.
+type lostSnapshot struct {
+	lost  RunSnapshot
+	drive string
+}
+
+func (s lostSnapshot) ReadPath() string { return s.drive }
+func (s lostSnapshot) FromDrive() bool  { return true }
+func (s lostSnapshot) ID() string       { return "" }
+func (s lostSnapshot) Serial() string   { return s.lost.Serial() }
+func (s lostSnapshot) Facts() map[string]any {
+	f := map[string]any{}
+	for k, v := range s.lost.Facts() {
+		f[k] = v
+	}
+	f["lost_id"] = s.lost.ID()
+	delete(f, "id")
+	f["read_path"], f["from_drive"], f["reason"] = s.drive, true, "snapshot_lost"
+	return f
+}
+func (s lostSnapshot) Exists(context.Context) (bool, error) { return false, snap.ErrNoSnapshot }
+func (s lostSnapshot) Release(context.Context) error        { return nil }
+
+// drivePath is where the source is read from the drive once the snapshot of s is lost: the lease's resolved
+// source (snap.Lease.DrivePath), or the configured source for a lease that does not know it.
+func drivePath(s RunSnapshot, configured string) string {
+	if l, ok := s.(snapLease); ok && l.l != nil {
+		if p := l.l.DrivePath(); p != "" {
+			return p
+		}
+	}
+	return configured
+}
+
 // snapshotReason is the short trace reason of a from-drive lease.
 func snapshotReason(s RunSnapshot) string {
 	if !s.FromDrive() {

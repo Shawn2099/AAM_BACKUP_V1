@@ -7,7 +7,7 @@
 //	aamsim work  -scenario S -root DIR -journal FILE -from TIME -to TIME [-clock lapse|real]
 //	aamsim judge -journal FILE -dest DIR [-versions DIR] -start TIME -end TIME [-skipped FILE]
 //	             [-ledger FILE [-update-ledger]] [-retention-days N] [-mode whole|year] [-out FILE]
-//	aamsim run [--dry [--standin --rclone R]] [--resume] [--until-day N] [--lab-root ..] <scenario.toml>
+//	aamsim run [--dry [--standin] | --aam A] [--rclone R] [--resume] [--until-day N] [--lab-root ..] <scenario.toml>
 //	aamsim cleanup [--purge] <lane | scenario.toml>
 //	aamsim labfile <scenario.toml> [-out FILE]     (write and check the lab settings file only)
 //	aamsim diskload -dir D -mb N -minutes M [-churn] (helper started by the server actor)
@@ -82,7 +82,7 @@ func usage() {
   aamsim work  -scenario S -root DIR -journal FILE -from TIME -to TIME [-clock lapse|real]
   aamsim judge -journal FILE -dest DIR [-versions DIR] -start TIME -end TIME [-skipped FILE]
                [-ledger FILE [-update-ledger]] [-retention-days N] [-mode whole|year] [-out FILE]
-  aamsim run [--dry [--standin --rclone R]] [--resume] [--until-day N] [--lab-root D --src-root D --dest-root D] <scenario.toml>
+  aamsim run [--dry [--standin] | --aam A] [--rclone R] [--resume] [--until-day N] [--lab-root D --src-root D --dest-root D] <scenario.toml>
   aamsim cleanup [--purge] [--lab-root D ...] <lane | scenario.toml>
   aamsim labfile <scenario.toml> [-out FILE] [--lab-root D ...]
 Exit status of judge: 0 pass, 1 fail, 2 error.

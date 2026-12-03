@@ -192,6 +192,7 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 		Targets:   a.Targets,
 		Notify:    a.Notify,
 		Source:    auditSourceFS{},
+		OddNames:  auditOddNames,
 		Config:    a.Config,
 		Now:       nowFn,
 		Log:       log,

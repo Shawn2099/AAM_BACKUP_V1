@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -190,7 +191,7 @@ func TestGRD222_ParentMissing(t *testing.T) {
 		if !errors.Is(err, source.ErrParentMissing) {
 			t.Fatalf("err = %v, want ErrParentMissing", err)
 		}
-		if res != (source.CreateResult{}) {
+		if !reflect.DeepEqual(res, source.CreateResult{}) {
 			t.Errorf("result = %+v, want zero value", res)
 		}
 		if fyExists(parent) {

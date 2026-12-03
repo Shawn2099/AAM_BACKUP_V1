@@ -4,7 +4,7 @@ package config
 func Default() Config {
 	return Config{
 		FY: FYConfig{
-			OverlapActivateOn: MMDD{Month: 12, Day: 31},
+			OverlapActivateOn: MMDD{Month: 1, Day: 1}, // P181: the next year is active from 1 January
 			OldYearDeadline:   MMDD{Month: 4, Day: 30},
 		},
 		Cloud: Cloud{

@@ -37,8 +37,12 @@ type calDelta struct {
 	Reason string
 }
 
+// calP181Dec31 reports a 31 December: the Python goldens activate the next FY on that day (06:00 rollover
+// check), Go from 00:00 on 1 January (P181, fy.overlap_activate_on = 01-01). The goldens are not edited.
+func calP181Dec31(date string) bool { return strings.HasSuffix(date, "-12-31") }
+
 const (
-	calReasonActivation = "Go next pass exists from 00:00 on the activation day (fy.ActivationTime, spec 05 s6.2 step 6), so the 02:01 cloud run already has it. Python activates at the 06:00 rollover check and its 02:01 run has only the current FY. Expected status SUCCESS: LB-CAL-10."
+	calReasonActivation = "P181: Go activates the next FY from 00:00 on 1 Jan; the Python goldens activate it on 31 Dec (06:00 rollover check), so Python's 21:01 lan run of 31 Dec has the next FY and Go's 21:01 NAS run does not. On 1 Jan both have it (Go from 00:00, LB-CAL-10)."
 	calReasonSwitch     = "Switch day. Go keeps the previous-FY pass (order 1) on this target until its first backup occurrence of the day, the 21:01 NAS run, which retires it. Python's 21:01 lan row carries only the new FY; its closing-FY backup is the 06:00 rollover-final row, which is excluded from this comparison."
 )
 
@@ -46,9 +50,9 @@ const (
 // Python 5 raw backup rows (cloud 3, lan 2: 02:01 configured + next, 06:00 final cloud, 21:01 lan, 06:00
 // final lan) and Go 4 (cloud 2, nas 2). Without the two finals, Python has cloud 2 and lan 1.
 var calBackupDeltas = []calDelta{
-	{"2026-12-31", TargetCloud, []string{"FY26-27", "FY27-28"}, []string{"FY26-27"}, calReasonActivation},
+	{"2026-12-31", TargetNAS, []string{"FY26-27"}, []string{"FY26-27", "FY27-28"}, calReasonActivation},
 	{"2027-04-01", TargetNAS, []string{"FY26-27", "FY27-28"}, []string{"FY27-28"}, calReasonSwitch},
-	{"2027-12-31", TargetCloud, []string{"FY27-28", "FY28-29"}, []string{"FY27-28"}, calReasonActivation},
+	{"2027-12-31", TargetNAS, []string{"FY27-28"}, []string{"FY27-28", "FY28-29"}, calReasonActivation},
 	{"2028-04-01", TargetNAS, []string{"FY27-28", "FY28-29"}, []string{"FY28-29"}, calReasonSwitch},
 }
 
@@ -243,15 +247,16 @@ func TestLBCAL01_DateFlagsMatchPython(t *testing.T) {
 	}
 }
 
-// LB-CAL-02: the Go activation days equal Python is_activation_day (31 Dec 2026 and 31 Dec 2027 in A2R).
+// LB-CAL-02: the Go activation days are the Python is_activation_day days moved one day later (P181:
+// Python activates on 31 Dec, Go on 1 Jan), so 1 Jan 2027 and 1 Jan 2028 in A2R.
 func TestLBCAL02_ActivationDays(t *testing.T) {
 	for _, tc := range []struct {
 		name, start string
 		days        int
 		want        []string
 	}{
-		{"calendar_s14_python.json", "2026-12-25", 14, []string{"2026-12-31"}},
-		{"calendar_a2r_python.json", "2026-10-01", 728, []string{"2026-12-31", "2027-12-31"}},
+		{"calendar_s14_python.json", "2026-12-25", 14, []string{"2027-01-01"}},
+		{"calendar_a2r_python.json", "2026-10-01", 728, []string{"2027-01-01", "2028-01-01"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			g := calLoadGolden(t, tc.name)
@@ -261,8 +266,8 @@ func TestLBCAL02_ActivationDays(t *testing.T) {
 				if d.Flags.ActivationDay {
 					goAct = append(goAct, d.Date.String())
 				}
-				if g.PerDay[i].IsActivationDay {
-					pyAct = append(pyAct, g.PerDay[i].Date)
+				if g.PerDay[i].IsActivationDay && i+1 < len(g.PerDay) {
+					pyAct = append(pyAct, g.PerDay[i+1].Date) // P181: one day later
 				}
 			}
 			if !calSameStrings(goAct, pyAct) {
@@ -300,15 +305,17 @@ func TestLBCAL03_OverlapDays(t *testing.T) {
 				if hasNext {
 					nextDays++
 				}
-				if d.Flags.OverlapEnd != py.OverlapActiveEnd {
-					t.Errorf("%s: overlap end go=%v py=%v", py.Date, d.Flags.OverlapEnd, py.OverlapActiveEnd)
+				// P181 delta: Python activates on 31 Dec, Go on 1 Jan, so 31 Dec has no overlap in Go.
+				pyOverlap := py.OverlapActiveEnd && !calP181Dec31(py.Date)
+				if d.Flags.OverlapEnd != pyOverlap {
+					t.Errorf("%s: overlap end go=%v py=%v (P181-adjusted)", py.Date, d.Flags.OverlapEnd, pyOverlap)
 				}
-				if hasNext != py.OverlapActiveEnd {
-					t.Errorf("%s: next pass on day=%v, python overlap_active_end=%v", py.Date, hasNext, py.OverlapActiveEnd)
+				if hasNext != pyOverlap {
+					t.Errorf("%s: next pass on day=%v, python overlap_active_end=%v (P181-adjusted)", py.Date, hasNext, pyOverlap)
 				}
 			}
-			if tc.days == 728 && nextDays != 183 {
-				t.Errorf("A2R overlap days = %d, want 183", nextDays)
+			if tc.days == 728 && nextDays != 181 {
+				t.Errorf("A2R overlap days = %d, want 181 (Python 183 minus the two 31 Decs, P181)", nextDays)
 			}
 		})
 	}
@@ -681,7 +688,7 @@ func TestLBCAL08_PassesMatchExpectedPasses(t *testing.T) {
 }
 
 // LB-CAL-09: FY folders per day equal fy.FoldersToCreate at 05:00 and the independent rule: the current
-// FY always; the next FY from 31 Dec 00:00 of the current FY's activation year (Oct-Dec) on.
+// FY always; the next FY from 1 Jan 00:00 IST of the current FY's second calendar year on (P181).
 func TestLBCAL09_FYFolders(t *testing.T) {
 	lane := DefaultLaneConfig()
 	act, _ := fy.ParseMonthDay(lane.ActivateOn)
@@ -699,7 +706,7 @@ func TestLBCAL09_FYFolders(t *testing.T) {
 			noon := calIST(d.Date, 12, 0)
 			cur := fy.Of(noon)
 			want := []string{cur.Name()}
-			activation := time.Date(cur.StartYear, time.December, 31, 0, 0, 0, 0, buildinfo.IST())
+			activation := time.Date(cur.StartYear+1, time.January, 1, 0, 0, 0, 0, buildinfo.IST())
 			at5 := calIST(d.Date, 5, 0)
 			if !at5.Before(activation) {
 				want = append(want, cur.Next().Name())
@@ -718,16 +725,22 @@ func TestLBCAL09_FYFolders(t *testing.T) {
 	}
 }
 
-// LB-CAL-10: the 31 Dec 02:01 next-FY pass. Spec 05 s6.2 step 6 gives the next pass from 00:00 of the
-// activation day, and decide.go step 5 creates the missing FY folder before the walk (order 2, MayCreate,
+// LB-CAL-10: the 1 Jan 02:01 next-FY pass (P181; 31 Dec has none). Spec 05 s6.2 step 6 gives the next pass
+// from 00:00 of the activation day, and decide.go step 5 creates the missing FY folder before the walk (order 2, MayCreate,
 // parent present). The folder is then empty and the dest has 0 files, so G1 gives nothing_to_do, which
 // the runner (measure.go:263-276) records as SUCCESS with reason nothing_to_do. Expected: SUCCESS.
 // The walk on an empty new folder is the only way the row can be SUCCESS, so the test asserts the
 // Decide path step by step. With the clock gate closed (MayCreate false) the same night is FAILED
 // AAM-SRC-01: a dependency on the clock, not a calendar issue.
-func TestLBCAL10_Dec31NextPassStatus(t *testing.T) {
+func TestLBCAL10_Jan1NextPassStatus(t *testing.T) {
 	days := calBuild(t, "2026-12-25", 14)
-	d := calDayByDate(t, days, "2026-12-31")
+	dec31 := calDayByDate(t, days, "2026-12-31")
+	for _, p := range dec31.Passes {
+		if p.Order == fy.PassOrderNext {
+			t.Errorf("31 Dec: next-FY pass %+v, want none before 1 Jan (P181)", p)
+		}
+	}
+	d := calDayByDate(t, days, "2027-01-01")
 
 	for _, tc := range []struct {
 		target string
@@ -744,13 +757,13 @@ func TestLBCAL10_Dec31NextPassStatus(t *testing.T) {
 			}
 		}
 		if next == nil {
-			t.Fatalf("31 Dec %s: no next-FY pass", tc.target)
+			t.Fatalf("1 Jan %s: no next-FY pass", tc.target)
 		}
 		if next.FY != "FY27-28" || !next.At.Equal(tc.at) {
-			t.Errorf("31 Dec %s: next pass FY=%s at=%s, want FY27-28 at %s", tc.target, next.FY, next.At.Format("15:04"), tc.at.Format("15:04"))
+			t.Errorf("1 Jan %s: next pass FY=%s at=%s, want FY27-28 at %s", tc.target, next.FY, next.At.Format("15:04"), tc.at.Format("15:04"))
 		}
 		if !reflect.DeepEqual(next.Allowed, []string{StatusSuccess}) {
-			t.Errorf("31 Dec %s: next pass allowed=%v, want [SUCCESS]", tc.target, next.Allowed)
+			t.Errorf("1 Jan %s: next pass allowed=%v, want [SUCCESS]", tc.target, next.Allowed)
 		}
 	}
 

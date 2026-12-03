@@ -30,11 +30,11 @@ const (
 	mpNextFY = "FY27-28"
 )
 
-// mpNov28 is a date before the Dec 31 activation day of FY26-27 (no next pass).
+// mpNov28 is a date before the 1 Jan activation day of FY26-27 (no next pass).
 var mpNov28 = mpAt(2026, time.November, 28, 18, 0)
 
-// mpDec31 is on the overlap activation day of FY26-27 (next pass in the window).
-var mpDec31 = mpAt(2026, time.December, 31, 12, 0)
+// mpJan1 is on the overlap activation day of FY26-27 (next pass in the window, P181).
+var mpJan1 = mpAt(2027, time.January, 1, 12, 0)
 
 // mpAt returns a wall-clock time in IST.
 func mpAt(y int, m time.Month, d, h, min int) time.Time {
@@ -184,17 +184,17 @@ func mpGetStamp(t *testing.T, env *tempenv.Env, key string) time.Time {
 // active, next 2 in the activation window) with consecutive ids and the same scheduled_for and
 // deadline_at.
 func TestRUN001_FYModeWritesOneRowPerPassInOneTx(t *testing.T) {
-	r, env := mpNewRunner(t, "fy", mpDec31)
+	r, env := mpNewRunner(t, "fy", mpJan1)
 	mpSeed(t, env, mpStored("active", ""))
 
-	res := mpWrite(t, r, env, mpSpec(mpDec31))
+	res := mpWrite(t, r, env, mpSpec(mpJan1))
 
 	rows := mpBackupRows(t, env)
 	mpCheckPasses(t, rows, []string{mpCurFY, mpPrevFY, mpNextFY}, []int{0, 1, 2})
 	if len(res.RowIDs) != len(rows) {
 		t.Fatalf("WriteOccurrence returned %d ids, want %d", len(res.RowIDs), len(rows))
 	}
-	wantDeadline := mpDec31.Add(mpMaxHours * time.Hour)
+	wantDeadline := mpJan1.Add(mpMaxHours * time.Hour)
 	for i, row := range rows {
 		if res.RowIDs[i] != row.ID {
 			t.Errorf("row %d: returned id %d, stored id %d", i, res.RowIDs[i], row.ID)
@@ -205,8 +205,8 @@ func TestRUN001_FYModeWritesOneRowPerPassInOneTx(t *testing.T) {
 		if i > 0 && row.ID != rows[i-1].ID+1 {
 			t.Errorf("row %d: id %d is not consecutive after %d", i, row.ID, rows[i-1].ID)
 		}
-		if !row.ScheduledFor.Equal(mpDec31) {
-			t.Errorf("row %d: scheduled_for %v, want %v", i, row.ScheduledFor, mpDec31)
+		if !row.ScheduledFor.Equal(mpJan1) {
+			t.Errorf("row %d: scheduled_for %v, want %v", i, row.ScheduledFor, mpJan1)
 		}
 		if row.DeadlineAt == nil || !row.DeadlineAt.Equal(wantDeadline) {
 			t.Errorf("row %d: deadline_at %v, want %v", i, row.DeadlineAt, wantDeadline)
@@ -218,9 +218,9 @@ func TestRUN001_FYModeWritesOneRowPerPassInOneTx(t *testing.T) {
 // whole_drive mode the occurrence has one row with fy ” and pass_order 0, and no fy_state key
 // is written.
 func TestRUN001_WholeDriveWritesSingleRow(t *testing.T) {
-	r, env := mpNewRunner(t, "whole_drive", mpDec31)
+	r, env := mpNewRunner(t, "whole_drive", mpJan1)
 
-	mpWrite(t, r, env, mpSpec(mpDec31))
+	mpWrite(t, r, env, mpSpec(mpJan1))
 
 	rows := mpBackupRows(t, env)
 	mpCheckPasses(t, rows, []string{""}, []int{0})
@@ -241,9 +241,9 @@ func TestRUN007_HeldOrRetiredPreviousFYGivesNoRow(t *testing.T) {
 		wantOrder []int
 	}{
 		{"held_before_activation", "held", "", mpNov28, []string{mpCurFY}, []int{0}},
-		{"held_on_activation_day", "held", "", mpDec31, []string{mpCurFY, mpNextFY}, []int{0, 2}},
+		{"held_on_activation_day", "held", "", mpJan1, []string{mpCurFY, mpNextFY}, []int{0, 2}},
 		{"retired_before_activation", "retired", "2026-05-02T10:00:00+05:30", mpNov28, []string{mpCurFY}, []int{0}},
-		{"retired_on_activation_day", "retired", "2026-05-02T10:00:00+05:30", mpDec31, []string{mpCurFY, mpNextFY}, []int{0, 2}},
+		{"retired_on_activation_day", "retired", "2026-05-02T10:00:00+05:30", mpJan1, []string{mpCurFY, mpNextFY}, []int{0, 2}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

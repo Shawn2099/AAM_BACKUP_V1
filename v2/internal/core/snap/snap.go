@@ -289,10 +289,16 @@ func (m *Manager) readPath(snap winsys.Snapshot, vi winsys.VolumeInfo) (string, 
 // tree a snapshot lease would read, or the source as given when it was never resolved.
 func (l *Lease) fromDrive() {
 	l.FromDrive = true
-	l.ReadPath = l.Source
+	l.ReadPath = l.DrivePath()
+}
+
+// DrivePath is the path to read the source from the drive itself: the resolved source (a junction followed,
+// B4), or the source as asked when it was not resolved. A run whose snapshot is lost mid-run reads it (P175).
+func (l *Lease) DrivePath() string {
 	if l.Volume.RealPath != "" {
-		l.ReadPath = l.Volume.RealPath
+		return l.Volume.RealPath
 	}
+	return l.Source
 }
 
 // retryable: try once more unless the outcome of the failed call is unknown (a timeout, unreadable output

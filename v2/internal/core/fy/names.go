@@ -1,6 +1,7 @@
 package fy
 
 import (
+	"fmt"
 	"regexp"
 	"sort"
 	"strconv"
@@ -146,4 +147,62 @@ func SameYearFolder(a, b string) bool {
 	ya, oka := MatchFolder(a)
 	yb, okb := MatchFolder(b)
 	return oka && okb && ya == yb
+}
+
+// StyledName gives the folder name of year f written in the naming style of template, a folder
+// name that MatchFolder accepts (P182): everything around the two year groups is kept as it is
+// (prefix case, the first separator, the middle separator) and each year group keeps its width
+// of two or four digits. So "FY 26-27" gives "FY 27-28", "fy26-27" gives "fy27-28" and
+// "FY2026-27" gives "FY2027-28". Leading and trailing spaces of template are dropped. When
+// template does not match, or the styled name would not read back as f (a two-digit century
+// rollover such as 2099-00, see twoDigitPivot), the canonical f.Name() is returned with false.
+func StyledName(template string, f FY) (string, bool) {
+	s := trimSpaces(template)
+	if _, ok := MatchFolder(s); !ok {
+		return f.Name(), false
+	}
+	ix := folderRe.FindStringSubmatchIndex(s)
+	year := func(y, width int) string {
+		if width == 4 {
+			return fmt.Sprintf("%04d", y)
+		}
+		return fmt.Sprintf("%02d", y%100)
+	}
+	out := s[:ix[2]] + year(f.StartYear, ix[3]-ix[2]) + s[ix[3]:ix[4]] + year(f.StartYear+1, ix[5]-ix[4]) + s[ix[5]:]
+	if got, ok := MatchFolder(out); !ok || got != f {
+		return f.Name(), false
+	}
+	return out, true
+}
+
+// FolderPlan is what to do about the source folder of one year (P17, P182).
+type FolderPlan struct {
+	// Name is the folder to use: the existing match when Exists, else the name to create.
+	Name string
+	// Exists reports that a folder matching the year is already present; nothing is created.
+	Exists bool
+	// Others are further existing folders that match the same year (two folders for one year).
+	Others []string
+}
+
+// PlanFolder decides the source folder of year f from the names of the source's direct
+// subfolders (P17, P85, P182). Any folder that matches f is used as it is and nothing is
+// created; with several, the first in sorted order is Name and the rest are Others. When none
+// matches, Name is f in the naming style of the previous year's folder (the current year when f
+// is the next one; StyledName), the first in sorted order if there are several, or the
+// canonical FYyy-yy when there is no previous-year folder to copy.
+func PlanFolder(dirs []string, f FY) FolderPlan {
+	res := ResolveFolders(dirs, []FY{f, f.Prev()})
+	if r := res[f]; !r.None() {
+		p := FolderPlan{Name: r.Names[0], Exists: true}
+		if r.Several() {
+			p.Others = r.Names[1:]
+		}
+		return p
+	}
+	if r := res[f.Prev()]; !r.None() {
+		name, _ := StyledName(r.Names[0], f)
+		return FolderPlan{Name: name}
+	}
+	return FolderPlan{Name: f.Name()}
 }

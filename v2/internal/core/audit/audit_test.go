@@ -69,7 +69,8 @@ type fixture struct {
 	src       *fakeSource
 	cloud     *fakeTarget
 	nas       *fakeTarget
-	snaps     Snapshotter // nil reads the drive
+	snaps     Snapshotter            // nil reads the drive
+	odd       []rclone.SkipCandidate // source names ending in a dot or a space (P184)
 }
 
 func newFixture(t *testing.T, o fixtureOpt) *fixture {
@@ -250,6 +251,9 @@ func (fx *fixture) runCtx(ctx context.Context, rows ...store.Run) error {
 		Now:       fx.env.Clock.Now,
 		Log:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Snapshots: fx.snaps,
+		OddNames: func(context.Context, string) ([]rclone.SkipCandidate, error) {
+			return fx.odd, nil
+		},
 	})
 	return job.Run(ctx, rows, fx.rw)
 }

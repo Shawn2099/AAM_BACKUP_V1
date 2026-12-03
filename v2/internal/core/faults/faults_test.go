@@ -64,6 +64,7 @@ var expectedFaults = []struct {
 	{"AAM-AUD-02", "Weekly safety audit could not finish", KindWarning, false, "audit"},
 	// Locked (1)
 	{"AAM-LCK-01", "Files have not been backed up for 3 nights or more", KindAction, true, "locked"},
+	{"AAM-NAM-01", "Some file or folder names cannot be backed up", KindAction, false, "names"},
 	// Runs (7)
 	{"AAM-RUN-01", "Backup reached its time limit", KindWarning, false, "run_failed"},
 	{"AAM-RUN-02", "Some files could not be copied", KindWarning, false, "run_failed"},
@@ -99,8 +100,8 @@ var expectedFaults = []struct {
 
 func TestFLT001_002_003_Catalogue(t *testing.T) {
 	all := All()
-	if len(all) != 63 {
-		t.Fatalf("FLT-001: All() len = %d, want 63", len(all))
+	if len(all) != 64 {
+		t.Fatalf("FLT-001: All() len = %d, want 64", len(all))
 	}
 	byCode := make(map[string]Fault, len(all))
 	for _, f := range all {

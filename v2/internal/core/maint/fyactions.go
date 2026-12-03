@@ -87,8 +87,17 @@ func (j *Job) createFYFolders(now time.Time, cfg *config.Config) error {
 		return errNoSource
 	}
 	for _, f := range fy.FoldersToCreate(fcfg, now) {
-		if _, err := j.d.Source.CreateFYFolder(cfg.Source.Path, f, now); err != nil {
+		// A folder that already matches the year in any small variation is used as it is; a new one
+		// copies the current year's naming style (P182, source.CreateFYFolder).
+		res, err := j.d.Source.CreateFYFolder(cfg.Source.Path, f, now)
+		if err != nil {
 			return fmt.Errorf("create FY folder %s: %w", f.Name(), err)
+		}
+		if res.Created {
+			j.log().Info("fy_action", "action", "folder_created", "fy", f.Name(), "folder", res.Name)
+		}
+		if len(res.Others) > 0 {
+			j.log().Warn("fy_folders_several", "fy", f.Name(), "folder", res.Name, "others", res.Others)
 		}
 	}
 	return nil

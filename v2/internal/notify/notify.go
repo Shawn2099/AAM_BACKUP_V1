@@ -912,7 +912,7 @@ func (n *Notifier) closeIncident(ctx context.Context, inc store.Incident, note s
 
 func shouldSendResolved(class, note string) bool {
 	switch class {
-	case "run_failed", "blocked", "crash_loop", "stale", "audit", "service", "clock", "locked", "snapshot":
+	case "run_failed", "blocked", "crash_loop", "stale", "audit", "service", "clock", "locked", "snapshot", "names":
 		return true
 	case "final":
 		return note == "good_run"
