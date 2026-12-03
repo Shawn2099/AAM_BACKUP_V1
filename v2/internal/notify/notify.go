@@ -520,6 +520,8 @@ func (n *Notifier) raiseWithFollowup(ctx context.Context, ev Event, job, runStat
 	if f.Class == "mail" {
 		return nil
 	}
+	// C1: a dashboard-only fault is stored as an incident (dashboard, reports) and never mailed.
+	mailed := faults.Mailed(ev.Code)
 
 	keyTarget := ev.Target
 	keyFY := ev.FY
@@ -573,6 +575,13 @@ func (n *Notifier) raiseWithFollowup(ctx context.Context, ev Event, job, runStat
 				LastRunID:  ev.RunID,
 				DetailJSON: string(varsJSON),
 			}
+			if !mailed {
+				// C1: recorded for the dashboard and the reports, never mailed, so never held either.
+				if n.d.Log != nil {
+					n.d.Log.Info("incident recorded, dashboard only", applog.KeyEvent, applog.EvIncident, applog.KeyCode, ev.Code)
+				}
+				return tx.PutIncident(ctx, fresh)
+			}
 			if runStatus != "" && Deferrable(runStatus, runReason, f, followup) {
 				hu := HeldUntil(*followup)
 				fid := followup.ID
@@ -615,6 +624,11 @@ func (n *Notifier) raiseWithFollowup(ctx context.Context, ev Event, job, runStat
 		inc.LastRunID = ev.RunID
 		inc.DetailJSON = mergeVarsJSON(inc.DetailJSON, ev.Vars)
 		inc.Critical = inc.Critical || f.Critical
+
+		if !mailed {
+			// C1: a dashboard-only incident only takes the new facts.
+			return tx.PutIncident(ctx, *inc)
+		}
 
 		escalated := false
 		if inc.Kind == "WARNING" && string(f.Kind) == "ACTION" {
@@ -688,6 +702,11 @@ func (n *Notifier) raiseWithFollowup(ctx context.Context, ev Event, job, runStat
 // it since inc was read, nothing is sent and the result is nil. A mail that did not go out returns an error
 // wrapping ErrNotSent.
 func (n *Notifier) sendIncident(ctx context.Context, inc store.Incident, kind, reminder string, runID *int64) error {
+	if !faults.Mailed(inc.FaultCode) {
+		// C1: no first mail, reminder or resolve mail for a dashboard-only fault, also for an incident stored
+		// (and perhaps mailed) before this rule.
+		return nil
+	}
 	cfg := n.cfg()
 	if cfg == nil {
 		return fmt.Errorf("%w: no settings", ErrNotSent)
@@ -946,8 +965,12 @@ func shouldSendResolved(class, note string) bool {
 
 // OneOff sends an INFO or WARNING mail without creating an incident row. It is one attempt with no retry: it
 // returns an error wrapping ErrNotSent when the mail did not go out, so a caller that must deliver it (the
-// watchdog's kill mails) can try again later or send it directly.
+// watchdog's kill mails) can try again later or send it directly. A dashboard-only code (C1) is not sent and
+// returns nil.
 func (n *Notifier) OneOff(ctx context.Context, kind, code string, vars map[string]string, runID *int64) error {
+	if !faults.Mailed(code) {
+		return nil // C1: dashboard only
+	}
 	cfg := n.cfg()
 	if cfg == nil {
 		return fmt.Errorf("%w: no settings", ErrNotSent)
@@ -1067,6 +1090,7 @@ func (n *Notifier) releaseDueHolds(ctx context.Context, now time.Time) (map[stri
 
 // Flush releases expired holds and sends due PENDING mails and the reminders of open critical incidents (P164).
 // Incidents of a destination that is switched off are skipped: they were mailed one last time at switch-off (P183).
+// Dashboard-only incidents (C1, faults.Mailed) are never mailed.
 // While the auth banner (535) is set, Flush makes one send attempt; if that attempt fails the
 // banner stays set and the rest of the round is skipped (spec 14 s6.11, s6.12 step 4, s10).
 func (n *Notifier) Flush(ctx context.Context) error {
@@ -1090,7 +1114,7 @@ func (n *Notifier) Flush(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if inc.HeldUntil != nil || n.destOff(inc.Target) {
+		if inc.HeldUntil != nil || n.destOff(inc.Target) || !faults.Mailed(inc.FaultCode) {
 			continue
 		}
 		if authBlocked && attempted {
@@ -1115,6 +1139,11 @@ func (n *Notifier) Flush(ctx context.Context) error {
 		if inc.LastSentAt != nil {
 			if nextAt, ok := NextRepeatAt(inc.Class, inc.Kind, inc.Critical, *inc.FirstMailedAt, *inc.LastSentAt, inc.Sends); ok {
 				if !now.Before(nextAt) {
+					// A2: a reminder that did not go out is tried again only MailResendAfter after the failed
+					// attempt, as a first mail is, not on every flush.
+					if n.reminderCoolingDown(ctx, inc, now) {
+						continue
+					}
 					rem := fmt.Sprintf("First reported %s. Reminder %d.", buildinfo.TS(*inc.FirstMailedAt), inc.Sends)
 					_ = n.sendIncident(ctx, inc, inc.Kind, rem, inc.LastRunID)
 					attempted = true
@@ -1124,6 +1153,19 @@ func (n *Notifier) Flush(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// reminderCoolingDown reports whether the newest send attempt of inc failed after its last sent mail and less
+// than MailResendAfter ago (A2). An unreadable history does not block the reminder.
+func (n *Notifier) reminderCoolingDown(ctx context.Context, inc store.Incident, now time.Time) bool {
+	last, err := n.d.DB.LastSendAttemptFor(ctx, inc.Key)
+	if err != nil || last == nil || last.Outcome == string(mail.SENT) {
+		return false
+	}
+	if inc.LastSentAt != nil && !last.CreatedAt.After(*inc.LastSentAt) {
+		return false
+	}
+	return now.Sub(last.CreatedAt) < MailResendAfter
 }
 
 // authBannerSet reports whether the auth (535) banner is currently set.

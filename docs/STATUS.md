@@ -86,7 +86,7 @@ Committed so far: pure rules (`19a0623`), Local System service (`8488aff`). Both
 | `healthcheck_url` is empty by default and the watchdog does not work, so a stopped or powered-off server may tell nobody. | P8, P27 |
 | The overdue alert fires only after 24 hours plus the maximum run hours plus 2 hours without a good run, about 30 hours or more. The period is fixed at 24 hours whatever the schedule (`internal/watchdog/overdue.go:32`, `watchdog.go:252`; checked). | P8 |
 | Windows service recovery restarts the service every 15 minutes for ever after the third failure. Microsoft documents that the last action repeats (`internal/setup/service.go:23`; checked). The watchdog also allows 3 starts per rolling hour (`internal/watchdog/watchdog.go:61`). | P94 |
-| Warnings are still mailed. | C1 |
+| Warnings are still mailed. Fixed on branch `mail-c1` (not merged): per-code policy `faults.Mailed` (`core/faults/mailpolicy.go`); warnings are recorded and shown, not mailed. | C1 |
 | No VSS snapshot; the service runs as a limited account, not Local System. | P51, P52 |
 | On the NAS, a changed file that is locked or denied leaves the main folder (moved to `_versions`) before the new copy can be read. Confirmed on the trial box (`experiments/2026-12-03_locks_vss.md`, A1). | P46 |
 | Same test: while any file is unreadable, no deletions are applied, so the copy stops matching the source. | P30, P43 |
@@ -151,8 +151,8 @@ Committed so far: pure rules (`19a0623`), Local System service (`8488aff`). Both
 
 | ID | Finding | Where | Confidence |
 |---|---|---|---|
-| A1 | Old crash alerts are mailed again after every restart. | `internal/core/runner/sweep.go:48` | Reported by two agents |
-| A2 | Failed reminders are retried about every minute. | `internal/notify/notify.go:1043` | Reported |
+| A1 | Old crash alerts are mailed again after every restart. Confirmed by test, fixed on branch `mail-c1`: the sweep raises an older abandoned row only when its run end is not on record. | `internal/core/runner/sweep.go:48` | Fixed (branch) |
+| A2 | Failed reminders are retried about every minute. Fixed on branch `mail-c1`: 30-minute cooldown after a failed attempt. | `internal/notify/notify.go:1043` | Fixed (branch) |
 | A3 | The same alert can be mailed twice. | `internal/notify/notify.go:341`, `:862` | Reported |
 | A4 | A lost report or one-off warning is never retried. | `internal/core/runner/maintrow.go:77` | Reported |
 | A5 | After an SMTP password change the fallback mail still uses the old one. | `internal/web/h_secrets.go:113` | Reported |

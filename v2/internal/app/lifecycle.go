@@ -189,11 +189,7 @@ func Execute(opts Options, _ []string, r <-chan winsys.ChangeRequest, s chan<- w
 	if err := a.Notify.WriteLastGood(cfg); err != nil {
 		log.Warn("WriteLastGood failed", applog.KeyEvent, applog.EvStartupStep, "step", 5, "err", err.Error())
 	}
-	if rep.RestoredFrom != "" {
-		_ = a.Notify.OneOff(context.Background(), "WARNING", faults.CodeSYS10, map[string]string{
-			"backup": rep.RestoredFrom,
-		}, nil)
-	}
+	// A restored database (AAM-SYS-10) is a warning: dashboard banner and log only, no mail (C1).
 	if pollControlDuringStart() {
 		return abortStartup()
 	}

@@ -394,6 +394,8 @@ A run is good only if every year's pass is (FY-11). A file skipped 3 nights is c
 
 - `notify` is the only path to mail. Critical mail is stored first, retried until sent, and never sent twice.
 - Mail only on trouble, plus the scheduled reports (P93). Critical mail only for the P49 list, plus repeated skipped files or missing snapshots. Everything else goes to the dashboard (C1).
+- **(C1, built on branch `mail-c1`)** Whether a fault is mailed is decided per code in `core/faults/mailpolicy.go` (`faults.Mailed`, each entry with its document reason), not by its kind. Dashboard-only faults (AAM-NAS-06, AAM-CLK-02, AAM-FY-03, AAM-AUD-02, AAM-RUN-02, AAM-RUN-03, AAM-RUN-06, AAM-SYS-10) are still stored as incidents (dashboard colour, weekly report) but get no first mail, hold, reminder or resolve mail. Warnings mailed by an explicit decision stay mailed: AAM-RUN-01 (P190), AAM-DST-14 (P183), AAM-SVC-02 and AAM-SVC-04 (P155 kill mails).
+- **(A2)** A failed reminder of a critical incident is tried again only 30 minutes (`MailResendAfter`) after the failed attempt. **(A1)** The start sweep raises an older abandoned row again only when its earlier run end is not on record (no Event Log marker or no incident notification for that run).
 
 **Three layers, Windows first.** The owner accepted 3 restarts then give up (P94), alerts only (P96) and kill only when frozen (P98). The mechanism below is accepted (P102).
 

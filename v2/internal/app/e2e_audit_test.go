@@ -362,7 +362,8 @@ func TestE2E_152_DiffBeforeGoodBackupFailsAndMailsOnce(t *testing.T) {
 }
 
 // TestE2E_153_CheckNoSuchHostIsIncompleteWarning: a check that exits 1 with "no such host" on stderr and
-// no parsable diff ends AUDIT_INCOMPLETE with one WARNING mail and an open AAM-AUD-02 incident.
+// no parsable diff ends AUDIT_INCOMPLETE with an open AAM-AUD-02 incident and no mail: AAM-AUD-02 is a warning,
+// dashboard only (C1; before C1 it sent one WARNING mail).
 func TestE2E_153_CheckNoSuchHostIsIncompleteWarning(t *testing.T) {
 	env := c20cEnv(t)
 	sink := c20cSink(t)
@@ -374,18 +375,18 @@ func TestE2E_153_CheckNoSuchHostIsIncompleteWarning(t *testing.T) {
 		Cmd: "check", Exit: 1, Stderr: "2026/11/28 18:00:00 ERROR : dial tcp: lookup storage.example.test: no such host\n",
 	}))
 	row := e2eARunUntil(t, env, e2eACompose(t, env, sink, &c20cTarget{}), id, func() bool {
-		return len(sink.Mails()) >= 1 && e2eAMailedOpen(t, env)
+		return len(e2eAOpenIncidents(t, env)) >= 1
 	})
 	if row.Status != string(status.AuditIncomplete) {
 		t.Fatalf("row %d status = %q fault=%v, want AUDIT_INCOMPLETE", id, row.Status, row.FaultCode)
 	}
 	mails := sink.Mails()
-	if len(mails) != 1 || !strings.Contains(mails[0].Subject, "WARNING") {
-		t.Fatalf("SMTP sink got %v, want exactly 1 WARNING mail; notes %s", e2eASubjects(mails), e2eANotifyDump(t, env))
+	if len(mails) != 0 {
+		t.Fatalf("SMTP sink got %v, want no mail (C1); notes %s", e2eASubjects(mails), e2eANotifyDump(t, env))
 	}
 	open := e2eAOpenIncidents(t, env)
-	if len(open) != 1 || open[0].FaultCode != "AAM-AUD-02" {
-		t.Errorf("open incidents = %+v, want one AAM-AUD-02", open)
+	if len(open) != 1 || open[0].FaultCode != "AAM-AUD-02" || open[0].FirstMailedAt != nil {
+		t.Errorf("open incidents = %+v, want one unmailed AAM-AUD-02", open)
 	}
 }
 

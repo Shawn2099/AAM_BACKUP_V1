@@ -7,11 +7,11 @@ This list comes from two read-only audits (phases E/F and phase G) and from the 
 Most of this is built and wired: the weekly full check on the snapshot, check nights, retry, self-repair, the watchdog, the freeze rule, the morning check and the P164 mail rules.
 
 Needed for the first install:
-1. **C1:** warnings are dashboard-only. Today `notify` mails every warning (11 `KindWarning` faults). Only critical faults should mail, plus reports and resolve mails.
+1. **C1 (built on branch `mail-c1`):** warnings are dashboard-only. Today `notify` mails every warning (11 `KindWarning` faults). Only critical faults should mail, plus reports and resolve mails.
 2. **P190:** a time-limit night mails only after 3 nights in a row. A builder is running.
 3. **R4 in "Verify now":** `core/audit/audit.go` ~344 returns VERIFIED when nothing was compared. A builder is running.
-4. **A2:** a failed critical reminder is retried on every flush. Give it the 30-minute cooldown.
-5. **A1:** add a restart test showing that an old abandoned run is not mailed again.
+4. **A2 (built on branch `mail-c1`):** a failed critical reminder is retried on every flush. Give it the 30-minute cooldown.
+5. **A1 (built on branch `mail-c1`; the test found the bug and it is fixed):** add a restart test showing that an old abandoned run is not mailed again.
 
 Can wait for v1.1: retrying reports and one-off mails (A4).
 
