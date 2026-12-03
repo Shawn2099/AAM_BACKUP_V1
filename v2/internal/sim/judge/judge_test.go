@@ -215,3 +215,20 @@ func TestNoLedgerAndRetention(t *testing.T) {
 		t.Fatalf("without retention the missing version must fail Deletions:\n%s", r5.Summary())
 	}
 }
+
+// The product's own control files at the destination root are not staff data and are not offenders.
+func TestProductControlFilesIgnored(t *testing.T) {
+	b, dest, vers, led := base(t)
+	put(t, dest, ".AAM_TARGET_MOUNTED", `{"marker_id":"m1"}`)
+	put(t, dest, ".aam-install-probe", "")
+	put(t, dest, ".aam-install-canary-AbCd1234.tmp", "aam install write canary\n")
+	r := run2(t, b, dest, vers, led)
+	expect(t, r)
+	if !r.Pass {
+		t.Fatalf("%s", r.Summary())
+	}
+	// Inside a year folder the same name is not the product's marker and is still an offender.
+	put(t, dest, "FY26-27/C/.AAM_TARGET_MOUNTED", "x")
+	r = run2(t, b, dest, vers, led)
+	expect(t, r, MainCopy)
+}

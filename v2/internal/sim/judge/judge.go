@@ -151,6 +151,20 @@ func (l *Ledger) clone() *Ledger {
 	return &Ledger{Entries: append([]LedgerEntry(nil), l.Entries...)}
 }
 
+// IsProductControlFile reports whether rel (slash form, relative to the destination root) is a file the
+// product itself writes at the destination root, not staff data: the target marker (core/target.MarkerName),
+// the setup write canary (".aam-install-canary-*.tmp", internal/setup) and the cloud install probe
+// (".aam-install-probe"). The names are copied, as the harness does not import product packages that make
+// decisions. Only the root is exempt; a file of that name inside a folder is staff data.
+func IsProductControlFile(rel string) bool {
+	if strings.Contains(rel, "/") {
+		return false
+	}
+	n := strings.ToLower(rel)
+	return n == ".aam_target_mounted" || n == ".aam-install-probe" ||
+		(strings.HasPrefix(n, ".aam-install-canary-") && strings.HasSuffix(n, ".tmp"))
+}
+
 // IsNeverBackedUp reports names that must never be at a destination (CORE-11): `~$*`, `~WRL*.tmp`,
 // `Thumbs.db`, `desktop.ini`, in any case.
 func IsNeverBackedUp(name string) bool {
@@ -308,7 +322,7 @@ func Judge(o Options) (*Result, *Ledger, error) {
 		skipped[strings.ToLower(normPath(s))] = true
 	}
 	ignored := func(p string) bool {
-		if p == MarkerName || IsNeverBackedUp(path.Base(p)) {
+		if p == MarkerName || IsProductControlFile(p) || IsNeverBackedUp(path.Base(p)) {
 			return true
 		}
 		return o.Mode == "year" && !inYearFolder(p)
@@ -429,7 +443,7 @@ func Judge(o Options) (*Result, *Ledger, error) {
 	sort.Slice(rest, func(a, b int) bool { return rest[a].rel < rest[b].rel })
 	for _, f := range rest {
 		switch {
-		case f.rel == MarkerName:
+		case f.rel == MarkerName || IsProductControlFile(f.rel):
 		case IsNeverBackedUp(path.Base(f.rel)):
 			add(&never, Offender{Path: f.rel, Problem: "lock, temporary or system file in main", Found: f.sha})
 		case o.Mode == "year" && !inYearFolder(f.rel):
@@ -496,7 +510,7 @@ func Judge(o Options) (*Result, *Ledger, error) {
 		idx[e.Path+"\x00"+e.SHA256] = i
 	}
 	for _, f := range dest.exact {
-		if f.err != nil || f.rel == MarkerName {
+		if f.err != nil || f.rel == MarkerName || IsProductControlFile(f.rel) {
 			continue
 		}
 		p := f.rel
