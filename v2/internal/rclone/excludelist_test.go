@@ -225,7 +225,6 @@ func TestBuildExcludeListRefuses(t *testing.T) {
 		{Path: "a//b", Kind: SkipFile},
 		{Path: "a/", Kind: SkipFolder},
 		{Path: "bad\xffutf8", Kind: SkipFile},
-		{Path: "trailing ", Kind: SkipFile},
 		{Path: "ok", Kind: SkipKind("other")},
 	}
 	for _, c := range bad {
@@ -236,6 +235,11 @@ func TestBuildExcludeListRefuses(t *testing.T) {
 	}
 	if _, err := BuildExcludeList(nil); !errors.Is(err, ErrBadExcludePath) {
 		t.Errorf("empty list: %v", err)
+	}
+	// a file name ending in a space or a dot (P159): the final space becomes "[ ]", which --exclude-from keeps
+	if out, err := BuildExcludeList([]SkipCandidate{{Path: "trailing space.txt ", Kind: SkipFile}, {Path: "trailing dot.", Kind: SkipFile},
+		{Path: "a [x] ", Kind: SkipFile}}); err != nil || string(out) != `/a \[x\][ ]`+"\n/trailing dot.\n/trailing space.txt[ ]\n" {
+		t.Errorf("file ending in a space or dot: %q %v", out, err)
 	}
 	// a folder name ending in a space is fine: the rule continues with /**
 	if out, err := BuildExcludeList([]SkipCandidate{{Path: "dir /sub ", Kind: SkipFolder}}); err != nil || string(out) != "/dir /sub /**\n" {

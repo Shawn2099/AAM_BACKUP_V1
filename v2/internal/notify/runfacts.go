@@ -41,6 +41,8 @@ type runFacts struct {
 		Current string `json:"current"`
 	} `json:"source_volume"`
 	WithoutSnapshot *bool `json:"without_snapshot"`
+	// UnsupportedNames are the skipped paths whose name ends in a dot or a space (P159).
+	UnsupportedNames []string `json:"unsupported_names"`
 }
 
 func parseRunFacts(detail string) runFacts {
@@ -59,6 +61,8 @@ type RunFactsIn struct {
 	SnapshotNights  int    // newest consecutive nights of (target, fy) backed up without a snapshot
 	SkippedCritical int    // paths of this row skipped SkippedCriticalNights nights in a row or more
 	Good            bool   // the row is a good backup (status.IsGood)
+	// UnsupportedNames is the number of paths this row skipped because their name ends in a dot or a space (P159).
+	UnsupportedNames int
 }
 
 // RunFactsOut is what OnRunEnd does for the row.
@@ -70,6 +74,8 @@ type RunFactsOut struct {
 	SnapshotClose bool // a snapshot was made: close AAM-SNP-01
 	Skipped       bool // raise AAM-LCK-01 (critical, one incident per destination and year listing the paths)
 	SkippedClose  bool // a good row with no path at the threshold: close AAM-LCK-01
+	Names         bool // raise AAM-NAM-01 (one incident per year folder listing the names, P159, P164)
+	NamesClose    bool // a good row with no such name: close AAM-NAM-01 (one RESOLVED mail)
 }
 
 // RunFactsDecide is the pure rule table for the run facts. Below the thresholds nothing is mailed: the dashboard
@@ -93,6 +99,9 @@ func RunFactsDecide(in RunFactsIn) RunFactsOut {
 	}
 	out.Skipped = in.SkippedCritical > 0
 	out.SkippedClose = in.Good && in.SkippedCritical == 0
+	// P159: mailed from the first night (renaming is the fix, waiting does not help); not critical.
+	out.Names = in.UnsupportedNames > 0
+	out.NamesClose = in.Good && in.UnsupportedNames == 0
 	return out
 }
 

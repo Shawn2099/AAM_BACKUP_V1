@@ -50,6 +50,8 @@ const (
 
 	CodeLCK01 = "AAM-LCK-01"
 
+	CodeNAM01 = "AAM-NAM-01"
+
 	CodeRUN01 = "AAM-RUN-01"
 	CodeRUN02 = "AAM-RUN-02"
 	CodeRUN03 = "AAM-RUN-03"

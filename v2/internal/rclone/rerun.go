@@ -103,6 +103,9 @@ func DecideRerun(in RerunInput) RerunDecision {
 	var refused []SkipCandidate
 	var readableNames []string
 	for _, c := range in.Class.Candidates {
+		if c.Unsupported {
+			continue // P159: the name itself proves rclone cannot read it; no probe can open it either
+		}
 		r, have := probeOK[c.Path]
 		if !have || r {
 			refused = append(refused, c)

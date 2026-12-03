@@ -25,8 +25,9 @@ func (n *Notifier) runFactsRunEnd(ctx context.Context, run store.Run) error {
 	}
 	facts := parseRunFacts(run.DetailJSON)
 	in := RunFactsIn{
-		WithoutSnapshot: facts.WithoutSnapshot,
-		Good:            status.IsGood(run.Job, status.Status(run.Status)),
+		WithoutSnapshot:  facts.WithoutSnapshot,
+		Good:             status.IsGood(run.Job, status.Status(run.Status)),
+		UnsupportedNames: len(facts.UnsupportedNames),
 	}
 	if facts.Deletions != nil && facts.Deletions.OverLimit != nil {
 		in.OverLimit = *facts.Deletions.OverLimit
@@ -107,6 +108,17 @@ func (n *Notifier) runFactsRunEnd(ctx context.Context, run store.Run) error {
 	if out.SkippedClose {
 		t := run.Target
 		errs = append(errs, n.closeClass(ctx, &t, run.FY, "locked", "file_copied", runID))
+	}
+
+	// P159: one incident per year folder, not per destination: the NAS and the cloud read the same source names,
+	// so the client gets one mail listing them, and one when a good row of the year has none left.
+	if out.Names && run.FY != "" {
+		vars := map[string]string{"fy": run.FY, "count": strconv.Itoa(len(facts.UnsupportedNames)),
+			"paths": ListLine(facts.UnsupportedNames, listRuneBudget)}
+		errs = append(errs, n.Raise(ctx, Event{Code: faults.CodeNAM01, FY: run.FY, RunID: &runID, Vars: vars}))
+	}
+	if out.NamesClose && run.FY != "" {
+		errs = append(errs, n.closeClass(ctx, nil, run.FY, "names", "renamed", runID))
 	}
 	return errors.Join(errs...)
 }

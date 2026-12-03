@@ -34,7 +34,7 @@ func TestRunFactsDecide(t *testing.T) {
 		want RunFactsOut
 	}{
 		{"nothing recorded", RunFactsIn{}, RunFactsOut{}},
-		{"nothing recorded, good row", RunFactsIn{Good: true}, RunFactsOut{SkippedClose: true}},
+		{"nothing recorded, good row", RunFactsIn{Good: true}, RunFactsOut{SkippedClose: true, NamesClose: true}},
 		{"over limit", RunFactsIn{OverLimit: true}, RunFactsOut{Deletion: true}},
 		{"serial changed", RunFactsIn{SerialVerdict: guard.SerialChanged}, RunFactsOut{Serial: true}},
 		{"serial same", RunFactsIn{SerialVerdict: guard.SerialSame}, RunFactsOut{SerialClose: true}},
@@ -45,7 +45,9 @@ func TestRunFactsDecide(t *testing.T) {
 		{"no snapshot night 3", RunFactsIn{WithoutSnapshot: bp(true), SnapshotNights: 3}, RunFactsOut{Snapshot: true}},
 		{"no snapshot night 9", RunFactsIn{WithoutSnapshot: bp(true), SnapshotNights: 9}, RunFactsOut{Snapshot: true}},
 		{"snapshot made", RunFactsIn{WithoutSnapshot: bp(false)}, RunFactsOut{SnapshotClose: true}},
-		{"skipped at threshold", RunFactsIn{SkippedCritical: 2, Good: true}, RunFactsOut{Skipped: true}},
+		{"skipped at threshold", RunFactsIn{SkippedCritical: 2, Good: true}, RunFactsOut{Skipped: true, NamesClose: true}},
+		{"unsupported names, good row", RunFactsIn{UnsupportedNames: 2, Good: true}, RunFactsOut{SkippedClose: true, Names: true}},
+		{"unsupported names, bad row", RunFactsIn{UnsupportedNames: 1}, RunFactsOut{Names: true}},
 		{"skipped at threshold, bad row", RunFactsIn{SkippedCritical: 1}, RunFactsOut{Skipped: true}},
 	}
 	for _, c := range cases {
@@ -472,5 +474,47 @@ func TestRunFacts_SkippedGapResetsStreak(t *testing.T) {
 	g.rfEnd(t, "nas", 3, "SKIPPED_FILES", rfDetail(false, guard.SerialSame, nil, p))
 	if n := len(g.Sink.Mails()); n != 0 || len(g.open(t, "locked")) != 0 {
 		t.Fatalf("mails %d, incidents %+v", n, g.open(t, "locked"))
+	}
+}
+
+// P159, P164: names ending in a dot or a space give one mail for the year folder on the first night (not one per
+// destination, not repeated), no AAM-LCK-01 however many nights, and one RESOLVED mail once a good row has none.
+func TestRunFacts_UnsupportedNamesOneMail(t *testing.T) {
+	g := newRfRig(t)
+	tl := title(faults.CodeNAM01)
+	odd := func() map[string]any {
+		d := rfDetail(false, guard.SerialSame, nil, nil)
+		// No "skipped" entries here: rfEnd would record them in skipped_paths, which the runner does not do for
+		// these names (lockedOnly); the runner side is covered in core/runner.
+		d["unsupported_names"] = []string{"Clients/report.", "Old "}
+		return d
+	}
+	for night := 0; night < 4; night++ {
+		g.rfEnd(t, "nas", night, "SKIPPED_FILES", odd())
+		g.rfEnd(t, "cloud", night, "SKIPPED_FILES", odd())
+	}
+	if got := len(g.Sink.Mails()); got != 1 || g.mails("[AAM ACTION]", tl) != 1 {
+		t.Fatalf("mails after 4 nights on both destinations = %d (action %d), want exactly 1", got, g.mails("[AAM ACTION]", tl))
+	}
+	inc := g.open(t, "names")
+	if len(inc) != 1 || inc[0].FY != rfFY || inc[0].Critical {
+		t.Fatalf("incidents = %+v", inc)
+	}
+	var vars map[string]string
+	_ = json.Unmarshal([]byte(inc[0].DetailJSON), &vars)
+	if vars["count"] != "2" || !strings.Contains(vars["paths"], "Clients/report.") || !strings.Contains(vars["paths"], "Old ") {
+		t.Fatalf("vars = %+v", vars)
+	}
+	if lck := g.open(t, "locked"); len(lck) != 0 {
+		t.Fatalf("locked incidents = %+v", lck)
+	}
+	// Renamed: the next good row of the year closes it with one RESOLVED mail.
+	g.rfEnd(t, "nas", 4, "SUCCESS", rfDetail(false, guard.SerialSame, nil, nil))
+	g.rfEnd(t, "cloud", 4, "SUCCESS", rfDetail(false, guard.SerialSame, nil, nil))
+	if inc := g.open(t, "names"); len(inc) != 0 {
+		t.Fatalf("still open: %+v", inc)
+	}
+	if got := g.mails("[AAM RESOLVED]", tl); got != 1 {
+		t.Fatalf("resolved mails = %d, want 1", got)
 	}
 }
