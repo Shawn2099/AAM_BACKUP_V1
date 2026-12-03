@@ -152,6 +152,26 @@ Outputs can look right by luck. So the program must also be seen to take the rig
 | S10 | Notify | evaluated | incidents opened and closed; mails queued, sent, held, with reasons |
 | W1–W4 | Watchdog pass | started by Windows | service state seen; heartbeat age; decision; morning check result |
 
+### 3.1a Trace format
+
+One file per day in the program's data folder, `trace\YYYY-MM-DD.jsonl` (the day is the program's own date), one JSON object per line, appended and flushed at once, never rewritten. Kept as long as run logs.
+
+| Field | Content |
+|---|---|
+| `ts` | Program time of the record, RFC 3339 with milliseconds, Indian time |
+| `seq` | Counter that only rises within one process start; with `boot` it orders records whatever the clock does |
+| `boot` | ID of this process start |
+| `step` | `S0` to `S10`, `S7a` to `S7f`, `W1` to `W4` |
+| `edge` | `start` or `end` |
+| `run` | Run row ID, when the step belongs to one |
+| `occ` | Destination and scheduled time of the night's run |
+| `target`, `fy` | Destination; year of the pass |
+| `outcome` | `ok`, `skip`, `block`, `fail`, `stop` (on `end` records) |
+| `reason` | Short fixed code for anything other than `ok` |
+| `data` | Step-specific facts from the table above (command line, exit code, counts, IDs, conditions) |
+
+No secret and no file content ever goes into the trace; command lines are written with secrets replaced.
+
 ### 3.2 What the harness checks in the trace
 
 | Check | Rule |
