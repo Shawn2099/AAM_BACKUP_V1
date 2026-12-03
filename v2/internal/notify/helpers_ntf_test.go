@@ -34,6 +34,8 @@ type ntfRigOpts struct {
 	alerts   []string
 	reports  []string
 	password string // SMTP password returned by Secrets; default "app-password" (valid)
+	// failSend, when set and true, makes every send fail with FAILED_TEMP without reaching the sink.
+	failSend *atomic.Bool
 }
 
 func newNTFRig(t *testing.T, o ntfRigOpts) *ntfRig {
@@ -64,6 +66,9 @@ func newNTFRig(t *testing.T, o ntfRigOpts) *ntfRig {
 		Secrets: func() (secrets.Secrets, error) { return secrets.Secrets{SMTPPassword: pw}, nil },
 		Send: func(ctx context.Context, s mail.Settings, password string, m mail.Mail) mail.Result {
 			atomic.AddInt32(&sends, 1)
+			if o.failSend != nil && o.failSend.Load() {
+				return mail.Result{Outcome: mail.FAILED_TEMP, SMTPCode: 451, Err: "test: temporary failure", Attempts: 1}
+			}
 			s.RootCAs = sink.CA()
 			return mail.SendWith(ctx, s, password, m, mail.Options{
 				Backoff:  []time.Duration{time.Millisecond},

@@ -187,7 +187,8 @@ func TestNTF005_032_033_034_037_BannerAndFailures(t *testing.T) {
 	// NTF-005: NO_RECIPIENTS
 	nNoRecip, _, _ := newTestNotifier(t, sink, nil, nil, nil)
 	// A one-off with no recipients is recorded and reported as not sent (review finding D).
-	if err := nNoRecip.OneOff(ctx, "WARNING", faults.CodeSYS10, nil, nil); !errors.Is(err, notify.ErrNotSent) {
+	// AAM-SVC-04 is a mailed WARNING one-off (P155); AAM-SYS-10 would be dashboard-only (C1).
+	if err := nNoRecip.OneOff(ctx, "WARNING", faults.CodeSVC04, nil, nil); !errors.Is(err, notify.ErrNotSent) {
 		t.Fatalf("OneOff without recipients = %v, want ErrNotSent", err)
 	}
 
@@ -215,8 +216,12 @@ func TestNTF005_032_033_034_037_BannerAndFailures(t *testing.T) {
 		return secrets.Secrets{}, errors.New("dpapi failed")
 	})
 	nBadSec = notify.New(notify.Deps{
-		DB:      n535DB(n535, envBad),
-		Config:  func() *config.Config { c := config.Default(); c.Notifications.Alerts = []string{"ops@example.test"}; return &c },
+		DB: n535DB(n535, envBad),
+		Config: func() *config.Config {
+			c := config.Default()
+			c.Notifications.Alerts = []string{"ops@example.test"}
+			return &c
+		},
 		Secrets: func() (secrets.Secrets, error) { return secrets.Secrets{}, errors.New("dpapi failed") },
 		Now:     envBad.Clock.Now,
 		Log:     applog.Discard(),
@@ -323,7 +328,15 @@ func TestNTF047_049_OneOffAndSendTest(t *testing.T) {
 	n, env, _ := newTestNotifier(t, sink, []string{"ops@example.test"}, []string{"OPS@example.test"}, nil)
 	ctx := context.Background()
 
+	// C1: a dashboard-only one-off (AAM-SYS-10) sends and records nothing.
 	if err := n.OneOff(ctx, "WARNING", faults.CodeSYS10, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if notifs, _ := env.DB.ListNotifications(ctx, 10); len(notifs) != 0 {
+		t.Fatalf("dashboard-only OneOff recorded %+v", notifs)
+	}
+	// AAM-SVC-04, a kill mail, stays mailed (P155).
+	if err := n.OneOff(ctx, "WARNING", faults.CodeSVC04, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	notifs, err := env.DB.ListNotifications(ctx, 10)

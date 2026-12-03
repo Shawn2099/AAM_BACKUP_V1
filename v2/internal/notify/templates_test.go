@@ -20,7 +20,8 @@ import (
 func TestNTF007_WarningAndInfoBodies(t *testing.T) {
 	rig := newNTFRig(t, ntfRigOpts{alerts: []string{"ops@example.test"}, reports: []string{"rep@example.test"}})
 
-	if err := rig.N.OneOff(ctxBG(), "WARNING", faults.CodeSYS10, nil, nil); err != nil {
+	// AAM-SVC-04: a WARNING one-off that is still mailed (P155 kill mail); AAM-SYS-10 is dashboard-only (C1).
+	if err := rig.N.OneOff(ctxBG(), "WARNING", faults.CodeSVC04, nil, nil); err != nil {
 		t.Fatalf("OneOff WARNING: %v", err)
 	}
 	if err := rig.N.OneOff(ctxBG(), "INFO", faults.CodeRUN07, map[string]string{"target": "cloud"}, nil); err != nil {

@@ -91,8 +91,9 @@ func TestNTF016_SpecConstantValues(t *testing.T) {
 	}
 }
 
-// NTF-017: a MISSED gap row is held behind its newer occurrence. The newer occurrence ends good,
-// so 0 mails.
+// NTF-017: a MISSED gap row (AAM-RUN-06) is a warning: since C1 it is dashboard-only, so it is recorded
+// without a hold and without a mail. The newer occurrence ends good and closes it, still with 0 mails (no
+// resolve mail either). Before C1 the incident was held behind the newer occurrence.
 func TestNTF017_MissedGapNewerOccurrenceGood(t *testing.T) {
 	rig := newNTFRig(t, ntfRigOpts{alerts: []string{"ops@example.test"}})
 	key := notify.IncidentKey("run_failed", "cloud", "FY26-27", faults.CodeRUN06, "")
@@ -101,10 +102,16 @@ func TestNTF017_MissedGapNewerOccurrenceGood(t *testing.T) {
 	missed := ntfRun(t, rig.Env, "MISSED", ntfCode(faults.CodeRUN06), ntfReason("gap"))
 	ntfMustOnRunEnd(t, rig, missed, notify.RunEndInfo{Followup: &newer})
 	if got := len(rig.Sink.Mails()); got != 0 {
-		t.Fatalf("MISSED gap with newer occurrence should be held: %d mails", got)
+		t.Fatalf("MISSED gap is dashboard-only (C1): %d mails", got)
 	}
-	if inc := ntfIncident(t, rig.Env, key); inc == nil || inc.HeldUntil == nil {
-		t.Fatalf("RUN-06 incident not held: %+v", inc)
+	if inc := ntfIncident(t, rig.Env, key); inc == nil || inc.HeldUntil != nil || inc.FirstMailedAt != nil {
+		t.Fatalf("RUN-06 incident should be open, not held and unmailed (C1): %+v", inc)
+	}
+	if err := rig.N.Flush(ctxBG()); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(rig.Sink.Mails()); got != 0 {
+		t.Fatalf("Flush mailed a dashboard-only incident: %d mails", got)
 	}
 
 	good := ntfFinish(t, rig.Env, newer, "SUCCESS", "", nil)

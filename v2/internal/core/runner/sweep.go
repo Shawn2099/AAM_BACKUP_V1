@@ -117,7 +117,19 @@ func (r *Runner) Sweep(ctx context.Context, flagPurpose string) (SweepReport, er
 	}
 
 	if r.d.Notify != nil {
+		newly := make(map[int64]bool, len(rep.Abandoned))
+		for _, id := range rep.Abandoned {
+			newly[id] = true
+		}
 		for _, it := range items {
+			// A1: an older ABANDONED row with no later row of its occurrence (budget gone, crash loop) comes back
+			// at every start. Its alert was raised by the sweep that abandoned it; raising it again after a good
+			// night closed the incident would open and mail it again. It is skipped only when that earlier run
+			// end is on record; otherwise (the process stopped before it) it is raised now: a duplicate is
+			// preferred over no mail (P155).
+			if !newly[it.abandoned.ID] && r.alertedBefore(ctx, it.abandoned.ID) {
+				continue
+			}
 			_ = r.d.Notify.OnRunEnd(ctx, it.abandoned, notify.RunEndInfo{
 				Followup:  it.followup,
 				CrashLoop: it.crashLoop,
@@ -128,4 +140,15 @@ func (r *Runner) Sweep(ctx context.Context, flagPurpose string) (SweepReport, er
 		r.d.Log.Info("startup sweep complete", applog.KeyEvent, applog.EvStartupStep, "abandoned", len(rep.Abandoned), "retries", len(rep.RetryRows), "crash_loops", len(rep.CrashLoops))
 	}
 	return rep, nil
+}
+
+// alertedBefore reports whether the run end of runID was handled by notify before: its Event Log marker and an
+// incident notification are recorded. A read error counts as not handled.
+func (r *Runner) alertedBefore(ctx context.Context, runID int64) bool {
+	marked, err := r.d.Store.HasEventLogMarker(ctx, runID)
+	if err != nil || !marked {
+		return false
+	}
+	alerted, err := r.d.Store.RunAlerted(ctx, runID)
+	return err == nil && alerted
 }

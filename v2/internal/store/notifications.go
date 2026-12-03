@@ -76,6 +76,23 @@ func lastNotificationForQ(ctx context.Context, q querier, incidentKey string) (*
 	return &n, nil
 }
 
+// LastSendAttemptFor returns the newest notification for incidentKey that records a send attempt (any outcome
+// except SUPPRESSED and HELD, which record that nothing was tried), or nil if none.
+func (d *DB) LastSendAttemptFor(ctx context.Context, incidentKey string) (*Notification, error) {
+	row := d.r.QueryRowContext(ctx, `
+		SELECT id, incident_key, kind, audience, subject, outcome, error, smtp_code, message_id, run_id, created_at
+		FROM notifications WHERE incident_key = ? AND outcome NOT IN ('SUPPRESSED', 'HELD')
+		ORDER BY id DESC LIMIT 1`, incidentKey)
+	n, err := scanNotification(row)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &n, nil
+}
+
 // NotificationsBetween returns non-EVENTLOG notifications in [from, to).
 func (d *DB) NotificationsBetween(ctx context.Context, from, to time.Time) ([]Notification, error) {
 	rows, err := d.r.QueryContext(ctx, `
@@ -102,6 +119,15 @@ func (d *DB) ListNotifications(ctx context.Context, limit int) ([]Notification, 
 	}
 	defer rows.Close()
 	return scanNotifications(rows)
+}
+
+// RunAlerted reports whether an incident notification (sent, failed, held or suppressed) was recorded for runID,
+// that is whether notify has already raised the alert of that run row.
+func (d *DB) RunAlerted(ctx context.Context, runID int64) (bool, error) {
+	var n int
+	err := d.r.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM notifications WHERE run_id = ? AND incident_key IS NOT NULL`, runID).Scan(&n)
+	return n > 0, err
 }
 
 // HasEventLogMarker reports whether an EVENTLOG marker exists for runID.
