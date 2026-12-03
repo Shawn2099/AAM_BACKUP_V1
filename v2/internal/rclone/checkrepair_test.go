@@ -15,7 +15,7 @@ func TestBuildRepairAndChecks(t *testing.T) {
 		t.Fatalf("repair is %q, want copy", a[0])
 	}
 	j := strings.Join(a, " ")
-	for _, want := range []string{`--files-from-raw C:\rd\repair.txt`, "--ignore-times", `--backup-dir \\nas\b\_versions\x`, "repair.rclone.jsonl", "--retries 1"} {
+	for _, want := range []string{`--files-from-raw C:\rd\repair.txt`, "--ignore-times", `--backup-dir \\nas\b\_versions\x --partial-suffix .aampartial`, "repair.rclone.jsonl", "--retries 1"} {
 		if !strings.Contains(j, want) {
 			t.Errorf("repair argv lacks %q: %s", want, j)
 		}

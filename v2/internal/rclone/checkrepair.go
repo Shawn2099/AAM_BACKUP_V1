@@ -64,7 +64,7 @@ func BuildRepair(k Kind, src, remote, runDir, listFile, backupDir string) ([]str
 	if k == KindGCS {
 		args = append(args, "--gcs-no-check-bucket", "--gcs-storage-class", "STANDARD")
 	} else {
-		args = append(args, "--backup-dir", backupDir)
+		args = append(args, "--backup-dir", backupDir, "--partial-suffix", PartialSuffix)
 	}
 	args = appendLog(args, runDir, "repair")
 	args = appendStats(args)

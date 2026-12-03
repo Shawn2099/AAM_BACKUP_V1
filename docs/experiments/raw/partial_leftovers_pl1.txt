@@ -1,0 +1,28 @@
+﻿=== after kill: dst files
+7335936  \big3.bin.84cd0a77.partial
+6287360  \big4.bin.9b87c417.partial
+7335936  \Ledger Nov.pdf.4e592267.partial
+43  \real.partial
+4  \small.txt
+7335936  \Tally\Data\10000\LinkMgr.900.f2ebb9f8.partial
+=== rerun exit code: 1
+=== rerun ERROR lines
+Couldn't move: rename \\?\<scratch>\pl1\main\Ledger Nov.pdf.4e592267.partial \\?\<scratch>\pl1\_versions\n2\Ledger Nov.pdf.4e592267.partial: The system cannot find the file specified.
+Couldn't move into backup dir: rename \\?\<scratch>\pl1\main\Ledger Nov.pdf.4e592267.partial \\?\<scratch>\pl1\_versions\n2\Ledger Nov.pdf.4e592267.partial: The system cannot find the file specified.
+Couldn't move: rename \\?\<scratch>\pl1\main\big3.bin.84cd0a77.partial \\?\<scratch>\pl1\_versions\n2\big3.bin.84cd0a77.partial: The system cannot find the file specified.
+Couldn't move into backup dir: rename \\?\<scratch>\pl1\main\big3.bin.84cd0a77.partial \\?\<scratch>\pl1\_versions\n2\big3.bin.84cd0a77.partial: The system cannot find the file specified.
+Couldn't move: rename \\?\<scratch>\pl1\main\big4.bin.9b87c417.partial \\?\<scratch>\pl1\_versions\n2\big4.bin.9b87c417.partial: The system cannot find the file specified.
+Couldn't move into backup dir: rename \\?\<scratch>\pl1\main\big4.bin.9b87c417.partial \\?\<scratch>\pl1\_versions\n2\big4.bin.9b87c417.partial: The system cannot find the file specified.
+Couldn't move: rename \\?\<scratch>\pl1\main\Tally\Data\10000\LinkMgr.900.f2ebb9f8.partial \\?\<scratch>\pl1\_versions\n2\Tally\Data\10000\LinkMgr.900.f2ebb9f8.partial: The system cannot find the file specified.
+Couldn't move into backup dir: rename \\?\<scratch>\pl1\main\Tally\Data\10000\LinkMgr.900.f2ebb9f8.partial \\?\<scratch>\pl1\_versions\n2\Tally\Data\10000\LinkMgr.900.f2ebb9f8.partial: The system cannot find the file specified.
+not deleting directories as there were IO errors
+Attempt 1/1 failed with 5 errors and: failed to delete 4 files
+=== dst main after rerun
+41943040  \big3.bin
+41943040  \big4.bin
+41943040  \Ledger Nov.pdf
+43  \real.partial
+4  \small.txt
+41943040  \Tally\Data\10000\LinkMgr.900
+=== _versions after rerun
+4  \n2\small.txt

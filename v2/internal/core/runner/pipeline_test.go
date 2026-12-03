@@ -281,6 +281,9 @@ func TestPipe_StopAtEachStep(t *testing.T) {
 		"transfer": func(g *pipeRig, cancel func()) {
 			g.tool.on("transfer", pStep{killed: "stop", hook: cancel})
 		},
+		"partial cleanup": func(g *pipeRig, cancel func()) {
+			g.tool.on("partials", pStep{killed: "stop", hook: cancel})
+		},
 		"rerun": func(g *pipeRig, cancel func()) {
 			g.tool.on("transfer", pStep{exit: 1, log: locked})
 			g.tool.on("rerun", pStep{killed: "stop", hook: cancel})
