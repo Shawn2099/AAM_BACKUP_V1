@@ -135,7 +135,7 @@ func DecideRerun(in RerunInput) RerunDecision {
 		ReasonUnknownError:  {ReasonUnknownError, unknownOK, unknownVal},
 		ReasonDestCompanion: {ReasonDestCompanion, len(in.Class.DestCompanion) == 0, "dest_companion_lines=" + strconv.Itoa(len(in.Class.DestCompanion))},
 		ReasonNoCandidates:  {ReasonNoCandidates, len(in.Class.Candidates) > 0, "candidates=" + strconv.Itoa(len(in.Class.Candidates))},
-		ReasonOverCap:       {ReasonOverCap, len(in.Class.Candidates) <= limit, "candidates=" + strconv.Itoa(len(in.Class.Candidates)) + " cap=" + strconv.Itoa(limit)},
+		ReasonOverCap:       {ReasonOverCap, in.Class.CappedCount() <= limit, "candidates=" + strconv.Itoa(in.Class.CappedCount()) + " cap=" + strconv.Itoa(limit)},
 		ReasonProbeReadable: {ReasonProbeReadable, len(refused) == 0, "readable=" + strconv.Itoa(len(refused)) + listSuffix(readableNames)},
 	}
 
