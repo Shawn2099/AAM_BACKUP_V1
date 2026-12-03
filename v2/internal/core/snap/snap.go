@@ -324,11 +324,9 @@ func (m *Manager) createOnce(ctx context.Context, vi winsys.VolumeInfo, runID *i
 	snap, cerr := m.VSS.CreateSnapshot(ctx, vi.GUIDPath)
 	wctx := context.WithoutCancel(ctx)
 	if snap.ID != "" {
-		created := snap.CreatedAt
-		if created.IsZero() {
-			created = m.Now()
-		}
-		if err := m.Ledger.MarkSnapshotActive(wctx, token, snap.ID, snap.DevicePath, created); err != nil {
+		// The program's clock, as for intent_at and deleted_at, not Windows' InstallDate (L00d: the lab clock
+		// and the real clock differ, and the ledger's times must stay on one clock).
+		if err := m.Ledger.MarkSnapshotActive(wctx, token, snap.ID, snap.DevicePath, m.Now()); err != nil {
 			// The ID cannot be recorded: remove the snapshot now so nothing unrecorded survives.
 			derr := m.VSS.DeleteSnapshot(wctx, snap.ID)
 			return winsys.Snapshot{}, fmt.Errorf("%w: record ID %s: %v (deleted again: %v)", ErrLedger, snap.ID, err, derr == nil)
