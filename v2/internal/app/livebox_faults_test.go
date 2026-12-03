@@ -46,6 +46,8 @@ var (
 		"disk_low":          {lbBoth, true},
 		"pc_off":            {lbBoth, false}, // nothing runs, so nothing can be sent that day
 		"smtp_down":         {nil, false},
+		// The NAS fails on a day the mail server is down: the alert must still arrive later.
+		"nas_off_no_mail": {[]string{livebox.TargetNAS}, false},
 		"clock_skew":        {nil, true},
 	}
 )
@@ -263,6 +265,10 @@ func (l *lbLane) faultStart() error {
 	case "disk_low":
 		e.DiskLow.Store(true)
 		undo(func() error { e.DiskLow.Store(false); return nil })
+	case "nas_off_no_mail":
+		nasFault(livebox.NASFaults{NoWake: true})
+		e.Sinks.down.Store(true)
+		undo(func() error { e.Sinks.down.Store(false); return nil })
 	case "smtp_down":
 		e.Sinks.down.Store(true)
 		undo(func() error { e.Sinks.down.Store(false); return nil })
@@ -422,6 +428,27 @@ func (l *lbLane) recoveryJudge() error {
 		if inc.Kind == "ACTION" {
 			bad = append(bad, "still open: "+inc.Key)
 		}
+	}
+	if name == "nas_off_no_mail" {
+		from, err := fy.ParseDate(d)
+		if err != nil {
+			return err
+		}
+		notes, err := l.env.DB.NotificationsBetween(l.ctx, from.Start(), l.env.Clock.Now().Add(time.Minute))
+		if err != nil {
+			return err
+		}
+		var mails []string
+		arrived := false
+		for _, n := range notes {
+			mails = append(mails, fmt.Sprintf("%s %s %s %q", n.CreatedAt.In(lbIST()).Format("01-02 15:04"), n.Kind, n.Outcome, n.Subject))
+			arrived = arrived || (n.Outcome == "SENT" && (n.Kind == "ACTION" || n.Kind == "WARNING") && strings.Contains(n.Subject, "NAS"))
+		}
+		verdict := livebox.Pass
+		if !arrived {
+			verdict = livebox.Fail
+		}
+		l.add(livebox.Check{ID: "GO-FLT-06", Verdict: verdict, Expected: name + ": the alert reaches the owner once mail works again", Observed: mails})
 	}
 	v := livebox.Pass
 	if len(bad) > 0 || !good[livebox.TargetCloud] || !good[livebox.TargetNAS] {

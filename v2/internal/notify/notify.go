@@ -494,6 +494,10 @@ func (n *Notifier) raiseWithFollowup(ctx context.Context, ev Event, job, runStat
 	if ev.Guard == "TARGET" {
 		keyFY = ""
 	}
+	if f.Class == "clock" {
+		// One PC clock, one incident for all targets and years (04 F-CLOCK): the key is clock:-:-.
+		keyTarget, keyFY = "", ""
+	}
 	key := IncidentKey(f.Class, keyTarget, keyFY, ev.Code, ev.Extra)
 
 	varsJSON, _ := json.Marshal(ev.Vars)

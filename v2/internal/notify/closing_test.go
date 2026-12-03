@@ -223,3 +223,19 @@ func TestGuardBlockClosesFromRowDetail(t *testing.T) {
 		t.Fatalf("incident = %+v, want closed by the verdicts in the row", inc)
 	}
 }
+
+// A wrong PC clock fails every pass of every target. It is one problem: one incident, one mail
+// (04 F-CLOCK: key clock:-:-:AAM-CLK-03).
+func TestClockIncidentIsOneForAllTargets(t *testing.T) {
+	rig := newNTFRig(t, ntfRigOpts{alerts: []string{"ops@example.test"}})
+	for _, fy := range []string{"FY26-27", "FY27-28"} {
+		r := ntfRun(t, rig.Env, "FAILED", ntfCode(faults.CodeCLK03), ntfReason("fault"), ntfFY(fy))
+		ntfMustOnRunEnd(t, rig, r, notify.RunEndInfo{})
+	}
+	if got := len(rig.Sink.Mails()); got != 1 {
+		t.Fatalf("%d mails for one wrong clock, want 1: %v", got, mailSubjects(rig.Sink.Mails()))
+	}
+	if ntfIncident(t, rig.Env, "clock:-:-:AAM-CLK-03") == nil {
+		t.Fatal("no incident under clock:-:-:AAM-CLK-03")
+	}
+}
