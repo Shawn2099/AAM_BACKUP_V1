@@ -158,3 +158,41 @@ func TestTCK010_020_GapSupersedeAndBackwardJump(t *testing.T) {
 		t.Fatalf("backward clock jump should fire nothing, got %+v", rep3.Enqueued)
 	}
 }
+
+// A run paused by the clock (ARCHITECTURE s11, P29, P55) keeps its rows QUEUED with not_before set to the next
+// clock check. The scheduler must neither queue that due again nor write MISSED for it: the latest due already has
+// rows, whatever their not_before. MISSED at the deadline is the runner's (guard.PauseRecheckAt).
+func TestTickLeavesClockPausedOccurrence(t *testing.T) {
+	s, env, _ := setupSched(t, 10*time.Minute)
+	ctx := context.Background()
+	ist := buildinfo.IST()
+	due := time.Date(2026, 11, 28, 18, 0, 0, 0, ist)
+	deadline := due.Add(6 * time.Hour)
+	recheck := env.Clock.Now().Add(5 * time.Minute)
+	err := env.DB.Write(ctx, func(tx *store.Tx) error {
+		_, err := tx.InsertRun(ctx, store.NewRun{
+			Job: "backup", Target: "cloud", PassOrder: 0, Trigger: "scheduled",
+			ScheduledFor: due, DeadlineAt: &deadline, NotBefore: &recheck,
+			Status: string(status.Queued), AppVersion: "2.0.0",
+		})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		rep := s.Tick(ctx)
+		if len(rep.Enqueued) != 0 || len(rep.GapRows) != 0 || len(rep.Errors) != 0 {
+			t.Fatalf("tick %d on a paused occurrence: %+v", i, rep)
+		}
+		env.Clock.Set(env.Clock.Now().Add(time.Minute))
+	}
+	j, tg := "backup", "cloud"
+	rows, err := env.DB.ListRuns(ctx, store.RunFilter{Job: &j, Target: &tg, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].Status != string(status.Queued) || rows[0].NotBefore == nil || !rows[0].NotBefore.Equal(recheck) {
+		t.Fatalf("rows = %+v, want the one paused row, QUEUED, not_before unchanged", rows)
+	}
+}

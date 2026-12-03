@@ -227,3 +227,37 @@ func TestFirstUploadAuditSendsNoMail(t *testing.T) {
 		t.Fatalf("mails for a skipped audit: %v", mailSubjects(got))
 	}
 }
+
+// The weekly full check runs inside the backup on check nights (P118, P120). An audit incident of a destination
+// and year stays open on a backup row whose check did not finish, and closes on one whose check is clean. The
+// runner passes no check facts: the notifier reads detail.full_check from the finished row.
+func TestAuditIncidentClosesOnCleanFullCheckOfBackupRow(t *testing.T) {
+	rig := newNTFRig(t, ntfRigOpts{alerts: []string{"ops@example.test"}})
+	key := notify.IncidentKey("audit", "cloud", "FY26-27", faults.CodeAUD01, "")
+
+	failed := ntfRun(t, rig.Env, "AUDIT_FAILED", ntfJob("weekly_audit"), ntfCode(faults.CodeAUD01))
+	ntfMustOnRunEnd(t, rig, failed, notify.RunEndInfo{})
+	if inc := ntfIncident(t, rig.Env, key); inc == nil || inc.ClosedAt != nil {
+		t.Fatalf("audit incident not open after AUDIT_FAILED: %+v", inc)
+	}
+
+	plain := ntfRun(t, rig.Env, "SUCCESS")
+	ntfMustOnRunEnd(t, rig, plain, notify.RunEndInfo{})
+	incomplete := ntfRun(t, rig.Env, "SUCCESS")
+	incomplete.DetailJSON = `{"full_check":{"ran":true,"result":"incomplete"}}`
+	ntfMustOnRunEnd(t, rig, incomplete, notify.RunEndInfo{})
+	otherYear := ntfRun(t, rig.Env, "SUCCESS", ntfFY("FY25-26"))
+	otherYear.DetailJSON = `{"full_check":{"ran":true,"result":"verified","compared":5}}`
+	ntfMustOnRunEnd(t, rig, otherYear, notify.RunEndInfo{})
+	if inc := ntfIncident(t, rig.Env, key); inc == nil || inc.ClosedAt != nil {
+		t.Fatalf("audit incident = %+v, want open after a backup without a check, an incomplete check and another year's check", inc)
+	}
+
+	clean := ntfRun(t, rig.Env, "SUCCESS")
+	clean.DetailJSON = `{"full_check":{"ran":true,"result":"repaired","repaired_paths":2,"remaining":0}}`
+	ntfMustOnRunEnd(t, rig, clean, notify.RunEndInfo{})
+	inc := ntfIncident(t, rig.Env, key)
+	if inc == nil || inc.ClosedAt == nil || inc.CloseNote == nil || *inc.CloseNote != "check_ok" {
+		t.Fatalf("audit incident = %+v, want closed check_ok by the clean check", inc)
+	}
+}

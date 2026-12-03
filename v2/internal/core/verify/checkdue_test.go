@@ -98,3 +98,36 @@ func TestParseFullCheckRecord(t *testing.T) {
 		})
 	}
 }
+
+func TestFullCheckRecordClean(t *testing.T) {
+	at := dec(5, 22)
+	cases := []struct {
+		name   string
+		detail string
+		clean  bool
+	}{
+		{"verified", `{"full_check":{"ran":true,"result":"verified","compared":10}}`, true},
+		{"repaired", `{"full_check":{"ran":true,"result":"repaired","repaired_paths":3,"remaining":0}}`, true},
+		{"nothing to compare", `{"full_check":{"ran":true,"result":"nothing_to_compare"}}`, true},
+		{"incomplete", `{"full_check":{"ran":true,"result":"incomplete"}}`, false},
+		{"differences", `{"full_check":{"ran":true,"result":"differences","remaining":2}}`, false},
+		{"could not check", `{"full_check":{"ran":true,"result":"could_not_check"}}`, false},
+		{"did not run", `{"full_check":{"ran":false,"why":"backup_not_good"}}`, false},
+		{"result without ran", `{"full_check":{"result":"verified"}}`, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			rec, ok := ParseFullCheckRecord(at, c.detail)
+			if !ok {
+				t.Fatalf("ParseFullCheckRecord(%s) not ok", c.detail)
+			}
+			if got := rec.Clean(); got != c.clean {
+				t.Fatalf("Clean() = %v, want %v (record %+v)", got, c.clean, rec)
+			}
+		})
+	}
+	rec, _ := ParseFullCheckRecord(at, `{"full_check":{"ran":true,"result":"repaired","repaired_paths":3,"remaining":1}}`)
+	if rec.Repaired != 3 || rec.Remaining != 1 {
+		t.Fatalf("Repaired, Remaining = %d, %d, want 3, 1", rec.Repaired, rec.Remaining)
+	}
+}

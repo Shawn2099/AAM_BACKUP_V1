@@ -263,19 +263,24 @@ var catalog = []Fault{
 
 	// Clock
 	{
-		Code: CodeCLK02, Title: "Server clock could not be checked (offline)", Kind: KindInfo, Status: "-", Retry: "-", Class: "",
-		Who:   []Who{WhoNobody},
-		What:  "The server could not reach Google to check its clock. The backup ran normally.",
-		Risk:  "No.",
-		Steps: []string{"Nothing urgent. If this shows every day, ask your IT person to allow HTTPS to storage.googleapis.com."},
+		// P55, P72: no confirmed clock, no backup. Backup runs wait (QUEUED) and are tried again every few minutes;
+		// a "Verify now" ends FAILED with this code. Class "clock": the incident closes at the first confirmed check
+		// (that is the mail "when back", ARCHITECTURE s11).
+		Code: CodeCLK02, Title: "Backups paused: the server clock could not be checked", Kind: KindInfo, Status: "(paused; Verify now FAILED)", Retry: "-", Class: "clock",
+		Who:   []Who{WhoIT},
+		What:  "The server could not reach the internet to check its clock, so backups and checks are paused. They start again by themselves once the clock can be checked.",
+		Risk:  "Your existing backups are safe. Work saved while backups are paused is not backed up yet.",
+		Steps: []string{"Check that the server has internet access.", "If it has, ask your IT person to allow HTTPS (port 443) to storage.googleapis.com. You get a mail when backups run again."},
 		Vars:  nil,
 	},
 	{
-		Code: CodeCLK03, Title: "Server clock is wrong", Kind: KindAction, Status: "FAILED", Retry: "no", Class: "clock",
+		// P29: a verified wrong clock pauses backups (QUEUED, tried again every few minutes, MISSED at the deadline).
+		// Also the maintenance row and a refused "Verify now" end FAILED with this code.
+		Code: CodeCLK03, Title: "Backups paused: the server clock is wrong", Kind: KindAction, Status: "(paused; maintenance and Verify now FAILED)", Retry: "no", Class: "clock",
 		Who:   []Who{WhoIT},
-		What:  "The server's clock is {skew}. A wrong clock can put files in the wrong financial year, so the backup did not start.",
-		Risk:  "Your existing backups are safe. Nothing new is backed up until the clock is right.",
-		Steps: []string{"Correct the server's date and time (Windows Settings, Time and language, Sync now).", "Then press Run now on the dashboard. You get a mail when it is fixed."},
+		What:  "The server's date or time is {skew}. A wrong date can put files in the wrong financial year, so backups, checks and year changes are paused until the clock is right. The dashboard shows a clock warning.",
+		Risk:  "Your existing backups are safe. Work saved while backups are paused is not backed up yet.",
+		Steps: []string{"Ask your IT person to correct the server's date and time (Windows Settings, Time and language, Sync now). If Windows does not correct it, set the date and time by hand.", "Nothing else is needed: backups start again by themselves a few minutes after the clock is right, and you get a mail then."},
 		Vars:  []string{"skew"},
 	},
 

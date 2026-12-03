@@ -23,6 +23,10 @@ type Outcome struct {
 	Status   Status
 	Mode     string
 	Verdicts []Verdict
+	// FullCheckClean is true when the row is a backup pass whose detail.full_check records a check that ran to
+	// the end with no difference left (verify.FullCheckRecord.Clean: verified, repaired or nothing to compare).
+	// The caller parses the detail; this package stays free of JSON (L0).
+	FullCheckClean bool
 }
 
 func hasGuardPass(verdicts []Verdict, guard string) bool {
@@ -79,6 +83,12 @@ func ClosesIncident(inc Incident, out Outcome) (closes bool, note string) {
 	case "audit":
 		if out.Job == "weekly_audit" && sameT && (out.Status == Verified || out.Status == PendingBackup) {
 			return true, "audit_ok"
+		}
+		// The weekly full check now runs inside the backup on check nights (P118, P120). A clean check of the
+		// same destination and year closes the incident; an incomplete one, one with differences left, or a
+		// backup without a check does not. The year must match: one year's check says nothing of another's.
+		if out.Job == "backup" && sameT && sameFY && out.FullCheckClean {
+			return true, "check_ok"
 		}
 		return false, ""
 	default:

@@ -60,7 +60,7 @@ func htmlRichInput() Input {
 			Target:          modelTarget,
 			BackupRows:      []store.Run{night1, night2, night3},
 			AuditRows:       []store.Run{audit},
-			LastAudit:       &audit,
+			CheckRows:       []store.Run{audit},
 			NewestGoodPerFY: []store.Run{night3},
 			LastGood:        &night3,
 		}},

@@ -3,6 +3,7 @@
 package trace
 
 import (
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"sort"
@@ -190,7 +191,10 @@ var chain = []string{"S1", "S2", "S3", "S4", "S5", "S6"}
 //     S6 or S7 after S7 to S7f (one pass per year folder), and S7e repeats (full check, repair, second check);
 //   - when a later step is reached, every step of S1..S6 before it has appeared, unless an earlier end
 //     stopped the flow (outcome skip, block, fail or stop);
-//   - watchdog steps W1..W4 keep their order within a boot.
+//   - watchdog steps W1..W4 keep their order within a boot;
+//   - S1 starts again for the same occurrence only for a new run of it: after an S2 that paused the run on the
+//     clock (outcome block, a PauseReasons reason; the new S1's row among data.rows_waiting), or for a transport
+//     retry row named by an earlier S10 (data.rows[].retry_row). The order is then checked again from S1.
 func CheckOrderRecs(recs []Rec) []Finding {
 	var out []Finding
 	g := bySeq(recs)
@@ -198,16 +202,36 @@ func CheckOrderRecs(recs []Rec) []Finding {
 		var prev *Rec
 		seen := map[string]bool{}
 		stopped := false
+		var pause *resume           // the last S2 of this group paused the run
+		retries := map[int64]bool{} // transport retry rows named by an S10 of this group
 		for i := range g[k] {
 			r := g[k][i]
 			if r.Edge == End {
 				if r.Outcome != "" && r.Outcome != "ok" {
 					stopped = true
 				}
+				if p := pausedBy(r); p != nil {
+					pause = p
+				}
+				for _, id := range retryRows(r) {
+					retries[id] = true
+				}
 				continue
 			}
 			if r.Step == "S0" {
 				continue
+			}
+			// A second S1 of one occurrence is a new run of it: a run paused by the clock and picked again, or a
+			// transport retry row run on its own. The step order then starts again; any other repeat is a breach.
+			if r.Step == "S1" && seen["S1"] {
+				switch {
+				case pause != nil && pause.covers(r.Run):
+				case r.Run != 0 && retries[r.Run]:
+					delete(retries, r.Run)
+				default:
+					out = append(out, Finding{CheckOrder, where(r), "S1 started again for the same occurrence without a clock pause or a transport retry before it"})
+				}
+				prev, seen, stopped, pause = nil, map[string]bool{}, false, nil
 			}
 			// The start-up cleanup of leftover snapshots: S3 alone, with occ "startup" and no S1 before it.
 			if r.Occ == StartupOcc {
@@ -240,6 +264,59 @@ func CheckOrderRecs(recs []Rec) []Finding {
 		}
 	}
 	return out
+}
+
+// PauseReasons are the reasons of an S2 end that paused a run on the clock (guard.DecideClockGate): its rows stay
+// queued and the same occurrence starts again at S1 later.
+var PauseReasons = map[string]bool{"clock_wrong": true, "clock_cannot_check": true}
+
+// resume is a clock pause: the rows that wait (data.rows_waiting); nil rows when the record does not list them.
+type resume struct{ rows map[int64]bool }
+
+// covers reports whether a new S1 for run belongs to the paused run: one of its waiting rows, or any run when the
+// pause did not list them.
+func (p *resume) covers(run int64) bool {
+	return p.rows == nil || run == 0 || p.rows[run]
+}
+
+// pausedBy returns the pause an S2 end record reports: outcome block with a clock reason.
+func pausedBy(r Rec) *resume {
+	if r.Step != "S2" || r.Edge != End || r.Outcome != "block" || !PauseReasons[r.Reason] {
+		return nil
+	}
+	var d struct {
+		Rows []int64 `json:"rows_waiting"`
+	}
+	p := &resume{}
+	if len(r.Data) > 0 && json.Unmarshal(r.Data, &d) == nil && len(d.Rows) > 0 {
+		p.rows = map[int64]bool{}
+		for _, id := range d.Rows {
+			p.rows[id] = true
+		}
+	}
+	return p
+}
+
+// retryRows returns the transport retry rows an S10 end record names (data.rows[].retry_row).
+func retryRows(r Rec) []int64 {
+	if r.Step != "S10" || r.Edge != End || len(r.Data) == 0 {
+		return nil
+	}
+	var d struct {
+		Rows []struct {
+			Retry int64 `json:"retry_row"`
+		} `json:"rows"`
+	}
+	if json.Unmarshal(r.Data, &d) != nil {
+		return nil
+	}
+	var ids []int64
+	for _, x := range d.Rows {
+		if x.Retry != 0 {
+			ids = append(ids, x.Retry)
+		}
+	}
+	return ids
 }
 
 // CheckRerunRecs: at most one S7c (rerun) start per pass. A pass begins at each S7 start.

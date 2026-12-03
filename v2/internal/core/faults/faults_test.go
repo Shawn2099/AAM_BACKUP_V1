@@ -54,8 +54,8 @@ var expectedFaults = []struct {
 	{"AAM-CHK-01", "Daily check found differences after the copy", KindAction, false, "run_failed"},
 	{"AAM-CHK-02", "Daily check could not run", KindAction, false, "run_failed"},
 	// Clock (2)
-	{"AAM-CLK-02", "Server clock could not be checked (offline)", KindInfo, false, ""},
-	{"AAM-CLK-03", "Server clock is wrong", KindAction, false, "clock"},
+	{"AAM-CLK-02", "Backups paused: the server clock could not be checked", KindInfo, false, "clock"},
+	{"AAM-CLK-03", "Backups paused: the server clock is wrong", KindAction, false, "clock"},
 	// FY (3)
 	{"AAM-FY-01", "Final backup of the previous financial year never succeeded", KindAction, true, "final"},
 	{"AAM-FY-03", "Next financial-year folder could not be created", KindWarning, false, "system"},
@@ -207,9 +207,9 @@ func TestFLT017_WhoWords(t *testing.T) {
 	if len(r2.Who) != 2 || r2.Who[0] != "Support (AAM)" || r2.Who[1] != "Your IT person" {
 		t.Fatalf("FLT-017 SRC-02 Who = %v", r2.Who)
 	}
-	r3 := Render(CodeCLK02, nil) // Who: nobody
+	r3 := Render(CodeRUN07, nil) // Who: nobody
 	if len(r3.Who) != 1 || r3.Who[0] != "Nobody: it fixes itself" {
-		t.Fatalf("FLT-017 CLK-02 Who = %v", r3.Who)
+		t.Fatalf("FLT-017 RUN-07 Who = %v", r3.Who)
 	}
 }
 
@@ -314,5 +314,27 @@ func TestWatchdogTexts(t *testing.T) {
 	f, _ := Lookup(CodeSVC03)
 	if strings.Contains(f.Title+f.What, "per hour") || strings.Contains(f.Title+f.What, "one hour") || !strings.Contains(f.What, "24 hours") {
 		t.Fatalf("SVC-03 still describes the old rule: %q / %q", f.Title, f.What)
+	}
+}
+
+// The clock texts describe the pause (P29, P55, P72): backups are paused, start again by themselves, and no step
+// asks for Run now. CLK-03 without variables reads the skew fallback.
+func TestClockTextsSayPaused(t *testing.T) {
+	for _, code := range []string{CodeCLK02, CodeCLK03} {
+		r := Render(code, nil)
+		all := r.Title + " " + r.What + " " + r.Risk + " " + strings.Join(r.Steps, " ")
+		for _, want := range []string{"paused", "by themselves", "safe"} {
+			if !strings.Contains(all, want) {
+				t.Errorf("%s text lacks %q: %s", code, want, all)
+			}
+		}
+		for _, bad := range []string{"Run now", "ran normally", "did not start"} {
+			if strings.Contains(all, bad) {
+				t.Errorf("%s text still says %q: %s", code, bad, all)
+			}
+		}
+	}
+	if r := Render(CodeCLK03, nil); !strings.Contains(r.What, "more than 10 minutes off") {
+		t.Errorf("CLK-03 What = %q, want the skew fallback", r.What)
 	}
 }

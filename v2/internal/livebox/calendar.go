@@ -11,9 +11,12 @@ import (
 	"aam/internal/core/fy"
 	"aam/internal/core/sched"
 	"aam/internal/core/schedule"
+	"aam/internal/core/verify"
 )
 
 // Job names the calendar reports. Target is TargetCloud or TargetNAS for the per-target jobs, "" otherwise.
+// JobWeeklyAudit is never scheduled: weekly_audit rows come only from "Verify now", and the weekly full check
+// runs inside the backup on check nights (P118, P120). The name stays for the NAS spy oracles.
 const (
 	JobBackup        = "backup"
 	JobWeeklyAudit   = "weekly_audit"
@@ -37,6 +40,10 @@ const (
 	StatusPending  = "PENDING_BACKUP"
 )
 
+// Healthy results of a check night's detail.full_check: the check compared at least one file and found no
+// difference, or the year folder is empty at both ends (a next-FY folder from 31 Dec).
+var HealthyFullCheck = []string{verify.FullVerified, verify.FullNothingToCompare}
+
 // Expected mail labels. Both report labels are stored as notifications.kind REPORT (notify.SendReport);
 // the label only tells weekly from monthly. The first-upload INFO is OneOff with fault code AAM-RUN-07.
 const (
@@ -52,7 +59,6 @@ const (
 type LaneConfig struct {
 	CloudSchedule   string // cloud.schedule
 	NASSchedule     string // nas.schedule
-	AuditSchedule   string // jobs.weekly_audit
 	ActivateOn      string // fy.overlap_activate_on, MM-DD
 	OldYearDeadline string // fy.old_year_deadline, MM-DD
 }
@@ -62,7 +68,6 @@ func DefaultLaneConfig() LaneConfig {
 	return LaneConfig{
 		CloudSchedule:   "daily 02:01",
 		NASSchedule:     "daily 21:01",
-		AuditSchedule:   "weekly sun 08:00",
 		ActivateOn:      "12-31",
 		OldYearDeadline: "04-30",
 	}
@@ -75,15 +80,18 @@ type Event struct {
 	Target string
 }
 
-// PassExpect is one expected pass of a backup or weekly_audit occurrence (fy.ExpectedPasses output).
-// At identifies the occurrence; Order is fy.PassOrderCurrent (0), Previous (1) or Next (2).
+// PassExpect is one expected pass of a backup occurrence (fy.ExpectedPasses output).
+// At identifies the occurrence; Order is fy.PassOrderCurrent (0), Previous (1) or Next (2). FullCheck is true on
+// the target's check night (verify.IsCheckNight: NAS Saturday night, cloud Sunday night, the night being the
+// run time minus 12 hours): the backup row then carries detail.full_check with a HealthyFullCheck result.
 type PassExpect struct {
-	At      time.Time
-	Job     string
-	Target  string
-	FY      string
-	Order   int
-	Allowed []string
+	At        time.Time
+	Job       string
+	Target    string
+	FY        string
+	Order     int
+	Allowed   []string
+	FullCheck bool
 }
 
 // MailExpect is one expected mail of the day. Kind is the calendar label (see the Mail* constants).
@@ -130,7 +138,9 @@ type Day struct {
 //     passes and from 2 Apr one (healthy); a previous pass still active after the old-year deadline is held
 //     at the 05:00 maintenance and then drops out;
 //   - no rollover job, no final rows, no activation or announce mails (GO-MAIL-01);
-//   - monthly report at 08:00 on the 1st (sched.MonthlyReportSchedule).
+//   - monthly report at 08:00 on the 1st (sched.MonthlyReportSchedule);
+//   - no scheduled weekly_audit: the weekly full check runs inside the backup on check nights, and those
+//     backup passes have FullCheck set (P118, P120).
 //
 // The result is pure and deterministic. days < 0 is an error.
 func BuildCalendar(lane LaneConfig, start fy.Date, days int) ([]Day, error) {
@@ -144,10 +154,6 @@ func BuildCalendar(lane LaneConfig, start fy.Date, days int) ([]Day, error) {
 	nas, err := schedule.Parse(lane.NASSchedule)
 	if err != nil {
 		return nil, fmt.Errorf("livebox: nas schedule: %w", err)
-	}
-	audit, err := schedule.Parse(lane.AuditSchedule)
-	if err != nil {
-		return nil, fmt.Errorf("livebox: weekly_audit schedule: %w", err)
 	}
 	maint, err := schedule.Parse(sched.MaintenanceSchedule)
 	if err != nil {
@@ -176,7 +182,6 @@ func BuildCalendar(lane LaneConfig, start fy.Date, days int) ([]Day, error) {
 		installed:  start.Start(),
 		cloud:      cloud,
 		nas:        nas,
-		audit:      audit,
 		maint:      maint,
 		weekly:     weekly,
 		monthly:    monthly,
@@ -217,7 +222,6 @@ type calendar struct {
 	installed  time.Time // lane install (start 00:00 IST)
 	cloud      schedule.Spec
 	nas        schedule.Spec
-	audit      schedule.Spec
 	maint      schedule.Spec
 	weekly     schedule.Spec
 	monthly    schedule.Spec
@@ -301,8 +305,6 @@ func (c *calendar) buildDay(i int, d fy.Date, prev *Day) (Day, error) {
 	add(c.maint, JobMaintenance, "")
 	add(c.weekly, JobWeeklyReport, "")
 	add(c.monthly, JobMonthlyReport, "")
-	add(c.audit, JobWeeklyAudit, TargetCloud)
-	add(c.audit, JobWeeklyAudit, TargetNAS)
 	occ = append(occ,
 		occurrence{at: istAt(d, 9, 0), job: JobProbe0900},
 		occurrence{at: istAt(d, 23, 30), job: JobProbe2330},
@@ -318,10 +320,11 @@ func (c *calendar) buildDay(i int, d fy.Date, prev *Day) (Day, error) {
 			if err != nil {
 				return Day{}, err
 			}
+			checkNight := verify.IsCheckNight(o.target, o.at)
 			for _, p := range ps {
 				day.Passes = append(day.Passes, PassExpect{
 					At: o.at, Job: o.job, Target: o.target, FY: p.FY, Order: p.Order,
-					Allowed: []string{StatusSuccess},
+					Allowed: []string{StatusSuccess}, FullCheck: checkNight,
 				})
 			}
 			// Healthy lane: the previous FY is retired by the target's first SUCCESS pass after ActiveSince.
@@ -332,17 +335,6 @@ func (c *calendar) buildDay(i int, d fy.Date, prev *Day) (Day, error) {
 				c.firstUp[o.target] = true
 				day.Mails = append(day.Mails, MailExpect{
 					Kind: MailFirstUpload, Code: CodeFirstUpload, Audience: AudienceAlerts, Count: 1, Target: o.target,
-				})
-			}
-		case JobWeeklyAudit:
-			ps, err := c.passesFor(o.target, o.at)
-			if err != nil {
-				return Day{}, err
-			}
-			for _, p := range ps {
-				day.Passes = append(day.Passes, PassExpect{
-					At: o.at, Job: o.job, Target: o.target, FY: p.FY, Order: p.Order,
-					Allowed: []string{StatusVerified, StatusPending},
 				})
 			}
 		case JobMaintenance:

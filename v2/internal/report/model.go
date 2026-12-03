@@ -10,6 +10,7 @@ import (
 	"aam/internal/buildinfo"
 	"aam/internal/core/faults"
 	"aam/internal/core/status"
+	"aam/internal/core/verify"
 	"aam/internal/store"
 )
 
@@ -39,11 +40,14 @@ type Input struct {
 
 // TargetInput is one enabled target's rows for the period (16 s3).
 type TargetInput struct {
-	Target          string
-	FirstUpload     bool
-	BackupRows      []store.Run
-	AuditRows       []store.Run
-	LastAudit       *store.Run
+	Target      string
+	FirstUpload bool
+	BackupRows  []store.Run
+	AuditRows   []store.Run
+	// CheckRows are the candidates for the last full check of each year, of any age: the newest terminal
+	// weekly_audit row ("Verify now") and the newest backup row whose detail.full_check records a check that ran
+	// (check nights, P118, P120). Build keeps the newest per year.
+	CheckRows       []store.Run
 	NewestGoodPerFY []store.Run
 	LastGood        *store.Run
 }
@@ -73,7 +77,7 @@ type TargetSummary struct {
 	NightsGood, NightsTotal int
 	LastGoodAt              *time.Time
 	Data                    []FYData
-	LastAudit               *AuditLine
+	LastChecks              []CheckLine // the last full check of each year, in FY order
 	FirstUpload             bool
 }
 
@@ -84,11 +88,14 @@ type FYData struct {
 	Bytes *int64
 }
 
-// AuditLine is the last audit verdict line (16 s3).
-type AuditLine struct {
-	StatusLabel string
-	At          time.Time
-	Status      string
+// CheckLine is the last full check of one year: a weekly_audit row ("Verify now") or a backup row of a check
+// night with detail.full_check, whichever is newer.
+type CheckLine struct {
+	FY     string
+	Label  string    // for example "Clean", "Repaired 3 files", "Differences remain (2 files)", "Incomplete"
+	At     time.Time // when the row ended
+	Result string    // a verify.Full* result; "" for a weekly_audit status without one (FAILED, MISSED)
+	RunID  int64
 }
 
 // OpenItem is one open decision (16 s3).
@@ -120,6 +127,7 @@ type TimelineDay struct {
 // Vocabulary of the rows and incidents Build reads (03 s3.2, s3.4, s7.3).
 const (
 	jobBackup           = "backup"
+	jobWeeklyAudit      = "weekly_audit"
 	triggerScheduled    = "scheduled"
 	triggerRetry        = "retry"
 	reasonFirstUpload   = "first_upload"
@@ -177,7 +185,7 @@ type nightGroup struct {
 // targetCheck is what Build keeps per target for the badge rules and the timeline.
 type targetCheck struct {
 	sum         TargetSummary
-	newestAudit *store.Run
+	periodCheck []CheckLine // the newest check of each year among the period's rows
 	groups      []nightGroup
 }
 
@@ -229,13 +237,7 @@ func Build(in Input) Model {
 			at := runAt(*ti.LastGood)
 			sum.LastGoodAt = &at
 		}
-		if ti.LastAudit != nil {
-			sum.LastAudit = &AuditLine{
-				StatusLabel: rowLabel(*ti.LastAudit),
-				At:          runAt(*ti.LastAudit),
-				Status:      ti.LastAudit.Status,
-			}
-		}
+		sum.LastChecks = newestChecks(ti.CheckRows)
 		for _, r := range backup {
 			if isException(r) {
 				tagged = append(tagged, taggedRun{target: ti.Target, run: r})
@@ -248,7 +250,7 @@ func Build(in Input) Model {
 		}
 
 		m.Targets = append(m.Targets, sum)
-		checks = append(checks, targetCheck{sum: sum, newestAudit: newestRun(audits), groups: groups})
+		checks = append(checks, targetCheck{sum: sum, periodCheck: newestChecks(append(append([]store.Run(nil), audits...), backup...)), groups: groups})
 	}
 
 	sort.SliceStable(tagged, func(i, j int) bool { return runBefore(tagged[i].run, tagged[j].run) })
@@ -309,15 +311,10 @@ func Build(in Input) Model {
 		add("Open action needed: "+strings.Join(parts, "; "), true)
 	}
 
-	// Rule 4: newest audit row of a target is AUDIT_FAILED.
-	parts = nil
-	for _, c := range checks {
-		if c.newestAudit != nil && status.Status(c.newestAudit.Status) == status.AuditFailed {
-			parts = append(parts, c.sum.Label)
-		}
-	}
-	if len(parts) > 0 {
-		add("Newest weekly audit found differences: "+strings.Join(parts, "; "), true)
+	// Rule 4: the newest full check of a year in the period left differences (an AUDIT_FAILED weekly_audit row,
+	// or a check night's detail.full_check "differences").
+	if parts = checksWith(checks, verify.FullDifferences); len(parts) > 0 {
+		add("Newest weekly check found differences: "+strings.Join(parts, "; "), true)
 	}
 
 	// Rule 5: a target with a night that was not good.
@@ -348,15 +345,9 @@ func Build(in Input) Model {
 		add(fmt.Sprintf("%d run or audit row(s) need attention in this period", n), false)
 	}
 
-	// Rule 8: newest audit row of a target is AUDIT_INCOMPLETE.
-	parts = nil
-	for _, c := range checks {
-		if c.newestAudit != nil && status.Status(c.newestAudit.Status) == status.AuditIncomplete {
-			parts = append(parts, c.sum.Label)
-		}
-	}
-	if len(parts) > 0 {
-		add("Weekly audit could not finish: "+strings.Join(parts, "; "), false)
+	// Rule 8: the newest full check of a year in the period did not finish.
+	if parts = checksWith(checks, verify.FullIncomplete); len(parts) > 0 {
+		add("Weekly check could not finish: "+strings.Join(parts, "; "), false)
 	}
 
 	// Rule 9: a mail of the period failed.
@@ -631,16 +622,103 @@ func incidentTitle(inc store.Incident) string {
 	return inc.Class
 }
 
-// newestRun returns the row with the latest scheduled_for, then highest id, or nil for no rows.
-func newestRun(rows []store.Run) *store.Run {
-	var best *store.Run
-	for i := range rows {
-		r := rows[i]
-		if best == nil || runBefore(*best, r) {
-			best = &r
+// checkOf is the full check a row records: a terminal weekly_audit row, or a backup row whose detail.full_check
+// says the check ran. ok is false for any other row (a backup without a check, a check that waited).
+func checkOf(r store.Run) (CheckLine, bool) {
+	line := CheckLine{FY: r.FY, At: runAt(r), RunID: r.ID}
+	switch r.Job {
+	case jobWeeklyAudit:
+		st := status.Status(r.Status)
+		if !status.IsTerminal(st) {
+			return CheckLine{}, false
+		}
+		switch st {
+		case status.Verified:
+			line.Result = verify.FullVerified
+		case status.AuditFailed:
+			line.Result = verify.FullDifferences
+		case status.AuditIncomplete:
+			line.Result = verify.FullIncomplete
+		}
+		if line.Result != "" {
+			line.Label = checkLabel(verify.FullCheckRecord{Ran: true, Result: line.Result})
+		} else {
+			line.Label = rowLabel(r)
+		}
+		return line, true
+	case jobBackup:
+		rec, ok := verify.ParseFullCheckRecord(r.ScheduledFor, r.DetailJSON)
+		if !ok || !rec.Ran {
+			return CheckLine{}, false
+		}
+		line.Result = rec.Result
+		line.Label = checkLabel(rec)
+		return line, true
+	}
+	return CheckLine{}, false
+}
+
+// checkLabel is the report wording of a full check result.
+func checkLabel(rec verify.FullCheckRecord) string {
+	switch rec.Result {
+	case verify.FullVerified:
+		return "Clean"
+	case verify.FullNothingToCompare:
+		return "Clean, nothing to compare"
+	case verify.FullRepaired:
+		return "Repaired " + filesText(rec.Repaired)
+	case verify.FullDifferences:
+		if rec.Remaining > 0 {
+			return "Differences remain (" + filesText(rec.Remaining) + ")"
+		}
+		return "Differences remain"
+	case verify.FullIncomplete:
+		return "Incomplete"
+	case verify.FullCouldNotCheck:
+		return "Could not check"
+	}
+	return rec.Result
+}
+
+func filesText(n int) string {
+	if n == 1 {
+		return "1 file"
+	}
+	return fmt.Sprintf("%d files", n)
+}
+
+// newestChecks keeps the newest check of each year among rows (by end time, then id), in FY order.
+func newestChecks(rows []store.Run) []CheckLine {
+	best := map[string]CheckLine{}
+	for _, r := range rows {
+		c, ok := checkOf(r)
+		if !ok {
+			continue
+		}
+		cur, seen := best[c.FY]
+		if !seen || cur.At.Before(c.At) || (cur.At.Equal(c.At) && cur.RunID < c.RunID) {
+			best[c.FY] = c
 		}
 	}
-	return best
+	out := make([]CheckLine, 0, len(best))
+	for _, c := range best {
+		out = append(out, c)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].FY < out[j].FY })
+	return out
+}
+
+// checksWith lists "<target> <FY>" for every year whose newest check in the period has result.
+func checksWith(checks []targetCheck, result string) []string {
+	var parts []string
+	for _, c := range checks {
+		for _, l := range c.periodCheck {
+			if l.Result == result {
+				parts = append(parts, c.sum.Label+" "+l.FY)
+			}
+		}
+	}
+	return parts
 }
 
 // latestRun returns the row with the highest id. rows must not be empty.

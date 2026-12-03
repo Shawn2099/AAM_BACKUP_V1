@@ -13,6 +13,7 @@ import (
 	"aam/internal/config"
 	"aam/internal/core/faults"
 	"aam/internal/core/fy"
+	"aam/internal/core/verify"
 	"aam/internal/mail"
 	"aam/internal/notify"
 	"aam/internal/store"
@@ -179,7 +180,7 @@ func LoadInput(ctx context.Context, db *store.DB, cfg *config.Config, p Period, 
 			ti.FirstUpload = !good
 		}
 
-		if ti.LastAudit, err = db.NewestTerminal(ctx, "weekly_audit", target, ""); err != nil {
+		if ti.CheckRows, err = lastChecks(ctx, db, target, fysOf(append(append([]store.Run(nil), backup...), audits...), currentFY)); err != nil {
 			return Input{}, nil, err
 		}
 		if ti.LastGood, err = db.LastGoodForTarget(ctx, target); err != nil {
@@ -211,6 +212,36 @@ func LoadInput(ctx context.Context, db *store.DB, cfg *config.Config, p Period, 
 	in.OpenIncidents = incidents
 	in.Notifications = notes
 	return in, rows, nil
+}
+
+// checkHistoryRows is how many of a year's newest backup rows lastChecks reads to find the last check night: a
+// week of nights with up to three passes and retries, with room to spare.
+const checkHistoryRows = 60
+
+// lastChecks returns, per year, the candidates for the last full check (TargetInput.CheckRows): the newest
+// terminal weekly_audit row ("Verify now") and the newest backup row whose detail.full_check says the check ran.
+func lastChecks(ctx context.Context, db *store.DB, target string, fys []string) ([]store.Run, error) {
+	var out []store.Run
+	for _, name := range fys {
+		a, err := db.NewestTerminal(ctx, "weekly_audit", target, name)
+		if err != nil {
+			return nil, err
+		}
+		if a != nil {
+			out = append(out, *a)
+		}
+		rows, err := db.BackupRowsNewestFirst(ctx, target, name, checkHistoryRows)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			if rec, ok := verify.ParseFullCheckRecord(r.ScheduledFor, r.DetailJSON); ok && rec.Ran {
+				out = append(out, r)
+				break
+			}
+		}
+	}
+	return out, nil
 }
 
 // TargetNames lists the configured backup targets in job-table order: cloud, then nas when configured.

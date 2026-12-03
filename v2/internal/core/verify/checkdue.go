@@ -10,8 +10,24 @@ import (
 type FullCheckRecord struct {
 	ScheduledFor time.Time `json:"-"`
 	Ran          bool      `json:"ran"`
-	Result       string    `json:"result"` // a Full* result when Ran
-	Why          string    `json:"why"`    // FullCheckWanted's reason when it did not run ("backup_not_good")
+	Result       string    `json:"result"`         // a Full* result when Ran
+	Why          string    `json:"why"`            // FullCheckWanted's reason when it did not run ("backup_not_good")
+	Repaired     int       `json:"repaired_paths"` // paths copied again by the repair
+	Remaining    int       `json:"remaining"`      // differences left after the repair (or all, when no repair ran)
+}
+
+// Clean reports whether the check ran to the end and left no difference: verified, repaired (the second check
+// is clean) or nothing to compare (the year folder is empty at both ends). Incomplete, differences and could not
+// check are not clean, and neither is a check that did not run.
+func (r FullCheckRecord) Clean() bool {
+	if !r.Ran {
+		return false
+	}
+	switch r.Result {
+	case FullVerified, FullRepaired, FullNothingToCompare:
+		return true
+	}
+	return false
 }
 
 // ParseFullCheckRecord reads detail.full_check from a row's detail JSON. ok is false when the row has none

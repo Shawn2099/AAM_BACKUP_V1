@@ -23,11 +23,12 @@ import (
 
 // PlannedPass is one run row the calendar expects for a day (calendar Day.Passes, field for field).
 type PlannedPass struct {
-	Job     string   // backup, weekly_audit, maintenance, weekly_report or monthly_report
-	Target  string   // cloud or nas; "" for jobs without a target
-	FY      string   // FYyy-yy; "" for jobs without an FY
-	Order   int      // pass_order: 0 current, 1 previous, 2 next
-	Allowed []string // healthy statuses for the row, for example SUCCESS
+	Job       string   // backup, maintenance, weekly_report or monthly_report (weekly_audit is never planned)
+	Target    string   // cloud or nas; "" for jobs without a target
+	FY        string   // FYyy-yy; "" for jobs without an FY
+	Order     int      // pass_order: 0 current, 1 previous, 2 next
+	Allowed   []string // healthy statuses for the row, for example SUCCESS
+	FullCheck bool     // a backup pass of a check night: the row carries detail.full_check (GO-ROWS-02)
 }
 
 // PlannedMail is one mail the calendar expects on a day (calendar Day.Mails, field for field).
@@ -171,6 +172,46 @@ func matchPassRows(job, day string, passes []PlannedPass, runs []store.Run) (vio
 	return violations, expected, observed
 }
 
+// matchFullChecks checks detail.full_check of the day's backup rows against the plan: a row of a planned pass
+// with FullCheck must hold a check that ran with a HealthyFullCheck result; a row of a planned pass without it
+// must hold none (on a healthy lane no check is owed from an earlier night). Rows with no planned pass are
+// GO-ROWS-01's business.
+func matchFullChecks(day string, passes []PlannedPass, runs []store.Run) (violations, expected, observed []string) {
+	plan := map[string]bool{}
+	for _, p := range passes {
+		k := passKey(p.Target, p.FY, p.Order)
+		plan[k] = p.FullCheck
+		if p.FullCheck {
+			expected = append(expected, fmt.Sprintf("%s full_check %s", k, strings.Join(HealthyFullCheck, "|")))
+		}
+	}
+	for _, r := range dayRunsOf(runs, "backup", day) {
+		k := passKey(r.Target, r.FY, r.PassOrder)
+		want, planned := plan[k]
+		if !planned {
+			continue
+		}
+		rec, ok := verify.ParseFullCheckRecord(r.ScheduledFor, r.DetailJSON)
+		switch {
+		case !want && ok:
+			observed = append(observed, fmt.Sprintf("%s full_check ran=%v %s", k, rec.Ran, rec.Result))
+			violations = append(violations, fmt.Sprintf("%s: backup row %d %s has a full_check (ran=%v result=%q why=%q) on a night that is not a check night",
+				day, r.ID, k, rec.Ran, rec.Result, rec.Why))
+		case !want:
+		case !ok:
+			observed = append(observed, k+" no full_check")
+			violations = append(violations, fmt.Sprintf("%s: backup row %d %s has no detail.full_check on a check night", day, r.ID, k))
+		default:
+			observed = append(observed, fmt.Sprintf("%s full_check ran=%v %s", k, rec.Ran, rec.Result))
+			if !rec.Ran || !containsString(HealthyFullCheck, rec.Result) {
+				violations = append(violations, fmt.Sprintf("%s: backup row %d %s full_check ran=%v result=%q why=%q, expected %v",
+					day, r.ID, k, rec.Ran, rec.Result, rec.Why, HealthyFullCheck))
+			}
+		}
+	}
+	return violations, expected, observed
+}
+
 func containsString(list []string, s string) bool {
 	for _, x := range list {
 		if x == s {
@@ -193,9 +234,12 @@ func RowsChecks(ctx context.Context, db *store.DB, day PlannedDay, now time.Time
 	v, e, o := matchPassRows("backup", dk, filterPasses(day.Passes, "backup"), runs)
 	out = append(out, newOracleResult("GO-ROWS-01", dk, e, o, v))
 
-	// GO-ROWS-02: weekly_audit rows per target x pass.
+	// GO-ROWS-02: the weekly full check (P118, P120). No weekly_audit row is scheduled (any planned one is
+	// matched, so a lane that plans "Verify now" can still say so); a check night's backup row carries a
+	// healthy detail.full_check, and a backup row of another night carries none.
 	v, e, o = matchPassRows("weekly_audit", dk, filterPasses(day.Passes, "weekly_audit"), runs)
-	out = append(out, newOracleResult("GO-ROWS-02", dk, e, o, v))
+	fv, fe, fo := matchFullChecks(dk, filterPasses(day.Passes, "backup"), runs)
+	out = append(out, newOracleResult("GO-ROWS-02", dk, append(e, fe...), append(o, fo...), append(v, fv...)))
 
 	// GO-ROWS-03: nothing left QUEUED (due) or RUNNING after the drain.
 	var stuck []string

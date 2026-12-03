@@ -58,6 +58,7 @@ const verdictFirstUpload = "first_upload"
 
 // localPrepareFaults end the row FAILED when the prepare fails (spec 13 s6.4 step 2b). Any other
 // prepare fault is a Target.Prepare fault and ends the row AUDIT_INCOMPLETE.
+// AAM-CLK-03 stays for a prepare that names it without a clock record; with a record the clock gate decides first.
 var localPrepareFaults = map[string]bool{
 	faults.CodeCLK03:  true,
 	faults.CodeTOOL01: true,
@@ -303,6 +304,13 @@ func (j *Job) runRow(ctx context.Context, rw RowWriter, t target.Target, cfg *co
 	if len(po.Clock) > 0 {
 		base["clock"] = po.Clock
 	}
+	// The clock gate, the backup run's own rule (guard.DecideClockGate): a check runs only on a confirmed clock.
+	// It comes before every other prepare result, so a target fault after an unconfirmed check cannot hide the
+	// clock as the reason.
+	if gate, checked := auditClockGate(po.Clock); checked && !gate.Run {
+		st, err := j.finish(ctx, rw, row, clockRefusal(gate, base))
+		return st, false, err
+	}
 	if !po.OK {
 		if localPrepareFaults[po.Fault] {
 			st, err := j.finish(ctx, rw, row, Outcome{Status: statusFailed, Fault: po.Fault, Detail: base})
@@ -462,6 +470,41 @@ func (j *Job) runRow(ctx context.Context, rw RowWriter, t target.Target, cfg *co
 	// Step i: terminal write of the row.
 	st, err := j.finish(ctx, rw, row, Outcome{Status: v.Status, Fault: v.Fault, Detail: detail})
 	return st, false, err
+}
+
+// NotRunClock is detail.audit.not_run of a check refused by the clock gate.
+const NotRunClock = "clock_not_confirmed"
+
+// auditClockGate applies the backup run's clock rule (guard.DecideClockGate) to the clock record of the prepare.
+// checked is false when no clock check is wired (no record), which the backup run also lets through
+// ("clock_not_wired"). A record that does not parse, or has no result, is a clock that could not be checked.
+func auditClockGate(rec json.RawMessage) (gate guard.ClockGate, checked bool) {
+	if len(rec) == 0 {
+		return guard.ClockGate{Run: true}, false
+	}
+	var c struct {
+		Result string `json:"result"`
+	}
+	if json.Unmarshal(rec, &c) != nil {
+		c.Result = ""
+	}
+	return guard.DecideClockGate(c.Result), true
+}
+
+// clockRefusal is the terminal write of a check that did not run because the clock is not confirmed: FAILED with
+// AAM-CLK-03 for a wrong clock and AAM-CLK-02 for one that could not be checked (both close at the first confirmed
+// check). ARCHITECTURE s11 lets nothing run on an unconfirmed clock and names no exception for "Verify now".
+func clockRefusal(gate guard.ClockGate, base map[string]any) Outcome {
+	code := faults.CodeCLK02
+	if gate.RaiseWrong {
+		code = faults.CodeCLK03
+	}
+	base["audit"] = map[string]any{
+		"not_run": NotRunClock,
+		"reason":  gate.Reason,
+		"note":    "Verify now did not run: the server clock is not confirmed.",
+	}
+	return Outcome{Status: statusFailed, Fault: code, Detail: base}
 }
 
 // finish writes the terminal row and returns its status.

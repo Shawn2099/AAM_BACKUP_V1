@@ -241,37 +241,63 @@ func TestLBORA01RowsBackupPassFail(t *testing.T) {
 	})
 }
 
-// ---- LB-ORA-02 GO-ROWS-02: weekly_audit rows per target x pass ----
+// ---- LB-ORA-02 GO-ROWS-02: the weekly full check inside the check night's backup (P118, P120) ----
 
-func TestLBORA02RowsWeeklyAuditPassFail(t *testing.T) {
-	sunday := orrIST(2027, time.April, 4, 0, 0)
-	at := sunday.Add(8 * time.Hour)
-	day := PlannedDay{Date: sunday, Passes: []PlannedPass{
-		{Job: "weekly_audit", Target: "cloud", FY: "FY27-28", Order: 0, Allowed: []string{"VERIFIED", "PENDING_BACKUP"}},
-		{Job: "weekly_audit", Target: "nas", FY: "FY27-28", Order: 0, Allowed: []string{"VERIFIED", "PENDING_BACKUP"}},
-	}}
-	cloud := orrRow{Job: "weekly_audit", Target: "cloud", FY: "FY27-28", At: at, Status: "VERIFIED"}
-	nas := orrRow{Job: "weekly_audit", Target: "nas", FY: "FY27-28", At: at, Status: "PENDING_BACKUP"}
-	run := func(t *testing.T, rows ...orrRow) Check {
+// orrDay is Monday: its 02:01 cloud run is Sunday night, the cloud check night; the 21:01 NAS run is not a
+// check night (the NAS one is Saturday).
+func TestLBORA02RowsFullCheckPassFail(t *testing.T) {
+	plan := orrBackupPlan()
+	plan[0].FullCheck, plan[1].FullCheck = true, true
+	day := PlannedDay{Date: orrDay, Passes: plan}
+	const verified = `{"full_check":{"ran":true,"result":"verified","compared":3}}`
+	const empty = `{"full_check":{"ran":true,"result":"nothing_to_compare"}}`
+	healthy := func() []orrRow {
+		rows := orrBackupRows(orrDay)
+		rows[0].Detail, rows[1].Detail = verified, empty
+		return rows
+	}
+	run := func(t *testing.T, rows []orrRow) Check {
 		db := orrOpen(t)
 		orrInsertAll(t, db, rows)
 		return orrFind(t, orrRowsChecks(t, db, day, orrAfter), "GO-ROWS-02")
 	}
 
 	t.Run("pass", func(t *testing.T) {
-		orrWant(t, run(t, cloud, nas), Pass)
+		orrWant(t, run(t, healthy()), Pass)
 	})
-	t.Run("missing nas audit", func(t *testing.T) {
-		c := run(t, cloud)
+	t.Run("check night without full_check", func(t *testing.T) {
+		rows := healthy()
+		rows[1].Detail = ""
+		c := run(t, rows)
 		orrWant(t, c, Fail)
-		orrHasEvidence(t, c, "no weekly_audit row for nas/FY27-28/0")
+		orrHasEvidence(t, c, "cloud/FY26-27/1 has no detail.full_check on a check night")
 	})
-	t.Run("failed audit", func(t *testing.T) {
-		bad := nas
-		bad.Status, bad.Reason, bad.Fault = "FAILED", "fault", faults.CodeSYS13
-		c := run(t, cloud, bad)
+	t.Run("check incomplete", func(t *testing.T) {
+		rows := healthy()
+		rows[0].Detail = `{"full_check":{"ran":true,"result":"incomplete"}}`
+		c := run(t, rows)
 		orrWant(t, c, Fail)
-		orrHasEvidence(t, c, "status FAILED")
+		orrHasEvidence(t, c, `result="incomplete"`)
+	})
+	t.Run("check waited", func(t *testing.T) {
+		rows := healthy()
+		rows[0].Detail = `{"full_check":{"ran":false,"why":"backup_not_good"}}`
+		c := run(t, rows)
+		orrWant(t, c, Fail)
+		orrHasEvidence(t, c, `why="backup_not_good"`)
+	})
+	t.Run("full_check on another night", func(t *testing.T) {
+		rows := healthy()
+		rows[2].Detail = verified
+		c := run(t, rows)
+		orrWant(t, c, Fail)
+		orrHasEvidence(t, c, "nas/FY27-28/0 has a full_check")
+	})
+	t.Run("scheduled weekly_audit row", func(t *testing.T) {
+		rows := append(healthy(), orrRow{Job: "weekly_audit", Target: "cloud", FY: "FY27-28", At: orrDay.Add(8 * time.Hour), Status: "VERIFIED"})
+		c := run(t, rows)
+		orrWant(t, c, Fail)
+		orrHasEvidence(t, c, "unexpected weekly_audit row")
 	})
 }
 

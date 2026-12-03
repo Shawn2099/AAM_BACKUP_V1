@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/johnfercher/maroto/v2"
@@ -84,7 +85,7 @@ func RenderPDF(m Model) ([]byte, error) {
 		p1.Add(row.New(7).Add(
 			text.NewCol(4, pdfSafe(tgt.Label), props.Text{Size: 10, Style: fontstyle.Bold}),
 			text.NewCol(4, pdfSafe(fmt.Sprintf("Nights good: %d / %d", tgt.NightsGood, tgt.NightsTotal)), props.Text{Size: 10}),
-			text.NewCol(4, pdfSafe("Last audit: "+pdfAuditLabel(tgt.LastAudit)), props.Text{Size: 10}),
+			text.NewCol(4, pdfSafe("Last check: "+pdfCheckLabel(tgt.LastChecks)), props.Text{Size: 10}),
 		))
 		if len(tgt.Data) > 0 {
 			var parts []string
@@ -201,11 +202,15 @@ func pdfBadgeColor(b Badge) *props.Color {
 	}
 }
 
-func pdfAuditLabel(a *AuditLine) string {
-	if a == nil {
+func pdfCheckLabel(lines []CheckLine) string {
+	if len(lines) == 0 {
 		return "none"
 	}
-	return fmt.Sprintf("%s (%s)", a.StatusLabel, a.At.In(buildinfo.IST()).Format("2006-01-02"))
+	parts := make([]string, 0, len(lines))
+	for _, l := range lines {
+		parts = append(parts, fmt.Sprintf("%s %s (%s)", l.FY, l.Label, l.At.In(buildinfo.IST()).Format("2006-01-02")))
+	}
+	return strings.Join(parts, "; ")
 }
 
 func pdfFooterText(m Model) string {
@@ -215,18 +220,21 @@ func pdfFooterText(m Model) string {
 			server = u.Hostname()
 		}
 	}
-	lastAudit := "none"
+	lastCheck := "none"
+	var newest time.Time
 	for _, tgt := range m.Targets {
-		if tgt.LastAudit != nil {
-			lastAudit = tgt.LastAudit.At.In(buildinfo.IST()).Format("2006-01-02")
-			break
+		for _, l := range tgt.LastChecks {
+			if l.At.After(newest) {
+				newest = l.At
+				lastCheck = l.At.In(buildinfo.IST()).Format("2006-01-02")
+			}
 		}
 	}
 	ver := m.AppVersion
 	if ver == "" {
 		ver = buildinfo.Version
 	}
-	return fmt.Sprintf("%s  |  %s  |  %s  |  last audit %s", m.FirmName, server, ver, lastAudit)
+	return fmt.Sprintf("%s  |  %s  |  %s  |  last check %s", m.FirmName, server, ver, lastCheck)
 }
 
 func pdfHumanBytes(b int64) string {

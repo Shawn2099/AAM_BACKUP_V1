@@ -367,7 +367,6 @@ min_delete_floor_files = 20
 no_output_minutes = 45
 
 [jobs]
-weekly_audit = "weekly sun 08:00"
 audit_max_hours = 8
 weekly_report = true
 monthly_report = true
@@ -458,7 +457,7 @@ func newLbEnv(t *testing.T, c lbConf) (*lbEnv, error) {
 	if err != nil {
 		return nil, fmt.Errorf("lane config.toml: %w", err)
 	}
-	_ = warns // schedule-overlap warnings are expected (cloud window overlaps the Sunday audit)
+	_ = warns // no weekly_audit schedule: the weekly full check runs inside the backup on check nights (P118, P120)
 	e.Cfg = cfg
 	if e.LaneCfgSHA, err = lbSHA256File(e.Paths.Config()); err != nil {
 		return nil, err

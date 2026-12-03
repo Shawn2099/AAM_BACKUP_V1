@@ -113,7 +113,7 @@ func lbPlanned(d livebox.Day) livebox.PlannedDay {
 		FYFolders: d.FYFolders,
 	}
 	for _, p := range d.Passes {
-		pd.Passes = append(pd.Passes, livebox.PlannedPass{Job: p.Job, Target: p.Target, FY: p.FY, Order: p.Order, Allowed: p.Allowed})
+		pd.Passes = append(pd.Passes, livebox.PlannedPass{Job: p.Job, Target: p.Target, FY: p.FY, Order: p.Order, Allowed: p.Allowed, FullCheck: p.FullCheck})
 	}
 	for _, e := range d.Events {
 		switch e.Job {

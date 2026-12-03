@@ -34,7 +34,7 @@ func modelRun(id int64, trigger, fy, st string, sched time.Time) store.Run {
 // modelAudit is a weekly_audit row of the cloud target.
 func modelAudit(id int64, st string, sched time.Time) store.Run {
 	return store.Run{
-		ID: id, Job: "weekly_audit", Target: modelTarget, Trigger: "scheduled",
+		ID: id, Job: "weekly_audit", Target: modelTarget, FY: "FY26-27", Trigger: "scheduled",
 		Status: st, ScheduledFor: sched, DetailJSON: "{}",
 	}
 }
@@ -79,7 +79,7 @@ func modelHealthy() Input {
 			Target:          modelTarget,
 			BackupRows:      []store.Run{night},
 			AuditRows:       []store.Run{audit},
-			LastAudit:       &audit,
+			CheckRows:       []store.Run{audit},
 			NewestGoodPerFY: []store.Run{night},
 			LastGood:        &night,
 		}},
@@ -279,7 +279,7 @@ func TestRPT010_BadgeEachRuleIsolated(t *testing.T) {
 			mutate: func(in *Input) {
 				audit := modelAudit(101, "AUDIT_FAILED", ist(2026, 11, 22, 6, 0))
 				in.Targets[0].AuditRows = []store.Run{audit}
-				in.Targets[0].LastAudit = &audit
+				in.Targets[0].CheckRows = []store.Run{audit}
 			},
 			wantBadge: BadgeAtRisk, wantReasons: 0,
 		},
@@ -319,7 +319,7 @@ func TestRPT010_BadgeEachRuleIsolated(t *testing.T) {
 			mutate: func(in *Input) {
 				audit := modelAudit(101, "AUDIT_INCOMPLETE", ist(2026, 11, 22, 6, 0))
 				in.Targets[0].AuditRows = []store.Run{audit}
-				in.Targets[0].LastAudit = &audit
+				in.Targets[0].CheckRows = []store.Run{audit}
 			},
 			wantBadge: BadgeAttentionNeeded, wantReasons: 2,
 		},

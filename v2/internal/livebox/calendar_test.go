@@ -58,6 +58,7 @@ const (
 	calDeltaAnnounceMail  = "Python announce mail on 1 Apr; Go sends none (notify.go:819, GO-MAIL-01)"
 	calDeltaMonthlyTime   = "Python monthly report 08:30; Go monthly_report 08:00 (sched.MonthlyReportSchedule)"
 	calDeltaRolloverTime  = "Python rollover_check 06:00; Go maintenance 05:00 (sched.MaintenanceSchedule), no rollover job"
+	calDeltaNoAudit       = "Python weekly audit rows on Sundays; Go schedules none: the weekly full check runs inside the backup on check nights (P118, P120), LB-CAL-11"
 )
 
 type pyGolden struct {
@@ -372,8 +373,8 @@ func calCheckFinals(t *testing.T, g pyGolden) {
 }
 
 // LB-CAL-05: per-day, per-target backup pass FYs equal Python backup_rows, except the explicit
-// calBackupDeltas table (exact match on both sides). Audit passes (Sundays) must equal Python with no
-// exceptions.
+// calBackupDeltas table (exact match on both sides). Python's Sunday audit rows have no Go counterpart
+// (calDeltaNoAudit): Go plans no weekly_audit pass on any day.
 func TestLBCAL05_BackupPassCounts(t *testing.T) {
 	for _, tc := range []struct {
 		name, start string
@@ -388,6 +389,7 @@ func TestLBCAL05_BackupPassCounts(t *testing.T) {
 			calCheckFinals(t, g)
 			dates := calGoldenDates(g)
 			used := map[string]bool{}
+			pyAudits := 0
 			for i, d := range days {
 				py := g.PerDay[i]
 				for _, target := range []string{TargetCloud, TargetNAS} {
@@ -413,13 +415,13 @@ func TestLBCAL05_BackupPassCounts(t *testing.T) {
 					}
 				}
 				for _, target := range []string{TargetCloud, TargetNAS} {
-					goA := calGoFYs(d, JobWeeklyAudit, target)
-					pyA := calPyAuditFYs(py, target)
-					if !calSameStrings(goA, pyA) {
-						t.Errorf("%s %s: audit passes go=%v python=%v", py.Date, target, goA, pyA)
+					if goA := calGoFYs(d, JobWeeklyAudit, target); len(goA) > 0 {
+						t.Errorf("%s %s: audit passes go=%v, want none (%s)", py.Date, target, goA, calDeltaNoAudit)
 					}
+					pyAudits += len(calPyAuditFYs(py, target))
 				}
 			}
+			t.Logf("documented delta: %d python audit passes, go 0 (%s)", pyAudits, calDeltaNoAudit)
 			for _, dl := range calBackupDeltas {
 				if !dates[dl.Date] {
 					continue
@@ -509,7 +511,6 @@ func TestLBCAL07_EventTimes(t *testing.T) {
 	lane := DefaultLaneConfig()
 	cloud := mustSpec(t, lane.CloudSchedule)
 	nas := mustSpec(t, lane.NASSchedule)
-	audit := mustSpec(t, lane.AuditSchedule)
 	maint := mustSpec(t, sched.MaintenanceSchedule)
 	weekly := mustSpec(t, sched.WeeklyReportSchedule)
 	monthly := mustSpec(t, sched.MonthlyReportSchedule)
@@ -536,8 +537,6 @@ func TestLBCAL07_EventTimes(t *testing.T) {
 				spec = cloud
 			case ev.Job == JobBackup && ev.Target == TargetNAS:
 				spec = nas
-			case ev.Job == JobWeeklyAudit:
-				spec = audit
 			case ev.Job == JobMaintenance:
 				spec = maint
 			case ev.Job == JobWeeklyReport:
@@ -569,13 +568,7 @@ func TestLBCAL07_EventTimes(t *testing.T) {
 		if counts[JobProbe0900] != 1 || counts[JobProbe2330] != 1 {
 			t.Errorf("%s: probes 09:00=%d 23:30=%d, want 1 each", d.Date.String(), counts[JobProbe0900], counts[JobProbe2330])
 		}
-		wantAudit := 0
-		if d.Flags.Sunday {
-			wantAudit = 2
-		}
-		if counts["weekly_audit/cloud"]+counts["weekly_audit/nas"] != wantAudit {
-			t.Errorf("%s: audit events %d, want %d", d.Date.String(), counts["weekly_audit/cloud"]+counts["weekly_audit/nas"], wantAudit)
-		}
+		// No scheduled weekly_audit (calDeltaNoAudit): an audit event would fail as an unknown job above.
 		wantWeekly := 0
 		if d.Weekday == time.Monday {
 			wantWeekly = 1
@@ -818,5 +811,42 @@ func TestLBCAL11_PureAndDaysGuard(t *testing.T) {
 	bad.ActivateOn = "04-15"
 	if _, err := BuildCalendar(bad, start, 1); err == nil {
 		t.Errorf("activate on 04-15 (April-September): want an error")
+	}
+}
+
+// LB-CAL-11: the weekly full check runs inside the backup on check nights (P88, P118, P120). Every backup pass
+// of a check night has FullCheck, no other pass has it, and no weekly_audit pass is planned. With the lane
+// schedules, the NAS check night is the Saturday 21:01 run and the cloud one the Monday 02:01 run (Sunday night:
+// the night is the run time minus 12 hours), so each target has exactly one check night a week.
+func TestLBCAL11_CheckNights(t *testing.T) {
+	days := calBuild(t, "2026-10-01", 728)
+	perWeek := map[string]map[string]bool{} // target -> ISO week -> seen
+	for _, d := range days {
+		for _, p := range d.Passes {
+			if p.Job == JobWeeklyAudit {
+				t.Fatalf("%s: planned weekly_audit pass %+v", d.Date.String(), p)
+			}
+			if p.Job != JobBackup {
+				continue
+			}
+			wd := p.At.In(buildinfo.IST()).Weekday()
+			want := (p.Target == TargetNAS && wd == time.Saturday) || (p.Target == TargetCloud && wd == time.Monday)
+			if p.FullCheck != want {
+				t.Errorf("%s %s %s at %s (%s): FullCheck=%v, want %v", d.Date.String(), p.Target, p.FY, p.At.Format("15:04"), wd, p.FullCheck, want)
+			}
+			if p.FullCheck {
+				y, w := p.At.ISOWeek()
+				key := fmt.Sprintf("%d-%02d", y, w)
+				if perWeek[p.Target] == nil {
+					perWeek[p.Target] = map[string]bool{}
+				}
+				perWeek[p.Target][key] = true
+			}
+		}
+	}
+	for _, target := range []string{TargetCloud, TargetNAS} {
+		if n := len(perWeek[target]); n < 103 || n > 105 {
+			t.Errorf("%s: check nights in %d ISO weeks over 728 days, want about 104", target, n)
+		}
 	}
 }

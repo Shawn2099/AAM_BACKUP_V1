@@ -16,6 +16,7 @@ import (
 	"aam/internal/config"
 	"aam/internal/core/faults"
 	"aam/internal/core/status"
+	"aam/internal/core/verify"
 	"aam/internal/mail"
 	"aam/internal/paths"
 	"aam/internal/secrets"
@@ -331,6 +332,13 @@ func (n *Notifier) closeMatchingForRun(ctx context.Context, run store.Run, info 
 		Mode:     mode,
 		Verdicts: verdicts,
 	}
+	// A backup pass on a check night carries the weekly full check in detail.full_check (P118, P120); a clean
+	// one closes the audit incident of its destination and year.
+	if run.Job == "backup" {
+		if rec, ok := verify.ParseFullCheckRecord(run.ScheduledFor, run.DetailJSON); ok {
+			out.FullCheckClean = rec.Clean()
+		}
+	}
 	for _, inc := range open {
 		if run.Target == "" && (inc.Target != "" || inc.Job != run.Job) {
 			continue
@@ -339,7 +347,9 @@ func (n *Notifier) closeMatchingForRun(ctx context.Context, run store.Run, info 
 		if inc.FY != "" && inc.FY != run.FY && !isTargetGuard {
 			continue
 		}
-		if inc.Class == "audit" {
+		// weekly_audit rows ("Verify now") close audit incidents per occurrence (AuditEnd); a backup row closes
+		// them per pass through ClosesIncident.
+		if inc.Class == "audit" && run.Job != "backup" {
 			continue
 		}
 		guard := ""

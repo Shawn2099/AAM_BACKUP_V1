@@ -744,6 +744,72 @@ func TestVER108_PrepareLocalFault(t *testing.T) {
 	}
 }
 
+// TestAuditClockGate: "Verify now" uses the backup run's clock rule (guard.DecideClockGate). Only a confirmed
+// clock runs the check. A wrong clock ends FAILED AAM-CLK-03 and one that could not be checked FAILED AAM-CLK-02,
+// even when the prepare itself went on (UNVERIFIED) or failed on the target after the check; the detail says it
+// did not run because of the clock, no snapshot is made and no check runs. No clock record (no clock wired) runs.
+func TestAuditClockGate(t *testing.T) {
+	cases := []struct {
+		name       string
+		clock      string // "" = no record
+		prepOK     bool
+		prepFault  string
+		wantStatus string
+		wantFault  string
+		wantReason string
+	}{
+		{"wrong clock", `{"result":"SKEWED","skew_s":900,"source":"google"}`, false, "AAM-CLK-03", "FAILED", "AAM-CLK-03", "clock_wrong"},
+		{"cannot check, prepare went on", `{"result":"UNVERIFIED","skew_s":0,"source":"none","plausible":true}`, true, "", "FAILED", "AAM-CLK-02", "clock_cannot_check"},
+		{"cannot check, target fault after", `{"result":"UNVERIFIED","skew_s":0,"source":"none"}`, false, "NAS-02", "FAILED", "AAM-CLK-02", "clock_cannot_check"},
+		{"unreadable record", `{"skew_s":0}`, true, "", "FAILED", "AAM-CLK-02", "clock_cannot_check"},
+		{"confirmed", `{"result":"OK","skew_s":1,"source":"google"}`, true, "", "VERIFIED", "", ""},
+		{"not wired", "", true, "", "VERIFIED", "", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fx := newFixture(t, fixtureOpt{})
+			fx.rw.prepare = func(row store.Run, _ target.Target) (PrepareOutcome, error) {
+				po := PrepareOutcome{OK: tc.prepOK, Fault: tc.prepFault, FYActionsAllowed: true}
+				if tc.clock != "" {
+					po.Clock = json.RawMessage(tc.clock)
+				}
+				return po, nil
+			}
+			row := fx.addAuditRow("cloud", auditFY, 1, fx.deadline(6*time.Hour))
+			fx.checkRule(row, 0, cleanDiff)
+			fx.mustRun(row)
+
+			final := fx.finalOf(row.ID)
+			if final.Status != tc.wantStatus || final.Fault != tc.wantFault {
+				t.Fatalf("final = (%s, %s), want (%s, %s)", final.Status, final.Fault, tc.wantStatus, tc.wantFault)
+			}
+			checks := len(fx.checksFor(row.ID))
+			if tc.wantReason == "" {
+				if checks != 1 {
+					t.Fatalf("check calls = %d, want 1", checks)
+				}
+				return
+			}
+			if checks != 0 {
+				t.Fatalf("check calls = %d, want 0 (the check must not run on an unconfirmed clock)", checks)
+			}
+			a := section(t, final.Detail, "audit")
+			if a["not_run"] != NotRunClock || a["reason"] != tc.wantReason {
+				t.Fatalf("detail.audit = %v, want not_run %s, reason %s", a, NotRunClock, tc.wantReason)
+			}
+			if _, ok := final.Detail["snapshot"]; ok {
+				t.Fatalf("a snapshot was taken for a refused check: %v", final.Detail["snapshot"])
+			}
+			if _, ok := final.Detail["clock"]; !ok {
+				t.Fatal("the clock record is not in the detail")
+			}
+			if ft := fx.eventsOf("finish_target", 0); len(ft) != 1 {
+				t.Fatalf("FinishTarget calls = %d, want 1 (the NAS must still be shut down)", len(ft))
+			}
+		})
+	}
+}
+
 // TestVER109_BudgetMissed: a row with 30 s of budget left is MISSED/budget and its check never runs.
 // Both paths are covered: the head check refuses, or the head check passes and step e refuses.
 func TestVER109_BudgetMissed(t *testing.T) {

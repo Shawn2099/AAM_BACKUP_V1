@@ -3,10 +3,12 @@
 package trace
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A good night: tick, one NAS occurrence with two year passes, one rerun in the second pass.
@@ -214,4 +216,139 @@ func TestStartupCleanupException(t *testing.T) {
 	// Without the startup occ, S3 alone still lacks S1.
 	plain := strings.ReplaceAll(s, `"occ":"startup"`, `"occ":"nas@x"`)
 	expect(t, "S3 without S1", mustParse(t, plain), CheckOrder)
+}
+
+// tb builds the records of one boot with rising seq. Each call adds a start and an end of step (end outcome and
+// reason; data on the end).
+type tb struct {
+	recs []Rec
+	ts   time.Time
+}
+
+func (b *tb) rec(step, edge string, run int64, outcome, reason, data string) {
+	b.ts = b.ts.Add(time.Second)
+	r := Rec{TS: b.ts, Seq: int64(len(b.recs) + 1), Boot: "b1", Step: step, Edge: edge, Run: run, Occ: "nas@2026-12-22T21:30:00+05:30",
+		Outcome: outcome, Reason: reason}
+	if data != "" {
+		r.Data = json.RawMessage(data)
+	}
+	b.recs = append(b.recs, r)
+}
+
+func (b *tb) step(step string, run int64, outcome, reason, data string) {
+	b.rec(step, Start, run, "", "", "")
+	b.rec(step, End, run, outcome, reason, data)
+}
+
+// full adds a whole good run of row run (S1 to S10), with data on the S10 end.
+func (b *tb) full(run int64, s10 string) {
+	for _, s := range []string{"S1", "S2", "S3", "S4", "S5", "S6", "S7", "S7a", "S7f", "S8", "S9"} {
+		b.step(s, run, "ok", "", "")
+	}
+	b.step("S10", run, "ok", "", s10)
+}
+
+// paused adds a run of rows that stops at the clock gate: S2 block with the pause reason, then S9 and S10.
+func (b *tb) paused(run int64, reason string, waiting string) {
+	b.step("S1", run, "ok", "", "")
+	b.step("S2", run, "block", reason, `{"paused":true,"rows_waiting":`+waiting+`}`)
+	b.step("S9", run, "ok", "", "")
+	b.step("S10", run, "ok", "", `{"rows":[]}`)
+}
+
+func newTB() *tb {
+	return &tb{ts: time.Date(2026, 12, 22, 21, 30, 0, 0, time.FixedZone("IST", 5*3600+1800))}
+}
+
+func orderFindings(recs []Rec) []Finding {
+	var out []Finding
+	for _, f := range Check(recs) {
+		if f.Check == CheckOrder {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// A run paused by the clock and picked again starts at S1 again for the same occurrence: no finding, once or
+// several times, for either pause reason; and the resumed run's own order is still checked.
+func TestRepeatedS1AfterClockPause(t *testing.T) {
+	b := newTB()
+	b.paused(7, "clock_wrong", "[7,8]")
+	b.full(7, `{"rows":[]}`)
+	if f := Check(b.recs); len(f) != 0 {
+		t.Fatalf("paused then resumed: %v", f)
+	}
+
+	b = newTB()
+	b.paused(7, "clock_cannot_check", "[7]")
+	b.paused(7, "clock_cannot_check", "[7]")
+	b.paused(7, "clock_wrong", "[7]")
+	b.full(7, `{"rows":[]}`)
+	if f := Check(b.recs); len(f) != 0 {
+		t.Fatalf("paused three times then run: %v", f)
+	}
+
+	// Paused until the deadline: the last pick ends S1 skip and the rows end MISSED (S7, S7f).
+	b = newTB()
+	b.paused(7, "clock_wrong", "[7]")
+	b.step("S1", 7, "skip", "no_pass_to_run", "")
+	b.step("S7", 7, "skip", "budget", "")
+	b.step("S7f", 7, "skip", "budget", "")
+	b.step("S9", 7, "ok", "", "")
+	b.step("S10", 7, "ok", "", `{"rows":[]}`)
+	if f := Check(b.recs); len(f) != 0 {
+		t.Fatalf("paused until the deadline: %v", f)
+	}
+
+	// The resumed run skips the snapshot step: still a breach.
+	b = newTB()
+	b.paused(7, "clock_wrong", "[7]")
+	for _, s := range []string{"S1", "S2", "S4", "S5", "S6", "S7"} {
+		b.step(s, 7, "ok", "", "")
+	}
+	if f := orderFindings(b.recs); len(f) != 1 || !strings.Contains(f[0].Text, "S3 never started") {
+		t.Fatalf("resumed run without S3: %v", f)
+	}
+
+	// A new S1 for a row that was not waiting is not the paused run.
+	b = newTB()
+	b.paused(7, "clock_wrong", "[7]")
+	b.full(9, `{"rows":[]}`)
+	if f := orderFindings(b.recs); len(f) != 1 || !strings.Contains(f[0].Text, "S1 started again") {
+		t.Fatalf("S1 of another row after a pause: %v", f)
+	}
+}
+
+// A transport retry row runs on its own: its S1 follows the S10 that named it (data.rows[].retry_row).
+func TestRepeatedS1ForTransportRetry(t *testing.T) {
+	b := newTB()
+	b.full(7, `{"rows":[{"run":7,"status":"FAILED","notified_at":"S7f","retry_row":12}]}`)
+	b.full(12, `{"rows":[{"run":12,"status":"SUCCESS","notified_at":"S7f"}]}`)
+	if f := Check(b.recs); len(f) != 0 {
+		t.Fatalf("retry row run: %v", f)
+	}
+	// A second run of the same retry row is not allowed by that one retry.
+	b.full(12, `{"rows":[]}`)
+	if f := orderFindings(b.recs); len(f) != 1 || !strings.Contains(f[0].Text, "S1 started again") {
+		t.Fatalf("retry row run twice: %v", f)
+	}
+}
+
+// A repeated S1 after a run that ended normally (no pause, no retry) is still a breach.
+func TestRepeatedS1WithoutPauseOrRetry(t *testing.T) {
+	b := newTB()
+	b.full(7, `{"rows":[{"run":7,"status":"SUCCESS"}]}`)
+	b.full(7, `{"rows":[]}`)
+	if f := orderFindings(b.recs); len(f) != 1 || !strings.Contains(f[0].Text, "S1 started again") {
+		t.Fatalf("repeat after a normal end: %v", f)
+	}
+	// A stop at S2 for another reason is not a pause.
+	b = newTB()
+	b.step("S1", 7, "ok", "", "")
+	b.step("S2", 7, "fail", "aborted", "")
+	b.full(7, `{"rows":[]}`)
+	if f := orderFindings(b.recs); len(f) != 1 {
+		t.Fatalf("repeat after a failed S2: %v", f)
+	}
 }
