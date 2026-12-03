@@ -199,7 +199,7 @@ func TestInputsRefused(t *testing.T) {
 
 // TestAnswersAreValidForTheProduct: the answers file the driver writes is read by the product's own
 // setup.Answers and gives a config that config.Validate accepts (with the NAS address not local, as in the
-// lab build, which drops TEST-NET-1 from this machine's addresses only in the nas target; see the report).
+// lab build, which drops TEST-NET-1 from this machine's addresses in config.DefaultEnv and the nas target).
 func TestAnswersAreValidForTheProduct(t *testing.T) {
 	in := inputs(t)
 	b, err := Answers(in)
@@ -228,13 +228,25 @@ func TestAnswersAreValidForTheProduct(t *testing.T) {
 	}
 	if cfg.NAS == nil || cfg.NAS.Path != `\\`+in.Plan.NASIP+`\`+in.Plan.ShareName+`\main` || cfg.NAS.Schedule != "daily 21:30" ||
 		cfg.NAS.MaxHours != 3 || !cfg.NAS.WOL.Enabled || !cfg.NAS.ShutdownAfterBackup || cfg.Cloud.Schedule != "daily 23:30" ||
-		cfg.Source.Mode != "fy" || cfg.Source.Path != in.Plan.Source {
+		cfg.Source.Mode != "fy" || cfg.Source.Path != in.Plan.Source ||
+		cfg.Cloud.MaxHours != 3 || cfg.NAS.VersionsRetentionDays != 90 {
 		t.Fatalf("config %+v nas %+v", cfg, cfg.NAS)
 	}
 	// The fake key passes set-secret's check.
 	k, _ := os.ReadFile(in.Plan.CloudKey)
 	if _, err := secrets.ValidateGCSKey(k); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestWindowHours(t *testing.T) {
+	for _, c := range []struct {
+		at, end string
+		want    int
+	}{{"23:00", "06:00", 7}, {"21:30", "04:00", 7}, {"23:30", "02:30", 3}, {"10:00", "10:00", 23}, {"23:00", "", 0}, {"x", "06:00", 0}} {
+		if got := windowHours(c.at, c.end); got != c.want {
+			t.Errorf("windowHours(%q, %q) = %d, want %d", c.at, c.end, got, c.want)
+		}
 	}
 }
 

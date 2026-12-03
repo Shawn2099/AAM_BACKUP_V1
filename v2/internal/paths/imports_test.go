@@ -37,7 +37,7 @@ var packageLayers = map[string]int{
 	"clockcheck": 1,
 	"source":     1,
 	"flowtrace":  1,
-	"lab":        1, // lab settings file (testseams builds only); stdlib only, imported by app, cli and setup
+	"lab":        1, // lab settings file (testseams builds only); stdlib only, imported by app, cli, setup and config
 	// L2 tools and legs
 	"rclone": 2,
 	"cloud":  2,
@@ -87,6 +87,7 @@ var l4Order = map[string]int{
 var l1AllowedPeers = map[string]map[string]bool{
 	"secrets": {"winsys": true},
 	"store":   {"config": true},
+	"config":  {"lab": true}, // the lab's NAS-address exception in config.DefaultEnv (testseams builds only)
 }
 
 func checkLayerImport(fromPkg, toPkg string) error {

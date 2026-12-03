@@ -65,7 +65,7 @@ func NewNAS(e *Env) (*NAS, error) {
 	n := &NAS{e: e, mac: mac, baseBoot: e.Sc.NASBoot(), bootDelay: e.Sc.NASBoot(), shutMode: nasoff.Mode{Mode: nasoff.Accepted},
 		held: map[string]windows.Handle{}, stop: make(chan struct{})}
 	p := e.Plan
-	for _, d := range []string{p.NASMain, p.NASVersions, NasoffDir(e)} {
+	for _, d := range []string{p.NASMain, p.NASVersions, p.VersionsFor(e.Sc.Program.Mode), NasoffDir(e)} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			return nil, err
 		}
@@ -336,15 +336,16 @@ func (n *NAS) Apply(ev scenario.Event, begin bool) error {
 		if !n.e.Admin {
 			return ErrNeedsAdmin
 		}
+		vdir := p.VersionsFor(n.e.Sc.Program.Mode) // where the product writes it (labfile.Plan.VersionsFor)
 		if begin {
-			return n.e.Make(ledger.KindACL, p.NASVersions, map[string]string{"who": p.NASUser}, func() error {
-				return win.Deny(p.NASVersions, p.NASUser, "(OI)(CI)(W,D,DC,AD)")
+			return n.e.Make(ledger.KindACL, vdir, map[string]string{"who": p.NASUser}, func() error {
+				return win.Deny(vdir, p.NASUser, "(OI)(CI)(W,D,DC,AD)")
 			})
 		}
-		if err := win.RemoveDeny(p.NASVersions, p.NASUser); err != nil {
+		if err := win.RemoveDeny(vdir, p.NASUser); err != nil {
 			return err
 		}
-		n.e.Undone(ledger.KindACL, p.NASVersions, "event end")
+		n.e.Undone(ledger.KindACL, vdir, "event end")
 		return nil
 	case "share_missing":
 		if !n.e.Admin {
@@ -449,6 +450,9 @@ func (n *NAS) fileOpen(ev scenario.Event, begin bool) error {
 	} else {
 		var files []string
 		_ = filepath.WalkDir(p.NASMain, func(path string, d os.DirEntry, err error) error {
+			if err == nil && d.IsDir() && d.Name() == "_versions" {
+				return filepath.SkipDir // staff files only: in year mode `_versions` is inside main
+			}
 			if err == nil && !d.IsDir() {
 				files = append(files, path)
 			}

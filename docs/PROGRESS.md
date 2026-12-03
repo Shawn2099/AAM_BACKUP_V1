@@ -104,9 +104,7 @@ No file was changed and nothing was done on the trial box for this task.
 
 Built 2026-12-03 (branch of the install-hook agent, not yet run on the trial box): answers NAS fields (`setup/answers.go`); ledger kinds for the lab service, task, dashboard rule and event source, exact lab names only (`sim/ledger`); fake bucket key (`sim/fakekey`); install driver (`sim/labinstall`, `cmd/aamsim/install_windows.go`, `aamsim run --aam <lab aam.exe> --rclone <rclone.exe>`); `key_removed`/`key_restored` marked not available. Still needed before the 3-day cut:
 
-- Blocker (in `config`, not changed here): `config.Validate` with `DefaultEnv()` refuses `nas.path` on 192.0.2.x whenever the NAS actor has that address on the loopback interface ("must not be this machine"). It is called by `config.Save` at install, by service start (`app/lifecycle.go`) and by most verbs. The lab needs the same TEST-NET-1 exception there that `app.labNASDeps` makes for the nas target.
-- Year mode: the product puts the NAS `_versions` folder under `nas.path` (`\\<ip>\<share>\main\_versions`), the judge expects `<share>\_versions`.
-- Window, check days and retention of the scenario have no answers keys; the lab install keeps the config defaults.
+- Fixed on branch `harness-unblock` (2026-12-04, not merged): (1) `config.DefaultEnv` drops 192.0.2.x from the local addresses only in a lab build with `nas_local_ok` (`config/config.go`, `dropLabNASAddrs`); a release build still refuses it (test). (2) The judge, the `versions_unwritable` event and the NAS folder setup use `labfile.Plan.VersionsFor(mode)`: inside `nas.path` in year mode, share root in whole mode. (3) Answers keys `cloud_max_hours` and `nas_retention_days` (zero keeps config's defaults; NAS defaults now read from `config.DefaultNAS`); the lab install sets them from the lane's budgets (or window end) and `retention_days`. Config has no window or check-day keys: a run ends at start plus max hours, and check nights are fixed (NAS Saturday, cloud Sunday), so a scenario's `window` and `check_days` are not installed.
 
 ## State at the end of the session (2026-12-03, about 21:00). This section overrides "In progress" above
 

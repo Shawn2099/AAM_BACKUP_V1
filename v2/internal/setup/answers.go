@@ -14,12 +14,15 @@ import (
 
 // Answers holds the installer's JSON answers file (03 s10.8).
 type Answers struct {
-	FirmName        string   `json:"firm_name"`
-	SourceMode      string   `json:"source_mode"`
-	SourcePath      string   `json:"source_path"`
-	CloudBucket     string   `json:"cloud_bucket"`
-	CloudPrefix     string   `json:"cloud_prefix"`
-	CloudSchedule   string   `json:"cloud_schedule"`
+	FirmName      string `json:"firm_name"`
+	SourceMode    string `json:"source_mode"`
+	SourcePath    string `json:"source_path"`
+	CloudBucket   string `json:"cloud_bucket"`
+	CloudPrefix   string `json:"cloud_prefix"`
+	CloudSchedule string `json:"cloud_schedule"`
+	// CloudMaxHours is the cloud run's time budget in whole hours (1 to 23); 0 keeps config's default. The
+	// night window ends at schedule plus max hours (there is no separate window key in config).
+	CloudMaxHours   int      `json:"cloud_max_hours"`
 	SMTPHost        string   `json:"smtp_host"`
 	SMTPPort        int      `json:"smtp_port"`
 	SMTPUsername    string   `json:"smtp_username"`
@@ -40,18 +43,11 @@ type Answers struct {
 	NASPassword            string `json:"nas_password"`
 	NASSchedule            string `json:"nas_schedule"`
 	NASMaxHours            int    `json:"nas_max_hours"`
+	NASRetentionDays       int    `json:"nas_retention_days"` // _versions keep period, 7 to 3650; 0 keeps the default
 	NASWakeMAC             string `json:"nas_wake_mac"`
 	NASWakeBroadcast       string `json:"nas_wake_broadcast"`
 	NASShutdownAfterBackup bool   `json:"nas_shutdown_after_backup"`
 }
-
-// NAS defaults, the same as config's [nas] table defaults (config.defaultNAS, unexported there;
-// TestAnswersNASDefaultsMatchConfig keeps them equal).
-const (
-	answersNASSchedule      = "daily 01:00"
-	answersNASMaxHours      = 4
-	answersNASRetentionDays = 90
-)
 
 // Validate checks the answers' own shape. The full rules (UNC form, schedule grammar, MAC form, NAS not
 // this machine) are config.Validate's, applied when ToConfig's result is saved.
@@ -59,8 +55,11 @@ func (a Answers) Validate() error {
 	if strings.TrimSpace(a.FirmName) == "" || strings.TrimSpace(a.SourcePath) == "" || strings.TrimSpace(a.CloudBucket) == "" {
 		return errors.New("setup: answers missing required fields (firm_name, source_path, cloud_bucket)")
 	}
+	if a.CloudMaxHours < 0 || a.CloudMaxHours > 23 {
+		return fmt.Errorf("setup: cloud_max_hours %d must be between 1 and 23 (0 for the default)", a.CloudMaxHours)
+	}
 	if strings.TrimSpace(a.NASPath) == "" {
-		if a.NASUsername != "" || a.NASPassword != "" || a.NASSchedule != "" || a.NASMaxHours != 0 ||
+		if a.NASUsername != "" || a.NASPassword != "" || a.NASSchedule != "" || a.NASMaxHours != 0 || a.NASRetentionDays != 0 ||
 			a.NASWakeMAC != "" || a.NASWakeBroadcast != "" || a.NASShutdownAfterBackup {
 			return errors.New("setup: answers set nas_* fields but no nas_path")
 		}
@@ -71,6 +70,9 @@ func (a Answers) Validate() error {
 	}
 	if a.NASMaxHours < 0 || a.NASMaxHours > 23 {
 		return fmt.Errorf("setup: nas_max_hours %d must be between 1 and 23 (0 for the default)", a.NASMaxHours)
+	}
+	if a.NASRetentionDays != 0 && (a.NASRetentionDays < 7 || a.NASRetentionDays > 3650) {
+		return fmt.Errorf("setup: nas_retention_days %d must be between 7 and 3650 (0 for the default)", a.NASRetentionDays)
 	}
 	if (a.NASWakeMAC == "") != (a.NASWakeBroadcast == "") {
 		return errors.New("setup: nas_wake_mac and nas_wake_broadcast go together")
@@ -131,6 +133,9 @@ func (a Answers) ToConfig() config.Config {
 	if a.CloudSchedule != "" {
 		cfg.Cloud.Schedule = a.CloudSchedule
 	}
+	if a.CloudMaxHours > 0 {
+		cfg.Cloud.MaxHours = a.CloudMaxHours
+	}
 	if a.SMTPHost != "" {
 		cfg.Notifications.SMTPHost = a.SMTPHost
 	}
@@ -151,19 +156,18 @@ func (a Answers) ToConfig() config.Config {
 	}
 	cfg.Dashboard.PublicURL = a.PublicURL
 	if strings.TrimSpace(a.NASPath) != "" {
-		n := config.NAS{
-			Path:                  a.NASPath,
-			Username:              a.NASUsername,
-			Schedule:              answersNASSchedule,
-			MaxHours:              answersNASMaxHours,
-			VersionsRetentionDays: answersNASRetentionDays,
-			ShutdownAfterBackup:   a.NASShutdownAfterBackup,
-		}
+		n := config.DefaultNAS()
+		n.Path = a.NASPath
+		n.Username = a.NASUsername
+		n.ShutdownAfterBackup = a.NASShutdownAfterBackup
 		if a.NASSchedule != "" {
 			n.Schedule = a.NASSchedule
 		}
 		if a.NASMaxHours > 0 {
 			n.MaxHours = a.NASMaxHours
+		}
+		if a.NASRetentionDays > 0 {
+			n.VersionsRetentionDays = a.NASRetentionDays
 		}
 		if a.NASWakeMAC != "" {
 			n.WOL = config.WOL{Enabled: true, MAC: a.NASWakeMAC, Broadcast: a.NASWakeBroadcast}
