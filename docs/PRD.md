@@ -43,8 +43,8 @@ Each destination keeps its own list of **open years**; every backup covers all o
 
 | ID | Requirement |
 |---|---|
-| FY-1 | At install, open the current year; from 31 December to 31 March also the next year. |
-| FY-2 | On 31 December, use the next year's folder if it exists, else create it (P17). |
+| FY-1 | At install, open the current year; from 1 January to 31 March also the next year (P181). |
+| FY-2 | On 1 January, use the next year's folder if one matches (P17, P85), else create it in the naming style of the current year's folder (P181, P182). |
 | FY-3 | Recognise folder names despite differences in case, spacing and similar, for example `FY26-27`, `fy 26-27` (P17). The copy keeps the source folder's name. Only `FYxx-yy` and such small variations are supported; otherwise use whole-drive mode (P113). |
 | FY-4 | If two folders match one year, back up both and warn. If a folder looks like a year but does not match, show it to the user. |
 | FY-5 | From 1 April, take a final backup of the old year, retrying daily until 30 April (P11, P15). The new year is backed up regardless. |
@@ -72,7 +72,7 @@ Each destination keeps its own list of **open years**; every backup covers all o
 | SAFE-1 | A missing or empty source never empties a destination. |
 | SAFE-2 | A destination that is not the one set up for this install is not written to until the user accepts it. |
 | SAFE-3 | Deletions at the source are applied in the same run, not held. The files stay recoverable for 90 days (CORE-6, P43). |
-| SAFE-4 | Unusually many deletions are a **critical** event: mail with the count and folders, once a day for 3 days, and show it on the dashboard. The limit is configurable (P45). |
+| SAFE-4 | Unusually many deletions are a **critical** event: one mail with the count and folders, and show it on the dashboard. The limit is configurable (P45, one mail per P164). |
 | SAFE-5 | That mail is retried until it is actually sent (P45). |
 | SAFE-6 | On the NAS, a file leaves the main copy only by being moved to `_versions` (P46). A skipped file may be left there with no copy in the main folder, and is purged after 90 days; this is accepted (P70). In the cloud, GCS versioning keeps old versions; the owner confirms it is on, 90 days with no count limit (P74). |
 | SAFE-7 | An unreadable file or folder does not stop other files being copied or other deletions being applied (P70). Everything under a folder that cannot be listed is left untouched in the backup. |

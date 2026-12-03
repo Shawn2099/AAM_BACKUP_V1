@@ -243,10 +243,10 @@ UNPROVEN: the client's bucket keeps versions 90 days (Proof 7).
 - Applied in the same run, never held.
 - Source missing, empty or root unlistable: no run (SAFE-1). A half-empty drive is covered only by the mail and 90 days of versions.
 - Destination without this install's marker: not written until a user accepts (SAFE-2).
-- Deletions are counted per year from rclone's log. Over the limit (10% of files, at most 500, at least 20): critical mail with the count and folders, once a day for 3 sent mails, retried until sent.
+- Deletions are counted per year from rclone's log. Over the limit (10% of files, at most 500, at least 20): one critical mail with the count and folders, retried until sent (P164).
 
 - **[d6] Counting on the NAS.** A changed file and a deleted file both leave main by a move to `_versions`, but the log tells them apart [local exp, findings 7–9]: a deleted file gets a line with the message `Moved into backup dir`; a changed file gets only `Moved (server-side)`. Counting distinct objects with `Moved into backup dir` gave the exact number in 3 of 3 runs, including a night cut off with 8 changed files still queued. It agrees with rclone's `deletes` figure. `renames` and `serverSideMoves` must not be used: they include every move.
-- **[d6] Counting in the cloud:** lines with the message `Deleted`. A renamed file counts as a deletion there, because the cloud transfer has no rename tracking (SC-11). The mail says so when renames are likely.
+- **[d6] Counting in the cloud:** lines with the message `Deleted`. **(P174)** The cloud transfer now uses `--track-renames`: a rename is a server-side copy plus a `Deleted` line, so renames must not be counted as deletions; to check in the counter.
 - Shown on local folders with rclone 1.76.0 only. Over SMB and against a real bucket it is still to be shown (Proof 8).
 - **[d6]** The limit is measured against the number of files at the destination recorded by the last good run. No extra listing is made for it.
 
@@ -264,7 +264,7 @@ UNPROVEN: the same log lines over SMB and from a real bucket (Proof 8).
                                          --"accept and retire"--> RETIRED
 ```
 
-- Per destination. The current year always; the next year from 31 December. Its folder is created even offline, unless the date is plainly wrong (P56, P68).
+- Per destination. The current year always; the next year from 1 January (P181). Its folder is created even offline, unless the date is plainly wrong (P56, P68). A folder that already matches the year is used; otherwise it is created in the naming style of the current year's folder (P182).
 - **Final backup** counts only if all of these hold (P14, P83, P84):
   - it started on or after 1 April;
   - nothing was skipped;
@@ -292,6 +292,8 @@ Changed:
 New: remembered names, the P78 stop, the final full compare. Removed: retired-year watch (`core/verify/retiredwatch.go`).
 
 ## 11. Time check (P22, P29, P55, P72, P87, TIME-1 to TIME-5)
+
+**Replaced by P166 (all servers) and P171 (domain controllers); the table below is the older design.** Pure verdict in `core/schedule/clock.go`, not yet wired.
 
 | Clock | NAS and cloud backups | Open year | Close year | Purge versions |
 |---|---|---|---|---|
