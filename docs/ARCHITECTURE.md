@@ -105,6 +105,23 @@ A run is one destination on one night, with one pass per open year (or one pass 
   - in year mode, treats the remembered year folders as missing until folders with proper names exist at the new path (P78, P115): no year is recreated by itself.
   - Nothing in the code may name a drive letter; a code search on 2026-12-03 found none outside tests.
 - **Database writes in a run are short.** No transaction stays open while rclone runs (section 14, heartbeat).
+- **Checks before every run ("preflight").** The old version ran a preflight before each sync. Steps 1 to 4 above are the same thing here. Compared with the old list:
+
+  | Old preflight check | Here |
+  |---|---|
+  | Clock against internet time | Step 1, stricter: no run unless confirmed |
+  | Source exists and can be listed; has real files | Step 4, on the snapshot |
+  | NAS awake, port 445 answers | Step 3 |
+  | Destination marker present | Step 4 |
+  | Destination unchanged since the last good run | Step 4 (marker ID), plus the source volume serial |
+  | Bucket reachable with the key | Step 3 (listing of the bucket root) |
+  | NAS free space | Step 3: a fixed minimum, and the 80% warning. The old "enough for tonight's copy" check is gone with the dry run: the size of tonight's copy is not known in advance |
+  | Planned deletions within limits (dry run) | Removed (P43): deletions are applied and reported |
+  | Service holds the backup privilege | Not needed: Local System, and files are read from the snapshot |
+  | **Destination writable** (write, read back, delete a small test file) | **Was only in setup and `aam doctor`. Added to step 3 for every run, for NAS main, NAS `_versions` and the bucket.** Reason: with main or `_versions` not writable, a run moves old copies away and then cannot write the new ones [exp A8]. A failed test write ends the run FAILED with a named cause before anything is moved. *Added by the main session as the safer choice; awaits the owner's confirmation (`ACCEPTANCE.md` section 8, item 10).* |
+  | rclone present and the pinned version | Step 3 |
+  | Program data disk has space | Step 3 |
+
 - **Flow trace (P142).** The program writes one record at the start and end of every step of a run, of each scheduler decision and of each watchdog pass, with the outcome and the reason (the steps are listed in `SIMULATION.md` section 3). Every "did not run", "skipped", "blocked" and "failed" carries its reason, and every rclone command line is recorded. It is for support as much as for testing: it answers "what happened last night and why" without guessing.
 
 - **The dry run goes.** It planned deletions for the approval hold, which P43 removed. Without it, one unlistable folder no longer stops all copying (R6) [inf].

@@ -47,7 +47,7 @@ One run is one destination on one night.
 
 1. Confirm the clock, before the NAS is woken, in both modes.
 2. Delete leftover snapshots named in the database. Create one snapshot for the whole run; write its ID to the database before first use. No snapshot: retry once, then run from the drive.
-3. Prepare the destination. Check the source volume serial and the destination marker.
+3. Prepare the destination: wake and connect, free space, and a small test write to NAS main, NAS `_versions` or the bucket. Check the source volume serial and the destination marker.
 4. For each open year, in alternating order:
    1. source present and not empty (walk the snapshot);
    2. sync, `--retries 1`, limit = time left divided by passes left;

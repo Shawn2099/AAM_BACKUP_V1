@@ -138,7 +138,7 @@ Outputs can look right by luck. So the program must also be seen to take the rig
 | S2 | Clock | check began | confirmed, wrong or cannot check; the two times compared |
 | S3 | Leftovers | cleanup began | snapshot IDs found and deleted |
 | S4 | Snapshot | create began | ID and path, or the error and "from the drive" |
-| S5 | Prepare | began | rclone version; disk space; NAS: wake sent, port open after N seconds, login result, free space |
+| S5 | Prepare | began | rclone version; disk space; NAS: wake sent, port open after N seconds, login result, free space; test write result for main, `_versions` or the bucket |
 | S6 | Guards | began | volume serial result; marker result; source walk result; decision |
 | S7 | Pass | year pass began | year, order, time share |
 | S7a | Transfer | rclone started | the exact command line, exit code, counts |

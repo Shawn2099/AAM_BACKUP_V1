@@ -229,7 +229,7 @@ The demo (L00) is rerun after every phase; its expected-against-actual report is
 
 ## 8. Owner's answers
 
-All items were accepted on 2026-12-03 (P132–P140). Nothing is waiting.
+Items 1 to 9 were accepted on 2026-12-03 (P132–P140). Item 10 awaits confirmation.
 
 | # | Question | Recommendation |
 |---|---|---|
@@ -241,4 +241,5 @@ All items were accepted on 2026-12-03 (P132–P140). Nothing is waiting.
 | 6 | SC-27 | **Answered (P139):** an unfinished year stays held; "7 more days" backs it up nightly again; "accept and retire" closes it |
 | 7 | SC-43 | **Answered (P137):** backed up as they are |
 | 8 | SC-17, SC-18 | **Answered (P136):** only if reliable and accurate; in the UI round |
+| 10 | A small test write to NAS main, NAS `_versions` and the bucket before every run, as the old version's preflight did (2026-12-03) | **Taken as the safer option while the owner is away; say if it should go.** Cost: a few seconds per run and one tiny object written and deleted in the bucket each night |
 | 9 | Windows 10/11 | **Answered (P140):** version 1 is Server 2016 only |
