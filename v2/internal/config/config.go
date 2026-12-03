@@ -8,6 +8,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"aam/internal/lab"
 )
 
 var (
@@ -238,7 +240,26 @@ func DefaultEnv() Env {
 					ips = append(ips, ipnet.IP)
 				}
 			}
-			return ips
+			return dropLabNASAddrs(ips)
 		},
 	}
+}
+
+// dropLabNASAddrs is the lab exception of the NAS-is-not-this-machine rule (nas.path host, AAM-DST-07),
+// the same one app.labNASDeps makes for the target guard: in a lab build whose lab file has nas_local_ok,
+// the TEST-NET-1 addresses (192.0.2.0/24) of the NAS stand-in, which sit on this machine, are not this
+// machine's. Loopback, every other address and the computer name stay local. In a release build
+// lab.Active is always nil, so ips is returned unchanged.
+func dropLabNASAddrs(ips []net.IP) []net.IP {
+	s := lab.Active()
+	if s == nil || !s.NASLocalOK {
+		return ips
+	}
+	out := ips[:0:0]
+	for _, ip := range ips {
+		if !lab.IsLabNASAddr(ip) {
+			out = append(out, ip)
+		}
+	}
+	return out
 }

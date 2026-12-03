@@ -87,6 +87,7 @@ var l4Order = map[string]int{
 var l1AllowedPeers = map[string]map[string]bool{
 	"secrets": {"winsys": true},
 	"store":   {"config": true},
+	"config":  {"lab": true}, // the lab's NAS-address exception in config.DefaultEnv (testseams builds only)
 }
 
 func checkLayerImport(fromPkg, toPkg string) error {
