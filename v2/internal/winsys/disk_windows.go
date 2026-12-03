@@ -22,3 +22,16 @@ func DiskFreeBytes(path string) (int64, error) {
 	}
 	return clampFreeBytes(free), nil
 }
+
+// DiskSpace returns the total and free bytes (free to the calling user) of the volume holding path.
+func DiskSpace(path string) (total, free int64, err error) {
+	p, err := windows.UTF16PtrFromString(normaliseDiskPath(path))
+	if err != nil {
+		return 0, 0, err
+	}
+	var f, t uint64
+	if err := windows.GetDiskFreeSpaceEx(p, &f, &t, nil); err != nil {
+		return 0, 0, fmt.Errorf("winsys: space of %s: %w", path, err)
+	}
+	return clampFreeBytes(t), clampFreeBytes(f), nil
+}
