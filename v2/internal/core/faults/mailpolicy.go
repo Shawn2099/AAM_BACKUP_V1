@@ -6,7 +6,8 @@ package faults
 // only for trouble (P35, P93): the critical list approved in P49 (PRD s9: backups failing or stopped, wrong
 // clock, unusually many deletions, old year not finished, destination full or unrecognised, files uncopied for
 // several days), plus the mails other decisions name explicitly. A dashboard-only fault is still recorded as an
-// incident (dashboard colour, weekly report), but it gets no first mail, no reminder and no resolve mail.
+// open incident (listed in the weekly and monthly reports; on the status page it colours its destination's year
+// row amber when it has a destination and year), but it gets no first mail, hold, reminder or resolve mail.
 type MailPolicy struct {
 	Mailed bool
 	Reason string
@@ -69,7 +70,7 @@ var mailPolicy = map[string]MailPolicy{
 
 	// Weekly check
 	CodeAUD01: {true, "P49 backups failing (the copy differs after repair)"},
-	CodeAUD02: {false, "C1 warning; runs again the next check night"},
+	CodeAUD02: {false, "C1 warning; the report warns at 14 days unchecked (P165)"},
 
 	// Files and names
 	CodeLCK01: {true, "P49 files uncopied for several days"},
@@ -77,11 +78,11 @@ var mailPolicy = map[string]MailPolicy{
 
 	// Runs
 	CodeRUN01: {true, "P190: mailed only after 3 time-limit nights in a row"},
-	CodeRUN02: {false, "C1 warning; files still uncopied after 3 nights mail as AAM-LCK-01 (P49)"},
-	CodeRUN03: {false, "C1 warning (MISSED budget)"},
+	CodeRUN02: {false, "C1 warning; a destination with no good run is mailed by the morning check, AAM-SYS-03 (P8)"},
+	CodeRUN03: {false, "C1 warning; a destination with no good run is mailed by the morning check, AAM-SYS-03 (P8)"},
 	CodeRUN04: {true, "P49 backups failing (held while the retry runs)"},
 	CodeRUN05: {true, "P49 backups stopped"},
-	CodeRUN06: {false, "C1 warning; a missed night is mailed by the morning check, AAM-SYS-03 (P8)"},
+	CodeRUN06: {false, "C1 warning; a destination with no good run is mailed by the morning check, AAM-SYS-03 (P8)"},
 	CodeRUN07: {true, "INFO one-off to the reports list; outside C1 (open question)"},
 
 	// System and watchdog
