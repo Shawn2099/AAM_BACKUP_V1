@@ -204,6 +204,14 @@ Every Must scenario has a lane. Scenarios that only hardware can show are marked
 | L18 | SC-07, 53, 54 |
 | H only | SC-33 and SC-36 on real hardware, SC-40 (bucket settings), SC-46 is waived (P89) |
 
+### Catalogue coverage
+
+`SIMULATION.md` section 7 lists every situation played, common and rare. Release needs each row run on the trial box with its expectation met, or marked for phase H.
+
+| Rows planned | Run | Passed | For phase H |
+|---|---|---|---|
+| 134 | 0 | 0 | 1 |
+
 ## 7. Order of acceptance
 
 | After phase | Run |

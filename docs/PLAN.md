@@ -58,6 +58,8 @@ One run is one destination on one night.
 
 A failed pass does not stop the next. Any step that cannot gather a fact it needs ends the pass FAILED.
 
+Every step writes its start, end, outcome and reason to the flow trace (P142, `SIMULATION.md` section 3). The trace is part of phase B, not an afterthought: the simulation checks the path as well as the result.
+
 ## 4. Edge cases and their rules
 
 | Case | Rule | Where |
@@ -179,6 +181,7 @@ Only these, all removed at the end of each run, all listed in the run's report: 
 
 | Risk | Effect | Answer |
 |---|---|---|
+| The expected results repeat the program's own mistake | A fault passes unnoticed | Expectations are written from the documents by a different agent; every difference is decided by a person and recorded |
 | The rclone log cannot tell deletions from changes on a cut-off night | Large-deletion mail may over-count | Proof 8 first; the rule "may be high, never low" |
 | Go file calls cannot read the snapshot path | Guard cannot walk the snapshot | Shown on the trial box at the start of phase B; else the guard uses rclone's own listing |
 | Snapshots unsupported on Windows 10/11 | No snapshot there | Already decided: run from the drive (P106) |

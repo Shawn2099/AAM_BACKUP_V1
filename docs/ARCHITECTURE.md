@@ -105,6 +105,7 @@ A run is one destination on one night, with one pass per open year (or one pass 
   - in year mode, treats the remembered year folders as missing until folders with proper names exist at the new path (P78, P115): no year is recreated by itself.
   - Nothing in the code may name a drive letter; a code search on 2026-12-03 found none outside tests.
 - **Database writes in a run are short.** No transaction stays open while rclone runs (section 14, heartbeat).
+- **Flow trace (P142).** The program writes one record at the start and end of every step of a run, of each scheduler decision and of each watchdog pass, with the outcome and the reason (the steps are listed in `SIMULATION.md` section 3). Every "did not run", "skipped", "blocked" and "failed" carries its reason, and every rclone command line is recorded. It is for support as much as for testing: it answers "what happened last night and why" without guessing.
 
 - **The dry run goes.** It planned deletions for the approval hold, which P43 removed. Without it, one unlistable folder no longer stops all copying (R6) [inf].
 - Excluded: `~$*`, `~WRL*.tmp`, `Thumbs.db`, `desktop.ini` (CORE-11). Use `--ignore-case` so `$Recycle.Bin` is caught in any case (B3).

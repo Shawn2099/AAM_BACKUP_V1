@@ -1,6 +1,6 @@
 # Context: read this first
 
-Background and working agreements, so they need not be repeated. Requirements are in `PRD.md`, owner decisions in `DECISIONS.md`, design in `ARCHITECTURE.md`, build phases in `PLAN.md`, the simulation harness in `HARNESS.md`, UI changes for the next round in `UI.md`, the test and acceptance matrix in `ACCEPTANCE.md`, current state and known faults in `STATUS.md`. Last updated 2026-12-03.
+Background and working agreements, so they need not be repeated. Requirements are in `PRD.md`, owner decisions in `DECISIONS.md`, design in `ARCHITECTURE.md`, build phases in `PLAN.md`, the simulation harness in `HARNESS.md` and its inputs, flow, outputs and situations in `SIMULATION.md`, UI changes for the next round in `UI.md`, the test and acceptance matrix in `ACCEPTANCE.md`, current state and known faults in `STATUS.md`. Last updated 2026-12-03.
 
 ## The client
 

@@ -1,5 +1,7 @@
 # AAM Backup: real-life simulation harness (draft 1, 2026-12-03)
 
+**Read with `SIMULATION.md`**, which fixes the inputs, the flow that must be seen inside the program, the outputs, and the full catalogue of common and rare situations (P142). This document describes the parts and the build order.
+
 A new harness that runs the real program as an office would, for days, while a simulated staff and a simulated server room act on it. It replaces the live-box simulator (`v2/internal/livebox`), which runs the program inside a test with a fake clock and in-memory NAS spies. Decisions: P126–P128. Scenario IDs (SC-*) are from `SCENARIOS.md`; proofs are from `ARCHITECTURE.md` section 18.
 
 ## 1. Rules
@@ -285,8 +287,8 @@ Output of a long lane: the daily result table, one line per lab day (statuses, m
 | H1 | Scenario file format; journal; office actor (ordinary work, Office pattern, locks); judge for main copy, deletions and nothing-lost | The actor and judge pass their own tests against a plain rclone sync on local folders, including a deliberately wrong backup that the judge must catch |
 | H2 | Lab settings in the product (service name, data folder, task name, port, date offset, NAS on this machine with the shutdown stand-in, bucket folder); tests that a release build ignores each | Lab service installs beside production on the trial box and is removed cleanly |
 | H3 | Server, NAS, cloud, mail and operator actors; time-lapse controller; the expected-against-actual report | The small-scale demo (section 7.0) runs end to end on the trial box |
-| H4 | Remaining judge checks (mail, years, time, leftovers, told in time) | L02 and L03 run |
-| H5 | The other lanes, as the product phases that they test are finished | Each lane's row in the results table |
+| H4 | Remaining judge checks (mail, years, time, leftovers, told in time); flow-trace checks and the per-night timeline (`SIMULATION.md` sections 3 and 5); expected results from the rule table (section 6) | L02 and L03 run |
+| H5 | The other lanes, the step cuts, the pairs and the life generator (`SIMULATION.md` sections 7 and 8), as the product phases that they test are finished | Each lane's row in the results table; every catalogue row run |
 | H6 | Retire `internal/livebox` | New harness covers what it covered |
 
 The judge must be shown to fail: for every check there is a test that feeds it a wrong backup, a missing mail or a leftover snapshot and expects FAIL.
