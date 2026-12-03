@@ -37,6 +37,9 @@ var fatalExit16Codes = map[string]bool{
 }
 
 // Classify maps a transfer step Result to a canonical status, reason, fault, and retry decision.
+//
+// Deprecated: for backup passes use ClassifyPass (ARCHITECTURE section 13, the new status table with the skip
+// rerun). Classify stays, and the runner keeps calling it, until the runner is rewritten in phase B.
 func Classify(in ClassifyInput) Outcome {
 	r := in.R
 	errs := r.Summary.FinalErrorCount

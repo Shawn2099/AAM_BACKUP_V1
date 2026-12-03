@@ -16,10 +16,14 @@ func TestRCL006_019_BuildCheckAndParseCombined(t *testing.T) {
 		t.Fatalf("BuildCheck gcs: %v", err)
 	}
 	joined := strings.Join(gcsArgs, " ")
-	for _, want := range []string{"check", "--one-way", "--size-only", "--combined", filepath.Join(runDir, "diff.txt"), "--fast-list"} {
+	for _, want := range []string{"check", "--one-way", "--files-from-raw", filepath.Join(runDir, "copied.txt"), "--combined", filepath.Join(runDir, "diff.txt"), "--fast-list"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("gcs BuildCheck missing %q in %v", want, gcsArgs)
 		}
+	}
+
+	if strings.Contains(joined, "--size-only") || strings.Contains(joined, "--exclude") || strings.Contains(joined, "--modify-window") {
+		t.Fatalf("gcs BuildCheck must have no --size-only, --exclude or --modify-window: %v", gcsArgs)
 	}
 
 	smbArgs, err := rclone.BuildCheck(rclone.KindSMB, `D:\Src`, `\\nas\b`, runDir, rclone.TreeOpts{})

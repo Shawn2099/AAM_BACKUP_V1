@@ -1,0 +1,43 @@
+﻿{
+    "D":  [
+              "g0/d_0.txt",
+              "g1/d_1.txt",
+              "g2/d_2.txt",
+              "g3/d_3.txt",
+              "g4/d_4.txt",
+              "g5/d_5.txt",
+              "g6/d_6.txt",
+              "g7/d_7.txt",
+              "g8/d_8.txt",
+              "g9/d_9.txt"
+          ],
+    "R":  [
+              [
+                  "g0/r_0.txt",
+                  "renamed/r_0_new.txt"
+              ],
+              [
+                  "g1/r_1.txt",
+                  "renamed/r_1_new.txt"
+              ]
+          ],
+    "C":  [
+              "g0/c_0.txt",
+              "g1/c_1.txt",
+              "g2/c_2.txt",
+              "g3/c_3.txt",
+              "g4/c_4.txt",
+              "g5/c_5.txt",
+              "g6/c_6.txt",
+              "g7/c_7.txt",
+              "g8/c_8.txt",
+              "g9/c_9.txt",
+              "g0/c_10.txt",
+              "g1/c_11.txt"
+          ],
+    "N":  [
+              "g0/n_0.txt",
+              "g1/n_1.txt",
+              "g2/n_2.txt"
+          ]
+}

@@ -31,9 +31,15 @@ func nasNetFlags() []string {
 	return []string{"--retries", "3", "--retries-sleep", "30s", "--low-level-retries", "10", "--timeout", "5m", "--contimeout", "60s"}
 }
 
-// nasTreeFlags is TREE from 10 s6.1 with WholeDrive=false.
+// nasNetTransferFlags is the net block of transfer, check, audit and restore (phase B: one attempt, 5 s).
+func nasNetTransferFlags() []string {
+	return []string{"--retries", "1", "--retries-sleep", "5s", "--low-level-retries", "10", "--timeout", "5m", "--contimeout", "60s"}
+}
+
+// nasTreeFlags is the tree filter with WholeDrive=false: no --modify-window; the marker and the office temp
+// names at any depth; --ignore-case so they match in any letter case.
 func nasTreeFlags() []string {
-	return []string{"--modify-window", "2s", "--skip-links", "--exclude", "/.AAM_TARGET_MOUNTED"}
+	return []string{"--skip-links", "--exclude", "/.AAM_TARGET_MOUNTED", "--exclude", "~$*", "--exclude", "~WRL*.tmp", "--exclude", "Thumbs.db", "--exclude", "desktop.ini", "--ignore-case"}
 }
 
 // nasXFlags is NASX from 10 s6.1 (R3 fix A: --ignore-case-sync, not --ignore-case).
@@ -166,7 +172,7 @@ func TestRCL014_BuildTransferSMBSyncExact(t *testing.T) {
 		},
 		nasLogFlags("transfer"),
 		nasStatsFlags(),
-		nasNetFlags(),
+		nasNetTransferFlags(),
 		nasTreeFlags(),
 		nasXFlags(),
 	)
@@ -190,8 +196,8 @@ func TestRCL020_BuildCheckSMBFilesFromRawBeforeCombined(t *testing.T) {
 		},
 		nasLogFlags("check"),
 		nasStatsFlags(),
-		nasNetFlags(),
-		[]string{"--modify-window", "2s", "--skip-links"},
+		nasNetTransferFlags(),
+		[]string{"--skip-links"},
 		nasXFlags(),
 	)
 	nasAssertArgv(t, "BuildCheck smb", got, want)

@@ -48,6 +48,10 @@ var WholeDriveExcludes = []string{
 	"/DumpStack.log.tmp",
 }
 
+// OfficeTempExcludes are the names never backed up (CORE-11): Office lock files, Word temp files, Windows
+// thumbnail and folder-setting files. A pattern without a leading '/' matches the name at any depth.
+var OfficeTempExcludes = []string{"~$*", "~WRL*.tmp", "Thumbs.db", "desktop.ini"}
+
 // LockedTexts are the Win32 sharing/lock error substrings (03 s9).
 var LockedTexts = []string{
 	"being used by another process",
@@ -75,6 +79,8 @@ type TransferArgs struct {
 	MaxDuration time.Duration
 	BwLimit     string
 	BackupDir   string
+	// ExcludeFrom is the path of an exclude file (the skip rerun, BuildExcludeList). Empty adds nothing.
+	ExcludeFrom string
 }
 
 // LogPath returns <runDir>\<step>.rclone.jsonl.
@@ -108,23 +114,43 @@ func appendStats(args []string) []string {
 	return append(args, "--stats", StatsInterval, "--stats-log-level", "NOTICE")
 }
 
+// appendNet is the net block of the cheap read-only probes and the small marker commands: 3 attempts
+// 30 s apart, because a probe that fails once on a flaky network should be tried again.
 func appendNet(args []string) []string {
 	return append(args, "--retries", "3", "--retries-sleep", "30s", "--low-level-retries", "10", "--timeout", "5m", "--contimeout", "60s")
 }
 
-func appendTreeNoFilter(args []string) []string {
-	return append(args, "--modify-window", "2s", "--skip-links")
+// appendNetTransfer is the net block of the transfer commands (sync, checks, restore): one attempt and a short
+// sleep. A repeated attempt of a whole sync only repeats the same errors (local exp, finding 5), and rclone
+// sleeps after the last attempt too, so the sleep is short. Timeouts and low-level retries are unchanged.
+func appendNetTransfer(args []string) []string {
+	return append(args, "--retries", "1", "--retries-sleep", "5s", "--low-level-retries", "10", "--timeout", "5m", "--contimeout", "60s")
 }
 
+// appendTreeNoFilter is for commands that read an explicit file list (--files-from-raw cannot be combined
+// with any filter). There is no --modify-window: rclone probes each filesystem's real precision, and a fixed
+// 2 s window hid same-size changes (local exp, finding 12).
+func appendTreeNoFilter(args []string) []string {
+	return append(args, "--skip-links")
+}
+
+// appendTree adds the tree filter: the marker, the office temp names and, in whole-drive mode, the system
+// files. Rules without a leading '/' match at any depth; "/x" matches only at the root. --ignore-case makes
+// every --exclude and --exclude-from rule match in any letter case (filters are case-sensitive by default), so
+// $Recycle.Bin and Thumbs.db are caught however they are written. It does not change --files-from lists and
+// it is not --ignore-case-sync. A side effect: an exclude-from rule for "/a.txt" also matches "/A.txt".
 func appendTree(args []string, t TreeOpts) []string {
 	args = appendTreeNoFilter(args)
 	args = append(args, "--exclude", "/"+target.MarkerName)
+	for _, ex := range OfficeTempExcludes {
+		args = append(args, "--exclude", ex)
+	}
 	if t.WholeDrive {
 		for _, ex := range WholeDriveExcludes {
 			args = append(args, "--exclude", ex)
 		}
 	}
-	return args
+	return append(args, "--ignore-case")
 }
 
 func appendTargetX(args []string, k Kind) []string {
@@ -278,8 +304,11 @@ func BuildTransfer(a TransferArgs) ([]string, error) {
 	}
 	args = appendLog(args, a.RunDir, "transfer")
 	args = appendStats(args)
-	args = appendNet(args)
+	args = appendNetTransfer(args)
 	args = appendTree(args, a.Tree)
+	if a.ExcludeFrom != "" {
+		args = append(args, "--exclude-from", a.ExcludeFrom)
+	}
 	args = appendTargetX(args, a.Kind)
 	return args, nil
 }
@@ -292,22 +321,15 @@ func BuildCheck(k Kind, src, remote, runDir string, t TreeOpts) ([]string, error
 	if src == "" || remote == "" {
 		return nil, fmt.Errorf("%w: empty src or remote", ErrBadArgs)
 	}
-	args := []string{"check", src, remote, "--one-way"}
-	if k == KindGCS {
-		args = append(args, "--size-only")
-	} else {
-		args = append(args, "--files-from-raw", filepath.Join(runDir, "copied.txt"))
-	}
+	// Both targets compare the files just copied (copied.txt) by hash; the cloud no longer uses --size-only
+	// (GCS and local share MD5, so the content is compared). rclone refuses --files-from-raw combined with
+	// any --exclude filter, so there is no tree filter and no --ignore-case here: the list is explicit.
+	args := []string{"check", src, remote, "--one-way", "--files-from-raw", filepath.Join(runDir, "copied.txt")}
 	args = append(args, "--combined", filepath.Join(runDir, "diff.txt"))
 	args = appendLog(args, runDir, "check")
 	args = appendStats(args)
-	args = appendNet(args)
-	if k == KindSMB {
-		// rclone refuses --files-from-raw combined with any --exclude filter.
-		args = appendTreeNoFilter(args)
-	} else {
-		args = appendTree(args, t)
-	}
+	args = appendNetTransfer(args)
+	args = appendTreeNoFilter(args)
 	args = appendTargetX(args, k)
 	return args, nil
 }
@@ -327,7 +349,7 @@ func BuildAudit(k Kind, src, remote, runDir string, t TreeOpts, oneWay bool) ([]
 	}
 	args = appendLog(args, runDir, "audit")
 	args = appendStats(args)
-	args = appendNet(args)
+	args = appendNetTransfer(args)
 	args = appendTree(args, t)
 	args = appendTargetX(args, k)
 	return args, nil
@@ -355,7 +377,7 @@ func BuildRestore(k Kind, remote, folder, dest, runDir string, t TreeOpts) ([]st
 	args := []string{"copy", src, dst, "--ignore-existing"}
 	args = appendLog(args, runDir, "restore")
 	args = appendStats(args)
-	args = appendNet(args)
+	args = appendNetTransfer(args)
 	args = appendTree(args, t)
 	args = appendTargetX(args, k)
 	return args, nil

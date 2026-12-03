@@ -30,8 +30,12 @@ var c04Stats = []string{"--stats", "1m", "--stats-log-level", "NOTICE"}
 // c04Net is NET from 10 s6.1.
 var c04Net = []string{"--retries", "3", "--retries-sleep", "30s", "--low-level-retries", "10", "--timeout", "5m", "--contimeout", "60s"}
 
-// c04Tree is TREE from 10 s6.1 with TreeOpts{} (WholeDrive=false).
-var c04Tree = []string{"--modify-window", "2s", "--skip-links", "--exclude", "/.AAM_TARGET_MOUNTED"}
+// c04NetTransfer is the net block of transfer, check, audit and restore: one attempt, 5 s sleep (phase B).
+var c04NetTransfer = []string{"--retries", "1", "--retries-sleep", "5s", "--low-level-retries", "10", "--timeout", "5m", "--contimeout", "60s"}
+
+// c04Tree is TREE with TreeOpts{} (WholeDrive=false): no --modify-window; marker and office temp excludes at
+// any depth; --ignore-case so they match in any letter case.
+var c04Tree = []string{"--skip-links", "--exclude", "/.AAM_TARGET_MOUNTED", "--exclude", "~$*", "--exclude", "~WRL*.tmp", "--exclude", "Thumbs.db", "--exclude", "desktop.ini", "--ignore-case"}
 
 // c04CloudX is CLOUDX from 10 s6.1.
 var c04CloudX = []string{"--fast-list", "--checkers", "8"}
@@ -98,7 +102,7 @@ func TestRCL021_BuildAuditOneWayFlagPosition(t *testing.T) {
 			if oneWay {
 				head = append(head, "--one-way")
 			}
-			want := c04Concat(head, c04Log(runDir, "audit"), c04Stats, c04Net, c04Tree, tc.x)
+			want := c04Concat(head, c04Log(runDir, "audit"), c04Stats, c04NetTransfer, c04Tree, tc.x)
 			c04AssertArgv(t, name, got, want)
 		}
 	}
@@ -122,7 +126,7 @@ func TestRCL022_BuildAuditSMBRowUsesNASX(t *testing.T) {
 		if oneWay {
 			head = append(head, "--one-way")
 		}
-		want := c04Concat(head, c04Log(runDir, "audit"), c04Stats, c04Net, c04Tree, c04NasX)
+		want := c04Concat(head, c04Log(runDir, "audit"), c04Stats, c04NetTransfer, c04Tree, c04NasX)
 		c04AssertArgv(t, "BuildAudit smb oneWay", got, want)
 
 		for _, forbidden := range []string{"--fast-list", "--size-only", "--files-from-raw"} {
@@ -168,7 +172,7 @@ func TestRCL023_BuildRestoreRow15Joins(t *testing.T) {
 		want := c04Concat(
 			[]string{"copy", tc.wantRemote, tc.wantDest, "--ignore-existing"},
 			[]string{"--use-json-log", "--log-file", "<LOG>", "--log-level", "INFO"},
-			c04Stats, c04Net, c04Tree, tc.x,
+			c04Stats, c04NetTransfer, c04Tree, tc.x,
 		)
 		c04AssertArgv(t, tc.name, masked, want)
 
