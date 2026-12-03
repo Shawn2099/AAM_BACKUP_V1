@@ -161,14 +161,16 @@ func (s *Scheduler) Tick(ctx context.Context) TickReport {
 	}
 
 	s.logIgnoredAuditKey(cfg)
+	s.trackDestModes(ctx, cfg, now)
 
-	// 5. Evaluate job table candidates. Manual-only rows (weekly_audit) are never queued and never MISSED.
+	// 5. Evaluate job table candidates. Manual-only rows (weekly_audit) are never queued and never MISSED, and
+	// neither is the backup of a destination whose schedule is "manual" or "off" (P165).
 	var cands []candidate
 	for idx, row := range Jobs() {
 		if ctx.Err() != nil {
 			return rep
 		}
-		if row.ManualOnly || !row.Enabled(cfg) {
+		if row.ManualOnly || !row.Enabled(cfg) || (row.Scheduled != nil && !row.Scheduled(cfg)) {
 			continue
 		}
 		cand, ok, err := s.evalRow(ctx, cfg, row, idx, now)
@@ -322,6 +324,51 @@ func (s *Scheduler) installedAt(ctx context.Context, now time.Time) time.Time {
 		s.d.Log.Error("installed_at missing", applog.KeyEvent, applog.EvTick, "problem", "installed_at")
 	}
 	return s.procStartWall
+}
+
+// trackDestModes keeps store.KeyDestModeSince of each destination (P165). While a destination's schedule is
+// "manual" or "off" the setting holds the mode and when this tick first saw it (the weekly report's "off
+// since"). When the destination is scheduled again the setting is removed and the backup's schedule floor
+// (schedule_changed_at) moves to now, so the nights it was not scheduled are not recorded as MISSED, also when
+// config.toml was edited by hand rather than saved from the dashboard. A NAS that is no longer configured
+// loses the setting without a floor change. Failures are logged and retried on the next tick.
+func (s *Scheduler) trackDestModes(ctx context.Context, cfg *config.Config, now time.Time) {
+	for _, target := range []string{"cloud", "nas"} {
+		mode, configured := cfg.DestMode(target)
+		cur, had, err := s.d.Store.GetDestModeSince(ctx, target)
+		if err != nil {
+			s.d.Log.Error("destination mode unreadable", applog.KeyEvent, applog.EvTick, applog.KeyTarget, target, "error", err.Error())
+			continue
+		}
+		var werr error
+		switch {
+		case !configured || mode.Scheduled():
+			if !had {
+				continue
+			}
+			werr = s.d.Store.Write(ctx, func(tx *store.Tx) error {
+				if configured {
+					if err := tx.SetTime(ctx, store.KeyScheduleChangedAt("backup", target), now); err != nil {
+						return err
+					}
+				}
+				return tx.DeleteSetting(ctx, store.KeyDestModeSince(target))
+			})
+			if werr == nil {
+				s.d.Log.Info("destination scheduled again", applog.KeyEvent, applog.EvTick, applog.KeyTarget, target, "was", cur.Mode)
+			}
+		case !had || cur.Mode != string(mode):
+			werr = s.d.Store.Write(ctx, func(tx *store.Tx) error {
+				return tx.SetJSON(ctx, store.KeyDestModeSince(target), store.DestModeSince{Mode: string(mode), Since: now})
+			})
+			if werr == nil {
+				s.d.Log.Info("destination not scheduled", applog.KeyEvent, applog.EvTick, applog.KeyTarget, target, "mode", string(mode))
+			}
+		}
+		if werr != nil {
+			s.d.Log.Error("destination mode not recorded", applog.KeyEvent, applog.EvTick, applog.KeyTarget, target, "error", werr.Error())
+		}
+	}
 }
 
 func (s *Scheduler) cfg() *config.Config {

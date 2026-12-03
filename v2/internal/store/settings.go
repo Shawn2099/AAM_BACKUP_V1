@@ -58,6 +58,29 @@ func KeyFYRetiredAt(target, fy string) string {
 	return "fy_retired_at:" + target + ":" + fy
 }
 
+// KeyDestModeSince holds a DestModeSince JSON while a destination's schedule is "manual" or "off" (P165). The
+// scheduler writes it when it first sees the mode and deletes it when the destination is scheduled again.
+func KeyDestModeSince(target string) string {
+	return "dest_mode_since:" + target
+}
+
+// DestModeSince is the value of KeyDestModeSince: the destination's mode ("manual" or "off") and when the
+// scheduler first saw it.
+type DestModeSince struct {
+	Mode  string    `json:"mode"`
+	Since time.Time `json:"since"`
+}
+
+// GetDestModeSince reads KeyDestModeSince(target); ok is false when it is not set.
+func (d *DB) GetDestModeSince(ctx context.Context, target string) (DestModeSince, bool, error) {
+	var v DestModeSince
+	ok, err := d.GetJSON(ctx, KeyDestModeSince(target), &v)
+	if err != nil || !ok {
+		return DestModeSince{}, false, err
+	}
+	return v, true, nil
+}
+
 // GetSetting reads a setting value from the reader pool.
 func (d *DB) GetSetting(ctx context.Context, key string) (string, bool, error) {
 	return getSettingQ(ctx, d.r, key)

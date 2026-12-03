@@ -566,7 +566,9 @@ func TestRPT033Run_FirstUploadFromBaselineAndGoodRuns(t *testing.T) {
 	t.Run("baseline set, good run after it", func(t *testing.T) {
 		env := tempenv.New(t, tempenv.Options{})
 		cfg := runConfig()
-		runBaseline(t, env, ist(2026, 11, 10, 0, 0))
+		// Baseline under 14 days before the report: a destination never checked does not yet get the P165
+		// "no full check for 14 days" warning.
+		runBaseline(t, env, ist(2026, 11, 15, 0, 0))
 		runRow(t, env, "cloud", ist(2026, 11, 18, 1, 0), "SUCCESS")
 		s := runSentSender()
 		if st, _ := Run(context.Background(), runDeps(env, cfg, s), KindWeekly, ist(2026, 11, 23, 8, 0)); st != "SUCCESS" {

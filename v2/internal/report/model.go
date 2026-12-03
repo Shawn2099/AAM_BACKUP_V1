@@ -36,12 +36,31 @@ type Input struct {
 	// DashboardURL is the public dashboard base address (notify.DashboardURL, no trailing slash).
 	// The HTML body links to DashboardURL + "/status" and shows its host in the footer (16 s6.7).
 	DashboardURL string
+	// OffTargets are the configured destinations whose schedule is "off" (P165). They are not in Targets: no
+	// nights, no checks, no badge rules; the report only says they are off and since when.
+	OffTargets []OffTargetInput
+	// InstalledAt is when the program was installed (zero when unknown). A destination never checked warns
+	// about a missing full check only once the install is verify.CheckOverdueAge old.
+	InstalledAt time.Time
+}
+
+// OffTargetInput is one destination that is turned off (P165). Since is when the service first saw it off
+// (store.KeyDestModeSince), nil when not known.
+type OffTargetInput struct {
+	Target string
+	Since  *time.Time
 }
 
 // TargetInput is one enabled target's rows for the period (16 s3).
 type TargetInput struct {
 	Target      string
 	FirstUpload bool
+	// ManualOnly is a destination whose schedule is "manual" (P165): it has no nights, only Run now.
+	ManualOnly bool
+	// BaselineSince is store.KeyBaselineSince of the target (zero when not set): when this destination's
+	// backups started. With the install time, the later one starts the 14-day clock of a never-checked
+	// destination, so a NAS added to an old install does not warn at once.
+	BaselineSince time.Time
 	BackupRows  []store.Run
 	AuditRows   []store.Run
 	// CheckRows are the candidates for the last full check of each year, of any age: the newest terminal
@@ -64,7 +83,12 @@ type Model struct {
 	NoBackups     bool
 	Targets       []TargetSummary
 	OpenDecisions []OpenItem
-	Exceptions    []Exception
+	// OpenFaults are the incidents still open at GeneratedAt that OpenDecisions does not list, oldest first
+	// (P164: open faults are listed in the weekly report rather than mailed again).
+	OpenFaults []OpenItem
+	// OffTargets are the destinations that are turned off (P165).
+	OffTargets []OffTarget
+	Exceptions []Exception
 	Mail          MailLine
 	Timeline      []TimelineDay
 	// DashboardURL is copied from Input (16 s3); the renderers read it, Build does not use it.
@@ -79,6 +103,17 @@ type TargetSummary struct {
 	Data                    []FYData
 	LastChecks              []CheckLine // the last full check of each year, in FY order
 	FirstUpload             bool
+	ManualOnly              bool // the schedule is "manual" (P165)
+	// LastFinishedCheck is the newest full check of any year that finished (verify.CheckFinished), nil if none.
+	LastFinishedCheck *time.Time
+	// CheckOverdue: no finished full check for verify.CheckOverdueAge (P165). Never during the first upload.
+	CheckOverdue bool
+}
+
+// OffTarget is one destination that is turned off (P165).
+type OffTarget struct {
+	Target, Label string
+	Since         *time.Time // nil when not known
 }
 
 // FYData is the data protected for one FY (16 s3).
@@ -208,7 +243,11 @@ func Build(in Input) Model {
 
 	open := openIncidents(in.OpenIncidents, in.GeneratedAt)
 	m.OpenDecisions = openDecisions(open)
+	m.OpenFaults = openFaults(open)
 	m.Mail = mailLine(in.Notifications, in.Period)
+	for _, o := range in.OffTargets {
+		m.OffTargets = append(m.OffTargets, OffTarget{Target: o.Target, Label: faults.TargetPhrase(o.Target), Since: o.Since})
+	}
 
 	noBackups := true
 	var checks []targetCheck
@@ -238,6 +277,13 @@ func Build(in Input) Model {
 			sum.LastGoodAt = &at
 		}
 		sum.LastChecks = newestChecks(ti.CheckRows)
+		sum.ManualOnly = ti.ManualOnly
+		sum.LastFinishedCheck = newestFinishedCheck(ti.CheckRows)
+		checkSince := in.InstalledAt
+		if ti.BaselineSince.After(checkSince) {
+			checkSince = ti.BaselineSince
+		}
+		sum.CheckOverdue = !ti.FirstUpload && verify.CheckOverdue(in.GeneratedAt, sum.LastFinishedCheck, checkSince)
 		for _, r := range backup {
 			if isException(r) {
 				tagged = append(tagged, taggedRun{target: ti.Target, run: r})
@@ -366,6 +412,22 @@ func Build(in Input) Model {
 		add("First upload not finished: "+strings.Join(parts, "; "), false)
 	}
 
+	// Rule 11 (P165): a destination that is not off has had no finished full check for 14 days.
+	parts = nil
+	for _, c := range checks {
+		if !c.sum.CheckOverdue {
+			continue
+		}
+		last := "never"
+		if c.sum.LastFinishedCheck != nil {
+			last = "last on " + c.sum.LastFinishedCheck.In(loc).Format("2006-01-02")
+		}
+		parts = append(parts, c.sum.Label+" ("+last+")")
+	}
+	if len(parts) > 0 {
+		add("No full check for 14 days or more: "+strings.Join(parts, "; "), false)
+	}
+
 	switch {
 	case atRisk:
 		m.Badge = BadgeAtRisk
@@ -418,6 +480,43 @@ func openDecisions(open []store.Incident) []OpenItem {
 		})
 	}
 	return out
+}
+
+// openFaults lists the open incidents, oldest first (P164), except the ones openDecisions already lists under
+// "These need your decision", so no fault appears twice.
+func openFaults(open []store.Incident) []OpenItem {
+	var out []OpenItem
+	for _, inc := range open {
+		if decisionClasses[inc.Class] {
+			continue
+		}
+		out = append(out, OpenItem{
+			Title:  incidentTitle(inc),
+			Target: inc.Target,
+			FY:     inc.FY,
+			Code:   inc.FaultCode,
+			Since:  inc.OpenedAt,
+			Class:  inc.Class,
+		})
+	}
+	return out
+}
+
+// newestFinishedCheck is the end time of the newest row among rows whose full check finished
+// (verify.CheckFinished), or nil.
+func newestFinishedCheck(rows []store.Run) *time.Time {
+	var newest *time.Time
+	for _, r := range rows {
+		c, ok := checkOf(r)
+		if !ok || !verify.CheckFinished(c.Result) {
+			continue
+		}
+		if newest == nil || c.At.After(*newest) {
+			at := c.At
+			newest = &at
+		}
+	}
+	return newest
 }
 
 // mailLine counts the alert mails created in the period (16 s6.4). HELD and SUPPRESSED are not mails.

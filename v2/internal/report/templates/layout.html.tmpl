@@ -22,13 +22,21 @@
 <table role="presentation" width="100%" cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-size:13px;">
 <tr style="background:#eef0f3;text-align:left;"><th>Target</th><th>Nights good</th><th>Last good backup (IST)</th><th>Data protected</th><th>Last check</th></tr>
 {{range .Targets}}<tr style="border-top:1px solid #d9dce1;vertical-align:top;">
-<td>{{.Label}}{{if .FirstUpload}} (first upload not finished){{end}}</td>
+<td>{{.Label}}{{if .ManualOnly}} (manual only){{end}}{{if .FirstUpload}} (first upload not finished){{end}}</td>
 <td>{{.NightsGood}} of {{.NightsTotal}}</td>
 <td>{{htmlTimePtr .LastGoodAt}}</td>
 <td>{{range .Data}}<div>{{.FY}}: about {{.Files}} files at the last good backup{{with bytesText .Bytes}} ({{.}}){{end}}</div>{{else}}none yet{{end}}</td>
 <td>{{range .LastChecks}}<div>{{.FY}}: {{.Label}} ({{htmlTime .At}})</div>{{else}}No check yet{{end}}</td>
 </tr>
 {{end}}</table>
+{{- if .OffTargets}}
+
+<h2 style="font-size:16px;margin:16px 0 6px 0;">Turned off</h2>
+<ul style="margin:0 0 16px 0;padding-left:20px;">{{range .OffTargets}}<li>{{.Label}} is turned off{{with .Since}} since {{htmlTime .}}{{end}}: no backups and no checks.</li>{{end}}</ul>{{end}}
+{{- if .OpenFaults}}
+
+<h2 style="font-size:16px;margin:16px 0 6px 0;">Open faults</h2>
+<ul style="margin:0 0 16px 0;padding-left:20px;">{{range .OpenFaults}}<li>{{.Title}}{{with .Code}} ({{.}}){{end}}{{with .Target}}, {{targetName .}}{{end}}{{with .FY}}, {{.}}{{end}}, open since {{htmlTime .Since}}</li>{{end}}</ul>{{end}}
 
 {{if .OpenDecisions}}<h2 style="font-size:16px;margin:16px 0 6px 0;">These need your decision on the dashboard</h2>
 <ul style="margin:0 0 16px 0;padding-left:20px;">{{range .OpenDecisions}}<li>{{.Title}}, {{targetName .Target}}{{with .FY}}, {{.}}{{end}}, open since {{htmlTime .Since}}</li>{{end}}</ul>{{end}}
