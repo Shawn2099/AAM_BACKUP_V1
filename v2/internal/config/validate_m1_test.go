@@ -25,11 +25,11 @@ func TestCFG025_029_032_040_042_M1Validation(t *testing.T) {
 		t.Fatalf("expected 0 problems for valid defaults, got %+v", probs)
 	}
 
-	// Schedule overlap warning (cloud 18:00/6 vs nas 19:00/4)
+	// Schedule overlap warning (cloud 23:00/7 vs nas 21:00/3)
 	c2 := validTestConfig()
 	n := defaultNAS()
 	n.Path = `\\nas\backup`
-	n.Schedule = "daily 19:00"
+	n.Schedule = "daily 21:00"
 	c2.NAS = &n
 	probs2 := Validate(c2, Env{})
 	foundOverlap := false

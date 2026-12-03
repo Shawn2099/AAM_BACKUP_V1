@@ -48,8 +48,8 @@ type Answers struct {
 // NAS defaults, the same as config's [nas] table defaults (config.defaultNAS, unexported there;
 // TestAnswersNASDefaultsMatchConfig keeps them equal).
 const (
-	answersNASSchedule      = "daily 01:00"
-	answersNASMaxHours      = 4
+	answersNASSchedule      = "daily 23:00"
+	answersNASMaxHours      = 3
 	answersNASRetentionDays = 90
 )
 

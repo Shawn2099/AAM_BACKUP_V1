@@ -20,7 +20,7 @@ import (
 const mpTarget = "cloud"
 
 // mpMaxHours is cloud.max_hours (config default).
-const mpMaxHours = 6
+const mpMaxHours = 7 // P193: 23:00 + 7 h = 06:00
 
 // FY names around the test clock: the previous FY is active or retired per test, the current
 // FY is the live one, the next FY enters the window at the overlap activation day (Dec 31).

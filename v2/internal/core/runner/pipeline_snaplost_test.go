@@ -59,8 +59,8 @@ func TestPipeSnapLost_RetryFromDriveSucceeds(t *testing.T) {
 	if a, b := argAfter(tr[0].Args, "--backup-dir"), argAfter(lr[0].Args, "--backup-dir"); a == "" || a != b {
 		t.Fatalf("backup dirs %q and %q, want one folder for the night", a, b)
 	}
-	if got := argAfter(lr[0].Args, "--max-duration"); got != "21000s" {
-		t.Fatalf("retry --max-duration = %q, want what is left of the 6 h share (21000s)", got)
+	if got := argAfter(lr[0].Args, "--max-duration"); got != "24600s" {
+		t.Fatalf("retry --max-duration = %q, want what is left of the 7 h share (24600s)", got)
 	}
 	if lf := argAfter(lr[0].Args, "--log-file"); !strings.HasSuffix(lf, "live_retry.rclone.jsonl") {
 		t.Fatalf("retry log %q", lf)

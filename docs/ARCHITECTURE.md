@@ -73,7 +73,7 @@ Windows server (source drive, also a file share)
 
 **Code:** changed:
 
-- **current code defaults, which differ from the design above and are to be changed:** cloud `daily 18:00` and NAS `daily 01:00` (`config/defaults.go`, `Cloud.Schedule`, `defaultNAS`). The design is NAS first at 23:00 inside the 23:00–06:00 window, cloud behind it (PRD CFG-3, P57, P68). The weekly check is no longer a separate job: `Jobs.WeeklyAudit` is ignored and the check runs inside the backup on check nights (P118, P120);
+- **Defaults (P193, done):** NAS `daily 23:00` with 3 hours, cloud `daily 23:00` with 7 hours. Both fall due together; the tick queues the NAS first (`core/sched` `tieRank`) and the one heavy worker starts the cloud straight after it. The run limit counts from the scheduled time, so 23:00 + 7 h ends at 06:00. There is no "after" concept in the scheduler. The window gate and budget-from-actual-start below are still open. The weekly check is no longer a separate job: `Jobs.WeeklyAudit` is ignored and the check runs inside the backup on check nights (P118, P120);
 - catch-up at any hour, and budget counted from the scheduled time (`core/sched/tick.go:228`, `:291`);
 - targets are built once (`app/app.go:129`, R7).
 

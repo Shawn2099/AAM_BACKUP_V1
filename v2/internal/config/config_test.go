@@ -104,11 +104,11 @@ func TestCFG001_MinimalWholeDrive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() unexpected error: %v", err)
 	}
-	if cfg.Cloud.Schedule != "daily 18:00" {
-		t.Errorf("Cloud.Schedule = %q, want daily 18:00", cfg.Cloud.Schedule)
+	if cfg.Cloud.Schedule != "daily 23:00" {
+		t.Errorf("Cloud.Schedule = %q, want daily 23:00", cfg.Cloud.Schedule)
 	}
-	if cfg.Cloud.MaxHours != 6 {
-		t.Errorf("Cloud.MaxHours = %d, want 6", cfg.Cloud.MaxHours)
+	if cfg.Cloud.MaxHours != 7 {
+		t.Errorf("Cloud.MaxHours = %d, want 7", cfg.Cloud.MaxHours)
 	}
 	if cfg.Notifications.SMTPPort != 587 {
 		t.Errorf("SMTPPort = %d, want 587", cfg.Notifications.SMTPPort)

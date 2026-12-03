@@ -8,8 +8,11 @@ func Default() Config {
 			OldYearDeadline:   MMDD{Month: 4, Day: 30},
 		},
 		Cloud: Cloud{
-			Schedule: "daily 18:00",
-			MaxHours: 6,
+			// P193: due at 23:00 like the NAS; the scheduler queues the NAS first and the one heavy worker
+			// starts the cloud straight after it. The run limit counts from the scheduled time (core/sched),
+			// so 7 hours ends at 06:00 (P57, CFG-3).
+			Schedule: "daily 23:00",
+			MaxHours: 7,
 		},
 		Guards: Guards{
 			MaxDeleteFiles:      500,
@@ -37,8 +40,8 @@ func Default() Config {
 
 func defaultNAS() NAS {
 	return NAS{
-		Schedule:              "daily 01:00",
-		MaxHours:              4,
+		Schedule:              "daily 23:00", // P193: first in the night window
+		MaxHours:              3,             // P120: the NAS cannot use the whole night; the cloud gets the rest
 		VersionsRetentionDays: 90,
 	}
 }
