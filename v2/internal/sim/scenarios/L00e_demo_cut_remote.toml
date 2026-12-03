@@ -1,0 +1,143 @@
+# L00e The demo cut on the REAL NAS again (as L00d, which stays unchanged), with the events placed so each one
+# is exercised (L00d lessons, docs/experiments/2026-12-04_l00c_trialbox.md):
+# - the deletion mistake comes on day 2, after night 1's backup, and is over the large-deletion limit
+#   (10% of the destination's files, at least 20: guards defaults), so night 2 shows the large-deletion mail;
+# - the denied file is in an open year (FY26-27; the harness now picks from open years only);
+# - the power cut kills night 2's NAS transfer at its start, so the rerun shows the partial-leftover cleanup
+#   (P202) on the real SMB share;
+# - the mail server is down on night 2 over the time the large-deletion mails are raised, so they are held
+#   and sent after (SAFE-5);
+# - day 3 keeps the machine clock jump and fix (P188) and night 3 the internet time a day wrong for the
+#   cloud run; 1 January activates FY27-28 (P181, P182).
+# Lane folder on the share: \\DESKTOP-N7II2M6\aam_nas\aam_sim_L00e only (FY26-27, _versions and the root
+# marker of the share are never touched). The bucket is the local stand-in. Small data: 90 files of 0.5 to
+# 2 MB (about 45 in each year), 8 clients per year, so the mistake deletes about 25 to 30 files of FY26-27.
+#
+# The share password is never in this file: aamsim takes it from AAM_INT_NAS_PASSWORD, which the launcher
+# (tools/harness/box_lane_days.ps1 -NasSecretDpapi) sets in memory only.
+
+[lane]
+name = "L00e_demo_cut_remote"
+seed = 703
+start = "2026-12-30"
+days = 3
+time = "lapse"
+
+[machine]
+source_drive = "E:"
+source_folder = 'aam_sim\L00e\source'   # informational: the harness places the source at <src-root>\<short>\source
+
+[program]
+mode = "year"
+schedules = [
+  { target = "nas", at = "21:30" },
+  { target = "cloud", at = "23:30" },
+]
+window = { start = "21:00", end = "04:00" }
+budgets_min = { nas = 180, cloud = 180 }
+retention_days = 90
+check_days = ["sun"]
+wake = false
+shutdown = false
+
+[data]
+size = "custom"
+files_total = 90
+min_file_size = "512KB"
+max_file_size = "2MB"
+clients_per_year = 8
+years = ["FY25-26", "FY26-27"]
+name_styles = ["malayalam", "special", "long", "case"]
+tally = true
+
+[staff]
+count = 2
+hours = { start = "09:30", end = "18:30" }
+lunch = { start = "13:00", end = "14:00" }
+work_days = ["mon", "tue", "wed", "thu", "fri", "sat"]
+actions_per_hour = 1.0
+open_overnight_share = 0.15
+tally_overnight_share = 0.2
+tally_lock = "exclusive"
+
+# Day 2 (31 December) 11:15: a partner denies read on one FY26-27 file (Everyone, SYSTEM included) for 20
+# hours, so both night-2 runs meet it.
+[[events]]
+day = 2
+at = "11:15"
+actor = "office"
+event = "deny_file"
+params = { hours = 20.0 }
+
+# Day 2 16:40, after night 1's backup: whole client folders of FY26-27 deleted by mistake, at least 25 files
+# (over the limit of 20 for a year of about 50 files).
+[[events]]
+day = 2
+at = "16:40"
+actor = "office"
+event = "mass_delete"
+params = { files = 25, year = "FY26-27" }
+
+# Night 2: the mail server is down from 21:00 to 03:00, over both night-2 runs.
+[[events]]
+day = 2
+at = "21:00"
+actor = "mail"
+event = "down"
+params = { hours = 6.0 }
+
+# Night 2: power cut as soon as the NAS transfer start is seen in the trace.
+[[events]]
+day = 2
+at = "21:00"
+actor = "server"
+event = "power_cut"
+params = { after_step = "S7a", edge = "start", target = "nas", delay_s = 0.0 }
+
+# The machine clock jumps a month ahead at noon on day 3 and is fixed an hour later (internet time stays true).
+[[events]]
+day = 3
+at = "12:00"
+actor = "clock"
+event = "jump"
+params = { by = "+30d" }
+
+[[events]]
+day = 3
+at = "13:00"
+actor = "clock"
+event = "fix"
+
+# Night 3: internet time is a day wrong during the cloud run.
+[[events]]
+day = 3
+at = "23:25"
+actor = "nettime"
+event = "wrong"
+params = { by = "+1d", hours = 0.5 }
+
+[[operator.actions]]
+day = 3
+at = "09:50"
+action = "status"
+
+[lab]
+index = 52
+nas = "remote"
+nas_path = '\\DESKTOP-N7II2M6\aam_nas\aam_sim_L00e'
+nas_user = 'DESKTOP-N7II2M6\aambackup'
+judge_at = "07:30"
+
+[[expectations]]
+day = 2
+note = "night 1: first backup of FY26-27 to both destinations (FY25-26 is closed: not backed up, P191); snapshot made and deleted; no mail (AAM-RUN-07 is not mailed, P201)"
+
+[[expectations]]
+day = 3
+note = "night 2: NAS transfer killed at its start by the power cut; the service is back within about a minute (Windows recovery), the startup sweep abandons the cut run and deletes its snapshot, and the NAS rerun cleans rclone's partial leftovers (P202) and ends SKIPPED_FILES naming only the denied file (P70), with the deletions applied, in _versions (P46), counted over SMB (ARCHITECTURE s9) and over the limit; the cloud run the same; one large-deletion mail per destination (AAM-DEL-01, count and folders, SAFE-4, P164), held while the mail server is down and sent after (SAFE-5); the interrupted-backup fault (AAM-RUN-04) is held while the rerun runs and closed without a mail when the rerun is good; no FY27-28 yet"
+
+# Night 3 (1 January, judged on the morning after the lane's last day; expectations are per lab day, so it
+# stays a note): FY27-28 created and active at the first tick of 1 January (P181, P182), two passes per
+# destination; the monthly report for December mailed; the clock jump at 12:00 pauses the program with one
+# critical mail and no resync, the fix at 13:00 gives one resolved mail (P188, P164); the cloud run waits while
+# internet time is a day wrong (one critical, one resolved mail) and then runs both years.
