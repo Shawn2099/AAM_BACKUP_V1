@@ -71,15 +71,17 @@ for ($d = $FromDay; $d -le $ToDay; $d++) {
     Status "day $d start: aamsim $($a -join ' ')"
     $p = Start-Process -FilePath "$Kit\aamsim.exe" -ArgumentList $a -WorkingDirectory $Kit -NoNewWindow -PassThru `
         -RedirectStandardOutput $out -RedirectStandardError "$out.err"
+    $null = $p.Handle # cache the handle now, or ExitCode comes back empty after the exit (Windows PowerShell 5.1)
     $p.WaitForExit()
     $code = $p.ExitCode
+    if ($null -eq $code -or "$code" -eq '') { $code = 'unknown' }
     $res = Join-Path $base 'results'
     if (Test-Path $res) { Copy-Item $out, "$out.err" $res -Force -ErrorAction SilentlyContinue }
     $row = Join-Path $res ("day-{0:D2}.json" -f $d)
     $judge = '(no day row)'
-    if (Test-Path $row) { $j = Get-Content $row -Raw | ConvertFrom-Json; $judge = "$($j.judge); targets: " + (($j.targets | % { "$($_.name)=$($_.judge)" }) -join ', ') + "; mails $(@($j.mails).Count)" }
+    if (Test-Path $row) { $j = Get-Content $row -Raw | ConvertFrom-Json; $judge = "$($j.judge); targets: " + (($j.targets | % { "$($_.name)=$($_.judge)" }) -join ', ') + "; mails $(@($j.mails | Where-Object { $_ }).Count)" }
     Status "day $d end: exit $code; $judge"
-    if ($code -ne 0) { Status "STOP: aamsim exit $code on day $d (nothing purged)"; exit 1 }
+    if ("$code" -ne '0') { Status "STOP: aamsim exit $code on day $d (nothing purged)"; exit 1 }
     if ($StopOnDiff -and $judge -like '*differences*') { Status "STOP: judge differences on day $d (nothing purged)"; exit 1 }
 }
 Status "DONE days $FromDay..$ToDay"
