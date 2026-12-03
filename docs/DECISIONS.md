@@ -197,6 +197,9 @@ The plan in `PLAN.md` listed these as recommendations. The owner replied "fix th
 | P175 | 2026-12-03, owner. Snapshot lost mid-run: at install an administrator places the shadow storage for the source drive on another drive with a size cap (for the client, D: on E:), after checking that no existing shadow copies would be lost. The program retries the pass once reading the live drive (P69 fallback); files still locked are skipped (P70). |
 | P176 | 2026-12-03, owner. The one-time archive upload (P169) goes to the bucket in the Archive storage class (365-day minimum; reading it back costs more). Its own path, never touched by the nightly sync. |
 | P177 | 2026-12-03, owner. The first full upload (about 400 GB) is one continuous run, done separately by us, not by the nightly schedule. |
+| P178 | 2026-12-03, owner. The archive of old years is entirely manual and outside the program: the client dumps old years into one archive folder and we upload it once by hand. From the current year on, year folders sit at the source root next to it (for example `E:\Archive`, `E:\FY 26-27`, `E:\FY 27-28`); nothing is moved later. The program handles only the year folders and must leave every other folder alone. This replaces the design questions of P169 and P176. |
+| P179 | 2026-12-03, owner. Nothing is ever deleted at the destinations for a finished year: the old year is left alone and work moves on to the next one. The NAS and the cloud hold the year's final state; changes made to an old year after its final backup are not backed up. (Confirms the retire rule, P13, P30, P71.) |
+| P180 | 2026-12-03, owner. Settings, statuses and wording are too complicated and must be standardised. To be discussed before more settings are added; the values `manual` and `off` for `nas.schedule` and `cloud.schedule` (built for P165) are provisional until then. |
 
 ## Carried over from the archived feature checklist
 

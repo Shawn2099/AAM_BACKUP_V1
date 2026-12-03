@@ -2,6 +2,34 @@
 
 This file is the place to resume from if the session ends. Branch `aam-rclone-go`, all commits pushed. Target: Windows Server 2016 only for version 1. Decisions are in `DECISIONS.md` (through P157), the design in `ARCHITECTURE.md` (draft 7 marks), the plan in `PLAN.md`, the simulation in `SIMULATION.md` and `HARNESS.md`, UI work deferred to `UI.md` (rows 1 to 42).
 
+## Latest state (2026-12-03, second session). This section overrides the older sections below
+
+Pushed on `aam-rclone-go` (verified: build, vet, livebox vet, full `go test -timeout 8m ./...`, 41 packages):
+
+| Piece | Where |
+|---|---|
+| One mail per fault, resolve mail, 7-day reminder for critical only; large deletion one mail per night it happens (P164) | `notify` |
+| AAM-CHK-01 closes only on a later clean full check | `core/status/closes.go`, `notify.go` passes the fault code |
+| Destination off / manual-only, weekly report: off since, 14 days unchecked, open faults (P165). Values `manual`/`off` provisional (P180) | `core/schedule/mode.go`, `config/destmode.go`, `sched`, `runner`, `report`, `watchdog` |
+| Clock verdict, pure (P166 + P171 domain controller rule); read-only `w32tm` status and DC role in `winsys`. NOT wired | `core/schedule/clock.go`, `winsys/timesvc.go` |
+| Doctor checks: time source, shadow storage placement and free space, AD database and SYSVOL not inside the source | `doctor/checks_host.go`, `winsys/adpaths*.go`, `winsys/disk*.go` |
+| rclone: `--check-first` removed; `--track-renames` on GCS too (P174) | `rclone/argv.go` |
+| Research and experiments: domain controller, VSS writers (ClientAccessible = "No writers"), track-renames local and GCS | `research/2026-12-03_domain_controller.md`, `experiments/2026-12-03_*` |
+| Read-only follow-up survey for the client (P172) | `tools/survey/aam_survey2.ps1` |
+
+Decisions this session: P171 to P180.
+
+Running or next, in order:
+
+1. Harness install hook (agent on a worktree branch) then the 3-day cut of L00 on the trial box with the real lab build.
+2. Flag tuning on the trial box, NAS side running (`experiments/2026-12-03_flags_tuning_nas.md`); GCS side next (fast-list memory, transfers, buffer size, `--gcs-bucket-policy-only`). Candidates from research: NAS `--transfers 2`, `--multi-thread-streams 0`; GCS `--transfers 3`, `--buffer-size 16M`. Keep the `hash` rename strategy.
+3. Wire the clock verdict into `sched`/`runner` (treat an unreadable DC role as DC; one mail per episode; reset drift after sync; retire the old 10-minute rule in `clockcheck`; `fetchDate` certificate error).
+4. P175: retry a pass once from the live drive when the snapshot is lost.
+5. P159: names ending in a dot or space are skipped and listed in one mail.
+6. P165 leftovers: faults open when a destination is switched off stay open; queued runs at switch-off may still run; the dashboard still shows off destinations; the new report lines also appear in the monthly report.
+7. Wording and settings standardisation discussion with the owner (P180).
+8. Once, `go test ./...` hung in `internal/rclone` (process idle 9 minutes, passed alone in 2 s and in the next full run). Watch for a flaky test; always run with `-timeout`.
+
 ## Working rules (owner)
 
 - The main session plans, orchestrates and verifies. Opus and Sonnet agents build; Sonnet and Haiku agents run experiments. Tasks are split small (15 to 45 minutes), four or five agents at a time, at most two on the trial box.
