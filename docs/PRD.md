@@ -46,7 +46,7 @@ Each destination keeps its own list of **open years**; every backup covers all o
 | FY-1 | At install, open the current year; from 1 January to 31 March also the next year (P181). |
 | FY-2 | On 1 January, use the next year's folder if any folder matching that year exists, else create it in the naming style of the current year's folder (P17, P181, P182). |
 | FY-3 | Recognise folder names despite differences in case, spacing and similar, for example `FY26-27`, `fy 26-27` (P17). The copy keeps the source folder's name. Only `FYxx-yy` and such small variations are supported; otherwise use whole-drive mode (P113). |
-| FY-4 | If two folders match one year, back up both and warn. If a folder looks like a year but does not match, show it to the user. |
+| FY-4 | If two folders match one year, that year stops on both destinations with one mail naming the folders, and resumes once only one is left (P192, replaces "back up both and warn" for v1). A folder that looks like a year but does not match is shown only if the warning is reliable (P136); v1 does not show it. |
 | FY-5 | From 1 April, take a final backup of the old year, retrying daily until 30 April (P11, P15). The new year is backed up regardless. |
 | FY-6 | A final backup counts only if it started on or after 1 April, skipped or locked no file, and passed verification (P14). |
 | FY-7 | On success the old year retires: no more backups of it (P13). NAS and cloud retire separately. |

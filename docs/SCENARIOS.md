@@ -342,8 +342,8 @@ Evidence tags:
 
 ### SC-28 Two folders match one year
 - **Happens:** `FY26-27` and `FY 26-27 (new)` both exist.
-- **Expected:** Both backed up, warning shown (FY-4).
-- **Likely today:** Only the exact name is used; the other is ignored [code `core/fy/fy.go:17`].
+- **Expected:** That year stops on both destinations with one mail naming the folders; it resumes once only one is left (P192, replaces "both backed up" of FY-4 for v1).
+- **Today:** built (AAM-FY-06, `fy.PlanPass`, `core/runner/p182_names_test.go`).
 - **Test:** Unit; local rclone.
 - **Pass:** Both folders at both destinations under their own names; one dashboard warning.
 - **Priority:** Should.

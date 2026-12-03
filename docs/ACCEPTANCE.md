@@ -60,8 +60,8 @@ Priority: all rows are Must unless marked.
 |---|---|---|---|---|---|
 | FY-1 | Open current year; next year from 1 January (P181) | Rule tests; L06 | U, L | D | — |
 | FY-2 | Use or create next-year folder on 1 January, in the current folder's style (P182); nothing new on 31 December (P181) | L06 variants (31 December night and 1 January) | L | D | — |
-| FY-3 | Names tolerant of case and spacing; first destination name kept (P117) | Name tests (written); L09 | U, L | D | built (rule only) |
-| FY-4 | Two folders for one year: both, with a warning; look-alikes shown | Name tests; L09 | U, L | D | built (rule only) |
+| FY-3 | Names tolerant of case and spacing; first destination name kept (P117) | Name tests; runner tests (fake rclone); L09 | U, L | D | built |
+| FY-4 | Two folders for one year: the year stops with one mail, resumes when one is left (P192); look-alikes not shown (P136) | Name tests; runner tests (fake rclone); L09 | U, L | D | built |
 | FY-5 | Final backup from 1 April, retried daily to 30 April | L07 | U, L | D | — |
 | FY-6 | Final counts only if started on or after 1 April, nothing skipped, check passed | Rule tests; L07; R5 test | U, L | A, D | — |
 | FY-7 | Retire on success, per destination | L07 | L | D | — |
