@@ -76,6 +76,24 @@ Newest owner decisions win. Anything under `archive/` is not binding.
 | P61 | Outside heartbeat: leave provision for it now, build it in v2. |
 | P62 | All jobs, including the weekly full check, run after hours (P57) on every day of the week. |
 | P63 | NAS wake and shutdown are proven on the real servers during testing, after the build. |
+| P64 | The application must work on any supported server, not only this client's. Nothing may depend on their drive letters, sizes or hardware; it detects and checks these itself. Strengthens P3. |
+| P65 | The client's staff save everything, Indian and US work alike, inside the April–March FY folders. No calendar-year folders. |
+| P66 | VSS is added only if experiments show it works and is worth its cost. Until then P51, P52 and P54 are provisional. |
+| P67 | If VSS is used, a snapshot exists only while a backup runs and is removed afterwards. |
+| P68 | Everything on the table except VSS is approved: without a snapshot, copy only, no deletions, never a final year backup; ignore Office lock and temporary files; NAS at 23:00, then cloud, weekly check on Saturday night; no new year folder when the date is plainly wrong; warn when the NAS is 80% full and never delete to make room; the owner confirms cloud versioning at setup; every "(proposed)" line in the PRD. |
+| P69 | **VSS is used**: snapshot first, the drive itself as fallback. Settles P66; P51, P52, P54 and P67 are firm. |
+| P70 | Locked or unreadable files are skipped and everything else, deletions included, goes on as normal, with or without a snapshot. Losing the new or the old backup copy of a skipped file is accepted. Replaces P47's untouched-copy rule for files, the fallback rule in P68 and requirement SAFE-8. |
+| P71 | A closed year stays closed, even if staff edit it later. |
+| P72 | No internet means no backup, NAS included (confirms P55). |
+| P73 | Runs do not continue past the window and do not run in the daytime. Anything missed is backed up in the next window. |
+| P74 | Cloud rule: old versions kept 90 days, with no limit on their number. |
+| P75 | A copy of the cloud key and passwords is kept off the server on a pen drive. |
+| P76 | Nightly failure mails stay quiet during the first upload, if that is simple to do. |
+| P77 | Keep it simple: make it work first, improve later. |
+| P78 | A year folder that has already been backed up is never recreated. If it is renamed or missing, stop that year and send a critical mail. |
+| P79 | At the end of the window, leaving the rest for the next night is acceptable; crashes and data loss are not. |
+| P80 | Gentle stop at the end of the window: start no new files, let those in progress finish, even if that runs a little over. Refines P73. |
+| P81 | Prefer simple logic and architecture. Use existing libraries and tools rather than building our own. Scenarios that could break the design are tested and proven, and patched only if needed. |
 
 ## Carried over from the archived feature checklist
 

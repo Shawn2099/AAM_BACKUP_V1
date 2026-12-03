@@ -1,6 +1,10 @@
-# AAM Backup: core architecture (draft 2, 2026-12-03)
+# AAM Backup: core architecture (draft 3, 2026-12-03)
 
 Covers the core: backup, financial years, time, safety, verification, and the alerting that these depend on. Dashboard, logins, reports and installer come later. Requirement IDs are from `PRD.md`. Paths are under `v2/internal/`. Rules marked **UNPROVEN** rest on rclone or Windows behaviour not yet tested.
+
+**VSS is provisional** (P66): every part of this design that mentions a snapshot, and running as Local System, depends on the experiment results.
+
+Nothing may assume a particular drive, size or machine (P64). The picture shows the first client.
 
 ## 1. Shape
 
@@ -29,6 +33,8 @@ The service runs as Local System (P52). Kept from today: one service, no schedul
 
 ## 3. Settings (CFG-1, CFG-3)
 
+- Default window 23:00 to 06:00 for every job, every day (P57, P62).
+- NAS: wake, back up, check, shut down; both steps can be turned off (P59, P64).
 - Schedules, run-time budgets, speed limits (including none), verification and limits are read **when a run starts**, so a saved change applies to the next run.
 
 **Changes:** destination objects are built once at startup (`app/app.go:129`).
@@ -116,7 +122,7 @@ A file left uncopied for several runs becomes a critical incident, whatever the 
 
 **Changes:** checked only in FY mode, and a wrong clock fails the run instead of pausing (`core/runner/runner.go:486`); an unchecked clock may still allow year actions (`clockcheck/check.go:55`); future-dated records stop scheduling (`core/sched/tick.go:264`); old NAS versions are purged unless the clock is confirmed wrong (`nas/versions.go:136`).
 
-## 7. Financial years (FY-1 to FY-10)
+## 7. Financial years (FY-1 to FY-11)
 
 State per destination and year:
 
@@ -130,6 +136,7 @@ State per destination and year:
 ```
 
 - Opening: current year always; next year from 31 December.
+- While two years are open, each run backs up both, records a status for each, and succeeds only if both do. Time running out on one must not leave the other always last.
 - FINAL DUE: retried daily; the new year is backed up regardless. HELD: no backups of the old year.
 - An install in April or later does not open the previous year.
 - **Folder matching:** top-level folders matching `FY`, optional space, `-` or `_`, then two or four digit years one apart, any case. The folder's own name is used at the destination and remembered.
@@ -154,7 +161,7 @@ Part of the core, because the safety rules depend on mail arriving.
 - Large deletions: one a day for 3 days. The days count sent mails, not elapsed days.
 - Watchdog: restarts a dead or hung service, mails on its own, reports overdue backups.
 - Everything not critical stays on the dashboard. Scheduled reports are mailed.
-- A powered-off server tells nobody until an outside heartbeat is added.
+- A powered-off server tells nobody until the outside heartbeat is built in v2; the core leaves a place for it (P61).
 
 **Changes:** the watchdog is wired without the Windows interface and without mail secrets (`cli/cmd_watchdog.go:25`, `watchdog/watchdog.go:216`); one-off mails are not retried; warnings are mailed.
 

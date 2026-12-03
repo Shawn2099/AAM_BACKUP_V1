@@ -1,12 +1,13 @@
-# AAM Backup: product requirements (draft 7, 2026-12-03)
+# AAM Backup: product requirements (draft 10, 2026-12-03)
 
-Items marked **OPEN** are undecided; see section 9. "(proposed)" marks a detail suggested but not yet confirmed. Decision numbers (P*, C*) are in `DECISIONS.md`.
+Items marked **OPEN** are undecided; see section 9. Decision numbers (P*, C*) are in `DECISIONS.md`.
 
 ## 1. Purpose
 
 A Windows program that automatically backs up an office's source folder to a NAS and to Google Cloud Storage (GCS) using rclone, runs by itself, and involves a person only when needed.
 
-- One firm now; built to be general (P3).
+- First client: a CA firm with Indian and US clients; all work is saved in April–March FY folders (P65). Background is in `CONTEXT.md`.
+- Must work on any supported server: nothing depends on one client's drive letters, sizes or hardware (P64). The lines below describe the first client.
 - Windows Server 2016, normally on all day, sometimes off (P5). Install must also work on Windows 10 and 11 (C6).
 - About 200 GB per year (P25).
 - The source is a local disk (`E:`) on that server. The NAS is a second Windows server on the same local network (P36).
@@ -17,7 +18,7 @@ A Windows program that automatically backs up an office's source folder to a NAS
 ## 2. Priorities
 
 1. **Core:** correct, automatic backup, including the year rollover. It must work every time.
-2. **Add-ons:** mail, reports, dashboard. A failing add-on must never stop or falsify a backup (proposed).
+2. **Add-ons:** mail, reports, dashboard. A failing add-on must never stop or falsify a backup.
 
 ## 3. Core: what is backed up
 
@@ -33,7 +34,7 @@ A Windows program that automatically backs up an office's source folder to a NAS
 | CORE-8 | NAS and cloud back up the same files and years, but are configured, scheduled and tracked separately (P19, P42). Jobs run one at a time. A failed or unavailable destination never stops the other; a long run makes the other wait, at most for its time budget. A budget counts from when the run starts (P53). |
 | CORE-9 | Scheduled runs happen without a user. Runs missed while the machine or destination was away are caught up. |
 | CORE-10 | A backup is never reported as successful unless it was. |
-| CORE-11 | Open and locked files are backed up from a VSS snapshot of the source drive (P51). If a snapshot cannot be made, back up from the drive itself (P54): copy new and changed files, apply no deletions, and such a run never counts as a final year backup (proposed). Office lock and temporary files (`~$*`, `~WRL*.tmp`, `Thumbs.db`, `desktop.ini`) are never backed up (proposed). |
+| CORE-11 | Back up from a VSS snapshot of the source drive that exists only during the run (P67, P69). If none can be made, back up from the drive itself. Files that still cannot be read are skipped and named; everything else, deletions included, proceeds (P70). Office lock and temporary files (`~$*`, `~WRL*.tmp`, `Thumbs.db`, `desktop.ini`) are never backed up. |
 | CORE-12 | The program records and judges only what it has backed up itself (P23). |
 
 ## 4. Core: financial years
@@ -52,6 +53,7 @@ Each destination keeps its own list of **open years**; every backup covers all o
 | FY-8 | After 30 April without success, backups of the old year stop. The dashboard offers **7 more days** (resume retrying) or **accept and retire** (P15). |
 | FY-9 | Installed in April, only the current year is opened. A final backup is taken only of a year the program was already backing up (P23, P33). |
 | FY-10 | After downtime over 31 December or 1 April, the missed steps happen on return. |
+| FY-11 | While two years are open (January to March, and in April until the old year's final backup succeeds), every run backs up and tracks **both**, for each destination. One year failing or running out of time never hides or skips the other, and a run is successful only if every open year is. |
 
 ## 5. Core: correct time
 
@@ -60,7 +62,7 @@ Each destination keeps its own list of **open years**; every backup covers all o
 | TIME-1 | Check the clock against internet time (P22). |
 | TIME-2 | If the clock is verified wrong, **pause backups** and send a critical mail (P29). Show it on the dashboard. |
 | TIME-3 | Resume by itself once the clock is right again, and catch up what was missed. |
-| TIME-4 | If internet time cannot be reached, **no backup runs** and no old data is deleted; retry, resume when it is confirmed, and alert (P55). The next year folder is still created (P56). |
+| TIME-4 | If internet time cannot be reached, **no backup runs** and no old data is deleted; retry, resume when it is confirmed, and alert (P55). The next year folder is still created (P56), unless the date is plainly wrong (P68). |
 | TIME-5 | Dates recorded while the clock was wrong must never stop later backups silently. |
 
 ## 6. Safety
@@ -72,9 +74,8 @@ Each destination keeps its own list of **open years**; every backup covers all o
 | SAFE-3 | Deletions at the source are applied in the same run, not held. The files stay recoverable for 90 days (CORE-6, P43). |
 | SAFE-4 | Unusually many deletions are a **critical** event: mail with the count and folders, once a day for 3 days, and show it on the dashboard. The limit is configurable (P45). |
 | SAFE-5 | That mail is retried until it is actually sent (P45). |
-| SAFE-6 | On the NAS, a file leaves the main copy **only after its old version is in `_versions`**. If that cannot be done, the file stays and an alert is raised (P46). In the cloud, GCS versioning does this; the program only needs it confirmed as switched on. |
-| SAFE-7 | An unreadable file or folder does not stop other files being copied or other deletions being applied. The backup copy of an unreadable file, and everything under a folder that cannot be listed, is left untouched (P47). |
-| SAFE-8 | A changed file that cannot be read or copied keeps its older copy in the main folder. |
+| SAFE-6 | On the NAS, a file leaves the main copy only by being moved to `_versions` (P46). A skipped file may be left there with no copy in the main folder, and is purged after 90 days; this is accepted (P70). In the cloud, GCS versioning keeps old versions; the owner confirms it is on, 90 days with no count limit (P74). |
+| SAFE-7 | An unreadable file or folder does not stop other files being copied or other deletions being applied (P70). Everything under a folder that cannot be listed is left untouched in the backup. |
 
 ## 7. Verification
 
@@ -88,13 +89,13 @@ Each destination keeps its own list of **open years**; every backup covers all o
 
 | ID | Requirement |
 |---|---|
-| CFG-1 | Schedules, frequencies and times are configurable, separately for NAS and cloud (P19). Anything from daily to monthly (P31), plus manual only and off (proposed). |
-| CFG-3 | Default timings stay as today: NAS daily 01:00, cloud daily 18:00, weekly check Sunday 06:00. Run-time budgets and speed limits, including no limit, are adjustable (P37). |
-| CFG-4 | A large first upload continues over several nights (proposed). |
-| CAP-1 | Warn when the NAS is 80% full. Never delete to make room (proposed). |
+| CFG-1 | Schedules, frequencies and times are configurable, separately for NAS and cloud (P19). Anything from daily to monthly (P31), plus manual only and off. |
+| CFG-3 | By default all jobs, including the weekly check, run between 23:00 and 06:00, every day of the week (P57, P62): NAS at 23:00, then cloud; the weekly check on Saturday night (P68). At the window end no new file is started and files in progress finish (P80); nothing else runs past it or in the daytime; what was missed or cut off is done the next night (P73). Times, run-time budgets and speed limits, including no limit, are adjustable (P37). |
+| CFG-4 | The large first upload is a separate task (P58). |
+| CAP-1 | Warn when the NAS is 80% full. Never delete to make room. |
 | AUD-1 | Each person has their own login (P44). Any logged-in user may approve. Every approval, settings change and manual run is recorded with who, when and what (P38). An admin adds and removes logins. |
 | CFG-2 | A manual-only destination still reminds the user when its copy is old and before the April deadline (C3). |
-| NAS-1 | Optional Wake-on-LAN before, and shutdown after, a NAS backup. |
+| NAS-1 | The NAS is normally off: wake it, back up, check, shut it down (P59). Waking and shutdown are optional settings, for a NAS that stays on (P64). |
 | MAIL-1 | Two recipient lists: alerts and reports (P28). |
 | MAIL-2 | Mail only critical and urgent matters; no spam. Everything else stays on the dashboard (P35, C1). Scheduled reports are mailed. |
 | MAIL-3 | Backups that have stopped are noticed within 24 hours where the machine is on (P8). A powered-off machine is not covered until the heartbeat service is added (P27). |
@@ -104,10 +105,10 @@ Each destination keeps its own list of **open years**; every backup covers all o
 
 ## Out of scope for now
 
-Restore features (P20), bulk backup of old years (P23), watching retired years for changes (P13), external heartbeat (P27), ransomware protection (P9), UI redesign (C5).
+Restore features (P20), bulk backup of old years (P23), watching retired years for changes (P13), the external heartbeat service itself (v2; the first version leaves provision for it, P61), the large first upload, handled as a separate task (P58), ransomware protection (P9), UI redesign (C5).
 
 ## 9. Open items
 
-None.
+See `CONTEXT.md`, "Still to be settled".
 
 Critical mail (approved, P49): backups failing or stopped, wrong clock, unusually many deletions, old year not finished, destination full or unrecognised, files uncopied for several days.

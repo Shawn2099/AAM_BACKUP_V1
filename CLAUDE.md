@@ -63,7 +63,9 @@ Rules that follow from this design:
 
 ## Documents
 
-- All earlier documents were archived on 2026-12-03 as stale: `docs/archive/`. They are source material only, **not binding**. New documents are being written in `docs/`.
-- Until then the code is the record of current behaviour, and the owner's newest decisions win over anything archived.
+- **Read `docs/CONTEXT.md` first**: client background, working agreements, test machines and open questions. Then `docs/DECISIONS.md`, `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/STATUS.md`.
+- When the owner decides or explains something new, write it into these documents in the same session.
+- All earlier documents were archived on 2026-12-03 as stale: `docs/archive/`. They are source material only, **not binding**.
+- The owner's newest decisions win. The code is the record of current behaviour, not of intended behaviour.
 - Code comments such as "13 s6.4" refer to spec 13, section 6.4, in `docs/archive/v2-lean/plan/`; `D-nnn` entries are in `docs/archive/decisions/DECISIONS_LOG.md`.
 - The archived plan docs mention a `v2-lean` branch and a v1 Python tree; this branch has neither. Follow the branch rules above.
