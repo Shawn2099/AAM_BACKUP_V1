@@ -254,13 +254,23 @@ func OnGoodRun(e Effective, target string, runStartedAt, now time.Time) (Effecti
 	return retireTo(e, target, now, closeGoodRun)
 }
 
+// FinalDeadlineHour is the IST hour at which the old year's last chance ends, on the day after the
+// deadline date (P84: the night of the deadline date ends 06:00 the next morning).
+const FinalDeadlineHour = 6
+
+// FinalDeadlineAt returns the exact moment the old year's last chance ends: 06:00 IST on the day
+// after the deadline date. The year is held only when now is not before this moment.
+func FinalDeadlineAt(deadline Date) time.Time {
+	return deadline.AddDays(1).Start().Add(FinalDeadlineHour * time.Hour)
+}
+
 // OnDeadline applies the daily deadline check (05 s6.7). Past the deadline a qualifying good run
 // retires the FY (repair path); otherwise the FY is held and the caller raises AAM-FY-01 once.
 func OnDeadline(e Effective, target string, now time.Time, clockAllows, hasQualifyingGood bool) (Effective, Change) {
 	if !clockAllows || e.State != StateActive {
 		return e, Change{}
 	}
-	if !DateOf(now).After(e.FinalDeadline) {
+	if now.Before(FinalDeadlineAt(e.FinalDeadline)) {
 		return e, Change{}
 	}
 	if hasQualifyingGood {

@@ -22,12 +22,12 @@ func TestFY213_OnDeadlineOnDeadlineDay(t *testing.T) {
 	checkNoChange(t, "OnDeadline", ch)
 }
 
-// TestFY214_OnDeadlineNextDay covers deadline + 1 day 00:00 without a good run: held, one CRITICAL
+// TestFY214_OnDeadlineNextDay covers deadline + 1 day 06:00 (P84) without a good run: held, one CRITICAL
 // (Held=true, the caller raises AAM-FY-01), write fy_state=held and no incident is closed.
 func TestFY214_OnDeadlineNextDay(t *testing.T) {
 	cfg := finalCfg(t)
 	e := fy.EffectivePrev(tNAS, istTime(2027, time.April, 2, 6, 0, 0), storedActive(), istTime(2026, time.November, 27, 10, 0, 0), cfg)
-	e2, ch := fy.OnDeadline(e, tNAS, istTime(2027, time.May, 1, 0, 0, 0), true, false)
+	e2, ch := fy.OnDeadline(e, tNAS, istTime(2027, time.May, 1, 6, 0, 0), true, false)
 	if e2.State != fy.StateHeld {
 		t.Errorf("State = %q, want held", e2.State)
 	}
@@ -315,4 +315,31 @@ func TestFY224_OnExtendLeapDay(t *testing.T) {
 		kActive:   "2028-02-20T10:00:00+05:30",
 		kDeadline: "2028-03-03",
 	})
+}
+
+// TestOnDeadlineBoundaries pins P84: the last chance is the night of the deadline date, ending 06:00 IST
+// the next morning. Held only from 06:00 on 1 May.
+func TestOnDeadlineBoundaries(t *testing.T) {
+	cfg := finalCfg(t)
+	e := fy.EffectivePrev(tNAS, istTime(2027, time.April, 2, 6, 0, 0), storedActive(), istTime(2026, time.November, 27, 10, 0, 0), cfg)
+	cases := []struct {
+		name string
+		at   time.Time
+		held bool
+	}{
+		{"30 Apr 23:59", istTime(2027, time.April, 30, 23, 59, 0), false},
+		{"1 May 00:30", istTime(2027, time.May, 1, 0, 30, 0), false},
+		{"1 May 05:59", istTime(2027, time.May, 1, 5, 59, 0), false},
+		{"1 May 06:00", istTime(2027, time.May, 1, 6, 0, 0), true},
+		{"2 May", istTime(2027, time.May, 2, 0, 0, 0), true},
+	}
+	for _, c := range cases {
+		e2, ch := fy.OnDeadline(e, tNAS, c.at, true, false)
+		if (e2.State == fy.StateHeld) != c.held || ch.Held != c.held {
+			t.Errorf("%s: State=%q Held=%v, want held=%v", c.name, e2.State, ch.Held, c.held)
+		}
+	}
+	if got, want := fy.FinalDeadlineAt(fy.Date{Y: 2027, M: time.April, D: 30}), istTime(2027, time.May, 1, 6, 0, 0); !got.Equal(want) {
+		t.Errorf("FinalDeadlineAt = %v, want %v", got, want)
+	}
 }

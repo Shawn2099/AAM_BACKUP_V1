@@ -340,12 +340,12 @@ func (c *calendar) buildDay(i int, d fy.Date, prev *Day) (Day, error) {
 		case JobMaintenance:
 			// OnDeadline (clock allowed): an active previous FY past its deadline is held, which drops its pass.
 			if r, ok := c.recs[prevKey{target: TargetCloud, prev: fy.Of(o.at).Prev().Name()}]; ok {
-				if r.state == fy.StateActive && d.After(r.deadline) {
+				if r.state == fy.StateActive && !o.at.Before(fy.FinalDeadlineAt(r.deadline)) {
 					r.state = fy.StateHeld
 				}
 			}
 			if r, ok := c.recs[prevKey{target: TargetNAS, prev: fy.Of(o.at).Prev().Name()}]; ok {
-				if r.state == fy.StateActive && d.After(r.deadline) {
+				if r.state == fy.StateActive && !o.at.Before(fy.FinalDeadlineAt(r.deadline)) {
 					r.state = fy.StateHeld
 				}
 			}
