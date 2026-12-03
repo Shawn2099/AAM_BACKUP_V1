@@ -1,0 +1,303 @@
+=== smb excl renamefile
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:40:14.8076608+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:40:14.7866038+05:30)
+    log info [other/removed.txt] Copied (new)
+    log info [work/sib.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log notice []  Transferred: 26 B / 26 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 5 Updated dirs: 4 Transferred: 3 / 3, 100% Elapsed time: 0.0s 
+  RUN2 exit=1 secs=90
+    log error [work/held_new.txt] Failed to copy: failed to open source object: The process cannot access the file because it is being used by another process.
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/mv-excl-renamefile/FY26-27] not deleting files as there were IO errors
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/mv-excl-renamefile/FY26-27] not deleting directories as there were IO errors
+    log error [] Attempt 1/3 failed with 1 errors and: failed to open source object: The process cannot access the file because it is being used by another process.
+   main:
+    other\removed.txt = old
+    work\held.txt = the held file v1
+    work\sib.txt = sibling
+   versions:
+    (absent) F:\aam_lab\smb\mv-excl-renamefile\_versions
+  -- released
+  RUN3 exit=0 secs=0
+    log info [work/held.txt] Moved (server-side) to: work/held_new.txt
+    log info [work/held_new.txt] Renamed from "work/held.txt"
+    log info [other/removed.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Checks: 5 / 5, 100%, Listed 9 Deleted: 1 (files), 0 (dirs), 3 B (freed) Renamed: 2 Server Side Moves: 2 @ 19 B Elapsed time: 0.0s 
+   main:
+    work\held_new.txt = the held file v1
+    work\sib.txt = sibling
+   versions:
+    run3\other\removed.txt = old
+=== smb excl movefile
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:41:45.824765+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:41:45.7966902+05:30)
+    log info [other/removed.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log info [work/sib.txt] Copied (new)
+    log notice []  Transferred: 26 B / 26 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 5 Updated dirs: 4 Transferred: 3 / 3, 100% Elapsed time: 0.0s 
+  RUN2 exit=1 secs=90
+    log info [archive] Made directory with metadata (mtime=2026-12-03T14:41:45.9405735+05:30)
+    log error [archive/held.txt] Failed to copy: failed to open source object: The process cannot access the file because it is being used by another process.
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/mv-excl-movefile/FY26-27] not deleting files as there were IO errors
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/mv-excl-movefile/FY26-27] not deleting directories as there were IO errors
+    log error [] Attempt 1/3 failed with 1 errors and: failed to open source object: The process cannot access the file because it is being used by another process.
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Checks: 6 / 6, 100%, Listed 21 Updated dirs: 2 Elapsed time: 59.9s 
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Errors: 1 (retrying may help) Checks: 8 / 8, 100%, Listed 32 Updated dirs: 2 Elapsed time: 1m30.0s 
+   main:
+    other\removed.txt = old
+    work\held.txt = the held file v1
+    work\sib.txt = sibling
+   versions:
+    (absent) F:\aam_lab\smb\mv-excl-movefile\_versions
+  -- released
+  RUN3 exit=0 secs=0
+    log info [work/held.txt] Moved (server-side) to: archive/held.txt
+    log info [archive/held.txt] Renamed from "work/held.txt"
+    log info [other/removed.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Checks: 5 / 5, 100%, Listed 11 Deleted: 1 (files), 0 (dirs), 3 B (freed) Renamed: 2 Server Side Moves: 2 @ 19 B Elapsed time: 0.0s 
+   main:
+    archive\held.txt = the held file v1
+    work\sib.txt = sibling
+   versions:
+    run3\other\removed.txt = old
+=== smb excl renamefolder
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:43:16.3277384+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:43:16.3227245+05:30)
+    log info [other/removed.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log info [work/sib.txt] Copied (new)
+    log notice []  Transferred: 26 B / 26 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 5 Updated dirs: 4 Transferred: 3 / 3, 100% Elapsed time: 0.0s 
+  RUN2 exit=1 secs=90
+    log info [work2] Made directory with metadata (mtime=2026-12-03T14:43:16.3267358+05:30)
+    log error [work2/held.txt] Failed to copy: failed to open source object: The process cannot access the file because it is being used by another process.
+    log info [work/sib.txt] Moved (server-side) to: work2/sib.txt
+    log info [work2/sib.txt] Renamed from "work/sib.txt"
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/mv-excl-renamefolder/FY26-27] not deleting files as there were IO errors
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/mv-excl-renamefolder/FY26-27] not deleting directories as there were IO errors
+    log error [] Attempt 1/3 failed with 1 errors and: failed to open source object: The process cannot access the file because it is being used by another process.
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Checks: 7 / 7, 100%, Listed 19 Updated dirs: 2 Renamed: 1 Server Side Moves: 1 @ 7 B Elapsed time: 59.9s 
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Errors: 1 (retrying may help) Checks: 9 / 9, 100%, Listed 29 Updated dirs: 2 Renamed: 1 Server Side Moves: 1 @ 7 B Elapsed time: 1m30.0s 
+   main:
+    other\removed.txt = old
+    work\held.txt = the held file v1
+    work2\sib.txt = sibling
+   versions:
+    (absent) F:\aam_lab\smb\mv-excl-renamefolder\_versions
+  -- released
+  RUN3 exit=0 secs=0
+    log info [work/held.txt] Moved (server-side) to: work2/held.txt
+    log info [work2/held.txt] Renamed from "work/held.txt"
+    log info [other/removed.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Checks: 6 / 6, 100%, Listed 10 Deleted: 1 (files), 1 (dirs), 3 B (freed) Renamed: 2 Server Side Moves: 2 @ 19 B Elapsed time: 0.0s 
+   main:
+    work2\held.txt = the held file v1
+    work2\sib.txt = sibling
+   versions:
+    run3\other\removed.txt = old
+=== smb range renamefile
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:44:46.9438855+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:44:46.9348617+05:30)
+    log info [other/removed.txt] Copied (new)
+    log info [work/sib.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log notice []  Transferred: 26 B / 26 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 5 Updated dirs: 4 Transferred: 3 / 3, 100% Elapsed time: 0.0s 
+  RUN2 exit=1 secs=90
+    log error [work/held_new.txt] Failed to copy: read \\?\E:\aam_lab\a\smb-mv-range-renamefile\work\held_new.txt: The process cannot access the file because another process has locked a portion of the file.
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/mv-range-renamefile/FY26-27] not deleting files as there were IO errors
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/mv-range-renamefile/FY26-27] not deleting directories as there were IO errors
+    log error [] Attempt 1/3 failed with 1 errors and: read \\?\E:\aam_lab\a\smb-mv-range-renamefile\work\held_new.txt: The process cannot access the file because another process has locked a portion of the file.
+   main:
+    other\removed.txt = old
+    work\held.txt = the held file v1
+    work\sib.txt = sibling
+   versions:
+    (absent) F:\aam_lab\smb\mv-range-renamefile\_versions
+  -- released
+  RUN3 exit=0 secs=0
+    log info [work/held.txt] Moved (server-side) to: work/held_new.txt
+    log info [work/held_new.txt] Renamed from "work/held.txt"
+    log info [other/removed.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Checks: 6 / 6, 100%, Listed 9 Deleted: 1 (files), 0 (dirs), 3 B (freed) Updated dirs: 1 Renamed: 2 Server Side Moves: 2 @ 19 B Elapsed time: 0.0s 
+   main:
+    work\held_new.txt = the held file v1
+    work\sib.txt = sibling
+   versions:
+    run3\other\removed.txt = old
+=== smb range movefile
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:46:17.4118706+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:46:17.4093646+05:30)
+    log info [other/removed.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log info [work/sib.txt] Copied (new)
+    log notice []  Transferred: 26 B / 26 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 5 Updated dirs: 4 Transferred: 3 / 3, 100% Elapsed time: 0.0s 
+  RUN2 exit=1 secs=90
+    log info [archive] Made directory with metadata (mtime=2026-12-03T14:46:17.5006069+05:30)
+    log error [archive/held.txt] Failed to copy: read \\?\E:\aam_lab\a\smb-mv-range-movefile\archive\held.txt: The process cannot access the file because another process has locked a portion of the file.
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/mv-range-movefile/FY26-27] not deleting files as there were IO errors
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/mv-range-movefile/FY26-27] not deleting directories as there were IO errors
+    log error [] Attempt 1/3 failed with 1 errors and: read \\?\E:\aam_lab\a\smb-mv-range-movefile\archive\held.txt: The process cannot access the file because another process has locked a portion of the file.
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Checks: 6 / 6, 100%, Listed 21 Updated dirs: 2 Elapsed time: 59.9s 
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Errors: 1 (retrying may help) Checks: 8 / 8, 100%, Listed 32 Updated dirs: 2 Elapsed time: 1m30.0s 
+   main:
+    other\removed.txt = old
+    work\held.txt = the held file v1
+    work\sib.txt = sibling
+   versions:
+    (absent) F:\aam_lab\smb\mv-range-movefile\_versions
+  -- released
+  RUN3 exit=0 secs=0
+    log info [work/held.txt] Moved (server-side) to: archive/held.txt
+    log info [archive/held.txt] Renamed from "work/held.txt"
+    log info [other/removed.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Checks: 6 / 6, 100%, Listed 11 Deleted: 1 (files), 0 (dirs), 3 B (freed) Updated dirs: 1 Renamed: 2 Server Side Moves: 2 @ 19 B Elapsed time: 0.0s 
+   main:
+    archive\held.txt = the held file v1
+    work\sib.txt = sibling
+   versions:
+    run3\other\removed.txt = old
+=== smb range renamefolder
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:47:47.7244485+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:47:47.7219456+05:30)
+    log info [other/removed.txt] Copied (new)
+    log info [work/sib.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log notice []  Transferred: 26 B / 26 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 5 Updated dirs: 4 Transferred: 3 / 3, 100% Elapsed time: 0.0s 
+  RUN2 exit=1 secs=90
+    log info [work2] Made directory with metadata (mtime=2026-12-03T14:47:47.7234455+05:30)
+    log info [work/sib.txt] Moved (server-side) to: work2/sib.txt
+    log info [work2/sib.txt] Renamed from "work/sib.txt"
+    log error [work2/held.txt] Failed to copy: read \\?\E:\aam_lab\a\smb-mv-range-renamefolder\work2\held.txt: The process cannot access the file because another process has locked a portion of the file.
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/mv-range-renamefolder/FY26-27] not deleting files as there were IO errors
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/mv-range-renamefolder/FY26-27] not deleting directories as there were IO errors
+    log error [] Attempt 1/3 failed with 1 errors and: read \\?\E:\aam_lab\a\smb-mv-range-renamefolder\work2\held.txt: The process cannot access the file because another process has locked a portion of the file.
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Checks: 7 / 7, 100%, Listed 19 Updated dirs: 2 Renamed: 1 Server Side Moves: 1 @ 7 B Elapsed time: 59.9s 
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Errors: 1 (retrying may help) Checks: 9 / 9, 100%, Listed 29 Updated dirs: 2 Renamed: 1 Server Side Moves: 1 @ 7 B Elapsed time: 1m30.0s 
+   main:
+    other\removed.txt = old
+    work\held.txt = the held file v1
+    work2\sib.txt = sibling
+   versions:
+    (absent) F:\aam_lab\smb\mv-range-renamefolder\_versions
+  -- released
+  RUN3 exit=0 secs=0
+    log info [work/held.txt] Moved (server-side) to: work2/held.txt
+    log info [work2/held.txt] Renamed from "work/held.txt"
+    log info [other/removed.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Checks: 7 / 7, 100%, Listed 10 Deleted: 1 (files), 1 (dirs), 3 B (freed) Updated dirs: 1 Renamed: 2 Server Side Moves: 2 @ 19 B Elapsed time: 0.0s 
+   main:
+    work2\held.txt = the held file v1
+    work2\sib.txt = sibling
+   versions:
+    run3\other\removed.txt = old
+=== smb denyRead renamefile
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:49:18.0475565+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:49:18.0215154+05:30)
+    log info [other/removed.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log info [work/sib.txt] Copied (new)
+    log notice []  Transferred: 26 B / 26 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 5 Updated dirs: 4 Transferred: 3 / 3, 100% Elapsed time: 0.0s 
+  RUN2 exit=1 secs=90
+    log error [work/held_new.txt] Failed to copy: failed to open source object: Access is denied.
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/mv-denyRead-renamefile/FY26-27] not deleting files as there were IO errors
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/mv-denyRead-renamefile/FY26-27] not deleting directories as there were IO errors
+    log error [] Attempt 1/3 failed with 1 errors and: failed to open source object: Access is denied.
+   main:
+    other\removed.txt = old
+    work\held.txt = the held file v1
+    work\sib.txt = sibling
+   versions:
+    (absent) F:\aam_lab\smb\mv-denyRead-renamefile\_versions
+  -- released
+  RUN3 exit=0 secs=0
+    log info [work/held.txt] Moved (server-side) to: work/held_new.txt
+    log info [work/held_new.txt] Renamed from "work/held.txt"
+    log info [other/removed.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Checks: 5 / 5, 100%, Listed 9 Deleted: 1 (files), 0 (dirs), 3 B (freed) Renamed: 2 Server Side Moves: 2 @ 19 B Elapsed time: 0.0s 
+   main:
+    work\held_new.txt = the held file v1
+    work\sib.txt = sibling
+   versions:
+    run3\other\removed.txt = old
+=== smb denyRead movefile
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:50:48.3983242+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:50:48.3963183+05:30)
+    log info [other/removed.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log info [work/sib.txt] Copied (new)
+    log notice []  Transferred: 26 B / 26 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 5 Updated dirs: 4 Transferred: 3 / 3, 100% Elapsed time: 0.0s 
+  RUN2 exit=1 secs=90
+    log info [archive] Made directory with metadata (mtime=2026-12-03T14:50:48.5015984+05:30)
+    log error [archive/held.txt] Failed to copy: failed to open source object: Access is denied.
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/mv-denyRead-movefile/FY26-27] not deleting files as there were IO errors
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/mv-denyRead-movefile/FY26-27] not deleting directories as there were IO errors
+    log error [] Attempt 1/3 failed with 1 errors and: failed to open source object: Access is denied.
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Checks: 6 / 6, 100%, Listed 21 Updated dirs: 2 Elapsed time: 59.9s 
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Errors: 1 (retrying may help) Checks: 8 / 8, 100%, Listed 32 Updated dirs: 2 Elapsed time: 1m30.0s 
+   main:
+    other\removed.txt = old
+    work\held.txt = the held file v1
+    work\sib.txt = sibling
+   versions:
+    (absent) F:\aam_lab\smb\mv-denyRead-movefile\_versions
+  -- released
+  RUN3 exit=0 secs=0
+    log info [work/held.txt] Moved (server-side) to: archive/held.txt
+    log info [archive/held.txt] Renamed from "work/held.txt"
+    log info [other/removed.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Checks: 5 / 5, 100%, Listed 11 Deleted: 1 (files), 0 (dirs), 3 B (freed) Renamed: 2 Server Side Moves: 2 @ 19 B Elapsed time: 0.0s 
+   main:
+    archive\held.txt = the held file v1
+    work\sib.txt = sibling
+   versions:
+    run3\other\removed.txt = old
+=== smb denyRead renamefolder
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:52:18.7405859+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:52:18.7085404+05:30)
+    log info [other/removed.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log info [work/sib.txt] Copied (new)
+    log notice []  Transferred: 26 B / 26 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 5 Updated dirs: 4 Transferred: 3 / 3, 100% Elapsed time: 0.0s 
+  RUN2 exit=1 secs=90
+    log info [work2] Made directory with metadata (mtime=2026-12-03T14:52:18.7395909+05:30)
+    log error [work2/held.txt] Failed to copy: failed to open source object: Access is denied.
+    log info [work/sib.txt] Moved (server-side) to: work2/sib.txt
+    log info [work2/sib.txt] Renamed from "work/sib.txt"
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/mv-denyRead-renamefolder/FY26-27] not deleting files as there were IO errors
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/mv-denyRead-renamefolder/FY26-27] not deleting directories as there were IO errors
+    log error [] Attempt 1/3 failed with 1 errors and: failed to open source object: Access is denied.
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Checks: 7 / 7, 100%, Listed 19 Updated dirs: 2 Renamed: 1 Server Side Moves: 1 @ 7 B Elapsed time: 59.9s 
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Errors: 1 (retrying may help) Checks: 9 / 9, 100%, Listed 29 Updated dirs: 2 Renamed: 1 Server Side Moves: 1 @ 7 B Elapsed time: 1m30.0s 
+   main:
+    other\removed.txt = old
+    work\held.txt = the held file v1
+    work2\sib.txt = sibling
+   versions:
+    (absent) F:\aam_lab\smb\mv-denyRead-renamefolder\_versions
+  -- released
+  RUN3 exit=0 secs=0
+    log info [work/held.txt] Moved (server-side) to: work2/held.txt
+    log info [work2/held.txt] Renamed from "work/held.txt"
+    log info [other/removed.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Checks: 6 / 6, 100%, Listed 10 Deleted: 1 (files), 1 (dirs), 3 B (freed) Renamed: 2 Server Side Moves: 2 @ 19 B Elapsed time: 0.0s 
+   main:
+    work2\held.txt = the held file v1
+    work2\sib.txt = sibling
+   versions:
+    run3\other\removed.txt = old

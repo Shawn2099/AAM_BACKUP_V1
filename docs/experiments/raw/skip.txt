@@ -1,0 +1,174 @@
+=== local skip-and-rerun
+  RUN1 exit=0 secs=0
+  RUN2 exit=1 secs=90
+  excludes taken from the log (9):
+    /shut/**
+    /work/# ; (e)+^$.txt
+    /work/a\[1\].txt
+    /??????/?????? \[2\].txt
+    /work/b\{x,y\}.txt
+    /work/c\{\{d\}\}.txt
+    /work/denied.txt
+    /work/plain held.txt
+    /work/range.dat
+  RUN3 exit=0 secs=0
+    log info [other/removed.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Checks: 7 / 7, 100%, Listed 17 Deleted: 1 (files), 0 (dirs), 2 B (freed) Updated dirs: 1 Renamed: 1 Server Side Moves: 1 @ 2 B Elapsed time: 0.0s 
+   main:
+    other\plain.txt = version two
+    shut\inside.txt = v1
+    shut\will_be_deleted.txt = v1
+    work\a1.txt = version two
+    work\bx.txt = version two
+    ??????\?????? 2.txt = version two
+   versions:
+    run2\other\plain.txt = v1
+    run2\work\# ; (e)+^$.txt = v1
+    run2\work\a[1].txt = v1
+    run2\work\a1.txt = v1
+    run2\work\b{x,y}.txt = v1
+    run2\work\bx.txt = v1
+    run2\work\c{{d}}.txt = v1
+    run2\work\denied.txt = v1
+    run2\work\plain held.txt = v1
+    run2\work\range.dat = v1
+    run2\??????\?????? [2].txt = v1
+    run2\??????\?????? 2.txt = v1
+    run3\other\removed.txt = v1
+  -- next night, released
+  RUN4 exit=0 secs=0
+   main:
+    other\plain.txt = version two
+    shut\inside.txt = version two
+    work\# ; (e)+^$.txt = version two
+    work\a[1].txt = version two
+    work\a1.txt = version two
+    work\b{x,y}.txt = version two
+    work\bx.txt = version two
+    work\c{{d}}.txt = version two
+    work\denied.txt = version two
+    work\plain held.txt = version two
+    work\range.dat = version two
+    ??????\?????? [2].txt = version two
+    ??????\?????? 2.txt = version two
+   versions:
+    run2\other\plain.txt = v1
+    run2\work\# ; (e)+^$.txt = v1
+    run2\work\a[1].txt = v1
+    run2\work\a1.txt = v1
+    run2\work\b{x,y}.txt = v1
+    run2\work\bx.txt = v1
+    run2\work\c{{d}}.txt = v1
+    run2\work\denied.txt = v1
+    run2\work\plain held.txt = v1
+    run2\work\range.dat = v1
+    run2\??????\?????? [2].txt = v1
+    run2\??????\?????? 2.txt = v1
+    run3\other\removed.txt = v1
+    run4\shut\inside.txt = v1
+    run4\shut\will_be_deleted.txt = v1
+=== local --ignore-errors with an unlistable folder
+  RUN1 exit=0 secs=0
+  RUN2 exit=6 secs=0
+    log error [shut] failed to open directory "shut": open \\?\E:\aam_lab\a\local-ignerr\shut: Access is denied.
+    log info [shut/keep1.txt] Moved (server-side)
+    log info [shut/sub/keep2.txt] Moved (server-side)
+    log info [shut/keep1.txt] Moved into backup dir
+    log info [other/removed.txt] Moved (server-side)
+    log info [shut/sub/keep2.txt] Moved into backup dir
+    log info [other/removed.txt] Moved into backup dir
+    log error [] Can't retry any of the errors - not attempting retries
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Errors: 1 (no need to retry) Checks: 7 / 7, 100%, Listed 8 Deleted: 3 (files), 1 (dirs), 5 B (freed) Renamed: 3 Server Side Moves: 3 @ 5 B Elapsed time: 0.0s 
+   main:
+   versions:
+    run2\other\removed.txt = r
+    run2\shut\keep1.txt = k1
+    run2\shut\sub\keep2.txt = k2
+=== smb skip-and-rerun
+  RUN1 exit=0 secs=0
+  RUN2 exit=1 secs=90
+  excludes taken from the log (9):
+    /shut/**
+    /??????/?????? \[2\].txt
+    /work/# ; (e)+^$.txt
+    /work/a\[1\].txt
+    /work/b\{x,y\}.txt
+    /work/c\{\{d\}\}.txt
+    /work/denied.txt
+    /work/plain held.txt
+    /work/range.dat
+  RUN3 exit=0 secs=0
+    log info [other/removed.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Checks: 7 / 7, 100%, Listed 17 Deleted: 1 (files), 0 (dirs), 2 B (freed) Updated dirs: 1 Renamed: 1 Server Side Moves: 1 @ 2 B Elapsed time: 0.0s 
+   main:
+    other\plain.txt = version two
+    shut\inside.txt = v1
+    shut\will_be_deleted.txt = v1
+    work\a1.txt = version two
+    work\bx.txt = version two
+    ??????\?????? 2.txt = version two
+   versions:
+    run2\other\plain.txt = v1
+    run2\work\# ; (e)+^$.txt = v1
+    run2\work\a[1].txt = v1
+    run2\work\a1.txt = v1
+    run2\work\b{x,y}.txt = v1
+    run2\work\bx.txt = v1
+    run2\work\c{{d}}.txt = v1
+    run2\work\denied.txt = v1
+    run2\work\plain held.txt = v1
+    run2\work\range.dat = v1
+    run2\??????\?????? [2].txt = v1
+    run2\??????\?????? 2.txt = v1
+    run3\other\removed.txt = v1
+  -- next night, released
+  RUN4 exit=0 secs=0
+   main:
+    other\plain.txt = version two
+    shut\inside.txt = version two
+    work\# ; (e)+^$.txt = version two
+    work\a[1].txt = version two
+    work\a1.txt = version two
+    work\b{x,y}.txt = version two
+    work\bx.txt = version two
+    work\c{{d}}.txt = version two
+    work\denied.txt = version two
+    work\plain held.txt = version two
+    work\range.dat = version two
+    ??????\?????? [2].txt = version two
+    ??????\?????? 2.txt = version two
+   versions:
+    run2\other\plain.txt = v1
+    run2\work\# ; (e)+^$.txt = v1
+    run2\work\a[1].txt = v1
+    run2\work\a1.txt = v1
+    run2\work\b{x,y}.txt = v1
+    run2\work\bx.txt = v1
+    run2\work\c{{d}}.txt = v1
+    run2\work\denied.txt = v1
+    run2\work\plain held.txt = v1
+    run2\work\range.dat = v1
+    run2\??????\?????? [2].txt = v1
+    run2\??????\?????? 2.txt = v1
+    run3\other\removed.txt = v1
+    run4\shut\inside.txt = v1
+    run4\shut\will_be_deleted.txt = v1
+=== smb --ignore-errors with an unlistable folder
+  RUN1 exit=0 secs=0
+  RUN2 exit=6 secs=0
+    log error [shut] failed to open directory "shut": open \\?\E:\aam_lab\a\smb-ignerr\shut: Access is denied.
+    log info [shut/keep1.txt] Moved (server-side)
+    log info [shut/keep1.txt] Moved into backup dir
+    log info [other/removed.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log info [shut/sub/keep2.txt] Moved (server-side)
+    log info [shut/sub/keep2.txt] Moved into backup dir
+    log error [] Can't retry any of the errors - not attempting retries
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Errors: 1 (no need to retry) Checks: 7 / 7, 100%, Listed 8 Deleted: 3 (files), 1 (dirs), 5 B (freed) Renamed: 3 Server Side Moves: 3 @ 5 B Elapsed time: 0.0s 
+   main:
+   versions:
+    run2\other\removed.txt = r
+    run2\shut\keep1.txt = k1
+    run2\shut\sub\keep2.txt = k2

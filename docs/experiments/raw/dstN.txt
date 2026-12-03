@@ -1,0 +1,45 @@
+=== smb destination held: rangeNoDel
+  RUN1 exit=0 secs=0
+    log info [d] Made directory with metadata (mtime=2026-12-03T14:40:14.7078937+05:30)
+    log info [d/over.txt] Copied (new)
+    log info [d/plain.txt] Copied (new)
+    log info [d/ren.txt] Copied (new)
+    log info [d/del.txt] Copied (new)
+    log notice []  Transferred: 29 B / 29 B, 100%, 0 B/s, ETA - Checks: 2 / 2, 100%, Listed 5 Updated dirs: 2 Transferred: 4 / 4, 100% Elapsed time: 0.0s 
+  RUN2 exit=1 secs=90
+    log info [d/plain.txt] Moved (server-side)
+    log error [d/over.txt] Failed to copy: read \\?\UNC\localhost\aam_lab$\smb\dst-rangeNoDel\FY26-27\d\over.txt: The process cannot access the file because another process has locked a portion of the file.
+    log error [d/over.txt] Not deleting source as copy failed: read \\?\UNC\localhost\aam_lab$\smb\dst-rangeNoDel\FY26-27\d\over.txt: The process cannot access the file because another process has locked a portion of the file.
+    log info [d/plain.txt] Copied (new)
+    log info [d/renamed.txt] Copied (new)
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/dst-rangeNoDel/FY26-27] not deleting files as there were IO errors
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/dst-rangeNoDel/FY26-27] not deleting directories as there were IO errors
+    log error [] Attempt 1/3 failed with 1 errors and: read \\?\UNC\localhost\aam_lab$\smb\dst-rangeNoDel\FY26-27\d\over.txt: The process cannot access the file because another process has locked a portion of the file.
+    log notice []  Transferred: 20 B / 20 B, 100%, 0 B/s, ETA - Checks: 11 / 11, 100%, Listed 19 Updated dirs: 2 Renamed: 1 Transferred: 2 / 2, 100% Server Side Moves: 1 @ 2 B Elapsed time: 59.9s 
+    log notice []  Transferred: 20 B / 20 B, 100%, 0 B/s, ETA - Errors: 1 (retrying may help) Checks: 16 / 16, 100%, Listed 29 Updated dirs: 3 Renamed: 1 Transferred: 2 / 2, 100% Server Side Moves: 1 @ 2 B Elapsed time: 1m30.0s 
+   main:
+    d\del.txt = <unreadable>
+    d\over.txt = <unreadable>
+    d\plain.txt = plain two
+    d\ren.txt = <unreadable>
+    d\renamed.txt = ren v1 xxxx
+   versions:
+    run2\d\plain.txt = p1
+  -- released
+  RUN3 exit=0 secs=0
+    log info [d/over.txt] Moved (server-side)
+    log info [d/over.txt] Copied (new)
+    log info [d/ren.txt] Moved (server-side)
+    log info [d/ren.txt] Moved into backup dir
+    log info [d/del.txt] Moved (server-side)
+    log info [d/del.txt] Moved into backup dir
+    log notice []  Transferred: 16 B / 16 B, 100%, 0 B/s, ETA - Checks: 9 / 9, 100%, Listed 10 Deleted: 2 (files), 0 (dirs), 20 B (freed) Updated dirs: 1 Renamed: 3 Transferred: 1 / 1, 100% Server Side Moves: 3 @ 27 B Elapsed time: 0.0s 
+   main:
+    d\over.txt = over version TWO
+    d\plain.txt = plain two
+    d\renamed.txt = ren v1 xxxx
+   versions:
+    run2\d\plain.txt = p1
+    run3\d\del.txt = del v1 xx
+    run3\d\over.txt = over v1
+    run3\d\ren.txt = ren v1 xxxx

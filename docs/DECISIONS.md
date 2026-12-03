@@ -94,6 +94,25 @@ Newest owner decisions win. Anything under `archive/` is not binding.
 | P79 | At the end of the window, leaving the rest for the next night is acceptable; crashes and data loss are not. |
 | P80 | Gentle stop at the end of the window: start no new files, let those in progress finish, even if that runs a little over. Refines P73. |
 | P81 | Prefer simple logic and architecture. Use existing libraries and tools rather than building our own. Scenarios that could break the design are tested and proven, and patched only if needed. |
+| P82 | The service runs as Local System (P52) and connects to the NAS with a saved NAS username and password. |
+| P83 | A run made without a snapshot may close a year if nothing was skipped and its check passed. |
+| P84 | The old year's final backup includes a full comparison. Its last chance is the night of 30 April, ending 06:00 on 1 May. |
+| P85 | A year folder name that differs only in capitals or spaces is the same folder. |
+| P86 | "Run now" and "Verify now" are allowed in the daytime. |
+| P87 | For a wrong clock the program only asks Windows to resync, and alerts. It does not set the clock itself. |
+| P88 | Weekly full checks: NAS on Saturday night, cloud on Sunday night. |
+| P89 | First version uses Indian time only. |
+| P90 | Keep the program's NAS wake and shutdown; the NAS's own timer is the fallback plan. |
+| P91 | Staff must be able to copy files from the NAS backup. Whether they keep full access or become read-only is open. |
+| P92 | Staff get read-only access to the NAS backup; they can open and copy. Only the backup user writes. Settles P91. |
+| P93 | Mail only on trouble, plus the scheduled reports. |
+| P94 | The watchdog gives up after 3 restarts and mails. Its mails go to both the firm's alert list and us. |
+| P95 | A backup still running and making progress at the morning check raises no alarm. |
+| P96 | The watchdog sends alert mail only. Reports are sent by the main program. |
+| P97 | Waiting until the next backup is acceptable: minor files or updates missed between two backups are accepted for now. Do not over-engineer for this. |
+| P98 | If the service is proven frozen, the watchdog may kill or restart it. |
+| P99 | The program repairs problems itself when it is confident: after a full check, copy again the files whose contents differ. |
+| P100 | The outside heartbeat is optional: provision is in the first version, and nothing requires it. Refines P61. |
 
 ## Carried over from the archived feature checklist
 

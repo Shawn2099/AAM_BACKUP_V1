@@ -1,0 +1,9 @@
+create rv=0 ms=886
+  just created : Used=1.66 MB (0%); Allocated=992 MB (0%); Maximum=20.0 GB (10%)
+  after overwriting 1 GB in place : Used=1.00 GB (0%); Allocated=1.41 GB (0%); Maximum=20.0 GB (10%)
+  after writing 1 GB new file : Used=1.00 GB (0%); Allocated=1.41 GB (0%); Maximum=20.0 GB (10%)
+  after deleting 1 GB file : Used=1.00 GB (0%); Allocated=1.41 GB (0%); Maximum=20.0 GB (10%)
+  after another 1 GB new file (may reuse the deleted blocks) : Used=1.00 GB (0%); Allocated=1.41 GB (0%); Maximum=20.0 GB (10%)
+  after deleting the snapshot : 
+##### 10 cycles
+^C

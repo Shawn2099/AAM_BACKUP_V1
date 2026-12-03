@@ -1,0 +1,82 @@
+=== local shareRW renamefile
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:40:14.8878728+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:40:14.8512754+05:30)
+    log info [work/held.txt] Copied (new)
+    log info [work/sib.txt] Copied (new)
+    log info [other/removed.txt] Copied (new)
+    log notice []  Transferred: 26 B / 26 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 5 Updated dirs: 4 Transferred: 3 / 3, 100% Elapsed time: 0.0s 
+  RUN2 exit=0 secs=0
+    log info [work/held.txt] Moved (server-side) to: work/held_new.txt
+    log info [work/held_new.txt] Renamed from "work/held.txt"
+    log info [other/removed.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Checks: 5 / 5, 100%, Listed 9 Deleted: 1 (files), 0 (dirs), 3 B (freed) Renamed: 2 Server Side Moves: 2 @ 19 B Elapsed time: 0.0s 
+   main:
+    work\held_new.txt = the held file v1
+    work\sib.txt = sibling
+   versions:
+    run2\other\removed.txt = old
+  -- released
+  RUN3 exit=0 secs=0
+   main:
+    work\held_new.txt = the held file v1
+    work\sib.txt = sibling
+   versions:
+    run2\other\removed.txt = old
+=== local shareRW movefile
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:40:17.5719809+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:40:17.5694743+05:30)
+    log info [other/removed.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log info [work/sib.txt] Copied (new)
+    log notice []  Transferred: 26 B / 26 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 5 Updated dirs: 4 Transferred: 3 / 3, 100% Elapsed time: 0.0s 
+  RUN2 exit=0 secs=0
+    log info [archive] Made directory with metadata (mtime=2026-12-03T14:40:18.1289452+05:30)
+    log info [work/held.txt] Moved (server-side) to: archive/held.txt
+    log info [archive/held.txt] Renamed from "work/held.txt"
+    log info [other/removed.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Checks: 7 / 7, 100%, Listed 10 Deleted: 1 (files), 0 (dirs), 3 B (freed) Updated dirs: 2 Renamed: 2 Server Side Moves: 2 @ 19 B Elapsed time: 0.0s 
+   main:
+    archive\held.txt = the held file v1
+    work\sib.txt = sibling
+   versions:
+    run2\other\removed.txt = old
+  -- released
+  RUN3 exit=0 secs=0
+   main:
+    archive\held.txt = the held file v1
+    work\sib.txt = sibling
+   versions:
+    run2\other\removed.txt = old
+=== local shareRW renamefolder
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:40:18.4618429+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:40:18.4593643+05:30)
+    log info [other/removed.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log info [work/sib.txt] Copied (new)
+    log notice []  Transferred: 26 B / 26 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 5 Updated dirs: 4 Transferred: 3 / 3, 100% Elapsed time: 0.0s 
+  RUN2 exit=0 secs=0
+    log info [work2] Made directory with metadata (mtime=2026-12-03T14:40:18.4608402+05:30)
+    log info [work/sib.txt] Moved (server-side) to: work2/sib.txt
+    log info [work2/sib.txt] Renamed from "work/sib.txt"
+    log info [work/held.txt] Moved (server-side) to: work2/held.txt
+    log info [work2/held.txt] Renamed from "work/held.txt"
+    log info [other/removed.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log notice []  Transferred: 0 B / 0 B, -, 0 B/s, ETA - Checks: 9 / 9, 100%, Listed 9 Deleted: 1 (files), 1 (dirs), 3 B (freed) Updated dirs: 2 Renamed: 3 Server Side Moves: 3 @ 26 B Elapsed time: 0.0s 
+   main:
+    work2\held.txt = the held file v1
+    work2\sib.txt = sibling
+   versions:
+    run2\other\removed.txt = old
+  -- released
+  RUN3 exit=0 secs=0
+   main:
+    work2\held.txt = the held file v1
+    work2\sib.txt = sibling
+   versions:
+    run2\other\removed.txt = old

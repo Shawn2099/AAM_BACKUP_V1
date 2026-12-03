@@ -1,0 +1,83 @@
+none | read | OK
+none | readShared | OK
+none | copy | OK
+none | rename | OK (gone from path after release)
+none | move | OK (gone from path after release)
+none | delete | OK (gone from path after release)
+none | write | OK
+none | renfolder | OK (gone from path after release)
+excl | read | FAIL: The process cannot access the file 'E:\aam_lab\ops\excl-read\in\held.txt' because it is being used by another process.
+excl | readShared | FAIL: The process cannot access the file 'E:\aam_lab\ops\excl-readShared\in\held.txt' because it is being used by another process.
+excl | copy | FAIL: The process cannot access the file 'E:\aam_lab\ops\excl-copy\in\held.txt' because it is being used by another process.
+excl | rename | FAIL: The process cannot access the file because it is being used by another process.
+excl | move | FAIL: The process cannot access the file because it is being used by another process.
+excl | delete | FAIL: The process cannot access the file 'E:\aam_lab\ops\excl-delete\in\held.txt' because it is being used by another process.
+excl | write | FAIL: The process cannot access the file 'E:\aam_lab\ops\excl-write\in\held.txt' because it is being used by another process.
+excl | renfolder | FAIL: Access to the path 'E:\aam_lab\ops\excl-renfolder\in' is denied.
+shareR | read | FAIL: The process cannot access the file 'E:\aam_lab\ops\shareR-read\in\held.txt' because it is being used by another process.
+shareR | readShared | OK
+shareR | copy | OK
+shareR | rename | FAIL: The process cannot access the file because it is being used by another process.
+shareR | move | FAIL: The process cannot access the file because it is being used by another process.
+shareR | delete | FAIL: The process cannot access the file 'E:\aam_lab\ops\shareR-delete\in\held.txt' because it is being used by another process.
+shareR | write | FAIL: The process cannot access the file 'E:\aam_lab\ops\shareR-write\in\held.txt' because it is being used by another process.
+shareR | renfolder | FAIL: Access to the path 'E:\aam_lab\ops\shareR-renfolder\in' is denied.
+shareRW | read | FAIL: The process cannot access the file 'E:\aam_lab\ops\shareRW-read\in\held.txt' because it is being used by another process.
+shareRW | readShared | OK
+shareRW | copy | OK
+shareRW | rename | FAIL: The process cannot access the file because it is being used by another process.
+shareRW | move | FAIL: The process cannot access the file because it is being used by another process.
+shareRW | delete | FAIL: The process cannot access the file 'E:\aam_lab\ops\shareRW-delete\in\held.txt' because it is being used by another process.
+shareRW | write | FAIL: The process cannot access the file 'E:\aam_lab\ops\shareRW-write\in\held.txt' because it is being used by another process.
+shareRW | renfolder | FAIL: Access to the path 'E:\aam_lab\ops\shareRW-renfolder\in' is denied.
+shareRWD | read | FAIL: The process cannot access the file 'E:\aam_lab\ops\shareRWD-read\in\held.txt' because it is being used by another process.
+shareRWD | readShared | OK
+shareRWD | copy | OK
+shareRWD | rename | OK (gone from path after release)
+shareRWD | move | OK (gone from path after release)
+Test-Path : Access is denied
+At C:\aam_lab\scripts\probe.ps1:10 char:40
++ ... delete' { [IO.File]::Delete($p); if(Test-Path -LiteralPath $p){ 'OK-b ...
++                                         ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : PermissionDenied: (E:\aam_lab\ops\...ete\in\held 
+   .txt:String) [Test-Path], UnauthorizedAccessException
+    + FullyQualifiedErrorId : ItemExistsUnauthorizedAccessError,Microsoft.Powe 
+   rShell.Commands.TestPathCommand
+ 
+shareRWD | delete | OK (gone from path after release)
+shareRWD | write | FAIL: The process cannot access the file 'E:\aam_lab\ops\shareRWD-write\in\held.txt' because it is being used by another process.
+shareRWD | renfolder | FAIL: Access to the path 'E:\aam_lab\ops\shareRWD-renfolder\in' is denied.
+range | read | FAIL: The process cannot access the file 'E:\aam_lab\ops\range-read\in\held.txt' because it is being used by another process.
+range | readShared | FAIL: The process cannot access the file because another process has locked a portion of the file.
+range | copy | FAIL: The process cannot access the file because another process has locked a portion of the file.
+range | rename | OK (gone from path after release)
+range | move | OK (gone from path after release)
+Test-Path : Access is denied
+At C:\aam_lab\scripts\probe.ps1:10 char:40
++ ... delete' { [IO.File]::Delete($p); if(Test-Path -LiteralPath $p){ 'OK-b ...
++                                         ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : PermissionDenied: (E:\aam_lab\ops\range-delete\i 
+   n\held.txt:String) [Test-Path], UnauthorizedAccessException
+    + FullyQualifiedErrorId : ItemExistsUnauthorizedAccessError,Microsoft.Powe 
+   rShell.Commands.TestPathCommand
+ 
+range | delete | OK (gone from path after release)
+range | write | FAIL: The process cannot access the file 'E:\aam_lab\ops\range-write\in\held.txt' because it is being used by another process.
+range | renfolder | FAIL: Access to the path 'E:\aam_lab\ops\range-renfolder\in' is denied.
+rangeNoDel | read | FAIL: The process cannot access the file 'E:\aam_lab\ops\rangeNoDel-read\in\held.txt' because it is being used by another process.
+rangeNoDel | readShared | FAIL: The process cannot access the file because another process has locked a portion of the file.
+rangeNoDel | copy | FAIL: The process cannot access the file because another process has locked a portion of the file.
+rangeNoDel | rename | FAIL: The process cannot access the file because it is being used by another process.
+rangeNoDel | move | FAIL: The process cannot access the file because it is being used by another process.
+rangeNoDel | delete | FAIL: The process cannot access the file 'E:\aam_lab\ops\rangeNoDel-delete\in\held.txt' because it is being used by another process.
+rangeNoDel | write | FAIL: The process cannot access the file 'E:\aam_lab\ops\rangeNoDel-write\in\held.txt' because it is being used by another process.
+rangeNoDel | renfolder | FAIL: Access to the path 'E:\aam_lab\ops\rangeNoDel-renfolder\in' is denied.
+Exception calling "CreateFromFile" with "7" argument(s): "Map name cannot be 
+an empty string."
+At C:\aam_lab\scripts\lib.ps1:48 char:81
++ ... e,Delete'); $m=[IO.MemoryMappedFiles.MemoryMappedFile]::CreateFromFil ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [], ParentContainsErrorRecordE 
+   xception
+    + FullyQualifiedErrorId : ArgumentException
+ 

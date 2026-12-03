@@ -1,0 +1,46 @@
+mmap | read | FAIL: The process cannot access the file 'E:\aam_lab\ops\mmap-read\in\held.txt' because it is being used by another process.
+mmap | readShared | OK
+mmap | copy | OK
+mmap | rename | OK (gone from path after release)
+mmap | move | OK (gone from path after release)
+mmap | delete | FAIL: Access to the path 'E:\aam_lab\ops\mmap-delete\in\held.txt' is denied.
+mmap | write | FAIL: The process cannot access the file 'E:\aam_lab\ops\mmap-write\in\held.txt' because it is being used by another process.
+mmap | renfolder | FAIL: Access to the path 'E:\aam_lab\ops\mmap-renfolder\in' is denied.
+mmapClosed | read | FAIL: The process cannot access the file 'E:\aam_lab\ops\mmapClosed-read\in\held.txt' because it is being used by another process.
+mmapClosed | readShared | OK
+mmapClosed | copy | OK
+mmapClosed | rename | OK (gone from path after release)
+mmapClosed | move | OK (gone from path after release)
+mmapClosed | delete | FAIL: Access to the path 'E:\aam_lab\ops\mmapClosed-delete\in\held.txt' is denied.
+mmapClosed | write | FAIL: The process cannot access the file 'E:\aam_lab\ops\mmapClosed-write\in\held.txt' because it is being used by another process.
+mmapClosed | renfolder | OK (gone from path after release)
+denyRead | read | FAIL: Access to the path 'E:\aam_lab\ops\denyRead-read\in\held.txt' is denied.
+denyRead | readShared | FAIL: Access to the path 'E:\aam_lab\ops\denyRead-readShared\in\held.txt' is denied.
+denyRead | copy | FAIL: Access to the path 'E:\aam_lab\ops\denyRead-copy\in\held.txt' is denied.
+E:\aam_lab\ops\denyRead-rename\in\held.txt: The system cannot find the file specified.
+denyRead | rename | OK (gone from path after release)
+E:\aam_lab\ops\denyRead-move\in\held.txt: The system cannot find the file specified.
+denyRead | move | OK (gone from path after release)
+E:\aam_lab\ops\denyRead-delete\in\held.txt: The system cannot find the file specified.
+denyRead | delete | OK (gone from path after release)
+denyRead | write | OK
+E:\aam_lab\ops\denyRead-renfolder\in\held.txt: The system cannot find the path specified.
+denyRead | renfolder | OK (gone from path after release)
+denyAll | read | FAIL: Access to the path 'E:\aam_lab\ops\denyAll-read\in\held.txt' is denied.
+denyAll | readShared | FAIL: Access to the path 'E:\aam_lab\ops\denyAll-readShared\in\held.txt' is denied.
+denyAll | copy | FAIL: Access to the path 'E:\aam_lab\ops\denyAll-copy\in\held.txt' is denied.
+denyAll | rename | FAIL: Access to the path is denied.
+denyAll | move | FAIL: Access to the path is denied.
+E:\aam_lab\ops\denyAll-delete\in\held.txt: The system cannot find the file specified.
+denyAll | delete | OK (gone from path after release)
+denyAll | write | FAIL: Access to the path 'E:\aam_lab\ops\denyAll-write\in\held.txt' is denied.
+E:\aam_lab\ops\denyAll-renfolder\in\held.txt: The system cannot find the path specified.
+denyAll | renfolder | OK (gone from path after release)
+shareRWD | read | FAIL: The process cannot access the file 'E:\aam_lab\ops\shareRWD-read\in\held.txt' because it is being used by another process.
+shareRWD | readShared | OK
+shareRWD | copy | OK
+shareRWD | rename | OK (gone from path after release)
+shareRWD | move | OK (gone from path after release)
+shareRWD | delete | OK (delete pending: name still listed) (gone from path after release)
+shareRWD | write | FAIL: The process cannot access the file 'E:\aam_lab\ops\shareRWD-write\in\held.txt' because it is being used by another process.
+shareRWD | renfolder | FAIL: Access to the path 'E:\aam_lab\ops\shareRWD-renfolder\in' is denied.

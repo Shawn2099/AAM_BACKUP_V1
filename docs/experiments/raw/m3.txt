@@ -1,0 +1,159 @@
+=== smb midfail
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:40:15.3070322+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:40:15.1881725+05:30)
+    log info [other/removed.txt] Copied (new)
+    log info [work/gone.txt] Copied (new)
+    log info [other/plain.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log notice []  Transferred: 17 B / 17 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 6 Updated dirs: 4 Transferred: 4 / 4, 100% Elapsed time: 0.0s 
+  RUN2 exit=0 secs=6
+    log info [work/big.bin] Copied (new)
+  RUN3 exit=1 secs=93
+    log error [work/big.bin] Failed to calculate src hash: hash: failed to read: read \\?\E:\aam_lab\a\smb-midfail\work\big.bin: The process cannot access the file because another process has locked a portion of the file.
+    log info [work/big.bin] Moved (server-side)
+    log error [work/big.bin] Failed to copy: read \\?\E:\aam_lab\a\smb-midfail\work\big.bin: The process cannot access the file because another process has locked a portion of the file.
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/midfail/FY26-27] not deleting files as there were IO errors
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/midfail/FY26-27] not deleting directories as there were IO errors
+    log error [] Attempt 1/3 failed with 2 errors and: read \\?\E:\aam_lab\a\smb-midfail\work\big.bin: The process cannot access the file because another process has locked a portion of the file.
+    log error [] Attempt 2/3 failed with 1 errors and: read \\?\E:\aam_lab\a\smb-midfail\work\big.bin: The process cannot access the file because another process has locked a portion of the file.
+    log notice []  Transferred: 119.992 MiB / 119.992 MiB, 100%, 0 B/s, ETA - Checks: 11 / 11, 100%, Listed 27 Updated dirs: 1 Renamed: 1 Server Side Moves: 1 @ 64 MiB Elapsed time: 59.9s 
+    log notice []  Transferred: 179.988 MiB / 179.988 MiB, 100%, 0 B/s, ETA - Errors: 1 (retrying may help) Checks: 15 / 15, 100%, Listed 40 Updated dirs: 1 Renamed: 1 Server Side Moves: 1 @ 64 MiB Elapsed time: 1m33.2s 
+   main:
+    other\plain.txt = old
+    other\removed.txt = old
+    work\gone.txt = old gone
+    work\held.txt = old
+   versions:
+    run3\work\big.bin = <67108864 bytes>
+  -- released
+  RUN4 exit=0 secs=1
+    log info [work/big.bin] Copied (new)
+    log notice []  Transferred: 64 MiB / 64 MiB, 100%, 0 B/s, ETA - Checks: 5 / 5, 100%, Listed 13 Updated dirs: 1 Transferred: 1 / 1, 100% Elapsed time: 0.5s 
+   main:
+    other\plain.txt = old
+    other\removed.txt = old
+    work\big.bin = <67108864 bytes>
+    work\gone.txt = old gone
+    work\held.txt = old
+   versions:
+    run3\work\big.bin = <67108864 bytes>
+=== smb continuous
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:41:58.466911+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:41:58.4659084+05:30)
+    log info [other/plain.txt] Copied (new)
+    log info [other/removed.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log info [work/gone.txt] Copied (new)
+    log notice []  Transferred: 17 B / 17 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 6 Updated dirs: 4 Transferred: 4 / 4, 100% Elapsed time: 0.0s 
+  RUN2 exit=0 secs=0
+    log info [work/grow.bin] Copied (new)
+  writer mode: append
+  RUN3 exit=6 secs=93
+    log info [work/grow.bin] Moved (server-side)
+    log notice [work/grow.bin.ff756401.partial] Removing partially written file on error: can't copy - source file is being updated (size changed from 28114944 to 28180480)
+    log error [work/grow.bin] Failed to copy: can't copy - source file is being updated (size changed from 28114944 to 28180480)
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/continuous/FY26-27] not deleting files as there were IO errors
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/continuous/FY26-27] not deleting directories as there were IO errors
+    log error [] Attempt 1/3 failed with 1 errors and: can't copy - source file is being updated (size changed from 28114944 to 28180480)
+    log notice [work/grow.bin.38d57167.partial] Removing partially written file on error: can't copy - source file is being updated (size changed from 67698688 to 67764224)
+    log error [work/grow.bin] Failed to copy: can't copy - source file is being updated (size changed from 67698688 to 67764224)
+    log error [] Attempt 2/3 failed with 1 errors and: can't copy - source file is being updated (size changed from 67698688 to 67764224)
+    log notice []  Transferred: 13.992 MiB / 13.992 MiB, 100%, 6.996 MiB/s, ETA 0s Checks: 11 / 11, 100%, Listed 27 Updated dirs: 1 Renamed: 1 Server Side Moves: 1 @ 20 MiB Elapsed time: 59.9s 
+    log notice [work/grow.bin.f0c70147.partial] Removing partially written file on error: can't copy - source file is being updated (size changed from 109248512 to 109314048)
+    log error [work/grow.bin] Failed to copy: can't copy - source file is being updated (size changed from 109248512 to 109314048)
+    log error [] Attempt 3/3 failed with 1 errors and: can't copy - source file is being updated (size changed from 109248512 to 109314048)
+    log notice []  Transferred: 15.988 MiB / 15.988 MiB, 100%, 6.996 MiB/s, ETA 0s Errors: 1 (retrying may help) Checks: 15 / 15, 100%, Listed 40 Updated dirs: 1 Renamed: 1 Server Side Moves: 1 @ 20 MiB Elapsed time: 1m32.8s 
+    log notice [] Failed to sync: can't copy - source file is being updated (size changed from 109248512 to 109314048)
+   main:
+    other\plain.txt = old
+    other\removed.txt = old
+    work\gone.txt = old gone
+    work\held.txt = old
+   versions:
+    run3\work\grow.bin = <20971520 bytes>
+  writer mode: overwrite-in-place
+  RUN4 exit=0 secs=35
+    log info [work/grow.bin] Copied (new)
+    log notice []  Transferred: 141.500 MiB / 141.500 MiB, 100%, 4.006 MiB/s, ETA 0s Checks: 5 / 5, 100%, Listed 13 Updated dirs: 1 Transferred: 1 / 1, 100% Elapsed time: 35.4s 
+   main:
+    other\plain.txt = old
+    other\removed.txt = old
+    work\gone.txt = old gone
+    work\grow.bin = <148373504 bytes>
+    work\held.txt = old
+   versions:
+    run3\work\grow.bin = <20971520 bytes>
+  -- writer stopped
+  RUN5 exit=0 secs=23
+    log info [work/grow.bin] Moved (server-side)
+    log info [work/grow.bin] Copied (new)
+    log notice []  Transferred: 141.500 MiB / 141.500 MiB, 100%, 47.167 MiB/s, ETA 0s Checks: 7 / 7, 100%, Listed 14 Updated dirs: 1 Renamed: 1 Transferred: 1 / 1, 100% Server Side Moves: 1 @ 141.500 MiB Elapsed time: 23.0s 
+   main:
+    other\plain.txt = old
+    other\removed.txt = old
+    work\gone.txt = old gone
+    work\grow.bin = <148373504 bytes>
+    work\held.txt = old
+   versions:
+    run3\work\grow.bin = <20971520 bytes>
+    run5\work\grow.bin = <148373504 bytes>
+  source hash=B4A53F13027201D9D8E8FE19ACF3CD12DCB1F7E1E851173666DC754C0A4043B5 dest hash=B4A53F13027201D9D8E8FE19ACF3CD12DCB1F7E1E851173666DC754C0A4043B5
+=== smb silentMmap
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:44:52.5349194+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:44:52.5112242+05:30)
+    log info [other/plain.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log info [other/removed.txt] Copied (new)
+    log info [work/gone.txt] Copied (new)
+    log notice []  Transferred: 17 B / 17 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 6 Updated dirs: 4 Transferred: 4 / 4, 100% Elapsed time: 0.0s 
+  mtime before=2026-12-03T09:14:52.5112242Z after write (handle open)=2026-12-03T09:14:52.5112242Z
+  RUN2 exit=0 secs=0
+   main:
+    other\plain.txt = old
+    other\removed.txt = old
+    work\gone.txt = old gone
+    work\held.txt = old
+   versions:
+    (absent) F:\aam_lab\smb\silentMmap\_versions
+  -- closed; mtime=2026-12-03T09:14:52.5112242Z
+  RUN3 exit=0 secs=0
+   main:
+    other\plain.txt = old
+    other\removed.txt = old
+    work\gone.txt = old gone
+    work\held.txt = old
+   versions:
+    (absent) F:\aam_lab\smb\silentMmap\_versions
+=== smb silentWrite
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:44:52.9469492+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:44:52.9454454+05:30)
+    log info [work/held.txt] Copied (new)
+    log info [other/plain.txt] Copied (new)
+    log info [other/removed.txt] Copied (new)
+    log info [work/gone.txt] Copied (new)
+    log notice []  Transferred: 17 B / 17 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 6 Updated dirs: 4 Transferred: 4 / 4, 100% Elapsed time: 0.0s 
+  mtime before=2026-12-03T09:14:52.9454454Z after write (handle open)=2026-12-03T09:14:58.0721777Z
+  RUN2 exit=0 secs=0
+    log info [work/held.txt] Moved (server-side)
+    log info [work/held.txt] Copied (new)
+    log notice []  Transferred: 3 B / 3 B, 100%, 0 B/s, ETA - Checks: 6 / 6, 100%, Listed 12 Updated dirs: 1 Renamed: 1 Transferred: 1 / 1, 100% Server Side Moves: 1 @ 3 B Elapsed time: 0.0s 
+   main:
+    other\plain.txt = old
+    other\removed.txt = old
+    work\gone.txt = old gone
+    work\held.txt = NEW
+   versions:
+    run2\work\held.txt = old
+  -- closed; mtime=2026-12-03T09:14:58.0721777Z
+  RUN3 exit=0 secs=0
+   main:
+    other\plain.txt = old
+    other\removed.txt = old
+    work\gone.txt = old gone
+    work\held.txt = NEW
+   versions:
+    run2\work\held.txt = old

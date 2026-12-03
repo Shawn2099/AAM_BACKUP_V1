@@ -1,4 +1,4 @@
-# AAM Backup: product requirements (draft 10, 2026-12-03)
+# AAM Backup: product requirements (draft 11, 2026-12-03)
 
 Items marked **OPEN** are undecided; see section 9. Decision numbers (P*, C*) are in `DECISIONS.md`.
 
@@ -102,6 +102,19 @@ Each destination keeps its own list of **open years**; every backup covers all o
 | REP-1 | Weekly and monthly reports by mail, with configurable timing. The weekly report shows backed up or not per destination and year, deletions, uncopied files and space left (P41). |
 | UI-1 | Dashboard: status, settings, run now, verify now, and the decisions the program asks for. |
 | OPS-1 | Install by EXE, with upgrade and rollback. Updates are run by hand (P41). |
+
+## Later rulings
+
+| Topic | Rule |
+|---|---|
+| Final year backup | May be made without a snapshot if nothing was skipped and the check passed; includes a full comparison; last chance is the night of 30 April, ending 06:00 on 1 May (P83, P84). |
+| Year folder names | A difference only in capitals or spaces is the same folder (P85). A backed-up year folder is never recreated (P78). |
+| Manual actions | "Run now" and "Verify now" work in the daytime (P86). |
+| Wrong clock | Ask Windows to resync and alert; never set the clock (P87). |
+| Weekly check | NAS Saturday night, cloud Sunday night (P88). |
+| NAS | Staff read-only; only the backup user writes (P92). |
+| Mail and watchdog | Mail only on trouble plus reports; watchdog stops after 3 restarts; its mail goes to the firm and us; no alarm for a run still progressing (P93 to P95). |
+| Time zone | Indian time only in the first version (P89). |
 
 ## Out of scope for now
 

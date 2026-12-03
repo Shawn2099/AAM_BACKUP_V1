@@ -1,0 +1,28 @@
+baseline files=30010 source files=29970
+=== control path=link delete=never : exit=0 secs=13 snapshotDeletedAt=-
+  main=29970 versions=350 baselineMissingFromMain=40 baselineMissingFromBOTH=0
+  missing from main, e.g.: d0\f5.bin, d10\f3005.bin, d12\f3605.bin, d14\f4205.bin, d16\f4805.bin, d18\f5405.bin
+=== during-transfer path=link delete=transfer : exit=3 secs=110 snapshotDeletedAt=5962ms while rclone running
+  main=29997 versions=310 baselineMissingFromMain=13 baselineMissingFromBOTH=0
+  missing from main, e.g.: d9\f2723.bin, d9\f2820.bin, d9\f2917.bin, zbig\b1.bin, zbig\b10.bin, zbig\b2.bin
+    3x error: not deleting files as there were IO errors
+    3x error: not deleting directories as there were IO errors
+    3x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d9\f#.bin: The system cannot find the path specified.
+    2x error: error reading source root directory: directory not found
+    1x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\zbig\b8.bin: The system cannot find the path specified.
+    1x notice: Failed to sync: directory not found
+    1x error: Failed to copy: can't read status of source file while transferring: GetFileInformationByHandle \\?\C:\aam_lab\snaplink\aam_lab\lost\src\zbig\b10.bin: The device is not ready.
+    1x error: Attempt 2/3 failed with 1 errors and: directory not found
+    1x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\zbig\b6.bin: The system cannot find the path specified.
+=== during-transfer path=direct delete=transfer : exit=3 secs=111 snapshotDeletedAt=6582ms while rclone running
+  main=29997 versions=310 baselineMissingFromMain=13 baselineMissingFromBOTH=0
+  missing from main, e.g.: d9\f2723.bin, d9\f2820.bin, d9\f2917.bin, zbig\b1.bin, zbig\b10.bin, zbig\b2.bin
+    9x error: Failed to copy: failed to open source object: GetFileAttributesEx # The system cannot find the path specified.
+    4x error: Failed to copy: can't read status of source file while transferring: GetFileInformationByHandle # The device is not ready.
+    3x error: not deleting directories as there were IO errors
+    3x error: not deleting files as there were IO errors
+    2x error: error reading source root directory: directory not found
+    1x notice: Failed to sync: directory not found
+    1x error: Attempt 1/3 failed with 13 errors and: failed to open source object: GetFileAttributesEx # The system cannot find the path specified.
+    1x error: Attempt 2/3 failed with 1 errors and: directory not found
+    1x error: Attempt 3/3 failed with 1 errors and: directory not found
