@@ -23,3 +23,5 @@ as written by the experiment scripts.
 
 Not copied (size): `e2_nas_large.jsonl` (211 KB) and `e2_cloud_large.jsonl` (118 KB), the 300-deletion runs.
 Exit codes are not stored in the files; the tests use the codes from the experiment report (1, 3, 0, 10).
+
+`gcs_track_renames.jsonl` (2026-12-04, trial box, real GCS bucket, product sync flags with `--track-renames`): 20 plain renames, 5 true deletes, 3 moved-and-edited files, 3 identical-content duplicate pairs with one copy renamed; exit 0. Bucket and lab prefix are replaced by `<bucket>` and `<lab-prefix>`. See `docs/experiments/2026-12-04_gcs_rename_log_real.md`.
