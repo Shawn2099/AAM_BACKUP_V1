@@ -392,7 +392,7 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 	// A killed run's partial files in the NAS year folder are removed first (partial_leftovers experiment).
 	cleanup := b.cleanPartials(ctx, p)
 	if ctx.Err() != nil {
-		b.recordPass(ctx, p, store.Terminal{Status: string(status.Abandoned), StatusReason: r.stopReason()}, false, detail, nil)
+		// Stopped during the cleanup: no sync starts (the test-write stop path; abandonAll ends the row with S7, S7f).
 		b.abandonAll(ctx)
 		return
 	}
@@ -881,8 +881,12 @@ func (b *backupRun) cleanPartials(ctx context.Context, p *passRow) map[string]an
 		return nil
 	}
 	remote := passRemote(b.tgt, p.row, p.yf)
+	step := rclone.PartialCleanupStep
+	if p.live != nil {
+		step = rclone.PartialCleanupRetryStep // its own log: the first cleanup's log stays as it was
+	}
 	d := map[string]any{"folder": remote}
-	args, err := rclone.BuildPartialCleanup(b.kind, remote, p.dir.Path)
+	args, err := rclone.BuildPartialCleanup(b.kind, remote, p.dir.Path, step)
 	if err != nil {
 		d["error"] = "argv: " + err.Error()
 		return d
@@ -892,13 +896,13 @@ func (b *backupRun) cleanPartials(ctx context.Context, p *passRow) map[string]an
 		d["error"] = "budget"
 		return d
 	}
-	res, rerr := b.r.d.Tool.Run(ctx, rclone.Request{Step: rclone.PartialCleanupStep, Args: args, Env: b.tgt.Env(),
+	res, rerr := b.r.d.Tool.Run(ctx, rclone.Request{Step: step, Args: args, Env: b.tgt.Env(),
 		RunDir: p.dir.Path, Limit: lim, Redact: b.tgt.RedactValues()})
 	if rerr != nil {
 		d["error"] = rerr.Error()
 		return d
 	}
-	out := rclone.ReadPartialCleanup(res, p.dir.Path)
+	out := rclone.ReadPartialCleanup(res, p.dir.Path, step)
 	d["exit"] = res.Exit
 	d["deleted"] = len(out.Deleted)
 	if len(out.Deleted) > 0 {

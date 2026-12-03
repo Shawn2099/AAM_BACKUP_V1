@@ -89,7 +89,7 @@ type Result struct {
 var validRequestSteps = map[string]bool{
 	"version": true, "probe": true, "marker_read": true, "marker_write": true, "probe_object": true, "probe_object_delete": true,
 	"size": true, "transfer": true, "check": true, "audit": true, "restore": true, "restore_list": true,
-	"rerun": true, "live_retry": true, "full_check": true, "repair": true, "recheck": true, PartialCleanupStep: true,
+	"rerun": true, "live_retry": true, "full_check": true, "repair": true, "recheck": true, PartialCleanupStep: true, PartialCleanupRetryStep: true,
 }
 
 type capWriter struct {

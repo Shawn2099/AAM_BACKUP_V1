@@ -127,3 +127,47 @@ func TestPartials_FailureDoesNotBlockSync(t *testing.T) {
 		t.Fatalf("detail.partial_cleanup = %v", d)
 	}
 }
+
+// A stop during the cleanup: the row is ABANDONED, no sync starts, the trace is closed.
+func TestPartials_StopDuringCleanup(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	g := newPipeRig(t, pipeOpts{targets: []target.Target{nasTarget()}})
+	g.tool.on("partials", pStep{killed: "stop", hook: cancel})
+	rows := g.occurrence("nas", nil)
+	g.run(ctx, rows[0])
+	g.wantStatus(rows[0].ID, "ABANDONED", "*", "")
+	if n := len(g.tool.steps("transfer")); n != 0 {
+		t.Fatalf("transfers after a stop in the cleanup = %d", n)
+	}
+	recs := g.traceRecs()
+	checkTrace(t, recs)
+	if starts(recs, "S7a") != 0 {
+		t.Fatalf("S7a started after the stop:\n%s", fmtRecs(recs))
+	}
+}
+
+// The live-drive retry (P175) cleans again before its own sync, with its own log.
+func TestPartials_LiveRetryCleansAgain(t *testing.T) {
+	g := newPipeRig(t, pipeOpts{targets: []target.Target{nasTarget()}, probe: unreadable})
+	g.tool.on("transfer", pStep{exit: 3, noStats: true, hook: g.dropSnapshots})
+	rows := g.occurrence("nas", nil)
+	g.run(context.Background(), rows[0])
+	g.wantStatus(rows[0].ID, "SUCCESS", "*", "")
+	first, retry := g.tool.steps("partials"), g.tool.steps("live_retry_partials")
+	if len(first) != 1 || len(retry) != 1 {
+		t.Fatalf("cleanups: first %d, retry %d; want 1 and 1", len(first), len(retry))
+	}
+	if a, b := argAfter(first[0].Args, "--log-file"), argAfter(retry[0].Args, "--log-file"); a == b || !strings.HasSuffix(b, "live_retry_partials.rclone.jsonl") {
+		t.Fatalf("cleanup logs %q and %q, want one each", a, b)
+	}
+	pi, ti := callIndex(g.tool, "partials"), callIndex(g.tool, "transfer")
+	ci, li := callIndex(g.tool, "live_retry_partials"), callIndex(g.tool, "live_retry")
+	if !(pi < ti && ti < ci && ci < li) {
+		t.Fatalf("order partials=%d transfer=%d live_retry_partials=%d live_retry=%d", pi, ti, ci, li)
+	}
+	if lr := g.tool.steps("live_retry")[0]; retry[0].Args[1] != lr.Args[2] {
+		t.Fatalf("retry cleanup folder %q, retry destination %q", retry[0].Args[1], lr.Args[2])
+	}
+	checkTrace(t, g.traceRecs())
+}

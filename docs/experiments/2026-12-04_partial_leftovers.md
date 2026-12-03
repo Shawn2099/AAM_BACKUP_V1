@@ -58,7 +58,9 @@ In all runs `real.partial` was backed up and stayed in main.
 - **Cost:** one listing of the year folder on the NAS per pass, with a time limit of up to 60 minutes taken from the pass budget, like the size measurement.
 - **Residual risk:** a client file literally named `<x>.<8 lowercase hex>.aampartial` would be deleted from the NAS and copied again every night, and once deleted at the source it would not reach `_versions`. Such a name is not expected.
 - **Not covered by a scripted run:** a stale partial whose fingerprint no longer matches (the file changed after the kill) with no cleanup. From plC it would be moved into `_versions` without error (inferred). With the cleanup it is deleted, which the gated Go test covers (`big3.bin` gets a new time between the kill and the next night).
-- The rerun (S7c) follows only an rclone that exited by itself (`Killed == ""`), and rclone removes its own partial files when a transfer fails, so no cleanup is added before the rerun. The live-drive retry goes through S6 and S7 again and is cleaned.
+- **No cleanup before the rerun (S7c).** The rerun follows only an rclone that exited by itself (`Killed == ""`). When a transfer fails in the middle and rclone exits by itself, rclone removes its own partial file. This is proven with a byte-range lock at 20 MB of a 40 MB file: `NOTICE: big.bin.724ff0a7.aampartial: Removing partially written file on error`, exit 1, destination empty (`scripts/partial_midfail.ps1`, `raw/partial_leftovers_midfail.txt`).
+- **The live-drive retry is cleaned again.** It goes through S6 and S7 again, and its cleanup has its own step and log, `live_retry_partials`, because rclone appends to an existing log file and would count the first cleanup's deletions twice.
+- **A stop during the cleanup** ends the row ABANDONED with no sync, the same as a stop at the test write.
 
 ## Tests
 
@@ -67,7 +69,9 @@ In all runs `real.partial` was backed up and stayed in main.
   - on the NAS, the order is marker read, cleanup, transfer, and the cleanup uses the transfer's destination;
   - the cloud has no cleanup;
   - exit 3 is "no folder" and the pass is SUCCESS;
-  - a failed cleanup still lets the sync run.
+  - a failed cleanup still lets the sync run;
+  - a stop during the cleanup gives ABANDONED with no transfer and a closed trace (also a case in `TestPipe_StopAtEachStep`);
+  - the live-drive retry cleans again before its own sync, with its own log.
 - `internal/core/runner/realrclone_partials_windows_test.go`, `TestRealRclone_KilledNASSyncNextNightClean`, gated on `AAM_TEST_RCLONE`, with the real rclone:
   - night 1 is a clean backup that includes `real.partial` and `Notes/x.deadbeef.partial`;
   - the product's NAS sync argv is killed with 4 partial files left, and the test asserts they exist;

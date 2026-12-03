@@ -46,7 +46,7 @@ func TestIsPartialLeftover(t *testing.T) {
 
 func TestBuildPartialCleanup(t *testing.T) {
 	d := t.TempDir()
-	got, err := BuildPartialCleanup(KindSMB, `\\nas\b\main\FY26-27`, d)
+	got, err := BuildPartialCleanup(KindSMB, `\\nas\b\main\FY26-27`, d, PartialCleanupStep)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,13 +63,19 @@ func TestBuildPartialCleanup(t *testing.T) {
 			t.Errorf("cleanup argv has %s", bad)
 		}
 	}
-	if _, err := BuildPartialCleanup(KindGCS, "gcs:b/FY26-27", d); !errors.Is(err, ErrBadArgs) {
+	if r, err := BuildPartialCleanup(KindSMB, `\\nas\b\main\FY26-27`, d, PartialCleanupRetryStep); err != nil || !slices.Contains(r, LogPath(d, "live_retry_partials")) {
+		t.Errorf("retry cleanup log: %q %v", r, err)
+	}
+	if _, err := BuildPartialCleanup(KindSMB, `\\nas\b`, d, "transfer"); !errors.Is(err, ErrBadArgs) {
+		t.Errorf("other step: err = %v, want ErrBadArgs", err)
+	}
+	if _, err := BuildPartialCleanup(KindGCS, "gcs:b/FY26-27", d, PartialCleanupStep); !errors.Is(err, ErrBadArgs) {
 		t.Errorf("gcs cleanup: err = %v, want ErrBadArgs", err)
 	}
-	if _, err := BuildPartialCleanup(KindSMB, "", d); !errors.Is(err, ErrBadArgs) {
+	if _, err := BuildPartialCleanup(KindSMB, "", d, PartialCleanupStep); !errors.Is(err, ErrBadArgs) {
 		t.Errorf("empty remote: err = %v, want ErrBadArgs", err)
 	}
-	if _, err := BuildPartialCleanup(KindSMB, `\\nas\b`, ""); !errors.Is(err, ErrBadArgs) {
+	if _, err := BuildPartialCleanup(KindSMB, `\\nas\b`, "", PartialCleanupStep); !errors.Is(err, ErrBadArgs) {
 		t.Errorf("empty run dir: err = %v, want ErrBadArgs", err)
 	}
 }
@@ -114,26 +120,26 @@ func TestReadPartialCleanup(t *testing.T) {
 	if err := os.WriteFile(LogPath(d, PartialCleanupStep), []byte(log), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r := ReadPartialCleanup(Result{Exit: 0}, d)
+	r := ReadPartialCleanup(Result{Exit: 0}, d, PartialCleanupStep)
 	if r.Err != "" || r.NoFolder || len(r.Deleted) != 2 || r.Deleted[1] != "Tally/Data/10000/LinkMgr.900.1cb17fce.aampartial" {
 		t.Fatalf("ok case: %+v", r)
 	}
-	if r := ReadPartialCleanup(Result{Exit: 3}, t.TempDir()); !r.NoFolder || r.Err != "" {
+	if r := ReadPartialCleanup(Result{Exit: 3}, t.TempDir(), PartialCleanupStep); !r.NoFolder || r.Err != "" {
 		t.Errorf("exit 3: %+v", r)
 	}
-	if r := ReadPartialCleanup(Result{Exit: 1}, t.TempDir()); r.Err != "exit_1" {
+	if r := ReadPartialCleanup(Result{Exit: 1}, t.TempDir(), PartialCleanupStep); r.Err != "exit_1" {
 		t.Errorf("exit 1: %+v", r)
 	}
-	if r := ReadPartialCleanup(Result{Killed: "limit"}, t.TempDir()); r.Err != "killed_limit" {
+	if r := ReadPartialCleanup(Result{Killed: "limit"}, t.TempDir(), PartialCleanupStep); r.Err != "killed_limit" {
 		t.Errorf("killed: %+v", r)
 	}
-	if r := ReadPartialCleanup(Result{SpawnErr: errors.New("x")}, t.TempDir()); !strings.HasPrefix(r.Err, "spawn") {
+	if r := ReadPartialCleanup(Result{SpawnErr: errors.New("x")}, t.TempDir(), PartialCleanupStep); !strings.HasPrefix(r.Err, "spawn") {
 		t.Errorf("spawn: %+v", r)
 	}
 	// A deleted name outside the pattern is reported as an error, never silently accepted.
 	d2 := t.TempDir()
 	_ = os.WriteFile(LogPath(d2, PartialCleanupStep), []byte(`{"level":"info","msg":"Deleted","object":"real.partial"}`+"\n"), 0o600)
-	if r := ReadPartialCleanup(Result{Exit: 0}, d2); !strings.Contains(r.Err, "outside the partial pattern") {
+	if r := ReadPartialCleanup(Result{Exit: 0}, d2, PartialCleanupStep); !strings.Contains(r.Err, "outside the partial pattern") {
 		t.Errorf("outside pattern: %+v", r)
 	}
 }

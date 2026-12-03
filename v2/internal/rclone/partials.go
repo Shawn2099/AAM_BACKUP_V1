@@ -37,12 +37,18 @@ func IsPartialLeftover(name string) bool {
 }
 
 // PartialCleanupStep is the request step and log name of the cleanup (<runDir>\partials.rclone.jsonl).
-const PartialCleanupStep = "partials"
+// PartialCleanupRetryStep is the cleanup before the live-drive retry (P175), with its own log: rclone appends to
+// an existing log file, so a shared log would count the first cleanup's deletions again.
+const (
+	PartialCleanupStep      = "partials"
+	PartialCleanupRetryStep = "live_retry_partials"
+)
 
 // BuildPartialCleanup returns `rclone delete <remote> --include <PartialFilter>`: it deletes only rclone's partial
 // leftovers under remote (the year's folder in NAS main), never anything else, and never folders. NAS only: the
-// cloud upload makes no partial files. Exit 3 means the folder does not exist yet (nothing to clean).
-func BuildPartialCleanup(k Kind, remote, runDir string) ([]string, error) {
+// cloud upload makes no partial files. Exit 3 means the folder does not exist yet (nothing to clean). step is
+// PartialCleanupStep or PartialCleanupRetryStep; it names the log.
+func BuildPartialCleanup(k Kind, remote, runDir, step string) ([]string, error) {
 	if err := validateKindAndRunDir(k, runDir); err != nil {
 		return nil, err
 	}
@@ -52,8 +58,11 @@ func BuildPartialCleanup(k Kind, remote, runDir string) ([]string, error) {
 	if remote == "" {
 		return nil, fmt.Errorf("%w: empty remote", ErrBadArgs)
 	}
+	if step != PartialCleanupStep && step != PartialCleanupRetryStep {
+		return nil, fmt.Errorf("%w: partial cleanup step %q", ErrBadArgs, step)
+	}
 	args := []string{"delete", remote, "--include", PartialFilter}
-	args = appendLog(args, runDir, PartialCleanupStep)
+	args = appendLog(args, runDir, step)
 	args = appendNetTransfer(args)
 	args = appendTreeNoFilter(args)
 	return append(args, "--checkers", CheckersNAS), nil
@@ -69,10 +78,10 @@ type PartialCleanupResult struct {
 	Err string
 }
 
-// ReadPartialCleanup reads the outcome of a finished cleanup from its result and its log.
-func ReadPartialCleanup(res Result, runDir string) PartialCleanupResult {
+// ReadPartialCleanup reads the outcome of a finished cleanup from its result and its log (<runDir>\<step>.rclone.jsonl).
+func ReadPartialCleanup(res Result, runDir, step string) PartialCleanupResult {
 	var out PartialCleanupResult
-	if f, err := os.Open(LogPath(runDir, PartialCleanupStep)); err == nil {
+	if f, err := os.Open(LogPath(runDir, step)); err == nil {
 		ev, perr := ParseRunEvidence(f)
 		_ = f.Close()
 		if perr == nil {
