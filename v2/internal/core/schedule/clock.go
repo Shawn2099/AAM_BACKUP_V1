@@ -11,6 +11,7 @@ import "time"
 //	condition                                   | non-DC, sync not tried | non-DC, sync tried  | DC (never syncs)
 //	--------------------------------------------+------------------------+---------------------+---------------------
 //	internet offset > 1 h                       | TrySync                | Wrong pause+mail    | Wrong pause+mail
+//	internet offset > 5 min, behind last good   | TrySync                | Wrong pause+mail    | Wrong pause+mail
 //	internet offset > 5 min                     | TrySync                | Wrong pause+mail    | Wrong mail only
 //	internet within 5 min (wins over last good; | OK                     | OK                  | OK
 //	  behind it adds note last_good_ahead)      |                        |                     |
@@ -138,6 +139,10 @@ func DecideClock(f ClockFacts) ClockVerdict {
 		if f.DomainController {
 			if off > DCPauseOffset {
 				return ClockVerdict{Kind: ClockWrong, Reason: ReasonInternetFarOff, Pause: true, Mail: true}
+			}
+			// Internet time does not vouch for the clock here, so behind last good still pauses (P171).
+			if behindLastGood(f) {
+				return ClockVerdict{Kind: ClockWrong, Reason: ReasonBehindLastGood, Pause: true, Mail: true}
 			}
 			return ClockVerdict{Kind: ClockWrong, Reason: ReasonInternetOff, Mail: true}
 		}

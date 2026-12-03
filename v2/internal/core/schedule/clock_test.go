@@ -46,6 +46,7 @@ func TestDecideClockTable(t *testing.T) {
 		{"internet agrees, jump", with(measured(0), jump(3*time.Hour)), ok, ok},
 		{"internet agrees, behind last good", with(measured(0), behind),
 			ClockVerdict{Kind: ClockOK, Note: NoteLastGoodAhead}, ClockVerdict{Kind: ClockOK, Note: NoteLastGoodAhead}},
+		{"internet 30 min off and behind last good", with(measured(-30*min), behind), try(ReasonInternetOff), wrong(ReasonBehindLastGood, "")},
 		{"internet off wins over behind last good", with(measured(90*min), behind), try(ReasonInternetFarOff), wrong(ReasonInternetFarOff, "")},
 		{"offline, nothing wrong", offline(InternetUnreachable), ok, ok},
 		{"internet error, nothing wrong", offline(InternetError), ok, ok},
@@ -116,6 +117,8 @@ func TestDecideClockInvariants(t *testing.T) {
 									t.Errorf("OK with reason: %+v -> %+v", f, v)
 								case s != InternetMeasured && v.Kind == ClockWrong && v.Reason != ReasonBehindLastGood:
 									t.Errorf("offline WRONG for %s: %+v", v.Reason, f)
+								case dc && lg.Sub(now) > ClockTolerance && !(s == InternetMeasured && absDur(off) <= ClockTolerance) && !v.Pause:
+									t.Errorf("DC behind last good without internet confirmation did not pause: %+v -> %+v", f, v)
 								case !dc && v.Kind == ClockWrong && !v.Pause:
 									t.Errorf("non-DC WRONG without pause: %+v", f)
 								}
