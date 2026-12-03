@@ -100,3 +100,14 @@ Valid results (timings indicative only, another job ran on the box):
 - E5/E9: after a kill the next sync exits 1 with `.partial` move errors, but the result ends correct.
 
 Not run: E2, E1 variants b to d (so nothing on removing `--check-first` or on `--max-backlog`), E6, E10, E11/E13, E14, E4b. E8, E12, E15 need the real bucket.
+
+## Owner decisions at the end of the session (P158 to P166): work they create
+
+First tasks next session, before the stopped ones where they overlap:
+
+1. Clock redesign (P166, replaces the pause built in `4832856` and the unwired scheduler work in `docs/wip/`): trust the Windows clock; saved last known good time; jump detection against running time; internet check with 5 minute tolerance; `w32tm /resync` when in doubt; pause and mail only if still wrong; offline with nothing wrong runs; scheduler queues nothing while the clock is judged wrong. Research facts: a standalone Server 2016 syncs weekly from time.windows.com, the time service is stopped at boot on a workgroup machine, `/resync` needs administrator rights, Windows does not auto-correct beyond 15 h (or 48 h, Microsoft tables disagree), no source for resync exit codes (use `/nowait` then query state).
+2. Mail policy (P164): one mail per fault at start, one at resolve, open faults in the weekly report, reminder every 7 days for critical faults only. Remove the 3-day large-deletion mails and other repeats in `notify`.
+3. Names ending in a dot or space (P159): skip, mail the list, do not fail the run or block deletions.
+4. Destination off or manual-only (P165): no checks or missed mails when disabled, weekly report says it is off; manual run does the full check when the last is 7 or more days old; weekly report warns after 14 days unchecked.
+5. Tally-style open files (P158): accepted; the report should say the backup holds data as of the last save. Test with real Tally data when the owner provides it.
+6. Bucket experiments E8, E12, E15 with the key from the Python deployment, small data (P163). Whole-drive mode waits (P161). Real NAS last (P162).
