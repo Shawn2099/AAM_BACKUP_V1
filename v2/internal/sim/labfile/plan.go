@@ -224,3 +224,13 @@ func isAbs(p string) bool {
 	}
 	return strings.HasPrefix(p, `\\`) || filepath.IsAbs(p)
 }
+
+// VersionsFor is the `_versions` folder the product writes for a scenario's mode (nas.VersionsRoot, spec 12
+// s6.7): in year mode (config source.mode "fy") it is inside the NAS main folder, which is nas.path; in
+// whole mode (whole_drive) it is the parent of nas.path, the share root.
+func (p Plan) VersionsFor(mode string) string {
+	if mode == "year" {
+		return filepath.Join(p.NASMain, "_versions")
+	}
+	return p.NASVersions
+}

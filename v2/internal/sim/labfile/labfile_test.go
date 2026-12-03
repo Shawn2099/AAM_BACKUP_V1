@@ -10,7 +10,21 @@ import (
 	"time"
 
 	toml "github.com/pelletier/go-toml/v2"
+
+	"aam/internal/nas"
 )
+
+// TestVersionsForMatchesProduct: the harness looks for `_versions` where the product writes it, for the
+// nas.path the lab install sets (<share>\main): inside main in year mode, at the share root in whole mode.
+func TestVersionsForMatchesProduct(t *testing.T) {
+	p := plan(t)
+	for mode, cfgMode := range map[string]string{"year": nas.ModeFY, "whole": nas.ModeWholeDrive} {
+		want := nas.VersionsRoot(p.NASMain, cfgMode)
+		if got := p.VersionsFor(mode); !strings.EqualFold(got, want) {
+			t.Errorf("mode %s: harness %s, product %s", mode, got, want)
+		}
+	}
+}
 
 func plan(t *testing.T) Plan {
 	t.Helper()

@@ -940,7 +940,7 @@ func (c *controller) morning(n int) error {
 		}
 		dest, versions := p.CloudRoot, ""
 		if s.Target == "nas" {
-			dest, versions = p.NASMain, p.NASVersions
+			dest, versions = p.NASMain, p.VersionsFor(mode)
 		}
 		switch {
 		case start.IsZero():
