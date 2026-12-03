@@ -124,7 +124,7 @@ func (p *pipeTool) Run(ctx context.Context, req rclone.Request) (rclone.Result, 
 	if s == nil {
 		s = &pStep{}
 		switch req.Step {
-		case "transfer", "rerun":
+		case "transfer", "rerun", "live_retry":
 			s.log = []map[string]any{lnCopied("doc.txt"), lnStats(1, 0, 0)}
 		case "check", "full_check", "recheck":
 			s.diff = "= doc.txt\n"

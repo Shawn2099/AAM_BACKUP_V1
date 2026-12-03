@@ -24,8 +24,8 @@ func openIncidents(t *testing.T, g *pipeRig, target string) []store.Incident {
 	return inc
 }
 
-// A snapshot lost mid-run: the FAILED row reaches notify, which opens one incident for the destination and year
-// with the row's fault code and run id.
+// A snapshot lost mid-run and the live-drive retry (P175) failing on the source root: the FAILED row reaches
+// notify, which opens one incident for the destination and year with the row's fault code and run id.
 func TestPipeNotify_FailedPassRaisesIncident(t *testing.T) {
 	g := newPipeRig(t, pipeOpts{realNotify: true, probe: unreadable})
 	g.tool.on("transfer", pStep{exit: 1, log: []map[string]any{lnLocked("Ledger.xlsx"), lnStats(0, 1, 0)},
@@ -34,6 +34,7 @@ func TestPipeNotify_FailedPassRaisesIncident(t *testing.T) {
 				g.vss.Drop(id)
 			}
 		}})
+	g.tool.on("live_retry", pStep{exit: 3, log: []map[string]any{lnStats(0, 1, 0)}})
 	rows := g.occurrence("cloud", nil)
 	g.run(context.Background(), rows[0])
 	g.wantStatus(rows[0].ID, "FAILED", "fault", faults.CodeSRC01)
