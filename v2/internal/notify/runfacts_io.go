@@ -175,10 +175,12 @@ func (n *Notifier) snapshotNights(ctx context.Context, run store.Run) (int, erro
 	return SnapshotNightsInRow(flags), nil
 }
 
-// timeLimitNights counts the newest consecutive nights of (target, fy) that ended PARTIAL time_limit: the newest
-// row of each night, stopping at the first night that did not (a good night, a failure or any other end).
+// timeLimitNights counts the newest consecutive nights of (target, fy) without a full night (P190, P201): the
+// newest row of each night ended PARTIAL time_limit or MISSED budget. One shared count serves AAM-RUN-01 and
+// AAM-RUN-03 ("no full night 3 times running"). It stops at the first night that did not (a good night, a
+// failure or any other end).
 func (n *Notifier) timeLimitNights(ctx context.Context, run store.Run) (int, error) {
-	older, err := n.d.DB.BackupRowsNewestFirst(ctx, run.Target, run.FY, 0)
+	older, err := n.d.DB.BackupRowsNewestFirstWithMissed(ctx, run.Target, run.FY, 0)
 	if err != nil {
 		return 0, err
 	}
@@ -196,7 +198,9 @@ func (n *Notifier) timeLimitNights(ctx context.Context, run store.Run) (int, err
 			continue
 		}
 		seen[night] = true
-		limited = append(limited, r.Status == string(status.Partial) && stringOrEmpty(r.StatusReason) == "time_limit")
+		reason := stringOrEmpty(r.StatusReason)
+		limited = append(limited, (r.Status == string(status.Partial) && reason == "time_limit") ||
+			(r.Status == string(status.Missed) && reason == "budget"))
 	}
 	return TimeLimitNightsInRow(limited), nil
 }

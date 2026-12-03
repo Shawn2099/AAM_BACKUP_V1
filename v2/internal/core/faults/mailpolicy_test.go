@@ -27,6 +27,7 @@ func TestMailPolicyCoversCatalogue(t *testing.T) {
 func TestMailPolicyC1(t *testing.T) {
 	explicitWarnings := map[string]bool{
 		CodeRUN01: true, // P190: after 3 nights in a row
+		CodeRUN03: true, // P201: after 3 nights in a row
 		CodeDST14: true, // P183: one switch-off mail
 		CodeSVC02: true, // P155: kill mail
 		CodeSVC04: true, // P155: kill mail
@@ -42,12 +43,12 @@ func TestMailPolicyC1(t *testing.T) {
 			t.Errorf("%s (NONE) must not be mailed", f.Code)
 		}
 	}
-	for _, c := range []string{CodeRUN02, CodeRUN03, CodeRUN06, CodeAUD02, CodeNAS06, CodeFY03, CodeCLK02, CodeSYS10} {
+	for _, c := range []string{CodeRUN02, CodeRUN06, CodeRUN07, CodeAUD02, CodeNAS06, CodeFY03, CodeCLK02, CodeSYS10} {
 		if Mailed(c) {
 			t.Errorf("%s must be dashboard-only (C1)", c)
 		}
 	}
-	for _, c := range []string{CodeCLK03, CodeFY04, CodeFY05, CodeFY06, CodeNAM01, CodeRUN01, CodeDST14} {
+	for _, c := range []string{CodeCLK03, CodeFY04, CodeFY05, CodeFY06, CodeNAM01, CodeRUN01, CodeRUN03, CodeSYS03, CodeDST14} {
 		if !Mailed(c) {
 			t.Errorf("%s must be mailed", c)
 		}

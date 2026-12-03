@@ -36,7 +36,6 @@ func TestC1_DashboardOnlyIncidentsListedInReport(t *testing.T) {
 		{Code: faults.CodeFY03},
 		{Code: faults.CodeAUD02, Target: "cloud", FY: "FY26-27"},
 		{Code: faults.CodeRUN02, Target: "cloud", FY: "FY26-27"},
-		{Code: faults.CodeRUN03, Target: "cloud", FY: "FY26-27"},
 		{Code: faults.CodeRUN06, Target: "nas", FY: "FY26-27"},
 	}
 	ctx := context.Background()

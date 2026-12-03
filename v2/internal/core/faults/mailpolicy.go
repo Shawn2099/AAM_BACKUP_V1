@@ -77,16 +77,16 @@ var mailPolicy = map[string]MailPolicy{
 	CodeNAM01: {true, "P159, P184: one mail per year folder"},
 
 	// Runs
-	CodeRUN01: {true, "P190: mailed only after 3 time-limit nights in a row"},
+	CodeRUN01: {true, "P190, P201: mailed only after 3 nights in a row without a full night (time limit or no time left)"},
 	CodeRUN02: {false, "C1 warning; a destination with no good run is mailed by the morning check, AAM-SYS-03 (P8)"},
-	CodeRUN03: {false, "C1 warning; a destination with no good run is mailed by the morning check, AAM-SYS-03 (P8)"},
+	CodeRUN03: {true, "P201: mailed only after 3 nights in a row without a full night (one count with AAM-RUN-01); one night is on the dashboard"},
 	CodeRUN04: {true, "P49 backups failing (held while the retry runs)"},
 	CodeRUN05: {true, "P49 backups stopped"},
 	CodeRUN06: {false, "C1 warning; a destination with no good run is mailed by the morning check, AAM-SYS-03 (P8)"},
-	CodeRUN07: {true, "INFO one-off to the reports list; outside C1 (open question)"},
+	CodeRUN07: {false, "P201: not mailed; the first good backup shows on the dashboard"},
 
 	// System and watchdog
-	CodeSYS03: {true, "P8 morning check mail"},
+	CodeSYS03: {true, "P8, P201: morning check mail, one per morning, naming the years that did not progress"},
 	CodeSYS05: {true, "P49 backups failing"},
 	CodeSYS10: {false, "C1 warning; the dashboard shows the restored-database banner"},
 	CodeSYS11: {true, "P49 backups stopped; P94 watchdog alert"},

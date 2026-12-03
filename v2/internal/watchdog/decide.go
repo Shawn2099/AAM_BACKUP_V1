@@ -434,6 +434,7 @@ func FallbackAllowed(kind AlertKind, now time.Time, st State, stateWritable bool
 
 // RunRow is the part of a backup run row the morning check reads.
 type RunRow struct {
+	FY           string // the year folder of the pass ("" when unknown)
 	Status       string
 	Reason       string
 	StartedAt    time.Time // zero if not started
@@ -455,6 +456,9 @@ type DestResult struct {
 	Due    time.Time // zero if the schedule is unreadable
 	Missed bool
 	Why    string
+	// MissedYears are the open years that did not progress (P201), sorted. Empty when the destination is fine,
+	// when no year could be seen, or when the schedule is unreadable.
+	MissedYears []string
 }
 
 // LastDue returns when a backup with schedule spec was last due at or before now.
@@ -466,11 +470,18 @@ func LastDue(spec string, now time.Time) (time.Time, error) {
 	return schedule.Latest(sp, now), nil
 }
 
-// EvaluateDest decides whether destination d missed its last due backup at now. installedAt (zero if unknown)
-// before the due time is required for a miss: nothing was due before the program was installed. serviceAlive
-// is "running with a fresh heartbeat": a RUNNING row then means the backup is still making progress (P95), and a
-// QUEUED row of an occurrence due at or after the due time means it waits behind another job (finding B).
-// A PARTIAL first_upload pass since the due time is progress too (build step 11).
+// reasonTimeLimit is the status_reason of a PARTIAL pass that stopped at the night's time limit (P190).
+const reasonTimeLimit = "time_limit"
+
+// EvaluateDest decides whether destination d missed its last due backup at now, per open year (P201). The open
+// years are the years of the passes the destination has rows for since the due time (a RETIRED year is not open).
+// A year progressed when it has a good row started since the due time, a PARTIAL time_limit row, or a MISSED
+// budget row of the occurrence (the time ran out; the dashboard shows it, and P201 mails it after 3 nights). A
+// destination is fine only if every open year progressed. installedAt (zero if unknown) before the due time is
+// required for a miss: nothing was due before the program was installed. serviceAlive is "running with a fresh
+// heartbeat": a RUNNING row then means the year's backup is still making progress (P95), and a QUEUED row of an
+// occurrence due at or after the due time means it waits behind another job (finding B). A PARTIAL first_upload
+// pass since the due time is progress too (build step 11). With no year row at all the destination missed.
 func EvaluateDest(d DestInput, now, installedAt time.Time, serviceAlive bool) DestResult {
 	res := DestResult{Name: d.Name}
 	due, err := LastDue(d.Schedule, now)
@@ -483,35 +494,80 @@ func EvaluateDest(d DestInput, now, installedAt time.Time, serviceAlive bool) De
 		res.Why = "installed after the last due time"
 		return res
 	}
-	running, queued, firstUpload := false, false, false
+	type yearState struct{ good, progress, retired, seen bool }
+	years := map[string]*yearState{}
+	get := func(fy string) *yearState {
+		y := years[fy]
+		if y == nil {
+			y = &yearState{}
+			years[fy] = y
+		}
+		return y
+	}
+	anyGood := false
 	for _, r := range d.Rows {
 		st := status.Status(r.Status)
 		started := !r.StartedAt.IsZero() && !r.StartedAt.Before(due)
-		if started && status.IsGood("backup", st) {
-			res.Why = "good run since " + buildinfo.TS(due)
-			return res
+		scheduled := !r.ScheduledFor.IsZero() && !r.ScheduledFor.Before(due)
+		if st == status.Retired {
+			if started || scheduled {
+				get(r.FY).retired = true
+			}
+			continue
 		}
-		if st == status.Running {
-			running = true
-		}
-		if st == status.Queued && !r.ScheduledFor.IsZero() && !r.ScheduledFor.Before(due) {
-			queued = true
-		}
-		if started && r.Reason == status.ReasonFirstUpload {
-			firstUpload = true
+		y := get(r.FY)
+		switch {
+		case started && status.IsGood("backup", st):
+			y.good, y.progress, y.seen = true, true, true
+			anyGood = true
+		case started && st == status.Partial && (r.Reason == reasonTimeLimit || r.Reason == status.ReasonFirstUpload):
+			y.progress, y.seen = true, true
+		case st == status.Missed && r.Reason == "budget" && (started || scheduled):
+			y.progress, y.seen = true, true
+		case st == status.Running && serviceAlive:
+			y.progress, y.seen = true, true
+		case st == status.Queued && scheduled && serviceAlive:
+			y.progress, y.seen = true, true
+		case started || scheduled || st == status.Running:
+			y.seen = true // an attempt that did not progress
 		}
 	}
+	var missed []string
+	open := 0
+	for fy, y := range years {
+		if !y.seen || (y.retired && !y.good) {
+			continue
+		}
+		open++
+		if !y.progress {
+			missed = append(missed, fy)
+		}
+	}
+	sort.Strings(missed)
 	switch {
-	case running && serviceAlive:
-		res.Why = "backup still running with a fresh heartbeat"
-	case queued && serviceAlive:
-		res.Why = "backup waiting in the queue behind another job, service alive"
-	case firstUpload:
-		res.Why = "first upload continues"
-	default:
+	case open == 0:
 		res.Missed, res.Why = true, "no good run since "+buildinfo.TS(due)
+	case len(missed) > 0:
+		res.Missed = true
+		res.MissedYears = namedYears(missed)
+		res.Why = "no progress since " + buildinfo.TS(due) + " for " + strings.Join(missed, ", ")
+	case anyGood:
+		res.Why = "good run since " + buildinfo.TS(due)
+	default:
+		res.Why = "every open year progressed (time limit, running, queued or first upload) since " + buildinfo.TS(due)
 	}
 	return res
+}
+
+// namedYears drops the empty year name (a row with no year recorded).
+func namedYears(fys []string) []string {
+	var out []string
+	for _, f := range fys {
+		if f != "" {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // MergeMissed adds this morning's missed destinations to the recorded ones, keeping each one's earliest due time.
@@ -536,22 +592,42 @@ func MergeMissed(recorded map[string]time.Time, results []DestResult, now time.T
 	return out
 }
 
-// StillMissed returns the recorded destinations that are still configured and have no good run started at or
-// after their recorded due time. When it returns an empty map the missed alert is resolved.
+// StillMissed returns the recorded destinations that are still configured and where, since their recorded due
+// time, some open year still has no good run (P201: a year that only hit its time limit stays open here; the
+// alert closes on a good night). With no year row at all it needs one good run, as before. When it returns an
+// empty map the missed alert is resolved.
 func StillMissed(recorded map[string]time.Time, rows map[string][]RunRow, configured map[string]bool) map[string]time.Time {
 	out := map[string]time.Time{}
 	for name, due := range recorded {
 		if !configured[name] {
 			continue
 		}
-		good := false
+		good := map[string]bool{}
+		seen := map[string]bool{}
+		retired := map[string]bool{}
+		anyGood := false
 		for _, r := range rows[name] {
-			if !r.StartedAt.IsZero() && !r.StartedAt.Before(due) && status.IsGood("backup", status.Status(r.Status)) {
-				good = true
-				break
+			st := status.Status(r.Status)
+			started := !r.StartedAt.IsZero() && !r.StartedAt.Before(due)
+			scheduled := !r.ScheduledFor.IsZero() && !r.ScheduledFor.Before(due)
+			switch {
+			case st == status.Retired:
+				if started || scheduled {
+					retired[r.FY] = true
+				}
+			case started && status.IsGood("backup", st):
+				good[r.FY], seen[r.FY], anyGood = true, true, true
+			case started || scheduled:
+				seen[r.FY] = true
 			}
 		}
-		if !good {
+		still := !anyGood
+		for fy := range seen {
+			if !good[fy] && !retired[fy] {
+				still = true
+			}
+		}
+		if still {
 			out[name] = due
 		}
 	}
@@ -580,12 +656,12 @@ func MissedVars(results []DestResult) map[string]string {
 	case 1:
 		return map[string]string{
 			"target":    missed[0].Name,
-			"last_good": "its scheduled time (" + when(missed[0]) + ")",
+			"last_good": "its scheduled time (" + when(missed[0]) + yearsNote(missed[0]) + ")",
 		}
 	default:
 		parts := make([]string, len(missed))
 		for i, r := range missed {
-			parts[i] = faults.TargetPhrase(r.Name) + ": " + when(r)
+			parts[i] = faults.TargetPhrase(r.Name) + ": " + when(r) + yearsNote(r)
 		}
 		names := make([]string, len(missed))
 		for i, r := range missed {
@@ -596,4 +672,12 @@ func MissedVars(results []DestResult) map[string]string {
 			"last_good": "their scheduled times (" + strings.Join(parts, "; ") + ")",
 		}
 	}
+}
+
+// yearsNote names the years that did not progress (P201), for the missed-backup mail.
+func yearsNote(r DestResult) string {
+	if len(r.MissedYears) == 0 {
+		return ""
+	}
+	return "; not backed up: " + strings.Join(r.MissedYears, ", ")
 }

@@ -460,7 +460,7 @@ func (p *pass) morningCheck(db *store.DB, cfg *config.Config, serviceAlive bool)
 func toRunRows(rows []store.Run) []RunRow {
 	out := make([]RunRow, 0, len(rows))
 	for _, r := range rows {
-		rr := RunRow{Status: r.Status, ScheduledFor: r.ScheduledFor}
+		rr := RunRow{FY: r.FY, Status: r.Status, ScheduledFor: r.ScheduledFor}
 		if r.StatusReason != nil {
 			rr.Reason = *r.StatusReason
 		}

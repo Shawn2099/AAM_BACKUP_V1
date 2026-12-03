@@ -380,7 +380,7 @@ The scheduler queues nothing (backups, reports, maintenance) while the clock is 
 |---|---|---|---|
 | SUCCESS | All copied, deletions applied, check passed | yes | **yes** |
 | SKIPPED_FILES | Same, except named unreadable paths | yes | no |
-| PARTIAL | Window ended or errors remained. A night that stops at the time limit (`time_limit`) is on the dashboard only; AAM-RUN-01 is mailed once when it happens 3 nights in a row for the same destination and year (`notify.TimeLimitMailNights`, P190, C1, P164) and closes on a good night | no | no |
+| PARTIAL | Window ended or errors remained. A night that stops at the time limit (`time_limit`) is on the dashboard only; AAM-RUN-01 is mailed once when it happens 3 nights in a row for the same destination and year (`notify.TimeLimitMailNights`, P190, P201, C1, P164) and closes on a good night | no | no |
 | CHECK_FAILED | Check found a difference that repair did not fix | no | no |
 | FAILED, BLOCKED, MISSED, ABANDONED | Did not complete | no | no |
 
@@ -394,7 +394,7 @@ A run is good only if every year's pass is (FY-11). A file skipped 3 nights is c
 
 - `notify` is the only path to mail. Critical mail is stored first, retried until sent, and never sent twice.
 - Mail only on trouble, plus the scheduled reports (P93). Critical mail only for the P49 list, plus repeated skipped files or missing snapshots. Everything else goes to the dashboard (C1).
-- **(C1, built on branch `mail-c1`)** Whether a fault is mailed is decided per code in `core/faults/mailpolicy.go` (`faults.Mailed`, each entry with its document reason), not by its kind. Dashboard-only faults (AAM-NAS-06, AAM-CLK-02, AAM-FY-03, AAM-AUD-02, AAM-RUN-02, AAM-RUN-03, AAM-RUN-06, AAM-SYS-10) are still stored as open incidents but get no first mail, hold, reminder or resolve mail. Every such incident is listed in the weekly and monthly reports (open faults); on the status page only one with a destination and year colours that row amber (AAM-CLK-02 and AAM-FY-03 have no destination, and AAM-NAS-06 has no year, so in year mode they do not show there; AAM-SYS-10 shows as the restored-database banner). Warnings mailed by an explicit decision stay mailed: AAM-RUN-01 (P190), AAM-DST-14 (P183), AAM-SVC-02 and AAM-SVC-04 (P155 kill mails).
+- **(C1, built on branch `mail-c1`)** Whether a fault is mailed is decided per code in `core/faults/mailpolicy.go` (`faults.Mailed`, each entry with its document reason), not by its kind. Dashboard-only faults (AAM-NAS-06, AAM-CLK-02, AAM-FY-03, AAM-AUD-02, AAM-RUN-02, AAM-RUN-06, AAM-SYS-10, AAM-RUN-07) are still stored as open incidents but get no first mail, hold, reminder or resolve mail. Every such incident is listed in the weekly and monthly reports (open faults); on the status page only one with a destination and year colours that row amber (AAM-CLK-02 and AAM-FY-03 have no destination, and AAM-NAS-06 has no year, so in year mode they do not show there; AAM-SYS-10 shows as the restored-database banner). Warnings mailed by an explicit decision stay mailed: AAM-RUN-01 (P190) and AAM-RUN-03 (P201), each only after 3 nights in a row without a full night (one shared count, `notify.timeLimitNights`; a MISSED budget night is dashboard-only until then), AAM-DST-14 (P183), AAM-SVC-02 and AAM-SVC-04 (P155 kill mails).
 - **(A2)** A failed reminder of a critical incident is tried again only 30 minutes (`MailResendAfter`) after the failed attempt. **(A1)** The start sweep raises an older abandoned row again only when its earlier run end is not on record (no Event Log marker or no incident notification for that run).
 
 **Three layers, Windows first.** The owner accepted 3 restarts then give up (P94), alerts only (P96) and kill only when frozen (P98). The mechanism below is accepted (P102).
@@ -411,9 +411,9 @@ A run is good only if every year's pass is (FY-11). A file skipped 3 nights is c
      - **[d7]** Kill rules (P152): two stale readings at least 5 minutes apart with the heartbeat value unchanged; a pass over 15 minutes after the previous one only starts a new count; at most one frozen kill per 24 hours, a second freeze raises AAM-SVC-03 and is not killed; STOP_PENDING over 10 minutes is killed as before.
     - **[d7]** A heartbeat dated in the future by up to 30 minutes is fresh. More than 30 minutes ahead and unchanged since the last pass, it is stale (P152; replaces the d6 rule that a future heartbeat is never stale).
    - **Morning check** (first watchdog pass after 07:00, once a day):
-     1. For each scheduled destination, work out from the schedule when it was last due.
-     2. Look for a run since then that ended SUCCESS or SKIPPED_FILES.
-     3. None, and none still running with progress (P95), means missed. Send one combined mail (P8).
+     1. For each scheduled destination (not manual or off), work out from the schedule when it was last due.
+     2. **Per open year (P201):** the open years are the years of the destination's passes since then (a retired year is not open). A year progressed if it has a run since then that ended SUCCESS or SKIPPED_FILES, a PARTIAL `time_limit` pass or a MISSED budget pass, or if its pass is still running or queued with a fresh service heartbeat (P95).
+     3. A destination is fine only if every open year progressed. Otherwise it is missed, with the years that did not progress named. With no pass at all it is missed too. Send one combined mail per morning, naming each missed destination and its years (P8, P164, P201).
      - An unreadable database is also an alert.
      - Only the watchdog sends this mail.
      - This replaces "24 h period + max hours + 2 h grace" (`watchdog/overdue.go:32`), which assumes a daily schedule and fires after about 30 hours.

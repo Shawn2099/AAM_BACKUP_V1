@@ -45,7 +45,7 @@ const (
 var HealthyFullCheck = []string{verify.FullVerified, verify.FullNothingToCompare}
 
 // Expected mail labels. Both report labels are stored as notifications.kind REPORT (notify.SendReport);
-// the label only tells weekly from monthly. The first-upload INFO is OneOff with fault code AAM-RUN-07.
+// the label only tells weekly from monthly. The first-upload INFO (AAM-RUN-07) is no longer mailed (P201).
 const (
 	MailReportWeekly  = "REPORT_WEEKLY"
 	MailReportMonthly = "REPORT_MONTHLY"
@@ -188,7 +188,6 @@ func BuildCalendar(lane LaneConfig, start fy.Date, days int) ([]Day, error) {
 		weekly:     weekly,
 		monthly:    monthly,
 		recs:       map[prevKey]*prevRec{},
-		firstUp:    map[string]bool{},
 	}
 
 	out := make([]Day, 0, days)
@@ -228,7 +227,6 @@ type calendar struct {
 	weekly     schedule.Spec
 	monthly    schedule.Spec
 	recs       map[prevKey]*prevRec
-	firstUp    map[string]bool
 }
 
 type occurrence struct {
@@ -335,12 +333,8 @@ func (c *calendar) buildDay(i int, d fy.Date, prev *Day) (Day, error) {
 			if hasOrder(ps, fy.PassOrderPrevious) {
 				c.recFor(o.target, o.at).state = fy.StateRetired
 			}
-			if !c.firstUp[o.target] {
-				c.firstUp[o.target] = true
-				day.Mails = append(day.Mails, MailExpect{
-					Kind: MailFirstUpload, Code: CodeFirstUpload, Audience: AudienceAlerts, Count: 1, Target: o.target,
-				})
-			}
+			// P201: the first good backup of a destination is not mailed (AAM-RUN-07 is dashboard-only), so the
+			// calendar plans no mail for it.
 		case JobMaintenance:
 			// OnDeadline (clock allowed): an active previous FY past its deadline is held, which drops its pass.
 			if r, ok := c.recs[prevKey{target: TargetCloud, prev: fy.Of(o.at).Prev().Name()}]; ok {

@@ -467,9 +467,6 @@ func TestLBCAL06_MailCounts(t *testing.T) {
 						m += mail.Count
 					case MailFirstUpload:
 						goFirst++
-						if mail.Code != CodeFirstUpload || mail.Audience != AudienceAlerts {
-							t.Errorf("%s: first upload mail code=%s audience=%s", py.Date, mail.Code, mail.Audience)
-						}
 					default:
 						t.Errorf("%s: unexpected Go mail kind %q on a healthy lane", py.Date, mail.Kind)
 					}
@@ -495,17 +492,9 @@ func TestLBCAL06_MailCounts(t *testing.T) {
 				t.Errorf("totals weekly go=%d python=%d, monthly go=%d python=%d",
 					goWeekly, g.Totals["weekly"], goMonthly, g.Totals["monthly"])
 			}
-			// First-upload INFO: once per target, on the first backup day only (GO-MAIL-01).
-			if goFirst != 2 {
-				t.Errorf("first-upload INFO mails = %d, want 2 (one per target)", goFirst)
-			}
-			for _, mail := range days[0].Mails {
-				if mail.Kind != MailFirstUpload {
-					continue
-				}
-				if mail.Target == "" {
-					t.Errorf("first-upload mail on day 0 has no target")
-				}
+			// P201: the first-upload INFO (AAM-RUN-07) is not mailed, so the calendar plans none.
+			if goFirst != 0 {
+				t.Errorf("first-upload INFO mails = %d, want 0 (P201)", goFirst)
 			}
 		})
 	}

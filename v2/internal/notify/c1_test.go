@@ -38,7 +38,6 @@ func TestC1_WarningRunRowsDashboardOnly(t *testing.T) {
 		closes bool // a SUCCESS backup row of the same target and year closes it
 	}{
 		{"partial errors", "PARTIAL", "errors", "", "backup", notify.IncidentKey("run_failed", "cloud", "FY26-27", faults.CodeRUN02, ""), true},
-		{"missed budget", "MISSED", "budget", faults.CodeRUN03, "backup", notify.IncidentKey("run_failed", "cloud", "FY26-27", faults.CodeRUN03, ""), true},
 		{"missed gap", "MISSED", "gap", faults.CodeRUN06, "backup", notify.IncidentKey("run_failed", "cloud", "FY26-27", faults.CodeRUN06, ""), true},
 		{"audit incomplete", "AUDIT_INCOMPLETE", "", faults.CodeAUD02, "weekly_audit", notify.IncidentKey("audit", "cloud", "FY26-27", faults.CodeAUD02, ""), false},
 		{"clock not checked", "FAILED", "fault", faults.CodeCLK02, "weekly_audit", notify.IncidentKey("clock", "", "", faults.CodeCLK02, ""), false},
