@@ -1,0 +1,593 @@
+//go:build sim
+
+// Package judge decides whether a backup is right from the harness's own journal and its own hashes of
+// the destination (HARNESS.md section 5). It never asks the product or rclone. H1 has the checks
+// "Main copy", "Deletions", "Nothing lost" and "Never backed up" for a destination that is a folder,
+// with an optional `_versions` folder.
+package judge
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"aam/internal/buildinfo"
+	"aam/internal/sim/journal"
+)
+
+// Check names.
+const (
+	MainCopy      = "main_copy"
+	Deletions     = "deletions"
+	NothingLost   = "nothing_lost"
+	NeverBackedUp = "never_backed_up"
+)
+
+// Statuses.
+const (
+	Pass         = "pass"
+	Fail         = "fail"
+	NotEvaluated = "not_evaluated"
+)
+
+// MarkerName is the harness root marker; it is not staff data and is ignored at the destination.
+const MarkerName = "_aamsim_root.json"
+
+// Options are the judge's inputs.
+type Options struct {
+	Journal  *journal.Journal
+	Dest     string // the main copy root (mirrors the source root)
+	Versions string // the `_versions` root, "" if this destination has none
+	Start    time.Time
+	End      time.Time
+	// Skipped are the paths the product reported as skipped (journal form, "/" or "\" separators).
+	Skipped []string
+	// Mode "whole" (default) or "year": in year mode only year folders are backed up.
+	Mode string
+	// Ledger holds what earlier judgments saw in main; nil means no history (Nothing lost not evaluated).
+	Ledger        *Ledger
+	RetentionDays int // 0: versions are kept for ever
+	MaxList       int // offenders listed per check, default 20
+}
+
+// Offender is one wrong file.
+type Offender struct {
+	Path     string   `json:"path"`
+	Problem  string   `json:"problem"`
+	Expected []string `json:"expected,omitempty"` // sha256 values that would be right
+	Found    string   `json:"found,omitempty"`    // sha256 found, or where
+}
+
+// Check is the result of one check.
+type Check struct {
+	Name      string     `json:"name"`
+	Status    string     `json:"status"`
+	Checked   int        `json:"checked"`
+	Failed    int        `json:"failed"`
+	Exempt    int        `json:"exempt,omitempty"`
+	Note      string     `json:"note,omitempty"`
+	Offenders []Offender `json:"offenders,omitempty"`
+}
+
+// Result is the judgment of one run at one destination.
+type Result struct {
+	Start        time.Time `json:"start"`
+	End          time.Time `json:"end"`
+	Dest         string    `json:"dest"`
+	Versions     string    `json:"versions,omitempty"`
+	Mode         string    `json:"mode"`
+	Pass         bool      `json:"pass"`
+	DestFiles    int       `json:"dest_files"`
+	VersionFiles int       `json:"version_files"`
+	Checks       []Check   `json:"checks"`
+	Notes        []string  `json:"notes,omitempty"`
+}
+
+// Check returns the named check.
+func (r *Result) Check(name string) *Check {
+	for i := range r.Checks {
+		if r.Checks[i].Name == name {
+			return &r.Checks[i]
+		}
+	}
+	return nil
+}
+
+// LedgerEntry is one version the judge has seen in main.
+type LedgerEntry struct {
+	Path      string    `json:"path"`
+	SHA256    string    `json:"sha256"`
+	Size      int64     `json:"size"`
+	FirstSeen time.Time `json:"first_seen"`
+	LastSeen  time.Time `json:"last_seen"`
+}
+
+// Ledger is the judge's own record of what was backed up, kept between judgments.
+type Ledger struct {
+	Entries []LedgerEntry `json:"entries"`
+}
+
+// LoadLedger reads a ledger; a missing file is an empty ledger.
+func LoadLedger(p string) (*Ledger, error) {
+	b, err := os.ReadFile(p)
+	if errors.Is(err, fs.ErrNotExist) {
+		return &Ledger{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var l Ledger
+	if err := json.Unmarshal(b, &l); err != nil {
+		return nil, fmt.Errorf("ledger %s: %w", p, err)
+	}
+	return &l, nil
+}
+
+// Save writes the ledger atomically.
+func (l *Ledger) Save(p string) error {
+	b, err := json.MarshalIndent(l, "", " ")
+	if err != nil {
+		return err
+	}
+	tmp := p + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, p)
+}
+
+func (l *Ledger) clone() *Ledger {
+	if l == nil {
+		return &Ledger{}
+	}
+	return &Ledger{Entries: append([]LedgerEntry(nil), l.Entries...)}
+}
+
+// IsNeverBackedUp reports names that must never be at a destination (CORE-11): `~$*`, `~WRL*.tmp`,
+// `Thumbs.db`, `desktop.ini`, in any case.
+func IsNeverBackedUp(name string) bool {
+	n := strings.ToLower(name)
+	return strings.HasPrefix(n, "~$") || (strings.HasPrefix(n, "~wrl") && strings.HasSuffix(n, ".tmp")) ||
+		n == "thumbs.db" || n == "desktop.ini"
+}
+
+var yearRe = regexp.MustCompile(`(?i)^FY[ _-]?([0-9]{2}|[0-9]{4})(?: ?[-_] ?| )([0-9]{2}|[0-9]{4})$`)
+
+func inYearFolder(rel string) bool {
+	i := strings.IndexByte(rel, '/')
+	return i > 0 && yearRe.MatchString(strings.TrimSpace(rel[:i]))
+}
+
+type destFile struct {
+	rel  string
+	sha  string
+	size int64
+	err  error
+}
+
+type tree struct {
+	exact  map[string]*destFile
+	folded map[string][]*destFile
+}
+
+func (t *tree) lookup(p string) (*destFile, bool) {
+	if f, ok := t.exact[p]; ok {
+		return f, true
+	}
+	if fs := t.folded[strings.ToLower(p)]; len(fs) == 1 {
+		return fs[0], true
+	}
+	return nil, false
+}
+
+// walk hashes every file under root. skip is an absolute folder not to enter.
+func walk(root, skip string) (*tree, error) {
+	t := &tree{exact: map[string]*destFile{}, folded: map[string][]*destFile{}}
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if p == root {
+				return err
+			}
+			rel, _ := filepath.Rel(root, p)
+			f := &destFile{rel: filepath.ToSlash(rel), err: err}
+			t.exact[f.rel] = f
+			return nil
+		}
+		if d.IsDir() {
+			if skip != "" && strings.EqualFold(filepath.Clean(p), filepath.Clean(skip)) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		rel, _ := filepath.Rel(root, p)
+		f := &destFile{rel: filepath.ToSlash(rel)}
+		if d.Type()&fs.ModeType != 0 {
+			f.err = fmt.Errorf("not a regular file (%v)", d.Type())
+		} else {
+			fh, oerr := os.Open(p)
+			if oerr != nil {
+				f.err = oerr
+			} else {
+				f.sha, f.size, f.err = journal.HashReader(fh)
+				_ = fh.Close()
+			}
+		}
+		t.exact[f.rel] = f
+		t.folded[strings.ToLower(f.rel)] = append(t.folded[strings.ToLower(f.rel)], f)
+		return nil
+	})
+	return t, err
+}
+
+type versionFile struct {
+	stamp string
+	destFile
+}
+
+var fyStampRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}_\d{4}_(FY\d{2}-\d{2})$`)
+
+// walkVersions reads `<versions>\<stamp>\...`. In the product's year layout a stamp folder is
+// `<stamp>_FYxx-yy` and holds paths inside that year folder (internal/nas/versions.go); the year is put
+// back in front so paths compare with the journal's.
+func walkVersions(root string) (map[string][]versionFile, int, error) {
+	out := map[string][]versionFile{}
+	ents, err := os.ReadDir(root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return out, 0, nil
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	n := 0
+	for _, e := range ents {
+		if !e.IsDir() {
+			continue
+		}
+		prefix := ""
+		if m := fyStampRe.FindStringSubmatch(e.Name()); m != nil {
+			prefix = m[1] + "/"
+		}
+		t, err := walk(filepath.Join(root, e.Name()), "")
+		if err != nil {
+			return nil, 0, err
+		}
+		for _, f := range t.exact {
+			vf := versionFile{stamp: e.Name(), destFile: *f}
+			vf.rel = prefix + f.rel
+			k := strings.ToLower(vf.rel)
+			out[k] = append(out[k], vf)
+			n++
+		}
+	}
+	return out, n, nil
+}
+
+func normPath(p string) string {
+	return strings.Trim(strings.ReplaceAll(p, `\`, "/"), "/")
+}
+
+// Judge runs the checks.
+func Judge(o Options) (*Result, *Ledger, error) {
+	if o.Journal == nil {
+		return nil, nil, errors.New("judge: no journal")
+	}
+	if o.End.Before(o.Start) {
+		return nil, nil, errors.New("judge: run end is before run start")
+	}
+	if o.Mode == "" {
+		o.Mode = "whole"
+	}
+	if o.Mode != "whole" && o.Mode != "year" {
+		return nil, nil, fmt.Errorf("judge: mode %q (whole or year)", o.Mode)
+	}
+	if o.MaxList <= 0 {
+		o.MaxList = 20
+	}
+	j := o.Journal
+	dest, err := walk(o.Dest, o.Versions)
+	if err != nil {
+		return nil, nil, fmt.Errorf("judge: reading destination: %w", err)
+	}
+	var vers map[string][]versionFile
+	nv := 0
+	if o.Versions != "" {
+		if vers, nv, err = walkVersions(o.Versions); err != nil {
+			return nil, nil, fmt.Errorf("judge: reading versions: %w", err)
+		}
+	}
+	skipped := map[string]bool{}
+	for _, s := range o.Skipped {
+		skipped[strings.ToLower(normPath(s))] = true
+	}
+	ignored := func(p string) bool {
+		if p == MarkerName || IsNeverBackedUp(path.Base(p)) {
+			return true
+		}
+		return o.Mode == "year" && !inYearFolder(p)
+	}
+
+	res := &Result{Start: o.Start, End: o.End, Dest: o.Dest, Versions: o.Versions, Mode: o.Mode, DestFiles: len(dest.exact), VersionFiles: nv}
+	main := Check{Name: MainCopy}
+	del := Check{Name: Deletions}
+	lost := Check{Name: NothingLost}
+	never := Check{Name: NeverBackedUp}
+	add := func(c *Check, off Offender) {
+		c.Failed++
+		if len(c.Offenders) < o.MaxList {
+			c.Offenders = append(c.Offenders, off)
+		}
+	}
+	shas := func(st journal.State) []string {
+		var out []string
+		for _, v := range st.Versions {
+			out = append(out, v.SHA256)
+		}
+		if st.Absent {
+			out = append(out, "(absent)")
+		}
+		if st.Unknown {
+			out = append(out, "(unknown content)")
+		}
+		return out
+	}
+	consumed := map[*destFile]bool{}
+	caseNotes := 0
+
+	// Main copy: every file that existed during the run.
+	for _, p := range j.Paths() {
+		if ignored(p) {
+			continue
+		}
+		st := j.Between(p, o.Start, o.End)
+		if st.Gone() {
+			continue
+		}
+		f, found := dest.lookup(p)
+		if found {
+			consumed[f] = true
+			if f.rel != p {
+				caseNotes++
+			}
+		}
+		if skipped[strings.ToLower(p)] {
+			main.Exempt++
+			continue
+		}
+		main.Checked++
+		switch {
+		case found && f.err != nil:
+			add(&main, Offender{Path: p, Problem: "destination file cannot be read: " + f.err.Error(), Expected: shas(st)})
+		case st.Stable() && !found:
+			add(&main, Offender{Path: p, Problem: "missing from main (unchanged during the run)", Expected: shas(st)})
+		case st.Stable() && f.sha != st.Versions[0].SHA256:
+			add(&main, Offender{Path: p, Problem: "wrong content (unchanged during the run)", Expected: shas(st), Found: f.sha})
+		case st.Stable():
+		case found && !st.Has(f.sha) && !st.Unknown:
+			add(&main, Offender{Path: p, Problem: "content is not a version that existed during the run", Expected: shas(st), Found: f.sha})
+		case !found && !st.Absent && !st.Unknown:
+			add(&main, Offender{Path: p, Problem: "missing from main (changed during the run, never absent)", Expected: shas(st)})
+		}
+	}
+	if caseNotes > 0 {
+		res.Notes = append(res.Notes, fmt.Sprintf("%d destination paths differ from the source only in case", caseNotes))
+	}
+
+	// Ledger: the latest version of each path seen in main by earlier judgments.
+	lastSeen := map[string]LedgerEntry{}
+	if o.Ledger != nil {
+		for _, e := range o.Ledger.Entries {
+			k := strings.ToLower(e.Path)
+			if cur, ok := lastSeen[k]; !ok || e.LastSeen.After(cur.LastSeen) {
+				lastSeen[k] = e
+			}
+		}
+	}
+	inVersions := func(p, sha string) bool {
+		for _, v := range vers[strings.ToLower(p)] {
+			if v.sha == sha {
+				return true
+			}
+		}
+		return false
+	}
+
+	// Deletions: deleted before the run, not back during it.
+	for _, d := range j.DeletedBefore(o.Start) {
+		if ignored(d.Path) || !j.Between(d.Path, o.Start, o.End).Gone() {
+			continue
+		}
+		del.Checked++
+		if f, found := dest.lookup(d.Path); found {
+			consumed[f] = true
+			add(&del, Offender{Path: d.Path, Problem: "deleted at the source before the run (" + buildinfo.TS(d.At) + ") but still in main", Found: f.sha})
+			continue
+		}
+		if o.Versions != "" {
+			e, ok := lastSeen[strings.ToLower(d.Path)]
+			expired := ok && o.RetentionDays > 0 && e.LastSeen.Before(o.End.Add(-time.Duration(o.RetentionDays)*24*time.Hour))
+			if ok && !expired && !inVersions(d.Path, e.SHA256) {
+				add(&del, Offender{Path: d.Path, Problem: "deleted file's last backed-up version is not in _versions", Expected: []string{e.SHA256}})
+			}
+		}
+	}
+
+	// Anything else in main.
+	var rest []*destFile
+	for _, f := range dest.exact {
+		if !consumed[f] {
+			rest = append(rest, f)
+		}
+	}
+	sort.Slice(rest, func(a, b int) bool { return rest[a].rel < rest[b].rel })
+	for _, f := range rest {
+		switch {
+		case f.rel == MarkerName:
+		case IsNeverBackedUp(path.Base(f.rel)):
+			add(&never, Offender{Path: f.rel, Problem: "lock, temporary or system file in main", Found: f.sha})
+		case o.Mode == "year" && !inYearFolder(f.rel):
+			add(&never, Offender{Path: f.rel, Problem: "file outside the year folders in main (year mode)", Found: f.sha})
+		default:
+			add(&main, Offender{Path: f.rel, Problem: "in main but did not exist at the source during the run", Found: f.sha})
+		}
+	}
+	never.Checked = len(dest.exact) + nv
+	for _, vs := range vers {
+		for _, v := range vs {
+			if IsNeverBackedUp(path.Base(v.rel)) {
+				add(&never, Offender{Path: v.rel, Problem: "lock, temporary or system file in _versions\\" + v.stamp, Found: v.sha})
+			}
+		}
+	}
+
+	// Nothing lost: every version seen in main earlier is still in main or in _versions.
+	switch {
+	case o.Ledger == nil:
+		lost.Status, lost.Note = NotEvaluated, "no ledger of earlier judgments"
+	case o.Versions == "":
+		lost.Status, lost.Note = NotEvaluated, "this destination has no _versions"
+	default:
+		for _, e := range o.Ledger.Entries {
+			if o.RetentionDays > 0 && e.LastSeen.Before(o.End.Add(-time.Duration(o.RetentionDays)*24*time.Hour)) {
+				continue
+			}
+			// Only versions since changed or deleted at the source; a version still current during the
+			// run belongs in main and is the main copy check's business.
+			if j.Between(e.Path, o.Start, o.End).Has(e.SHA256) {
+				continue
+			}
+			lost.Checked++
+			if f, ok := dest.lookup(e.Path); ok && f.sha == e.SHA256 {
+				continue
+			}
+			if inVersions(e.Path, e.SHA256) {
+				continue
+			}
+			add(&lost, Offender{Path: e.Path, Problem: "a version backed up earlier (last seen " + buildinfo.TS(e.LastSeen) + ") is in neither main nor _versions", Expected: []string{e.SHA256}})
+		}
+	}
+
+	for _, c := range []*Check{&main, &del, &lost, &never} {
+		if c.Status == "" {
+			c.Status = Pass
+			if c.Failed > 0 {
+				c.Status = Fail
+			}
+		}
+		sort.SliceStable(c.Offenders, func(a, b int) bool { return c.Offenders[a].Path < c.Offenders[b].Path })
+		res.Checks = append(res.Checks, *c)
+	}
+	res.Pass = main.Status == Pass && del.Status == Pass && never.Status == Pass && lost.Status != Fail
+	if j.Torn {
+		res.Notes = append(res.Notes, "the journal's last line was torn (harness killed while writing); changes without a done record are treated as possibly made")
+	}
+
+	// New ledger: every journal-known version found in main now.
+	nl := o.Ledger.clone()
+	idx := map[string]int{}
+	for i, e := range nl.Entries {
+		idx[e.Path+"\x00"+e.SHA256] = i
+	}
+	for _, f := range dest.exact {
+		if f.err != nil || f.rel == MarkerName {
+			continue
+		}
+		p := f.rel
+		if !j.Known(p, f.sha) {
+			// The journal's exact-case path, if the destination differs only in case.
+			found := false
+			for _, q := range j.Paths() {
+				if strings.EqualFold(q, p) && j.Known(q, f.sha) {
+					p, found = q, true
+					break
+				}
+			}
+			if !found {
+				continue
+			}
+		}
+		k := p + "\x00" + f.sha
+		if i, ok := idx[k]; ok {
+			nl.Entries[i].LastSeen = o.End
+			continue
+		}
+		idx[k] = len(nl.Entries)
+		nl.Entries = append(nl.Entries, LedgerEntry{Path: p, SHA256: f.sha, Size: f.size, FirstSeen: o.End, LastSeen: o.End})
+	}
+	sort.Slice(nl.Entries, func(a, b int) bool {
+		if nl.Entries[a].Path != nl.Entries[b].Path {
+			return nl.Entries[a].Path < nl.Entries[b].Path
+		}
+		return nl.Entries[a].FirstSeen.Before(nl.Entries[b].FirstSeen)
+	})
+	return res, nl, nil
+}
+
+// Summary is a short text form of the result.
+func (r *Result) Summary() string {
+	var b strings.Builder
+	verdict := "PASS"
+	if !r.Pass {
+		verdict = "FAIL"
+	}
+	fmt.Fprintf(&b, "%s  run %s .. %s  dest %s (%d files", verdict, buildinfo.TS(r.Start), buildinfo.TS(r.End), r.Dest, r.DestFiles)
+	if r.Versions != "" {
+		fmt.Fprintf(&b, ", %d in _versions", r.VersionFiles)
+	}
+	fmt.Fprintf(&b, ", mode %s)\n", r.Mode)
+	for _, c := range r.Checks {
+		fmt.Fprintf(&b, "  %-16s %-13s checked %d, failed %d", c.Name, strings.ToUpper(c.Status), c.Checked, c.Failed)
+		if c.Exempt > 0 {
+			fmt.Fprintf(&b, ", exempt (skipped) %d", c.Exempt)
+		}
+		if c.Note != "" {
+			fmt.Fprintf(&b, " (%s)", c.Note)
+		}
+		b.WriteString("\n")
+		for _, o := range c.Offenders {
+			fmt.Fprintf(&b, "    %s: %s", o.Path, o.Problem)
+			if len(o.Expected) > 0 {
+				fmt.Fprintf(&b, "; expected %s", short(o.Expected))
+			}
+			if o.Found != "" {
+				fmt.Fprintf(&b, "; found %s", shortOne(o.Found))
+			}
+			b.WriteString("\n")
+		}
+	}
+	for _, n := range r.Notes {
+		fmt.Fprintf(&b, "  note: %s\n", n)
+	}
+	return b.String()
+}
+
+func shortOne(s string) string {
+	if len(s) == 64 {
+		return s[:12]
+	}
+	return s
+}
+
+func short(list []string) string {
+	out := make([]string, len(list))
+	for i, s := range list {
+		out[i] = shortOne(s)
+	}
+	return strings.Join(out, " or ")
+}
+
+// WriteJSON writes the result to a file.
+func (r *Result) WriteJSON(p string) error {
+	b, err := json.MarshalIndent(r, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(p, b, 0o644)
+}

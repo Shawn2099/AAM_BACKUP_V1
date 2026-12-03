@@ -1,0 +1,96 @@
+# L00 The small-scale demo (HARNESS.md section 7.0).
+# A real office in miniature: about 500 files of 1 to 5 MB (about 1.5 GB) over the two year folders,
+# 4 staff, 14 lab days from late December so the year-end step is in it.
+
+[lane]
+name = "L00_demo"
+seed = 700
+start = "2026-12-22"   # a Tuesday; 31 December is lab day 10
+days = 14
+time = "lapse"
+
+[machine]
+source_drive = "E:"
+source_folder = "aam_lab\\L00\\source"
+
+[program]
+mode = "year"
+schedules = [
+  { target = "nas", at = "21:30" },
+  { target = "cloud", at = "23:30" },
+]
+window = { start = "21:00", end = "04:00" }
+budgets_min = { nas = 180, cloud = 180 }
+retention_days = 90
+check_days = ["sun"]
+wake = true
+shutdown = true
+
+[data]
+size = "demo"
+# The demo's plain inputs (owner, 2026-12-03); change them here, no code needed.
+files_total = 500
+min_file_size = "1MB"
+max_file_size = "5MB"
+years = ["FY25-26", "FY26-27"]
+name_styles = ["malayalam", "special", "long", "case"]
+tally = true
+
+[staff]
+count = 4
+hours = { start = "09:30", end = "18:30" }
+lunch = { start = "13:00", end = "14:00" }
+work_days = ["mon", "tue", "wed", "thu", "fri", "sat"]
+holidays = ["2026-12-25"]
+actions_per_hour = 2.0
+open_overnight_share = 0.15
+tally_overnight_share = 0.2
+tally_lock = "exclusive"
+
+# One deletion mistake.
+[[events]]
+day = 4
+at = "16:40"
+actor = "office"
+event = "mass_delete"
+params = { files = 40 }
+
+# A partner locks one file away for three days.
+[[events]]
+days = "6..8"
+at = "11:15"
+actor = "office"
+event = "deny_file"
+
+# A power cut during the night run of day 9 (02:10 is the early morning of lab day 10).
+[[events]]
+day = 10
+at = "02:10"
+actor = "server"
+event = "power_cut"
+
+# The NAS does not wake for two nights.
+[[events]]
+days = "11..12"
+actor = "nas"
+event = "no_wake"
+
+[operator]
+reaction_delay = "next_working_morning"
+
+[[expectations]]
+day = 5
+note = "the 40 deleted files are gone from main and in _versions on the NAS"
+
+[[expectations]]
+days = "7..9"
+note = "the denied file is named as skipped each night; everything else copied"
+
+[[expectations]]
+day = 10
+note = "power cut: the interrupted run is caught up the next night; at most one mail"
+
+[[expectations]]
+days = "12..13"
+statuses = { cloud = "SUCCESS" }
+note = "NAS did not wake: one NAS mail, not two; cloud good"

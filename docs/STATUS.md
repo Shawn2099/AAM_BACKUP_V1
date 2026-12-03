@@ -21,9 +21,13 @@ The build started on 2026-12-03 (P122). Baseline before any change: `go build`, 
 | A | Local System; fourth recovery entry; service account removed; I5 and I6 (path quoting, inherited permission) | Written; its unit tests pass when rerun by the main session. Not proven on a real install (Proof 15, trial box) |
 | F | Watchdog rewrite | In progress |
 | C, D | Pure rules: night window and budgets; year folder names (not wired yet) | Written; agent's own tests pass; not yet checked by the main session |
-| Harness | Step H1 of `HARNESS.md`: scenario format, journal, office actor, judge | In progress |
+| Harness | Step H1 of `HARNESS.md`: scenario format, journal, office actor, judge (four checks), `aamsim` command | Built; rerun by the main session with real rclone: all tests pass, including six sabotage cases the judge must catch. Byte-range locks and deny ACLs were not yet tried against rclone; the full demo size has not run |
 
 Committed so far: pure rules (`19a0623`), Local System service (`8488aff`). Both were checked alone on a clean checkout: build, vet and the full suite.
+
+**Found by the harness (to settle on the trial box):** a Tally-style program that writes in place through an exclusive handle left the folder listing showing the old size, so rclone saw nothing to copy and logged nothing; the destination kept the old content. Cause not established. Open question: does a VSS snapshot show the new content? Until tested, "Tally open at midnight is copied from the snapshot" (SC-03) is not established.
+
+**The development PC's `C:` drive is 99% full (2.5 GB free on 2026-12-03).** The full demo size cannot run here, and one agent filled the disk for about a minute at 17:56, which may have failed other agents' builds at that moment. Lab data goes to the trial box's `E:` and `F:`. This also limits using this PC as the NAS destination (P146) until space is freed.
 
 **Found while checking (new, not from the review):** on a fresh Windows checkout with `core.autocrlf=true`, `TestRPT017_WeeklyHTMLGolden` in `internal/report` fails, because the report text is produced with CRLF line ends while the golden file has LF. It passes in the long-lived working tree. It is not caused by the build work. To fix in phase A's review round: pin the report templates and golden files to LF in `.gitattributes`, and make the test independent of the checkout's line ends. Until then a fresh clone does not pass the suite.
 

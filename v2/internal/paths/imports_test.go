@@ -202,7 +202,7 @@ var wrapperRules = []wrapperRule{
 	},
 	{
 		prefix:  "github.com/pelletier/go-toml/v2",
-		allowed: map[string][]string{"config": {"load.go", "save.go"}},
+		allowed: map[string][]string{"config": {"load.go", "save.go"}, "sim/scenario": {"load.go"}},
 	},
 	{
 		prefix:  "github.com/gofrs/flock",
@@ -218,7 +218,7 @@ var wrapperRules = []wrapperRule{
 	},
 	{
 		prefix:  "golang.org/x/sys/windows",
-		allowed: map[string][]string{"winsys": {"*_windows.go"}},
+		allowed: map[string][]string{"winsys": {"*_windows.go"}, "sim/office": {"holders_windows.go"}},
 	},
 	{
 		prefix:  "golang.org/x/crypto/argon2",
@@ -226,7 +226,7 @@ var wrapperRules = []wrapperRule{
 	},
 	{
 		prefix:  "os/exec",
-		allowed: map[string][]string{"rclone": {"exec.go"}, "winsys": {"systool_windows.go"}},
+		allowed: map[string][]string{"rclone": {"exec.go"}, "winsys": {"systool_windows.go"}, "sim/office": {"acl_windows.go"}},
 	},
 	{
 		prefix:  "net/http",

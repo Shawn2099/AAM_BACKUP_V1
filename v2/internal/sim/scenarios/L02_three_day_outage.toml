@@ -1,0 +1,72 @@
+# L02 Three-day outage (HARNESS.md section 7; SC-10, 29, 30).
+# Power cut at 02:10 on night 3 during the NAS run; server off for 3 days; back at 10:00.
+# Must show: nothing runs in the daytime; catch-up that night; leftover snapshot removed at start;
+# NAS left on is shut down; one mail at most; destinations match the next morning.
+
+[lane]
+name = "L02_three_day_outage"
+seed = 202
+start = "2026-12-07"
+days = 10
+time = "lapse"
+
+[machine]
+source_drive = "E:"
+source_folder = "aam_lab\\L02\\source"
+
+[program]
+mode = "year"
+schedules = [
+  { target = "nas", at = "21:30" },
+  { target = "cloud", at = "23:30" },
+]
+window = { start = "21:00", end = "04:00" }
+budgets_min = { nas = 180, cloud = 180 }
+retention_days = 90
+check_days = ["sun"]
+wake = true
+shutdown = true
+
+[data]
+size = "small"
+years = ["FY25-26", "FY26-27"]
+name_styles = ["malayalam", "special"]
+tally = true
+
+[staff]
+count = 6
+actions_per_hour = 4.0
+open_overnight_share = 0.1
+tally_overnight_share = 0.1
+
+# Night 3's NAS run: 02:10 on the morning of lab day 4.
+[[events]]
+day = 4
+at = "02:10"
+actor = "server"
+event = "power_cut"
+
+[[events]]
+days = "4..6"
+actor = "server"
+event = "off"
+
+[[events]]
+day = 7
+at = "10:00"
+actor = "server"
+event = "on"
+
+[operator]
+reaction_delay = "next_working_morning"
+
+[[expectations]]
+days = "4..7"
+statuses = { nas = "MISSED", cloud = "MISSED" }
+note = "server off: nothing runs, and nothing runs in the daytime on day 7"
+
+[[expectations]]
+day = 8
+statuses = { nas = "SUCCESS", cloud = "SUCCESS" }
+mails = ["server_was_off"]
+note = "catch-up on night 7; leftover snapshot removed at start; NAS shut down; one mail at most"
