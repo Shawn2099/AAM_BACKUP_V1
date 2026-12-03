@@ -38,7 +38,7 @@ type Deps struct {
 	PID    int
 	BootID string
 	Log    *slog.Logger
-	// Clock is the shared clock watcher (P166, P171). Each tick lets it compare the clock with the running time
+	// Clock is the shared clock watcher (P188). Each tick lets it compare the clock with the running time
 	// (P166 (3)); while it pauses backups the tick queues nothing, MISSED rows included (P160). Nil: no clock
 	// check here.
 	Clock *clockwatch.Watcher
@@ -162,7 +162,7 @@ func (s *Scheduler) Tick(ctx context.Context) TickReport {
 		}
 	}
 
-	// 4b. Clock (P166 (3), P171). While the verdict pauses backups nothing is queued: no backup, report or
+	// 4b. Clock (P166 (3), P188). While the verdict pauses backups nothing is queued: no backup, report or
 	// maintenance row and no MISSED row is written under a wrong clock (P160). The due occurrences are queued, or
 	// recorded MISSED, by the first tick after the pause ends.
 	if s.d.Clock != nil && s.d.Clock.Tick(ctx) {

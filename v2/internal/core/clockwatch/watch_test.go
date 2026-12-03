@@ -31,20 +31,14 @@ type world struct {
 	offline bool
 	certErr bool
 
-	measures, roleReads, starts, resyncs int
-	roleErr                              error
-	dc                                   bool
-	resyncFixes                          bool // a resync sets the offset to 0 (and steps the wall clock)
-	resyncErr                            error
-
+	measures int
 	raised   []notify.Event
 	closes   int
 	raiseErr error
 }
 
 func newWorld(t *testing.T) *world {
-	env := tempenv.New(t, tempenv.Options{Now: t0})
-	return &world{t: t, env: env}
+	return &world{t: t, env: tempenv.New(t, tempenv.Options{Now: t0})}
 }
 
 // pass advances real time: wall and running time together.
@@ -63,7 +57,7 @@ func (w *world) jump(d time.Duration) {
 	w.mu.Unlock()
 }
 
-func (w *world) Measure(_ context.Context, _ time.Time) clockcheck.Measurement {
+func (w *world) Measure(context.Context, time.Time) clockcheck.Measurement {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.measures++
@@ -100,9 +94,8 @@ func (w *world) codes() []string {
 	return out
 }
 
-// watcher builds the watcher over the world. noRole leaves the role reader unset.
-func (w *world) watcher(noRole bool) *clockwatch.Watcher {
-	d := clockwatch.Deps{
+func (w *world) watcher() *clockwatch.Watcher {
+	return clockwatch.New(clockwatch.Deps{
 		Store:   w.env.DB,
 		Notify:  w,
 		Measure: w,
@@ -112,32 +105,7 @@ func (w *world) watcher(noRole bool) *clockwatch.Watcher {
 			defer w.mu.Unlock()
 			return w.mono
 		},
-		Sleep: func(_ context.Context, d time.Duration) error { w.pass(d); return nil },
-		StartTimeService: func(context.Context) error {
-			w.starts++
-			return nil
-		},
-		Resync: func(context.Context) error {
-			w.resyncs++
-			if w.resyncErr != nil {
-				return w.resyncErr
-			}
-			if w.resyncFixes {
-				w.mu.Lock()
-				off := w.offset
-				w.mu.Unlock()
-				w.jump(-off)
-			}
-			return nil
-		},
-	}
-	if !noRole {
-		d.IsDC = func(context.Context) (bool, error) {
-			w.roleReads++
-			return w.dc, w.roleErr
-		}
-	}
-	return clockwatch.New(d)
+	})
 }
 
 func check(wt *clockwatch.Watcher, w *world) clockwatch.Outcome {
@@ -153,40 +121,15 @@ func stateOf(t *testing.T, w *world) string {
 	return v
 }
 
-// P166 (5): on an ordinary machine a clock 2 hours off is synced once; the resync fixes it, the clock is then
-// right and nothing is mailed or paused. The resync stepped the clock: that is not a jump for the next tick.
-func TestNonDCResyncFixesClock(t *testing.T) {
-	w := newWorld(t)
-	w.resyncFixes = true
-	w.jump(2 * time.Hour)
-	wt := w.watcher(false)
-	out := check(wt, w)
-	if !out.SyncTried || out.SyncFailed || w.starts != 1 || w.resyncs != 1 {
-		t.Fatalf("sync: %+v starts=%d resyncs=%d", out, w.starts, w.resyncs)
-	}
-	if out.Result.Kind != clockcheck.KindOK || out.Step.Pause || len(w.raised) != 0 {
-		t.Fatalf("after the resync: %+v raised %v", out.Result, w.codes())
-	}
-	if strings.Contains(stateOf(t, w), `"open":true`) {
-		t.Fatalf("episode left open: %s", stateOf(t, w))
-	}
-	// Reset of the jump baseline after the resync: the next minute is quiet, no new check, no second resync.
-	w.pass(time.Minute)
-	before := w.measures
-	if wt.Tick(context.Background()) || w.measures != before || w.resyncs != 1 {
-		t.Fatalf("tick after a good sync: measures %d->%d resyncs %d", before, w.measures, w.resyncs)
-	}
-}
-
-// P166 (6): still wrong after the resync: pause, one mail with the skew, and no second resync on later checks.
-// The pause holds while the internet is gone, and ends with one close when internet time agrees.
-func TestNonDCStillWrongPausesOnce(t *testing.T) {
+// P188: more than 1 hour off internet time pauses with one mail carrying the skew; later checks mail nothing,
+// also while the internet is gone (the pause holds); when internet time agrees the pause ends with one close.
+func TestFarOffPausesOnceAndResumes(t *testing.T) {
 	w := newWorld(t)
 	w.jump(-3 * time.Hour)
-	wt := w.watcher(false)
+	wt := w.watcher()
 	out := check(wt, w)
-	if out.Result.Kind != clockcheck.KindSkewed || !out.Step.Pause || w.resyncs != 1 {
-		t.Fatalf("first check: %+v resyncs %d", out.Result, w.resyncs)
+	if out.Result.Kind != clockcheck.KindSkewed || !out.Step.Pause {
+		t.Fatalf("first check: %+v", out.Result)
 	}
 	if len(w.raised) != 1 || w.raised[0].Code != faults.CodeCLK03 || !strings.Contains(w.raised[0].Vars["skew"], "3 h 0 min behind") {
 		t.Fatalf("raised = %+v", w.raised)
@@ -197,12 +140,12 @@ func TestNonDCStillWrongPausesOnce(t *testing.T) {
 			t.Fatalf("tick %d: not paused", i)
 		}
 	}
-	if w.resyncs != 1 || len(w.raised) != 1 {
-		t.Fatalf("over 20 minutes: resyncs %d raised %v", w.resyncs, w.codes())
+	if len(w.raised) != 1 {
+		t.Fatalf("over 20 minutes: raised %v", w.codes())
 	}
 	// Full checks while paused come every guard.ClockRecheck, not every minute.
-	if w.measures > 2+20/int(guard.ClockRecheck/time.Minute)*1+1 {
-		t.Errorf("measures = %d over 20 minutes, want about one per %v", w.measures, guard.ClockRecheck)
+	if want := 1 + 20/int(guard.ClockRecheck/time.Minute); w.measures > want {
+		t.Errorf("measures = %d over 20 minutes, want at most %d", w.measures, want)
 	}
 	// The internet drops: still paused (no evidence the clock is right), no mail.
 	w.offline = true
@@ -210,85 +153,47 @@ func TestNonDCStillWrongPausesOnce(t *testing.T) {
 	if !wt.Tick(context.Background()) || len(w.raised) != 1 || w.closes != 0 {
 		t.Fatalf("offline while paused: raised %v closes %d", w.codes(), w.closes)
 	}
-	// Someone fixes the clock and the internet is back: the pause ends, one close (the "clock is back" mail).
+	// Someone fixes the clock and the internet is back: the pause ends, one close (the resolve mail).
 	w.offline = false
 	w.jump(3 * time.Hour)
 	w.pass(guard.ClockRecheck)
 	if wt.Tick(context.Background()) {
 		t.Fatal("still paused after the clock was fixed")
 	}
-	if w.closes != 1 || len(w.raised) != 1 || w.resyncs != 1 {
-		t.Fatalf("resume: closes %d raised %v resyncs %d", w.closes, w.codes(), w.resyncs)
-	}
-	if wt.Paused(context.Background()) {
-		t.Fatal("Paused after the end of the episode")
+	if w.closes != 1 || len(w.raised) != 1 || wt.Paused(context.Background()) {
+		t.Fatalf("resume: closes %d raised %v", w.closes, w.codes())
 	}
 }
 
-// P171: on a domain controller, with an unreadable role, or with no role reader, nothing changes the time.
-// 30 minutes off: one CLK-04 mail, backups go on (OFF). 2 hours off: paused with CLK-03.
-func TestDCNeverChangesTime(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		noRole  bool
-		dc      bool
-		roleErr error
-	}{
-		{"domain controller", false, true, nil},
-		{"role unreadable", false, false, errors.New("WMI down")},
-		{"no role reader", true, false, nil},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			w := newWorld(t)
-			w.dc, w.roleErr = tc.dc, tc.roleErr
-			w.resyncFixes = true
-			w.jump(30 * time.Minute)
-			wt := w.watcher(tc.noRole)
-			out := check(wt, w)
-			if out.Result.Kind != clockcheck.KindOff || out.Step.Pause || out.Result.AllowsFYActions() {
-				t.Fatalf("30 min off: %+v", out.Result)
-			}
-			if c := w.codes(); len(c) != 1 || c[0] != faults.CodeCLK04 {
-				t.Fatalf("raised %v, want one %s", c, faults.CodeCLK04)
-			}
-			if ok, _ := guard.PurgeAllowed(string(out.Result.Kind)); ok {
-				t.Fatal("purge allowed on a clock off internet time")
-			}
-			if g := guard.DecideClockGate(string(out.Result.Kind)); !g.Run {
-				t.Fatalf("gate %+v, want the backup to run", g)
-			}
-			// Same episode, a second check: no second mail.
-			w.pass(guard.ClockRecheck)
-			check(wt, w)
-			// Grows past 1 hour: pause, the CLK-03 mail.
-			w.jump(2 * time.Hour)
-			w.pass(guard.ClockRecheck)
-			out = check(wt, w)
-			if out.Result.Kind != clockcheck.KindSkewed || !wt.Paused(context.Background()) {
-				t.Fatalf("2.5 h off: %+v", out.Result)
-			}
-			if c := w.codes(); len(c) != 2 || c[1] != faults.CodeCLK03 {
-				t.Fatalf("raised %v, want CLK-04 then CLK-03", c)
-			}
-			// A jump while offline on a DC: runs, never syncs.
-			w.offline = true
-			w.jump(-2*time.Hour - 30*time.Minute)
-			w.pass(time.Minute)
-			wt.Tick(context.Background())
-			if w.starts != 0 || w.resyncs != 0 {
-				t.Fatalf("time service started %d, resynced %d on a domain controller", w.starts, w.resyncs)
-			}
-		})
+// P188: 5 to 59 minutes off internet time: no mail, backups run (OFF), but it is not a confirmed clock (no purge,
+// no year step) and the last good time is not moved to the off clock.
+func TestOffBelowOneHourRunsWithoutMail(t *testing.T) {
+	for _, d := range []time.Duration{6 * time.Minute, 30 * time.Minute, -59 * time.Minute} {
+		w := newWorld(t)
+		w.jump(d)
+		wt := w.watcher()
+		out := check(wt, w)
+		if out.Result.Kind != clockcheck.KindOff || out.Step.Pause || len(w.raised) != 0 {
+			t.Fatalf("%v off: %+v raised %v", d, out.Result, w.codes())
+		}
+		if g := guard.DecideClockGate(string(out.Result.Kind)); !g.Run {
+			t.Fatalf("%v off: gate %+v, want the backup to run", d, g)
+		}
+		if ok, _ := guard.PurgeAllowed(string(out.Result.Kind)); ok || out.Result.AllowsFYActions() {
+			t.Fatalf("%v off: purge or year steps allowed", d)
+		}
+		if strings.Contains(stateOf(t, w), "\"last_good\":\"2026") {
+			t.Fatalf("%v off: last good saved from an unconfirmed clock: %s", d, stateOf(t, w))
+		}
 	}
 }
 
-// P166 (2), (3): a jump against the running time is noticed by the next tick. Offline, a jump forward on an
-// ordinary machine gets one resync try and then runs (a jump alone never pauses); the clock going back behind
-// the last good time pauses (DC: no resync).
+// P166 (2), (3), P188: the clock going back behind the last good time pauses with one mail, also offline; a jump
+// alone (forward, offline) never pauses; a hand fix offline ends a "behind last good" pause.
 func TestTickJumpAndLastGood(t *testing.T) {
 	w := newWorld(t)
 	w.offline = true
-	wt := w.watcher(false)
+	wt := w.watcher()
 	if wt.Tick(context.Background()) {
 		t.Fatal("first tick paused")
 	}
@@ -303,10 +208,9 @@ func TestTickJumpAndLastGood(t *testing.T) {
 	if wt.Tick(context.Background()) {
 		t.Fatal("a jump forward offline paused")
 	}
-	if w.measures == measures || w.resyncs != 1 {
-		t.Fatalf("jump: measures %d->%d resyncs %d, want a check and one resync", measures, w.measures, w.resyncs)
+	if w.measures == measures {
+		t.Fatal("a jump did not start a full check")
 	}
-	// Quiet minutes: the jump is accepted, no new check.
 	w.pass(time.Minute)
 	wt.Tick(context.Background())
 	w.pass(time.Minute)
@@ -315,29 +219,25 @@ func TestTickJumpAndLastGood(t *testing.T) {
 	if w.measures != m {
 		t.Fatal("quiet tick checked internet time")
 	}
-	// The clock falls 2 days back (dead battery style, here a step): behind last good, offline. A domain
-	// controller pauses at once without a resync.
-	w.dc = true
-	wt2 := w.watcher(false)
+	// The clock falls 2 days back: behind last good, offline: pause and one mail.
 	w.jump(-48 * time.Hour)
 	w.pass(time.Minute)
-	if !wt2.Tick(context.Background()) {
+	if !wt.Tick(context.Background()) {
 		t.Fatal("behind last good did not pause")
 	}
+	w.pass(guard.ClockRecheck)
+	wt.Tick(context.Background())
 	if c := w.codes(); len(c) != 1 || c[0] != faults.CodeCLK03 || !strings.Contains(w.raised[0].Vars["skew"], "earlier than the last time") {
 		t.Fatalf("raised %+v", w.raised)
-	}
-	if w.resyncs != 1 {
-		t.Fatalf("a domain controller resynced: %d", w.resyncs)
 	}
 	// Fixed by hand, still offline: the clock is no longer behind, the episode ends (positive evidence).
 	w.jump(48 * time.Hour)
 	w.pass(guard.ClockRecheck)
-	if wt2.Tick(context.Background()) {
+	if wt.Tick(context.Background()) {
 		t.Fatal("still paused after the clock was set right")
 	}
-	if w.closes != 1 {
-		t.Fatalf("closes = %d", w.closes)
+	if w.closes != 1 || len(w.raised) != 1 {
+		t.Fatalf("closes = %d raised %v", w.closes, w.codes())
 	}
 }
 
@@ -345,8 +245,7 @@ func TestTickJumpAndLastGood(t *testing.T) {
 func TestCertDatePauses(t *testing.T) {
 	w := newWorld(t)
 	w.certErr = true
-	w.dc = true
-	wt := w.watcher(false)
+	wt := w.watcher()
 	out := check(wt, w)
 	if out.Result.Kind != clockcheck.KindSkewed || out.Result.Verdict != string(schedule.ReasonCertDate) {
 		t.Fatalf("%+v", out.Result)
@@ -359,10 +258,9 @@ func TestCertDatePauses(t *testing.T) {
 // A raise that fails is tried again by the next check; once it went out it is not repeated.
 func TestRaiseRetriedAfterFailure(t *testing.T) {
 	w := newWorld(t)
-	w.dc = true
 	w.jump(2 * time.Hour)
 	w.raiseErr = errors.New("db busy")
-	wt := w.watcher(false)
+	wt := w.watcher()
 	check(wt, w)
 	if len(w.raised) != 0 {
 		t.Fatal("raised despite the error")
@@ -382,7 +280,7 @@ func TestRaiseRetriedAfterFailure(t *testing.T) {
 func TestOfflineUnverifiedRuns(t *testing.T) {
 	w := newWorld(t)
 	w.offline = true
-	wt := w.watcher(false)
+	wt := w.watcher()
 	r := wt.Check(context.Background(), t0, t0.Add(-9*24*time.Hour), clockcheck.ForFY)
 	if r.Kind != clockcheck.KindUnverified || !r.ForwardSuspect || r.AllowsFYActions() {
 		t.Fatalf("%+v, want UNVERIFIED and forward suspect", r)
@@ -394,8 +292,8 @@ func TestOfflineUnverifiedRuns(t *testing.T) {
 	if r.Kind != clockcheck.KindUnverified || !r.HistoryBehind || r.AllowsFYActions() {
 		t.Fatalf("%+v, want history behind and no year steps", r)
 	}
-	if len(w.raised) != 0 || w.resyncs != 0 {
-		t.Fatalf("offline nothing wrong: raised %v resyncs %d", w.codes(), w.resyncs)
+	if len(w.raised) != 0 {
+		t.Fatalf("offline nothing wrong: raised %v", w.codes())
 	}
 }
 
@@ -407,7 +305,7 @@ func TestUnreadableStateFailsClosed(t *testing.T) {
 	if err := w.env.DB.SetSetting(ctx, store.KeyClockState, "{broken"); err != nil {
 		t.Fatal(err)
 	}
-	wt := w.watcher(false)
+	wt := w.watcher()
 	if !wt.Tick(ctx) {
 		t.Fatal("tick on an unreadable state reported not paused")
 	}

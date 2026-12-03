@@ -75,8 +75,8 @@ func mailBanner(raw string, log *slog.Logger) (Banner, bool) {
 	return Banner{}, false
 }
 
-// clockBanner reads the clock_last setting: a SKEWED result (backups paused, P166, P171) is a red banner, OFF (a
-// domain controller off internet time, backups go on) an amber one; OK and UNVERIFIED (no internet time, the
+// clockBanner reads the clock_last setting: a SKEWED result (backups paused, P188) is a red banner, OFF (5 minutes
+// to 1 hour off internet time, backups go on) an amber one; OK and UNVERIFIED (no internet time, the
 // clock is trusted) show nothing.
 func clockBanner(raw string, log *slog.Logger) (Banner, bool) {
 	if raw == "" {

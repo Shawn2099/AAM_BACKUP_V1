@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -37,131 +36,119 @@ func clockAuditRow(t *testing.T, env *tempenv.Env) (int64, string) {
 	return id, calls
 }
 
-// timeOpsRecorder counts the two time actions the composed clock watcher takes.
-type timeOpsRecorder struct {
-	roleReads, starts, resyncs atomic.Int64
-}
-
-func (r *timeOpsRecorder) ops(dc bool, roleErr error) *timeOps {
-	return &timeOps{
-		isDC: func(context.Context) (bool, error) {
-			r.roleReads.Add(1)
-			return dc, roleErr
-		},
-		start:  func(context.Context) error { r.starts.Add(1); return nil },
-		resync: func(context.Context) error { r.resyncs.Add(1); return nil },
-		settle: time.Millisecond,
-	}
-}
-
-// P166 (7) through the composed app: without internet time "Verify now" runs its check like a backup, and no
-// clock incident is opened.
-func TestComposedClockNoInternetRunsCheck(t *testing.T) {
-	env := c20cEnv(t)
-	sink := c20cSink(t)
-	cfg := c20cConfig(env, sink)
-	c20cSeedGoodCloudBackup(t, env, c20cBaselineFY)
-	id, calls := clockAuditRow(t, env)
-
-	var hits atomic.Int64
-	chk := acClock(t, &hits, func(w http.ResponseWriter) { w.Header()["Date"] = nil })
-	a, err := c20cCompose(env.Paths, cfg, env.Secrets, env.DB, env.Clock.Now, c20cEventLog{}, chk,
-		c20cSeams{mailSend: c20cMailSend(sink), cloud: &c20cTarget{}})
-	if err != nil {
-		t.Fatalf("compose: %v", err)
-	}
-	row := c20cRunUntilTerminal(t, env, a, id)
-	if hits.Load() == 0 {
-		t.Fatal("the clock checker was never asked")
-	}
-	if row.Status != string(status.Verified) {
-		t.Fatalf("row = %s fault %v, want VERIFIED: offline, the check runs (P166 (7))", row.Status, row.FaultCode)
-	}
-	ran := false
+func checkRan(t *testing.T, calls string) bool {
+	t.Helper()
 	for _, c := range testsupport.Calls(t, calls) {
 		if len(c.Argv) > 0 && c.Argv[0] == "check" {
-			ran = true
+			return true
 		}
 	}
-	if !ran {
-		t.Fatal("rclone check did not run")
-	}
+	return false
+}
+
+func noClockIncident(t *testing.T, env *tempenv.Env) {
+	t.Helper()
 	open, err := env.DB.OpenIncidents(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, inc := range open {
 		if inc.Class == "clock" {
-			t.Fatalf("clock incident opened without internet time: %+v", inc)
+			t.Fatalf("clock incident opened: %+v", inc)
 		}
 	}
 }
 
-// P171 through the composed app: on a domain controller, on a machine whose domain role cannot be read, and with
-// no role reader wired, a clock 2 hours off never starts the Windows Time service and never resyncs. The run is
-// paused (here "Verify now" ends FAILED AAM-CLK-03) and the one clock incident is open with its {skew}. On a
-// machine that is not a domain controller the same clock gets exactly one start and one resync (P166 (5)) and,
-// still wrong after it, the same pause.
-func TestComposedClockDomainControllerNeverChangesTime(t *testing.T) {
-	cases := []struct {
-		name        string
-		ops         func(r *timeOpsRecorder) *timeOps
-		wantActions int64
-		wantRead    bool
-	}{
-		{"domain controller", func(r *timeOpsRecorder) *timeOps { return r.ops(true, nil) }, 0, true},
-		{"role unreadable", func(r *timeOpsRecorder) *timeOps { return r.ops(false, errors.New("WMI down")) }, 0, true},
-		{"no role reader", func(*timeOpsRecorder) *timeOps { return nil }, 0, false},
-		{"not a domain controller", func(r *timeOpsRecorder) *timeOps { return r.ops(false, nil) }, 1, true},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+// Through the composed app, a clock that is not judged wrong does not stop "Verify now": without internet time
+// (P166 (7)) and 30 minutes off internet time (P188: no mail, runs) the check runs and no clock incident opens.
+func TestComposedClockRunsWhenNotWrong(t *testing.T) {
+	for name, answer := range map[string]func(env *tempenv.Env) func(w http.ResponseWriter){
+		"no internet time": func(*tempenv.Env) func(w http.ResponseWriter) {
+			return func(w http.ResponseWriter) { w.Header()["Date"] = nil }
+		},
+		"30 min off": func(env *tempenv.Env) func(w http.ResponseWriter) {
+			return func(w http.ResponseWriter) {
+				w.Header().Set("Date", env.Clock.Now().Add(30*time.Minute).UTC().Format(http.TimeFormat))
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
 			env := c20cEnv(t)
 			sink := c20cSink(t)
 			cfg := c20cConfig(env, sink)
 			c20cSeedGoodCloudBackup(t, env, c20cBaselineFY)
-			id, _ := clockAuditRow(t, env)
-
+			id, calls := clockAuditRow(t, env)
 			var hits atomic.Int64
-			chk := acClock(t, &hits, func(w http.ResponseWriter) {
-				w.Header().Set("Date", env.Clock.Now().Add(2*time.Hour).UTC().Format(http.TimeFormat))
-			})
-			rec := &timeOpsRecorder{}
+			chk := acClock(t, &hits, answer(env))
 			a, err := c20cCompose(env.Paths, cfg, env.Secrets, env.DB, env.Clock.Now, c20cEventLog{}, chk,
-				c20cSeams{mailSend: c20cMailSend(sink), cloud: &c20cTarget{}, timeOps: tc.ops(rec)})
+				c20cSeams{mailSend: c20cMailSend(sink), cloud: &c20cTarget{}})
 			if err != nil {
 				t.Fatalf("compose: %v", err)
 			}
-			key := notify.IncidentKey("clock", "", "", faults.CodeCLK03, "")
-			row, inc := acRunUntilIncident(t, env, a, id, key)
-			if row.Status != string(status.Failed) || row.FaultCode == nil || *row.FaultCode != faults.CodeCLK03 {
-				t.Fatalf("row = (%s, %v), want (FAILED, %s)", row.Status, row.FaultCode, faults.CodeCLK03)
+			row := c20cRunUntilTerminal(t, env, a, id)
+			if hits.Load() == 0 {
+				t.Fatal("the clock checker was never asked")
 			}
-			if inc == nil || inc.ClosedAt != nil {
-				t.Fatalf("incident %s = %+v, want open", key, inc)
+			if row.Status != string(status.Verified) || !checkRan(t, calls) {
+				t.Fatalf("row = %s fault %v, want VERIFIED with the check run", row.Status, row.FaultCode)
 			}
-			// The row's own end (FAILED AAM-CLK-03) must not wipe the watcher's {skew}.
-			if cur, err := env.DB.GetIncident(context.Background(), key); err != nil || cur == nil || !strings.Contains(cur.DetailJSON, "2 h 0 min behind internet time") {
-				t.Errorf("incident detail = %+v (%v), want the skew", cur, err)
-			}
-			if got := rec.starts.Load(); got != tc.wantActions {
-				t.Errorf("time service starts = %d, want %d", got, tc.wantActions)
-			}
-			if got := rec.resyncs.Load(); got != tc.wantActions {
-				t.Errorf("resyncs = %d, want %d", got, tc.wantActions)
-			}
-			if tc.wantRead && rec.roleReads.Load() == 0 {
-				t.Error("the domain role was never read")
-			}
-			// The pause is the composed scheduler's too: it queues nothing while the clock is wrong (P160).
-			if !a.ClockWatch.Paused(context.Background()) {
-				t.Error("the composed clock watcher does not report the pause")
-			}
-			env.Clock.Advance(4 * time.Minute) // past the scheduler's startup grace
-			if rep := a.Sched.Tick(context.Background()); rep.Skipped != "clock_paused" {
-				t.Errorf("composed scheduler tick = %+v, want skipped clock_paused", rep)
-			}
+			noClockIncident(t, env)
 		})
+	}
+}
+
+// P188 through the composed app: a clock 2 hours off pauses ("Verify now" ends FAILED AAM-CLK-03), the one clock
+// incident is open with its {skew} (the row's own raise does not wipe it), and the composed scheduler queues
+// nothing. When internet time agrees again, the next scheduler check ends the episode and closes the incident.
+func TestComposedClockFarOffPausesAndResumes(t *testing.T) {
+	env := c20cEnv(t)
+	sink := c20cSink(t)
+	cfg := c20cConfig(env, sink)
+	c20cSeedGoodCloudBackup(t, env, c20cBaselineFY)
+	id, _ := clockAuditRow(t, env)
+
+	var off atomic.Int64
+	off.Store(int64(2 * time.Hour))
+	var hits atomic.Int64
+	chk := acClock(t, &hits, func(w http.ResponseWriter) {
+		w.Header().Set("Date", env.Clock.Now().Add(time.Duration(off.Load())).UTC().Format(http.TimeFormat))
+	})
+	a, err := c20cCompose(env.Paths, cfg, env.Secrets, env.DB, env.Clock.Now, c20cEventLog{}, chk,
+		c20cSeams{mailSend: c20cMailSend(sink), cloud: &c20cTarget{}})
+	if err != nil {
+		t.Fatalf("compose: %v", err)
+	}
+	key := notify.IncidentKey("clock", "", "", faults.CodeCLK03, "")
+	row, inc := acRunUntilIncident(t, env, a, id, key)
+	if row.Status != string(status.Failed) || row.FaultCode == nil || *row.FaultCode != faults.CodeCLK03 {
+		t.Fatalf("row = (%s, %v), want (FAILED, %s)", row.Status, row.FaultCode, faults.CodeCLK03)
+	}
+	if inc == nil || inc.ClosedAt != nil {
+		t.Fatalf("incident %s = %+v, want open", key, inc)
+	}
+	if cur, err := env.DB.GetIncident(context.Background(), key); err != nil || cur == nil || !strings.Contains(cur.DetailJSON, "2 h 0 min behind internet time") {
+		t.Errorf("incident detail = %+v (%v), want the skew", cur, err)
+	}
+	if !a.ClockWatch.Paused(context.Background()) {
+		t.Fatal("the composed clock watcher does not report the pause")
+	}
+	env.Clock.Advance(4 * time.Minute) // past the scheduler's startup grace
+	if rep := a.Sched.Tick(context.Background()); rep.Skipped != "clock_paused" {
+		t.Fatalf("composed scheduler tick = %+v, want skipped clock_paused", rep)
+	}
+
+	// The clock is put right: the next full check (here a run start; the scheduler's recheck waits 5 minutes of
+	// real running time) ends the episode and closes the incident, and the scheduler queues again.
+	off.Store(0)
+	env.Clock.Advance(6 * time.Minute)
+	if r := a.ClockWatch.Check(context.Background(), env.Clock.Now(), time.Time{}, clockcheck.ForBackup); r.Kind != clockcheck.KindOK {
+		t.Fatalf("check after the clock is right = %+v, want OK", r)
+	}
+	if rep := a.Sched.Tick(context.Background()); rep.Skipped == "clock_paused" {
+		t.Fatalf("tick after the clock is right still paused: %+v", rep)
+	}
+	if cur, err := env.DB.GetIncident(context.Background(), key); err != nil || cur == nil || cur.ClosedAt == nil {
+		t.Fatalf("incident after recovery = %+v (%v), want closed", cur, err)
 	}
 }
 
@@ -185,24 +172,5 @@ func TestComposedClockWatcherWired(t *testing.T) {
 	}
 	if hits.Load() == 0 {
 		t.Fatal("the composed watcher does not use the composed internet time checker")
-	}
-}
-
-// Production compose (no seams) reads the real domain role and uses the real time actions; inside a test binary,
-// and in a test that sets the clock checker without timeOps, there is no role reader, so a test can never start
-// the time service or resync the test machine's clock (P171).
-func TestTimeOpsFor(t *testing.T) {
-	if ops := realTimeOps(); ops.isDC == nil || ops.start == nil || ops.resync == nil {
-		t.Fatal("production time ops lack a domain role reader or time actions")
-	}
-	if ops := timeOpsFor(composeSeams{}); ops.isDC != nil || ops.start != nil || ops.resync != nil {
-		t.Fatal("a test binary composing with no seams got the real time actions")
-	}
-	if ops := timeOpsFor(composeSeams{clock: &clockcheck.Checker{}}); ops.isDC != nil || ops.start != nil || ops.resync != nil {
-		t.Fatal("a test compose with a clock seam got the real time actions")
-	}
-	want := &timeOps{settle: time.Second}
-	if ops := timeOpsFor(composeSeams{clock: &clockcheck.Checker{}, timeOps: want}); ops.settle != time.Second {
-		t.Fatal("timeOps seam not used")
 	}
 }

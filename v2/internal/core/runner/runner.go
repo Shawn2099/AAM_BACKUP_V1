@@ -72,9 +72,8 @@ type Deps struct {
 	// nil) means no gate: every FY action is allowed, as before M4-C16b.
 	Clock *clockcheck.Checker
 
-	// ClockWatch applies the clock verdict (P166, P171) and is shared with the scheduler and maintenance.
-	// Production sets it. Nil with Clock set: New builds one over Clock that never changes the time (no domain
-	// role reader, so the machine counts as a domain controller, P171).
+	// ClockWatch applies the clock verdict (P188) and is shared with the scheduler and maintenance.
+	// Production sets it. Nil with Clock set: New builds one over Clock.
 	ClockWatch *clockwatch.Watcher
 
 	// Maint runs maintenance rows (07 s6.14). Nil keeps the M1 stub that marks a maintenance row
@@ -140,7 +139,7 @@ func New(d Deps) (*Runner, error) {
 		d.Log = applog.Discard()
 	}
 	if d.ClockWatch == nil && d.Clock != nil {
-		wd := clockwatch.Deps{Store: d.Store, Measure: d.Clock, Now: d.Now, Sleep: d.Sleep, Log: d.Log}
+		wd := clockwatch.Deps{Store: d.Store, Measure: d.Clock, Now: d.Now, Log: d.Log}
 		if d.Notify != nil {
 			wd.Notify = d.Notify
 		}

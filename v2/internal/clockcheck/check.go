@@ -33,8 +33,8 @@ const (
 	KindOK         Kind = "OK"         // internet time confirms the clock
 	KindSkewed     Kind = "SKEWED"     // the clock is judged wrong and backups are paused
 	KindUnverified Kind = "UNVERIFIED" // no internet time; the clock is trusted (P166 (1), (7))
-	// KindOff: the clock is off internet time but not paused: a domain controller between ClockTolerance and
-	// DCPauseOffset (P171). Backups run; it is not a confirmed clock (no purge, no year step).
+	// KindOff: the clock is more than ClockTolerance but at most PauseOffset off internet time (P188). Backups
+	// run with no mail; it is not a confirmed clock (no purge, no year step).
 	KindOff Kind = "OFF"
 )
 

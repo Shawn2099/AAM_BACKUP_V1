@@ -33,7 +33,7 @@ const (
 	ClockOK         = "OK"
 	ClockSkewed     = "SKEWED"
 	ClockUnverified = "UNVERIFIED"
-	ClockOff        = "OFF" // a domain controller off internet time below its pause limit (P171)
+	ClockOff        = "OFF" // 5 minutes to 1 hour off internet time: runs, no mail, not confirmed (P188)
 )
 
 // ClockConfirmedReuse is how long a confirmed clock check is reused (ARCHITECTURE s11 [d6]).
@@ -43,7 +43,7 @@ const ClockConfirmedReuse = 10 * time.Minute
 // minutes"; 5 minutes is the build's choice.
 const ClockRecheck = 5 * time.Minute
 
-// ClockGate is what a backup run does with its clock result (P166, P171; replaces ARCHITECTURE s11's table).
+// ClockGate is what a backup run does with its clock result (P166, P188; replaces ARCHITECTURE s11's table).
 type ClockGate struct {
 	Run        bool   // the run goes on
 	Paused     bool   // no backup: the rows wait in the queue for the next check
@@ -52,9 +52,9 @@ type ClockGate struct {
 }
 
 // DecideClockGate maps a clock result (clockcheck.Kind, as core/clockwatch maps its verdict) to the gate. Only
-// a clock judged wrong ("SKEWED": the verdict paused) pauses a backup (P166 (6), P171). A clock without
-// internet time ("UNVERIFIED") runs (P166 (7): offline with nothing wrong, the backup runs), and so does a domain
-// controller off internet time below its pause limit ("OFF", P171). An unknown or empty kind is "cannot check"
+// a clock judged wrong ("SKEWED": behind the last known good time or more than 1 hour off internet time, P188)
+// pauses a backup. A clock without internet time ("UNVERIFIED") runs (P166 (7)), and so does one 5 minutes to 1
+// hour off internet time ("OFF", P188). An unknown or empty kind is "cannot check"
 // and pauses: a missing or unreadable result is never "assume fine".
 func DecideClockGate(kind string) ClockGate {
 	switch kind {

@@ -14,7 +14,7 @@ func TestDecideClockGate(t *testing.T) {
 		{ClockOK, ClockGate{Run: true}, "confirmed runs"},
 		{ClockSkewed, ClockGate{Paused: true, Reason: "clock_wrong", RaiseWrong: true}, "wrong: paused, critical mail (P29)"},
 		{ClockUnverified, ClockGate{Run: true}, "no internet time: runs (P166 (7) replaces P55, P72)"},
-		{ClockOff, ClockGate{Run: true}, "domain controller off below 1 h: runs (P171)"},
+		{ClockOff, ClockGate{Run: true}, "5 min to 1 h off: runs (P188)"},
 		{"", ClockGate{Paused: true, Reason: "clock_cannot_check"}, "no result is never fine"},
 		{"odd", ClockGate{Paused: true, Reason: "clock_cannot_check"}, "unknown kind"},
 	}

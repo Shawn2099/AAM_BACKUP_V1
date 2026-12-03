@@ -31,7 +31,7 @@ func fyActionsGated(ctx context.Context) bool {
 	return ok && !allowed
 }
 
-// checkClock runs the clock check (P166, P171) through the shared clock watcher. The newest run start excludes
+// checkClock runs the clock check (P188) through the shared clock watcher. The newest run start excludes
 // the row itself (store.MaxStartedAt); it gives the year-step facts of a result without internet time. The
 // result is written to detail.clock; the watcher writes settings clock_last and clock_state and raises or closes
 // the clock incidents (one mail per episode, P164). Write failures are logged and never change the result. The
@@ -65,7 +65,7 @@ func (r *Runner) checkClock(ctx context.Context, log *slog.Logger, row store.Run
 		log.Error("clock", applog.KeyEvent, applog.EvClock, "code", faults.CodeCLK03,
 			"skew_s", res.SkewS, "source", res.Source, "verdict", res.Verdict)
 	case clockcheck.KindOff:
-		log.Warn("clock", applog.KeyEvent, applog.EvClock, "code", faults.CodeCLK04,
+		log.Warn("clock", applog.KeyEvent, applog.EvClock, "kind", string(res.Kind),
 			"skew_s", res.SkewS, "source", res.Source, "verdict", res.Verdict)
 	default:
 		log.Info("clock", applog.KeyEvent, applog.EvClock, "kind", string(res.Kind),

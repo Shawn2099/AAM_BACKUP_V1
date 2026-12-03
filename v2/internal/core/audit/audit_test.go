@@ -747,7 +747,7 @@ func TestVER108_PrepareLocalFault(t *testing.T) {
 // TestAuditClockGate: "Verify now" uses the backup run's clock rule (guard.DecideClockGate). A wrong clock ends
 // FAILED AAM-CLK-03 and an unreadable record FAILED AAM-CLK-02; the detail says it did not run because of the
 // clock, no snapshot is made and no check runs. Since P166 (7) a clock without internet time (UNVERIFIED) runs
-// the check like a backup, and so does a domain controller off below 1 hour (OFF, P171). No clock record (no
+// the check like a backup, and so does a clock 5 minutes to 1 hour off (OFF, P188). No clock record (no
 // clock wired) runs.
 func TestAuditClockGate(t *testing.T) {
 	cases := []struct {
@@ -763,7 +763,7 @@ func TestAuditClockGate(t *testing.T) {
 		{"wrong clock", `{"result":"SKEWED","skew_s":900,"source":"google"}`, false, "AAM-CLK-03", "FAILED", "AAM-CLK-03", "clock_wrong", 0},
 		{"no internet time, prepare went on", `{"result":"UNVERIFIED","skew_s":0,"source":"none","plausible":true}`, true, "", "VERIFIED", "", "", 1},
 		{"no internet time, target fault after", `{"result":"UNVERIFIED","skew_s":0,"source":"none"}`, false, "NAS-02", "AUDIT_INCOMPLETE", "AAM-AUD-02", "", 0},
-		{"DC off below 1 h", `{"result":"OFF","skew_s":900,"source":"google"}`, true, "", "VERIFIED", "", "", 1},
+		{"off below 1 h", `{"result":"OFF","skew_s":900,"source":"google"}`, true, "", "VERIFIED", "", "", 1},
 		{"unreadable record", `{"skew_s":0}`, true, "", "FAILED", "AAM-CLK-02", "clock_cannot_check", 0},
 		{"confirmed", `{"result":"OK","skew_s":1,"source":"google"}`, true, "", "VERIFIED", "", "", 1},
 		{"not wired", "", true, "", "VERIFIED", "", "", 1},

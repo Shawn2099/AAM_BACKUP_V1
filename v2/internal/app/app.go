@@ -51,7 +51,7 @@ type App struct {
 	Runner  *runner.Runner
 	Sched   *sched.Scheduler
 	Log     *slog.Logger
-	// ClockWatch is the one clock watcher of the scheduler, the runner and maintenance (P166, P171).
+	// ClockWatch is the one clock watcher of the scheduler, the runner and maintenance (P188).
 	ClockWatch *clockwatch.Watcher
 
 	Now      func() time.Time
@@ -169,21 +169,17 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 	if clk == nil {
 		clk = ClockChecker(nowFn)
 	}
-	// One clock watcher (P166, P171) for the scheduler, the runner and maintenance: one episode, one mail.
-	// Mono is this process's running time; Go's monotonic clock does not follow Windows time corrections.
-	ops := timeOpsFor(seams)
+	// One clock watcher (P188) for the scheduler, the runner and maintenance: one episode, one mail. It only
+	// reads the time. Mono is this process's running time; Go's monotonic clock does not follow Windows time
+	// corrections.
 	monoStart := time.Now()
 	clockWatch := clockwatch.New(clockwatch.Deps{
-		Store:            db,
-		Notify:           a.Notify,
-		Measure:          clk,
-		IsDC:             ops.isDC,
-		StartTimeService: ops.start,
-		Resync:           ops.resync,
-		SyncSettle:       ops.settle,
-		Now:              nowFn,
-		Mono:             func() time.Duration { return time.Since(monoStart) },
-		Log:              log,
+		Store:   db,
+		Notify:  a.Notify,
+		Measure: clk,
+		Now:     nowFn,
+		Mono:    func() time.Duration { return time.Since(monoStart) },
+		Log:     log,
 	})
 	a.ClockWatch = clockWatch
 	maintJob := maint.New(maint.Deps{

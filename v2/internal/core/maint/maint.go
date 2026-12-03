@@ -24,8 +24,8 @@ type Deps struct {
 	Store  *store.DB
 	Notify MaintNotifier
 	Clock  *clockcheck.Checker
-	// ClockWatch applies the clock verdict (P166, P171), shared with the runner and the scheduler. Nil: New
-	// builds one over Clock (clockcheck.New() when Clock is nil too) that never changes the time.
+	// ClockWatch applies the clock verdict (P188), shared with the runner and the scheduler. Nil: New builds one
+	// over Clock (clockcheck.New() when Clock is nil too).
 	ClockWatch *clockwatch.Watcher
 	Source     MaintSourceFS
 	Config     func() *config.Config
@@ -166,7 +166,7 @@ func (j *Job) Run(ctx context.Context, row store.Run) Result {
 	return res
 }
 
-// checkClock runs step 1 (07 s6.15) through the shared clock watcher (P166, P171): the newest run start (row
+// checkClock runs step 1 (07 s6.15) through the shared clock watcher (P188): the newest run start (row
 // excluded) gives the year-step facts of a result without internet time. The watcher writes clock_last and
 // clock_state and raises or closes the clock incidents (one mail per episode, P164). A SKEWED result is not an
 // error here; Run turns it into AAM-CLK-03. The error is always nil (kept for the step record).
