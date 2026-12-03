@@ -492,7 +492,7 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 		copied = unionCopied([]rclone.Evidence{p.live.ev, {Copied: copied}})
 	}
 	dc := rclone.CountDeletions(mergeDeletions(evs), b.kind)
-	dels := map[string]any{"files": dc.Files, "folders": dc.Top(10), "includes_renames": dc.IncludesRenames,
+	dels := map[string]any{"files": dc.Files, "folders": dc.Top(10), "includes_renames": dc.IncludesRenames, "renames_excluded": dc.RenamesExcluded,
 		"stats_known": dc.StatsKnown, "consistent": dc.Consistent}
 	if st != status.Abandoned {
 		lim := guard.DeletionLimits{MaxFiles: b.cfg.Guards.MaxDeleteFiles, PercentHundredths: int64(b.cfg.Guards.MaxDeletePercent), FloorFiles: b.cfg.Guards.MinDeleteFloorFiles}
@@ -892,6 +892,7 @@ func mergeDeletions(evs []rclone.Evidence) rclone.Evidence {
 				m.CloudDeleted = append(m.CloudDeleted, o)
 			}
 		}
+		m.Renames = append(m.Renames, ev.Renames...)
 		for _, o := range ev.RemovedDirs {
 			if !dirs[o] {
 				dirs[o] = true
