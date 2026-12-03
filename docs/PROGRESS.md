@@ -87,3 +87,16 @@ The working tree is clean; everything is committed and pushed. Only `docs/experi
 Not started: AAM-CHK-01 must close only on a clean check (`core/faults/catalog.go` near line 248, `core/status/closes.go`); the harness install hook (section above).
 
 First thing next session: check the trial box for leftovers of the flag experiments (`aam_lab_*` scheduled tasks, `E:\aam_lab`, `C:\aam_lab`, rclone processes) and remove them; confirm `AamBackup` is running.
+
+## Flag experiments: final summary from the agent (cut short)
+
+Valid results (timings indicative only, another job ran on the box):
+
+- E16: a file held open exclusively and grown in place is stale in a VSS snapshot too. rclone sees the old size and time, copies nothing and exits 0. Only a flush or a close updates it. A snapshot does not make such files (Tally-style) current. Needs a design answer.
+- E17: with SeBackupPrivilege enabled, rclone reads files whose permissions deny access, on the live drive and from a snapshot. A snapshot read without the privilege was not tested.
+- E1: with `--check-first`, 12,106 old copies moved to `_versions` before the first copy; after a cut-off 12,002 changed files were missing from main until one normal rerun repaired it. No adopt or reject decision yet.
+- E3: `--track-renames` keeps `_versions` empty on renames (0 MB against 4,000 MB), no timing difference. The `modtime` strategy safety test did not run: do not adopt `modtime`.
+- E4/E7: files or folders whose names end in a dot or a space are never copied; the run exits 1 and deletions are blocked. Precomposed and decomposed twin names collapse into one file. Needs a product answer (report such names clearly).
+- E5/E9: after a kill the next sync exits 1 with `.partial` move errors, but the result ends correct.
+
+Not run: E2, E1 variants b to d (so nothing on removing `--check-first` or on `--max-backlog`), E6, E10, E11/E13, E14, E4b. E8, E12, E15 need the real bucket.

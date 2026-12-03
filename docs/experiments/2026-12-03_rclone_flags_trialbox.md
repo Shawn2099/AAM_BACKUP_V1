@@ -88,7 +88,7 @@ Attempt 1 (invalid for the cut test, kept as a finding): same fixture but the bi
 
 Not measured: (b), (c), (d), the uncut runs for (a) and (d) (cost), E2 (`--suffix`). **So there is no result yet for whether removing `--check-first` and adding `--max-backlog` helps.** The mechanism in the research note (all old copies are moved before the first transfer) is confirmed for (a): 12,106 moves before the first copy.
 
-E1 (d) (`--check-first` removed, `--max-backlog 100`): RESULT_E1D_PLACEHOLDER
+E1 (d) (`--check-first` removed, `--max-backlog 100`): not finished: the run was stopped for the session limit before it completed, no result.
 
 ## E3: `--track-renames`
 
@@ -160,4 +160,4 @@ Notes: the partial name is `<name>.<8 hex>.partial` and the hex part was the sam
 
 ## Cleanup and end state
 
-CLEANUP_PLACEHOLDER
+Removed (all mine): every `aam_lab_*` scheduled task, the share `aam_lab$`, the lab folders under `E:\aam_lab` and `F:\aam_lab` (ACLs reset first; the parent folders are gone too), `C:\aam_lab` including the rclone copy, the local lab user created for E17, and a stray folder `C:\Windows\System32\None` made by my first E16 run (a variable-name clash). Earlier, 12 GB of the first E1 backup went to `C:\localhost` (script path error); it was deleted. Shadow copies left: 0. Processes named rclone: none. Scheduled tasks named aam_lab*: none. I did not touch `pipe_root`. Remaining shares are pre-existing ones (`aam_test`, `BackupDest`, admin shares, `Q$`). The service `AamBackup` had PID 6456 at the start and 6456 at the end.
