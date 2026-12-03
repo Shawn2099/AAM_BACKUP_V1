@@ -39,7 +39,9 @@ The first idea was no VSS: a locked file is picked up by a later night. Decided 
 
 - Trial box: Windows Server 2016, reached with `ssh innoviztawinserver2016`. `E:` and `F:` are empty test drives.
 - The owner gave full freedom on this box on 2026-12-03 (P132), **except restarting it** (P143). The development PC is not restarted either.
-- It runs an older AAM backup service. Until the owner says otherwise, `C:\AAMBackup` and that service are still left alone. Lab work stays in `aam_lab` folders with lab names and cleans up after itself.
+- It runs an older AAM backup service, which may be stopped or killed when tests need it (P144). Its settings give the real bucket, SMTP login and NAS location, which may be used for tests (P145, P146). Lab work stays in `aam_lab` folders with lab names and cleans up after itself.
+- The development PC is the NAS of that install and may be used as the real NAS for tests. Never wake it or shut it down.
+- Keep uploads to the real bucket small; never put secrets in the repository, documents or chat.
 - We have **no access to the client's server**. No second machine for NAS wake and shutdown tests yet (P63).
 - Experiment reports are in `experiments/`. The locked-file and VSS experiments finished on 2026-12-03 and the box was cleaned up.
 

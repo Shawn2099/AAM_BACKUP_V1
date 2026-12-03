@@ -31,6 +31,9 @@ What these cannot show is listed in section 9.
 
 ### Lab build safety
 
+- **A real machine as the NAS (P146):** when a lane uses the development PC as the NAS, wake and shutdown are switched off in the lab settings **and** the shutdown stand-in stays in place, so two separate things would have to fail before a shutdown command could reach it. The harness checks both before the first run and refuses to start otherwise.
+- **A real bucket (P145):** lanes that use it take the demo size only, write under a lab folder in the bucket, and add their upload total to a running count that stops the lane at the cap.
+
 - A lab build refuses to start unless all lab settings are present together. In particular the "NAS may be on this machine" setting is accepted only when the shutdown stand-in is set, so the real `shutdown.exe` can never be aimed at the test machine.
 - The product's own rule that it never shuts down the machine it runs on stays in force for release builds.
 - A release build must be shown to ignore every lab setting (one test per setting).

@@ -163,6 +163,9 @@ The plan in `PLAN.md` listed these as recommendations. The owner replied "fix th
 | P141 | Sonnet or Haiku subagents may be used to run experiments, on the trial box or on the development PC. Refines P126. |
 | P142 | The simulation only fakes the program's inputs and watches what happens (`SIMULATION.md`). It never starts a backup or any other work by hand: the program follows its own flow. A person's action is played only where the scenario says a person acts, through the dashboard, command line or installer. The inputs, the flow that must be seen inside, the outputs and the catalogue of common and rare situations are fixed in that document. The program writes a flow trace of every step so the path can be checked, not only the result. |
 | P143 | The build runs end to end without waiting for the owner. Anything may be done on the trial box **except restarting it**; the development PC is not restarted either. Power cuts and restarts are simulated by killing or stopping the lab service. Refines P132. |
+| P144 | On the trial box the old `AamBackup` service and other services may be stopped or killed when the tests need it. Replaces the "never touch" rule for that service; the no-restart rule (P143) stays. |
+| P145 | The real mail (SMTP) login and the real Google Cloud Storage key of the existing install on the trial box (also present on the development PC) may be used for tests. Uploads to the bucket stay small, so no large bill is created: lab data only, under its own folder in the bucket, never the full-size data. Secrets are never written to the repository, the documents, logs kept in the repository, or chat. Refines P124. |
+| P146 | The development PC may be used as the real NAS destination for tests, as in the existing install's settings (the login may be in Windows Credential Manager). It is **never woken or shut down**: wake and shutdown are off for it. Refines P124 and P63. |
 
 ## Carried over from the archived feature checklist
 

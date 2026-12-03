@@ -91,8 +91,13 @@ Every step writes its start, end, outcome and reason to the flow trace (P142, `S
 
 - **Real rclone.** Every test of the run pipeline, the checks and the repair uses the real rclone 1.76.0, started from the composed app. Only the clock, mail and install paths are substituted.
 - **Real VSS.** Snapshot tests create, read and delete real snapshots. They need administrator or SYSTEM rights, so they run on the trial box (and on a Windows 10/11 machine for Proof 1).
-- **Local destinations for now.** The NAS destination is a local folder, or a share on the same machine; the cloud destination is a local folder that stands in for the bucket, through a test-only setting that release builds ignore. The real NAS and the real bucket come from the owner for the final tests (phase H).
-- **What local destinations cannot show:** wake, shutdown and login on a real NAS (Proof 5), a full NAS disk on real hardware (Proof 6), bucket versions and lifecycle (Proof 7), content comparison against a real bucket (Proof 14), upload speed. These stay open until phase H.
+- **Destinations.** Day-to-day lanes use stand-ins: the NAS is a share on the same machine and the cloud is a local folder, through test-only settings that release builds ignore.
+- **Real destinations are now available for tests (P145, P146):**
+  - **Real bucket:** the existing install's bucket and key. Lab data only, in its own folder in the bucket, small sizes (the demo size, about 1.5 GB; never the office or full size; a running total of what the lab has uploaded is kept and capped at 20 GB). The lab never touches the existing backup data in the bucket. Old versions and soft delete are billed for days after deletion, which is why the cap counts uploads, not what is stored.
+  - **Real NAS over the network:** the development PC, as in the existing install. It gives a real second machine for login as Local System (error 1312 and 1219 questions). **Wake and shutdown are off for it and must never be sent to it.** The lab uses its own folder on that share and leaves the existing backup data alone.
+  - **Real mail:** the existing install's SMTP login, for delivery tests to the configured lists only; few messages.
+- **Secrets** are read on the machine that holds them and saved only into the lab install's own protected store. They are never printed, logged, committed or put in a document.
+- **What still cannot be shown:** NAS wake and shutdown on real hardware (the development PC is never woken or shut down), a full NAS disk on real hardware (Proof 6), the 90-day bucket rule over real time (Proof 7), the client's upload speed. Login to a real NAS as Local System (part of Proof 5) and content comparison against a real bucket (Proof 14) can now be shown.
 - **The fake rclone** is kept only for what the real one cannot be made to do on demand: a hang with no output, and a kill at an exact moment.
 - Pure rules are table-tested in the L0 packages.
 - **The real-life harness (`HARNESS.md`, P127)** runs the installed program for days with simulated staff and a simulated server room. Date edges, outages and slow-server cases run as its lanes. It replaces the live-box simulator.
@@ -176,7 +181,7 @@ Accepted (P138): on set days the harness operator copies files back from NAS mai
 
 ### Changes made to the trial box by the lab
 
-Only these, all removed at the end of each run, all listed in the run's report: a lab service and watchdog task with lab names; lab folders `aam_lab` on `C:`, `E:`, `F:`; virtual disk files and their volumes; one extra local IP address; firewall rules naming only lab programs or that address; one local user for the NAS stand-in; shares named `aam_lab*`; snapshots of lab volumes only. The owner allows anything on this box (P132) **except a restart (P143)**; the development PC is not restarted either. Still left alone unless the owner says otherwise: the old `AamBackup` service and `C:\AAMBackup`. The real clock is not moved, because the internet time check and that service depend on it; lab dates are used instead.
+Only these, all removed at the end of each run, all listed in the run's report: a lab service and watchdog task with lab names; lab folders `aam_lab` on `C:`, `E:`, `F:`; virtual disk files and their volumes; one extra local IP address; firewall rules naming only lab programs or that address; one local user for the NAS stand-in; shares named `aam_lab*`; snapshots of lab volumes only. The owner allows anything on this box (P132) **except a restart (P143)**; the development PC is not restarted either. The old `AamBackup` service may be stopped or killed when a test needs it (P144); its data folder `C:\AAMBackup` is read for its settings and otherwise left as it is. The real clock is not moved, because the internet time check and that service depend on it; lab dates are used instead.
 
 ## 9. Risks to the plan
 
