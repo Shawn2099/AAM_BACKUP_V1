@@ -1,3 +1,0 @@
-= a.txt
-= new.txt
-= sub/b.txt
