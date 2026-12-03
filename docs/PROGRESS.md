@@ -73,3 +73,17 @@ No file was changed and nothing was done on the trial box for this task.
 - Install: run `aam install`, `set-secret` and `set-password` with `AAM_LAB_FILE` set; pass secrets with `--file`, the admin password on standard input. The watchdog task gets `--lab-file <path> watchdog`.
 - `key_removed` event: there is no way to remove a stored secret; add one or mark the event "not available".
 - Then the 3-day cut `L00c_demo_cut.toml` on the trial box with the real lab build.
+
+## State at the end of the session (2026-12-03, about 21:00). This section overrides "In progress" above
+
+The working tree is clean; everything is committed and pushed. Only `docs/experiments/2026-12-03_existing_install_survey.md` is left uncommitted on purpose.
+
+| Commit | Piece | State |
+|---|---|---|
+| `876190a` | Whole-drive source at a drive root: the snapshot is read through a DOS device name (`winsys/snapshot_alias.go`, `dosdevice_windows.go`) | Local tests pass. On the trial box cases 1, 2, 7, 8 pass again; the whole-drive pipeline case 6c must be re-run once (a test-only path bug was fixed after its last run) |
+| `901602f` | Clock that was ahead: pure rules (`core/schedule/clockahead.go`) and store helpers, status reason `clock_ahead` | NOT wired into the scheduler. The wiring and its tests are kept as text in `docs/wip/`. Open decision: with the wiring, a backward clock jump of 48 hours queues the weekly report, monthly report and maintenance jobs again (existing test `TestTCK010_020`). One new test (two-year jump) has an assertion bug |
+| `9ec4dfc` | rclone flag experiments on the trial box: report, scripts, raw output | The agent was stopped early. Read `experiments/2026-12-03_rclone_flags_trialbox.md` to see which results are valid, then decide the flags |
+
+Not started: AAM-CHK-01 must close only on a clean check (`core/faults/catalog.go` near line 248, `core/status/closes.go`); the harness install hook (section above).
+
+First thing next session: check the trial box for leftovers of the flag experiments (`aam_lab_*` scheduled tasks, `E:\aam_lab`, `C:\aam_lab`, rclone processes) and remove them; confirm `AamBackup` is running.
