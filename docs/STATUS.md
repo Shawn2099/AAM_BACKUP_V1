@@ -23,6 +23,10 @@ The build started on 2026-12-03 (P122). Baseline before any change: `go build`, 
 | C, D | Pure rules: night window and budgets; year folder names (not wired yet) | Written; agent's own tests pass; not yet checked by the main session |
 | Harness | Step H1 of `HARNESS.md`: scenario format, journal, office actor, judge | In progress |
 
+Committed so far: pure rules (`19a0623`), Local System service (`8488aff`). Both were checked alone on a clean checkout: build, vet and the full suite.
+
+**Found while checking (new, not from the review):** on a fresh Windows checkout with `core.autocrlf=true`, `TestRPT017_WeeklyHTMLGolden` in `internal/report` fails, because the report text is produced with CRLF line ends while the golden file has LF. It passes in the long-lived working tree. It is not caused by the build work. To fix in phase A's review round: pin the report templates and golden files to LF in `.gitattributes`, and make the test independent of the checkout's line ends. Until then a fresh clone does not pass the suite.
+
 ## 1. What exists
 
 | Area | State |
