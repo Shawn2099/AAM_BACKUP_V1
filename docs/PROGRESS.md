@@ -111,3 +111,7 @@ First tasks next session, before the stopped ones where they overlap:
 4. Destination off or manual-only (P165): no checks or missed mails when disabled, weekly report says it is off; manual run does the full check when the last is 7 or more days old; weekly report warns after 14 days unchecked.
 5. Tally-style open files (P158): accepted; the report should say the backup holds data as of the last save. Test with real Tally data when the owner provides it.
 6. Bucket experiments E8, E12, E15 with the key from the Python deployment, small data (P163). Whole-drive mode waits (P161). Real NAS last (P162).
+
+## Client server survey (P167)
+
+Files in `docs/client server evidance/` are NOT committed (client host name, users, addresses). Year-folder mode stays first: the client will move to top-level FY folders. To plan: D: has only about 52 GB free (snapshot storage); domain controller (time sync care); 434,000 files, 2 cores; Tally, Winman, Access data; the one-time move of old data into year folders (large deletion notice, re-copy or `--track-renames`).
