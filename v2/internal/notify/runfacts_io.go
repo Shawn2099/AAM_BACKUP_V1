@@ -42,6 +42,11 @@ func (n *Notifier) runFactsRunEnd(ctx context.Context, run store.Run) error {
 		errs = append(errs, err)
 		in.SnapshotNights = nights
 	}
+	if run.Status == string(status.Partial) && stringOrEmpty(run.StatusReason) == "time_limit" {
+		nights, err := n.timeLimitNights(ctx, run)
+		errs = append(errs, err)
+		in.TimeLimitNights = nights
+	}
 	var critical []store.SkippedPath
 	if run.FY != "" {
 		rows, err := n.d.DB.SkippedPaths(ctx, run.Target, run.FY)
@@ -90,6 +95,11 @@ func (n *Notifier) runFactsRunEnd(ctx context.Context, run store.Run) error {
 	if out.SnapshotClose {
 		t := run.Target
 		errs = append(errs, n.closeClass(ctx, &t, "", "snapshot", "snapshot_made", runID))
+	}
+
+	if out.TimeLimit {
+		vars := map[string]string{"target": target, "fy": run.FY}
+		errs = append(errs, n.Raise(ctx, Event{Code: faults.CodeRUN01, Target: run.Target, FY: run.FY, RunID: &runID, Vars: vars}))
 	}
 
 	if out.Skipped {
@@ -163,6 +173,32 @@ func (n *Notifier) snapshotNights(ctx context.Context, run store.Run) (int, erro
 		flags = append(flags, parseRunFacts(r.DetailJSON).WithoutSnapshot)
 	}
 	return SnapshotNightsInRow(flags), nil
+}
+
+// timeLimitNights counts the newest consecutive nights of (target, fy) that ended PARTIAL time_limit: the newest
+// row of each night, stopping at the first night that did not (a good night, a failure or any other end).
+func (n *Notifier) timeLimitNights(ctx context.Context, run store.Run) (int, error) {
+	older, err := n.d.DB.BackupRowsNewestFirst(ctx, run.Target, run.FY, 0)
+	if err != nil {
+		return 0, err
+	}
+	all := []store.Run{run}
+	for _, r := range older {
+		if r.ID < run.ID {
+			all = append(all, r)
+		}
+	}
+	seen := map[string]bool{}
+	var limited []bool
+	for _, r := range all {
+		night := nightOf(r.ScheduledFor)
+		if seen[night] {
+			continue
+		}
+		seen[night] = true
+		limited = append(limited, r.Status == string(status.Partial) && stringOrEmpty(r.StatusReason) == "time_limit")
+	}
+	return TimeLimitNightsInRow(limited), nil
 }
 
 // closeClass closes the open incidents of class for target (nil = every target) and fy ("" = any year).

@@ -443,7 +443,9 @@ func faultCodeForRun(run store.Run, info RunEndInfo) (code string, guard string,
 		case "first_upload":
 			return "", "", false
 		case "time_limit":
-			return faults.CodeRUN01, "", true
+			// P190, C1: one night at the limit is on the dashboard only. The mail comes from runFactsRunEnd
+			// after TimeLimitMailNights nights in a row.
+			return "", "", false
 		default:
 			return faults.CodeRUN02, "", true
 		}

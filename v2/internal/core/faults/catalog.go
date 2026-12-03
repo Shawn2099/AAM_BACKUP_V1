@@ -366,10 +366,10 @@ var catalog = []Fault{
 	{
 		Code: CodeRUN01, Title: "Backup reached its time limit", Kind: KindWarning, Status: "PARTIAL time_limit", Retry: "no", Class: "run_failed",
 		Who:   []Who{WhoNobody, WhoSupport},
-		What:  "The {target} of {fy} reached its time limit of {hours} hours and stopped; the rest follows in the next backup.",
-		Risk:  "Files not yet copied tonight are protected by the older backup copy only.",
-		Steps: []string{"Nothing if this happens once (for example after a day with many changes).", "If it keeps happening, tell support: the time limit may be too short."},
-		Vars:  []string{"target", "fy", "hours"},
+		What:  "The {target} of {fy} reached its time limit and stopped; the rest follows in the next backup. One night is shown on the dashboard only; you get a mail when it happens 3 nights in a row.",
+		Risk:  "Files not yet copied are protected by the older backup copy only.",
+		Steps: []string{"Tell support: the time limit may be too short, or the changes too big for one night.", "You get one more mail when a night finishes in time."},
+		Vars:  []string{"target", "fy"},
 	},
 	{
 		Code: CodeRUN02, Title: "Some files could not be copied", Kind: KindWarning, Status: "PARTIAL errors", Retry: "no", Class: "run_failed",

@@ -232,7 +232,9 @@ func Validate(c *Config, env Env) []Problem {
 	cloudSp, cloudErr := schedule.Parse(c.Cloud.Schedule)
 	if c.NAS != nil {
 		if nasSp, nasErr := schedule.Parse(c.NAS.Schedule); nasErr == nil {
-			if cloudErr == nil {
+			// Equal schedules are the default (P193): both fall due together and the one heavy worker runs
+			// the NAS first, the cloud straight behind it. That is by design, so it is not warned about.
+			if cloudErr == nil && c.Cloud.Schedule != c.NAS.Schedule {
 				if _, ok := schedule.FirstOverlap(cloudSp, c.Cloud.MaxHours, nasSp, c.NAS.MaxHours); ok {
 					addWarn("nas.schedule", "schedule_overlap", "cloud.schedule window overlaps with nas.schedule")
 				}

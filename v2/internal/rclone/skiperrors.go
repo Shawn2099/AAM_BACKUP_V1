@@ -26,6 +26,18 @@ type SkipCandidate struct {
 	Unsupported bool
 }
 
+// CappedCount is the number of candidates that count toward the rerun cap: locked or unreadable files only.
+// Names ending in a dot or a space do not count (P159, P184): they are never a sign of a broken source.
+func (c Classification) CappedCount() int {
+	n := 0
+	for _, x := range c.Candidates {
+		if !x.Unsupported {
+			n++
+		}
+	}
+	return n
+}
+
 // Classification is the sorting of a log's error lines for the skip rerun.
 type Classification struct {
 	// Candidates are proven source-read errors with an object and no destination companion line.

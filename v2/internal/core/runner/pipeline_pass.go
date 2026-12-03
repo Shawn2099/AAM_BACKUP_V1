@@ -705,7 +705,7 @@ func (b *backupRun) decideRerun(ctx context.Context, p *passRow, first attempt, 
 	var probes []rclone.ProbeResult
 	unreadable := map[string]bool{}
 	var probeData []map[string]any
-	if len(class.Candidates) <= rclone.DefaultRerunCap {
+	if class.CappedCount() <= rclone.DefaultRerunCap { // P159: names ending in a dot or space do not count
 		for _, c := range class.Candidates {
 			if c.Unsupported {
 				// P159: a name ending in a dot or a space; no probe can open it (DecideRerun needs none).

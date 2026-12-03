@@ -214,6 +214,10 @@ func (s *Scheduler) Tick(ctx context.Context) TickReport {
 		if !cands[i].due.Equal(cands[j].due) {
 			return cands[i].due.Before(cands[j].due)
 		}
+		// P193: on a tie the NAS goes first, so the cloud is queued straight behind it.
+		if ri, rj := tieRank(cands[i].row), tieRank(cands[j].row); ri != rj {
+			return ri < rj
+		}
 		return cands[i].idx < cands[j].idx
 	})
 
@@ -244,6 +248,14 @@ func (s *Scheduler) Tick(ctx context.Context) TickReport {
 	}
 
 	return rep
+}
+
+// tieRank orders heavy backups that fall due at the same minute: NAS before cloud (P193).
+func tieRank(r JobRow) int {
+	if r.Job == "backup" && r.Target == "nas" {
+		return 0
+	}
+	return 1
 }
 
 func (s *Scheduler) evalRow(ctx context.Context, cfg *config.Config, row JobRow, idx int, now time.Time) (candidate, bool, error) {

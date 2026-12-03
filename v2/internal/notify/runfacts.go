@@ -20,6 +20,9 @@ const (
 	// WithoutSnapshotCriticalNights: "several nights in a row is critical" (ARCHITECTURE s5). The documents give
 	// no number; 3 matches the skipped-files rule.
 	WithoutSnapshotCriticalNights = 3
+	// TimeLimitMailNights: a backup that stops at its time limit (PARTIAL time_limit) is mailed only when it
+	// happens this many nights in a row for the same destination and year (P190). One night is on the dashboard.
+	TimeLimitMailNights = 3
 	// listRuneBudget keeps a rendered list under faults' 500-rune cap on one variable, with room for "and N more".
 	listRuneBudget = 440
 )
@@ -61,6 +64,9 @@ type RunFactsIn struct {
 	SnapshotNights  int    // newest consecutive nights of (target, fy) backed up without a snapshot
 	SkippedCritical int    // paths of this row skipped SkippedCriticalNights nights in a row or more
 	Good            bool   // the row is a good backup (status.IsGood)
+	// TimeLimitNights is the number of newest consecutive nights of (target, fy) that ended PARTIAL time_limit,
+	// counted only when this row is one (0 otherwise).
+	TimeLimitNights int
 	// UnsupportedNames is the number of paths this row skipped because their name ends in a dot or a space (P159).
 	UnsupportedNames int
 }
@@ -74,6 +80,7 @@ type RunFactsOut struct {
 	SnapshotClose bool // a snapshot was made: close AAM-SNP-01
 	Skipped       bool // raise AAM-LCK-01 (critical, one incident per destination and year listing the paths)
 	SkippedClose  bool // a good row with no path at the threshold: close AAM-LCK-01
+	TimeLimit     bool // raise AAM-RUN-01 (warning, one mail for the streak; closed by a good row, P190, P164)
 	Names         bool // raise AAM-NAM-01 (one incident per year folder listing the names, P159, P164)
 	NamesClose    bool // a good row with no such name: close AAM-NAM-01 (one RESOLVED mail)
 }
@@ -97,6 +104,7 @@ func RunFactsDecide(in RunFactsIn) RunFactsOut {
 			out.SnapshotClose = true
 		}
 	}
+	out.TimeLimit = in.TimeLimitNights >= TimeLimitMailNights
 	out.Skipped = in.SkippedCritical > 0
 	out.SkippedClose = in.Good && in.SkippedCritical == 0
 	// P159: mailed from the first night (renaming is the fix, waiting does not help); not critical.
@@ -130,6 +138,19 @@ func SnapshotNightsInRow(flags []*bool) int {
 	n := 0
 	for _, f := range flags {
 		if f == nil || !*f {
+			break
+		}
+		n++
+	}
+	return n
+}
+
+// TimeLimitNightsInRow counts the newest consecutive nights that ended PARTIAL time_limit. limited holds one
+// entry per night, newest first: true = that night's last row stopped at the time limit.
+func TimeLimitNightsInRow(limited []bool) int {
+	n := 0
+	for _, l := range limited {
+		if !l {
 			break
 		}
 		n++

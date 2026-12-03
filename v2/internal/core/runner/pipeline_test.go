@@ -127,7 +127,7 @@ func TestPipe_SnapshotLostMidRun(t *testing.T) {
 			for _, id := range g.vss.Listed() {
 				g.vss.Drop(id)
 			}
-			g.env.Clock.Advance(7 * time.Hour) // past the 6 h transfer share
+			g.env.Clock.Advance(8 * time.Hour) // past the 7 h transfer share
 		}})
 	rows := g.occurrence("cloud", nil)
 	g.run(context.Background(), rows[0])
