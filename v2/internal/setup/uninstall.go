@@ -66,7 +66,9 @@ func UninstallWithOptions(ctx context.Context, d Deps, opts UninstallOptions) Re
 		record("event_source", d.Win.RemoveEventSource(winsys.EventSource))
 		// Older installs created a dedicated account; current installs run as Local System and have none.
 		// DeleteLocalUser returns nil when the account does not exist.
-		record("legacy_service_account", d.Win.DeleteLocalUser(winsys.LegacyServiceAccount))
+		if winsys.LegacyServiceAccount != "" { // empty in a lab: there is no lab legacy account
+			record("legacy_service_account", d.Win.DeleteLocalUser(winsys.LegacyServiceAccount))
+		}
 		record("purge_root", os.RemoveAll(d.Paths.Root))
 	}
 

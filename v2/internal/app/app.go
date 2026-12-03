@@ -12,7 +12,6 @@ import (
 
 	"aam/internal/applog"
 	"aam/internal/buildinfo"
-	"aam/internal/clockcheck"
 	"aam/internal/cloud"
 	"aam/internal/config"
 	"aam/internal/core/audit"
@@ -116,11 +115,15 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 		return s.Snapshot()
 	}
 
+	mailSend := seams.mailSend
+	if mailSend == nil {
+		mailSend = MailSend() // nil (mail.Send) unless a lab names mail_ca
+	}
 	a.Notify = notify.New(notify.Deps{
 		DB:       db,
 		Config:   a.Config,
 		Secrets:  secFn,
-		Send:     seams.mailSend,
+		Send:     mailSend,
 		EventLog: el,
 		Protect:  winsys.Protect,
 		Paths:    p,
@@ -130,13 +133,17 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 
 	a.Tool = rclone.NewTool(p.RcloneExe(), nowFn, StopGrace, log)
 
-	var cloudTarget target.Target = cloud.New(cloud.Options{
-		Bucket:  cfg.Cloud.Bucket,
-		Prefix:  cfg.Cloud.Prefix,
-		Secrets: s,
-	})
-	if seams.cloud != nil {
-		cloudTarget = seams.cloud
+	cloudTarget := seams.cloud
+	if cloudTarget == nil {
+		ct, err := CloudTarget(cloud.Options{
+			Bucket:  cfg.Cloud.Bucket,
+			Prefix:  cfg.Cloud.Prefix,
+			Secrets: s,
+		})
+		if err != nil {
+			return nil, err
+		}
+		cloudTarget = ct
 	}
 	a.Targets = map[string]target.Target{
 		"cloud": cloudTarget,
@@ -157,7 +164,7 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 	// clock checker. Maintenance rows run through maintJob (runner Deps.Maint).
 	clk := seams.clock
 	if clk == nil {
-		clk = clockcheck.New()
+		clk = ClockChecker(nowFn)
 	}
 	maintJob := maint.New(maint.Deps{
 		Store:  db,
@@ -284,6 +291,14 @@ func (a *App) Config() *config.Config {
 
 // SetConfig atomically updates the live config and refreshes last_good_alerts.json.
 func (a *App) SetConfig(c *config.Config) {
+	lc, err := LabConfig(c)
+	if err != nil {
+		if a.Log != nil {
+			a.Log.Error("lab config refused; the running configuration is kept", "err", err.Error())
+		}
+		return
+	}
+	c = lc
 	a.cfg.Store(c)
 	if a.Notify != nil {
 		if err := a.Notify.WriteLastGood(c); err != nil && a.Log != nil {

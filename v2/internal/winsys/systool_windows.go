@@ -45,6 +45,15 @@ func runTool(ctx context.Context, name string, args, env []string, limit time.Du
 	if !ok {
 		return ToolResult{Exit: -1, SpawnErr: fmt.Errorf("winsys: no path for tool %q", name)}
 	}
+	if labTool != nil {
+		alt, use, lerr := labTool(name)
+		if lerr != nil {
+			return ToolResult{Exit: -1, SpawnErr: lerr}
+		}
+		if use {
+			exe = alt
+		}
+	}
 	if limit <= 0 {
 		limit = 30 * time.Second
 	}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"aam/internal/config"
+	"aam/internal/lab"
 	"aam/internal/paths"
 	"aam/internal/secrets"
 	"aam/internal/store"
@@ -143,6 +144,14 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 	var cfg *config.Config
 	if hasAnswers {
 		c := ans.ToConfig()
+		if s := lab.Active(); s != nil {
+			// A lab dashboard listens on the lab port only (lab key dashboard_port); the source may not be a
+			// production folder.
+			c.Dashboard.Listen = s.Listen(c.Dashboard.Listen)
+			if err := lab.CheckPath("source.path", c.Source.Path); err != nil {
+				return fail("answers", err, 1)
+			}
+		}
 		cfg = &c
 		if _, err := os.Stat(d.Paths.Config()); os.IsNotExist(err) {
 			// First install: the database is opened below, so no config_changes row is written here
@@ -177,6 +186,11 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 			return fail("config", err, 1)
 		}
 		cfg = loaded
+		if s := lab.Active(); s != nil {
+			c := *loaded
+			c.Dashboard.Listen = s.Listen(c.Dashboard.Listen)
+			cfg = &c
+		}
 		if db, _, derr := store.Open(ctx, store.OpenOptions{Mode: store.ModeService, Root: d.Paths.Root, Now: d.Now}); derr == nil {
 			seedInstallTargets(ctx, db, cfg, d.Now())
 			_ = db.Close()

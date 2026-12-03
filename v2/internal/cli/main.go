@@ -12,6 +12,7 @@ import (
 
 	"aam/internal/app"
 	"aam/internal/applog"
+	"aam/internal/lab"
 	"aam/internal/paths"
 	"aam/internal/winsys"
 )
@@ -91,21 +92,29 @@ func (defaultWinOps) CurrentUser() string {
 
 // Main is the entry point called by cmd/aam.
 func Main(args []string) int {
-	p, err := paths.Resolve()
+	// A lab build (tag testseams) takes "--lab-file <path>" first (the watchdog task has no environment);
+	// a release build leaves args alone. app.ResolvePaths loads a named lab file and applies its names; a
+	// named but bad lab file refuses here, with no fallback to production settings.
+	args = lab.StripArgs(args)
+	p, err := app.ResolvePaths()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "paths error: %v\n", err)
 		return ExitFail
 	}
+	if s := lab.Active(); s != nil {
+		mailRootCAs = s.MailRoots()
+	}
+	now := lab.NowFunc()
 	env := Env{
 		Stdin:  os.Stdin,
 		Stdout: os.Stdout,
 		Stderr: os.Stderr,
 		Paths:  p,
-		Now:    time.Now,
+		Now:    now,
 		Win:    defaultWinOps{},
-		Decide: liveDecisionOps{paths: p, now: time.Now},
-		Run:    newLiveRunOps(p, time.Now),
-		Doctor: newLiveDoctorOps(p, time.Now),
+		Decide: liveDecisionOps{paths: p, now: now},
+		Run:    newLiveRunOps(p, now),
+		Doctor: newLiveDoctorOps(p, now),
 	}
 	if len(args) > 0 {
 		args = args[1:]
@@ -216,7 +225,15 @@ func openVerbLog(env Env) (*slog.Logger, func()) {
 		fmt.Fprintf(env.Stderr, "WARN applog: %v\n", err)
 		return applog.Discard(), func() {}
 	}
+	labBanner(log)
 	return log, func() { _ = closer.Close() }
+}
+
+// labBanner writes "LAB BUILD lane <lane>" at the start of a log in a lab (HARNESS.md: every log start).
+func labBanner(log *slog.Logger) {
+	if s := lab.Active(); s != nil && log != nil {
+		log.Warn(s.Banner(), "lab_file", s.File, "service", s.ServiceName)
+	}
 }
 
 func printUsage(w io.Writer) {

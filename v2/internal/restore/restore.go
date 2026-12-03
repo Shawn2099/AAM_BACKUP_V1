@@ -28,6 +28,7 @@ import (
 	"aam/internal/core/faults"
 	"aam/internal/core/fy"
 	"aam/internal/core/target"
+	"aam/internal/lab"
 	"aam/internal/nas"
 	"aam/internal/paths"
 	"aam/internal/rclone"
@@ -243,6 +244,16 @@ func Run(ctx context.Context, e Env) int {
 	return code
 }
 
+// elevatedArgs is the command line of the elevated copy: "restore", and in a lab build with a lab file the
+// lab file first ("--lab-file <path> restore"), because the copy UAC starts does not get this process's
+// environment and must not fall back to the production install.
+func elevatedArgs() []string {
+	if ls := lab.Active(); ls != nil {
+		return append(append([]string(nil), ls.TaskArgs...), "restore")
+	}
+	return []string{"restore"}
+}
+
 // elevate asks for Enter, then starts a new elevated restore (spec 23 s6.1).
 func (s *session) elevate() int {
 	fmt.Fprintln(s.out, elevateMessage)
@@ -252,7 +263,7 @@ func (s *session) elevate() int {
 	}
 	exe, err := os.Executable()
 	if err == nil {
-		err = s.e.Win.RunElevated(exe, []string{"restore"})
+		err = s.e.Win.RunElevated(exe, elevatedArgs())
 	}
 	if err != nil {
 		fmt.Fprintln(s.out, elevateFailMessage)
@@ -358,13 +369,23 @@ func (s *session) useCloud() error {
 	if s.e.Secrets != nil {
 		sg = s.e.Secrets
 	}
-	g := cloud.New(cloud.Options{
+	o := cloud.Options{
 		Bucket:     s.cfg.Cloud.Bucket,
 		Prefix:     s.cfg.Cloud.Prefix,
 		SourceMode: s.mode,
 		Secrets:    sg,
 		Log:        s.log,
-	})
+	}
+	var g target.Target = cloud.New(o)
+	if ls := lab.Active(); ls != nil && ls.CloudRoot != "" {
+		// Lab build with the bucket stand-in (lab key cloud_root): restore reads the stand-in, never the real bucket.
+		l, err := cloud.NewLocal(ls.CloudRoot, o)
+		if err != nil {
+			s.printFault(err)
+			return errAbort
+		}
+		g = l
+	}
 	if err := g.Prepare(s.ctx, s.log, target.PrepareOptions{}); err != nil {
 		s.printFault(err)
 		return errAbort

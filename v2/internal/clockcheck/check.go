@@ -5,6 +5,8 @@ package clockcheck
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"math"
 	"net/http"
@@ -77,6 +79,20 @@ func New() *Checker {
 		Client:      defaultClient(),
 		URL:         defaultClockURL,
 		URLFallback: clockCheckURLFallback,
+	}
+}
+
+// NewWithServer returns a Checker for one internet time server url, with no fallback, whose certificate is
+// checked against roots at the time now gives (nil now = the real clock). The lab build uses it for its local
+// time server (nettime_url, nettime_ca); the production checker is New.
+func NewWithServer(url string, roots *x509.CertPool, now func() time.Time) *Checker {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.Proxy = nil
+	tr.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12, Time: now}
+	return &Checker{
+		Client:      &http.Client{Timeout: clockCheckTimeout, CheckRedirect: noRedirect, Transport: tr},
+		URL:         url,
+		URLFallback: "",
 	}
 }
 

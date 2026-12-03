@@ -40,15 +40,15 @@ What these cannot show is listed in section 9.
 
 ### The lab settings contract
 
-One file per lane, read only by a lab build (build tag `testseams`), named by the environment variable `AAM_LAB_FILE` set on the lab service and the lab watchdog task. A release build never reads the variable. The harness writes the file before install and changes only the two clock entries afterwards.
+One file per lane, read only by a lab build (build tag `testseams`), named by the environment variable `AAM_LAB_FILE` set on the lab service and the lab watchdog task. A release build never reads the variable. The harness writes the file before install and never rewrites it afterwards: the program reads it once per process, and the lab date moves only through the clock offset file (2026-12-03, H2).
 
 | Key | Meaning |
 |---|---|
 | `lane` | Lane name; part of every lab name below |
 | `service_name`, `task_name` | Windows service and watchdog task names (for example `AamLab_L00`, `AamLabWatchdog_L00`) |
-| `home` | Lab data folder (replaces `%ProgramData%\AAM`), under `aam_lab` |
+| `home` | Lab data folder (replaces `%ProgramData%\AAM`), inside an `aam_sim` or `aam_lab` folder (the harness uses `aam_sim`) |
 | `dashboard_port` | Port of the lab dashboard |
-| `clock_offset_file` | Path of a small file holding the date offset in seconds; read on every use, so the harness can move the lab date. Missing or unreadable file: offset 0 and a logged fault |
+| `clock_offset_file` | Path of a small file holding the date offset in whole seconds (integer and newline, replaced by rename); read on use (at most every 100 ms), so the harness can move the lab date. Missing or unreadable file: offset 0 and a logged fault; after a good read the last good offset is kept instead, so a read that races the rename cannot throw the date back |
 | `nettime_url`, `nettime_ca` | Address of the local time server and the certificate it is checked against. Empty: the real Google address (real-time lanes) |
 | `nas_local_ok` | The NAS address may be this machine. Accepted only when `shutdown_exe` is set |
 | `shutdown_exe`, `wake_addr` | The stand-in started in place of `shutdown.exe` with the same arguments; the local address and port the wake packet is sent to |
@@ -56,6 +56,14 @@ One file per lane, read only by a lab build (build tag `testseams`), named by th
 | `mail_ca` | Certificate the local mail server is checked against |
 
 Rules for the lab build: refuse to start if the file is named but unreadable or incomplete; refuse `nas_local_ok` without `shutdown_exe`; never fall back to a production name or folder; write "LAB BUILD" and the lane into every log start and the dashboard title.
+
+How the product honours it (H2, 2026-12-03; code in `v2/internal/lab`, read only in `testseams` files):
+
+- Every key must be present and no other key may be; the file's checks are those of `sim/labfile.CheckSafety` that need only the file. A bad file stops the program at start (`app.ResolvePaths`), with no fallback.
+- The service gets `AAM_LAB_FILE` in its own environment (the `Environment` value of its service key, written by `aam install`). A scheduled task has no environment, so the lab watchdog task runs `aam.exe --lab-file <path> watchdog`; only a lab build accepts that flag. The lab file path may not contain spaces.
+- No other keys: the bucket stand-in's key and the dashboard password go in the production way, `aam set-secret gcs_key_json` and `aam set-password`, and the stand-in checks the stored key exactly as the GCS target does (a service-account-shaped JSON). The product never reads the harness's key file, so the cloud actor's `key_removed` event must remove the stored secret instead (or be dropped).
+- SMTP host and port come from the program settings (`config.toml`), as in production; `mail_ca` only adds the lab CA.
+- In a lab, shutdown.exe is never started from any caller: `winsys` starts `shutdown_exe` with the same arguments, or refuses when it is not set. Wake packets go only to `wake_addr`; with none the send is refused. Under `nas_local_ok` only TEST-NET-1 addresses (192.0.2.0/24) stop counting as this machine; loopback, other addresses and the computer name stay local.
 
 ## 2. Parts
 

@@ -4,10 +4,12 @@ package winsys
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"syscall"
 	"time"
 
+	"golang.org/x/sys/windows/registry"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 )
@@ -377,4 +379,21 @@ func isMissingSvcErr(err error) bool {
 		return errno == 1060 // ERROR_SERVICE_DOES_NOT_EXIST
 	}
 	return strings.Contains(strings.ToLower(err.Error()), "does not exist")
+}
+
+// SetServiceEnvironment sets the service's own environment (the REG_MULTI_SZ value Environment under its
+// service key), entries "NAME=value". The service manager adds them to the process environment at start.
+func SetServiceEnvironment(name string, env []string) error {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Services\`+name, registry.SET_VALUE)
+	if err != nil {
+		if errors.Is(err, registry.ErrNotExist) {
+			return ErrNotInstalled
+		}
+		return fmt.Errorf("winsys: open service key %s: %w", name, err)
+	}
+	defer func() { _ = k.Close() }()
+	if err := k.SetStringsValue("Environment", env); err != nil {
+		return fmt.Errorf("winsys: set service environment %s: %w", name, err)
+	}
+	return nil
 }

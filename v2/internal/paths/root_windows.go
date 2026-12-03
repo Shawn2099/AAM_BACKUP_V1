@@ -22,14 +22,23 @@ func Resolve() (Paths, error) {
 		return Paths{}, ErrNoProgramData
 	}
 
+	bin, err := ExeDir()
+	if err != nil {
+		return Paths{}, err
+	}
+	return New(filepath.Join(pd, "AAM"), bin), nil
+}
+
+// ExeDir returns the folder of the running executable, symbolic links resolved: Bin in production, and in a
+// lab install too (the lab file names Root only).
+func ExeDir() (string, error) {
 	exe, err := os.Executable()
 	if err != nil {
-		return Paths{}, fmt.Errorf("paths: executable: %w", err)
+		return "", fmt.Errorf("paths: executable: %w", err)
 	}
 	resolvedExe, err := filepath.EvalSymlinks(exe)
 	if err != nil {
-		return Paths{}, fmt.Errorf("paths: eval symlinks: %w", err)
+		return "", fmt.Errorf("paths: eval symlinks: %w", err)
 	}
-
-	return New(filepath.Join(pd, "AAM"), filepath.Dir(resolvedExe)), nil
+	return filepath.Dir(resolvedExe), nil
 }

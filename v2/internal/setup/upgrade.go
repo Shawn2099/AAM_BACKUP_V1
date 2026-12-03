@@ -11,6 +11,7 @@ import (
 
 	"aam/internal/buildinfo"
 	"aam/internal/config"
+	"aam/internal/lab"
 	"aam/internal/winsys"
 )
 
@@ -268,7 +269,11 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) Result {
 	if err := d.Win.RegisterEventSource(winsys.EventSource); err != nil {
 		return fail("event_source", err, 1)
 	}
-	if err := EnsureFirewall(ctx, d.Win, cfg.Dashboard.Listen); err != nil {
+	listen := cfg.Dashboard.Listen
+	if s := lab.Active(); s != nil {
+		listen = s.Listen(listen) // a lab dashboard is on the lab port
+	}
+	if err := EnsureFirewall(ctx, d.Win, listen); err != nil {
 		return fail("firewall", err, 1)
 	}
 	if err := EnsureService(d.Win, aamExe); err != nil {

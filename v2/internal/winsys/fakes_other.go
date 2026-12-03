@@ -111,6 +111,7 @@ func SetRecovery(string, []RecoveryAction, time.Duration, bool) error { return n
 func StartService(string) error                                       { return nil }
 func StopService(string, time.Duration) error                         { return nil }
 func DeleteService(string) error                                      { return nil }
+func SetServiceEnvironment(string, []string) error                    { return nil }
 func QueryService(string) (ServiceInfo, error)                        { return ServiceInfo{State: StateNotInstalled}, nil }
 func QueryServiceConfig(string) (ServiceConfig, error)                { return ServiceConfig{}, ErrNotInstalled }
 func RegisterTask(TaskSpec) error                                     { return nil }

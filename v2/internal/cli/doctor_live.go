@@ -22,6 +22,7 @@ import (
 	"aam/internal/config"
 	"aam/internal/core/target"
 	"aam/internal/doctor"
+	"aam/internal/lab"
 	"aam/internal/mail"
 	"aam/internal/notify"
 	"aam/internal/paths"
@@ -129,7 +130,7 @@ func (o liveDoctorOps) clock(ctx context.Context) clockcheck.Result {
 			}
 		}
 	}
-	return clockcheck.New().Check(ctx, o.now(), last, clockcheck.ForFY)
+	return app.ClockChecker(o.now).Check(ctx, o.now(), last, clockcheck.ForFY)
 }
 
 // mailSettingsOf maps the notification settings to the SMTP settings of mail.Probe.
@@ -157,18 +158,33 @@ func (m liveMailProbe) Probe(ctx context.Context) mail.ProbeResult {
 // liveCloudProbe is the production doctor.CloudProbe. It wraps cloud.GCS (the key and the rclone environment) and
 // the rclone wrapper (lsjson, marker read, probe object copy and delete). It never calls the bucket settings API.
 type liveCloudProbe struct {
-	gcs    *cloud.GCS
+	gcs    cloudProbeTarget
 	tool   *rclone.Tool
 	runDir string
 }
 
 // newLiveCloudProbe builds the probe for the configured bucket and prefix.
 func newLiveCloudProbe(cfg *config.Config, sec *secrets.Store, p paths.Paths) *liveCloudProbe {
+	var gcs cloudProbeTarget = cloud.New(cloud.Options{Bucket: cfg.Cloud.Bucket, Prefix: cfg.Cloud.Prefix, Secrets: sec})
+	// In a lab with cloud_root, the probe checks the bucket stand-in, as the service uses it.
+	if t, err := app.CloudTarget(cloud.Options{Bucket: cfg.Cloud.Bucket, Prefix: cfg.Cloud.Prefix, Secrets: sec}); err == nil {
+		if ct, ok := t.(cloudProbeTarget); ok {
+			gcs = ct
+		}
+	}
 	return &liveCloudProbe{
-		gcs:    cloud.New(cloud.Options{Bucket: cfg.Cloud.Bucket, Prefix: cfg.Cloud.Prefix, Secrets: sec}),
-		tool:   rclone.NewTool(p.RcloneExe(), time.Now, app.StopGrace, nil),
+		gcs:    gcs,
+		tool:   rclone.NewTool(p.RcloneExe(), lab.NowFunc(), app.StopGrace, nil),
 		runDir: p.RunDir(),
 	}
+}
+
+// cloudProbeTarget is what the probe needs of the cloud target (cloud.GCS, or the lab's cloud.Local).
+type cloudProbeTarget interface {
+	Prepare(ctx context.Context, log *slog.Logger, o target.PrepareOptions) error
+	Env() []string
+	RedactValues() []string
+	Root() string
 }
 
 // prepare loads the key into the rclone environment. Any failure here means the key cannot be used.

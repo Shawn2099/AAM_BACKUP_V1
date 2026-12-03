@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"aam/internal/app"
 	"aam/internal/cloud"
 	"aam/internal/config"
 	"aam/internal/core/runner"
@@ -194,7 +195,11 @@ func (o liveDecisionOps) ApplyDecision(ctx context.Context, r DecisionRequest) (
 	// Targets are only checked for existence here; no transfer happens in decide.
 	targets := map[string]target.Target{}
 	if cfg.Cloud.Bucket != "" {
-		targets["cloud"] = cloud.New(cloud.Options{Bucket: cfg.Cloud.Bucket, Prefix: cfg.Cloud.Prefix})
+		ct, cerr := app.CloudTarget(cloud.Options{Bucket: cfg.Cloud.Bucket, Prefix: cfg.Cloud.Prefix})
+		if cerr != nil {
+			return ApplyResult{}, cerr
+		}
+		targets["cloud"] = ct
 	}
 	if cfg.NAS != nil {
 		if n, nerr := nas.New(nas.Options{Path: cfg.NAS.Path, SourceMode: cfg.Source.Mode}); nerr == nil {

@@ -37,6 +37,7 @@ var packageLayers = map[string]int{
 	"clockcheck": 1,
 	"source":     1,
 	"flowtrace":  1,
+	"lab":        1, // lab settings file (testseams builds only); stdlib only, imported by app, cli and setup
 	// L2 tools and legs
 	"rclone": 2,
 	"cloud":  2,

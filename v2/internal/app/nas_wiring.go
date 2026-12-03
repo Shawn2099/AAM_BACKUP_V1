@@ -46,6 +46,7 @@ func newNASTarget(cfg *config.Config, s *secrets.Store, db *store.DB, log *slog.
 	if d.ClockResult == nil {
 		d.ClockResult = NASClockResult(db)
 	}
+	d = labNASDeps(d)
 	smb, err := nas.New(nas.Options{
 		Path:                  cfg.NAS.Path,
 		Username:              cfg.NAS.Username,

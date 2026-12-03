@@ -7,13 +7,17 @@ import (
 	"time"
 )
 
-const (
+// ServiceAccount is the account the service runs as: Local System (P52, P82). SCM reports it as "LocalSystem".
+const ServiceAccount = "LocalSystem"
+
+// The Windows object names (03 s9). They are variables only so that a lab build (build tag testseams, a lab
+// file named, internal/lab) can give every object a lab name at process start, before anything uses them
+// (app.LabInit). Nothing else assigns them; a release build always has these values.
+var (
 	// ServiceName is the Windows service name (03 s9).
 	ServiceName = "AamBackup"
-	// ServiceAccount is the account the service runs as: Local System (P52, P82). SCM reports it as "LocalSystem".
-	ServiceAccount = "LocalSystem"
 	// LegacyServiceAccount is the dedicated account older installs created. Nothing creates it now; uninstall
-	// removes it if it is still there.
+	// removes it if it is still there. Empty in a lab: there is no lab legacy account to remove.
 	LegacyServiceAccount = `.\AamBackupSvc`
 	// EventSource is the Windows Application Event Log source (03 s9).
 	EventSource = "AamBackup"
@@ -22,6 +26,17 @@ const (
 	// FirewallRule is the dashboard inbound firewall rule name (03 s9).
 	FirewallRule = "AAM Backup Dashboard"
 )
+
+// labTool is set by labtool_testseams.go. Nil in a release build. When set, runTool asks it, for every
+// allow-listed tool, whether a lab stand-in replaces the tool (shutdown only) or the call is refused.
+var labTool func(name string) (exe string, use bool, err error)
+
+// labShutdownExe is the lab stand-in for shutdown.exe, set by SetLabShutdown. It is read only through labTool.
+var labShutdownExe string
+
+// SetLabShutdown names the lab stand-in started in place of shutdown.exe, with the same arguments. Only a lab
+// build reads it (labTool); in a release build it has no effect.
+func SetLabShutdown(exe string) { labShutdownExe = exe }
 
 var (
 	// ErrDPAPI wraps Win32 DPAPI errors.

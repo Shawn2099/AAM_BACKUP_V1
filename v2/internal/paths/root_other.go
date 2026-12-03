@@ -3,6 +3,7 @@
 package paths
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 )
@@ -20,4 +21,17 @@ func Resolve() (Paths, error) {
 		return Paths{}, ErrNoHome
 	}
 	return New(home, filepath.Join(home, "bin")), nil
+}
+
+// ExeDir returns the folder of the running executable, symbolic links resolved.
+func ExeDir() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", fmt.Errorf("paths: executable: %w", err)
+	}
+	resolvedExe, err := filepath.EvalSymlinks(exe)
+	if err != nil {
+		return "", fmt.Errorf("paths: eval symlinks: %w", err)
+	}
+	return filepath.Dir(resolvedExe), nil
 }

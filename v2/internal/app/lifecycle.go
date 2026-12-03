@@ -16,6 +16,7 @@ import (
 	"aam/internal/core/faults"
 	"aam/internal/core/runner"
 	"aam/internal/core/sched"
+	"aam/internal/lab"
 	"aam/internal/paths"
 	"aam/internal/secrets"
 	"aam/internal/store"
@@ -99,6 +100,17 @@ func Execute(opts Options, _ []string, r <-chan winsys.ChangeRequest, s chan<- w
 		logCloser = io.NopCloser(nil)
 	}
 	defer func() { _ = logCloser.Close() }()
+	labS := lab.Active()
+	if labS != nil {
+		log.Warn(labS.Banner(), applog.KeyEvent, applog.EvStartupStep, "lab_file", labS.File, "service", labS.ServiceName)
+		labS.SetFaultHandler(func(err error) {
+			if err != nil {
+				log.Error("LAB BUILD clock offset file unreadable", applog.KeyEvent, applog.EvStartupStep, "file", labS.ClockOffsetFile, "err", err.Error())
+			} else {
+				log.Warn("LAB BUILD clock offset file readable again", applog.KeyEvent, applog.EvStartupStep, "file", labS.ClockOffsetFile)
+			}
+		})
+	}
 	log.Info("startup step 1", applog.KeyEvent, applog.EvStartupStep, "step", 1)
 	if err := winsys.EnablePrivilege("SeBackupPrivilege"); err != nil {
 		log.Warn("privilege enable failed", applog.KeyEvent, applog.EvStartupStep, "privilege", "SeBackupPrivilege", "err", err.Error())
@@ -123,6 +135,15 @@ func Execute(opts Options, _ []string, r <-chan winsys.ChangeRequest, s chan<- w
 	for _, p := range probs {
 		log.Warn("config warning", applog.KeyEvent, applog.EvStartupStep, "step", 2, "warning", p.Msg)
 	}
+	// A lab (lab file active) moves the dashboard to the lab port and refuses a production source folder.
+	labCfg, lerr := LabConfig(cfg)
+	if lerr != nil {
+		log.Error("lab config refused", applog.KeyEvent, applog.EvStartupStep, "step", 2, "err", lerr.Error())
+		_ = el.Error(190, lerr.Error())
+		sendStatus(winsys.Status{State: winsys.StateStopped, ExitCode: 5, ServiceSpecific: true})
+		return true, 5
+	}
+	cfg = labCfg
 	sec := secrets.Open(opts.Paths.Secrets(), winsys.DPAPI{})
 	if _, err := sec.Snapshot(); err != nil {
 		log.Error("secrets unreadable at startup", applog.KeyEvent, applog.EvStartupStep, "step", 2, applog.KeyCode, faults.CodeSYS14, "err", err.Error())

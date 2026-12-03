@@ -49,6 +49,7 @@ func cmdWatchdog(env Env, args []string) int {
 		closer = io.NopCloser(nil)
 	}
 	defer func() { _ = closer.Close() }()
+	labBanner(log)
 
 	if err := watchdogRun(context.Background(), watchdogDeps(env, log)); err != nil {
 		fmt.Fprintf(env.Stderr, "watchdog: %v\n", err)
