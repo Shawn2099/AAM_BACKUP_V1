@@ -62,3 +62,14 @@ To resume after a break: run `git status`, build and test from `v2/`. If the tre
 - Harness: login clash on the NAS could not be produced (error 1312); operator actor never run against a real dashboard.
 - Build-lead choices the owner may overrule: P152 to P157; 3 nights without a snapshot before a critical mail; 5 minute recheck during a clock pause; "Verify now" refused on an unconfirmed clock; support list as config key `notifications.support`.
 - From the client for final acceptance: the real NAS for wake and shutdown, server facts through the survey, a Tally installation or sample data.
+
+## Harness install hook: not built, what it needs (from reading the code, 2026-12-03)
+
+No file was changed and nothing was done on the trial box for this task.
+
+- Product change in `setup`: add the NAS fields to `setup.Answers` (`answers.go`): path, user name, password, schedule, max hours, wake MAC and broadcast, shutdown after backup. Today an answers file cannot set up a NAS.
+- Cleanup ledger: accept the lab service, the watchdog task, the dashboard firewall rule and the event source. The ledger guard accepts only names starting with `aam_sim_`; the product names them `AamLab...` and `AAM Lab Dashboard ...`.
+- Bucket key: `set-secret` checks the key looks like a service-account key, so the harness must generate a fake one in that shape (never a real key).
+- Install: run `aam install`, `set-secret` and `set-password` with `AAM_LAB_FILE` set; pass secrets with `--file`, the admin password on standard input. The watchdog task gets `--lab-file <path> watchdog`.
+- `key_removed` event: there is no way to remove a stored secret; add one or mark the event "not available".
+- Then the 3-day cut `L00c_demo_cut.toml` on the trial box with the real lab build.
