@@ -168,6 +168,9 @@ The plan in `PLAN.md` listed these as recommendations. The owner replied "fix th
 | P146 | The development PC may be used as the real NAS destination for tests, as in the existing install's settings (the login may be in Windows Credential Manager). It is **never woken or shut down**: wake and shutdown are off for it. Refines P124 and P63. |
 | P147 | A changed source volume serial number does **not** block the backup. It is reported: one critical mail and a dashboard notice until a user acknowledges it. The run goes on. Blocking stays only for what already blocks: a missing or empty source (SAFE-1) and a backed-up year folder that is missing (P78). Replaces the blocking part of P119. Reason: a disk replaced and restored from backup gets a new serial number, and stopping every backup until someone clicks would do more harm. |
 | P148 | Old databases and old installs need not be carried over. Version 1 may be a fresh install: the existing install on the trial box, its database and its settings can be removed and replaced. No work goes into reading or converting data from earlier builds. Upgrade and rollback (OPS-1) apply from version 1 onwards. |
+| P149 | Confirmed: every run makes a small test write to NAS main, NAS `_versions` and the bucket before copying (owner, 2026-12-03). |
+| P150 | Only the SMTP password and the GCS key must be kept out of the repository, documents and chat. Other trial data (user names in paths, trial folder names) may stay in the repository: it is trial material and will be discarded (owner, 2026-12-03). |
+| P151 | Snapshots: delete only what the program created or has a record of. At each start and before each run, check Windows' list against the program's own record and delete those that match. A snapshot with no record is reported and never deleted (owner, 2026-12-03; confirms P67). |
 
 ## Carried over from the archived feature checklist
 
