@@ -15,6 +15,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"sort"
 	"strings"
 	"time"
@@ -55,6 +56,11 @@ type Options struct {
 	// Ledger holds what earlier judgments saw in main; nil means no history (Nothing lost not evaluated).
 	Ledger        *Ledger
 	RetentionDays int // 0: versions are kept for ever
+	// ClosedBefore, in year mode, is the starting calendar year of the first financial year the program
+	// backs up (the current year when the lane starts). Older year folders are closed years: they reach a
+	// destination only by the hand first upload (P191, P194; the install floor retires the previous year at
+	// first use, 05 s6.5), so the judge neither expects them nor flags them. 0: none are closed.
+	ClosedBefore int
 	MaxList       int // offenders listed per check, default 20
 }
 
@@ -174,6 +180,24 @@ func IsNeverBackedUp(name string) bool {
 }
 
 var yearRe = regexp.MustCompile(`(?i)^FY[ _-]?([0-9]{2}|[0-9]{4})(?: ?[-_] ?| )([0-9]{2}|[0-9]{4})$`)
+
+// yearStart returns the starting calendar year of the year folder named by the first element of rel, 0 if
+// there is none.
+func yearStart(rel string) int {
+	i := strings.IndexByte(rel, '/')
+	if i <= 0 {
+		return 0
+	}
+	m := yearRe.FindStringSubmatch(strings.TrimSpace(rel[:i]))
+	if m == nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(m[1])
+	if len(m[1]) == 2 {
+		n += 2000
+	}
+	return n
+}
 
 func inYearFolder(rel string) bool {
 	i := strings.IndexByte(rel, '/')
@@ -325,6 +349,11 @@ func Judge(o Options) (*Result, *Ledger, error) {
 		if p == MarkerName || IsProductControlFile(p) || IsNeverBackedUp(path.Base(p)) {
 			return true
 		}
+		if o.Mode == "year" && o.ClosedBefore > 0 {
+			if y := yearStart(p); y > 0 && y < o.ClosedBefore {
+				return true
+			}
+		}
 		return o.Mode == "year" && !inYearFolder(p)
 	}
 
@@ -444,6 +473,7 @@ func Judge(o Options) (*Result, *Ledger, error) {
 	for _, f := range rest {
 		switch {
 		case f.rel == MarkerName || IsProductControlFile(f.rel):
+		case o.Mode == "year" && o.ClosedBefore > 0 && yearStart(f.rel) > 0 && yearStart(f.rel) < o.ClosedBefore:
 		case IsNeverBackedUp(path.Base(f.rel)):
 			add(&never, Offender{Path: f.rel, Problem: "lock, temporary or system file in main", Found: f.sha})
 		case o.Mode == "year" && !inYearFolder(f.rel):
@@ -510,7 +540,7 @@ func Judge(o Options) (*Result, *Ledger, error) {
 		idx[e.Path+"\x00"+e.SHA256] = i
 	}
 	for _, f := range dest.exact {
-		if f.err != nil || f.rel == MarkerName || IsProductControlFile(f.rel) {
+		if f.err != nil || f.rel == MarkerName || IsProductControlFile(f.rel) || ignored(f.rel) {
 			continue
 		}
 		p := f.rel

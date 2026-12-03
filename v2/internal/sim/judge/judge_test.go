@@ -232,3 +232,36 @@ func TestProductControlFilesIgnored(t *testing.T) {
 	r = run2(t, b, dest, vers, led)
 	expect(t, r, MainCopy)
 }
+
+// Closed years (P191, P194): in year mode, years older than ClosedBefore are not expected at the
+// destination, and are not flagged if a hand upload put them there.
+func TestClosedYearsNotExpected(t *testing.T) {
+	b := &jb{}
+	b.write("FY25-26/C/old.pdf", "o1", 0)
+	b.write("FY26-27/C/a.pdf", "a1", 0)
+	dest := t.TempDir()
+	put(t, dest, "FY26-27/C/a.pdf", "a1")
+	opt := Options{Journal: b.journal(t), Dest: dest, Start: at(100), End: at(110), Mode: "year"}
+	r, _, err := Judge(opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, r, MainCopy) // without closed years the missing FY25-26 file is an offender
+	opt.ClosedBefore = 2026
+	r, _, err = Judge(opt)
+	if err != nil || !r.Pass {
+		t.Fatalf("%v\n%s", err, r.Summary())
+	}
+	// A hand-uploaded closed year at the destination is fine too; the open year is still checked.
+	put(t, dest, "FY25-26/C/old.pdf", "o1")
+	put(t, dest, "FY25-26/C/other.pdf", "x")
+	r, _, err = Judge(opt)
+	if err != nil || !r.Pass {
+		t.Fatalf("%v\n%s", err, r.Summary())
+	}
+	if err := os.Remove(filepath.Join(dest, "FY26-27", "C", "a.pdf")); err != nil {
+		t.Fatal(err)
+	}
+	r, _, _ = Judge(opt)
+	expect(t, r, MainCopy)
+}

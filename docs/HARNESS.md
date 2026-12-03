@@ -201,6 +201,7 @@ Every lab morning, and at the end of the lane.
 | Deletions | A file deleted before the run began is gone from main; on the NAS it is in `_versions` |
 | Nothing lost | Every version that was ever backed up and then changed or deleted within the retention period is in main or in `_versions` (NAS) |
 | Never backed up | Lock and temporary files, files outside year folders in year mode |
+| Closed years | In year mode, years already finished when the lane starts (older than the current year; the previous year is retired at first use, install floor) are not expected at a destination: closed years reach it only by the hand first upload (P191, P194), which the lab does not play. The judge also does not flag them if present. The product's own control files at the destination root (`.AAM_TARGET_MOUNTED`, setup canary and probe) are never offenders |
 | Skipped files | Exactly the files the journal knows were unreadable are named as skipped; no others |
 | Honest status | SUCCESS only when the judge's own comparison is clean; a clean comparison is not reported as failed without a named cause |
 | Years | Open, final, held and retired states per destination match the calendar and the scenario; no retirement with a skipped file; no year folder recreated |

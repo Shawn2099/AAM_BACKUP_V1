@@ -912,6 +912,13 @@ func (c *controller) morning(n int) error {
 	if c.standin {
 		mode = "whole" // the stand-in copies the whole source
 	}
+	// Closed years (P191, P194): years already finished when the lane starts are never backed up by the
+	// program (only by the hand first upload, which the lab does not play), so in year mode the judge does
+	// not expect them. The stand-in copies the whole source, so nothing is closed for it.
+	closedBefore := 0
+	if mode == "year" {
+		closedBefore = scenario.FYStart(c.sc.DayDate(1))
+	}
 	judged := map[string]bool{}
 	allPass := true
 	for _, s := range c.sc.Program.Schedules {
@@ -947,7 +954,8 @@ func (c *controller) morning(n int) error {
 			t.Judge = "not judged: no run seen in the trace"
 		default:
 			res, nl, jerr := judge.Judge(judge.Options{Journal: j, Dest: dest, Versions: versions, Start: start, End: end,
-				Mode: mode, RetentionDays: c.sc.Program.RetentionDays, Ledger: c.judgeLedger(s.Target)})
+				Mode: mode, RetentionDays: c.sc.Program.RetentionDays, Ledger: c.judgeLedger(s.Target),
+				ClosedBefore: closedBefore})
 			if jerr != nil {
 				t.Judge = "error: " + jerr.Error()
 				allPass = false
