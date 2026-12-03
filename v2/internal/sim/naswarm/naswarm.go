@@ -5,10 +5,13 @@
 // The stand-in NAS is a share reached at a TEST-NET-1 address added to this machine's Loopback
 // Pseudo-Interface. On the trial box (Server 2016) SMB/NTLM logins to such an address fail with Win32 86
 // ("the network password is not correct") for a while after the address first appears, although the same
-// user and password work at once through \\127.0.0.1. The cold period varied from 8 s to over 2 minutes; a
-// connect by the local name first did not reliably shorten it (warm-up probe, 2026-12-04). Once a login by
-// the address has succeeded, the address keeps working, also after it is removed and added again
-// (docs/experiments/2026-12-04_l00c_trialbox.md, "NAS connect probe" and "L00c re-run"). A real NAS is a
+// user and password work at once through \\127.0.0.1. The cold period varied from 8 s to about 3 minutes
+// and looks like a machine-wide refresh about every 180 s (four fresh addresses all became good at the same
+// second); a connect by the local name first did not shorten it, and an address removed and re-added 21
+// minutes later was cold again (only a 5 s gap stayed warm). So the warm-up below cannot keep the product
+// from racing a cold address: the port answers as soon as the address exists, and Windows Firewall does not
+// filter loopback (tools/harness/nas_warm_probe, 2026-12-04). It is kept as a check that names the night a
+// LAB FAULT; the owner moved the lab NAS lanes to the real NAS (L00d, lab.nas = "remote"). A real NAS is a
 // separate machine, where this does not happen, so this is a harness matter: the actor connects as the NAS
 // user, first by the local name and then by the address, retrying the address within a bounded time,
 // disconnects both, and only then reports "NAS on".
