@@ -8,39 +8,69 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"aam/internal/applog"
 	"aam/internal/cloud"
 	"aam/internal/config"
+	"aam/internal/core/faults"
 	"aam/internal/lab"
+	"aam/internal/notify"
 	"aam/internal/password"
 	"aam/internal/store"
 )
 
 // Report lines of the install checks. They name no credential.
 const (
-	probesHeader   = "Install checks (advisory, except that the cloud check must pass):\n"
+	probesHeader   = "Install checks (advisory: a failed check never stops the install, P197):\n"
 	probesAsAnswer = "NOTE config.toml is written as answered; the NAS check results above are not applied to it. " +
-		"Fix a NAS problem in the dashboard Settings or run `aam doctor`.\n"
-	probesIdentity = "NOTE the NAS checks ran as the administrator running install, not as the service (Local System); " +
-		"`aam doctor` checks the NAS as the service sees it.\n"
-	probesCloudStop = "Nothing else was installed: no config.toml, database, service or task. " +
-		"Correct the Google Cloud key or bucket in the answers and run install again.\n"
+		"Fix a NAS problem in the dashboard Settings or run `aam doctor`. A detected value (for example the NAS MAC " +
+		"in a Wake-on-LAN line) is printed for you to enter in the dashboard Settings; it is never written to config.\n"
+	// P198: the checks run as the person installing, which is not the identity the service runs as.
+	probesIdentity = "NOTE these checks ran as the administrator running install, not as the service (Local System); " +
+		"`aam doctor` is the check as the service.\n"
 	noAdminPassword = "no dashboard admin password is set; run `aam set-password admin`"
 )
 
-// runInstallProbes runs the NAS and cloud probes on the answers and the stored secrets. ok is false only
-// when the cloud probe found a fault (fail closed: the cloud target is mandatory). Every NAS result is a
-// warning: a NAS that is off, unreachable or refusing does not fail the install, and nothing the probes find
-// is written to config. out is the report section (empty when the probes were skipped).
-func runInstallProbes(ctx context.Context, d Deps, ans Answers, cfg *config.Config) (StepResult, string, bool) {
+// cloudFaultClasses names what the admin has to fix for each cloud check fault code (P197).
+var cloudFaultClasses = map[string]string{
+	faults.CodeCLD01:  "network (Google Cloud cannot be reached)",
+	faults.CodeCLD02:  "network/TLS (secure connection blocked by a firewall or antivirus)",
+	faults.CodeCLD03:  "key (Google Cloud refused the login)",
+	faults.CodeCLD04:  "key (missing or invalid)",
+	faults.CodeCLD05:  "bucket permission (the key may not write to the bucket)",
+	faults.CodeCLD06:  "bucket (not found)",
+	faults.CodeCLD07:  "Google Cloud account or quota",
+	faults.CodeTOOL03: "rclone missing (the backup tool cannot start)",
+}
+
+// cloudFaultClass is the fault class of code, for the install report.
+func cloudFaultClass(code string) string {
+	if c, ok := cloudFaultClasses[code]; ok {
+		return c
+	}
+	return "cloud check"
+}
+
+// cloudWarning is the prominent block of the report for a failed cloud check.
+func cloudWarning(code string) string {
+	return "\n!!! WARNING: the Google Cloud check FAILED (" + code + ": " + cloudFaultClass(code) + ").\n" +
+		"!!! The install went on: config.toml, database, service and task are in place, but nothing is backed up to the cloud until this is fixed.\n" +
+		"!!! Fix: correct the key or bucket in an answers file and run `aam install --answers <file>` again, or fix it in the dashboard (the fault is shown there).\n\n"
+}
+
+// runInstallProbes runs the NAS and cloud probes on the answers and the stored secrets. cloudFault is the
+// cloud probe's fault code, "" when the cloud check passed. ran is false when the probes were skipped.
+// Nothing stops the install (P197): a cloud fault is a prominent warning and a dashboard incident, every NAS
+// result is a warning, and nothing the probes find is written to config. out is the report section.
+func runInstallProbes(ctx context.Context, d Deps, ans Answers, cfg *config.Config) (step StepResult, out, cloudFault string, ran bool) {
 	if lab.Active() != nil {
 		// A lab build's cloud is a local stand-in that setup cannot build (app owns it), and its NAS is a lab
 		// share: the lab's own oracles check both.
-		return StepResult{Name: "probes", State: "skipped", Detail: "lab build"}, "", true
+		return StepResult{Name: "probes", State: "skipped", Detail: "lab build"}, "", "", false
 	}
 	if d.Secrets == nil {
-		return StepResult{Name: "probes", State: "skipped", Detail: "no secrets store"}, "", true
+		return StepResult{Name: "probes", State: "skipped", Detail: "no secrets store"}, "", "", false
 	}
 	run := d.Probes
 	if run == nil {
@@ -71,16 +101,54 @@ func runInstallProbes(ctx context.Context, d Deps, ans Answers, cfg *config.Conf
 	var sb strings.Builder
 	sb.WriteString(probesHeader)
 	sb.WriteString(lines)
+	sb.WriteString(probesIdentity)
 	if in.NASEnabled {
-		sb.WriteString(probesIdentity)
 		sb.WriteString(probesAsAnswer)
 	}
 	if r.CloudFailed {
-		sb.WriteString(probesCloudStop)
-		return StepResult{Name: "probes", State: "failed", Detail: "cloud check " + r.GCS.Fault}, sb.String(), false
+		sb.WriteString(cloudWarning(r.GCS.Fault))
+		return StepResult{Name: "probes", State: "warning", Detail: "cloud check FAILED " + r.GCS.Fault + ": " + cloudFaultClass(r.GCS.Fault)},
+			sb.String(), r.GCS.Fault, true
 	}
 	detail := fmt.Sprintf("cloud ok, %d warning(s)", strings.Count("\n"+lines, "\nWARN "))
-	return StepResult{Name: "probes", State: "done", Detail: detail}, sb.String(), true
+	return StepResult{Name: "probes", State: "done", Detail: detail}, sb.String(), "", true
+}
+
+// installIncidentJob marks the incident rows an install raised.
+const installIncidentJob = "install"
+
+// recordCloudCheck makes the cloud check result visible on the dashboard (P197): a failed check opens the
+// cloud fault's incident under the key the app uses for the same fault, so the dashboard lists it, the notifier
+// mails it and the first good cloud run closes it; a passing check closes one an earlier install opened. It
+// writes the incidents table only.
+func recordCloudCheck(ctx context.Context, db *store.DB, fault string, now time.Time) {
+	target := "cloud"
+	open, err := db.OpenIncidents(ctx, &target)
+	if err != nil {
+		return
+	}
+	if fault == "" {
+		for _, inc := range open {
+			if inc.Job == installIncidentJob {
+				_, _ = db.CloseOpenIncident(ctx, inc.Key, now, "install_check_ok")
+			}
+		}
+		return
+	}
+	f, ok := faults.Lookup(fault)
+	if !ok {
+		return
+	}
+	key := notify.IncidentKey(f.Class, target, "", fault, "")
+	for _, inc := range open {
+		if inc.Key == key {
+			return
+		}
+	}
+	_ = db.PutIncident(ctx, store.Incident{
+		Key: key, Class: f.Class, Kind: string(f.Kind), Critical: f.Critical, FaultCode: fault,
+		Target: target, Job: installIncidentJob, OpenedAt: now, DetailJSON: `{"target":"cloud"}`,
+	})
 }
 
 // installProbeLines is the probe report with every FAIL line that is not the cloud fault turned into a

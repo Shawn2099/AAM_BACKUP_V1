@@ -20,6 +20,7 @@ import (
 func nasAnswers(src string) setup.Answers {
 	return setup.Answers{
 		FirmName:               "Lab Firm",
+		AdminPassword:          testAdminPW,
 		SourceMode:             "whole_drive",
 		SourcePath:             src,
 		CloudBucket:            "aam-lab",
