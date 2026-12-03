@@ -44,6 +44,16 @@ func TestBuildCheckOverdue(t *testing.T) {
 		{"never checked, installed 30 days ago", nil, gen.Add(-30 * 24 * time.Hour), false, true},
 		{"never checked, first upload", nil, gen.Add(-30 * 24 * time.Hour), true, false},
 	}
+	// A NAS added 5 days ago to a 90-day-old install, first upload done, no check yet: no warning; 15 days: warning.
+	for _, days := range []int{5, 15} {
+		in := modelHealthy()
+		in.InstalledAt = gen.Add(-90 * 24 * time.Hour)
+		in.Targets[0].CheckRows = nil
+		in.Targets[0].BaselineSince = gen.Add(-time.Duration(days) * 24 * time.Hour)
+		if got, want := Build(in).Targets[0].CheckOverdue, days >= 14; got != want {
+			t.Fatalf("destination started %d days ago: overdue = %v, want %v", days, got, want)
+		}
+	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			in := modelHealthy()

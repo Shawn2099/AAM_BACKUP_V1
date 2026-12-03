@@ -195,6 +195,7 @@ func LoadInput(ctx context.Context, db *store.DB, cfg *config.Config, p Period, 
 			return Input{}, nil, err
 		}
 		if baseline != nil {
+			ti.BaselineSince = *baseline
 			good, err := db.HasGoodSince(ctx, target, *baseline)
 			if err != nil {
 				return Input{}, nil, err

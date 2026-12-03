@@ -370,7 +370,8 @@ func (p *pass) databaseWork(db *store.DB, ntf Notifier, cfg *config.Config, plan
 		}
 	}
 
-	configured := map[string]bool{"cloud": true, "nas": cfg.NAS != nil}
+	// Only scheduled destinations can stay missed: one switched to "manual" or "off" leaves the record (P165).
+	configured := map[string]bool{"cloud": cfg.DestScheduled("cloud"), "nas": cfg.DestScheduled("nas")}
 	readFailed := false
 
 	// Resolve the open missed alert once every destination it named has a good run since its due time.

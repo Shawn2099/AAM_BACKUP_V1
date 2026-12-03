@@ -57,6 +57,10 @@ type TargetInput struct {
 	FirstUpload bool
 	// ManualOnly is a destination whose schedule is "manual" (P165): it has no nights, only Run now.
 	ManualOnly bool
+	// BaselineSince is store.KeyBaselineSince of the target (zero when not set): when this destination's
+	// backups started. With the install time, the later one starts the 14-day clock of a never-checked
+	// destination, so a NAS added to an old install does not warn at once.
+	BaselineSince time.Time
 	BackupRows  []store.Run
 	AuditRows   []store.Run
 	// CheckRows are the candidates for the last full check of each year, of any age: the newest terminal
@@ -275,7 +279,11 @@ func Build(in Input) Model {
 		sum.LastChecks = newestChecks(ti.CheckRows)
 		sum.ManualOnly = ti.ManualOnly
 		sum.LastFinishedCheck = newestFinishedCheck(ti.CheckRows)
-		sum.CheckOverdue = !ti.FirstUpload && verify.CheckOverdue(in.GeneratedAt, sum.LastFinishedCheck, in.InstalledAt)
+		checkSince := in.InstalledAt
+		if ti.BaselineSince.After(checkSince) {
+			checkSince = ti.BaselineSince
+		}
+		sum.CheckOverdue = !ti.FirstUpload && verify.CheckOverdue(in.GeneratedAt, sum.LastFinishedCheck, checkSince)
 		for _, r := range backup {
 			if isException(r) {
 				tagged = append(tagged, taggedRun{target: ti.Target, run: r})
