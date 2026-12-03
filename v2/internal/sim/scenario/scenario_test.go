@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const minimal = `
@@ -133,13 +134,57 @@ action = "run_now"
 		t.Fatal(err)
 	}
 	ni := strings.Join(s.NotImplemented(), "\n")
-	for _, want := range []string{"server power_cut", "nas no_wake", "operator.actions[0] run_now"} {
-		if !strings.Contains(ni, want) {
-			t.Errorf("not reported: %s\n%s", want, ni)
+	np := strings.Join(s.NeedsProduct(), "\n")
+	// H3: every actor exists; the power cut and Run now act on the product, the NAS no_wake does not.
+	for _, want := range []string{"server power_cut", "operator.actions[0] run_now"} {
+		if !strings.Contains(np, want) {
+			t.Errorf("not listed as needing the product: %s\n%s", want, np)
 		}
 	}
-	if strings.Contains(ni, "mass_delete") {
-		t.Errorf("office event reported as not implemented:\n%s", ni)
+	if strings.Contains(ni+np, "no_wake") || strings.Contains(ni+np, "mass_delete") {
+		t.Errorf("harness-only event listed:\n%s\n%s", ni, np)
+	}
+	s2, err := Parse([]byte(minimal + `
+[[events]]
+day = 1
+actor = "server"
+event = "crash_loop"
+[[operator.actions]]
+day = 1
+action = "add_login"
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ni = strings.Join(s2.NotImplemented(), "\n")
+	for _, want := range []string{"crash_loop", "add_login"} {
+		if !strings.Contains(ni, want) {
+			t.Errorf("not reported as not available: %s\n%s", want, ni)
+		}
+	}
+}
+
+func TestForbiddenAndParams(t *testing.T) {
+	for _, ev := range []string{
+		"[[events]]\nday = 1\nactor = \"server\"\nevent = \"reboot\"\n",
+		"[[events]]\nday = 1\nactor = \"clock\"\nevent = \"jump\"\nparams = { by = \"lots\" }\n",
+		"[[events]]\nday = 1\nactor = \"server\"\nevent = \"power_cut\"\nparams = { after_step = \"S99\" }\n",
+		"[[events]]\nday = 1\nactor = \"nas\"\nevent = \"no_wake\"\nparams = { color = \"red\" }\n",
+		"[lab]\nnas = \"remote\"\n",
+	} {
+		src := minimal + ev
+		if strings.Contains(ev, "remote") {
+			src = strings.Replace(src, "[program]\n", "[program]\nwake = true\n", 1)
+		}
+		if _, err := Parse([]byte(src)); err == nil {
+			t.Errorf("accepted:\n%s", ev)
+		}
+	}
+	if d, err := ParseSpan("+30d"); err != nil || d != 30*24*time.Hour {
+		t.Fatalf("span: %v %v", d, err)
+	}
+	if d, err := ParseSpan("-2d"); err != nil || d != -48*time.Hour {
+		t.Fatalf("span: %v %v", d, err)
 	}
 }
 

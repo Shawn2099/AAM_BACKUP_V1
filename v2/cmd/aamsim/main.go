@@ -1,12 +1,16 @@
 //go:build sim
 
-// Command aamsim is the real-life simulation harness (docs/HARNESS.md). H1 has:
+// Command aamsim is the real-life simulation harness (docs/HARNESS.md). H1 and H3 have:
 //
 //	aamsim validate <scenario.toml>
 //	aamsim seed  -scenario S -root DIR -journal FILE [-at TIME]
 //	aamsim work  -scenario S -root DIR -journal FILE -from TIME -to TIME [-clock lapse|real]
 //	aamsim judge -journal FILE -dest DIR [-versions DIR] -start TIME -end TIME [-skipped FILE]
 //	             [-ledger FILE [-update-ledger]] [-retention-days N] [-mode whole|year] [-out FILE]
+//	aamsim run [--dry [--standin --rclone R]] [--resume] [--until-day N] [--lab-root ..] <scenario.toml>
+//	aamsim cleanup [--purge] <lane | scenario.toml>
+//	aamsim labfile <scenario.toml> [-out FILE]     (write and check the lab settings file only)
+//	aamsim diskload -dir D -mb N -minutes M [-churn] (helper started by the server actor)
 //
 // Times are lab times, RFC 3339 or "2006-01-02T15:04" (Indian time).
 package main
@@ -26,6 +30,7 @@ import (
 	"aam/internal/sim/clock"
 	"aam/internal/sim/journal"
 	"aam/internal/sim/judge"
+	"aam/internal/sim/labfile"
 	"aam/internal/sim/office"
 	"aam/internal/sim/scenario"
 )
@@ -49,6 +54,14 @@ func main() {
 		if err == nil && !pass {
 			os.Exit(1)
 		}
+	case "run":
+		err = cmdRun(os.Args[2:])
+	case "cleanup":
+		err = cmdCleanup(os.Args[2:])
+	case "diskload":
+		err = cmdDiskload(os.Args[2:])
+	case "labfile":
+		err = cmdLabfile(os.Args[2:])
 	case "-h", "-help", "--help", "help":
 		usage()
 		return
@@ -69,6 +82,9 @@ func usage() {
   aamsim work  -scenario S -root DIR -journal FILE -from TIME -to TIME [-clock lapse|real]
   aamsim judge -journal FILE -dest DIR [-versions DIR] -start TIME -end TIME [-skipped FILE]
                [-ledger FILE [-update-ledger]] [-retention-days N] [-mode whole|year] [-out FILE]
+  aamsim run [--dry [--standin --rclone R]] [--resume] [--until-day N] [--lab-root D --src-root D --dest-root D] <scenario.toml>
+  aamsim cleanup [--purge] [--lab-root D ...] <lane | scenario.toml>
+  aamsim labfile <scenario.toml> [-out FILE] [--lab-root D ...]
 Exit status of judge: 0 pass, 1 fail, 2 error.
 `)
 }
@@ -103,8 +119,50 @@ func cmdValidate(args []string) error {
 	fmt.Printf("    staff: %d, %.1f actions per hour each; %d events, %d operator actions, %d expectations\n",
 		s.Staff.Count, s.Staff.ActionsPerHour, len(s.Events), len(s.Operator.Actions), len(s.Expectations))
 	for _, n := range s.NotImplemented() {
-		fmt.Println("    NOT IMPLEMENTED:", n)
+		fmt.Println("    NOT AVAILABLE YET:", n)
 	}
+	for _, n := range s.NeedsProduct() {
+		fmt.Println("    NEEDS THE PRODUCT:", n)
+	}
+	return nil
+}
+
+// cmdLabfile writes the lane's lab settings file and checks its safety pairings, without installing or
+// starting anything.
+func cmdLabfile(args []string) error {
+	fs := flag.NewFlagSet("labfile", flag.ExitOnError)
+	out := fs.String("out", "", "write here instead of the lane's folder")
+	labRoot := fs.String("lab-root", labfile.DefaultRoots.Lab, "harness root")
+	srcRoot := fs.String("src-root", labfile.DefaultRoots.Src, "source root")
+	destRoot := fs.String("dest-root", labfile.DefaultRoots.Dest, "destination root")
+	_ = fs.Parse(args)
+	if fs.NArg() != 1 {
+		return errors.New("labfile needs one scenario file")
+	}
+	s, err := scenario.Load(fs.Arg(0))
+	if err != nil {
+		return err
+	}
+	p, err := labfile.NewPlan(s.Lane.Name, s.LabIndex(), labfile.Roots{Lab: *labRoot, Src: *srcRoot, Dest: *destRoot})
+	if err != nil {
+		return err
+	}
+	st := p.Settings()
+	prog := labfile.Program{Wake: s.Program.Wake, Shutdown: s.Program.Shutdown, NASRemote: s.Lab.NAS == "remote"}
+	if prog.NASRemote {
+		st.NASLocalOK = false
+	}
+	if err := labfile.CheckSafety(st, prog); err != nil {
+		return err
+	}
+	path := p.LabFile
+	if *out != "" {
+		path = *out
+	}
+	if err := st.Write(path); err != nil {
+		return err
+	}
+	fmt.Printf("lab file %s written; safety pairings OK\n%s", path, st.Render())
 	return nil
 }
 

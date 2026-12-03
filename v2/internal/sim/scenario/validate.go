@@ -42,39 +42,6 @@ var Sizes = map[string]SizeProfile{
 	"full":   {Name: "full", FilesPerYear: 400000, MinFileSize: 16 * kb, MaxFileSize: 1008 * kb, Clients: 400, Note: "about 200 GB per year, 10 GB changed per day"},
 }
 
-// Actors and the events each knows. Only the office actor is built in H1.
-var knownEvents = map[string][]string{
-	"office": {
-		"mass_delete", "zip_and_delete", "rename_client_folder", "move_client_folders", "rename_year_folder",
-		"delete_folder", "create_year_folder", "save_outside_year", "deny_file", "deny_folder",
-		"tally_overnight", "open_overnight", "mmap_write", "same_size_rewrite", "late_night", "copy_last_year",
-		"lock_file",
-	},
-	"server": {
-		"power_cut", "off", "on", "update_restart", "crash", "crash_loop", "hang", "cpu_limit", "memory_limit",
-		"busy_disk", "source_full", "shadow_storage_small", "vss_disabled", "competing_snapshot", "snapshot_lost",
-		"foreign_snapshot", "internet_down", "internet_up", "slow_line", "antivirus", "data_disk_low", "upgrade",
-		"source_switched", "reboot",
-	},
-	"nas": {
-		"off", "on", "no_wake", "refuse_shutdown", "stay_on", "password_change", "login_clash", "disk_fill",
-		"versions_unwritable", "file_open", "always_on",
-	},
-	"cloud":   {"unreachable", "reachable", "read_only", "slow", "key_removed", "key_restored"},
-	"mail":    {"down", "up", "login_refused", "slow"},
-	"clock":   {"ok", "jump", "fix", "back", "drift", "cmos"},
-	"nettime": {"ok", "down", "wrong", "slow"},
-}
-
-var knownOperatorActions = []string{
-	"login", "status", "run_now", "verify_now", "more_days", "accept_retire", "accept_destination",
-	"accept_volume", "set_schedule", "set_budget", "switch_source", "change_nas_password", "add_login",
-	"doctor",
-}
-
-// ImplementedActors are the actors whose events the H1 controller carries out.
-var ImplementedActors = map[string]bool{"office": true}
-
 // officeParams lists each office event's parameters and their types.
 var officeParams = map[string]map[string]string{
 	"mass_delete":          {"files": "int", "year": "string"},
@@ -247,35 +214,8 @@ func (s *Scenario) Validate() error {
 		add(`staff.late_until must be "HH:MM"`)
 	}
 
-	// Events
-	for i, e := range s.Events {
-		where := fmt.Sprintf("events[%d] (%s %s)", i, e.Actor, e.Event)
-		if _, _, err := s.EventDays(e.Day, e.Days); err != nil {
-			add("%s: %v", where, err)
-		}
-		if e.At != "" && !hhmmRe.MatchString(e.At) {
-			add(`%s: at must be "HH:MM", got %q`, where, e.At)
-		}
-		evs, ok := knownEvents[e.Actor]
-		if !ok {
-			add("%s: unknown actor %q (%s)", where, e.Actor, strings.Join(sortedActors(), ", "))
-			continue
-		}
-		if !contains(evs, e.Event) {
-			add("%s: unknown event for %s (%s)", where, e.Actor, strings.Join(evs, ", "))
-			continue
-		}
-		if e.Actor == "office" {
-			for _, p := range checkParams(officeParams[e.Event], e.Params) {
-				add("%s: %s", where, p)
-			}
-			if l, ok := e.Params["lock"].(string); ok && l != "exclusive" && l != "range" && l != "share_read" {
-				add(`%s: lock must be "exclusive", "range" or "share_read", got %q`, where, l)
-			}
-		}
-	}
-
-	// Operator
+	// Events and operator actions
+	s.validateEvents(add)
 	if d := s.Operator.ReactionDelay; d != "" && d != "next_working_morning" {
 		if _, err := time.ParseDuration(d); err != nil {
 			add(`operator.reaction_delay must be a duration such as "2h" or "next_working_morning", got %q`, d)
@@ -288,10 +228,10 @@ func (s *Scenario) Validate() error {
 		if a.At != "" && !hhmmRe.MatchString(a.At) {
 			add(`operator.actions[%d].at must be "HH:MM"`, i)
 		}
-		if !contains(knownOperatorActions, a.Action) {
-			add("operator.actions[%d]: unknown action %q (%s)", i, a.Action, strings.Join(knownOperatorActions, ", "))
-		}
 	}
+
+	// Lab
+	s.validateLab(add)
 
 	// Expectations
 	for i, x := range s.Expectations {
@@ -543,26 +483,47 @@ func Weekday(s string) (time.Weekday, bool) {
 	return d, ok
 }
 
-// NotImplemented lists every input the H1 controller does not act on, so nothing is silently ignored.
+// NotImplemented lists every input the H3 controller does not act on, so nothing is silently ignored.
+// Events that act on the installed product are listed by NeedsProduct instead.
 func (s *Scenario) NotImplemented() []string {
 	var out []string
 	for i, e := range s.Events {
-		if !ImplementedActors[e.Actor] {
-			out = append(out, fmt.Sprintf("events[%d] %s %s (day %s): not implemented in H1 (no %s actor yet)", i, e.Actor, e.Event, dayText(e.Day, e.Days), e.Actor))
+		if sp, ok := Spec(e.Actor, e.Event); ok && sp.NotAvailable != "" {
+			out = append(out, fmt.Sprintf("events[%d] %s %s (day %s): not available yet: %s", i, e.Actor, e.Event, dayText(e.Day, e.Days), sp.NotAvailable))
 		}
 	}
 	for i, a := range s.Operator.Actions {
-		out = append(out, fmt.Sprintf("operator.actions[%d] %s (day %d): not implemented in H1 (no operator actor yet)", i, a.Action, a.Day))
+		if sp := Operators[a.Action]; sp.Via == "" {
+			out = append(out, fmt.Sprintf("operator.actions[%d] %s (day %d): not available yet: %s", i, a.Action, a.Day, sp.Note))
+		}
 	}
 	if len(s.Expectations) > 0 {
-		out = append(out, fmt.Sprintf("expectations (%d entries): statuses, mails and year states are judged from H4; H1 judges files only", len(s.Expectations)))
+		out = append(out, fmt.Sprintf("expectations (%d entries): statuses, mails and year states are judged from H4; H3 shows them as notes", len(s.Expectations)))
 	}
 	m := s.Machine
-	if m.Cores != 0 || m.MemoryCapMB != 0 || m.DataVolumeGB != 0 || m.ShadowStorageGB != 0 || m.BWLimitNAS != "" || m.BWLimitCloud != "" {
-		out = append(out, "machine limits: not implemented in H1 (server actor)")
+	if m.DataVolumeGB != 0 || m.BWLimitNAS != "" || m.BWLimitCloud != "" {
+		out = append(out, "machine.data_volume_gb and bandwidth limits: need the lab install (H2)")
 	}
-	if len(s.Program.Schedules) > 0 || s.Program.Window.Start != "" {
-		out = append(out, "program settings: used from H2/H3 (the harness runs no product in H1)")
+	return out
+}
+
+// NeedsProduct lists the events and operator actions that act on the installed lab product. A dry run
+// reports each as "needs the product" when it comes due.
+func (s *Scenario) NeedsProduct() []string {
+	var out []string
+	for i, e := range s.Events {
+		if sp, ok := Spec(e.Actor, e.Event); ok && sp.NeedsProduct && sp.NotAvailable == "" {
+			out = append(out, fmt.Sprintf("events[%d] %s %s (day %s)", i, e.Actor, e.Event, dayText(e.Day, e.Days)))
+		}
+	}
+	for i, a := range s.Operator.Actions {
+		if Operators[a.Action].Via != "" {
+			out = append(out, fmt.Sprintf("operator.actions[%d] %s (day %d)", i, a.Action, a.Day))
+		}
+	}
+	m := s.Machine
+	if m.Cores != 0 || m.MemoryCapMB != 0 {
+		out = append(out, "machine.cores and memory_cap_mb (limits on the lab service)")
 	}
 	return out
 }
@@ -618,15 +579,6 @@ func contains(list []string, s string) bool {
 		}
 	}
 	return false
-}
-
-func sortedActors() []string {
-	var out []string
-	for k := range knownEvents {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 func keys[V any](m map[string]V) string {

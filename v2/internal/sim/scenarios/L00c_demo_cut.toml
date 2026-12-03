@@ -1,0 +1,140 @@
+# L00c A three-lab-day cut of the small-scale demo (HARNESS.md section 7.0), for proving the H3 actors and
+# the time-lapse end to end on the trial box with `aamsim run --dry --standin` (the stand-in program is NOT
+# the product). It starts on 30 December so 31 December and 1 January are in it, and plays one of each
+# kind of event: a deletion mistake, a denied file, NAS woken and shut down by the program each night,
+# a power cut during the NAS transfer, the service back in the morning, the NAS not waking, the mail
+# server down for a night, internet time wrong for the cloud run, and the machine clock jumping and fixed.
+
+[lane]
+name = "L00c_demo_cut"
+seed = 701
+start = "2026-12-30"
+days = 3
+time = "lapse"
+
+[machine]
+source_drive = "E:"
+source_folder = 'aam_sim\L00c\source'   # informational: the harness places the source at <src-root>\<lane>\source
+
+[program]
+mode = "year"
+schedules = [
+  { target = "nas", at = "21:30" },
+  { target = "cloud", at = "23:30" },
+]
+window = { start = "21:00", end = "04:00" }
+budgets_min = { nas = 180, cloud = 180 }
+retention_days = 90
+check_days = ["sun"]
+wake = true
+shutdown = true
+
+[data]
+size = "demo"
+scale = 0.2            # 100 files of 1 to 5 MB: a fifth of the demo, for the first box run
+min_file_size = "1MB"
+max_file_size = "5MB"
+years = ["FY25-26", "FY26-27"]
+name_styles = ["malayalam", "special", "long", "case"]
+tally = true
+
+[staff]
+count = 4
+hours = { start = "09:30", end = "18:30" }
+lunch = { start = "13:00", end = "14:00" }
+work_days = ["mon", "tue", "wed", "thu", "fri", "sat"]
+actions_per_hour = 2.0
+open_overnight_share = 0.15
+tally_overnight_share = 0.2
+tally_lock = "exclusive"
+
+[[events]]
+day = 1
+at = "16:40"
+actor = "office"
+event = "mass_delete"
+params = { files = 10 }
+
+# A partner denies read on one file (Everyone, SYSTEM included) from day 2 11:15 for 20 hours, so night 1
+# is a clean wake, sync and shutdown, and night 2 (cut anyway by the power cut) carries the denied file.
+[[events]]
+day = 2
+at = "11:15"
+actor = "office"
+event = "deny_file"
+params = { hours = 20.0 }
+
+# Night 2 (31 December): power cut as soon as the NAS transfer start is seen in the trace.
+[[events]]
+day = 2
+at = "21:00"
+actor = "server"
+event = "power_cut"
+params = { after_step = "S7a", edge = "start", target = "nas", delay_s = 0.0 }
+
+# The mail server is down on night 2 (its mail fails; nothing is resent by the stand-in).
+[[events]]
+day = 2
+at = "21:00"
+actor = "mail"
+event = "down"
+params = { hours = 4.0 }
+
+# Back at 10:00 on day 3 (a person starts the service; the lab product's watchdog would do it).
+[[events]]
+day = 3
+at = "10:00"
+actor = "server"
+event = "service_start"
+
+# The machine clock jumps a month ahead at noon and is fixed an hour later (internet time stays true).
+[[events]]
+day = 3
+at = "12:00"
+actor = "clock"
+event = "jump"
+params = { by = "+30d" }
+
+[[events]]
+day = 3
+at = "13:00"
+actor = "clock"
+event = "fix"
+
+# The power cut left the NAS on (no shutdown was sent); someone switches it off in the morning.
+[[events]]
+day = 3
+at = "08:00"
+actor = "nas"
+event = "off"
+
+# Night 3: the NAS does not wake; internet time is a day wrong during the cloud run.
+[[events]]
+day = 3
+actor = "nas"
+event = "no_wake"
+
+[[events]]
+day = 3
+at = "23:25"
+actor = "nettime"
+event = "wrong"
+params = { by = "+1d", hours = 0.5 }
+
+[[operator.actions]]
+day = 3
+at = "09:50"
+action = "status"
+
+[lab]
+index = 50
+nas = "stand_in"
+nas_boot_s = 40
+judge_at = "07:30"
+
+[[expectations]]
+day = 3
+note = "night 2: power cut during the NAS transfer; cloud run not made (service down until 10:00)"
+
+# Night 3 (judged on the morning after the lane's last day): NAS not woken (nas_no_wake); the cloud run
+# stopped by the clock check (internet time a day out). Expectations are per lab day, so it stays a note.

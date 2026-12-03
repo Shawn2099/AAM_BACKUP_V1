@@ -14,6 +14,7 @@ type Scenario struct {
 	Events       []Event       `toml:"events"`
 	Operator     Operator      `toml:"operator"`
 	Expectations []Expectation `toml:"expectations"`
+	Lab          Lab           `toml:"lab"`
 }
 
 // Lane names the lane and its time.
