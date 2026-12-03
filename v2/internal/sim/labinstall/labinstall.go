@@ -33,8 +33,8 @@ import (
 	"aam/internal/sim/scenario"
 )
 
-// EnvVar names the lab file (internal/lab EnvVar, internal/sim/labfile).
-const EnvVar = "AAM_LAB_FILE"
+// EnvVar names the lab file (internal/lab EnvVar).
+const EnvVar = labfile.EnvVar
 
 // Cmd is one product command.
 type Cmd struct {

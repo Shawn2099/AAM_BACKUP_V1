@@ -246,12 +246,13 @@ func (c *controller) run(resume bool) (err error) {
 	if err := c.startActors(admin); err != nil {
 		return err
 	}
-	// 7. The product (or the stand-in).
-	if err := c.install(); err != nil {
+	// 7. The office: the source exists and is seeded before the product is installed and started, so the
+	// first service start sees the real source (a missing source.path is only a warning to the product).
+	if err := c.startOffice(); err != nil {
 		return err
 	}
-	// 8. The office.
-	if err := c.startOffice(); err != nil {
+	// 8. The product (or the stand-in).
+	if err := c.install(); err != nil {
 		return err
 	}
 	c.report, err = timeline.LoadReport(filepath.Join(p.Results, "report.json"))
