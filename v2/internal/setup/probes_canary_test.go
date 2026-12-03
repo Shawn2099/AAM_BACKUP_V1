@@ -331,8 +331,10 @@ func TestSET116_GCSProbeRefused(t *testing.T) {
 			if !r.CloudFailed {
 				t.Error("CloudFailed = false, want true (no enqueue for cloud)")
 			}
-			if !strings.Contains(r.Report, c.code) || !strings.Contains(r.Report, "Settings") {
-				t.Errorf("report must name %s and the dashboard Settings page: %q", c.code, r.Report)
+			// The install stops before the service exists (fail closed), so the fix is in the answers, not on
+			// the dashboard Settings page.
+			if !strings.Contains(r.Report, c.code) || !strings.Contains(r.Report, "run install again") {
+				t.Errorf("report must name %s and say to run install again: %q", c.code, r.Report)
 			}
 		})
 	}

@@ -62,6 +62,9 @@ func cmdInstall(env Env, args []string) int {
 			}
 		}
 	}
+	if res.Exit == setup.ExitAnswersRequired && !*upgrade {
+		_, _ = fmt.Fprintf(env.Stderr, "%v\nusage: aam install --answers <file> [--quiet] [--report <file>]\n", setup.ErrAnswersRequired)
+	}
 	if res.Exit == ExitOK {
 		_, _ = fmt.Fprintln(env.Stdout, "Done.")
 	}

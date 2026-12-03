@@ -3,6 +3,7 @@ package setup
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -68,7 +69,16 @@ type Deps struct {
 	Paths   paths.Paths
 	Secrets *secrets.Store
 	Now     func() time.Time
+	// Probes runs the install probes; nil is RunProbes. Tests inject a fake so that no port is dialled and
+	// no tool is started.
+	Probes func(ctx context.Context, d ProbeDeps, in ProbeInput) ProbeReport
 }
+
+// ExitAnswersRequired is Install's exit code when a first install has no answers file (the CLI's usage code).
+const ExitAnswersRequired = 2
+
+// ErrAnswersRequired is the error of a first install (no config.toml) started without --answers.
+var ErrAnswersRequired = errors.New("an answers file is required for a first install (no config.toml yet): aam install --answers <file>")
 
 // Options configures Install.
 type Options struct {
@@ -99,10 +109,13 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 		d.Now = time.Now
 	}
 
-	var steps []StepResult
+	var (
+		steps    []StepResult
+		probeOut string // the probe section of the report, printed after the steps
+	)
 	fail := func(name string, err error, code int) Result {
 		steps = append(steps, StepResult{Name: name, State: "failed", Detail: err.Error()})
-		return Result{Exit: code, Steps: steps, Report: formatReport(steps)}
+		return Result{Exit: code, Steps: steps, Report: formatReport(steps) + probeOut}
 	}
 
 	// 0. Elevation check.
@@ -125,6 +138,10 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 		hasAnswers = true
 		steps = append(steps, StepResult{Name: "answers", State: "done"})
 	} else {
+		// A first install has nothing to re-run from: say so instead of failing on the missing config.toml.
+		if _, err := os.Stat(d.Paths.Config()); os.IsNotExist(err) {
+			return fail("answers", ErrAnswersRequired, ExitAnswersRequired)
+		}
 		steps = append(steps, StepResult{Name: "answers", State: "skipped"})
 	}
 
@@ -140,7 +157,9 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 	}
 	steps = append(steps, StepResult{Name: "acl", State: "done"})
 
-	// 4. Config, secrets, DB.
+	// 4. Secrets, probes, then config, DB and the dashboard passwords. The probes run on the stored secrets
+	// and before config.toml is written, so a bad cloud key or bucket stops the install with nothing but the
+	// secrets saved, and a re-run with corrected answers starts clean (config.toml is written only when absent).
 	var cfg *config.Config
 	if hasAnswers {
 		c := ans.ToConfig()
@@ -153,13 +172,6 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 			}
 		}
 		cfg = &c
-		if _, err := os.Stat(d.Paths.Config()); os.IsNotExist(err) {
-			// First install: the database is opened below, so no config_changes row is written here
-			// (rec nil; the install floor is installed_at). See D-151.
-			if err := config.Save(ctx, d.Paths.Config(), nil, cfg, "setup", nil, d.Now()); err != nil {
-				return fail("config", err, 1)
-			}
-		}
 		if d.Secrets != nil {
 			if _, err := os.Stat(d.Paths.Secrets()); os.IsNotExist(err) {
 				if err := d.Secrets.Create(); err != nil {
@@ -168,6 +180,22 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 			}
 			if err := ans.ApplySecrets(d.Secrets); err != nil {
 				return fail("secrets", err, 1)
+			}
+			steps = append(steps, StepResult{Name: "secrets", State: "done"})
+		}
+
+		step, out, ok := runInstallProbes(ctx, d, ans, cfg)
+		probeOut = out
+		steps = append(steps, step)
+		if !ok {
+			return Result{Exit: 1, Steps: steps, Report: formatReport(steps) + probeOut}
+		}
+
+		if _, err := os.Stat(d.Paths.Config()); os.IsNotExist(err) {
+			// First install: the database is opened below, so no config_changes row is written here
+			// (rec nil; the install floor is installed_at). See D-151.
+			if err := config.Save(ctx, d.Paths.Config(), nil, cfg, "setup", nil, d.Now()); err != nil {
+				return fail("config", err, 1)
 			}
 		}
 		if err := ApplyParentACL(ctx, d.Win, cfg.Source.Path); err != nil {
@@ -178,8 +206,12 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 			return fail("store", err, 1)
 		}
 		seedInstallTargets(ctx, db, cfg, d.Now())
+		pwStep, pwErr := setDashboardPasswords(ctx, db, ans)
 		_ = db.Close()
-		steps = append(steps, StepResult{Name: "config_db", State: "done"})
+		if pwErr != nil {
+			return fail("dashboard_password", pwErr, 1)
+		}
+		steps = append(steps, StepResult{Name: "config_db", State: "done"}, pwStep)
 	} else {
 		loaded, _, err := config.LoadAndValidate(d.Paths.Config(), config.DefaultEnv())
 		if err != nil {
@@ -224,7 +256,7 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 		steps = append(steps, StepResult{Name: "start_service", State: "unchanged"})
 	}
 
-	return Result{Exit: 0, Steps: steps, Report: formatReport(steps)}
+	return Result{Exit: 0, Steps: steps, Report: formatReport(steps) + probeOut}
 }
 
 func seedInstallTargets(ctx context.Context, db *store.DB, cfg *config.Config, now time.Time) {
