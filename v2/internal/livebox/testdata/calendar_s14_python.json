@@ -1,0 +1,666 @@
+{
+ "generator": "aam_rclone tools/livebox/calendar.py",
+ "start": "2026-12-25",
+ "days": 14,
+ "totals": {
+  "days": 14,
+  "sundays": 2,
+  "mondays": 2,
+  "firsts": 1,
+  "overlap_days": 8,
+  "activations": 1,
+  "switches": 0,
+  "leap_days": 0,
+  "problem_mails": 0,
+  "activated": 1,
+  "announce": 0,
+  "weekly": 2,
+  "monthly": 1,
+  "rows_cloud": 21,
+  "rows_lan": 22,
+  "rows_audit_cloud": 3,
+  "rows_audit_lan": 3
+ },
+ "per_day": [
+  {
+   "index": 0,
+   "date": "2026-12-25",
+   "weekday": 4,
+   "configured_fy": "FY26-27",
+   "configured_fy_end": "FY26-27",
+   "next_fy_end": null,
+   "is_sunday": false,
+   "is_monday": false,
+   "is_first_of_month": false,
+   "is_leap_day": false,
+   "is_activation_day": false,
+   "is_switch_day": false,
+   "overlap_active_end": false,
+   "backup_rows": [
+    [
+     "cloud",
+     "FY26-27",
+     "single",
+     ""
+    ],
+    [
+     "lan",
+     "FY26-27",
+     "single",
+     ""
+    ]
+   ],
+   "audit_rows": [],
+   "mails": {
+    "weekly": 0,
+    "monthly": 0,
+    "activated": 0,
+    "announce": 0,
+    "problem": 0
+   }
+  },
+  {
+   "index": 1,
+   "date": "2026-12-26",
+   "weekday": 5,
+   "configured_fy": "FY26-27",
+   "configured_fy_end": "FY26-27",
+   "next_fy_end": null,
+   "is_sunday": false,
+   "is_monday": false,
+   "is_first_of_month": false,
+   "is_leap_day": false,
+   "is_activation_day": false,
+   "is_switch_day": false,
+   "overlap_active_end": false,
+   "backup_rows": [
+    [
+     "cloud",
+     "FY26-27",
+     "single",
+     ""
+    ],
+    [
+     "lan",
+     "FY26-27",
+     "single",
+     ""
+    ]
+   ],
+   "audit_rows": [],
+   "mails": {
+    "weekly": 0,
+    "monthly": 0,
+    "activated": 0,
+    "announce": 0,
+    "problem": 0
+   }
+  },
+  {
+   "index": 2,
+   "date": "2026-12-27",
+   "weekday": 6,
+   "configured_fy": "FY26-27",
+   "configured_fy_end": "FY26-27",
+   "next_fy_end": null,
+   "is_sunday": true,
+   "is_monday": false,
+   "is_first_of_month": false,
+   "is_leap_day": false,
+   "is_activation_day": false,
+   "is_switch_day": false,
+   "overlap_active_end": false,
+   "backup_rows": [
+    [
+     "cloud",
+     "FY26-27",
+     "single",
+     ""
+    ],
+    [
+     "lan",
+     "FY26-27",
+     "single",
+     ""
+    ]
+   ],
+   "audit_rows": [
+    [
+     "audit_cloud",
+     "FY26-27",
+     "configured"
+    ],
+    [
+     "audit_lan",
+     "FY26-27",
+     "configured"
+    ]
+   ],
+   "mails": {
+    "weekly": 0,
+    "monthly": 0,
+    "activated": 0,
+    "announce": 0,
+    "problem": 0
+   }
+  },
+  {
+   "index": 3,
+   "date": "2026-12-28",
+   "weekday": 0,
+   "configured_fy": "FY26-27",
+   "configured_fy_end": "FY26-27",
+   "next_fy_end": null,
+   "is_sunday": false,
+   "is_monday": true,
+   "is_first_of_month": false,
+   "is_leap_day": false,
+   "is_activation_day": false,
+   "is_switch_day": false,
+   "overlap_active_end": false,
+   "backup_rows": [
+    [
+     "cloud",
+     "FY26-27",
+     "single",
+     ""
+    ],
+    [
+     "lan",
+     "FY26-27",
+     "single",
+     ""
+    ]
+   ],
+   "audit_rows": [],
+   "mails": {
+    "weekly": 1,
+    "monthly": 0,
+    "activated": 0,
+    "announce": 0,
+    "problem": 0
+   }
+  },
+  {
+   "index": 4,
+   "date": "2026-12-29",
+   "weekday": 1,
+   "configured_fy": "FY26-27",
+   "configured_fy_end": "FY26-27",
+   "next_fy_end": null,
+   "is_sunday": false,
+   "is_monday": false,
+   "is_first_of_month": false,
+   "is_leap_day": false,
+   "is_activation_day": false,
+   "is_switch_day": false,
+   "overlap_active_end": false,
+   "backup_rows": [
+    [
+     "cloud",
+     "FY26-27",
+     "single",
+     ""
+    ],
+    [
+     "lan",
+     "FY26-27",
+     "single",
+     ""
+    ]
+   ],
+   "audit_rows": [],
+   "mails": {
+    "weekly": 0,
+    "monthly": 0,
+    "activated": 0,
+    "announce": 0,
+    "problem": 0
+   }
+  },
+  {
+   "index": 5,
+   "date": "2026-12-30",
+   "weekday": 2,
+   "configured_fy": "FY26-27",
+   "configured_fy_end": "FY26-27",
+   "next_fy_end": null,
+   "is_sunday": false,
+   "is_monday": false,
+   "is_first_of_month": false,
+   "is_leap_day": false,
+   "is_activation_day": false,
+   "is_switch_day": false,
+   "overlap_active_end": false,
+   "backup_rows": [
+    [
+     "cloud",
+     "FY26-27",
+     "single",
+     ""
+    ],
+    [
+     "lan",
+     "FY26-27",
+     "single",
+     ""
+    ]
+   ],
+   "audit_rows": [],
+   "mails": {
+    "weekly": 0,
+    "monthly": 0,
+    "activated": 0,
+    "announce": 0,
+    "problem": 0
+   }
+  },
+  {
+   "index": 6,
+   "date": "2026-12-31",
+   "weekday": 3,
+   "configured_fy": "FY26-27",
+   "configured_fy_end": "FY26-27",
+   "next_fy_end": "FY27-28",
+   "is_sunday": false,
+   "is_monday": false,
+   "is_first_of_month": false,
+   "is_leap_day": false,
+   "is_activation_day": true,
+   "is_switch_day": false,
+   "overlap_active_end": true,
+   "backup_rows": [
+    [
+     "cloud",
+     "FY26-27",
+     "single",
+     ""
+    ],
+    [
+     "lan",
+     "FY26-27",
+     "configured",
+     ""
+    ],
+    [
+     "lan",
+     "FY27-28",
+     "next",
+     "-FY27-28"
+    ]
+   ],
+   "audit_rows": [],
+   "mails": {
+    "weekly": 0,
+    "monthly": 0,
+    "activated": 1,
+    "announce": 0,
+    "problem": 0
+   }
+  },
+  {
+   "index": 7,
+   "date": "2027-01-01",
+   "weekday": 4,
+   "configured_fy": "FY26-27",
+   "configured_fy_end": "FY26-27",
+   "next_fy_end": "FY27-28",
+   "is_sunday": false,
+   "is_monday": false,
+   "is_first_of_month": true,
+   "is_leap_day": false,
+   "is_activation_day": false,
+   "is_switch_day": false,
+   "overlap_active_end": true,
+   "backup_rows": [
+    [
+     "cloud",
+     "FY26-27",
+     "configured",
+     ""
+    ],
+    [
+     "cloud",
+     "FY27-28",
+     "next",
+     "-FY27-28"
+    ],
+    [
+     "lan",
+     "FY26-27",
+     "configured",
+     ""
+    ],
+    [
+     "lan",
+     "FY27-28",
+     "next",
+     "-FY27-28"
+    ]
+   ],
+   "audit_rows": [],
+   "mails": {
+    "weekly": 0,
+    "monthly": 1,
+    "activated": 0,
+    "announce": 0,
+    "problem": 0
+   }
+  },
+  {
+   "index": 8,
+   "date": "2027-01-02",
+   "weekday": 5,
+   "configured_fy": "FY26-27",
+   "configured_fy_end": "FY26-27",
+   "next_fy_end": "FY27-28",
+   "is_sunday": false,
+   "is_monday": false,
+   "is_first_of_month": false,
+   "is_leap_day": false,
+   "is_activation_day": false,
+   "is_switch_day": false,
+   "overlap_active_end": true,
+   "backup_rows": [
+    [
+     "cloud",
+     "FY26-27",
+     "configured",
+     ""
+    ],
+    [
+     "cloud",
+     "FY27-28",
+     "next",
+     "-FY27-28"
+    ],
+    [
+     "lan",
+     "FY26-27",
+     "configured",
+     ""
+    ],
+    [
+     "lan",
+     "FY27-28",
+     "next",
+     "-FY27-28"
+    ]
+   ],
+   "audit_rows": [],
+   "mails": {
+    "weekly": 0,
+    "monthly": 0,
+    "activated": 0,
+    "announce": 0,
+    "problem": 0
+   }
+  },
+  {
+   "index": 9,
+   "date": "2027-01-03",
+   "weekday": 6,
+   "configured_fy": "FY26-27",
+   "configured_fy_end": "FY26-27",
+   "next_fy_end": "FY27-28",
+   "is_sunday": true,
+   "is_monday": false,
+   "is_first_of_month": false,
+   "is_leap_day": false,
+   "is_activation_day": false,
+   "is_switch_day": false,
+   "overlap_active_end": true,
+   "backup_rows": [
+    [
+     "cloud",
+     "FY26-27",
+     "configured",
+     ""
+    ],
+    [
+     "cloud",
+     "FY27-28",
+     "next",
+     "-FY27-28"
+    ],
+    [
+     "lan",
+     "FY26-27",
+     "configured",
+     ""
+    ],
+    [
+     "lan",
+     "FY27-28",
+     "next",
+     "-FY27-28"
+    ]
+   ],
+   "audit_rows": [
+    [
+     "audit_cloud",
+     "FY26-27",
+     "configured"
+    ],
+    [
+     "audit_lan",
+     "FY26-27",
+     "configured"
+    ],
+    [
+     "audit_cloud",
+     "FY27-28",
+     "next"
+    ],
+    [
+     "audit_lan",
+     "FY27-28",
+     "next"
+    ]
+   ],
+   "mails": {
+    "weekly": 0,
+    "monthly": 0,
+    "activated": 0,
+    "announce": 0,
+    "problem": 0
+   }
+  },
+  {
+   "index": 10,
+   "date": "2027-01-04",
+   "weekday": 0,
+   "configured_fy": "FY26-27",
+   "configured_fy_end": "FY26-27",
+   "next_fy_end": "FY27-28",
+   "is_sunday": false,
+   "is_monday": true,
+   "is_first_of_month": false,
+   "is_leap_day": false,
+   "is_activation_day": false,
+   "is_switch_day": false,
+   "overlap_active_end": true,
+   "backup_rows": [
+    [
+     "cloud",
+     "FY26-27",
+     "configured",
+     ""
+    ],
+    [
+     "cloud",
+     "FY27-28",
+     "next",
+     "-FY27-28"
+    ],
+    [
+     "lan",
+     "FY26-27",
+     "configured",
+     ""
+    ],
+    [
+     "lan",
+     "FY27-28",
+     "next",
+     "-FY27-28"
+    ]
+   ],
+   "audit_rows": [],
+   "mails": {
+    "weekly": 1,
+    "monthly": 0,
+    "activated": 0,
+    "announce": 0,
+    "problem": 0
+   }
+  },
+  {
+   "index": 11,
+   "date": "2027-01-05",
+   "weekday": 1,
+   "configured_fy": "FY26-27",
+   "configured_fy_end": "FY26-27",
+   "next_fy_end": "FY27-28",
+   "is_sunday": false,
+   "is_monday": false,
+   "is_first_of_month": false,
+   "is_leap_day": false,
+   "is_activation_day": false,
+   "is_switch_day": false,
+   "overlap_active_end": true,
+   "backup_rows": [
+    [
+     "cloud",
+     "FY26-27",
+     "configured",
+     ""
+    ],
+    [
+     "cloud",
+     "FY27-28",
+     "next",
+     "-FY27-28"
+    ],
+    [
+     "lan",
+     "FY26-27",
+     "configured",
+     ""
+    ],
+    [
+     "lan",
+     "FY27-28",
+     "next",
+     "-FY27-28"
+    ]
+   ],
+   "audit_rows": [],
+   "mails": {
+    "weekly": 0,
+    "monthly": 0,
+    "activated": 0,
+    "announce": 0,
+    "problem": 0
+   }
+  },
+  {
+   "index": 12,
+   "date": "2027-01-06",
+   "weekday": 2,
+   "configured_fy": "FY26-27",
+   "configured_fy_end": "FY26-27",
+   "next_fy_end": "FY27-28",
+   "is_sunday": false,
+   "is_monday": false,
+   "is_first_of_month": false,
+   "is_leap_day": false,
+   "is_activation_day": false,
+   "is_switch_day": false,
+   "overlap_active_end": true,
+   "backup_rows": [
+    [
+     "cloud",
+     "FY26-27",
+     "configured",
+     ""
+    ],
+    [
+     "cloud",
+     "FY27-28",
+     "next",
+     "-FY27-28"
+    ],
+    [
+     "lan",
+     "FY26-27",
+     "configured",
+     ""
+    ],
+    [
+     "lan",
+     "FY27-28",
+     "next",
+     "-FY27-28"
+    ]
+   ],
+   "audit_rows": [],
+   "mails": {
+    "weekly": 0,
+    "monthly": 0,
+    "activated": 0,
+    "announce": 0,
+    "problem": 0
+   }
+  },
+  {
+   "index": 13,
+   "date": "2027-01-07",
+   "weekday": 3,
+   "configured_fy": "FY26-27",
+   "configured_fy_end": "FY26-27",
+   "next_fy_end": "FY27-28",
+   "is_sunday": false,
+   "is_monday": false,
+   "is_first_of_month": false,
+   "is_leap_day": false,
+   "is_activation_day": false,
+   "is_switch_day": false,
+   "overlap_active_end": true,
+   "backup_rows": [
+    [
+     "cloud",
+     "FY26-27",
+     "configured",
+     ""
+    ],
+    [
+     "cloud",
+     "FY27-28",
+     "next",
+     "-FY27-28"
+    ],
+    [
+     "lan",
+     "FY26-27",
+     "configured",
+     ""
+    ],
+    [
+     "lan",
+     "FY27-28",
+     "next",
+     "-FY27-28"
+    ]
+   ],
+   "audit_rows": [],
+   "mails": {
+    "weekly": 0,
+    "monthly": 0,
+    "activated": 0,
+    "announce": 0,
+    "problem": 0
+   }
+  }
+ ]
+}

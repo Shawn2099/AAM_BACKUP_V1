@@ -1,47 +1,21 @@
-__pycache__/
-*.pyc
-*.pyo
+# Local data and logs
 *.db
 *.db-journal
 *.db-wal
 *.db-shm
 *.log
-rclone_temp/
 logs/
-.env
-.venv/
-.venv_311/
-.venv_test/
-.uv/
-config.yaml
-*.json
-# Allow tracked JSON config files in deploy/
-!deploy/*.json
-.pytest_cache/
-graphify-out/
-.commandcode/
-.planning/
-.cursor/
-<MagicMock*
-prefect_logs/.~lock*
-.gitnexus
-plan.md
-deploy/bin/google-cloud-sdk/
-deploy/bin/*.zip
-
-# Local test/coverage artefacts (raw lab run output stays local; the
-# evidence ledger audit_lab/raw/evidence*.jsonl is tracked)
-.coverage
-htmlcov/
-.hypothesis/
-.mypy_cache/
-MagicMock/
-audit_lab/raw/*.err
-audit_lab/raw/*_report.txt
-
-# Worker-agent runs (AGENT_TASKS.md): claims, full logs, reports stay local
-agent_runs/
+rclone_temp/
 rclone_local.conf
+.env
+
+# JSON is ignored so that a cloud key file is never committed by accident.
+# Test data is the exception.
+*.json
+!v2/**/testdata/**/*.json
+
+# Worker-agent runs: claims, full logs and reports stay local
+agent_runs/
 
 # Local build outputs
 dist/*.exe
