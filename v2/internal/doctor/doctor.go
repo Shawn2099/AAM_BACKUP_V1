@@ -3,7 +3,9 @@
 //
 // C24a: the local, service and core rows of s6.2 are implemented (checks_local.go, checks_service.go).
 // C24b: the cloud rows 20-23 (checks_cloud.go) and mail rows 32-35 (checks_mail.go) are implemented against the
-// CloudProbe and MailProbe seams. The NAS rows (24-31, M3) and first_upload (37) are not returned yet.
+// CloudProbe and MailProbe seams. The NAS rows (nas_connect, nas_write, nas_wol, nas_shutdown, checks_nas.go) and
+// first_upload are implemented against the NASProbe seam. Doctor sits before setup in the L4 order, so it cannot
+// import setup: the production NASProbe in cli wraps setup's probe code.
 package doctor
 
 import (
@@ -66,9 +68,6 @@ type Timeouts struct {
 	PerCheck time.Duration
 	Total    time.Duration
 }
-
-// NASProbe wraps nas.SMB (M3). Method set is defined by the M3 chunk.
-type NASProbe interface{}
 
 // WinOps is the winsys subset doctor reads (s3).
 type WinOps interface {
@@ -139,6 +138,9 @@ type runState struct {
 	listDone  bool
 	listRes   ListResult
 	listErr   error
+	// NAS connect memo (checks_nas.go): one connect per run.
+	nasConnDone bool
+	nasConnErr  error
 }
 
 // checkRow describes one row of the mode: its id, the gates of s6.1 and the function that computes it.
@@ -152,8 +154,7 @@ type checkRow struct {
 }
 
 // checkRows is the s6.2 order of every row this package implements so far: the C24a rows (local, service, core),
-// the cloud rows (20-23) and mail rows (32-35), and installed_state (36). The NAS rows (24-31, M3) and first_upload
-// (37) are not added yet. The cloud and mail rows sit between clock (19) and installed_state (36).
+// the cloud rows (20-23), the NAS rows, mail rows (32-35), installed_state and first_upload. They sit between clock (19) and installed_state (36), in that order; first_upload is last.
 func checkRows() []checkRow {
 	rows := []checkRow{
 		{id: "version", fn: checkVersion},
@@ -177,9 +178,11 @@ func checkRows() []checkRow {
 		{id: "clock", fn: checkClock},
 	}
 	rows = append(rows, cloudRows()...)
+	rows = append(rows, nasRows()...)
 	rows = append(rows, mailRows()...)
 	rows = append(rows, hostRows()...)
-	return append(rows, checkRow{id: "installed_state", needsCfg: true, fn: checkInstalledState})
+	rows = append(rows, checkRow{id: "installed_state", needsCfg: true, fn: checkInstalledState})
+	return append(rows, firstUploadRows()...)
 }
 
 // Run returns every check of the mode in the fixed s6.2 order. It never returns an error.

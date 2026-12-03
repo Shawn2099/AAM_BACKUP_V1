@@ -465,6 +465,17 @@ func (p probeSecret) Get(name string) (string, error) {
 	return string(p), nil
 }
 
+// ProbeNASConnect is the read-only connect of the probes for other callers (`aam doctor`): it checks port 445
+// and the connection with the given identity, never wakes the NAS and never sends a packet. An empty user is the
+// service identity; secrets is read only for an explicit user. Zero-value seams in d use the production ones.
+// The error carries the AAM code of a target fault (AAM-NAS-01 off, AAM-NAS-03 refused).
+func ProbeNASConnect(ctx context.Context, d ProbeDeps, path, user string, secrets nas.SecretGetter) error {
+	return nasConnect(ctx, d.withDefaults(), path, user, secrets)
+}
+
+// ProbeFaultCode returns the AAM code of a nas or target fault, or "" for any other error.
+func ProbeFaultCode(err error) string { return faultCode(err) }
+
 // faultCode returns the AAM code of a nas or target fault, or "" for any other error.
 func faultCode(err error) string {
 	var fe *target.FaultError
