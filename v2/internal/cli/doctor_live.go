@@ -99,6 +99,9 @@ func (o liveDoctorOps) checks(ctx context.Context, quick bool) []doctor.Check {
 	}
 	if cfg != nil {
 		d.Cloud = newLiveCloudProbe(cfg, sec, o.paths)
+		if cfg.NAS != nil {
+			d.NAS = newLiveNASProbe(cfg, sec, log)
+		}
 		d.Mail = liveMailProbe{settings: mailSettingsOf(cfg), sec: sec}
 	}
 
@@ -373,7 +376,9 @@ func (liveWinOps) QueryServiceConfig(name string) (winsys.ServiceConfig, error) 
 	return winsys.QueryServiceConfig(name)
 }
 
-func (liveWinOps) AccountRights(account string) ([]string, error) { return winsys.AccountRights(account) }
+func (liveWinOps) AccountRights(account string) ([]string, error) {
+	return winsys.AccountRights(account)
+}
 
 func (liveWinOps) QueryTask(name string) (winsys.TaskInfo, error) {
 	return winsys.QueryTask(name)
@@ -383,7 +388,9 @@ func (liveWinOps) QueryFirewall(name string) (winsys.FirewallRuleInfo, error) {
 	return winsys.QueryFirewall(name)
 }
 
-func (liveWinOps) EventSourceRegistered(name string) (bool, error) { return winsys.EventSourceRegistered(name) }
+func (liveWinOps) EventSourceRegistered(name string) (bool, error) {
+	return winsys.EventSourceRegistered(name)
+}
 
 func (liveWinOps) DiskFreeBytes(path string) (int64, error) { return winsys.DiskFreeBytes(path) }
 
