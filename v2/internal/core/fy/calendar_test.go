@@ -323,7 +323,7 @@ func (s *calSim) night(target string, at time.Time) {
 		}
 		k := target + "|" + p.FY
 		s.goods[k] = append(s.goods[k], at)
-		_, ch := fy.OnGoodRun(e, target, at, at)
+		_, ch := fy.OnGoodRun(e, target, at, at, true)
 		s.apply(ch.Writes, false)
 		if ch.Retired {
 			s.event(at, target, "retired "+p.FY)

@@ -15,6 +15,7 @@ import (
 
 	"aam/internal/applog"
 	"aam/internal/core/faults"
+	"aam/internal/core/fy"
 	"aam/internal/core/guard"
 	"aam/internal/core/schedule"
 	"aam/internal/core/status"
@@ -582,7 +583,12 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 				History: b.fullCheckHistory(ctx, row), IsCheckNight: r.d.CheckNight})
 		}
 	}
-	if want, why := verify.FullCheckWanted(checkNight, string(st)); want {
+	// P84: the old year's final backup includes a full comparison, whatever the night or trigger.
+	want, why := verify.FullCheckWanted(checkNight, string(st))
+	if !want && fy.FinalCompareRequired(b.cfg.Source.Mode, row.PassOrder, row.FY, r.now(), string(st)) {
+		want, checkDue = true, verify.DueFinalBackup
+	}
+	if want {
 		fc, aborted := b.fullCheck(ctx, p, readSrc, remote, backupDir, tree, skipped)
 		if aborted {
 			s7.end(flowtrace.Stop, "stop", nil)

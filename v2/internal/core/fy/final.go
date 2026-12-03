@@ -246,9 +246,12 @@ func retireTo(e Effective, target string, now time.Time, closeClass string) (Eff
 }
 
 // OnGoodRun applies a good backup of the previous FY that started at runStartedAt (05 s6.6). A run
-// that started before ActiveSince does not count (E-07); a retired FY is unchanged.
-func OnGoodRun(e Effective, target string, runStartedAt, now time.Time) (Effective, Change) {
-	if e.State == StateRetired || runStartedAt.Before(e.ActiveSince) {
+// that started before ActiveSince does not count (E-07); a retired FY is unchanged. The old year's
+// final backup includes a full comparison (P14, P84): fullCompareClean is true only when that pass's
+// full comparison of the year ran to the end with no difference left (verified, repaired then clean,
+// or nothing to compare); without it the year is not retired and the next night tries again.
+func OnGoodRun(e Effective, target string, runStartedAt, now time.Time, fullCompareClean bool) (Effective, Change) {
+	if e.State == StateRetired || runStartedAt.Before(e.ActiveSince) || !fullCompareClean {
 		return e, Change{}
 	}
 	return retireTo(e, target, now, closeGoodRun)

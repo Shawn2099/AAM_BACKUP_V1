@@ -294,6 +294,16 @@ var catalog = []Fault{
 		Vars:  []string{"fy", "target", "deadline", "last_good"},
 	},
 	{
+		// P185: an old year found empty at its final backup is held like FY-01; the FY-01 text ("has not
+		// succeeded ... the deadline has passed") would be false here, so it has its own wording.
+		Code: CodeFY04, Title: "Previous financial-year folder is empty at its final backup", Kind: KindAction, Critical: true, Status: "(backup)", Retry: "no", Class: "final",
+		Who:   []Who{WhoYou, WhoSupport},
+		What:  "The final backup of {fy} to the {target} found the {fy} folder empty at the source and at the backup. An empty old year is unusual, so it is not closed automatically. The backup has stopped trying {fy} for this location until you decide.",
+		Risk:  "If {fy} files were moved or deleted by mistake, they are not in this backup. Everything else is backed up normally.",
+		Steps: []string{`Check that the {fy} folder should really be empty. Open the dashboard. Click "Try 7 more days" if the files should be there (put them back first), or "Accept and retire" if the year is empty on purpose.`, "If unsure, call support before clicking."},
+		Vars:  []string{"fy", "target", "deadline", "last_good"},
+	},
+	{
 		Code: CodeFY03, Title: "Next financial-year folder could not be created", Kind: KindWarning, Status: "(maintenance)", Retry: "no", Class: "system",
 		Who:   []Who{WhoIT},
 		What:  "The backup tried to create the folder {fy} inside {source} for the coming financial year, but Windows refused.",

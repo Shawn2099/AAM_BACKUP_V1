@@ -187,14 +187,14 @@ func TestFY220_OnExtendFromRetiredOldGoodRun(t *testing.T) {
 	}
 
 	t.Run("run started before the extend does not retire", func(t *testing.T) {
-		e3, ch := fy.OnGoodRun(e2, tNAS, istTime(2027, time.May, 2, 9, 0, 0), istTime(2027, time.May, 4, 9, 0, 0))
+		e3, ch := fy.OnGoodRun(e2, tNAS, istTime(2027, time.May, 2, 9, 0, 0), istTime(2027, time.May, 4, 9, 0, 0), true)
 		if e3.State != fy.StateActive {
 			t.Errorf("State = %q, want active", e3.State)
 		}
 		checkNoChange(t, "OnGoodRun", ch)
 	})
 	t.Run("run started after the extend retires", func(t *testing.T) {
-		e3, ch := fy.OnGoodRun(e2, tNAS, istTime(2027, time.May, 3, 11, 0, 0), istTime(2027, time.May, 4, 9, 0, 0))
+		e3, ch := fy.OnGoodRun(e2, tNAS, istTime(2027, time.May, 3, 11, 0, 0), istTime(2027, time.May, 4, 9, 0, 0), true)
 		if e3.State != fy.StateRetired {
 			t.Errorf("State = %q, want retired", e3.State)
 		}

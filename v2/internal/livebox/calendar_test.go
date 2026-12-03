@@ -828,12 +828,14 @@ func TestLBCAL11_PureAndDaysGuard(t *testing.T) {
 }
 
 // LB-CAL-11: the weekly full check runs inside the backup on check nights (P88, P118, P120). Every backup pass
-// of a check night has FullCheck, no other pass has it, and no weekly_audit pass is planned. With the lane
+// of a check night has FullCheck, and so does the previous year's pass on any night (its final backup includes
+// the full comparison, P84); no other pass has it, and no weekly_audit pass is planned. With the lane
 // schedules, the NAS check night is the Saturday 21:01 run and the cloud one the Monday 02:01 run (Sunday night:
 // the night is the run time minus 12 hours), so each target has exactly one check night a week.
 func TestLBCAL11_CheckNights(t *testing.T) {
 	days := calBuild(t, "2026-10-01", 728)
 	perWeek := map[string]map[string]bool{} // target -> ISO week -> seen
+	finals := 0                             // previous-year passes (final backups)
 	for _, d := range days {
 		for _, p := range d.Passes {
 			if p.Job == JobWeeklyAudit {
@@ -844,10 +846,14 @@ func TestLBCAL11_CheckNights(t *testing.T) {
 			}
 			wd := p.At.In(buildinfo.IST()).Weekday()
 			want := (p.Target == TargetNAS && wd == time.Saturday) || (p.Target == TargetCloud && wd == time.Monday)
-			if p.FullCheck != want {
+			final := p.Order == fy.PassOrderPrevious
+			if final {
+				finals++
+			}
+			if p.FullCheck != (want || final) {
 				t.Errorf("%s %s %s at %s (%s): FullCheck=%v, want %v", d.Date.String(), p.Target, p.FY, p.At.Format("15:04"), wd, p.FullCheck, want)
 			}
-			if p.FullCheck {
+			if want {
 				y, w := p.At.ISOWeek()
 				key := fmt.Sprintf("%d-%02d", y, w)
 				if perWeek[p.Target] == nil {
@@ -856,6 +862,9 @@ func TestLBCAL11_CheckNights(t *testing.T) {
 				perWeek[p.Target][key] = true
 			}
 		}
+	}
+	if finals == 0 {
+		t.Error("no previous-year pass in 728 days: the final backup's full comparison is not covered")
 	}
 	for _, target := range []string{TargetCloud, TargetNAS} {
 		if n := len(perWeek[target]); n < 103 || n > 105 {

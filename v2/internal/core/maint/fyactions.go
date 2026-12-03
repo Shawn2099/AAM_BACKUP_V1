@@ -10,6 +10,7 @@ import (
 	"aam/internal/config"
 	"aam/internal/core/faults"
 	"aam/internal/core/fy"
+	"aam/internal/core/verify"
 	"aam/internal/notify"
 	"aam/internal/store"
 )
@@ -144,7 +145,10 @@ func (j *Job) checkDeadline(ctx context.Context, target string, now time.Time, c
 			}
 		}
 		last = lastGood
-		hasQualifying := lastSuccess != nil && lastSuccess.StartedAt != nil && !lastSuccess.StartedAt.Before(e.ActiveSince)
+		// P84, P186: the SUCCESS pass qualifies only with a clean full comparison of the year in its detail, so
+		// a year whose comparison was cut off or never ran is held at the deadline, not retired.
+		hasQualifying := lastSuccess != nil && lastSuccess.StartedAt != nil && !lastSuccess.StartedAt.Before(e.ActiveSince) &&
+			verify.FinalCompareClean(lastSuccess.DetailJSON)
 		_, ch = fy.OnDeadline(e, target, now, clockAllows, hasQualifying)
 
 		writes := make([]fy.Setting, 0, len(e.Init)+len(ch.Writes))
