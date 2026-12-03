@@ -126,6 +126,7 @@ func hasEnabledJob(d ServerDeps, cfg *config.Config, job, target string) bool {
 // target, so the group heading is what tells the cloud and NAS rows apart.
 type heroGroup struct {
 	Label string
+	Off   bool // the target is switched off: the group is shown grey (P183)
 	Rows  []HeroRow
 }
 
@@ -138,7 +139,7 @@ func heroGroups(rows []HeroRow) []heroGroup {
 		if !ok {
 			i = len(out)
 			index[row.Target] = i
-			out = append(out, heroGroup{Label: capFirst(faults.TargetPhrase(row.Target))})
+			out = append(out, heroGroup{Label: capFirst(faults.TargetPhrase(row.Target)), Off: row.Kind == "off"})
 		}
 		out[i].Rows = append(out[i].Rows, row)
 	}
@@ -222,6 +223,7 @@ func statusPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now ti
 	heroTargets := make([]HeroTarget, 0, len(targets))
 	for _, t := range targets {
 		ht := HeroTarget{Name: t, SourcePath: cfg.Source.Path}
+		ht.OffSince, ht.Off = snap.OffTargets[t]
 		if t == "nas" && cfg.NAS != nil {
 			ht.Schedule, ht.MaxHours = cfg.NAS.Schedule, cfg.NAS.MaxHours
 		} else if t == "cloud" {
@@ -241,6 +243,9 @@ func statusPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now ti
 	worst := ColourGreen
 	for _, row := range hero.Rows {
 		worst = worseColour(worst, row.Colour)
+	}
+	if hero.Overall == overallAllOff {
+		worst = ColourAmber
 	}
 
 	page := statusPage{

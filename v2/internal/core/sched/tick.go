@@ -162,6 +162,7 @@ func (s *Scheduler) Tick(ctx context.Context) TickReport {
 
 	s.logIgnoredAuditKey(cfg)
 	s.trackDestModes(ctx, cfg, now)
+	s.reportOffFaults(ctx, cfg, now)
 
 	// 5. Evaluate job table candidates. Manual-only rows (weekly_audit) are never queued and never MISSED, and
 	// neither is the backup of a destination whose schedule is "manual" or "off" (P165).

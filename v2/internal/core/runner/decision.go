@@ -35,7 +35,7 @@ var (
 
 // DecisionRequest is the ER-09 request type shared by web (17) and cli decide (22).
 type DecisionRequest struct {
-	Kind      string // adopt_target | retire_folder | extend_final
+	Kind      string // adopt_target | retire_folder | extend_final | close_off_faults
 	Target    string // cloud | nas
 	FY        string // "" or FYyy-yy
 	FromRunID int64  // 0 = pick the newest qualifying row (CLI only)
@@ -67,6 +67,8 @@ func (r *Runner) ApplyDecision(ctx context.Context, q DecisionRequest) (ApplyRes
 		res, err = r.applyRetireFolder(ctx, q, now)
 	case KindExtendFinal:
 		res, err = r.applyExtendFinal(ctx, q, now)
+	case KindCloseOffFaults:
+		res, err = r.applyCloseOffFaults(ctx, q, now)
 	default:
 		return ApplyResult{}, fmt.Errorf("%w: unknown kind %q", ErrBadRequest, q.Kind)
 	}

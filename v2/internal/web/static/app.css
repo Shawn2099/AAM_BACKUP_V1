@@ -266,6 +266,11 @@ button {
   font-weight: 600;
 }
 
+.group.off,
+.row.off .row-text {
+  color: var(--muted);
+}
+
 .prompt {
   margin: 0.75rem 0;
   padding: 0.75rem 1rem;

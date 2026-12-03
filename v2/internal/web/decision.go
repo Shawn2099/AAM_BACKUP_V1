@@ -10,6 +10,7 @@ import (
 	"aam/internal/config"
 	"aam/internal/core/fy"
 	"aam/internal/core/runner"
+	"aam/internal/notify"
 	"aam/internal/store"
 )
 
@@ -87,6 +88,28 @@ func PrepareDecision(ctx context.Context, d Deps, r DecisionRequest) (PreparedDe
 		}
 		return PreparedDecision{Summary: fmt.Sprintf(
 			"Back up %s for %s until %s.", r.FY, r.Target, ext.FinalDeadline.String())}, nil
+
+	case runner.KindCloseOffFaults:
+		if r.FY != "" || r.FromRunID != 0 {
+			return PreparedDecision{}, fmt.Errorf("%w: close_off_faults takes no fy and no from_run_id", ErrBadRequest)
+		}
+		var cfg *config.Config
+		if d.Config != nil {
+			cfg = d.Config()
+		}
+		if _, off := offTargets(cfg, nil)[r.Target]; !off {
+			return PreparedDecision{}, fmt.Errorf("%w: %s is not turned off", ErrNotAllowed, r.Target)
+		}
+		t := r.Target
+		open, err := d.Store.OpenIncidents(ctx, &t)
+		if err != nil {
+			return PreparedDecision{}, err
+		}
+		if len(open) == 0 {
+			return PreparedDecision{}, fmt.Errorf("%w: %s has no open faults", ErrStale, r.Target)
+		}
+		return PreparedDecision{Summary: fmt.Sprintf(
+			"Close the %d open problem(s) of %s, which is turned off: %s.", len(open), r.Target, notify.DestOffFaultList(open))}, nil
 
 	default:
 		return PreparedDecision{}, fmt.Errorf("%w: unknown kind %q", ErrBadRequest, r.Kind)

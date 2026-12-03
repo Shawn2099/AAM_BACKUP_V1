@@ -30,6 +30,7 @@ var expectedFaults = []struct {
 	{"AAM-DST-11", "NAS is full", KindAction, false, "run_failed"},
 	{"AAM-DST-12", "Backup target could not be checked", KindAction, false, "run_failed"},
 	{"AAM-DST-13", "Backup marker file is unreadable", KindAction, false, "run_failed"},
+	{"AAM-DST-14", "Backup destination turned off with open problems", KindWarning, false, ""},
 	// NAS (7)
 	{"AAM-NAS-01", "NAS not reachable", KindAction, false, "run_failed"},
 	{"AAM-NAS-02", "NAS did not wake up", KindAction, false, "run_failed"},
@@ -99,8 +100,8 @@ var expectedFaults = []struct {
 
 func TestFLT001_002_003_Catalogue(t *testing.T) {
 	all := All()
-	if len(all) != 63 {
-		t.Fatalf("FLT-001: All() len = %d, want 63", len(all))
+	if len(all) != 64 {
+		t.Fatalf("FLT-001: All() len = %d, want 64", len(all))
 	}
 	byCode := make(map[string]Fault, len(all))
 	for _, f := range all {

@@ -26,7 +26,7 @@ Running or next, in order:
 3. Wire the clock verdict into `sched`/`runner` (treat an unreadable DC role as DC; one mail per episode; reset drift after sync; retire the old 10-minute rule in `clockcheck`; `fetchDate` certificate error).
 4. P175: retry a pass once from the live drive when the snapshot is lost.
 5. P159: names ending in a dot or space are skipped and listed in one mail.
-6. P165 leftovers: faults open when a destination is switched off stay open; queued runs at switch-off may still run; the dashboard still shows off destinations; the new report lines also appear in the monthly report.
+6. P165 leftovers, decided as P183: built on branch `dest-off-leftovers` (not merged). At switch-off one mail AAM-DST-14 lists the destination's open faults (`sched/destoff.go`, `notify/destoff.go`; retried every 30 minutes until sent; no first mail or 7-day reminder for an off destination's faults); dashboard prompt P8 and decision `close_off_faults` (web and `aam decide`, word CLOSE) close them with note `dest_off_approved`, no RESOLVED mail; a QUEUED backup or Verify now of an off destination ends MISSED `dest_off` without running or mailing (`runner/destoff.go`); the dashboard shows the off destination grey, "Off since <date>", outside the overall answer; the monthly report already shared the weekly lines (test added). Names `dest_off`, `close_off_faults`, AAM-DST-14 are provisional (P180).
 7. Wording and settings standardisation discussion with the owner (P180).
 8. Once, `go test ./...` hung in `internal/rclone` (process idle 9 minutes, passed alone in 2 s and in the next full run). Watch for a flaky test; always run with `-timeout`.
 

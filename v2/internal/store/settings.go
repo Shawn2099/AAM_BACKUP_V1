@@ -65,10 +65,14 @@ func KeyDestModeSince(target string) string {
 }
 
 // DestModeSince is the value of KeyDestModeSince: the destination's mode ("manual" or "off") and when the
-// scheduler first saw it.
+// scheduler first saw it. While the mode is "off", FaultsReported records that the destination's open faults
+// were mailed one last time (or that there were none), and ReportTriedAt when the last mail attempt that did
+// not go out was made (P183). A new mode value starts with both empty.
 type DestModeSince struct {
-	Mode  string    `json:"mode"`
-	Since time.Time `json:"since"`
+	Mode           string     `json:"mode"`
+	Since          time.Time  `json:"since"`
+	FaultsReported bool       `json:"faults_reported,omitempty"`
+	ReportTriedAt  *time.Time `json:"report_tried_at,omitempty"`
 }
 
 // GetDestModeSince reads KeyDestModeSince(target); ok is false when it is not set.

@@ -88,6 +88,7 @@ var varFallbacks = map[string]string{
 	"when":          "last night",
 	"period":        "this period",
 	"dashboard_url": "the dashboard",
+	"faults":        "(the list is on the dashboard)",
 }
 
 var byCode map[string]Fault

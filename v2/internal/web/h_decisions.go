@@ -139,7 +139,7 @@ func promptSnapshot(ctx context.Context, d ServerDeps, cfg *config.Config, now t
 	}
 	return PromptInput{
 		Now: now, Settings: settings, Incidents: incs, Runs: runs, Decisions: decs,
-		SourcePaths: sources,
+		SourcePaths: sources, OffTargets: offTargets(cfg, settings),
 	}, nil
 }
 
@@ -153,7 +153,7 @@ type decisionForm struct {
 
 // decisionKinds are the kinds a form may name (03 s3.3). allow_deletes is gone (P43).
 var decisionKinds = []string{
-	runner.KindAdoptTarget, runner.KindRetireFolder, runner.KindExtendFinal,
+	runner.KindAdoptTarget, runner.KindRetireFolder, runner.KindExtendFinal, runner.KindCloseOffFaults,
 }
 
 // parseDecisionForm reads the five fields of the form. Anything outside the form grammar is ErrBadRequest:
@@ -233,6 +233,12 @@ func decisionRequest(ctx context.Context, db *store.DB, cfg *config.Config, f de
 			if g1 && f.FromRunID == 0 {
 				return req, fmt.Errorf("%w: retire of this folder needs the G1 row the prompt showed", runner.ErrBadRequest)
 			}
+		}
+
+	case runner.KindCloseOffFaults:
+		// P183: the open faults of a switched-off destination; the runner checks again that it is off.
+		if f.FY != "" || f.FromRunID != 0 {
+			return req, fmt.Errorf("%w: close_off_faults takes no fy and no from_run_id", runner.ErrBadRequest)
 		}
 
 	case runner.KindExtendFinal:
@@ -340,6 +346,8 @@ func decisionDone(req runner.DecisionRequest) string {
 		return "adopt_target"
 	case runner.KindRetireFolder:
 		return "retire_folder"
+	case runner.KindCloseOffFaults:
+		return runner.KindCloseOffFaults
 	default:
 		return "extend_final"
 	}

@@ -51,9 +51,11 @@ var decideWords = map[string]string{
 	"adopt_target":  "ADOPT",
 	"retire_folder": "RETIRE",
 	"extend_final":  "EXTEND",
+	// P183: close the open faults of a switched-off destination (--target only).
+	"close_off_faults": "CLOSE",
 }
 
-const decideUsage = "Usage: aam decide <adopt_target|retire_folder|extend_final> --target <cloud|nas> [--fy FYyy-yy] [--from-run id] [--yes]"
+const decideUsage = "Usage: aam decide <adopt_target|retire_folder|extend_final|close_off_faults> --target <cloud|nas> [--fy FYyy-yy] [--from-run id] [--yes]"
 
 // cmdDecide implements `aam decide` (22 s6.4).
 func cmdDecide(env Env, args []string) int {
