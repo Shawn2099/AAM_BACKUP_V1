@@ -772,8 +772,8 @@ func (l *lbLane) treeChecks() error {
 		if l.day.Date.M == time.December && l.day.Date.D == 31 && fyName != fy.Of(l.day.Date.Start().Add(12*time.Hour)).Name() {
 			continue // next-FY folder created at 06:00 Dec 31 by maintenance; first cloud/nas sync runs Jan 1
 		}
-		if sub, serr := os.ReadDir(src); serr == nil && len(sub) == 0 {
-			continue // empty newly-created FY folder: rclone does not create remote root until a file exists
+		if sub, serr := os.ReadDir(src); serr == nil && (len(sub) == 0 || len(sub) == 1 && sub[0].Name() == "README_FY.txt") {
+			continue // newly created FY folder, empty or with only the product's note: G1 says there is nothing to copy
 		}
 		l.add(livebox.CheckTreeMatch(src, copies, mode))
 		if nasOK {

@@ -577,7 +577,14 @@ func (r *Runner) performAdopt(ctx context.Context, runID int64, targetName strin
 			return err
 		}
 		if act.SetBaseline {
-			if err := tx.SetTime(ctx, store.KeyBaselineSince(targetName), now); err != nil {
+			// The baseline is the start of the adopting run, not this moment: the adopt comes after
+			// the NAS wake or the probe, and a later stamp would not count this run as the first
+			// good one (03 s3.7), so a second pass or the next night would be a first upload again.
+			since := now
+			if run, err := r.d.Store.GetRun(ctx, runID); err == nil && run.StartedAt != nil && run.StartedAt.Before(since) {
+				since = *run.StartedAt
+			}
+			if err := tx.SetTime(ctx, store.KeyBaselineSince(targetName), since); err != nil {
 				return err
 			}
 		}
