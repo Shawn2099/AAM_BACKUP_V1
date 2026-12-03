@@ -11,6 +11,7 @@
 //	aamsim cleanup [--purge] <lane | scenario.toml>
 //	aamsim labfile <scenario.toml> [-out FILE]     (write and check the lab settings file only)
 //	aamsim diskload -dir D -mb N -minutes M [-churn] (helper started by the server actor)
+//	aamsim naswarm -secrets F -user U -local UNC -remote UNC -out F [-limit D] (helper started as SYSTEM by the NAS actor)
 //
 // Times are lab times, RFC 3339 or "2006-01-02T15:04" (Indian time).
 package main
@@ -60,6 +61,8 @@ func main() {
 		err = cmdCleanup(os.Args[2:])
 	case "diskload":
 		err = cmdDiskload(os.Args[2:])
+	case "naswarm":
+		err = cmdNaswarm(os.Args[2:])
 	case "labfile":
 		err = cmdLabfile(os.Args[2:])
 	case "-h", "-help", "--help", "help":
@@ -143,7 +146,7 @@ func cmdLabfile(args []string) error {
 	if err != nil {
 		return err
 	}
-	p, err := labfile.NewPlan(s.Lane.Name, s.LabIndex(), labfile.Roots{Lab: *labRoot, Src: *srcRoot, Dest: *destRoot})
+	p, err := lanePlan(s, labfile.Roots{Lab: *labRoot, Src: *srcRoot, Dest: *destRoot})
 	if err != nil {
 		return err
 	}
@@ -375,4 +378,17 @@ func cmdJudge(args []string) (bool, error) {
 		}
 	}
 	return res.Pass, nil
+}
+
+// lanePlan is the lane's plan; for lab.nas = "remote" its NAS is the scenario's folder on the real share
+// (labfile.Plan.UseRemoteNAS), so the install, the judge and the cleanup all use that folder.
+func lanePlan(s *scenario.Scenario, r labfile.Roots) (labfile.Plan, error) {
+	p, err := labfile.NewPlan(s.Lane.Name, s.LabIndex(), r)
+	if err != nil {
+		return p, err
+	}
+	if s.Lab.NAS == "remote" {
+		err = p.UseRemoteNAS(s.Lab.NASPath, s.Lab.NASUser)
+	}
+	return p, err
 }

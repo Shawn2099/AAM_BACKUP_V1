@@ -1,0 +1,134 @@
+# L00d The three-lab-day demo cut (L00c) against the REAL NAS (lab.nas = "remote", P146): the development
+# PC's share \\DESKTOP-N7II2M6\aam_nas, in this lane's own folder aam_sim_L00d only (the share's FY26-27 and
+# _versions folders are never touched). The NAS is always on: the program neither wakes nor shuts it down,
+# so the stand-in-only events of L00c (nas off, nas no_wake) are dropped. The bucket is the local stand-in.
+# It starts on 30 December so 31 December and 1 January (FY27-28 activation, two passes a night) are in it,
+# and plays: a deletion mistake, a denied file, a power cut during the NAS transfer, the service back at
+# 10:00, the mail server down for a night, the machine clock jumping and fixed, and internet time wrong for
+# the cloud run. Small data: 40 files of 1 to 3 MB.
+#
+# The share password is never in this file: aamsim takes it from AAM_INT_NAS_PASSWORD, which the launcher
+# (tools/harness/box_lane_days.ps1 -NasSecretDpapi) sets in memory only.
+
+[lane]
+name = "L00d_demo_cut_remote"
+seed = 702
+start = "2026-12-30"
+days = 3
+time = "lapse"
+
+[machine]
+source_drive = "E:"
+source_folder = 'aam_sim\L00d\source'   # informational: the harness places the source at <src-root>\<short>\source
+
+[program]
+mode = "year"
+schedules = [
+  { target = "nas", at = "21:30" },
+  { target = "cloud", at = "23:30" },
+]
+window = { start = "21:00", end = "04:00" }
+budgets_min = { nas = 180, cloud = 180 }
+retention_days = 90
+check_days = ["sun"]
+wake = false
+shutdown = false
+
+[data]
+size = "custom"
+files_total = 40
+min_file_size = "1MB"
+max_file_size = "3MB"
+years = ["FY25-26", "FY26-27"]
+name_styles = ["malayalam", "special", "long", "case"]
+tally = true
+
+[staff]
+count = 2
+hours = { start = "09:30", end = "18:30" }
+lunch = { start = "13:00", end = "14:00" }
+work_days = ["mon", "tue", "wed", "thu", "fri", "sat"]
+actions_per_hour = 1.0
+open_overnight_share = 0.15
+tally_overnight_share = 0.2
+tally_lock = "exclusive"
+
+[[events]]
+day = 1
+at = "16:40"
+actor = "office"
+event = "mass_delete"
+params = { files = 10 }
+
+# A partner denies read on one file (Everyone, SYSTEM included) from day 2 11:15 for 20 hours.
+[[events]]
+day = 2
+at = "11:15"
+actor = "office"
+event = "deny_file"
+params = { hours = 20.0 }
+
+# Night 2 (31 December): power cut as soon as the NAS transfer start is seen in the trace.
+[[events]]
+day = 2
+at = "21:00"
+actor = "server"
+event = "power_cut"
+params = { after_step = "S7a", edge = "start", target = "nas", delay_s = 0.0 }
+
+# The mail server is down on night 2.
+[[events]]
+day = 2
+at = "21:00"
+actor = "mail"
+event = "down"
+params = { hours = 4.0 }
+
+# Back at 10:00 on day 3 (a person starts the service).
+[[events]]
+day = 3
+at = "10:00"
+actor = "server"
+event = "service_start"
+
+# The machine clock jumps a month ahead at noon and is fixed an hour later (internet time stays true).
+[[events]]
+day = 3
+at = "12:00"
+actor = "clock"
+event = "jump"
+params = { by = "+30d" }
+
+[[events]]
+day = 3
+at = "13:00"
+actor = "clock"
+event = "fix"
+
+# Night 3: internet time is a day wrong during the cloud run.
+[[events]]
+day = 3
+at = "23:25"
+actor = "nettime"
+event = "wrong"
+params = { by = "+1d", hours = 0.5 }
+
+[[operator.actions]]
+day = 3
+at = "09:50"
+action = "status"
+
+[lab]
+index = 51
+nas = "remote"
+nas_path = '\\DESKTOP-N7II2M6\aam_nas\aam_sim_L00d'
+nas_user = 'DESKTOP-N7II2M6\aambackup'
+judge_at = "07:30"
+
+[[expectations]]
+day = 3
+note = "night 2: power cut during the NAS transfer; cloud run not made (service down until 10:00)"
+
+# Night 3 (1 January, judged on the morning after the lane's last day): FY27-28 active, two passes per
+# destination (FY26-27 and FY27-28); the cloud run with internet time a day out (P188). Expectations are per
+# lab day, so it stays a note.

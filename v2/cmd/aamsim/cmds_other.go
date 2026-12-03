@@ -9,3 +9,4 @@ var errWindows = errors.New("this command needs Windows")
 func cmdRun([]string) error      { return errWindows }
 func cmdCleanup([]string) error  { return errWindows }
 func cmdDiskload([]string) error { return errWindows }
+func cmdNaswarm([]string) error  { return errWindows }

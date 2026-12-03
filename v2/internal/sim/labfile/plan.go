@@ -46,6 +46,55 @@ type Plan struct {
 	ShareName             string
 	NASUser, NASUser2     string // the share login, and the other user for the login clash
 	Prefix                string // aam_sim_<short>_ : every firewall rule, task and other Windows object
+
+	// NASRemote: the NAS is a real other machine (lab.nas = "remote", set by UseRemoteNAS). NASDir is then
+	// the lane's own folder on its share, NASShareRoot the \\host\share the logins go to.
+	NASRemote    bool
+	NASShareRoot string
+}
+
+// RemoteNASPasswordEnv names the environment variable a remote-NAS lane takes the share password from (the
+// same name the product's own live NAS tests use, internal/nas/connect_test.go). The launcher sets it in
+// memory for the aamsim process; it is never written to a scenario, the lab file or lab_secrets.json.
+const RemoteNASPasswordEnv = "AAM_INT_NAS_PASSWORD"
+
+// UseRemoteNAS points the plan's NAS at a real other machine: dir is the lane's own folder on its share
+// (scenario.CheckRemoteNASPath has checked it: \\host\share\aam_sim...), user the share login. The product's
+// nas.path is dir\main, so in whole mode `_versions` (the parent of nas.path) is still inside dir.
+func (p *Plan) UseRemoteNAS(dir, user string) error {
+	dir = strings.TrimRight(dir, `\`)
+	parts := strings.Split(strings.TrimPrefix(dir, `\\`), `\`)
+	if !strings.HasPrefix(dir, `\\`) || len(parts) < 3 || !strings.HasPrefix(strings.ToLower(parts[len(parts)-1]), "aam_sim") {
+		return fmt.Errorf("remote NAS folder %q must be \\\\host\\share\\aam_sim...", dir)
+	}
+	if strings.TrimSpace(user) == "" {
+		return errors.New("remote NAS: no user")
+	}
+	p.NASRemote = true
+	p.NASShareRoot = `\\` + parts[0] + `\` + parts[1]
+	p.NASDir = dir
+	p.NASMain = dir + `\main`
+	p.NASVersions = dir + `\_versions`
+	p.NASUser = user
+	return nil
+}
+
+// NASMainUNC is the product's nas.path: the stand-in share's main folder, or main in the remote lane folder.
+func (p Plan) NASMainUNC() string {
+	if p.NASRemote {
+		return p.NASMain
+	}
+	return p.NASUNC() + `\main`
+}
+
+// PurgeRoots are the folders `cleanup --purge` removes: the lane's harness folder, the source's parent and
+// the NAS folder's parent; for a remote NAS the lane's own folder on the share, never its parent (the share).
+func (p Plan) PurgeRoots() []string {
+	nas := filepath.Dir(p.NASDir)
+	if p.NASRemote {
+		nas = p.NASDir
+	}
+	return []string{p.Base, filepath.Dir(p.Source), nas}
 }
 
 var shortRe = regexp.MustCompile(`^(L[0-9]{2}[A-Za-z0-9]*)`)
@@ -230,6 +279,9 @@ func isAbs(p string) bool {
 // whole mode (whole_drive) it is the parent of nas.path, the share root.
 func (p Plan) VersionsFor(mode string) string {
 	if mode == "year" {
+		if p.NASRemote {
+			return p.NASMain + `\_versions`
+		}
 		return filepath.Join(p.NASMain, "_versions")
 	}
 	return p.NASVersions

@@ -104,8 +104,11 @@ func (in Inputs) check() error {
 	if in.Scenario == nil {
 		return errors.New("labinstall: no scenario")
 	}
-	if in.Scenario.Lab.NAS == "remote" {
-		return errors.New("labinstall: a lane with a real other machine as the NAS is not supported by the install driver")
+	if remote := in.Scenario.Lab.NAS == "remote"; remote != p.NASRemote {
+		return fmt.Errorf("labinstall: the scenario's NAS is remote=%v but the plan's is remote=%v (labfile.Plan.UseRemoteNAS)", remote, p.NASRemote)
+	}
+	if p.NASRemote && (in.Scenario.Program.Wake || in.Scenario.Program.Shutdown) {
+		return errors.New("labinstall: a real other machine as the NAS needs wake and shutdown off")
 	}
 	if !strings.EqualFold(filepath.Clean(in.Exe), filepath.Clean(Exe(p))) {
 		return fmt.Errorf("labinstall: the product must run from the lane's bin folder (%s), not %s", Exe(p), in.Exe)
@@ -192,7 +195,7 @@ func Answers(in Inputs) ([]byte, error) {
 				a["cloud_max_hours"] = h
 			}
 		case "nas":
-			a["nas_path"] = `\\` + p.NASIP + `\` + p.ShareName + `\main`
+			a["nas_path"] = p.NASMainUNC() // stand-in: \\<lab address>\<share>\main; remote: <lane folder>\main
 			a["nas_username"] = p.NASUser
 			a["nas_schedule"] = "daily " + s.At
 			if h := maxHours(sc.Program.BudgetsMin.NAS); h > 0 {
