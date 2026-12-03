@@ -101,6 +101,48 @@ func TestDecisionCloseOffFaultsFromDashboard(t *testing.T) {
 	}
 }
 
+// P183: a run skipped because the destination was switched off (MISSED dest_off) is no failure: once the
+// destination is on again, the hero row stays green from the earlier good run and the strip shows that night as
+// the good run, not red. A plain MISSED row on the same day is red (control).
+func TestSkippedDestOffRowIsNoFailure(t *testing.T) {
+	ist := srvNow.Location()
+	now := srvNow
+	started := now.Add(-20 * time.Hour)
+	good := store.Run{ID: 1, Job: "backup", Target: "cloud", FY: "FY26-27", Status: "SUCCESS",
+		ScheduledFor: started, StartedAt: &started, DetailJSON: "{}"}
+	reason := "dest_off"
+	ended := now.Add(-time.Hour)
+	skipped := store.Run{ID: 2, Job: "backup", Target: "cloud", FY: "FY26-27", Status: "MISSED", StatusReason: &reason,
+		ScheduledFor: now.Add(-2 * time.Hour), EndedAt: &ended, DetailJSON: "{}"}
+	plain := skipped
+	plain.StatusReason = nil
+
+	sc := scope{target: "cloud", fy: "FY26-27"}
+	if res := evalRow(now, sc, []store.Run{good, skipped}, false, false, 24*time.Hour, 6*time.Hour); res.colour != ColourGreen {
+		t.Fatalf("hero with a dest_off row = %s %q, want green", res.colour, res.text)
+	}
+	if res := evalRow(now, sc, []store.Run{good, plain}, false, false, 24*time.Hour, 6*time.Hour); res.colour != ColourRed {
+		t.Fatalf("control: hero with a plain MISSED row = %s, want red", res.colour)
+	}
+
+	day := skipped.ScheduledFor.In(ist).Format("2006-01-02")
+	boxOf := func(runs []store.Run) BoxState {
+		for _, b := range BuildStrip(StripInput{Now: now, Targets: []string{"cloud"}, Runs: runs})[0].Boxes {
+			if b.Date == day {
+				return b.State
+			}
+		}
+		t.Fatalf("no box for %s", day)
+		return ""
+	}
+	if got := boxOf([]store.Run{skipped}); got != BoxNone {
+		t.Fatalf("strip box of a dest_off row alone = %s, want none", got)
+	}
+	if got := boxOf([]store.Run{plain}); got != BoxAction {
+		t.Fatalf("control: strip box of a plain MISSED row = %s, want action", got)
+	}
+}
+
 // P183: every destination off: the overall answer says so and the off rows do not count as protected.
 func TestHeroAllDestinationsOff(t *testing.T) {
 	r := buildHeroFY(heroFYInput{HeroInput: HeroInput{Now: srvNow, Targets: []HeroTarget{

@@ -456,7 +456,7 @@ func newestTerminal(sc scope, runs []store.Run) *store.Run {
 	var best *store.Run
 	for i := range runs {
 		r := &runs[i]
-		if !sc.match(*r) || !status.IsTerminal(status.Status(r.Status)) {
+		if !sc.match(*r) || !status.IsTerminal(status.Status(r.Status)) || endedDestOff(*r) {
 			continue
 		}
 		if best == nil || r.ID > best.ID {
@@ -587,7 +587,7 @@ func BuildStrip(in StripInput) []StripRow {
 				continue
 			}
 			st := status.Status(r.Status)
-			if !status.IsTerminal(st) || status.Category(st) == status.CatIdle {
+			if !status.IsTerminal(st) || status.Category(st) == status.CatIdle || endedDestOff(*r) {
 				continue
 			}
 			when := r.ScheduledFor

@@ -82,8 +82,11 @@ func offPrompts(in PromptInput) []Prompt {
 			if inc.Target != target {
 				continue
 			}
-			lines = append(lines, fmt.Sprintf("%s %s (since %s)", inc.FaultCode, faultTitle(inc.FaultCode),
-				inc.OpenedAt.In(buildinfo.IST()).Format("2 Jan 2006")))
+			line := inc.FaultCode + " " + faultTitle(inc.FaultCode)
+			if inc.FY != "" {
+				line += ", " + inc.FY
+			}
+			lines = append(lines, line+" (since "+inc.OpenedAt.In(buildinfo.IST()).Format("2 Jan 2006")+")")
 		}
 		if len(lines) == 0 {
 			continue

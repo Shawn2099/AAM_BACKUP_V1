@@ -31,14 +31,18 @@ func (n *Notifier) ReportDestOff(ctx context.Context, target string, since time.
 	return len(open), n.OneOff(ctx, "WARNING", faults.CodeDST14, vars, nil)
 }
 
-// DestOffFaultList is the one-line list of open faults in the switch-off mail: "<code> <title> (since <date>)"
-// joined by "; ".
+// DestOffFaultList is the one-line list of open faults in the switch-off mail: "<code> <title>, <fy> (since
+// <date>)" joined by "; " (no ", <fy>" for a fault without one). faults.Render cuts a variable at 500 characters;
+// the dashboard prompt lists every fault in full.
 func DestOffFaultList(open []store.Incident) string {
 	parts := make([]string, 0, len(open))
 	for _, inc := range open {
 		title := inc.FaultCode
 		if f, ok := faults.Lookup(inc.FaultCode); ok {
 			title = inc.FaultCode + " " + f.Title
+		}
+		if inc.FY != "" {
+			title += ", " + inc.FY
 		}
 		parts = append(parts, title+" (since "+faults.FormatDate(inc.OpenedAt)+")")
 	}

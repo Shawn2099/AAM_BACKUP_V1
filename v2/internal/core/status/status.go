@@ -155,6 +155,13 @@ const ReasonClockAhead = "clock_ahead"
 // The word is provisional (P180).
 const ReasonDestOff = "dest_off"
 
+// EndedDestOff reports whether a row ended without running because its destination was switched off (MISSED
+// dest_off). It stands for no night and no check: the dashboard's colours and strip and the report's nights and
+// exceptions leave it out, so a switched-off destination does not show a failure for it (P183).
+func EndedDestOff(s Status, reason string) bool {
+	return s == Missed && reason == ReasonDestOff
+}
+
 // ReasonFirstUpload is the status_reason of a PARTIAL backup pass that stopped because the first upload
 // continues the next night. It is progress, not a failure (no mail, not a missed backup).
 const ReasonFirstUpload = "first_upload"

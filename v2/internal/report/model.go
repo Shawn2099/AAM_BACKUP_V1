@@ -444,7 +444,8 @@ func Build(in Input) Model {
 func inPeriod(rows []store.Run, p Period) []store.Run {
 	var out []store.Run
 	for _, r := range rows {
-		if p.Contains(r.ScheduledFor) {
+		// A row ended because its destination was switched off is no night and no exception (P183).
+		if p.Contains(r.ScheduledFor) && !status.EndedDestOff(status.Status(r.Status), derefStr(r.StatusReason)) {
 			out = append(out, r)
 		}
 	}

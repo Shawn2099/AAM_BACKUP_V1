@@ -6,8 +6,15 @@ import (
 
 	"aam/internal/config"
 	"aam/internal/core/schedule"
+	"aam/internal/core/status"
 	"aam/internal/store"
 )
+
+// endedDestOff reports whether r ended without running because its destination was switched off (P183). Such a
+// row is left out of the hero colours and the 30-night strip: it is no failure.
+func endedDestOff(r store.Run) bool {
+	return status.EndedDestOff(status.Status(r.Status), derefStr(r.StatusReason))
+}
 
 // offTargets maps each configured destination whose schedule is "off" to the time the scheduler first saw it
 // off (store.KeyDestModeSince in settings), or the zero time when that is not recorded yet (P165, P183). The

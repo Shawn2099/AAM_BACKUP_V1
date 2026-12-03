@@ -11,6 +11,28 @@ import (
 	"aam/internal/testsupport/tempenv"
 )
 
+// P183: a row ended because the destination was switched off (MISSED dest_off) is no night and no exception in
+// the report, also once the destination is back on; a plain MISSED row still is (control).
+func TestBuildLeavesOutDestOffRows(t *testing.T) {
+	skipped := modelRun(2, "manual", "FY26-27", "MISSED", ist(2026, 11, 19, 10, 0))
+	reason := "dest_off"
+	skipped.StatusReason = &reason
+	in := modelHealthy()
+	in.Targets[0].BackupRows = append(in.Targets[0].BackupRows, skipped)
+	m := Build(in)
+	if got := m.Targets[0]; got.NightsTotal != 1 || got.NightsGood != 1 || len(m.Exceptions) != 0 {
+		t.Fatalf("with a dest_off row: nights %d/%d, exceptions %+v", got.NightsGood, got.NightsTotal, m.Exceptions)
+	}
+
+	gap := skipped
+	gap.StatusReason = nil
+	in = modelHealthy()
+	in.Targets[0].BackupRows = append(in.Targets[0].BackupRows, gap)
+	if m := Build(in); len(m.Exceptions) == 0 {
+		t.Fatal("control: a plain MISSED row must be an exception")
+	}
+}
+
 // P183: the monthly report carries the same destination lines as the weekly one: "turned off since" for an off
 // destination and the warning for a destination with no finished full check for 14 days (P165). Both reports
 // are built through Run from the same store.
