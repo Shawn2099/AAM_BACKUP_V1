@@ -157,6 +157,12 @@ func SendARP(net.IP) (string, error) { return "", errNotWindows }
 // EventSourceRegistered has no Event Log registry off Windows; no source is registered.
 func EventSourceRegistered(string) (bool, error) { return false, nil }
 
+// DiskSpace is not read off Windows; the caller reports the row as unread.
+func DiskSpace(string) (total, free int64, err error) { return 0, 0, errNotWindows }
+
+// ReadADPaths has no registry off Windows; no paths are set.
+func ReadADPaths() (ADPaths, error) { return ADPaths{}, nil }
+
 // DHCPEnabled has no interface table off Windows; DHCP is reported as not enabled.
 func DHCPEnabled(net.IP) (bool, error) { return false, nil }
 

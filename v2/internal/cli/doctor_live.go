@@ -92,6 +92,7 @@ func (o liveDoctorOps) checks(ctx context.Context, quick bool) []doctor.Check {
 			return db, err
 		},
 		Clock:         o.clock,
+		Host:          liveHostProbe{},
 		HTTP:          notify.ProbeHealthcheck,
 		RcloneVersion: o.rcloneVersion,
 		Log:           log,
@@ -395,3 +396,26 @@ func (liveWinOps) ComputerNames() (string, string, error) { return winsys.Comput
 func (liveWinOps) LocalIPv4s() ([]net.IP, error) { return winsys.LocalIPv4s() }
 
 func (liveWinOps) DHCPEnabled(ip net.IP) (bool, error) { return winsys.DHCPEnabled(ip) }
+
+// liveHostProbe is the production doctor.HostProbe. Every read is delegated to winsys and changes nothing.
+type liveHostProbe struct{}
+
+var _ doctor.HostProbe = liveHostProbe{}
+
+func (liveHostProbe) IsDomainController(ctx context.Context) (bool, error) {
+	return winsys.IsDomainController(ctx)
+}
+
+func (liveHostProbe) TimeServiceStatus(ctx context.Context) (winsys.TimeServiceStatus, error) {
+	return winsys.QueryTimeServiceStatus(ctx)
+}
+
+func (liveHostProbe) VolumeOf(path string) (winsys.VolumeInfo, error) { return winsys.VolumeOf(path) }
+
+func (liveHostProbe) ShadowStorage(ctx context.Context, volume string) ([]winsys.ShadowStorageInfo, error) {
+	return winsys.VSS{}.ShadowStorage(ctx, volume)
+}
+
+func (liveHostProbe) DiskSpace(path string) (int64, int64, error) { return winsys.DiskSpace(path) }
+
+func (liveHostProbe) ADPaths() (winsys.ADPaths, error) { return winsys.ReadADPaths() }

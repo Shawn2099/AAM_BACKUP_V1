@@ -98,6 +98,7 @@ type Deps struct {
 	Cloud         CloudProbe
 	NAS           NASProbe
 	Mail          MailProbe
+	Host          HostProbe
 	Clock         func(ctx context.Context) clockcheck.Result
 	HTTP          func(ctx context.Context, url string) (int, error)
 	RcloneVersion func(ctx context.Context) (string, error)
@@ -177,6 +178,7 @@ func checkRows() []checkRow {
 	}
 	rows = append(rows, cloudRows()...)
 	rows = append(rows, mailRows()...)
+	rows = append(rows, hostRows()...)
 	return append(rows, checkRow{id: "installed_state", needsCfg: true, fn: checkInstalledState})
 }
 
