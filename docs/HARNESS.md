@@ -38,6 +38,25 @@ What these cannot show is listed in section 9.
 - The product's own rule that it never shuts down the machine it runs on stays in force for release builds.
 - A release build must be shown to ignore every lab setting (one test per setting).
 
+### The lab settings contract
+
+One file per lane, read only by a lab build (build tag `testseams`), named by the environment variable `AAM_LAB_FILE` set on the lab service and the lab watchdog task. A release build never reads the variable. The harness writes the file before install and changes only the two clock entries afterwards.
+
+| Key | Meaning |
+|---|---|
+| `lane` | Lane name; part of every lab name below |
+| `service_name`, `task_name` | Windows service and watchdog task names (for example `AamLab_L00`, `AamLabWatchdog_L00`) |
+| `home` | Lab data folder (replaces `%ProgramData%\AAM`), under `aam_lab` |
+| `dashboard_port` | Port of the lab dashboard |
+| `clock_offset_file` | Path of a small file holding the date offset in seconds; read on every use, so the harness can move the lab date. Missing or unreadable file: offset 0 and a logged fault |
+| `nettime_url`, `nettime_ca` | Address of the local time server and the certificate it is checked against. Empty: the real Google address (real-time lanes) |
+| `nas_local_ok` | The NAS address may be this machine. Accepted only when `shutdown_exe` is set |
+| `shutdown_exe`, `wake_addr` | The stand-in started in place of `shutdown.exe` with the same arguments; the local address and port the wake packet is sent to |
+| `cloud_root` | Local folder used as the bucket. Empty: the real bucket from the settings (lanes that use it, P145) |
+| `mail_ca` | Certificate the local mail server is checked against |
+
+Rules for the lab build: refuse to start if the file is named but unreadable or incomplete; refuse `nas_local_ok` without `shutdown_exe`; never fall back to a production name or folder; write "LAB BUILD" and the lane into every log start and the dashboard title.
+
 ## 2. Parts
 
 ```text
