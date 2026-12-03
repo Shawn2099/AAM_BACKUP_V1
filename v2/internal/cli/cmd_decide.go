@@ -59,27 +59,23 @@ const decideUsage = "Usage: aam decide <adopt_target|retire_folder|extend_final|
 
 // cmdDecide implements `aam decide` (22 s6.4).
 func cmdDecide(env Env, args []string) int {
-	kind := ""
-	rest := args
-	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
-		kind, rest = args[0], args[1:]
-	}
 	fs := flag.NewFlagSet("decide", flag.ContinueOnError)
 	fs.SetOutput(env.Stderr)
 	targetName := fs.String("target", "", "backup target (cloud or nas)")
 	fyName := fs.String("fy", "", "financial year FYyy-yy, for the kinds that take one")
 	fromRun := fs.Int64("from-run", 0, "id of the run row the decision is based on (0 = newest)")
 	yes := fs.Bool("yes", false, "skip the confirmation prompt")
-	if err := fs.Parse(rest); err != nil {
+	if err := parseFlags(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return ExitOK
 		}
 		return ExitUsage
 	}
-	if fs.NArg() > 0 {
-		fmt.Fprintf(env.Stderr, "unexpected arguments: %v\n", fs.Args())
+	if fs.NArg() > 1 {
+		fmt.Fprintf(env.Stderr, "unexpected arguments: %v\n", fs.Args()[1:])
 		return ExitUsage
 	}
+	kind := fs.Arg(0)
 	word, known := decideWords[kind]
 	if !known || *targetName == "" || *fromRun < 0 {
 		fmt.Fprintln(env.Stderr, decideUsage)

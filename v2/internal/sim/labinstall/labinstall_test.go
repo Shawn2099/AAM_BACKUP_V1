@@ -3,15 +3,20 @@
 package labinstall
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"aam/internal/cli"
 	"aam/internal/config"
+	"aam/internal/paths"
 	"aam/internal/secrets"
 	"aam/internal/setup"
 	"aam/internal/sim/fakekey"
@@ -257,4 +262,40 @@ func contains(ss []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// labWin is the minimal Windows fake for running the product's own CLI in-process.
+type labWin struct{}
+
+func (labWin) IsWindowsService() (bool, error)     { return false, nil }
+func (labWin) IsElevated() bool                    { return true }
+func (labWin) CurrentUser() string                 { return `HOST\admin` }
+func (labWin) ServiceState(string) (string, error) { return "stopped", nil }
+func (labWin) EventLog(int, string, string) error  { return nil }
+func (labWin) RunService(context.Context) int      { return 0 }
+
+// The exact set-secret argv the installer builds (`set-secret <name> --file <file>`) must parse in the product.
+func TestSetSecretArgvParsesInProduct(t *testing.T) {
+	in := inputs(t)
+	root := t.TempDir()
+	p := paths.New(filepath.Join(root, "root"), filepath.Join(root, "bin"))
+	if err := p.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	var verbs []string
+	run := func(c Cmd) (Result, error) {
+		if len(c.Args) > 3 && c.Args[2] == "set-secret" {
+			verbs = append(verbs, c.Args[3])
+			var errb bytes.Buffer
+			code := cli.Run(cli.Env{Stdin: strings.NewReader(""), Stdout: io.Discard, Stderr: &errb, Paths: p, Win: labWin{}}, c.Args[2:])
+			return Result{Exit: code, Output: errb.String()}, nil
+		}
+		return Result{}, nil
+	}
+	if err := Install(run, in, true, Hooks{}); err != nil {
+		t.Fatalf("install sequence: %v", err)
+	}
+	if strings.Join(verbs, ",") != "gcs_key_json,smtp_password,nas_password" {
+		t.Fatalf("set-secret calls %v", verbs)
+	}
 }

@@ -33,7 +33,7 @@ func cmdDoctor(env Env, args []string) int {
 	fs.SetOutput(io.Discard)
 	asJSON := fs.Bool("json", false, "print the checks as a JSON array")
 	quick := fs.Bool("quick", false, "run the quick checks only")
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlags(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			fmt.Fprintln(env.Stdout, doctorUsage)
 			return ExitOK

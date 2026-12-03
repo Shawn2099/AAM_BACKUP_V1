@@ -16,7 +16,7 @@ func cmdSetSecret(env Env, args []string) int {
 	fs.SetOutput(env.Stderr)
 	filePath := fs.String("file", "", "read secret value from file")
 	rotate := fs.Bool("rotate-session-key", false, "replace the dashboard session key (signs everyone out after a restart)")
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlags(fs, args); err != nil {
 		return ExitUsage
 	}
 	if *rotate {
