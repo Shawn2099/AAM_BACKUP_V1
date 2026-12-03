@@ -110,10 +110,9 @@ func cmdSetPassword(env Env, args []string) int {
 	}
 	defer func() { _ = db.Close() }()
 
-	log := applog.Discard()
-	if l, closer, lerr := applog.Open(env.Paths.LogsDir(), applog.Options{Prefix: "aam", Now: env.Now}); lerr == nil {
-		log = l
-		defer func() { _ = closer.Close() }()
+	log := env.Log
+	if log == nil {
+		log = applog.Discard()
 	}
 	actor := "cli:" + env.Win.CurrentUser()
 	key, other := setPasswordKeys(pa.role)
@@ -181,7 +180,13 @@ func cmdSetPassword(env Env, args []string) int {
 // spaces and loses only the line end. The error text never contains a password.
 func readNewPassword(env Env) (string, error) {
 	var read func(prompt string) (string, error)
+	isTTY := false
 	if f, ok := env.Stdin.(*os.File); ok && f == os.Stdin {
+		if fi, err := f.Stat(); err == nil && fi.Mode()&os.ModeCharDevice != 0 {
+			isTTY = true
+		}
+	}
+	if isTTY {
 		read = func(prompt string) (string, error) {
 			return winsys.ReadHidden(prompt, os.Stdin, env.Stderr)
 		}

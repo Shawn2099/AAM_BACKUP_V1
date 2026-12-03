@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"strconv"
+	"strings"
 	"time"
 
 	"aam/internal/winsys"
@@ -26,15 +27,19 @@ func FirewallName(listen string) (string, int, error) {
 	return winsys.FirewallRule, port, nil
 }
 
-// EnsureFirewall creates the inbound local-subnet firewall rule if missing.
+// EnsureFirewall creates or replaces the inbound local-subnet firewall rule to match listen port.
 func EnsureFirewall(ctx context.Context, w WinOps, listen string) error {
 	name, port, err := FirewallName(listen)
 	if err != nil {
 		return err
 	}
+	portStr := strconv.Itoa(port)
 	info, err := w.QueryFirewall(name)
-	if err == nil && info.Exists && info.Enabled {
+	if err == nil && info.Exists && info.Enabled && strings.EqualFold(info.Protocol, "TCP") && info.LocalPort == portStr && strings.EqualFold(info.RemoteIP, "LocalSubnet") {
 		return nil
+	}
+	if err == nil && info.Exists {
+		_ = RemoveFirewall(ctx, w)
 	}
 	res := w.RunSystemTool(ctx, "netsh", winsys.FirewallAddArgv(name, port), 15*time.Second)
 	if res.SpawnErr != nil {

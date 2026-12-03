@@ -259,13 +259,17 @@ func TestWEB807_ReportNotFound(t *testing.T) {
 
 // ---- WEB-808: PDF before M7 (17 s6.13, 16 s6.9) ---------------------------
 
-// TestWEB808_ReportPDFBeforeM7 is spec WEB-808: the PDF build is M7, so the .pdf address of a completed
-// period answers 404 (ErrPDFUnavailable). Positive control: the .html of the same period is served.
+// TestWEB808_ReportPDFBeforeM7 verifies M7 PDF download: the .pdf address of a completed period
+// serves application/pdf starting with %PDF-.
 func TestWEB808_ReportPDFBeforeM7(t *testing.T) {
 	e, _ := rpmEnv(t)
 	rpmWantStatus(t, rpmGet(t, e, hdViewer, "/reports/weekly/2026-11-23.html"), "/reports/weekly/2026-11-23.html", http.StatusOK)
 	for _, path := range []string{"/reports/weekly/2026-11-23.pdf", "/reports/monthly/2026-10.pdf"} {
-		rpmWantStatus(t, rpmGet(t, e, hdViewer, path), path, http.StatusNotFound)
+		resp := rpmGet(t, e, hdViewer, path)
+		rpmWantStatus(t, resp, path, http.StatusOK)
+		if !strings.HasPrefix(resp.Body.String(), "%PDF-") {
+			t.Errorf("GET %s body does not start with %%PDF-", path)
+		}
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -44,6 +45,7 @@ var errCloudList = errors.New("cloud listing failed")
 type liveDoctorOps struct {
 	paths paths.Paths
 	now   func() time.Time
+	log   *slog.Logger
 }
 
 // newLiveDoctorOps builds the live DoctorOps used by Main.
@@ -71,10 +73,9 @@ func (o liveDoctorOps) checks(ctx context.Context, quick bool) []doctor.Check {
 	}
 	sec := secrets.Open(o.paths.Secrets(), winsys.DPAPI{})
 
-	log := applog.Discard()
-	if l, closer, err := applog.Open(o.paths.LogsDir(), applog.Options{Prefix: "aam", Now: o.now}); err == nil {
-		log = l
-		defer closer.Close()
+	log := o.log
+	if log == nil {
+		log = applog.Discard()
 	}
 
 	d := doctor.Deps{

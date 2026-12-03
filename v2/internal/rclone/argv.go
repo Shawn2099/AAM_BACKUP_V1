@@ -116,8 +116,13 @@ func appendNet(args []string) []string {
 	return append(args, "--retries", "3", "--retries-sleep", "30s", "--low-level-retries", "10", "--timeout", "5m", "--contimeout", "60s")
 }
 
+func appendTreeNoFilter(args []string) []string {
+	return append(args, "--modify-window", "2s", "--skip-links")
+}
+
 func appendTree(args []string, t TreeOpts) []string {
-	args = append(args, "--modify-window", "2s", "--skip-links", "--exclude", "/"+target.MarkerName)
+	args = appendTreeNoFilter(args)
+	args = append(args, "--exclude", "/"+target.MarkerName)
 	if t.WholeDrive {
 		for _, ex := range WholeDriveExcludes {
 			args = append(args, "--exclude", ex)
@@ -138,6 +143,14 @@ func BuildVersion() []string {
 	return []string{"version"}
 }
 
+func isUNCShareRoot(p string) bool {
+	if !strings.HasPrefix(p, `\\`) {
+		return false
+	}
+	rest := p[2:]
+	return strings.Count(rest, `\`) == 1 && !strings.HasSuffix(rest, `\`)
+}
+
 // BuildProbe returns row 2 argv.
 func BuildProbe(k Kind, root, runDir string) ([]string, error) {
 	if err := validateKindAndRunDir(k, runDir); err != nil {
@@ -145,6 +158,10 @@ func BuildProbe(k Kind, root, runDir string) ([]string, error) {
 	}
 	if root == "" {
 		return nil, fmt.Errorf("%w: empty root", ErrBadArgs)
+	}
+	if k == KindSMB && isUNCShareRoot(root) {
+		// rclone v1.76.0 lsjson hangs on a bare \\host\share UNC root without a trailing backslash.
+		root += `\`
 	}
 	args := []string{"lsjson", root, "--max-depth", "1", "--no-mimetype"}
 	args = appendLog(args, runDir, "probe")
@@ -321,7 +338,12 @@ func BuildCheck(k Kind, src, remote, runDir string, t TreeOpts) ([]string, error
 	args = appendLog(args, runDir, "check")
 	args = appendStats(args)
 	args = appendNet(args)
-	args = appendTree(args, t)
+	if k == KindSMB {
+		// rclone refuses --files-from-raw combined with any --exclude filter.
+		args = appendTreeNoFilter(args)
+	} else {
+		args = appendTree(args, t)
+	}
 	args = appendTargetX(args, k)
 	return args, nil
 }

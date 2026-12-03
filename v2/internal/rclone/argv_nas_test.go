@@ -89,6 +89,15 @@ func TestRCL003_BuildProbeSMBExact(t *testing.T) {
 	)
 	nasAssertArgv(t, "BuildProbe smb", got, want)
 	nasAssertNoFlags(t, "BuildProbe smb", got, "--ignore-case-sync", "--checkers", "--fast-list")
+
+	// Bare \\host\share UNC root gets a trailing backslash so rclone lsjson does not hang.
+	gotShare, err := rclone.BuildProbe(rclone.KindSMB, `\\nas\share`, nasRunDir)
+	if err != nil {
+		t.Fatalf("BuildProbe share root: %v", err)
+	}
+	if gotShare[1] != `\\nas\share\` {
+		t.Errorf("BuildProbe share root = %q, want \\\\nas\\share\\", gotShare[1])
+	}
 }
 
 // TestRCL005_BuildMarkerReadSMBPath: row 3 smb marker path uses exactly one backslash before the marker name,
@@ -238,7 +247,7 @@ func TestRCL020_BuildCheckSMBFilesFromRawBeforeCombined(t *testing.T) {
 		nasLogFlags("check"),
 		nasStatsFlags(),
 		nasNetFlags(),
-		nasTreeFlags(),
+		[]string{"--modify-window", "2s", "--skip-links"},
 		nasXFlags(),
 	)
 	nasAssertArgv(t, "BuildCheck smb", got, want)
@@ -251,5 +260,5 @@ func TestRCL020_BuildCheckSMBFilesFromRawBeforeCombined(t *testing.T) {
 	if got[raw+1] != `C:\R\copied.txt` {
 		t.Errorf("--files-from-raw value = %q, want C:\\R\\copied.txt", got[raw+1])
 	}
-	nasAssertNoFlags(t, "BuildCheck smb", got, "--size-only")
+	nasAssertNoFlags(t, "BuildCheck smb", got, "--size-only", "--exclude")
 }

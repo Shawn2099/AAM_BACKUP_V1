@@ -153,6 +153,7 @@ type session struct {
 		Root() string
 		Remote(target.Pass) string
 	}
+	nasMu        sync.Mutex
 	nasT         *nas.SMB
 	nasConnected bool
 	env          []string
@@ -245,7 +246,10 @@ func Run(ctx context.Context, e Env) int {
 // elevate asks for Enter, then starts a new elevated restore (spec 23 s6.1).
 func (s *session) elevate() int {
 	fmt.Fprintln(s.out, elevateMessage)
-	_ = s.readLine()
+	if strings.EqualFold(s.readLine(), "q") {
+		fmt.Fprintln(s.out, nothingMessage)
+		return exitFail
+	}
 	exe, err := os.Executable()
 	if err == nil {
 		err = s.e.Win.RunElevated(exe, []string{"restore"})
@@ -402,8 +406,10 @@ func (s *session) useNAS() error {
 		s.printFault(err)
 		return errAbort
 	}
+	s.nasMu.Lock()
 	s.nasT = n
 	s.nasConnected = true
+	s.nasMu.Unlock()
 	s.tgt = n
 	s.kind = rclone.KindSMB
 	s.label = "Office NAS"
@@ -883,10 +889,14 @@ func (s *session) treeOpts() rclone.TreeOpts {
 // cleanup disconnects the NAS share once, whether the run ends normally or by a console event (spec 23 s6.9).
 func (s *session) cleanup() {
 	s.cleanupOnce.Do(func() {
-		if s.nasT == nil || !s.nasConnected {
+		s.nasMu.Lock()
+		nasT := s.nasT
+		connected := s.nasConnected
+		s.nasMu.Unlock()
+		if nasT == nil || !connected {
 			return
 		}
-		if err := s.e.Win.Cancel(s.nasT.ShareRoot(), false); err != nil {
+		if err := s.e.Win.Cancel(nasT.ShareRoot(), false); err != nil {
 			s.log.Warn("restore", applog.KeyEvent, "nas_disconnect", "error", err.Error())
 		}
 	})

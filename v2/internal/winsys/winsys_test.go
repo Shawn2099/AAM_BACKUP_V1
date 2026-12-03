@@ -28,3 +28,20 @@ func TestWIN015_016_JobAndHideWindow(t *testing.T) {
 		t.Fatalf("HideWindowAttr() on non-Windows = %+v, want nil", attr)
 	}
 }
+
+func TestParseFirewallRule(t *testing.T) {
+	sample := `
+Rule Name:                            AAM Backup Dashboard
+----------------------------------------------------------------------
+Enabled:                              Yes
+Direction:                            In
+Profiles:                             Domain,Private,Public
+RemoteIP:                             LocalSubnet
+Protocol:                             TCP
+LocalPort:                            8443
+`
+	got := winsys.ParseFirewallRule(sample)
+	if !got.Exists || !got.Enabled || got.Protocol != "TCP" || got.LocalPort != "8443" || got.RemoteIP != "LocalSubnet" {
+		t.Fatalf("ParseFirewallRule = %+v", got)
+	}
+}

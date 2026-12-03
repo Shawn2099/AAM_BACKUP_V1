@@ -95,8 +95,13 @@ func Run(ctx context.Context, d Deps, kind Kind, scheduledFor time.Time) (status
 		log.Error("report_run", "kind", string(kind), "period", p.ID(), "err", err.Error())
 		return "FAILED", faults.CodeSYS13
 	}
+	pdfBody, err := RenderPDF(m)
+	if err != nil {
+		log.Error("report_run", "kind", string(kind), "period", p.ID(), "err", err.Error())
+		return "FAILED", faults.CodeSYS13
+	}
 
-	msg := notify.ComposeReportMail(string(kind), p.ID(), Subject(m), html, "", csvBody, runIDFrom(ctx))
+	msg := notify.ComposeReportMailWithPDF(string(kind), p.ID(), Subject(m), html, "", csvBody, pdfBody, runIDFrom(ctx))
 	res, err := d.Sender.SendReport(ctx, msg)
 	if err != nil {
 		log.Error("report_run", "kind", string(kind), "period", p.ID(), "err", err.Error())

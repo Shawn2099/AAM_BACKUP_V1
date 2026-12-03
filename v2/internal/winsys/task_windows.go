@@ -73,5 +73,5 @@ func QueryFirewall(ruleName string) (FirewallRuleInfo, error) {
 	if res.Exit != 0 {
 		return FirewallRuleInfo{Exists: false}, nil
 	}
-	return FirewallRuleInfo{Exists: true, Enabled: strings.Contains(res.Stdout, "Enabled:                              Yes")}, nil
+	return ParseFirewallRule(res.Stdout), nil
 }

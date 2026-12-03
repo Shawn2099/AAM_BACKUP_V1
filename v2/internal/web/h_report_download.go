@@ -26,7 +26,7 @@ func reportDownloadHandler(d ServerDeps) http.Handler {
 		}
 		file := r.PathValue("file")
 		ext := path.Ext(file)
-		if ext != ".html" && ext != ".csv" {
+		if ext != ".html" && ext != ".csv" && ext != ".pdf" {
 			writeReportNotFound(w)
 			return
 		}
@@ -73,6 +73,20 @@ func reportDownloadHandler(d ServerDeps) http.Handler {
 			w.Header().Set("Content-Disposition", "inline")
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(body))
+			return
+		}
+
+		if ext == ".pdf" {
+			body, err := report.RenderPDF(m)
+			if err != nil {
+				log.Error("report_download", "kind", string(kind), "period", p.ID(), "err", err.Error())
+				writeMessage(w, programErrorMessage())
+				return
+			}
+			w.Header().Set("Content-Type", "application/pdf")
+			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="aam-%s-%s.pdf"`, kind, p.ID()))
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(body)
 			return
 		}
 

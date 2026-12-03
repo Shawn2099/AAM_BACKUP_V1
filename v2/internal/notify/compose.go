@@ -2,12 +2,14 @@ package notify
 
 import (
 	"bytes"
+	"context"
 	"embed"
 	"fmt"
 	"html/template"
 	"net"
 	"os"
 	"strings"
+	"time"
 
 	"aam/internal/config"
 	"aam/internal/core/faults"
@@ -93,7 +95,11 @@ func DashboardURL(cfg *config.Config, env URLEnv) string {
 	}
 	lookupFn := env.LookupHost
 	if lookupFn == nil {
-		lookupFn = net.LookupHost
+		lookupFn = func(h string) ([]string, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			return net.DefaultResolver.LookupHost(ctx, h)
+		}
 	}
 	localIPFn := env.LocalIPv4
 	if localIPFn == nil {

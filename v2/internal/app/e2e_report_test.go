@@ -476,10 +476,14 @@ func TestE2E_Row164_MonthlyReportOnFirstWithCSVNoPDF(t *testing.T) {
 		t.Errorf("subject = %q, want the November 2026 label", mails[0].Subject)
 	}
 	parts := e2eBParts(t, mails[0].Data)
+	hasPDF := false
 	for _, p := range parts {
-		if p.ContentType == "application/pdf" || strings.HasSuffix(strings.ToLower(p.Filename), ".pdf") {
-			t.Errorf("monthly mail has a PDF part %q, want none before M7", p.Filename)
+		if p.ContentType == "application/pdf" && p.Filename == "aam-monthly-2026-11.pdf" {
+			hasPDF = true
 		}
+	}
+	if !hasPDF {
+		t.Errorf("monthly mail missing PDF part aam-monthly-2026-11.pdf")
 	}
 	days := e2eBBackupDays(t, e2eBCSV(t, parts, "aam-monthly-2026-11.csv"))
 	if len(days) != 1 || days[0] != "2026-11-15" {

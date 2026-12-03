@@ -188,20 +188,7 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 		if err != nil {
 			return fail("store", err, 1)
 		}
-		_ = db.Write(ctx, func(tx *store.Tx) error {
-			if _, ok, _ := tx.GetSetting(ctx, store.KeyInstalledAt); !ok {
-				if err := tx.SetTime(ctx, store.KeyInstalledAt, d.Now()); err != nil {
-					return err
-				}
-			}
-			if _, ok, _ := tx.GetSetting(ctx, store.KeyBaselineSince("cloud")); !ok {
-				_ = tx.SetTime(ctx, store.KeyBaselineSince("cloud"), d.Now())
-			}
-			if _, ok, _ := tx.GetSetting(ctx, store.KeyFirstRun("cloud")); !ok {
-				_ = tx.SetSetting(ctx, store.KeyFirstRun("cloud"), "1")
-			}
-			return nil
-		})
+		seedInstallTargets(ctx, db, cfg, d.Now())
 		_ = db.Close()
 		steps = append(steps, StepResult{Name: "config_db", State: "done"})
 	} else {
@@ -210,6 +197,10 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 			return fail("config", err, 1)
 		}
 		cfg = loaded
+		if db, _, derr := store.Open(ctx, store.OpenOptions{Mode: store.ModeService, Root: d.Paths.Root, Now: d.Now}); derr == nil {
+			seedInstallTargets(ctx, db, cfg, d.Now())
+			_ = db.Close()
+		}
 		steps = append(steps, StepResult{Name: "config_db", State: "unchanged"})
 	}
 
@@ -242,28 +233,27 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 	return Result{Exit: 0, Steps: steps, Report: formatReport(steps)}
 }
 
-// Uninstall stops and removes the service, scheduled task, firewall rule, and optionally purges Root/account.
-func Uninstall(ctx context.Context, d Deps, keepData, purge bool) Result {
-	if d.Win == nil {
-		d.Win = RealWin{}
+func seedInstallTargets(ctx context.Context, db *store.DB, cfg *config.Config, now time.Time) {
+	targets := []string{"cloud"}
+	if cfg != nil && cfg.NAS != nil {
+		targets = append(targets, "nas")
 	}
-	var steps []StepResult
-	if !d.Win.IsElevated() {
-		steps = append(steps, StepResult{Name: "elevation", State: "failed", Detail: "administrator rights required"})
-		return Result{Exit: 3, Steps: steps, Report: formatReport(steps)}
-	}
-	_ = RemoveService(d.Win)
-	_ = RemoveWatchdogTask(d.Win)
-	_ = RemoveFirewall(ctx, d.Win)
-	_ = d.Win.RemoveEventSource(winsys.EventSource)
-	steps = append(steps, StepResult{Name: "windows_objects", State: "done"})
-
-	if purge && !keepData {
-		_ = d.Win.DeleteLocalUser(winsys.ServiceAccount)
-		_ = os.RemoveAll(d.Paths.Root)
-		steps = append(steps, StepResult{Name: "purge", State: "done"})
-	}
-	return Result{Exit: 0, Steps: steps, Report: formatReport(steps)}
+	_ = db.Write(ctx, func(tx *store.Tx) error {
+		if _, ok, _ := tx.GetSetting(ctx, store.KeyInstalledAt); !ok {
+			if err := tx.SetTime(ctx, store.KeyInstalledAt, now); err != nil {
+				return err
+			}
+		}
+		for _, tg := range targets {
+			if _, ok, _ := tx.GetSetting(ctx, store.KeyBaselineSince(tg)); !ok {
+				_ = tx.SetTime(ctx, store.KeyBaselineSince(tg), now)
+			}
+			if _, ok, _ := tx.GetSetting(ctx, store.KeyFirstRun(tg)); !ok {
+				_ = tx.SetSetting(ctx, store.KeyFirstRun(tg), "1")
+			}
+		}
+		return nil
+	})
 }
 
 func formatReport(steps []StepResult) string {

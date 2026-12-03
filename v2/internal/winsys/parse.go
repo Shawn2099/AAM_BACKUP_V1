@@ -61,3 +61,27 @@ func RandomPassword(length int) (string, error) {
 	}
 	return string(out), nil
 }
+
+// ParseFirewallRule parses `netsh advfirewall firewall show rule name=...` output into FirewallRuleInfo.
+func ParseFirewallRule(stdout string) FirewallRuleInfo {
+	info := FirewallRuleInfo{Exists: true}
+	for _, line := range strings.Split(stdout, "\n") {
+		k, v, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		key := strings.TrimSpace(k)
+		val := strings.TrimSpace(v)
+		switch {
+		case strings.EqualFold(key, "Enabled"):
+			info.Enabled = strings.EqualFold(val, "Yes")
+		case strings.EqualFold(key, "Protocol"):
+			info.Protocol = val
+		case strings.EqualFold(key, "LocalPort"):
+			info.LocalPort = val
+		case strings.EqualFold(key, "RemoteIP"):
+			info.RemoteIP = val
+		}
+	}
+	return info
+}

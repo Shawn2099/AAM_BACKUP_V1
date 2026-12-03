@@ -200,6 +200,17 @@ func TestVER068_AuditFutureTime(t *testing.T) {
 	}
 }
 
+// TestVER068b_AuditBoundaryEqualsNow: the upper bound is inclusive (T <= Now), so T == Now is pending.
+func TestVER068b_AuditBoundaryEqualsNow(t *testing.T) {
+	v := DecideAudit(pendingInput(
+		[]Entry{{Sym: '+', Path: "a.txt"}},
+		map[string]TimeInfo{"a.txt": {T: auditNow, Known: true}},
+	))
+	if v.Status != "PENDING_BACKUP" || v.Fault != "" || v.Pending != 1 {
+		t.Fatalf("%+v", v)
+	}
+}
+
 // TestVER069_AuditNoReference: with no reference good backup no entry is pending.
 func TestVER069_AuditNoReference(t *testing.T) {
 	v := DecideAudit(AuditInput{

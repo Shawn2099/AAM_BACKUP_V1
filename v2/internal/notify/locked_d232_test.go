@@ -581,6 +581,61 @@ func TestD232_NonGoodRowDoesNotClose(t *testing.T) {
 	}
 }
 
+// Retry and same-night manual rows collapse to one row per ScheduledFor IST night (newest wins):
+// 4 nights with 3 retry rows (7 rows total) must NOT escalate early.
+func TestD232_RetriesSameNightDoNotEscalateEarly(t *testing.T) {
+	rig := newLckRig(t)
+	ctx := context.Background()
+	insertAt := func(at time.Time, statusStr, detail string) store.Run {
+		rig.Env.Clock.Set(at)
+		var id int64
+		if err := rig.Env.DB.Write(ctx, func(tx *store.Tx) error {
+			var err error
+			id, err = tx.InsertRun(ctx, store.NewRun{
+				Job: "backup", Target: "cloud", FY: d232FY, PassOrder: 1, Trigger: "scheduled",
+				ScheduledFor: at, Status: "QUEUED", AppVersion: "2.0.0", DetailJSON: detail,
+			})
+			if err != nil {
+				return err
+			}
+			return tx.MarkRunning(ctx, id, store.RunStart{StartedAt: at, BootID: "boot-d232", PID: 4242, RunDir: `C:\run`})
+		}); err != nil {
+			t.Fatalf("insert: %v", err)
+		}
+		reason := ""
+		if statusStr == "FAILED" {
+			reason = "fault"
+		}
+		term := store.Terminal{Status: statusStr, StatusReason: reason, EndedAt: at, DetailPatch: "{}"}
+		if err := rig.Env.DB.Write(ctx, func(tx *store.Tx) error { return tx.Finish(ctx, id, term) }); err != nil {
+			t.Fatalf("finish: %v", err)
+		}
+		r, err := rig.Env.DB.GetRun(ctx, id)
+		if err != nil {
+			t.Fatalf("GetRun: %v", err)
+		}
+		return r
+	}
+
+	var newest store.Run
+	// 4 nights (oldest to newest); nights 0..2 each have a retry row on the same ScheduledFor.
+	for day := 3; day >= 0; day-- {
+		at := d232At(day)
+		if day > 0 {
+			insertAt(at, "FAILED", d232Detail(1, lckP))
+		}
+		newest = insertAt(at, "SUCCESS", d232Detail(1, lckP))
+	}
+	d232End(t, rig, newest)
+
+	if inc, err := rig.Env.DB.GetIncident(ctx, lckKey(lckP)); err != nil || inc != nil {
+		t.Fatalf("incident after 4 nights + 3 retries = %v (err %v), want none", inc, err)
+	}
+	if n := len(rig.Sink.Mails()); n != 0 {
+		t.Errorf("mails after 4 nights + 3 retries = %d, want 0", n)
+	}
+}
+
 // setD232Baseline writes baseline_since for cloud (14 s6.8 rule b input).
 func setD232Baseline(t *testing.T, rig *lckRig, at time.Time) {
 	t.Helper()

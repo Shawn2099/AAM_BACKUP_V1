@@ -14,6 +14,7 @@ import (
 	"aam/internal/config"
 	"aam/internal/core/runner"
 	"aam/internal/core/target"
+	"aam/internal/nas"
 	"aam/internal/notify"
 	"aam/internal/paths"
 	"aam/internal/store"
@@ -174,6 +175,12 @@ func (o liveDecisionOps) PrepareDecision(ctx context.Context, r DecisionRequest)
 	return web.PrepareDecision(ctx, web.Deps{Store: db, Now: o.now, Config: func() *config.Config { return cfg }}, r)
 }
 
+type decideNASTarget struct{ *nas.SMB }
+
+func (decideNASTarget) Finish(context.Context, target.FinishInput) (target.FinishResult, error) {
+	return target.FinishResult{Skipped: "not_applicable"}, nil
+}
+
 func (o liveDecisionOps) ApplyDecision(ctx context.Context, r DecisionRequest) (ApplyResult, error) {
 	cfg, err := o.loadConfig()
 	if err != nil {
@@ -188,6 +195,11 @@ func (o liveDecisionOps) ApplyDecision(ctx context.Context, r DecisionRequest) (
 	targets := map[string]target.Target{}
 	if cfg.Cloud.Bucket != "" {
 		targets["cloud"] = cloud.New(cloud.Options{Bucket: cfg.Cloud.Bucket, Prefix: cfg.Cloud.Prefix})
+	}
+	if cfg.NAS != nil {
+		if n, nerr := nas.New(nas.Options{Path: cfg.NAS.Path, SourceMode: cfg.Source.Mode}); nerr == nil {
+			targets["nas"] = decideNASTarget{n}
+		}
 	}
 	confFn := func() *config.Config { return cfg }
 	// The notifier only closes incidents here (decision note, no mail), so no Secrets or Send is wired.

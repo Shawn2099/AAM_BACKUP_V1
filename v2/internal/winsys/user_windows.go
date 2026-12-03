@@ -16,8 +16,11 @@ var (
 	procNetUserAdd       = netapi32.NewProc("NetUserAdd")
 	procNetUserDel       = netapi32.NewProc("NetUserDel")
 	procNetUserGetInfo   = netapi32.NewProc("NetUserGetInfo")
-	procNetUserSetInfo   = netapi32.NewProc("NetUserSetInfo")
-	procNetApiBufferFree = netapi32.NewProc("NetApiBufferFree")
+	procNetUserSetInfo        = netapi32.NewProc("NetUserSetInfo")
+	procNetApiBufferFree      = netapi32.NewProc("NetApiBufferFree")
+	advapi32LSA               = windows.NewLazySystemDLL("advapi32.dll")
+	procLsaAddAccountRights   = advapi32LSA.NewProc("LsaAddAccountRights")
+	procLsaNtStatusToWinError = advapi32LSA.NewProc("LsaNtStatusToWinError")
 )
 
 type userInfo1 struct {
@@ -110,12 +113,42 @@ func DeleteLocalUser(account string) error {
 	return fmt.Errorf("NetUserDel error %d", r1)
 }
 
-// AddAccountRight grants an allow-listed LSA right to account (best-effort stub for M1; full LSA in M1-INT).
+// AddAccountRight grants an allow-listed LSA right to account via LsaAddAccountRights.
 func AddAccountRight(account, right string) error {
 	if !AllowedRight(right) {
 		return ErrRightNotAllowed
 	}
-	_ = account
+	sid, _, _, err := windows.LookupSID("", stripLocalPrefix(account))
+	if err != nil {
+		return fmt.Errorf("LookupSID(%q): %w", account, err)
+	}
+	const policyLookupNames = 0x0800
+	const policyCreateAccount = 0x0010
+	var oa lsaObjectAttributes
+	oa.Length = uint32(unsafe.Sizeof(oa))
+	var policy windows.Handle
+	st, _, _ := procLsaOpenPolicy.Call(0, uintptr(unsafe.Pointer(&oa)), policyLookupNames|policyCreateAccount, uintptr(unsafe.Pointer(&policy)))
+	if st != 0 {
+		winErr, _, _ := procLsaNtStatusToWinError.Call(st)
+		return fmt.Errorf("LsaOpenPolicy: %w", windows.Errno(winErr))
+	}
+	defer procLsaClose.Call(uintptr(policy))
+
+	u16, err := windows.UTF16FromString(right)
+	if err != nil {
+		return err
+	}
+	byteLen := uint16((len(u16) - 1) * 2)
+	ls := lsaUnicodeString{
+		Length:        byteLen,
+		MaximumLength: byteLen + 2,
+		Buffer:        &u16[0],
+	}
+	st, _, _ = procLsaAddAccountRights.Call(uintptr(policy), uintptr(unsafe.Pointer(sid)), uintptr(unsafe.Pointer(&ls)), 1)
+	if st != 0 {
+		winErr, _, _ := procLsaNtStatusToWinError.Call(st)
+		return fmt.Errorf("LsaAddAccountRights(%q, %q): %w", account, right, windows.Errno(winErr))
+	}
 	return nil
 }
 

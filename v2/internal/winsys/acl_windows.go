@@ -11,7 +11,7 @@ import (
 
 // AccountSID resolves a Windows account name (e.g. .\AamBackupSvc) to its string SID.
 func AccountSID(account string) (string, error) {
-	sid, _, _, err := windows.LookupSID("", account)
+	sid, _, _, err := windows.LookupSID("", stripLocalPrefix(account))
 	if err != nil {
 		return "", err
 	}

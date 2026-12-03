@@ -741,7 +741,7 @@ func TestINTRST001_RealRcloneCopyNeverOverwrites(t *testing.T) {
 // be read. Only the elevation surface of fakeWin is used on these paths, so the embedded fakewin stays nil.
 func bareElevateEnv(win *fakeWin) (Env, *bytes.Buffer) {
 	out := &bytes.Buffer{}
-	return Env{Out: out, Win: win}, out
+	return Env{In: strings.NewReader("\n"), Out: out, Win: win}, out
 }
 
 // RST-020: not elevated with no Config and no Tool -> Run elevates first (RunElevated "restore", exit 0 when started),
@@ -801,5 +801,28 @@ func TestD215_NoWinOpsNotSetUp(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "Restore is not set up correctly.") {
 		t.Errorf("missing not-set-up message; out:\n%s", out.String())
+	}
+}
+
+// m3: 'q' or EOF at the elevation prompt aborts without launching UAC.
+func TestM3_QuitAtElevationPrompt(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		in   string
+	}{
+		{"q", "q\n"},
+		{"eof", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			win := &fakeWin{elevated: false}
+			out := &bytes.Buffer{}
+			e := Env{In: strings.NewReader(tc.in), Out: out, Win: win}
+			if code := Run(context.Background(), e); code != exitFail {
+				t.Fatalf("exit = %d, want %d; out:\n%s", code, exitFail, out.String())
+			}
+			if len(win.runElevArgs) != 0 {
+				t.Errorf("RunElevated called %d times, want 0", len(win.runElevArgs))
+			}
+		})
 	}
 }

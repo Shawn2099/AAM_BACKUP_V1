@@ -319,14 +319,30 @@ func QueryServiceConfig(name string) (ServiceConfig, error) {
 	if err != nil {
 		return ServiceConfig{}, err
 	}
-	return ServiceConfig{
+	sc := ServiceConfig{
 		Account:     cfg.ServiceStartName,
 		StartType:   mapStartType(cfg.StartType),
 		Delayed:     cfg.DelayedAutoStart,
 		BinaryPath:  cfg.BinaryPathName,
 		DisplayName: cfg.DisplayName,
 		Description: cfg.Description,
-	}, nil
+	}
+	if ras, rerr := s.RecoveryActions(); rerr == nil {
+		for _, r := range ras {
+			t := "none"
+			if r.Type == mgr.ServiceRestart {
+				t = "restart"
+			}
+			sc.Recovery = append(sc.Recovery, RecoveryAction{Type: t, Delay: r.Delay})
+		}
+	}
+	if rp, rerr := s.ResetPeriod(); rerr == nil {
+		sc.FailureResetPeriod = time.Duration(rp) * time.Second
+	}
+	if onNC, rerr := s.RecoveryActionsOnNonCrashFailures(); rerr == nil {
+		sc.FailureActionsOnNonCrash = onNC
+	}
+	return sc, nil
 }
 
 func mapSvcState(st svc.State) State {

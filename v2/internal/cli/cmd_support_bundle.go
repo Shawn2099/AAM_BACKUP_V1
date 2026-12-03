@@ -48,15 +48,13 @@ func cmdSupportBundle(env Env, args []string) int {
 		return ExitUsage
 	}
 
-	logger, closer, lerr := applog.Open(env.Paths.LogsDir(), applog.Options{Prefix: "aam", Console: env.Stderr, Now: env.Now})
-	if lerr != nil {
-		fmt.Fprintf(env.Stderr, "WARN: application log not written: %v\n", lerr)
+	logger := env.Log
+	if logger == nil {
 		logger = applog.Discard()
-	} else {
-		defer func() { _ = closer.Close() }()
 	}
 
 	doc := newLiveDoctorOps(env.Paths, env.Now)
+	doc.log = logger
 	seam := support.Env{
 		Paths:         env.Paths,
 		Now:           env.Now,

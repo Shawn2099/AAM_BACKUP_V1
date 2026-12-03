@@ -10,6 +10,9 @@ import (
 
 // RegisterEventSource registers the AamBackup Event Log source.
 func RegisterEventSource(source string) error {
+	if ok, err := EventSourceRegistered(source); err == nil && ok {
+		return nil
+	}
 	return eventlog.InstallAsEventCreate(source, eventlog.Error|eventlog.Warning|eventlog.Info)
 }
 

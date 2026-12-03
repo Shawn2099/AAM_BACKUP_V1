@@ -165,7 +165,7 @@ func checkWatchdogTask(_ context.Context, rs *runState) Check {
 	if !task.Enabled {
 		return failf("task %s is disabled: run aam install", winsys.TaskName)
 	}
-	if !strings.EqualFold(task.User, "SYSTEM") {
+	if !strings.EqualFold(task.User, "SYSTEM") && !strings.EqualFold(task.User, "S-1-5-18") && !strings.EqualFold(task.User, `NT AUTHORITY\SYSTEM`) {
 		return failf("task %s runs as %s, not SYSTEM: run aam install", winsys.TaskName, task.User)
 	}
 	var warns []string

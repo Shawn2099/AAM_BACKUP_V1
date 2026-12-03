@@ -17,6 +17,8 @@ func cmdInstall(env Env, args []string) int {
 	answersPath := fs.String("answers", "", "path to setup answers JSON")
 	quiet := fs.Bool("quiet", false, "non-interactive")
 	reportPath := fs.String("report", "", "write installation report to file")
+	upgrade := fs.Bool("upgrade", false, "upgrade existing installation in place")
+	newBin := fs.String("new-bin", "", "directory containing new binaries for --upgrade")
 	if err := fs.Parse(args); err != nil {
 		return ExitUsage
 	}
@@ -25,15 +27,32 @@ func cmdInstall(env Env, args []string) int {
 		return ExitUsage
 	}
 
-	sec := secrets.Open(env.Paths.Secrets(), winsys.DPAPI{})
-	res := setup.Install(context.Background(), setup.Deps{
-		Paths:   env.Paths,
-		Secrets: sec,
-		Now:     env.Now,
-	}, setup.Options{
-		AnswersPath: *answersPath,
-		Quiet:       *quiet,
-	})
+	var res setup.Result
+	if *upgrade {
+		res = setup.Upgrade(context.Background(), setup.Deps{
+			Paths: env.Paths,
+			Now:   env.Now,
+		}, setup.UpgradeOptions{
+			NewBinDir: *newBin,
+			Quiet:     *quiet,
+			CurrentUser: func() string {
+				if env.Win != nil {
+					return env.Win.CurrentUser()
+				}
+				return "cli"
+			},
+		})
+	} else {
+		sec := secrets.Open(env.Paths.Secrets(), winsys.DPAPI{})
+		res = setup.Install(context.Background(), setup.Deps{
+			Paths:   env.Paths,
+			Secrets: sec,
+			Now:     env.Now,
+		}, setup.Options{
+			AnswersPath: *answersPath,
+			Quiet:       *quiet,
+		})
+	}
 
 	if res.Report != "" {
 		_, _ = fmt.Fprint(env.Stdout, res.Report)

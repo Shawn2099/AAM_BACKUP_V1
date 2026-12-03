@@ -47,7 +47,7 @@ var (
 // AccountRights returns the user rights (for example SeBackupPrivilege) held directly by account, via LSA.
 // An account that holds no rights yields an empty list, not an error.
 func AccountRights(account string) ([]string, error) {
-	sid, _, _, err := windows.LookupSID("", account)
+	sid, _, _, err := windows.LookupSID("", stripLocalPrefix(account))
 	if err != nil {
 		return nil, fmt.Errorf("winsys: resolve %s: %w", account, err)
 	}

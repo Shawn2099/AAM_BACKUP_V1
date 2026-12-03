@@ -142,7 +142,7 @@ func Run(env Env, args []string) int {
 	}
 
 	switch verb {
-	case "run", "status", "install", "uninstall", "watchdog", "set-secret", "set-password", "mail-test", "decide", "doctor", "restore", "support-bundle":
+	case "run", "status", "install", "uninstall", "rollback", "watchdog", "set-secret", "set-password", "mail-test", "decide", "doctor", "restore", "support-bundle":
 	default:
 		fmt.Fprintf(env.Stderr, "Unknown command %q.\n", verb)
 		printUsage(env.Stderr)
@@ -154,15 +154,23 @@ func Run(env Env, args []string) int {
 		return ExitNotElevated
 	}
 
-	// 22 s6.1 step 6: every verb except version opens the app log once, after the elevation gate. restore elevates
-	// itself first (spec 23 s6.1), so a standard user's run does not open the log here: that open would print a WARN
-	// before the elevation prompt. The elevated copy opens it.
+	// 22 s6.1 step 6: every verb except version and watchdog opens the app log once, after the elevation gate.
+	// watchdog opens its own "watchdog" log. restore elevates itself first (spec 23 s6.1), so a standard user's run
+	// does not open the log here: that open would print a WARN before the elevation prompt. The elevated copy opens it.
 	log, closeLog := applog.Discard(), func() {}
-	if verb != "restore" || env.Win.IsElevated() {
+	if (verb != "restore" || env.Win.IsElevated()) && verb != "watchdog" {
 		log, closeLog = openVerbLog(env)
 	}
 	defer func() { closeLog() }()
 	env.Log = log
+	if r, ok := env.Run.(liveRunOps); ok && r.log == nil {
+		r.log = log
+		env.Run = r
+	}
+	if d, ok := env.Doctor.(liveDoctorOps); ok && d.log == nil {
+		d.log = log
+		env.Doctor = d
+	}
 
 	switch verb {
 	case "status":
@@ -173,6 +181,8 @@ func Run(env Env, args []string) int {
 		return cmdInstall(env, rest)
 	case "uninstall":
 		return cmdUninstall(env, rest)
+	case "rollback":
+		return cmdRollback(env, rest)
 	case "watchdog":
 		return cmdWatchdog(env, rest)
 	case "set-secret":

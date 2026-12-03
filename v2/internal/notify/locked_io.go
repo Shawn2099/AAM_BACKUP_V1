@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"aam/internal/buildinfo"
 	"aam/internal/core/faults"
 	"aam/internal/core/status"
 	"aam/internal/runlog"
@@ -82,7 +83,15 @@ func (n *Notifier) lockedRows(ctx context.Context, run store.Run) ([]LockedRow, 
 	sort.SliceStable(all, func(i, j int) bool { return all[i].ID > all[j].ID })
 
 	rows := make([]LockedRow, 0, len(all))
+	seenNight := make(map[string]bool, len(all))
 	for _, r := range all {
+		if !r.ScheduledFor.IsZero() {
+			night := r.ScheduledFor.In(buildinfo.IST()).Format("2006-01-02")
+			if seenNight[night] {
+				continue
+			}
+			seenNight[night] = true
+		}
 		paths, ok := lockedRowPaths(r)
 		if !ok {
 			if r.ID == run.ID && n.d.Log != nil {

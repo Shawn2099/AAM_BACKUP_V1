@@ -58,8 +58,8 @@ func checkRecipients(_ context.Context, rs *runState) Check {
 	if len(alerts) == 0 && len(reports) == 0 {
 		return failf("no recipients: add an address to alerts and to reports in config")
 	}
-	seen := map[string]bool{}
 	for _, list := range [][]string{alerts, reports} {
+		seen := map[string]bool{}
 		for _, a := range list {
 			if _, err := netmail.ParseAddress(a); err != nil {
 				return failf("a recipient address does not parse: fix the alerts or reports list in config")

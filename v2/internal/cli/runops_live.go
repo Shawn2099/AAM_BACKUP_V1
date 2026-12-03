@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
+	"log/slog"
 	"os"
 	"os/signal"
 	"time"
@@ -29,6 +29,7 @@ import (
 type liveRunOps struct {
 	paths paths.Paths
 	now   func() time.Time
+	log   *slog.Logger
 }
 
 // newLiveRunOps builds the live RunOps used by Main.
@@ -36,28 +37,25 @@ func newLiveRunOps(p paths.Paths, now func() time.Time) liveRunOps {
 	return liveRunOps{paths: p, now: now}
 }
 
-// runSession is one open foreground composition: store, notify, runner and the log.
+// runSession is one open foreground composition: store, notify and runner.
 type runSession struct {
-	fg       *app.Foreground
-	logClose io.Closer
+	fg *app.Foreground
 }
 
 func (s *runSession) close() {
 	_ = s.fg.DB.Close()
-	_ = s.logClose.Close()
 }
 
-// open loads the config, opens the log and the store in mode, and builds the foreground app. Store errors are
+// open loads the config, opens the store in mode, and builds the foreground app. Store errors are
 // returned unwrapped-or-%w so that errors.Is(err, store.ErrReaderVersion) works in cmd_run.go.
 func (o liveRunOps) open(mode store.Mode) (*runSession, error) {
 	cfg, _, err := config.LoadAndValidate(o.paths.Config(), config.DefaultEnv())
 	if err != nil {
 		return nil, fmt.Errorf("config error: %w", err)
 	}
-	log, logCloser, err := applog.Open(o.paths.LogsDir(), applog.Options{Prefix: "aam", Console: os.Stderr, Now: o.now})
-	if err != nil {
+	log := o.log
+	if log == nil {
 		log = applog.Discard()
-		logCloser = io.NopCloser(nil)
 	}
 
 	db, _, err := store.Open(context.Background(), store.OpenOptions{Mode: mode, Root: o.paths.Root, Now: o.now})
@@ -66,17 +64,15 @@ func (o liveRunOps) open(mode store.Mode) (*runSession, error) {
 		db, _, err = store.Open(context.Background(), store.OpenOptions{Mode: store.ModeCreate, Root: o.paths.Root, Now: o.now})
 	}
 	if err != nil {
-		_ = logCloser.Close()
 		return nil, err
 	}
 
 	fg, err := app.NewForeground(o.paths, cfg, secrets.Open(o.paths.Secrets(), winsys.DPAPI{}), log, db, o.now)
 	if err != nil {
 		_ = db.Close()
-		_ = logCloser.Close()
 		return nil, fmt.Errorf("run setup: %w", err)
 	}
-	return &runSession{fg: fg, logClose: logCloser}, nil
+	return &runSession{fg: fg}, nil
 }
 
 // Enqueue writes the manual QUEUED rows while the service runs (22 s6.2 step 3).

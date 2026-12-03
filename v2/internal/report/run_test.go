@@ -170,8 +170,8 @@ func runOneMail(t *testing.T, s *runFakeSender) notify.ReportMail {
 // runCSVBody returns the bytes of the single CSV attachment of a mail, or fails the test.
 func runCSVBody(t *testing.T, m notify.ReportMail) []byte {
 	t.Helper()
-	if len(m.Attachments) != 1 {
-		t.Fatalf("mail has %d attachments, want 1", len(m.Attachments))
+	if len(m.Attachments) != 2 {
+		t.Fatalf("mail has %d attachments, want 2 (CSV + PDF)", len(m.Attachments))
 	}
 	return m.Attachments[0].Data
 }
@@ -395,11 +395,14 @@ func TestRPT027Run_WeeklyPeriodSubjectAttachmentAndLinks(t *testing.T) {
 	if want := "[AAM REPORT] Firm - Weekly backup report 2026-11-17..2026-11-23"; m.Subject != want {
 		t.Errorf("subject = %q, want %q", m.Subject, want)
 	}
-	if len(m.Attachments) != 1 {
-		t.Fatalf("attachments = %d, want 1", len(m.Attachments))
+	if len(m.Attachments) != 2 {
+		t.Fatalf("attachments = %d, want 2", len(m.Attachments))
 	}
 	if a := m.Attachments[0]; a.Name != "aam-weekly-2026-11-23.csv" || a.ContentType != "text/csv" {
-		t.Errorf("attachment = (%q, %q), want (aam-weekly-2026-11-23.csv, text/csv)", a.Name, a.ContentType)
+		t.Errorf("attachment[0] = (%q, %q), want (aam-weekly-2026-11-23.csv, text/csv)", a.Name, a.ContentType)
+	}
+	if a := m.Attachments[1]; a.Name != "aam-weekly-2026-11-23.pdf" || a.ContentType != "application/pdf" || !bytes.HasPrefix(a.Data, []byte("%PDF-")) {
+		t.Errorf("attachment[1] = (%q, %q, len=%d), want (aam-weekly-2026-11-23.pdf, application/pdf, %%PDF-)", a.Name, a.ContentType, len(a.Data))
 	}
 	if !strings.Contains(m.HTML, runStatusLink) {
 		t.Errorf("HTML has no link %q", runStatusLink)
@@ -511,8 +514,8 @@ func TestRPT031Run_SamePeriodGivesSameOutputOnEveryRun(t *testing.T) {
 		if m.HTML != first.HTML {
 			t.Errorf("run %d HTML differs from run 1", i+1)
 		}
-		if len(m.Attachments) != 1 || m.Attachments[0].Name != "aam-weekly-2026-11-23.csv" {
-			t.Errorf("run %d attachment = %v, want one named aam-weekly-2026-11-23.csv", i+1, m.Attachments)
+		if len(m.Attachments) != 2 || m.Attachments[0].Name != "aam-weekly-2026-11-23.csv" || m.Attachments[1].Name != "aam-weekly-2026-11-23.pdf" {
+			t.Errorf("run %d attachments = %v, want CSV + PDF for 2026-11-23", i+1, m.Attachments)
 			continue
 		}
 		if !bytes.Equal(m.Attachments[0].Data, first.Attachments[0].Data) {
