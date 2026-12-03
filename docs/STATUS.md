@@ -1,0 +1,123 @@
+# Status
+
+As of 2026-12-03, commit `6c73bca`, branch `aam-rclone-go`. `go test ./...` passes in `v2/`. The tests mostly use fake rclone, NAS, cloud and mail, so a pass does not prove behaviour on real hardware. Paths below are under `v2/`.
+
+**Confidence** in the review findings:
+
+- **Checked**: the key code was read a second time.
+- **Reported**: found by one review agent (by code trace or a small repro), not rechecked.
+
+Nothing was tested against a real NAS, cloud bucket or installed service. The simulator and test helpers were not reviewed. The race detector could not run.
+
+## 1. What exists
+
+| Area | State |
+|---|---|
+| NAS and cloud backup with rclone 1.76.0, scheduled and manual runs, catch-up, retry, crash recovery | Built |
+| After-backup check (cloud: sizes only; NAS: checksums of copied files) and weekly full audit | Built, see R4 |
+| Weekly and monthly reports, mailed and downloadable | Built, see R8 |
+| Financial-year folders, overlap, retirement, April deadline | Built, see R5 |
+| Dashboard, settings, decisions | Built, see R7 and A9 |
+| Restore (NAS by copy, cloud by `aam restore`, current versions only) | Built, see A10 |
+| Safety guards: mass deletion, empty source, unknown destination | Built |
+| Watchdog | Built but not working, see R1 and R2 |
+| Installer, upgrade, rollback | Not usable, see I1 to I6 |
+| Manual-only or off per target | Missing |
+| "Send report now" | Missing |
+
+## 2. Gaps against decisions
+
+| Gap | Decision |
+|---|---|
+| Older cloud copies depend on bucket versioning and lifecycle settings made by hand; the program does not enforce them. | P24 |
+| `healthcheck_url` is empty by default and the watchdog does not work, so a stopped or powered-off server may tell nobody. | P8, P27 |
+| The overdue alert is designed to fire only after the schedule period plus the maximum run hours plus 2 hours without a good run (about 30 to 32 hours for daily defaults; from the archived design, not rechecked in code). | P8 |
+| Warnings are still mailed. | C1 |
+| No VSS snapshot; the service runs as a limited account, not Local System. | P51, P52 |
+| Tested with real rclone on a local folder: on the NAS, a changed file that is locked or denied leaves the main folder before the new copy can be read. That it lands in `_versions` is likely but not confirmed (`archive/LOCKED_FILES_PROOF.md`). | P46 |
+| Same test: while any file is unreadable, no deletions are applied, so the copy stops matching the source. | P30, P43 |
+| A run's time budget counts from its scheduled time, so waiting in the queue can turn it into MISSED. | P53 |
+| Large deletions are held for approval instead of applied and reported. | P43 |
+| Only shared admin and viewer passwords; no per-person login. | P44 |
+| A wrong clock does not pause backups. | P29 |
+| No manual-only setting. | C3 |
+| Old NAS versions are purged when the clock cannot be checked, so a forward date jump could delete all of them (code read, `internal/nas/versions.go:136`; not run). | P55 |
+| Locked files give a PARTIAL run and the older NAS copy leaves the live folder into `_versions`, where the 90-day purge applies. | P26 |
+| Year folder names must match exactly; variants in case or spacing are not accepted (not rechecked in code). | P17 |
+| The installer script has wrong file paths and should fail to compile (not run). | C6 |
+
+## 3. Review findings
+
+### Most serious
+
+| ID | Finding | Where | Confidence |
+|---|---|---|---|
+| R1 | `aam watchdog` is started without the Windows interface, so it never restarts or kills a dead or hung service. | `internal/cli/cmd_watchdog.go:25`, `internal/watchdog/watchdog.go:133` | Checked |
+| R2 | The watchdog's notifier has no secrets, so its alerts are never mailed. A failed service start raises nothing. | `internal/watchdog/watchdog.go:216`, `:150` | Checked |
+| R3 | After the clock has been ahead and is corrected, scheduled jobs stop silently until real time catches up. | `internal/core/sched/tick.go:264` | Checked |
+| R4 | The weekly audit reports VERIFIED without comparing when the last *good* backup had nothing to copy, even if later backups failed. | `internal/core/audit/audit.go:263` | Checked |
+| R5 | A copy-only run with locked files can retire the old financial year. | `internal/core/runner/runner.go:723`, `fystate.go:34` | Checked |
+| R6 | One source folder that cannot be listed fails the dry run, so nothing is copied. | `internal/core/runner/measure.go:715` | Reported |
+| R7 | Changed bucket, share and other destination settings do not reach the running service until a restart, although the page says saved. | `internal/app/app.go:129`, `internal/web/h_settings.go:549` | Checked |
+| R8 | A report can show PROTECTED for a week with missed nights, because a gap is dated at its first night. | `internal/core/runner/occurrence.go:309`, `internal/report/run.go` | Reported |
+
+### Install and upgrade
+
+| ID | Finding | Where | Confidence |
+|---|---|---|---|
+| I1 | The installer passes the install folder as the new-binaries folder, so every upgrade fails after stopping the service. The fresh-install step passes no answers file. | `installer/aam.iss:37`, `internal/setup/upgrade.go:209` | Arguments checked; effect reported |
+| I2 | A failed upgrade does not restart the service or restore the old binary. | `internal/setup/upgrade.go:264` | Reported |
+| I3 | Rollback and upgrade abort when the service is already stopped. | `internal/winsys/service_windows.go:234` | Reported |
+| I4 | Upgrade does not wait for a running backup or run the follow-up check. | `internal/cli/cmd_install.go:28` | Reported |
+| I5 | Upgrade overwrites a custom service account. | `internal/setup/upgrade.go:264` | Reported |
+| I6 | The service path may be written unquoted; a source-parent permission is inherited by subfolders. | `internal/winsys`, `internal/setup` | Reported |
+
+### Backup behaviour
+
+| ID | Finding | Where | Confidence |
+|---|---|---|---|
+| B1 | NAS restore is likely to hang when `nas.path` is a bare share (`\\host\share`). | `internal/rclone/argv.go:402` | Code checked; hang not reproduced |
+| B2 | File and folder names in error text select the cloud fault code (a folder named `Billing` reads as a billing fault). | `internal/rclone/transport.go:44` | Reported |
+| B3 | `$Recycle.Bin` is not excluded when its letter case differs. The recycle bin names are also missing from the empty-source ignore list. | `internal/rclone/argv.go:45`, `internal/core/runner/measure.go:37` | Reported |
+| B4 | A source or year folder that is a junction is reported unreadable. | `internal/source/walk.go:46` | Reported |
+| B5 | Unreadable subfolders can produce a successful "nothing to back up". | `internal/core/runner/measure.go:664` | Reported |
+| B6 | Guard inputs read as "fine" when a database read fails. | `internal/core/runner/measure.go:452`, `:123`, `:146` | Reported |
+| B7 | Stopping the service during early phases records a crash. | `internal/core/runner/runner.go:565` | Reported |
+| B8 | The worker retries with no delay when a run cannot be started. | `internal/core/runner/runner.go:190` | Reported |
+| B9 | A failed `copied.txt` write still allows SUCCESS. | `internal/core/runner/runner.go:683` | Reported |
+| B10 | A failed final write leaves a run RUNNING until restart. | `internal/core/runner/terminal.go:35` | Reported, plausible |
+| B11 | A running run can be reported as superseded. | `internal/core/runner/occurrence.go:327` | Reported, plausible |
+| B12 | System tools are started by bare name; a stray `rclone.conf` would be read. | `internal/winsys/systool_windows.go:25`, `internal/rclone/exec.go` | Reported, plausible |
+
+### Alerts, dashboard, diagnostics
+
+| ID | Finding | Where | Confidence |
+|---|---|---|---|
+| A1 | Old crash alerts are mailed again after every restart. | `internal/core/runner/sweep.go:48` | Reported by two agents |
+| A2 | Failed reminders are retried about every minute. | `internal/notify/notify.go:1043` | Reported |
+| A3 | The same alert can be mailed twice. | `internal/notify/notify.go:341`, `:862` | Reported |
+| A4 | A lost report or one-off warning is never retried. | `internal/core/runner/maintrow.go:77` | Reported |
+| A5 | After an SMTP password change the fallback mail still uses the old one. | `internal/web/h_secrets.go:113` | Reported |
+| A6 | Locked files send one mail per file with no limit. | `internal/notify/locked_io.go:136` | Reported |
+| A7 | `last_good_alerts.json` is not access-restricted. | `internal/notify/lastgood.go:93` | Reported |
+| A8 | `aam doctor` cannot read the real heartbeat file, so it never flags a hung service. | `internal/doctor/checks_service.go:126` | Reported, reproduced |
+| A9 | In whole-drive mode the status page always says "Action needed"; in year mode an extra whole-drive row appears. | `internal/web/view.go:106` | Checked |
+| A10 | `support-bundle --no-filenames` still includes client file names. | `internal/support/bundle.go:207`, `:702` | Reported |
+| A11 | Unauthenticated requests can probably tie up memory and block login. | `internal/web/server.go`, `login.go:81` | Reported, plausible |
+| A12 | HTML reports lose their styling in the dashboard. | `internal/web/h_report_download.go:66` | Reported |
+
+## 4. Not proven in real conditions
+
+No record found that these passed:
+
+- NAS backup end to end against a real remote NAS (an unresolved Windows error 1312 was seen on the test server).
+- Wake-on-LAN and NAS shutdown on real hardware.
+- Reading files the service account is denied, using backup privilege.
+- Installer on a clean machine; upgrade then rollback.
+- Code signing.
+- Real Gmail delivery of reports.
+- Cloud restore with real rclone and a real bucket.
+- A two-week unattended run.
+- A real April rollover (simulated only).
+
+`internal/rclone/locked_proof_windows_test.go` fails on purpose when `AAM_TEST_RCLONE` is set (see `archive/LOCKED_FILES_PROOF.md`).

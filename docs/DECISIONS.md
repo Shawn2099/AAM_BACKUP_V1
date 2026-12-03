@@ -1,0 +1,95 @@
+# Decisions
+
+Newest owner decisions win. Anything under `archive/` is not binding.
+
+## 2026-12-03
+
+| ID | Decision |
+|---|---|
+| P1 | Documents: `PRD`, `ARCHITECTURE`, `SCENARIOS`, `DECISIONS`, `STATUS`, `REFERENCE`, `RUNBOOK`. All earlier documents are archived. |
+| P2 | Architecture is agreed from the PRD before any code is fixed. |
+| P3 | One client (one firm) now. Make the product general where possible. |
+| P4 | It runs by itself and resolves most problems itself. The client calls us for a restore or when something is broken. |
+| P5 | Target machine: Windows Server 2016, normally on 24 hours, sometimes off for a while. |
+| P6 | Open files (for example Tally) are possible, but not always. |
+| P7 | Keep backups forever, including retired financial-year copies. *Refined by P24 for files deleted or changed at the source.* |
+| P8 | Someone must know within 24 hours, sooner if possible, when backups stop. |
+| P9 | Ransomware protection is out of scope. |
+
+### Core flow (2026-12-03, later the same day)
+
+| ID | Decision |
+|---|---|
+| P10 | The core is automatic backup of one source to GCS and NAS with rclone, in whole mode (everything) or FY mode (year folders only). Email, reports and UI are add-ons. |
+| P11 | FY mode: current year; from 31 December also the next year; from 1 April a final backup of the old year, retried daily; the old year retires only when it succeeds or the user accepts. |
+| P12 | Older years are bulk backed up separately, by hand. The program picks up the current year, and the next year if present, and moves its year pointer automatically. |
+| P13 | Retired means no more backups. Watching retired years for later changes is out of scope. |
+| P14 | A final backup counts only if it started on or after 1 April, skipped or locked no file, and passed verification. NAS and cloud retire separately. |
+| P15 | The old year is retried every day until 30 April. After that it **stops**, and resumes only if the user clicks "7 more days". |
+| P16 | FY mode ignores everything outside year folders. Whole mode backs up everything. |
+| P17 | Use an existing year folder if there is one, else create it. Tolerate differences in case, spaces and similar. |
+| P18 | Verification is selectable in settings. Default: quick check daily, full check weekly. |
+| P19 | Everything is configurable, separately for NAS and cloud. |
+| P20 | Restore is out of scope for now; to be added later. |
+| P21 | Source year folders are picked up where they are. Both destinations start as new, clean locations. |
+| P22 | The program always checks that the clock is correct, using internet time, and corrects for or fixes a wrong clock. |
+| P23 | Bulk backup of old years may become a separate module later. The core comes first. The program only cares about what it has backed up itself. |
+| P24 | Each destination mirrors the source. Cloud keeps older copies through the bucket's lifecycle setting; the NAS keeps deleted files in `_versions` for 90 days. |
+| P25 | About 200 GB per year of data. |
+| P26 | Open files: retry later and name files that stay uncopied. No VSS for now. |
+| P27 | Outside heartbeat service: future scope. |
+| P28 | Two mail lists: reports, and alerts. Firm staff receive the mails and tell us. |
+
+| P29 | Wrong clock: send a mail and **pause**. |
+| P30 | Retired and year copies are never removed. Only files changed or deleted at the source are set aside, so the backup stays a clone of the source. |
+| P31 | Frequencies are fully configurable by the user, from daily to monthly and anything in between. |
+| P32 | Unusually many deletions: copy the changed files, hold the deletions, mail for 3 days. The user may approve in the UI, applied at the next or a manual backup. After 3 days they may be applied. |
+| P33 | Installed in April: only the current year is tracked. |
+| P34 | The bucket lifecycle keeps old versions for 90 days. |
+| P35 | Only critical and urgent matters go by mail. Do not spam. |
+
+| P36 | Source is a local disk (`E:`) on the Windows Server 2016 machine where the program is installed. The NAS is a second Windows server on the same local network. |
+| P37 | Keep today's default timings. Schedules, run-time budgets and speed limits (capped or uncapped) are adjustable in settings. |
+| P38 | Any user may approve. Every action is kept in an audit trail. |
+| P39 | Support is through remote desktop tools. |
+| P40 | The client owns the GCS bucket and the sending email account. |
+| P41 | The weekly report shows backed up or not per destination and year, deletions, uncopied files and space left. Updates are installed by hand with the new installer. |
+| P42 | NAS and cloud hold the same data but never block each other. |
+| P43 | Large deletions are **not held** (replaces P32): they are applied, kept 90 days in versions, and reported by a critical mail (3 days, or 1 is acceptable). |
+| P44 | Each person has their own login. |
+| P45 | The large-deletion mail goes once a day for 3 days and is retried until sent. |
+| P46 | A file is removed from the main folder only after it has been moved to the versions folder. |
+| P47 | Other deletions are applied even when a file cannot be read. A folder that cannot be listed keeps its backup copy untouched. |
+| P48 | An admin adds and removes the personal logins. |
+| P49 | The year and clock behaviour and the critical mail list are approved. |
+| P50 | The server's `E:` drive is also a file share used from staff PCs. |
+| P51 | Use VSS: back up from a snapshot of the source drive. Replaces "no VSS" in P26 and C4. |
+| P52 | The service runs as Local System. |
+| P53 | One backup job at a time, in one queue. A failed destination never stops the other, but a long run makes it wait. Refines P42. |
+| P54 | If VSS fails, back up from the drive itself. |
+| P55 | For now, back up **only when internet time confirms the clock**. To be revisited in a later version. |
+| P56 | The next year's folder is created in any case; it is backed up only under P55. |
+| P57 | Backups may run any time between 23:00 and 06:00. Replaces the timings in P37. |
+| P58 | The large first upload is a separate task, not part of the nightly design. |
+| P59 | The NAS is normally off: wake it, work, shut it down. |
+| P60 | The server does not usually restart at night; move the update time if it clashes. |
+| P61 | Outside heartbeat: leave provision for it now, build it in v2. |
+| P62 | All jobs, including the weekly full check, run after hours (P57) on every day of the week. |
+| P63 | NAS wake and shutdown are proven on the real servers during testing, after the build. |
+
+## Carried over from the archived feature checklist
+
+Recorded there as decided on 2026-12-03. To be confirmed when `PRD.md` is written.
+
+| ID | Decision |
+|---|---|
+| C1 | Warnings show on the dashboard only, with no mail. |
+| C2 | Locked files on 1 April: do not retire the old year. Retry every night for one month, then ask the user. |
+| C3 | A manual-only target still reminds the user when its copy is old, and before the April deadline. |
+| C4 | VSS is out of scope for now. See P26. |
+| C5 | UI improvements come later. |
+| C6 | Install is by EXE and must work on Windows Server 2016, Windows 10 and Windows 11. |
+
+## Open questions
+
+The open items are listed in `PRD.md`, section 9.
