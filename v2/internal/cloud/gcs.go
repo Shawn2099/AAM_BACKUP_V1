@@ -64,7 +64,7 @@ func (g *GCS) Remote(p target.Pass) string {
 	if p.FY == "" {
 		return g.Root()
 	}
-	return g.Root() + "/" + p.FY
+	return g.Root() + "/" + p.Dir()
 }
 
 // Env returns the rclone named-remote environment variables populated by Prepare.

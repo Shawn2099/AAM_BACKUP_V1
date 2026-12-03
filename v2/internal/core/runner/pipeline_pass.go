@@ -29,13 +29,23 @@ import (
 
 func asFault(err error, fe **target.FaultError) bool { return errors.As(err, fe) }
 
-// passSource is the source folder of a pass under root: root\FY in year mode, root itself in whole mode. root is
-// never cleaned (a snapshot or volume root keeps its form).
-func (b *backupRun) passSource(root, fyName string) string {
-	if b.cfg.Source.Mode == "fy" && fyName != "" {
-		return source.JoinRel(root, fyName)
+// passSource is the source folder of a pass under root: root\<the year's folder> in year mode (as resolved by
+// fy.PlanPass, planYearFolder), root itself in whole mode. root is never cleaned (a snapshot or volume root keeps
+// its form).
+func (b *backupRun) passSource(root string, plan *fy.PassPlan) string {
+	if b.cfg.Source.Mode == "fy" && plan != nil {
+		return source.JoinRel(root, plan.Folder.Source)
 	}
 	return root
+}
+
+// passRemote is the destination folder of a pass: the year's remembered or own folder name (P117, FY-3).
+func passRemote(tgt target.Target, row store.Run, plan *fy.PassPlan) string {
+	p := target.Pass{FY: row.FY, PassOrder: row.PassOrder}
+	if plan != nil {
+		p.Folder = plan.Folder.Dest
+	}
+	return tgt.Remote(p)
 }
 
 // attempt is one rclone sync attempt with its log evidence.
@@ -254,8 +264,17 @@ func (b *backupRun) runPass(ctx context.Context, p *passRow) {
 		}
 		row = p.row
 	}
-	readSrc := b.passSource(b.snap.ReadPath(), row.FY)
-	driveSrc := b.passSource(b.cfg.Source.Path, row.FY)
+	// The year's folder, from the listing of the root this pass reads (P17, P117, P78, P192). Resolved again on a
+	// retry from the live drive, whose root differs.
+	plan, code := r.planYearFolder(ctx, row, b.cfg.Source.Mode, b.snap.ReadPath())
+	if code != "" {
+		b.finishPass(ctx, p, failTerm(code), false, nil, "year_folder")
+		return
+	}
+	p.yf = plan
+	r.recordYearFolder(ctx, row.ID, plan)
+	readSrc := b.passSource(b.snap.ReadPath(), plan)
+	driveSrc := b.passSource(b.cfg.Source.Path, plan)
 
 	// S6: guards.
 	s6 := b.tr.start("S6", row.ID, row.FY, map[string]any{"read_path": readSrc})
@@ -270,7 +289,11 @@ func (b *backupRun) runPass(ctx context.Context, p *passRow) {
 		b.transferPass(ctx, p, readSrc, guardRunResult{Proceed: true})
 		return
 	}
-	gr := r.runGuardsAndPlan(ctx, row, b.tgt, p.dir, b.cfg, readSrc, driveSrc)
+	gr := r.runGuardsAndPlan(ctx, row, b.tgt, p.dir, b.cfg, readSrc, driveSrc, plan)
+	if plan != nil && plan.Folder.Source != "" {
+		// create_folder may have found or made the year's folder under another name (P182).
+		readSrc = b.passSource(b.snap.ReadPath(), plan)
+	}
 	d6["verdicts"] = gr.Verdicts
 	if !gr.Proceed {
 		term := store.Terminal{Status: string(status.Failed), StatusReason: "fault", FaultCode: ptrStr(faults.CodeSYS13)}
@@ -390,11 +413,13 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 	s7 := b.tr.start("S7", row.ID, row.FY, share)
 	defer s7.endIfOpen(flowtrace.Fail, "aborted")
 	if p.live == nil {
+		// The copy starts: the year's destination folder name is fixed now (P117).
+		r.rememberYearFolder(ctx, row, p.yf)
 		_ = r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.StartTransfer(ctx, row.ID, syncStarted) })
 		_ = r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.SetMode(ctx, row.ID, transferModeSync, nil) })
 	}
 
-	remote := b.tgt.Remote(target.Pass{FY: row.FY})
+	remote := passRemote(b.tgt, row, p.yf)
 	var backupDir string
 	if v, ok := b.tgt.(target.Versioned); ok {
 		// One `_versions` folder per night: the rerun, the live-drive retry and any repair use the first attempt's

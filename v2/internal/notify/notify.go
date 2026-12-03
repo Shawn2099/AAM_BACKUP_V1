@@ -277,6 +277,19 @@ func (n *Notifier) closeMatchingForRun(ctx context.Context, run store.Run, info 
 	if err != nil {
 		return err
 	}
+	if targetPtr != nil && run.Job == "backup" && run.FY != "" {
+		// The year-folder incidents have no target (one per year for every destination, P192): a pass of either
+		// destination may close them.
+		all, err := n.d.DB.OpenIncidents(ctx, nil)
+		if err != nil {
+			return err
+		}
+		for _, inc := range all {
+			if inc.Class == "yearfolder" && inc.Target == "" {
+				open = append(open, inc)
+			}
+		}
+	}
 	// The runner does not pass the verdicts; they are in the row it just finished. Without them
 	// no guard block would ever close.
 	passed := info.Verdicts
@@ -422,6 +435,9 @@ func (n *Notifier) raiseForRun(ctx context.Context, run store.Run, info RunEndIn
 		"fy":     run.FY,
 		"job":    run.Job,
 	}
+	if f.Class == "yearfolder" {
+		yearFolderVars(vars, run.DetailJSON, n.cfg())
+	}
 	ev := Event{
 		Code:   code,
 		Target: run.Target,
@@ -511,6 +527,11 @@ func (n *Notifier) raiseWithFollowup(ctx context.Context, ev Event, job, runStat
 	if f.Class == "clock" {
 		// One PC clock, one incident for all targets and years (04 F-CLOCK): the key is clock:-:-.
 		keyTarget, keyFY = "", ""
+	}
+	if f.Class == "yearfolder" {
+		// AAM-FY-05, AAM-FY-06: the NAS and the cloud read the same source folder, so one incident and one mail
+		// per year (P164, P192).
+		keyTarget = ""
 	}
 	key := IncidentKey(f.Class, keyTarget, keyFY, ev.Code, ev.Extra)
 

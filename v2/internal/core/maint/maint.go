@@ -139,7 +139,7 @@ func (j *Job) Run(ctx context.Context, row store.Run) Result {
 
 	// Step 4: FY folders (fy mode and fyOK only, 07 s6.15 step 4).
 	if cfg != nil && cfg.Source.Mode == fy.ModeFY && fyOK {
-		err := j.createFYFolders(now, cfg)
+		err := j.createFYFolders(ctx, now, cfg)
 		res.Steps = append(res.Steps, StepResult{Name: stepFYFolders, OK: err == nil, Err: errText(err)})
 		if err != nil && res.Fault == "" {
 			res.Fault = faults.CodeFY03

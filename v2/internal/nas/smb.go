@@ -199,7 +199,7 @@ func (s *SMB) Remote(p target.Pass) string {
 		}
 		return s.root
 	}
-	return s.root + `\` + p.FY
+	return s.root + `\` + p.Dir()
 }
 
 // Env returns nil: the SMB session comes from WNetAddConnection2W in the service logon

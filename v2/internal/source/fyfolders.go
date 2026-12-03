@@ -130,3 +130,23 @@ func ReadmeText(f fy.FY, now time.Time) string {
 			"You may keep or delete this note; the backup does not need it.\r\n",
 		f.Name(), f.StartYear, f.Next().StartYear, date)
 }
+
+// ListDirs returns the names of root's direct subfolders, the facts fy.PlanPass decides a year's folders from.
+// Files, links and junctions are left out (P16, P178: only folders can be year folders). A root that does not
+// exist is ErrSourceMissing; one that cannot be listed is ErrSourceUnreadable, never "no folder".
+func ListDirs(root string) ([]string, error) {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("%w: %v", ErrSourceMissing, err)
+		}
+		return nil, fmt.Errorf("%w: %v", ErrSourceUnreadable, err)
+	}
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() {
+			out = append(out, e.Name())
+		}
+	}
+	return out, nil
+}

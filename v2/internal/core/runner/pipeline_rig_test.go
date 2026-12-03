@@ -184,9 +184,9 @@ func (t *pipeTarget) Remote(p target.Pass) string {
 		return t.root
 	}
 	if t.kind == "cloud" {
-		return t.root + "/" + p.FY
+		return t.root + "/" + p.Dir()
 	}
-	return t.root + `\` + p.FY
+	return t.root + `\` + p.Dir()
 }
 func (t *pipeTarget) Env() []string          { return nil }
 func (t *pipeTarget) RedactValues() []string { return []string{"s3cr3t-key"} }
@@ -236,6 +236,7 @@ func (d deviceFS) FirstRegularFile(ctx context.Context, root string, ignore []st
 func (d deviceFS) Mtimes(root string, rel []string) map[string]source.Mtime {
 	return source.Mtimes(d.real(root), rel)
 }
+func (d deviceFS) ListDirs(root string) ([]string, error) { return source.ListDirs(d.real(root)) }
 
 // ---- the rig ----
 

@@ -19,7 +19,23 @@ type Inputs struct {
 	FY         string
 	MayCreate  bool  // clock allows FY actions and source.path exists
 	MinFreeNAS int64 // MinFreeNASBytes constant passed by runner: free space the NAS must keep
+	// BackedUp: the year was backed up to this destination before (a destination folder name was fixed at its
+	// first backup, P117; fy.Remembered.BackedUp). Its missing folder is never created again (P78).
+	BackedUp bool
+	// SeveralFolders: more than one source folder matches the year (fy.PassPlan.Several). The year stops until
+	// only one is left (P192).
+	SeveralFolders bool
 }
+
+// Fault codes of the year-folder rules (faults.CodeFY05 and CodeFY06; L0 packages do not import each other, a
+// runner test keeps them equal).
+const (
+	// CodeYearFolderGone: a backed-up year folder is missing or renamed to something that no longer matches
+	// (P78, P115, P191).
+	CodeYearFolderGone = "AAM-FY-05"
+	// CodeYearFolderSeveral: two or more folders match one year (P192).
+	CodeYearFolderSeveral = "AAM-FY-06"
+)
 
 // Result is the next action or terminal guard outcome returned by Decide.
 type Result struct {
@@ -85,7 +101,35 @@ func Decide(m Measurement, in Inputs) Result {
 		}
 	}
 
-	// 5. FY folder creation (order 0 or 2, fy mode, MayCreate, not ParentMissing).
+	// 5a. P192: two or more folders match the year. The program cannot tell which is right: the year stops with
+	// one mail and resumes once only one is left. Any pass order, both destinations.
+	if in.Mode == "fy" && in.SeveralFolders && !m.Walk.ParentMissing {
+		verdicts = append(verdicts, Verdict{Guard: "FY", Verdict: "FAIL", Code: CodeYearFolderSeveral})
+		return Result{
+			Phase:    "guards",
+			Outcome:  "fail",
+			Code:     CodeYearFolderSeveral,
+			Reason:   "fault",
+			Verdicts: verdicts,
+		}
+	}
+
+	// 5b. P78, P115, P191: a year folder backed up before is missing (renamed to something that no longer
+	// matches, moved or deleted). The year stops with a critical mail; the folder is never created again, and the
+	// next run resumes once a matching folder is back. Any pass order. A missing source root stays AAM-SRC-01.
+	if m.Walk.Missing && !m.Walk.ParentMissing && in.Mode == "fy" && in.BackedUp {
+		verdicts = append(verdicts, Verdict{Guard: "FY", Verdict: "FAIL", Code: CodeYearFolderGone})
+		return Result{
+			Phase:    "guards",
+			Outcome:  "fail",
+			Code:     CodeYearFolderGone,
+			Reason:   "fault",
+			Verdicts: verdicts,
+		}
+	}
+
+	// 5. FY folder creation (order 0 or 2, fy mode, MayCreate, not ParentMissing). Only a year never backed up
+	// to this destination: the empty next-year folder deleted by staff is simply made again (P116).
 	if m.Walk.Missing && !m.Walk.ParentMissing && in.Mode == "fy" &&
 		(in.PassOrder == 0 || in.PassOrder == 2) && in.MayCreate && !m.FolderCreated {
 		return Result{

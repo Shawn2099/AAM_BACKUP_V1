@@ -59,9 +59,10 @@ type passRow struct {
 	dir     runlog.Dir
 	done    bool
 	started bool
-	pos     int        // 1-based place in the run's order (alternating, FY-11)
-	passEnd *time.Time // the end of this pass's time share; nil without a deadline
-	live    *liveRetry // set when the pass is retried from the live drive after its snapshot was lost (P175)
+	pos     int          // 1-based place in the run's order (alternating, FY-11)
+	passEnd *time.Time   // the end of this pass's time share; nil without a deadline
+	live    *liveRetry   // set when the pass is retried from the live drive after its snapshot was lost (P175)
+	yf      *fy.PassPlan // the year's folder (planYearFolder); nil in whole-drive mode
 }
 
 // backupRun is the state of one run.

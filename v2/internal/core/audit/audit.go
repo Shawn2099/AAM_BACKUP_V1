@@ -111,6 +111,8 @@ type Store interface {
 	SettingsWithPrefix(ctx context.Context, prefix string) (map[string]string, error)
 	GetTime(ctx context.Context, key string) (*time.Time, error)
 	HasGoodSince(ctx context.Context, target string, since time.Time) (bool, error)
+	// YearDestName is the destination folder name remembered for a year (P117) and whether a copy of it started.
+	YearDestName(ctx context.Context, target, fyName string) (string, bool, error)
 }
 
 // Notifier is the notify surface the audit uses (*notify.Notifier satisfies it).
@@ -390,8 +392,31 @@ func (j *Job) runRow(ctx context.Context, rw RowWriter, t target.Target, cfg *co
 	}
 	runDir := *row.RunDir
 	kind := rclone.Kind(t.Kind())
-	src := sourceRoot(cfg, occ.lease.ReadPath, row.FY)
-	remote := t.Remote(target.Pass{FY: row.FY})
+	plan, perr := j.yearFolder(ctx, cfg, row, occ.lease.ReadPath)
+	if perr != nil {
+		if ctx.Err() != nil {
+			return "", true, j.abandon(ctx, rw, row)
+		}
+		return "", false, fmt.Errorf("year folder row %d: %w", row.ID, perr)
+	}
+	if plan != nil && (len(plan.Several) > 1 || (plan.Missing && plan.BackedUp)) {
+		// The backup of this year is stopped (P78, P192): there is no one folder to compare.
+		code := faults.CodeFY05
+		if len(plan.Several) > 1 {
+			code = faults.CodeFY06
+			base["year_folder"] = map[string]any{"several": plan.Several}
+		} else {
+			base["year_folder"] = map[string]any{"source": plan.Folder.Source, "missing": true}
+		}
+		st, err := j.finish(ctx, rw, row, Outcome{Status: statusFailed, Fault: code, Detail: base})
+		return st, false, err
+	}
+	src := sourceRoot(cfg, occ.lease.ReadPath, row.FY, plan)
+	pass := target.Pass{FY: row.FY}
+	if plan != nil {
+		pass.Folder = plan.Folder.Dest
+	}
+	remote := t.Remote(pass)
 	excludeFile, excludeErr := j.writeOddExclude(ctx, src, runDir, extraExclude)
 	if excludeErr != nil {
 		if ctx.Err() != nil {
@@ -612,14 +637,40 @@ func (j *Job) entryTimes(src, remote string, kind rclone.Kind, entries []rclone.
 	return srcTimes, destTimes
 }
 
-// sourceRoot is the source folder of a pass under root (the snapshot read path, or the drive): the FY folder in
-// fy mode, root otherwise (the runner uses the same rule for transfers). root is never cleaned: a volume or
-// snapshot root keeps its trailing backslash.
-func sourceRoot(cfg *config.Config, root, fyName string) string {
+// sourceRoot is the source folder of a pass under root (the snapshot read path, or the drive): the year's folder
+// in fy mode (fy.PlanPass, the rule the runner uses for transfers; the canonical FY when no plan could be made),
+// root otherwise. root is never cleaned: a volume or snapshot root keeps its trailing backslash.
+func sourceRoot(cfg *config.Config, root, fyName string, plan *fy.PassPlan) string {
 	if cfg.Source.Mode == fy.ModeFY && fyName != "" {
+		if plan != nil {
+			return source.JoinRel(root, plan.Folder.Source)
+		}
 		return source.JoinRel(root, fyName)
 	}
 	return root
+}
+
+// yearFolder plans the year's folder of an audit row from the listing of root and the remembered destination
+// name (fy.PlanPass, P17, P117). nil in whole-drive mode, and when root cannot be listed: the check then reads the
+// canonical folder and reports what it finds, as before.
+func (j *Job) yearFolder(ctx context.Context, cfg *config.Config, row store.Run, root string) (*fy.PassPlan, error) {
+	if cfg.Source.Mode != fy.ModeFY || row.FY == "" {
+		return nil, nil
+	}
+	f, err := fy.Parse(row.FY)
+	if err != nil {
+		return nil, nil
+	}
+	dirs, lerr := source.ListDirs(root)
+	if lerr != nil {
+		return nil, nil
+	}
+	rem, copied, err := j.d.Store.YearDestName(ctx, row.Target, row.FY)
+	if err != nil {
+		return nil, err
+	}
+	p := fy.PlanPass(dirs, f, fy.RememberedOrLegacy(rem, f, copied))
+	return &p, nil
 }
 
 // readDiff parses a --combined file. ok is false when the file is missing or does not parse.
