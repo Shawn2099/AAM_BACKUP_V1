@@ -61,8 +61,8 @@ type TargetInput struct {
 	// backups started. With the install time, the later one starts the 14-day clock of a never-checked
 	// destination, so a NAS added to an old install does not warn at once.
 	BaselineSince time.Time
-	BackupRows  []store.Run
-	AuditRows   []store.Run
+	BackupRows    []store.Run
+	AuditRows     []store.Run
 	// CheckRows are the candidates for the last full check of each year, of any age: the newest terminal
 	// weekly_audit row ("Verify now") and the newest backup row whose detail.full_check records a check that ran
 	// (check nights, P118, P120). Build keeps the newest per year.
@@ -89,8 +89,8 @@ type Model struct {
 	// OffTargets are the destinations that are turned off (P165).
 	OffTargets []OffTarget
 	Exceptions []Exception
-	Mail          MailLine
-	Timeline      []TimelineDay
+	Mail       MailLine
+	Timeline   []TimelineDay
 	// DashboardURL is copied from Input (16 s3); the renderers read it, Build does not use it.
 	DashboardURL string
 }
@@ -737,6 +737,10 @@ func checkOf(r store.Run) (CheckLine, bool) {
 			line.Result = verify.FullVerified
 		case status.AuditFailed:
 			line.Result = verify.FullDifferences
+		case status.Success:
+			if r.StatusReason != nil && *r.StatusReason == status.ReasonNothingToCompare {
+				line.Result = verify.FullNothingToCompare
+			}
 		case status.AuditIncomplete:
 			line.Result = verify.FullIncomplete
 		}

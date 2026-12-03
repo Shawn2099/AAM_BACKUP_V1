@@ -122,7 +122,7 @@ func Allowed(job string, s Status) bool {
 		}
 	case "weekly_audit":
 		switch s {
-		case Queued, Running, Failed, Abandoned, Missed, Verified, PendingBackup, AuditIncomplete, AuditFailed:
+		case Queued, Running, Failed, Abandoned, Missed, Verified, PendingBackup, AuditIncomplete, AuditFailed, Success:
 			return true
 		}
 	case "weekly_report", "monthly_report", "maintenance":
@@ -135,7 +135,7 @@ func Allowed(job string, s Status) bool {
 }
 
 var allowedReasons = map[Status]map[string]bool{
-	Success:     {"": true, "no_changes": true, "nothing_to_do": true},
+	Success:     {"": true, "no_changes": true, "nothing_to_do": true, ReasonNothingToCompare: true},
 	Partial:     {"time_limit": true, "first_upload": true, "errors": true},
 	Failed:      {"fault": true, "unproven": true},
 	Blocked:     {"g1": true, "target": true},
@@ -144,6 +144,10 @@ var allowedReasons = map[Status]map[string]bool{
 	Retired:     {"accepted": true, "folder_retired": true},
 	CheckFailed: {"differences": true, "could_not_check": true},
 }
+
+// ReasonNothingToCompare is the status_reason of a SUCCESS weekly_audit row that compared no file (the year folder
+// is empty at both ends, R4). It is a clean result, never VERIFIED; the word is verify.FullNothingToCompare.
+const ReasonNothingToCompare = "nothing_to_compare"
 
 // ReasonClockAhead is the status_reason of a QUEUED row the scheduler ended without running because its
 // scheduled_for lies in the future: it was queued while the server clock was ahead, then the clock was corrected
@@ -190,6 +194,8 @@ func Label(s Status, reason string, lockedCount int) string {
 			return "No changes"
 		case "nothing_to_do":
 			return "Nothing to back up yet"
+		case ReasonNothingToCompare:
+			return "Checked, nothing to compare"
 		default:
 			return "Completed"
 		}

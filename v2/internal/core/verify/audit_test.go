@@ -75,12 +75,36 @@ func TestVER061_AuditExit0Clean(t *testing.T) {
 		}
 	})
 
-	t.Run("no parsed diff", func(t *testing.T) {
-		v := DecideAudit(AuditInput{Exit: 0, DiffParsed: false})
-		if v.Status != "VERIFIED" || v.Fault != "" {
-			t.Fatalf("%+v", v)
-		}
-	})
+}
+
+// TestR4_AuditNothingCompared: VERIFIED needs at least one compared file (ARCHITECTURE s12 [d6], P121). Exit 0
+// with no '=' entry (an empty year at both ends, an empty list, or no list at all) is "nothing to compare",
+// SUCCESS with reason nothing_to_compare as in the nightly check, never VERIFIED and never a fault.
+func TestR4_AuditNothingCompared(t *testing.T) {
+	cases := []struct {
+		name string
+		in   AuditInput
+	}{
+		{"empty diff", AuditInput{Exit: 0, DiffParsed: true}},
+		{"empty diff, empty slice", AuditInput{Exit: 0, DiffParsed: true, Entries: []Entry{}}},
+		{"no parsed diff", AuditInput{Exit: 0, DiffParsed: false}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			v := DecideAudit(c.in)
+			if v.Status == "VERIFIED" {
+				t.Fatalf("nothing compared reported VERIFIED: %+v", v)
+			}
+			if v.Status != "SUCCESS" || v.Reason != FullNothingToCompare || v.Fault != "" {
+				t.Fatalf("%+v, want SUCCESS / %s / no fault", v, FullNothingToCompare)
+			}
+		})
+	}
+	// One compared file is enough for VERIFIED.
+	v := DecideAudit(AuditInput{Exit: 0, DiffParsed: true, Entries: []Entry{{Sym: '=', Path: "a.txt"}}})
+	if v.Status != "VERIFIED" || v.Reason != "" {
+		t.Fatalf("%+v", v)
+	}
 }
 
 // TestVER062_AuditExit0Contradictory: exit 0 with a non-'=' entry is AUDIT_INCOMPLETE (contradictory).

@@ -10,6 +10,9 @@ const (
 	auditPending    = "PENDING_BACKUP"
 	auditIncomplete = "AUDIT_INCOMPLETE"
 	auditFailed     = "AUDIT_FAILED"
+	// auditNothing is the row status of a check that compared no file: SUCCESS with Reason FullNothingToCompare,
+	// the vocabulary of the nightly check (R4, ARCHITECTURE s12 [d6]). It is never VERIFIED.
+	auditNothing = "SUCCESS"
 
 	auditFaultFailed     = "AAM-AUD-01"
 	auditFaultIncomplete = "AAM-AUD-02"
@@ -36,7 +39,8 @@ type AuditInput struct {
 
 // AuditVerdict is the outcome of DecideAudit (13 s3.1).
 type AuditVerdict struct {
-	Status      string // VERIFIED | PENDING_BACKUP | AUDIT_INCOMPLETE | AUDIT_FAILED
+	Status      string // VERIFIED | PENDING_BACKUP | AUDIT_INCOMPLETE | AUDIT_FAILED | SUCCESS (nothing to compare)
+	Reason      string // "" | FullNothingToCompare (Status SUCCESS only)
 	Fault       string // "" | AAM-AUD-01 | AAM-AUD-02
 	Differences int
 	Pending     int
@@ -57,16 +61,22 @@ func DecideAudit(in AuditInput) AuditVerdict {
 	}
 
 	hasNonEq := false
+	same := 0 // '=' entries: files compared and equal
 	for _, e := range in.Entries {
 		if e.Sym != '=' {
 			hasNonEq = true
-			break
+		} else {
+			same++
 		}
 	}
 
-	// Rows 2 and 3: exit 0.
+	// Rows 2 and 3: exit 0. VERIFIED needs at least one compared file (R4, P121): a check that compared
+	// nothing (an empty year at both ends, or no list to read) is "nothing to compare", never VERIFIED.
 	if in.Exit == 0 {
 		if !in.DiffParsed || !hasNonEq {
+			if same == 0 {
+				return AuditVerdict{Status: auditNothing, Reason: FullNothingToCompare}
+			}
 			return AuditVerdict{Status: auditVerified}
 		}
 		return AuditVerdict{Status: auditIncomplete, Fault: auditFaultIncomplete, Note: "contradictory"}

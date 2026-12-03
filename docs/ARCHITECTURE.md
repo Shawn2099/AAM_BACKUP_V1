@@ -365,6 +365,7 @@ The scheduler queues nothing (backups, reports, maintenance) while the clock is 
   - The conditions are accepted (P103); Proof 17 tests them.
 - Skipped and excluded paths are listed, not compared. A check that compared nothing is never VERIFIED.
   - **[d6]** VERIFIED needs at least one compared file. An empty year folder gives "nothing to compare", a separate result.
+    - Weekly check and "Verify now": the row ends SUCCESS with reason `nothing_to_compare` (the nightly check's word), never VERIFIED. A year whose last good backup had nothing to copy is still checked, without `README_FY.txt` (R4).
 - Hashing took about 50 s per GB [exp B2]; 400 GB is over 5 hours [inf] (Proof 10).
 
 **Code:** kept: NAS check from `copied.txt` (`rclone/argv.go:324`), weekly audit (`core/audit/audit.go`). Changed: the cloud check uses sizes only (`rclone/argv.go:333`); R4 (`core/audit/audit.go:263`); B9. New: `copied.txt` for cloud passes (today only the NAS leg writes it, `core/runner/runner.go:646`); the repair step.

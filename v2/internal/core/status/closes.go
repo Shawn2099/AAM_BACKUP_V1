@@ -95,7 +95,7 @@ func ClosesIncident(inc Incident, out Outcome) (closes bool, note string) {
 		}
 		return false, ""
 	case "audit":
-		if out.Job == "weekly_audit" && sameT && (out.Status == Verified || out.Status == PendingBackup) {
+		if out.Job == "weekly_audit" && sameT && (out.Status == Verified || out.Status == PendingBackup || out.Status == Success) {
 			return true, "audit_ok"
 		}
 		// The weekly full check now runs inside the backup on check nights (P118, P120). A clean check of the

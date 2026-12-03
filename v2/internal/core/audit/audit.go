@@ -50,8 +50,12 @@ const (
 	statusMissed     = "MISSED"
 	statusVerified   = "VERIFIED"
 	statusPending    = "PENDING_BACKUP"
+	statusSuccess    = "SUCCESS" // with reason nothing_to_compare: a clean check that compared no file (R4)
 	statusIncomplete = "AUDIT_INCOMPLETE"
 )
+
+// fyReadmeName is the note the program writes into a new year folder of the source (source.fyReadmeName).
+const fyReadmeName = "README_FY.txt"
 
 // verdictFirstUpload is detail.audit.verdict of a row skipped by the first-upload guard (P-3).
 const verdictFirstUpload = "first_upload"
@@ -257,7 +261,7 @@ func (j *Job) Run(ctx context.Context, rows []store.Run, rw RowWriter) error {
 			stopped = true
 			break
 		}
-		if st != statusVerified && st != statusPending {
+		if st != statusVerified && st != statusPending && st != statusSuccess {
 			allOK = false
 		}
 	}
@@ -335,16 +339,16 @@ func (j *Job) runRow(ctx context.Context, rw RowWriter, t target.Target, cfg *co
 		return st, false, err
 	}
 
-	// A new year folder holds only README_FY.txt and the backup rightly copies nothing (G1). A check
-	// would report that note as missing every week, so there is nothing to compare.
+	// A new year folder holds only README_FY.txt and the backup rightly copies nothing (G1). The check still
+	// runs (R4: no shortcut to VERIFIED), but without that note, which only the source has; it then compares
+	// nothing and the verdict is "nothing to compare", not VERIFIED.
 	prior, err := j.d.Store.LastGoodForFY(ctx, row.Target, row.FY)
 	if err != nil {
 		return "", false, fmt.Errorf("last backup row %d: %w", row.ID, err)
 	}
+	var extraExclude []rclone.SkipCandidate
 	if prior != nil && prior.StatusReason != nil && *prior.StatusReason == "nothing_to_do" {
-		base["audit"] = map[string]any{"verdict": statusVerified, "nothing_to_do": true}
-		st, err := j.finish(ctx, rw, row, Outcome{Status: statusVerified, Detail: base})
-		return st, false, err
+		extraExclude = []rclone.SkipCandidate{{Path: fyReadmeName, Kind: rclone.SkipFile}}
 	}
 
 	// Step d: one-way unless the newest transferred backup row is a healthy two-way SYNC (F13, R3 D).
@@ -388,7 +392,7 @@ func (j *Job) runRow(ctx context.Context, rw RowWriter, t target.Target, cfg *co
 	kind := rclone.Kind(t.Kind())
 	src := sourceRoot(cfg, occ.lease.ReadPath, row.FY)
 	remote := t.Remote(target.Pass{FY: row.FY})
-	excludeFile, excludeErr := j.writeOddExclude(ctx, src, runDir)
+	excludeFile, excludeErr := j.writeOddExclude(ctx, src, runDir, extraExclude)
 	if excludeErr != nil {
 		if ctx.Err() != nil {
 			return "", true, j.abandon(ctx, rw, row)
@@ -482,7 +486,7 @@ func (j *Job) runRow(ctx context.Context, rw RowWriter, t target.Target, cfg *co
 		"differences", v.Differences, "pending", v.Pending, "one_way", oneWay, "note", v.Note)
 
 	// Step i: terminal write of the row.
-	st, err := j.finish(ctx, rw, row, Outcome{Status: v.Status, Fault: v.Fault, Detail: detail})
+	st, err := j.finish(ctx, rw, row, Outcome{Status: v.Status, Reason: v.Reason, Fault: v.Fault, Detail: detail})
 	return st, false, err
 }
 
@@ -650,13 +654,17 @@ func normKeys(m map[string]verify.TimeInfo) map[string]verify.TimeInfo {
 
 // writeOddExclude writes exclude.txt in the run folder for the source names ending in a dot or a space, built by
 // rclone.BuildExcludeList like the rerun's list (P184), and returns its path ("" when there are none).
-func (j *Job) writeOddExclude(ctx context.Context, src, runDir string) (string, error) {
-	if j.d.OddNames == nil {
-		return "", nil
+func (j *Job) writeOddExclude(ctx context.Context, src, runDir string, extra []rclone.SkipCandidate) (string, error) {
+	var odd []rclone.SkipCandidate
+	if j.d.OddNames != nil {
+		var err error
+		if odd, err = j.d.OddNames(ctx, src); err != nil {
+			return "", err
+		}
 	}
-	odd, err := j.d.OddNames(ctx, src)
-	if err != nil || len(odd) == 0 {
-		return "", err
+	odd = append(odd[:len(odd):len(odd)], extra...)
+	if len(odd) == 0 {
+		return "", nil
 	}
 	list, err := rclone.BuildExcludeList(odd)
 	if err != nil {

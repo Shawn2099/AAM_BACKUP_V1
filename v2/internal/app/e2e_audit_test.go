@@ -234,7 +234,7 @@ func e2eASubjects(ms []smtpsink.Mail) []string {
 }
 
 // TestE2E_150_VerifiedClosesAuditIncident: an AUDIT_FAILED row opens and mails the AAM-AUD-01 incident;
-// the next audit with a clean check ends VERIFIED, closes the incident and mails RESOLVED.
+// the next audit with a clean check of one compared file ends VERIFIED, closes the incident and mails RESOLVED.
 func TestE2E_150_VerifiedClosesAuditIncident(t *testing.T) {
 	env := c20cEnv(t)
 	sink := c20cSink(t)
@@ -261,8 +261,10 @@ func TestE2E_150_VerifiedClosesAuditIncident(t *testing.T) {
 	}
 
 	// Phase 2: a fresh audit row, the check exits 0 with no differences: VERIFIED, incident RESOLVED.
-	id2, _ := e2eAInsertAudit(t, env)
-	c20cInstallFakeRclone(t, env, e2eARules(testsupport.Rule{Cmd: "check", Exit: 0}))
+	id2, diff2 := e2eAInsertAudit(t, env)
+	c20cInstallFakeRclone(t, env, e2eARules(testsupport.Rule{
+		Cmd: "check", Exit: 0, WriteFiles: []testsupport.FileSpec{{Path: diff2, Body: "= a.txt\n"}},
+	}))
 	row2 := e2eARunUntil(t, env, e2eACompose(t, env, sink, &c20cTarget{}), id2, func() bool {
 		return len(sink.Mails()) >= 2 && len(e2eAOpenIncidents(t, env)) == 0
 	})
@@ -278,6 +280,34 @@ func TestE2E_150_VerifiedClosesAuditIncident(t *testing.T) {
 	}
 	if open := e2eAOpenIncidents(t, env); len(open) != 0 {
 		t.Errorf("open incidents after VERIFIED = %+v, want none", open)
+	}
+}
+
+// TestE2E_150b_NothingToDoIsNotVerified (R4): the last good backup had nothing to copy and the check compares
+// no file: the row ends SUCCESS / nothing_to_compare, never VERIFIED, with no mail and no incident. The check
+// runs (no shortcut) and leaves out the year note.
+func TestE2E_150b_NothingToDoIsNotVerified(t *testing.T) {
+	env := c20cEnv(t)
+	sink := c20cSink(t)
+	e2eAPlaceSource(t, env, e2eAOld, time.Hour)
+	e2eASeedBackup(t, env, e2eABackup{At: env.Clock.Now().Add(-time.Hour), Status: string(status.Success), Reason: "nothing_to_do"})
+
+	id, diff := e2eAInsertAudit(t, env)
+	calls := c20cInstallFakeRclone(t, env, e2eARules(testsupport.Rule{
+		Cmd: "check", Exit: 0, WriteFiles: []testsupport.FileSpec{{Path: diff, Body: ""}},
+	}))
+	row := e2eARunUntil(t, env, e2eACompose(t, env, sink, &c20cTarget{}), id, nil)
+	if row.Status == string(status.Verified) {
+		t.Fatalf("row %d compared nothing but ended VERIFIED", id)
+	}
+	if row.Status != string(status.Success) || row.StatusReason == nil || *row.StatusReason != "nothing_to_compare" {
+		t.Fatalf("row %d = %q reason=%v detail=%s, want SUCCESS / nothing_to_compare", id, row.Status, row.StatusReason, row.DetailJSON)
+	}
+	if n := len(e2eACheckArgv(t, calls)); n != 1 {
+		t.Fatalf("check calls = %d, want 1", n)
+	}
+	if mails := sink.Mails(); len(mails) != 0 {
+		t.Errorf("SMTP sink got %d mails, want none (%v)", len(mails), e2eASubjects(mails))
 	}
 }
 
@@ -399,8 +429,10 @@ func TestE2E_154_OneWayUnlessLastRunWasCleanSync(t *testing.T) {
 			sink := c20cSink(t)
 			tc.seed(t, env, env.Clock.Now().Add(-e2eAAgo))
 
-			id, _ := e2eAInsertAudit(t, env)
-			calls := c20cInstallFakeRclone(t, env, e2eARules(testsupport.Rule{Cmd: "check", Exit: 0}))
+			id, diff := e2eAInsertAudit(t, env)
+			calls := c20cInstallFakeRclone(t, env, e2eARules(testsupport.Rule{
+				Cmd: "check", Exit: 0, WriteFiles: []testsupport.FileSpec{{Path: diff, Body: "= a.txt" + string(rune(10))}},
+			}))
 			row := e2eARunUntil(t, env, e2eACompose(t, env, sink, &c20cTarget{}), id, nil)
 			if row.Status != string(status.Verified) {
 				t.Fatalf("row %d status = %q fault=%v, want VERIFIED", id, row.Status, row.FaultCode)
