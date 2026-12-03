@@ -25,15 +25,23 @@ type JobRow struct {
 	// ManualOnly rows are never queued by the scheduler and never get MISSED rows: they run only when
 	// pressed ("Verify now", `aam run`). The table row stays so the dashboard and the trigger gate find it.
 	ManualOnly bool
+	// Scheduled reports whether the scheduler queues the row and records its MISSED occurrences under cfg; nil
+	// means whenever Enabled. A backup row of a manual-only destination is enabled (Run now works) but not
+	// scheduled (P165).
+	Scheduled func(*config.Config) bool
 }
 
+// A destination whose schedule is "off" has no enabled backup or weekly_audit row: nothing is queued, nothing
+// is MISSED, Run now and Verify now are refused. One whose schedule is "manual" keeps both rows enabled but its
+// backup row is not scheduled (P165).
 var fixedJobs = []JobRow{
 	{
 		Job:       "backup",
 		Target:    "cloud",
 		Worker:    "heavy",
 		Spec:      func(c *config.Config) string { return c.Cloud.Schedule },
-		Enabled:   func(c *config.Config) bool { return c != nil },
+		Enabled:   func(c *config.Config) bool { return c.DestRuns("cloud") },
+		Scheduled: func(c *config.Config) bool { return c.DestScheduled("cloud") },
 		Budget:    func(c *config.Config) time.Duration { return time.Duration(c.Cloud.MaxHours) * time.Hour },
 		HasMissed: true,
 	},
@@ -42,7 +50,8 @@ var fixedJobs = []JobRow{
 		Target:    "nas",
 		Worker:    "heavy",
 		Spec:      func(c *config.Config) string { return c.NAS.Schedule },
-		Enabled:   func(c *config.Config) bool { return c != nil && c.NAS != nil },
+		Enabled:   func(c *config.Config) bool { return c.DestRuns("nas") },
+		Scheduled: func(c *config.Config) bool { return c.DestScheduled("nas") },
 		Budget:    func(c *config.Config) time.Duration { return time.Duration(c.NAS.MaxHours) * time.Hour },
 		HasMissed: true,
 	},
@@ -54,7 +63,7 @@ var fixedJobs = []JobRow{
 		Target:     "cloud",
 		Worker:     "heavy",
 		Spec:       func(*config.Config) string { return "" },
-		Enabled:    func(c *config.Config) bool { return c != nil },
+		Enabled:    func(c *config.Config) bool { return c.DestRuns("cloud") },
 		Budget:     func(c *config.Config) time.Duration { return time.Duration(c.Jobs.AuditMaxHours) * time.Hour },
 		HasMissed:  false,
 		ManualOnly: true,
@@ -64,7 +73,7 @@ var fixedJobs = []JobRow{
 		Target:     "nas",
 		Worker:     "heavy",
 		Spec:       func(*config.Config) string { return "" },
-		Enabled:    func(c *config.Config) bool { return c != nil && c.NAS != nil },
+		Enabled:    func(c *config.Config) bool { return c.DestRuns("nas") },
 		Budget:     func(c *config.Config) time.Duration { return time.Duration(c.Jobs.AuditMaxHours) * time.Hour },
 		HasMissed:  false,
 		ManualOnly: true,

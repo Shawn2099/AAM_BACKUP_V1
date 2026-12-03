@@ -434,8 +434,12 @@ func (p *pass) morningCheck(db *store.DB, cfg *config.Config, serviceAlive bool)
 	} else if t != nil {
 		installedAt = *t
 	}
-	dests := []DestInput{{Name: "cloud", Schedule: cfg.Cloud.Schedule}}
-	if cfg.NAS != nil {
+	// A destination whose schedule is "manual" or "off" has no due time and is never missed (P165).
+	var dests []DestInput
+	if cfg.DestScheduled("cloud") {
+		dests = append(dests, DestInput{Name: "cloud", Schedule: cfg.Cloud.Schedule})
+	}
+	if cfg.DestScheduled("nas") {
 		dests = append(dests, DestInput{Name: "nas", Schedule: cfg.NAS.Schedule})
 	}
 	out := make([]DestResult, 0, len(dests))

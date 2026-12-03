@@ -13,6 +13,7 @@ import (
 	"aam/internal/config"
 	"aam/internal/core/faults"
 	"aam/internal/core/fy"
+	"aam/internal/core/schedule"
 	"aam/internal/core/verify"
 	"aam/internal/mail"
 	"aam/internal/notify"
@@ -157,7 +158,28 @@ func LoadInput(ctx context.Context, db *store.DB, cfg *config.Config, p Period, 
 	}
 	var rows []store.Run
 	currentFY := fy.Of(now).Name()
+	installed, err := db.GetTime(ctx, store.KeyInstalledAt)
+	if err != nil {
+		return Input{}, nil, err
+	}
+	if installed != nil {
+		in.InstalledAt = *installed
+	}
 	for _, target := range TargetNames(cfg) {
+		mode, _ := cfg.DestMode(target)
+		if !mode.Runs() {
+			off := OffTargetInput{Target: target}
+			ms, ok, err := db.GetDestModeSince(ctx, target)
+			if err != nil {
+				return Input{}, nil, err
+			}
+			if ok && ms.Mode == string(schedule.ModeOff) && !ms.Since.IsZero() {
+				since := ms.Since
+				off.Since = &since
+			}
+			in.OffTargets = append(in.OffTargets, off)
+			continue
+		}
 		backup, err := db.RowsInPeriod(ctx, "backup", target, p.Start, p.End)
 		if err != nil {
 			return Input{}, nil, err
@@ -166,7 +188,7 @@ func LoadInput(ctx context.Context, db *store.DB, cfg *config.Config, p Period, 
 		if err != nil {
 			return Input{}, nil, err
 		}
-		ti := TargetInput{Target: target, BackupRows: backup, AuditRows: audits}
+		ti := TargetInput{Target: target, BackupRows: backup, AuditRows: audits, ManualOnly: mode == schedule.ModeManual}
 
 		baseline, err := db.GetTime(ctx, store.KeyBaselineSince(target))
 		if err != nil {
@@ -234,8 +256,23 @@ func lastChecks(ctx context.Context, db *store.DB, target string, fys []string) 
 		if err != nil {
 			return nil, err
 		}
+		// The newest row whose check ran (the report's last check), and the newest whose check finished when
+		// that is an older row (the 14-day warning of P165 counts finished checks only).
+		ran := false
 		for _, r := range rows {
-			if rec, ok := verify.ParseFullCheckRecord(r.ScheduledFor, r.DetailJSON); ok && rec.Ran {
+			rec, ok := verify.ParseFullCheckRecord(r.ScheduledFor, r.DetailJSON)
+			if !ok || !rec.Ran {
+				continue
+			}
+			if !ran {
+				out = append(out, r)
+				ran = true
+				if verify.CheckFinished(rec.Result) {
+					break
+				}
+				continue
+			}
+			if verify.CheckFinished(rec.Result) {
 				out = append(out, r)
 				break
 			}

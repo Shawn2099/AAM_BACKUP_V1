@@ -20,6 +20,8 @@ var (
 	ErrBusy          = errors.New("runner: an occurrence of this (job, target) is QUEUED or RUNNING")
 	ErrUnknownJob    = errors.New("runner: unknown job")
 	ErrUnknownTarget = errors.New("runner: target not configured")
+	// ErrTargetOff: the destination's schedule is "off" (P165): no backups and no checks, also not on demand.
+	ErrTargetOff = errors.New("runner: destination is turned off")
 )
 
 const (
@@ -388,6 +390,16 @@ func (r *Runner) Enqueue(ctx context.Context, m ManualRequest) ([]OccurrenceResu
 	return results, nil
 }
 
+// targetOff reports whether the configured destination's schedule is "off" (P165). Without a config nothing is
+// off.
+func (r *Runner) targetOff(target string) bool {
+	if r.d.Config == nil {
+		return false
+	}
+	mode, ok := r.d.Config().DestMode(target)
+	return ok && !mode.Runs()
+}
+
 func (r *Runner) resolveTargets(job, tgt string) ([]string, error) {
 	switch job {
 	case "backup":
@@ -397,17 +409,23 @@ func (r *Runner) resolveTargets(job, tgt string) ([]string, error) {
 		if _, ok := r.d.Targets[tgt]; !ok {
 			return nil, fmt.Errorf("%w: %s", ErrUnknownTarget, tgt)
 		}
+		if r.targetOff(tgt) {
+			return nil, fmt.Errorf("%w: %s", ErrTargetOff, tgt)
+		}
 		return []string{tgt}, nil
 	case "weekly_audit":
 		if tgt != "" {
 			if _, ok := r.d.Targets[tgt]; !ok {
 				return nil, fmt.Errorf("%w: %s", ErrUnknownTarget, tgt)
 			}
+			if r.targetOff(tgt) {
+				return nil, fmt.Errorf("%w: %s", ErrTargetOff, tgt)
+			}
 			return []string{tgt}, nil
 		}
 		var out []string
 		for _, name := range []string{"cloud", "nas"} {
-			if _, ok := r.d.Targets[name]; ok {
+			if _, ok := r.d.Targets[name]; ok && !r.targetOff(name) {
 				out = append(out, name)
 			}
 		}

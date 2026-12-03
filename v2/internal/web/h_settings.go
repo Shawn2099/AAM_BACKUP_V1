@@ -202,7 +202,7 @@ func inNAS(c *config.Config) bool { return c.NAS != nil }
 
 const (
 	hintHours    = "Whole hours, 1 to 23."
-	hintSchedule = "daily HH:MM, weekly <day> HH:MM or monthly <1..28> HH:MM."
+	hintSchedule = "daily HH:MM, weekly <day> HH:MM or monthly <1..28> HH:MM; manual (Run now only) or off (no backups, no checks)."
 	hintListen   = "host:port. A change needs a dashboard restart."
 )
 

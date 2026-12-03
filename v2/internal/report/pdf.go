@@ -82,8 +82,12 @@ func RenderPDF(m Model) ([]byte, error) {
 		text.NewCol(12, "Targets Summary", props.Text{Size: 12, Style: fontstyle.Bold}),
 	))
 	for _, tgt := range m.Targets {
+		label := tgt.Label
+		if tgt.ManualOnly {
+			label += " (manual only)"
+		}
 		p1.Add(row.New(7).Add(
-			text.NewCol(4, pdfSafe(tgt.Label), props.Text{Size: 10, Style: fontstyle.Bold}),
+			text.NewCol(4, pdfSafe(label), props.Text{Size: 10, Style: fontstyle.Bold}),
 			text.NewCol(4, pdfSafe(fmt.Sprintf("Nights good: %d / %d", tgt.NightsGood, tgt.NightsTotal)), props.Text{Size: 10}),
 			text.NewCol(4, pdfSafe("Last check: "+pdfCheckLabel(tgt.LastChecks)), props.Text{Size: 10}),
 		))
@@ -98,6 +102,38 @@ func RenderPDF(m Model) ([]byte, error) {
 			}
 			p1.Add(row.New(6).Add(
 				text.NewCol(12, pdfSafe("  Data protected: "+strings.Join(parts, "; ")), props.Text{Size: 9}),
+			))
+		}
+	}
+
+	for _, off := range m.OffTargets {
+		line := off.Label + " is turned off"
+		if off.Since != nil {
+			line += " since " + htmlTime(*off.Since)
+		}
+		p1.Add(row.New(7).Add(
+			text.NewCol(12, pdfSafe(line+": no backups and no checks."), props.Text{Size: 10}),
+		))
+	}
+
+	if len(m.OpenFaults) > 0 {
+		p1.Add(row.New(4).Add(col.New(12)))
+		p1.Add(row.New(8).Add(
+			text.NewCol(12, "Open Faults", props.Text{Size: 12, Style: fontstyle.Bold}),
+		))
+		for _, of := range m.OpenFaults {
+			line := "- " + of.Title
+			if of.Code != "" {
+				line += " (" + of.Code + ")"
+			}
+			if of.Target != "" {
+				line += ", " + of.Target
+			}
+			if of.FY != "" {
+				line += ", " + of.FY
+			}
+			p1.Add(row.New(6).Add(
+				text.NewCol(12, pdfSafe(line+", open since "+htmlTime(of.Since)), props.Text{Size: 9}),
 			))
 		}
 	}

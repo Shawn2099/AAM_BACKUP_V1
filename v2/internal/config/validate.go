@@ -80,7 +80,7 @@ func Validate(c *Config, env Env) []Problem {
 
 	// 8. cloud.schedule & 9. cloud.max_hours
 	if !validScheduleGrammar(c.Cloud.Schedule) {
-		addErr("cloud.schedule", "format", "cloud.schedule must match 'daily HH:MM', 'weekly <day> HH:MM', or 'monthly <1..28> HH:MM'")
+		addErr("cloud.schedule", "format", "cloud.schedule must match 'daily HH:MM', 'weekly <day> HH:MM', 'monthly <1..28> HH:MM', 'manual' or 'off'")
 	}
 	if c.Cloud.MaxHours < 1 || c.Cloud.MaxHours > 23 {
 		addErr("cloud.max_hours", "bound", "cloud.max_hours must be between 1 and 23")
@@ -100,7 +100,7 @@ func Validate(c *Config, env Env) []Problem {
 			addErr("nas.username", "format", "nas.username must be empty, user, DOMAIN\\user, or HOST\\user (<= 104 chars)")
 		}
 		if !validScheduleGrammar(c.NAS.Schedule) {
-			addErr("nas.schedule", "format", "nas.schedule must match 'daily HH:MM', 'weekly <day> HH:MM', or 'monthly <1..28> HH:MM'")
+			addErr("nas.schedule", "format", "nas.schedule must match 'daily HH:MM', 'weekly <day> HH:MM', 'monthly <1..28> HH:MM', 'manual' or 'off'")
 		}
 		if c.NAS.MaxHours < 1 || c.NAS.MaxHours > 23 {
 			addErr("nas.max_hours", "bound", "nas.max_hours must be between 1 and 23")
@@ -322,6 +322,9 @@ func validPrefix(p string) bool {
 }
 
 func validScheduleGrammar(s string) bool {
+	if schedule.DestModeOf(s) != schedule.ModeScheduled {
+		return true // "manual" or "off" (P165)
+	}
 	var hhmm string
 	switch {
 	case schedDaily.MatchString(s):

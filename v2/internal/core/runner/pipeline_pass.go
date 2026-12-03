@@ -520,12 +520,18 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 	}
 
 	// S7e: on a check night, the full check of the year on the same snapshot, repair, second check.
-	// A "Run now" is never a check night: the weekly check follows the scheduled night's backup (P88, P118).
-	// The check also runs on the nights after one that did not finish (P120), from the stored records of this year.
+	// On a scheduled destination a "Run now" is never a check night: the weekly check follows the scheduled
+	// night's backup (P88, P118). The check also runs on the nights after one that did not finish (P120), from the
+	// stored records of this year. A manual-only destination has no check nights: its run (Run now, or the retry
+	// of one) does the check when the last finished check of the year is 7 or more days old (P165).
 	checkNight, checkDue := false, ""
-	if r.d.CheckNight != nil && row.Trigger != "manual" {
-		checkNight, checkDue = verify.FullCheckDue(verify.FullCheckDueInput{Target: row.Target, ScheduledFor: row.ScheduledFor,
-			History: b.fullCheckHistory(ctx, row), IsCheckNight: r.d.CheckNight})
+	if r.d.CheckNight != nil {
+		if mode, ok := b.cfg.DestMode(row.Target); ok && mode == schedule.ModeManual {
+			checkNight, checkDue = verify.ManualCheckDue(r.now(), b.lastFinishedCheck(ctx, row))
+		} else if row.Trigger != "manual" {
+			checkNight, checkDue = verify.FullCheckDue(verify.FullCheckDueInput{Target: row.Target, ScheduledFor: row.ScheduledFor,
+				History: b.fullCheckHistory(ctx, row), IsCheckNight: r.d.CheckNight})
+		}
 	}
 	if want, why := verify.FullCheckWanted(checkNight, string(st)); want {
 		fc, aborted := b.fullCheck(ctx, p, readSrc, remote, backupDir, tree, skipped)
@@ -589,6 +595,41 @@ func (b *backupRun) fullCheckHistory(ctx context.Context, row store.Run) []verif
 		}
 	}
 	return out
+}
+
+// lastFinishedCheck is when the last finished full check of row's destination and year happened (P165,
+// verify.NewestFinishedCheck), or nil when none is recorded: the full checks of the newest 20 earlier backup
+// rows (scheduled and manual alike, at their scheduled_for) and the newest finished "Verify now" (VERIFIED or
+// AUDIT_FAILED, at its end). An unreadable history gives nil, so the check runs rather than being skipped.
+func (b *backupRun) lastFinishedCheck(ctx context.Context, row store.Run) *time.Time {
+	var recs []verify.FullCheckRecord
+	rows, err := b.r.d.Store.BackupRowsNewestFirst(ctx, row.Target, row.FY, 20)
+	if err != nil {
+		b.log.Warn("full check history unreadable; the manual run checks", applog.KeyRunID, row.ID, "err", err.Error())
+		return nil
+	}
+	for _, h := range rows {
+		if h.ID == row.ID {
+			continue
+		}
+		if rec, ok := verify.ParseFullCheckRecord(h.ScheduledFor, h.DetailJSON); ok {
+			recs = append(recs, rec)
+		}
+	}
+	a, err := b.r.d.Store.NewestTerminal(ctx, "weekly_audit", row.Target, row.FY)
+	if err != nil {
+		b.log.Warn("verify now history unreadable; the manual run checks", applog.KeyRunID, row.ID, "err", err.Error())
+		return nil
+	}
+	if a != nil && a.EndedAt != nil {
+		switch status.Status(a.Status) {
+		case status.Verified:
+			recs = append(recs, verify.FullCheckRecord{ScheduledFor: *a.EndedAt, Ran: true, Result: verify.FullVerified})
+		case status.AuditFailed:
+			recs = append(recs, verify.FullCheckRecord{ScheduledFor: *a.EndedAt, Ran: true, Result: verify.FullDifferences})
+		}
+	}
+	return verify.NewestFinishedCheck(recs)
 }
 
 // decideRerun is S7b: every condition of DecideRerun, with the program's own source-open probe of each candidate
