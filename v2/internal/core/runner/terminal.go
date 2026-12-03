@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"errors"
+	"sync"
 
 	"aam/internal/applog"
 	"aam/internal/buildinfo"
@@ -151,12 +152,21 @@ func (r *Runner) finishTerminalWrite(ctx context.Context, row store.Run, term st
 		updated.EndedAt = &term.EndedAt
 	}
 
+	info := notify.RunEndInfo{
+		Followup:        followup,
+		FirstUploadDone: firstUploadDone,
+		RetiredFY:       retiredFY,
+	}
+	// notify hears of the row now, with the row (S7f), so a power cut later in the run cannot lose its incident.
+	// A backup run driven by executeBackupRun then does the snapshot release, purge and NAS shutdown (S9) and
+	// the healthcheck ping (S10) itself once every pass has ended.
+	var notifyErr error
 	if r.d.Notify != nil {
-		_ = r.d.Notify.OnRunEnd(ctx, updated, notify.RunEndInfo{
-			Followup:        followup,
-			FirstUploadDone: firstUploadDone,
-			RetiredFY:       retiredFY,
-		})
+		notifyErr = r.d.Notify.OnRunEnd(ctx, updated, info)
+	}
+	if b, ok := ctx.Value(endBatchKey{}).(*endBatch); ok && b != nil && row.Job == "backup" {
+		b.add(updated, info, notifyErr)
+		return nil
 	}
 
 	// Occurrence-end healthcheck ping for backup occurrences.
@@ -176,6 +186,33 @@ func (r *Runner) finishTerminalWrite(ctx context.Context, row store.Run, term st
 		r.endOccurrenceIfComplete(ctx, row)
 	}
 	return nil
+}
+
+// endBatchKey is the context key of the end batch of a backup run.
+type endBatchKey struct{}
+
+// endBatch collects the rows a backup run has recorded, with what notify must be told about each.
+type endBatch struct {
+	mu    sync.Mutex
+	items []endItem
+}
+
+type endItem struct {
+	row       store.Run
+	info      notify.RunEndInfo
+	notifyErr error
+}
+
+func (b *endBatch) add(row store.Run, info notify.RunEndInfo, notifyErr error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.items = append(b.items, endItem{row: row, info: info, notifyErr: notifyErr})
+}
+
+func (b *endBatch) all() []endItem {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]endItem(nil), b.items...)
 }
 
 func allTerminal(rows []store.Run) bool {

@@ -1,6 +1,6 @@
 package runner_test
 
-// D-237 (M6-C15c, spec 07 s6.8.3, 17 s6.9): executeBackupRow writes the locked-file evidence of a
+// D-237 (M6-C15c, spec 07 s6.8.3, 17 s6.9): the backup run writes the locked-file evidence of a
 // transfer into detail_json: locked_count (distinct locked paths), locked_paths (the first
 // runner.LockedPathsCap = 20) and, beyond the cap, locked.txt in the run folder with every path.
 // The keys are written only when the transfer ran to its end (no spawn error, not killed); a row that
@@ -73,7 +73,7 @@ func (f *d237Tool) CheckVersion(_ context.Context, _ string) (string, string) {
 func d237Summary(objects ...string) rclone.Summary {
 	sc := rclone.NewScanner(nil)
 	for _, o := range objects {
-		sc.Feed(rclone.LogLine{Level: "error", Msg: "being used by another process", Object: o})
+		sc.Feed(rclone.LogLine{Level: "error", Msg: "Failed to copy: failed to open source object: The process cannot access the file because it is being used by another process.", Object: o})
 	}
 	sum, _ := sc.Finish()
 	return sum
@@ -95,7 +95,10 @@ func d237Run(t *testing.T, tgt target.Target, tool *d237Tool) (*tempenv.Env, sto
 	env := tempenv.New(t, tempenv.Options{})
 	cfg := auDispConfig(env)
 	d := auDispDeps(env, &cfg, map[string]target.Target{"cloud": tgt}, &fakeNotifier{})
-	d.Tool = tool
+	d.Tool = withLog(tool)
+	// Phase B: a locked path is one the program itself cannot open at the source (ARCHITECTURE s6); here every
+	// candidate is locked, so the rerun skips them and the pass lists them.
+	d.ProbeSource = func(string, string, bool) (bool, string) { return false, "locked" }
 	r, err := runner.New(d)
 	if err != nil {
 		t.Fatal(err)

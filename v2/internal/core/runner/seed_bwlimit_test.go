@@ -60,7 +60,7 @@ func sbwNewEnv(t *testing.T, bw string) *sbwEnv {
 	r, err := runner.New(runner.Deps{
 		DiskFree: diskfree.Fake,
 		Store:    env.DB,
-		Tool:     tool,
+		Tool:     withLog(tool),
 		Targets:  map[string]target.Target{"cloud": realStubTarget{name: "cloud"}},
 		Notify:   &fakeNotifier{},
 		Config:   func() *config.Config { return &cfg },

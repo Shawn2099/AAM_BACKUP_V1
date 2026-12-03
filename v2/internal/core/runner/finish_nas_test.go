@@ -75,7 +75,7 @@ func finishRunner(t *testing.T, tool runner.RcloneRunner, targets map[string]tar
 	r, err := runner.New(runner.Deps{
 		DiskFree: diskfree.Fake,
 		Store:    env.DB,
-		Tool:     tool,
+		Tool:     withLog(tool),
 		Targets:  targets,
 		Notify:   n,
 		Config:   func() *config.Config { return &cfg },
@@ -275,10 +275,8 @@ func TestRUN251_NASShutdownVerified(t *testing.T) {
 	rowA := nasRetryInsert(t, env, "FY26-27", 1, sched, nil)
 	rowB := nasRetryInsert(t, env, "FY27-28", 2, sched, nil)
 
+	// Phase B: both passes of the occurrence run as one run; Finish runs once, after the last pass.
 	r.ExecuteRowForTest(ctx, rowA)
-	finishWantCalls(t, tgt, 0)
-
-	r.ExecuteRowForTest(ctx, rowB)
 	finishWantCalls(t, tgt, 1)
 	in := tgt.calls[0]
 	if !in.AllPassesGood || in.RetryPending {
@@ -359,10 +357,10 @@ func TestRUN253_NotAllGoodKeepsWokenFlag(t *testing.T) {
 	rowA := nasRetryInsert(t, env, "FY26-27", 1, sched, nil)
 	rowB := nasRetryInsert(t, env, "FY27-28", 2, sched, nil)
 
+	// Phase B: both passes run as one run; the second transfer fails.
+	fail := finishFailResult()
+	tool.second = &fail
 	r.ExecuteRowForTest(ctx, rowA)
-	tool.transfer = finishFailResult()
-	tool.copied = nil
-	r.ExecuteRowForTest(ctx, rowB)
 
 	if got := nasPassRow(t, env, rowB.ID); got.Status != string(status.Failed) {
 		t.Fatalf("pass 2 status=%s, want FAILED", got.Status)

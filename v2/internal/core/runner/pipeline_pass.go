@@ -1,0 +1,708 @@
+package runner
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"aam/internal/applog"
+	"aam/internal/core/faults"
+	"aam/internal/core/guard"
+	"aam/internal/core/status"
+	"aam/internal/core/target"
+	"aam/internal/core/verify"
+	"aam/internal/flowtrace"
+	"aam/internal/rclone"
+	"aam/internal/source"
+	"aam/internal/store"
+)
+
+func asFault(err error, fe **target.FaultError) bool { return errors.As(err, fe) }
+
+// passSource is the source folder of a pass under root: root\FY in year mode, root itself in whole mode. root is
+// never cleaned (a snapshot or volume root keeps its form).
+func (b *backupRun) passSource(root, fyName string) string {
+	if b.cfg.Source.Mode == "fy" && fyName != "" {
+		return source.JoinRel(root, fyName)
+	}
+	return root
+}
+
+// attempt is one rclone sync attempt with its log evidence.
+type attempt struct {
+	res    rclone.Result
+	ev     rclone.Evidence
+	evErr  string // why the log could not be read; "" when it was read
+	ar     rclone.AttemptResult
+	argv   []string
+	runErr error
+}
+
+func (b *backupRun) runSync(ctx context.Context, p *passRow, step string, args []string, hard time.Time, srcRoot string) attempt {
+	r := b.r
+	res, err := r.d.Tool.Run(ctx, rclone.Request{
+		Step:          step,
+		Args:          args,
+		Env:           b.tgt.Env(),
+		RunDir:        p.dir.Path,
+		StallWatch:    true,
+		NoOutputLimit: time.Duration(b.cfg.Rclone.NoOutputMinutes) * time.Minute,
+		HardDeadline:  hard,
+		Redact:        b.tgt.RedactValues(),
+	})
+	a := attempt{res: res, runErr: err, argv: redactArgv(append([]string{"rclone"}, args...), b.tgt.RedactValues())}
+	if err != nil && res.SpawnErr == nil {
+		a.res.SpawnErr = err
+	}
+	a.ev, a.evErr = readEvidence(rclone.LogPath(p.dir.Path, step))
+	a.ev.SourceRoot = srcRoot
+	a.ar = rclone.AttemptResult{Exit: a.res.Exit, Killed: a.res.Killed, SpawnErr: a.res.SpawnErr, Evidence: a.ev}
+	return a
+}
+
+// readEvidence parses one attempt's JSON log. A log that cannot be read gives empty evidence (no stats), which
+// ClassifyPass never takes for SUCCESS: a missing measurement is a failure, not "fine".
+func readEvidence(path string) (rclone.Evidence, string) {
+	f, err := os.Open(path)
+	if err != nil {
+		return rclone.Evidence{}, "log_unreadable: " + err.Error()
+	}
+	defer f.Close()
+	ev, err := rclone.ParseRunEvidence(f)
+	if err != nil {
+		return rclone.Evidence{}, "log_read: " + err.Error()
+	}
+	return ev, ""
+}
+
+func attemptData(a attempt) map[string]any {
+	d := map[string]any{"argv": a.argv, "exit": a.res.Exit}
+	if a.res.Killed != "" {
+		d["killed"] = a.res.Killed
+	}
+	if a.res.SpawnErr != nil {
+		d["spawn_error"] = a.res.SpawnErr.Error()
+	}
+	if a.evErr != "" {
+		d["evidence"] = a.evErr
+	}
+	if st := a.ev.Stats; st != nil {
+		d["stats"] = map[string]any{"transfers": st.Transfers, "bytes": st.Bytes, "deletes": st.Deletes, "errors": st.Errors, "checks": st.Checks}
+	}
+	d["error_lines"] = a.ev.ErrorLineCount()
+	d["copied"] = len(a.ev.Copied)
+	return d
+}
+
+func attemptOutcome(a attempt) (string, string) {
+	switch {
+	case a.res.SpawnErr != nil:
+		return flowtrace.Fail, "spawn"
+	case a.res.Killed == "stop":
+		return flowtrace.Stop, "stop"
+	case a.res.Killed != "":
+		return flowtrace.Fail, "killed_" + a.res.Killed
+	case a.res.Exit == 10:
+		return flowtrace.Stop, "time_limit"
+	case a.res.Exit != 0:
+		return flowtrace.Fail, "exit_" + itoa(a.res.Exit)
+	}
+	return flowtrace.OK, ""
+}
+
+func itoa(n int) string { return strconv.Itoa(n) }
+
+// serialStep is the source volume serial check (P119, P147): report only, never a block. It runs once per run.
+func (b *backupRun) serialStep(ctx context.Context) map[string]any {
+	if b.serial != nil {
+		return b.serial
+	}
+	cur := b.snap.Serial()
+	rec, have, err := b.r.d.Store.SourceVolumeSerial(ctx)
+	d := map[string]any{"current": cur, "recorded": rec}
+	if err != nil {
+		// The recorded value cannot be read: report it; the serial never blocks.
+		d["verdict"] = guard.SerialUnknown
+		d["err"] = err.Error()
+		b.serial = d
+		return d
+	}
+	v := guard.SourceSerial(rec, have, cur)
+	d["verdict"] = v
+	switch v {
+	case guard.SerialFirst:
+		if werr := b.r.d.Store.SetSourceVolumeSerial(ctx, cur); werr != nil {
+			d["record_error"] = werr.Error()
+		} else {
+			d["recorded_now"] = true
+		}
+	case guard.SerialChanged:
+		b.log.Warn("source volume serial changed; the run goes on (P147)", "recorded", rec, "current", cur)
+	}
+	b.serial = d
+	b.mergeAll(ctx, map[string]any{"source_volume": d}, 0)
+	return d
+}
+
+// testWriteResult is the destination test write of the run (ARCHITECTURE s4 step 3, P149).
+type testWriteResult struct {
+	fault string
+	where string
+	data  map[string]any
+	stop  bool
+}
+
+// testWrite writes and deletes a small file at NAS main and NAS `_versions`, or in the bucket, once per run,
+// after the marker guard passed and before anything is moved. A failed write ends the pass FAILED with a named
+// cause. It runs after the marker guard (not in S5) because a destination without this install's marker is not
+// written to (SAFE-2).
+func (b *backupRun) testWrite(ctx context.Context, p *passRow) *testWriteResult {
+	if b.tw != nil {
+		return b.tw
+	}
+	res := &testWriteResult{data: map[string]any{}}
+	b.tw = res
+	local := filepath.Join(p.dir.Path, "test_write.txt")
+	if err := os.WriteFile(local, []byte("AAM Backup test write\n"), 0o600); err != nil {
+		res.fault, res.where = faults.CodeSYS13, "local"
+		res.data["err"] = err.Error()
+		return res
+	}
+	var rnd [6]byte
+	_, _ = rand.Read(rnd[:])
+	name := ".aam_write_test_" + hex.EncodeToString(rnd[:])
+	type dest struct{ where, path string }
+	var dests []dest
+	if b.kind == rclone.KindGCS {
+		dests = append(dests, dest{"bucket", strings.TrimRight(b.tgt.Root(), "/") + "/" + name})
+	} else {
+		dests = append(dests, dest{"main", strings.TrimRight(b.tgt.Root(), `\`) + `\` + name})
+		if v, ok := b.tgt.(target.Versioned); ok {
+			vd := v.VersionsDir(p.row.FY, b.r.now())
+			if i := strings.LastIndex(vd, `\`); i > 0 {
+				dests = append(dests, dest{"versions", vd[:i] + `\` + name})
+			}
+		}
+	}
+	bud := b.r.budgetOf(p.row)
+	for _, d := range dests {
+		lim, ok := bud.limit(rclone.StepLimitProbe)
+		if !ok {
+			res.fault, res.where = faults.CodeRUN03, d.where
+			return res
+		}
+		args, err := rclone.BuildProbeObjectWrite(b.kind, local, d.path, p.dir.Path)
+		if err != nil {
+			res.fault, res.where = faults.CodeSYS13, d.where
+			return res
+		}
+		out, rerr := b.r.d.Tool.Run(ctx, rclone.Request{Step: "probe_object", Args: args, Env: b.tgt.Env(), RunDir: p.dir.Path, Limit: lim, Redact: b.tgt.RedactValues()})
+		if rerr != nil {
+			res.fault, res.where = faults.CodeSYS13, d.where
+			res.data[d.where] = rerr.Error()
+			return res
+		}
+		if out.SpawnErr != nil || out.Killed != "" || out.Exit != 0 {
+			code, _, aband := measureFailure(b.kind, out, faults.CodeDST12)
+			if aband {
+				res.stop = true
+				return res
+			}
+			res.fault, res.where = code, d.where
+			res.data[d.where] = map[string]any{"exit": out.Exit, "killed": out.Killed}
+			return res
+		}
+		res.data[d.where] = "written"
+		dargs, err := rclone.BuildProbeObjectDelete(b.kind, d.path, p.dir.Path)
+		if err == nil {
+			del, derr := b.r.d.Tool.Run(ctx, rclone.Request{Step: "probe_object_delete", Args: dargs, Env: b.tgt.Env(), RunDir: p.dir.Path, Limit: lim, Redact: b.tgt.RedactValues()})
+			if derr != nil || del.SpawnErr != nil || del.Killed != "" || del.Exit != 0 {
+				// The test file sits beside the year folders, never inside one; it is reported, not fatal.
+				res.data[d.where] = "written, not deleted"
+				b.log.Warn("test write file not deleted", "where", d.where)
+			} else {
+				res.data[d.where] = "written and deleted"
+			}
+		}
+	}
+	return res
+}
+
+// runPass is S6 and S7 of one year.
+func (b *backupRun) runPass(ctx context.Context, p *passRow) {
+	r := b.r
+	row := p.row
+	now := r.now()
+	if row.DeadlineAt != nil && headBudgetGone(row, now) {
+		b.finishPass(ctx, p, budgetMissedTerminal(now), false, nil, "budget")
+		return
+	}
+	if !p.started {
+		b.startRow(ctx, p, now)
+		if p.done {
+			return
+		}
+		row = p.row
+	}
+	readSrc := b.passSource(b.snap.ReadPath(), row.FY)
+	driveSrc := b.passSource(b.cfg.Source.Path, row.FY)
+
+	// S6: guards.
+	s6 := b.tr.start("S6", row.ID, row.FY, map[string]any{"read_path": readSrc})
+	defer s6.endIfOpen(flowtrace.Fail, "aborted")
+	d6 := map[string]any{"source_volume": b.serialStep(ctx)}
+	_ = r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.SetPhase(ctx, row.ID, "guards") })
+	if !r.d.EnableGuards {
+		// Only tests run without guards (production sets EnableGuards). Without the marker guard there is no
+		// proof the destination is ours, so the test write is not made either.
+		d6["guards"] = "off"
+		s6.end(flowtrace.Skip, "guards_off", d6)
+		b.transferPass(ctx, p, readSrc, guardRunResult{Proceed: true})
+		return
+	}
+	gr := r.runGuardsAndPlan(ctx, row, b.tgt, p.dir, b.cfg, readSrc, driveSrc)
+	d6["verdicts"] = gr.Verdicts
+	if !gr.Proceed {
+		term := store.Terminal{Status: string(status.Failed), StatusReason: "fault", FaultCode: ptrStr(faults.CodeSYS13)}
+		if gr.Terminal != nil {
+			term = *gr.Terminal
+		}
+		outcome, reason := passTraceOutcome(term, "")
+		s6.end(outcome, reason, d6)
+		if status.Status(term.Status) == status.Abandoned {
+			b.abandonAll(ctx)
+			return
+		}
+		b.finishPass(ctx, p, term, gr.Retry || faultRetryable(term), nil, "guards")
+		return
+	}
+	b.markerOK = true
+	d6["dest_files"] = gr.DestFiles
+	if vb, err := json.Marshal(map[string]any{"verdicts": gr.Verdicts}); err == nil {
+		_ = r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.MergeDetail(ctx, row.ID, string(vb)) })
+	}
+	tw := b.testWrite(ctx, p)
+	d6["test_write"] = tw.data
+	if tw.stop || ctx.Err() != nil {
+		s6.end(flowtrace.Stop, "stop", d6)
+		b.abandonAll(ctx)
+		return
+	}
+	if tw.fault != "" {
+		s6.end(flowtrace.Fail, "test_write_"+tw.where, d6)
+		b.finishPass(ctx, p, failTerm(tw.fault), faultRetryable(failTerm(tw.fault)), map[string]any{"test_write": map[string]any{"where": tw.where, "fault": tw.fault}}, "test_write")
+		return
+	}
+	s6.end(flowtrace.OK, "", d6)
+
+	b.transferPass(ctx, p, readSrc, gr)
+}
+
+// transferPass is S7 of one year once its guards passed.
+func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string, gr guardRunResult) {
+	r := b.r
+	row := p.row
+	detail := map[string]any{"read_path": readSrc}
+	if len(gr.Verdicts) > 0 {
+		detail["verdicts"] = gr.Verdicts
+	}
+
+	// Transfer-start check (spec 07 s6.4).
+	if budgetGone(row.DeadlineAt, r.now()) {
+		b.finishPass(ctx, p, budgetMissedTerminal(r.now()), false, nil, "budget")
+		return
+	}
+	syncStarted := r.now()
+	limit := transferMaxDuration(transferHours(b.kind, b.cfg), row.DeadlineAt, syncStarted)
+	s7 := b.tr.start("S7", row.ID, row.FY, map[string]any{"order": row.PassOrder, "limit_s": int64(limit / time.Second), "read_path": readSrc})
+	defer s7.endIfOpen(flowtrace.Fail, "aborted")
+	_ = r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.StartTransfer(ctx, row.ID, syncStarted) })
+	_ = r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.SetMode(ctx, row.ID, transferModeSync, nil) })
+
+	remote := b.tgt.Remote(target.Pass{FY: row.FY})
+	var backupDir string
+	if v, ok := b.tgt.(target.Versioned); ok {
+		// One `_versions` folder per night: the rerun and any repair use the first attempt's stamp.
+		backupDir = v.VersionsDir(row.FY, syncStarted)
+	}
+	tree := rclone.TreeOpts{WholeDrive: b.cfg.Source.Mode == "whole_drive"}
+	var hard time.Time
+	if row.DeadlineAt != nil {
+		hard = row.DeadlineAt.Add(HardKillGrace)
+	}
+	ta := rclone.TransferArgs{Kind: b.kind, Src: readSrc, Remote: remote, RunDir: p.dir.Path, Tree: tree, MaxDuration: limit,
+		BwLimit: transferBWLimit(b.kind, b.cfg), BackupDir: backupDir}
+	args, err := rclone.BuildTransfer(ta)
+	if err != nil {
+		s7.end(flowtrace.Fail, "argv", map[string]any{"err": err.Error()})
+		b.recordPass(ctx, p, failTerm(faults.CodeSYS13), false, detail, nil)
+		return
+	}
+
+	// S7a: the sync.
+	s7a := b.tr.start("S7a", row.ID, row.FY, nil)
+	first := b.runSync(ctx, p, "transfer", args, hard, readSrc)
+	o, rs := attemptOutcome(first)
+	s7a.end(o, rs, attemptData(first))
+	if ctx.Err() != nil {
+		s7.end(flowtrace.Stop, "stop", nil)
+		b.recordPass(ctx, p, store.Terminal{Status: string(status.Abandoned), StatusReason: r.stopReason()}, false, detail, nil)
+		b.abandonAll(ctx)
+		return
+	}
+
+	firstUpload, fuErr := FirstUploadState(ctx, r.d.Store, row.Target)
+	if fuErr != nil {
+		b.log.Warn("first upload state unreadable; not quiet", "err", fuErr.Error())
+		firstUpload = false
+	}
+	var tp rclone.Fault
+	if first.res.Exit != 0 {
+		tp = rclone.TransportFault(b.kind, first.res.Summary.FinalAttemptErrors, first.res.StderrLines)
+	}
+
+	// S7b: the rerun decision, and S7c the rerun.
+	var dec rclone.RerunDecision
+	var second *attempt
+	unreadable := map[string]bool{}
+	if first.res.SpawnErr == nil && first.res.Killed == "" && first.res.Exit != 0 && first.res.Exit != 10 {
+		dec, unreadable = b.decideRerun(ctx, p, first, readSrc)
+		if dec.Allowed {
+			second = b.rerun(ctx, p, ta, dec, hard, readSrc, detail)
+			if ctx.Err() != nil {
+				s7.end(flowtrace.Stop, "stop", nil)
+				b.recordPass(ctx, p, store.Terminal{Status: string(status.Abandoned), StatusReason: r.stopReason()}, false, detail, nil)
+				b.abandonAll(ctx)
+				return
+			}
+		}
+		detail["rerun"] = map[string]any{"allowed": dec.Allowed, "reason": dec.Reason, "conditions": dec.Conditions,
+			"excluded": len(dec.Exclude), "refused": len(dec.Refused), "ran": second != nil}
+	}
+	pin := rclone.PassInput{First: first.ar, Rerun: dec, FirstUpload: firstUpload, Transport: tp}
+	if second != nil {
+		pin.Second = &second.ar
+	}
+	out := rclone.ClassifyPass(pin)
+	st, reason := storedPassOutcome(out)
+	fault := out.Fault
+	detail["pass"] = map[string]any{"row": out.Row, "reason": out.Reason, "rerun_refused": out.RerunRefused}
+	detail["exit_code"] = first.res.Exit
+
+	// Evidence of both attempts: copied files, deletions.
+	evs := []rclone.Evidence{first.ev}
+	if second != nil {
+		evs = append(evs, second.ev)
+	}
+	copied := unionCopied(evs)
+	dc := rclone.CountDeletions(mergeDeletions(evs), b.kind)
+	dels := map[string]any{"files": dc.Files, "folders": dc.Top(10), "includes_renames": dc.IncludesRenames,
+		"stats_known": dc.StatsKnown, "consistent": dc.Consistent}
+	if st != status.Abandoned {
+		lim := guard.DeletionLimits{MaxFiles: b.cfg.Guards.MaxDeleteFiles, PercentHundredths: int64(b.cfg.Guards.MaxDeletePercent), FloorFiles: b.cfg.Guards.MinDeleteFloorFiles}
+		limit := guard.DeletionLimit(gr.DestFiles, lim)
+		over := guard.OverDeletionLimit(int64(dc.Files), gr.DestFiles, lim)
+		dels["limit"] = limit
+		dels["dest_files_before"] = gr.DestFiles
+		dels["over_limit"] = over
+		if over {
+			// A notice, never a block (P43): the deletions were applied; notify raises the critical mail.
+			b.log.Warn("large deletion", "files", dc.Files, "limit", limit, "target", row.Target, "fy", row.FY)
+		}
+	}
+	detail["deletions"] = dels
+
+	// Locked or unreadable paths of the pass: the skipped list, or the probed-unreadable candidates. Left out when
+	// the log was not read to its end, so notify reads the row as unknown, not as zero (14 s6.8).
+	var skipped []rclone.SkipCandidate
+	if st == status.SkippedFiles {
+		skipped = out.Skipped
+	}
+	if first.res.SpawnErr == nil && first.res.Killed == "" && first.evErr == "" && first.ev.Stats != nil {
+		var locked []string
+		if st == status.SkippedFiles {
+			for _, c := range skipped {
+				locked = append(locked, c.Path)
+			}
+		} else {
+			for path := range unreadable {
+				locked = append(locked, path)
+			}
+			sort.Strings(locked)
+		}
+		if lerr := recordLockedEvidence(detail, p.dir, dedupeFold(locked)); lerr != nil {
+			delete(detail, "locked_count")
+			delete(detail, "locked_paths")
+		}
+	}
+	if len(skipped) > 0 {
+		var sp []map[string]string
+		for _, c := range skipped {
+			sp = append(sp, map[string]string{"path": c.Path, "kind": string(c.Kind)})
+		}
+		detail["skipped"] = sp
+	}
+
+	// S7d: quick hash check of the files both attempts copied, from the same read path.
+	if st == status.Success || st == status.SkippedFiles {
+		_ = r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.SetPhase(ctx, row.ID, "verify") })
+		dv, aborted := b.quickCheck(ctx, p, copied, evs, readSrc, remote, skipped, syncStarted)
+		if aborted {
+			s7.end(flowtrace.Stop, "stop", nil)
+			b.recordPass(ctx, p, store.Terminal{Status: string(status.Abandoned), StatusReason: r.stopReason()}, false, detail, nil)
+			b.abandonAll(ctx)
+			return
+		}
+		detail["verify"] = dv
+		if !dv.Pass {
+			detail["verify_transfer_status"] = string(st)
+			st, reason, fault = status.CheckFailed, dv.Reason, dv.Fault
+		}
+	}
+
+	// S7e: on a check night, the full check of the year on the same snapshot, repair, second check.
+	// A "Run now" is never a check night: the weekly check follows the scheduled night's backup (P88, P118).
+	checkNight := r.d.CheckNight != nil && row.Trigger != "manual" && r.d.CheckNight(row.Target, row.ScheduledFor)
+	if want, why := verify.FullCheckWanted(checkNight, string(st)); want {
+		fc, aborted := b.fullCheck(ctx, p, readSrc, remote, backupDir, tree, skipped)
+		if aborted {
+			s7.end(flowtrace.Stop, "stop", nil)
+			b.recordPass(ctx, p, store.Terminal{Status: string(status.Abandoned), StatusReason: r.stopReason()}, false, detail, nil)
+			b.abandonAll(ctx)
+			return
+		}
+		detail["full_check"] = fc
+		if fc.CheckFails {
+			st, reason, fault = status.CheckFailed, "differences", faults.CodeCHK01
+		}
+	} else if checkNight {
+		detail["full_check"] = map[string]any{"ran": false, "why": why}
+	}
+
+	// S7f: record the row and the skipped paths.
+	term := store.Terminal{Status: string(st), StatusReason: reason, FaultCode: ptrStr(fault), EndedAt: r.now(), DestFiles: &gr.DestFiles}
+	var ft, bt, errs int64
+	statsKnown := false
+	for _, ev := range evs {
+		if ev.Stats != nil {
+			statsKnown = true
+			ft += ev.Stats.Transfers
+			bt += ev.Stats.Bytes
+			errs = ev.Stats.Errors // the last attempt's errors
+		}
+	}
+	if statsKnown {
+		files := int64(dc.Files)
+		term.FilesTransferred, term.BytesTransferred, term.Errors, term.FilesDeleted = &ft, &bt, &errs, &files
+	}
+	if out.Status == status.SkippedFiles && len(out.Skipped) > 0 {
+		b.recordSkipped(ctx, row, out.Skipped)
+	}
+	retry := st == status.Failed && (out.Retry || faultRetryable(term))
+	b.recordPass(ctx, p, term, retry, detail, map[string]any{"deletions": dc.Files, "over_limit": dels["over_limit"], "skipped": len(skipped), "row": out.Row, "pass_reason": out.Reason})
+	so, sr := passTraceOutcome(term, "")
+	s7.end(so, sr, nil)
+}
+
+// decideRerun is S7b: every condition of DecideRerun, with the program's own source-open probe of each candidate
+// on the read path and the snapshot still listed. It returns the decision and the probed-unreadable paths.
+func (b *backupRun) decideRerun(ctx context.Context, p *passRow, first attempt, readSrc string) (rclone.RerunDecision, map[string]bool) {
+	row := p.row
+	s7b := b.tr.start("S7b", row.ID, row.FY, nil)
+	defer s7b.endIfOpen(flowtrace.Fail, "aborted")
+	class := rclone.ClassifyDetailed(first.ev)
+	probe := b.r.d.ProbeSource
+	if probe == nil {
+		probe = source.ProbeReadable
+	}
+	var probes []rclone.ProbeResult
+	unreadable := map[string]bool{}
+	var probeData []map[string]any
+	if len(class.Candidates) <= rclone.DefaultRerunCap {
+		for _, c := range class.Candidates {
+			ok, why := probe(readSrc, c.Path, c.Kind == rclone.SkipFolder)
+			probes = append(probes, rclone.ProbeResult{Path: c.Path, Readable: ok})
+			if !ok {
+				unreadable[c.Path] = true
+			}
+			probeData = append(probeData, map[string]any{"path": c.Path, "kind": c.Kind, "readable": ok, "detail": why})
+		}
+	}
+	inUse := !b.snap.FromDrive()
+	exists := false
+	var existsErr string
+	if inUse {
+		ok, err := b.snap.Exists(ctx)
+		exists = err == nil && ok // an error is never "still there"
+		if err != nil {
+			existsErr = err.Error()
+		}
+	}
+	dec := rclone.DecideRerun(rclone.RerunInput{
+		Exit:                first.res.Exit,
+		Fatal:               first.ev.HasFatal(),
+		Class:               class,
+		SourceRootError:     first.ev.HasSourceRootError(),
+		SnapshotInUse:       inUse,
+		SnapshotStillExists: exists,
+		Probes:              probes,
+		Cap:                 rclone.DefaultRerunCap,
+	})
+	var excl, refused []string
+	for _, c := range dec.Exclude {
+		excl = append(excl, c.Path)
+	}
+	for _, c := range dec.Refused {
+		refused = append(refused, c.Path)
+	}
+	data := map[string]any{"conditions": dec.Conditions, "excluded": excl, "refused": refused, "probes": probeData,
+		"candidates": len(class.Candidates), "unknown_lines": len(class.Unknown), "snapshot_in_use": inUse, "snapshot_listed": exists}
+	if existsErr != "" {
+		data["snapshot_exists_error"] = existsErr
+	}
+	if dec.Allowed {
+		s7b.end(flowtrace.OK, "", data)
+	} else {
+		s7b.end(flowtrace.Skip, dec.Reason, data)
+	}
+	return dec, unreadable
+}
+
+// rerun is S7c: one more sync with the exclude list, the same `_versions` folder and what is left of the limit.
+// nil means the rerun did not run (an exclude list that cannot be built, no time left): the pass is PARTIAL.
+func (b *backupRun) rerun(ctx context.Context, p *passRow, ta rclone.TransferArgs, dec rclone.RerunDecision, hard time.Time, readSrc string, detail map[string]any) *attempt {
+	r := b.r
+	row := p.row
+	s7c := b.tr.start("S7c", row.ID, row.FY, nil)
+	defer s7c.endIfOpen(flowtrace.Fail, "aborted")
+	list, err := rclone.BuildExcludeList(dec.Exclude)
+	if err != nil {
+		detail["rerun_not_run"] = "exclude_list: " + err.Error()
+		s7c.end(flowtrace.Skip, "exclude_list", map[string]any{"err": err.Error()})
+		return nil
+	}
+	file := filepath.Join(p.dir.Path, "exclude.txt")
+	if err := os.WriteFile(file, list, 0o600); err != nil {
+		detail["rerun_not_run"] = "exclude_file: " + err.Error()
+		s7c.end(flowtrace.Skip, "exclude_file", map[string]any{"err": err.Error()})
+		return nil
+	}
+	now := r.now()
+	if budgetGone(row.DeadlineAt, now) {
+		detail["rerun_not_run"] = "budget"
+		s7c.end(flowtrace.Skip, "budget", nil)
+		return nil
+	}
+	ta.MaxDuration = transferMaxDuration(ta.MaxDuration, row.DeadlineAt, now)
+	if ta.MaxDuration < time.Second {
+		detail["rerun_not_run"] = "budget"
+		s7c.end(flowtrace.Skip, "budget", nil)
+		return nil
+	}
+	ta.LogStep = "rerun"
+	ta.ExcludeFrom = file
+	args, err := rclone.BuildTransfer(ta)
+	if err != nil {
+		detail["rerun_not_run"] = "argv: " + err.Error()
+		s7c.end(flowtrace.Skip, "argv", map[string]any{"err": err.Error()})
+		return nil
+	}
+	a := b.runSync(ctx, p, "rerun", args, hard, readSrc)
+	o, rs := attemptOutcome(a)
+	d := attemptData(a)
+	d["exclude_rules"] = strings.Count(string(list), "\n")
+	s7c.end(o, rs, d)
+	return &a
+}
+
+func unionCopied(evs []rclone.Evidence) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, ev := range evs {
+		for _, c := range ev.Copied {
+			if !seen[c] {
+				seen[c] = true
+				out = append(out, c)
+			}
+		}
+	}
+	return out
+}
+
+// mergeDeletions joins the deletion lines of both attempts (an object is counted once) with the last stats.
+func mergeDeletions(evs []rclone.Evidence) rclone.Evidence {
+	var m rclone.Evidence
+	nas, cloud, dirs := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	var deletes int64
+	statsAll := true
+	for _, ev := range evs {
+		for _, o := range ev.NASDeleted {
+			if !nas[o] {
+				nas[o] = true
+				m.NASDeleted = append(m.NASDeleted, o)
+			}
+		}
+		for _, o := range ev.CloudDeleted {
+			if !cloud[o] {
+				cloud[o] = true
+				m.CloudDeleted = append(m.CloudDeleted, o)
+			}
+		}
+		for _, o := range ev.RemovedDirs {
+			if !dirs[o] {
+				dirs[o] = true
+				m.RemovedDirs = append(m.RemovedDirs, o)
+			}
+		}
+		if ev.Stats == nil {
+			statsAll = false
+		} else {
+			deletes += ev.Stats.Deletes
+		}
+	}
+	if statsAll && len(evs) > 0 {
+		st := *evs[len(evs)-1].Stats
+		st.Deletes = deletes
+		m.Stats = &st
+	}
+	return m
+}
+
+// recordSkipped writes the pass's skipped paths per destination and year (ARCHITECTURE s6 [d6]).
+func (b *backupRun) recordSkipped(ctx context.Context, row store.Run, skipped []rclone.SkipCandidate) {
+	night := verify.NightDate(row.ScheduledFor)
+	prev := ""
+	if t, err := time.Parse("2006-01-02", night); err == nil {
+		prev = t.AddDate(0, 0, -1).Format("2006-01-02")
+	}
+	in := make([]store.SkippedPathIn, 0, len(skipped))
+	for _, c := range skipped {
+		in = append(in, store.SkippedPathIn{Path: c.Path, Kind: string(c.Kind), Msg: c.Msg})
+	}
+	if err := b.r.d.Store.RecordSkippedPaths(ctx, store.SkippedRecord{Target: row.Target, FY: row.FY, Night: night, PrevNight: prev, RunID: row.ID, Paths: in}); err != nil {
+		b.log.Warn("skipped paths not recorded", applog.KeyRunID, row.ID, "err", err.Error())
+	}
+}
+
+// dedupeFold drops paths that differ from an earlier one only in letter case (Windows paths), keeping the first
+// spelling and the order.
+func dedupeFold(paths []string) []string {
+	seen := map[string]bool{}
+	out := make([]string, 0, len(paths))
+	for _, p := range paths {
+		k := strings.ToLower(p)
+		if !seen[k] {
+			seen[k] = true
+			out = append(out, p)
+		}
+	}
+	return out
+}

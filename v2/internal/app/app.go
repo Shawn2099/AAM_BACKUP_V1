@@ -3,6 +3,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"sync"
@@ -18,7 +19,10 @@ import (
 	"aam/internal/core/maint"
 	"aam/internal/core/runner"
 	"aam/internal/core/sched"
+	"aam/internal/core/snap"
 	"aam/internal/core/target"
+	"aam/internal/core/verify"
+	"aam/internal/flowtrace"
 	"aam/internal/notify"
 	"aam/internal/paths"
 	"aam/internal/rclone"
@@ -190,6 +194,16 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 		}, kind, scheduledFor)
 	}
 
+	// The snapshot manager keeps its ledger in the database; it deletes only snapshots it recorded (P67, P151).
+	var vss winsys.Snapshots = winsys.VSS{}
+	if seams.snapshots != nil {
+		vss = seams.snapshots
+	}
+	snapMgr := &snap.Manager{VSS: vss, Ledger: db, Now: nowFn, Log: log}
+	// The trace "boot" is this process start (SIMULATION s3.1a): the machine boot ID alone would be shared by the
+	// service, `aam run` and the watchdog, each restarting seq at 1.
+	trace := flowtrace.New(p.TraceDir(), fmt.Sprintf("%s/pid%d/%s", a.BootID, a.PID, a.startTime.UTC().Format("20060102T150405.000Z")), nowFn, log)
+
 	rnr, err := runner.New(runner.Deps{
 		Store:   db,
 		Tool:    a.Tool,
@@ -207,6 +221,10 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 		Report:  reportRun,
 		// nil keeps the real free-space call; tests inject seams.diskFree.
 		DiskFree: seams.diskFree,
+		// Phase B: one source snapshot per run (core/snap over Windows VSS), the flow trace and the check nights.
+		Snapshots:  runner.SnapManager(snapMgr),
+		Trace:      trace,
+		CheckNight: verify.IsCheckNight,
 		// M2: G1, target guard, G3 and the daily verify are mandatory in production (review F1).
 		EnableGuards: true,
 		FlagPurpose: func() string {

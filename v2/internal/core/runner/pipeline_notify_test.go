@@ -1,0 +1,104 @@
+package runner_test
+
+// The wiring from a finished run to notify, through the real notify.Notifier and the real store: what notify
+// receives is what the run recorded, not hand-fed inputs (CLAUDE.md: unit tests that hand-feed inputs can hide
+// broken wiring between runner and notify).
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"aam/internal/core/faults"
+	"aam/internal/core/runner"
+	"aam/internal/store"
+)
+
+func openIncidents(t *testing.T, g *pipeRig, target string) []store.Incident {
+	t.Helper()
+	inc, err := g.env.DB.OpenIncidents(context.Background(), &target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return inc
+}
+
+// A snapshot lost mid-run: the FAILED row reaches notify, which opens one incident for the destination and year
+// with the row's fault code and run id.
+func TestPipeNotify_FailedPassRaisesIncident(t *testing.T) {
+	g := newPipeRig(t, pipeOpts{realNotify: true, probe: unreadable})
+	g.tool.on("transfer", pStep{exit: 1, log: []map[string]any{lnLocked("Ledger.xlsx"), lnStats(0, 1, 0)},
+		hook: func() {
+			for _, id := range g.vss.Listed() {
+				g.vss.Drop(id)
+			}
+		}})
+	rows := g.occurrence("cloud", nil)
+	g.run(context.Background(), rows[0])
+	g.wantStatus(rows[0].ID, "FAILED", "fault", faults.CodeSRC01)
+	inc := openIncidents(t, g, "cloud")
+	if len(inc) != 1 || inc[0].FaultCode != faults.CodeSRC01 || inc[0].FY != "FY26-27" || inc[0].LastRunID == nil || *inc[0].LastRunID != rows[0].ID {
+		t.Fatalf("incidents = %+v", inc)
+	}
+	// The next night is good: the incident closes through the same wiring.
+	g.env.Clock.Advance(24 * time.Hour)
+	next := g.nightOccurrence("cloud", bdT0.Add(24*time.Hour))
+	g.run(context.Background(), next[0])
+	g.wantStatus(next[0].ID, "SUCCESS", "*", "")
+	if inc := openIncidents(t, g, "cloud"); len(inc) != 0 {
+		t.Fatalf("incidents after a good night = %+v", inc)
+	}
+}
+
+// The same file skipped two nights in a row since the baseline: notify reads detail.locked_paths of the rows
+// the run recorded and raises AAM-LCK-01 for that file (14 s6.8 rule b).
+func TestPipeNotify_SkippedFileReachesLockedEscalation(t *testing.T) {
+	g := newPipeRig(t, pipeOpts{realNotify: true, probe: unreadable})
+	if err := g.env.DB.Write(context.Background(), func(tx *store.Tx) error {
+		return tx.SetTime(context.Background(), store.KeyBaselineSince("cloud"), bdT0.Add(-time.Hour))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	night := func(at time.Time) store.Run {
+		g.tool.on("transfer", pStep{exit: 1, log: []map[string]any{lnCopied("a.txt"), lnLocked("Acc/Ledger.xlsx"), lnStats(1, 1, 0)}})
+		g.tool.on("rerun", pStep{log: []map[string]any{lnStats(0, 0, 0)}})
+		rows := g.nightOccurrence("cloud", at)
+		g.run(context.Background(), rows[0])
+		g.wantStatus(rows[0].ID, "SKIPPED_FILES", "", "")
+		return rows[0]
+	}
+	night(bdT0)
+	if inc := openIncidents(t, g, "cloud"); len(inc) != 0 {
+		t.Fatalf("after one night: %+v", inc)
+	}
+	g.env.Clock.Advance(24 * time.Hour)
+	second := night(bdT0.Add(24 * time.Hour))
+	inc := openIncidents(t, g, "cloud")
+	if len(inc) != 1 || inc[0].FaultCode != faults.CodeLCK01 || inc[0].LastRunID == nil || *inc[0].LastRunID != second.ID {
+		t.Fatalf("incidents after two nights = %+v", inc)
+	}
+	sk, _ := g.env.DB.SkippedPaths(context.Background(), "cloud", "FY26-27")
+	if len(sk) != 1 || sk[0].Streak != 2 || sk[0].Nights != 2 {
+		t.Fatalf("skipped record = %+v", sk)
+	}
+}
+
+// nightOccurrence writes the occurrence of target scheduled at at.
+func (g *pipeRig) nightOccurrence(targetName string, at time.Time) []store.Run {
+	g.t.Helper()
+	ctx := context.Background()
+	var res runner.OccurrenceResult
+	if err := g.env.DB.Write(ctx, func(tx *store.Tx) error {
+		var err error
+		res, err = g.r.WriteOccurrence(ctx, tx, runner.OccurrenceSpec{Job: "backup", Target: targetName, ScheduledFor: at, Trigger: "scheduled",
+			Passes: []runner.PassSpec{{FY: "FY26-27", Order: 1}}, EnqueuedAt: at})
+		return err
+	}); err != nil {
+		g.t.Fatal(err)
+	}
+	var out []store.Run
+	for _, id := range res.RowIDs {
+		out = append(out, g.row(id))
+	}
+	return out
+}

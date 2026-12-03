@@ -236,7 +236,7 @@ func e2eCCompose(t *testing.T, env *tempenv.Env, cfg *config.Config, sink *smtps
 	t.Helper()
 	var hits atomic.Int64
 	a, err := compose(env.Paths, cfg, env.Secrets, nil, env.DB, nowFn, c20cEventLog{},
-		composeSeams{clock: m4Clock(t, env, 0, &hits), mailSend: c20cMailSend(sink), nas: deps, diskFree: diskfree.Fake})
+		composeSeams{clock: m4Clock(t, env, 0, &hits), mailSend: c20cMailSend(sink), nas: deps, diskFree: diskfree.Fake, snapshots: &winsys.FakeSnapshots{}})
 	if err != nil {
 		t.Fatalf("compose: %v", err)
 	}

@@ -17,6 +17,7 @@ import (
 	"aam/internal/store"
 	"aam/internal/testsupport/diskfree"
 	"aam/internal/testsupport/tempenv"
+	"aam/internal/winsys"
 )
 
 // m4Clock starts an httptest server whose HEAD answers with a Date header offset from the fake
@@ -40,7 +41,7 @@ func m4App(t *testing.T, env *tempenv.Env, chk *clockcheck.Checker) *App {
 	cfg.Source.Mode = "fy"
 	cfg.Source.Path = env.SourceDir
 	cfg.Cloud.Bucket = "b"
-	a, err := compose(env.Paths, &cfg, nil, nil, env.DB, env.Clock.Now, nil, composeSeams{clock: chk, diskFree: diskfree.Fake})
+	a, err := compose(env.Paths, &cfg, nil, nil, env.DB, env.Clock.Now, nil, composeSeams{clock: chk, diskFree: diskfree.Fake, snapshots: &winsys.FakeSnapshots{}})
 	if err != nil {
 		t.Fatalf("compose: %v", err)
 	}

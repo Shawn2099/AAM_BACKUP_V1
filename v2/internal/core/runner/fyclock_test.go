@@ -66,7 +66,7 @@ func fcRunner(t *testing.T, tool *fsTool, src string, clk *clockcheck.Checker) (
 	d := runner.Deps{
 		DiskFree:     diskfree.Fake,
 		Store:        env.DB,
-		Tool:         tool,
+		Tool:         withLog(tool),
 		Targets:      map[string]target.Target{mpTarget: realStubTarget{name: mpTarget}},
 		Notify:       ntf,
 		Config:       func() *config.Config { return &cfg },

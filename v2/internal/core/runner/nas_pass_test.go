@@ -95,7 +95,7 @@ func newNASPassRunner(t *testing.T, tool runner.RcloneRunner, tgt target.Target,
 	r, err := runner.New(runner.Deps{
 		DiskFree:     diskfree.Fake,
 		Store:        env.DB,
-		Tool:         tool,
+		Tool:         withLog(tool),
 		Targets:      map[string]target.Target{"nas": tgt},
 		Notify:       &fakeNotifier{},
 		Config:       func() *config.Config { return &cfg },

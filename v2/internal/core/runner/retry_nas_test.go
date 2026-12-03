@@ -39,6 +39,8 @@ type nasRetryTool struct {
 	copied    []string
 	transfers int
 	runDir    string
+	// second, when set, is the result of the second and later transfers (no copied paths).
+	second *rclone.Result
 }
 
 func (f *nasRetryTool) CheckVersion(ctx context.Context, bin string) (string, string) {
@@ -50,12 +52,15 @@ func (f *nasRetryTool) Run(ctx context.Context, req rclone.Request) (rclone.Resu
 	case "transfer":
 		f.transfers++
 		f.runDir = req.RunDir
-		if req.Handler != nil {
+		if req.Handler != nil && (f.second == nil || f.transfers == 1) {
 			for _, p := range f.copied {
 				req.Handler.Copied(p)
 			}
 		}
 		res := f.transfer
+		if f.second != nil && f.transfers > 1 {
+			res = *f.second
+		}
 		res.Step = "transfer"
 		return res, nil
 	}
@@ -91,7 +96,7 @@ var _ target.VersionsPurger = (*nasRetryPurgeTarget)(nil)
 
 // nasRetryRunner builds a runner with the NAS target "nas" as its only target, like
 // newNASPassRunner, but with a notifier that records RunEndInfo.
-func nasRetryRunner(t *testing.T, tool runner.RcloneRunner, tgt target.Target, src string, guards bool) (*runner.Runner, *tempenv.Env, *nasRetryNotifier) {
+func nasRetryRunner(t *testing.T, tool runner.RcloneRunner, tgt target.Target, src string, guards bool, opts ...func(*tempenv.Env, *runner.Deps)) (*runner.Runner, *tempenv.Env, *nasRetryNotifier) {
 	t.Helper()
 	env := tempenv.New(t, tempenv.Options{})
 	cfg := config.Default()
@@ -102,10 +107,10 @@ func nasRetryRunner(t *testing.T, tool runner.RcloneRunner, tgt target.Target, s
 	cfg.Guards.MinDeleteFloorFiles = 100
 
 	n := &nasRetryNotifier{}
-	r, err := runner.New(runner.Deps{
+	d := runner.Deps{
 		DiskFree:     diskfree.Fake,
 		Store:        env.DB,
-		Tool:         tool,
+		Tool:         withLog(tool),
 		Targets:      map[string]target.Target{"nas": tgt},
 		Notify:       n,
 		Config:       func() *config.Config { return &cfg },
@@ -115,7 +120,11 @@ func nasRetryRunner(t *testing.T, tool runner.RcloneRunner, tgt target.Target, s
 		BootID:       "b1",
 		PID:          1,
 		EnableGuards: guards,
-	})
+	}
+	for _, o := range opts {
+		o(env, &d)
+	}
+	r, err := runner.New(d)
 	if err != nil {
 		t.Fatalf("runner.New: %v", err)
 	}
@@ -327,8 +336,8 @@ func TestRUN145_NASEmptyCopiedWithTransfersCouldNotCheck(t *testing.T) {
 	}
 }
 
-// RUN-161: the NAS post phase calls PurgeVersions once. A purge error is only logged, so the
-// row stays SUCCESS.
+// RUN-161: the run calls PurgeVersions once, after its passes, on a confirmed clock (phase B: once per run, not per
+// pass; ARCHITECTURE s7, s11). A purge error is only logged, so the row stays SUCCESS.
 func TestRUN161_VersionsPurgeInPostLogsErrorOnly(t *testing.T) {
 	src := nasPassSourceDir(t)
 	tgt := &nasRetryPurgeTarget{
@@ -336,7 +345,9 @@ func TestRUN161_VersionsPurgeInPostLogsErrorOnly(t *testing.T) {
 		purgeErr:      errors.New("purge failed (test)"),
 	}
 	tool := &stepFakeTool{transferExit: 0}
-	r, env, _ := nasRetryRunner(t, tool, tgt, src, false)
+	r, env, _ := nasRetryRunner(t, tool, tgt, src, false, func(env *tempenv.Env, d *runner.Deps) {
+		d.Clock = fcChecker(t, env.Clock.Now())
+	})
 	row := nasRetryInsert(t, env, "", 0, env.Clock.Now(), nil)
 
 	runNASRow(t, r, env, row)
@@ -473,5 +484,29 @@ func TestRUN192_NoRetryWithoutBudget(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("notifier got no OnRunEnd for row %d", row.ID)
+	}
+}
+
+// Phase B: without a confirmed clock the run purges nothing (ARCHITECTURE s7, s11): no clock checker, and an
+// unconfirmed (offline) clock, both skip the purge; the row is unaffected.
+func TestRUN161b_NoPurgeWithoutConfirmedClock(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		opt  func(*tempenv.Env, *runner.Deps)
+	}{
+		{"no clock checker", func(*tempenv.Env, *runner.Deps) {}},
+		{"clock not confirmed", func(_ *tempenv.Env, d *runner.Deps) { d.Clock = fcOfflineChecker(t) }},
+		{"clock wrong", func(env *tempenv.Env, d *runner.Deps) { d.Clock = fcChecker(t, env.Clock.Now().Add(48*time.Hour)) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := nasPassSourceDir(t)
+			tgt := &nasRetryPurgeTarget{nasPassTarget: nasPassTarget{free: 1 << 40}}
+			r, env, _ := nasRetryRunner(t, &stepFakeTool{}, tgt, src, false, tc.opt)
+			row := nasRetryInsert(t, env, "", 0, env.Clock.Now(), nil)
+			runNASRow(t, r, env, row)
+			if tgt.purgeCalls != 0 {
+				t.Fatalf("PurgeVersions calls = %d, want 0", tgt.purgeCalls)
+			}
+		})
 	}
 }

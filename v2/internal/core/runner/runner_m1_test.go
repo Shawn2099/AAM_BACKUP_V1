@@ -80,7 +80,7 @@ func newTestRunner(t *testing.T, exit int) (*runner.Runner, *tempenv.Env, *fakeN
 	r, err := runner.New(runner.Deps{
 		DiskFree: diskfree.Fake,
 		Store:    env.DB,
-		Tool:     fakeTool{exit: exit},
+		Tool:     withLog(fakeTool{exit: exit}),
 		Targets: map[string]target.Target{
 			"cloud": realStubTarget{name: "cloud"},
 		},

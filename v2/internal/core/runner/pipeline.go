@@ -1,0 +1,695 @@
+package runner
+
+// The backup run (PLAN s3, ARCHITECTURE s4 to s6, s12, s13; flow steps of SIMULATION s3.1).
+//
+// One run is one destination on one night: the QUEUED rows of one occurrence (one row per open year) that are
+// runnable now. It runs as
+//
+//	S1 run picked     every row RUNNING, with its own run folder
+//	S2 clock          clock check (both modes); a wrong clock fails every row (AAM-CLK-03)
+//	S3 leftovers      delete the snapshots the ledger records and that are still there (P67, P151)
+//	S4 snapshot       ONE snapshot of the source volume for the whole run, or the drive itself
+//	S5 prepare        local disk, rclone version, wake and connect (Target.Prepare)
+//	per year:
+//	  S6 guards       source volume serial (report only, P147), marker, source walk on the read path, the
+//	                  destination test write once per run (P149) before anything is moved
+//	  S7 pass         S7a sync (--retries 1); S7b rerun decision (DecideRerun); S7c rerun with --exclude-from;
+//	                  ClassifyPass; deletion count and the large-deletion notice; S7d quick hash check of the
+//	                  copied files; S7e full check, repair and second check on a check night (same snapshot,
+//	                  P118); S7f the row's terminal write and the skipped-path record
+//	S8 year step      what the passes did to the previous year (the retirement itself is in the terminal tx)
+//	S9 finish         release the snapshot (every exit path), purge old versions (confirmed clock only), NAS
+//	                  shutdown (the occurrence finisher)
+//	S10 notify        what notify did with each row (it is told at S7f, with the row), then the healthcheck ping
+//
+// A failed pass does not stop the next. A step that cannot gather a fact it needs ends its pass FAILED.
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"runtime/debug"
+	"sort"
+	"strings"
+	"time"
+
+	"aam/internal/applog"
+	"aam/internal/clockcheck"
+	"aam/internal/config"
+	"aam/internal/core/faults"
+	"aam/internal/core/fy"
+	"aam/internal/core/guard"
+	"aam/internal/core/status"
+	"aam/internal/core/target"
+	"aam/internal/flowtrace"
+	"aam/internal/notify"
+	"aam/internal/rclone"
+	"aam/internal/runlog"
+	"aam/internal/store"
+)
+
+// passRow is one row (one year pass) of the run.
+type passRow struct {
+	row     store.Run
+	dir     runlog.Dir
+	done    bool
+	started bool
+}
+
+// backupRun is the state of one run.
+type backupRun struct {
+	r     *Runner
+	cfg   *config.Config
+	tgt   target.Target
+	kind  rclone.Kind
+	tr    *tracer
+	batch *endBatch
+	rows  []*passRow
+	log   *slog.Logger
+
+	clockKind     string // "" when no clock check ran
+	snap          RunSnapshot
+	prepared      bool // S5 ended ok: the destination was reached
+	markerOK      bool
+	serial        map[string]any
+	tw            *testWriteResult
+	fyActions     bool
+	rcloneVersion string
+	stopped       bool
+}
+
+// executeBackupRun runs the occurrence of first as one run.
+func (r *Runner) executeBackupRun(ctx context.Context, first store.Run) {
+	// The row must still be QUEUED: an earlier run of its occurrence may have taken it.
+	if cur, err := r.d.Store.GetRun(ctx, first.ID); err == nil {
+		if cur.Status != string(status.Queued) {
+			return
+		}
+		first = cur
+	}
+	b := &backupRun{
+		r:     r,
+		batch: &endBatch{},
+		tr:    &tracer{w: r.d.Trace, occ: occKey(first.Target, first.ScheduledFor), target: first.Target},
+		log:   r.d.Log,
+	}
+	for _, rw := range r.runnableOccurrenceRows(ctx, first) {
+		b.rows = append(b.rows, &passRow{row: rw})
+	}
+	bctx := context.WithValue(ctx, endBatchKey{}, b.batch)
+	b.run(bctx)
+}
+
+// runnableOccurrenceRows returns first and every other QUEUED row of its occurrence that may run now, in id
+// order (the order the passes were written). A row waiting for a later time (a transport retry) is its own run.
+func (r *Runner) runnableOccurrenceRows(ctx context.Context, first store.Run) []store.Run {
+	out := []store.Run{first}
+	all, err := r.d.Store.RowsForOccurrence(ctx, first.Job, first.Target, first.ScheduledFor)
+	if err != nil {
+		r.d.Log.Warn("occurrence rows unreadable; running one pass", applog.KeyEvent, applog.EvRunStart, applog.KeyRunID, first.ID, "err", err.Error())
+		return out
+	}
+	now := r.now()
+	for _, rw := range all {
+		if rw.ID == first.ID || rw.Status != string(status.Queued) || (rw.NotBefore != nil && rw.NotBefore.After(now)) {
+			continue
+		}
+		out = append(out, rw)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
+func (b *backupRun) live() []*passRow {
+	var out []*passRow
+	for _, p := range b.rows {
+		if !p.done {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func (b *backupRun) firstLive() *passRow {
+	for _, p := range b.rows {
+		if !p.done {
+			return p
+		}
+	}
+	return nil
+}
+
+// run is the whole run. Whatever happens (a stop, a time limit, a panic), every row ends, the snapshot is
+// released and notify hears of every row.
+func (b *backupRun) run(ctx context.Context) {
+	defer func() {
+		if p := recover(); p != nil {
+			b.onPanic(ctx, p)
+		}
+		b.closeOut(ctx)
+	}()
+	r := b.r
+	b.cfg = r.d.Config()
+
+	// S1: run picked.
+	s1 := b.tr.start("S1", b.rows[0].row.ID, "", nil)
+	defer s1.endIfOpen(flowtrace.Fail, "aborted")
+	now := r.now()
+	for _, p := range b.rows {
+		if p.row.DeadlineAt != nil && headBudgetGone(p.row, now) {
+			b.finishPass(ctx, p, budgetMissedTerminal(now), false, nil, "budget")
+		}
+	}
+	if b.firstLive() == nil {
+		s1.end(flowtrace.Skip, "no_pass_to_run", b.s1Data(now))
+		return
+	}
+	tgt, ok := r.d.Targets[b.rows[0].row.Target]
+	if !ok || b.cfg == nil {
+		s1.end(flowtrace.Fail, "target_not_configured", nil)
+		b.failAll(ctx, failTerm(faults.CodeSYS13), false)
+		return
+	}
+	b.tgt, b.kind = tgt, rcloneKind(tgt.Kind())
+	// The first row starts now (its folder holds the run-level logs); every other row starts with its own pass,
+	// so a row that never ran keeps started_at NULL and, after a power cut, stays QUEUED for the next start.
+	for p := b.firstLive(); p != nil && !p.started; p = b.firstLive() {
+		b.startRow(ctx, p, now)
+	}
+	if b.firstLive() == nil {
+		s1.end(flowtrace.Skip, "no_pass_to_run", b.s1Data(now))
+		return
+	}
+	if r.d.Notify != nil {
+		r.d.Notify.Ping(ctx, notify.PingStart)
+	}
+	lg, done := r.rowLogger(b.firstLive().dir.Path)
+	defer done()
+	b.log = lg
+	s1.end(flowtrace.OK, "", b.s1Data(now))
+
+	// S2: clock.
+	if !b.clockStep(ctx) {
+		return
+	}
+	if ctx = b.withClock(ctx); ctx.Err() != nil {
+		b.abandonAll(ctx)
+		return
+	}
+	// S3 and S4: leftovers, then the run's one snapshot.
+	b.leftoversStep(ctx)
+	if !b.snapshotStep(ctx) {
+		return
+	}
+	// S5: prepare.
+	if !b.prepareStep(ctx) {
+		return
+	}
+	// S6, S7: the passes. A failed pass does not stop the next; a stop does.
+	for _, p := range b.rows {
+		if p.done {
+			continue
+		}
+		if ctx.Err() != nil {
+			b.abandonAll(ctx)
+			return
+		}
+		b.runPass(ctx, p)
+	}
+}
+
+// startRow creates the row's run folder and marks it RUNNING. A folder that cannot be made ends the row FAILED
+// (AAM-SYS-05 when the runtime disk is short, else AAM-SYS-13).
+func (b *backupRun) startRow(ctx context.Context, p *passRow, now time.Time) {
+	r := b.r
+	if r.fyRowShapeMismatch(p.row) {
+		// spec 07 s5.1 T10: a fy-mode row without its FY cannot run.
+		b.finishPass(ctx, p, failTerm(faults.CodeSYS13), false, nil, "fy_missing")
+		return
+	}
+	rdir, err := runlog.Create(r.d.Paths.RunLogsDir(), now, p.row.Job, p.row.Target, p.row.FY, p.row.ID)
+	if err != nil {
+		code := r.runtimeFreeFault()
+		if code == "" {
+			code = faults.CodeSYS13
+		}
+		b.finishPass(ctx, p, failTerm(code), false, nil, "run_folder")
+		return
+	}
+	if err := r.d.Store.Write(ctx, func(tx *store.Tx) error {
+		if err := tx.MarkRunning(ctx, p.row.ID, store.RunStart{StartedAt: now, BootID: r.d.BootID, PID: int64(r.d.PID), RunDir: rdir.Path}); err != nil {
+			return err
+		}
+		return tx.SetPhase(ctx, p.row.ID, "prepare")
+	}); err != nil {
+		r.d.Log.Error("mark running failed", applog.KeyEvent, applog.EvRunStart, applog.KeyRunID, p.row.ID, "err", err.Error())
+		b.finishPass(ctx, p, failTerm(faults.CodeSYS13), false, nil, "mark_running")
+		return
+	}
+	p.dir = rdir
+	p.started = true
+	if b.rcloneVersion != "" {
+		_ = r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.SetRcloneVersion(ctx, p.row.ID, b.rcloneVersion) })
+	}
+	p.row.Status = string(status.Running)
+	p.row.StartedAt = &now
+	dir := rdir.Path
+	p.row.RunDir = &dir
+}
+
+func (b *backupRun) s1Data(now time.Time) map[string]any {
+	var years []string
+	for _, p := range b.rows {
+		years = append(years, p.row.FY)
+	}
+	d := map[string]any{"target": b.rows[0].row.Target, "years": years, "scheduled_for": b.rows[0].row.ScheduledFor, "trigger": b.rows[0].row.Trigger}
+	if dl := b.rows[0].row.DeadlineAt; dl != nil {
+		d["deadline"] = *dl
+		d["time_left_s"] = int64(dl.Sub(now) / time.Second)
+	}
+	return d
+}
+
+// clockStep is S2. It returns false when the run ended (wrong clock).
+func (b *backupRun) clockStep(ctx context.Context) bool {
+	r := b.r
+	first := b.firstLive()
+	s2 := b.tr.start("S2", first.row.ID, "", nil)
+	defer s2.endIfOpen(flowtrace.Fail, "aborted")
+	if r.d.Clock == nil {
+		s2.end(flowtrace.Skip, "clock_not_wired", nil)
+		return true
+	}
+	purpose := clockcheck.ForBackup
+	if b.cfg.Source.Mode == fy.ModeFY {
+		purpose = clockcheck.ForFY
+	}
+	clk := r.checkClock(ctx, b.log, first.row, r.now(), purpose)
+	b.clockKind = string(clk.Kind)
+	b.mergeAll(ctx, map[string]any{"clock": clk.DetailJSON()}, first.row.ID)
+	data := map[string]any{"kind": string(clk.Kind), "skew_s": clk.SkewS, "source": clk.Source, "confirmed": clk.Kind == clockcheck.KindOK,
+		"fy_actions_allowed": clk.AllowsFYActions()}
+	b.fyActions = clk.AllowsFYActions()
+	switch clk.Kind {
+	case clockcheck.KindSkewed:
+		s2.end(flowtrace.Block, "clock_wrong", data)
+		b.failAll(ctx, failTerm(faults.CodeCLK03), false)
+		return false
+	case clockcheck.KindUnverified:
+		// The pause of an unconfirmed clock is phase C. Until then the backup runs; purge and year steps do not.
+		s2.end(flowtrace.OK, "clock_unverified", data)
+	default:
+		s2.end(flowtrace.OK, "", data)
+	}
+	return true
+}
+
+// withClock puts the clock verdict for FY actions in ctx (fyActionsGated), as the per-row runner did.
+func (b *backupRun) withClock(ctx context.Context) context.Context {
+	if b.r.d.Clock == nil || b.clockKind == "" {
+		return ctx
+	}
+	return withFYActions(ctx, b.fyActions)
+}
+
+// leftoversStep is S3: delete our recorded leftover snapshots. A failure is traced; the run goes on (S4 meets
+// an unreadable ledger again and fails the run there).
+func (b *backupRun) leftoversStep(ctx context.Context) {
+	first := b.firstLive()
+	s3 := b.tr.start("S3", first.row.ID, "", nil)
+	defer s3.endIfOpen(flowtrace.Fail, "aborted")
+	if b.r.d.Snapshots == nil {
+		s3.end(flowtrace.Skip, "snapshots_not_configured", nil)
+		return
+	}
+	rep, err := b.r.d.Snapshots.CleanLeftovers(ctx)
+	data := cleanFacts(rep)
+	switch {
+	case err != nil:
+		data["err"] = err.Error()
+		s3.end(flowtrace.Fail, "ledger", data)
+	case len(rep.Failed) > 0:
+		s3.end(flowtrace.Fail, "delete_failed", data)
+	default:
+		s3.end(flowtrace.OK, "", data)
+	}
+}
+
+// snapshotStep is S4: one snapshot for the whole run. No snapshot means the run reads the drive and every row
+// says so ("backed up without a snapshot"). It returns false when the run ended.
+func (b *backupRun) snapshotStep(ctx context.Context) bool {
+	r := b.r
+	first := b.firstLive()
+	s4 := b.tr.start("S4", first.row.ID, "", map[string]any{"source": b.cfg.Source.Path})
+	defer s4.endIfOpen(flowtrace.Fail, "aborted")
+	src := b.cfg.Source.Path
+	if r.d.Snapshots == nil {
+		b.snap = fromDriveSnapshot{path: src, reason: "snapshots_not_configured"}
+	} else {
+		lease, err := r.d.Snapshots.Acquire(ctx, src, first.row.ID)
+		switch {
+		case err == nil:
+			b.snap = lease
+		case ctx.Err() != nil:
+			s4.end(flowtrace.Stop, "stop", map[string]any{"err": err.Error()})
+			b.abandonAll(ctx)
+			return false
+		case isLedgerErr(err):
+			// No snapshot is made without a ledger row, and the program's database is failing: FAILED.
+			s4.end(flowtrace.Fail, "ledger", map[string]any{"err": err.Error()})
+			b.failAll(ctx, failTerm(faults.CodeSYS13), false)
+			return false
+		default:
+			// The source volume was not found (missing or unreadable source): read the drive; the guard walk
+			// of each pass applies the missing-source rules (SAFE-1).
+			b.snap = fromDriveSnapshot{path: src, reason: "source_volume_not_found"}
+			b.log.Warn("source volume not found; no snapshot", "err", err.Error())
+		}
+	}
+	facts := b.snap.Facts()
+	b.mergeAll(ctx, map[string]any{"snapshot": facts, "without_snapshot": b.snap.FromDrive()}, 0)
+	if b.snap.FromDrive() {
+		// "backed up without a snapshot" (ARCHITECTURE s5): the run goes on from the drive.
+		s4.end(flowtrace.Skip, snapshotReason(b.snap), facts)
+	} else {
+		s4.end(flowtrace.OK, "", facts)
+	}
+	return true
+}
+
+// prepareStep is S5: runtime disk, rclone version, then the destination (wake and connect). The local checks
+// come first so a full disk or a broken rclone never wakes the NAS.
+func (b *backupRun) prepareStep(ctx context.Context) bool {
+	r := b.r
+	first := b.firstLive()
+	s5 := b.tr.start("S5", first.row.ID, "", nil)
+	defer s5.endIfOpen(flowtrace.Fail, "aborted")
+	data := map[string]any{}
+	if code := r.runtimeFreeFault(); code != "" {
+		data["fault"] = code
+		s5.end(flowtrace.Fail, "local_disk", data)
+		b.failAll(ctx, failTerm(code), false)
+		return false
+	}
+	if _, ok := r.budgetOf(first.row).limit(rclone.StepLimitVersion); !ok {
+		s5.end(flowtrace.Fail, "budget", data)
+		b.failAll(ctx, budgetMissedTerminal(r.now()), false)
+		return false
+	}
+	ver, verFault := r.d.Tool.CheckVersion(ctx, first.dir.Path)
+	if verFault != "" {
+		data["fault"] = verFault
+		s5.end(flowtrace.Fail, "rclone_version", data)
+		b.failAll(ctx, failTerm(verFault), false)
+		return false
+	}
+	data["rclone_version"] = ver
+	b.rcloneVersion = ver
+	if ver != "" {
+		for _, p := range b.live() {
+			if !p.started {
+				continue
+			}
+			_ = r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.SetRcloneVersion(ctx, p.row.ID, ver) })
+		}
+	}
+	stopped, err := r.prepareWithRetry(ctx, b.log, b.tgt)
+	if err != nil {
+		if stopped || ctx.Err() != nil {
+			s5.end(flowtrace.Stop, "stop", data)
+			b.abandonAll(ctx)
+			return false
+		}
+		code := faults.CodeSYS13
+		var fe *target.FaultError
+		if asFault(err, &fe) && fe.Code != "" {
+			code = fe.Code
+		}
+		data["fault"] = code
+		data["err"] = err.Error()
+		s5.end(flowtrace.Fail, "destination", data)
+		b.failAll(ctx, failTerm(code), true)
+		return false
+	}
+	b.prepared = true
+	s5.end(flowtrace.OK, "", data)
+	return true
+}
+
+// failTerm is a FAILED terminal with a fault code.
+func failTerm(code string) store.Terminal {
+	return store.Terminal{Status: string(status.Failed), StatusReason: "fault", FaultCode: ptrStr(code)}
+}
+
+// failAll ends every row not yet ended with term (one S7/S7f pair per row, so the trace shows each year).
+func (b *backupRun) failAll(ctx context.Context, term store.Terminal, allowRetry bool) {
+	for _, p := range b.live() {
+		b.finishPass(ctx, p, term, allowRetry && faultRetryable(term), nil, "run_failed")
+	}
+}
+
+// abandonAll ends every row not yet ended ABANDONED (stop or upgrade).
+func (b *backupRun) abandonAll(ctx context.Context) {
+	b.stopped = true
+	for _, p := range b.live() {
+		b.finishPass(ctx, p, store.Terminal{Status: string(status.Abandoned), StatusReason: b.r.stopReason()}, false, nil, "stop")
+	}
+}
+
+// finishPass records a row that ends without (more of) its pass: S7 and S7f around the terminal write.
+func (b *backupRun) finishPass(ctx context.Context, p *passRow, term store.Terminal, retry bool, detail map[string]any, why string) {
+	s7 := b.tr.start("S7", p.row.ID, p.row.FY, map[string]any{"order": p.row.PassOrder, "ran": false})
+	b.recordPass(ctx, p, term, retry, detail, map[string]any{"why": why})
+	outcome, reason := passTraceOutcome(term, why)
+	s7.end(outcome, reason, nil)
+}
+
+// recordPass is S7f: the terminal write of one row.
+func (b *backupRun) recordPass(ctx context.Context, p *passRow, term store.Terminal, retry bool, detail map[string]any, traceData map[string]any) {
+	s7f := b.tr.start("S7f", p.row.ID, p.row.FY, nil)
+	if term.EndedAt.IsZero() {
+		term.EndedAt = b.r.now()
+	}
+	if len(detail) > 0 && term.DetailPatch == "" {
+		if bs, err := json.Marshal(detail); err == nil {
+			term.DetailPatch = string(bs)
+		}
+	}
+	wctx := ctx
+	if ctx.Err() != nil {
+		// spec 07 s6.13: the stop write uses a context that survives the stop.
+		wctx = context.WithoutCancel(ctx)
+	}
+	err := b.r.finishTerminalRetry(wctx, p.row, term, retry)
+	p.done = true
+	if traceData == nil {
+		traceData = map[string]any{}
+	}
+	traceData["status"] = term.Status
+	traceData["status_reason"] = term.StatusReason
+	if term.FaultCode != nil {
+		traceData["fault"] = *term.FaultCode
+	}
+	if err != nil {
+		traceData["write_error"] = err.Error()
+		s7f.end(flowtrace.Fail, "terminal_write", traceData)
+		return
+	}
+	outcome, reason := passTraceOutcome(term, "")
+	s7f.end(outcome, reason, traceData)
+}
+
+// passTraceOutcome maps a row's terminal to a trace outcome and reason.
+func passTraceOutcome(term store.Terminal, why string) (string, string) {
+	reason := term.StatusReason
+	if term.FaultCode != nil && *term.FaultCode != "" {
+		reason = *term.FaultCode
+	}
+	if why != "" && reason == "" {
+		reason = why
+	}
+	switch status.Status(term.Status) {
+	case status.Success:
+		if term.StatusReason == "nothing_to_do" {
+			return flowtrace.Skip, "nothing_to_do"
+		}
+		return flowtrace.OK, ""
+	case status.SkippedFiles:
+		return flowtrace.OK, ""
+	case status.Abandoned:
+		return flowtrace.Stop, nonEmpty(term.StatusReason, "stop")
+	case status.Blocked:
+		return flowtrace.Block, nonEmpty(reason, "blocked")
+	case status.Missed:
+		return flowtrace.Skip, nonEmpty(term.StatusReason, "missed")
+	}
+	return flowtrace.Fail, nonEmpty(reason, strings.ToLower(term.Status))
+}
+
+func nonEmpty(s, def string) string {
+	if s == "" {
+		return def
+	}
+	return s
+}
+
+// mergeAll merges patch into detail_json of every live row except skip.
+func (b *backupRun) mergeAll(ctx context.Context, patch map[string]any, skip int64) {
+	bs, err := json.Marshal(patch)
+	if err != nil {
+		return
+	}
+	for _, p := range b.live() {
+		if p.row.ID == skip {
+			continue
+		}
+		id := p.row.ID
+		if err := b.r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.MergeDetail(ctx, id, string(bs)) }); err != nil {
+			b.log.Warn("detail write failed", applog.KeyRunID, id, "err", err.Error())
+		}
+	}
+}
+
+// onPanic ends every open row FAILED (AAM-SYS-13); the deferred close-out then releases the snapshot.
+func (b *backupRun) onPanic(ctx context.Context, p any) {
+	b.r.d.Log.Error("backup run panicked", applog.KeyEvent, applog.EvRunEnd, "panic", fmt.Sprint(p), "stack", string(debug.Stack()))
+	b.tr.closeAll(flowtrace.Fail, "panic")
+	wctx := context.WithoutCancel(ctx)
+	for _, pr := range b.live() {
+		b.finishPass(wctx, pr, failTerm(faults.CodeSYS13), false, map[string]any{"panic": fmt.Sprint(p)}, "panic")
+	}
+}
+
+// closeOut is S8, S9 and S10. It runs once, on every exit path.
+func (b *backupRun) closeOut(ctx context.Context) {
+	r := b.r
+	wctx := context.WithoutCancel(ctx)
+	defer func() {
+		if p := recover(); p != nil {
+			r.d.Log.Error("backup run close-out panicked", "panic", fmt.Sprint(p), "stack", string(debug.Stack()))
+			if b.snap != nil {
+				_ = b.snap.Release(wctx)
+			}
+		}
+	}()
+	// Rows still open (an early return that forgot one) end FAILED, so none stays RUNNING.
+	for _, p := range b.live() {
+		b.finishPass(wctx, p, failTerm(faults.CodeSYS13), false, nil, "not_ended")
+	}
+	items := b.batch.all()
+	last := b.rows[len(b.rows)-1].row
+	if len(items) > 0 {
+		last = items[len(items)-1].row
+	}
+
+	// S8: year step.
+	s8 := b.tr.start("S8", last.ID, "", nil)
+	var retired []string
+	for _, it := range items {
+		if it.info.RetiredFY != "" {
+			retired = append(retired, it.info.RetiredFY)
+		}
+	}
+	if b.cfg == nil || b.cfg.Source.Mode != fy.ModeFY {
+		s8.end(flowtrace.Skip, "not_fy_mode", nil)
+	} else {
+		s8.end(flowtrace.OK, "", map[string]any{"retired": retired, "fy_actions_allowed": b.clockKind == "" || b.fyActions,
+			"rule": "previous year retires on a SUCCESS pass started on or after 1 April (fy.OnGoodRun)"})
+	}
+
+	// S9: finish.
+	s9 := b.tr.start("S9", last.ID, "", nil)
+	d9 := map[string]any{}
+	if b.snap != nil && !b.snap.FromDrive() {
+		if err := b.snap.Release(wctx); err != nil {
+			d9["snapshot_release_error"] = err.Error()
+		} else {
+			d9["snapshot_deleted"] = b.snap.ID()
+		}
+	}
+	stopped := b.stopped || ctx.Err() != nil
+	d9["purge"] = b.purge(ctx, stopped)
+	if !stopped && b.tgt != nil {
+		r.endOccurrenceIfComplete(wctx, last)
+		if got, err := r.d.Store.GetRun(wctx, newestRowID(b.rowsAsRuns())); err == nil {
+			var d struct {
+				Shutdown any `json:"shutdown"`
+			}
+			if json.Unmarshal([]byte(got.DetailJSON), &d) == nil && d.Shutdown != nil {
+				d9["shutdown"] = d.Shutdown
+			}
+		}
+	} else {
+		d9["shutdown"] = "skipped: stop"
+	}
+	switch {
+	case d9["snapshot_release_error"] != nil:
+		s9.end(flowtrace.Fail, "snapshot_release", d9)
+	case stopped:
+		s9.end(flowtrace.Stop, "stop", d9)
+	default:
+		s9.end(flowtrace.OK, "", d9)
+	}
+
+	// S10: notify. Each row reached notify when it was recorded (S7f), so a power cut later in the run cannot lose
+	// its incident; S10 reports what notify said for each row and sends the healthcheck ping.
+	s10 := b.tr.start("S10", last.ID, "", nil)
+	var notified []map[string]any
+	nerr := 0
+	if r.d.Notify != nil {
+		for _, it := range items {
+			e := map[string]any{"run": it.row.ID, "status": it.row.Status, "notified_at": "S7f"}
+			if it.notifyErr != nil {
+				e["err"] = it.notifyErr.Error()
+				nerr++
+			}
+			if it.info.Followup != nil {
+				e["retry_row"] = it.info.Followup.ID
+			}
+			notified = append(notified, e)
+		}
+		if rows, err := r.d.Store.RowsForOccurrence(wctx, last.Job, last.Target, last.ScheduledFor); err == nil && allTerminal(rows) {
+			if occurrenceGood(rows) {
+				r.d.Notify.Ping(wctx, notify.PingSuccess)
+			} else {
+				r.d.Notify.Ping(wctx, notify.PingFail)
+			}
+		}
+	}
+	if nerr > 0 {
+		s10.end(flowtrace.Fail, "notify_error", map[string]any{"rows": notified})
+	} else {
+		s10.end(flowtrace.OK, "", map[string]any{"rows": notified})
+	}
+}
+
+func (b *backupRun) rowsAsRuns() []store.Run {
+	out := make([]store.Run, 0, len(b.rows))
+	for _, p := range b.rows {
+		out = append(out, p.row)
+	}
+	return out
+}
+
+// purge removes old NAS versions once per run, after the passes, only on a confirmed clock (ARCHITECTURE s7,
+// s11) and only when the destination was reached and the run was not stopped.
+func (b *backupRun) purge(ctx context.Context, stopped bool) map[string]any {
+	purger, ok := b.tgt.(target.VersionsPurger)
+	switch {
+	case b.tgt == nil || !ok:
+		return map[string]any{"ran": false, "why": "not_applicable"}
+	case stopped:
+		return map[string]any{"ran": false, "why": "stop"}
+	case !b.prepared:
+		return map[string]any{"ran": false, "why": "destination_not_reached"}
+	}
+	if allowed, why := guard.PurgeAllowed(b.clockKind); !allowed {
+		return map[string]any{"ran": false, "why": why}
+	}
+	if err := purger.PurgeVersions(ctx); err != nil {
+		b.log.Warn("versions_purge_failed", "err", err.Error())
+		return map[string]any{"ran": true, "err": err.Error()}
+	}
+	return map[string]any{"ran": true}
+}

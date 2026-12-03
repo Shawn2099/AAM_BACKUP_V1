@@ -110,12 +110,13 @@ type guardRunResult struct {
 	Retry    bool
 }
 
-func (r *Runner) runGuardsAndPlan(ctx context.Context, row store.Run, tgt target.Target, rdir runlog.Dir, cfg *config.Config) guardRunResult {
+// runGuardsAndPlan measures and decides the guards of one pass (09 s6.7). readPath is the pass source as the
+// run reads it (inside the run's snapshot, or the drive when there is none), so the guard walk sees the same
+// files as rclone (ARCHITECTURE s4 [d6]). drivePath is the same folder on the drive: a year folder this pass
+// creates (create_folder) is not in a snapshot taken before it, so the walk after the creation reads the drive.
+func (r *Runner) runGuardsAndPlan(ctx context.Context, row store.Run, tgt target.Target, rdir runlog.Dir, cfg *config.Config, readPath, drivePath string) guardRunResult {
 	kind := rcloneKind(tgt.Kind())
-	srcPath := cfg.Source.Path
-	if cfg.Source.Mode == "fy" && row.FY != "" {
-		srcPath = filepath.Join(cfg.Source.Path, row.FY)
-	}
+	srcPath := readPath
 	remote := tgt.Remote(target.Pass{FY: row.FY})
 	tree := rclone.TreeOpts{WholeDrive: cfg.Source.Mode == "whole_drive"}
 
@@ -236,7 +237,11 @@ func (r *Runner) runGuardsAndPlan(ctx context.Context, row store.Run, tgt target
 			m.DestFiles = &cnt
 
 		case "walk":
-			w, code := r.measureWalk(ctx, srcPath, bud)
+			walkPath := srcPath
+			if m.FolderCreated {
+				walkPath = drivePath
+			}
+			w, code := r.measureWalk(ctx, walkPath, bud)
 			if code != "" {
 				return failRes(string(status.Failed), "fault", code, false, dec.Verdicts, 0)
 			}

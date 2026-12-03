@@ -123,7 +123,7 @@ func fsRunner(t *testing.T, tool *fsTool, src string) (*runner.Runner, *tempenv.
 	r, err := runner.New(runner.Deps{
 		DiskFree:     diskfree.Fake,
 		Store:        env.DB,
-		Tool:         tool,
+		Tool:         withLog(tool),
 		Targets:      map[string]target.Target{mpTarget: realStubTarget{name: mpTarget}},
 		Notify:       ntf,
 		Config:       func() *config.Config { return &cfg },
@@ -132,6 +132,8 @@ func fsRunner(t *testing.T, tool *fsTool, src string) (*runner.Runner, *tempenv.
 		BootID:       "b1",
 		PID:          1,
 		EnableGuards: true,
+		// Phase B: a candidate the program cannot open at the source is skipped by the rerun.
+		ProbeSource: func(string, string, bool) (bool, string) { return false, "locked" },
 	})
 	if err != nil {
 		t.Fatalf("runner.New: %v", err)

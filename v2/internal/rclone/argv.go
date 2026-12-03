@@ -81,6 +81,9 @@ type TransferArgs struct {
 	BackupDir   string
 	// ExcludeFrom is the path of an exclude file (the skip rerun, BuildExcludeList). Empty adds nothing.
 	ExcludeFrom string
+	// LogStep names the JSON log (<runDir>\<LogStep>.rclone.jsonl). Empty means "transfer"; the skip rerun uses
+	// "rerun" so that each attempt has its own log and its own evidence.
+	LogStep string
 }
 
 // LogPath returns <runDir>\<step>.rclone.jsonl.
@@ -302,7 +305,11 @@ func BuildTransfer(a TransferArgs) ([]string, error) {
 	if a.BwLimit != "" {
 		args = append(args, "--bwlimit", a.BwLimit)
 	}
-	args = appendLog(args, a.RunDir, "transfer")
+	logStep := a.LogStep
+	if logStep == "" {
+		logStep = "transfer"
+	}
+	args = appendLog(args, a.RunDir, logStep)
 	args = appendStats(args)
 	args = appendNetTransfer(args)
 	args = appendTree(args, a.Tree)

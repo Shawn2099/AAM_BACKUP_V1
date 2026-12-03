@@ -64,7 +64,7 @@ func newEnvRunner(t *testing.T, tool runner.RcloneRunner, src string) (*runner.R
 	cfg.Guards.MaxDeleteFiles, cfg.Guards.MaxDeletePercent, cfg.Guards.MinDeleteFloorFiles = 10, 1000, 5
 	rr, err := runner.New(runner.Deps{
 		DiskFree: diskfree.Fake,
-		Store:    env.DB, Tool: tool, EnableGuards: true,
+		Store:    env.DB, Tool: withLog(tool), EnableGuards: true,
 		Targets: map[string]target.Target{"cloud": envTarget{realStubTarget{name: "cloud"}}},
 		Notify:  &fakeNotifier{}, Config: func() *config.Config { return &cfg },
 		Paths: env.Paths, Now: env.Clock.Now, BootID: "b1", PID: 1,

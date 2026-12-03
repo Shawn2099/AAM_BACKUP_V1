@@ -10,6 +10,7 @@ import (
 	"aam/internal/mail"
 	"aam/internal/nas"
 	"aam/internal/source"
+	"aam/internal/winsys"
 )
 
 // composeSeams carries the test seams of compose. The zero value is the production wiring: the nas
@@ -27,6 +28,8 @@ type composeSeams struct {
 	mailSend func(context.Context, mail.Settings, string, mail.Mail) mail.Result
 	cloud    target.Target
 	diskFree func(path string) (int64, error)
+	// snapshots replaces the Windows VSS surface of the snapshot manager (nil = winsys.VSS, the real one).
+	snapshots winsys.Snapshots
 }
 
 // maintSourceFS is the production maint.MaintSourceFS: it creates FY folders with the source package

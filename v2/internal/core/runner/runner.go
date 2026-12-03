@@ -2,11 +2,8 @@ package runner
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
@@ -15,12 +12,10 @@ import (
 	"aam/internal/config"
 	"aam/internal/core/audit"
 	"aam/internal/core/faults"
-	"aam/internal/core/fy"
-	"aam/internal/core/guard"
 	"aam/internal/core/maint"
 	"aam/internal/core/status"
 	"aam/internal/core/target"
-	"aam/internal/core/verify"
+	"aam/internal/flowtrace"
 	"aam/internal/notify"
 	"aam/internal/paths"
 	"aam/internal/rclone"
@@ -94,6 +89,20 @@ type Deps struct {
 	// DiskFree returns the bytes free to the caller on the volume holding path (spec 07 s6.5 step 3,
 	// spec 21 DiskFreeBytes). Nil means the Windows call (winsys.RealDiskFree).
 	DiskFree func(path string) (int64, error)
+
+	// Snapshots makes the run's one source snapshot and removes recorded leftovers (core/snap, ARCHITECTURE s5).
+	// Nil means no snapshot: every run reads the drive and says so.
+	Snapshots Snapshotter
+
+	// Trace is the flow trace (P142). Nil writes nothing.
+	Trace *flowtrace.Writer
+
+	// CheckNight reports whether the weekly full check of target runs after its backup on the night of
+	// scheduledFor (verify.IsCheckNight in production). Nil means never.
+	CheckNight func(target string, scheduledFor time.Time) bool
+
+	// ProbeSource is the program's own source-open test of a skip candidate (source.ProbeReadable when nil).
+	ProbeSource func(root, rel string, folder bool) (readable bool, detail string)
 }
 
 // MinFreeRuntimeBytes is the runtime free-space floor (spec 03 s9: 1 GiB). Below it, or when the free space
@@ -176,6 +185,8 @@ func (r *Runner) Run(ctx context.Context) error {
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
+		// P151, ARCHITECTURE s5: at service start, delete the recorded leftover snapshots before the first run.
+		r.StartupSnapshotCleanup(ctx)
 		r.workerLoop(ctx, heavyJobs, r.heavyWake, false)
 	}()
 	go func() {
@@ -346,6 +357,12 @@ func (r *Runner) executeRow(ctx context.Context, row store.Run) {
 		r.executeAuditOccurrence(ctx, row)
 		return
 	}
+	// A backup row runs with the other runnable rows of its occurrence as one run (pipeline.go), which does its
+	// own head check per row.
+	if row.Job == "backup" {
+		r.executeBackupRun(ctx, row)
+		return
+	}
 	// Head check before any phase (spec 07 s6.4): backup and weekly_audit rows need more than
 	// BudgetMinRemaining left. Light rows (reports, maintenance) skip it and run late; MISSED is not
 	// allowed for them (03 s4.1), see headBudgetGone.
@@ -399,457 +416,6 @@ func (r *Runner) executeRow(ctx context.Context, row store.Run) {
 		return
 	}
 
-	r.executeBackupRow(ctx, row)
-}
-
-func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
-	now := r.now()
-	// spec 07 s5.1 T10 (RUN-290): a fy-mode row without an FY cannot run; no rclone call.
-	if r.fyRowShapeMismatch(row) {
-		_ = r.finishTerminal(ctx, row, store.Terminal{
-			Status:       string(status.Failed),
-			StatusReason: "fault",
-			FaultCode:    ptrStr(faults.CodeSYS13),
-			EndedAt:      now,
-		}, false)
-		return
-	}
-	tgt, ok := r.d.Targets[row.Target]
-	if !ok {
-		_ = r.finishTerminal(ctx, row, store.Terminal{
-			Status:       string(status.Failed),
-			StatusReason: "fault",
-			FaultCode:    ptrStr(faults.CodeSYS13),
-			EndedAt:      now,
-		}, false)
-		return
-	}
-
-	rdir, err := runlog.Create(r.d.Paths.RunLogsDir(), now, row.Job, row.Target, row.FY, row.ID)
-	if err != nil {
-		// spec 07 T10: the run folder failure is AAM-SYS-05 when the runtime disk is short, else AAM-SYS-13.
-		code := r.runtimeFreeFault()
-		if code == "" {
-			code = faults.CodeSYS13
-		}
-		_ = r.finishTerminal(ctx, row, store.Terminal{
-			Status:       string(status.Failed),
-			StatusReason: "fault",
-			FaultCode:    ptrStr(code),
-			EndedAt:      r.now(),
-		}, false)
-		return
-	}
-
-	if err := r.d.Store.Write(ctx, func(tx *store.Tx) error {
-		return tx.MarkRunning(ctx, row.ID, store.RunStart{
-			StartedAt: now,
-			BootID:    r.d.BootID,
-			PID:       int64(r.d.PID),
-			RunDir:    rdir.Path,
-		})
-	}); err != nil {
-		r.d.Log.Error("mark running failed", applog.KeyEvent, applog.EvRunStart, applog.KeyRunID, row.ID, "err", err.Error())
-		return
-	}
-	// The terminal tx reads started_at for the good-run rule (05 s6.6); it is the MarkRunning value.
-	row.StartedAt = &now
-
-	if r.d.Notify != nil && row.PassOrder == 0 {
-		r.d.Notify.Ping(ctx, notify.PingStart)
-	}
-
-	runLogPath, _ := rdir.File("run.jsonl")
-	runLogger, runCloser, lerr := applog.WithRunFile(r.d.Log, runLogPath)
-	log := r.d.Log
-	if lerr == nil {
-		defer func() { _ = runCloser.Close() }()
-		log = runLogger
-	}
-
-	cfg := r.d.Config()
-	_ = r.d.Store.Write(ctx, func(tx *store.Tx) error {
-		return tx.SetPhase(ctx, row.ID, "prepare")
-	})
-	// spec 07 s6.5 step 1: the clock gate of fy-mode rows runs first in prepare. A SKEWED clock
-	// ends the pass FAILED AAM-CLK-03 (not retried) before any NAS wake or guard. Otherwise the
-	// verdict decides whether FY actions run in this pass (fyActionsGated, fystate.go).
-	if cfg.Source.Mode == fy.ModeFY && r.d.Clock != nil {
-		clk := r.checkClock(ctx, log, row, now, clockcheck.ForFY)
-		if clk.Kind == clockcheck.KindSkewed {
-			_ = r.finishTerminal(ctx, row, store.Terminal{
-				Status:       string(status.Failed),
-				StatusReason: "fault",
-				FaultCode:    ptrStr(faults.CodeCLK03),
-				EndedAt:      r.now(),
-			}, false)
-			return
-		}
-		ctx = withFYActions(ctx, clk.AllowsFYActions())
-	}
-	// spec 07 s6.5 step 3: runtime free space is checked before Target.Prepare (no NAS wake on a full disk).
-	if code := r.runtimeFreeFault(); code != "" {
-		_ = r.finishTerminal(ctx, row, store.Terminal{
-			Status:       string(status.Failed),
-			StatusReason: "fault",
-			FaultCode:    ptrStr(code),
-			EndedAt:      r.now(),
-		}, false)
-		return
-	}
-	if stopped, err := r.prepareWithRetry(ctx, log, tgt); err != nil {
-		if stopped {
-			// spec 07 s6.13: the stop write uses a fresh context, the stopped ctx would fail it.
-			_ = r.finishTerminal(context.Background(), row, store.Terminal{
-				Status:       string(status.Abandoned),
-				StatusReason: r.stopReason(),
-				EndedAt:      r.now(),
-			}, false)
-			return
-		}
-		code := faults.CodeSYS13
-		var fe *target.FaultError
-		if errors.As(err, &fe) && fe.Code != "" {
-			code = fe.Code
-		}
-		_ = r.finishTerminal(ctx, row, store.Terminal{
-			Status:       string(status.Failed),
-			StatusReason: "fault",
-			FaultCode:    ptrStr(code),
-			EndedAt:      r.now(),
-		}, true)
-		return
-	}
-
-	if _, ok := r.budgetOf(row).limit(rclone.StepLimitVersion); !ok {
-		_ = r.finishTerminal(ctx, row, budgetMissedTerminal(r.now()), false)
-		return
-	}
-	ver, verFault := r.d.Tool.CheckVersion(ctx, rdir.Path)
-	if verFault != "" {
-		_ = r.finishTerminal(ctx, row, store.Terminal{
-			Status:       string(status.Failed),
-			StatusReason: "fault",
-			FaultCode:    ptrStr(verFault),
-			EndedAt:      r.now(),
-		}, false)
-		return
-	}
-	if ver != "" {
-		_ = r.d.Store.Write(ctx, func(tx *store.Tx) error {
-			return tx.SetRcloneVersion(ctx, row.ID, ver)
-		})
-	}
-
-	var verdicts []guard.Verdict
-	var destFiles *int64
-
-	if r.d.EnableGuards {
-		gr := r.runGuardsAndPlan(ctx, row, tgt, rdir, cfg)
-		if !gr.Proceed {
-			if gr.Terminal != nil {
-				// gr.Retry carries the measurement's transport decision (D-060); the fault code rule
-				// still applies for the guard failures that do not set it.
-				_ = r.finishTerminalRetry(ctx, row, *gr.Terminal, gr.Retry || faultRetryable(*gr.Terminal))
-			}
-			return
-		}
-		verdicts = gr.Verdicts
-		destFiles = &gr.DestFiles
-		if vb, err := json.Marshal(map[string]any{"verdicts": verdicts}); err == nil {
-			_ = r.d.Store.Write(ctx, func(tx *store.Tx) error {
-				return tx.MergeDetail(ctx, row.ID, string(vb))
-			})
-		}
-	}
-
-	// Transfer-start check (spec 07 s6.4): no time left means MISSED/budget in phase plan, no transfer.
-	if budgetGone(row.DeadlineAt, r.now()) {
-		_ = r.finishTerminal(ctx, row, budgetMissedTerminal(r.now()), false)
-		return
-	}
-	syncStarted := r.now()
-	_ = r.d.Store.Write(ctx, func(tx *store.Tx) error {
-		return tx.StartTransfer(ctx, row.ID, syncStarted)
-	})
-	// The transfer is always rclone sync (P43): the mode column records SYNC, with no decision.
-	_ = r.d.Store.Write(ctx, func(tx *store.Tx) error {
-		return tx.SetMode(ctx, row.ID, transferModeSync, nil)
-	})
-
-	pass := target.Pass{FY: row.FY}
-	src := cfg.Source.Path
-	if cfg.Source.Mode == "fy" && row.FY != "" {
-		src = filepath.Join(cfg.Source.Path, row.FY)
-	}
-	remote := tgt.Remote(pass)
-	bwLimit := transferBWLimit(rcloneKind(tgt.Kind()), cfg)
-	noOutMins := cfg.Rclone.NoOutputMinutes
-
-	limit := transferHours(rcloneKind(tgt.Kind()), cfg)
-	limit = transferMaxDuration(limit, row.DeadlineAt, syncStarted)
-
-	// spec 07 s6.8.2: the NAS --backup-dir is the target's VersionsDir for this pass; cloud has none.
-	var backupDir string
-	if v, ok := tgt.(target.Versioned); ok {
-		backupDir = v.VersionsDir(row.FY, syncStarted)
-	}
-
-	args, buildErr := rclone.BuildTransfer(rclone.TransferArgs{
-		Kind:        rcloneKind(tgt.Kind()),
-		Src:         src,
-		Remote:      remote,
-		RunDir:      rdir.Path,
-		Tree:        rclone.TreeOpts{WholeDrive: cfg.Source.Mode == "whole_drive"},
-		MaxDuration: limit,
-		BwLimit:     bwLimit,
-		BackupDir:   backupDir,
-	})
-	if buildErr != nil {
-		_ = r.finishTerminal(ctx, row, store.Terminal{
-			Status:       string(status.Failed),
-			StatusReason: "fault",
-			FaultCode:    ptrStr(faults.CodeSYS13),
-			EndedAt:      r.now(),
-		}, false)
-		return
-	}
-
-	// spec 07 s6.8.3: the NAS leg writes copied.txt in the run folder through the transfer Handler.
-	// The cloud leg gets no Handler, so its run folder and transfer are unchanged.
-	var (
-		copied  *copiedFile
-		handler rclone.Handler
-	)
-	if rcloneKind(tgt.Kind()) == rclone.KindSMB {
-		cf, cerr := newCopiedFile(rdir.Path)
-		if cerr != nil {
-			_ = r.finishTerminal(ctx, row, store.Terminal{
-				Status:       string(status.Failed),
-				StatusReason: "fault",
-				FaultCode:    ptrStr(faults.CodeSYS13),
-				EndedAt:      r.now(),
-			}, false)
-			return
-		}
-		copied = cf
-		handler = cf
-	}
-
-	// Hard kill at deadline_at + HardKillGrace (spec 07 s6.8.2); --max-duration ends the run first.
-	var hardDeadline time.Time
-	if row.DeadlineAt != nil {
-		hardDeadline = row.DeadlineAt.Add(HardKillGrace)
-	}
-	res, runErr := r.d.Tool.Run(ctx, rclone.Request{
-		Step:          "transfer",
-		Args:          args,
-		Env:           tgt.Env(),
-		RunDir:        rdir.Path,
-		StallWatch:    true,
-		NoOutputLimit: time.Duration(noOutMins) * time.Minute,
-		HardDeadline:  hardDeadline,
-		Redact:        tgt.RedactValues(),
-		Handler:       handler,
-	})
-	if copied != nil {
-		if cerr := copied.Close(); cerr != nil {
-			log.Warn("copied_txt_write_failed", "err", cerr.Error())
-		}
-	}
-	if runErr != nil {
-		_ = r.finishTerminal(ctx, row, store.Terminal{
-			Status:       string(status.Failed),
-			StatusReason: "fault",
-			FaultCode:    ptrStr(faults.CodeSYS13),
-			EndedAt:      r.now(),
-		}, false)
-		return
-	}
-
-	if ctx.Err() != nil {
-		reason := r.stopReason()
-		_ = r.finishTerminal(context.Background(), row, store.Terminal{
-			Status:       string(status.Abandoned),
-			StatusReason: reason,
-			EndedAt:      r.now(),
-		}, false)
-		return
-	}
-
-	firstUpload, _ := FirstUploadState(ctx, r.d.Store, row.Target)
-	var tp rclone.Fault
-	if res.Exit != 0 {
-		tp = rclone.TransportFault(rcloneKind(tgt.Kind()), res.Summary.FinalAttemptErrors, res.StderrLines)
-	}
-	out := rclone.Classify(rclone.ClassifyInput{
-		R:           res,
-		Transport:   tp,
-		FirstUpload: firstUpload,
-	})
-
-	finalStatus := out.Status
-	finalReason := out.Reason
-	finalFault := out.Fault
-
-	var ft, bt, fd, errs *int64
-	if res.Stats != nil {
-		ft = &res.Stats.Transfers
-		bt = &res.Stats.Bytes
-		fd = &res.Stats.Deletes
-		errs = &res.Stats.Errors
-	}
-
-	detail := map[string]any{
-		"exit_code": res.Exit,
-	}
-	if len(verdicts) > 0 {
-		detail["verdicts"] = verdicts
-	}
-
-	if r.d.EnableGuards && (finalStatus == string(status.Success) || finalStatus == string(status.SkippedFiles)) {
-		_ = r.d.Store.Write(ctx, func(tx *store.Tx) error {
-			return tx.SetPhase(ctx, row.ID, "verify")
-		})
-		dv, aborted := r.runDailyVerify(ctx, tgt, rcloneKind(tgt.Kind()), src, remote, rdir.Path, rclone.TreeOpts{WholeDrive: cfg.Source.Mode == "whole_drive"}, syncStarted, res)
-		if aborted {
-			_ = r.finishTerminal(context.Background(), row, store.Terminal{
-				Status:       string(status.Abandoned),
-				StatusReason: r.stopReason(),
-				EndedAt:      r.now(),
-			}, false)
-			return
-		}
-		if dv != nil {
-			detail["verify"] = dv
-			if !dv.Pass {
-				detail["verify_transfer_status"] = finalStatus
-				finalStatus = string(status.CheckFailed)
-				finalReason = dv.Reason
-				finalFault = dv.Fault
-			}
-		}
-	}
-
-	// spec 07 s6.8.3: locked-file evidence. Only a transfer that ran to its end has a complete stderr
-	// parse; a spawn error or a killed run leaves locked_count and locked_paths out (unknown, not zero).
-	if res.SpawnErr == nil && res.Killed == "" {
-		if err := recordLockedEvidence(detail, rdir, res.Summary.LockedPaths); err != nil {
-			log.Warn("locked_evidence_write_failed", "err", err.Error())
-			delete(detail, "locked_count")
-			delete(detail, "locked_paths")
-		}
-	}
-
-	r.postVersionsPurge(ctx, row, tgt, log)
-
-	patchBytes, _ := json.Marshal(detail)
-	_ = r.finishTerminal(ctx, row, store.Terminal{
-		Status:           finalStatus,
-		StatusReason:     finalReason,
-		FaultCode:        ptrStr(finalFault),
-		EndedAt:          r.now(),
-		FilesTransferred: ft,
-		BytesTransferred: bt,
-		FilesDeleted:     fd,
-		DestFiles:        destFiles,
-		Errors:           errs,
-		DetailPatch:      string(patchBytes),
-	}, true)
-}
-
-func (r *Runner) runDailyVerify(
-	ctx context.Context,
-	tgt target.Target,
-	kind rclone.Kind,
-	src, remote, runDir string,
-	tree rclone.TreeOpts,
-	syncStarted time.Time,
-	transferRes rclone.Result,
-) (*verify.DailyVerdict, bool) {
-	var transfers *int64
-	if transferRes.Stats != nil {
-		t := transferRes.Stats.Transfers
-		transfers = &t
-	}
-	run, skipped, preV := verify.DailyPrecheck(tgt.Kind(), int(transferRes.Summary.CopiedCount), transfers)
-	if !run {
-		if preV != nil && skipped != "" {
-			preV.Skipped = skipped
-		}
-		return preV, false
-	}
-
-	args, err := rclone.BuildCheck(kind, src, remote, runDir, tree)
-	if err != nil {
-		return &verify.DailyVerdict{Pass: false, Reason: "could_not_check", Fault: faults.CodeCHK02}, false
-	}
-	res, err := r.d.Tool.Run(ctx, rclone.Request{
-		Step:       "check",
-		Args:       args,
-		Env:        tgt.Env(),
-		RunDir:     runDir,
-		Limit:      StepLimitCheck,
-		StallWatch: true,
-		Redact:     tgt.RedactValues(),
-	})
-	if err != nil {
-		return &verify.DailyVerdict{Pass: false, Reason: "could_not_check", Fault: faults.CodeCHK02}, false
-	}
-	if res.Killed == "stop" {
-		return nil, true
-	}
-
-	var entries []verify.Entry
-	var diffParsed bool
-	if f, ferr := os.Open(filepath.Join(runDir, "diff.txt")); ferr == nil {
-		comb, perr := rclone.ParseCombined(f)
-		_ = f.Close()
-		if perr == nil {
-			diffParsed = true
-			var needTimes []string
-			for _, e := range comb.Entries {
-				entries = append(entries, verify.Entry{Sym: verify.Sym(e.Sym), Path: e.Path})
-				if e.Sym == '+' || e.Sym == '*' {
-					needTimes = append(needTimes, e.Path)
-				}
-			}
-			var srcTimes map[string]verify.TimeInfo
-			if len(needTimes) > 0 {
-				mt := r.sourceFS().Mtimes(src, needTimes)
-				srcTimes = make(map[string]verify.TimeInfo, len(mt))
-				for p, info := range mt {
-					if !info.Missing && info.Err == nil {
-						srcTimes[verify.NormPath(p)] = verify.TimeInfo{T: info.T, Known: true}
-					}
-				}
-			}
-			locked := make(map[string]bool, len(transferRes.Summary.LockedPaths))
-			for _, lp := range transferRes.Summary.LockedPaths {
-				locked[verify.NormPath(lp)] = true
-			}
-			dv := verify.DecideDaily(verify.DailyInput{
-				Exit:          res.Exit,
-				Killed:        res.Killed,
-				SpawnErr:      res.SpawnErr != nil,
-				DiffParsed:    diffParsed,
-				Entries:       entries,
-				SourceTimes:   srcTimes,
-				Locked:        locked,
-				SyncStartedAt: syncStarted,
-			})
-			return &dv, false
-		}
-	}
-
-	dv := verify.DecideDaily(verify.DailyInput{
-		Exit:          res.Exit,
-		Killed:        res.Killed,
-		SpawnErr:      res.SpawnErr != nil,
-		DiffParsed:    false,
-		SyncStartedAt: syncStarted,
-	})
-	return &dv, false
 }
 
 // transferHours is the --max-duration ceiling before the row deadline is applied: cloud.max_hours for

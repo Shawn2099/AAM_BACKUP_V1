@@ -78,6 +78,9 @@ func (f *stepFakeTool) Run(_ context.Context, req rclone.Request) (rclone.Result
 				CopiedCount: 1, // a real transfer logs one "Copied" line per file
 			},
 		}, nil
+	case "rerun":
+		// The skip rerun (phase B) ends clean: exit 0, no errors.
+		return rclone.Result{Step: "rerun", Exit: 0, Stats: &rclone.Stats{}}, nil
 	case "check":
 		if f.diffContent != "" {
 			_ = os.WriteFile(filepath.Join(req.RunDir, "diff.txt"), []byte(f.diffContent), 0o600)
@@ -101,7 +104,7 @@ func newM2Runner(t *testing.T, tool runner.RcloneRunner, srcDir string) (*runner
 	r, err := runner.New(runner.Deps{
 		DiskFree:     diskfree.Fake,
 		Store:        env.DB,
-		Tool:         tool,
+		Tool:         withLog(tool),
 		Targets:      map[string]target.Target{"cloud": realStubTarget{name: "cloud"}},
 		Notify:       &fakeNotifier{},
 		Config:       func() *config.Config { return &cfg },
