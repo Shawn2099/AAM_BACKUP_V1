@@ -11,23 +11,34 @@ Nothing was tested against a real NAS, cloud bucket or installed service. The si
 
 ## 0. Build progress (`PLAN.md`)
 
-The build started on 2026-12-03 (P122). Baseline before any change: `go build`, `go vet` and `go test ./...` passed in `v2/`. Nothing below is committed yet. Sections 1 to 4 describe the code as reviewed and are updated as each phase is checked.
+The build started on 2026-12-03 (P122). Baseline before any change: `go build`, `go vet` and `go test ./...` passed in `v2/`. Finished pieces are committed and pushed as they are verified. Sections 1 to 4 describe the code as reviewed and are updated as each phase is checked.
 
-| Phase | Part | State on 2026-12-03 (evening) |
+| Phase | Part | State on 2026-12-03 (night) |
 |---|---|---|
-| 0 | Proofs 4, 8, 13 with local rclone | Done on local folders (`experiments/2026-12-03_local_rclone.md`). SMB, a snapshot source and a real bucket remain |
-| 0 | rclone flag review (`research/rclone_flags.md`) and its experiments on the trial box, plus the in-place-write and backup-privilege tests | Review done; experiments running |
-| 0 | Proofs 2, 11 (trial box) | Not started; proof 1 is out of version 1 (P140) |
-| A | Remove dry run, deletion hold, `--max-delete`, COPY_ONLY, retired-year watch, first-upload session; SKIPPED_FILES; migration 002; R5 | Committed `8f7cf73`; build, vet and the full suite pass when rerun by the main session. Independent review running |
-| A | Local System; fourth recovery entry; service account removed; I5, I6 | Committed `8488aff`. Not proven on a real install (Proof 15) |
-| F | Watchdog rewrite (R1, R2) | Committed `94dcdf4`; its tests pass. Real start, kill and mail are Proof 15. Independent review running |
-| C, D | Pure rules: night window and budgets; year folder names | Committed `19a0623`; not wired in yet |
-| B | Snapshot layer (create, delete, list, ledger, leases), with a real run on the trial box | In progress |
-| B | rclone log rules: run evidence, rerun rule, exclude list, deletion count, new status table; decided flag changes | In progress |
-| — | Fix-ups: fresh-checkout line endings, old simulator compiles again, doctor reads the heartbeat (A8), watchdog mail texts | In progress |
-| Harness | H1: scenario format, journal, office actor, judge | Committed `4514be6`; rerun with real rclone by the main session |
-| Harness | H3: other actors, time server, time-lapse, trace reader, timeline, controller | In progress |
-| Harness | H2: lab settings inside the program | Waits for the snapshot layer (same package) |
+| Done | Fix-ups: fresh-checkout line endings, old simulator compiles again, doctor reads the heartbeat (A8), watchdog mail texts | Pushed, `04d6328` |
+| Done | rclone rules, phase B part 1: log evidence, rerun rule, exclude list, deletion counts | Pushed, `1747a21` |
+| Done | Review report of phase A and the watchdog (`reviews/2026-12-03_phaseA_watchdog_review.md`) | Pushed, `5b86ae3` |
+| Done | Snapshot layer; watchdog review fixes A to L and N (M skipped under P148) | Pushed, `a4f4dce` |
+| In progress | Run pipeline, phase B part 2: `core/runner`, flow trace, skipped-paths record | Running |
+| In progress | Harness H3: actors, time server, controller | Running |
+| In progress | Trial-box rclone flag experiments | Running |
+| Not started | Trial-box validation of the pipeline | |
+| Not started | Lab settings in the product (H2) | |
+| Not started | Demo lane L00 | |
+| Not started | Year handling | |
+| Not started | Weekly check and repair | |
+| Not started | Mail and reports | |
+| Not started | Installer | |
+| Not started | `aam survey` | |
+| Not started | Lanes, soak, release gates | |
+
+Earlier work (committed before today's pushes): phase A removals and SKIPPED_FILES (`8f7cf73`), Local System service (`8488aff`), watchdog rewrite (`94dcdf4`), pure rules for the night window and year folder names (`19a0623`), harness H1 (`4514be6`). Proofs 4, 8, 13 are done on local folders; Proofs 2 and 11 on the trial box are not started.
+
+**Known follow-ups:**
+
+- A third heartbeat reader in `web/h_health.go` (it should follow the same freshness rule as the watchdog, P152).
+- `min_reader_version` is not raised for migration 004.
+- The AAM-SVC-01 text only roughly fits a stuck start.
 
 **The tree is between designs until phase B is wired in:** deletions are applied with no large-deletion mail; a run with locked files still skips all its deletions; first upload has no speed limit. It is a base to build on, not an installable product.
 

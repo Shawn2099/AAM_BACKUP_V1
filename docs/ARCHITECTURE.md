@@ -1,6 +1,6 @@
 # AAM Backup: core architecture (draft 6, 2026-12-03)
 
-Replaces draft 5. Draft 6 adds the edge-case rules found in the code read before the build (P117–P122); they are marked **[d6]**. The build phases are in `PLAN.md`. Covers the core (backup, years, time, safety, checks), the alerts and watchdog they depend on, and the final stack. Sources:
+Replaces draft 5. Draft 6 adds the edge-case rules found in the code read before the build (P117–P122); they are marked **[d6]**. Small changes after the watchdog review (P151–P157) are marked **[d7]**. The build phases are in `PLAN.md`. Covers the core (backup, years, time, safety, checks), the alerts and watchdog they depend on, and the final stack. Sources:
 
 - requirements from `PRD.md`;
 - decisions (P*, C*) from `DECISIONS.md`;
@@ -151,12 +151,14 @@ New: the snapshot step.
 - **Clean up:**
   - Record the snapshot ID before use; delete it after verification.
   - At service start and before each snapshot, delete recorded leftovers only, never other snapshots (P67).
+  - **[d7]** (P151) A snapshot with no record is reported and never deleted.
   - WMI snapshots survive a crash until deleted [exp B1, B5].
   - Delete by ID with CIM, or with `vssadmin delete shadows /shadow={id}` (client and server, V12).
 - Locked files are read from the snapshot. A file that denies the service stays denied (section 6) [exp B2].
 - **[d6] Finding the volume:** from the source path with `GetVolumePathName`. A source on a network path, or a volume Windows cannot snapshot, runs from the drive and says so. A source reached through a junction is resolved first (B4).
 - **[d6] Snapshot path:** the source path below the volume root is appended to the snapshot device path; a source that is the volume root needs the trailing backslash. Go's own file calls must read this path as well as rclone (the guard walk uses it); proven at phase B.
-- **No snapshot:** retry once, then run from the drive with the same rules (P54, P70). The dashboard says so; several nights in a row is critical. Errors:
+- **[d7] Retry (P157):** busy, no space, unavailable, other and no-device errors are retried once after 10 seconds. Timeout, unreadable output and cancel are not retried, because Windows may still have made a snapshot.
+- **No snapshot:** retry once, then run from the drive with the same rules (P54, P70). The run is marked "backed up without a snapshot" (P157). The dashboard says so; several nights in a row is critical. Errors:
   - rv 6 (no space);
   - rv 9 (another snapshot in progress);
   - an "Initialization failure" exception (VSS disabled) [exp B5].
@@ -363,7 +365,8 @@ A run is good only if every year's pass is (FY-11). A file skipped 3 nights is c
      - Windows counts the kill as a failure and restarts the service within the same 3.
      - The heartbeat is written every minute by the scheduler tick (`core/sched/heartbeat.go`, `core/sched/tick.go:119`), not by the backup worker. So a long rclone run does not make it stale. To confirm at build: the tick never waits on the worker (Proof 15); otherwise P95 breaks.
      - **[d6]** Code read: the tick writes the heartbeat and then makes database calls in the same loop. If one blocks, later heartbeats stop and a healthy service would be killed. So every database call in the tick has a time limit, and the worker never holds a transaction while rclone runs (P121).
-     - **[d6]** A heartbeat dated in the future (the clock went back) is not stale.
+     - **[d7]** Kill rules (P152): two stale readings at least 5 minutes apart with the heartbeat value unchanged; a pass over 15 minutes after the previous one only starts a new count; at most one frozen kill per 24 hours, a second freeze raises AAM-SVC-03 and is not killed; STOP_PENDING over 10 minutes is killed as before.
+    - **[d7]** A heartbeat dated in the future by up to 30 minutes is fresh. More than 30 minutes ahead and unchanged since the last pass, it is stale (P152; replaces the d6 rule that a future heartbeat is never stale).
    - **Morning check** (first watchdog pass after 07:00, once a day):
      1. For each scheduled destination, work out from the schedule when it was last due.
      2. Look for a run since then that ended SUCCESS or SKIPPED_FILES.
@@ -371,9 +374,14 @@ A run is good only if every year's pass is (FY-11). A file skipped 3 nights is c
      - An unreadable database is also an alert.
      - Only the watchdog sends this mail.
      - This replaces "24 h period + max hours + 2 h grace" (`watchdog/overdue.go:32`), which assumes a daily schedule and fires after about 30 hours.
-   - **[d6] Watchdog state** (last start, stale count, last morning check) is one small file. If it cannot be read, a fresh one is written first; if it cannot be written, the watchdog only alerts and starts nothing, so a bad file cannot cause a restart loop.
+   - **[d6] Watchdog state** (last start, stale count, last morning check) is one small file. If it cannot be written, the watchdog only alerts and starts nothing, so a bad file cannot cause a restart loop.
+    - **[d7]** (P154) A read error: that pass starts nothing, kills nothing, saves nothing, and raises AAM-SYS-15 (watchdog state cannot be written or read). A parse error: a fresh state is written with last start = now.
+    - **[d7]** An unreadable maintenance flag counts as present, unless its file time is more than 2 hours old.
+  - **[d7] Start timing (P153):** a stopped service is started, or "stopped again" raised, only after it has been seen stopped for 16 minutes, so Windows recovery goes first. START_PENDING over 30 minutes raises AAM-SVC-01 as an alert only; it is never killed.
    - **[d6]** A service set to disabled or manual is never started; the morning check still reports missed backups.
    - **[d6]** The service and the watchdog take mail from the same stored queue; a mail is claimed before sending so it cannot go twice (A3).
+    - **[d7]** (P155) The claim is made in the database before each send and lasts 15 minutes. When notify cannot send, the watchdog sends direct mail. A kill mail stays pending and is retried each pass for up to 24 hours. A duplicate is preferred over no mail.
+    - **[d7]** (P156) Watchdog mail also goes to `notifications.support` (empty by default).
    - **Sending:** the task runs as SYSTEM, so it decrypts the mail password itself (DPAPI machine scope, V34) and queues through `notify`. If the database cannot open, it sends directly (`watchdog/fallback.go`). This fixes R1 and R2. Its mail goes to the firm's alert list and to us (P94). It sends alerts only; reports come from the service (P96).
 3. **Outside heartbeat (optional, P100):** after each run the service pings `notifications.healthcheck_url` (existing, `notify/healthcheck.go`; empty by default). It is the only layer that notices a server that is switched off. Nothing requires it.
 
@@ -382,6 +390,8 @@ A run is good only if every year's pass is (FY-11). A file skipped 3 nights is c
 - files changed between two runs;
 - queued files cut off at the window end (open point 1);
 - a skipped file's main copy.
+
+**Fault codes (watchdog):** AAM-SVC-01 (stopped again, start failed, stuck starting), AAM-SVC-02 (stop-pending kill), AAM-SVC-03 (frozen again, not killed), AAM-SVC-04 (frozen, killed), AAM-SYS-03 (missed backup), AAM-SYS-11, AAM-SYS-12, and **[d7]** AAM-SYS-15 (watchdog state cannot be written or read; no automatic restarts).
 
 **Code:** kept: `notify/`, `mail/`, `setup/task.go`, the watchdog's kill and stop-pending rules. Changed:
 
