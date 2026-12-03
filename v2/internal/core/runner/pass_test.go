@@ -74,7 +74,6 @@ func TestRUN054_055_120_121_M0Pass(t *testing.T) {
 		SourcePath:   env.SourceDir,
 		WholeDrive:   true,
 		MaxHours:     6,
-		MaxDelete:    500,
 		BWLimit:      "",
 		RunLogsDir:   env.Paths.RunLogsDir(),
 		AppVersion:   buildinfo.Version,
@@ -100,12 +99,12 @@ func TestRUN054_055_120_121_M0Pass(t *testing.T) {
 		t.Errorf("commands.jsonl missing in %s: %v", *row1.RunDir, err)
 	}
 
-	// Pass 2: LOCKED_FILES (ERRATA E-11)
+	// Pass 2: SKIPPED_FILES (was LOCKED_FILES, ERRATA E-11)
 	res2, err := runner.RunM0Pass(context.Background(), env.DB, tool, tgt, cfg, logger)
 	if err != nil {
 		t.Fatalf("RunM0Pass 2 failed: %v", err)
 	}
-	if res2.Status != string(status.LockedFiles) {
-		t.Fatalf("pass 2 Status = %q, want LOCKED_FILES", res2.Status)
+	if res2.Status != string(status.SkippedFiles) {
+		t.Fatalf("pass 2 Status = %q, want SKIPPED_FILES", res2.Status)
 	}
 }

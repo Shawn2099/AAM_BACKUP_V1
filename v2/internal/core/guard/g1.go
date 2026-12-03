@@ -1,13 +1,6 @@
-// Package guard implements pure (L0) backup safety rules: G1, target guard, G3, decisions, and Decide.
+// Package guard implements pure (L0) backup safety rules: G1, the target guard and adopt, the audit
+// one-way rule, and Decide.
 package guard
-
-// Mode is the rclone transfer mode decided by G3.
-type Mode string
-
-const (
-	ModeSync     Mode = "SYNC"
-	ModeCopyOnly Mode = "COPY_ONLY"
-)
 
 // Verdict is one element of runs.detail_json.verdicts (03 s3.6).
 type Verdict struct {
@@ -15,13 +8,6 @@ type Verdict struct {
 	Verdict string         `json:"verdict"`
 	Code    string         `json:"code,omitempty"`
 	Metrics map[string]any `json:"metrics,omitempty"`
-}
-
-// Limits holds the G3 guard thresholds from config (percent stored in hundredths, 03 s8.1).
-type Limits struct {
-	MaxFiles          int64
-	PercentHundredths int64
-	FloorFiles        int64
 }
 
 // Walk describes the outcome of source.FirstRegularFile as mapped by the runner.

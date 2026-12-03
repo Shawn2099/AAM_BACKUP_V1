@@ -13,7 +13,6 @@ func TestBuildersRequireArguments(t *testing.T) {
 	type build func(k Kind, a, b, dir string) ([]string, error)
 	two := map[string]build{
 		"probe_object": BuildProbeObjectWrite,
-		"dryrun":       func(k Kind, a, b, dir string) ([]string, error) { return BuildDryRun(k, a, b, dir, tr) },
 		"check":        func(k Kind, a, b, dir string) ([]string, error) { return BuildCheck(k, a, b, dir, tr) },
 		"audit":        func(k Kind, a, b, dir string) ([]string, error) { return BuildAudit(k, a, b, dir, tr, false) },
 		"restore":      func(k Kind, a, b, dir string) ([]string, error) { return BuildRestore(k, a, "", b, dir, tr) },

@@ -8,7 +8,6 @@ type Measurement struct {
 	FolderNeeded  *bool
 	FolderCreated bool
 	Walk          *Walk
-	Plan          *G3Input
 	FreeBytes     *int64 // NAS only
 }
 
@@ -19,21 +18,18 @@ type Inputs struct {
 	PassOrder  int    // 0, 1, 2
 	FY         string
 	MayCreate  bool  // clock allows FY actions and source.path exists
-	MinFreeNAS int64 // MinFreeNASBytes constant passed by runner
+	MinFreeNAS int64 // MinFreeNASBytes constant passed by runner: free space the NAS must keep
 }
 
 // Result is the next action or terminal guard outcome returned by Decide.
 type Result struct {
-	Need       string // "" | "probe" | "adopt" | "size" | "walk" | "create_folder" | "dryrun" | "free_space"
-	Phase      string // "guards" | "plan"
-	Outcome    string // "" | "fail" | "block" | "nothing_to_do" | "proceed"
-	Code       string // fault code for fail/block
-	Reason     string // status_reason: "g1" | "target" | "fault" | "nothing_to_do" | "g3" | ""
-	Adopt      AdoptAction
-	Mode       Mode
-	MaxDelete  int64
-	DecisionID int64
-	Verdicts   []Verdict
+	Need     string // "" | "probe" | "adopt" | "size" | "walk" | "create_folder" | "free_space"
+	Phase    string // "guards"
+	Outcome  string // "" | "fail" | "block" | "nothing_to_do" | "proceed"
+	Code     string // fault code for fail/block
+	Reason   string // status_reason: "g1" | "target" | "fault" | "nothing_to_do" | ""
+	Adopt    AdoptAction
+	Verdicts []Verdict
 }
 
 // Decide evaluates all guards in the canonical order from measured facts (09 s6.7).
@@ -128,52 +124,31 @@ func Decide(m Measurement, in Inputs) Result {
 		}
 	}
 
-	// 7. Dry-run plan.
-	if m.Plan == nil {
-		return Result{
-			Need:     "dryrun",
-			Phase:    "plan",
-			Verdicts: verdicts,
-		}
-	}
-
-	// 8. G3 mass-delete guard.
-	g3 := G3(*m.Plan, in.FY)
-	verdicts = append(verdicts, g3.Verdict)
-
-	// 9. NAS free space check.
+	// 7. NAS free space check. Without a dry run the bytes to copy are unknown, so the NAS must
+	// keep at least MinFreeNAS free before the transfer starts (P43: the dry run is gone).
 	if in.Target == "nas" {
 		if m.FreeBytes == nil {
 			return Result{
-				Need:       "free_space",
-				Phase:      "plan",
-				Mode:       g3.Mode,
-				MaxDelete:  g3.MaxDelete,
-				DecisionID: g3.DecisionID,
-				Verdicts:   verdicts,
+				Need:     "free_space",
+				Phase:    "guards",
+				Verdicts: verdicts,
 			}
 		}
-		if *m.FreeBytes < m.Plan.Bytes+in.MinFreeNAS {
+		if *m.FreeBytes < in.MinFreeNAS {
 			return Result{
-				Phase:      "plan",
-				Outcome:    "fail",
-				Code:       "AAM-DST-11",
-				Reason:     "fault",
-				Mode:       g3.Mode,
-				MaxDelete:  g3.MaxDelete,
-				DecisionID: g3.DecisionID,
-				Verdicts:   verdicts,
+				Phase:    "guards",
+				Outcome:  "fail",
+				Code:     "AAM-DST-11",
+				Reason:   "fault",
+				Verdicts: verdicts,
 			}
 		}
 	}
 
-	// 10. Proceed.
+	// 8. Proceed: the transfer is always rclone sync; deletions are applied in the same run (P43).
 	return Result{
-		Phase:      "plan",
-		Outcome:    "proceed",
-		Mode:       g3.Mode,
-		MaxDelete:  g3.MaxDelete,
-		DecisionID: g3.DecisionID,
-		Verdicts:   verdicts,
+		Phase:    "guards",
+		Outcome:  "proceed",
+		Verdicts: verdicts,
 	}
 }

@@ -554,10 +554,11 @@ func TestVER100_CloudAuditClean(t *testing.T) {
 	}
 }
 
-// TestVER101_OneWayOnDeletesHeld: newest transferred row has deletes_held true, so --one-way is passed.
-func TestVER101_OneWayOnDeletesHeld(t *testing.T) {
+// TestVER101_OneWayAfterSkippedFiles: the newest transferred row ended SKIPPED_FILES, so rclone skipped
+// every deletion (any read error does) and --one-way is passed.
+func TestVER101_OneWayAfterSkippedFiles(t *testing.T) {
 	fx := newFixture(t, fixtureOpt{})
-	fx.seedBackup("cloud", auditFY, backupSeed{status: "SUCCESS", mode: "SYNC", transferred: true, detail: `{"deletes_held": true}`})
+	fx.seedBackup("cloud", auditFY, backupSeed{status: "SKIPPED_FILES", mode: "SYNC", transferred: true, detail: `{}`})
 	row := fx.addAuditRow("cloud", auditFY, 1, fx.deadline(6*time.Hour))
 	fx.checkRule(row, 0, cleanDiff)
 	fx.mustRun(row)
@@ -571,7 +572,7 @@ func TestVER101_OneWayOnDeletesHeld(t *testing.T) {
 	}
 }
 
-// TestVER102_TwoWayHealthySync: newest transferred row is SUCCESS, SYNC, deletes_held false, so no --one-way.
+// TestVER102_TwoWayHealthySync: newest transferred row is SUCCESS, so no --one-way.
 func TestVER102_TwoWayHealthySync(t *testing.T) {
 	fx := newFixture(t, fixtureOpt{})
 	fx.seedBackup("cloud", auditFY, goodSync)
@@ -588,15 +589,17 @@ func TestVER102_TwoWayHealthySync(t *testing.T) {
 	}
 }
 
-// TestVER102a_OneWayUnlessHealthySync: anything but a healthy SYNC newest transferred row is one-way.
+// TestVER102a_OneWayUnlessHealthySync: a newest transferred row that did not end SUCCESS is one-way,
+// whatever an old detail.deletes_held says (P43 removed it; the status alone decides).
 func TestVER102a_OneWayUnlessHealthySync(t *testing.T) {
 	cases := []struct {
 		name string
 		seed backupSeed
 	}{
 		{"newest_transferred_FAILED", backupSeed{status: "FAILED", statusReason: "fault", mode: "SYNC", transferred: true, detail: `{"deletes_held": false}`}},
-		{"newest_transferred_COPY_ONLY_mode", backupSeed{status: "SUCCESS", mode: "COPY_ONLY", transferred: true, detail: `{"deletes_held": false}`}},
-		{"newest_transferred_deletes_held_absent", backupSeed{status: "SUCCESS", mode: "SYNC", transferred: true, detail: `{}`}},
+		{"newest_transferred_PARTIAL", backupSeed{status: "PARTIAL", statusReason: "errors", mode: "SYNC", transferred: true, detail: `{"deletes_held": false}`}},
+		{"newest_transferred_SKIPPED_FILES", backupSeed{status: "SKIPPED_FILES", mode: "SYNC", transferred: true, detail: `{"deletes_held": false}`}},
+		{"newest_transferred_CHECK_FAILED", backupSeed{status: "CHECK_FAILED", statusReason: "differences", mode: "SYNC", transferred: true, detail: `{}`}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -808,66 +811,24 @@ func TestVER110_StopAbandons(t *testing.T) {
 	}
 }
 
-// retiredWatchFixture sets up one retired FY folder: retired at retiredAt, with newer source content.
-// The retired state, retired_at and newest source time are set only when withRetiredAt / changed say so.
-func retiredWatchFixture(t *testing.T, withRetiredAt, changed bool) (*fixture, store.Run) {
-	t.Helper()
+// TestVER111_NoRetiredWatch: retired FY folders are not watched any more (P13). A retired folder with
+// content newer than fy_retired_at raises nothing, the source is not read for it, and the audit detail
+// has no retired_changed key. (VER-112 and VER-113 tested the removed watch and are gone.)
+func TestVER111_NoRetiredWatch(t *testing.T) {
 	fx := newFixture(t, fixtureOpt{})
 	now := fx.now()
 	fx.setSetting(store.KeyFYState("cloud", retiredFY), "retired")
-	if withRetiredAt {
-		fx.setTime(store.KeyFYRetiredAt("cloud", retiredFY), now.AddDate(0, 0, -10))
-	}
-	newest := verify.TimeInfo{T: now.Add(-24 * time.Hour), Known: true} // after retiredAt
-	if !changed {
-		newest = verify.TimeInfo{T: now.AddDate(0, 0, -20), Known: true} // before retiredAt
-	}
-	fx.src.newest[filepath.Join(fx.env.SourceDir, retiredFY)] = newest
+	fx.setTime(store.KeyFYRetiredAt("cloud", retiredFY), now.AddDate(0, 0, -10))
+	fx.src.newest[filepath.Join(fx.env.SourceDir, retiredFY)] = verify.TimeInfo{T: now.Add(-24 * time.Hour), Known: true}
 	row := fx.addAuditRow("cloud", auditFY, 1, fx.deadline(6*time.Hour))
 	fx.checkRule(row, 0, cleanDiff)
-	return fx, row
-}
-
-// TestVER111_RetiredWatchRaises: a retired FY folder changed after fy_retired_at raises AAM-FY-02 and
-// the last row lists the FY in detail.audit.retired_changed.
-func TestVER111_RetiredWatchRaises(t *testing.T) {
-	fx, row := retiredWatchFixture(t, true, true)
 	fx.mustRun(row)
 
-	if len(fx.notify.raises) != 1 {
-		t.Fatalf("Raise calls = %+v, want one", fx.notify.raises)
+	if len(fx.notify.raises) != 0 || len(fx.src.newestCalls) != 0 {
+		t.Fatalf("raises %+v, NewestTime calls %v, want none", fx.notify.raises, fx.src.newestCalls)
 	}
-	ev := fx.notify.raises[0]
-	if ev.Code != "AAM-FY-02" || ev.Target != "cloud" || ev.FY != retiredFY {
-		t.Fatalf("Raise event = %+v, want AAM-FY-02 cloud %s", ev, retiredFY)
-	}
-	rc, ok := section(t, fx.finalOf(row.ID).Detail, "audit")["retired_changed"].([]any)
-	if !ok || len(rc) != 1 || rc[0] != retiredFY {
-		t.Fatalf("detail.audit.retired_changed = %v, want [%s]", rc, retiredFY)
-	}
-}
-
-// TestVER112_WatchSkippedForwardSuspect: with an untrusted (ForwardSuspect) clock the watch does not raise.
-func TestVER112_WatchSkippedForwardSuspect(t *testing.T) {
-	fx, row := retiredWatchFixture(t, true, true)
-	fx.rw.forwardSuspect = true
-	fx.mustRun(row)
-
-	if len(fx.notify.raises) != 0 {
-		t.Fatalf("Raise calls = %+v, want none", fx.notify.raises)
-	}
-	if rc, _ := section(t, fx.finalOf(row.ID).Detail, "audit")["retired_changed"].([]any); len(rc) != 0 {
-		t.Fatalf("detail.audit.retired_changed = %v, want empty", rc)
-	}
-}
-
-// TestVER113_WatchSkipsNoRetiredAt: a retired FY without fy_retired_at is skipped, so no raise.
-func TestVER113_WatchSkipsNoRetiredAt(t *testing.T) {
-	fx, row := retiredWatchFixture(t, false, true)
-	fx.mustRun(row)
-
-	if len(fx.notify.raises) != 0 {
-		t.Fatalf("Raise calls = %+v, want none", fx.notify.raises)
+	if _, ok := section(t, fx.finalOf(row.ID).Detail, "audit")["retired_changed"]; ok {
+		t.Fatalf("detail.audit carries retired_changed, want none")
 	}
 }
 

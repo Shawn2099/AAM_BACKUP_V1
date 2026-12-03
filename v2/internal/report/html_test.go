@@ -34,7 +34,7 @@ func htmlStr(s string) *string { return &s }
 func htmlI64(v int64) *int64 { return &v }
 
 // htmlRichInput is a weekly report that fills every section of spec 16 s6.7: one cloud target with
-// three nights (one FAILED with a catalogue code), a VERIFIED audit, an open copy_only decision, one
+// three nights (one FAILED with a catalogue code), a VERIFIED audit, an open locked decision, one
 // failed mail, and data protected for one FY (102 files). The badge is ATTENTION NEEDED.
 func htmlRichInput() Input {
 	night1 := modelRun(1, "scheduled", "FY26-27", "SUCCESS", ist(2026, 11, 18, 1, 0))
@@ -48,7 +48,7 @@ func htmlRichInput() Input {
 	night3.FilesDeleted = htmlI64(3)
 
 	audit := modelAudit(100, "VERIFIED", ist(2026, 11, 22, 6, 0))
-	decision := modelIncident("WARNING", "copy_only", faults.CodeCLD03, ist(2026, 11, 19, 2, 0))
+	decision := modelIncident("WARNING", "locked", faults.CodeCLD03, ist(2026, 11, 19, 2, 0))
 
 	return Input{
 		Kind:        KindWeekly,

@@ -8,9 +8,8 @@ func Default() Config {
 			OldYearDeadline:   MMDD{Month: 4, Day: 30},
 		},
 		Cloud: Cloud{
-			Schedule:    "daily 18:00",
-			MaxHours:    6,
-			SeedBWLimit: "08:00,2M 20:00,off",
+			Schedule: "daily 18:00",
+			MaxHours: 6,
 		},
 		Guards: Guards{
 			MaxDeleteFiles:      500,

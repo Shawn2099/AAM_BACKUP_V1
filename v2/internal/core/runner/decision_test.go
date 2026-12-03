@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"aam/internal/core/guard"
 	"aam/internal/core/runner"
 	"aam/internal/core/target"
 	"aam/internal/store"
@@ -80,119 +79,15 @@ func (e decEnv) openDecisions(t *testing.T) []store.Decision {
 	return open
 }
 
-const copyOnlyDetail = `{"plan":{"planned_deletes_raw":105}}`
-
-func TestDecisionAllowDeletesCapAndExpiry(t *testing.T) {
-	e := newDecEnv(t)
-	runID := e.seedRun(t, "COPY_ONLY", "g3", "FY26-27", "cloud", i64p(100), copyOnlyDetail)
-
-	res, err := e.r.ApplyDecision(context.Background(), runner.DecisionRequest{
-		Kind: "allow_deletes", Target: "cloud", FY: "FY26-27", Actor: decActor,
-	})
-	if err != nil {
-		t.Fatalf("ApplyDecision: %v", err)
-	}
-	dec, err := e.db.GetDecision(context.Background(), res.DecisionID)
-	if err != nil {
-		t.Fatalf("GetDecision: %v", err)
-	}
-	if dec.State != "OPEN" || dec.Kind != "allow_deletes" || dec.CreatedBy != decActor || dec.FY != "FY26-27" {
-		t.Fatalf("decision row = %+v", dec)
-	}
-	if dec.ExpiresAt == nil || !dec.ExpiresAt.Equal(guard.ExpiresAt(e.now)) {
-		t.Fatalf("expires_at = %v, want %v (48 h after creation)", dec.ExpiresAt, guard.ExpiresAt(e.now))
-	}
-	if got := e.now.Add(48 * time.Hour); !dec.ExpiresAt.Equal(got) {
-		t.Fatalf("expires_at = %v, want %v", dec.ExpiresAt, got)
-	}
-	var p struct {
-		PlannedReal int64 `json:"planned_real"`
-		PlannedRaw  int64 `json:"planned_raw"`
-		Cap         int64 `json:"cap"`
-		FromRunID   int64 `json:"from_run_id"`
-		RunNow      bool  `json:"run_now"`
-	}
-	if err := json.Unmarshal([]byte(dec.ParamsJSON), &p); err != nil {
-		t.Fatalf("params: %v", err)
-	}
-	if p.PlannedReal != 100 || p.PlannedRaw != 105 || p.Cap != 120 || p.FromRunID != runID || p.RunNow {
-		t.Fatalf("params = %+v, want planned_real 100, planned_raw 105, cap 120, from_run_id %d", p, runID)
-	}
-
-	// Lapses after the TTL: expiry marks it EXPIRED (the tick does this in production).
-	if n, err := e.db.ExpireDecisions(context.Background(), e.now.Add(48*time.Hour)); err != nil || n != 1 {
-		t.Fatalf("ExpireDecisions = %d, %v; want 1", n, err)
-	}
-	dec, _ = e.db.GetDecision(context.Background(), res.DecisionID)
-	if dec.State != "EXPIRED" {
-		t.Fatalf("state after expiry = %s, want EXPIRED", dec.State)
-	}
-}
-
-func TestDecisionAllowDeletesCancelsOlderOpen(t *testing.T) {
-	e := newDecEnv(t)
-	e.seedRun(t, "COPY_ONLY", "g3", "FY26-27", "cloud", i64p(10), copyOnlyDetail)
-	req := runner.DecisionRequest{Kind: "allow_deletes", Target: "cloud", FY: "FY26-27", Actor: decActor}
-
-	first, err := e.r.ApplyDecision(context.Background(), req)
-	if err != nil {
-		t.Fatalf("first ApplyDecision: %v", err)
-	}
-	second, err := e.r.ApplyDecision(context.Background(), req)
-	if err != nil {
-		t.Fatalf("second ApplyDecision: %v", err)
-	}
-	a, _ := e.db.GetDecision(context.Background(), first.DecisionID)
-	b, _ := e.db.GetDecision(context.Background(), second.DecisionID)
-	if a.State != "CANCELLED" || b.State != "OPEN" {
-		t.Fatalf("states first=%s second=%s, want CANCELLED / OPEN", a.State, b.State)
-	}
-	if open := e.openDecisions(t); len(open) != 1 || open[0].ID != second.DecisionID {
-		t.Fatalf("OPEN decisions = %+v, want only %d", open, second.DecisionID)
-	}
-}
-
-func TestDecisionAllowDeletesStale(t *testing.T) {
-	e := newDecEnv(t)
-	copyID := e.seedRun(t, "COPY_ONLY", "g3", "FY26-27", "cloud", i64p(10), copyOnlyDetail)
-	// A newer terminal row makes the COPY_ONLY row no longer the newest.
-	e.seedRun(t, "SUCCESS", "", "FY26-27", "cloud", nil, "{}")
-	ctx := context.Background()
-
-	for _, from := range []int64{copyID, 0} {
-		_, err := e.r.ApplyDecision(ctx, runner.DecisionRequest{
-			Kind: "allow_deletes", Target: "cloud", FY: "FY26-27", FromRunID: from, Actor: decActor,
-		})
-		if !errors.Is(err, runner.ErrStale) {
-			t.Fatalf("from=%d: err=%v, want ErrStale", from, err)
-		}
-	}
-	if n := len(e.openDecisions(t)); n != 0 {
-		t.Fatalf("OPEN decisions = %d after stale attempts, want 0", n)
-	}
-}
-
-func TestDecisionAllowDeletesNoCopyOnlyRowIsStale(t *testing.T) {
+// TestDecisionAllowDeletesRemoved: allow_deletes is gone (P43 replaced P32), so the kind is unknown and
+// refused as a bad request, writing nothing.
+func TestDecisionAllowDeletesRemoved(t *testing.T) {
 	e := newDecEnv(t)
 	_, err := e.r.ApplyDecision(context.Background(), runner.DecisionRequest{
 		Kind: "allow_deletes", Target: "cloud", FY: "FY26-27", Actor: decActor,
 	})
-	if !errors.Is(err, runner.ErrStale) {
-		t.Fatalf("err=%v, want ErrStale", err)
-	}
-}
-
-func TestDecisionAllowDeletesSkewedClockRefused(t *testing.T) {
-	e := newDecEnv(t)
-	e.seedRun(t, "COPY_ONLY", "g3", "FY26-27", "cloud", i64p(10), copyOnlyDetail)
-	if err := e.db.SetSetting(context.Background(), store.KeyClockLast, `{"result":"SKEWED","at":"x","skew_s":9000}`); err != nil {
-		t.Fatalf("SetSetting: %v", err)
-	}
-	_, err := e.r.ApplyDecision(context.Background(), runner.DecisionRequest{
-		Kind: "allow_deletes", Target: "cloud", FY: "FY26-27", Actor: decActor,
-	})
-	if !errors.Is(err, runner.ErrClockWrong) {
-		t.Fatalf("err=%v, want ErrClockWrong", err)
+	if !errors.Is(err, runner.ErrBadRequest) {
+		t.Fatalf("err=%v, want ErrBadRequest", err)
 	}
 	if n := len(e.openDecisions(t)); n != 0 {
 		t.Fatalf("OPEN decisions = %d, want 0", n)
@@ -207,10 +102,10 @@ func TestDecisionBadRequestAndNotAllowed(t *testing.T) {
 		req  runner.DecisionRequest
 		want error
 	}{
-		{"unknown target", runner.DecisionRequest{Kind: "allow_deletes", Target: "nas", Actor: decActor}, runner.ErrBadRequest},
+		{"unknown target", runner.DecisionRequest{Kind: "adopt_target", Target: "nas", Actor: decActor}, runner.ErrBadRequest},
 		{"unknown kind", runner.DecisionRequest{Kind: "bogus", Target: "cloud", Actor: decActor}, runner.ErrBadRequest},
-		{"bad fy", runner.DecisionRequest{Kind: "allow_deletes", Target: "cloud", FY: "2026", Actor: decActor}, runner.ErrBadRequest},
-		{"no actor", runner.DecisionRequest{Kind: "allow_deletes", Target: "cloud", FY: "FY26-27"}, runner.ErrBadRequest},
+		{"bad fy", runner.DecisionRequest{Kind: "retire_folder", Target: "cloud", FY: "2026", Actor: decActor}, runner.ErrBadRequest},
+		{"no actor", runner.DecisionRequest{Kind: "adopt_target", Target: "cloud"}, runner.ErrBadRequest},
 		{"retire without a G1 row is stale", runner.DecisionRequest{Kind: "retire_folder", Target: "cloud", FY: "FY25-26", Actor: decActor}, runner.ErrStale},
 		{"extend of the current FY", runner.DecisionRequest{Kind: "extend_final", Target: "cloud", FY: "FY26-27", Actor: decActor}, runner.ErrNotAllowed},
 		{"retire of an older FY", runner.DecisionRequest{Kind: "retire_folder", Target: "cloud", FY: "FY24-25", Actor: decActor}, runner.ErrNotAllowed},
@@ -320,14 +215,6 @@ func TestDecisionAdoptRefusals(t *testing.T) {
 		_, err := e.r.ApplyDecision(ctx, runner.DecisionRequest{Kind: "adopt_target", Target: "cloud", FromRunID: blockID, Actor: decActor})
 		if !errors.Is(err, runner.ErrStale) {
 			t.Fatalf("err=%v, want ErrStale", err)
-		}
-	})
-	t.Run("run_now is refused for adopt", func(t *testing.T) {
-		e := newDecEnv(t)
-		e.seedRun(t, "BLOCKED", "target", "FY26-27", "cloud", nil, targetBlock("AAM-DST-09", ""))
-		_, err := e.r.ApplyDecision(ctx, runner.DecisionRequest{Kind: "adopt_target", Target: "cloud", RunNow: true, Actor: decActor})
-		if !errors.Is(err, runner.ErrBadRequest) {
-			t.Fatalf("err=%v, want ErrBadRequest", err)
 		}
 	})
 }

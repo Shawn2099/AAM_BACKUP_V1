@@ -233,20 +233,21 @@ func bdFYs() (cur, prev, next string) {
 	return f.Name(), f.Prev().Name(), f.Next().Name()
 }
 
-// RUN-043: no time at transfer start. The plan phase ends with exactly BudgetMinRemaining left,
-// so the pass is MISSED/budget in phase plan with no transfer call. One second more runs.
+// RUN-043: no time at transfer start. The guards phase ends with exactly BudgetMinRemaining left,
+// so the pass is MISSED/budget in phase guards with no transfer call. One second more runs. (The dry
+// run and its plan phase are gone, P43; the size step is the last timed step before the transfer.)
 func TestRUN043_NoTimeAtTransferStartIsMissedBudget(t *testing.T) {
 	t.Run("60 s left at transfer start is MISSED budget, no transfer", func(t *testing.T) {
-		// Deadline 5 min after bdT0; the dry run takes 4 min, leaving 60 s.
-		tool := &bdTool{inner: bdGuardTool(), advance: map[string]time.Duration{"dryrun": 4 * time.Minute}}
+		// Deadline 5 min after bdT0; the size step takes 4 min, leaving 60 s.
+		tool := &bdTool{inner: bdGuardTool(), advance: map[string]time.Duration{"size": 4 * time.Minute}}
 		r, env := bdRunner(t, tool, bdSource(t), "whole_drive")
 		rows := bdWrite(t, r, env, bdT0.Add(5*time.Minute), runner.PassSpec{Order: 0})
 		bdExec(r, rows[0])
 
 		row := nasPassRow(t, env, rows[0].ID)
 		bdWantMissedBudget(t, row)
-		if row.Phase != "plan" {
-			t.Fatalf("phase = %q, want plan", row.Phase)
+		if row.Phase != "guards" {
+			t.Fatalf("phase = %q, want guards", row.Phase)
 		}
 		if n := tool.count("transfer"); n != 0 {
 			t.Fatalf("transfer calls = %d, want 0 (no time at transfer start)", n)
@@ -257,7 +258,7 @@ func TestRUN043_NoTimeAtTransferStartIsMissedBudget(t *testing.T) {
 	})
 
 	t.Run("61 s left at transfer start runs with max-duration 61s", func(t *testing.T) {
-		tool := &bdTool{inner: bdGuardTool(), advance: map[string]time.Duration{"dryrun": 239 * time.Second}}
+		tool := &bdTool{inner: bdGuardTool(), advance: map[string]time.Duration{"size": 239 * time.Second}}
 		r, env := bdRunner(t, tool, bdSource(t), "whole_drive")
 		rows := bdWrite(t, r, env, bdT0.Add(5*time.Minute), runner.PassSpec{Order: 0})
 		bdExec(r, rows[0])
@@ -278,8 +279,8 @@ func TestRUN043_NoTimeAtTransferStartIsMissedBudget(t *testing.T) {
 // deadline_at + HardKillGrace - now); a cap <= 0 before a step starts is MISSED/budget.
 func TestRUN044_StepCapFromDeadlinePlusGrace(t *testing.T) {
 	t.Run("cap is deadline plus grace minus now (10 min)", func(t *testing.T) {
-		// Deadline 30 min after bdT0. The probe runs 50 min, so at the dry run
-		// deadline + grace - now = 60 - 50 = 10 min, which is below StepLimitDryRun (60 min).
+		// Deadline 30 min after bdT0. The probe runs 50 min, so at the size step
+		// deadline + grace - now = 60 - 50 = 10 min, which is below StepLimitSize (60 min).
 		deadline := bdT0.Add(30 * time.Minute)
 		tool := &bdTool{inner: bdGuardTool(), advance: map[string]time.Duration{
 			"probe": deadline.Add(bdHardKillGrace - 10*time.Minute).Sub(bdT0),
@@ -288,28 +289,28 @@ func TestRUN044_StepCapFromDeadlinePlusGrace(t *testing.T) {
 		rows := bdWrite(t, r, env, deadline, runner.PassSpec{Order: 0})
 		bdExec(r, rows[0])
 
-		dry, ok := tool.first("dryrun")
+		size, ok := tool.first("size")
 		if !ok {
-			t.Fatalf("dryrun not called; steps=%v", tool.steps)
+			t.Fatalf("size not called; steps=%v", tool.steps)
 		}
-		if dry.Limit != 10*time.Minute {
-			t.Fatalf("dryrun limit = %v, want 10m0s", dry.Limit)
+		if size.Limit != 10*time.Minute {
+			t.Fatalf("size limit = %v, want 10m0s", size.Limit)
 		}
 	})
 
-	t.Run("own limit StepLimitDryRun wins when the budget is large", func(t *testing.T) {
+	t.Run("own limit StepLimitSize wins when the budget is large", func(t *testing.T) {
 		deadline := bdT0.Add(10 * time.Hour)
 		tool := &bdTool{inner: bdGuardTool()}
 		r, env := bdRunner(t, tool, bdSource(t), "whole_drive")
 		rows := bdWrite(t, r, env, deadline, runner.PassSpec{Order: 0})
 		bdExec(r, rows[0])
 
-		dry, ok := tool.first("dryrun")
+		size, ok := tool.first("size")
 		if !ok {
-			t.Fatalf("dryrun not called; steps=%v", tool.steps)
+			t.Fatalf("size not called; steps=%v", tool.steps)
 		}
-		if dry.Limit != rclone.StepLimitDryRun {
-			t.Fatalf("dryrun limit = %v, want StepLimitDryRun %v", dry.Limit, rclone.StepLimitDryRun)
+		if size.Limit != rclone.StepLimitSize {
+			t.Fatalf("size limit = %v, want StepLimitSize %v", size.Limit, rclone.StepLimitSize)
 		}
 	})
 
@@ -332,14 +333,14 @@ func TestRUN044_StepCapFromDeadlinePlusGrace(t *testing.T) {
 
 // RUN-046: a failed pass does not stop the next pass of the same occurrence. Pass 0 FAILED,
 // pass 1 runs. The passes share one deadline_at, so pass 1's --max-duration is what is left
-// after pass 0's dry run used 100 s.
+// after pass 0's size step used 100 s.
 func TestRUN046_FailedPassDoesNotStopNextPass(t *testing.T) {
 	cur, prev, _ := bdFYs()
 	deadline := bdT0.Add(2 * time.Hour)
 	tool := &bdTool{
 		inner:    bdGuardTool(),
 		failOnce: "transfer",
-		advance:  map[string]time.Duration{"dryrun": 100 * time.Second},
+		advance:  map[string]time.Duration{"size": 100 * time.Second},
 	}
 	r, env := bdRunner(t, tool, bdSource(t, cur, prev), "fy")
 	rows := bdWrite(t, r, env, deadline,
@@ -434,8 +435,8 @@ func TestRUN084_NextPassCreatesFYFolderThenNothingToDo(t *testing.T) {
 	if row.StatusReason == nil || *row.StatusReason != "nothing_to_do" {
 		t.Fatalf("status_reason = %v, want nothing_to_do", bdPtr(row.StatusReason))
 	}
-	if tool.count("dryrun") != 0 || tool.count("transfer") != 0 {
-		t.Fatalf("nothing_to_do ran dryrun/transfer: steps=%v", tool.steps)
+	if tool.count("transfer") != 0 {
+		t.Fatalf("nothing_to_do ran a transfer: steps=%v", tool.steps)
 	}
 }
 

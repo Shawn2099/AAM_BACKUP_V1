@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"aam/internal/buildinfo"
-	"aam/internal/core/faults"
 	"aam/internal/core/fy"
 	"aam/internal/core/status"
 	"aam/internal/core/verify"
@@ -301,7 +300,7 @@ func MetricChecks(ctx context.Context, db *store.DB, day PlannedDay) ([]Check, e
 	dk := dayKeyIST(day.Date)
 	rows := dayRunsOf(runs, "backup", dk)
 
-	var m1, m2, m3 []string
+	var m1 []string
 	for _, r := range rows {
 		fault := ""
 		if r.FaultCode != nil {
@@ -328,34 +327,9 @@ func MetricChecks(ctx context.Context, db *store.DB, day PlannedDay) ([]Check, e
 				}
 			}
 		}
-		// GO-MET-02: COPY_ONLY holds deletes: AAM-DEL-01, no deletes made, deletes planned.
-		if r.Status == "COPY_ONLY" {
-			if fault != faults.CodeDEL01 {
-				m2 = append(m2, fmt.Sprintf("row %d %s COPY_ONLY fault %q, want %s", r.ID, r.Target, fault, faults.CodeDEL01))
-			}
-			if deref64(r.FilesDeleted) != 0 {
-				m2 = append(m2, fmt.Sprintf("row %d %s COPY_ONLY deleted %d files", r.ID, r.Target, deref64(r.FilesDeleted)))
-			}
-			if deref64(r.PlannedDeletes) <= 0 {
-				m2 = append(m2, fmt.Sprintf("row %d %s COPY_ONLY with no planned deletes", r.ID, r.Target))
-			}
-		}
-		// GO-MET-03: AAM-DEL-03 only on BLOCKED rows whose backstop fired.
-		backstop := r.StatusReason != nil && *r.StatusReason == "backstop"
-		if fault == faults.CodeDEL03 && r.Status != "BLOCKED" {
-			m3 = append(m3, fmt.Sprintf("row %d %s %s with %s", r.ID, r.Target, r.Status, faults.CodeDEL03))
-		}
-		if r.Status == "BLOCKED" && backstop && fault != faults.CodeDEL03 {
-			m3 = append(m3, fmt.Sprintf("row %d %s BLOCKED backstop without %s", r.ID, r.Target, faults.CodeDEL03))
-		}
-		if r.Status == "BLOCKED" && fault == faults.CodeDEL03 && !backstop {
-			m3 = append(m3, fmt.Sprintf("row %d %s BLOCKED %s without backstop reason", r.ID, r.Target, faults.CodeDEL03))
-		}
 	}
 	return []Check{
 		newOracleResult("GO-MET-01", dk, "SUCCESS: no fault, errors=0, clean verify when files moved", len(rows), m1),
-		newOracleResult("GO-MET-02", dk, "COPY_ONLY: AAM-DEL-01, files_deleted=0, planned_deletes>0", len(rows), m2),
-		newOracleResult("GO-MET-03", dk, "AAM-DEL-03 only on BLOCKED backstop rows", len(rows), m3),
 	}, nil
 }
 
@@ -444,8 +418,9 @@ func FYChecks(ctx context.Context, db *store.DB, day PlannedDay, facts FYFacts) 
 			}
 			want := "active"
 			for _, r := range allRuns {
-				// any good backup row of this (target, FY) scheduled on or before the day retires the pass
-				if r.Job == "backup" && r.Target == t && r.FY == prevFY && status.IsGood("backup", status.Status(r.Status)) &&
+				// any SUCCESS backup row of this (target, FY) scheduled on or before the day retires the pass
+				// (status.RetiresYear: a SKIPPED_FILES row is good but never retires a year, R5)
+				if r.Job == "backup" && r.Target == t && r.FY == prevFY && status.RetiresYear("backup", status.Status(r.Status)) &&
 					dayKeyIST(r.ScheduledFor) <= dk {
 					want = "retired"
 					break

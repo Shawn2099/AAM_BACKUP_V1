@@ -214,32 +214,6 @@ var catalog = []Fault{
 		Vars:  nil,
 	},
 
-	// Deletions (G3)
-	{
-		Code: CodeDEL01, Title: "Deletions held: more files deleted than the safety limit", Kind: KindAction, Status: "COPY_ONLY", Retry: "no", Class: "copy_only",
-		Who:   []Who{WhoYou},
-		What:  "Since the last backup, {count} files were deleted from {source}. That is more than the safety limit of {allowance} files, so tonight's {target} copied every new and changed file but did not delete anything. The largest deletions are in:\n{top_folders}",
-		Risk:  "No data is lost. The deleted files are still in the backup, which is what you want if they were deleted by mistake or by a virus (ransomware).",
-		Steps: []string{"Ask your team whether those folders were deleted or moved on purpose.", `If yes: open the dashboard and click "Allow cleanup" (or "Allow cleanup and run now"). If no or unsure: do not click; call support. Until then the backup keeps copying new files and keeps the old ones.`},
-		Vars:  []string{"count", "source", "allowance", "target", "top_folders"},
-	},
-	{
-		Code: CodeDEL02, Title: "Planned deletions could not be counted", Kind: KindAction, Status: "FAILED", Retry: "if transport", Class: "run_failed",
-		Who:   []Who{WhoSupport},
-		What:  "Before copying, the backup counts how many files it would delete. That count failed, so we did not start the {target} of {fy}.",
-		Risk:  "Nothing was copied or deleted. Changes made after {last_good} are not yet in the {target}.",
-		Steps: []string{phraseNext, "If you get this mail, " + phraseFwd},
-		Vars:  []string{"target", "fy", "last_good"},
-	},
-	{
-		Code: CodeDEL03, Title: "Stopped at the delete limit during the backup", Kind: KindAction, Status: "BLOCKED backstop", Retry: "no", Class: "blocked",
-		Who:   []Who{WhoYou, WhoSupport},
-		What:  "During the {target} of {fy}, more files were about to be deleted than were counted just before it started, and the safety stop ended the backup after {count} deletions.",
-		Risk:  "At most the files already deleted are gone from the mirror copy; they are still in the older versions (NAS _versions folder, or Google Cloud file versions). Nothing more is deleted until a person decides.",
-		Steps: []string{"Ask your team whether many files were just deleted or moved on purpose.", `If yes: open the dashboard and click "Allow cleanup". If no or unsure: do not click; call support.`},
-		Vars:  []string{"target", "fy", "count"},
-	},
-
 	// Checks
 	{
 		Code: CodeCHK01, Title: "Daily check found differences after the copy", Kind: KindAction, Status: "CHECK_FAILED", Retry: "no", Class: "run_failed",
@@ -286,14 +260,6 @@ var catalog = []Fault{
 		Vars:  []string{"fy", "target", "deadline", "last_good"},
 	},
 	{
-		Code: CodeFY02, Title: "A retired financial-year folder changed", Kind: KindWarning, Status: "(weekly_audit)", Retry: "no", Class: "retired_changed",
-		Who:   []Who{WhoYou},
-		What:  "Files in {fy} changed after {retired_at}, when that year stopped being backed up to the {target}. Someone may be editing closed books.",
-		Risk:  "The latest changes to {fy} are not in this backup. Older {fy} files are still backed up.",
-		Steps: []string{`If the change was intended, open the dashboard and click "Back up this FY for 7 more days".`, "If nobody should have changed {fy}, ask your team who did."},
-		Vars:  []string{"fy", "retired_at", "target"},
-	},
-	{
 		Code: CodeFY03, Title: "Next financial-year folder could not be created", Kind: KindWarning, Status: "(maintenance)", Retry: "no", Class: "system",
 		Who:   []Who{WhoIT},
 		What:  "The backup tried to create the folder {fy} inside {source} for the coming financial year, but Windows refused.",
@@ -322,7 +288,7 @@ var catalog = []Fault{
 
 	// Locked files
 	{
-		Code: CodeLCK01, Title: "A file has not been backed up because it is always open", Kind: KindAction, Status: "(LOCKED_FILES)", Retry: "no", Class: "locked",
+		Code: CodeLCK01, Title: "A file has not been backed up because it is always open", Kind: KindAction, Status: "(SKIPPED_FILES)", Retry: "no", Class: "locked",
 		Who:   []Who{WhoYou},
 		What:  "{path} has not been backed up to the {target} for {days} days, because a program keeps it open at backup time.",
 		Risk:  "The latest version of this one file is not in the backup. All other files are backed up.",

@@ -34,46 +34,31 @@ func TestRCL001_002_004_007_009_010_012_013_ArgvBuilders(t *testing.T) {
 		t.Errorf("BuildSize = (%v, %v)", sz, err)
 	}
 
-	wdDry, err := rclone.BuildDryRun(rclone.KindGCS, `E:\Data`, "aam_gcs:bkt", runDir, rclone.TreeOpts{WholeDrive: true})
+	wdSync, err := rclone.BuildTransfer(rclone.TransferArgs{
+		Kind: rclone.KindGCS, Src: `E:\Data`, Remote: "aam_gcs:bkt", RunDir: runDir,
+		Tree: rclone.TreeOpts{WholeDrive: true}, MaxDuration: time.Second,
+	})
 	if err != nil {
-		t.Fatalf("BuildDryRun: %v", err)
+		t.Fatalf("BuildTransfer whole_drive: %v", err)
 	}
-	joined := strings.Join(wdDry, " ")
-	if !strings.Contains(joined, "--dry-run --track-renames") || !strings.Contains(joined, "/$RECYCLE.BIN/**") {
-		t.Errorf("BuildDryRun whole_drive = %v", wdDry)
+	if joined := strings.Join(wdSync, " "); !strings.Contains(joined, "/$RECYCLE.BIN/**") {
+		t.Errorf("BuildTransfer whole_drive = %v", wdSync)
 	}
 
 	syncArgs, err := rclone.BuildTransfer(rclone.TransferArgs{
 		Kind:        rclone.KindGCS,
-		Mode:        "SYNC",
 		Src:         `E:\Data`,
 		Remote:      "aam_gcs:bkt",
 		RunDir:      runDir,
-		MaxDelete:   520,
 		MaxDuration: 21540*time.Second + 900*time.Millisecond,
 	})
 	if err != nil {
 		t.Fatalf("BuildTransfer SYNC: %v", err)
 	}
 	sj := strings.Join(syncArgs, " ")
-	if syncArgs[0] != "sync" || !strings.Contains(sj, "--max-delete 520") || !strings.Contains(sj, "--max-duration 21540s") {
+	// P43: always sync, never --max-delete.
+	if syncArgs[0] != "sync" || strings.Contains(sj, "--max-delete") || !strings.Contains(sj, "--max-duration 21540s") {
 		t.Errorf("BuildTransfer SYNC = %v", syncArgs)
-	}
-
-	copyArgs, err := rclone.BuildTransfer(rclone.TransferArgs{
-		Kind:        rclone.KindGCS,
-		Mode:        "COPY_ONLY",
-		Src:         `E:\Data`,
-		Remote:      "aam_gcs:bkt",
-		RunDir:      runDir,
-		MaxDuration: time.Second,
-	})
-	if err != nil {
-		t.Fatalf("BuildTransfer COPY_ONLY: %v", err)
-	}
-	cj := strings.Join(copyArgs, " ")
-	if copyArgs[0] != "copy" || strings.Contains(cj, "--max-delete") || strings.Contains(cj, "--track-renames") {
-		t.Errorf("BuildTransfer COPY_ONLY = %v", copyArgs)
 	}
 }
 
@@ -82,11 +67,9 @@ func TestRCL016_017_018_024_025_026_ArgvValidationAndNeverPassed(t *testing.T) {
 	runDir := `C:\R`
 	bwArgs, err := rclone.BuildTransfer(rclone.TransferArgs{
 		Kind:        rclone.KindGCS,
-		Mode:        "SYNC",
 		Src:         `E:\Data`,
 		Remote:      "aam_gcs:bkt",
 		RunDir:      runDir,
-		MaxDelete:   0,
 		MaxDuration: time.Second,
 		BwLimit:     "08:00,512k 18:00,off",
 	})
@@ -105,14 +88,12 @@ func TestRCL016_017_018_024_025_026_ArgvValidationAndNeverPassed(t *testing.T) {
 
 	// Validation errors -> ErrBadArgs
 	badCases := []rclone.TransferArgs{
-		{Kind: "bad", Mode: "SYNC", Src: "a", Remote: "b", RunDir: runDir, MaxDuration: time.Second},
-		{Kind: rclone.KindGCS, Mode: "BAD", Src: "a", Remote: "b", RunDir: runDir, MaxDuration: time.Second},
-		{Kind: rclone.KindGCS, Mode: "SYNC", Src: "", Remote: "b", RunDir: runDir, MaxDuration: time.Second},
-		{Kind: rclone.KindGCS, Mode: "SYNC", Src: "a", Remote: "b", RunDir: "rel", MaxDuration: time.Second},
-		{Kind: rclone.KindGCS, Mode: "SYNC", Src: "a", Remote: "b", RunDir: runDir, MaxDuration: 999 * time.Millisecond},
-		{Kind: rclone.KindGCS, Mode: "SYNC", Src: "a", Remote: "b", RunDir: runDir, MaxDuration: time.Second, MaxDelete: -1},
-		{Kind: rclone.KindGCS, Mode: "SYNC", Src: "a", Remote: "b", RunDir: runDir, MaxDuration: time.Second, BackupDir: "x"},
-		{Kind: rclone.KindSMB, Mode: "SYNC", Src: "a", Remote: "b", RunDir: runDir, MaxDuration: time.Second, BackupDir: ""},
+		{Kind: "bad", Src: "a", Remote: "b", RunDir: runDir, MaxDuration: time.Second},
+		{Kind: rclone.KindGCS, Src: "", Remote: "b", RunDir: runDir, MaxDuration: time.Second},
+		{Kind: rclone.KindGCS, Src: "a", Remote: "b", RunDir: "rel", MaxDuration: time.Second},
+		{Kind: rclone.KindGCS, Src: "a", Remote: "b", RunDir: runDir, MaxDuration: 999 * time.Millisecond},
+		{Kind: rclone.KindGCS, Src: "a", Remote: "b", RunDir: runDir, MaxDuration: time.Second, BackupDir: "x"},
+		{Kind: rclone.KindSMB, Src: "a", Remote: "b", RunDir: runDir, MaxDuration: time.Second, BackupDir: ""},
 	}
 	for i, tc := range badCases {
 		if _, err := rclone.BuildTransfer(tc); !errors.Is(err, rclone.ErrBadArgs) {
@@ -157,25 +138,21 @@ func TestRCL029_035_ParseLine(t *testing.T) {
 	}
 }
 
-// TestRCL037_049_ScannerAndStall verifies attempt markers, final attempt, locked dedupe, plan, and stall detector.
+// TestRCL037_049_ScannerAndStall verifies attempt markers, final attempt, locked dedupe, and stall detector.
 func TestRCL037_049_ScannerAndStall(t *testing.T) {
 	sc := rclone.NewScanner(nil)
 	// Attempt 1
 	sc.Feed(rclone.LogLine{Level: "error", Msg: "old err"})
 	sc.Feed(rclone.LogLine{Level: "error", Msg: "being used by another process", Object: "C.txt"})
-	sc.Feed(rclone.LogLine{Level: "notice", Msg: "Skipped delete as --dry-run is set", Object: "old/f.txt", Size: 10})
 	sc.Feed(rclone.LogLine{Level: "error", Msg: "Attempt 1/3 failed with 1 errors and: x"})
 	// Attempt 2 (final)
 	sc.Feed(rclone.LogLine{Level: "info", Msg: "Copied (new)", Object: "ok.txt"})
 	sc.Feed(rclone.LogLine{Level: "error", Msg: "being used by another process", Object: "A.xlsx"})
 	sc.Feed(rclone.LogLine{Level: "error", Msg: "BEING USED BY ANOTHER PROCESS", Object: "a.xlsx"})
 	sc.Feed(rclone.LogLine{Level: "error", Msg: "being used by another process", Object: "B.pst"})
-	sc.Feed(rclone.LogLine{Level: "notice", Msg: "Skipped delete as --dry-run is set", Object: "A/one.txt", Size: 100})
-	sc.Feed(rclone.LogLine{Level: "notice", Msg: "Skipped delete as --dry-run is set", Object: "root.txt", Size: 50})
 	sc.Feed(rclone.LogLine{Level: "notice", Msg: "Attempt 2/3 succeeded"})
 	// After last marker (excluded from final attempt)
 	sc.Feed(rclone.LogLine{Level: "error", Msg: "post-marker err"})
-	sc.Feed(rclone.LogLine{Level: "notice", Msg: "Reached --max-delete threshold reached"})
 
 	sum, _ := sc.Finish()
 	if sum.Attempts != 2 || sum.FinalErrorCount != 3 || sum.FinalNonLockedCount != 0 {
@@ -184,11 +161,8 @@ func TestRCL037_049_ScannerAndStall(t *testing.T) {
 	if len(sum.LockedPaths) != 2 || sum.LockedPaths[0] != "A.xlsx" || sum.LockedPaths[1] != "B.pst" {
 		t.Errorf("LockedPaths = %v", sum.LockedPaths)
 	}
-	if sum.Plan.Deletes != 2 || sum.Plan.DeleteBytes != 150 || sum.Plan.Folders["A"].Deletes != 1 || sum.Plan.Folders["."].Deletes != 1 {
-		t.Errorf("Plan = %+v", sum.Plan)
-	}
-	if !sum.MaxDeleteHit || sum.CopiedCount != 1 {
-		t.Errorf("MaxDeleteHit=%v CopiedCount=%d", sum.MaxDeleteHit, sum.CopiedCount)
+	if sum.CopiedCount != 1 {
+		t.Errorf("CopiedCount=%d", sum.CopiedCount)
 	}
 
 	// Stall detector: baseline + 30 unchanged
@@ -239,12 +213,8 @@ func TestRCL050_073_TransportAndClassify(t *testing.T) {
 	if out := rclone.Classify(rclone.ClassifyInput{R: rclone.Result{SpawnErr: errors.New("no exe"), Killed: "stall"}}); out.Row != "1" || out.Fault != "AAM-TOOL-03" {
 		t.Errorf("row 1 = %+v", out)
 	}
-	// Row 4: MaxDeleteHit over Exit 7
-	if out := rclone.Classify(rclone.ClassifyInput{R: rclone.Result{Exit: 7, Summary: rclone.Summary{MaxDeleteHit: true}}}); out.Row != "4" || out.Status != "BLOCKED" {
-		t.Errorf("row 4 = %+v", out)
-	}
-	// Row 6: LOCKED_FILES
-	if out := rclone.Classify(rclone.ClassifyInput{R: rclone.Result{Exit: 1, Summary: rclone.Summary{FinalErrorCount: 2, FinalNonLockedCount: 0}}}); out.Row != "6" || out.Status != "LOCKED_FILES" {
+	// Row 6: SKIPPED_FILES
+	if out := rclone.Classify(rclone.ClassifyInput{R: rclone.Result{Exit: 1, Summary: rclone.Summary{FinalErrorCount: 2, FinalNonLockedCount: 0}}}); out.Row != "6" || out.Status != "SKIPPED_FILES" {
 		t.Errorf("row 6 = %+v", out)
 	}
 	// Row 7: SUCCESS no_changes

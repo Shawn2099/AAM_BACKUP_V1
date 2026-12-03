@@ -65,7 +65,6 @@ var diffFields = []diffField{
 	{key: "cloud.max_hours", get: func(c *Config) string { return itoa(c.Cloud.MaxHours) }},
 	{key: "cloud.bwlimit", get: func(c *Config) string { return c.Cloud.BWLimit }},
 	{key: "rclone.no_output_minutes", get: func(c *Config) string { return itoa(c.Rclone.NoOutputMinutes) }},
-	{key: "cloud.seed_bwlimit", get: func(c *Config) string { return c.Cloud.SeedBWLimit }},
 	{key: nasPresenceKey, get: nasPresence},
 	{key: "nas.path", isNAS: true, get: func(c *Config) string { return c.NAS.Path }},
 	{key: "nas.username", isNAS: true, get: func(c *Config) string { return c.NAS.Username }},

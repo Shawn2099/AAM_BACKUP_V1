@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -273,23 +272,15 @@ func foregroundGood(job string, s status.Status) bool {
 	}
 }
 
-// transferBWLimit returns the --bwlimit of a transfer row (spec 07 s6.10.6, 01 config). A NAS row
-// uses nas.bwlimit. A cloud row uses the value frozen at enqueue in detail.first_upload.bwlimit when
-// present; otherwise the seed limit while the cloud target is in first-upload state, else
-// cloud.bwlimit. An empty result means no --bwlimit flag.
-func (r *Runner) transferBWLimit(ctx context.Context, row store.Run, kind rclone.Kind, cfg *config.Config) string {
+// transferBWLimit returns the --bwlimit of a transfer row (01 config): nas.bwlimit for a NAS row,
+// cloud.bwlimit for a cloud row. The first-upload seed limit is gone (P58, ARCHITECTURE s15). An empty
+// result means no --bwlimit flag.
+func transferBWLimit(kind rclone.Kind, cfg *config.Config) string {
 	if kind != rclone.KindGCS {
 		if cfg.NAS != nil {
 			return cfg.NAS.BWLimit
 		}
 		return ""
-	}
-	if bw, ok := firstUploadBWLimit(row.DetailJSON); ok {
-		return bw
-	}
-	fu, _ := FirstUploadState(ctx, r.d.Store, row.Target)
-	if fu {
-		return effectiveSeedBWLimit(cfg)
 	}
 	return cfg.Cloud.BWLimit
 }
@@ -550,11 +541,8 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 		})
 	}
 
-	mode := guard.ModeSync
-	maxDelete := int64(cfg.Guards.MaxDeleteFiles)
-	var decisionID int64
 	var verdicts []guard.Verdict
-	var plannedReal, destFiles *int64
+	var destFiles *int64
 
 	if r.d.EnableGuards {
 		gr := r.runGuardsAndPlan(ctx, row, tgt, rdir, cfg)
@@ -566,20 +554,9 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 			}
 			return
 		}
-		mode = gr.Mode
-		maxDelete = gr.MaxDelete
-		decisionID = gr.DecisionID
 		verdicts = gr.Verdicts
-		plannedReal, destFiles = &gr.PlannedReal, &gr.DestFiles
-		patch := map[string]any{"verdicts": verdicts}
-		// spec 03 s3.6 `plan`: persisted BEFORE the transfer so a crash mid-sync still
-		// leaves max_delete for the fail-safe delete accounting (sumDeletedFailSafe).
-		for _, v := range verdicts {
-			if v.Guard == "G3" {
-				patch["plan"] = v.Metrics
-			}
-		}
-		if vb, err := json.Marshal(patch); err == nil {
+		destFiles = &gr.DestFiles
+		if vb, err := json.Marshal(map[string]any{"verdicts": verdicts}); err == nil {
 			_ = r.d.Store.Write(ctx, func(tx *store.Tx) error {
 				return tx.MergeDetail(ctx, row.ID, string(vb))
 			})
@@ -595,12 +572,9 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 	_ = r.d.Store.Write(ctx, func(tx *store.Tx) error {
 		return tx.StartTransfer(ctx, row.ID, syncStarted)
 	})
-	var decPtr *int64
-	if decisionID > 0 {
-		decPtr = &decisionID
-	}
+	// The transfer is always rclone sync (P43): the mode column records SYNC, with no decision.
 	_ = r.d.Store.Write(ctx, func(tx *store.Tx) error {
-		return tx.SetMode(ctx, row.ID, string(mode), decPtr)
+		return tx.SetMode(ctx, row.ID, transferModeSync, nil)
 	})
 
 	pass := target.Pass{FY: row.FY}
@@ -609,10 +583,10 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 		src = filepath.Join(cfg.Source.Path, row.FY)
 	}
 	remote := tgt.Remote(pass)
-	bwLimit := r.transferBWLimit(ctx, row, rcloneKind(tgt.Kind()), cfg)
+	bwLimit := transferBWLimit(rcloneKind(tgt.Kind()), cfg)
 	noOutMins := cfg.Rclone.NoOutputMinutes
 
-	limit := transferHours(row, rcloneKind(tgt.Kind()), cfg)
+	limit := transferHours(rcloneKind(tgt.Kind()), cfg)
 	limit = transferMaxDuration(limit, row.DeadlineAt, syncStarted)
 
 	// spec 07 s6.8.2: the NAS --backup-dir is the target's VersionsDir for this pass; cloud has none.
@@ -623,12 +597,10 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 
 	args, buildErr := rclone.BuildTransfer(rclone.TransferArgs{
 		Kind:        rcloneKind(tgt.Kind()),
-		Mode:        string(mode),
 		Src:         src,
 		Remote:      remote,
 		RunDir:      rdir.Path,
 		Tree:        rclone.TreeOpts{WholeDrive: cfg.Source.Mode == "whole_drive"},
-		MaxDelete:   maxDelete,
 		MaxDuration: limit,
 		BwLimit:     bwLimit,
 		BackupDir:   backupDir,
@@ -720,19 +692,6 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 	finalReason := out.Reason
 	finalFault := out.Fault
 
-	if mode == guard.ModeCopyOnly && (finalStatus == string(status.Success) || finalStatus == string(status.LockedFiles)) {
-		finalStatus = string(status.CopyOnly)
-		finalReason = "g3"
-		finalFault = faults.CodeDEL01
-	}
-
-	if bsVerdict, cancelDec := guard.Backstop(mode, res.Summary.MaxDeleteHit, decisionID); bsVerdict != nil {
-		verdicts = append(verdicts, *bsVerdict)
-		if cancelDec > 0 {
-			_ = r.d.Store.MarkDecision(ctx, cancelDec, "CANCELLED", nil)
-		}
-	}
-
 	var ft, bt, fd, errs *int64
 	if res.Stats != nil {
 		ft = &res.Stats.Transfers
@@ -748,7 +707,7 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 		detail["verdicts"] = verdicts
 	}
 
-	if r.d.EnableGuards && (finalStatus == string(status.Success) || finalStatus == string(status.LockedFiles) || finalStatus == string(status.CopyOnly)) {
+	if r.d.EnableGuards && (finalStatus == string(status.Success) || finalStatus == string(status.SkippedFiles)) {
 		_ = r.d.Store.Write(ctx, func(tx *store.Tx) error {
 			return tx.SetPhase(ctx, row.ID, "verify")
 		})
@@ -772,13 +731,6 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 		}
 	}
 
-	var errCount int64
-	if errs != nil {
-		errCount = *errs
-	}
-	deletesHeld := !(mode == guard.ModeSync && finalStatus == string(status.Success) && errCount == 0)
-	detail["deletes_held"] = deletesHeld
-
 	// spec 07 s6.8.3: locked-file evidence. Only a transfer that ran to its end has a complete stderr
 	// parse; a spawn error or a killed run leaves locked_count and locked_paths out (unknown, not zero).
 	if res.SpawnErr == nil && res.Killed == "" {
@@ -787,10 +739,6 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 			delete(detail, "locked_count")
 			delete(detail, "locked_paths")
 		}
-	}
-
-	if decisionID > 0 && mode == guard.ModeSync && status.IsGood("backup", status.Status(finalStatus)) {
-		_ = r.d.Store.MarkDecision(ctx, decisionID, "USED", &row.ID)
 	}
 
 	r.postVersionsPurge(ctx, row, tgt, log)
@@ -804,7 +752,6 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 		FilesTransferred: ft,
 		BytesTransferred: bt,
 		FilesDeleted:     fd,
-		PlannedDeletes:   plannedReal,
 		DestFiles:        destFiles,
 		Errors:           errs,
 		DetailPatch:      string(patchBytes),
@@ -906,14 +853,11 @@ func (r *Runner) runDailyVerify(
 }
 
 // transferHours is the --max-duration ceiling before the row deadline is applied: cloud.max_hours for
-// cloud, nas.max_hours for NAS, and the first-upload session budget for a NAS first upload.
-func transferHours(row store.Run, kind rclone.Kind, cfg *config.Config) time.Duration {
+// cloud, nas.max_hours for NAS. The 10-hour first-upload session is gone (P58, ARCHITECTURE s15).
+func transferHours(kind rclone.Kind, cfg *config.Config) time.Duration {
 	hours := cfg.Cloud.MaxHours
 	if kind == rclone.KindSMB && cfg.NAS != nil {
 		hours = cfg.NAS.MaxHours
-		if row.DeadlineAt != nil && strings.Contains(row.DetailJSON, `"first_upload"`) {
-			hours = max(hours, FirstUploadSessionHours)
-		}
 	}
 	if hours <= 0 {
 		hours = 6

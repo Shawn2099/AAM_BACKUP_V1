@@ -80,8 +80,9 @@ func queuedScheduledAt(rows []store.Run, scheduledFor time.Time) *store.Run {
 	return nil
 }
 
-// TCK-025: the enqueued deadline is due+budget. Normal budget is the leg's max_hours; a target in
-// first-upload state (baseline_since set, no good backup since) gets FirstUploadSessionHours (10 h).
+// TCK-025: the enqueued deadline is due+budget, the leg's max_hours. A target in first-upload state
+// (baseline_since set, no good backup since) gets the same budget: the 10-hour first-upload session is
+// gone (P58, ARCHITECTURE s15).
 func TestTCK025_BudgetNormalAndFirstUpload(t *testing.T) {
 	ctx := context.Background()
 	ist := buildinfo.IST()
@@ -97,7 +98,7 @@ func TestTCK025_BudgetNormalAndFirstUpload(t *testing.T) {
 		nasBudget   time.Duration
 	}{
 		{name: "normal", firstUpload: false, cloudBudget: 6 * time.Hour, nasBudget: 4 * time.Hour},
-		{name: "first_upload", firstUpload: true, cloudBudget: 10 * time.Hour, nasBudget: 10 * time.Hour},
+		{name: "first_upload", firstUpload: true, cloudBudget: 6 * time.Hour, nasBudget: 4 * time.Hour},
 	}
 
 	for _, tc := range cases {

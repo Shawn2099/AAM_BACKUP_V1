@@ -374,33 +374,14 @@ func TestCFG046_M3_WoLShutdownWarning(t *testing.T) {
 	}
 }
 
-// CFG-214: cloud.seed_bwlimit uses the same checker as bwlimit (CFG-041); default is accepted;
-// it is only read in the first-upload state (runtime, not checked here).
-func TestCFG214_M3_SeedBWLimit(t *testing.T) {
-	t.Run("default accepted", func(t *testing.T) {
-		cfg := m3Load(t, m3Doc("fy", "", ""))
-		if cfg.Cloud.SeedBWLimit != "08:00,2M 20:00,off" {
-			t.Fatalf("default seed_bwlimit = %q", cfg.Cloud.SeedBWLimit)
-		}
-		if probs := m3Problems(Validate(cfg, m3Env()), "cloud.seed_bwlimit", SevError); len(probs) != 0 {
-			t.Errorf("default rejected: %+v", probs)
-		}
-	})
-	for _, tc := range []struct {
-		val string
-		ok  bool
-	}{
-		{"", true},
-		{"off", true},
-		{"08:00,2M 20:00,off", true},
-		{"08:00,2X", false},
-		{"8:00,2M", false},
-	} {
-		t.Run(fmt.Sprintf("%q", tc.val), func(t *testing.T) {
-			cfg := m3Load(t, m3Doc("fy", "seed_bwlimit = '"+tc.val+"'", ""))
-			probs := m3Problems(Validate(cfg, m3Env()), "cloud.seed_bwlimit", SevError)
-			if got := len(probs) == 0; got != tc.ok {
-				t.Errorf("seed_bwlimit=%q ok=%v, want %v (problems %+v)", tc.val, got, tc.ok, probs)
+// CFG-214: cloud.seed_bwlimit is retired (P58: no first-upload seed limit). An older aam.toml that still
+// has the key loads, whatever its value, and the key is ignored: no problem is reported for it.
+func TestCFG214_M3_SeedBWLimitIgnored(t *testing.T) {
+	for _, val := range []string{"", "off", "08:00,2M 20:00,off", "08:00,2X"} {
+		t.Run(fmt.Sprintf("%q", val), func(t *testing.T) {
+			cfg := m3Load(t, m3Doc("fy", "seed_bwlimit = '"+val+"'", ""))
+			if probs := m3Problems(Validate(cfg, m3Env()), "cloud.seed_bwlimit", SevError); len(probs) != 0 {
+				t.Errorf("seed_bwlimit=%q reported %+v, want ignored", val, probs)
 			}
 		})
 	}

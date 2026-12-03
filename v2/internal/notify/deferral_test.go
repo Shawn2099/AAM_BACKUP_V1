@@ -31,7 +31,6 @@ func TestNTF015_DeferrableTable(t *testing.T) {
 		{"MISSED gap with follow-up", "MISSED", "gap", faults.CodeRUN06, fu, true},
 		{"MISSED budget (no follow-up expected) never defers", "MISSED", "budget", faults.CodeRUN03, nil, false},
 		{"BLOCKED never defers", "BLOCKED", "g1", faults.CodeSRC03, fu, false},
-		{"COPY_ONLY never defers", "COPY_ONLY", "", faults.CodeDEL01, fu, false},
 		{"CHECK_FAILED never defers", "CHECK_FAILED", "", faults.CodeCHK01, fu, false},
 		{"PARTIAL never defers", "PARTIAL", "errors", faults.CodeRUN02, fu, false},
 		{"AUDIT_FAILED never defers", "AUDIT_FAILED", "", faults.CodeAUD01, fu, false},

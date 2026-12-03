@@ -352,7 +352,4 @@ func TestD237_LockedFileWriteFailureDropsBothKeys(t *testing.T) {
 	if _, ok := detail["exit_code"]; !ok {
 		t.Fatal("exit_code missing, the rest of the detail must still be recorded")
 	}
-	if _, ok := detail["deletes_held"]; !ok {
-		t.Fatal("deletes_held missing, the rest of the detail must still be recorded")
-	}
 }

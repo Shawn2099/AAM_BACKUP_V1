@@ -21,12 +21,12 @@ import (
 
 // Tool executes rclone.exe safely inside a Job Object with live log tailing and kill guards.
 type Tool struct {
-	exe         string
-	now         func() time.Time
-	stopGrace   time.Duration
-	logger      *slog.Logger
-	tailPoll    time.Duration
-	outputCap   int64
+	exe       string
+	now       func() time.Time
+	stopGrace time.Duration
+	logger    *slog.Logger
+	tailPoll  time.Duration
+	outputCap int64
 }
 
 // NewTool constructs a Tool.
@@ -88,7 +88,7 @@ type Result struct {
 
 var validRequestSteps = map[string]bool{
 	"version": true, "probe": true, "marker_read": true, "marker_write": true, "probe_object": true, "probe_object_delete": true,
-	"size": true, "dryrun": true, "transfer": true, "check": true, "audit": true, "restore": true, "restore_list": true,
+	"size": true, "transfer": true, "check": true, "audit": true, "restore": true, "restore_list": true,
 }
 
 type capWriter struct {

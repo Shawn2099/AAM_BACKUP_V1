@@ -17,7 +17,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 	"time"
 
 	"aam/internal/config"
@@ -372,17 +371,6 @@ func (j *Job) runRow(ctx context.Context, rw RowWriter, t target.Target, cfg *co
 	if transportFault != "" {
 		detail["transport"] = map[string]any{"fault": transportFault}
 	}
-	if last {
-		changed := []string{}
-		if po.FYActionsAllowed && cfg.Source.Mode == fy.ModeFY {
-			var err error
-			changed, err = j.retiredWatch(ctx, t.Name(), cfg)
-			if err != nil {
-				*errs = append(*errs, fmt.Errorf("retired-FY watch: %w", err))
-			}
-		}
-		auditSec["retired_changed"] = changed
-	}
 	detail["audit"] = auditSec
 
 	j.d.Log.Info("phase", "run_id", row.ID, "target", row.Target, "verdict", v.Status,
@@ -441,73 +429,10 @@ func (j *Job) oneWay(ctx context.Context, row store.Run) (bool, error) {
 		if r.SyncStartedAt == nil {
 			continue
 		}
-		mode := ""
-		if r.Mode != nil {
-			mode = *r.Mode
-		}
-		basis = &guard.AuditBasis{
-			Good:        status.IsGood("backup", status.Status(r.Status)),
-			Mode:        mode,
-			DeletesHeld: deletesHeld(r.DetailJSON),
-		}
+		basis = &guard.AuditBasis{Success: r.Status == string(status.Success)}
 		break
 	}
 	return guard.AuditOneWay(basis), nil
-}
-
-// deletesHeld reads detail.deletes_held; nil when the field is missing, null or unparsable.
-func deletesHeld(detailJSON string) *bool {
-	var d struct {
-		DeletesHeld *bool `json:"deletes_held"`
-	}
-	if err := json.Unmarshal([]byte(detailJSON), &d); err != nil {
-		return nil
-	}
-	return d.DeletesHeld
-}
-
-// retiredWatch is the retired-FY watch of spec 13 s6.6 for one target. It returns the FY names whose
-// source folder changed after fy_retired_at and raises AAM-FY-02 for each. Folders with no retired_at,
-// no parsable time or an unknown newest time are skipped (no raise on a guess).
-func (j *Job) retiredWatch(ctx context.Context, tname string, cfg *config.Config) ([]string, error) {
-	prefix := store.KeyFYState(tname, "")
-	states, err := j.d.Store.SettingsWithPrefix(ctx, prefix)
-	if err != nil {
-		return nil, err
-	}
-	var retired []string
-	for k, v := range states {
-		if v == "retired" {
-			retired = append(retired, strings.TrimPrefix(k, prefix))
-		}
-	}
-	sort.Strings(retired)
-
-	var changed []string
-	var errs []error
-	for _, fyName := range retired {
-		at, err := j.d.Store.GetTime(ctx, store.KeyFYRetiredAt(tname, fyName))
-		if err != nil || at == nil {
-			// Missing or unparsable fy_retired_at: nothing to compare against (spec 13 s6.6 step 1).
-			if err != nil {
-				j.d.Log.Warn("fy_retired_at_unreadable", "target", tname, "fy", fyName, "err", err.Error())
-			}
-			continue
-		}
-		newest, err := j.d.Source.NewestTime(ctx, filepath.Join(cfg.Source.Path, fyName), nil)
-		if err != nil {
-			j.d.Log.Warn("retired_fy_stat_failed", "target", tname, "fy", fyName, "err", err.Error())
-			continue
-		}
-		if !verify.DecideRetiredWatch(newest, *at) {
-			continue
-		}
-		changed = append(changed, fyName)
-		if err := j.d.Notify.Raise(ctx, notify.Event{Code: faults.CodeFY02, Target: tname, FY: fyName}); err != nil {
-			errs = append(errs, fmt.Errorf("raise %s: %w", fyName, err))
-		}
-	}
-	return changed, errors.Join(errs...)
 }
 
 // entryTimes looks up the source times of '+', '*' and '-' entries and, on the NAS, the destination

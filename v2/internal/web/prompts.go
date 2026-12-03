@@ -14,7 +14,6 @@ import (
 	"aam/internal/buildinfo"
 	"aam/internal/core/faults"
 	"aam/internal/core/fy"
-	"aam/internal/core/guard"
 	"aam/internal/core/runner"
 	"aam/internal/store"
 )
@@ -23,11 +22,11 @@ import (
 // run_now go with it.
 type Button struct {
 	Text      string
-	Kind      string // allow_deletes | adopt_target | retire_folder | extend_final
+	Kind      string // adopt_target | retire_folder | extend_final
 	Target    string
 	FY        string
 	FromRunID int64
-	RunNow    bool
+	RunNow    bool // always false: run_now belonged to allow_deletes, which is gone (P43)
 }
 
 // Prompt is one open decision prompt (17 s6.7.3). Code is the table row ("P1", "P1b", ...).
@@ -43,12 +42,11 @@ type Prompt struct {
 
 // PromptInput is the snapshot the prompts are built from.
 type PromptInput struct {
-	Now          time.Time
-	Settings     map[string]string
-	Incidents    []store.Incident
-	Runs         []store.Run
-	Decisions    []store.Decision // OPEN decisions
-	DeletedUnder map[int64]int64  // files_deleted per allow_deletes decision ID
+	Now       time.Time
+	Settings  map[string]string
+	Incidents []store.Incident
+	Runs      []store.Run
+	Decisions []store.Decision // OPEN decisions
 	// SourcePaths is config source.path per target, for the folder names in P4 and P6. A target
 	// missing from the map leaves the folder name out of those lines.
 	SourcePaths map[string]string
@@ -72,8 +70,6 @@ func incidentPrompts(in PromptInput, inc store.Incident, prev fy.FY) []Prompt {
 		guardName = *inc.Guard
 	}
 	switch {
-	case inc.Class == "copy_only":
-		return copyOnlyPrompts(in, inc)
 	case inc.Class == "blocked" && guardName == "TARGET":
 		switch inc.FaultCode {
 		case faults.CodeDST08, faults.CodeDST09, faults.CodeDST10:
@@ -92,37 +88,6 @@ func incidentPrompts(in PromptInput, inc store.Incident, prev fy.FY) []Prompt {
 		return lockedPrompts(inc)
 	}
 	return nil
-}
-
-// copyOnlyPrompts is P1 (cleanup waiting for an allowance) or P1b (an allowance is open).
-func copyOnlyPrompts(in PromptInput, inc store.Incident) []Prompt {
-	row := newestRun(in.Runs, func(r store.Run) bool {
-		return r.Job == "backup" && r.Target == inc.Target && r.FY == inc.FY && r.Status == "COPY_ONLY"
-	})
-	if row == nil || row.PlannedDeletes == nil {
-		return nil
-	}
-	p := Prompt{
-		Target: inc.Target, FY: inc.FY, Heading: faultTitle(inc.FaultCode),
-		Steps: renderSteps(inc.FaultCode, in, inc.Target, inc.FY, nil),
-	}
-	if d := openAllowance(in, inc.Target, inc.FY); d != nil {
-		p.Code = "P1b"
-		p.Lines = []string{allowanceLine(in, *d)}
-		return []Prompt{p}
-	}
-	planned := *row.PlannedDeletes
-	p.Code = "P1"
-	p.Lines = append([]string{
-		fmt.Sprintf("%d files would be deleted from the backup (limit: %d)", planned, guard.Cap(planned)),
-	}, topFolderLines(row.DetailJSON)...)
-	p.Lines = append(p.Lines, fmt.Sprintf("Valid for %d hours", int(guard.DecisionTTL/time.Hour)))
-	p.Buttons = []Button{
-		{Text: "Allow cleanup", Kind: runner.KindAllowDeletes, Target: inc.Target, FY: inc.FY, FromRunID: row.ID},
-		{Text: "Allow cleanup and run now", Kind: runner.KindAllowDeletes, Target: inc.Target, FY: inc.FY,
-			FromRunID: row.ID, RunNow: true},
-	}
-	return []Prompt{p}
 }
 
 // adoptPrompts is P2 (the target can be adopted) or P2b (an adopt_target decision is already OPEN). The
@@ -272,12 +237,6 @@ func heldPrompts(in PromptInput, prev fy.FY) []Prompt {
 // "saved" and "nochange" belong to the settings page (17 s6.11), and unknown values give "".
 func DoneMessage(done string) string {
 	switch done {
-	case "allow_deletes":
-		return "Saved: cleanup allowed for 48 hours."
-	case "allowed_run_now":
-		return "Saved: cleanup allowed; a backup was started."
-	case "allowed_queued":
-		return "Saved: cleanup allowed. A backup is already waiting or running; the next backup uses the permission."
 	case "adopt_target":
 		return "Saved: this is now the backup target. The next backup uses it."
 	case "retire_folder":
@@ -290,18 +249,6 @@ func DoneMessage(done string) string {
 	return ""
 }
 
-// openAllowance is the OPEN, unexpired allow_deletes decision of (target, fy), or nil.
-func openAllowance(in PromptInput, target, fyName string) *store.Decision {
-	for i := range in.Decisions {
-		d := &in.Decisions[i]
-		if d.Kind == runner.KindAllowDeletes && d.State == "OPEN" && d.Target == target && d.FY == fyName &&
-			d.ExpiresAt != nil && in.Now.Before(*d.ExpiresAt) {
-			return d
-		}
-	}
-	return nil
-}
-
 // hasOpenDecision reports whether an OPEN decision of kind exists for (target, fy).
 func hasOpenDecision(in PromptInput, kind, target, fyName string) bool {
 	for _, d := range in.Decisions {
@@ -310,36 +257,6 @@ func hasOpenDecision(in PromptInput, kind, target, fyName string) bool {
 		}
 	}
 	return false
-}
-
-// allowanceLine is P1b's line: who allowed the cleanup, until when, the cap and what is left of it.
-func allowanceLine(in PromptInput, d store.Decision) string {
-	capN := decisionCap(d)
-	left := max(0, capN-in.DeletedUnder[d.ID])
-	until := ""
-	if d.ExpiresAt != nil {
-		until = d.ExpiresAt.In(buildinfo.IST()).Format("2 Jan 2006 15:04")
-	}
-	return fmt.Sprintf("Cleanup allowed by %s until %s, up to %d files (%d left)", d.CreatedBy, until, capN, left)
-}
-
-// decisionCap reads the cap of an allow_deletes decision. Decisions written before cap existed fall back
-// to the cap of planned_real.
-func decisionCap(d store.Decision) int64 {
-	var p struct {
-		Cap         *int64 `json:"cap"`
-		PlannedReal *int64 `json:"planned_real"`
-	}
-	if err := json.Unmarshal([]byte(d.ParamsJSON), &p); err != nil {
-		return 0
-	}
-	switch {
-	case p.Cap != nil:
-		return *p.Cap
-	case p.PlannedReal != nil:
-		return guard.Cap(*p.PlannedReal)
-	}
-	return 0
 }
 
 // newestRun is the matching row with the highest ID, or nil.
@@ -351,26 +268,6 @@ func newestRun(runs []store.Run, match func(store.Run) bool) *store.Run {
 		}
 	}
 	return best
-}
-
-// topFolderLines reads detail.plan.top_folders of a COPY_ONLY row: "<path>: <n> files".
-func topFolderLines(detailJSON string) []string {
-	var d struct {
-		Plan struct {
-			TopFolders []struct {
-				Path    string `json:"path"`
-				Deletes int64  `json:"deletes"`
-			} `json:"top_folders"`
-		} `json:"plan"`
-	}
-	if json.Unmarshal([]byte(detailJSON), &d) != nil {
-		return nil
-	}
-	out := make([]string, 0, len(d.Plan.TopFolders))
-	for _, f := range d.Plan.TopFolders {
-		out = append(out, fmt.Sprintf("%s: %d files", f.Path, f.Deletes))
-	}
-	return out
 }
 
 // seenMarker reads the marker id a DST-08 target block reported, or "".

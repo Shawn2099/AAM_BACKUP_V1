@@ -149,7 +149,7 @@ func TestCLI024M4_DecideRequestPassthrough(t *testing.T) {
 		t.Fatalf("extend_final ApplyDecision calls=%d, want 1", len(h.fake.applied))
 	}
 	if got := h.fake.applied[0]; got.Kind != "extend_final" || got.Target != "cloud" || got.FY != "FY25-26" ||
-		got.FromRunID != 0 || got.RunNow || got.Actor != decideActor {
+		got.FromRunID != 0 || got.Actor != decideActor {
 		t.Errorf("extend_final request=%+v, want kind extend_final, target cloud, fy FY25-26, from_run 0, actor %q", got, decideActor)
 	}
 

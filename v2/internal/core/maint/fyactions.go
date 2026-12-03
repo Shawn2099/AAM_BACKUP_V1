@@ -121,15 +121,21 @@ func (j *Job) checkDeadline(ctx context.Context, target string, now time.Time, c
 			return err
 		}
 		prev = e
-		var lastGood *store.Run
+		var lastGood, lastSuccess *store.Run
 		if e.State == fy.StateActive {
 			lastGood, err = tx.LastGoodForFY(ctx, target, e.FY.Name())
 			if err != nil {
 				return err
 			}
+			// Only a SUCCESS pass may retire the year (status.RetiresYear, R5): a SKIPPED_FILES pass
+			// is good but left files out. lastGood stays the "last backed up" date of the mail.
+			lastSuccess, err = tx.LastSuccessForFY(ctx, target, e.FY.Name())
+			if err != nil {
+				return err
+			}
 		}
 		last = lastGood
-		hasQualifying := lastGood != nil && lastGood.StartedAt != nil && !lastGood.StartedAt.Before(e.ActiveSince)
+		hasQualifying := lastSuccess != nil && lastSuccess.StartedAt != nil && !lastSuccess.StartedAt.Before(e.ActiveSince)
 		_, ch = fy.OnDeadline(e, target, now, clockAllows, hasQualifying)
 
 		writes := make([]fy.Setting, 0, len(e.Init)+len(ch.Writes))

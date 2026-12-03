@@ -66,29 +66,6 @@ func TestNTF024_TargetGuardClosesAcrossFY(t *testing.T) {
 	}
 }
 
-// NTF-025: COPY_ONLY (copy_only class) is not closed by another good COPY_ONLY run; it is
-// closed only by a good SYNC run (sync_good).
-func TestNTF025_CopyOnlyClosesOnlyOnSync(t *testing.T) {
-	rig := newNTFRig(t, ntfRigOpts{alerts: []string{"ops@example.test"}})
-	key := notify.IncidentKey("copy_only", "cloud", "FY26-27", faults.CodeDEL01, "") // 14 s6.1: key uses run.FY (03 s7.2 example shows "-"; see report)
-
-	co := ntfRunMode(t, rig.Env, "COPY_ONLY", "g3", ptrStr(faults.CodeDEL01), "COPY_ONLY")
-	ntfMustOnRunEnd(t, rig, co, notify.RunEndInfo{})
-
-	coGood := ntfRunMode(t, rig.Env, "COPY_ONLY", "g3", nil, "COPY_ONLY")
-	ntfMustOnRunEnd(t, rig, coGood, notify.RunEndInfo{})
-	if inc := ntfIncident(t, rig.Env, key); inc == nil || inc.ClosedAt != nil {
-		t.Fatalf("good COPY_ONLY run closed the copy_only incident: %+v", inc)
-	}
-
-	sync := ntfRunMode(t, rig.Env, "SUCCESS", "", nil, "SYNC")
-	ntfMustOnRunEnd(t, rig, sync, notify.RunEndInfo{})
-	inc := ntfIncident(t, rig.Env, key)
-	if inc == nil || inc.ClosedAt == nil || inc.CloseNote == nil || *inc.CloseNote != "sync_good" {
-		t.Fatalf("after good SYNC run: %+v, want closed sync_good", inc)
-	}
-}
-
 // NTF-026: a FAILED run whose verdicts contain G1 PASS closes an open G1 block.
 func TestNTF026_FailedRunWithG1PassClosesG1Block(t *testing.T) {
 	rig := newNTFRig(t, ntfRigOpts{alerts: []string{"ops@example.test"}})

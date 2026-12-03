@@ -73,18 +73,6 @@ func TestSTO037_043_DecisionsAndIncidentsM2(t *testing.T) {
 		t.Fatalf("GetDecision: %+v err=%v", dec1, err)
 	}
 
-	// ExpireDecisions only expires allow_deletes with expires_at <= now.
-	_, err = db.CreateDecision(ctx, store.Decision{
-		Kind: "allow_deletes", Target: "cloud", FY: "FY26-27", CreatedBy: "admin", CreatedAt: now, ExpiresAt: &exp, State: "OPEN",
-	})
-	if err != nil {
-		t.Fatalf("CreateDecision 2: %v", err)
-	}
-	nExp, err := db.ExpireDecisions(ctx, exp)
-	if err != nil || nExp != 1 {
-		t.Fatalf("ExpireDecisions: n=%d err=%v", nExp, err)
-	}
-
 	// STO-041..043: Incident queries (HeldExpired, IncidentsByFollowup, HasOpenIncidentForTarget).
 	heldPast := now.Add(-time.Minute)
 	fup := int64(99)

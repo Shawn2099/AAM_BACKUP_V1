@@ -163,7 +163,8 @@ func (tx *Tx) StartTransfer(ctx context.Context, id int64, at time.Time) error {
 	return requireOneRow(res)
 }
 
-// SetMode records the transfer mode ("SYNC" or "COPY_ONLY") and optional decision_id.
+// SetMode records the transfer mode and optional decision_id. Since P43 the runner always writes
+// "SYNC" with no decision; older rows may hold "COPY_ONLY".
 func (tx *Tx) SetMode(ctx context.Context, id int64, mode string, decisionID *int64) error {
 	res, err := tx.tx.ExecContext(ctx, `
 		UPDATE runs SET mode = ?, decision_id = ?
@@ -692,6 +693,32 @@ func goodStatusInSQL() (string, []any) {
 		args[i] = string(s)
 	}
 	return inPlaceholders(len(good)), args
+}
+
+// LastSuccessForFY returns the newest SUCCESS backup row for (target, fy), or nil. Only a SUCCESS pass may
+// retire a financial year (status.RetiresYear, R5); a newer SKIPPED_FILES row does not hide it.
+func (d *DB) LastSuccessForFY(ctx context.Context, target, fy string) (*Run, error) {
+	return lastSuccessForFYQ(ctx, d.r, target, fy)
+}
+
+// LastSuccessForFY returns the newest SUCCESS backup row inside tx.
+func (tx *Tx) LastSuccessForFY(ctx context.Context, target, fy string) (*Run, error) {
+	return lastSuccessForFYQ(ctx, tx.tx, target, fy)
+}
+
+func lastSuccessForFYQ(ctx context.Context, q querier, target, fy string) (*Run, error) {
+	row := q.QueryRowContext(ctx, `
+		SELECT `+runSelectCols+` FROM runs
+		WHERE job = 'backup' AND target = ? AND fy = ? AND status = ?
+		ORDER BY started_at DESC, id DESC LIMIT 1`, target, fy, string(status.Success))
+	r, err := scanRun(row)
+	if err == ErrNotFound {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &r, nil
 }
 
 // LastGoodForFY returns the newest good backup row for (target, fy), or nil.

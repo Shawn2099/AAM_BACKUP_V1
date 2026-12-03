@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -32,7 +33,6 @@ type stepFakeTool struct {
 	dryCopies    int64
 	dryBytes     int64
 	transferExit int
-	maxDelHit    bool
 	checkExit    int
 	diffContent  string
 	calls        []string
@@ -69,29 +69,13 @@ func (f *stepFakeTool) Run(_ context.Context, req rclone.Request) (rclone.Result
 	case "size":
 		p, off := writeStdout(f.sizeStdout)
 		return rclone.Result{Step: "size", Exit: f.sizeExit, StdoutPath: p, StdoutOffset: off}, nil
-	case "dryrun":
-		return rclone.Result{
-			Step: "dryrun",
-			Exit: 0,
-			Stats: &rclone.Stats{
-				Deletes: f.dryDeletes,
-			},
-			Summary: rclone.Summary{
-				Plan: rclone.PlanSummary{
-					Deletes:   f.dryDeletes,
-					Copies:    f.dryCopies,
-					CopyBytes: f.dryBytes,
-				},
-			},
-		}, nil
 	case "transfer":
 		return rclone.Result{
 			Step:  "transfer",
 			Exit:  f.transferExit,
 			Stats: &rclone.Stats{Transfers: 1, Bytes: 100, Deletes: f.dryDeletes},
 			Summary: rclone.Summary{
-				MaxDeleteHit: f.maxDelHit,
-				CopiedCount:  1, // a real transfer logs one "Copied" line per file
+				CopiedCount: 1, // a real transfer logs one "Copied" line per file
 			},
 		}, nil
 	case "check":
@@ -185,7 +169,9 @@ func TestRUN_M2_GuardsAndVerify(t *testing.T) {
 		}
 	})
 
-	t.Run("G3 COPY_ONLY then allow_deletes decision unblocks SYNC and marks USED", func(t *testing.T) {
+	// P43: deletions are never held. Many deletions (8 of 10 destination files, over every limit) are
+	// applied by rclone sync in the same run, with no --max-delete and no dry run: SUCCESS, mode SYNC.
+	t.Run("large deletion is applied in the same run", func(t *testing.T) {
 		src := t.TempDir()
 		_ = os.WriteFile(filepath.Join(src, "doc.txt"), []byte("hi"), 0o644)
 
@@ -193,45 +179,30 @@ func TestRUN_M2_GuardsAndVerify(t *testing.T) {
 			probeStdout:  `[{"Name":".AAM_TARGET_MOUNTED","IsDir":false}]`,
 			markerStdout: `{"marker_id":"m1"}`,
 			sizeStdout:   `{"count":10,"bytes":1000}`,
-			dryDeletes:   8, // allowance = max(5, 10%) = 5 -> 8 > 5 -> COPY_ONLY
+			dryDeletes:   8, // the transfer reports 8 deletes
 		}
 		r, env := newM2Runner(t, tool, src)
 		_ = env.DB.SetSetting(ctx, store.KeyAdoptedMarkerID("cloud"), "m1")
 
-		fg1, _ := r.RunForeground(ctx, runner.ManualRequest{Job: "backup", Target: "cloud", Actor: "cli:test"})
-		rw1, _ := env.DB.GetRun(ctx, fg1.RowIDs[0])
-		if rw1.Status != string(status.CopyOnly) || rw1.FaultCode == nil || *rw1.FaultCode != faults.CodeDEL01 {
-			t.Fatalf("expected COPY_ONLY/AAM-DEL-01, got status=%s fault=%v", rw1.Status, rw1.FaultCode)
+		fg, _ := r.RunForeground(ctx, runner.ManualRequest{Job: "backup", Target: "cloud", Actor: "cli:test"})
+		rw, _ := env.DB.GetRun(ctx, fg.RowIDs[0])
+		if rw.Status != string(status.Success) || rw.FaultCode != nil {
+			t.Fatalf("status=%s fault=%v, want SUCCESS with no fault (detail %s)", rw.Status, rw.FaultCode, rw.DetailJSON)
 		}
-
-		// Create allow_deletes decision with cap=20.
-		exp := env.Clock.Now().Add(48 * time.Hour)
-		decID, err := env.DB.CreateDecision(ctx, store.Decision{
-			Kind:       "allow_deletes",
-			Target:     "cloud",
-			FY:         "",
-			ParamsJSON: `{"cap":20}`,
-			CreatedBy:  "admin",
-			CreatedAt:  env.Clock.Now(),
-			ExpiresAt:  &exp,
-			State:      "OPEN",
-		})
-		if err != nil {
-			t.Fatal(err)
+		if rw.Mode == nil || *rw.Mode != "SYNC" || rw.DecisionID != nil {
+			t.Fatalf("mode=%v decision=%v, want SYNC with no decision", rw.Mode, rw.DecisionID)
 		}
-
-		fg2, _ := r.RunForeground(ctx, runner.ManualRequest{Job: "backup", Target: "cloud", Actor: "cli:test"})
-		rw2, _ := env.DB.GetRun(ctx, fg2.RowIDs[0])
-		if rw2.Status != string(status.Success) {
-			t.Fatalf("expected SUCCESS with decision, got %s (%s)", rw2.Status, rw2.DetailJSON)
+		if rw.FilesDeleted == nil || *rw.FilesDeleted != 8 {
+			t.Fatalf("files_deleted=%v, want 8", rw.FilesDeleted)
 		}
-		// The approved cap, not the normal allowance and not "unlimited", must reach rclone.
-		if got := argValue(tool.transferArgs, "--max-delete"); got != "20" {
-			t.Fatalf("--max-delete = %q, want the approved cap 20 (argv %v)", got, tool.transferArgs)
+		if len(tool.transferArgs) == 0 || tool.transferArgs[0] != "sync" {
+			t.Fatalf("transfer argv = %v, want rclone sync", tool.transferArgs)
 		}
-		decAfter, _ := env.DB.GetDecision(ctx, decID)
-		if decAfter.State != "USED" || decAfter.UsedRunID == nil || *decAfter.UsedRunID != rw2.ID {
-			t.Fatalf("expected decision USED by run %d, got %+v", rw2.ID, decAfter)
+		if slices.Contains(tool.transferArgs, "--max-delete") {
+			t.Fatalf("transfer argv carries --max-delete: %v", tool.transferArgs)
+		}
+		if slices.Contains(tool.calls, "dryrun") {
+			t.Fatalf("a dryrun step ran: %v", tool.calls)
 		}
 	})
 
@@ -260,8 +231,8 @@ func TestRUN_M2_GuardsAndVerify(t *testing.T) {
 		}
 		var det map[string]any
 		_ = json.Unmarshal([]byte(rw.DetailJSON), &det)
-		if det["deletes_held"] != true {
-			t.Fatalf("expected deletes_held=true on CHECK_FAILED, got %v (detail=%s)", det["deletes_held"], rw.DetailJSON)
+		if _, ok := det["deletes_held"]; ok {
+			t.Fatalf("detail carries deletes_held (removed with P43): %s", rw.DetailJSON)
 		}
 	})
 }
@@ -281,7 +252,7 @@ func argValue(args []string, flag string) string {
 	return ""
 }
 
-// A normal SYNC passes the guard allowance and the cloud time limit to rclone.
+// A normal sync passes the cloud time limit to rclone and no --max-delete (P43).
 func TestRunnerTransferLimitsReachRclone(t *testing.T) {
 	ctx := context.Background()
 	src := t.TempDir()
@@ -299,9 +270,8 @@ func TestRunnerTransferLimitsReachRclone(t *testing.T) {
 	if _, err := r.RunForeground(ctx, runner.ManualRequest{Job: "backup", Target: "cloud", Actor: "cli:test"}); err != nil {
 		t.Fatal(err)
 	}
-	// 10 destination files, floor 5, 10%: allowance 5.
-	if got := argValue(tool.transferArgs, "--max-delete"); got != "5" {
-		t.Errorf("--max-delete = %q, want 5 (argv %v)", got, tool.transferArgs)
+	if slices.Contains(tool.transferArgs, "--max-delete") {
+		t.Errorf("transfer argv carries --max-delete: %v", tool.transferArgs)
 	}
 	want := (time.Duration(config.Default().Cloud.MaxHours) * time.Hour)
 	got := argValue(tool.transferArgs, "--max-duration")

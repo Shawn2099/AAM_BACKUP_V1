@@ -13,8 +13,7 @@ const (
 	Queued          Status = "QUEUED"
 	Running         Status = "RUNNING"
 	Success         Status = "SUCCESS"
-	CopyOnly        Status = "COPY_ONLY"
-	LockedFiles     Status = "LOCKED_FILES"
+	SkippedFiles    Status = "SKIPPED_FILES" // was LOCKED_FILES (migration 002); COPY_ONLY is gone (P43)
 	Partial         Status = "PARTIAL"
 	Blocked         Status = "BLOCKED"
 	Failed          Status = "FAILED"
@@ -43,7 +42,7 @@ const (
 const CatchupThreshold = 5 * time.Minute
 
 var allStatuses = []Status{
-	Queued, Running, Success, CopyOnly, LockedFiles, Partial, Blocked, Failed,
+	Queued, Running, Success, SkippedFiles, Partial, Blocked, Failed,
 	CheckFailed, Missed, Abandoned, Retired, Verified, PendingBackup, AuditIncomplete, AuditFailed,
 }
 
@@ -55,7 +54,7 @@ var knownSet = func() map[Status]bool {
 	return m
 }()
 
-// All returns the 16 canonical statuses in 03 s4.1 table order.
+// All returns the 15 canonical statuses in 03 s4.1 table order.
 func All() []Status {
 	out := make([]Status, len(allStatuses))
 	copy(out, allStatuses)
@@ -80,7 +79,7 @@ func Category(s Status) Cat {
 		return CatRunning
 	case Success, Verified, PendingBackup:
 		return CatOK
-	case CopyOnly, LockedFiles, Partial, AuditIncomplete:
+	case SkippedFiles, Partial, AuditIncomplete:
 		return CatAttention
 	case Retired:
 		return CatIdle
@@ -89,17 +88,25 @@ func Category(s Status) Cat {
 	}
 }
 
-// IsGood reports whether s counts as a good backup outcome for job.
+// IsGood reports whether s counts as a good backup outcome for job: SUCCESS or SKIPPED_FILES
+// (ARCHITECTURE s13, "Backed up").
 func IsGood(job string, s Status) bool {
 	if job != "backup" {
 		return false
 	}
-	return s == Success || s == CopyOnly || s == LockedFiles
+	return s == Success || s == SkippedFiles
 }
 
 // GoodStatuses returns the statuses that satisfy IsGood("backup", s).
 func GoodStatuses() []Status {
-	return []Status{Success, CopyOnly, LockedFiles}
+	return []Status{Success, SkippedFiles}
+}
+
+// RetiresYear reports whether a backup pass that ended with s may retire its financial year
+// (ARCHITECTURE s13, "Final"): only SUCCESS. A SKIPPED_FILES pass left files out, so it never retires
+// a year (R5).
+func RetiresYear(job string, s Status) bool {
+	return job == "backup" && s == Success
 }
 
 // Allowed reports whether status s is legal for job.
@@ -110,7 +117,7 @@ func Allowed(job string, s Status) bool {
 	switch job {
 	case "backup":
 		switch s {
-		case Queued, Running, Failed, Abandoned, Success, CopyOnly, LockedFiles, Partial, Blocked, CheckFailed, Retired, Missed:
+		case Queued, Running, Failed, Abandoned, Success, SkippedFiles, Partial, Blocked, CheckFailed, Retired, Missed:
 			return true
 		}
 	case "weekly_audit":
@@ -131,8 +138,7 @@ var allowedReasons = map[Status]map[string]bool{
 	Success:     {"": true, "no_changes": true, "nothing_to_do": true},
 	Partial:     {"time_limit": true, "first_upload": true, "errors": true},
 	Failed:      {"fault": true, "unproven": true},
-	Blocked:     {"g1": true, "target": true, "backstop": true},
-	CopyOnly:    {"g3": true},
+	Blocked:     {"g1": true, "target": true},
 	Missed:      {"gap": true, "budget": true, "superseded": true},
 	Abandoned:   {"crash": true, "stop": true, "upgrade": true},
 	Retired:     {"accepted": true, "folder_retired": true},
@@ -166,16 +172,14 @@ func Label(s Status, reason string, lockedCount int) string {
 		default:
 			return "Completed"
 		}
-	case CopyOnly:
-		return "Protected, cleanup waiting"
-	case LockedFiles:
+	case SkippedFiles:
 		if lockedCount == 1 {
-			return "Completed except 1 open file"
+			return "Completed except 1 skipped file"
 		}
 		if lockedCount >= 2 {
-			return "Completed except " + strconv.Itoa(lockedCount) + " open files"
+			return "Completed except " + strconv.Itoa(lockedCount) + " skipped files"
 		}
-		return "Completed except open files"
+		return "Completed except skipped files"
 	case Partial:
 		switch reason {
 		case "time_limit":

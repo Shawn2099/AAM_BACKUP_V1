@@ -242,7 +242,7 @@ func eventLogForRun(runID int64, job, target, fy, st, code string) (id int, leve
 	switch s {
 	case status.Success, status.Verified, status.PendingBackup:
 		id, level = 200, "INFO"
-	case status.CopyOnly, status.LockedFiles, status.Partial, status.AuditIncomplete:
+	case status.SkippedFiles, status.Partial, status.AuditIncomplete:
 		id, level = 201, "WARN"
 	case status.Failed, status.CheckFailed, status.Missed, status.Abandoned, status.AuditFailed:
 		id, level = 202, "ERROR"

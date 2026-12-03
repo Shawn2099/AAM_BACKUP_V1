@@ -165,69 +165,6 @@ func (d *DB) MarkDecision(ctx context.Context, id int64, state string, usedRunID
 	return d.Write(ctx, func(tx *Tx) error { return tx.MarkDecision(ctx, id, state, usedRunID) })
 }
 
-// ExpireDecisions marks all OPEN allow_deletes decisions with expires_at <= now as EXPIRED.
-func (tx *Tx) ExpireDecisions(ctx context.Context, now time.Time) (int, error) {
-	res, err := tx.tx.ExecContext(ctx, `
-		UPDATE decisions SET state = 'EXPIRED'
-		WHERE kind = 'allow_deletes' AND state = 'OPEN' AND expires_at IS NOT NULL AND expires_at <= ?`,
-		buildinfo.TS(now),
-	)
-	if err != nil {
-		return 0, err
-	}
-	n, err := res.RowsAffected()
-	return int(n), err
-}
-
-// ExpireDecisions expires allow_deletes decisions in its own transaction.
-func (d *DB) ExpireDecisions(ctx context.Context, now time.Time) (int, error) {
-	var n int
-	err := d.Write(ctx, func(tx *Tx) error {
-		var err error
-		n, err = tx.ExpireDecisions(ctx, now)
-		return err
-	})
-	return n, err
-}
-
-// RowsUsingDecision returns all runs with decision_id = decisionID ordered by id.
-func (d *DB) RowsUsingDecision(ctx context.Context, decisionID int64) ([]Run, error) {
-	return rowsUsingDecisionQ(ctx, d.r, decisionID)
-}
-
-// RowsUsingDecision returns all runs with decision_id = decisionID inside tx.
-func (tx *Tx) RowsUsingDecision(ctx context.Context, decisionID int64) ([]Run, error) {
-	return rowsUsingDecisionQ(ctx, tx.tx, decisionID)
-}
-
-func rowsUsingDecisionQ(ctx context.Context, q querier, decisionID int64) ([]Run, error) {
-	rows, err := q.QueryContext(ctx, `
-		SELECT `+runSelectCols+` FROM runs WHERE decision_id = ? ORDER BY id`, decisionID)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	return scanRuns(rows)
-}
-
-// DeletedUnderDecision returns SUM(COALESCE(files_deleted, 0)) for runs with decision_id = decisionID.
-func (d *DB) DeletedUnderDecision(ctx context.Context, decisionID int64) (int64, error) {
-	return deletedUnderDecisionQ(ctx, d.r, decisionID)
-}
-
-// DeletedUnderDecision returns SUM(COALESCE(files_deleted, 0)) inside tx.
-func (tx *Tx) DeletedUnderDecision(ctx context.Context, decisionID int64) (int64, error) {
-	return deletedUnderDecisionQ(ctx, tx.tx, decisionID)
-}
-
-func deletedUnderDecisionQ(ctx context.Context, q querier, decisionID int64) (int64, error) {
-	var total int64
-	err := q.QueryRowContext(ctx, `
-		SELECT COALESCE(SUM(COALESCE(files_deleted, 0)), 0)
-		FROM runs WHERE decision_id = ?`, decisionID).Scan(&total)
-	return total, err
-}
-
 // ListDecisionsSince returns every decision created at or after since, newest first (the history of
 // GET /decisions, 17 s6.9). The created_at text is IST RFC 3339, the same form CreateDecision writes.
 func (d *DB) ListDecisionsSince(ctx context.Context, since time.Time) ([]Decision, error) {

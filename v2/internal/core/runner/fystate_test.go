@@ -2,7 +2,6 @@ package runner_test
 
 import (
 	"context"
-	"sort"
 	"testing"
 	"time"
 
@@ -242,6 +241,30 @@ func TestRUN163_PrevFYNotRetiredWithoutQualifyingGoodRun(t *testing.T) {
 		fsWantUnchanged(t, env, ntf, rows[0].ID, "active")
 	})
 
+	// R5: a SKIPPED_FILES pass is good but left files out, so it must not retire the previous FY
+	// (ARCHITECTURE s13: only SUCCESS is final).
+	t.Run("skipped_files_pass", func(t *testing.T) {
+		skipped := rclone.Result{
+			Exit:  1,
+			Stats: &rclone.Stats{Transfers: 1, Bytes: 100, Errors: 1},
+			Summary: rclone.Summary{
+				CopiedCount: 1, FinalErrorCount: 1, FinalNonLockedCount: 0,
+				LockedPaths: []string{"Ledger.xlsx"},
+			},
+		}
+		tool := &fsTool{inner: bdGuardTool(), transfers: []rclone.Result{skipped}}
+		r, env, ntf := fsRunner(t, tool, bdSource(t, cur, prev))
+		mpSeed(t, env, mpStored("active", ""))
+		rows := bdWrite(t, r, env, bdT0.Add(2*time.Hour), runner.PassSpec{FY: prev, Order: 1})
+		bdExec(r, rows[0])
+
+		row := nasPassRow(t, env, rows[0].ID)
+		if row.Status != string(status.SkippedFiles) {
+			t.Fatalf("precondition: status = %s (fault %v), want SKIPPED_FILES", row.Status, bdPtr(row.FaultCode))
+		}
+		fsWantUnchanged(t, env, ntf, rows[0].ID, "active")
+	})
+
 	t.Run("failed_pass", func(t *testing.T) {
 		tool := &fsTool{inner: bdGuardTool(), transfers: []rclone.Result{fsTransfer(2)}}
 		r, env, ntf := fsRunner(t, tool, bdSource(t, cur, prev))
@@ -301,10 +324,10 @@ func TestRUN164_HeldThenGoodQueuedRowRetires(t *testing.T) {
 	fsWantRetired(t, env, ntf, rows[0].ID)
 }
 
-// RUN-204: the first pass of the occurrence ends PARTIAL first_upload and the second (previous FY)
-// pass is MISSED budget. The continuation is one occurrence with both FYs in pass order, session 2,
-// one shared scheduled_for and deadline_at.
-func TestRUN204_ContinuationIncludesMissedBudgetFY(t *testing.T) {
+// RUN-204: the first pass of the occurrence ends PARTIAL first_upload (quiet, P76) and the second
+// (previous FY) pass is MISSED budget. The first-upload session is gone (P58): no continuation
+// occurrence is queued; the next scheduled night continues the upload.
+func TestRUN204_FirstUploadQueuesNoContinuation(t *testing.T) {
 	cur, prev, _ := bdFYs()
 	tool := &fsTool{
 		inner: bdGuardTool(),
@@ -316,19 +339,16 @@ func TestRUN204_ContinuationIncludesMissedBudgetFY(t *testing.T) {
 	r, env, _ := fsRunner(t, tool, bdSource(t, cur, prev))
 	fsSetBaseline(t, env, bdT0.Add(-24*time.Hour))
 	mpSeed(t, env, mpStored("active", ""))
-	// The first-upload occurrence is written with session 1 as its caller does (the enqueue path
-	// sets FirstUploadSession), so the rows carry detail.first_upload and the continuation is 2.
 	ctx := context.Background()
 	var res runner.OccurrenceResult
 	deadline := bdT0.Add(2 * time.Hour)
 	if err := env.DB.Write(ctx, func(tx *store.Tx) error {
 		var err error
 		res, err = r.WriteOccurrence(ctx, tx, runner.OccurrenceSpec{
-			Job:                "backup",
-			Target:             mpTarget,
-			ScheduledFor:       bdT0,
-			Trigger:            "scheduled",
-			FirstUploadSession: 1,
+			Job:          "backup",
+			Target:       mpTarget,
+			ScheduledFor: bdT0,
+			Trigger:      "scheduled",
 			Passes: []runner.PassSpec{
 				{FY: cur, Order: 0},
 				{FY: prev, Order: 1},
@@ -362,29 +382,12 @@ func TestRUN204_ContinuationIncludesMissedBudgetFY(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list runs: %v", err)
 	}
-	var cont []store.Run
+	if len(all) != 2 {
+		t.Fatalf("backup rows = %d, want 2 (no first_upload continuation)", len(all))
+	}
 	for _, rw := range all {
-		if rw.Status == string(status.Queued) && rw.Reason != nil && *rw.Reason == "first_upload" {
-			cont = append(cont, rw)
-		}
-	}
-	sort.Slice(cont, func(i, j int) bool { return cont[i].ID < cont[j].ID })
-	if len(cont) != 2 {
-		t.Fatalf("QUEUED first_upload continuation rows = %d, want 2 (one per FY of the occurrence)", len(cont))
-	}
-	if cont[0].FY != cur || cont[0].PassOrder != 0 || cont[1].FY != prev || cont[1].PassOrder != 1 {
-		t.Fatalf("continuation passes = (%s,%d) (%s,%d), want (%s,0) (%s,1)",
-			cont[0].FY, cont[0].PassOrder, cont[1].FY, cont[1].PassOrder, cur, prev)
-	}
-	if !cont[0].ScheduledFor.Equal(cont[1].ScheduledFor) {
-		t.Errorf("continuation scheduled_for differ: %s vs %s", cont[0].ScheduledFor, cont[1].ScheduledFor)
-	}
-	if cont[0].DeadlineAt == nil || cont[1].DeadlineAt == nil || !cont[0].DeadlineAt.Equal(*cont[1].DeadlineAt) {
-		t.Errorf("continuation deadline_at not shared: %v vs %v", cont[0].DeadlineAt, cont[1].DeadlineAt)
-	}
-	for _, c := range cont {
-		if s := fuSession(t, c); s != 2 {
-			t.Errorf("continuation row %d session=%d, want 2", c.ID, s)
+		if rw.Status == string(status.Queued) {
+			t.Errorf("row %d QUEUED (reason %v), want no continuation", rw.ID, bdPtr(rw.Reason))
 		}
 	}
 }
@@ -407,7 +410,7 @@ func TestRUN290_EmptyFYRowInFYModeFailsSYS13(t *testing.T) {
 	if got.FaultCode == nil || *got.FaultCode != faults.CodeSYS13 {
 		t.Fatalf("fault = %v, want %s", bdPtr(got.FaultCode), faults.CodeSYS13)
 	}
-	if n := tool.count("transfer") + tool.count("dryrun"); n != 0 {
+	if n := len(tool.steps); n != 0 {
 		t.Fatalf("rclone ran %d times for a row that cannot run", n)
 	}
 }
@@ -468,7 +471,7 @@ func TestRUN292_FullNightThreePassesOneTransportBlip(t *testing.T) {
 		string(status.Failed), string(status.Success), string(status.Success), string(status.Success),
 	}
 	allowed := map[status.Status]bool{
-		status.Success: true, status.CopyOnly: true, status.LockedFiles: true, status.Partial: true,
+		status.Success: true, status.SkippedFiles: true, status.Partial: true,
 		status.Blocked: true, status.Failed: true, status.CheckFailed: true, status.Missed: true,
 		status.Abandoned: true, status.Retired: true,
 	}

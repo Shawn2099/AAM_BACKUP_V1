@@ -84,7 +84,7 @@ func proofSync(t *testing.T, exe string, kind Kind, src, dst, work string) proof
 	if err := os.MkdirAll(runDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	a := TransferArgs{Kind: kind, Mode: "SYNC", Src: src, Remote: dst, RunDir: runDir, MaxDelete: 100, MaxDuration: 5 * time.Minute}
+	a := TransferArgs{Kind: kind, Src: src, Remote: dst, RunDir: runDir, MaxDuration: 5 * time.Minute}
 	if kind == KindSMB {
 		a.BackupDir = filepath.Join(work, "versions")
 	}
@@ -146,11 +146,11 @@ func TestProofLockedAndDeniedSourceFiles(t *testing.T) {
 		{"opened_exclusively", func(t *testing.T, src string) {
 			proofOpen(t, filepath.Join(src, "work", "held.txt"), 0)
 			proofOpen(t, filepath.Join(src, "work", "new_held.txt"), 0)
-		}, "LOCKED_FILES", false},
+		}, "SKIPPED_FILES", false},
 		{"byte_range_locked", func(t *testing.T, src string) {
 			proofRangeLock(t, filepath.Join(src, "work", "held.txt"))
 			proofRangeLock(t, filepath.Join(src, "work", "new_held.txt"))
-		}, "LOCKED_FILES", false},
+		}, "SKIPPED_FILES", false},
 		{"file_read_denied", func(t *testing.T, src string) {
 			proofDeny(t, filepath.Join(src, "work", "held.txt"), "RD")
 			proofDeny(t, filepath.Join(src, "work", "new_held.txt"), "RD")

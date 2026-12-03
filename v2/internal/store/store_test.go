@@ -30,26 +30,51 @@ func openCreatedDB(t *testing.T, root string) *store.DB {
 		t.Fatalf("Open(ModeCreate) failed: %v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	if rep.UserVersion != 1 {
-		t.Fatalf("UserVersion = %d, want 1", rep.UserVersion)
+	if rep.UserVersion != newestMigration {
+		t.Fatalf("UserVersion = %d, want %d", rep.UserVersion, newestMigration)
 	}
 	return db
 }
 
-// TestSTO001_ModeCreateFreshDB verifies user_version, min_reader_version, 6 tables, and 5 indexes.
+// newestMigration is the number of the newest embedded migration (002_statuses_p43.sql).
+const newestMigration = 2
+
+// only001 is a migration set holding only 001_init.sql: a version-1 program.
+func only001(t *testing.T) fstest.MapFS {
+	t.Helper()
+	return fstest.MapFS{"001_init.sql": {Data: mustRead001(t)}}
+}
+
+// openV1DB creates a version-1 database (001 only) in root and closes it.
+func openV1DB(t *testing.T, root string) {
+	t.Helper()
+	db, rep, err := store.OpenWithMigrations(context.Background(), store.OpenOptions{
+		Mode: store.ModeCreate, Root: root, Now: fixedNow,
+	}, only001(t))
+	if err != nil {
+		t.Fatalf("Open(ModeCreate, 001 only) failed: %v", err)
+	}
+	if rep.UserVersion != 1 {
+		t.Fatalf("UserVersion = %d, want 1", rep.UserVersion)
+	}
+	_ = db.Close()
+}
+
+// TestSTO001_ModeCreateFreshDB verifies user_version, min_reader_version (2 since migration 002), 6 tables,
+// and 5 indexes.
 func TestSTO001_ModeCreateFreshDB(t *testing.T) {
 	root := t.TempDir()
 	db := openCreatedDB(t, root)
 	ctx := context.Background()
 
 	uv, err := db.UserVersion(ctx)
-	if err != nil || uv != 1 {
-		t.Fatalf("UserVersion = (%d, %v), want (1, nil)", uv, err)
+	if err != nil || uv != newestMigration {
+		t.Fatalf("UserVersion = (%d, %v), want (%d, nil)", uv, err, newestMigration)
 	}
 
 	minVer, ok, err := db.GetSetting(ctx, "min_reader_version")
-	if err != nil || !ok || minVer != "1" {
-		t.Fatalf("min_reader_version = (%q, %v, %v), want ('1', true, nil)", minVer, ok, err)
+	if err != nil || !ok || minVer != "2" {
+		t.Fatalf("min_reader_version = (%q, %v, %v), want ('2', true, nil)", minVer, ok, err)
 	}
 
 	tables, err := db.ListObjects(ctx, "table")
@@ -122,8 +147,7 @@ func TestSTO011_015_Migrations(t *testing.T) {
 
 	t.Run("STO-011_and_STO-015_pre_copy_and_stale_replace", func(t *testing.T) {
 		root := t.TempDir()
-		db := openCreatedDB(t, root)
-		_ = db.Close()
+		openV1DB(t, root)
 
 		stalePre := filepath.Join(root, "aam.pre-002.db")
 		if err := os.WriteFile(stalePre, []byte("stale"), 0o600); err != nil {
@@ -153,11 +177,11 @@ func TestSTO011_015_Migrations(t *testing.T) {
 
 		// STO-012: old binary (only 001) opens DB at v2 when min_reader_version=1
 		_ = db2.Close()
-		dbOld, repOld, err := store.Open(ctx, store.OpenOptions{
+		dbOld, repOld, err := store.OpenWithMigrations(ctx, store.OpenOptions{
 			Mode: store.ModeService,
 			Root: root,
 			Now:  fixedNow,
-		})
+		}, only001(t))
 		if err != nil {
 			t.Fatalf("STO-012 old binary open failed: %v", err)
 		}
@@ -171,7 +195,7 @@ func TestSTO011_015_Migrations(t *testing.T) {
 		root := t.TempDir()
 		db := openCreatedDB(t, root)
 		if err := db.Write(ctx, func(tx *store.Tx) error {
-			return tx.SetSetting(ctx, "min_reader_version", "2")
+			return tx.SetSetting(ctx, "min_reader_version", "3")
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -189,8 +213,7 @@ func TestSTO011_015_Migrations(t *testing.T) {
 
 	t.Run("STO-014_failing_migration_rolls_back", func(t *testing.T) {
 		root := t.TempDir()
-		db := openCreatedDB(t, root)
-		_ = db.Close()
+		openV1DB(t, root)
 
 		badFS := fstest.MapFS{
 			"001_init.sql": {Data: mustRead001(t)},
@@ -204,7 +227,7 @@ func TestSTO011_015_Migrations(t *testing.T) {
 		if !errors.Is(err, store.ErrMigration) {
 			t.Fatalf("got err=%v, want ErrMigration", err)
 		}
-		dbCheck, _, err := store.Open(ctx, store.OpenOptions{Mode: store.ModeService, Root: root, Now: fixedNow})
+		dbCheck, _, err := store.OpenWithMigrations(ctx, store.OpenOptions{Mode: store.ModeService, Root: root, Now: fixedNow}, only001(t))
 		if err != nil {
 			t.Fatalf("reopen after failed migration: %v", err)
 		}

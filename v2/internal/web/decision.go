@@ -7,10 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"aam/internal/buildinfo"
 	"aam/internal/config"
 	"aam/internal/core/fy"
-	"aam/internal/core/guard"
 	"aam/internal/core/runner"
 	"aam/internal/store"
 )
@@ -46,34 +44,6 @@ func PrepareDecision(ctx context.Context, d Deps, r DecisionRequest) (PreparedDe
 		now = d.Now()
 	}
 	switch r.Kind {
-	case runner.KindAllowDeletes:
-		fyName := r.FY
-		var cfg *config.Config
-		if d.Config != nil {
-			cfg = d.Config()
-		}
-		// whole_drive rows have no FY.
-		if cfg == nil || cfg.Source.Mode != fy.ModeWholeDrive {
-			if fyName == "" {
-				fyName = fy.Of(now).Name()
-			}
-			if _, err := fy.Parse(fyName); err != nil {
-				return PreparedDecision{}, fmt.Errorf("%w: %v", ErrBadRequest, err)
-			}
-		}
-		src, err := d.Store.NewestWithStatus(ctx, "backup", r.Target, fyName, "COPY_ONLY")
-		if err != nil {
-			return PreparedDecision{}, err
-		}
-		if src == nil || src.PlannedDeletes == nil {
-			return PreparedDecision{}, fmt.Errorf("%w: no COPY_ONLY backup for %s %s to allow", ErrStale, r.Target, fyName)
-		}
-		capN := guard.Cap(*src.PlannedDeletes)
-		until := guard.ExpiresAt(now).In(buildinfo.IST()).Format("15:04 2 Jan")
-		return PreparedDecision{Summary: fmt.Sprintf(
-			"Allow cleanup for %s %s: up to %d files may be deleted from the backup until %s.",
-			r.Target, fyName, capN, until)}, nil
-
 	case runner.KindAdoptTarget:
 		if r.FY != "" {
 			return PreparedDecision{}, fmt.Errorf("%w: adopt_target takes no fy", ErrBadRequest)

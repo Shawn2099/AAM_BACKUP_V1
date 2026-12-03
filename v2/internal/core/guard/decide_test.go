@@ -2,7 +2,6 @@ package guard_test
 
 import (
 	"testing"
-	"time"
 
 	"aam/internal/core/guard"
 )
@@ -72,26 +71,16 @@ func TestGRD150_160_Decide(t *testing.T) {
 			t.Fatalf("%s walk: %+v", tgt, r)
 		}
 		m.Walk = &guard.Walk{FirstFile: "doc.pdf"}
-		if r := guard.Decide(m, tin); r.Need != "dryrun" || r.Phase != "plan" {
-			t.Fatalf("%s dryrun: %+v", tgt, r)
-		}
-		m.Plan = &guard.G3Input{
-			Target:    tgt,
-			Raw:       1,
-			Bytes:     1000,
-			DestFiles: 100,
-			Limits:    guard.Limits{PercentHundredths: 1000, FloorFiles: 10, MaxFiles: 500},
-			Now:       time.Now(),
-		}
+		// No dry run (P43): after G1 the cloud proceeds; the NAS measures free space first.
 		if tgt == "nas" {
-			if r := guard.Decide(m, tin); r.Need != "free_space" || r.Phase != "plan" {
+			if r := guard.Decide(m, tin); r.Need != "free_space" || r.Phase != "guards" {
 				t.Fatalf("nas free_space: %+v", r)
 			}
-			m.FreeBytes = i64(1000 + tin.MinFreeNAS)
+			m.FreeBytes = i64(tin.MinFreeNAS)
 		}
 		r := guard.Decide(m, tin)
-		if r.Outcome != "proceed" || r.Mode != guard.ModeSync || len(r.Verdicts) != 3 ||
-			r.Verdicts[0].Guard != "TARGET" || r.Verdicts[1].Guard != "G1" || r.Verdicts[2].Guard != "G3" {
+		if r.Outcome != "proceed" || len(r.Verdicts) != 2 ||
+			r.Verdicts[0].Guard != "TARGET" || r.Verdicts[1].Guard != "G1" {
 			t.Fatalf("%s proceed: %+v", tgt, r)
 		}
 	}
@@ -147,25 +136,20 @@ func TestGRD150_160_Decide(t *testing.T) {
 		}
 	}
 
-	// GRD-157: NAS free space boundary
+	// GRD-157: NAS free space boundary. Without a dry run the bytes to copy are unknown, so the NAS
+	// must keep MinFreeNAS free.
 	nasIn := in
 	nasIn.Target = "nas"
 	mFree := guard.Measurement{
 		Target:    passTarget(),
 		DestFiles: i64(10),
 		Walk:      &guard.Walk{FirstFile: "a.txt"},
-		Plan: &guard.G3Input{
-			Target:    "nas",
-			Bytes:     1000,
-			DestFiles: 10,
-			Limits:    guard.Limits{PercentHundredths: 1000, FloorFiles: 10, MaxFiles: 500},
-		},
-		FreeBytes: i64(1000 + nasIn.MinFreeNAS - 1),
+		FreeBytes: i64(nasIn.MinFreeNAS - 1),
 	}
-	if r := guard.Decide(mFree, nasIn); r.Outcome != "fail" || r.Code != "AAM-DST-11" {
+	if r := guard.Decide(mFree, nasIn); r.Outcome != "fail" || r.Code != "AAM-DST-11" || r.Phase != "guards" {
 		t.Fatalf("GRD-157 1 byte short: %+v", r)
 	}
-	mFree.FreeBytes = i64(1000 + nasIn.MinFreeNAS)
+	mFree.FreeBytes = i64(nasIn.MinFreeNAS)
 	if r := guard.Decide(mFree, nasIn); r.Outcome != "proceed" {
 		t.Fatalf("GRD-157 exact boundary: %+v", r)
 	}

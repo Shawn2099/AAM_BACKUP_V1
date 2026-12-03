@@ -21,23 +21,21 @@ const (
 )
 
 const (
-	RcloneVersion   = "v1.76.0"
-	TransfersCloud  = "4"
-	CheckersCloud   = "8"
-	TransfersNAS    = "4"
-	CheckersNAS     = "4"
-	StatsInterval   = "1m"
-	StallLines      = 30
+	RcloneVersion    = "v1.76.0"
+	TransfersCloud   = "4"
+	CheckersCloud    = "8"
+	TransfersNAS     = "4"
+	CheckersNAS      = "4"
+	StatsInterval    = "1m"
+	StallLines       = 30
 	StepLimitVersion = 30 * time.Second
 	StepLimitProbe   = 5 * time.Minute
 	StepLimitMarker  = 5 * time.Minute
 	StepLimitSize    = 60 * time.Minute
-	StepLimitDryRun  = 60 * time.Minute
 	OutputCap        = 64 * 1024 * 1024
 	LogTailPoll      = time.Second
 	MaxLogLineBytes  = 1024 * 1024
 	FinalErrorsKept  = 1000
-	MaxDeleteText    = "--max-delete threshold reached"
 )
 
 // WholeDriveExcludes are the frozen exclusions added in whole_drive mode (03 s9).
@@ -70,12 +68,10 @@ type TreeOpts struct {
 // TransferArgs configures BuildTransfer.
 type TransferArgs struct {
 	Kind        Kind
-	Mode        string
 	Src         string
 	Remote      string
 	RunDir      string
 	Tree        TreeOpts
-	MaxDelete   int64
 	MaxDuration time.Duration
 	BwLimit     string
 	BackupDir   string
@@ -247,24 +243,7 @@ func BuildSize(k Kind, remote, runDir string, t TreeOpts) ([]string, error) {
 	return args, nil
 }
 
-// BuildDryRun returns row 5 argv.
-func BuildDryRun(k Kind, src, remote, runDir string, t TreeOpts) ([]string, error) {
-	if err := validateKindAndRunDir(k, runDir); err != nil {
-		return nil, err
-	}
-	if src == "" || remote == "" {
-		return nil, fmt.Errorf("%w: empty src or remote", ErrBadArgs)
-	}
-	args := []string{"sync", src, remote, "--dry-run", "--track-renames"}
-	args = appendLog(args, runDir, "dryrun")
-	args = appendStats(args)
-	args = appendNet(args)
-	args = appendTree(args, t)
-	args = appendTargetX(args, k)
-	return args, nil
-}
-
-// BuildTransfer returns rows 6-9 argv.
+// BuildTransfer returns the transfer argv (rows 6-9; the COPY_ONLY rows are gone, P43).
 func BuildTransfer(a TransferArgs) ([]string, error) {
 	if err := validateKindAndRunDir(a.Kind, a.RunDir); err != nil {
 		return nil, err
@@ -272,14 +251,8 @@ func BuildTransfer(a TransferArgs) ([]string, error) {
 	if a.Src == "" || a.Remote == "" {
 		return nil, fmt.Errorf("%w: empty src or remote", ErrBadArgs)
 	}
-	if a.Mode != "SYNC" && a.Mode != "COPY_ONLY" {
-		return nil, fmt.Errorf("%w: invalid mode %q", ErrBadArgs, a.Mode)
-	}
 	if a.MaxDuration < time.Second {
 		return nil, fmt.Errorf("%w: MaxDuration %v < 1s", ErrBadArgs, a.MaxDuration)
-	}
-	if a.Mode == "SYNC" && a.MaxDelete < 0 {
-		return nil, fmt.Errorf("%w: negative MaxDelete %d", ErrBadArgs, a.MaxDelete)
 	}
 	if a.Kind == KindSMB && a.BackupDir == "" {
 		return nil, fmt.Errorf("%w: smb requires BackupDir", ErrBadArgs)
@@ -288,24 +261,15 @@ func BuildTransfer(a TransferArgs) ([]string, error) {
 		return nil, fmt.Errorf("%w: gcs must not set BackupDir", ErrBadArgs)
 	}
 
-	verb := "sync"
-	if a.Mode == "COPY_ONLY" {
-		verb = "copy"
-	}
-	args := []string{verb, a.Src, a.Remote}
-	if a.Mode == "SYNC" {
-		args = append(args, "--max-delete", strconv.FormatInt(a.MaxDelete, 10))
-	}
+	// Always rclone sync, with no --max-delete: deletions are applied in the same run (P43).
+	args := []string{"sync", a.Src, a.Remote}
 	durS := strconv.FormatInt(int64(a.MaxDuration/time.Second), 10) + "s"
 	args = append(args, "--max-duration", durS, "--cutoff-mode", "SOFT", "--check-first")
 
 	if a.Kind == KindGCS {
 		args = append(args, "--transfers", TransfersCloud, "--gcs-no-check-bucket", "--gcs-storage-class", "STANDARD", "--buffer-size", "64M")
 	} else {
-		args = append(args, "--transfers", TransfersNAS)
-		if a.Mode == "SYNC" {
-			args = append(args, "--track-renames", "--delete-after")
-		}
+		args = append(args, "--transfers", TransfersNAS, "--track-renames", "--delete-after")
 		args = append(args, "--create-empty-src-dirs", "--backup-dir", a.BackupDir)
 	}
 

@@ -193,7 +193,6 @@ type runJSON struct {
 			Deletes int64  `json:"deletes"`
 		} `json:"top_folders"`
 	} `json:"plan"`
-	DeletesHeld *int64   `json:"deletes_held"`
 	LockedCount int64    `json:"locked_count"`
 	LockedPaths []string `json:"locked_paths"`
 	Verify      *struct {
@@ -312,9 +311,6 @@ func runPageOf(run store.Run, nav []navItem) runPage {
 			page.Checks = append(page.Checks, line)
 		}
 		page.Plan, page.TopFolders = planRows(dj)
-		if dj.DeletesHeld != nil {
-			page.Cleanup = []kv{{"Deletes held back", strconv.FormatInt(*dj.DeletesHeld, 10)}}
-		}
 		if dj.LockedCount > 0 || len(dj.LockedPaths) > 0 {
 			page.Locked = []kv{{"Open files", strconv.FormatInt(dj.LockedCount, 10)}}
 			shown := dj.LockedPaths

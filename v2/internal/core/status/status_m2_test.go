@@ -21,9 +21,9 @@ func TestSTA015_034_ClosesIncident(t *testing.T) {
 			close: true, note: "good_run",
 		},
 		{
-			name:  "STA-016 run_failed backup copy_only also good",
+			name:  "STA-016 run_failed backup skipped_files also good",
 			inc:   status.Incident{Class: "run_failed", Job: "backup", Target: "cloud", FY: "FY26-27"},
-			out:   status.Outcome{Job: "backup", Target: "cloud", FY: "FY26-27", Status: status.CopyOnly},
+			out:   status.Outcome{Job: "backup", Target: "cloud", FY: "FY26-27", Status: status.SkippedFiles},
 			close: true, note: "good_run",
 		},
 		{
@@ -35,7 +35,7 @@ func TestSTA015_034_ClosesIncident(t *testing.T) {
 		{
 			name:  "STA-018 run_failed backup empty fy closes on same target",
 			inc:   status.Incident{Class: "run_failed", Job: "backup", Target: "cloud", FY: ""},
-			out:   status.Outcome{Job: "backup", Target: "cloud", FY: "FY26-27", Status: status.LockedFiles},
+			out:   status.Outcome{Job: "backup", Target: "cloud", FY: "FY26-27", Status: status.SkippedFiles},
 			close: true, note: "good_run",
 		},
 		{
@@ -63,21 +63,15 @@ func TestSTA015_034_ClosesIncident(t *testing.T) {
 			close: false,
 		},
 		{
-			name:  "STA-023 blocked BACKSTOP closes on BACKSTOP PASS",
+			name:  "STA-023 blocked BACKSTOP no longer closes (backstop removed, P43; migration 002 closes old ones)",
 			inc:   status.Incident{Class: "blocked", Guard: "BACKSTOP", Target: "cloud", FY: "FY26-27"},
 			out:   status.Outcome{Job: "backup", Target: "cloud", FY: "FY26-27", Status: status.Success, Verdicts: []status.Verdict{{Guard: "BACKSTOP", Verdict: "PASS"}}},
-			close: true, note: "guard_passed",
+			close: false,
 		},
 		{
-			name:  "STA-024 copy_only closes on SYNC good",
+			name:  "STA-024 copy_only class is gone (P43; migration 002 closes old ones)",
 			inc:   status.Incident{Class: "copy_only", Target: "cloud", FY: "FY26-27"},
 			out:   status.Outcome{Job: "backup", Target: "cloud", FY: "FY26-27", Status: status.Success, Mode: "SYNC"},
-			close: true, note: "sync_good",
-		},
-		{
-			name:  "STA-025 copy_only COPY_ONLY good does not close",
-			inc:   status.Incident{Class: "copy_only", Target: "cloud", FY: "FY26-27"},
-			out:   status.Outcome{Job: "backup", Target: "cloud", FY: "FY26-27", Status: status.CopyOnly, Mode: "COPY_ONLY"},
 			close: false,
 		},
 		{

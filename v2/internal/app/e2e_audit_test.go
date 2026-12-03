@@ -360,7 +360,8 @@ func TestE2E_153_CheckNoSuchHostIsIncompleteWarning(t *testing.T) {
 }
 
 // TestE2E_154_OneWayUnlessLastRunWasCleanSync: the audit check runs with --one-way unless the newest
-// transferred backup row is a healthy two-way SYNC (deletes_held=false).
+// transferred backup row ended SUCCESS (only then were all deletions applied; P43 removed deletes_held,
+// and a SKIPPED_FILES run applies no deletions).
 func TestE2E_154_OneWayUnlessLastRunWasCleanSync(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -368,9 +369,9 @@ func TestE2E_154_OneWayUnlessLastRunWasCleanSync(t *testing.T) {
 		oneWay bool
 	}{
 		{
-			name: "newest_deletes_held_true",
+			name: "newest_skipped_files",
 			seed: func(t *testing.T, env *tempenv.Env, at time.Time) {
-				e2eASeedBackup(t, env, e2eABackup{At: at, Status: "SUCCESS", Mode: "SYNC", DeletesHeld: e2eABoolPtr(true)})
+				e2eASeedBackup(t, env, e2eABackup{At: at, Status: "SKIPPED_FILES", Mode: "SYNC"})
 			},
 			oneWay: true,
 		},

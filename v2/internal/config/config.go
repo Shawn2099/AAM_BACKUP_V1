@@ -46,12 +46,11 @@ type FYConfig struct {
 
 // Cloud configures the Google Cloud Storage backup leg.
 type Cloud struct {
-	Bucket      string `toml:"bucket"`
-	Prefix      string `toml:"prefix"`
-	Schedule    string `toml:"schedule"`
-	MaxHours    int    `toml:"max_hours"`
-	BWLimit     string `toml:"bwlimit"`
-	SeedBWLimit string `toml:"seed_bwlimit"`
+	Bucket   string `toml:"bucket"`
+	Prefix   string `toml:"prefix"`
+	Schedule string `toml:"schedule"`
+	MaxHours int    `toml:"max_hours"`
+	BWLimit  string `toml:"bwlimit"`
 }
 
 // NAS configures the optional Windows SMB NAS backup leg.

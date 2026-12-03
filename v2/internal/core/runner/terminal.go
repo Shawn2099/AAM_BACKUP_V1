@@ -131,13 +131,6 @@ func (r *Runner) finishTerminalWrite(ctx context.Context, row store.Run, term st
 		if row.Job == "backup" && row.Target != "" {
 			firstUploadDone = fuBefore && status.IsGood(row.Job, status.Status(term.Status))
 		}
-
-		// spec 07 s6.10 step 4: continuation of a first-upload occurrence, in this tx.
-		if row.Job == "backup" && row.Target != "" {
-			if err := r.firstUploadContinuation(ctx, tx, row, now); err != nil {
-				return err
-			}
-		}
 		return nil
 	})
 	if err != nil {

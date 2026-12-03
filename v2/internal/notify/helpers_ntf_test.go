@@ -267,12 +267,3 @@ func ntfFinish(t *testing.T, env *tempenv.Env, run store.Run, status, reason str
 	}
 	return r
 }
-
-// ntfRunMode inserts a row, starts it, sets runs.mode while RUNNING, then finishes it.
-func ntfRunMode(t *testing.T, env *tempenv.Env, status, reason string, code *string, mode string, opts ...runOpt) store.Run {
-	t.Helper()
-	run := ntfRun(t, env, "QUEUED", opts...)
-	run = ntfMarkRunning(t, env, run)
-	run = ntfSetMode(t, env, run, mode)
-	return ntfFinish(t, env, run, status, reason, code)
-}

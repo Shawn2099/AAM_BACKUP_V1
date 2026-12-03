@@ -17,7 +17,6 @@ import (
 	"flag"
 	"fmt"
 	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -37,16 +36,6 @@ var lbProdLock = flag.String("lb.prod-lock", `C:\AAMBackup\runtime\backup.lock`,
 
 const lbWatchdogGrace = 2 * time.Hour
 
-// lbCO is the first COPY_ONLY row of one (target, FY) and what the user did about it (GO-USR-01).
-type lbCO struct {
-	FirstDay    string `json:"first_day"`
-	FirstIdx    int    `json:"first_idx"`
-	RowID       int64  `json:"row_id"`
-	Approved    bool   `json:"approved"`
-	ApprovedDay string `json:"approved_day,omitempty"`
-	Done        bool   `json:"done"`
-}
-
 // lbFrozen are the two snapshots of a retired (target, FY) copy: cheap for ordinary days, full for special days.
 type lbFrozen struct {
 	Cheap livebox.TreeSnapshot `json:"cheap"`
@@ -57,7 +46,6 @@ type lbFrozen struct {
 type lbState struct {
 	LastDay  string               `json:"last_day"`
 	DaysDone int                  `json:"days_done"`
-	CopyOnly map[string]*lbCO     `json:"copy_only"`
 	Frozen   map[string]*lbFrozen `json:"frozen"`
 	RetKnown bool                 `json:"ret_known"`
 	LastReal string               `json:"last_real_update"`
@@ -353,36 +341,6 @@ func (l *lbLane) churn() error {
 	return nil
 }
 
-// approvalAt is when the injected deletions are approved (10:00, ApproveDays after the first injection).
-func (l *lbLane) approvalAt() time.Time {
-	var first time.Time
-	for _, d := range l.inject {
-		if first.IsZero() || d.Before(first) {
-			first = d
-		}
-	}
-	return first.AddDate(0, 0, l.conf.ApproveDays).Add(10 * time.Hour)
-}
-
-// held is the expected deletions-held state of both targets today, from the injection flags alone.
-func (l *lbLane) held() []livebox.HeldWindow {
-	var first time.Time
-	for day, kind := range l.env.Conf.Inject {
-		d, err := fy.ParseDate(day)
-		if err == nil && kind == "mass_delete" && (first.IsZero() || d.Start().Before(first)) {
-			first = d.Start()
-		}
-	}
-	if first.IsZero() {
-		return nil
-	}
-	var out []livebox.HeldWindow
-	for _, tgt := range []string{livebox.TargetCloud, livebox.TargetNAS} {
-		out = append(out, livebox.ExpectHeld(tgt, l.day.Date.Start(), first, l.conf.ApproveDays))
-	}
-	return out
-}
-
 // ---------------------------------------------------------------- tick, drain
 
 func (l *lbLane) tick() {
@@ -558,14 +516,7 @@ func (l *lbLane) probe(ev livebox.Event) {
 	// On Day 0 at 09:00, nas has not had its first 21:01 backup yet; on Dec 31, maintenance creates the next FY
 	// at 06:00 after cloud's 02:01 backup, so the hero is not green until the next day's cloud backup.
 	isDec31 := l.day.Date.M == time.December && l.day.Date.D == 31
-	// Until the user has approved, a held target rightly makes the page not green.
-	held := false
-	for _, w := range l.held() {
-		// Approval at 10:00 takes effect at each target's next run; the cloud's is 02:01 the next night.
-		unapproved := l.conf.ApproveDays <= 0 || ev.At.Before(l.approvalAt().Add(17*time.Hour))
-		held = held || (w.Incident && unapproved)
-	}
-	if !(l.dayIdx == 0 && name == "0900") && !isDec31 && !held {
+	if !(l.dayIdx == 0 && name == "0900") && !isDec31 {
 		l.add(livebox.CheckStatusPage(code, body, rows, 2))
 	}
 
@@ -601,50 +552,6 @@ func (l *lbLane) probe(ev livebox.Event) {
 	l.add(livebox.CheckWatchdog(targets, now, lbWatchdogGrace))
 }
 
-// userSlot is 10:00: the user approves deletions after approve-del-after-days of copy-only (GO-USR-01).
-func (l *lbLane) userSlot() {
-	if l.conf.ApproveDays <= 0 {
-		return
-	}
-	keys := make([]string, 0, len(l.st.CopyOnly))
-	for k := range l.st.CopyOnly {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, k := range keys {
-		co := l.st.CopyOnly[k]
-		if co.Approved || l.dayIdx-co.FirstIdx < l.conf.ApproveDays {
-			continue
-		}
-		target, fyName, _ := strings.Cut(k, "|")
-		cookie, err := l.env.login("admin")
-		if err != nil {
-			l.add(livebox.Check{ID: "GO-USR-01", Verdict: livebox.Fail, Expected: "admin login", Observed: err.Error()})
-			continue
-		}
-		// Like the dashboard, post the newest held row: an older one is refused as stale.
-		newest, err := l.env.DB.NewestWithStatus(l.ctx, "backup", target, fyName, "COPY_ONLY")
-		if err != nil {
-			l.add(livebox.Check{ID: "GO-USR-01", Verdict: livebox.Fail, Expected: "newest COPY_ONLY row of " + k, Observed: err.Error()})
-			continue
-		}
-		if newest != nil {
-			co.RowID = newest.ID
-		}
-		form := url.Values{"kind": {"allow_deletes"}, "target": {target}, "fy": {fyName}, "from_run_id": {fmt.Sprint(co.RowID)}, "run_now": {"false"}}
-		code, body, _, loc := l.env.webDo(http.MethodPost, "/decisions", form, cookie)
-		if code != http.StatusSeeOther {
-			l.add(livebox.Check{ID: "GO-USR-01", Verdict: livebox.Fail, Expected: "POST /decisions allow_deletes answers 303",
-				Observed: fmt.Sprintf("HTTP %d for %s (%d bytes)", code, k, len(body))})
-			co.Approved = true // do not retry every day; the failure is on record
-			co.Done = true
-			continue
-		}
-		co.Approved, co.ApprovedDay = true, l.dayKey
-		l.t.Logf("day %s: approved deletions for %s (redirect %s)", l.dayKey, k, loc)
-	}
-}
-
 // ---------------------------------------------------------------- end of day oracles
 
 func (l *lbLane) rowsOfDay() ([]store.Run, error) {
@@ -665,7 +572,7 @@ func (l *lbLane) endOfDay() error {
 	e := l.env
 	ctx := l.ctx
 	now := e.Clock.Now()
-	planned := livebox.ApplyHeld(lbPlanned(l.day), l.held())
+	planned := lbPlanned(l.day)
 
 	// Rows, metrics, FY.
 	cs, err := livebox.RowsChecks(ctx, e.DB, planned, now)
@@ -693,7 +600,7 @@ func (l *lbLane) endOfDay() error {
 		bare := strings.Trim(id, "<>")
 		sink = append(sink, livebox.SinkMail{MessageID: id, RcptTo: m.To}, livebox.SinkMail{MessageID: bare, RcptTo: m.To})
 	}
-	rules := livebox.MailRules{AlertRcpts: e.Cfg.Notifications.Alerts, ReportRcpts: e.Cfg.Notifications.Reports, InjectionDays: l.inject, Held: l.held()}
+	rules := livebox.MailRules{AlertRcpts: e.Cfg.Notifications.Alerts, ReportRcpts: e.Cfg.Notifications.Reports, InjectionDays: l.inject}
 	if cs, err = livebox.MailChecks(ctx, e.DB, planned, rules, sink); err != nil {
 		return fmt.Errorf("MailChecks: %w", err)
 	}
@@ -724,10 +631,7 @@ func (l *lbLane) endOfDay() error {
 		l.lastProcs, l.selfProcs = procs, selfCount
 	}
 
-	// User approval result, retention finding.
-	if err := l.userChecks(); err != nil {
-		return err
-	}
+	// Retention finding. (GO-USR-01, the user approving held deletions, went with P43.)
 	l.retention()
 	return nil
 }
@@ -850,40 +754,6 @@ func (l *lbLane) versionsNow() []string {
 	return out
 }
 
-func (l *lbLane) userChecks() error {
-	rows, err := l.rowsOfDay()
-	if err != nil {
-		return err
-	}
-	for _, r := range rows {
-		if r.Job != livebox.JobBackup {
-			continue
-		}
-		key := r.Target + "|" + r.FY
-		co := l.st.CopyOnly[key]
-		switch {
-		case r.Status == "COPY_ONLY" && co == nil:
-			l.st.CopyOnly[key] = &lbCO{FirstDay: l.dayKey, FirstIdx: l.dayIdx, RowID: r.ID}
-		case co != nil && co.Approved && !co.Done && r.DecisionID != nil:
-			cap := l.env.Cfg.Guards.MaxDeleteFiles
-			c := livebox.Check{ID: "GO-USR-01", Expected: fmt.Sprintf("%s after approval: decision_id set, SUCCESS, files_deleted <= %d", key, cap)}
-			deleted := int64(0)
-			if r.FilesDeleted != nil {
-				deleted = *r.FilesDeleted
-			}
-			c.Observed = fmt.Sprintf("row %d status %s decision %d files_deleted %d", r.ID, r.Status, *r.DecisionID, deleted)
-			if r.Status == "SUCCESS" && deleted <= cap {
-				c.Verdict = livebox.Pass
-			} else {
-				c.Verdict = livebox.Fail
-			}
-			co.Done = true
-			l.add(c)
-		}
-	}
-	return nil
-}
-
 func (l *lbLane) retention() {
 	entries, err := os.ReadDir(l.env.Paths.RunLogsDir())
 	oldest := ""
@@ -985,9 +855,6 @@ func (l *lbLane) runDay() error {
 				l.probe(ev)
 			}
 		}
-		if t.Hour() == 10 && t.Minute() == 0 {
-			l.userSlot()
-		}
 		e.Sinks.rotateIfDue()
 	}
 	e.Clock.Set(endOfDay)
@@ -1063,7 +930,7 @@ func TestLiveboxLane(t *testing.T) {
 
 	l := &lbLane{
 		t: t, ctx: ctx, env: env, conf: conf, ev: ev, cal: cal,
-		st:         lbState{CopyOnly: map[string]*lbCO{}, Frozen: map[string]*lbFrozen{}, Seeded: map[string]bool{}},
+		st:         lbState{Frozen: map[string]*lbFrozen{}, Seeded: map[string]bool{}},
 		passCount:  map[string]int{},
 		everActive: map[string]map[string]bool{livebox.TargetCloud: {}, livebox.TargetNAS: {}},
 	}
@@ -1077,9 +944,6 @@ func TestLiveboxLane(t *testing.T) {
 	if conf.Resume {
 		if ok, err := ev.ReadState(&l.st); err != nil || !ok {
 			t.Fatalf("resume: state.json: ok=%t err=%v", ok, err)
-		}
-		if l.st.CopyOnly == nil {
-			l.st.CopyOnly = map[string]*lbCO{}
 		}
 		if l.st.Frozen == nil {
 			l.st.Frozen = map[string]*lbFrozen{}
@@ -1152,9 +1016,6 @@ func TestLiveboxLane(t *testing.T) {
 	// The lane is over: checks that need the whole run.
 	l.resetDay()
 	l.dayKey = cal[len(cal)-1].Date.String()
-	if len(l.st.CopyOnly) == 0 {
-		l.add(livebox.Check{ID: "GO-USR-01", Verdict: livebox.NotRun, Observed: "no COPY_ONLY row happened in this lane"})
-	}
 	if err := ev.AppendChecks(l.dayKey, l.checks); err != nil {
 		t.Errorf("final checks: %v", err)
 	}

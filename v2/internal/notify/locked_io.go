@@ -113,7 +113,7 @@ func (n *Notifier) lockedRows(ctx context.Context, run store.Run) ([]LockedRow, 
 	return rows, nil
 }
 
-// lockedFilesRunEnd is the LOCKED_FILES call site of OnRunEnd (14 s6.8, 04 N8). For a terminal backup row
+// lockedFilesRunEnd is the SKIPPED_FILES call site of OnRunEnd (14 s6.8, 04 N8). For a terminal backup row
 // of (target, fy) it raises AAM-LCK-01 for every escalated path, and when the row is good it closes the
 // open locked incidents of (target, fy) whose path the row no longer lists (file_copied, RESOLVED if mailed).
 func (n *Notifier) lockedFilesRunEnd(ctx context.Context, run store.Run) error {

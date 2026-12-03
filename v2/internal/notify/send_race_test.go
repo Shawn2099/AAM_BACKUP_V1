@@ -37,7 +37,7 @@ func TestFlushDuringSlowRaiseSendsOnce(t *testing.T) {
 	ctx := context.Background()
 	done := make(chan error, 2)
 	go func() {
-		done <- n.Raise(ctx, notify.Event{Code: faults.CodeDEL01, Target: "nas", FY: "FY26-27"})
+		done <- n.Raise(ctx, notify.Event{Code: faults.CodeSRC03, Target: "nas", FY: "FY26-27"})
 	}()
 	<-entered
 	go func() { done <- n.Flush(ctx) }()

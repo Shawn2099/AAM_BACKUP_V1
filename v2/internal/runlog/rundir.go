@@ -37,7 +37,6 @@ var validSteps = map[string]bool{
 	"marker_read":  true,
 	"marker_write": true,
 	"size":         true,
-	"dryrun":       true,
 	"transfer":     true,
 	"check":        true,
 	"audit":        true,

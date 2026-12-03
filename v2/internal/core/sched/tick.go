@@ -144,13 +144,8 @@ func (s *Scheduler) Tick(ctx context.Context) TickReport {
 		}
 	}
 
-	// 4. Expire allow_deletes decisions, then release due holds (08 s6.3 step 4).
-	if s.d.Store != nil {
-		if _, err := s.d.Store.ExpireDecisions(ctx, now); err != nil {
-			rep.Errors = append(rep.Errors, err)
-			s.d.Log.Error("expire decisions failed", applog.KeyEvent, applog.EvTick, "error", err.Error())
-		}
-	}
+	// 4. Release due mail holds (08 s6.3 step 4). allow_deletes decisions are gone (P43), so there is
+	// nothing to expire.
 	if s.d.Notify != nil {
 		if _, err := s.d.Notify.ReleaseDueHolds(ctx, now); err != nil {
 			rep.Errors = append(rep.Errors, err)
@@ -281,11 +276,6 @@ func (s *Scheduler) evalRow(ctx context.Context, cfg *config.Config, row JobRow,
 	}
 
 	budget := row.Budget(cfg)
-	if row.Job == "backup" && row.Target != "" {
-		if fu, _ := runner.FirstUploadState(ctx, s.d.Store, row.Target); fu {
-			budget = runner.FirstUploadSessionHours * time.Hour
-		}
-	}
 	var deadline *time.Time
 	if budget > 0 {
 		dl := due.Add(budget)

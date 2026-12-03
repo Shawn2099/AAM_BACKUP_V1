@@ -276,7 +276,8 @@ var settingGroupTable = []settingGroup{
 			func(c *config.Config, v bool) { c.NAS.ShutdownAfterBackup = v }), inNAS),
 	}},
 	{ID: "safety", Title: "Safety limits", Fields: []settingField{
-		intField("guards.max_delete_files", "Max files to delete", "",
+		intField("guards.max_delete_files", "Max files to delete",
+			"Not in use yet: deletions are never held or capped. These three limits will decide when a large deletion is mailed.",
 			func(c *config.Config) int64 { return c.Guards.MaxDeleteFiles },
 			func(c *config.Config, v int64) { c.Guards.MaxDeleteFiles = v }),
 		percentField("guards.max_delete_percent", "Max percent to delete",

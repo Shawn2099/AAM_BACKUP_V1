@@ -8,14 +8,13 @@ import (
 	"aam/internal/core/status"
 )
 
-// TestSTA001_AllOrder verifies All() returns the 16 statuses in canonical order.
+// TestSTA001_AllOrder verifies All() returns the 15 statuses in canonical order.
 func TestSTA001_AllOrder(t *testing.T) {
 	want := []status.Status{
 		status.Queued,
 		status.Running,
 		status.Success,
-		status.CopyOnly,
-		status.LockedFiles,
+		status.SkippedFiles,
 		status.Partial,
 		status.Blocked,
 		status.Failed,
@@ -72,8 +71,7 @@ func TestSTA005_Category(t *testing.T) {
 		status.Success:         status.CatOK,
 		status.Verified:        status.CatOK,
 		status.PendingBackup:   status.CatOK,
-		status.CopyOnly:        status.CatAttention,
-		status.LockedFiles:     status.CatAttention,
+		status.SkippedFiles:    status.CatAttention,
 		status.Partial:         status.CatAttention,
 		status.AuditIncomplete: status.CatAttention,
 		status.Blocked:         status.CatAction,
@@ -92,14 +90,14 @@ func TestSTA005_Category(t *testing.T) {
 	}
 }
 
-// TestSTA006_IsGoodExhaustive verifies only 3 of 112 (status, job) cells are good.
+// TestSTA006_IsGoodExhaustive verifies only 2 of 105 (status, job) cells are good.
 func TestSTA006_IsGoodExhaustive(t *testing.T) {
 	jobs := []string{"backup", "weekly_audit", "weekly_report", "monthly_report", "maintenance", "", "x"}
 	goodCount := 0
 	for _, s := range status.All() {
 		for _, job := range jobs {
 			got := status.IsGood(job, s)
-			want := job == "backup" && (s == status.Success || s == status.CopyOnly || s == status.LockedFiles)
+			want := job == "backup" && (s == status.Success || s == status.SkippedFiles)
 			if got != want {
 				t.Errorf("IsGood(%q, %q) = %v, want %v", job, s, got, want)
 			}
@@ -108,8 +106,8 @@ func TestSTA006_IsGoodExhaustive(t *testing.T) {
 			}
 		}
 	}
-	if goodCount != 3 {
-		t.Fatalf("total good cells = %d, want 3", goodCount)
+	if goodCount != 2 {
+		t.Fatalf("total good cells = %d, want 2", goodCount)
 	}
 }
 
@@ -137,7 +135,7 @@ func TestSTA008_AllowedExhaustive(t *testing.T) {
 		case "backup":
 			switch s {
 			case status.Queued, status.Running, status.Failed, status.Abandoned,
-				status.Success, status.CopyOnly, status.LockedFiles, status.Partial,
+				status.Success, status.SkippedFiles, status.Partial,
 				status.Blocked, status.CheckFailed, status.Retired, status.Missed:
 				return true
 			}
@@ -178,8 +176,7 @@ func TestSTA009_ReasonAllowedExhaustive(t *testing.T) {
 		status.Success:     {"": true, "no_changes": true, "nothing_to_do": true},
 		status.Partial:     {"time_limit": true, "first_upload": true, "errors": true},
 		status.Failed:      {"fault": true, "unproven": true},
-		status.Blocked:     {"g1": true, "target": true, "backstop": true},
-		status.CopyOnly:    {"g3": true},
+		status.Blocked:     {"g1": true, "target": true},
 		status.Missed:      {"gap": true, "budget": true, "superseded": true},
 		status.Abandoned:   {"crash": true, "stop": true, "upgrade": true},
 		status.Retired:     {"accepted": true, "folder_retired": true},
@@ -216,7 +213,6 @@ func TestSTA010_LabelTable(t *testing.T) {
 		{status.Success, "no_changes", "No changes"},
 		{status.Success, "nothing_to_do", "Nothing to back up yet"},
 		{status.Success, "unexpected", "Completed"},
-		{status.CopyOnly, "g3", "Protected, cleanup waiting"},
 		{status.Partial, "time_limit", "Partly done (time limit)"},
 		{status.Partial, "first_upload", "Partly done (first upload)"},
 		{status.Partial, "errors", "Partly done (some files failed)"},
@@ -239,22 +235,22 @@ func TestSTA010_LabelTable(t *testing.T) {
 	}
 }
 
-// TestSTA011_LockedFilesPlural verifies LOCKED_FILES pluralization boundaries.
-func TestSTA011_LockedFilesPlural(t *testing.T) {
+// TestSTA011_SkippedFilesPlural verifies SKIPPED_FILES pluralization boundaries.
+func TestSTA011_SkippedFilesPlural(t *testing.T) {
 	cases := []struct {
 		n    int
 		want string
 	}{
-		{-1, "Completed except open files"},
-		{0, "Completed except open files"},
-		{1, "Completed except 1 open file"},
-		{2, "Completed except 2 open files"},
-		{200, "Completed except 200 open files"},
-		{1234, "Completed except 1234 open files"},
+		{-1, "Completed except skipped files"},
+		{0, "Completed except skipped files"},
+		{1, "Completed except 1 skipped file"},
+		{2, "Completed except 2 skipped files"},
+		{200, "Completed except 200 skipped files"},
+		{1234, "Completed except 1234 skipped files"},
 	}
 	for _, tc := range cases {
-		if got := status.Label(status.LockedFiles, "", tc.n); got != tc.want {
-			t.Errorf("Label(LOCKED_FILES, %d) = %q, want %q", tc.n, got, tc.want)
+		if got := status.Label(status.SkippedFiles, "", tc.n); got != tc.want {
+			t.Errorf("Label(SKIPPED_FILES, %d) = %q, want %q", tc.n, got, tc.want)
 		}
 	}
 }
@@ -314,5 +310,21 @@ func TestSTA014_TriggerLabel(t *testing.T) {
 		if got := status.TriggerLabel(tc.trigger, tc.reason, tc.catchup); got != tc.want {
 			t.Errorf("STA-014 TriggerLabel(%q, %q, %v) = %q, want %q", tc.trigger, tc.reason, tc.catchup, got, tc.want)
 		}
+	}
+}
+
+// TestRetiresYearOnlySuccess: a financial year retires only on a SUCCESS backup pass (ARCHITECTURE s13,
+// R5). SKIPPED_FILES is good but never final; every other job and status is not.
+func TestRetiresYearOnlySuccess(t *testing.T) {
+	for _, s := range status.All() {
+		for _, job := range []string{"backup", "weekly_audit", "maintenance", ""} {
+			want := job == "backup" && s == status.Success
+			if got := status.RetiresYear(job, s); got != want {
+				t.Errorf("RetiresYear(%q, %q) = %v, want %v", job, s, got, want)
+			}
+		}
+	}
+	if status.RetiresYear("backup", status.SkippedFiles) {
+		t.Error("SKIPPED_FILES must not retire a year")
 	}
 }

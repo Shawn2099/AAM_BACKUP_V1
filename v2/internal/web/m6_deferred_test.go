@@ -25,7 +25,6 @@ import (
 	"strings"
 	"testing"
 
-	"aam/internal/core/faults"
 	"aam/internal/core/runner"
 	"aam/internal/store"
 )
@@ -38,7 +37,7 @@ import (
 func TestWEB425_P6Prompt(t *testing.T) {
 	t.Run("previous FY gives P6 with the extend button", func(t *testing.T) {
 		env := vwSetup(t, vwNow)
-		attIncident(t, env, attInc("retired_changed", "WARNING", faults.CodeFY02, "cloud", attFY25, ""))
+		attIncident(t, env, attInc("retired_changed", "WARNING", "AAM-FY-02", "cloud", attFY25, ""))
 		p := attPrompt(t, BuildPrompts(attPromptIn(t, env, vwNow)), "P6", "cloud", attFY25)
 		attWantButtons(t, p.Buttons,
 			Button{Text: "Back up this FY for 7 more days", Kind: "extend_final", Target: "cloud", FY: attFY25})
@@ -50,7 +49,7 @@ func TestWEB425_P6Prompt(t *testing.T) {
 	t.Run("older FY gives P6b with no button", func(t *testing.T) {
 		const older = "FY24-25"
 		env := vwSetup(t, vwNow)
-		attIncident(t, env, attInc("retired_changed", "WARNING", faults.CodeFY02, "cloud", older, ""))
+		attIncident(t, env, attInc("retired_changed", "WARNING", "AAM-FY-02", "cloud", older, ""))
 		p := attPrompt(t, BuildPrompts(attPromptIn(t, env, vwNow)), "P6b", "cloud", older)
 		attNoButtons(t, p)
 		if !strings.Contains(attText(p), "This year is older than last year") || !strings.Contains(attText(p), "Contact support.") {
@@ -70,7 +69,7 @@ func TestWEB522_ExtendFinalRetired(t *testing.T) {
 	e := hdEnv(t, cfg, srvNow)
 	attSet(t, e.env, store.KeyFYState("cloud", hdPrev), "retired")
 	attSet(t, e.env, store.KeyFYRetiredAt("cloud", hdPrev), "2026-08-03T10:00:00+05:30")
-	inc := hdIncident(t, e, "retired_changed", "WARNING", faults.CodeFY02, "cloud", hdPrev, "")
+	inc := hdIncident(t, e, "retired_changed", "WARNING", "AAM-FY-02", "cloud", hdPrev, "")
 
 	rec := hdPost(t, e, hdAdmin, hdForm("extend_final", "cloud", hdPrev, "", "false"))
 	hdWantDone(t, rec, "extend_final")

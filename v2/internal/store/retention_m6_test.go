@@ -126,15 +126,15 @@ func TestSTO038_BackupRowsNewestFirstExcludesMissedRetiredNonTerminal(t *testing
 		m6c06Row(t, db, "backup", "cloud", "FY26-27", "retry", at(4), "RUNNING", "")
 		m6c06Row(t, db, "backup", "cloud", "FY26-27", "scheduled", at(5), "RETIRED", "folder_retired")
 		abandoned := m6c06Row(t, db, "backup", "cloud", "FY26-27", "scheduled", at(6), "ABANDONED", "crash")
-		copyOnly := m6c06Row(t, db, "backup", "cloud", "FY26-27", "scheduled", at(7), "COPY_ONLY", "g3")
+		skipped := m6c06Row(t, db, "backup", "cloud", "FY26-27", "scheduled", at(7), "SKIPPED_FILES", "")
 
 		// Rows that must never be returned for (cloud, FY26-27, backup).
 		m6c06Row(t, db, "weekly_audit", "cloud", "FY26-27", "scheduled", at(8), "VERIFIED", "")
 		m6c06Row(t, db, "backup", "cloud", "FY25-26", "scheduled", at(9), "SUCCESS", "")
 		m6c06Row(t, db, "backup", "nas", "FY26-27", "scheduled", at(10), "SUCCESS", "")
 
-		// Newest id first: COPY_ONLY, ABANDONED, FAILED, SUCCESS.
-		want := []int64{copyOnly, abandoned, failed, success1}
+		// Newest id first: SKIPPED_FILES, ABANDONED, FAILED, SUCCESS.
+		want := []int64{skipped, abandoned, failed, success1}
 
 		got, err := db.BackupRowsNewestFirst(ctx, "cloud", "FY26-27", 0)
 		if err != nil {

@@ -356,7 +356,7 @@ func TestWEB408_BaselineBoundary(t *testing.T) {
 }
 
 // WEB-410: newest terminal row is FAILED (action) -> red "<status label>: <fault title>";
-// newest terminal row COPY_ONLY (attention) -> amber with the status label.
+// newest terminal row SKIPPED_FILES (attention) -> amber with the status label.
 func TestWEB410_NewestRowCategory(t *testing.T) {
 	now := vwNow
 
@@ -369,12 +369,12 @@ func TestWEB410_NewestRowCategory(t *testing.T) {
 		vwWantRow(t, vwFYRow(t, h, "cloud", vwFY), vwFYLabel, ColourRed, want, "")
 	})
 
-	t.Run("copy_only_newest_is_amber", func(t *testing.T) {
+	t.Run("skipped_files_newest_is_amber", func(t *testing.T) {
 		env := vwSetup(t, now)
 		vwAddRun(t, env, vwRun{Status: "SUCCESS", Started: now.Add(-10 * time.Hour)})
-		vwAddRun(t, env, vwRun{Status: "COPY_ONLY", Reason: "g3", Started: now.Add(-time.Hour)})
+		vwAddRun(t, env, vwRun{Status: "SKIPPED_FILES", Started: now.Add(-time.Hour)})
 		h := vwHero(t, env, now, vwTargets())
-		want := status.Label(status.CopyOnly, "g3", 0)
+		want := status.Label(status.SkippedFiles, "", 0)
 		vwWantRow(t, vwFYRow(t, h, "cloud", vwFY), vwFYLabel, ColourAmber, want, "")
 	})
 }

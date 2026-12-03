@@ -92,7 +92,7 @@ func TestReview_F3_MeasureStepsCarryEnv(t *testing.T) {
 	if _, err := r.RunForeground(ctx, runner.ManualRequest{Job: "backup", Target: "cloud", Actor: "t"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, step := range []string{"probe", "size", "dryrun", "transfer"} {
+	for _, step := range []string{"probe", "size", "transfer"} {
 		req, ok := tool.seen[step]
 		if !ok {
 			t.Fatalf("step %s never ran", step)
@@ -103,8 +103,9 @@ func TestReview_F3_MeasureStepsCarryEnv(t *testing.T) {
 	}
 }
 
-// F4: the plan is persisted (detail_json.plan + planned_deletes/dest_files columns).
-func TestReview_F4_PlanPersisted(t *testing.T) {
+// F4 (since P43): there is no dry run and no plan. dest_files (the size step) is still persisted for the
+// large-deletion mail; planned_deletes and detail.plan are no longer written, and no dryrun step runs.
+func TestReview_F4_DestFilesPersistedNoPlan(t *testing.T) {
 	ctx := context.Background()
 	src := t.TempDir()
 	_ = os.WriteFile(filepath.Join(src, "a.txt"), []byte("x"), 0o644)
@@ -119,72 +120,25 @@ func TestReview_F4_PlanPersisted(t *testing.T) {
 		t.Fatal(err)
 	}
 	rw, _ := env.DB.GetRun(ctx, fg.RowIDs[0])
-	if rw.PlannedDeletes == nil || *rw.PlannedDeletes != 3 {
-		t.Fatalf("planned_deletes = %v, want 3", rw.PlannedDeletes)
-	}
 	if rw.DestFiles == nil || *rw.DestFiles != 100 {
 		t.Fatalf("dest_files = %v, want 100", rw.DestFiles)
 	}
-	var d struct {
-		Plan map[string]float64 `json:"plan"`
+	if rw.PlannedDeletes != nil {
+		t.Fatalf("planned_deletes = %v, want NULL (no dry run)", *rw.PlannedDeletes)
 	}
+	var d map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(rw.DetailJSON), &d); err != nil {
 		t.Fatal(err)
 	}
-	// limit = min(10, max(5, 10% of 100)) = 10 -> max_delete = 10
-	if d.Plan["planned_real"] != 3 || d.Plan["max_delete"] != 10 || d.Plan["allowance"] != 10 {
-		t.Fatalf("plan = %v", d.Plan)
-	}
-}
-
-// F4: the fail-safe accounting counts a crashed SYNC row (files_deleted NULL) by its max_delete.
-func TestReview_F4_CrashedRowCountsTowardAllowance(t *testing.T) {
-	ctx := context.Background()
-	src := t.TempDir()
-	_ = os.WriteFile(filepath.Join(src, "a.txt"), []byte("x"), 0o644)
-	tool := &stepFakeTool{
-		probeStdout: `[{"Name":".AAM_TARGET_MOUNTED","IsDir":false}]`, markerStdout: `{"marker_id":"m1"}`,
-		sizeStdout: `{"count":100,"bytes":1}`, dryDeletes: 0,
-	}
-	r, env := newM2Runner(t, tool, src)
-	_ = env.DB.SetSetting(ctx, store.KeyAdoptedMarkerID("cloud"), "m1")
-	sched := env.Clock.Now()
-
-	// Earlier pass of the same occurrence: crashed after sync started, files_deleted never recorded.
-	var cur int64
-	if err := env.DB.Write(ctx, func(tx *store.Tx) error {
-		ids, err := tx.InsertOccurrence(ctx, []store.NewRun{
-			{Job: "backup", Target: "cloud", PassOrder: 0, Trigger: "scheduled", ScheduledFor: sched, Status: "QUEUED", DetailJSON: "{}"},
-			{Job: "backup", Target: "cloud", PassOrder: 1, Trigger: "scheduled", ScheduledFor: sched, Status: "QUEUED", DetailJSON: "{}"},
-		})
-		if err != nil {
-			return err
+	for _, k := range []string{"plan", "deletes_held"} {
+		if _, ok := d[k]; ok {
+			t.Errorf("detail carries %q, want none: %s", k, rw.DetailJSON)
 		}
-		prior := ids[0]
-		cur = ids[1]
-		if err = tx.MarkRunning(ctx, prior, store.RunStart{StartedAt: sched, BootID: "b0", PID: 9, RunDir: "x"}); err != nil {
-			return err
-		}
-		if err = tx.StartTransfer(ctx, prior, sched); err != nil {
-			return err
-		}
-		if err = tx.SetMode(ctx, prior, "SYNC", nil); err != nil {
-			return err
-		}
-		return tx.MergeDetail(ctx, prior, `{"plan":{"max_delete":7}}`)
-	}); err != nil {
-		t.Fatal(err)
 	}
-	row, _ := env.DB.GetRun(ctx, cur)
-	r.ExecuteRowForTest(ctx, row)
-	rw, _ := env.DB.GetRun(ctx, cur)
-	var d struct {
-		Plan map[string]float64 `json:"plan"`
-	}
-	_ = json.Unmarshal([]byte(rw.DetailJSON), &d)
-	// base = 100 + 7 already, limit = min(10, max(5, 10)) = 10, allowance = 10 - 7 = 3.
-	if d.Plan["already_deleted"] != 7 || d.Plan["allowance"] != 3 {
-		t.Fatalf("plan = %v (detail=%s)", d.Plan, rw.DetailJSON)
+	for _, c := range tool.calls {
+		if c == "dryrun" {
+			t.Fatalf("a dryrun step ran: %v", tool.calls)
+		}
 	}
 }
 

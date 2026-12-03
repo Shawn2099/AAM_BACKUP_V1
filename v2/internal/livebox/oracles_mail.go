@@ -32,7 +32,6 @@ type MailRules struct {
 	ReportRcpts   []string    // config reports recipients (M5)
 	InjectionDays []time.Time // scenario days with injected problems (M2)
 	Outages       []Window    // outages whose catch-up window is checked by M4; none in S14 or A2R
-	Held          []HeldWindow // injected deletions-held windows of the day (GO-HELD-01)
 }
 
 // m3ProblemLimit is the M3 limit: at most this many ACTION and WARNING mails per sim day.
@@ -147,16 +146,6 @@ func MailChecks(ctx context.Context, db *store.DB, day PlannedDay, rules MailRul
 		mails = append(mails, sentMail{n: n, code: notificationCode(n, inc, plannedCodes), inc: inc})
 	}
 
-	// Deletions-held mails that an injection explains are judged by GO-HELD-01, not by the healthy plan.
-	explained := func(n store.Notification) bool {
-		for _, w := range rules.Held {
-			if w.Incident && n.IncidentKey != nil && isHeldKey(*n.IncidentKey, w.Target) {
-				return true
-			}
-		}
-		return false
-	}
-
 	// GO-MAIL-01.
 	var m01 []string
 	type kc struct{ kind, code string }
@@ -172,9 +161,6 @@ func MailChecks(ctx context.Context, db *store.DB, day PlannedDay, rules MailRul
 	actual := map[kc]int{}
 	pool := map[string]int{}
 	for _, m := range mails {
-		if explained(m.n) {
-			continue
-		}
 		actual[kc{m.n.Kind, m.code}]++
 	}
 	for k, want := range explicit {
@@ -241,10 +227,6 @@ func MailChecks(ctx context.Context, db *store.DB, day PlannedDay, rules MailRul
 	}
 	out = append(out, newOracleResult("GO-M1", dk, "repeat spacing >= notify.NextRepeatAt", len(today), m1))
 
-	if len(rules.Held) > 0 {
-		out = append(out, HeldMailCheck(dayStart, rules.Held, sent))
-	}
-
 	// GO-M2: healthy-day quiet.
 	injectionDay := func(d time.Time) bool {
 		for _, x := range rules.InjectionDays {
@@ -258,7 +240,7 @@ func MailChecks(ctx context.Context, db *store.DB, day PlannedDay, rules MailRul
 	var m2 []string
 	if healthy {
 		for _, m := range mails {
-			if !explained(m.n) && (isProblemKind(m.n.Kind) || (m.inc != nil && m.inc.Critical)) {
+			if isProblemKind(m.n.Kind) || (m.inc != nil && m.inc.Critical) {
 				m2 = append(m2, fmt.Sprintf("%s: %s mail on a healthy day: %q", dk, m.n.Kind, m.n.Subject))
 			}
 		}

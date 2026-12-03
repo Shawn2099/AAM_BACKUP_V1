@@ -15,8 +15,8 @@ import (
 	"aam/internal/testsupport/tempenv"
 )
 
-// sbwSeedValue is the spec default for cloud.seed_bwlimit (01 config, 07 s6.10.6).
-const sbwSeedValue = "08:00,2M 20:00,off"
+// The first-upload seed bandwidth limit is gone (P58, ARCHITECTURE s15): every cloud transfer uses
+// cloud.bwlimit, in first-upload state too, and no limit is frozen into the row.
 
 // sbwBWLimitValue is a nightly cloud.bwlimit used by the fallback sub-cases.
 const sbwBWLimitValue = "4M"
@@ -38,8 +38,7 @@ func (f *sbwTool) Run(_ context.Context, req rclone.Request) (rclone.Result, err
 	return rclone.Result{Exit: 0, Stats: &rclone.Stats{}}, nil
 }
 
-// sbwEnv is a runner with the cloud target "cloud" only. The config pointer is kept so a test can
-// change cloud.seed_bwlimit after a row was enqueued.
+// sbwEnv is a runner with the cloud target "cloud" only.
 type sbwEnv struct {
 	r    *runner.Runner
 	env  *tempenv.Env
@@ -47,15 +46,14 @@ type sbwEnv struct {
 	cfg  *config.Config
 }
 
-// sbwNewEnv builds the runner with cloud.seed_bwlimit = seed and cloud.bwlimit = bw.
-func sbwNewEnv(t *testing.T, seed, bw string) *sbwEnv {
+// sbwNewEnv builds the runner with cloud.bwlimit = bw.
+func sbwNewEnv(t *testing.T, bw string) *sbwEnv {
 	t.Helper()
 	env := tempenv.New(t, tempenv.Options{})
 	cfg := config.Default()
 	cfg.Source.Path = env.SourceDir
 	cfg.Source.Mode = "whole_drive"
 	cfg.Cloud.Bucket = "bucket"
-	cfg.Cloud.SeedBWLimit = seed
 	cfg.Cloud.BWLimit = bw
 
 	tool := &sbwTool{}
@@ -124,18 +122,15 @@ func sbwBWLimit(args []string) (string, bool) {
 	return "", false
 }
 
-// sbwFirstUploadBWLimit returns detail_json.first_upload.bwlimit of a row ("" when absent).
-func sbwFirstUploadBWLimit(t *testing.T, row store.Run) string {
+// sbwHasFirstUploadDetail reports whether detail_json of a row carries a first_upload key.
+func sbwHasFirstUploadDetail(t *testing.T, row store.Run) bool {
 	t.Helper()
-	var d struct {
-		FirstUpload struct {
-			BWLimit string `json:"bwlimit"`
-		} `json:"first_upload"`
-	}
+	var d map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(row.DetailJSON), &d); err != nil {
 		t.Fatalf("detail json %q: %v", row.DetailJSON, err)
 	}
-	return d.FirstUpload.BWLimit
+	_, ok := d["first_upload"]
+	return ok
 }
 
 // sbwQueuedCloud counts the QUEUED rows of target cloud.
@@ -170,10 +165,10 @@ func sbwSeedGoodRow(t *testing.T, e *sbwEnv) {
 	}
 }
 
-// RUN-207: while the cloud target is in first-upload state, the transfer argv carries
-// --bwlimit with cloud.seed_bwlimit (07 s6.10.6), not cloud.bwlimit.
-func TestRUN207_SeedBWLimitUsedInFirstUploadState(t *testing.T) {
-	e := sbwNewEnv(t, sbwSeedValue, "")
+// RUN-207: while the cloud target is in first-upload state, the transfer argv carries cloud.bwlimit
+// (the seed limit is gone, P58) and the row carries no detail.first_upload.
+func TestRUN207_FirstUploadUsesCloudBWLimit(t *testing.T) {
+	e := sbwNewEnv(t, sbwBWLimitValue)
 	ctx := context.Background()
 	fu, err := runner.FirstUploadState(ctx, e.env.DB, "cloud")
 	if err != nil || !fu {
@@ -184,6 +179,9 @@ func TestRUN207_SeedBWLimitUsedInFirstUploadState(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("enqueue rows = %d, want 1", len(rows))
 	}
+	if sbwHasFirstUploadDetail(t, rows[0]) {
+		t.Errorf("row detail %s carries first_upload, want none", rows[0].DetailJSON)
+	}
 	sbwExecute(e, rows[0])
 
 	args := sbwLastArgs(e)
@@ -191,42 +189,16 @@ func TestRUN207_SeedBWLimitUsedInFirstUploadState(t *testing.T) {
 		t.Fatalf("no transfer step ran")
 	}
 	val, ok := sbwBWLimit(args)
-	if !ok || val != sbwSeedValue {
-		t.Errorf("transfer --bwlimit = %q (present=%v), want %q; argv=%q", val, ok, sbwSeedValue, args)
-	}
-}
-
-// RUN-207 (freeze sub-case, 07 s6.10.6): the seed value is frozen into the row at enqueue
-// (detail.first_upload.bwlimit). A later change of cloud.seed_bwlimit does not change the argv
-// of that row.
-func TestRUN207_SeedBWLimitFrozenAtEnqueue(t *testing.T) {
-	e := sbwNewEnv(t, sbwSeedValue, sbwBWLimitValue)
-	rows := sbwEnqueue(t, e, "cli:test")
-	if len(rows) != 1 {
-		t.Fatalf("enqueue rows = %d, want 1", len(rows))
-	}
-	if got := sbwFirstUploadBWLimit(t, rows[0]); got != sbwSeedValue {
-		t.Errorf("detail.first_upload.bwlimit = %q, want frozen seed %q", got, sbwSeedValue)
-	}
-
-	e.cfg.Cloud.SeedBWLimit = "02:00,1M"
-	sbwExecute(e, rows[0])
-
-	args := sbwLastArgs(e)
-	if args == nil {
-		t.Fatalf("no transfer step ran")
-	}
-	val, ok := sbwBWLimit(args)
-	if !ok || val != sbwSeedValue {
-		t.Errorf("transfer --bwlimit = %q (present=%v), want frozen %q; argv=%q", val, ok, sbwSeedValue, args)
+	if !ok || val != sbwBWLimitValue {
+		t.Errorf("transfer --bwlimit = %q (present=%v), want cloud.bwlimit %q; argv=%q", val, ok, sbwBWLimitValue, args)
 	}
 }
 
 // RUN-208: once the target has left first-upload state (a good row exists), the transfer argv
 // uses cloud.bwlimit; with cloud.bwlimit "" the flag is omitted.
-func TestRUN208_SeedBWLimitNotUsedAfterSeed(t *testing.T) {
+func TestRUN208_CloudBWLimitAfterFirstUpload(t *testing.T) {
 	t.Run("cloud.bwlimit used", func(t *testing.T) {
-		e := sbwNewEnv(t, sbwSeedValue, sbwBWLimitValue)
+		e := sbwNewEnv(t, sbwBWLimitValue)
 		sbwSeedGoodRow(t, e)
 		fu, err := runner.FirstUploadState(context.Background(), e.env.DB, "cloud")
 		if err != nil || fu {
@@ -250,7 +222,7 @@ func TestRUN208_SeedBWLimitNotUsedAfterSeed(t *testing.T) {
 	})
 
 	t.Run("omitted when cloud.bwlimit empty", func(t *testing.T) {
-		e := sbwNewEnv(t, sbwSeedValue, "")
+		e := sbwNewEnv(t, "")
 		sbwSeedGoodRow(t, e)
 
 		rows := sbwEnqueue(t, e, "cli:test")
@@ -264,18 +236,17 @@ func TestRUN208_SeedBWLimitNotUsedAfterSeed(t *testing.T) {
 			t.Fatalf("no transfer step ran")
 		}
 		if val, ok := sbwBWLimit(args); ok {
-			t.Errorf("transfer carries --bwlimit %q, want no flag (seed must not leak after seed); argv=%q", val, args)
+			t.Errorf("transfer carries --bwlimit %q, want no flag; argv=%q", val, args)
 		}
 	})
 }
 
-// RUN-209: seed_bwlimit "" or "off" falls back to cloud.bwlimit in first-upload state. The
-// enqueue made by setup with all checks PASS leaves exactly one cloud occurrence QUEUED with no
-// user action (SET-060 is the setup side of this step).
-func TestRUN209_EmptyOrOffSeedFallsBackAndFirstUploadStartsAutomatically(t *testing.T) {
-	for _, seed := range []string{"", "off"} {
-		t.Run("seed="+seed, func(t *testing.T) {
-			e := sbwNewEnv(t, seed, sbwBWLimitValue)
+// RUN-209: the enqueue made by setup with all checks PASS leaves exactly one cloud occurrence QUEUED
+// with no user action (SET-060 is the setup side of this step), and it runs with cloud.bwlimit.
+func TestRUN209_FirstUploadStartsAutomatically(t *testing.T) {
+	for _, run := range []string{"once"} {
+		t.Run(run, func(t *testing.T) {
+			e := sbwNewEnv(t, sbwBWLimitValue)
 
 			rows := sbwEnqueue(t, e, "setup")
 			if len(rows) != 1 {

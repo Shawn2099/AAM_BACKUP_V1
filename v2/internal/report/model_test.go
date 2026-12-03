@@ -140,10 +140,10 @@ func TestRPT007_NightNeedsEveryPassOKAndOneGood(t *testing.T) {
 			total: 1, good: 0,
 		},
 		{
-			name: "two FY passes, SUCCESS and COPY_ONLY: good",
+			name: "two FY passes, SUCCESS and SKIPPED_FILES: good",
 			rows: []store.Run{
 				modelRun(1, "scheduled", "FY25-26", "SUCCESS", sched),
-				modelRun(2, "scheduled", "FY26-27", "COPY_ONLY", sched),
+				modelRun(2, "scheduled", "FY26-27", "SKIPPED_FILES", sched),
 			},
 			total: 1, good: 1,
 		},
@@ -292,18 +292,8 @@ func TestRPT010_BadgeEachRuleIsolated(t *testing.T) {
 			wantBadge: BadgeAttentionNeeded, wantReasons: 2,
 		},
 		{
-			name:      "rule 6: open copy_only ACTION incident (ATTENTION NEEDED)",
-			mutate:    modelRule6("ACTION", "copy_only", "AAM-DEL-01"),
-			wantBadge: BadgeAttentionNeeded, wantReasons: 1,
-		},
-		{
 			name:      "rule 6: open locked ACTION incident (ATTENTION NEEDED)",
 			mutate:    modelRule6("ACTION", "locked", "AAM-LCK-01"),
-			wantBadge: BadgeAttentionNeeded, wantReasons: 1,
-		},
-		{
-			name:      "rule 6: open retired_changed WARNING incident (ATTENTION NEEDED)",
-			mutate:    modelRule6("WARNING", "retired_changed", "AAM-FY-02"),
 			wantBadge: BadgeAttentionNeeded, wantReasons: 1,
 		},
 		{
@@ -429,26 +419,27 @@ func TestRPT012_EmptyPeriodIsNoBackupsAtRisk(t *testing.T) {
 	}
 }
 
-// RPT-013: open decisions are open incidents of classes blocked, copy_only, locked, final and
-// retired_changed, ordered by opened_at (16 s6.4). Other classes are not decisions.
+// RPT-013: open decisions are open incidents of classes blocked, locked and final, ordered by opened_at
+// (16 s6.4). Other classes are not decisions; copy_only (P43) and retired_changed (P13) are gone.
 func TestRPT013_OpenDecisionsListed(t *testing.T) {
 	in := modelHealthy()
 	in.OpenIncidents = []store.Incident{
-		modelIncident("ACTION", "copy_only", "AAM-DEL-01", ist(2026, 11, 20, 9, 0)),
+		modelIncident("ACTION", "locked", "AAM-LCK-01", ist(2026, 11, 20, 9, 0)),
 		modelIncident("ACTION", "blocked", "AAM-DST-10", ist(2026, 11, 19, 9, 0)),
 		modelIncident("ACTION", "run_failed", "AAM-CLD-01", ist(2026, 11, 19, 10, 0)),
+		modelIncident("ACTION", "copy_only", "AAM-DEL-01", ist(2026, 11, 19, 11, 0)),
 	}
 
 	m := Build(in)
 	if len(m.OpenDecisions) != 2 {
-		t.Fatalf("OpenDecisions = %d, want 2 (blocked, copy_only)", len(m.OpenDecisions))
+		t.Fatalf("OpenDecisions = %d, want 2 (blocked, locked)", len(m.OpenDecisions))
 	}
 	want := []struct {
 		class, code string
 		since       time.Time
 	}{
 		{"blocked", "AAM-DST-10", ist(2026, 11, 19, 9, 0)},
-		{"copy_only", "AAM-DEL-01", ist(2026, 11, 20, 9, 0)},
+		{"locked", "AAM-LCK-01", ist(2026, 11, 20, 9, 0)},
 	}
 	for i, w := range want {
 		got := m.OpenDecisions[i]

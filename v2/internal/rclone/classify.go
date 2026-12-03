@@ -55,10 +55,7 @@ func Classify(in ClassifyInput) Outcome {
 	if r.Killed == "stall" || r.Killed == "wall" || r.Killed == "deadline" {
 		return Outcome{Status: string(status.Failed), Reason: "fault", Fault: "AAM-TOOL-02", Retry: true, Row: "3"}
 	}
-	// Row 4
-	if r.Summary.MaxDeleteHit {
-		return Outcome{Status: string(status.Blocked), Reason: "backstop", Fault: "AAM-DEL-03", Row: "4"}
-	}
+	// Row 4 (the --max-delete backstop) is gone: no --max-delete is passed (P43).
 	// Row 5
 	if r.Exit == 10 {
 		if in.FirstUpload {
@@ -68,7 +65,7 @@ func Classify(in ClassifyInput) Outcome {
 	}
 	// Row 6
 	if r.Exit != 0 && r.Exit != 7 && r.Exit != 10 && allLocked && !fatal {
-		return Outcome{Status: string(status.LockedFiles), Row: "6"}
+		return Outcome{Status: string(status.SkippedFiles), Row: "6"}
 	}
 	// Row 7
 	if r.Exit == 0 && r.Stats != nil && r.Stats.Errors == 0 && errs == 0 {

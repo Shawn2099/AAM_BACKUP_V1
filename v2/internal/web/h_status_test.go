@@ -343,11 +343,11 @@ func TestWEB707_StatusSectionOrder(t *testing.T) {
 	env := e.env
 	e.setSetting(t, store.KeyMailBanner, `{"code":"AAM-MAIL-02","since":"2027-01-14T08:00:00Z"}`)
 	hstGoodRuns(t, env)
-	hstAddRun(t, env, hstRun{
-		Status: string(status.CopyOnly), Reason: "g3", Fault: faults.CodeDEL01,
-		Planned: attPtr(int64(100)), Started: srvNow.Add(-2 * time.Hour),
-	})
-	attIncident(t, env, attInc("copy_only", "ACTION", faults.CodeDEL01, "cloud", vwFY, ""))
+	attAddRun(t, env, attRun{vwRun: vwRun{
+		Status: "BLOCKED", Reason: "target", Fault: faults.CodeDST10, Started: srvNow.Add(-2 * time.Hour),
+		Detail: `{"verdicts":[{"guard":"TARGET","code":"AAM-DST-10","metrics":{}}]}`,
+	}})
+	attIncident(t, env, attInc("blocked", "ACTION", faults.CodeDST10, "cloud", "", "TARGET"))
 	hstAddRun(t, env, hstRun{
 		Target: "nas", Status: string(status.Running), Phase: "transfer", Started: srvNow.Add(-10 * time.Minute),
 		Detail: `{"progress":{"bytes":1073741824,"total_bytes":4294967296,"transfers":12,"total_transfers":40,"updated_at":"2027-01-15T07:50:00Z"}}`,
@@ -359,7 +359,7 @@ func TestWEB707_StatusSectionOrder(t *testing.T) {
 	order := []string{
 		"Mail could not be sent since",
 		"Am I protected?",
-		"Allow cleanup",
+		"Use this as the backup target",
 		"Copying",
 		`href="/runs?target=cloud"`,
 		"Last updated",
@@ -592,15 +592,18 @@ func TestWEB712_RunDetailContent(t *testing.T) {
 	env := e.env
 	now := srvNow
 
+	// Row A is an old COPY_ONLY row as migration 002 leaves it: PARTIAL errors, AAM-RUN-02, with its old
+	// plan and deletes_held detail (history). The page still lists the plan; it no longer shows
+	// "Deletes held back" (P43: deletions are never held).
 	detailA := fmt.Sprintf(`{"verdicts":[{"guard":"G3","verdict":"BLOCK","code":%q}],`+
 		`"plan":{"raw":1234,"moves":567,"real":8189,"allowance":4545,"already_deleted":6006,"max_delete":7777,`+
 		`"decision_cap":1200,"top_folders":[{"path":"Old Scans","deletes":555}]},`+
 		`"deletes_held":9317,"locked_count":2,"locked_paths":["Ledger 2026.xlsx","Cash Book.xls"],`+
 		`"verify":{"result":"OK"},"transport":{"status":"OK"},"killed":false,"exit_code":4217,`+
 		`"shutdown":{"requested":false},"first_upload":{"total_bytes":100},"missed_count":3,`+
-		`"actor":"web:admin","clock":{"result":"OK"},"zzz_future":"zzz-future-field"}`, faults.CodeDEL01)
+		`"actor":"web:admin","clock":{"result":"OK"},"zzz_future":"zzz-future-field"}`, "AAM-DEL-01")
 	a := hstAddRun(t, env, hstRun{
-		Status: string(status.CopyOnly), Reason: "g3", Fault: faults.CodeDEL01, Planned: attPtr(int64(100)),
+		Status: string(status.Partial), Reason: "errors", Fault: faults.CodeRUN02, Planned: attPtr(int64(100)),
 		Sched: now.Add(-2 * time.Hour), Started: now.Add(-2*time.Hour + 10*time.Minute), Detail: detailA,
 	})
 	hstSQL(t, env, "UPDATE runs SET run_dir = ? WHERE id = ?", `D:\Runs\r1`, a)
@@ -631,24 +634,23 @@ func TestWEB712_RunDetailContent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
-	f := hstAddRun(t, env, hstRun{Status: string(status.LockedFiles), Sched: now.Add(-6 * time.Hour), Started: now.Add(-6 * time.Hour), Detail: string(lockedJSON)})
+	f := hstAddRun(t, env, hstRun{Status: string(status.SkippedFiles), Sched: now.Add(-6 * time.Hour), Started: now.Add(-6 * time.Hour), Detail: string(lockedJSON)})
 
 	t.Run("row_a_sections", func(t *testing.T) {
 		rec := hstGet(t, e, fmt.Sprintf("/runs/%d", a))
 		hstWantCode(t, rec, fmt.Sprintf("/runs/%d", a), http.StatusOK)
 		body := rec.Body.String()
 		hstWantContains(t, body,
-			status.Label(status.CopyOnly, "", 0),
-			vwFaultTitle(t, faults.CodeDEL01),
+			status.Label(status.Partial, "errors", 0),
+			vwFaultTitle(t, faults.CodeRUN02),
 			"Catch-up run",
 			"1234", "567", "8189", "4545", "6006", "7777", "1200", "Old Scans", "555",
-			"9317",
 			"Ledger 2026.xlsx", "Cash Book.xls",
 			"4217", "web:admin",
 			`D:\Runs\r1`,
 		)
-		hstWantAbsent(t, body, "zzz-future-field", `href="D:`)
-		fr := faults.Render(faults.CodeDEL01, nil)
+		hstWantAbsent(t, body, "zzz-future-field", `href="D:`, "Deletes held back", "9317")
+		fr := faults.Render(faults.CodeRUN02, nil)
 		hstWantContains(t, body, html.EscapeString(fr.What), html.EscapeString(fr.Risk))
 		for _, s := range fr.Steps {
 			hstWantContains(t, body, html.EscapeString(s))
@@ -675,7 +677,7 @@ func TestWEB712_RunDetailContent(t *testing.T) {
 		rec := hstGet(t, e, fmt.Sprintf("/runs/%d", f))
 		hstWantCode(t, rec, fmt.Sprintf("/runs/%d", f), http.StatusOK)
 		body := rec.Body.String()
-		hstWantContains(t, body, status.Label(status.LockedFiles, "", 25), "Locked 01.xlsx",
+		hstWantContains(t, body, status.Label(status.SkippedFiles, "", 25), "Locked 01.xlsx",
 			fmt.Sprintf("Locked %02d.xlsx", hstLockedPathsCap))
 		hstWantAbsent(t, body, fmt.Sprintf("Locked %02d.xlsx", hstLockedPathsCap+1))
 	})
@@ -719,7 +721,7 @@ func TestWEB227_StatusAndRunRefreshTags(t *testing.T) {
 // ---- WEB-429: status page as a component -----------------------------------
 
 // WEB-429: GET /status (viewer) answers 200 with the hero, the open prompt, the version and 30 strip
-// boxes per enabled target, each linking to /runs?target=<t>. The cloud copy-only is an ACTION
+// boxes per enabled target, each linking to /runs?target=<t>. The cloud target block is an ACTION
 // incident, so the hero is red (s6.7.1 "an open incident of kind ACTION raises the colour to red").
 // This replaces the skipped TestWEB429_StatusPageComponent in view_attention_test.go, whose
 // "Yes, but something needs attention." contradicts that rule.
@@ -728,11 +730,11 @@ func TestWEB429_StatusPageSeededComponent(t *testing.T) {
 	e := hstEnv(t, cfg, srvNow.Add(-48*time.Hour))
 	env := e.env
 	hstGoodRuns(t, env)
-	hstAddRun(t, env, hstRun{
-		Status: string(status.CopyOnly), Reason: "g3", Fault: faults.CodeDEL01,
-		Planned: attPtr(int64(100)), Started: srvNow.Add(-2 * time.Hour),
-	})
-	attIncident(t, env, attInc("copy_only", "ACTION", faults.CodeDEL01, "cloud", vwFY, ""))
+	attAddRun(t, env, attRun{vwRun: vwRun{
+		Status: "BLOCKED", Reason: "target", Fault: faults.CodeDST10, Started: srvNow.Add(-2 * time.Hour),
+		Detail: `{"verdicts":[{"guard":"TARGET","code":"AAM-DST-10","metrics":{}}]}`,
+	}})
+	attIncident(t, env, attInc("blocked", "ACTION", faults.CodeDST10, "cloud", "", "TARGET"))
 
 	rec := hstGet(t, e, "/status")
 	hstWantCode(t, rec, "/status", http.StatusOK)
@@ -740,7 +742,7 @@ func TestWEB429_StatusPageSeededComponent(t *testing.T) {
 	hstWantContains(t, body,
 		"Am I protected?",
 		"No. Action needed.",
-		"Allow cleanup",
+		"Use this as the backup target",
 		"Last updated 13:30:00",
 		buildinfo.Version,
 		"FY25-26: retired on 13 Jan 2027, backup kept.",

@@ -12,6 +12,9 @@ import (
 // s6.4). The spec names it only; 30 min comes from GO_ARCHITECTURE_V3 and is fixed by D-075.
 const HardKillGrace = 30 * time.Minute
 
+// transferModeSync is the runs.mode value of every transfer: rclone sync (P43; COPY_ONLY is gone).
+const transferModeSync = "SYNC"
+
 // budgetGone reports whether the occurrence deadline leaves no usable budget at now: the remaining
 // time is at most BudgetMinRemaining (spec 07 s6.4 head check and transfer-start check). A nil
 // deadline never runs out.

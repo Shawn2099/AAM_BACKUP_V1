@@ -12,15 +12,13 @@ import (
 	"aam/internal/clockcheck"
 	"aam/internal/config"
 	"aam/internal/core/fy"
-	"aam/internal/core/guard"
 	"aam/internal/core/maint"
 	"aam/internal/core/status"
 	"aam/internal/store"
 )
 
-// Decision kinds (03 s3.3).
+// Decision kinds (03 s3.3). allow_deletes is gone: deletions are never held (P43 replaced P32).
 const (
-	KindAllowDeletes = "allow_deletes"
 	KindAdoptTarget  = "adopt_target"
 	KindRetireFolder = "retire_folder"
 	KindExtendFinal  = "extend_final"
@@ -37,20 +35,17 @@ var (
 
 // DecisionRequest is the ER-09 request type shared by web (17) and cli decide (22).
 type DecisionRequest struct {
-	Kind      string // allow_deletes | adopt_target | retire_folder | extend_final
+	Kind      string // adopt_target | retire_folder | extend_final
 	Target    string // cloud | nas
 	FY        string // "" or FYyy-yy
 	FromRunID int64  // 0 = pick the newest qualifying row (CLI only)
-	RunNow    bool   // allow_deletes only
 	Actor     string // "web:admin" | "cli:<DOMAIN\user>" (03 s3.3 created_by)
 }
 
 // ApplyResult is what ApplyDecision reports back to its caller.
 type ApplyResult struct {
 	DecisionID   int64
-	RetiredRunID int64   // retire_folder: the RETIRED row id, else 0
-	RunNowRows   []int64 // allow_deletes with RunNow: rows written by Enqueue
-	RunNowErr    error   // ErrBusy etc.: the decision stays valid, the caller shows the message
+	RetiredRunID int64 // retire_folder: the RETIRED row id, else 0
 }
 
 // ApplyDecision writes one decision row and its effects in one transaction (07 s6.18, ER-09).
@@ -66,22 +61,11 @@ func (r *Runner) ApplyDecision(ctx context.Context, q DecisionRequest) (ApplyRes
 	var res ApplyResult
 	var err error
 	switch q.Kind {
-	case KindAllowDeletes:
-		res, err = r.applyAllowDeletes(ctx, q, now)
 	case KindAdoptTarget:
-		if q.RunNow {
-			return ApplyResult{}, fmt.Errorf("%w: run_now is only for allow_deletes", ErrBadRequest)
-		}
 		res, err = r.applyAdoptTarget(ctx, q, now)
 	case KindRetireFolder:
-		if q.RunNow {
-			return ApplyResult{}, fmt.Errorf("%w: run_now is only for allow_deletes", ErrBadRequest)
-		}
 		res, err = r.applyRetireFolder(ctx, q, now)
 	case KindExtendFinal:
-		if q.RunNow {
-			return ApplyResult{}, fmt.Errorf("%w: run_now is only for allow_deletes", ErrBadRequest)
-		}
 		res, err = r.applyExtendFinal(ctx, q, now)
 	default:
 		return ApplyResult{}, fmt.Errorf("%w: unknown kind %q", ErrBadRequest, q.Kind)
@@ -89,71 +73,9 @@ func (r *Runner) ApplyDecision(ctx context.Context, q DecisionRequest) (ApplyRes
 	if err != nil {
 		return ApplyResult{}, err
 	}
-	if q.RunNow {
-		// Enqueue runs after the decision commit; its failure does not undo the decision (07 s6.18).
-		results, err := r.Enqueue(ctx, ManualRequest{Job: decisionJob, Target: q.Target, Actor: q.Actor})
-		if err != nil {
-			res.RunNowErr = err
-		}
-		for _, o := range results {
-			res.RunNowRows = append(res.RunNowRows, o.RowIDs...)
-		}
-	}
 	r.d.Log.Info("decision", applog.KeyEvent, applog.EvDecision, applog.KeyTarget, q.Target,
 		applog.KeyFY, q.FY, "kind", q.Kind, "decision_id", res.DecisionID, "actor", q.Actor)
 	return res, nil
-}
-
-func (r *Runner) applyAllowDeletes(ctx context.Context, q DecisionRequest, now time.Time) (ApplyResult, error) {
-	fyName := q.FY
-	// whole_drive rows have no FY.
-	var cfg *config.Config
-	if r.d.Config != nil {
-		cfg = r.d.Config()
-	}
-	if cfg == nil || cfg.Source.Mode != fy.ModeWholeDrive {
-		if fyName == "" {
-			fyName = fy.Of(now).Name()
-		}
-		if _, err := fy.Parse(fyName); err != nil {
-			return ApplyResult{}, fmt.Errorf("%w: %v", ErrBadRequest, err)
-		}
-	}
-	var res ApplyResult
-	err := r.d.Store.Write(ctx, func(tx *store.Tx) error {
-		if err := checkClockForFY(ctx, tx); err != nil {
-			return err
-		}
-		src, err := pickSource(ctx, tx, decisionJob, q.Target, fyName, string(status.CopyOnly), q.FromRunID)
-		if err != nil {
-			return err
-		}
-		if src.PlannedDeletes == nil {
-			return fmt.Errorf("%w: COPY_ONLY row %d has no planned deletes", ErrStale, src.ID)
-		}
-		planned := *src.PlannedDeletes
-		params, err := json.Marshal(map[string]any{
-			"planned_real": planned,
-			"planned_raw":  plannedDeletesRaw(src.DetailJSON),
-			"cap":          guard.Cap(planned),
-			"from_run_id":  src.ID,
-			"run_now":      q.RunNow,
-		})
-		if err != nil {
-			return err
-		}
-		if _, err := tx.CancelOpenDecisions(ctx, q.Target, fyName, KindAllowDeletes); err != nil {
-			return err
-		}
-		exp := guard.ExpiresAt(now)
-		id, err := tx.CreateDecision(ctx, store.Decision{
-			Kind: KindAllowDeletes, Target: q.Target, FY: fyName, ParamsJSON: string(params),
-			CreatedBy: q.Actor, CreatedAt: now, ExpiresAt: &exp, State: "OPEN",
-		})
-		res.DecisionID = id
-		return err
-	})
-	return res, mapWriteErr(err)
 }
 
 func (r *Runner) applyAdoptTarget(ctx context.Context, q DecisionRequest, now time.Time) (ApplyResult, error) {
@@ -458,16 +380,6 @@ func checkClockForFY(ctx context.Context, tx *store.Tx) error {
 		return fmt.Errorf("%w: the clock is SKEWED", ErrClockWrong)
 	}
 	return nil
-}
-
-func plannedDeletesRaw(detailJSON string) int64 {
-	var d struct {
-		Plan struct {
-			Raw int64 `json:"planned_deletes_raw"`
-		} `json:"plan"`
-	}
-	_ = json.Unmarshal([]byte(detailJSON), &d)
-	return d.Plan.Raw
 }
 
 func mapWriteErr(err error) error {

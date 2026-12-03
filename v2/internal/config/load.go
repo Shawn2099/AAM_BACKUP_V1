@@ -47,11 +47,13 @@ type rawFY struct {
 }
 
 type rawCloud struct {
-	Bucket      *string `toml:"bucket"`
-	Prefix      *string `toml:"prefix"`
-	Schedule    *string `toml:"schedule"`
-	MaxHours    *int64  `toml:"max_hours"`
-	BWLimit     *string `toml:"bwlimit"`
+	Bucket   *string `toml:"bucket"`
+	Prefix   *string `toml:"prefix"`
+	Schedule *string `toml:"schedule"`
+	MaxHours *int64  `toml:"max_hours"`
+	BWLimit  *string `toml:"bwlimit"`
+	// SeedBWLimit is still accepted so an older aam.toml loads (strict decoding), but it is ignored:
+	// the first-upload seed limit is gone (P58, ARCHITECTURE s15). Saving drops the key.
 	SeedBWLimit *string `toml:"seed_bwlimit"`
 }
 
@@ -196,9 +198,6 @@ func Load(path string) (*Config, error) {
 		}
 		if raw.Cloud.BWLimit != nil {
 			cfg.Cloud.BWLimit = *raw.Cloud.BWLimit
-		}
-		if raw.Cloud.SeedBWLimit != nil {
-			cfg.Cloud.SeedBWLimit = *raw.Cloud.SeedBWLimit
 		}
 	}
 

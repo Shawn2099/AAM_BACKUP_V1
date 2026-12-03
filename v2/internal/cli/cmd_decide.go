@@ -44,15 +44,15 @@ type DecisionOps interface {
 	ApplyDecision(ctx context.Context, r DecisionRequest) (ApplyResult, error)
 }
 
-// decideWords are the confirmation words of 22 s6.4 step 3, keyed by kind.
+// decideWords are the confirmation words of 22 s6.4 step 3, keyed by kind. allow_deletes is gone: deletions
+// are never held (P43).
 var decideWords = map[string]string{
-	"allow_deletes": "ALLOW",
 	"adopt_target":  "ADOPT",
 	"retire_folder": "RETIRE",
 	"extend_final":  "EXTEND",
 }
 
-const decideUsage = "Usage: aam decide <allow_deletes|adopt_target|retire_folder|extend_final> --target <cloud|nas> [--fy FYyy-yy] [--from-run id] [--yes]"
+const decideUsage = "Usage: aam decide <adopt_target|retire_folder|extend_final> --target <cloud|nas> [--fy FYyy-yy] [--from-run id] [--yes]"
 
 // cmdDecide implements `aam decide` (22 s6.4).
 func cmdDecide(env Env, args []string) int {

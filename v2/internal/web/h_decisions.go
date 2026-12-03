@@ -129,17 +129,6 @@ func promptSnapshot(ctx context.Context, d ServerDeps, cfg *config.Config, now t
 	if err != nil {
 		return PromptInput{}, err
 	}
-	deleted := make(map[int64]int64)
-	for _, dec := range decs {
-		if dec.Kind != runner.KindAllowDeletes {
-			continue
-		}
-		n, err := d.Store.DeletedUnderDecision(ctx, dec.ID)
-		if err != nil {
-			return PromptInput{}, err
-		}
-		deleted[dec.ID] = n
-	}
 	runs, err := statusRuns(ctx, d, cfg, now)
 	if err != nil {
 		return PromptInput{}, err
@@ -150,7 +139,7 @@ func promptSnapshot(ctx context.Context, d ServerDeps, cfg *config.Config, now t
 	}
 	return PromptInput{
 		Now: now, Settings: settings, Incidents: incs, Runs: runs, Decisions: decs,
-		DeletedUnder: deleted, SourcePaths: sources,
+		SourcePaths: sources,
 	}, nil
 }
 
@@ -160,17 +149,17 @@ type decisionForm struct {
 	Target    string
 	FY        string
 	FromRunID int64
-	RunNow    bool
 }
 
-// decisionKinds are the four kinds a form may name (03 s3.3).
+// decisionKinds are the kinds a form may name (03 s3.3). allow_deletes is gone (P43).
 var decisionKinds = []string{
-	runner.KindAllowDeletes, runner.KindAdoptTarget, runner.KindRetireFolder, runner.KindExtendFinal,
+	runner.KindAdoptTarget, runner.KindRetireFolder, runner.KindExtendFinal,
 }
 
 // parseDecisionForm reads the five fields of the form. Anything outside the form grammar is ErrBadRequest:
 // a kind or target that is not known, an fy that does not parse or is given for whole_drive, a from_run_id
-// that is not "" or a positive integer, and a run_now that is not "", "false" or "true".
+// that is not "" or a positive integer, and a run_now that is not "" or "false" (run_now belonged to
+// allow_deletes, which is gone; the status page forms still post run_now=false).
 func parseDecisionForm(v url.Values, cfg *config.Config) (decisionForm, error) {
 	var f decisionForm
 	f.Kind = v.Get("kind")
@@ -200,8 +189,6 @@ func parseDecisionForm(v url.Values, cfg *config.Config) (decisionForm, error) {
 	}
 	switch v.Get("run_now") {
 	case "", "false":
-	case "true":
-		f.RunNow = true
 	default:
 		return f, fmt.Errorf("%w: run_now %q", runner.ErrBadRequest, v.Get("run_now"))
 	}
@@ -213,25 +200,9 @@ func parseDecisionForm(v url.Values, cfg *config.Config) (decisionForm, error) {
 // ErrBadRequest (400), ErrNotAllowed (422) or ErrStale (409). Store read errors are returned as they are.
 func decisionRequest(ctx context.Context, db *store.DB, cfg *config.Config, f decisionForm, now time.Time) (runner.DecisionRequest, error) {
 	req := runner.DecisionRequest{
-		Kind: f.Kind, Target: f.Target, FY: f.FY, FromRunID: f.FromRunID, RunNow: f.RunNow, Actor: decisionWebActor,
+		Kind: f.Kind, Target: f.Target, FY: f.FY, FromRunID: f.FromRunID, Actor: decisionWebActor,
 	}
 	switch f.Kind {
-	case runner.KindAllowDeletes:
-		if f.FromRunID == 0 {
-			return req, fmt.Errorf("%w: allow_deletes needs the row the prompt showed", runner.ErrBadRequest)
-		}
-		if req.FY == "" && cfg.Source.Mode != fy.ModeWholeDrive {
-			req.FY = fy.Of(now).Name()
-		}
-		// D-116 (WEB-504): the copy_only incident must still be open.
-		open, err := openIncidentOf(ctx, db, f.Target, req.FY, "copy_only", "")
-		if err != nil {
-			return req, err
-		}
-		if !open {
-			return req, fmt.Errorf("%w: no open copy_only incident for %s %s", runner.ErrStale, f.Target, req.FY)
-		}
-
 	case runner.KindAdoptTarget:
 		if f.FY != "" {
 			return req, fmt.Errorf("%w: adopt_target takes no fy", runner.ErrBadRequest)
@@ -354,40 +325,17 @@ func decisionsPostHandler(d ServerDeps) http.Handler {
 			writeDecisionError(w, log, err)
 			return
 		}
-		res, err := applier.ApplyDecision(ctx, req)
-		if err != nil {
+		if _, err := applier.ApplyDecision(ctx, req); err != nil {
 			writeDecisionError(w, log, err)
 			return
 		}
-		if req.RunNow && res.RunNowErr != nil && !errors.Is(res.RunNowErr, runner.ErrBusy) {
-			// The decision is committed; only the manual backup failed. Not a silent success (D-121).
-			log.Error("decision_run_now", "kind", req.Kind, "target", req.Target, "err", res.RunNowErr.Error())
-			writeMessage(w, message{
-				Code:     http.StatusInternalServerError,
-				Title:    "The cleanup is allowed, but the backup did not start",
-				Lines:    []string{"The permission is saved. The next backup uses it."},
-				LinkHref: "/status",
-				LinkText: "Back to the status page",
-			})
-			return
-		}
-		redirect(w, "/status?done="+decisionDone(req, res), http.StatusSeeOther)
+		redirect(w, "/status?done="+decisionDone(req), http.StatusSeeOther)
 	})
 }
 
-// decisionDone is the done value of a committed decision (17 s6.9 step 7). A queued backup that is busy is
-// allowed_queued (step 6, WEB-508).
-func decisionDone(req runner.DecisionRequest, res runner.ApplyResult) string {
+// decisionDone is the done value of a committed decision (17 s6.9 step 7).
+func decisionDone(req runner.DecisionRequest) string {
 	switch req.Kind {
-	case runner.KindAllowDeletes:
-		switch {
-		case !req.RunNow:
-			return "allow_deletes"
-		case errors.Is(res.RunNowErr, runner.ErrBusy):
-			return "allowed_queued"
-		default:
-			return "allowed_run_now"
-		}
 	case runner.KindAdoptTarget:
 		return "adopt_target"
 	case runner.KindRetireFolder:

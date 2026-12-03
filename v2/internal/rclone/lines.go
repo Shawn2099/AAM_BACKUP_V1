@@ -17,22 +17,6 @@ type Handler interface {
 	Progress(p Progress)
 }
 
-// PlanSummary holds dry-run planned operation counts and top delete folders.
-type PlanSummary struct {
-	Deletes     int64
-	Moves       int64
-	Copies      int64
-	CopyBytes   int64
-	DeleteBytes int64
-	Folders     map[string]FolderCount
-}
-
-// FolderCount holds delete count and bytes for one top-level folder.
-type FolderCount struct {
-	Deletes int64
-	Bytes   int64
-}
-
 // Summary aggregates line-class results over the final attempt.
 type Summary struct {
 	Attempts            int
@@ -40,27 +24,21 @@ type Summary struct {
 	FinalErrorCount     int
 	FinalNonLockedCount int
 	LockedPaths         []string
-	MaxDeleteHit        bool
-	Plan                PlanSummary
 	NonJSONLines        int
 	CopiedCount         int64
 }
 
 type segment struct {
-	errors        []LogLine
-	errCount      int
-	nonLocked     int
-	lockedPaths   []string
-	lockedSeen    map[string]bool
-	plan          PlanSummary
+	errors      []LogLine
+	errCount    int
+	nonLocked   int
+	lockedPaths []string
+	lockedSeen  map[string]bool
 }
 
 func newSegment() segment {
 	return segment{
 		lockedSeen: make(map[string]bool),
-		plan: PlanSummary{
-			Folders: make(map[string]FolderCount),
-		},
 	}
 }
 
@@ -71,7 +49,6 @@ type Scanner struct {
 	cur      segment
 	markers  int
 	lastStat *Stats
-	maxDel   bool
 	nonJSON  int
 	copied   int64
 }
@@ -93,9 +70,6 @@ func (s *Scanner) Feed(l LogLine) {
 	if l.Stats != nil {
 		cp := *l.Stats
 		s.lastStat = &cp
-	}
-	if strings.Contains(l.Msg, MaxDeleteText) {
-		s.maxDel = true
 	}
 	if l.Level == "info" && l.Object != "" && (strings.HasPrefix(l.Msg, "Copied (new)") || strings.HasPrefix(l.Msg, "Copied (replaced existing)")) {
 		s.copied++
@@ -130,23 +104,6 @@ func (s *Scanner) Feed(l LogLine) {
 		}
 	}
 
-	if l.Level == "notice" {
-		switch {
-		case strings.HasPrefix(l.Msg, "Skipped delete as --dry-run is set"):
-			s.cur.plan.Deletes++
-			s.cur.plan.DeleteBytes += l.Size
-			top := topFolder(l.Object)
-			fc := s.cur.plan.Folders[top]
-			fc.Deletes++
-			fc.Bytes += l.Size
-			s.cur.plan.Folders[top] = fc
-		case strings.HasPrefix(l.Msg, "Skipped move as --dry-run is set"):
-			s.cur.plan.Moves++
-		case strings.HasPrefix(l.Msg, "Skipped copy as --dry-run is set"):
-			s.cur.plan.Copies++
-			s.cur.plan.CopyBytes += l.Size
-		}
-	}
 }
 
 // Finish returns the final Summary and last Stats seen.
@@ -165,8 +122,6 @@ func (s *Scanner) Finish() (Summary, *Stats) {
 		FinalErrorCount:     seg.errCount,
 		FinalNonLockedCount: seg.nonLocked,
 		LockedPaths:         seg.lockedPaths,
-		MaxDeleteHit:        s.maxDel,
-		Plan:                seg.plan,
 		NonJSONLines:        s.nonJSON,
 		CopiedCount:         s.copied,
 	}, s.lastStat
@@ -190,20 +145,6 @@ func mergeSegments(a, b segment) segment {
 			out.lockedPaths = append(out.lockedPaths, p)
 		}
 	}
-	out.plan.Deletes = a.plan.Deletes + b.plan.Deletes
-	out.plan.Moves = a.plan.Moves + b.plan.Moves
-	out.plan.Copies = a.plan.Copies + b.plan.Copies
-	out.plan.CopyBytes = a.plan.CopyBytes + b.plan.CopyBytes
-	out.plan.DeleteBytes = a.plan.DeleteBytes + b.plan.DeleteBytes
-	for k, v := range a.plan.Folders {
-		out.plan.Folders[k] = v
-	}
-	for k, v := range b.plan.Folders {
-		cur := out.plan.Folders[k]
-		cur.Deletes += v.Deletes
-		cur.Bytes += v.Bytes
-		out.plan.Folders[k] = cur
-	}
 	return out
 }
 
@@ -218,16 +159,6 @@ func isLockedLine(l LogLine) bool {
 		}
 	}
 	return false
-}
-
-func topFolder(obj string) string {
-	norm := strings.ReplaceAll(obj, `\`, "/")
-	norm = strings.TrimPrefix(norm, "/")
-	idx := strings.IndexByte(norm, '/')
-	if idx < 0 {
-		return "."
-	}
-	return norm[:idx]
 }
 
 // RootListing summarizes rclone lsjson --max-depth 1 output.

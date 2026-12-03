@@ -60,15 +60,10 @@ func ClosesIncident(inc Incident, out Outcome) (closes bool, note string) {
 			if out.Job == "backup" && sameT && hasGuardPass(out.Verdicts, "TARGET") {
 				return true, "guard_passed"
 			}
-		case "G1", "BACKSTOP":
+		case "G1":
 			if out.Job == "backup" && sameT && sameFY && hasGuardPass(out.Verdicts, inc.Guard) {
 				return true, "guard_passed"
 			}
-		}
-		return false, ""
-	case "copy_only":
-		if out.Job == "backup" && good && out.Mode == "SYNC" && sameT && sameFY {
-			return true, "sync_good"
 		}
 		return false, ""
 	case "crash_loop":

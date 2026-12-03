@@ -2,17 +2,14 @@ package guard
 
 // AuditBasis is the newest transferred backup row of (target, fy) as the audit reads it (13 s6.1 step d).
 type AuditBasis struct {
-	Good        bool   // status.IsGood
-	Mode        string // "SYNC" | "COPY_ONLY"
-	DeletesHeld *bool  // detail.deletes_held; nil = field missing or unparsable
+	Success bool // the row ended SUCCESS (status.Success)
 }
 
 // AuditOneWay reports whether the audit must pass --one-way (13 s6.1 step d). b == nil means no
-// transferred backup row exists. Two-way only when b is good, Mode is SYNC and DeletesHeld is present
-// and false; everything else fails closed to one-way (a one-way audit never reports a held delete as a gap).
+// transferred backup row exists. Two-way only when the newest transferred row ended SUCCESS: only then
+// did rclone sync apply every deletion. Any read error makes rclone skip all deletions, so a
+// SKIPPED_FILES, PARTIAL or other row may leave extra files at the destination; everything else fails
+// closed to one-way (a one-way audit never reports a deletion that was not applied as a gap).
 func AuditOneWay(b *AuditBasis) bool {
-	if b == nil || !b.Good || b.Mode != "SYNC" || b.DeletesHeld == nil {
-		return true
-	}
-	return *b.DeletesHeld
+	return b == nil || !b.Success
 }

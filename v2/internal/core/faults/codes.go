@@ -31,10 +31,6 @@ const (
 	CodeCLD06 = "AAM-CLD-06"
 	CodeCLD07 = "AAM-CLD-07"
 
-	CodeDEL01 = "AAM-DEL-01"
-	CodeDEL02 = "AAM-DEL-02"
-	CodeDEL03 = "AAM-DEL-03"
-
 	CodeCHK01 = "AAM-CHK-01"
 	CodeCHK02 = "AAM-CHK-02"
 
@@ -42,7 +38,6 @@ const (
 	CodeCLK03 = "AAM-CLK-03"
 
 	CodeFY01 = "AAM-FY-01"
-	CodeFY02 = "AAM-FY-02"
 	CodeFY03 = "AAM-FY-03"
 
 	CodeAUD01 = "AAM-AUD-01"

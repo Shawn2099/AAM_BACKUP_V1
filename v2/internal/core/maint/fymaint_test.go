@@ -191,6 +191,12 @@ func (r *mtRig) seedPrev(target, state string) {
 // goodRun inserts a SUCCESS backup row of target for fyName that started at started (07 s6.15 step 5).
 func (r *mtRig) goodRun(target, fyName string, started time.Time) {
 	r.t.Helper()
+	r.runWith(target, fyName, started, "SUCCESS")
+}
+
+// runWith inserts a finished backup row of target for fyName with status st that started at started.
+func (r *mtRig) runWith(target, fyName string, started time.Time, st string) {
+	r.t.Helper()
 	ctx := context.Background()
 	if err := r.env.DB.Write(ctx, func(tx *store.Tx) error {
 		id, err := tx.InsertRun(ctx, store.NewRun{
@@ -203,9 +209,9 @@ func (r *mtRig) goodRun(target, fyName string, started time.Time) {
 		if err := tx.MarkRunning(ctx, id, store.RunStart{StartedAt: started, BootID: "boot", PID: 1}); err != nil {
 			return err
 		}
-		return tx.Finish(ctx, id, store.Terminal{Status: "SUCCESS", EndedAt: started.Add(time.Hour)})
+		return tx.Finish(ctx, id, store.Terminal{Status: st, EndedAt: started.Add(time.Hour)})
 	}); err != nil {
-		r.t.Fatalf("insert good run: %v", err)
+		r.t.Fatalf("insert %s run: %v", st, err)
 	}
 }
 
@@ -379,6 +385,39 @@ func TestRUN312_GoodRunBeforeActiveSinceDoesNotQualify(t *testing.T) {
 	if n := len(r.raisedFY01()); n != 1 {
 		t.Errorf("%d AAM-FY-01 raised, want 1", n)
 	}
+}
+
+// RUN-312 sub-case (R5): a SKIPPED_FILES run is good but never final, so it does not retire the FY at
+// the deadline, and a newer SKIPPED_FILES run does not hide an older qualifying SUCCESS run.
+func TestRUN312_SkippedFilesDoesNotQualify(t *testing.T) {
+	t.Run("only_skipped_files", func(t *testing.T) {
+		r := mtNewRig(t, mtAt(2026, 5, 1, 6, 0), mtClockOK)
+		r.seedInstalled()
+		r.seedPrev(mtTarget, "active")
+		r.runWith(mtTarget, mtPrevFY, mtAt(2026, 4, 10, 22, 0), "SKIPPED_FILES")
+
+		res := r.run(mtAt(2026, 5, 1, 6, 0))
+		mtWantStatus(t, "deadline+1 skipped files run", res, "SUCCESS")
+		if st, _ := r.setting(store.KeyFYState(mtTarget, mtPrevFY)); st != "held" {
+			t.Errorf("fy_state = %q, want held (a SKIPPED_FILES run is not final)", st)
+		}
+		if n := len(r.raisedFY01()); n != 1 {
+			t.Errorf("%d AAM-FY-01 raised, want 1", n)
+		}
+	})
+	t.Run("success_then_skipped_files", func(t *testing.T) {
+		r := mtNewRig(t, mtAt(2026, 5, 1, 6, 0), mtClockOK)
+		r.seedInstalled()
+		r.seedPrev(mtTarget, "active")
+		r.runWith(mtTarget, mtPrevFY, mtAt(2026, 4, 10, 22, 0), "SUCCESS")
+		r.runWith(mtTarget, mtPrevFY, mtAt(2026, 4, 20, 22, 0), "SKIPPED_FILES")
+
+		res := r.run(mtAt(2026, 5, 1, 6, 0))
+		mtWantStatus(t, "deadline+1 success then skipped", res, "SUCCESS")
+		if st, _ := r.setting(store.KeyFYState(mtTarget, mtPrevFY)); st != "retired" {
+			t.Errorf("fy_state = %q, want retired (the older SUCCESS run qualifies)", st)
+		}
+	})
 }
 
 // RUN-313: a held FY stays held on later days and raises AAM-FY-01 only once.

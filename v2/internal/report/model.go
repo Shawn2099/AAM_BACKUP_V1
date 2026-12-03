@@ -145,13 +145,14 @@ var (
 		"run_failed": true, "blocked": true, "crash_loop": true, "stale": true,
 		"clock": true, "final": true, "audit": true,
 	}
-	// ATTENTION rule 6: these classes, or any WARNING incident.
+	// ATTENTION rule 6: these classes, or any WARNING incident. copy_only (P43) and retired_changed (P13)
+	// are gone; migration 002 closes their open incidents.
 	attentionIncidentClasses = map[string]bool{
-		"copy_only": true, "locked": true, "retired_changed": true, "shutdown": true,
+		"locked": true, "shutdown": true,
 	}
 	// Open decisions listed for the owner (16 s6.4).
 	decisionClasses = map[string]bool{
-		"blocked": true, "copy_only": true, "locked": true, "final": true, "retired_changed": true,
+		"blocked": true, "locked": true, "final": true,
 	}
 )
 
@@ -588,7 +589,7 @@ func isException(r store.Run) bool {
 }
 
 // rowLabel is the status label of a row, with the occurrence count for a gap row and the locked
-// count for a LOCKED_FILES row.
+// count for a SKIPPED_FILES row.
 func rowLabel(r store.Run) string {
 	d := parseDetail(r.DetailJSON)
 	st := status.Status(r.Status)

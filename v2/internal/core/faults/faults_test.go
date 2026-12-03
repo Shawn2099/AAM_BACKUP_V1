@@ -46,9 +46,6 @@ var expectedFaults = []struct {
 	{"AAM-CLD-06", "Bucket not found", KindAction, false, "run_failed"},
 	{"AAM-CLD-07", "Google Cloud account or quota problem", KindAction, false, "run_failed"},
 	// Deletions (3)
-	{"AAM-DEL-01", "Deletions held: more files deleted than the safety limit", KindAction, false, "copy_only"},
-	{"AAM-DEL-02", "Planned deletions could not be counted", KindAction, false, "run_failed"},
-	{"AAM-DEL-03", "Stopped at the delete limit during the backup", KindAction, false, "blocked"},
 	// Checks (2)
 	{"AAM-CHK-01", "Daily check found differences after the copy", KindAction, false, "run_failed"},
 	{"AAM-CHK-02", "Daily check could not run", KindAction, false, "run_failed"},
@@ -57,7 +54,6 @@ var expectedFaults = []struct {
 	{"AAM-CLK-03", "Server clock is wrong", KindAction, false, "clock"},
 	// FY (3)
 	{"AAM-FY-01", "Final backup of the previous financial year never succeeded", KindAction, true, "final"},
-	{"AAM-FY-02", "A retired financial-year folder changed", KindWarning, false, "retired_changed"},
 	{"AAM-FY-03", "Next financial-year folder could not be created", KindWarning, false, "system"},
 	// Audit (2)
 	{"AAM-AUD-01", "Weekly safety audit found differences", KindAction, false, "audit"},
@@ -98,8 +94,8 @@ var expectedFaults = []struct {
 
 func TestFLT001_002_003_Catalogue(t *testing.T) {
 	all := All()
-	if len(all) != 63 {
-		t.Fatalf("FLT-001: All() len = %d, want 63", len(all))
+	if len(all) != 59 {
+		t.Fatalf("FLT-001: All() len = %d, want 59", len(all))
 	}
 	byCode := make(map[string]Fault, len(all))
 	for _, f := range all {
@@ -244,7 +240,7 @@ func TestFLT020_RetryableAndFatalTransport(t *testing.T) {
 	if Retryable("UNKNOWN") || FatalTransport("UNKNOWN") {
 		t.Fatalf("FLT-020 unknown code returned true")
 	}
-	if !Retryable(CodeCLD01) || Retryable(CodeCLD03) || Retryable(CodeDEL02) {
+	if !Retryable(CodeCLD01) || Retryable(CodeCLD03) || Retryable("AAM-DEL-02") {
 		t.Fatalf("FLT-020 specific Retryable checks failed")
 	}
 }

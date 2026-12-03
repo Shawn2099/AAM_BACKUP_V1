@@ -18,7 +18,7 @@ import (
 const (
 	orrSubjReport    = "[AAM REPORT] Firm - Weekly backup report 2027-W14"
 	orrSubjRun07     = "[AAM INFO] Firm - Initial backup complete: nightly protection active"
-	orrSubjDelAction = "[AAM ACTION] Firm - Stopped at the delete limit during the backup"
+	orrSubjDelAction = "[AAM ACTION] Firm - Source looks empty but the backup has files"
 )
 
 // orrMailDB inserts notifications and incidents into a fresh store.
@@ -117,10 +117,10 @@ func TestLBORA12MailExactCounts(t *testing.T) {
 		m := orrMailFixture(t)
 		m.mail(report)
 		m.mail(run07)
-		m.incident(store.Incident{Key: notify.IncidentKey("copy_only", "nas", "FY26-27", faults.CodeDEL01, ""),
-			Class: "copy_only", Kind: "ACTION", FaultCode: faults.CodeDEL01, Target: "nas", FY: "FY26-27",
+		m.incident(store.Incident{Key: notify.IncidentKey("blocked", "nas", "FY26-27", faults.CodeSRC03, ""),
+			Class: "blocked", Kind: "ACTION", FaultCode: faults.CodeSRC03, Target: "nas", FY: "FY26-27",
 			Job: "backup", OpenedAt: orrDay})
-		m.mail(store.Notification{IncidentKey: orrStrPtr(notify.IncidentKey("copy_only", "nas", "FY26-27", faults.CodeDEL01, "")),
+		m.mail(store.Notification{IncidentKey: orrStrPtr(notify.IncidentKey("blocked", "nas", "FY26-27", faults.CodeSRC03, "")),
 			Kind: "ACTION", Audience: "alerts", Subject: orrSubjDelAction, CreatedAt: orrIST(2027, time.April, 5, 9, 0)})
 		c := get(t, m)
 		orrWant(t, c, Fail)
@@ -134,9 +134,9 @@ func TestLBORA12MailExactCounts(t *testing.T) {
 func orrM1Check(t *testing.T, sends []time.Time, day time.Time) Check {
 	t.Helper()
 	m := orrMailFixture(t)
-	key := notify.IncidentKey("blocked", "cloud", "FY26-27", faults.CodeDEL03, "")
+	key := notify.IncidentKey("blocked", "cloud", "FY26-27", faults.CodeSRC03, "")
 	first, last := sends[0], sends[len(sends)-1]
-	m.incident(store.Incident{Key: key, Class: "blocked", Kind: "ACTION", FaultCode: faults.CodeDEL03,
+	m.incident(store.Incident{Key: key, Class: "blocked", Kind: "ACTION", FaultCode: faults.CodeSRC03,
 		Target: "cloud", FY: "FY26-27", Job: "backup", OpenedAt: first, FirstMailedAt: &first,
 		LastSentAt: &last, Sends: len(sends)})
 	for _, at := range sends {
@@ -191,9 +191,9 @@ func TestLBORA13RepeatCadenceLadder(t *testing.T) {
 func TestLBORA13ResolvedIsNotARepeat(t *testing.T) {
 	t0 := orrIST(2027, time.April, 5, 2, 0)
 	m := orrMailFixture(t)
-	key := notify.IncidentKey("blocked", "cloud", "FY26-27", faults.CodeDEL03, "")
+	key := notify.IncidentKey("blocked", "cloud", "FY26-27", faults.CodeSRC03, "")
 	end := t0.Add(time.Hour)
-	m.incident(store.Incident{Key: key, Class: "blocked", Kind: "ACTION", FaultCode: faults.CodeDEL03,
+	m.incident(store.Incident{Key: key, Class: "blocked", Kind: "ACTION", FaultCode: faults.CodeSRC03,
 		Target: "cloud", FY: "FY26-27", Job: "backup", OpenedAt: t0, FirstMailedAt: &t0, LastSentAt: &t0, Sends: 1, ClosedAt: &end})
 	for kind, at := range map[string]time.Time{"ACTION": t0, "RESOLVED": end} {
 		m.mail(store.Notification{IncidentKey: orrStrPtr(key), Kind: kind, Audience: "alerts", Subject: orrSubjDelAction, CreatedAt: at})

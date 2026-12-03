@@ -88,8 +88,6 @@ func newNASPassRunner(t *testing.T, tool runner.RcloneRunner, tgt target.Target,
 	cfg := config.Default()
 	cfg.Source.Mode = "whole_drive"
 	cfg.Source.Path = src
-	// Floor and cap both 100: the G3 limit is 100 whatever the destination count, so the
-	// allowance is exactly 100 minus the already-deleted sum (RUN-106).
 	cfg.Guards.MaxDeleteFiles = 100
 	cfg.Guards.MaxDeletePercent = 1000
 	cfg.Guards.MinDeleteFloorFiles = 100
@@ -230,8 +228,9 @@ func nasPassWaitStatus(t *testing.T, env *tempenv.Env, id int64, want string) st
 	}
 }
 
-// RUN-005: a backup occurrence written while the target is in first-upload state gets the
-// first-upload budget (scheduled + 10 h) and detail.first_upload.session 1.
+// RUN-005: the first-upload session budget is gone (P58). A NAS backup occurrence written while the
+// target is in first-upload state gets the same deadline as any other (here no nas section, so none)
+// and no detail.first_upload.
 func TestRUN005_DeadlineFirstUploadNAS(t *testing.T) {
 	ctx := context.Background()
 	src := nasPassSourceDir(t)
@@ -254,23 +253,15 @@ func TestRUN005_DeadlineFirstUploadNAS(t *testing.T) {
 	}
 	row := nasPassRow(t, env, res[0].RowIDs[0])
 
-	if row.DeadlineAt == nil {
-		t.Fatalf("deadline_at is NULL, want scheduled_for + 10 h")
+	if row.DeadlineAt != nil {
+		t.Fatalf("deadline_at = %v, want NULL (no nas.max_hours configured, no first-upload budget)", row.DeadlineAt)
 	}
-	if got := row.DeadlineAt.Sub(row.ScheduledFor); got != 10*time.Hour {
-		t.Fatalf("deadline - scheduled = %s, want 10h0m0s", got)
-	}
-
-	var detail struct {
-		FirstUpload struct {
-			Session int `json:"session"`
-		} `json:"first_upload"`
-	}
+	var detail map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(row.DetailJSON), &detail); err != nil {
 		t.Fatalf("detail json %q: %v", row.DetailJSON, err)
 	}
-	if detail.FirstUpload.Session != 1 {
-		t.Fatalf("detail.first_upload.session = %d, want 1 (detail=%s)", detail.FirstUpload.Session, row.DetailJSON)
+	if _, ok := detail["first_upload"]; ok {
+		t.Fatalf("detail carries first_upload, want none (detail=%s)", row.DetailJSON)
 	}
 }
 
@@ -422,82 +413,16 @@ func TestRUN059_PrepareNonRetryableNoRetry(t *testing.T) {
 	}
 }
 
-// RUN-106: the G3 allowance of a row subtracts what earlier rows of the same occurrence and
-// FY already deleted. Earlier row A finished with files_deleted 7. Earlier row B was a killed
-// SYNC transfer with NULL files_deleted, so its plan max_delete 30 counts (fail-safe). already
-// is 37, the limit is 100, so the allowance recorded in the row plan is 63.
-func TestRUN106_AllowanceSubtractsRetriedRows(t *testing.T) {
-	ctx := context.Background()
-	src := nasPassSourceDir(t)
-	tool := nasPassGuardTool()
-	tgt := &nasPassTarget{free: 1 << 40}
-	r, env := newNASPassRunner(t, tool, tgt, src, true)
-	nasPassAdoptNAS(t, env)
-	scheduled := env.Clock.Now()
-
-	// Earlier row A: SUCCESS with 7 files deleted.
-	a := nasPassInsertRow(t, env, "backup", "nas", scheduled, nil, nil)
-	if err := env.DB.Write(ctx, func(tx *store.Tx) error {
-		if err := tx.MarkRunning(ctx, a.ID, store.RunStart{StartedAt: scheduled, BootID: "b1", PID: 1, RunDir: t.TempDir()}); err != nil {
-			return err
-		}
-		seven := int64(7)
-		return tx.Finish(ctx, a.ID, store.Terminal{Status: string(status.Success), EndedAt: scheduled, FilesDeleted: &seven})
-	}); err != nil {
-		t.Fatalf("seed row A: %v", err)
-	}
-
-	// Earlier row B: SYNC transfer killed before final stats (files_deleted NULL), max_delete 30.
-	b := nasPassInsertRow(t, env, "backup", "nas", scheduled, nil, nil)
-	if err := env.DB.Write(ctx, func(tx *store.Tx) error {
-		if err := tx.MarkRunning(ctx, b.ID, store.RunStart{StartedAt: scheduled, BootID: "b1", PID: 1, RunDir: t.TempDir()}); err != nil {
-			return err
-		}
-		if err := tx.StartTransfer(ctx, b.ID, scheduled); err != nil {
-			return err
-		}
-		if err := tx.SetMode(ctx, b.ID, "SYNC", nil); err != nil {
-			return err
-		}
-		if err := tx.MergeDetail(ctx, b.ID, `{"plan":{"max_delete":30}}`); err != nil {
-			return err
-		}
-		return tx.Finish(ctx, b.ID, store.Terminal{Status: string(status.Abandoned), StatusReason: "stop", EndedAt: scheduled})
-	}); err != nil {
-		t.Fatalf("seed row B: %v", err)
-	}
-
-	row := nasPassInsertRow(t, env, "backup", "nas", scheduled, nil, nil)
-	runNASRow(t, r, env, row)
-
-	got := nasPassRow(t, env, row.ID)
-	var detail struct {
-		Plan struct {
-			Allowance *int64 `json:"allowance"`
-		} `json:"plan"`
-	}
-	if err := json.Unmarshal([]byte(got.DetailJSON), &detail); err != nil {
-		t.Fatalf("detail json %q: %v", got.DetailJSON, err)
-	}
-	if detail.Plan.Allowance == nil {
-		t.Fatalf("detail.plan.allowance missing; status=%s detail=%s", got.Status, got.DetailJSON)
-	}
-	if *detail.Plan.Allowance != 63 {
-		t.Fatalf("allowance = %d, want 63 (limit 100 - already 37)", *detail.Plan.Allowance)
-	}
-}
-
-// RUN-107: the NAS free-space check fails when free < planned bytes + 5 GiB. The planned bytes
-// are 1000, so the boundary is free = 1000 + 5 GiB. -1 means the space cannot be measured.
+// RUN-107: the NAS free-space check fails when free < 5 GiB. There is no dry run any more (P43), so the
+// bytes to copy are unknown and the boundary is free = 5 GiB. -1 means the space cannot be measured.
 func TestRUN107_NASFreeSpaceBoundary(t *testing.T) {
-	const planned = int64(1000)
 	cases := []struct {
 		name     string
 		free     int64
 		wantPass bool
 	}{
-		{name: "exact boundary continues", free: planned + nasPassMinFreeBytes, wantPass: true},
-		{name: "one byte short fails DST-11", free: planned + nasPassMinFreeBytes - 1, wantPass: false},
+		{name: "exact boundary continues", free: nasPassMinFreeBytes, wantPass: true},
+		{name: "one byte short fails DST-11", free: nasPassMinFreeBytes - 1, wantPass: false},
 		{name: "unmeasurable -1 fails DST-11", free: -1, wantPass: false},
 	}
 	for _, c := range cases {

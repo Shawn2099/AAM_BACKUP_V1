@@ -27,7 +27,6 @@ type PassConfig struct {
 	SourcePath   string
 	WholeDrive   bool
 	MaxHours     int
-	MaxDelete    int64
 	BWLimit      string
 	RunLogsDir   string
 	AppVersion   string
@@ -162,12 +161,10 @@ func RunM0Pass(
 	}
 	args, err := rclone.BuildTransfer(rclone.TransferArgs{
 		Kind:        rclone.Kind(tgt.Kind()),
-		Mode:        "SYNC",
 		Src:         cfg.SourcePath,
 		Remote:      tgt.Remote(target.Pass{}),
 		RunDir:      rdir.Path,
 		Tree:        rclone.TreeOpts{WholeDrive: cfg.WholeDrive},
-		MaxDelete:   cfg.MaxDelete,
 		MaxDuration: maxDur,
 		BwLimit:     cfg.BWLimit,
 	})

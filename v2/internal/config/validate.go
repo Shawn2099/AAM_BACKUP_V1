@@ -90,9 +90,6 @@ func Validate(c *Config, env Env) []Problem {
 	if err := CheckBWLimit(c.Cloud.BWLimit); err != nil {
 		addErr("cloud.bwlimit", "format", err.Error())
 	}
-	if err := CheckBWLimit(c.Cloud.SeedBWLimit); err != nil {
-		addErr("cloud.seed_bwlimit", "format", err.Error())
-	}
 
 	// 11-14. NAS rules
 	if c.NAS != nil {

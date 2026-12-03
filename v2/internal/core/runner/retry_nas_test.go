@@ -29,14 +29,13 @@ const nasRetryNetPhrase = "The specified network name is no longer available."
 // nasRetryBudgetMinRemaining mirrors BudgetMinRemaining (spec 07 s6.4, PROPOSED-ADD 60 s).
 const nasRetryBudgetMinRemaining = 60 * time.Second
 
-// nasRetryTool wraps stepFakeTool: transfer and (optionally) dryrun are scripted here, every other
+// nasRetryTool wraps stepFakeTool: the transfer is scripted here, every other
 // step is delegated to base so the guard steps (probe, marker, size, check) keep their behaviour.
 // copied are the paths a simulated rclone reports through rclone.Request.Handler (one "Copied"
 // line each); the runner is expected to supply that handler.
 type nasRetryTool struct {
 	base      *stepFakeTool
 	transfer  rclone.Result
-	dryrun    *rclone.Result
 	copied    []string
 	transfers int
 	runDir    string
@@ -59,12 +58,6 @@ func (f *nasRetryTool) Run(ctx context.Context, req rclone.Request) (rclone.Resu
 		res := f.transfer
 		res.Step = "transfer"
 		return res, nil
-	case "dryrun":
-		if f.dryrun != nil {
-			res := *f.dryrun
-			res.Step = "dryrun"
-			return res, nil
-		}
 	}
 	return f.base.Run(ctx, req)
 }
@@ -480,58 +473,5 @@ func TestRUN192_NoRetryWithoutBudget(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("notifier got no OnRunEnd for row %d", row.ID)
-	}
-}
-
-// RUN-194: DEL-02 (dry run could not be counted) is retried only when the failure is a transport
-// fault. Exit 1 with a network phrase retries with reason transport; exit 2 does not.
-func TestRUN194_DEL02RetryOnlyOnTransport(t *testing.T) {
-	cases := []struct {
-		name      string
-		dry       rclone.Result
-		wantRetry bool
-	}{
-		{
-			name:      "exit1_network_retries",
-			dry:       rclone.Result{Exit: 1, StderrLines: []string{nasRetryNetPhrase}},
-			wantRetry: true,
-		},
-		{
-			name:      "exit2_not_transport_no_retry",
-			dry:       rclone.Result{Exit: 2, StderrLines: []string{"unexpected rclone failure (test)"}},
-			wantRetry: false,
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			src := nasPassSourceDir(t)
-			tgt := &nasPassTarget{free: 1 << 40}
-			dry := tc.dry
-			tool := &nasRetryTool{
-				base:   nasPassGuardTool(),
-				dryrun: &dry,
-			}
-			r, env, _ := nasRetryRunner(t, tool, tgt, src, true)
-			nasPassAdoptNAS(t, env)
-			deadline := env.Clock.Now().Add(10 * time.Hour)
-			row := nasRetryInsert(t, env, "FY26-27", 1, env.Clock.Now(), &deadline)
-
-			runNASRow(t, r, env, row)
-
-			got := nasPassRow(t, env, row.ID)
-			if got.Status != string(status.Failed) {
-				t.Errorf("status=%s, want FAILED", got.Status)
-			}
-			if f := nasRetryFault(got); f != faults.CodeDEL02 {
-				t.Errorf("fault=%q, want %s", f, faults.CodeDEL02)
-			}
-			transport := nasRetryTransportRows(t, env)
-			if tc.wantRetry && len(transport) != 1 {
-				t.Errorf("transport retry rows = %d, want 1", len(transport))
-			}
-			if !tc.wantRetry && len(nasPassRetryRows(t, env, "nas")) != 0 {
-				t.Errorf("retry rows = %d, want 0", len(nasPassRetryRows(t, env, "nas")))
-			}
-		})
 	}
 }

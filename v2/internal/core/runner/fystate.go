@@ -22,7 +22,8 @@ func (r *Runner) fyRowShapeMismatch(row store.Run) bool {
 
 // retirePrevFYInTx applies the previous-FY good-run rule (spec 07 s6.8.6 step 4, 05 s6.6) inside the
 // terminal tx of row, after tx.Finish. It runs only for a backup pass of order 1 (the previous FY)
-// whose final status is good, in fy mode. The state is read with loadPrevFY, changed with
+// whose final status is SUCCESS (status.RetiresYear: a SKIPPED_FILES pass never retires a year, R5), in
+// fy mode. The state is read with loadPrevFY, changed with
 // fy.OnGoodRun and written with the caller's tx, so the writes commit with the row.
 //
 // A write or read failure is logged and never changes the row's status (spec 07 s6.8.6): the
@@ -39,7 +40,7 @@ func (r *Runner) retirePrevFYInTx(ctx context.Context, tx *store.Tx, row store.R
 		r.logFYWrite("fy_action_skipped", "clock forbids FY actions", nil)
 		return ""
 	}
-	if !status.IsGood(row.Job, status.Status(term.Status)) {
+	if !status.RetiresYear(row.Job, status.Status(term.Status)) {
 		return ""
 	}
 	if r.d.Config == nil {

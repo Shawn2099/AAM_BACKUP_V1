@@ -140,33 +140,13 @@ func TestRCL008_BuildSizeSMBTailNASX(t *testing.T) {
 	}
 }
 
-// TestRCL011_BuildDryRunSMBTailNASX: row 5 smb ends with NASX, keeps --track-renames, no --fast-list.
-func TestRCL011_BuildDryRunSMBTailNASX(t *testing.T) {
-	got, err := rclone.BuildDryRun(rclone.KindSMB, `E:\Data`, nasRoot, nasRunDir, rclone.TreeOpts{})
-	if err != nil {
-		t.Fatalf("BuildDryRun smb: %v", err)
-	}
-	want := nasConcat(
-		[]string{"sync", `E:\Data`, nasRoot, "--dry-run", "--track-renames"},
-		nasLogFlags("dryrun"),
-		nasStatsFlags(),
-		nasNetFlags(),
-		nasTreeFlags(),
-		nasXFlags(),
-	)
-	nasAssertArgv(t, "BuildDryRun smb", got, want)
-	nasAssertNoFlags(t, "BuildDryRun smb", got, "--fast-list", "--max-delete")
-}
-
-// TestRCL014_BuildTransferSMBSyncExact: row 8 smb SYNC with the versions dir as --backup-dir, exact slice.
+// TestRCL014_BuildTransferSMBSyncExact: row 8 smb sync (no --max-delete, P43) with the versions dir as --backup-dir, exact slice.
 func TestRCL014_BuildTransferSMBSyncExact(t *testing.T) {
 	got, err := rclone.BuildTransfer(rclone.TransferArgs{
 		Kind:        rclone.KindSMB,
-		Mode:        "SYNC",
 		Src:         `E:\Data`,
 		Remote:      nasRoot,
 		RunDir:      nasRunDir,
-		MaxDelete:   520,
 		MaxDuration: 21540 * time.Second,
 		BackupDir:   nasVersionsDir,
 	})
@@ -176,7 +156,6 @@ func TestRCL014_BuildTransferSMBSyncExact(t *testing.T) {
 	want := nasConcat(
 		[]string{
 			"sync", `E:\Data`, nasRoot,
-			"--max-delete", "520",
 			"--max-duration", "21540s",
 			"--cutoff-mode", "SOFT",
 			"--check-first",
@@ -192,42 +171,7 @@ func TestRCL014_BuildTransferSMBSyncExact(t *testing.T) {
 		nasXFlags(),
 	)
 	nasAssertArgv(t, "BuildTransfer smb SYNC", got, want)
-	nasAssertNoFlags(t, "BuildTransfer smb SYNC", got, "--gcs-no-check-bucket", "--fast-list", "--buffer-size")
-}
-
-// TestRCL015_BuildTransferSMBCopyOnlyExact: row 9 smb COPY_ONLY is copy with --backup-dir and no delete/rename flags.
-func TestRCL015_BuildTransferSMBCopyOnlyExact(t *testing.T) {
-	got, err := rclone.BuildTransfer(rclone.TransferArgs{
-		Kind:        rclone.KindSMB,
-		Mode:        "COPY_ONLY",
-		Src:         `E:\Data`,
-		Remote:      nasRoot,
-		RunDir:      nasRunDir,
-		MaxDuration: 21540 * time.Second,
-		BackupDir:   nasVersionsDir,
-	})
-	if err != nil {
-		t.Fatalf("BuildTransfer smb COPY_ONLY: %v", err)
-	}
-	want := nasConcat(
-		[]string{
-			"copy", `E:\Data`, nasRoot,
-			"--max-duration", "21540s",
-			"--cutoff-mode", "SOFT",
-			"--check-first",
-			"--transfers", "4",
-			"--create-empty-src-dirs",
-			"--backup-dir", nasVersionsDir,
-		},
-		nasLogFlags("transfer"),
-		nasStatsFlags(),
-		nasNetFlags(),
-		nasTreeFlags(),
-		nasXFlags(),
-	)
-	nasAssertArgv(t, "BuildTransfer smb COPY_ONLY", got, want)
-	nasAssertNoFlags(t, "BuildTransfer smb COPY_ONLY", got,
-		"--max-delete", "--track-renames", "--delete-after", "--gcs-no-check-bucket")
+	nasAssertNoFlags(t, "BuildTransfer smb SYNC", got, "--gcs-no-check-bucket", "--fast-list", "--buffer-size", "--max-delete")
 }
 
 // TestRCL020_BuildCheckSMBFilesFromRawBeforeCombined: row 11 smb check passes copied.txt via --files-from-raw

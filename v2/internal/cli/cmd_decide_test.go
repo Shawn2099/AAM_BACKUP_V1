@@ -34,7 +34,7 @@ func (f *fakeDecide) PrepareDecision(_ context.Context, r cli.DecisionRequest) (
 	if f.prepErr != nil {
 		return cli.PreparedDecision{}, f.prepErr
 	}
-	return cli.PreparedDecision{Summary: "Allow up to 120 deletes on cloud for FY26-27."}, nil
+	return cli.PreparedDecision{Summary: "Use cloud as the backup target."}, nil
 }
 
 func (f *fakeDecide) ApplyDecision(ctx context.Context, r cli.DecisionRequest) (cli.ApplyResult, error) {
@@ -134,11 +134,12 @@ func openDecisions(t *testing.T, db *store.DB) []store.Decision {
 	return open
 }
 
-// CLI-021: decide allow_deletes, confirmation word ALLOW -> decision created, created_by = cli:DOMAIN\user, exit 0.
-func TestCLI021_DecideAllowDeletesConfirmed(t *testing.T) {
-	h := newDecideHarness(t, strings.NewReader("ALLOW\n"))
+// CLI-021: decide adopt_target, confirmation word ADOPT -> decision created, created_by = cli:DOMAIN\user, exit 0.
+// (allow_deletes, the old example kind, is gone: P43.)
+func TestCLI021_DecideAdoptTargetConfirmed(t *testing.T) {
+	h := newDecideHarness(t, strings.NewReader("ADOPT\n"))
 
-	code := runCLI(t, h.env, "decide", "allow_deletes", "--target", "cloud")
+	code := runCLI(t, h.env, "decide", "adopt_target", "--target", "cloud")
 	if code != cli.ExitOK {
 		t.Fatalf("exit=%d, want %d (stdout=%q stderr=%q)", code, cli.ExitOK, h.out.String(), h.errb.String())
 	}
@@ -146,17 +147,17 @@ func TestCLI021_DecideAllowDeletesConfirmed(t *testing.T) {
 		t.Fatalf("ApplyDecision calls=%d, want 1", len(h.fake.applied))
 	}
 	r := h.fake.applied[0]
-	if r.Kind != "allow_deletes" || r.Target != "cloud" || r.Actor != decideActor {
-		t.Errorf("ApplyDecision request=%+v, want kind allow_deletes, target cloud, actor %q", r, decideActor)
+	if r.Kind != "adopt_target" || r.Target != "cloud" || r.Actor != decideActor {
+		t.Errorf("ApplyDecision request=%+v, want kind adopt_target, target cloud, actor %q", r, decideActor)
 	}
 	open := openDecisions(t, h.db)
 	if len(open) != 1 {
 		t.Fatalf("OPEN decisions=%d, want 1", len(open))
 	}
-	if open[0].Kind != "allow_deletes" || open[0].CreatedBy != decideActor {
-		t.Errorf("decision row kind=%q created_by=%q, want allow_deletes / %q", open[0].Kind, open[0].CreatedBy, decideActor)
+	if open[0].Kind != "adopt_target" || open[0].CreatedBy != decideActor {
+		t.Errorf("decision row kind=%q created_by=%q, want adopt_target / %q", open[0].Kind, open[0].CreatedBy, decideActor)
 	}
-	if !strings.Contains(h.out.String(), "Allow up to 120 deletes") {
+	if !strings.Contains(h.out.String(), "Use cloud as the backup target.") {
 		t.Errorf("stdout does not print the PrepareDecision summary: %q", h.out.String())
 	}
 	if !strings.Contains(h.out.String(), "Saved (decision") {
@@ -166,10 +167,10 @@ func TestCLI021_DecideAllowDeletesConfirmed(t *testing.T) {
 
 // CLI-022: wrong confirmation word or empty input -> exit 1, no row, nothing applied.
 func TestCLI022_DecideConfirmWrongWord(t *testing.T) {
-	for _, input := range []string{"allow\n", ""} {
+	for _, input := range []string{"adopt\n", ""} {
 		h := newDecideHarness(t, strings.NewReader(input))
 
-		code := runCLI(t, h.env, "decide", "allow_deletes", "--target", "cloud")
+		code := runCLI(t, h.env, "decide", "adopt_target", "--target", "cloud")
 		if code != cli.ExitFail {
 			t.Errorf("input %q: exit=%d, want %d", input, code, cli.ExitFail)
 		}
@@ -190,7 +191,7 @@ func TestCLI023_DecideYesSkipsPrompt(t *testing.T) {
 	spy := &readSpy{}
 	h := newDecideHarness(t, spy)
 
-	code := runCLI(t, h.env, "decide", "allow_deletes", "--target", "cloud", "--yes")
+	code := runCLI(t, h.env, "decide", "adopt_target", "--target", "cloud", "--yes")
 	if code != cli.ExitOK {
 		t.Fatalf("exit=%d, want %d (stderr=%q)", code, cli.ExitOK, h.errb.String())
 	}
@@ -208,14 +209,14 @@ func TestCLI023_DecideYesSkipsPrompt(t *testing.T) {
 	}
 }
 
-// CLI-024 (M2 half: allow_deletes and adopt_target; retire_folder/extend_final belong to M4):
-// each kind prompts with its own word, and only that word confirms.
+// CLI-024 (M2 half: adopt_target; retire_folder/extend_final belong to M4): each kind prompts with its
+// own word, and only that word confirms. ALLOW (allow_deletes, removed by P43) confirms nothing.
 func TestCLI024_DecideWordPerKind(t *testing.T) {
 	cases := []struct {
 		kind, word, otherWord string
 	}{
-		{"allow_deletes", "ALLOW", "ADOPT"},
 		{"adopt_target", "ADOPT", "ALLOW"},
+		{"adopt_target", "ADOPT", "RETIRE"},
 	}
 	for _, c := range cases {
 		// Right word confirms.
@@ -263,7 +264,7 @@ func TestCLI025_DecideErrorMapping(t *testing.T) {
 			h.fake.prepErr = c.prepErr
 			h.fake.applyErr = c.applyErr
 
-			code := runCLI(t, h.env, "decide", "allow_deletes", "--target", "cloud", "--yes")
+			code := runCLI(t, h.env, "decide", "adopt_target", "--target", "cloud", "--yes")
 			if code != c.want {
 				t.Errorf("exit=%d, want %d (stderr=%q)", code, c.want, h.errb.String())
 			}
@@ -277,9 +278,10 @@ func TestCLI025_DecideErrorMapping(t *testing.T) {
 	}
 
 	usage := [][]string{
-		{"decide", "allow_deletes"},              // --target missing
-		{"decide", "bogus", "--target", "cloud"}, // unknown kind
-		{"decide", "--target", "cloud"},          // kind missing
+		{"decide", "adopt_target"},                       // --target missing
+		{"decide", "allow_deletes", "--target", "cloud"}, // removed kind (P43)
+		{"decide", "bogus", "--target", "cloud"},         // unknown kind
+		{"decide", "--target", "cloud"},                  // kind missing
 	}
 	for _, args := range usage {
 		h := newDecideHarness(t, strings.NewReader(""))
@@ -296,7 +298,7 @@ func TestCLI025_DecideErrorMapping(t *testing.T) {
 // CLI-026: without --from-run, PrepareDecision gets FromRunID 0 (newest row); with --from-run N it gets N.
 func TestCLI026_DecideFromRunID(t *testing.T) {
 	h := newDecideHarness(t, strings.NewReader(""))
-	if code := runCLI(t, h.env, "decide", "allow_deletes", "--target", "cloud", "--yes"); code != cli.ExitOK {
+	if code := runCLI(t, h.env, "decide", "adopt_target", "--target", "cloud", "--yes"); code != cli.ExitOK {
 		t.Fatalf("no --from-run: exit=%d (stderr=%q)", code, h.errb.String())
 	}
 	if len(h.fake.prepared) != 1 {
@@ -307,7 +309,7 @@ func TestCLI026_DecideFromRunID(t *testing.T) {
 	}
 
 	h2 := newDecideHarness(t, strings.NewReader(""))
-	if code := runCLI(t, h2.env, "decide", "allow_deletes", "--target", "cloud", "--from-run", "42", "--yes"); code != cli.ExitOK {
+	if code := runCLI(t, h2.env, "decide", "adopt_target", "--target", "cloud", "--from-run", "42", "--yes"); code != cli.ExitOK {
 		t.Fatalf("--from-run 42: exit=%d (stderr=%q)", code, h2.errb.String())
 	}
 	if len(h2.fake.prepared) != 1 || h2.fake.prepared[0].FromRunID != 42 {

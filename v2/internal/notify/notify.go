@@ -148,7 +148,7 @@ func HasRepeatCadence(class, kind string) bool {
 	switch class {
 	case "run_failed", "audit", "service":
 		return kind == "ACTION"
-	case "crash_loop", "stale", "clock", "blocked", "copy_only", "locked":
+	case "crash_loop", "stale", "clock", "blocked", "locked":
 		return true
 	default:
 		return false
@@ -161,7 +161,7 @@ func NextRepeatAt(class, kind string, _ bool, firstMailed, lastSent time.Time, s
 		return time.Time{}, false
 	}
 	switch class {
-	case "blocked", "copy_only", "locked":
+	case "blocked", "locked":
 		var offset time.Duration
 		switch {
 		case sends <= 1:
@@ -431,10 +431,8 @@ func (n *Notifier) raiseForRun(ctx context.Context, run store.Run, info RunEndIn
 func faultCodeForRun(run store.Run, info RunEndInfo) (code string, guard string, shouldRaise bool) {
 	reason := stringOrEmpty(run.StatusReason)
 	switch status.Status(run.Status) {
-	case status.Success, status.LockedFiles, status.Retired, status.Verified, status.PendingBackup:
+	case status.Success, status.SkippedFiles, status.Retired, status.Verified, status.PendingBackup:
 		return "", "", false
-	case status.CopyOnly:
-		return faults.CodeDEL01, "", true
 	case status.Partial:
 		switch reason {
 		case "first_upload":
@@ -451,8 +449,6 @@ func faultCodeForRun(run store.Run, info RunEndInfo) (code string, guard string,
 			g = "G1"
 		case "target":
 			g = "TARGET"
-		case "backstop":
-			g = "BACKSTOP"
 		}
 		return stringOrEmpty(run.FaultCode), g, true
 	case status.Failed, status.CheckFailed:
@@ -871,7 +867,7 @@ func (n *Notifier) closeIncident(ctx context.Context, inc store.Incident, note s
 
 func shouldSendResolved(class, note string) bool {
 	switch class {
-	case "run_failed", "blocked", "copy_only", "crash_loop", "stale", "audit", "service", "clock", "locked":
+	case "run_failed", "blocked", "crash_loop", "stale", "audit", "service", "clock", "locked":
 		return true
 	case "final":
 		return note == "good_run"

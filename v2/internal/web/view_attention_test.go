@@ -366,7 +366,7 @@ func TestWEB414_OverallAnswer(t *testing.T) {
 	t.Run("mixed amber", func(t *testing.T) {
 		env := vwSetup(t, vwNow)
 		attAddRun(t, env, attRun{vwRun: vwRun{Status: "SUCCESS", FY: vwFY, Started: vwNow.Add(-20 * time.Hour)}})
-		attAddRun(t, env, attRun{vwRun: vwRun{Status: "COPY_ONLY", Reason: "g3", FY: vwFY, Started: vwNow.Add(-time.Hour)}})
+		attAddRun(t, env, attRun{vwRun: vwRun{Status: "SKIPPED_FILES", FY: vwFY, Started: vwNow.Add(-time.Hour)}})
 		if got := vwHero(t, env, vwNow, vwTargets()).Overall; got != amberOnly {
 			t.Errorf("overall = %q, want %q", got, amberOnly)
 		}
@@ -395,59 +395,20 @@ func TestWEB414_OverallAnswer(t *testing.T) {
 // Decision prompts (17 s6.7.3). WEB-420..424, 426.
 // ---------------------------------------------------------------------------
 
-// WEB-420: P1 copy_only with a COPY_ONLY row planned 100 -> two buttons with the row id, cap 120 shown.
-func TestWEB420_P1Prompt(t *testing.T) {
+// WEB-420/421 (P1 and P1b, the cleanup approval prompts) were removed with P43. An old open copy_only
+// incident (migration 002 closes them) must not bring back an approval prompt.
+func TestWEB420_NoCleanupPrompt(t *testing.T) {
 	env := vwSetup(t, vwNow)
-	attAddRun(t, env, attRun{vwRun: vwRun{Status: "SUCCESS", FY: vwFY, Started: vwNow.Add(-20 * time.Hour)}})
-	id := attAddRun(t, env, attRun{
-		vwRun: vwRun{Status: "COPY_ONLY", Reason: "g3", FY: vwFY, Started: vwNow.Add(-2 * time.Hour), Fault: faults.CodeDEL01,
-			Detail: `{"plan":{"top_folders":[{"path":"Photos\\2025","deletes":40}]}}`},
-		Planned: 100, Dest: 5000,
-	})
-	attIncident(t, env, attInc("copy_only", "ACTION", faults.CodeDEL01, "cloud", vwFY, ""))
-
-	p := attPrompt(t, BuildPrompts(attPromptIn(t, env, vwNow)), "P1", "cloud", vwFY)
-	if want := vwFaultTitle(t, faults.CodeDEL01); p.Heading != want {
-		t.Errorf("heading = %q, want %q", p.Heading, want)
-	}
-	attWantButtons(t, p.Buttons,
-		Button{Text: "Allow cleanup", Kind: "allow_deletes", Target: "cloud", FY: vwFY, FromRunID: id, RunNow: false},
-		Button{Text: "Allow cleanup and run now", Kind: "allow_deletes", Target: "cloud", FY: vwFY, FromRunID: id, RunNow: true},
-	)
-	text := attText(p)
-	for _, want := range []string{"100 files would be deleted", "limit: 120", "Valid for 48 hours", `Photos\2025`} {
-		if !strings.Contains(text, want) {
-			t.Errorf("prompt lines lack %q; lines=%q", want, p.Lines)
+	attAddRun(t, env, attRun{vwRun: vwRun{Status: "PARTIAL", Reason: "errors", FY: vwFY, Started: vwNow.Add(-2 * time.Hour), Fault: faults.CodeRUN02}, Planned: 100})
+	attIncident(t, env, attInc("copy_only", "ACTION", "AAM-DEL-01", "cloud", vwFY, ""))
+	for _, p := range BuildPrompts(attPromptIn(t, env, vwNow)) {
+		for _, b := range p.Buttons {
+			if b.Kind == "allow_deletes" || strings.Contains(b.Text, "cleanup") {
+				t.Errorf("prompt %s shows button %+v, want no cleanup approval", p.Code, b)
+			}
 		}
-	}
-}
-
-// WEB-421: P1b, an OPEN unexpired allow_deletes exists -> no buttons; cap 120 with 30 used -> 90 left.
-func TestWEB421_P1bAllowanceOpen(t *testing.T) {
-	env := vwSetup(t, vwNow)
-	attAddRun(t, env, attRun{vwRun: vwRun{Status: "SUCCESS", FY: vwFY, Started: vwNow.Add(-20 * time.Hour)}})
-	attAddRun(t, env, attRun{vwRun: vwRun{Status: "COPY_ONLY", Reason: "g3", FY: vwFY, Started: vwNow.Add(-2 * time.Hour), Fault: faults.CodeDEL01}, Planned: 100})
-	attIncident(t, env, attInc("copy_only", "ACTION", faults.CodeDEL01, "cloud", vwFY, ""))
-	decExp := vwNow.Add(47 * time.Hour)
-	decID := attDecision(t, env, store.Decision{
-		Kind: "allow_deletes", Target: "cloud", FY: vwFY, State: "OPEN", CreatedBy: "web:admin",
-		CreatedAt: vwNow.Add(-time.Hour), ExpiresAt: &decExp,
-		ParamsJSON: `{"cap":120,"planned_real":100,"from_run_id":1,"run_now":false}`,
-	})
-	attAddRun(t, env, attRun{vwRun: vwRun{Status: "SUCCESS", FY: vwFY, Started: vwNow.Add(-time.Hour)}, Deleted: 30, Decision: decID})
-
-	ps := BuildPrompts(attPromptIn(t, env, vwNow))
-	for _, p := range ps {
-		if p.Code == "P1" && len(p.Buttons) != 0 {
-			t.Errorf("P1 shows buttons while an allowance is open: %+v", p.Buttons)
-		}
-	}
-	p := attPrompt(t, ps, "P1b", "cloud", vwFY)
-	attNoButtons(t, p)
-	text := attText(p)
-	for _, want := range []string{"Cleanup allowed by web:admin until", "up to 120 files (90 left)"} {
-		if !strings.Contains(text, want) {
-			t.Errorf("P1b lines lack %q; lines=%q", want, p.Lines)
+		if p.Code == "P1" || p.Code == "P1b" {
+			t.Errorf("prompt %s built, want none", p.Code)
 		}
 	}
 }
@@ -543,14 +504,13 @@ func TestWEB424_HeldPrompt(t *testing.T) {
 	}
 }
 
-// WEB-426: every prompt rendered in one scene; the button texts are exactly the seven of s6.7.3.
+// WEB-426: every prompt rendered in one scene; the button texts are exactly the five of s6.7.3 left
+// after P43 removed the two cleanup buttons.
 // The last text is the P6 button of M6-C16.
 func TestWEB426_ButtonTexts(t *testing.T) {
 	env := vwSetup(t, vwNow)
 	attAddRun(t, env, attRun{vwRun: vwRun{Status: "SUCCESS", FY: vwFY, Started: vwNow.Add(-20 * time.Hour)}})
-	// cloud: P1, P2, P5
-	attAddRun(t, env, attRun{vwRun: vwRun{Status: "COPY_ONLY", Reason: "g3", FY: vwFY, Started: vwNow.Add(-2 * time.Hour), Fault: faults.CodeDEL01}, Planned: 100})
-	attIncident(t, env, attInc("copy_only", "ACTION", faults.CodeDEL01, "cloud", vwFY, ""))
+	// cloud: P2, P5 (P1, the cleanup approval, is gone: P43)
 	attAddRun(t, env, attRun{vwRun: vwRun{Status: "BLOCKED", Reason: "target", FY: "", Fault: faults.CodeDST10, Started: vwNow.Add(-time.Hour)}})
 	attIncident(t, env, attInc("blocked", "ACTION", faults.CodeDST10, "cloud", "", "TARGET"))
 	attAddRun(t, env, attRun{vwRun: vwRun{Status: "FAILED", FY: attFY25, Reason: "fault", Fault: faultSRC02, Started: vwNow.Add(-5 * 24 * time.Hour)}})
@@ -559,11 +519,9 @@ func TestWEB426_ButtonTexts(t *testing.T) {
 	// nas: P4 and P6
 	attAddRun(t, env, attRun{vwRun: vwRun{Target: "nas", Status: "BLOCKED", FY: attFY25, Reason: "g1", Fault: faults.CodeSRC03, Started: vwNow.Add(-time.Hour)}, Dest: 1234})
 	attIncident(t, env, attInc("blocked", "ACTION", faults.CodeSRC03, "nas", attFY25, "G1"))
-	attIncident(t, env, attInc("retired_changed", "WARNING", faults.CodeFY02, "nas", attFY25, ""))
+	attIncident(t, env, attInc("retired_changed", "WARNING", "AAM-FY-02", "nas", attFY25, "")) // an old incident (P13)
 
 	want := []string{
-		"Allow cleanup",
-		"Allow cleanup and run now",
 		"Use this as the backup target",
 		"Retire this folder (keep the backup)",
 		"Try 7 more days",
@@ -582,7 +540,7 @@ func TestWEB426_ButtonTexts(t *testing.T) {
 		}
 	}
 	if len(got) != len(want) {
-		t.Errorf("button texts = %v, want exactly the seven of s6.7.3", got)
+		t.Errorf("button texts = %v, want exactly the five of s6.7.3", got)
 	}
 }
 
@@ -599,22 +557,11 @@ func attPromptIn(t *testing.T, env *tempenv.Env, now time.Time) PromptInput {
 	if err != nil {
 		t.Fatalf("ListOpenDecisions: %v", err)
 	}
-	used := map[int64]int64{}
-	for _, d := range decs {
-		if d.Kind != "allow_deletes" {
-			continue
-		}
-		n, err := env.DB.DeletedUnderDecision(ctx, d.ID)
-		if err != nil {
-			t.Fatalf("DeletedUnderDecision: %v", err)
-		}
-		used[d.ID] = n
-	}
 	settings, err := env.DB.SettingsWithPrefix(ctx, "")
 	if err != nil {
 		t.Fatalf("SettingsWithPrefix: %v", err)
 	}
-	return PromptInput{Now: now, Settings: settings, Incidents: incs, Runs: runs, Decisions: decs, DeletedUnder: used}
+	return PromptInput{Now: now, Settings: settings, Incidents: incs, Runs: runs, Decisions: decs}
 }
 
 // ---------------------------------------------------------------------------
@@ -739,9 +686,6 @@ func TestWEB428_ProgressPercent(t *testing.T) {
 // WEB-430: each known done value shows its line; an unknown value shows nothing.
 func TestWEB430_DoneMessages(t *testing.T) {
 	known := []struct{ done, want string }{
-		{"allow_deletes", "Saved: cleanup allowed for 48 hours."},
-		{"allowed_run_now", "Saved: cleanup allowed; a backup was started."},
-		{"allowed_queued", "Saved: cleanup allowed. A backup is already waiting or running; the next backup uses the permission."},
 		{"adopt_target", "Saved: this is now the backup target. The next backup uses it."},
 		{"retire_folder", "Saved: the folder is retired; its backup is kept."},
 		{"extend_final", "Saved: this year is backed up for 7 more days."},
@@ -753,7 +697,7 @@ func TestWEB430_DoneMessages(t *testing.T) {
 		}
 	}
 	// "saved" and "nochange" are settings-page values, not status-page ones (17 s6.11).
-	for _, unknown := range []string{"", "nonsense", "saved", "nochange"} {
+	for _, unknown := range []string{"", "nonsense", "saved", "nochange", "allow_deletes", "allowed_run_now", "allowed_queued"} {
 		if got := DoneMessage(unknown); got != "" {
 			t.Errorf("DoneMessage(%q) = %q, want empty", unknown, got)
 		}

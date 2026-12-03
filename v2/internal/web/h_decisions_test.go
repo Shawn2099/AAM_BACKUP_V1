@@ -39,10 +39,8 @@ import (
 	"testing"
 	"time"
 
-	"aam/internal/buildinfo"
 	"aam/internal/config"
 	"aam/internal/core/faults"
-	"aam/internal/core/guard"
 	"aam/internal/core/runner"
 	"aam/internal/core/sched"
 	"aam/internal/core/target"
@@ -313,24 +311,6 @@ func hdClosed(t *testing.T, e *hdE, key string) (bool, string) {
 	return inc.ClosedAt != nil, note
 }
 
-// hdCopyOnly seeds a COPY_ONLY backup row of the current FY with planned_deletes = planned.
-func hdCopyOnly(t *testing.T, e *hdE, planned int64, detail string, ago time.Duration) int64 {
-	t.Helper()
-	return attAddRun(t, e.env, attRun{
-		vwRun:   vwRun{Status: "COPY_ONLY", Reason: "g3", FY: vwFY, Fault: faults.CodeDEL01, Started: e.now.Add(-ago), Detail: detail},
-		Planned: planned,
-	})
-}
-
-// hdAllowReady seeds the source of allow_deletes: a COPY_ONLY row (planned 100, raw 130) and its open
-// copy_only incident (P1 of s6.7.3).
-func hdAllowReady(t *testing.T, e *hdE) int64 {
-	t.Helper()
-	id := hdCopyOnly(t, e, 100, `{"plan":{"planned_deletes_raw":130}}`, 2*time.Hour)
-	hdIncident(t, e, "copy_only", "ACTION", faults.CodeDEL01, "cloud", vwFY, "")
-	return id
-}
-
 // hdTargetRow seeds a BLOCKED backup row (reason target, no FY) whose TARGET verdict has code and
 // metrics (a JSON object).
 func hdTargetRow(t *testing.T, e *hdE, code, metrics string) int64 {
@@ -339,6 +319,16 @@ func hdTargetRow(t *testing.T, e *hdE, code, metrics string) int64 {
 	return attAddRun(t, e.env, attRun{vwRun: vwRun{
 		Status: "BLOCKED", Reason: "target", Fault: code, Started: e.now.Add(-time.Hour), Detail: detail,
 	}})
+}
+
+// hdAdoptReady seeds the source of an adopt_target decision: a DST-10 target block and its open blocked
+// TARGET incident (P2 of s6.7.3). It is the stand-in valid decision of the generic form and gate tests
+// (allow_deletes, their old example, is gone: P43).
+func hdAdoptReady(t *testing.T, e *hdE) int64 {
+	t.Helper()
+	id := hdTargetRow(t, e, faults.CodeDST10, "{}")
+	hdIncident(t, e, "blocked", "ACTION", faults.CodeDST10, "cloud", "", "TARGET")
+	return id
 }
 
 // hdG1Row seeds a BLOCKED g1 row (folder block, AAM-SRC-03) of fyName.
@@ -359,172 +349,10 @@ func hdHeld(t *testing.T, e *hdE, target, fyName, deadline string) {
 
 // ---- WEB-501..529 --------------------------------------------------------
 
-// WEB-501: allow_deletes with the newest COPY_ONLY row R (planned 100, raw 130) and an open incident.
-func TestWEB501_AllowDeletesOK(t *testing.T) {
-	cfg, _ := hstConfig(t, "fy", false)
-	e := hdEnv(t, cfg, srvNow)
-	r := hdAllowReady(t, e)
-	rec := hdPost(t, e, hdAdmin, hdForm("allow_deletes", "cloud", vwFY, hdID(r), "false"))
-	hdWantDone(t, rec, "allow_deletes")
-	open := hdOpen(t, e, "allow_deletes")
-	if len(open) != 1 {
-		t.Fatalf("OPEN allow_deletes = %d, want 1", len(open))
-	}
-	d := open[0]
-	if d.Target != "cloud" || d.FY != vwFY || d.CreatedBy != "web:admin" || d.State != "OPEN" {
-		t.Errorf("decision = target %q fy %q created_by %q state %q", d.Target, d.FY, d.CreatedBy, d.State)
-	}
-	if d.ExpiresAt == nil || d.ExpiresAt.Sub(d.CreatedAt) != 48*time.Hour {
-		t.Errorf("expires_at = %v, want created_at + 48h (created_at %v)", d.ExpiresAt, d.CreatedAt)
-	}
-	hdWantParams(t, d, fmt.Sprintf(
-		`{"planned_real":100,"planned_raw":130,"cap":120,"from_run_id":%d,"run_now":false}`, r))
-}
+// WEB-501..508 (allow_deletes: cap, staleness, replace, run_now) were removed with P43.
 
-// WEB-502: the cap is guard.Cap of planned_deletes at the edges 0, 1, 99, 100, 101, 1000.
-func TestWEB502_CapFormulaEdges(t *testing.T) {
-	cases := []struct{ planned, cap int64 }{{0, 20}, {1, 21}, {99, 119}, {100, 120}, {101, 122}, {1000, 1200}}
-	for _, c := range cases {
-		t.Run(fmt.Sprintf("planned_%d", c.planned), func(t *testing.T) {
-			if got := guard.Cap(c.planned); got != c.cap {
-				t.Fatalf("guard.Cap(%d) = %d, the table says %d", c.planned, got, c.cap)
-			}
-			cfg, _ := hstConfig(t, "fy", false)
-			e := hdEnv(t, cfg, srvNow)
-			p := c.planned
-			r := hstAddRun(t, e.env, hstRun{
-				Status: "COPY_ONLY", Reason: "g3", Fault: faults.CodeDEL01, FY: vwFY,
-				Started: srvNow.Add(-2 * time.Hour), Planned: &p,
-			})
-			hdIncident(t, e, "copy_only", "ACTION", faults.CodeDEL01, "cloud", vwFY, "")
-			rec := hdPost(t, e, hdAdmin, hdForm("allow_deletes", "cloud", vwFY, hdID(r), "false"))
-			hdWantDone(t, rec, "allow_deletes")
-			open := hdOpen(t, e, "allow_deletes")
-			if len(open) != 1 {
-				t.Fatalf("OPEN allow_deletes = %d, want 1", len(open))
-			}
-			hdWantParams(t, open[0], fmt.Sprintf(
-				`{"planned_real":%d,"planned_raw":0,"cap":%d,"from_run_id":%d,"run_now":false}`, c.planned, c.cap, r))
-		})
-	}
-}
-
-// WEB-503: from_run_id names an older COPY_ONLY row; the newer one is the source now. 409, nothing written.
-func TestWEB503_StaleFromRunID(t *testing.T) {
-	cfg, _ := hstConfig(t, "fy", false)
-	e := hdEnv(t, cfg, srvNow)
-	older := hdCopyOnly(t, e, 100, "", 30*time.Hour)
-	hdCopyOnly(t, e, 100, "", 2*time.Hour)
-	hdIncident(t, e, "copy_only", "ACTION", faults.CodeDEL01, "cloud", vwFY, "")
-	rec := hdPost(t, e, hdAdmin, hdForm("allow_deletes", "cloud", vwFY, hdID(older), "false"))
-	hdWantCode(t, rec, http.StatusConflict)
-	if n := len(hdOpen(t, e, "")); n != 0 {
-		t.Errorf("%d OPEN decisions written, want none", n)
-	}
-}
-
-// WEB-504: the copy_only incident is closed. 409, nothing written.
-func TestWEB504_IncidentClosed(t *testing.T) {
-	cfg, _ := hstConfig(t, "fy", false)
-	e := hdEnv(t, cfg, srvNow)
-	r := hdCopyOnly(t, e, 100, "", 2*time.Hour)
-	inc := hdIncident(t, e, "copy_only", "ACTION", faults.CodeDEL01, "cloud", vwFY, "")
-	if err := e.env.DB.CloseIncident(context.Background(), inc.Key, srvNow, "test"); err != nil {
-		t.Fatalf("CloseIncident: %v", err)
-	}
-	rec := hdPost(t, e, hdAdmin, hdForm("allow_deletes", "cloud", vwFY, hdID(r), "false"))
-	hdWantCode(t, rec, http.StatusConflict)
-	if n := len(hdOpen(t, e, "")); n != 0 {
-		t.Errorf("%d OPEN decisions written, want none", n)
-	}
-}
-
-// WEB-505: a newer SUCCESS row exists after R. 409.
-func TestWEB505_NewerGoodRow(t *testing.T) {
-	cfg, _ := hstConfig(t, "fy", false)
-	e := hdEnv(t, cfg, srvNow)
-	r := hdCopyOnly(t, e, 100, "", 30*time.Hour)
-	hdIncident(t, e, "copy_only", "ACTION", faults.CodeDEL01, "cloud", vwFY, "")
-	attAddRun(t, e.env, attRun{vwRun: vwRun{Status: "SUCCESS", FY: vwFY, Started: srvNow.Add(-time.Hour)}})
-	rec := hdPost(t, e, hdAdmin, hdForm("allow_deletes", "cloud", vwFY, hdID(r), "false"))
-	hdWantCode(t, rec, http.StatusConflict)
-	if n := len(hdOpen(t, e, "")); n != 0 {
-		t.Errorf("%d OPEN decisions written, want none", n)
-	}
-}
-
-// WEB-506: an OPEN allow_deletes exists. The new one replaces it: old CANCELLED, new OPEN.
-func TestWEB506_ReplaceOpenAllowDeletes(t *testing.T) {
-	cfg, _ := hstConfig(t, "fy", false)
-	e := hdEnv(t, cfg, srvNow)
-	r := hdAllowReady(t, e)
-	exp := srvNow.Add(47 * time.Hour)
-	old := attDecision(t, e.env, store.Decision{
-		Kind: "allow_deletes", Target: "cloud", FY: vwFY, ParamsJSON: `{"planned_real":5}`,
-		CreatedBy: "web:admin", CreatedAt: srvNow.Add(-time.Hour), ExpiresAt: &exp, State: "OPEN",
-	})
-	rec := hdPost(t, e, hdAdmin, hdForm("allow_deletes", "cloud", vwFY, hdID(r), "false"))
-	hdWantDone(t, rec, "allow_deletes")
-	if got := hdDecision(t, e, old).State; got != "CANCELLED" {
-		t.Errorf("old decision state = %q, want CANCELLED", got)
-	}
-	open := hdOpen(t, e, "allow_deletes")
-	if len(open) != 1 || open[0].ID == old {
-		t.Fatalf("OPEN allow_deletes = %d (ids %v), want exactly one new row", len(open), open)
-	}
-}
-
-// WEB-507: run_now=true writes the decision and queues one manual backup of cloud.
-func TestWEB507_RunNow(t *testing.T) {
-	cfg, _ := hstConfig(t, "fy", false)
-	e := hdEnv(t, cfg, srvNow)
-	r := hdAllowReady(t, e)
-	rec := hdPost(t, e, hdAdmin, hdForm("allow_deletes", "cloud", vwFY, hdID(r), "true"))
-	hdWantDone(t, rec, "allowed_run_now")
-	open := hdOpen(t, e, "allow_deletes")
-	if len(open) != 1 {
-		t.Fatalf("OPEN allow_deletes = %d, want 1", len(open))
-	}
-	hdWantParams(t, open[0], fmt.Sprintf(
-		`{"planned_real":100,"planned_raw":130,"cap":120,"from_run_id":%d,"run_now":true}`, r))
-	queued := hdRuns(t, e, "cloud", "QUEUED")
-	// D-124: a manual run in fy mode is one QUEUED row per pass (RUN-001), all manual.
-	if len(queued) < 1 {
-		t.Errorf("QUEUED cloud rows = 0, want at least one manual row")
-	}
-	for _, q := range queued {
-		if q.Trigger != "manual" {
-			t.Errorf("QUEUED cloud row %d trigger %q, want manual", q.ID, q.Trigger)
-		}
-	}
-}
-
-// trigger is the trigger of the first row, "" when there is none (failure text only).
-func trigger(rs []store.Run) string {
-	if len(rs) == 0 {
-		return ""
-	}
-	return rs[0].Trigger
-}
-
-// WEB-508: run_now=true but a backup of cloud is already QUEUED (Enqueue ErrBusy). The decision stays.
-func TestWEB508_RunNowAlreadyQueued(t *testing.T) {
-	cfg, _ := hstConfig(t, "fy", false)
-	e := hdEnv(t, cfg, srvNow)
-	r := hdAllowReady(t, e)
-	attAddRun(t, e.env, attRun{vwRun: vwRun{Status: "QUEUED", FY: vwFY, Started: time.Time{}}})
-	rec := hdPost(t, e, hdAdmin, hdForm("allow_deletes", "cloud", vwFY, hdID(r), "true"))
-	hdWantDone(t, rec, "allowed_queued")
-	open := hdOpen(t, e, "allow_deletes")
-	if len(open) != 1 {
-		t.Fatalf("OPEN allow_deletes = %d, want 1 (the decision is kept)", len(open))
-	}
-	if n := len(hdRuns(t, e, "cloud", "QUEUED")); n != 1 {
-		t.Errorf("QUEUED cloud rows = %d, want the one already queued", n)
-	}
-}
-
-// WEB-509: run_now=true on adopt_target, retire_folder and extend_final: 400 each.
+// WEB-509: run_now=true on adopt_target, retire_folder and extend_final: 400 each (run_now belonged to
+// allow_deletes, which is gone).
 func TestWEB509_RunNowOnOtherKinds(t *testing.T) {
 	cfg, _ := hstConfig(t, "fy", false)
 	e := hdEnv(t, cfg, srvNow)
@@ -559,14 +387,14 @@ func hdStateOf(t *testing.T, e *hdE, target, fyName string) string {
 	return v
 }
 
-// WEB-510: from_run_id is missing where the prompt needs it (allow_deletes, adopt_target, P4), or it
-// is non-zero where it must be 0 (P5 retire_folder, extend_final). 400 each.
+// WEB-510: from_run_id is missing where the prompt needs it (adopt_target, P4), or it is non-zero where
+// it must be 0 (P5 retire_folder, extend_final). 400 each. allow_deletes is now an unknown kind: 400.
 func TestWEB510_MissingOrWrongFromRunID(t *testing.T) {
-	t.Run("allow_deletes_missing", func(t *testing.T) {
+	t.Run("allow_deletes_removed", func(t *testing.T) {
 		cfg, _ := hstConfig(t, "fy", false)
 		e := hdEnv(t, cfg, srvNow)
-		hdAllowReady(t, e)
-		hdWantCode(t, hdPost(t, e, hdAdmin, hdForm("allow_deletes", "cloud", vwFY, "", "false")), http.StatusBadRequest)
+		r := hdAdoptReady(t, e)
+		hdWantCode(t, hdPost(t, e, hdAdmin, hdForm("allow_deletes", "cloud", vwFY, hdID(r), "false")), http.StatusBadRequest)
 		if n := len(hdOpen(t, e, "")); n != 0 {
 			t.Errorf("%d OPEN decisions written, want none", n)
 		}
@@ -699,7 +527,7 @@ func TestWEB518_AcceptAndRetireHeld(t *testing.T) {
 	e := hdEnv(t, cfg, srvNow)
 	hdHeld(t, e, "cloud", hdPrev, "2026-12-31")
 	final := hdIncident(t, e, "final", "ACTION", faults.CodeFY01, "cloud", hdPrev, "")
-	changed := hdIncident(t, e, "retired_changed", "WARNING", faults.CodeFY02, "cloud", hdPrev, "")
+	changed := hdIncident(t, e, "retired_changed", "WARNING", "AAM-FY-02", "cloud", hdPrev, "") // an old incident (P13 removed the raise)
 	rec := hdPost(t, e, hdAdmin, hdForm("retire_folder", "cloud", hdPrev, "", "false"))
 	hdWantDone(t, rec, "retire_folder")
 	retired := hdRuns(t, e, "cloud", "RETIRED")
@@ -781,7 +609,7 @@ func TestWEB523_ExtendNeither(t *testing.T) {
 	}
 }
 
-// WEB-524: clock_last says SKEWED. retire_folder and extend_final answer 409; allow_deletes is still allowed.
+// WEB-524: clock_last says SKEWED. retire_folder and extend_final answer 409.
 func TestWEB524_ClockSkewed(t *testing.T) {
 	skewed := func(t *testing.T, e *hdE) {
 		attSet(t, e.env, store.KeyClockLast, `{"result":"SKEWED","skew_s":900}`)
@@ -800,38 +628,28 @@ func TestWEB524_ClockSkewed(t *testing.T) {
 		skewed(t, e)
 		hdWantCode(t, hdPost(t, e, hdAdmin, hdForm("extend_final", "cloud", hdPrev, "", "false")), http.StatusConflict)
 	})
-	// D-118: the spec says allow_deletes stays allowed under SKEWED, but runner.applyAllowDeletes refuses
-	// it (checkClockForFY): the 48 h expiry would be computed on a wrong clock. The refusal is kept, so 409.
-	t.Run("allow_deletes_refused", func(t *testing.T) {
-		cfg, _ := hstConfig(t, "fy", false)
-		e := hdEnv(t, cfg, srvNow)
-		r := hdAllowReady(t, e)
-		skewed(t, e)
-		hdWantCode(t, hdPost(t, e, hdAdmin, hdForm("allow_deletes", "cloud", vwFY, hdID(r), "false")), http.StatusConflict)
-		if n := len(hdOpen(t, e, "allow_deletes")); n != 0 {
-			t.Errorf("%d OPEN allow_deletes written, want none", n)
-		}
-	})
 }
 
-// WEB-525: bad inputs, one at a time against an otherwise valid allow_deletes. 400 each, nothing written.
+// WEB-525: bad inputs, one at a time against an otherwise valid adopt_target. 400 each, nothing written.
 func TestWEB525_BadInputs(t *testing.T) {
 	cases := []struct {
 		name string
 		form func(r int64) url.Values
 	}{
 		{"kind_x", func(r int64) url.Values { return hdForm("x", "cloud", vwFY, hdID(r), "false") }},
-		{"target_s3", func(r int64) url.Values { return hdForm("allow_deletes", "s3", vwFY, hdID(r), "false") }},
-		{"fy_FY26-28", func(r int64) url.Values { return hdForm("allow_deletes", "cloud", "FY26-28", hdID(r), "false") }},
-		{"from_run_id_minus1", func(r int64) url.Values { return hdForm("allow_deletes", "cloud", vwFY, "-1", "false") }},
-		{"from_run_id_abc", func(r int64) url.Values { return hdForm("allow_deletes", "cloud", vwFY, "abc", "false") }},
-		{"run_now_yes", func(r int64) url.Values { return hdForm("allow_deletes", "cloud", vwFY, hdID(r), "yes") }},
+		{"kind_allow_deletes", func(r int64) url.Values { return hdForm("allow_deletes", "cloud", "", hdID(r), "false") }},
+		{"target_s3", func(r int64) url.Values { return hdForm("adopt_target", "s3", "", hdID(r), "false") }},
+		{"fy_FY26-28", func(r int64) url.Values { return hdForm("adopt_target", "cloud", "FY26-28", hdID(r), "false") }},
+		{"from_run_id_minus1", func(r int64) url.Values { return hdForm("adopt_target", "cloud", "", "-1", "false") }},
+		{"from_run_id_abc", func(r int64) url.Values { return hdForm("adopt_target", "cloud", "", "abc", "false") }},
+		{"run_now_yes", func(r int64) url.Values { return hdForm("adopt_target", "cloud", "", hdID(r), "yes") }},
+		{"run_now_true", func(r int64) url.Values { return hdForm("adopt_target", "cloud", "", hdID(r), "true") }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			cfg, _ := hstConfig(t, "fy", false)
 			e := hdEnv(t, cfg, srvNow)
-			r := hdAllowReady(t, e)
+			r := hdAdoptReady(t, e)
 			hdWantCode(t, hdPost(t, e, hdAdmin, c.form(r)), http.StatusBadRequest)
 			if n := len(hdOpen(t, e, "")); n != 0 {
 				t.Errorf("%d OPEN decisions written, want none", n)
@@ -844,35 +662,14 @@ func TestWEB525_BadInputs(t *testing.T) {
 func TestWEB526_WholeDriveWithFY(t *testing.T) {
 	cfg, _ := hstConfig(t, "whole_drive", false)
 	e := hdEnv(t, cfg, srvNow)
-	r := attAddRun(t, e.env, attRun{
-		vwRun:   vwRun{Status: "COPY_ONLY", Reason: "g3", Fault: faults.CodeDEL01, Started: srvNow.Add(-2 * time.Hour)},
-		Planned: 100,
-	})
-	attIncident(t, e.env, attInc("copy_only", "ACTION", faults.CodeDEL01, "cloud", "", ""))
-	hdWantCode(t, hdPost(t, e, hdAdmin, hdForm("allow_deletes", "cloud", vwFY, hdID(r), "false")), http.StatusBadRequest)
+	hdHeld(t, e, "cloud", hdPrev, "2026-12-31")
+	hdWantCode(t, hdPost(t, e, hdAdmin, hdForm("extend_final", "cloud", hdPrev, "", "false")), http.StatusBadRequest)
 	if n := len(hdOpen(t, e, "")); n != 0 {
 		t.Errorf("%d OPEN decisions written, want none", n)
 	}
 }
 
-// WEB-527 (unit): PrepareDecision with FromRunID 0 previews the newest COPY_ONLY row (planned 100,
-// cap 120), not the older one (planned 1000, cap 1200).
-func TestWEB527_PrepareNewestWhenFromZero(t *testing.T) {
-	cfg, _ := hstConfig(t, "fy", false)
-	e := hdEnv(t, cfg, srvNow)
-	hdCopyOnly(t, e, 1000, "", 30*time.Hour)
-	hdCopyOnly(t, e, 100, "", 2*time.Hour)
-	d := Deps{Store: e.env.DB, Now: func() time.Time { return e.now }, Config: func() *config.Config { return e.env.Config }}
-	got, err := PrepareDecision(context.Background(), d, DecisionRequest{
-		Kind: runner.KindAllowDeletes, Target: "cloud", FY: vwFY, Actor: "web:admin",
-	})
-	if err != nil {
-		t.Fatalf("PrepareDecision: %v", err)
-	}
-	if !strings.Contains(got.Summary, "up to 120 files") || strings.Contains(got.Summary, "1200") {
-		t.Errorf("summary = %q, want the cap of the newest row (120)", got.Summary)
-	}
-}
+// WEB-527 (PrepareDecision of allow_deletes) was removed with P43.
 
 // WEB-528 (unit): the Summary texts of s6.9.1, one per kind.
 func TestWEB528_SummaryTexts(t *testing.T) {
@@ -885,16 +682,6 @@ func TestWEB528_SummaryTexts(t *testing.T) {
 		}
 		return got.Summary
 	}
-	t.Run("allow_deletes", func(t *testing.T) {
-		cfg, _ := hstConfig(t, "fy", false)
-		e := hdEnv(t, cfg, srvNow)
-		hdCopyOnly(t, e, 100, "", 2*time.Hour)
-		until := guard.ExpiresAt(e.now).In(buildinfo.IST()).Format("15:04 2 Jan")
-		want := fmt.Sprintf("Allow cleanup for cloud %s: up to 120 files may be deleted from the backup until %s.", vwFY, until)
-		if got := prep(t, e, DecisionRequest{Kind: runner.KindAllowDeletes, Target: "cloud", FY: vwFY, FromRunID: 0, Actor: "web:admin"}); got != want {
-			t.Errorf("summary = %q, want %q", got, want)
-		}
-	})
 	t.Run("adopt_target_write", func(t *testing.T) {
 		cfg, _ := hstConfig(t, "fy", false)
 		e := hdEnv(t, cfg, srvNow)
@@ -937,35 +724,36 @@ func TestWEB528_SummaryTexts(t *testing.T) {
 func TestWEB529_StoreConflict(t *testing.T) {
 	cfg, _ := hstConfig(t, "fy", false)
 	e := hdEnv(t, cfg, srvNow)
-	r := hdAllowReady(t, e)
+	r := hdAdoptReady(t, e)
 	e.run.conflict = true
-	hdWantCode(t, hdPost(t, e, hdAdmin, hdForm("allow_deletes", "cloud", vwFY, hdID(r), "false")), http.StatusConflict)
-	if n := len(hdOpen(t, e, "allow_deletes")); n != 0 {
-		t.Errorf("%d OPEN allow_deletes written, want none", n)
+	hdWantCode(t, hdPost(t, e, hdAdmin, hdForm("adopt_target", "cloud", "", hdID(r), "false")), http.StatusConflict)
+	if n := len(hdOpen(t, e, "adopt_target")); n != 0 {
+		t.Errorf("%d OPEN adopt_target written, want none", n)
 	}
 }
 
 // ---- GET /decisions and the gate (no WEB ID; the page and the POST rules of s6.9) ----
 
-// TestDecisionsPageGET: GET /decisions for a viewer and an admin. The open P1 prompt with its button,
+// TestDecisionsPageGET: GET /decisions for a viewer and an admin. The open P2 prompt with its button,
 // the admin hint for a viewer, the history of the last 30 days, and no refresh tag.
 func TestDecisionsPageGET(t *testing.T) {
 	cfg, _ := hstConfig(t, "fy", false)
 	e := hdEnv(t, cfg, srvNow)
-	hdAllowReady(t, e)
+	hdAdoptReady(t, e)
 	attDecision(t, e.env, store.Decision{
 		Kind: "extend_final", Target: "cloud", FY: hdPrev, ParamsJSON: `{"days":7}`,
 		CreatedBy: "web:admin", CreatedAt: srvNow.Add(-72 * time.Hour), State: "USED",
 	})
 	viewer := hdDo(t, e, hdViewer, http.MethodGet, "/decisions", nil, "")
 	hstWantCode(t, viewer, "/decisions", http.StatusOK)
-	hstWantContains(t, viewer.Body.String(), "Allow cleanup", "(admin password needed)", "extend_final", "web:admin", "USED")
+	hstWantContains(t, viewer.Body.String(), "Use this as the backup target", "(admin password needed)", "extend_final", "web:admin", "USED")
+	hstWantAbsent(t, viewer.Body.String(), "Allow cleanup")
 	if hstRefreshRe.MatchString(viewer.Body.String()) {
 		t.Errorf("decisions page has a refresh tag, want none (no refresh)")
 	}
 	admin := hdDo(t, e, hdAdmin, http.MethodGet, "/decisions", nil, "")
 	hstWantCode(t, admin, "/decisions", http.StatusOK)
-	hstWantContains(t, admin.Body.String(), "Allow cleanup", `action="/decisions"`)
+	hstWantContains(t, admin.Body.String(), "Use this as the backup target", `action="/decisions"`)
 	hstWantAbsent(t, admin.Body.String(), "(admin password needed)")
 }
 
@@ -974,8 +762,8 @@ func TestDecisionsPageGET(t *testing.T) {
 func TestDecisionsGateRoles(t *testing.T) {
 	cfg, _ := hstConfig(t, "fy", false)
 	e := hdEnv(t, cfg, srvNow)
-	r := hdAllowReady(t, e)
-	form := hdForm("allow_deletes", "cloud", vwFY, hdID(r), "false").Encode()
+	r := hdAdoptReady(t, e)
+	form := hdForm("adopt_target", "cloud", "", hdID(r), "false").Encode()
 
 	rec := hdDo(t, e, hdViewer, http.MethodPost, "/decisions", hdFormHdr, form)
 	hdWantCode(t, rec, http.StatusForbidden)

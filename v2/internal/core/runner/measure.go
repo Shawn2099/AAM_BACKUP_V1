@@ -27,7 +27,8 @@ import (
 )
 
 const (
-	// MinFreeNASBytes is the minimum free space required on NAS after planned bytes (5 GiB).
+	// MinFreeNASBytes is the minimum free space the NAS must have before a transfer (5 GiB). Without
+	// the dry run the bytes to copy are not known in advance (P43).
 	MinFreeNASBytes int64 = 5 << 30
 	// StepLimitCheck is the wall limit for the daily post-transfer check.
 	StepLimitCheck = 30 * time.Minute
@@ -83,86 +84,6 @@ func measureFailure(kind rclone.Kind, res rclone.Result, ownCode string) (fault 
 	return ownCode, false, false
 }
 
-// dryRunFailure maps a failed dry run to its fault, retryability, or stop-abandon (07 s6.7 step 1,
-// D-060 (2)). A spawn error, a stop and a stall keep their measureFailure codes. A fatal transport
-// class (tp.Code set, not retryable) keeps its own code and is never retried (s6.6). Every other
-// failure is AAM-DEL-02, retried only when the transport classifier calls the cause retryable; it
-// is never reported as the transport code itself.
-func dryRunFailure(kind rclone.Kind, res rclone.Result) (fault string, retryable bool, abandoned bool) {
-	if res.SpawnErr != nil || res.Killed != "" {
-		return measureFailure(kind, res, faults.CodeDEL02)
-	}
-	tp := rclone.TransportFault(kind, res.Summary.FinalAttemptErrors, res.StderrLines)
-	if tp.Code != "" && !tp.Retryable {
-		return tp.Code, false, false
-	}
-	return faults.CodeDEL02, tp.Retryable, false
-}
-
-func sumDeletedFailSafe(rows []store.Run) int64 {
-	var total int64
-	for _, rw := range rows {
-		if rw.FilesDeleted != nil {
-			total += *rw.FilesDeleted
-			continue
-		}
-		if rw.Mode != nil && *rw.Mode == string(guard.ModeSync) && rw.SyncStartedAt != nil {
-			var d struct {
-				Plan struct {
-					MaxDelete int64 `json:"max_delete"`
-				} `json:"plan"`
-			}
-			if json.Unmarshal([]byte(rw.DetailJSON), &d) == nil {
-				total += d.Plan.MaxDelete
-			}
-		}
-	}
-	return total
-}
-
-func (r *Runner) alreadyDeleted(ctx context.Context, row store.Run) int64 {
-	rows, err := r.d.Store.RowsForOccurrence(ctx, row.Job, row.Target, row.ScheduledFor)
-	if err != nil {
-		return 0
-	}
-	var prior []store.Run
-	for _, rw := range rows {
-		if rw.FY == row.FY && rw.ID < row.ID {
-			prior = append(prior, rw)
-		}
-	}
-	return sumDeletedFailSafe(prior)
-}
-
-func (r *Runner) allowDecisionFor(ctx context.Context, targetName, fyName string, now time.Time) *guard.AllowDecision {
-	dec, err := r.d.Store.OpenDecision(ctx, targetName, fyName, "allow_deletes", now)
-	if err != nil || dec == nil {
-		return nil
-	}
-	var p struct {
-		Cap int64 `json:"cap"`
-	}
-	_ = json.Unmarshal([]byte(dec.ParamsJSON), &p)
-	rows, err := r.d.Store.RowsUsingDecision(ctx, dec.ID)
-	var used int64
-	if err == nil {
-		used = sumDeletedFailSafe(rows)
-	}
-	var exp time.Time
-	if dec.ExpiresAt != nil {
-		exp = *dec.ExpiresAt
-	}
-	return &guard.AllowDecision{
-		ID:          dec.ID,
-		Target:      dec.Target,
-		FY:          dec.FY,
-		State:       dec.State,
-		ExpiresAt:   exp,
-		Cap:         p.Cap,
-		UsedDeleted: used,
-	}
-}
-
 func (r *Runner) adoptDecisionFor(ctx context.Context, targetName string, now time.Time) *guard.AdoptDecision {
 	dec, err := r.d.Store.OpenDecision(ctx, targetName, "", "adopt_target", now)
 	if err != nil || dec == nil {
@@ -181,14 +102,9 @@ func (r *Runner) adoptDecisionFor(ctx context.Context, targetName string, now ti
 }
 
 type guardRunResult struct {
-	Proceed     bool
-	Mode        guard.Mode
-	MaxDelete   int64
-	DecisionID  int64
-	PlanBytes   int64
-	PlannedReal int64
-	DestFiles   int64
-	Verdicts    []guard.Verdict
+	Proceed   bool
+	DestFiles int64 // files at the destination before the transfer (size step)
+	Verdicts  []guard.Verdict
 	// Terminal outcome when Proceed == false:
 	Terminal *store.Terminal
 	Retry    bool
@@ -276,21 +192,11 @@ func (r *Runner) runGuardsAndPlan(ctx context.Context, row store.Run, tgt target
 					},
 				}
 			case "proceed":
-				var planBytes, plannedReal, destFiles int64
-				if m.Plan != nil {
-					planBytes = m.Plan.Bytes
-					plannedReal = guard.CountRealDeletes(m.Plan.Raw, m.Plan.Moves)
-					destFiles = m.Plan.DestFiles
-				}
+				// Decide proceeds only after the size step, so DestFiles is measured here.
 				return guardRunResult{
-					Proceed:     true,
-					Mode:        dec.Mode,
-					MaxDelete:   dec.MaxDelete,
-					DecisionID:  dec.DecisionID,
-					PlanBytes:   planBytes,
-					PlannedReal: plannedReal,
-					DestFiles:   destFiles,
-					Verdicts:    dec.Verdicts,
+					Proceed:   true,
+					DestFiles: *m.DestFiles,
+					Verdicts:  dec.Verdicts,
 				}
 			}
 		}
@@ -352,16 +258,6 @@ func (r *Runner) runGuardsAndPlan(ctx context.Context, row store.Run, tgt target
 			}
 			m.FolderCreated = true
 			m.Walk = nil
-
-		case "dryrun":
-			plan, code, retry, aband := r.measureDryRun(ctx, row, tgt, kind, srcPath, remote, rdir.Path, tree, *m.DestFiles, cfg, bud)
-			if aband {
-				return failRes(string(status.Abandoned), r.stopReason(), "", false, dec.Verdicts, 0)
-			}
-			if code != "" {
-				return failRes(string(status.Failed), "fault", code, retry, dec.Verdicts, 0)
-			}
-			m.Plan = plan
 
 		case "free_space":
 			lim, ok := bud.limit(rclone.StepLimitProbe)
@@ -678,63 +574,6 @@ func (r *Runner) measureWalk(ctx context.Context, srcPath string, bud stepBudget
 		return &guard.Walk{Unlistable: true}, ""
 	}
 	return nil, faults.CodeSRC02
-}
-
-func (r *Runner) measureDryRun(
-	ctx context.Context,
-	row store.Run,
-	tgt target.Target,
-	kind rclone.Kind,
-	srcPath, remote, runDir string,
-	tree rclone.TreeOpts,
-	destFiles int64,
-	cfg *config.Config,
-	bud stepBudget,
-) (*guard.G3Input, string, bool, bool) {
-	args, err := rclone.BuildDryRun(kind, srcPath, remote, runDir, tree)
-	if err != nil {
-		return nil, faults.CodeSYS13, false, false
-	}
-	lim, ok := bud.limit(rclone.StepLimitDryRun)
-	if !ok {
-		return nil, faults.CodeRUN03, false, false
-	}
-	res, err := r.d.Tool.Run(ctx, rclone.Request{
-		Step:          "dryrun",
-		Args:          args,
-		Env:           tgt.Env(),
-		Redact:        tgt.RedactValues(),
-		RunDir:        runDir,
-		Limit:         lim,
-		StallWatch:    true,
-		NoOutputLimit: time.Duration(cfg.Rclone.NoOutputMinutes) * time.Minute,
-	})
-	if err != nil {
-		return nil, faults.CodeSYS13, false, false
-	}
-	if res.SpawnErr != nil || res.Killed != "" || res.Exit != 0 || res.Summary.FinalErrorCount > 0 ||
-		(res.Stats != nil && (res.Stats.Errors > 0 || res.Stats.Deletes != res.Summary.Plan.Deletes)) {
-		c, rt, ab := dryRunFailure(kind, res)
-		return nil, c, rt, ab
-	}
-
-	now := r.now()
-	return &guard.G3Input{
-		Target:    row.Target,
-		Raw:       res.Summary.Plan.Deletes,
-		Moves:     res.Summary.Plan.Moves,
-		Uploads:   res.Summary.Plan.Copies,
-		Bytes:     res.Summary.Plan.CopyBytes,
-		DestFiles: destFiles,
-		Already:   r.alreadyDeleted(ctx, row),
-		Limits: guard.Limits{
-			MaxFiles:          int64(cfg.Guards.MaxDeleteFiles),
-			PercentHundredths: int64(cfg.Guards.MaxDeletePercent),
-			FloorFiles:        int64(cfg.Guards.MinDeleteFloorFiles),
-		},
-		Decision: r.allowDecisionFor(ctx, row.Target, row.FY, now),
-		Now:      now,
-	}, "", false, false
 }
 
 // newMarkerID returns a random RFC 4122 version-4 UUID (lower case) for a new target marker.

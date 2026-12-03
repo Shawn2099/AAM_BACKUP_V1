@@ -54,25 +54,24 @@ import (
 // Flags of TestLiveboxLane. They are registered at package init, so a compiled test binary takes them directly
 // (livebox.test.exe -test.run ^TestLiveboxLane$ -test.timeout 0 -lb.lane s14 ...).
 var (
-	lbLaneFlag    = flag.String("lb.lane", "", "lane name, short (for example s14); empty skips the test")
-	lbStamp       = flag.String("lb.stamp", "", "run stamp; the lane root is <lb.root>\\<stamp>\\<lane>")
-	lbStart       = flag.String("lb.start", "2026-12-25", "first simulated day, YYYY-MM-DD (IST)")
-	lbDays        = flag.Int("lb.days", 14, "number of simulated days")
-	lbRoot        = flag.String("lb.root", `C:\AAMLivebox`, "base folder of all lanes (the lane root is <root>\\<stamp>\\<lane>)")
-	lbExpCommit   = flag.String("lb.expected-commit", "", "commit the binary must have been built from (S-GO-1)")
-	lbRetention   = flag.Int("lb.retention-days", 730, "nas.versions_retention_days")
-	lbApproveDays = flag.Int("lb.approve-del-after-days", 3, "sim days after the first COPY_ONLY row before the user approves deletions; <= 0 turns it off")
-	lbLargeMB     = flag.Int("lb.large-file-mb", 50, "size of the monthly large file in MB")
-	lbDev         = flag.Bool("lb.dev", false, "dev PC mode: small floors and caps, no pause waits, S-GO-1 dirty build tolerated")
-	lbProdRoots   = flag.String("lb.prod-roots", "", "comma separated production roots the lane must stay out of (S-GO-3); required")
-	lbNASHost     = flag.String("lb.nas-host", "", "IPv4 of this machine for the admin-share NAS path (default: first non-loopback IPv4)")
-	lbScale       = flag.Int("lb.scale", 300, "files of the seed tree of each FY folder")
-	lbSeed        = flag.String("lb.seed", "livebox", "churn seed")
-	lbResume      = flag.Bool("lb.resume", false, "continue an existing lane after its last complete day")
-	lbRcloneSrc   = flag.String("lb.rclone-src", "", "path of the pinned rclone.exe to copy into the lane (default: v2\\third_party\\rclone\\v1.76.0)")
-	lbInject      = flag.String("lb.inject", "", "guard events, comma separated YYYY-MM-DD=kind (mass_delete, shrink, wipe), applied to the configured FY folder")
-	lbDrainMin    = flag.Int("lb.drain-minutes", 10, "real-time cap of one drain; longer is a harness FAIL")
-	lbSinkHours   = flag.Int("lb.sink-rotate-hours", 12, "real hours after which the SMTP sink is replaced")
+	lbLaneFlag  = flag.String("lb.lane", "", "lane name, short (for example s14); empty skips the test")
+	lbStamp     = flag.String("lb.stamp", "", "run stamp; the lane root is <lb.root>\\<stamp>\\<lane>")
+	lbStart     = flag.String("lb.start", "2026-12-25", "first simulated day, YYYY-MM-DD (IST)")
+	lbDays      = flag.Int("lb.days", 14, "number of simulated days")
+	lbRoot      = flag.String("lb.root", `C:\AAMLivebox`, "base folder of all lanes (the lane root is <root>\\<stamp>\\<lane>)")
+	lbExpCommit = flag.String("lb.expected-commit", "", "commit the binary must have been built from (S-GO-1)")
+	lbRetention = flag.Int("lb.retention-days", 730, "nas.versions_retention_days")
+	lbLargeMB   = flag.Int("lb.large-file-mb", 50, "size of the monthly large file in MB")
+	lbDev       = flag.Bool("lb.dev", false, "dev PC mode: small floors and caps, no pause waits, S-GO-1 dirty build tolerated")
+	lbProdRoots = flag.String("lb.prod-roots", "", "comma separated production roots the lane must stay out of (S-GO-3); required")
+	lbNASHost   = flag.String("lb.nas-host", "", "IPv4 of this machine for the admin-share NAS path (default: first non-loopback IPv4)")
+	lbScale     = flag.Int("lb.scale", 300, "files of the seed tree of each FY folder")
+	lbSeed      = flag.String("lb.seed", "livebox", "churn seed")
+	lbResume    = flag.Bool("lb.resume", false, "continue an existing lane after its last complete day")
+	lbRcloneSrc = flag.String("lb.rclone-src", "", "path of the pinned rclone.exe to copy into the lane (default: v2\\third_party\\rclone\\v1.76.0)")
+	lbInject    = flag.String("lb.inject", "", "guard events, comma separated YYYY-MM-DD=kind (mass_delete, shrink, wipe), applied to the configured FY folder")
+	lbDrainMin  = flag.Int("lb.drain-minutes", 10, "real-time cap of one drain; longer is a harness FAIL")
+	lbSinkHours = flag.Int("lb.sink-rotate-hours", 12, "real hours after which the SMTP sink is replaced")
 )
 
 const (
@@ -161,7 +160,7 @@ func (s *lbSinks) mails() []smtpsink.Mail {
 type lbConf struct {
 	Lane, Stamp, Root, ExpCommit, ProdRootsRaw, NASHost, Seed, RcloneSrc string
 	Start                                                                fy.Date
-	Days, Retention, ApproveDays, LargeMB, Scale                         int
+	Days, Retention, LargeMB, Scale                                      int
 	Dev, Resume                                                          bool
 	ProdRoots                                                            []string
 	Inject                                                               map[string]string // YYYY-MM-DD -> guard kind
@@ -175,7 +174,7 @@ func lbParseFlags() (lbConf, error) {
 	c := lbConf{
 		Lane: *lbLaneFlag, Stamp: *lbStamp, Root: *lbRoot, ExpCommit: *lbExpCommit, ProdRootsRaw: *lbProdRoots,
 		NASHost: *lbNASHost, Seed: *lbSeed, RcloneSrc: *lbRcloneSrc,
-		Days: *lbDays, Retention: *lbRetention, ApproveDays: *lbApproveDays, LargeMB: *lbLargeMB, Scale: *lbScale,
+		Days: *lbDays, Retention: *lbRetention, LargeMB: *lbLargeMB, Scale: *lbScale,
 		Dev: *lbDev, Resume: *lbResume,
 		DrainCap:  time.Duration(*lbDrainMin) * time.Minute,
 		SinkEvery: time.Duration(*lbSinkHours) * time.Hour,
@@ -250,7 +249,7 @@ type lbEnv struct {
 
 	ClockSkew atomic.Int64 // nanoseconds the internet time differs from the PC clock
 	DiskLow   atomic.Bool  // the PC disk is almost full
-	logFile    *os.File
+	logFile   *os.File
 }
 
 // lbFirstIPv4 returns the first non-loopback IPv4 address of this machine.

@@ -433,108 +433,58 @@ func orrVerifyDetail(t *testing.T, v verify.DailyVerdict) string {
 	return string(b)
 }
 
-func orrMetricRun(t *testing.T, row orrRow) (m1, m2, m3 Check) {
+// orrMetricRun returns GO-MET-01 for one row. GO-MET-02 (COPY_ONLY) and GO-MET-03 (AAM-DEL-03 backstop)
+// were removed with P43.
+func orrMetricRun(t *testing.T, row orrRow) Check {
 	t.Helper()
 	db := orrOpen(t)
 	orrInsert(t, db, row)
 	checks := orrMetricChecks(t, db, PlannedDay{Date: orrDay})
-	return orrFind(t, checks, "GO-MET-01"), orrFind(t, checks, "GO-MET-02"), orrFind(t, checks, "GO-MET-03")
+	for _, gone := range []string{"GO-MET-02", "GO-MET-03"} {
+		for _, c := range checks {
+			if c.ID == gone {
+				t.Fatalf("check %s still produced", gone)
+			}
+		}
+	}
+	return orrFind(t, checks, "GO-MET-01")
 }
 
 func TestLBORA06MetricSuccessRows(t *testing.T) {
 	at := orrDay.Add(2*time.Hour + time.Minute)
 	t.Run("pass files moved with clean verify", func(t *testing.T) {
-		m1, _, _ := orrMetricRun(t, orrRow{Job: "backup", Target: "cloud", FY: "FY27-28", At: at, Status: "SUCCESS",
+		m1 := orrMetricRun(t, orrRow{Job: "backup", Target: "cloud", FY: "FY27-28", At: at, Status: "SUCCESS",
 			Files: orrI(5), Errors: orrI(0), Detail: orrVerifyDetail(t, verify.DailyVerdict{Pass: true})})
 		orrWant(t, m1, Pass)
 	})
 	t.Run("pass no files moved needs no verify", func(t *testing.T) {
-		m1, _, _ := orrMetricRun(t, orrRow{Job: "backup", Target: "cloud", FY: "FY27-28", At: at, Status: "SUCCESS",
+		m1 := orrMetricRun(t, orrRow{Job: "backup", Target: "cloud", FY: "FY27-28", At: at, Status: "SUCCESS",
 			Files: orrI(0), Errors: orrI(0)})
 		orrWant(t, m1, Pass)
 	})
 	t.Run("fail SUCCESS with a fault code", func(t *testing.T) {
-		m1, _, _ := orrMetricRun(t, orrRow{Job: "backup", Target: "cloud", FY: "FY27-28", At: at, Status: "SUCCESS",
+		m1 := orrMetricRun(t, orrRow{Job: "backup", Target: "cloud", FY: "FY27-28", At: at, Status: "SUCCESS",
 			Fault: faults.CodeSYS13, Files: orrI(0), Errors: orrI(0)})
 		orrWant(t, m1, Fail)
 		orrHasEvidence(t, m1, "SUCCESS with fault AAM-SYS-13")
 	})
 	t.Run("fail SUCCESS with errors", func(t *testing.T) {
-		m1, _, _ := orrMetricRun(t, orrRow{Job: "backup", Target: "cloud", FY: "FY27-28", At: at, Status: "SUCCESS",
+		m1 := orrMetricRun(t, orrRow{Job: "backup", Target: "cloud", FY: "FY27-28", At: at, Status: "SUCCESS",
 			Files: orrI(0), Errors: orrI(2)})
 		orrWant(t, m1, Fail)
 		orrHasEvidence(t, m1, "errors=2")
 	})
 	t.Run("fail files moved without verify detail", func(t *testing.T) {
-		m1, _, _ := orrMetricRun(t, orrRow{Job: "backup", Target: "cloud", FY: "FY27-28", At: at, Status: "SUCCESS",
+		m1 := orrMetricRun(t, orrRow{Job: "backup", Target: "cloud", FY: "FY27-28", At: at, Status: "SUCCESS",
 			Files: orrI(5), Errors: orrI(0)})
 		orrWant(t, m1, Fail)
 		orrHasEvidence(t, m1, "no detail.verify")
 	})
 	t.Run("fail verify not clean", func(t *testing.T) {
-		m1, _, _ := orrMetricRun(t, orrRow{Job: "backup", Target: "cloud", FY: "FY27-28", At: at, Status: "SUCCESS",
+		m1 := orrMetricRun(t, orrRow{Job: "backup", Target: "cloud", FY: "FY27-28", At: at, Status: "SUCCESS",
 			Files: orrI(5), Errors: orrI(0), Detail: orrVerifyDetail(t, verify.DailyVerdict{Pass: false, Failing: 2})})
 		orrWant(t, m1, Fail)
 		orrHasEvidence(t, m1, "verify not clean")
-	})
-}
-
-func TestLBORA07MetricCopyOnlyHoldsDeletes(t *testing.T) {
-	at := orrDay.Add(2*time.Hour + time.Minute)
-	copyOnly := func(fault string, deleted, planned int64) orrRow {
-		return orrRow{Job: "backup", Target: "nas", FY: "FY27-28", At: at, Status: "COPY_ONLY", Reason: "g3",
-			Fault: fault, Files: orrI(0), Deleted: orrI(deleted), Planned: orrI(planned)}
-	}
-	t.Run("pass deletes held with AAM-DEL-01", func(t *testing.T) {
-		_, m2, _ := orrMetricRun(t, copyOnly(faults.CodeDEL01, 0, 12))
-		orrWant(t, m2, Pass)
-	})
-	t.Run("fail COPY_ONLY without AAM-DEL-01", func(t *testing.T) {
-		_, m2, _ := orrMetricRun(t, copyOnly("", 0, 12))
-		orrWant(t, m2, Fail)
-		orrHasEvidence(t, m2, "want AAM-DEL-01")
-	})
-	t.Run("fail COPY_ONLY with no planned deletes", func(t *testing.T) {
-		_, m2, _ := orrMetricRun(t, copyOnly(faults.CodeDEL01, 0, 0))
-		orrWant(t, m2, Fail)
-		orrHasEvidence(t, m2, "no planned deletes")
-	})
-	t.Run("fail COPY_ONLY deleted files", func(t *testing.T) {
-		_, m2, _ := orrMetricRun(t, copyOnly(faults.CodeDEL01, 3, 12))
-		orrWant(t, m2, Fail)
-		orrHasEvidence(t, m2, "deleted 3 files")
-	})
-}
-
-func TestLBORA08MetricDelete03OnlyOnBackstop(t *testing.T) {
-	at := orrDay.Add(2*time.Hour + time.Minute)
-	t.Run("pass BLOCKED backstop with AAM-DEL-03", func(t *testing.T) {
-		_, _, m3 := orrMetricRun(t, orrRow{Job: "backup", Target: "nas", FY: "FY27-28", At: at, Status: "BLOCKED",
-			Reason: "backstop", Fault: faults.CodeDEL03, Files: orrI(0)})
-		orrWant(t, m3, Pass)
-	})
-	t.Run("pass BLOCKED g1 without AAM-DEL-03", func(t *testing.T) {
-		_, _, m3 := orrMetricRun(t, orrRow{Job: "backup", Target: "nas", FY: "FY27-28", At: at, Status: "BLOCKED",
-			Reason: "g1", Files: orrI(0)})
-		orrWant(t, m3, Pass)
-	})
-	t.Run("fail AAM-DEL-03 on SUCCESS", func(t *testing.T) {
-		_, _, m3 := orrMetricRun(t, orrRow{Job: "backup", Target: "nas", FY: "FY27-28", At: at, Status: "SUCCESS",
-			Fault: faults.CodeDEL03, Files: orrI(0), Errors: orrI(0)})
-		orrWant(t, m3, Fail)
-		orrHasEvidence(t, m3, "SUCCESS")
-	})
-	t.Run("fail backstop BLOCKED without AAM-DEL-03", func(t *testing.T) {
-		_, _, m3 := orrMetricRun(t, orrRow{Job: "backup", Target: "nas", FY: "FY27-28", At: at, Status: "BLOCKED",
-			Reason: "backstop", Files: orrI(0)})
-		orrWant(t, m3, Fail)
-		orrHasEvidence(t, m3, "backstop without AAM-DEL-03")
-	})
-	t.Run("fail AAM-DEL-03 on BLOCKED g1", func(t *testing.T) {
-		_, _, m3 := orrMetricRun(t, orrRow{Job: "backup", Target: "nas", FY: "FY27-28", At: at, Status: "BLOCKED",
-			Reason: "g1", Fault: faults.CodeDEL03, Files: orrI(0)})
-		orrWant(t, m3, Fail)
-		orrHasEvidence(t, m3, "without backstop reason")
 	})
 }
 

@@ -257,8 +257,8 @@ func e2eCRclonePass(t *testing.T) []testsupport.Rule {
 		{Cmd: "lsjson", Exit: 0, Stdout: listing},
 		{Cmd: "cat", Exit: 0, Stdout: e2eCMarkerJSON(t)},
 		{Cmd: "size", Exit: 0, Stdout: `{"count":10,"bytes":1000}`},
-		// The real transfer (the dry run has no --max-delete): exit 0 with a stats line, no changes.
-		{Cmd: "sync", ArgsContain: []string{"--max-delete"}, Exit: 0, Log: []map[string]any{
+		// The transfer (rclone sync; there is no dry run since P43): exit 0 with a stats line, no changes.
+		{Cmd: "sync", Exit: 0, Log: []map[string]any{
 			{"time": "2026-11-28T18:00:02+05:30", "level": "notice", "msg": "Transferred",
 				"stats": map[string]any{"bytes": 0, "transfers": 0, "errors": 0}},
 		}},
@@ -404,10 +404,10 @@ func e2eCMailsWith(sink *smtpsink.Sink, needle string) int {
 	return n
 }
 
-// TestE2E_156_RetiredFYWatch: FY25-26 is retired at T on the NAS. A file in it is touched at T+1 d.
-// Two audits raise one WARNING AAM-FY-02 mail (the second audit finds the incident open and does not
-// mail again). extend_final on that FY closes the incident and sends no RESOLVED mail.
-func TestE2E_156_RetiredFYWatch(t *testing.T) {
+// TestE2E_156_NoRetiredFYWatch: FY25-26 is retired at T on the NAS. A file in it is touched at T+1 d.
+// Retired years are not watched any more (P13): two audits send no mail about it and open no
+// retired_changed incident.
+func TestE2E_156_NoRetiredFYWatch(t *testing.T) {
 	env := e2eCEnv(t)
 	sink := c20cSink(t)
 	cfg := e2eCConfig(env, sink)
@@ -439,33 +439,13 @@ func TestE2E_156_RetiredFYWatch(t *testing.T) {
 	}
 
 	e2eCRunAudit(t, env, a)
-	if got := e2eCMailsWith(sink, "[AAM WARNING] Firm - A retired financial-year folder changed"); got != 1 {
-		t.Fatalf("after audit 1: %d FY-02 WARNING mails, want 1", got)
-	}
 	e2eCRunAudit(t, env, a)
-	if got := e2eCMailsWith(sink, "[AAM WARNING] Firm - A retired financial-year folder changed"); got != 1 {
-		t.Fatalf("after audit 2: %d FY-02 WARNING mails, want still 1 (open incident is not re-mailed)", got)
+	if got := e2eCMailsWith(sink, "retired financial-year folder"); got != 0 {
+		t.Fatalf("%d mails about a changed retired folder, want none", got)
 	}
-	before := len(sink.Mails())
-
 	key := notify.IncidentKey("retired_changed", "nas", e2eCFYPrev, "AAM-FY-02", "")
-	inc, err := env.DB.GetIncident(ctx, key)
-	if err != nil || inc == nil || inc.ClosedAt != nil {
-		t.Fatalf("incident %s before extend_final: %+v err=%v, want open", key, inc, err)
-	}
-
-	if _, err := a.Runner.ApplyDecision(ctx, runner.DecisionRequest{Kind: runner.KindExtendFinal, Target: "nas", FY: e2eCFYPrev, Actor: "cli:test"}); err != nil {
-		t.Fatalf("extend_final: %v", err)
-	}
-	inc, err = env.DB.GetIncident(ctx, key)
-	if err != nil || inc == nil || inc.ClosedAt == nil {
-		t.Fatalf("incident %s after extend_final: %+v err=%v, want closed", key, inc, err)
-	}
-	if got := len(sink.Mails()); got != before {
-		t.Errorf("extend_final sent %d mails, want none", got-before)
-	}
-	if got := e2eCMailsWith(sink, "[AAM RESOLVED]"); got != 0 {
-		t.Errorf("%d RESOLVED mails, want none", got)
+	if inc, err := env.DB.GetIncident(ctx, key); err != nil || inc != nil {
+		t.Fatalf("incident %s = %+v err=%v, want none", key, inc, err)
 	}
 }
 
