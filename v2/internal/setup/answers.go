@@ -31,6 +31,57 @@ type Answers struct {
 	PublicURL       string   `json:"public_url"`
 	SMTPPassword    string   `json:"smtp_password"`
 	GCSKeyJSON      string   `json:"gcs_key_json"`
+
+	// NAS leg (optional). An empty nas_path means no NAS; every other nas_* field then must be empty too.
+	// nas_password goes to the secrets store (secrets.NameNASPassword), like smtp_password; it is never
+	// written to config.toml. Wake-on-LAN is on when nas_wake_mac is set; it needs nas_wake_broadcast.
+	NASPath                string `json:"nas_path"`
+	NASUsername            string `json:"nas_username"`
+	NASPassword            string `json:"nas_password"`
+	NASSchedule            string `json:"nas_schedule"`
+	NASMaxHours            int    `json:"nas_max_hours"`
+	NASWakeMAC             string `json:"nas_wake_mac"`
+	NASWakeBroadcast       string `json:"nas_wake_broadcast"`
+	NASShutdownAfterBackup bool   `json:"nas_shutdown_after_backup"`
+}
+
+// NAS defaults, the same as config's [nas] table defaults (config.defaultNAS, unexported there;
+// TestAnswersNASDefaultsMatchConfig keeps them equal).
+const (
+	answersNASSchedule      = "daily 01:00"
+	answersNASMaxHours      = 4
+	answersNASRetentionDays = 90
+)
+
+// Validate checks the answers' own shape. The full rules (UNC form, schedule grammar, MAC form, NAS not
+// this machine) are config.Validate's, applied when ToConfig's result is saved.
+func (a Answers) Validate() error {
+	if strings.TrimSpace(a.FirmName) == "" || strings.TrimSpace(a.SourcePath) == "" || strings.TrimSpace(a.CloudBucket) == "" {
+		return errors.New("setup: answers missing required fields (firm_name, source_path, cloud_bucket)")
+	}
+	if strings.TrimSpace(a.NASPath) == "" {
+		if a.NASUsername != "" || a.NASPassword != "" || a.NASSchedule != "" || a.NASMaxHours != 0 ||
+			a.NASWakeMAC != "" || a.NASWakeBroadcast != "" || a.NASShutdownAfterBackup {
+			return errors.New("setup: answers set nas_* fields but no nas_path")
+		}
+		return nil
+	}
+	if !strings.HasPrefix(a.NASPath, `\\`) {
+		return fmt.Errorf(`setup: nas_path %q must be a UNC path (\\host\share)`, a.NASPath)
+	}
+	if a.NASMaxHours < 0 || a.NASMaxHours > 23 {
+		return fmt.Errorf("setup: nas_max_hours %d must be between 1 and 23 (0 for the default)", a.NASMaxHours)
+	}
+	if (a.NASWakeMAC == "") != (a.NASWakeBroadcast == "") {
+		return errors.New("setup: nas_wake_mac and nas_wake_broadcast go together")
+	}
+	if a.NASShutdownAfterBackup && a.NASWakeMAC == "" {
+		return errors.New("setup: nas_shutdown_after_backup needs nas_wake_mac (the NAS is shut down only when the program woke it)")
+	}
+	if a.NASPassword != "" && a.NASUsername == "" {
+		return errors.New("setup: nas_password without nas_username")
+	}
+	return nil
 }
 
 // ReadAnswers reads the JSON answers file, then overwrites it with zeros, syncs, closes, and deletes it.
@@ -47,8 +98,8 @@ func ReadAnswers(path string) (Answers, error) {
 	if err := json.Unmarshal(raw, &a); err != nil {
 		return Answers{}, fmt.Errorf("setup: parse answers: %w", err)
 	}
-	if strings.TrimSpace(a.FirmName) == "" || strings.TrimSpace(a.SourcePath) == "" || strings.TrimSpace(a.CloudBucket) == "" {
-		return Answers{}, errors.New("setup: answers missing required fields (firm_name, source_path, cloud_bucket)")
+	if err := a.Validate(); err != nil {
+		return Answers{}, err
 	}
 	return a, nil
 }
@@ -102,10 +153,30 @@ func (a Answers) ToConfig() config.Config {
 		cfg.Dashboard.Listen = a.DashboardListen
 	}
 	cfg.Dashboard.PublicURL = a.PublicURL
+	if strings.TrimSpace(a.NASPath) != "" {
+		n := config.NAS{
+			Path:                  a.NASPath,
+			Username:              a.NASUsername,
+			Schedule:              answersNASSchedule,
+			MaxHours:              answersNASMaxHours,
+			VersionsRetentionDays: answersNASRetentionDays,
+			ShutdownAfterBackup:   a.NASShutdownAfterBackup,
+		}
+		if a.NASSchedule != "" {
+			n.Schedule = a.NASSchedule
+		}
+		if a.NASMaxHours > 0 {
+			n.MaxHours = a.NASMaxHours
+		}
+		if a.NASWakeMAC != "" {
+			n.WOL = config.WOL{Enabled: true, MAC: a.NASWakeMAC, Broadcast: a.NASWakeBroadcast}
+		}
+		cfg.NAS = &n
+	}
 	return cfg
 }
 
-// ApplySecrets writes SMTPPassword and GCSKeyJSON from Answers into st.
+// ApplySecrets writes SMTPPassword, GCSKeyJSON and NASPassword from Answers into st.
 func (a Answers) ApplySecrets(st *secrets.Store) error {
 	if st == nil {
 		return errors.New("setup: nil secrets store")
@@ -117,6 +188,11 @@ func (a Answers) ApplySecrets(st *secrets.Store) error {
 	}
 	if a.GCSKeyJSON != "" {
 		if _, err := st.Set(secrets.NameGCSKeyJSON, []byte(a.GCSKeyJSON)); err != nil {
+			return err
+		}
+	}
+	if a.NASPassword != "" {
+		if _, err := st.Set(secrets.NameNASPassword, []byte(a.NASPassword)); err != nil {
 			return err
 		}
 	}
