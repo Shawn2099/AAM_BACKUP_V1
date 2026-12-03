@@ -14,7 +14,7 @@ func TestBuildersRequireArguments(t *testing.T) {
 	two := map[string]build{
 		"probe_object": BuildProbeObjectWrite,
 		"check":        func(k Kind, a, b, dir string) ([]string, error) { return BuildCheck(k, a, b, dir, tr) },
-		"audit":        func(k Kind, a, b, dir string) ([]string, error) { return BuildAudit(k, a, b, dir, tr, false) },
+		"audit":        func(k Kind, a, b, dir string) ([]string, error) { return BuildAudit(k, a, b, dir, tr, false, "") },
 		"restore":      func(k Kind, a, b, dir string) ([]string, error) { return BuildRestore(k, a, "", b, dir, tr) },
 	}
 	one := map[string]build{

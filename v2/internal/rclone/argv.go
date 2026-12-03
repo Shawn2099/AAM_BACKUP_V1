@@ -156,6 +156,14 @@ func appendTree(args []string, t TreeOpts) []string {
 	return append(args, "--ignore-case")
 }
 
+// appendExcludeFrom adds --exclude-from for a non-empty file path.
+func appendExcludeFrom(args []string, file string) []string {
+	if file == "" {
+		return args
+	}
+	return append(args, "--exclude-from", file)
+}
+
 func appendTargetX(args []string, k Kind) []string {
 	if k == KindGCS {
 		return append(args, "--fast-list", "--checkers", CheckersCloud)
@@ -315,9 +323,7 @@ func BuildTransfer(a TransferArgs) ([]string, error) {
 	args = appendStats(args)
 	args = appendNetTransfer(args)
 	args = appendTree(args, a.Tree)
-	if a.ExcludeFrom != "" {
-		args = append(args, "--exclude-from", a.ExcludeFrom)
-	}
+	args = appendExcludeFrom(args, a.ExcludeFrom)
 	args = appendTargetX(args, a.Kind)
 	return args, nil
 }
@@ -345,7 +351,9 @@ func BuildCheck(k Kind, src, remote, runDir string, t TreeOpts) ([]string, error
 
 // BuildAudit returns rows 12 (gcs) and 13 (smb) argv for the weekly audit check.
 // The check is two-way unless oneWay is set; --one-way then sits right after the diff path.
-func BuildAudit(k Kind, src, remote, runDir string, t TreeOpts, oneWay bool) ([]string, error) {
+// A non-empty excludeFrom adds `--exclude-from` after the tree filter, the flag and file format of the skip rerun
+// (P184: the weekly check skips the names the rerun skips; build the file with BuildExcludeList).
+func BuildAudit(k Kind, src, remote, runDir string, t TreeOpts, oneWay bool, excludeFrom string) ([]string, error) {
 	if err := validateKindAndRunDir(k, runDir); err != nil {
 		return nil, err
 	}
@@ -360,6 +368,7 @@ func BuildAudit(k Kind, src, remote, runDir string, t TreeOpts, oneWay bool) ([]
 	args = appendStats(args)
 	args = appendNetTransfer(args)
 	args = appendTree(args, t)
+	args = appendExcludeFrom(args, excludeFrom)
 	args = appendTargetX(args, k)
 	return args, nil
 }

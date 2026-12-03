@@ -5,6 +5,7 @@ import (
 
 	"aam/internal/core/audit"
 	"aam/internal/core/verify"
+	"aam/internal/rclone"
 	"aam/internal/source"
 )
 
@@ -45,4 +46,22 @@ func toVerifyTimes(in map[string]source.TimeInfo) map[string]verify.TimeInfo {
 		out[k] = verify.TimeInfo{T: v.T, Known: v.Known}
 	}
 	return out
+}
+
+// auditOddNames lists the source names ending in a dot or a space as skip candidates, for the weekly check's
+// exclude list (P184). The same candidates the nightly rerun builds its list from.
+func auditOddNames(ctx context.Context, root string) ([]rclone.SkipCandidate, error) {
+	odd, err := source.OddNames(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]rclone.SkipCandidate, 0, len(odd))
+	for _, o := range odd {
+		k := rclone.SkipFile
+		if o.Folder {
+			k = rclone.SkipFolder
+		}
+		out = append(out, rclone.SkipCandidate{Path: o.Path, Kind: k, Unsupported: true})
+	}
+	return out, nil
 }
