@@ -213,7 +213,7 @@ The plan in `PLAN.md` listed these as recommendations. The owner replied "fix th
 | P191 | 2026-12-04, owner. Year folders are never moved into the archive folder. Finished years stay at the source root, retired (P179). So a backed-up year folder that goes missing is always the P78 stop. |
 | P192 | 2026-12-04, owner. Replaces "back up both" in FY-4 for v1: when two folders match one year, that year is stopped on both destinations with one mail naming the folders, and resumes by itself once only one matching folder remains. Other years keep running. |
 | P193 | 2026-12-04, owner. The default schedule is NAS at 23:00, then the cloud straight after, both stopping at 06:00 (P57, CFG-3). Nothing runs in office hours by default; times stay adjustable. Replaces the code defaults cloud 18:00 and NAS 01:00. |
-| P194 | 2026-12-04, owner. The first full upload (P177) is done by hand with rclone, not by the program. How the program then adopts that copy, so its first night is a quiet "nothing to do" rather than a large change, is still to be designed (marker, baseline, remembered destination folder name). |
+| P194 | 2026-12-04, owner. The first full upload (P58, P177) is done by hand with rclone, not by the program. Nothing new is needed afterwards: the destination is accepted through the existing marker flow (SAFE-2), and the first nightly run is a normal sync that finds the files already there. |
 
 ## Carried over from the archived feature checklist
 
