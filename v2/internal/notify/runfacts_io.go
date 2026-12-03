@@ -67,7 +67,7 @@ func (n *Notifier) runFactsRunEnd(ctx context.Context, run store.Run) error {
 		// One incident per destination, year and night, so a retry on the same night does not mail again.
 		errs = append(errs, n.Raise(ctx, Event{Code: faults.CodeDEL01, Target: run.Target, FY: run.FY, Extra: nightOf(run.ScheduledFor), RunID: &runID, Vars: vars}))
 	}
-	errs = append(errs, n.closeDeletionNotices(ctx, run))
+	errs = append(errs, n.closeDeletionNotices(ctx, run, deletionKey(run)))
 
 	if out.Serial {
 		// One source for every destination: the key has no target or year, and the new serial, so a later night
@@ -169,9 +169,15 @@ func (n *Notifier) closeClass(ctx context.Context, target *string, fy, class, no
 	return errors.Join(errs...)
 }
 
-// closeDeletionNotices closes the large-deletion incidents of (target, fy) that have had their DeletionMailDays
-// mails (P45). Nothing is held, so there is nothing else to wait for; no RESOLVED mail.
-func (n *Notifier) closeDeletionNotices(ctx context.Context, run store.Run) error {
+// deletionKey is the incident key of the large-deletion notice of the run's night.
+func deletionKey(run store.Run) string {
+	return IncidentKey("deletion", run.Target, run.FY, faults.CodeDEL01, nightOf(run.ScheduledFor))
+}
+
+// closeDeletionNotices closes the mailed large-deletion notices of (target, fy) from earlier nights (P164: one
+// mail, no repeats). Tonight's notice stays open until a later night, so a repeated OnRunEnd or a retry on the
+// same night finds it already mailed and sends nothing. Nothing is held; no RESOLVED mail.
+func (n *Notifier) closeDeletionNotices(ctx context.Context, run store.Run, tonight string) error {
 	t := run.Target
 	open, err := n.d.DB.OpenIncidents(ctx, &t)
 	if err != nil {
@@ -179,7 +185,7 @@ func (n *Notifier) closeDeletionNotices(ctx context.Context, run store.Run) erro
 	}
 	var errs []error
 	for _, inc := range open {
-		if inc.Class != "deletion" || inc.FY != run.FY || inc.Sends < DeletionMailDays {
+		if inc.Class != "deletion" || inc.FY != run.FY || inc.Key == tonight || inc.Sends < 1 {
 			continue
 		}
 		errs = append(errs, n.closeIncident(ctx, inc, "notice_done", nil))

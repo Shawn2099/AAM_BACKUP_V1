@@ -80,7 +80,7 @@ func TestNTF016_SpecConstantValues(t *testing.T) {
 	}{
 		{"RetryAfter", notify.RetryAfter, 30 * time.Minute, "03 s9 RetryAfter = 30 min"},
 		{"FollowupGrace", notify.FollowupGrace, 2 * time.Hour, "03 s9 FollowupGrace = 2 h"},
-		{"FailureRepeat", notify.FailureRepeat, 12 * time.Hour, "03 s9 FailureRepeat = 12 h; 03 s7.3 says 12 h"},
+		{"CriticalReminder", notify.CriticalReminder, 7 * 24 * time.Hour, "P164 (replaces FailureRepeat = 12 h): critical faults only, every 7 d"},
 		{"MailResendAfter", notify.MailResendAfter, 30 * time.Minute, "14 s6.12 PROPOSED-ADD 30 min"},
 		{"HealthcheckTimeout", notify.HealthcheckTimeout, 10 * time.Second, "03 s9 HealthcheckTimeout = 10 s"},
 	}

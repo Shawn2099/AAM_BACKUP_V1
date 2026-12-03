@@ -122,12 +122,12 @@ func TestListLine(t *testing.T) {
 	}
 }
 
+// P164 replaces P45's once a day for 3 days: the large-deletion notice is mailed once and never repeated.
 func TestNextRepeatAtDeletion(t *testing.T) {
 	t0 := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	for sends, want := range map[int]bool{1: true, 2: true, 3: false, 4: false} {
-		at, ok := NextRepeatAt("deletion", "ACTION", true, t0, t0, sends)
-		if ok != want || (ok && !at.Equal(t0.Add(24*time.Hour))) {
-			t.Errorf("sends %d: %v %v", sends, at, ok)
+	for sends := 0; sends <= 4; sends++ {
+		if at, ok := NextRepeatAt("deletion", "ACTION", true, t0, t0, sends); ok {
+			t.Errorf("sends %d: repeat at %v, want none", sends, at)
 		}
 	}
 }
@@ -287,8 +287,9 @@ func (g *rfRig) open(t *testing.T, class string) []store.Incident {
 
 func title(code string) string { f, _ := faults.Lookup(code); return f.Title }
 
-// Item 1: over the limit gives one critical mail with count and folders, then once a day for 3 days (P45),
-// and the notice closes after its 3 mails. Nothing is held: the row stays SUCCESS.
+// Item 1: over the limit gives one critical mail with count and folders and no repeats (P164, replacing P45's
+// once a day for 3 days). The notice stays open for the rest of its night, so a repeated OnRunEnd or a retry row
+// the same night mails nothing, and a later night's run closes it. Nothing is held: the row stays SUCCESS.
 func TestRunFacts_LargeDeletionNotice(t *testing.T) {
 	g := newRfRig(t)
 	dels := map[string]any{"files": 1234, "folders": rclone.DeletionCount{Folders: []rclone.FolderCount{{Folder: "Clients", Files: 1200}, {Folder: "Tally", Files: 34}}}.Top(10),
@@ -312,18 +313,45 @@ func TestRunFacts_LargeDeletionNotice(t *testing.T) {
 	if err := g.N.OnRunEnd(context.Background(), row, RunEndInfo{}); err != nil {
 		t.Fatal(err)
 	}
-	for day := 1; day <= 3; day++ {
-		g.Env.Clock.Advance(24*time.Hour + time.Minute)
+	// A second row of the same night (a retry) under the limit leaves tonight's notice open and mails nothing.
+	g.rfEnd(t, "cloud", 0, "SUCCESS", rfDetail(false, guard.SerialSame, nil, nil))
+	if inc := g.open(t, "deletion"); len(inc) != 1 {
+		t.Fatalf("same-night retry closed tonight's notice: %+v", inc)
+	}
+	// A second row of the same night still over the limit: same incident, no new mail.
+	g.rfEnd(t, "cloud", 0, "SUCCESS", rfDetail(false, guard.SerialSame, dels, nil))
+	// No repeats: not after a day (the old P45 cadence), not after 7 days (critical reminder does not apply).
+	for _, d := range []time.Duration{24*time.Hour + time.Minute, 7 * 24 * time.Hour} {
+		g.Env.Clock.Advance(d)
 		if err := g.N.Flush(context.Background()); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got := g.mails("[AAM CRITICAL]", tl); got != DeletionMailDays {
-		t.Fatalf("mails after 3 days = %d, want %d", got, DeletionMailDays)
+	if got := g.mails("[AAM CRITICAL]", tl); got != 1 {
+		t.Fatalf("mails after the same night and Flush rounds = %d, want 1", got)
 	}
-	g.rfEnd(t, "cloud", 4, "SUCCESS", rfDetail(false, guard.SerialSame, nil, nil))
+	g.rfEnd(t, "cloud", 9, "SUCCESS", rfDetail(false, guard.SerialSame, nil, nil))
 	if inc := g.open(t, "deletion"); len(inc) != 0 {
-		t.Fatalf("notice still open after its mails: %+v", inc)
+		t.Fatalf("notice still open on a later night: %+v", inc)
+	}
+	if got := g.mails("", tl); got != 1 {
+		t.Fatalf("mails after close = %d, want 1 (no RESOLVED mail for a notice)", got)
+	}
+}
+
+// P164: a large deletion on each of two nights is two events, one mail each; the first night's notice closes on
+// the second night.
+func TestRunFacts_LargeDeletionEachNight(t *testing.T) {
+	g := newRfRig(t)
+	dels := map[string]any{"files": 900, "folders": []rclone.FolderCount{{Folder: "Clients", Files: 900}}, "includes_renames": false,
+		"stats_known": true, "consistent": true, "limit": int64(500), "dest_files_before": int64(9000), "over_limit": true}
+	g.rfEnd(t, "nas", 0, "SUCCESS", rfDetail(false, guard.SerialSame, dels, nil))
+	g.rfEnd(t, "nas", 1, "SUCCESS", rfDetail(false, guard.SerialSame, dels, nil))
+	if got := g.mails("[AAM CRITICAL]", title(faults.CodeDEL01)); got != 2 {
+		t.Fatalf("mails = %d, want 2 (one per night)", got)
+	}
+	if inc := g.open(t, "deletion"); len(inc) != 1 {
+		t.Fatalf("open notices = %+v, want only the second night's", inc)
 	}
 }
 
