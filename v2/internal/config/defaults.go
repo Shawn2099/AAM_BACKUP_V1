@@ -38,6 +38,9 @@ func Default() Config {
 	}
 }
 
+// DefaultNAS returns the [nas] table defaults (P193), for callers that build a NAS section (setup answers).
+func DefaultNAS() NAS { return defaultNAS() }
+
 func defaultNAS() NAS {
 	return NAS{
 		Schedule:              "daily 23:00", // P193: first in the night window

@@ -48,8 +48,6 @@ type Answers struct {
 // NAS defaults, the same as config's [nas] table defaults (config.defaultNAS, unexported there;
 // TestAnswersNASDefaultsMatchConfig keeps them equal).
 const (
-	answersNASSchedule      = "daily 23:00"
-	answersNASMaxHours      = 3
 	answersNASRetentionDays = 90
 )
 
@@ -154,8 +152,8 @@ func (a Answers) ToConfig() config.Config {
 		n := config.NAS{
 			Path:                  a.NASPath,
 			Username:              a.NASUsername,
-			Schedule:              answersNASSchedule,
-			MaxHours:              answersNASMaxHours,
+			Schedule:              config.DefaultNAS().Schedule,
+			MaxHours:              config.DefaultNAS().MaxHours,
 			VersionsRetentionDays: answersNASRetentionDays,
 			ShutdownAfterBackup:   a.NASShutdownAfterBackup,
 		}
