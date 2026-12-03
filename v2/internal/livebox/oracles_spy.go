@@ -53,12 +53,12 @@ type spyCommandRecord struct {
 var spyPathToken = regexp.MustCompile(`[A-Za-z]:\\[^\s"'*?<>|]*|\\\\[^\s"'*?<>|]+`)
 
 // CheckNASOccurrences (GO-SPY-01 for job "backup", GO-SPY-03 for job "weekly_audit"). Per nas occurrence
-// of job: one wake episode, and one shutdown only when every pass is SUCCESS, shutdown_after_backup is
+// of job: one wake episode, and one shutdown only when every pass is good (status.IsGood), shutdown_after_backup is
 // on and AAM woke the NAS. Otherwise no shutdown. NOT_RUN when the job has no nas occurrence.
 func CheckNASOccurrences(id, job string, occ []NASOccurrence) Check {
 	c := Check{
 		ID: id,
-		Expected: fmt.Sprintf("%s nas: wake=1 per occurrence; shutdown=1 only if all passes %s, "+
+		Expected: fmt.Sprintf("%s nas: wake=1 per occurrence; shutdown=1 only if all passes good (%s etc.), "+
 			"shutdown_after_backup and woken by AAM, else 0", job, status.Success),
 	}
 	var problems []string
@@ -355,7 +355,7 @@ func spyAllGood(job string, passes []string) bool {
 			if st != status.Verified && st != status.PendingBackup && st != status.Success {
 				return false
 			}
-		} else if st != status.Success {
+		} else if !status.IsGood(job, st) { // spec 12 AllPassesGood
 			return false
 		}
 	}

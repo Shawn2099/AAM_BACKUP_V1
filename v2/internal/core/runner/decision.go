@@ -106,11 +106,18 @@ func (r *Runner) ApplyDecision(ctx context.Context, q DecisionRequest) (ApplyRes
 
 func (r *Runner) applyAllowDeletes(ctx context.Context, q DecisionRequest, now time.Time) (ApplyResult, error) {
 	fyName := q.FY
-	if fyName == "" {
-		fyName = fy.Of(now).Name()
+	// whole_drive rows have no FY.
+	var cfg *config.Config
+	if r.d.Config != nil {
+		cfg = r.d.Config()
 	}
-	if _, err := fy.Parse(fyName); err != nil {
-		return ApplyResult{}, fmt.Errorf("%w: %v", ErrBadRequest, err)
+	if cfg == nil || cfg.Source.Mode != fy.ModeWholeDrive {
+		if fyName == "" {
+			fyName = fy.Of(now).Name()
+		}
+		if _, err := fy.Parse(fyName); err != nil {
+			return ApplyResult{}, fmt.Errorf("%w: %v", ErrBadRequest, err)
+		}
 	}
 	var res ApplyResult
 	err := r.d.Store.Write(ctx, func(tx *store.Tx) error {

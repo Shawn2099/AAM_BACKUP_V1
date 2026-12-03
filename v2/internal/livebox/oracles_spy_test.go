@@ -58,6 +58,13 @@ func TestLBORA26NASOccurrences(t *testing.T) {
 		oraWantVerdict(t, c, Pass)
 	})
 
+	t.Run("spy01_pass_copy_only_and_locked_are_good", func(t *testing.T) {
+		for _, s := range []status.Status{status.CopyOnly, status.LockedFiles} {
+			c := CheckNASOccurrences("GO-SPY-01", "backup", one(nasBackup([]string{string(s)}, true, true, 1, 1)))
+			oraWantVerdict(t, c, Pass)
+		}
+	})
+
 	t.Run("spy01_pass_shutdown_after_off_no_shutdown", func(t *testing.T) {
 		c := CheckNASOccurrences("GO-SPY-01", "backup", one(nasBackup(success, false, true, 1, 0)))
 		oraWantVerdict(t, c, Pass)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,6 +36,7 @@ type stepFakeTool struct {
 	checkExit    int
 	diffContent  string
 	calls        []string
+	transferArgs []string
 }
 
 func (f *stepFakeTool) CheckVersion(_ context.Context, _ string) (string, string) {
@@ -43,6 +45,9 @@ func (f *stepFakeTool) CheckVersion(_ context.Context, _ string) (string, string
 
 func (f *stepFakeTool) Run(_ context.Context, req rclone.Request) (rclone.Result, error) {
 	f.calls = append(f.calls, req.Step)
+	if req.Step == "transfer" {
+		f.transferArgs = append([]string(nil), req.Args...)
+	}
 	writeStdout := func(data string) (string, int64) {
 		p := filepath.Join(req.RunDir, req.Step+".stdout")
 		_ = os.WriteFile(p, []byte(data), 0o600)
@@ -220,6 +225,10 @@ func TestRUN_M2_GuardsAndVerify(t *testing.T) {
 		if rw2.Status != string(status.Success) {
 			t.Fatalf("expected SUCCESS with decision, got %s (%s)", rw2.Status, rw2.DetailJSON)
 		}
+		// The approved cap, not the normal allowance and not "unlimited", must reach rclone.
+		if got := argValue(tool.transferArgs, "--max-delete"); got != "20" {
+			t.Fatalf("--max-delete = %q, want the approved cap 20 (argv %v)", got, tool.transferArgs)
+		}
 		decAfter, _ := env.DB.GetDecision(ctx, decID)
 		if decAfter.State != "USED" || decAfter.UsedRunID == nil || *decAfter.UsedRunID != rw2.ID {
 			t.Fatalf("expected decision USED by run %d, got %+v", rw2.ID, decAfter)
@@ -258,3 +267,45 @@ func TestRUN_M2_GuardsAndVerify(t *testing.T) {
 }
 
 var _ = fmt.Sprintf
+
+// argValue returns the value following flag in args ("" if absent); "flag=value" is accepted too.
+func argValue(args []string, flag string) string {
+	for i, a := range args {
+		if a == flag && i+1 < len(args) {
+			return args[i+1]
+		}
+		if v, ok := strings.CutPrefix(a, flag+"="); ok {
+			return v
+		}
+	}
+	return ""
+}
+
+// A normal SYNC passes the guard allowance and the cloud time limit to rclone.
+func TestRunnerTransferLimitsReachRclone(t *testing.T) {
+	ctx := context.Background()
+	src := t.TempDir()
+	if err := os.WriteFile(filepath.Join(src, "doc.txt"), []byte("hi"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tool := &stepFakeTool{
+		probeStdout:  `[{"Name":".AAM_TARGET_MOUNTED","IsDir":false}]`,
+		markerStdout: `{"marker_id":"m1"}`,
+		sizeStdout:   `{"count":10,"bytes":1000}`,
+		dryDeletes:   1,
+	}
+	r, env := newM2Runner(t, tool, src)
+	_ = env.DB.SetSetting(ctx, store.KeyAdoptedMarkerID("cloud"), "m1")
+	if _, err := r.RunForeground(ctx, runner.ManualRequest{Job: "backup", Target: "cloud", Actor: "cli:test"}); err != nil {
+		t.Fatal(err)
+	}
+	// 10 destination files, floor 5, 10%: allowance 5.
+	if got := argValue(tool.transferArgs, "--max-delete"); got != "5" {
+		t.Errorf("--max-delete = %q, want 5 (argv %v)", got, tool.transferArgs)
+	}
+	want := (time.Duration(config.Default().Cloud.MaxHours) * time.Hour)
+	got := argValue(tool.transferArgs, "--max-duration")
+	if d, err := time.ParseDuration(got); err != nil || d > want || d < want-time.Minute {
+		t.Errorf("--max-duration = %q, want about %v (argv %v)", got, want, tool.transferArgs)
+	}
+}

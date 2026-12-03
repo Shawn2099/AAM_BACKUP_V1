@@ -48,11 +48,18 @@ func PrepareDecision(ctx context.Context, d Deps, r DecisionRequest) (PreparedDe
 	switch r.Kind {
 	case runner.KindAllowDeletes:
 		fyName := r.FY
-		if fyName == "" {
-			fyName = fy.Of(now).Name()
+		var cfg *config.Config
+		if d.Config != nil {
+			cfg = d.Config()
 		}
-		if _, err := fy.Parse(fyName); err != nil {
-			return PreparedDecision{}, fmt.Errorf("%w: %v", ErrBadRequest, err)
+		// whole_drive rows have no FY.
+		if cfg == nil || cfg.Source.Mode != fy.ModeWholeDrive {
+			if fyName == "" {
+				fyName = fy.Of(now).Name()
+			}
+			if _, err := fy.Parse(fyName); err != nil {
+				return PreparedDecision{}, fmt.Errorf("%w: %v", ErrBadRequest, err)
+			}
 		}
 		src, err := d.Store.NewestWithStatus(ctx, "backup", r.Target, fyName, "COPY_ONLY")
 		if err != nil {

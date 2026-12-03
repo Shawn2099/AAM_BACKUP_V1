@@ -217,8 +217,8 @@ func TestCLK020_SkewedClockSkipsFYActions(t *testing.T) {
 	if res.Status != "FAILED" || res.Fault != fygClk03 {
 		t.Errorf("status %q fault %q, want FAILED %s", res.Status, res.Fault, fygClk03)
 	}
-	if got := fygStepNames(res); !reflect.DeepEqual(got, []string{"clock"}) {
-		t.Errorf("executed steps %v, want only [clock] (fy_folders and fy_deadline skipped)", got)
+	if got := fygStepNames(res); !reflect.DeepEqual(got, []string{"clock", "db_backup"}) {
+		t.Errorf("executed steps %v, want [clock db_backup]: retention, fy_folders and fy_deadline skipped)", got)
 	}
 	if got := fygFolders(t, r.src); len(got) != 0 {
 		t.Errorf("folders %v created on a SKEWED clock, want none (fyOK false)", got)
@@ -250,8 +250,8 @@ func TestCLK020_ForwardSuspectSkipsFYActions(t *testing.T) {
 	if res.Status != "SUCCESS" || res.Fault != "" {
 		t.Errorf("status %q fault %q, want SUCCESS with no fault", res.Status, res.Fault)
 	}
-	if got := fygStepNames(res); !reflect.DeepEqual(got, []string{"clock"}) {
-		t.Errorf("executed steps %v, want only [clock] (fy_folders and fy_deadline skipped)", got)
+	if got := fygStepNames(res); !reflect.DeepEqual(got, []string{"clock", "db_backup", "retention"}) {
+		t.Errorf("executed steps %v, want [clock db_backup retention]: fy_folders and fy_deadline skipped)", got)
 	}
 	if got := fygFolders(t, r.src); len(got) != 0 {
 		t.Errorf("folders %v created on a forward-suspect clock, want none (fyOK false)", got)

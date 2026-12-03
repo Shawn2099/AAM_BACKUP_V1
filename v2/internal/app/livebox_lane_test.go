@@ -349,6 +349,36 @@ func (l *lbLane) churn() error {
 	return nil
 }
 
+// approvalAt is when the injected deletions are approved (10:00, ApproveDays after the first injection).
+func (l *lbLane) approvalAt() time.Time {
+	var first time.Time
+	for _, d := range l.inject {
+		if first.IsZero() || d.Before(first) {
+			first = d
+		}
+	}
+	return first.AddDate(0, 0, l.conf.ApproveDays).Add(10 * time.Hour)
+}
+
+// held is the expected deletions-held state of both targets today, from the injection flags alone.
+func (l *lbLane) held() []livebox.HeldWindow {
+	var first time.Time
+	for day, kind := range l.env.Conf.Inject {
+		d, err := fy.ParseDate(day)
+		if err == nil && kind == "mass_delete" && (first.IsZero() || d.Start().Before(first)) {
+			first = d.Start()
+		}
+	}
+	if first.IsZero() {
+		return nil
+	}
+	var out []livebox.HeldWindow
+	for _, tgt := range []string{livebox.TargetCloud, livebox.TargetNAS} {
+		out = append(out, livebox.ExpectHeld(tgt, l.day.Date.Start(), first, l.conf.ApproveDays))
+	}
+	return out
+}
+
 // ---------------------------------------------------------------- tick, drain
 
 func (l *lbLane) tick() {
@@ -365,6 +395,9 @@ func (l *lbLane) drain(limit time.Time) error {
 	deadline := time.Now().Add(l.conf.DrainCap)
 	lastWake := time.Now()
 	clk := l.env.Clock
+	// A worker is still mailing and shutting the NAS down after its row turns terminal, so the clock
+	// only moves once spy calls and mails have been quiet for a while.
+	quietSince, seen := time.Now(), -1
 	for {
 		rows, err := l.env.DB.ListRuns(l.ctx, store.RunFilter{Limit: 200})
 		if err != nil {
@@ -386,7 +419,10 @@ func (l *lbLane) drain(limit time.Time) error {
 				}
 			}
 		}
-		if !busy {
+		if n := len(l.env.Spies.Calls()) + len(l.env.Sinks.mails()); busy || n != seen {
+			seen, quietSince = n, time.Now()
+		}
+		if !busy && time.Since(quietSince) >= 750*time.Millisecond {
 			if nextNB != nil && nextNB.Before(limit) {
 				clk.Set(*nextNB)
 				l.tick()
@@ -518,7 +554,13 @@ func (l *lbLane) probe(ev livebox.Event) {
 	// On Day 0 at 09:00, nas has not had its first 21:01 backup yet; on Dec 31, maintenance creates the next FY
 	// at 06:00 after cloud's 02:01 backup, so the hero is not green until the next day's cloud backup.
 	isDec31 := l.day.Date.M == time.December && l.day.Date.D == 31
-	if !(l.dayIdx == 0 && name == "0900") && !isDec31 {
+	// Until the user has approved, a held target rightly makes the page not green.
+	held := false
+	for _, w := range l.held() {
+		unapproved := l.conf.ApproveDays <= 0 || !ev.At.After(l.approvalAt())
+		held = held || (w.Incident && unapproved)
+	}
+	if !(l.dayIdx == 0 && name == "0900") && !isDec31 && !held {
 		l.add(livebox.CheckStatusPage(code, body, rows, 2))
 	}
 
@@ -575,6 +617,15 @@ func (l *lbLane) userSlot() {
 			l.add(livebox.Check{ID: "GO-USR-01", Verdict: livebox.Fail, Expected: "admin login", Observed: err.Error()})
 			continue
 		}
+		// Like the dashboard, post the newest held row: an older one is refused as stale.
+		newest, err := l.env.DB.NewestWithStatus(l.ctx, "backup", target, fyName, "COPY_ONLY")
+		if err != nil {
+			l.add(livebox.Check{ID: "GO-USR-01", Verdict: livebox.Fail, Expected: "newest COPY_ONLY row of " + k, Observed: err.Error()})
+			continue
+		}
+		if newest != nil {
+			co.RowID = newest.ID
+		}
 		form := url.Values{"kind": {"allow_deletes"}, "target": {target}, "fy": {fyName}, "from_run_id": {fmt.Sprint(co.RowID)}, "run_now": {"false"}}
 		code, body, _, loc := l.env.webDo(http.MethodPost, "/decisions", form, cookie)
 		if code != http.StatusSeeOther {
@@ -609,7 +660,7 @@ func (l *lbLane) endOfDay() error {
 	e := l.env
 	ctx := l.ctx
 	now := e.Clock.Now()
-	planned := lbPlanned(l.day)
+	planned := livebox.ApplyHeld(lbPlanned(l.day), l.held())
 
 	// Rows, metrics, FY.
 	cs, err := livebox.RowsChecks(ctx, e.DB, planned, now)
@@ -637,7 +688,7 @@ func (l *lbLane) endOfDay() error {
 		bare := strings.Trim(id, "<>")
 		sink = append(sink, livebox.SinkMail{MessageID: id, RcptTo: m.To}, livebox.SinkMail{MessageID: bare, RcptTo: m.To})
 	}
-	rules := livebox.MailRules{AlertRcpts: e.Cfg.Notifications.Alerts, ReportRcpts: e.Cfg.Notifications.Reports, InjectionDays: l.inject}
+	rules := livebox.MailRules{AlertRcpts: e.Cfg.Notifications.Alerts, ReportRcpts: e.Cfg.Notifications.Reports, InjectionDays: l.inject, Held: l.held()}
 	if cs, err = livebox.MailChecks(ctx, e.DB, planned, rules, sink); err != nil {
 		return fmt.Errorf("MailChecks: %w", err)
 	}

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"aam/internal/applog"
@@ -53,6 +54,9 @@ type Deps struct {
 // Notifier is the single alert/notification coordinator.
 type Notifier struct {
 	d Deps
+	// sendMu keeps "is it due?" and the send as one step: workers raise while the tick flushes, and
+	// an incident is only marked mailed after SMTP returns.
+	sendMu sync.Mutex
 }
 
 // New constructs a Notifier.
@@ -488,6 +492,9 @@ func (n *Notifier) raiseWithFollowup(ctx context.Context, ev Event, job, runStat
 		toSend   *store.Incident
 		sendKind string
 	)
+
+	n.sendMu.Lock()
+	defer n.sendMu.Unlock()
 
 	err := n.d.DB.Write(ctx, func(tx *store.Tx) error {
 		inc, err := tx.GetIncident(ctx, key)
@@ -975,6 +982,8 @@ func (n *Notifier) Flush(ctx context.Context) error {
 	if n.d.DB == nil {
 		return nil
 	}
+	n.sendMu.Lock()
+	defer n.sendMu.Unlock()
 	now := n.now()
 	released, err := n.releaseDueHolds(ctx, now)
 	if err != nil {

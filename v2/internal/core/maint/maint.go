@@ -88,8 +88,7 @@ const closeOKReason = "clock_ok"
 // New returns the maintenance job driver (07 s3.2).
 func New(d Deps) *Job { return &Job{d: d} }
 
-// Run executes the daily maintenance steps for row (07 s6.15). Steps 2 (DB backup) and 3 (retention)
-// are not part of this file set and are not run here.
+// Run executes the daily maintenance steps for row (07 s6.15).
 func (j *Job) Run(ctx context.Context, row store.Run) Result {
 	now := j.now()
 	cfg := j.cfg()
@@ -103,6 +102,22 @@ func (j *Job) Run(ctx context.Context, row store.Run) Result {
 	}
 	if res.Fault == "" && clk.Kind == clockcheck.KindSkewed {
 		res.Fault = faults.CodeCLK03
+	}
+
+	// Step 2: DB backup, never gated on clock trust.
+	code, err := j.backupDB(ctx, now)
+	res.Steps = append(res.Steps, StepResult{Name: stepDBBackup, OK: err == nil, Err: errText(err)})
+	if err != nil && res.Fault == "" {
+		res.Fault = code
+	}
+
+	// Step 3: retention, skipped on a SKEWED clock (a purge must not use a wrong date).
+	if clk.Kind != clockcheck.KindSkewed {
+		err := j.purgeOld(ctx, now)
+		res.Steps = append(res.Steps, StepResult{Name: stepRetention, OK: err == nil, Err: errText(err)})
+		if err != nil && res.Fault == "" {
+			res.Fault = faults.CodeSYS13
+		}
 	}
 
 	fyOK := clk.AllowsFYActions()

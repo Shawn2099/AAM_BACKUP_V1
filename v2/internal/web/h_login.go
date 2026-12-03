@@ -14,6 +14,7 @@ type loginPageData struct {
 	layoutData
 	Next    string // validated (s6.6) target that the form sends back as the hidden next field
 	Reauth  bool   // true shows the admin confirm line (reauth=1)
+	Notice  string // success line, e.g. after a password change
 	Message string // "Wrong password." or "Enter the password."; empty on a plain GET
 }
 
@@ -21,7 +22,11 @@ type loginPageData struct {
 func loginPageHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		renderLogin(w, http.StatusOK, safeNext(q.Get("next")), q.Get("reauth") == "1", "")
+		notice := ""
+		if q.Get("done") == "password_changed" {
+			notice = "Password changed. Sign in again."
+		}
+		renderLoginPage(w, http.StatusOK, loginPageData{Next: safeNext(q.Get("next")), Reauth: q.Get("reauth") == "1", Notice: notice})
 	})
 }
 
@@ -57,12 +62,12 @@ func loginSubmitHandler(d ServerDeps, g *loginGate) http.Handler {
 // renderLogin writes the login page with the given status. A render failure is a programming error
 // (the templates are checked at startup), so it becomes the AAM-SYS-13 page.
 func renderLogin(w http.ResponseWriter, status int, next string, reauth bool, msg string) {
-	body, err := renderPage("login", loginPageData{
-		layoutData: layoutData{Title: "Log in"},
-		Next:       next,
-		Reauth:     reauth,
-		Message:    msg,
-	})
+	renderLoginPage(w, status, loginPageData{Next: next, Reauth: reauth, Message: msg})
+}
+
+func renderLoginPage(w http.ResponseWriter, status int, data loginPageData) {
+	data.layoutData = layoutData{Title: "Log in"}
+	body, err := renderPage("login", data)
 	if err != nil {
 		slog.Default().Error("render", "page", "login", "err", err.Error())
 		writeMessage(w, programErrorMessage())

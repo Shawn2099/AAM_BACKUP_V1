@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -611,10 +612,7 @@ func (r *Runner) executeBackupRow(ctx context.Context, row store.Run) {
 	bwLimit := r.transferBWLimit(ctx, row, rcloneKind(tgt.Kind()), cfg)
 	noOutMins := cfg.Rclone.NoOutputMinutes
 
-	limit := time.Duration(cfg.Cloud.MaxHours) * time.Hour
-	if limit <= 0 {
-		limit = 6 * time.Hour
-	}
+	limit := transferHours(row, rcloneKind(tgt.Kind()), cfg)
 	limit = transferMaxDuration(limit, row.DeadlineAt, syncStarted)
 
 	// spec 07 s6.8.2: the NAS --backup-dir is the target's VersionsDir for this pass; cloud has none.
@@ -905,4 +903,20 @@ func (r *Runner) runDailyVerify(
 		SyncStartedAt: syncStarted,
 	})
 	return &dv, false
+}
+
+// transferHours is the --max-duration ceiling before the row deadline is applied: cloud.max_hours for
+// cloud, nas.max_hours for NAS, and the first-upload session budget for a NAS first upload.
+func transferHours(row store.Run, kind rclone.Kind, cfg *config.Config) time.Duration {
+	hours := cfg.Cloud.MaxHours
+	if kind == rclone.KindSMB && cfg.NAS != nil {
+		hours = cfg.NAS.MaxHours
+		if row.DeadlineAt != nil && strings.Contains(row.DetailJSON, `"first_upload"`) {
+			hours = max(hours, FirstUploadSessionHours)
+		}
+	}
+	if hours <= 0 {
+		hours = 6
+	}
+	return time.Duration(hours) * time.Hour
 }
