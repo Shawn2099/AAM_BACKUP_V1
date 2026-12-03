@@ -15,9 +15,13 @@ type FolderCount struct {
 type DeletionCount struct {
 	Files   int           // distinct deleted objects
 	Folders []FolderCount // by top-level folder, most files first, then by name
-	// IncludesRenames is true for the cloud: a renamed file is a delete of the old name plus an upload there
-	// (no rename tracking), so the count is deletions plus renames. The mail says so.
+	// IncludesRenames is always false now: the cloud uses --track-renames (P174), and a rename there logs
+	// `Deleted` for the old name, which CountDeletions drops (it has a `Renamed from` line). Kept for the
+	// stored detail shape. A rename that rclone could not track is a real copy plus delete and is counted.
 	IncludesRenames bool
+	// RenamesExcluded is the number of cloud `Deleted` objects that were the old side of a tracked rename
+	// and so are not in Files.
+	RenamesExcluded int
 	// StatsDeletes is rclone's own `deletes` figure; StatsKnown is false when the log has no stats object
 	// (killed run). Consistent is true only when the stats object is known and equals Files.
 	StatsDeletes int64
@@ -37,7 +41,9 @@ func (d DeletionCount) Top(n int) []FolderCount {
 
 // CountDeletions counts the deletions of a run by the rules of the local experiment (finding 7 to 11):
 // NAS (KindSMB): distinct objects with msg exactly `Moved into backup dir`; cloud (KindGCS): distinct objects
-// with msg exactly `Deleted`. Moves of changed files (plain `Moved (server-side)`) and queued files are never
+// with msg exactly `Deleted` that are not the old name of a `Renamed from` line (--track-renames on GCS logs
+// server-side copy, `Deleted` of the old name, then `<new>: Renamed from "<old>"`; P174). On the NAS a rename
+// logs only `Renamed from` and no `Moved into backup dir`, so nothing is subtracted there. Moves of changed files (plain `Moved (server-side)`) and queued files are never
 // counted, and the stats figures `renames` and `serverSideMoves` are not used. A killed run has no final
 // stats object, so Consistent is false; the lines are then a lower bound. Any other kind counts nothing.
 func CountDeletions(ev Evidence, kind Kind) DeletionCount {
@@ -47,8 +53,17 @@ func CountDeletions(ev Evidence, kind Kind) DeletionCount {
 	case KindSMB:
 		objs = ev.NASDeleted
 	case KindGCS:
-		objs = ev.CloudDeleted
-		d.IncludesRenames = true
+		renamed := make(map[string]bool, len(ev.Renames))
+		for _, r := range ev.Renames {
+			renamed[r.From] = true
+		}
+		for _, o := range ev.CloudDeleted {
+			if renamed[o] {
+				d.RenamesExcluded++
+				continue
+			}
+			objs = append(objs, o)
+		}
 	}
 	d.Files = len(objs)
 	byFolder := map[string]int{}
@@ -67,7 +82,8 @@ func CountDeletions(ev Evidence, kind Kind) DeletionCount {
 	if ev.Stats != nil {
 		d.StatsKnown = true
 		d.StatsDeletes = ev.Stats.Deletes
-		d.Consistent = ev.Stats.Deletes == int64(d.Files)
+		// rclone may or may not add the delete half of a GCS rename to its own `deletes`; either is consistent.
+		d.Consistent = ev.Stats.Deletes == int64(d.Files) || ev.Stats.Deletes == int64(d.Files+d.RenamesExcluded)
 	}
 	return d
 }

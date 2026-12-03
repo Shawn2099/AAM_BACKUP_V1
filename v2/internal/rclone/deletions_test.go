@@ -52,7 +52,7 @@ func TestCountDeletionsCloudReal(t *testing.T) {
 		if d.Files != len(want) || !sameSet(e.CloudDeleted, want) {
 			t.Errorf("%s: counted %d %v, want D+R %v", tc.log, d.Files, e.CloudDeleted, want)
 		}
-		if !d.IncludesRenames || !d.Consistent {
+		if d.IncludesRenames || !d.Consistent {
 			t.Errorf("%s: %+v", tc.log, d)
 		}
 		if n := len(CountDeletions(e, KindSMB).Folders); n != 0 {
