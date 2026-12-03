@@ -229,9 +229,9 @@ func (l *lbLane) faultStart() error {
 	case "source_missing":
 		return away(e.SrcDir, false)
 	case "marker_gone_cloud":
-		return away(filepath.Join(l.mirror(livebox.TargetCloud), target.MarkerName), false)
+		return away(filepath.Join(e.BucketDir, target.MarkerName), false)
 	case "marker_gone_nas":
-		return away(filepath.Join(l.mirror(livebox.TargetNAS), target.MarkerName), false)
+		return away(filepath.Join(e.NASDir, target.MarkerName), false)
 	case "locked_file":
 		// A document left open in an accounting program: changed today, and nobody else may read it.
 		p := filepath.Join(e.SrcDir, l.curFY(), "open_ledger.xlsx")
@@ -400,11 +400,20 @@ func (l *lbLane) recoveryJudge() error {
 			bad = append(bad, r.Target+" "+r.Status+" "+code)
 		}
 	}
+	open, err := l.env.DB.OpenIncidents(l.ctx, nil)
+	if err != nil {
+		return err
+	}
+	for _, inc := range open {
+		if inc.Kind == "ACTION" {
+			bad = append(bad, "still open: "+inc.Key)
+		}
+	}
 	v := livebox.Pass
 	if len(bad) > 0 || !good[livebox.TargetCloud] || !good[livebox.TargetNAS] {
 		v = livebox.Fail
 	}
-	l.add(livebox.Check{ID: "GO-FLT-05", Verdict: v, Expected: name + " on " + d + ": both targets back to SUCCESS two days later",
+	l.add(livebox.Check{ID: "GO-FLT-05", Verdict: v, Expected: name + " on " + d + ": both targets back to SUCCESS and no problem left open two days later",
 		Observed: fmt.Sprintf("good=%v bad=%v", good, bad)})
 	return nil
 }

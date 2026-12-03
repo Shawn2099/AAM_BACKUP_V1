@@ -204,3 +204,22 @@ func TestNTF029_ReopenAfterCloseResetsLifecycle(t *testing.T) {
 		t.Errorf("first_mailed_at not reset to the new lifecycle: old=%v new=%v", oldFirst, inc.FirstMailedAt)
 	}
 }
+
+// The runner hands the notifier no verdicts; they are in the finished row's detail. A guard block
+// must still close, or the dashboard stays red after the cause is repaired.
+func TestGuardBlockClosesFromRowDetail(t *testing.T) {
+	rig := newNTFRig(t, ntfRigOpts{alerts: []string{"ops@example.test"}})
+	key := notify.IncidentKey("blocked", "cloud", "", faults.CodeDST10, "")
+
+	blocked := ntfRun(t, rig.Env, "BLOCKED", ntfCode(faults.CodeDST10), ntfReason("target"), ntfFY("FY26-27"))
+	ntfMustOnRunEnd(t, rig, blocked, notify.RunEndInfo{})
+
+	good := ntfRun(t, rig.Env, "SUCCESS", ntfFY("FY26-27"))
+	good.DetailJSON = `{"verdicts":[{"guard":"TARGET","verdict":"PASS","metrics":{}}]}`
+	ntfMustOnRunEnd(t, rig, good, notify.RunEndInfo{})
+
+	inc := ntfIncident(t, rig.Env, key)
+	if inc == nil || inc.ClosedAt == nil {
+		t.Fatalf("incident = %+v, want closed by the verdicts in the row", inc)
+	}
+}

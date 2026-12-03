@@ -282,8 +282,19 @@ func (n *Notifier) closeMatchingForRun(ctx context.Context, run store.Run, info 
 	if err != nil {
 		return err
 	}
-	verdicts := make([]status.Verdict, len(info.Verdicts))
-	for i, v := range info.Verdicts {
+	// The runner does not pass the verdicts; they are in the row it just finished. Without them
+	// no guard block would ever close.
+	passed := info.Verdicts
+	if len(passed) == 0 && run.DetailJSON != "" {
+		var detail struct {
+			Verdicts []Verdict `json:"verdicts"`
+		}
+		if err := json.Unmarshal([]byte(run.DetailJSON), &detail); err == nil {
+			passed = detail.Verdicts
+		}
+	}
+	verdicts := make([]status.Verdict, len(passed))
+	for i, v := range passed {
 		verdicts[i] = status.Verdict{Guard: v.Guard, Verdict: v.Verdict}
 	}
 	mode := ""
