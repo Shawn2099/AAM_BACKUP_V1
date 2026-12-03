@@ -23,7 +23,7 @@ func cmdMailTest(env Env, args []string) int {
 	fs := flag.NewFlagSet("mail-test", flag.ContinueOnError)
 	fs.SetOutput(env.Stderr)
 	samples := fs.Bool("samples", false, "also send sample templates")
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlags(fs, args); err != nil {
 		return ExitUsage
 	}
 	if fs.NArg() != 0 {

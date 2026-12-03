@@ -19,7 +19,7 @@ func cmdInstall(env Env, args []string) int {
 	reportPath := fs.String("report", "", "write installation report to file")
 	upgrade := fs.Bool("upgrade", false, "upgrade existing installation in place")
 	newBin := fs.String("new-bin", "", "directory containing new binaries for --upgrade")
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlags(fs, args); err != nil {
 		return ExitUsage
 	}
 	if fs.NArg() != 0 {

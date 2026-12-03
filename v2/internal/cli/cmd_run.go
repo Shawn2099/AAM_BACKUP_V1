@@ -64,11 +64,10 @@ func cmdRun(env Env, args []string) int {
 		fmt.Fprintln(env.Stdout, runUsage)
 		return ExitOK
 	}
-	job := args[0]
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
 	fs.SetOutput(io.Discard) // messages are printed below so that they go to the right stream
 	targetName := fs.String("target", "", "backup target (cloud or nas)")
-	if err := fs.Parse(args[1:]); err != nil {
+	if err := parseFlags(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			fmt.Fprintln(env.Stdout, runUsage)
 			return ExitOK
@@ -76,10 +75,15 @@ func cmdRun(env Env, args []string) int {
 		fmt.Fprintf(env.Stderr, "%v\n%s\n", err, runUsage)
 		return ExitUsage
 	}
-	if fs.NArg() > 0 {
-		fmt.Fprintf(env.Stderr, "unexpected argument %q\n%s\n", fs.Arg(0), runUsage)
+	if fs.NArg() == 0 {
+		fmt.Fprintln(env.Stderr, runUsage)
 		return ExitUsage
 	}
+	if fs.NArg() > 1 {
+		fmt.Fprintf(env.Stderr, "unexpected argument %q\n%s\n", fs.Arg(1), runUsage)
+		return ExitUsage
+	}
+	job := fs.Arg(0)
 	if !runJobs[job] {
 		fmt.Fprintf(env.Stderr, "Unknown job %q.\n%s\n", job, runUsage)
 		return ExitUsage

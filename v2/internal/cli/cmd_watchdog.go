@@ -40,7 +40,7 @@ var watchdogRun = watchdog.Run
 func cmdWatchdog(env Env, args []string) int {
 	fs := flag.NewFlagSet("watchdog", flag.ContinueOnError)
 	fs.SetOutput(env.Stderr)
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlags(fs, args); err != nil {
 		return ExitUsage
 	}
 	log, closer, err := applog.Open(env.Paths.LogsDir(), applog.Options{Prefix: "watchdog", Now: env.Now})

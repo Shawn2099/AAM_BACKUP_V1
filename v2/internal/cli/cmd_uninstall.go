@@ -14,7 +14,7 @@ func cmdUninstall(env Env, args []string) int {
 	keepData := fs.Bool("keep-data", true, "keep Root data directory")
 	purge := fs.Bool("purge", false, "remove Root data directory and service account")
 	yes := fs.Bool("yes", false, "confirm --purge without interactive prompt")
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlags(fs, args); err != nil {
 		return ExitUsage
 	}
 	if fs.NArg() != 0 {

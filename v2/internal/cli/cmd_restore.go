@@ -72,7 +72,7 @@ func waitBeforeClose(env Env) {
 func restoreVerb(env Env, args []string) int {
 	flags := flag.NewFlagSet("restore", flag.ContinueOnError)
 	flags.SetOutput(env.Stderr)
-	if err := flags.Parse(args); err != nil {
+	if err := parseFlags(flags, args); err != nil {
 		return ExitUsage
 	}
 	if flags.NArg() != 0 {
