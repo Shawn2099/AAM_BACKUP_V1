@@ -283,11 +283,42 @@ func WithRunFile(base *slog.Logger, path string) (*slog.Logger, io.Closer, error
 	if err != nil {
 		return nil, nil, fmt.Errorf("applog: open run file %s: %w", path, err)
 	}
-	runH := slog.NewJSONHandler(f, &slog.HandlerOptions{
-		Level:       slog.LevelInfo,
-		ReplaceAttr: replaceAttr,
-	})
+	runH := &clockHandler{
+		Handler: slog.NewJSONHandler(f, &slog.HandlerOptions{
+			Level:       slog.LevelInfo,
+			ReplaceAttr: replaceAttr,
+		}),
+		now: clockOf(base.Handler()),
+	}
 	return slog.New(&teeHandler{base: base.Handler(), run: runH}), f, nil
+}
+
+// clockHandler stamps every record with now() before passing it on, so a run file carries the same
+// (injected) clock as the main log.
+type clockHandler struct {
+	slog.Handler
+	now func() time.Time
+}
+
+func (c *clockHandler) Handle(ctx context.Context, r slog.Record) error {
+	r.Time = c.now()
+	return c.Handler.Handle(ctx, r)
+}
+
+func (c *clockHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return &clockHandler{Handler: c.Handler.WithAttrs(attrs), now: c.now}
+}
+
+func (c *clockHandler) WithGroup(name string) slog.Handler {
+	return &clockHandler{Handler: c.Handler.WithGroup(name), now: c.now}
+}
+
+// clockOf returns the clock of a logger made by Open, or the real clock for any other handler.
+func clockOf(h slog.Handler) func() time.Time {
+	if rh, ok := h.(*rotatingHandler); ok && rh.sink != nil && rh.sink.now != nil {
+		return rh.sink.now
+	}
+	return time.Now
 }
 
 // Discard returns a logger that drops all records.

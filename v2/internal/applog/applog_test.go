@@ -115,6 +115,28 @@ func TestLOG007_WithRunFileTee(t *testing.T) {
 	}
 }
 
+// TestLOG007_RunFileUsesInjectedClock verifies run.jsonl is stamped with Options.Now, not real time.
+func TestLOG007_RunFileUsesInjectedClock(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, time.December, 30, 21, 30, 5, 0, buildinfo.IST())
+	base, baseCloser, err := applog.Open(dir, applog.Options{Prefix: "aam", Now: func() time.Time { return now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baseCloser.Close()
+	runFile := filepath.Join(dir, "run.jsonl")
+	tee, runCloser, err := applog.WithRunFile(base.With("job", "j1"), runFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tee.Info("step done")
+	_ = runCloser.Close()
+	b, _ := os.ReadFile(runFile)
+	if !strings.Contains(string(b), `"time":"2026-12-30T21:30:05.000+05:30"`) {
+		t.Fatalf("run file not stamped with injected clock: %s", b)
+	}
+}
+
 // TestLOG009_ConcurrentWriters verifies 10 goroutines x 100 records produce 1000 valid JSON lines.
 func TestLOG009_ConcurrentWriters(t *testing.T) {
 	dir := t.TempDir()
