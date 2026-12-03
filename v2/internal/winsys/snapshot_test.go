@@ -123,7 +123,7 @@ func TestCannotSnapshotReasonAndNetworkPath(t *testing.T) {
 }
 
 func TestToolAllowListAndPaths(t *testing.T) {
-	for _, n := range []string{"powershell", "vssadmin", "icacls", "netsh", "schtasks", "shutdown", "eventcreate", " PowerShell "} {
+	for _, n := range []string{"powershell", "vssadmin", "icacls", "netsh", "schtasks", "shutdown", "eventcreate", "w32tm", " PowerShell "} {
 		if !AllowedTool(n) {
 			t.Errorf("%q not allowed", n)
 		}
