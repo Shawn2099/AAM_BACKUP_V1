@@ -1,0 +1,61 @@
+# Build progress and hand-over (updated 2026-12-03, late)
+
+This file is the place to resume from if the session ends. Branch `aam-rclone-go`, all commits pushed. Target: Windows Server 2016 only for version 1. Decisions are in `DECISIONS.md` (through P157), the design in `ARCHITECTURE.md` (draft 7 marks), the plan in `PLAN.md`, the simulation in `SIMULATION.md` and `HARNESS.md`, UI work deferred to `UI.md` (rows 1 to 42).
+
+## Working rules (owner)
+
+- The main session plans, orchestrates and verifies. Opus and Sonnet agents build; Sonnet and Haiku agents run experiments. Tasks are split small (15 to 45 minutes), four or five agents at a time, at most two on the trial box.
+- Each piece is verified by the main session (`go build ./...`, `go vet ./...`, tests of the touched packages, real-rclone suite where relevant), then committed by file name and pushed.
+- Trial box `innoviztawinserver2016`: full freedom, but never restart or shut down it or the development PC. Old `AamBackup` service may be stopped if needed.
+- Never send wake or shutdown to the development PC. Small uploads only to the bucket.
+- The SMTP password and the GCS key never go into the repo, documents or chat (P150). `docs/experiments/2026-12-03_existing_install_survey.md` stays uncommitted.
+- Only snapshots the program recorded are ever deleted (P151).
+
+## Done and pushed (newest first)
+
+| Commit | Piece |
+|---|---|
+| `a387c7b` | Clock pause mail texts; "Verify now" does not run on an unconfirmed clock; reports and incident closing count the in-run full check; livebox expects no scheduled audit rows |
+| `ce4e501` | Run pipeline proven with real VSS on the trial box (report in `experiments/2026-12-03_pipeline_real_vss_trialbox.md`) |
+| `4832856` | Phase C: time share between years, alternating year order, clock pause (rows stay queued, retried every 5 minutes), retry of an unfinished full check (P120) |
+| `23cdf7a` | Weekly audit job no longer scheduled; "Verify now" reads its own snapshot; `verify.FullCheckDue` |
+| `42385be` | Harness H3: actors, time and mail stand-ins, NAS actor, controller, cleanup ledger; dry 3-day cut ran on the trial box |
+| `ed203bf` | Mail for large deletion (AAM-DEL-01), changed source drive (AAM-SRC-05), no snapshot for 3 nights (AAM-SNP-01), skipped files for 3 nights (AAM-LCK-01, one mail per run) |
+| `8440189` | Phase B part 2: new run pipeline in `core/runner`, flow trace (`flowtrace`), skipped-paths record (migration 005) |
+| `ec4f7f4` | Documents: P152 to P157, architecture, status table |
+| `a4f4dce` | Snapshot layer (`winsys` VSS, `core/snap`, migration 003); watchdog review fixes A to L and N (migration 004) |
+| `1747a21` | Phase B part 1: rclone log evidence, rerun rule, exclude list, deletion counts |
+| `04d6328` | Fix-ups: line endings, livebox build, doctor heartbeat, watchdog mail texts |
+
+## In progress when this was written (work is uncommitted in the tree)
+
+| Task | Files it owns | State |
+|---|---|---|
+| Whole-drive source fix: rclone cannot list the root of a snapshot device path, so a source such as `E:\` fails in the sync. Agent is testing a link or device alias on the trial box and fixing it in the snapshot layer | `winsys/snapshot_alias*.go`, `winsys/dosdevice_*.go`, `winsys/snapshot*.go`, `core/snap/snap.go`, `core/snap/alias_test.go`, `core/runner` read path | Running |
+| Harness H2: the product honours the lab settings file in `testseams` builds only (home, service name, ports, clock offset, time URL, SMTP, NAS stand-in, shutdown stand-in, wake address, bucket stand-in) | `internal/lab/`, `app/lab_wiring*.go`, `app/{app,lifecycle,nas_wiring,service}.go`, `cli/*`, `clockcheck/*`, `cloud/local.go`, `paths/root_*.go`, `paths/imports_test.go`, `setup/*`, `winsys/{service_windows,winsys,labtool_testseams*}.go`, `docs/HARNESS.md` | Running |
+| Flag experiments E1 to E14 subset, E16 (Tally-style write), E17 (backup privilege) on the trial box | `docs/experiments/scripts/flags/*`, report `docs/experiments/2026-12-03_rclone_flags_trialbox.md` | Running |
+| Scheduler after a forward clock jump; AAM-CHK-01 must close only on a clean check | `core/sched`, `core/schedule`, `core/status`, `core/faults`, `notify` tests | Running |
+
+To resume after a break: run `git status`, build and test from `v2/`. If the tree builds and tests pass, the uncommitted work of a finished agent can be reviewed and committed by the file groups above. If a group does not build, finish or revert that group only.
+
+## Next, in order
+
+1. Verify and commit the four tasks above.
+2. Install hook in the harness for the real lab build (after H2), then the demo lane L00 on the trial box: 500 files of 1 to 5 MB, 14 lab days, 4 staff, expected against actual report.
+3. Remaining clock items: a certificate-date error from the time check counts as a wrong clock (`clockcheck/check.go` `fetchDate`); the "clock is back" mail; the runner raises AAM-CLK-03 without its variables; on a clock that cannot be checked the NAS is woken before "Verify now" is refused.
+4. Remaining phases, one small task per package: year handling (final pass, retire, year folder problems), mail and reports round, installer and upgrade, `aam survey`.
+5. Lanes by group on the trial box (demo, outages, NAS off, clock faults, two-year variants), then the soak and release gates G1 to G8 in `ACCEPTANCE.md`.
+6. Decide rclone flags from the experiments (`--check-first`, `--max-backlog`, track-renames) and write them into `ARCHITECTURE.md`.
+
+## Known open points
+
+- Snapshot lost mid-run ends FAILED with reason `snapshot_lost` and no rerun (seen on the trial box).
+- `min_reader_version` was not raised for migration 004; an older binary in a rollback would wipe mail claims.
+- AAM-SVC-01 text only roughly fits a service stuck while starting.
+- Third heartbeat reader in `web/h_health.go`.
+- Stopping the runner just after an audit row ends can lose its incident.
+- Trace gaps: S0 (scheduler) and W1 to W4 (watchdog) are not written; trace files have no retention.
+- Whole-drive mode: a test-write file whose delete failed sits inside the synced tree.
+- Harness: login clash on the NAS could not be produced (error 1312); operator actor never run against a real dashboard.
+- Build-lead choices the owner may overrule: P152 to P157; 3 nights without a snapshot before a critical mail; 5 minute recheck during a clock pause; "Verify now" refused on an unconfirmed clock; support list as config key `notifications.support`.
+- From the client for final acceptance: the real NAS for wake and shutdown, server facts through the survey, a Tally installation or sample data.
