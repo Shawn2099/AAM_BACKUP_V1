@@ -123,6 +123,11 @@ func TestAnswersNASValidateRefuses(t *testing.T) {
 		"broadcast without mac":   func(a *setup.Answers) { a.NASWakeMAC = "" },
 		"password without user":   func(a *setup.Answers) { a.NASUsername = "" },
 		"no firm":                 func(a *setup.Answers) { a.FirmName = " " },
+		"retention 6":             func(a *setup.Answers) { a.NASRetentionDays = 6 },
+		"retention 3651":          func(a *setup.Answers) { a.NASRetentionDays = 3651 },
+		"retention negative":      func(a *setup.Answers) { a.NASRetentionDays = -1 },
+		"cloud hours 24":          func(a *setup.Answers) { a.CloudMaxHours = 24 },
+		"cloud hours negative":    func(a *setup.Answers) { a.CloudMaxHours = -1 },
 	}
 	for name, mut := range cases {
 		a := nasAnswers(src)
@@ -199,5 +204,28 @@ func TestInstallWithNASAnswers(t *testing.T) {
 	}
 	if v, err := sec.Get(secrets.NameNASPassword); err != nil || v != a.NASPassword {
 		t.Fatalf("nas password = %q, %v", v, err)
+	}
+}
+
+// TestAnswersCloudHoursAndRetention: the new keys reach config; left at zero they leave config's defaults.
+func TestAnswersCloudHoursAndRetention(t *testing.T) {
+	a := nasAnswers(t.TempDir())
+	a.CloudMaxHours, a.NASRetentionDays = 3, 30
+	if err := a.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	cfg := a.ToConfig()
+	if cfg.Cloud.MaxHours != 3 || cfg.NAS.VersionsRetentionDays != 30 {
+		t.Fatalf("cloud hours %d, retention %d", cfg.Cloud.MaxHours, cfg.NAS.VersionsRetentionDays)
+	}
+	a.CloudMaxHours, a.NASRetentionDays = 0, 0
+	cfg = a.ToConfig()
+	if cfg.Cloud.MaxHours != config.Default().Cloud.MaxHours || cfg.NAS.VersionsRetentionDays != config.DefaultNAS().VersionsRetentionDays {
+		t.Fatalf("defaults not kept: %d, %d", cfg.Cloud.MaxHours, cfg.NAS.VersionsRetentionDays)
+	}
+	// nas_retention_days without a NAS is refused like every nas_* key.
+	b := setup.Answers{FirmName: "x", SourcePath: `D:\x`, CloudBucket: "b", NASRetentionDays: 30}
+	if err := b.Validate(); err == nil {
+		t.Fatal("nas_retention_days without nas_path accepted")
 	}
 }

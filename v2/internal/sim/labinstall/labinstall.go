@@ -141,6 +141,28 @@ func maxHours(minutes int) int {
 	return max(1, min(23, int(math.Ceil(float64(minutes)/60))))
 }
 
+// windowHours is the run budget that makes a run starting at "HH:MM" stop at the window end "HH:MM"
+// (config has no window key: a run's end is its start plus max_hours). Whole hours, rounded up, 1..23; 0
+// when the lane sets no window or a time does not parse. A window end at or before the start wraps past
+// midnight.
+func windowHours(at, end string) int {
+	var ah, am, eh, em int
+	if end == "" {
+		return 0
+	}
+	if _, err := fmt.Sscanf(at, "%d:%d", &ah, &am); err != nil {
+		return 0
+	}
+	if _, err := fmt.Sscanf(end, "%d:%d", &eh, &em); err != nil {
+		return 0
+	}
+	d := (eh*60 + em) - (ah*60 + am)
+	if d <= 0 {
+		d += 24 * 60
+	}
+	return maxHours(d)
+}
+
 // Answers returns the answers file of the lane (setup.Answers keys; no secrets: they go by set-secret).
 func Answers(in Inputs) ([]byte, error) {
 	if err := in.check(); err != nil {
@@ -163,12 +185,23 @@ func Answers(in Inputs) ([]byte, error) {
 		switch s.Target {
 		case "cloud":
 			a["cloud_schedule"] = "daily " + s.At
+			if h := maxHours(sc.Program.BudgetsMin.Cloud); h > 0 {
+				a["cloud_max_hours"] = h
+			} else if h := windowHours(s.At, sc.Program.Window.End); h > 0 {
+				a["cloud_max_hours"] = h
+			}
 		case "nas":
 			a["nas_path"] = `\\` + p.NASIP + `\` + p.ShareName + `\main`
 			a["nas_username"] = p.NASUser
 			a["nas_schedule"] = "daily " + s.At
 			if h := maxHours(sc.Program.BudgetsMin.NAS); h > 0 {
 				a["nas_max_hours"] = h
+			} else if h := windowHours(s.At, sc.Program.Window.End); h > 0 {
+				a["nas_max_hours"] = h
+			}
+			// Retention: config's own default (nas.versions_retention_days) unless the lane sets it.
+			if sc.Program.RetentionDays > 0 {
+				a["nas_retention_days"] = sc.Program.RetentionDays
 			}
 			if sc.Program.Wake {
 				// The lab build sends every wake packet to wake_addr (loopback), never to this broadcast.
