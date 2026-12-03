@@ -74,6 +74,12 @@ No file was changed and nothing was done on the trial box for this task.
 - `key_removed` event: there is no way to remove a stored secret; add one or mark the event "not available".
 - Then the 3-day cut `L00c_demo_cut.toml` on the trial box with the real lab build.
 
+Built 2026-12-03 (branch of the install-hook agent, not yet run on the trial box): answers NAS fields (`setup/answers.go`); ledger kinds for the lab service, task, dashboard rule and event source, exact lab names only (`sim/ledger`); fake bucket key (`sim/fakekey`); install driver (`sim/labinstall`, `cmd/aamsim/install_windows.go`, `aamsim run --aam <lab aam.exe> --rclone <rclone.exe>`); `key_removed`/`key_restored` marked not available. Still needed before the 3-day cut:
+
+- Blocker (in `config`, not changed here): `config.Validate` with `DefaultEnv()` refuses `nas.path` on 192.0.2.x whenever the NAS actor has that address on the loopback interface ("must not be this machine"). It is called by `config.Save` at install, by service start (`app/lifecycle.go`) and by most verbs. The lab needs the same TEST-NET-1 exception there that `app.labNASDeps` makes for the nas target.
+- Year mode: the product puts the NAS `_versions` folder under `nas.path` (`\\<ip>\<share>\main\_versions`), the judge expects `<share>\_versions`.
+- Window, check days and retention of the scenario have no answers keys; the lab install keeps the config defaults.
+
 ## State at the end of the session (2026-12-03, about 21:00). This section overrides "In progress" above
 
 The working tree is clean; everything is committed and pushed. Only `docs/experiments/2026-12-03_existing_install_survey.md` is left uncommitted on purpose.
