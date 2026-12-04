@@ -86,6 +86,7 @@ func (c *controller) installProduct() error {
 		return err
 	}
 	c.productInstalled = true
+	c.lapseWatchdogTask()
 	how := "installed"
 	if !fresh {
 		how = "reinstalled (existing lab home)"
