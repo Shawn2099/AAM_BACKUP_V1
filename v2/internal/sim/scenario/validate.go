@@ -52,7 +52,7 @@ var officeParams = map[string]map[string]string{
 	"delete_folder":        {"path": "string"},
 	"create_year_folder":   {"name": "string"},
 	"save_outside_year":    {"files": "int", "folder": "string"},
-	"deny_file":            {"path": "string", "hours": "float"},
+	"deny_file":            {"path": "string", "hours": "float", "change": "bool"},
 	"deny_folder":          {"path": "string", "hours": "float"},
 	"tally_overnight":      {"lock": "string"},
 	"open_overnight":       {"files": "int"},
@@ -454,6 +454,38 @@ var yearLikeRe = regexp.MustCompile(`(?i)^FY[ _-]?([0-9]{2}|[0-9]{4})(?: ?[-_] ?
 // LooksLikeYear reports whether a folder name is a year folder name such as "FY26-27" (the harness's own
 // copy of the rule; it does not import the product's year package).
 func LooksLikeYear(name string) bool { return yearLikeRe.MatchString(strings.TrimSpace(name)) }
+
+// YearStartOf returns the starting calendar year of a year folder name ("FY26-27" -> 2026), 0 when the
+// name is not a year folder.
+func YearStartOf(name string) int {
+	m := yearLikeRe.FindStringSubmatch(strings.TrimSpace(name))
+	if m == nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(m[1])
+	if len(m[1]) == 2 {
+		n += 2000
+	}
+	return n
+}
+
+// ClosedBefore is the judge's open-year rule (judge.Options.ClosedBefore, P191, P194): in year mode,
+// years that started before the financial year of the lane's first day are closed and never backed up
+// by the program. 0 (nothing closed) in whole mode.
+func (s *Scenario) ClosedBefore() int {
+	if s.Program.Mode != "year" {
+		return 0
+	}
+	return FYStart(s.DayDate(1))
+}
+
+// OpenYear reports whether the year folder name is open by ClosedBefore (true for a name that is not a
+// year folder, and for every name in whole mode).
+func (s *Scenario) OpenYear(name string) bool {
+	cb := s.ClosedBefore()
+	y := YearStartOf(name)
+	return cb == 0 || y == 0 || y >= cb
+}
 
 // ParseSize parses "1.5GB", "512KB", "300" (bytes). Units are binary (1 KB = 1024 bytes).
 func ParseSize(s string) (int64, error) {

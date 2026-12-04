@@ -111,6 +111,33 @@ func unavailable() error {
 	return &winsys.SnapError{Kind: winsys.ErrSnapUnavailable, RV: -1, Text: "Initialization failure"}
 }
 
+// The ledger's created_at is on the program's clock (as intent_at and deleted_at are), not Windows'
+// InstallDate: in the lab (L00d) the two clocks differ by days.
+func TestCreatedAtUsesProgramClock(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	windows := t0.Add(-40 * 24 * time.Hour)
+	e.fake.Now = func() time.Time { return windows }
+	l, err := e.m.Acquire(ctx, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Snapshot.CreatedAt.Equal(t0) {
+		t.Fatal("test setup: the fake VSS must report a different creation time")
+	}
+	r := e.rows(t)
+	if len(r) != 1 || r[0].CreatedAt == nil || !r[0].CreatedAt.Equal(t0) || !r[0].IntentAt.Equal(t0) {
+		t.Fatalf("rows = %+v, want intent_at and created_at %s", r, t0)
+	}
+	e.clk.t = t0.Add(time.Minute)
+	if err := l.Release(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.rows(t); r[0].DeletedAt == nil || !r[0].DeletedAt.Equal(t0.Add(time.Minute)) || !r[0].CreatedAt.Equal(t0) {
+		t.Fatalf("after release rows = %+v", r)
+	}
+}
+
 func TestAcquireReleaseHappyPath(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)

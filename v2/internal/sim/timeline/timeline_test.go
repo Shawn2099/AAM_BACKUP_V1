@@ -15,6 +15,23 @@ import (
 
 func at(d, h, m int) time.Time { return time.Date(2026, 12, d, h, m, 0, 0, buildinfo.IST()) }
 
+// TestMailBounds: consecutive rows' mail windows meet at the morning judgment, so a mail held overnight
+// and sent just after it (L00d RUN-04, 07:30:04) and a morning report (09:45) land in a row.
+func TestMailBounds(t *testing.T) {
+	ja := 7*time.Hour + 30*time.Minute
+	f1, t1 := MailBounds(at(30, 0, 0), 1, ja)
+	f2, t2 := MailBounds(at(31, 0, 0), 2, ja)
+	if !f1.IsZero() || !t1.Equal(at(31, 7, 30)) || !f2.Equal(t1) || !t2.Equal(time.Date(2027, 1, 1, 7, 30, 0, 0, buildinfo.IST())) {
+		t.Fatalf("bounds: [%v %v) [%v %v)", f1, t1, f2, t2)
+	}
+	f3, _ := MailBounds(time.Date(2027, 1, 1, 0, 0, 0, 0, buildinfo.IST()), 3, ja)
+	for _, m := range []time.Time{time.Date(2027, 1, 1, 7, 30, 4, 0, buildinfo.IST()), time.Date(2027, 1, 1, 9, 45, 29, 0, buildinfo.IST())} {
+		if m.Before(f3) || !m.Before(f3.Add(24*time.Hour)) {
+			t.Errorf("mail at %v not in night 3's window from %v", m, f3)
+		}
+	}
+}
+
 func TestMergeAndNight(t *testing.T) {
 	jr := []journal.Rec{
 		{Seq: 1, T: at(22, 10, 5), Op: journal.OpWrite, Kind: "create", Path: "FY26-27/a.pdf", Actor: "staff1"},

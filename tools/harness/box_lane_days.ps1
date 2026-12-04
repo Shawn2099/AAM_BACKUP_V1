@@ -19,7 +19,8 @@
 # lane's folder) as well as the status file in the kit folder.
 #
 # A day "fails" when aamsim exits non-zero, or (with -StopOnDiff, the default) when the day's row has judge
-# differences. The lane's state, results and box objects are kept for inspection; resume with -FromDay N.
+# differences. -NoStopOnDiff runs every day (`-StopOnDiff $false` binds only under -Command, not -File).
+# The lane's state, results and box objects are kept for inspection; resume with -FromDay N.
 # It never touches C:\AAMBackup* or the AamBackup services.
 param(
     [string]$Kit = 'C:\aam_labkit',
@@ -28,11 +29,13 @@ param(
     [int]$ToDay = 3,
     [string]$LabRoot = 'C:\aam_sim',
     [bool]$StopOnDiff = $true,
+    [switch]$NoStopOnDiff,   # run every day even with judge differences (a [bool] cannot be given with -File)
     [string]$NasSecretDpapi = '',
     [string]$NasSecretKey = 'nas_password',
     [string]$LogDir = ''
 )
 $ErrorActionPreference = 'Stop'
+if ($NoStopOnDiff) { $StopOnDiff = $false }
 $sc = Join-Path $Kit $Scenario
 $name = (Select-String -Path $sc -Pattern '^name\s*=\s*"(L\d\d[^"_]*)' | Select-Object -First 1).Matches.Groups[1].Value
 $base = Join-Path $LabRoot $name
@@ -69,6 +72,10 @@ for ($d = $FromDay; $d -le $ToDay; $d++) {
     if ($resume) { $a += '--resume' }
     $a += $sc
     Status "day $d start: aamsim $($a -join ' ')"
+    # The mail sink (<lane>\results\mail\mail-NNNNNN.eml): the chunk's mails are the files it adds. The day
+    # row's list is kept too; it is the mails in the row's window (L00d: the row and the sink disagreed).
+    $sink = Join-Path $base 'results\mail'
+    $mailsBefore = @(Get-ChildItem -Path $sink -Filter 'mail-*.eml' -ErrorAction SilentlyContinue).Count
     $p = Start-Process -FilePath "$Kit\aamsim.exe" -ArgumentList $a -WorkingDirectory $Kit -NoNewWindow -PassThru `
         -RedirectStandardOutput $out -RedirectStandardError "$out.err"
     $null = $p.Handle # cache the handle now, or ExitCode comes back empty after the exit (Windows PowerShell 5.1)
@@ -78,8 +85,14 @@ for ($d = $FromDay; $d -le $ToDay; $d++) {
     $res = Join-Path $base 'results'
     if (Test-Path $res) { Copy-Item $out, "$out.err" $res -Force -ErrorAction SilentlyContinue }
     $row = Join-Path $res ("day-{0:D2}.json" -f $d)
-    $judge = '(no day row)'
-    if (Test-Path $row) { $j = Get-Content $row -Raw | ConvertFrom-Json; $judge = "$($j.judge); targets: " + (($j.targets | % { "$($_.name)=$($_.judge)" }) -join ', ') + "; mails $(@($j.mails | Where-Object { $_ }).Count)" }
+    $mailsNew = @(Get-ChildItem -Path $sink -Filter 'mail-*.eml' -ErrorAction SilentlyContinue).Count - $mailsBefore
+    $judge = "(no day row); mails sent $mailsNew"
+    if (Test-Path $row) {
+        $j = Get-Content $row -Raw | ConvertFrom-Json
+        # @($null).Count is 1 in PowerShell: count only real subjects (JSON "mails": null is none).
+        $inRow = @($j.mails | Where-Object { $_ }).Count
+        $judge = "$($j.judge); targets: " + (($j.targets | % { "$($_.name)=$($_.judge)" }) -join ', ') + "; mails sent $mailsNew (day row lists $inRow)"
+    }
     Status "day $d end: exit $code; $judge"
     if ("$code" -ne '0') { Status "STOP: aamsim exit $code on day $d (nothing purged)"; exit 1 }
     if ($StopOnDiff -and $judge -like '*differences*') { Status "STOP: judge differences on day $d (nothing purged)"; exit 1 }

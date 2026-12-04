@@ -67,6 +67,21 @@ func NightBounds(day time.Time) (time.Time, time.Time) {
 	return s, s.Add(24 * time.Hour)
 }
 
+// MailBounds returns the window of mails that belong to the row of lab night n: from the morning
+// judgment before it (day n at judgeAt; for night 1, from the lane's start) to the morning judgment after
+// it (day n+1 at judgeAt). The windows of consecutive rows meet, so every mail is in exactly one row.
+// NightBounds is not used for mails: a mail held overnight and sent after the morning judgment (L00d,
+// RUN-04 at 07:30:04) fell between night 2's and night 3's windows.
+func MailBounds(day time.Time, n int, judgeAt time.Duration) (time.Time, time.Time) {
+	l := day.In(buildinfo.IST())
+	mid := time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, buildinfo.IST())
+	from := mid.Add(judgeAt)
+	if n <= 1 {
+		from = time.Time{}
+	}
+	return from, mid.AddDate(0, 0, 1).Add(judgeAt)
+}
+
 // Between returns the entries with from <= T < to.
 func Between(es []Entry, from, to time.Time) []Entry {
 	var out []Entry

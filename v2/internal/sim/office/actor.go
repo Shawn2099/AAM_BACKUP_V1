@@ -582,6 +582,15 @@ func (a *Actor) pickFile(ok func(string) bool) string {
 	return ""
 }
 
+// pickOpenFile is pickFile limited to the lane's open years (Scenario.OpenYear, the judge's ClosedBefore
+// rule): a dated event aimed at a random file must hit a year the program backs up, or it shows nothing
+// (L00d: deny_file landed in the closed FY25-26).
+func (a *Actor) pickOpenFile(ok func(string) bool) string {
+	return a.pickFile(func(f string) bool {
+		return a.sc.OpenYear(topDir(f)) && (ok == nil || ok(f))
+	})
+}
+
 func topDir(rel string) string {
 	if i := strings.IndexByte(rel, '/'); i >= 0 {
 		return rel[:i]
