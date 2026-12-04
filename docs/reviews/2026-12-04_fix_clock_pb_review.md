@@ -8,10 +8,12 @@ Marks: **[run]** = tested here; **[code]** = read in the code, not run.
 
 ## 1. Verdict
 
-**Merge after one change (C1). One more change (C2) must be in before the L20 rerun.**
+**Merge after two small changes (C1, C3). One more change (C2) must be in before the L20 rerun.**
 
-- The branch is correct and small. Nothing in it should be removed, and nothing more needs to be built for v1 except C1.
+- The branch is sound and small. Nothing in it should be removed, and nothing more needs to be built for v1 except C1 and C3.
+- **Limit that this branch does not change (P232):** with the date years back, the mail server's certificate fails, so no clock mail can be sent. "Backups never pause silently" is then met only by the dashboard and the Event Log, not by mail.
 - C1: the clock mail's own 7-day reminder must still go out during its episode. Without it, a pause of days sends one mail and then nothing, because PB1 also quiets the watchdog's morning check.
+- C3: one mail burst is left in the new RESOLVED rule: about 60 RESOLVED mails, one a minute, in the hour before a future `closed_at` is reached. Proven by a test here; the fix is to delete one condition.
 - C2: the builder's open point 3 (uptime from the wall clock) is **not a fault in the release program**. It is a fault in the lab build and in fake-clock tests. It must be fixed before L20 plays its backward-clock day, or that day shows a silent pause the real program does not have.
 - Open point 2 (`baseline_since`): accept for v1 and write it down as a known limit.
 
@@ -25,6 +27,13 @@ A trial merge of `fix-clock-pb` into `origin/aam-rclone-go` in a scratch worktre
 - `go test -tags livebox ./internal/livebox/`: pass.
 - `go vet` and `go test` with `-tags sim` on `./internal/sim/...` and `./cmd/aamsim/`: pass.
 
+A probe test on a scratch copy of the branch (since removed), for C3: **[run]**
+
+- As `TestPB2ResolvedAfterForwardJumpSentOnce`, then the clock is moved to 2 hours before `closed_at` and flushed each minute for 4 hours: **63 mails, not 2.**
+- With the C3 change: 2 mails, and the `notify`, `app` and `watchdog` tests all pass.
+
+Note on the brief: audit-stop (dbad99f) and the clock-ahead net (c774ad9) are already in the base 1289d2e, not new on the target branch.
+
 ## 3. (a) Is each change the root-cause fix, correct and minimal?
 
 | Piece | Does v1 need it? | Finding |
@@ -35,7 +44,7 @@ A trial merge of `fix-clock-pb` into `origin/aam-rclone-go` in a scratch worktre
 | Flush: first-mail resend | Yes | Without it a real alert is not mailed for as long as the jump. One condition. |
 | Flush: reminder and `reminderCoolingDown` | Yes | Without it the reminder of a critical alert waits for the length of the jump. The second condition in `reminderCoolingDown` is needed: without it a failed reminder would be tried every minute. |
 | `held_until`: `store.HeldAfter`, `HeldFutureLimit` | Yes | The scheduler's clock-ahead net ends the follow-up row without telling notify **[code]** `sched.endClockAhead`, so nothing else releases this hold. Without the piece a real failure mail waits for the length of the jump. |
-| `flushResolved`: future `closed_at` | Yes, the most important PB2 piece | At the base this is a **mail loop, not a delay** **[code]**: with `closed_at` in the future, a RESOLVED mail sent at the true time is dated before it, the query `ClosedWithoutResolved` never counts it, and the mail is sent again on every flush (each minute) until true time reaches `closed_at`. The branch closes it and tests it (`TestPB2ResolvedAfterForwardJumpSentOnce`). |
+| `flushResolved`: future `closed_at` | Yes, **with C3** | At the base the RESOLVED mail waits until the future date (a failed attempt dated then keeps cooling). The branch sends it at once and then treats "the newest attempt is a sent RESOLVED" as done, but only while `closed_at` is more than 1 hour ahead. In the last hour before `closed_at` that rule is off, the query `ClosedWithoutResolved` still cannot see the sent mail (it is dated before `closed_at`), and the mail is sent on every flush until `closed_at` is reached **[run]**. `TestPB2ResolvedAfterForwardJumpSentOnce` stops after 3 hours and does not reach it. |
 | Flush: no RESOLVED retries during an episode | Yes | Closes the other loop of the fix plan (true `closed_at`, clock back, a failing RESOLVED mail tried every minute for the whole pause). |
 | Flush: no reminders during an episode | **Too broad: see C1** | It also stops the clock mail's own reminder. |
 | Dest-off report (`sched/destoff.go`) | Small; keep | One condition. It is reached only after the clock check passed, so the fixed `true` is right. |
@@ -47,7 +56,7 @@ A trial merge of `fix-clock-pb` into `origin/aam-rclone-go` in a scratch worktre
 Paths looked at for a mail that loops, is lost, or a hold released early:
 
 - **Hold released early: none under a right clock** **[code]**. The longest true hold is 2 h 30 min from now (`HeldUntil`: retry `not_before` at most now + 30 min, plus 2 h). The limit is now + 3 h 30 min. Tested (`TestPB2FreshHoldNotReleasedEarly`).
-- **Loop: none found.** During an episode tolerance is off, so a reminder is tried only when `now` is at or after `last_sent_at` + 7 days. Its failed attempt is then dated after `last_sent_at` and cools for 30 minutes. This holds for C1 as well.
+- **Loop: one, in `flushResolved` (C3).** None in the reminder path: during an episode tolerance is off, so a reminder is tried only when `now` is at or after `last_sent_at` + 7 days. Its failed attempt is then dated after `last_sent_at` and cools for 30 minutes. This holds for C1 as well.
 - **Lost mail, accepted:** the RESOLVED mail of another alert whose first attempt failed, if a clock episode then lasts longer than 7 days (the retry window counts from `closed_at`). A RESOLVED mail only; accept.
 - **First mails during a backward episode:** an alert opened before the episode and not yet mailed is not retried until the clock is right (its last attempt looks future). Delayed, not lost. Accept.
 
@@ -101,6 +110,12 @@ Small gaps, all accepted for v1 (duplicate or late mail only, P230):
 - Add one test in `notify/clock_pb2_test.go`: an open episode with the clock back, AAM-CLK-03 mailed once; advance 7 days: exactly one reminder. Then with failing sends: no more than one attempt per 30 minutes. An open critical alert of another class gets no reminder in the same period.
 - Keep `TestPB2BackwardClockNoReminderLoop` unchanged; it must still pass.
 
+**C3 (before merge).** `v2/internal/notify/notify.go`, in `flushResolved`, inside `cooling`:
+
+- Change `if closedFuture && last.Kind == "RESOLVED" && last.Outcome == string(mail.SENT) {` to `if last.Kind == "RESOLVED" && last.Outcome == string(mail.SENT) {`. A sent RESOLVED mail as the newest attempt means there is nothing left to send, whatever `closed_at` says.
+- Safe for an alert that opens and closes again **[code]**: `PutIncident` rewrites every column on reopening, and a closed alert is listed only when it was mailed after that, so its newest attempt is then never the old RESOLVED mail.
+- Extend `TestPB2ResolvedAfterForwardJumpSentOnce`: after the 3 hours, set the clock to 2 hours before `closed_at` (and the clock state's last good time just before that), flush each minute for 4 hours, and expect still 2 mails.
+
 **C2 (before the L20 rerun; after `origin/aam-rclone-go` is merged in).** `v2/internal/app/app.go`:
 
 - After `mono` is chosen, keep the seam's start value when the seam is set, and build `Uptime` from it:
@@ -118,4 +133,4 @@ Small gaps, all accepted for v1 (duplicate or late mail only, P230):
 
 **Not to do for v1:** no change to `ToleratesFutureStamps` for a zero last good time, no filter of clock-ahead rows in `MaxStartedAt`, no `baseline_since` fix, no `labdb` mirror rule now.
 
-After C1: run `tools/ci.ps1`, then the `sim` and `livebox` tagged tests as in section 2.
+After C1 and C3: run `tools/ci.ps1`, then the `sim` and `livebox` tagged tests as in section 2.
