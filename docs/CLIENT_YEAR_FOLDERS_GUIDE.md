@@ -45,6 +45,13 @@ The product does not distinguish US (calendar-year) work from Indian work (P243)
 - We upload the archive folder once by hand, outside the program, if the client wants it on the NAS and in the bucket (P178, CFG-8). Later changes inside it are not backed up.
 - A closed year stays at the destinations as it is (P179). Nothing is moved or deleted at the year change, and staff must not move client folders between year folders in April (P205).
 
+## After 31 March (P253)
+
+- On the night of 1 April the program makes a final backup of last year's folder. After that it stops backing up last year's folder.
+- Any change to last year's folder after that night is **not backed up**, and there is **no warning**.
+- Save new work in the new year's folder.
+- If you must change last year's files after 1 April, tell us first.
+
 ## What year mode does not back up
 
 Everything outside the year folders: the archive folder, loose files in the drive root, other top-level folders. The client's report shows Tally, Winman, Access and SQL Server data on the server (P167). **Program data kept outside the year folders is not backed up in v1** (P242). Examples: Tally, Access or SQL Server data folders (P167). The client is told so in writing at install. Ask the client where that data lives, so the written note is accurate.
