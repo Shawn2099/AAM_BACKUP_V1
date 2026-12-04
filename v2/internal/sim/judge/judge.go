@@ -325,6 +325,22 @@ func normPath(p string) string {
 	return strings.Trim(strings.ReplaceAll(p, `\`, "/"), "/")
 }
 
+// ignoredFunc reports the paths that are never expected at a destination (control files, never-backed-up
+// names, uncopiable names, closed years, files outside the year folders in year mode).
+func (o Options) ignoredFunc() func(string) bool {
+	return func(p string) bool {
+		if p == MarkerName || IsProductControlFile(p) || IsNeverBackedUp(path.Base(p)) || HasUncopiableName(p) {
+			return true
+		}
+		if o.Mode == "year" && o.ClosedBefore > 0 {
+			if y := yearStart(p); y > 0 && y < o.ClosedBefore {
+				return true
+			}
+		}
+		return o.Mode == "year" && !inYearFolder(p)
+	}
+}
+
 // Judge runs the checks.
 func Judge(o Options) (*Result, *Ledger, error) {
 	if o.Journal == nil {
@@ -358,17 +374,7 @@ func Judge(o Options) (*Result, *Ledger, error) {
 	for _, s := range o.Skipped {
 		skipped[strings.ToLower(normPath(s))] = true
 	}
-	ignored := func(p string) bool {
-		if p == MarkerName || IsProductControlFile(p) || IsNeverBackedUp(path.Base(p)) || HasUncopiableName(p) {
-			return true
-		}
-		if o.Mode == "year" && o.ClosedBefore > 0 {
-			if y := yearStart(p); y > 0 && y < o.ClosedBefore {
-				return true
-			}
-		}
-		return o.Mode == "year" && !inYearFolder(p)
-	}
+	ignored := o.ignoredFunc()
 
 	res := &Result{Start: o.Start, End: o.End, Dest: o.Dest, Versions: o.Versions, Mode: o.Mode, DestFiles: len(dest.exact), VersionFiles: nv}
 	main := Check{Name: MainCopy}
