@@ -92,6 +92,8 @@ For the owner, low priority: was P201 (the morning check is per open year; mail 
 
 ## Rules
 
+- **Reviews (owner, 2026-12-04):** one combined Fable review for a batch of fixes, not one per fix; merge the batch after it. At most one short follow-up combined review if it finds issues.
+
 - v1 feature freeze: fixes and proofs only (P217).
 - Core first, keep it simple (P230 and the owner's rule of 2026-12-04: duplicate mails are fine, the core backup comes first).
 - Long runs are detached, with a status file, a stop file and resume. Never delete evidence or logs (owner rule); copy evidence first.
