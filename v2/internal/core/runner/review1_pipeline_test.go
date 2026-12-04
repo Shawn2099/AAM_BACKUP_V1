@@ -202,8 +202,16 @@ func TestR1_5_QuickCheckNeedsEveryCopiedFileCompared(t *testing.T) {
 		}
 		g.wantStatus(rows[0].ID, "CHECK_FAILED", "could_not_check", "AAM-CHK-02")
 	})
-	t.Run("vanished since the copy is excused", func(t *testing.T) {
+	t.Run("missing from the snapshot is never excused", func(t *testing.T) {
 		g := newPipeRig(t, pipeOpts{})
+		g.tool.on("transfer", pStep{log: []map[string]any{lnCopied("doc.txt"), lnCopied("moved.txt"), lnStats(2, 0, 0)}})
+		g.tool.on("check", pStep{exit: 0, diff: "= doc.txt\n"})
+		rows := g.occurrence("cloud", nil)
+		g.run(context.Background(), rows[0])
+		g.wantStatus(rows[0].ID, "CHECK_FAILED", "could_not_check", "AAM-CHK-02")
+	})
+	t.Run("vanished from the live drive since the copy is excused", func(t *testing.T) {
+		g := newPipeRig(t, pipeOpts{noSnap: true})
 		g.tool.on("transfer", pStep{log: []map[string]any{lnCopied("doc.txt"), lnCopied("moved.txt"), lnStats(2, 0, 0)}})
 		g.tool.on("check", pStep{exit: 0, diff: "= doc.txt\n"})
 		rows := g.occurrence("cloud", nil)

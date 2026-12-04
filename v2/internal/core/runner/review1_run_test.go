@@ -30,12 +30,13 @@ func TestR1_3_StoreWriteFailureBacksOff(t *testing.T) {
 	cfg.Source.Mode = "whole_drive"
 	cfg.Cloud.Bucket = "bucket"
 	var picks, ticks atomic.Int64
+	ntf := &fakeNotifier{}
 	r, err := runner.New(runner.Deps{
 		DiskFree: diskfree.Fake,
 		Store:    env.DB,
 		Tool:     withLog(fakeTool{exit: 0}),
 		Targets:  map[string]target.Target{"cloud": realStubTarget{name: "cloud"}},
-		Notify:   &fakeNotifier{},
+		Notify:   ntf,
 		Config:   func() *config.Config { picks.Add(1); return &cfg },
 		Paths:    env.Paths,
 		Now:      time.Now,
@@ -94,6 +95,9 @@ func TestR1_3_StoreWriteFailureBacksOff(t *testing.T) {
 	}
 	if ticks.Load() == 0 {
 		t.Fatal("no TickInterval wait")
+	}
+	if len(ntf.ended) != 0 || len(ntf.pings) != 0 {
+		t.Fatalf("notify told of %d rows and %d pings for rows that were never written (mail per attempt)", len(ntf.ended), len(ntf.pings))
 	}
 	if leaves > 0 {
 		t.Fatalf("%d run folders left by attempts that could not start", leaves)

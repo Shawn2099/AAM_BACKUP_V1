@@ -139,9 +139,11 @@ func (b *backupRun) quickCheck(ctx context.Context, p *passRow, copied []string,
 		}
 	}
 	// A listed file with no entry was not compared: rclone check skips, without an error, a listed file it cannot
-	// find at the source. One that is gone from the source now was deleted or moved since the copy (R1-5).
+	// find at the source. One that is gone from the source now was deleted or moved since the copy (R1-5). Only a
+	// pass that read the live drive can lose a file: nothing vanishes from a snapshot, so there a missing entry is
+	// never excused (it would hide a path-form mismatch between the list and the check).
 	var vanished map[string]bool
-	if parsed {
+	if parsed && b.snap != nil && b.snap.FromDrive() {
 		var notSeen []string
 		for _, c := range copied {
 			if !inDiff[verify.NormPath(c)] {

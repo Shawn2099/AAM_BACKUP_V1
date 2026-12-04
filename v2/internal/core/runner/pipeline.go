@@ -280,7 +280,6 @@ func (b *backupRun) startRow(ctx context.Context, p *passRow, now time.Time) {
 		// The row stays QUEUED and is tried again a tick later: its new, empty run folder goes, so a store that
 		// cannot be written does not leave a folder per attempt (R1-3).
 		_ = os.Remove(rdir.Path)
-		b.writeFailed = true
 		b.finishPass(ctx, p, failTerm(faults.CodeSYS13), false, nil, "mark_running")
 		return
 	}
