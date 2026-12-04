@@ -286,10 +286,15 @@ func (b *backupRun) repairVersionsDir(fy, syncDir string) string {
 	if !ok || syncDir == "" {
 		return syncDir
 	}
-	now := b.r.now()
-	d := v.VersionsDir(fy, now)
-	if d == syncDir {
-		d = v.VersionsDir(fy, now.Add(time.Minute))
+	return ownVersionsDir(v, fy, b.r.now(), syncDir)
+}
+
+// ownVersionsDir is the `_versions` folder of an attempt that starts at at and must not share taken, an earlier
+// attempt's folder of the same night: the stamp has minute resolution, so an equal one moves one minute on.
+func ownVersionsDir(v target.Versioned, fy string, at time.Time, taken string) string {
+	d := v.VersionsDir(fy, at)
+	if d == taken {
+		d = v.VersionsDir(fy, at.Add(time.Minute))
 	}
 	return d
 }
