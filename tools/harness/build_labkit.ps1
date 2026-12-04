@@ -23,6 +23,9 @@ if (-not (Test-Path $Rclone)) { throw "rclone.exe v1.76.0 not found: pass -Rclon
 New-Item -ItemType Directory -Force $Out | Out-Null
 $env:CGO_ENABLED = '0'; $env:GOOS = 'windows'; $env:GOARCH = 'amd64'
 $rev = (git -C $repo rev-parse --short HEAD)
+$commit = $rev
+if (git -C $repo status --porcelain) { $commit += '-dirty' }
+$buildDate = (git -C $repo log -1 --format=%cI).Trim()
 Push-Location $v2
 try {
     & go build -trimpath -tags sim -o (Join-Path $Out 'aamsim.exe') ./cmd/aamsim
@@ -31,7 +34,7 @@ try {
     if ($LASTEXITCODE) { throw 'aamsim-nasoff build failed' }
     & go build -trimpath -o (Join-Path $Out 'nasprobe.exe') ./cmd/nasprobe
     if ($LASTEXITCODE) { throw 'nasprobe build failed' }
-    & go build -trimpath -tags testseams -ldflags "-s -w -X aam/internal/buildinfo.Version=lab-$rev" -o (Join-Path $Out 'aam.exe') ./cmd/aam
+    & go build -trimpath -tags testseams -ldflags "-s -w -X aam/internal/buildinfo.Version=lab-$rev -X aam/internal/buildinfo.Commit=$commit -X aam/internal/buildinfo.BuildDate=$buildDate" -o (Join-Path $Out 'aam.exe') ./cmd/aam
     if ($LASTEXITCODE) { throw 'lab aam build failed' }
 } finally { Pop-Location }
 Copy-Item $Rclone (Join-Path $Out 'rclone.exe') -Force

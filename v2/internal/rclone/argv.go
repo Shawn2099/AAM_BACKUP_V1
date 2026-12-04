@@ -337,6 +337,7 @@ func BuildTransfer(a TransferArgs) ([]string, error) {
 }
 
 // BuildCheck returns rows 10 (gcs) and 11 (smb) argv for the daily post-transfer check.
+// Used by tests only; no product code calls it.
 func BuildCheck(k Kind, src, remote, runDir string, t TreeOpts) ([]string, error) {
 	if err := validateKindAndRunDir(k, runDir); err != nil {
 		return nil, err

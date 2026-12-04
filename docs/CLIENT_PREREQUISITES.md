@@ -1,6 +1,6 @@
 # Client prerequisites and install-day checklist
 
-Draft 1, 2026-12-04. For us, the support team. It gathers what `RUNBOOK.md`, `DECISIONS.md` (to P240), `V1_READINESS.md` and the trial install (`experiments/2026-12-04_trial_14night_deploy.md`) say. Where they differ, the newest decision wins. The detail of each step stays in `RUNBOOK.md`.
+Draft 1, 2026-12-04. For us, the support team. It gathers what `RUNBOOK.md`, `DECISIONS.md` (to P245), `V1_READINESS.md` and the trial install (`experiments/2026-12-04_trial_14night_deploy.md`) say. Where they differ, the newest decision wins. The detail of each step stays in `RUNBOOK.md`.
 
 **Not yet shown** means not yet proven on a real machine (`V1_READINESS.md`, `ACCEPTANCE.md`). Version 1 is not released: no release gate is met yet. Do not install at a client before the gates say so.
 
@@ -22,7 +22,7 @@ Draft 1, 2026-12-04. For us, the support team. It gathers what `RUNBOOK.md`, `DE
 | Free space for the program's own data on the system drive | Database, logs and run logs are in `%ProgramData%\AAM`; the program is in `C:\Program Files\AAM Backup` | Client | `aam doctor` row `runtime_disk`: fails under 2 GiB free, warns under 4 GiB (a placeholder value in the code). Growth at the client's size: **not yet shown** |
 | Antivirus product known | `aam.exe` and `rclone.exe` are unsigned (P108). The docs give no exclusion list: the rule is only that antivirus must not block or quarantine the two files | Client tells; we check | Survey item 9. Defender scan after install (proof 18, **not yet shown**). If a file is quarantined, exclude the install folder and report the false alarm |
 | Server not asleep; update restarts not between 23:00 and 06:00 | The whole night window is needed (P60) | Client | Power plan; Windows Update active hours and restart time |
-| Follow-up survey answered | Clock source, PDC role, shadow copies, VSS writers, data drive, long paths, antivirus, outbound ports (P172) | Client | `CLIENT_FOLLOWUP_SURVEY.md`, all 11 items |
+| Follow-up survey answered | Clock source, PDC role, shadow copies, VSS writers, data drive, long paths, antivirus, outbound ports, upload speed (P172) | Client | `CLIENT_FOLLOWUP_SURVEY.md`, all 12 items |
 
 Risks for the first client that no machine has shown yet: a domain controller (P168; our test comes later, P209), about 434,000 files on 2 cores (the largest real run is 278 files; scale test P210), long paths disabled.
 
@@ -84,19 +84,21 @@ Lifecycle (P205): old versions go to Coldline after 1 day. A version is deleted 
 - An existing `AamBackup` service is reconfigured in place. A Disabled one is enabled and started.
 - P211 does not remove old folders. An old `%ProgramData%\AAM\config.toml` makes setup run as an upgrade from an unsupported build (P148). **Before install, move the old `%ProgramData%\AAM` and `C:\Program Files\AAM Backup` aside**, as on the trial box (`*_pre_v1_<date>`).
 - Old secrets cannot be read on another machine. Have the key and the passwords ready again.
+- **Before install, run `net user AamBackupSvc` on the server and report the output** (does the account exist, is it a member of groups). Install deletes that local user when no remaining service uses it (P211); a product change for domain controllers is pending, so we must know first.
 
 ## 2. Install day
 
 1. **Check section 1.** Survey answered; data in year folders; old install moved aside; NAS on and reachable for today.
 2. **Installer.** Copy `AAMBackupSetup-<version>.exe` to the server. Compare its SHA-256 with the build's. Unblock it if Windows marks it as downloaded.
-3. **Shadow storage.** Record the two `vssadmin` lists, then place the storage for the source drive on another drive with a size cap (P175).
+3. **Shadow storage.** Record the two `vssadmin` lists, then place the storage for the source drive on another drive with a size cap (P175): `vssadmin add shadowstorage /for=D: /on=E: /maxsize=<N>GB`. If an association for `D:` already exists, stop and ask the owner; never delete or shrink it. The cap is the owner's call. Confirm `E:` does not hold the AD database.
 4. **Bucket, before any cloud run.** With the admin login: create the bucket, then
    `gcloud storage buckets update gs://<bucket> --versioning --lifecycle-file=docs/gcs_lifecycle.json`.
-   Turn soft delete off in the Cloud Console. Check:
+   Turn soft delete off: `gcloud storage buckets update gs://<bucket> --clear-soft-delete`. `gcloud` runs from our PC or Cloud Shell, not on the client's server. Check:
    `gcloud storage buckets describe gs://<bucket> --format="default(lifecycle_config,versioning_enabled,soft_delete_policy)"`.
    Create the service account and its key file.
 5. **Answers file.** Start from `docs/answers.sample.json`. Write it on the server in a folder only Administrators and SYSTEM can open.
-   - Leave `cloud_schedule` and `nas_schedule` empty: the defaults are 23:00 (P193). The sample still shows old times.
+   - Leave `cloud_schedule` and `nas_schedule` empty: the defaults are 23:00 (P193).
+   - `source_path` is the data drive root (client: `D:\\` in JSON), never a year folder; the sample shows a placeholder. `gcs_key_file` is `C:\\aam_stage\\gcs-key.json`, not a data drive.
    - `source_mode` is `fy`. `admin_password` is required, at least 10 characters (P198).
    - Our support address goes into `alerts`.
    - `nas_shutdown_after_backup` and the wake keys only if the NAS is set up and proven for them.
@@ -106,12 +108,12 @@ Lifecycle (P205): old versions go to Coldline after 1 day. A version is deleted 
    - Wizard: the same questions on pages; it writes and deletes its own answers file. **Not yet shown.**
 7. **Install report** (`%ProgramData%\AAM\install-report-<time>.txt`, no secrets). A failed check does not stop the install (P197): read every `!!! WARNING` block. Read which old services were removed or kept (P211). Fix a wrong bucket or key with `aam install --answers <file>` and corrected answers.
 8. **Service and task.** `sc qc AamBackup`: LocalSystem, automatic (delayed). `sc qfailure AamBackup`: restart after 60, 300 and 900 seconds. Task `\AAM\Watchdog` present, runs as SYSTEM, last result 0 after about 10 minutes.
-9. **`aam doctor`** from an elevated shell (`C:\Program Files\AAM Backup\aam.exe doctor`). It exits 1 on any FAIL. The check that counts is the one run as the service account: use a one-shot SYSTEM task as in `tools/trial/doctor_as_system.ps1`. Expected on a new install: warnings for "no database backup younger than 3 days" and, with DHCP, the network address. The `gcs_bucket_settings` row is skipped, because the key cannot read bucket settings.
+9. **`aam doctor`** from an elevated shell (`C:\Program Files\AAM Backup\aam.exe doctor`). It exits 1 on any FAIL. The check that counts is the one run as the service account: run `tools/client/doctor_as_system.ps1` (a one-shot SYSTEM task; output in `%ProgramData%\AAM\doctor_system_<time>.txt`; it removes the task). Expected on a new install: warnings for "no database backup younger than 3 days" and, with DHCP, the network address. The `gcs_bucket_settings` row is skipped, because the key cannot read bucket settings.
 10. **`aam mail-test`.** A test mail reaches both lists and is not in spam. `aam mail-test --samples` also sends the sample mails. If the password was left out of the answers: `aam set-secret smtp_password` (read from stdin). Whether the running service picks it up without a restart is not yet shown; restart it from the dashboard to be sure.
 11. **Dashboard login.** From a staff PC open `https://<server>:8443`, accept the certificate warning, log in as admin. There are two logins only, admin and an optional viewer; per-person logins are not built. A changed setting takes effect after a restart, and the page says so (P227). Do not press Restart more than twice a day (P221).
 12. **First backup.** One of two ways.
     - **Small data, clean destinations** (shown on the trial box: 278 files, 350 MB): `aam run backup --target nas`, then `--target cloud`. The service starts each within a minute, writes the destination marker itself and ends SUCCESS. No `adopt_target`.
-    - **The client's size (about 400 GB): hand first upload and adopt** (P177, P194, P196). We copy each year folder with rclone to the NAS folder and the bucket, in one continuous run, under **exactly the source folder's name** (`FY 26-27`, not `FY26-27`). Another name makes the first nightly run copy the year again. Then run one backup per destination; it stops at the destination check. Accept with `aam decide adopt_target --target nas` and `--target cloud`. The next run finds the files there. `aam doctor` row `first_upload` turns PASS after the first good run. **Not yet shown**, and the docs have no exact rclone command for the upload yet. Plan the time: the office upload speed is not measured.
+    - **The client's size (about 400 GB): hand first upload and adopt** (P177, P194, P196). We copy each year folder with rclone to the NAS folder and the bucket, in one continuous run, under **exactly the source folder's name** (`FY 26-27`, not `FY26-27`). Another name makes the first nightly run copy the year again. Then run one backup per destination; it stops at the destination check. Accept with `aam decide adopt_target --target nas` and `--target cloud`. The next run finds the files there. `aam doctor` row `first_upload` turns PASS after the first good run. Commands: `RUNBOOK.md` section 6, "Exact hand-upload commands". Written, not yet run at size. Plan the time from the speed test at the server (survey item 12). The hand upload is done **before** the install (step 6; checklist D): do not install until both copies passed their check.
 13. **Archive folder.** Old years in `Archive` are uploaded once by hand, outside the program (P178). The program never touches that folder.
 14. **Check the bucket again.** Repeat the `describe` of step 4. In the Console, turn on "Show deleted data": after a file is changed and backed up twice, the old copy is listed as a noncurrent version.
 15. **Leave no secrets behind.** The answers file is gone (check). Delete the key file named in `gcs_key_file` and any working copy from the server; install leaves that file where it was. `config.toml`, the logs and the install report hold no secret (P150).

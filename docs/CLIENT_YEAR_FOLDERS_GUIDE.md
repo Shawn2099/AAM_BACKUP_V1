@@ -14,7 +14,7 @@ A year folder sits **directly in the root of the data drive**, for example `D:\F
 - Then the two years, one apart, April to March. `FY26-27`, `FY 26-27`, `FY_26_27`, `FY-26-27`, `FY2026-27`, `FY2026-2027` and `FY 26 - 27` are all read as the same year.
 - The second year must be the first plus one. `FY26-28` does not match.
 - Anything extra does not match: `FY26-27 old`, `FY26-27 (copy)`, `FY 26-27 final`, `FY2026`, `2026-27`. Such a folder is **not backed up and no warning is shown** (PRD FY-4: v1 does not warn about look-alikes).
-- Recommended: one style for all years, `FY26-27`, `FY27-28`. The program keeps the name you give (P117). On 1 January it creates next year's folder in the style of the current one if it does not exist (P182).
+- Recommended: one style for all years, `FY26-27`, `FY27-28`. The program keeps the name you give (P117). **Ask the client to create the current year's folder themselves, in one style, and to send us the exact name** (P196: the hand upload must use that exact name at the destinations). On 1 January the program creates next year's folder in the style of the current one if none exists (P182).
 - Two folders for the same year (say `FY26-27` and `FY 26-27`) stop that year's backup, with a critical mail, until only one is left (P192, P196). Never make a second one.
 
 ## What the program backs up, by date

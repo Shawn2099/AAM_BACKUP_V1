@@ -184,7 +184,8 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 		monoStart := time.Now()
 		mono = func() time.Duration { return time.Since(monoStart) }
 	}
-	// Scheduler uptime (startup grace): in release the seam is nil and nowFn().Sub(a.startTime) already uses
+	// Scheduler uptime (startup grace): service.go always passes lab.MonoFunc(), so the seam is set in release too;
+	// without it nowFn().Sub(a.startTime) would use
 	// Go's monotonic reading, which a Windows date change does not move. A lab or fake clock moves the wall
 	// reading, so with the seam set Uptime comes from it (review C2).
 	monoAtCompose := mono()

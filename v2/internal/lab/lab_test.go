@@ -151,58 +151,77 @@ func TestLAB005_MonoFollowsTrueOffset(t *testing.T) {
 	}
 
 	const day = 24 * time.Hour
+	// Now and Mono both run on with real time. A change measured between two samples of them would also count
+	// the real time spent between the samples (write's wait past the read cache, and any wait for the CPU under
+	// a loaded parallel run: once 1.038 s against +-1 s). nowOff and monoOff take the real time out. Each takes
+	// a real-time reading just before the sample, so what is left is the offset plus only the moment between
+	// the two readings; a file read inside the sample comes after the clock's own reading and does not count.
+	// monoOff's constant (MonoFunc's own start versus monoStart) cancels in every difference.
+	nowOff := func(s *Settings) time.Duration { rt := time.Now(); return s.Now().Sub(rt) }
+	monoOff := func(mono func() time.Duration, monoStart time.Time) time.Duration {
+		rt := time.Now()
+		return mono() - rt.Sub(monoStart)
+	}
+
 	write("86400 86400\n")
 	s := &Settings{ClockOffsetFile: off}
+	monoStart := time.Now()
 	mono := s.MonoFunc()
-	m0, n0 := mono(), s.Now()
+	mo := func() time.Duration { return monoOff(mono, monoStart) }
+	m0, n0 := mo(), nowOff(s)
 	near("Mono at start", m0, 0, 200*time.Millisecond)
+	near("Now at start", n0, day, time.Second)
 
 	// Skip 10 lab hours.
 	write("122400 122400\n")
-	near("Now after a 10 h skip", s.Now().Sub(n0), 10*time.Hour, time.Second)
-	near("Mono after a 10 h skip", mono()-m0, 10*time.Hour, time.Second)
+	near("Now after a 10 h skip", nowOff(s)-n0, 10*time.Hour, time.Second)
+	near("Mono after a 10 h skip", mo()-m0, 10*time.Hour, time.Second)
 
 	// Clock jump +30d: the date moves, the running time does not.
-	m1, n1 := mono(), s.Now()
+	m1, n1 := mo(), nowOff(s)
 	write("2714400 122400\n")
-	near("Now after jump +30d", s.Now().Sub(n1), 30*day, time.Second)
-	near("Mono after jump +30d", mono()-m1, 0, time.Second)
+	near("Now after jump +30d", nowOff(s)-n1, 30*day, time.Second)
+	near("Mono after jump +30d", mo()-m1, 0, time.Second)
 	// Fix, then back -2d.
 	write("122400 122400\n")
-	m2, n2 := mono(), s.Now()
+	m2, n2 := mo(), nowOff(s)
 	write("-50400 122400\n")
-	near("Now after back -2d", s.Now().Sub(n2), -2*day, time.Second)
-	near("Mono after back -2d", mono()-m2, 0, time.Second)
+	near("Now after back -2d", nowOff(s)-n2, -2*day, time.Second)
+	near("Mono after back -2d", mo()-m2, 0, time.Second)
 	write("122400 122400\n")
 
 	// A hold: the service is suspended (no reads) while real time passes, then the harness moves the true
-	// offset back by the hold's length. Mono continues from where it was and never goes back.
-	m3 := mono()
+	// offset back by the hold's length. Mono continues from where it was and never goes back. The hold lasts
+	// at least 1.1 s of real time (more under load), so the 1 s move back leaves Mono ahead of m3; with real
+	// time taken out, the move shows as exactly -1 s.
+	m3, mo3 := mono(), mo()
 	time.Sleep(1100 * time.Millisecond)
 	write("122399 122399\n")
-	m4 := mono()
+	m4, mo4 := mono(), mo()
 	if m4 < m3 {
 		t.Fatalf("Mono went back across a hold: %v then %v", m3, m4)
 	}
-	near("Mono across a 1 s hold", m4-m3, 0, 500*time.Millisecond)
+	near("Mono across a 1 s hold, real time taken out", mo4-mo3, -time.Second, 500*time.Millisecond)
 
 	// The older one-number file has no true offset: Mono is plain real running time (the earlier meaning).
 	write("86400\n")
 	s2 := &Settings{ClockOffsetFile: off}
+	mono2Start := time.Now()
 	mono2 := s2.MonoFunc()
-	a := mono2()
+	a := monoOff(mono2, mono2Start)
 	write("122400\n")
-	near("one-number file: Mono after a 10 h change", mono2()-a, 0, time.Second)
+	near("one-number file: Mono after a 10 h change", monoOff(mono2, mono2Start)-a, 0, time.Second)
 
 	// A file missing at the start: the base is taken at the first good read, so Mono does not jump by the
 	// whole lab offset later.
 	off3 := filepath.Join(dir, "absent.txt")
 	s3 := &Settings{ClockOffsetFile: off3}
+	mono3Start := time.Now()
 	mono3 := s3.MonoFunc()
-	b := mono3()
+	b := monoOff(mono3, mono3Start)
 	if err := os.WriteFile(off3, []byte("31536000 31536000\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(offsetReread + 20*time.Millisecond)
-	near("Mono after a late first read", mono3()-b, 0, time.Second)
+	near("Mono after a late first read", monoOff(mono3, mono3Start)-b, 0, time.Second)
 }
