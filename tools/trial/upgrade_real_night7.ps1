@@ -25,7 +25,8 @@ param(
     [switch]$PostRun,
     [switch]$Rollback,
     [switch]$Confirm,
-    [switch]$Worker
+    [switch]$Worker,
+    [switch]$AnyTime   # owner override (2026-12-04, trial box): skip the 10:00-12:30 daytime window; the 22:30-06:00 refusal stays
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'upgrade_common.ps1')
@@ -173,7 +174,7 @@ function Invoke-PreChecks {
     $g = 'pre'
     Check $g 'elevated' (Test-UpgElevated) ''
     $now = Get-Date; $m = $now.Hour * 60 + $now.Minute
-    Check $g 'box time 10:00 to 12:30' ($m -ge $WindowStart -and $m -lt $LatestStart) $now.ToString('yyyy-MM-dd HH:mm')
+    Check $g 'box time 10:00 to 12:30 (or -AnyTime)' ([bool]$AnyTime -or ($m -ge $WindowStart -and $m -lt $LatestStart)) $now.ToString('yyyy-MM-dd HH:mm')
     $night = [int][math]::Floor(($now.Date - [datetime]'2026-12-04').TotalDays)
     Log "nights completed since the 2026-12-04 install: $night (P216 plans the upgrade after night 6, before night 7)"
     Check $g 'night-6 morning check done (-MorningCheckDone)' ([bool]$MorningCheckDone) 'tick the deploy doc checklist first'
@@ -426,6 +427,7 @@ if (-not $Worker) {
     if ($MorningCheckDone) { $wargs += '-MorningCheckDone' }
     if ($AcceptOpenIncidents) { $wargs += '-AcceptOpenIncidents' }
     if ($PostRun) { $wargs += '-PostRun' }
+    if ($AnyTime) { $wargs += '-AnyTime' }
     if ($Rollback) { $wargs += '-Rollback' }
     $console = Join-Path $EvidenceDir 'worker_console.log'
     $procId = Start-UpgDetached -ScriptPath $PSCommandPath -ScriptArgs $wargs -WorkDir $EvidenceDir -ConsoleLog $console
