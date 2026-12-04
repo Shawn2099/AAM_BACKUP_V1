@@ -188,7 +188,7 @@ For the owner, low priority: was P201 (the morning check is per open year; mail 
 | Scale test | `experiments/SCALE_README.md` (on branch `scale-test`) |
 | 14-night test, morning check | `experiments/2026-12-04_trial_14night_deploy.md` |
 | Simulator | `HARNESS.md` |
-| Earlier handoff (history) | `HANDOFF_2026-12-04.md` |
+| Earlier handoff (history) | `archive/HANDOFF_2026-12-04.md` |
 | Box paths | Lane L20b `C:\aam_sim\L20b`, kit `C:\aam_labkit_L20b`; stage-1 evidence `C:\aam_sim\L20` and `\\DESKTOP-N7II2M6\aam_nas\aam_sim_L20_evidence`; scale `E:\aam_scale`; real install evidence `C:\aam_trial_evidence` |
 
 ## How to update this page
@@ -203,7 +203,7 @@ The text below is the former content of this file (a hand-over of 2026-12-03). I
 
 > History only (written 2026-12-03). The live state is the top of this page.
 
-This file is the place to resume from if the session ends. Branch `aam-rclone-go`, all commits pushed. Target: Windows Server 2016 only for version 1. Decisions are in `DECISIONS.md` (through P157), the design in `ARCHITECTURE.md` (draft 7 marks), the plan in `PLAN.md`, the simulation in `SIMULATION.md` and `HARNESS.md`, UI work deferred to `UI.md` (rows 1 to 42).
+This file is the place to resume from if the session ends. Branch `aam-rclone-go`, all commits pushed. Target: Windows Server 2016 only for version 1. Decisions are in `DECISIONS.md` (through P157), the design in `ARCHITECTURE.md` (draft 7 marks), the plan in `archive/PLAN_2026-12-03_draft.md`, the simulation in `SIMULATION.md` and `HARNESS.md`, UI work deferred to `UI.md` (rows 1 to 42).
 
 #### Latest state (2026-12-03, second session). This section overrides the older sections below
 
@@ -239,7 +239,7 @@ Running or next, in order:
 - Each piece is verified by the main session (`go build ./...`, `go vet ./...`, tests of the touched packages, real-rclone suite where relevant), then committed by file name and pushed.
 - Trial box `innoviztawinserver2016`: full freedom, but never restart or shut down it or the development PC. Old `AamBackup` service may be stopped if needed.
 - Never send wake or shutdown to the development PC. Small uploads only to the bucket.
-- The SMTP password and the GCS key never go into the repo, documents or chat (P150). `docs/experiments/2026-12-03_existing_install_survey.md` stays uncommitted.
+- The SMTP password and the GCS key never go into the repo, documents or chat (P150). The existing-install survey (survey of 2026-12-03, kept locally, not in the repo) stays uncommitted.
 - Only snapshots the program recorded are ever deleted (P151).
 
 #### Done and pushed (newest first)
@@ -311,7 +311,7 @@ Built 2026-12-03 (branch of the install-hook agent, not yet run on the trial box
 
 #### State at the end of the session (2026-12-03, about 21:00). This section overrides "In progress" above
 
-The working tree is clean; everything is committed and pushed. Only `docs/experiments/2026-12-03_existing_install_survey.md` is left uncommitted on purpose.
+The working tree is clean; everything is committed and pushed. Only the existing-install survey (survey of 2026-12-03, kept locally, not in the repo) is left uncommitted on purpose.
 
 | Commit | Piece | State |
 |---|---|---|

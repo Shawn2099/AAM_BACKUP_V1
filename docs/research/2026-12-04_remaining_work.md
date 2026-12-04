@@ -45,4 +45,4 @@ Can wait for v1.1: `aam survey` and the settings-page support field.
 
 ## Trial box (phase H)
 
-Proofs 14, 15 and 17, then the Fable top 5 (`research/2026-12-04_decisions_status.md`), then 14 unattended nights.
+Proofs 14, 15 and 17, then the Fable top 5 (`archive/research/2026-12-04_decisions_status.md`), then 14 unattended nights.
