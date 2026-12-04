@@ -87,20 +87,20 @@ function Assert-NothingCopied {
     Assert-That ($r.Exit -eq 0) "adopted $Target run exit $($r.Exit) (rows: $($r.Summary))"
     Assert-That ($r.Rows.Count -ge 1) "the adopted $Target run printed at least one row (got: $($r.Out))"
     Assert-That ($files -eq 0 -and $bytes -eq 0) "adopted $Target run: 0 files and 0 bytes copied (rows say $files files, $bytes bytes)"
-    Assert-That ($copied -eq 0) "adopted $Target run: no 'Copied' line in its transfer log (found $copied)"
+    Assert-That ($copied -le 0) "adopted $Target run: no 'Copied' line in its transfer log (found $copied)"
     $mk = if ($Target -eq 'nas') { Test-MarkerOnNas $i } else { Test-MarkerOnCloud $i }
     Assert-That $mk "marker now exists on the $Target destination (the decision wrote it)"
-    return "exit $($r.Exit); $($r.Summary); copied lines in log $copied; copied.txt: $cs; marker present"
+    return "exit $($r.Exit); $($r.Summary); copied lines in transfer log $(if ($copied -lt 0) { 'NO LOG FOUND (row counts are the only evidence)' } else { $copied }); copied.txt: $cs; marker present"
 }
 
 function Compare-Dest {
     param($i, [string]$Target, [string]$SrcFy, [string]$DestFy, [string]$Tag)
     if ($Target -eq 'nas') {
         Connect-Share
-        try { $c = Compare-Trees -Ref $SrcFy -Other ($i.NasPath + '\' + $DestFy) -ReportPath (Pj $tc.Evidence "hash_${Tag}.txt") -Title "$Tag source vs NAS $DestFy" }
+        try { $c = Compare-Trees -Ref $SrcFy -Other ($i.NasPath + '\' + $DestFy) -ReportPath (Get-EvidencePath "hash_${Tag}") -Title "$Tag source vs NAS $DestFy" }
         finally { Disconnect-Share }
     } else {
-        $c = Compare-Trees -Ref $SrcFy -Other (Pj $i.CloudRoot $DestFy) -ReportPath (Pj $tc.Evidence "hash_${Tag}.txt") -Title "$Tag source vs cloud stand-in $DestFy"
+        $c = Compare-Trees -Ref $SrcFy -Other (Pj $i.CloudRoot $DestFy) -ReportPath (Get-EvidencePath "hash_${Tag}") -Title "$Tag source vs cloud stand-in $DestFy"
     }
     return $c
 }

@@ -4,7 +4,7 @@
 #   3. a -DryRun run of both trials into a temp tree (no processes started, nothing real),
 #   4. optional (-LabAam <path to a testseams aam.exe>): render a lab file for each instance and run
 #      `aam.exe --lab-file <file> version`, which validates the lab file and touches nothing.
-param([string]$LabAam = '', [string]$Temp = '')
+param([string]$LabAam = '', [string]$Rclone = '', [string]$Temp = '')
 $ErrorActionPreference = 'Stop'
 if (-not $Temp) { $Temp = Join-Path ([IO.Path]::GetTempPath()) ('aam_trial_selftest_' + [guid]::NewGuid().ToString('N').Substring(0, 8)) }
 $top = Join-Path $Temp 'aam_lab'
@@ -109,5 +109,46 @@ if ($LabAam) {
         Check ($LASTEXITCODE -eq 0) "lab build accepts the lab file ($key): $($o.Trim())"
     }
 }
+# 5 the REAL process path (DryRun off): Invoke-Proc quoting, stdin, env; Invoke-Aam; the hand rclone commands
+$tcReal.DryRun = $false
+$e0 = ConvertFrom-RunOutput ''
+Check ($e0.Count -eq 0) 'no rows parsed from empty output (count 0, not 1)'
+$e2 = ConvertFrom-RunOutput "FY26-27: Completed (1 files, 2 bytes)`nFY26-27: Completed (3 files, 4 bytes)"
+Check ($e2.Count -eq 2) 'two rows parsed from two lines'
+$p = Invoke-Proc -Exe 'powershell.exe' -ArgList @('-NoProfile', '-Command', '[Console]::In.ReadToEnd(); $env:TRIAL_X; "a b"') -Stdin "line one`n" -Env @{ TRIAL_X = 'envvalue' } -TimeoutSec 60
+Check ($p.Exit -eq 0 -and $p.Out -match 'line one' -and $p.Out -match 'envvalue' -and $p.Out -match 'a b') 'Invoke-Proc: arguments with spaces, stdin and env reach the child'
+if ($LabAam) {
+    $inst = New-LabInstance -Key 'chkreal' -Short 'TRIAL_CHKREAL' -Port 18996 -NasFolder 'aam_lab_trial_chk'
+    New-Item -ItemType Directory -Force $inst.Base | Out-Null
+    Write-TextFile $inst.LabFile (New-LabFileText $inst); Write-TextFile $inst.Offset "0 0`n"
+    $inst.Aam = $LabAam
+    $v = Invoke-Aam $inst @('version') -Tag 'selftest_version' -TimeoutSec 60 -NoEnv
+    Check ($v.Exit -eq 0 -and $v.Out -match 'aam') 'Invoke-Aam runs the lab build with --lab-file'
+}
+if ($Rclone) {
+    $rc = Join-Path $Temp 'rc'
+    $src = Join-Path $rc 'src'
+    $n = New-TrialSource -SourceRoot $src -FyName 'FY 26-27'
+    $fy = Join-Path $src 'FY 26-27'
+    [IO.File]::WriteAllBytes((Join-Path $fy 'Notes\~$lock.dat'), [byte[]](1))
+    [IO.File]::WriteAllBytes((Join-Path $fy 'Thumbs.db'), [byte[]](1))
+    $ri = @{ Rclone = $Rclone }
+    foreach ($kind in 'cloud', 'nas') {
+        if ($kind -eq 'cloud') { $dest = 'aam_gcs:' + (Join-Path $rc 'cloudroot') + '\FY26-27'; $envh = Get-StandInEnv; $plain = Join-Path $rc 'cloudroot\FY26-27' }
+        else { $dest = Join-Path $rc 'nasroot\FY26-27'; $envh = @{}; $plain = $dest }
+        $a = Get-HandUploadArgs -Kind $kind -Src $fy -Dest $dest -LogFile (Join-Path $rc "hand_$kind.log")
+        $r = Invoke-Proc -Exe $Rclone -ArgList $a -Env $envh -TimeoutSec 300 -Label "selftest hand copy $kind"
+        Check ($r.Exit -eq 0) "hand rclone copy ($kind) exit 0 (got $($r.Exit): $($r.Err))"
+        $chk = Join-Path $rc "check_$kind.txt"
+        $r = Invoke-Proc -Exe $Rclone -ArgList (Get-HandCheckArgs -Src $fy -Dest $dest -Combined $chk) -Env $envh -TimeoutSec 300 -Label "selftest hand check $kind"
+        Check ($r.Exit -eq 0) "hand rclone check ($kind) exit 0 (got $($r.Exit): $($r.Err))"
+        $lines = @(Get-Content $chk | Where-Object { $_ -notmatch '^= ' })
+        Check ($lines.Count -eq 0) "rclone check combined file has only '=' lines ($kind)"
+        $c = Compare-Trees -Ref $fy -Other $plain -ReportPath (Join-Path $rc "hash_$kind.txt") -Title "selftest $kind"
+        Check ($c.Same -eq $plan.Count -and $c.Missing -eq 2 -and $c.Extra -eq 0 -and $c.Different -eq 0) "copy has all $($plan.Count) files, and not the 2 excluded names ($kind): same $($c.Same) missing $($c.Missing)"
+    }
+}
+$tcReal.DryRun = $true
+
 Write-Host "selftest temp tree: $Temp (kept)"
 if ($fail) { Write-Host "$fail check(s) FAILED"; exit 1 } else { Write-Host 'all checks passed'; exit 0 }

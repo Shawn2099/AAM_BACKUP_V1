@@ -26,7 +26,7 @@ All scripts are in `tools\trial\`: `trial_lib.ps1` (shared), `trial_restore.ps1`
 1. Build the lab kit on the dev PC and copy it to a NEW folder on the box (never over the lane kit `C:\aam_labkit`): `.\tools\harness\build_labkit.ps1 -Out <folder>`, then copy `aam.exe` (the `testseams` lab build) and `rclone.exe` (v1.76.0) into `C:\aam_labkit_TRIAL`. A release `aam.exe` refuses `--lab-file`, so a wrong file fails at the first lab build check instead of touching anything. Copy `tools\trial\trial_*.ps1` to the box, for example `C:\aam_trial_scripts`.
 2. Check by hand that nothing else is running: the L20b lane and the scale test are done, no `AamLab_*` service is running (`Get-Service AamLab_*`), drives `E:` and `F:` have a few GB free (the scripts check: 2 GB and 1 GB), the dev PC share `\\DESKTOP-N7II2M6\aam_nas` is reachable.
 3. `C:\ProgramData\AAM_pre_v1_20261204\secrets.dpapi` must exist (read only; holds the NAS password and, for `-RealCloud`, the real GCS key). The scripts never print them and never write them to a file.
-4. Run `.\trial_selftest.ps1` on the box once (about 1 minute, touches only a temp folder). It must end with `all checks passed`.
+4. Run `.\trial_selftest.ps1 -LabAam C:\aam_labkit_TRIAL\aam.exe -Rclone C:\aam_labkit_TRIAL\rclone.exe` on the box once (about 1 minute, touches only a temp folder). It parses the scripts, checks the logic, dry-runs both trials, has the lab build validate the lab files, and runs the real hand rclone copy and check commands (`FY 26-27`, `~$*` excludes) between temp folders. It must end with `all checks passed` (run on the dev PC on 2026-12-04: all passed).
 
 ## Start, watch, stop, resume
 

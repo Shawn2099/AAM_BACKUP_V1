@@ -259,9 +259,15 @@ function Invoke-Proc {
     return [pscustomobject]@{ Exit = $p.ExitCode; Out = $o; Err = $e; Line = $line }
 }
 
+function Get-EvidencePath {
+    # A new file name per attempt (a retried step must not overwrite the evidence of the failed attempt).
+    param([string]$Name, [string]$Ext = 'txt')
+    return (Pj $global:TC.Evidence ('{0}_{1}.{2}' -f $Name, (Get-Date).ToString('HHmmss'), $Ext))
+}
+
 function Get-OutFile {
     param([string]$Tag)
-    return (Pj $global:TC.StepsDir ('{0:D2}_{1}.out' -f $global:TC.StepNo, $Tag))
+    return (Pj $global:TC.StepsDir ('{0:D2}_{1}_{2}.out' -f $global:TC.StepNo, $Tag, (Get-Date).ToString('HHmmss')))
 }
 
 # ---------------------------------------------------------------- secrets, NAS share ----------------------------
@@ -324,6 +330,8 @@ function Disconnect-Share {
     $rc = [TrialNetUse]::Cancel($global:TC.ShareUnc)
     Write-Log "share disconnect rc=$rc"
 }
+
+function Enable-Tls12 { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 }
 
 function New-RandomPassword {
     $b = New-Object byte[] 18
@@ -550,7 +558,7 @@ function ConvertFrom-RunOutput {
             $rows += [pscustomobject]@{ Scope = $Matches['scope']; Label = $Matches['label']; Files = [int64]$Matches['files']; Bytes = [int64]$Matches['bytes']; Fault = $Matches['fault'] }
         }
     }
-    return , $rows
+    return , @($rows)
 }
 
 function Invoke-Backup {
@@ -560,21 +568,24 @@ function Invoke-Backup {
     Disconnect-Share
     $before = @(Get-RunDirs $i)
     $r = Invoke-Aam $i @('run', 'backup', '--target', $Target) -Tag $Tag -TimeoutSec $TimeoutSec
-    $rows = @(ConvertFrom-RunOutput $r.Out)
+    $rows = ConvertFrom-RunOutput $r.Out
     $new = @(Get-RunDirs $i | Where-Object { $before -notcontains $_ })
+    if ($null -eq $rows) { $rows = @() }
     $sum = ($rows | ForEach-Object { "$($_.Scope): $($_.Label) ($($_.Files) files, $($_.Bytes) bytes)" + $(if ($_.Fault) { " - $($_.Fault)" } else { '' }) }) -join '; '
     Write-Status "run backup --target $Target ($Tag): exit $($r.Exit); $sum"
     return [pscustomobject]@{ Exit = $r.Exit; Out = $r.Out; Err = $r.Err; Rows = $rows; RunDirs = $new; Summary = $sum }
 }
 
 function Get-CopiedCount {
-    # Copied lines in the transfer logs of the given run folders (rclone's own "Copied" messages).
+    # "Copied" lines in the transfer logs (step name "transfer": rclone.LogPath) of the given run folders.
+    # Returns -1 when NO transfer log exists in any of them: that is "no evidence", not "zero copied".
     param([string[]]$RunDirs)
-    $n = 0
+    $n = 0; $found = 0
     foreach ($d in $RunDirs) {
         $f = Pj $d 'transfer.rclone.jsonl'
-        if (Test-Path $f) { $n += @(Select-String -Path $f -Pattern '"msg":"Copied').Count }
+        if (Test-Path $f) { $found++; $n += @(Select-String -Path $f -Pattern '"msg":"Copied').Count }
     }
+    if ($found -eq 0) { return -1 }
     return $n
 }
 
@@ -740,11 +751,11 @@ function Get-RecordedValue {
 # --track-renames (those belong to the product's sync).
 function Get-HandUploadArgs {
     param([ValidateSet('nas', 'cloud')][string]$Kind, [string]$Src, [string]$Dest, [string]$LogFile)
-    $a = @('copy', $Src, $Dest, '--skip-links', '--exclude', '/.AAM_TARGET_MOUNTED', '--exclude', '~$*', '--exclude', '~WRL*.tmp',
-        '--exclude', 'Thumbs.db', '--exclude', 'desktop.ini', '--ignore-case', '--transfers', '4')
+    $a = @('copy', $Src, $Dest, '--skip-links', '--ignore-case', '--exclude', '/.AAM_TARGET_MOUNTED', '--exclude', '~$*', '--exclude', '~WRL*.tmp',
+        '--exclude', 'Thumbs.db', '--exclude', 'desktop.ini', '--transfers', '4')
     if ($Kind -eq 'nas') { $a += @('--checkers', '4', '--create-empty-src-dirs') }
     else { $a += @('--checkers', '8', '--fast-list', '--gcs-no-check-bucket', '--gcs-storage-class', 'STANDARD', '--buffer-size', '64M') }
-    $a += @('--retries', '3', '--low-level-retries', '10', '--log-file', $LogFile, '--log-level', 'INFO', '--stats', '60s', '--stats-log-level', 'NOTICE')
+    $a += @('--retries', '3', '--low-level-retries', '10', '--log-file', $LogFile, '--log-level', 'INFO', '--stats', '60s')
     return $a
 }
 

@@ -32,13 +32,13 @@ $realPrefix = ('aam_lab_trial_restore' + $Suffix.ToLower())
 
 function Invoke-RestoreAndCompare {
     param($i, [bool]$HasNas, [string]$From, [string]$Tag)
-    $dest = Pj $i.Restored $Tag
+    $dest = Pj $i.Restored ($Tag + '_' + (Get-Date).ToString('HHmmss'))   # new name per attempt: a failed restore leaves its folder
     Assert-That (-not (Test-Path -LiteralPath $dest)) "restore destination $dest must not exist yet"
     if ($From -eq 'nas') { Disconnect-Share }   # aam restore opens its own session with the same login
     $r = Invoke-AamRestore $i $HasNas $From $dest $Tag
     Assert-That ($r.Exit -eq 0) "aam restore from $From exit $($r.Exit): $($r.Out)"
     Assert-That ($r.Files -gt 0) "aam restore from $From printed 'Done. N files restored' with N > 0 (output: $($r.Out))"
-    $c = Compare-Trees -Ref (Pj $i.Source $FY) -Other $dest -ReportPath (Pj $tc.Evidence "hash_restore_$Tag.txt") -Title "live source vs aam restore from $From"
+    $c = Compare-Trees -Ref (Pj $i.Source $FY) -Other $dest -ReportPath (Get-EvidencePath "hash_restore_$Tag") -Title "live source vs aam restore from $From"
     Write-Status "hash report $($c.Report): SAME $($c.Same); DIFFERENT $($c.Different); MISSING $($c.Missing); EXTRA $($c.Extra); DIFFERENCES $($c.Differences)"
     Assert-That ($c.Differences -eq 0) "restore from $From equals the source: $($c.Differences) differences (see $($c.Report))"
     return "restored $($r.Files) files; compared $($c.OtherCount); SAME $($c.Same); DIFFERENCES 0"
@@ -48,6 +48,7 @@ function Invoke-RestoreAndCompare {
 function Get-GcsToken {
     param([string]$KeyJson)
     $k = $KeyJson | ConvertFrom-Json
+    Enable-Tls12
     $b64 = { param([byte[]]$b) ([Convert]::ToBase64String($b)).TrimEnd('=').Replace('+', '-').Replace('/', '_') }
     $now = [int]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())
     $hdr = & $b64 ([Text.Encoding]::UTF8.GetBytes('{"alg":"RS256","typ":"JWT"}'))
@@ -109,9 +110,12 @@ $code = Invoke-TrialMain -What 'trial A (restore)' -Body {
         $o
     }
 
-    Invoke-Step 'change_and_backup2' {
+    Invoke-Step 'change_source' {
         $rec = Invoke-SourceChange -SourceRoot $s.Source -FyName $FY -RecordPath (Pj $tc.Evidence 'changes_recorded.txt')
-        Write-Status "source change recorded: $($rec.Count) lines in evidence\changes_recorded.txt (old and new hashes)"
+        "source changed and recorded: $($rec.Count) lines in evidence\changes_recorded.txt (old and new hashes)"
+    }
+
+    Invoke-Step 'backup2' {
         $o = @()
         foreach ($t in 'nas', 'cloud') {
             $r = Invoke-Backup $s $t "backup2_$t"
