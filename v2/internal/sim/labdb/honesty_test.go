@@ -3,12 +3,16 @@
 package labdb
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"aam/internal/buildinfo"
+	"aam/internal/store"
 )
 
 // F4: the night's statuses come from the run rows, in the form the day verdict compares.
@@ -30,6 +34,38 @@ func TestNightStatuses(t *testing.T) {
 	}
 }
 
+// F4: the FY, status, fault code and reason come through the store as the product wrote them.
+func TestNightStatusesFromStore(t *testing.T) {
+	ctx := context.Background()
+	home := t.TempDir()
+	ist := buildinfo.IST()
+	at := time.Date(2026, 12, 9, 23, 0, 0, 0, ist)
+	db, _, err := store.Open(ctx, store.OpenOptions{Mode: store.ModeCreate, Root: home, Now: func() time.Time { return at }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := "AAM-NAS-01"
+	err = db.Write(ctx, func(tx *store.Tx) error {
+		id, err := tx.InsertRun(ctx, store.NewRun{Job: "backup", Target: "nas", FY: "FY26-27", Trigger: "schedule", ScheduledFor: at, Status: "QUEUED", AppVersion: "t"})
+		if err != nil {
+			return err
+		}
+		return tx.Finish(ctx, id, store.Terminal{Status: "FAILED", StatusReason: "fault", FaultCode: &code, EndedAt: at.Add(time.Minute)})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	rows, err := ReadTimings(ctx, home, at.Add(time.Hour), func(p time.Time) (time.Time, bool) { return p, true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := NightStatuses(rows, "nas", at.Add(-11*time.Hour), at.Add(13*time.Hour))
+	if !reflect.DeepEqual(got, []string{"FY26-27 FAILED AAM-NAS-01 fault"}) {
+		t.Fatalf("%q", got)
+	}
+}
+
 // F3: a clock doubt or a paused clock check outside every clock or internet-time event is a clock seam.
 func TestClockSeam(t *testing.T) {
 	day := time.Date(2026, 12, 9, 7, 30, 0, 0, time.UTC)
@@ -45,6 +81,12 @@ func TestClockSeam(t *testing.T) {
 	ex := []Down{{From: day.Add(4 * time.Hour), To: day.Add(6 * time.Hour), Why: "clock jump"}}
 	if got := ClockSeam(lines, ex, day, day.Add(24*time.Hour)); len(got) != 1 {
 		t.Fatalf("the episode inside the clock event is excused, the doubt is not: %q", got)
+	}
+	// The event's state change is applied up to ClockLead before its nominal start (H7): a doubt logged then is
+	// the event's, not the seam's; one logged earlier still is a seam.
+	early := []ClockLine{{At: ex[0].From.Add(-8 * time.Second), OK: true, Text: "clock doubted"}, {At: ex[0].From.Add(-ClockLead - time.Second), OK: true, Text: "clock doubted"}}
+	if got := ClockSeam(early, ex, day, day.Add(24*time.Hour)); len(got) != 1 || !strings.Contains(got[0], buildinfo.TS(early[1].At)) {
+		t.Fatalf("lead: %q", got)
 	}
 }
 

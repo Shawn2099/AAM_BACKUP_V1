@@ -62,6 +62,7 @@ func TestCheckDayEventErrors(t *testing.T) {
 		{"errored", nil, []string{`day 13 events[4] server internet_down: ledger: path "F:\x" is outside the lane's lab folders`}, 1, "event failed: day 13 events[4] server internet_down: ledger"},
 		{"end of state errored", []string{"day 13 events[4] server internet_down"}, []string{"day 13 events[4] server internet_down ends: firewall"}, 1, "event failed: day 13 events[4] server internet_down ends"},
 		{"resumed", []string{"day 13 events[4] server internet_down (resumed)"}, nil, 0, ""},
+		{"never played (a crash before the state kept it)", nil, nil, 1, "event did not fire: day 13 events[4] server internet_down"},
 	} {
 		h := CheckDay(DayInput{Day: 13, Date: day, Planned: []PlannedEvent{{Name: "day 13 events[4] server internet_down", At: at(12)}},
 			Fired: c.fired, Failed: c.failed})

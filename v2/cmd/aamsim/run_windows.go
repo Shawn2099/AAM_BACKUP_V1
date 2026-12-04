@@ -58,6 +58,28 @@ type laneState struct {
 	HeldReal time.Duration `json:"held_real"`
 	// MailCarry: "~" mail labels expected in the last judged row that did not come; the next row expects them.
 	MailCarry []string `json:"mail_carry,omitempty"`
+	// Fired and EventErrors are the events of days not yet judged that an earlier chunk played (F1): a resumed
+	// day's check must see them. After a crash they are missing, and such events read "did not fire": nothing
+	// is assumed.
+	Fired       map[int][]string `json:"fired,omitempty"`
+	EventErrors map[int][]string `json:"event_errors,omitempty"`
+}
+
+// keepEvents copies the fired events and the event errors of the days after lastDay into the state.
+func (c *controller) keepEvents(lastDay int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.state.Fired, c.state.EventErrors = map[int][]string{}, map[int][]string{}
+	for d, v := range c.fired {
+		if d > lastDay {
+			c.state.Fired[d] = append([]string(nil), v...)
+		}
+	}
+	for d, v := range c.notes {
+		if d > lastDay {
+			c.state.EventErrors[d] = append([]string(nil), v...)
+		}
+	}
 }
 
 type item struct {
@@ -201,6 +223,12 @@ func (c *controller) run(resume bool) (err error) {
 		if err := json.Unmarshal(b, &c.state); err != nil {
 			return fmt.Errorf("state: %w", err)
 		}
+		for d, v := range c.state.Fired {
+			c.fired[d] = append(c.fired[d], v...)
+		}
+		for d, v := range c.state.EventErrors {
+			c.notes[d] = append(c.notes[d], v...)
+		}
 	} else if resume {
 		return fmt.Errorf("--resume: no state at %s", c.statePath())
 	}
@@ -230,6 +258,7 @@ func (c *controller) run(resume bool) (err error) {
 			c.state.CleanStop = st == "" || st == "stopped"
 			c.state.Holds += c.tl.Holds
 			c.state.HeldReal += c.tl.Held
+			c.keepEvents(c.state.LastDay)
 			b, _ := json.MarshalIndent(c.state, "", "  ")
 			_ = labfile.WriteAtomic(c.statePath(), b)
 			c.logf("chunk end: lab service %q, clean stop %v at lab %s; this chunk %v real, %d holds (%v)",
@@ -912,10 +941,8 @@ func (c *controller) scheduleDay(n int, from time.Time) {
 		}
 		if fs.Before(from) {
 			if sp.Kind != scenario.KindState || !to.After(from) {
-				// Played by an earlier chunk of this lane (its outcome is in that chunk's log, not re-checked here).
-				c.mu.Lock()
-				c.fired[n] = append(c.fired[n], name+" (resumed)")
-				c.mu.Unlock()
+				// Before this chunk's start: an earlier chunk played it and kept its outcome in the state
+				// (laneState.Fired, EventErrors); if none did, the day's check reads "did not fire" (F1).
 				continue
 			}
 			fs = from // resumed inside a state event: put the state back, then end it as planned
@@ -940,14 +967,11 @@ func (c *controller) scheduleDay(n int, from time.Time) {
 		} else if d, err := time.ParseDuration(c.sc.Operator.ReactionDelay); err == nil {
 			at = c.sc.DayDate(n).Add(c.sc.JudgeAtDuration()).Add(d)
 		}
-		name := fmt.Sprintf("day %d operator[%d] %s", n, i, a.Action)
 		if at.Before(from) {
-			c.mu.Lock()
-			c.fired[n] = append(c.fired[n], name+" (resumed)") // played by an earlier chunk
-			c.mu.Unlock()
-			continue
+			continue // as above: its outcome is in the state when an earlier chunk played it
 		}
 		a := a
+		name := fmt.Sprintf("day %d operator[%d] %s", n, i, a.Action)
 		c.add(at, name, func() error { return c.oper.Do(a) })
 	}
 	if n >= 2 {
@@ -1029,6 +1053,7 @@ func (c *controller) saveState(lastDay int, resumeAt time.Time) error {
 	c.state.LastDay, c.state.ResumeAt = lastDay, resumeAt
 	c.state.TrueOffset, c.state.Skew, c.state.Drift, c.state.DriftFrom = tr, sk, dr, df
 	c.state.History = c.tl.History()
+	c.keepEvents(lastDay)
 	b, _ := json.MarshalIndent(c.state, "", "  ")
 	return labfile.WriteAtomic(c.statePath(), b)
 }

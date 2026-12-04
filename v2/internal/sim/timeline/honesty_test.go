@@ -38,9 +38,11 @@ func TestCompareStatusRunRows(t *testing.T) {
 		{"none", nil, "match"},
 		{"none", offNight, "match"}, // the product's record of a night it could not run is no run
 		{"none", success, "diff"},
-		// F5: "any" judges no outcome, but a night with no row at all is a difference.
+		// F5: "any" judges no outcome, but a night on which no row ran is a difference.
 		{"any", nil, "diff"},
 		{"?", nil, "diff"},
+		{"any", offNight, "diff"}, // MISSED only: no run
+		{"any", missed, "diff"},
 		{"any", nas01, "not judged"},
 		{"", nil, "diff"},
 	}

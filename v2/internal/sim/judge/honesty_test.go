@@ -84,6 +84,11 @@ func TestBelowFloor(t *testing.T) {
 			t.Errorf("checked %d exempt %d: %q", c.checked, c.exempt, p)
 		}
 	}
+	// A source that shows nothing (unreadable, wrong root) proves nothing.
+	r := &Result{Checks: []Check{{Name: MainCopy, Checked: 3}}}
+	if p, err := BelowFloor(o, filepath.Join(src, "missing"), r); err != nil || !strings.Contains(p, "shows no file") {
+		t.Errorf("missing source: %q %v", p, err)
+	}
 }
 
 // F7: a ledger file that cannot be read is an error, never an empty history.

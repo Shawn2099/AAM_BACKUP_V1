@@ -369,7 +369,11 @@ func BelowFloor(o Options, source string, r *Result) (string, error) {
 	if mc != nil {
 		got = mc.Checked + mc.Exempt
 	}
-	if live > 0 && got*100 < live*FloorPercent {
+	if live == 0 {
+		// A lane's source is seeded: none at all means it could not be read, and nothing proves the judgment.
+		return fmt.Sprintf("judge floor: the source %s shows no file to back up (unreadable or empty); main copy checked %d", source, got), nil
+	}
+	if got*100 < live*FloorPercent {
 		return fmt.Sprintf("judge floor: main copy checked %d files, the source holds %d (floor %d%%)", got, live, FloorPercent), nil
 	}
 	return "", nil

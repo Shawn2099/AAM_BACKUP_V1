@@ -199,7 +199,7 @@ func DayTable(r *Report) string {
 //	"ok" (the default)   at least one row ran, and every row is SUCCESS (nothing to do is a SUCCESS)
 //	"none"               no row ran (a MISSED row, the product's record of a night it could not run, is no run)
 //	"fail"               at least one row ran and did not end SUCCESS
-//	"any" or "?"         the outcome is not judged, but a night with no row at all is a difference (F5)
+//	"any" or "?"         the outcome is not judged, but a night on which no row ran (none, or MISSED only) is a difference (F5)
 //	anything else        words that must all appear in one row: a status (SKIPPED_FILES, FAILED, MISSED), a
 //	                     fault code (AAM-NAS-01), a reason (budget), or several ("MISSED budget")
 func CompareStatus(expected string, statuses []string) string {
@@ -220,8 +220,8 @@ func CompareStatus(expected string, statuses []string) string {
 	got := strings.Join(statuses, "; ")
 	switch expected {
 	case "any", "?":
-		if len(statuses) == 0 {
-			return "diff: expected a run (outcome not judged), no run row at all"
+		if ran == 0 {
+			return "diff: expected a run (outcome not judged), no row ran: " + got
 		}
 		return "not judged"
 	case "ok":

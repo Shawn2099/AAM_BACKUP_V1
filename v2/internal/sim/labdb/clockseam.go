@@ -14,6 +14,7 @@ import (
 
 	"aam/internal/applog"
 	"aam/internal/buildinfo"
+	"aam/internal/core/sched"
 )
 
 // The clock-seam check (audit fix F3, docs/reviews/2026-12-04_harness_honesty_audit.md). The program doubts
@@ -30,8 +31,12 @@ type ClockLine struct {
 	Text string
 }
 
+// ClockLead is how much earlier than its nominal start an excused interval begins: the harness applies a
+// scenario event's state change 10 s early (H7, aamsim eventLead), and the program may log at its next tick.
+const ClockLead = 10*time.Second + sched.TickInterval
+
 // ClockSeam returns one line per clock record in [from, to) outside every excused interval (the scenario's
-// clock and internet-time spans and their recheck margin).
+// clock and internet-time spans and their recheck margin), each widened by ClockLead before its start.
 func ClockSeam(lines []ClockLine, excused []Down, from, to time.Time) []string {
 	var out []string
 	for _, l := range lines {
@@ -40,7 +45,7 @@ func ClockSeam(lines []ClockLine, excused []Down, from, to time.Time) []string {
 		}
 		ex := false
 		for _, d := range excused {
-			if !l.At.Before(d.From) && l.At.Before(d.To) {
+			if !l.At.Before(d.From.Add(-ClockLead)) && l.At.Before(d.To) {
 				ex = true
 			}
 		}
