@@ -82,20 +82,20 @@ func TestJobPoints(t *testing.T) {
 	if !g.At.Equal(lab(23, 4)) || !strings.Contains(g.What, "startup grace") {
 		t.Fatalf("grace point %+v", g)
 	}
-	seen := &Seen{Heartbeat: labs(23, 3, 30)}
-	if !seen.Waiting(g, labs(23, 4, 20)) {
-		t.Fatal("a heartbeat during the grace must not close the grace point")
+	seen := &Seen{Heartbeat: labs(23, 4, 30), TickDone: labs(23, 3, 30)}
+	if !seen.Waiting(g, labs(23, 4, 40)) {
+		t.Fatal("a tick during the grace must not close the grace point")
 	}
-	if (&Seen{Heartbeat: labs(23, 4, 30)}).Waiting(g, labs(23, 4, 40)) {
-		t.Fatal("the first tick after the grace closes it")
+	if (&Seen{Heartbeat: labs(23, 5, 30), TickDone: labs(23, 4, 30)}).Waiting(g, labs(23, 5, 40)) {
+		t.Fatal("the first tick after the grace, once returned, closes it")
 	}
 	if _, errs := JobPoints([]Job{{"bad", "every full moon"}}, lab(0, 0), lab(1, 0), 0); len(errs) != 1 {
 		t.Fatal("an unreadable spec must be reported")
 	}
 }
 
-// TestObservedWindow: with Seen set (product lanes) a passed point holds real speed until a heartbeat at or
-// after it exists, and new working signals (runnable row, pending pass) hold it too.
+// TestObservedWindow: with Seen set (product lanes) a passed point holds real speed until a tick that saw it
+// has returned (TickDone at or after it), and new working signals (runnable row, pending pass) hold it too.
 func TestObservedWindow(t *testing.T) {
 	real := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	pts := []Point{{At: lab(23, 0), What: "schedule 23:00"}, {At: lab(5, 0).AddDate(0, 0, 1), What: "maintenance"}}
@@ -111,10 +111,13 @@ func TestObservedWindow(t *testing.T) {
 		{"before the lead: skip to the lead", lab(22, 0), Observation{Seen: &Seen{}}, true, lab(23, 0).Add(-lead), "idle"},
 		{"inside the lead", labs(22, 59, 30), Observation{Seen: &Seen{}}, false, time.Time{}, "near schedule"},
 		{"point passed, no heartbeat since: wait", lab(23, 1), Observation{Seen: &Seen{Heartbeat: labs(22, 59, 50)}}, false, time.Time{}, "waiting for the program to see schedule"},
-		{"heartbeat at the point: window closed", lab(23, 1), Observation{Seen: &Seen{Heartbeat: labs(23, 0, 20)}}, true, lab(5, 0).AddDate(0, 0, 1).Add(-lead), "idle"},
-		{"window closed but a row is runnable", lab(23, 1), Observation{RunnableRow: true, Seen: &Seen{Heartbeat: labs(23, 0, 20)}}, false, time.Time{}, "working: runnable"},
-		{"window closed but a row is RUNNING", lab(23, 1), Observation{RunningRow: true, Seen: &Seen{Heartbeat: labs(23, 0, 20)}}, false, time.Time{}, "working: RUNNING"},
-		{"watchdog pass pending", lab(23, 1), Observation{PassPending: "after schedule", Seen: &Seen{Heartbeat: labs(23, 0, 20)}}, false, time.Time{}, "working: watchdog pass due"},
+		// L20b day 5: the tick that saw the point wrote its heartbeat first and was still queueing its job (no
+		// row in the database yet); a skip here landed inside the maintenance clock check.
+		{"heartbeat at the point, its tick not returned: wait", labs(23, 0, 21), Observation{Seen: &Seen{Heartbeat: labs(23, 0, 20), TickDone: labs(22, 59, 20)}}, false, time.Time{}, "waiting for the program to see schedule"},
+		{"tick at the point returned: window closed", labs(23, 1, 21), Observation{Seen: &Seen{Heartbeat: labs(23, 1, 20), TickDone: labs(23, 0, 20)}}, true, lab(5, 0).AddDate(0, 0, 1).Add(-lead), "idle"},
+		{"window closed but a row is runnable", lab(23, 1), Observation{RunnableRow: true, Seen: &Seen{Heartbeat: labs(23, 1, 20), TickDone: labs(23, 0, 20)}}, false, time.Time{}, "working: runnable"},
+		{"window closed but a row is RUNNING", lab(23, 1), Observation{RunningRow: true, Seen: &Seen{Heartbeat: labs(23, 1, 20), TickDone: labs(23, 0, 20)}}, false, time.Time{}, "working: RUNNING"},
+		{"watchdog pass pending", lab(23, 1), Observation{PassPending: "after schedule", Seen: &Seen{Heartbeat: labs(23, 1, 20), TickDone: labs(23, 0, 20)}}, false, time.Time{}, "working: watchdog pass due"},
 		{"server off: a passed point does not hold", lab(23, 1), Observation{Seen: &Seen{ServerOff: true}}, true, lab(5, 0).AddDate(0, 0, 1).Add(-lead), "idle"},
 		{"no heartbeat for MaxOpen: the window is cut", lab(23, 0).Add(DefaultMaxOpen), Observation{Seen: &Seen{Heartbeat: lab(22, 59)}}, true, lab(5, 0).AddDate(0, 0, 1).Add(-lead), "idle"},
 		{"no Seen (dry run): the fixed after margin", lab(23, 1), Observation{}, true, lab(5, 0).AddDate(0, 0, 1).Add(-lead), "idle"},
@@ -169,6 +172,7 @@ func TestRetryAt30MinRunsAtRealSpeed(t *testing.T) {
 	var realAtRetry time.Duration
 	hbEvery := time.Minute // the program's tick writes a heartbeat once a real minute
 	var lastHB time.Time
+	var ticks Ticks
 	env := f.env(nil)
 	env.Points = func(a, b time.Time) []Point { return TimerPoints([]Timer{retry}, a, b, 0) }
 	env.Observe = func() Observation {
@@ -179,7 +183,8 @@ func TestRetryAt30MinRunsAtRealSpeed(t *testing.T) {
 		if realAtRetry == 0 && !now.Before(retry.At) {
 			realAtRetry = f.sleeps
 		}
-		return Observation{Seen: &Seen{Heartbeat: lastHB}}
+		ticks.See(lastHB)
+		return Observation{Seen: &Seen{Heartbeat: ticks.Last, TickDone: ticks.Done}}
 	}
 	var err error
 	c, err = New(env, lab(23, 2), false)
@@ -188,12 +193,13 @@ func TestRetryAt30MinRunsAtRealSpeed(t *testing.T) {
 	}
 	c.Near = 65 * time.Second
 	c.SleepUntil(lab(7, 0).AddDate(0, 0, 1))
-	// Skipped to 23:29:55, then real speed through 23:31 until a heartbeat at or after 23:31.
+	// Skipped to 23:29:55, then real speed through 23:31 until the tick that saw 23:31 has returned (the next
+	// heartbeat after it).
 	if realAtRetry == 0 || realAtRetry > c.Near+2*time.Second {
 		t.Fatalf("the retry time was not reached at real speed: %v real before it", realAtRetry)
 	}
-	if f.sleeps < c.Near || f.sleeps > c.Near+2*time.Minute {
-		t.Fatalf("real time %v, want the lead plus at most a tick or two", f.sleeps)
+	if f.sleeps < c.Near+time.Minute || f.sleeps > c.Near+3*time.Minute {
+		t.Fatalf("real time %v, want the lead plus two or three ticks", f.sleeps)
 	}
 	if !c.Now().Equal(lab(7, 0).AddDate(0, 0, 1)) {
 		t.Fatalf("lab now %v", c.Now())

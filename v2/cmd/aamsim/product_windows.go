@@ -61,6 +61,8 @@ type productWatch struct {
 	svcPID    uint32
 	svcStart  time.Time // lab time the current service process started (zero: unknown)
 	heartbeat time.Time // lab time of the newest heartbeat
+	// ticks tells when the tick that wrote a heartbeat has returned (the observed window, timelapse.Ticks).
+	ticks timelapse.Ticks
 
 	cfg      *config.Config
 	lastPass time.Time // lab time of the harness's last watchdog pass
@@ -159,9 +161,14 @@ func (c *controller) observeLapse() timelapse.Observation {
 	if fi, err := os.Stat(c.productPaths().Heartbeat()); err == nil {
 		if l, ok := timelapse.LabAt(hist, fi.ModTime()); ok && !l.After(now.Add(time.Second)) {
 			w.heartbeat = l
+			if w.ticks.See(l) {
+				// A new tick: the one before it has returned. Read the database now, not from the 5 s cache, so
+				// the rows that tick queued are seen before its point's window can close.
+				w.snapAt = time.Time{}
+			}
 		}
 	}
-	obs.Seen = &timelapse.Seen{Heartbeat: w.heartbeat, ServerOff: w.serverOff}
+	obs.Seen = &timelapse.Seen{Heartbeat: w.heartbeat, TickDone: w.ticks.Done, ServerOff: w.serverOff}
 
 	c.readDB(svcUp)
 	alive := svcUp && !w.serverOff
