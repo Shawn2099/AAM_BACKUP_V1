@@ -199,6 +199,44 @@ func (a *Actor) officeEvent(e scenario.Event, first, last, day int, t time.Time)
 		return nil
 	case "copy_last_year":
 		return a.copyLastYear(e.ParamString("folder", ""), t)
+	case "save_file":
+		// Staff save new documents into a client folder of a year (default the current one): a late file in the
+		// old year in April, or one larger file ("size", for example "40MB"). A file that could not be written is
+		// an event error (the day is then DAY INVALID).
+		y := a.yearParam(e)
+		if y == "" {
+			if e.ParamString("year", "") != "" {
+				return fmt.Errorf("save_file: no year folder %q", e.ParamString("year", ""))
+			}
+			y = a.curYear(t)
+		}
+		c := a.pickClient(y)
+		if c == "" {
+			return fmt.Errorf("save_file: no client folder in %q", y)
+		}
+		size := int64(-1)
+		if s := e.ParamString("size", ""); s != "" {
+			n, err := parseSize(s)
+			if err != nil {
+				return fmt.Errorf("save_file: %w", err)
+			}
+			size = n
+		}
+		for k := 0; k < e.ParamInt("files", 1); k++ {
+			sz := size
+			if sz < 0 {
+				sz = a.fileSize()
+			}
+			rel := a.freeName(c, docName(a.rng, a.fileKind()))
+			if err := a.writeFile(rel, "create", a.newContent(rel, sz)); err != nil {
+				return err
+			}
+			if _, ok := a.fidx[rel]; !ok {
+				return fmt.Errorf("save_file: %s was not written", rel)
+			}
+			a.Stats.Added++
+		}
+		return nil
 	case "lock_file":
 		// A program opens a file and holds it (exclusive or byte-range) for some hours; with change,
 		// it first saves a new version the ordinary way (handle closed), as in exp A1.
