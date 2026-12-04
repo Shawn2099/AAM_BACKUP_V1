@@ -185,7 +185,7 @@ func TestInstallStopsAtFailure(t *testing.T) {
 
 func TestInputsRefused(t *testing.T) {
 	cases := map[string]func(*Inputs){
-		"exe outside bin":  func(in *Inputs) { in.Exe = `C:\AAMBackup\aam.exe` },
+		"exe outside bin":                func(in *Inputs) { in.Exe = `C:\AAMBackup\aam.exe` },
 		"remote scenario, stand-in plan": func(in *Inputs) { in.Scenario.Lab.NAS = "remote" },
 		"remote plan, stand-in scenario": func(in *Inputs) {
 			_ = in.Plan.UseRemoteNAS(`\\HOST\aam_nas\aam_sim_x`, "u")

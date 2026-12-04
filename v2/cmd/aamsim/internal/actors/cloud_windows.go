@@ -157,7 +157,11 @@ func (c *Cloud) objects(ev scenario.Event, change bool) error {
 	if rel := ev.ParamString("path", ""); rel != "" {
 		files = []string{filepath.Join(p.CloudRoot, filepath.FromSlash(rel))}
 	} else {
-		_ = filepath.WalkDir(p.CloudRoot, func(path string, d os.DirEntry, err error) error {
+		root := p.CloudRoot
+		if y := ev.ParamString("year", ""); y != "" {
+			root = filepath.Join(p.CloudRoot, y) // damage inside one year folder (an open year is checked weekly)
+		}
+		_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 			if err == nil && !d.IsDir() && d.Name() != targetMarker {
 				files = append(files, path)
 			}

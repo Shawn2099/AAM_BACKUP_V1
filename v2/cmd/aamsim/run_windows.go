@@ -46,6 +46,17 @@ type laneState struct {
 	DriftFrom  time.Time     `json:"drift_from"`
 	History    []timelapse.HistoryEntry
 	Dry        bool `json:"dry"`
+	// StoppedLab is the lab time at which the lab service was stopped at the end of the last chunk, and
+	// CleanStop says that stop was confirmed. A resume after a clean stop continues the lab clock from
+	// StoppedLab (nothing is skipped and the program never sees its clock go back).
+	StoppedLab time.Time `json:"stopped_lab"`
+	CleanStop  bool      `json:"clean_stop"`
+	// Chunks counts aamsim runs of the lane; Holds and HeldReal sum the holds (the L20 pause).
+	Chunks   int           `json:"chunks"`
+	Holds    int           `json:"holds"`
+	HeldReal time.Duration `json:"held_real"`
+	// MailCarry: "~" mail labels expected in the last judged row that did not come; the next row expects them.
+	MailCarry []string `json:"mail_carry,omitempty"`
 }
 
 type item struct {
@@ -66,16 +77,24 @@ type trigger struct {
 }
 
 type controller struct {
-	sc       *scenario.Scenario
-	scPath   string
-	plan     labfile.Plan
-	dry      bool
-	standin  bool
-	rclone   string
-	aam      string // the lab build of aam.exe (-tags testseams) to install
-	untilDay int
-	near     time.Duration
-	logw     io.Writer
+	sc          *scenario.Scenario
+	scPath      string
+	plan        labfile.Plan
+	dry         bool
+	standin     bool
+	rclone      string
+	aam         string // the lab build of aam.exe (-tags testseams) to install
+	untilDay    int
+	near        time.Duration
+	afterMargin time.Duration
+	quiet       time.Duration
+	logw        io.Writer
+
+	fired        map[int][]string // names of the queue items run, by lab day (the overseer's check)
+	holdPID      uint32           // the lab service process suspended by the current hold (0: none)
+	holdTaskOff  bool             // the current hold disabled the watchdog task
+	chunkStart   time.Time
+	dayRealStart time.Time
 
 	env     *actors.Env
 	tl      *timelapse.Controller
@@ -118,7 +137,9 @@ func cmdRun(args []string) error {
 	rclone := fs.String("rclone", "", "rclone.exe 1.76.0 to copy into the lane (product or stand-in)")
 	aam := fs.String("aam", "", "the lab build of aam.exe (go build -tags testseams) to copy into the lane and install")
 	untilDay := fs.Int("until-day", 0, "stop after judging this lab day (0: the whole lane)")
-	near := fs.Duration("near", timelapse.DefaultNear, "real-speed margin around schedule points and events (lab time); shorter only for quick dry checks")
+	near := fs.Duration("near", timelapse.DefaultNear, "real-speed margin before schedule points and events (lab time); shorter only for quick dry checks")
+	after := fs.Duration("after", 0, "real-speed margin after schedule points and events (lab time; 0: as --near)")
+	quiet := fs.Duration("quiet", timelapse.DefaultQuiet, "the program counts as working this long (real time) after its last trace record")
 	_ = fs.Parse(args)
 	if fs.NArg() != 1 {
 		return errors.New("run needs one scenario file")
@@ -134,7 +155,7 @@ func cmdRun(args []string) error {
 	if err != nil {
 		return err
 	}
-	c := &controller{sc: sc, scPath: fs.Arg(0), plan: plan, dry: *dry, standin: *standin, rclone: *rclone, aam: *aam, untilDay: *untilDay, near: *near, notes: map[int][]string{}}
+	c := &controller{sc: sc, scPath: fs.Arg(0), plan: plan, dry: *dry, standin: *standin, rclone: *rclone, aam: *aam, untilDay: *untilDay, near: *near, afterMargin: *after, quiet: *quiet, notes: map[int][]string{}}
 	return c.run(*resume)
 }
 
@@ -198,6 +219,17 @@ func (c *controller) run(resume bool) (err error) {
 	// 3. Cleanup always runs on the way out, whatever happened.
 	defer func() {
 		c.closeActors()
+		if c.tl != nil && !c.dry {
+			st, _, _ := win.ServiceState(c.plan.ServiceName)
+			c.state.StoppedLab = c.tl.Now()
+			c.state.CleanStop = st == "" || st == "stopped"
+			c.state.Holds += c.tl.Holds
+			c.state.HeldReal += c.tl.Held
+			b, _ := json.MarshalIndent(c.state, "", "  ")
+			_ = labfile.WriteAtomic(c.statePath(), b)
+			c.logf("chunk end: lab service %q, clean stop %v at lab %s; this chunk %v real, %d holds (%v)",
+				st, c.state.CleanStop, buildinfo.TS(c.state.StoppedLab), time.Since(c.chunkStart).Round(time.Second), c.tl.Holds, c.tl.Held.Round(time.Second))
+		}
 		lines, cerr := actors.Cleanup(p, false, c.logf)
 		c.logf("cleanup: %d entries, error %v", len(lines), cerr)
 		_ = c.led.Close()
@@ -228,9 +260,25 @@ func (c *controller) run(resume bool) (err error) {
 		Log:         c.logf,
 		Stop:        c.stop.Load,
 	}
+	if !c.dry {
+		tlEnv.HoldRequested, tlEnv.Freeze, tlEnv.Thaw = c.holdRequested, c.freeze, c.thaw
+	}
 	real := c.sc.Lane.Time == "real"
+	c.resumeFrozenService()
 	if c.state.LastDay > 0 || c.state.Seeded {
 		c.tl, err = timelapse.Restore(tlEnv, c.state.TrueOffset, c.state.Skew, c.state.Drift, c.state.DriftFrom, real, c.state.History)
+		if err == nil && !real && c.state.CleanStop && !c.state.StoppedLab.IsZero() {
+			// The lab service was stopped cleanly at StoppedLab: continue the lab clock from there, so the real
+			// gap between chunks (a retry, a pause) skips no event and never moves the program's clock back.
+			at := c.state.StoppedLab.Add(2 * time.Second)
+			if at.Before(c.state.ResumeAt) {
+				at = c.state.ResumeAt
+			}
+			err = c.tl.Rebase(at, "resume after a clean stop")
+			c.logf("lab clock continues from the clean stop at %s", buildinfo.TS(at))
+		} else if err == nil && !real {
+			c.logf("no clean stop recorded: the lab clock is not rebased (it ran on with real time)")
+		}
 		if err == nil && !real && c.tl.Now().Before(c.state.ResumeAt) {
 			c.tl.SleepUntil(c.state.ResumeAt)
 		}
@@ -242,6 +290,14 @@ func (c *controller) run(resume bool) (err error) {
 	}
 	c.tl.MaxSkip = 6 * time.Hour
 	c.tl.Near = c.near
+	c.tl.After = c.afterMargin
+	if c.quiet > 0 {
+		c.tl.Quiet = c.quiet
+	}
+	c.tl.MaxHold = 5 * time.Hour
+	c.chunkStart = time.Now()
+	c.state.Chunks++
+	c.state.CleanStop = false // a crash before the next clean stop must not rebase
 
 	// 6. Actors.
 	if err := c.startActors(admin); err != nil {
@@ -598,14 +654,13 @@ func (c *controller) nextAt() (time.Time, bool) {
 // points are the real-speed points for the time-lapse: the program's schedule (in its own, possibly
 // skewed, time) and every queued item that is not the harness's own bookkeeping.
 func (c *controller) points(from, to time.Time) []timelapse.Point {
-	var at []string
-	for _, s := range c.sc.Program.Schedules {
-		at = append(at, s.At)
-	}
+	at := c.sc.SchedulesAt(from) // the program's schedule as the operator has set it by then (set_schedule)
 	pts := timelapse.SchedulePoints(from, to, at, "schedule", c.tl.Skew())
 	c.mu.Lock()
 	for _, it := range c.items {
-		if strings.HasPrefix(it.name, "morning") || strings.HasSuffix(it.name, "(armed)") {
+		// The end of a state (mail up, internet time back, a deny lifted) needs no real-speed window: the
+		// program finds the new state at its next own action (L20 speed work).
+		if strings.HasPrefix(it.name, "morning") || strings.HasSuffix(it.name, "(armed)") || strings.HasSuffix(it.name, " ends") {
 			continue
 		}
 		if !it.at.Before(from) && it.at.Before(to) {
@@ -683,9 +738,7 @@ func (c *controller) actorFor(actor string) func(scenario.Event, bool) error {
 	switch actor {
 	case "nas":
 		if c.nas == nil {
-			return func(scenario.Event, bool) error {
-				return errors.New("this lane's NAS is a real machine; NAS events are not played")
-			}
+			return c.remoteNASEvent
 		}
 		return c.nas.Apply
 	case "cloud":
@@ -699,6 +752,40 @@ func (c *controller) actorFor(actor string) func(scenario.Event, bool) error {
 	case "clock":
 		return c.clockEvent
 	}
+	return nil
+}
+
+// remoteNASEvent plays the NAS events that make sense for a real NAS machine (lab.nas = "remote"). Only
+// "unreachable" is played: the lane's aam.exe and rclone.exe may not open TCP 445 or 139 to any address,
+// so the program's port probe finds the NAS down, as when the NAS is switched off with wake off (an
+// always-on NAS that is off). The block is per program: the real install on the same box and the
+// harness's own logon (the judge) still reach the share. Everything else needs the stand-in.
+func (c *controller) remoteNASEvent(ev scenario.Event, begin bool) error {
+	if ev.Event == "damage" {
+		return c.remoteNASDamage(ev.ParamInt("count", 2))
+	}
+	if ev.Event != "unreachable" {
+		return fmt.Errorf("this lane's NAS is a real machine; nas %s is not played", ev.Event)
+	}
+	p := c.plan
+	var errs []error
+	for _, prog := range []struct{ rule, path string }{{p.Prefix + "nas_unreach_aam", filepath.Join(p.Bin, "aam.exe")}, {p.Prefix + "nas_unreach_rclone", filepath.Join(p.Bin, "rclone.exe")}} {
+		if !c.env.Admin {
+			return actors.ErrNeedsAdmin
+		}
+		if begin {
+			errs = append(errs, c.env.Make(ledger.KindFirewall, prog.rule, map[string]string{"program": prog.path}, func() error {
+				return win.BlockProgramPorts(prog.rule, prog.path, "445,139")
+			}))
+		} else {
+			errs = append(errs, win.RemoveRule(prog.rule))
+			c.env.Undone(ledger.KindFirewall, prog.rule, "NAS reachable again")
+		}
+	}
+	if err := errors.Join(errs...); err != nil {
+		return err
+	}
+	c.env.Note("nas", map[bool]string{true: "NAS unreachable for the lab program (switched off; TCP 445/139 blocked for the lane's aam.exe and rclone.exe)", false: "NAS reachable again"}[begin])
 	return nil
 }
 
@@ -833,6 +920,7 @@ func (c *controller) play() error {
 	}
 	last := c.sc.Lane.Days + 1 // the morning after the last day judges its night
 	// Every remaining day is queued up front; the queue is played in time order.
+	c.resumeStates(first, from)
 	for n := first; n <= last; n++ {
 		c.scheduleDay(n, from)
 	}
@@ -854,6 +942,13 @@ func (c *controller) play() error {
 				break
 			}
 			c.logf("-> %s", it.name)
+			c.mu.Lock()
+			if c.fired == nil {
+				c.fired = map[int][]string{}
+			}
+			d := c.labDay(it.at)
+			c.fired[d] = append(c.fired[d], it.name)
+			c.mu.Unlock()
 			if err := it.fn(); err != nil {
 				c.eventError(it.name, err)
 			}
@@ -1029,6 +1124,7 @@ func (c *controller) morning(n int) error {
 	c.mu.Lock()
 	row.Notes = append(row.Notes, c.notes[n]...)
 	c.mu.Unlock()
+	defer c.writeDayTable()
 	judgedAny := false
 	for _, t := range row.Targets {
 		judgedAny = judgedAny || t.Judge == "pass" || strings.HasPrefix(t.Judge, "fail")
@@ -1053,6 +1149,7 @@ func (c *controller) morning(n int) error {
 		return err
 	}
 	row.Timeline = filepath.Base(tf)
+	c.fillVerdict(n, &row, night, jrecs)
 	c.report.Upsert(row)
 	if err := c.report.Save(filepath.Join(p.Results, "report.json"), filepath.Join(p.Results, "report.md")); err != nil {
 		return err

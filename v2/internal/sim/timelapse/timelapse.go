@@ -59,6 +59,14 @@ type Decision struct {
 // Decide is the pure rule. labNow and realNow are the current lab and real times; until is the lab time
 // the caller waits for; points are scenario events and schedule points; obs is the observation.
 func Decide(labNow, realNow, until time.Time, points []Point, obs Observation, near, quiet time.Duration) Decision {
+	return DecideLA(labNow, realNow, until, points, obs, near, near, quiet)
+}
+
+// DecideLA is Decide with separate margins: real speed from lead before a point until after after it
+// (L20 speed work, docs/experiments/2026-12-04_run_time_analysis.md: the product needs a scheduler tick, about
+// a minute of real time, to see a due point; it is "working" by its trace after that).
+func DecideLA(labNow, realNow, until time.Time, points []Point, obs Observation, lead, after, quiet time.Duration) Decision {
+	near := lead
 	if !until.After(labNow) {
 		return Decision{Reason: "already there"}
 	}
@@ -68,7 +76,7 @@ func Decide(labNow, realNow, until time.Time, points []Point, obs Observation, n
 	target := until
 	for _, p := range points {
 		d := p.At.Sub(labNow)
-		if d > -near && d <= near {
+		if d > -after && d <= near {
 			return Decision{Reason: fmt.Sprintf("near %s at %s", p.What, buildinfo.TS(p.At))}
 		}
 		if d > near && p.At.Add(-near).Before(target) {
@@ -129,6 +137,16 @@ type Env struct {
 	Points      func(from, to time.Time) []Point // lab-time points in [from, to)
 	Log         func(format string, args ...any)
 	Stop        func() bool // when it returns true, SleepUntil returns early (the harness is stopping)
+
+	// Hold (the L20 pause, docs/HARNESS.md section 4 "Holding the lab clock"). HoldRequested says a hold is
+	// wanted now (the launcher's request file). When it is and the program is idle, the controller freezes the
+	// lab clock, calls Freeze, waits while the request stays, then thaws: the true offset is moved back by the
+	// hold's real length (the lab clock continues from the frozen instant, never backwards) and Thaw is called.
+	// Freeze returns false to back out (the program turned out not to be idle); the controller tries again
+	// after Poll. Any of the three nil: no holds.
+	HoldRequested func() bool
+	Freeze        func() (bool, error)
+	Thaw          func() error
 }
 
 // HistoryEntry records one offset change, so that program times in the trace can be put on the lab
@@ -158,6 +176,19 @@ type Controller struct {
 	// MaxSkip caps one skip (0: none). A cap keeps the program's scheduler ticks plausible.
 	MaxSkip time.Duration
 	Skipped time.Duration // total lab time skipped
+	// After is the real-speed margin after a point (0: Near).
+	After time.Duration
+	// MaxHold caps one hold in real time (0: none); after it the clock thaws and the hold is logged as cut.
+	MaxHold time.Duration
+	// Held is the total real time spent in holds; Holds counts them.
+	Held  time.Duration
+	Holds int
+
+	frozen   bool
+	frozenAt time.Time // lab time while frozen
+	progAt   time.Time // program time while frozen
+
+	noHoldUntil time.Time // real time; set when a hold is cut at MaxHold
 }
 
 // New returns a controller whose lab time is labNow now. realTime lanes never skip and keep offset 0.
@@ -183,13 +214,26 @@ func Restore(env Env, trueOffset, skew, drift time.Duration, driftFrom time.Time
 func (c *Controller) Now() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.frozen {
+		return c.frozenAt
+	}
 	return c.env.RealNow().Add(c.trueOffset)
+}
+
+// Frozen reports whether the lab clock is held now.
+func (c *Controller) Frozen() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.frozen
 }
 
 // ProgramNow returns the date the program sees.
 func (c *Controller) ProgramNow() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.frozen {
+		return c.progAt
+	}
 	return c.env.RealNow().Add(c.progOffsetLocked())
 }
 
@@ -306,15 +350,23 @@ func (c *Controller) SleepUntil(t time.Time) {
 			c.env.Sleep(min(t.Sub(now), time.Minute))
 			continue
 		}
-		var pts []Point
-		if c.env.Points != nil {
-			pts = c.env.Points(now.Add(-c.Near), t.Add(c.Near))
-		}
 		obs := Observation{}
 		if c.env.Observe != nil {
 			obs = c.env.Observe()
 		}
-		d := Decide(now, c.env.RealNow(), t, pts, obs, c.Near, c.Quiet)
+		if c.holdWanted() && Working(c.env.RealNow(), obs, c.Quiet) == "" {
+			c.hold()
+			continue
+		}
+		var pts []Point
+		if c.env.Points != nil {
+			pts = c.env.Points(now.Add(-c.Near), t.Add(c.Near))
+		}
+		after := c.After
+		if after <= 0 {
+			after = c.Near
+		}
+		d := DecideLA(now, c.env.RealNow(), t, pts, obs, c.Near, after, c.Quiet)
 		if d.Skip {
 			to := d.To
 			if c.MaxSkip > 0 && to.Sub(now) > c.MaxSkip {
@@ -338,6 +390,96 @@ func (c *Controller) SleepUntil(t time.Time) {
 		c.mu.Unlock()
 		c.env.Sleep(min(t.Sub(now), c.Poll))
 	}
+}
+
+// ---------- holding the lab clock ----------
+
+func (c *Controller) holdWanted() bool {
+	if c.env.HoldRequested == nil || c.env.Freeze == nil || c.env.Thaw == nil {
+		return false
+	}
+	if !c.noHoldUntil.IsZero() && c.env.RealNow().Before(c.noHoldUntil) {
+		return false // a hold was just cut at the maximum: the lane runs on for a while
+	}
+	return c.env.HoldRequested()
+}
+
+func (c *Controller) logf(f string, a ...any) {
+	if c.env.Log != nil {
+		c.env.Log(f, a...)
+	}
+}
+
+// hold freezes the lab clock while the hold is requested (see Env.HoldRequested). The lab clock reads the
+// frozen instant throughout; at the end the true offset is set so that it continues from that instant.
+func (c *Controller) hold() {
+	c.mu.Lock()
+	realStart := c.env.RealNow()
+	c.frozenAt = realStart.Add(c.trueOffset)
+	c.progAt = realStart.Add(c.progOffsetLocked())
+	c.frozen = true
+	c.mu.Unlock()
+	ok, err := c.env.Freeze()
+	if err != nil || !ok {
+		c.mu.Lock()
+		c.frozen = false
+		c.mu.Unlock()
+		if err != nil {
+			c.logf("hold: freeze failed, the clock runs on: %v", err)
+		} else {
+			c.logf("hold: the program is not idle; trying again shortly")
+		}
+		c.env.Sleep(c.Poll)
+		return
+	}
+	c.logf("hold: lab clock frozen at %s", buildinfo.TS(c.frozenAt))
+	cut := false
+	for c.env.HoldRequested() {
+		if c.env.Stop != nil && c.env.Stop() {
+			break
+		}
+		if c.MaxHold > 0 && c.env.RealNow().Sub(realStart) >= c.MaxHold {
+			cut = true
+			break
+		}
+		c.env.Sleep(5 * time.Second)
+	}
+	c.mu.Lock()
+	realEnd := c.env.RealNow()
+	held := realEnd.Sub(realStart)
+	// Drift is measured in lab time from driftFrom, and the lab clock continues from the frozen instant, so
+	// the drift needs no change.
+	c.trueOffset -= held
+	c.frozen = false
+	c.Held += held
+	c.Holds++
+	err = c.writeLocked(fmt.Sprintf("hold end after %v", held.Round(time.Second)))
+	c.mu.Unlock()
+	if err != nil {
+		c.logf("hold: offset file: %v", err)
+	}
+	if terr := c.env.Thaw(); terr != nil {
+		c.logf("hold: thaw: %v", terr)
+	}
+	why := ""
+	if cut {
+		why = " (cut at the maximum hold; no new hold for as long)"
+		c.noHoldUntil = c.env.RealNow().Add(c.MaxHold)
+	}
+	c.logf("hold: lab clock runs again at %s after %v real%s", buildinfo.TS(c.Now()), held.Round(time.Second), why)
+}
+
+// Rebase sets the true offset so that the lab time now is at (resume after a clean stop: the lab clock
+// continues from the instant the lab service was stopped, so a gap between chunks skips nothing).
+func (c *Controller) Rebase(at time.Time, why string) error {
+	if c.realTime {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	d := at.Sub(c.env.RealNow().Add(c.trueOffset))
+	c.trueOffset += d
+	return c.writeLocked(why)
 }
 
 // ---------- program time back to lab time ----------

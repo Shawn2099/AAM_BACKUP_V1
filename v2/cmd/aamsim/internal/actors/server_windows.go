@@ -513,6 +513,17 @@ func (s *Server) internet(up bool) error {
 		if up {
 			errs = append(errs, win.RemoveRule(prog.rule))
 			s.e.Undone(ledger.KindFirewall, prog.rule, "internet up")
+			if p.NASRemote {
+				errs = append(errs, win.RemoveRule(prog.rule+"_udp"))
+				s.e.Undone(ledger.KindFirewall, prog.rule+"_udp", "internet up")
+			}
+		} else if p.NASRemote {
+			// The NAS is a real machine on the office network, not on the internet: SMB (445) stays open, so
+			// "internet down" leaves the NAS backup able to run (P166), as in an office whose line is down.
+			errs = append(errs, s.e.Make(ledger.KindFirewall, prog.rule+"_udp", map[string]string{"program": prog.path}, func() error { return nil }))
+			errs = append(errs, s.e.Make(ledger.KindFirewall, prog.rule, map[string]string{"program": prog.path}, func() error {
+				return win.BlockProgramExceptPorts(prog.rule, prog.path, "1-444,446-65535")
+			}))
 		} else {
 			errs = append(errs, s.e.Make(ledger.KindFirewall, prog.rule, map[string]string{"program": prog.path}, func() error { return win.BlockProgram(prog.rule, prog.path) }))
 		}

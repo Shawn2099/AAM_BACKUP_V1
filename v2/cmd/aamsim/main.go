@@ -63,6 +63,10 @@ func main() {
 		err = cmdDiskload(os.Args[2:])
 	case "naswarm":
 		err = cmdNaswarm(os.Args[2:])
+	case "oversee":
+		err = cmdOversee(os.Args[2:])
+	case "evidence":
+		err = cmdEvidence(os.Args[2:])
 	case "labfile":
 		err = cmdLabfile(os.Args[2:])
 	case "-h", "-help", "--help", "help":
@@ -88,6 +92,8 @@ func usage() {
   aamsim run [--dry [--standin] | --aam A] [--rclone R] [--resume] [--until-day N] [--lab-root D --src-root D --dest-root D] <scenario.toml>
   aamsim cleanup [--purge] [--lab-root D ...] <lane | scenario.toml>
   aamsim labfile <scenario.toml> [-out FILE] [--lab-root D ...]
+  aamsim oversee [--interval 1m] <scenario.toml>   (the detached overseer loop of a long lane)
+  aamsim evidence [--to DIR] <scenario.toml>        (copy the lane's evidence to <lane folder>_evidence on the share)
 Exit status of judge: 0 pass, 1 fail, 2 error.
 `)
 }

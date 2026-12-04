@@ -187,6 +187,10 @@ The lab build takes its two time inputs from the scenario, so any clock history 
 | `nettime wrong +1d` | true | a day ahead |
 | `nettime slow 40s` | true | late answer |
 
+### Holding the lab clock (L20)
+
+A long lane shares the trial box with the real install of the 14-night trial, which runs every night at 23:00. The L20 launcher (`tools/harness/box_lane_l20.ps1`) therefore asks for a **hold** from 22:30 box time (`<lane>\hold.request`). aamsim freezes the lab clock at the first moment the lab program is idle: the lab watchdog task is disabled and the lab service process is suspended (`hold.state` records it, so a crash during a hold is undone at the next start). The lane stands still until the real install's night is done (no rclone.exe outside the lab folders for 10 minutes after one was seen, or none seen 45 minutes after 23:00), at the latest until 03:00; then the clock continues from the frozen instant, so the program never sees its clock go back or jump. The overseer can ask for the same hold (`hold.oversee`) when the box's lab drive is low, and stops the lane cleanly (`stop.request`) on a hard problem. Speed (owner, 2026-12-04): real speed 90 s before a point, 60 s after it, and while the product works plus 90 s after its last trace record; none for the end of a state. How to pause, resume and stop: `docs/experiments/L20_README.md`.
+
 ### How long a lane takes
 
 Only waiting is skipped, so a lane lasts as long as the program's own work. A quiet lab night with the small data size is expected to take a few real minutes. Fourteen lab days should take about an hour and two lab years one to three real days. These are estimates; the first runs will give the real figures. Several lanes can run side by side, each with its own lab service name, port, data folder and drives.
@@ -288,7 +292,7 @@ Below the table, every difference is listed with the file or mail concerned, the
 
 Two lengths are standard for every condition set below: **14 lab days** (quick, run after each product phase) and **2 lab years** (run before release and after any change to years, time or retention).
 
-The two-year lane starts on 1 December and runs for 730 lab days, so it crosses two New Years (31 December into 1 January; the next year activates on 1 January, P181) and two Aprils. Each variant is its own lane and they run side by side. **For v1 (P204) there is one combined lane of 731 lab days** carrying A, B and D; C and E come later.
+The two-year lane starts on 1 December (L20: 4 December 2026, owner 2026-12-04) and runs for 730 lab days, so it crosses two New Years (31 December into 1 January; the next year activates on 1 January, P181) and two Aprils. Each variant is its own lane and they run side by side. **For v1 (P204) there is one combined lane of 731 lab days** carrying A, B and D; C and E come later.
 
 | Variant | Conditions |
 |---|---|

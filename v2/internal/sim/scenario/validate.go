@@ -52,22 +52,25 @@ var officeParams = map[string]map[string]string{
 	"delete_folder":        {"path": "string"},
 	"create_year_folder":   {"name": "string"},
 	"save_outside_year":    {"files": "int", "folder": "string"},
-	"deny_file":            {"path": "string", "hours": "float", "change": "bool"},
-	"deny_folder":          {"path": "string", "hours": "float"},
+	"deny_file":            {"path": "string", "hours": "float", "change": "bool", "year": "string"},
+	"deny_folder":          {"path": "string", "hours": "float", "year": "string"},
 	"tally_overnight":      {"lock": "string"},
 	"open_overnight":       {"files": "int"},
 	"mmap_write":           {"path": "string"},
 	"same_size_rewrite":    {"path": "string"},
 	"late_night":           {"until": "string", "staff": "int"},
 	"copy_last_year":       {"folder": "string"},
-	"lock_file":            {"path": "string", "lock": "string", "hours": "float", "change": "bool"},
+	"lock_file":            {"path": "string", "lock": "string", "hours": "float", "change": "bool", "year": "string"},
+	"bad_name":             {"year": "string", "kind": "string"},
+	"bad_name_fix":         {},
 }
 
 var (
-	hhmmRe  = regexp.MustCompile(`^([01][0-9]|2[0-3]):([0-5][0-9])$`)
-	rangeRe = regexp.MustCompile(`^([0-9]+)\.\.([0-9]+)$`)
-	sizeRe  = regexp.MustCompile(`^(?i)([0-9]+(?:\.[0-9]+)?)\s*(B|KB|MB|GB|TB)?$`)
-	weekday = map[string]time.Weekday{
+	statusWordRe = regexp.MustCompile(`^(AAM-[A-Z]+-[0-9]{2}|[a-z_]+)$`)
+	hhmmRe       = regexp.MustCompile(`^([01][0-9]|2[0-3]):([0-5][0-9])$`)
+	rangeRe      = regexp.MustCompile(`^([0-9]+)\.\.([0-9]+)$`)
+	sizeRe       = regexp.MustCompile(`^(?i)([0-9]+(?:\.[0-9]+)?)\s*(B|KB|MB|GB|TB)?$`)
+	weekday      = map[string]time.Weekday{
 		"sun": time.Sunday, "mon": time.Monday, "tue": time.Tuesday, "wed": time.Wednesday,
 		"thu": time.Thursday, "fri": time.Friday, "sat": time.Saturday,
 	}
@@ -242,7 +245,10 @@ func (s *Scenario) Validate() error {
 			if target != "nas" && target != "cloud" {
 				add("expectations[%d].statuses: unknown target %q", i, target)
 			}
-			if !contains([]string{"SUCCESS", "PARTIAL", "SKIPPED_FILES", "FAILED", "BLOCKED", "MISSED", "VERIFIED", "NONE"}, st) {
+			// The day verdict's words (timeline.CompareStatus): ok, none, fail, any, ?, or a word that must be in a
+			// pass status (a fault code such as AAM-NAS-01, or a reason such as budget); the older status names too.
+			if !contains([]string{"SUCCESS", "PARTIAL", "SKIPPED_FILES", "FAILED", "BLOCKED", "MISSED", "VERIFIED", "NONE",
+				"ok", "none", "fail", "any", "?"}, st) && !statusWordRe.MatchString(st) {
 				add("expectations[%d].statuses.%s: unknown status %q", i, target, st)
 			}
 		}

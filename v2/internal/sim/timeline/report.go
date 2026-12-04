@@ -87,6 +87,17 @@ type DayRow struct {
 	Notes    []string    `json:"notes"` // anything else the controller saw (actor errors, not implemented)
 	Judge    string      `json:"judge"` // overall: match, or the differences
 	Timeline string      `json:"timeline"`
+
+	// The per-day verdict of a long lane (verdict.go).
+	MailLabels    []string          `json:"mail_labels,omitempty"`    // the mails sent, by code
+	MailsExpected []string          `json:"mails_expected,omitempty"` // the mails the day calls for
+	MailVerdict   string            `json:"mail_verdict,omitempty"`   // match, diff: ..., not judged
+	StatusVerdict map[string]string `json:"status_verdict,omitempty"` // per destination
+	Steps         []string          `json:"steps,omitempty"`          // per occurrence: S-step durations (program work)
+	Verdict       string            `json:"verdict,omitempty"`        // DAY OK or DAY DIFF (files, statuses, mails)
+	Health        string            `json:"health,omitempty"`         // the overseer's line
+	RealMin       float64           `json:"real_min,omitempty"`       // real minutes this lab day took
+	Boundary      string            `json:"boundary,omitempty"`       // chunk start, retry, holds in the day
 }
 
 // Difference is one line below the table.

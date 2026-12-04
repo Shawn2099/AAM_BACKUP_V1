@@ -36,11 +36,11 @@ func (a *Actor) actionKind() string {
 }
 
 // workYear picks the year folder for ordinary work: mostly the current one; January to March the next
-// one is current and the old one is still used (CONTEXT.md).
+// one is in use too (CONTEXT.md). The old year is not used after 1 April (P111).
 func (a *Actor) workYear(t time.Time) string {
 	cur := a.curYear(t)
-	if prev := a.prevYear(t); prev != "" && a.rng.IntN(5) == 0 {
-		return prev
+	if next := a.nextYear(t); next != "" && a.rng.IntN(5) == 0 {
+		return next
 	}
 	return cur
 }
@@ -50,7 +50,7 @@ func (a *Actor) doAction(i int, t time.Time) error {
 	case "add":
 		return a.addDoc(t)
 	case "edit":
-		f := a.pickFile(nil)
+		f := a.pickFile(a.inWorkYears(t))
 		if f == "" {
 			return nil
 		}
@@ -60,7 +60,7 @@ func (a *Actor) doAction(i int, t time.Time) error {
 		}
 		return a.overwrite(f, "save")
 	case "rename":
-		f := a.pickFile(nil)
+		f := a.pickFile(a.inWorkYears(t))
 		if f == "" {
 			return nil
 		}
@@ -68,7 +68,7 @@ func (a *Actor) doAction(i int, t time.Time) error {
 		a.Stats.Renamed++
 		return a.rename(f, to, false)
 	case "move":
-		f := a.pickFile(nil)
+		f := a.pickFile(a.inWorkYears(t))
 		if f == "" {
 			return nil
 		}
@@ -83,7 +83,7 @@ func (a *Actor) doAction(i int, t time.Time) error {
 		a.Stats.Moved++
 		return a.rename(f, to, false)
 	case "delete":
-		f := a.pickFile(nil)
+		f := a.pickFile(a.inWorkYears(t))
 		if f == "" {
 			return nil
 		}
@@ -437,6 +437,7 @@ func (a *Actor) tallyWrite(time.Time) error {
 		copy(next[off:], block)
 	}
 	var tail []byte
+	tailAt := int64(len(next)) // the end after the block (a block past a short file grows it first)
 	if a.rng.IntN(2) == 0 {
 		tail = genBytes(a.seed, fmt.Sprintf("%s#tail#%d", it.rel, a.rng.Uint64()), int64(4096*(1+a.rng.IntN(16))))
 		next = append(next, tail...)
@@ -447,7 +448,7 @@ func (a *Actor) tallyWrite(time.Time) error {
 	}
 	werr := it.h.writeAt(block, off)
 	if werr == nil && len(tail) > 0 {
-		werr = it.h.writeAt(tail, int64(len(cur)))
+		werr = it.h.writeAt(tail, tailAt)
 	}
 	a.done(seq, werr)
 	if werr == nil {

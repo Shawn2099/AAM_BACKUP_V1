@@ -15,8 +15,8 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -61,7 +61,7 @@ type Options struct {
 	// destination only by the hand first upload (P191, P194; the install floor retires the previous year at
 	// first use, 05 s6.5), so the judge neither expects them nor flags them. 0: none are closed.
 	ClosedBefore int
-	MaxList       int // offenders listed per check, default 20
+	MaxList      int // offenders listed per check, default 20
 }
 
 // Offender is one wrong file.
@@ -169,6 +169,17 @@ func IsProductControlFile(rel string) bool {
 	n := strings.ToLower(rel)
 	return n == ".aam_target_mounted" || n == ".aam-install-probe" ||
 		(strings.HasPrefix(n, ".aam-install-canary-") && strings.HasSuffix(n, ".tmp"))
+}
+
+// HasUncopiableName reports a path with a part ending in a dot or a space (P159): the program cannot copy
+// it, skips it and names it in a mail, so it is never expected at a destination.
+func HasUncopiableName(p string) bool {
+	for _, part := range strings.Split(p, "/") {
+		if part != "" && strings.TrimRight(part, " .") != part {
+			return true
+		}
+	}
+	return false
 }
 
 // IsNeverBackedUp reports names that must never be at a destination (CORE-11): `~$*`, `~WRL*.tmp`,
@@ -346,7 +357,7 @@ func Judge(o Options) (*Result, *Ledger, error) {
 		skipped[strings.ToLower(normPath(s))] = true
 	}
 	ignored := func(p string) bool {
-		if p == MarkerName || IsProductControlFile(p) || IsNeverBackedUp(path.Base(p)) {
+		if p == MarkerName || IsProductControlFile(p) || IsNeverBackedUp(path.Base(p)) || HasUncopiableName(p) {
 			return true
 		}
 		if o.Mode == "year" && o.ClosedBefore > 0 {
