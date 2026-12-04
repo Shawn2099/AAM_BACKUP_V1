@@ -24,7 +24,7 @@ Sources:
 
 A finding is closed only by a test that fails on the old code and passes on the new (`ACCEPTANCE.md` section 4). A "merged" row without such a test says so.
 
-**Totals on 2026-12-04:** 56 new findings. No CRITICAL. 8 HIGH, 22 MEDIUM, 26 LOW (two of the LOW are branch notes). None is merged. The three fix branches `fix-pipeline-r1`, `fix-upgrade-path` and `fix-store-growth` had no commit of their own when this was written, so their rows are "in fix", not "fixed".
+**Totals on 2026-12-04:** 56 new findings. No CRITICAL. 8 HIGH, 22 MEDIUM, 26 LOW (two of the LOW are branch notes). Merged so far: fix-upgrade-path, p211-p212-fixes, fix-store-growth (see each row). The three fix branches `fix-pipeline-r1`, `fix-upgrade-path` and `fix-store-growth` had no commit of their own when this was written, so their rows are "in fix", not "fixed".
 
 **G8.** The gate's condition is unchanged: no open finding rated most serious (old R) or install (old I). The owner has not ruled which of the new severities must be closed before release. Every HIGH has a fix branch, except R2-1 (held) and R4-3 (later).
 
@@ -74,15 +74,15 @@ A finding is closed only by a test that fails on the old code and passes on the 
 
 | ID | Sev. | Summary | Area | Checked | Same as | Fix | State |
 |---|---|---|---|---|---|---|---|
-| R3-1 | HIGH | A transient error in `quick_check` (busy database) is treated as corruption and the live database is moved aside | `store/db.go`, `store/backup.go` | PLAUSIBLE (path read; fault not injected) | — | `fix-store-growth` | in fix |
-| R3-2 | MEDIUM | The flow trace folder is never purged | `flowtrace`, `core/maint/housekeeping.go` | CONFIRMED | — | `fix-store-growth` | in fix |
-| R3-3 | MEDIUM | The application log has no per-day size cap | `applog/applog.go` | PLAUSIBLE | — | `fix-store-growth` | in fix |
-| R3-4 | MEDIUM | The `VACUUM INTO` backup is renamed into place without an fsync of the produced file | `store/backup.go` | PLAUSIBLE | — | `fix-store-growth` | in fix |
-| R3-5 | MEDIUM | A stale `-wal` or `-shm` file is applied to a restored or newly created database | `store/db.go`, `store/backup.go` | PLAUSIBLE | — | `fix-store-growth` | in fix |
-| R3-6 | MEDIUM | Restoring an old database leaks VSS snapshots whose ledger rows are gone | `store/db.go`, `core/snap`, `store/snapshots.go` | PLAUSIBLE | — | `fix-store-growth` | in fix |
-| R3-7 | LOW | `skipped_paths` and `snapshots` rows are never purged | `store/retention.go` | CONFIRMED | — | `fix-store-growth` | in fix |
-| R3-8 | LOW | Support bundle zips and `aam.db.corrupt-*` files are never removed | `paths`, `support/bundle.go`, `store/backup.go` | CONFIRMED | — | `fix-store-growth` | in fix |
-| R3-9 | LOW | Mail error text is cut at 300 bytes, which can split a UTF-8 character | `mail/retry.go` | CONFIRMED by reading | — | `fix-store-growth` | in fix |
+| R3-1 | HIGH | A transient error in `quick_check` (busy database) is treated as corruption and the live database is moved aside | `store/db.go`, `store/backup.go` | PLAUSIBLE (path read; fault not injected) | — | `fix-store-growth` | fixed, pushed 6f04a68 + a63102a |
+| R3-2 | MEDIUM | The flow trace folder is never purged | `flowtrace`, `core/maint/housekeeping.go` | CONFIRMED | — | `fix-store-growth` | fixed, pushed 6f04a68 + a63102a |
+| R3-3 | MEDIUM | The application log has no per-day size cap | `applog/applog.go` | PLAUSIBLE | — | `fix-store-growth` | fixed, pushed 6f04a68 + a63102a |
+| R3-4 | MEDIUM | The `VACUUM INTO` backup is renamed into place without an fsync of the produced file | `store/backup.go` | PLAUSIBLE | — | `fix-store-growth` | fixed, pushed 6f04a68 + a63102a |
+| R3-5 | MEDIUM | A stale `-wal` or `-shm` file is applied to a restored or newly created database | `store/db.go`, `store/backup.go` | PLAUSIBLE | — | `fix-store-growth` | fixed, pushed 6f04a68 + a63102a |
+| R3-6 | MEDIUM | Restoring an old database leaks VSS snapshots whose ledger rows are gone | `store/db.go`, `core/snap`, `store/snapshots.go` | PLAUSIBLE | — | none | open: left as a note by fix-store-growth; needs its own fix |
+| R3-7 | LOW | `skipped_paths` and `snapshots` rows are never purged | `store/retention.go` | CONFIRMED | — | `fix-store-growth` | fixed, pushed 6f04a68 + a63102a |
+| R3-8 | LOW | Support bundle zips and `aam.db.corrupt-*` files are never removed | `paths`, `support/bundle.go`, `store/backup.go` | CONFIRMED | — | `fix-store-growth` | fixed, pushed 6f04a68 + a63102a |
+| R3-9 | LOW | Mail error text is cut at 300 bytes, which can split a UTF-8 character | `mail/retry.go` | CONFIRMED by reading | — | `fix-store-growth` | fixed, pushed 6f04a68 + a63102a |
 | R3-10 | LOW | One unreadable foreign shadow copy makes every snapshot list call fail | `winsys/snapshot_vss.go` | PLAUSIBLE | — | none yet | open |
 | R3-11 | LOW | `boot_id` is derived from the wall clock and can differ between processes or after a clock step | `winsys/process_windows.go` | PLAUSIBLE | — | none yet | open |
 | R3-12 | LOW | A config change is recorded before the file is replaced; a crash between the two leaves them disagreeing (accepted by design) | `config/save.go` | CONFIRMED by reading | — | none | note |
@@ -162,7 +162,7 @@ States are from `V1_READINESS.md` section 3 (audit at `826fbac`) and from the re
 |---|---|---|
 | `fix-pipeline-r1` | R1-1 to R1-9 | Opened at `3fc1b95`; no commit yet |
 | `fix-upgrade-path` | R4-1, R4-2, R4-5 | Merged 9012a22 (commit b37bba1), 2026-12-04 |
-| `fix-store-growth` | R3-1 to R3-9 | Opened at `1c90943`; no commit yet |
+| `fix-store-growth` | R3-1 to R3-9 | Pushed 6f04a68 + a63102a (rebased, tree equal to merge c9c0988); R3-6 not done |
 | `p211-p212-fixes` | P211 to P215 (decisions, not review findings). R1-15, R4-16 and R2-9 are checked against it | Merged 4e8d92d, 2026-12-04 |
 | (not opened) | R2-1 to R2-5, clock and year fixes | Held until P215 merges |
 
