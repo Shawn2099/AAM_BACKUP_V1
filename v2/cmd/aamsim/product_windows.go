@@ -19,6 +19,7 @@ import (
 	"aam/internal/sim/labdb"
 	"aam/internal/sim/scenario"
 	"aam/internal/sim/timelapse"
+	"aam/internal/sim/timeline"
 	"aam/internal/watchdog"
 )
 
@@ -389,4 +390,31 @@ func (c *controller) timingCheck() []string {
 	}
 	w.lateFrom = to
 	return late
+}
+
+// clockSeamCheck is the clock-seam check of the morning judgment (audit F3): a clock doubt or a clock episode
+// in the program's log during row n (from the morning before to this morning) with no clock or internet-time
+// event of the scenario around it makes the day invalid. Product lanes in time-lapse only.
+func (c *controller) clockSeamCheck(n int) []string {
+	if !c.lapseProduct() {
+		return nil
+	}
+	hist := c.tl.History()
+	since := c.dayRealStart
+	if since.IsZero() {
+		since = c.chunkStart
+	}
+	lines, err := labdb.ReadClockLines(c.productPaths().LogsDir(), since.Add(-5*time.Minute), func(p time.Time) (time.Time, bool) { return timelapse.ProgramToLab(hist, p) })
+	if err != nil {
+		return []string{"clock seam: the program's log could not be read: " + err.Error()}
+	}
+	var excused []labdb.Down
+	for _, sp := range c.sc.ClockSpans() {
+		excused = append(excused, labdb.Down{From: sp.From, To: sp.To.Add(guard.ClockRecheck + labdb.LateTolerance), Why: sp.What})
+	}
+	from, to := timeline.MailBounds(c.sc.DayDate(n), n, c.sc.JudgeAtDuration())
+	if now := c.tl.Now(); now.Before(to) {
+		to = now
+	}
+	return labdb.ClockSeam(lines, excused, from, to)
 }

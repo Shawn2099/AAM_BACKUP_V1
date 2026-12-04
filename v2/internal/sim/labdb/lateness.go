@@ -29,6 +29,8 @@ const LateTolerance = sched.TickInterval + 4*time.Minute
 // when a time could not be put on the lab timeline, for example across a clock event).
 type RowTiming struct {
 	ID       int64
+	FY       string
+	Fault    string // the row's fault code ("" when none)
 	Job      string
 	Target   string
 	Status   string
@@ -148,9 +150,12 @@ func ReadTimings(ctx context.Context, home string, now time.Time, toLab func(tim
 	}
 	var out []RowTiming
 	for _, r := range rows {
-		t := RowTiming{ID: r.ID, Job: r.Job, Target: r.Target, Status: r.Status, Heavy: heavy[r.Job], OK: true}
+		t := RowTiming{ID: r.ID, FY: r.FY, Job: r.Job, Target: r.Target, Status: r.Status, Heavy: heavy[r.Job], OK: true}
 		if r.StatusReason != nil {
 			t.Reason = *r.StatusReason
+		}
+		if r.FaultCode != nil {
+			t.Fault = *r.FaultCode
 		}
 		conv := func(p *time.Time) time.Time {
 			if p == nil || p.IsZero() {
@@ -173,4 +178,29 @@ func ReadTimings(ctx context.Context, home string, now time.Time, toLab func(tim
 		out = append(out, t)
 	}
 	return out, nil
+}
+
+// NightStatuses are the backup rows of target due in [from, to) (lab time), oldest first, in the form the day
+// verdict compares with (audit F4, timeline.CompareStatus): "<fy> <STATUS> <fault or -> <reason or ->". These
+// are the product's own run rows read through the store, not trace words, so SUCCESS, SKIPPED_FILES, FAILED
+// and MISSED are told apart. A row still QUEUED or RUNNING at the morning gives that status, never a success.
+func NightStatuses(rows []RowTiming, target string, from, to time.Time) []string {
+	var sel []RowTiming
+	for _, r := range rows {
+		if r.Job == "backup" && r.Target == target && !r.Due.IsZero() && !r.Due.Before(from) && r.Due.Before(to) {
+			sel = append(sel, r)
+		}
+	}
+	sort.Slice(sel, func(i, j int) bool { return sel[i].ID < sel[j].ID })
+	dash := func(s string) string {
+		if s == "" {
+			return "-"
+		}
+		return s
+	}
+	var out []string
+	for _, r := range sel {
+		out = append(out, fmt.Sprintf("%s %s %s %s", dash(r.FY), r.Status, dash(r.Fault), dash(r.Reason)))
+	}
+	return out
 }

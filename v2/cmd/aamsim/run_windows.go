@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -21,8 +22,8 @@ import (
 	"aam/cmd/aamsim/internal/win"
 	"aam/internal/buildinfo"
 	"aam/internal/sim/journal"
-	"aam/internal/sim/judge"
 	"aam/internal/sim/labca"
+	"aam/internal/sim/labdb"
 	"aam/internal/sim/labfile"
 	"aam/internal/sim/ledger"
 	"aam/internal/sim/mailsink"
@@ -57,6 +58,28 @@ type laneState struct {
 	HeldReal time.Duration `json:"held_real"`
 	// MailCarry: "~" mail labels expected in the last judged row that did not come; the next row expects them.
 	MailCarry []string `json:"mail_carry,omitempty"`
+	// Fired and EventErrors are the events of days not yet judged that an earlier chunk played (F1): a resumed
+	// day's check must see them. After a crash they are missing, and such events read "did not fire": nothing
+	// is assumed.
+	Fired       map[int][]string `json:"fired,omitempty"`
+	EventErrors map[int][]string `json:"event_errors,omitempty"`
+}
+
+// keepEvents copies the fired events and the event errors of the days after lastDay into the state.
+func (c *controller) keepEvents(lastDay int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.state.Fired, c.state.EventErrors = map[int][]string{}, map[int][]string{}
+	for d, v := range c.fired {
+		if d > lastDay {
+			c.state.Fired[d] = append([]string(nil), v...)
+		}
+	}
+	for d, v := range c.notes {
+		if d > lastDay {
+			c.state.EventErrors[d] = append([]string(nil), v...)
+		}
+	}
 }
 
 type item struct {
@@ -69,7 +92,8 @@ type item struct {
 
 type trigger struct {
 	ev     scenario.Event
-	until  time.Time
+	day    int       // the lab day the event is planned on (the overseer's check of that day)
+	until  time.Time // the morning judgment of that day's night: a trigger not fired by then never fires
 	fire   func() error
 	fired  bool
 	name   string
@@ -158,7 +182,7 @@ func cmdRun(args []string) error {
 	if err != nil {
 		return err
 	}
-	c := &controller{sc: sc, scPath: fs.Arg(0), plan: plan, dry: *dry, standin: *standin, rclone: *rclone, aam: *aam, untilDay: *untilDay, near: *near, afterMargin: *after, quiet: *quiet, notes: map[int][]string{}}
+	c := &controller{sc: sc, scPath: fs.Arg(0), plan: plan, dry: *dry, standin: *standin, rclone: *rclone, aam: *aam, untilDay: *untilDay, near: *near, afterMargin: *after, quiet: *quiet, notes: map[int][]string{}, fired: map[int][]string{}}
 	return c.run(*resume)
 }
 
@@ -199,6 +223,12 @@ func (c *controller) run(resume bool) (err error) {
 		if err := json.Unmarshal(b, &c.state); err != nil {
 			return fmt.Errorf("state: %w", err)
 		}
+		for d, v := range c.state.Fired {
+			c.fired[d] = append(c.fired[d], v...)
+		}
+		for d, v := range c.state.EventErrors {
+			c.notes[d] = append(c.notes[d], v...)
+		}
 	} else if resume {
 		return fmt.Errorf("--resume: no state at %s", c.statePath())
 	}
@@ -228,6 +258,7 @@ func (c *controller) run(resume bool) (err error) {
 			c.state.CleanStop = st == "" || st == "stopped"
 			c.state.Holds += c.tl.Holds
 			c.state.HeldReal += c.tl.Held
+			c.keepEvents(c.state.LastDay)
 			b, _ := json.MarshalIndent(c.state, "", "  ")
 			_ = labfile.WriteAtomic(c.statePath(), b)
 			c.logf("chunk end: lab service %q, clean stop %v at lab %s; this chunk %v real, %d holds (%v)",
@@ -753,8 +784,13 @@ func (c *controller) checkTriggers(r trace.Rec) {
 			time.Sleep(t.delay) // reacting to what it sees, a few real seconds later
 		}
 		if err := t.fire(); err != nil {
-			c.eventError(t.name, err)
+			c.eventError(t.day, t.name, err)
+			continue
 		}
+		// Fired only once it succeeded (F1).
+		c.mu.Lock()
+		c.fired[t.day] = append(c.fired[t.day], t.name)
+		c.mu.Unlock()
 	}
 }
 
@@ -846,8 +882,9 @@ func (c *controller) clockEvent(ev scenario.Event, _ bool) error {
 	return err
 }
 
-func (c *controller) eventError(name string, err error) {
-	day := c.labDay(c.tl.Now())
+// eventError records an event that did not happen as planned on lab day day (the day it is planned on). Every
+// such record makes that day DAY INVALID (F1, oversee.CheckDay): c.notes holds only these.
+func (c *controller) eventError(day int, name string, err error) {
 	msg := fmt.Sprintf("%s: %v", name, err)
 	switch {
 	case errors.Is(err, actors.ErrNeedsProduct):
@@ -881,15 +918,17 @@ func (c *controller) scheduleDay(n int, from time.Time) {
 		sp, _ := scenario.Spec(e.Actor, e.Event)
 		apply := c.actorFor(e.Actor)
 		if sp.NotAvailable != "" {
-			c.add(fs, name, func() error { c.eventError(name, fmt.Errorf("not available yet: %s", sp.NotAvailable)); return nil })
+			c.add(fs, name, func() error { return fmt.Errorf("not available yet: %s", sp.NotAvailable) })
 			continue
 		}
 		if c.dry && sp.NeedsProduct && !(c.standin && e.Actor == "server") {
-			c.add(fs, name, func() error { c.eventError(name, actors.ErrNeedsProduct); return nil })
+			c.add(fs, name, func() error { return actors.ErrNeedsProduct })
 			continue
 		}
 		if st := e.ParamString("after_step", ""); st != "" {
-			t := &trigger{ev: e, until: c.sc.DayDate(n + 1).Add(12 * time.Hour), name: name, target: e.ParamString("target", ""),
+			// The trigger waits until the morning judgment of this day's night (was the next noon): that judgment
+			// decides whether it fired, so a later fire could never be counted for its day (F1).
+			t := &trigger{ev: e, day: n, until: c.sc.DayDate(n + 1).Add(c.sc.JudgeAtDuration()), name: name, target: e.ParamString("target", ""),
 				delay: time.Duration(e.ParamFloat("delay_s", 0) * float64(time.Second)), fire: func() error { return apply(e, true) }}
 			c.add(fs, name+" (armed)", func() error {
 				c.mu.Lock()
@@ -902,6 +941,8 @@ func (c *controller) scheduleDay(n int, from time.Time) {
 		}
 		if fs.Before(from) {
 			if sp.Kind != scenario.KindState || !to.After(from) {
+				// Before this chunk's start: an earlier chunk played it and kept its outcome in the state
+				// (laneState.Fired, EventErrors); if none did, the day's check reads "did not fire" (F1).
 				continue
 			}
 			fs = from // resumed inside a state event: put the state back, then end it as planned
@@ -927,7 +968,7 @@ func (c *controller) scheduleDay(n int, from time.Time) {
 			at = c.sc.DayDate(n).Add(c.sc.JudgeAtDuration()).Add(d)
 		}
 		if at.Before(from) {
-			continue
+			continue // as above: its outcome is in the state when an earlier chunk played it
 		}
 		a := a
 		name := fmt.Sprintf("day %d operator[%d] %s", n, i, a.Action)
@@ -976,18 +1017,20 @@ func (c *controller) play() error {
 				c.env.Note("harness", fmt.Sprintf("%s: applied at %s, %v before its nominal time %s (H7)", it.name,
 					buildinfo.TS(c.tl.Now()), it.at.Sub(c.tl.Now()).Round(time.Second), buildinfo.TS(it.at)))
 			}
-			c.mu.Lock()
-			if c.fired == nil {
-				c.fired = map[int][]string{}
-			}
 			d := c.labDay(it.at)
-			c.fired[d] = append(c.fired[d], it.name)
+			c.mu.Lock()
 			if itemIsPoint(it.name) {
 				c.prog.remember(timelapse.Point{At: it.at, What: it.name}, c.tl.Now())
 			}
 			c.mu.Unlock()
+			// An event is recorded as fired only after it returned without an error (F1); an error makes the
+			// day invalid.
 			if err := it.fn(); err != nil {
-				c.eventError(it.name, err)
+				c.eventError(d, it.name, err)
+			} else {
+				c.mu.Lock()
+				c.fired[d] = append(c.fired[d], it.name)
+				c.mu.Unlock()
 			}
 			if c.untilDay > 0 && c.state.LastDay >= c.untilDay {
 				c.logf("stopping after lab day %d as asked (--until-day); resume with --resume", c.untilDay)
@@ -1010,6 +1053,7 @@ func (c *controller) saveState(lastDay int, resumeAt time.Time) error {
 	c.state.LastDay, c.state.ResumeAt = lastDay, resumeAt
 	c.state.TrueOffset, c.state.Skew, c.state.Drift, c.state.DriftFrom = tr, sk, dr, df
 	c.state.History = c.tl.History()
+	c.keepEvents(lastDay)
 	b, _ := json.MarshalIndent(c.state, "", "  ")
 	return labfile.WriteAtomic(c.statePath(), b)
 }
@@ -1086,6 +1130,19 @@ func (c *controller) morning(n int) error {
 	if mode == "year" {
 		closedBefore = c.sc.ClosedBefore()
 	}
+	// The product's run rows (F4), read-only through the store. A lane with the product must read them: a
+	// day whose rows cannot be read is invalid, never judged from the trace instead.
+	runRows := !c.dry
+	var rows []labdb.RowTiming
+	if runRows {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		var rerr error
+		rows, rerr = labdb.ReadTimings(ctx, p.Home, c.tl.ProgramNow(), func(t time.Time) (time.Time, bool) { return timelapse.ProgramToLab(hist, t) })
+		cancel()
+		if rerr != nil {
+			row.Invalid = append(row.Invalid, "run rows: the lab database could not be read: "+rerr.Error())
+		}
+	}
 	judged := map[string]bool{}
 	allPass := true
 	for _, s := range c.sc.Program.Schedules {
@@ -1110,11 +1167,17 @@ func (c *controller) morning(n int) error {
 			if lt.After(end) {
 				end = lt
 			}
-			if r.Step == "S7f" && r.Edge == trace.End {
-				t.Statuses = append(t.Statuses, fmt.Sprintf("%s %s %s", r.FY, r.Outcome, r.Reason))
-			} else if r.Edge == trace.End && r.Outcome != "ok" && r.Outcome != "skip" {
-				t.Statuses = append(t.Statuses, fmt.Sprintf("%s %s %s", r.Step, r.Outcome, r.Reason))
+			if !runRows {
+				// Dry runs and the stand-in have no run rows: the trace words, as before F4.
+				if r.Step == "S7f" && r.Edge == trace.End {
+					t.Statuses = append(t.Statuses, fmt.Sprintf("%s %s %s", r.FY, r.Outcome, r.Reason))
+				} else if r.Edge == trace.End && r.Outcome != "ok" && r.Outcome != "skip" {
+					t.Statuses = append(t.Statuses, fmt.Sprintf("%s %s %s", r.Step, r.Outcome, r.Reason))
+				}
 			}
+		}
+		if runRows {
+			t.Statuses = labdb.NightStatuses(rows, s.Target, nightFrom, nightTo)
 		}
 		dest, versions := p.CloudRoot, ""
 		if s.Target == "nas" {
@@ -1126,14 +1189,15 @@ func (c *controller) morning(n int) error {
 				}
 			}
 		}
-		switch {
-		case start.IsZero():
-			t.Judge = "not judged: no run seen in the trace"
-		default:
-			if !c.judgeNight(n, &t, nightJudgment{J: j, Dest: dest, Versions: versions, Start: start, End: end, Mode: mode,
-				ClosedBefore: closedBefore, SyncStarted: syncStarted}) {
-				allPass = false
-			}
+		in := nightJudgment{J: j, Dest: dest, Versions: versions, Start: start, End: end, Mode: mode,
+			ClosedBefore: closedBefore, SyncStarted: syncStarted}
+		if start.IsZero() {
+			// No trace record for this destination (F5): the night is still judged, as nothing lost and
+			// nothing changed since the last good run; the day's expectation decides whether no run was right.
+			in.NoRun, in.Start, in.End = true, nightFrom, nightTo
+		}
+		if !c.judgeNight(n, &t, in) {
+			allPass = false
 		}
 		row.Targets = append(row.Targets, t)
 	}
@@ -1172,20 +1236,14 @@ func (c *controller) morning(n int) error {
 	}
 	b, _ := json.MarshalIndent(row, "", "  ")
 	_ = os.WriteFile(filepath.Join(p.Results, fmt.Sprintf("day-%02d.json", n)), b, 0o644)
+	// The lane summary (F8): the launcher prints it at each chunk end and at DONE.
+	_ = os.WriteFile(filepath.Join(p.Results, "summary.txt"), []byte(c.report.Summary()+"\n"), 0o644)
 	c.logf("morning of day %d: night %d judged: %s; targets %+v; mails %d; trace findings %d", n+1, n, row.Judge, row.Targets, len(row.Mails), len(row.Trace))
 	return c.saveState(n, c.tl.Now())
 }
 
 func (c *controller) judgeLedgerPath(target string) string {
 	return filepath.Join(c.plan.Results, "judge-ledger-"+target+".json")
-}
-
-func (c *controller) judgeLedger(target string) *judge.Ledger {
-	l, err := judge.LoadLedger(c.judgeLedgerPath(target))
-	if err != nil {
-		return nil
-	}
-	return l
 }
 
 func readJournalRecs(path string) ([]journal.Rec, error) {

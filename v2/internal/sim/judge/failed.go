@@ -11,8 +11,10 @@ import (
 	"aam/internal/buildinfo"
 )
 
-// Outcome of one night's run at one destination, from the statuses the trace gives ("FY26-27 ok",
-// "S2 fail port_closed", ...; timeline.CompareStatus reads the same strings).
+// Outcome of one night's run at one destination, from the statuses of its run rows ("FY26-27 SUCCESS - -",
+// "FY26-27 FAILED AAM-NAS-01 port_closed"; the trace form "FY26-27 ok" is still read; timeline.CompareStatus
+// reads the same strings). SKIPPED_FILES is not RunGood: such a night is judged as nothing lost and the day's
+// expectation must name it.
 type Outcome int
 
 const (
@@ -28,7 +30,8 @@ func ClassifyRun(statuses []string) Outcome {
 	}
 	for _, s := range statuses {
 		f := strings.Fields(s)
-		if len(f) < 2 || (f[1] != "ok" && !(f[1] == "skip" && len(f) >= 3 && f[2] == "nothing_to_do")) {
+		// Run rows (F4) say SUCCESS; the trace form of earlier versions says ok or skip nothing_to_do.
+		if len(f) < 2 || (f[1] != "ok" && f[1] != "SUCCESS" && !(f[1] == "skip" && len(f) >= 3 && f[2] == "nothing_to_do")) {
 			return RunBad
 		}
 	}
@@ -168,6 +171,28 @@ func JudgeFailedRun(o Options, maySyncStarted bool) (*Result, *Ledger, error) {
 				problem = "a version held after the last good run (last seen " + buildinfo.TS(e.LastSeen) + ") was replaced in main and is not in _versions"
 			}
 			add(&lost, Offender{Path: e.Path, Problem: problem, Expected: []string{e.SHA256}})
+		}
+	}
+
+	// Unchanged (F5): a run that never started the copy, or a night with no run, must not change main. Every
+	// file there must be the version the last good judgment saw under its path, or a version staff really
+	// wrote at that path (a run since then that failed after starting its copy may have copied it; such a run
+	// does not refresh the ledger). Content no staff member ever wrote is a change without a copy.
+	if !maySyncStarted && o.Ledger != nil && len(o.Ledger.Entries) > 0 {
+		snap := map[string]bool{}
+		for _, e := range o.Ledger.Entries {
+			if e.LastSeen.Equal(newest) {
+				snap[strings.ToLower(e.Path)+"\x00"+e.SHA256] = true
+			}
+		}
+		for _, f := range dest.exact {
+			if f.err != nil || ignored(f.rel) {
+				continue
+			}
+			lost.Checked++
+			if !snap[strings.ToLower(f.rel)+"\x00"+f.sha] && !j.Known(f.rel, f.sha) {
+				add(&lost, Offender{Path: f.rel, Problem: "main changed without a copy: not the version the last good run left (last good judgment " + buildinfo.TS(newest) + ")", Found: f.sha})
+			}
 		}
 	}
 

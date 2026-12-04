@@ -26,10 +26,21 @@ type Health struct {
 	Hard []string `json:"hard,omitempty"`
 	// Pause asks for a pause (box disk low): the lane holds until it clears.
 	Pause []string `json:"pause,omitempty"`
+	// Invalid makes the day DAY INVALID (audit F1): a planned event that failed, did not fire, or whose effect
+	// did not happen. The lane goes on; the day is no evidence.
+	Invalid []string `json:"invalid,omitempty"`
 }
 
 // Line is the one-line form for the day table and the overseer log.
 func (h Health) Line() string {
+	if len(h.Invalid) > 0 {
+		o := h
+		o.Invalid = nil
+		if rest := o.Line(); rest != "ok" {
+			return "INVALID: " + strings.Join(h.Invalid, "; ") + "; " + rest
+		}
+		return "INVALID: " + strings.Join(h.Invalid, "; ")
+	}
 	switch {
 	case len(h.Hard) > 0:
 		return "HARD: " + strings.Join(h.Hard, "; ") + warnTail(h.Warn)
@@ -52,6 +63,7 @@ func (h *Health) merge(o Health) {
 	h.Warn = append(h.Warn, o.Warn...)
 	h.Hard = append(h.Hard, o.Hard...)
 	h.Pause = append(h.Pause, o.Pause...)
+	h.Invalid = append(h.Invalid, o.Invalid...)
 }
 
 // PlannedEvent is one dated event the scenario plans for the day.
@@ -68,7 +80,8 @@ type DayInput struct {
 	Workday             bool      // a staff working day (not Sunday, not a holiday)
 	Recs                []journal.Rec
 	Planned             []PlannedEvent
-	Fired               []string  // names of the harness's queue items that ran that day
+	Fired               []string  // names of the harness's events that ran that day without an error
+	Failed              []string  // the harness's event errors of the day, "<name>: <error>" (F1)
 	OfficeEv            []string  // office events planned that day (event names)
 	MorningAt, JudgedAt time.Time // when the morning judgment was due and when it ran (lab)
 }
@@ -105,13 +118,30 @@ func CheckDay(in DayInput) Health {
 			h.Warn = append(h.Warn, "office event "+ev+" planned but not seen in the journal")
 		}
 	}
+	// F1: an event counts as fired only when it ran without an error; a trace-triggered event only when its
+	// trigger fired (arming it is not firing it). Every error, and every planned event that did not fire,
+	// makes the day invalid.
 	fired := map[string]bool{}
 	for _, f := range in.Fired {
-		fired[strings.TrimSuffix(strings.TrimSuffix(f, " (armed)"), " (resumed)")] = true
+		fired[strings.TrimSuffix(f, " (resumed)")] = true
+	}
+	for _, f := range in.Failed {
+		h.Invalid = append(h.Invalid, "event failed: "+f)
 	}
 	for _, p := range in.Planned {
-		if !fired[p.Name] && !p.Trig {
-			h.Warn = append(h.Warn, "event not fired: "+p.Name)
+		if fired[p.Name] {
+			continue
+		}
+		failed := false
+		for _, f := range in.Failed {
+			failed = failed || strings.HasPrefix(f, p.Name+":")
+		}
+		switch {
+		case failed:
+		case p.Trig:
+			h.Invalid = append(h.Invalid, "event did not fire: "+p.Name+" (its trace step did not come before the morning judgment)")
+		default:
+			h.Invalid = append(h.Invalid, "event did not fire: "+p.Name)
 		}
 	}
 	if !in.MorningAt.IsZero() && !in.JudgedAt.IsZero() {

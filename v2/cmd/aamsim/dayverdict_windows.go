@@ -144,18 +144,32 @@ func (c *controller) fillVerdict(n int, row *timeline.DayRow, night []trace.Rec,
 			dayOK = false
 		}
 	}
-	if dayOK {
-		row.Verdict = "DAY OK"
-	} else {
-		row.Verdict = "DAY DIFF"
+	// What makes the day invalid evidence whatever the product did (one list, DayRow.Invalid; F1, F2, F3, F7).
+	// The overseer's day check first: events that failed or did not fire (F1).
+	planned, office := c.plannedFor(n)
+	c.mu.Lock()
+	fired := append([]string(nil), c.fired[n]...)
+	failedEv := append([]string(nil), c.notes[n]...)
+	c.mu.Unlock()
+	h := oversee.CheckDay(oversee.DayInput{Day: n, Date: c.sc.DayDate(n), Workday: c.isWorkday(c.sc.DayDate(n)), Recs: jrecs,
+		Planned: planned, Fired: fired, Failed: failedEv, OfficeEv: office,
+		MorningAt: c.sc.DayDate(n + 1).Add(c.sc.JudgeAtDuration()), JudgedAt: c.tl.Now()})
+	row.Invalid = append(row.Invalid, h.Invalid...)
+	// The harness-timing check (audit F2): a late row is the harness's fault.
+	for _, l := range c.timingCheck() {
+		row.Invalid = append(row.Invalid, "harness timing: "+l)
 	}
-	// The harness-timing check (audit F2) is separate from the product's verdict: a late row is the harness's
-	// fault, and the day is invalid evidence whatever the files and mails say.
-	if row.Timing = c.timingCheck(); len(row.Timing) > 0 {
-		row.Verdict = fmt.Sprintf("DAY INVALID (harness timing: %d; product verdict would be %s)", len(row.Timing), row.Verdict)
-		for _, l := range row.Timing {
-			c.report.Differences = append(c.report.Differences, timeline.Difference{Day: n, T: c.tl.Now(), What: "harness timing: " + l})
+	// The clock-seam check (F3).
+	row.Invalid = append(row.Invalid, c.clockSeamCheck(n)...)
+	// The judge floor (F7).
+	for _, t := range row.Targets {
+		if strings.HasPrefix(t.Judge, "invalid: ") {
+			row.Invalid = append(row.Invalid, strings.TrimPrefix(t.Judge, "invalid: "))
 		}
+	}
+	row.Verdict = timeline.DayVerdict(dayOK, row.Invalid)
+	for _, l := range row.Invalid {
+		c.report.Differences = append(c.report.Differences, timeline.Difference{Day: n, T: c.tl.Now(), What: "day invalid: " + l})
 	}
 	row.Steps = timeline.StepDurations(night)
 
@@ -169,14 +183,7 @@ func (c *controller) fillVerdict(n int, row *timeline.DayRow, night []trace.Rec,
 		row.Boundary = fmt.Sprintf("chunk %d; holds so far in this chunk %d (%v real)", c.state.Chunks, c.tl.Holds, c.tl.Held.Round(time.Second))
 	}
 
-	// The overseer's day check.
-	planned, office := c.plannedFor(n)
-	c.mu.Lock()
-	fired := append([]string(nil), c.fired[n]...)
-	c.mu.Unlock()
-	h := oversee.CheckDay(oversee.DayInput{Day: n, Date: c.sc.DayDate(n), Workday: c.isWorkday(c.sc.DayDate(n)), Recs: jrecs,
-		Planned: planned, Fired: fired, OfficeEv: office,
-		MorningAt: c.sc.DayDate(n + 1).Add(c.sc.JudgeAtDuration()), JudgedAt: c.tl.Now()})
+	// The rest of the overseer's day check.
 	long := c.longStates()
 	h = oversee.Merge(h, oversee.OpenHandles(jrecs, c.tl.Now(), 40*time.Hour, func(r journal.Rec) bool { return long[r.Path] || r.Op == journal.OpDeny }))
 	sz := oversee.Sizes{Source: dirBytes(c.plan.Source), NAS: dirBytes(c.plan.NASDir), Cloud: dirBytes(c.plan.CloudRoot), NASFree: -1, BoxFree: -1}
