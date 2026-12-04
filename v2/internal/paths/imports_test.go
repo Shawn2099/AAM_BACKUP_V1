@@ -197,6 +197,48 @@ func TestPTH005_LayerRule(t *testing.T) {
 	}
 }
 
+// TestPTH005_HarnessTags covers what TestPTH005_LayerRule cannot see: its `go list` has no build tags, so the
+// sim-tagged harness (internal/sim, cmd/aamsim) and the livebox-tagged simulator are not listed. They are the
+// harness, not product layers, and are exempt from the layer table: they may import product packages (read-only
+// through store, for example). The rule that matters is the other direction: no product package, in any of
+// these builds, imports the harness.
+func TestPTH005_HarnessTags(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("needs the go toolchain on PATH")
+	}
+	harness := func(p string) bool {
+		return strings.HasPrefix(p, "sim/") || p == "sim" || p == "livebox" || strings.HasPrefix(p, "livebox/")
+	}
+	for _, tags := range []string{"sim", "livebox", "testseams"} {
+		cmd := exec.Command("go", "list", "-tags", tags, "-f", `{{.ImportPath}}|{{join .Imports ","}}`, "./...")
+		cmd.Dir = v2Root(t)
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("go list -tags %s: %v", tags, err)
+		}
+		listed := 0
+		for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+			parts := strings.SplitN(strings.TrimSpace(line), "|", 2)
+			if len(parts) != 2 || !strings.HasPrefix(parts[0], modPrefix) {
+				continue
+			}
+			from := strings.TrimPrefix(parts[0], modPrefix)
+			if harness(from) || strings.HasPrefix(from, "testsupport") || strings.HasPrefix(parts[0], "aam/cmd/") {
+				listed++
+				continue
+			}
+			for _, imp := range strings.Split(parts[1], ",") {
+				if to := strings.TrimPrefix(imp, modPrefix); imp != to && harness(to) {
+					t.Errorf("-tags %s: product package %s imports the harness package %s", tags, from, to)
+				}
+			}
+		}
+		if tags == "sim" && listed == 0 {
+			t.Error("-tags sim listed no harness package: the check would pass for the wrong reason")
+		}
+	}
+}
+
 type wrapperRule struct {
 	prefix  string
 	allowed map[string][]string // relPkg -> allowed filename globs (or empty = any file in pkg)
