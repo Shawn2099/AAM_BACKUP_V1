@@ -11,7 +11,7 @@
 </section>
 {{end}}<section id="cloud-restore" aria-labelledby="cloud-restore-title">
 <h2 id="cloud-restore-title">Restore from cloud</h2>
-<p>On the server, open Start &gt; AAM Backup &gt; Restore from cloud. Answer the numbered questions (year, folder). Files are copied into a new folder under <code>{{.CloudRoot}}</code> and nothing is overwritten.</p>
-<p>An older version of a file in Google Cloud can only be restored through the Google Cloud Console: ask support (runbook <code>gcs-noncurrent-restore.md</code>).</p>
+<p>On the server, open Start &gt; AAM Backup &gt; Restore from cloud. Answer the numbered questions (destination, financial year). The whole year folder, with the latest copy of its files, is copied into a new folder under <code>{{.CloudRoot}}</code> and nothing is overwritten.</p>
+<p>A single file or an older version of a file is restored by support, from the NAS versions folder or from the old versions in the Google Cloud bucket (runbook <code>gcs-noncurrent-restore.md</code>): please call us.</p>
 </section>
 {{end}}

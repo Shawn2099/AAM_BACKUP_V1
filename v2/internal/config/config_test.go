@@ -258,6 +258,21 @@ func TestCFG008_CFG009_BOMAndUTF16(t *testing.T) {
 	}
 }
 
+// P213: source.mode is optional and defaults to year folders.
+func TestSourceModeDefaultsToFY(t *testing.T) {
+	p := writeTempConfig(t, []byte(strings.Replace(minWholeDriveTOML, "mode = \"whole_drive\"\n", "", 1)))
+	cfg, err := config.Load(p)
+	if err != nil {
+		t.Fatalf("Load() failed: %v", err)
+	}
+	if cfg.Source.Mode != "fy" {
+		t.Fatalf("source.mode = %q, want fy", cfg.Source.Mode)
+	}
+	if got := config.Default().Source.Mode; got != "fy" {
+		t.Fatalf("Default source.mode = %q, want fy", got)
+	}
+}
+
 // TestCFG010_RequiredKeys verifies missing required keys report Code "required".
 func TestCFG010_RequiredKeys(t *testing.T) {
 	// Empty file misses all 7 required keys.
@@ -274,7 +289,7 @@ func TestCFG010_RequiredKeys(t *testing.T) {
 		}
 	}
 	for _, req := range []string{
-		"schema_version", "firm_name", "source.mode", "source.path",
+		"schema_version", "firm_name", "source.path",
 		"cloud.bucket", "notifications.smtp_username", "notifications.sender",
 	} {
 		if !gotKeys[req] {

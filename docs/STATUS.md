@@ -9,6 +9,10 @@ As of 2026-12-03, branch `aam-rclone-go`. The code was reviewed at commit `6c73b
 
 Nothing was tested against a real NAS, cloud bucket or installed service. The simulator and test helpers were not reviewed. The race detector could not run.
 
+## Update, 2026-12-04 (P211 to P215 built)
+
+Branch `p211-p212-fixes` (not merged): P211 stale-service removal with the "proven AAM Backup" rule; P212 mail subject names the destination (DEL-01), no "tonight" in mail text, no whole-drive line in year mode, unbacked-up old years not shown as "backup kept", `aam status` per destination; P213 `source_mode` defaults to `fy`; P214 restore is a whole year folder only; P215 the run deadline is counted from the actual start (never past 06:00), set by the runner. Gates run on this branch only; nothing was tried on the trial box.
+
 ## Update, 2026-12-04 (later): readiness audit at `826fbac`
 
 This section is newer than everything below, including the other 2026-12-04 update. The full audit, the release gates and the ordered gap list are in `V1_READINESS.md`.

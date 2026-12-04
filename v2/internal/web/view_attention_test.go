@@ -319,6 +319,7 @@ func TestWEB412_FYRowsOrder(t *testing.T) {
 func TestWEB413_RetiredPreviousFY(t *testing.T) {
 	env := vwSetup(t, vwNow)
 	attAddRun(t, env, attRun{vwRun: vwRun{Status: "SUCCESS", FY: vwFY, Started: vwNow.Add(-20 * time.Hour)}})
+	attAddRun(t, env, attRun{vwRun: vwRun{Status: "SUCCESS", FY: attFY25, Started: vwNow.Add(-90 * 24 * time.Hour)}})
 	attSet(t, env, store.KeyFYState("cloud", attFY25), "retired")
 	attSet(t, env, store.KeyFYRetiredAt("cloud", attFY25), "2026-08-03T10:00:00+05:30")
 
@@ -338,6 +339,35 @@ func TestWEB413_RetiredPreviousFY(t *testing.T) {
 	want := []string{"FY25-26: retired on 3 Aug 2026, backup kept."}
 	if !reflect.DeepEqual(res.RetiredLines, want) {
 		t.Errorf("retired lines = %q, want %q", res.RetiredLines, want)
+	}
+}
+
+// P212: a retired previous year the program never backed up is not "backup kept"; old years are archived by hand.
+func TestWEB413_RetiredNeverBackedUp(t *testing.T) {
+	env := vwSetup(t, vwNow)
+	attAddRun(t, env, attRun{vwRun: vwRun{Status: "SUCCESS", FY: vwFY, Started: vwNow.Add(-20 * time.Hour)}})
+	attSet(t, env, store.KeyFYState("cloud", attFY25), "retired")
+	attSet(t, env, store.KeyFYRetiredAt("cloud", attFY25), "2026-08-03T10:00:00+05:30")
+
+	res := attHeroFY(t, env, vwNow, attCfg(t), attOldInstall)
+	want := []string{"FY25-26: not backed up by the program (old years are archived by hand)."}
+	if !reflect.DeepEqual(res.RetiredLines, want) {
+		t.Errorf("retired lines = %q, want %q", res.RetiredLines, want)
+	}
+}
+
+// P212: in year mode the hero has year rows only: no "Whole drive ... Protected" line.
+func TestHeroYearModeHasNoWholeDriveRow(t *testing.T) {
+	env := vwSetup(t, vwNow)
+	attAddRun(t, env, attRun{vwRun: vwRun{Status: "SUCCESS", FY: vwFY, Started: vwNow.Add(-20 * time.Hour)}})
+	res := attHeroFY(t, env, vwNow, attCfg(t), attOldInstall)
+	if len(res.Rows) == 0 {
+		t.Fatal("no rows")
+	}
+	for _, r := range res.Rows {
+		if r.Kind == "whole_drive" || strings.Contains(r.Label, "Whole drive") {
+			t.Errorf("year mode shows a whole-drive row: %+v", r)
+		}
 	}
 }
 

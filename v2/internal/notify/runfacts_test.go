@@ -302,6 +302,9 @@ func TestRunFacts_LargeDeletionNotice(t *testing.T) {
 		t.Fatalf("mails after the run = %d, want 1", got)
 	}
 	m := g.Sink.Mails()[len(g.Sink.Mails())-1]
+	if !strings.Contains(m.Subject, "(cloud)") || strings.Contains(strings.ToLower(m.Body), "tonight") {
+		t.Errorf("subject %q must name the destination and the body must not say tonight", m.Subject)
+	}
 	for _, want := range []string{"1,234", "Clients", "Tally"} {
 		if !strings.Contains(m.Body, want) {
 			t.Errorf("mail body lacks %q", want)

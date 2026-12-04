@@ -3,6 +3,7 @@ package config
 // Default returns a Config populated with all s8 defaults; required keys are empty and NAS is nil.
 func Default() Config {
 	return Config{
+		Source: Source{Mode: "fy"}, // P213: year folders unless the config says whole_drive
 		FY: FYConfig{
 			OverlapActivateOn: MMDD{Month: 1, Day: 1}, // P181: the next year is active from 1 January
 			OldYearDeadline:   MMDD{Month: 4, Day: 30},

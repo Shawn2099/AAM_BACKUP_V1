@@ -152,6 +152,16 @@ func (tx *Tx) SetPhase(ctx context.Context, id int64, phase string) error {
 	return requireOneRow(res)
 }
 
+// SetDeadline sets deadline_at of a QUEUED or RUNNING row: the run's budget counted from its actual start (P215).
+func (tx *Tx) SetDeadline(ctx context.Context, id int64, at time.Time) error {
+	res, err := tx.tx.ExecContext(ctx, `UPDATE runs SET deadline_at = ? WHERE id = ? AND status IN ('QUEUED', 'RUNNING')`,
+		buildinfo.TS(at), id)
+	if err != nil {
+		return err
+	}
+	return requireOneRow(res)
+}
+
 // StartTransfer sets phase='transfer' and sync_started_at on a RUNNING row.
 func (tx *Tx) StartTransfer(ctx context.Context, id int64, at time.Time) error {
 	res, err := tx.tx.ExecContext(ctx, `

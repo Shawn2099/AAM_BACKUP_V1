@@ -67,14 +67,15 @@ type passRow struct {
 
 // backupRun is the state of one run.
 type backupRun struct {
-	r     *Runner
-	cfg   *config.Config
-	tgt   target.Target
-	kind  rclone.Kind
-	tr    *tracer
-	batch *endBatch
-	rows  []*passRow
-	log   *slog.Logger
+	budgets map[int64]time.Duration // each row's time budget as queued (startDeadline)
+	r       *Runner
+	cfg     *config.Config
+	tgt     target.Target
+	kind    rclone.Kind
+	tr      *tracer
+	batch   *endBatch
+	rows    []*passRow
+	log     *slog.Logger
 
 	clockKind     string // "" when no clock check ran
 	snap          RunSnapshot
@@ -168,6 +169,7 @@ func (b *backupRun) run(ctx context.Context) {
 	defer s1.endIfOpen(flowtrace.Fail, "aborted")
 	now := r.now()
 	b.orderRows()
+	b.startDeadline(ctx, now)
 	var gone []*passRow
 	for _, p := range b.rows {
 		if p.row.DeadlineAt != nil && headBudgetGone(p.row, now) {
@@ -203,6 +205,7 @@ func (b *backupRun) run(ctx context.Context) {
 	// The first row starts now (its folder holds the run-level logs); every other row starts with its own pass,
 	// so a row that never ran keeps started_at NULL and, after a power cut, stays QUEUED for the next start.
 	now = r.now()
+	b.startDeadline(ctx, now) // the clock gate may have held the run: count from the real start
 	for p := b.firstLive(); p != nil && !p.started; p = b.firstLive() {
 		b.startRow(ctx, p, now)
 	}
@@ -239,6 +242,43 @@ func (b *backupRun) run(ctx context.Context) {
 			return
 		}
 		b.runPass(ctx, p)
+	}
+}
+
+// startDeadline counts the run's time budget from its actual start (P215): the deadline of every pass that has
+// not started is min(start + budget, the 06:00 stop that follows its scheduled time), in the rows and the store.
+// A manual run counts the stop from its start. Rows without a budget keep none.
+func (b *backupRun) startDeadline(ctx context.Context, now time.Time) {
+	for _, p := range b.rows {
+		// A row with not_before (a retry, or a run held by the clock) keeps the deadline of its occurrence.
+		if p.started || p.done || p.row.Job != "backup" || p.row.DeadlineAt == nil || p.row.NotBefore != nil {
+			continue
+		}
+		// The budget is what the row was given when it was queued: its deadline minus its scheduled time.
+		budget, seen := b.budgets[p.row.ID]
+		if !seen {
+			budget = p.row.DeadlineAt.Sub(p.row.ScheduledFor)
+			if b.budgets == nil {
+				b.budgets = map[int64]time.Duration{}
+			}
+			b.budgets[p.row.ID] = budget // the second call (after the clock gate) must not shrink it
+		}
+		if budget <= 0 {
+			continue
+		}
+		ref := p.row.ScheduledFor
+		if p.row.Trigger == "manual" {
+			ref = now
+		}
+		dl := schedule.RunDeadline(schedule.DefaultWindow(), ref, now, budget)
+		if p.row.DeadlineAt.Equal(dl) {
+			continue
+		}
+		if err := b.r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.SetDeadline(ctx, p.row.ID, dl) }); err != nil {
+			b.r.d.Log.Warn("set deadline failed", applog.KeyRunID, p.row.ID, "err", err.Error())
+			continue
+		}
+		p.row.DeadlineAt = &dl
 	}
 }
 

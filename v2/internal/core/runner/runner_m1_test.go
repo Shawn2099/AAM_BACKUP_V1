@@ -198,7 +198,7 @@ func TestRUN240_300_MissedBudgetAndForeground(t *testing.T) {
 		Spec: runner.OccurrenceSpec{
 			Job:          "backup",
 			Target:       "cloud",
-			ScheduledFor: past.Add(-8 * time.Hour),
+			ScheduledFor: past.Add(-20 * time.Hour), // the 06:00 stop after it has passed (P215)
 			Trigger:      "scheduled",
 			DeadlineAt:   &past,
 			EnqueuedAt:   env.Clock.Now(),

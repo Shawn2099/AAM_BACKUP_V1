@@ -132,10 +132,14 @@ func buildHeroFY(in heroFYInput) heroFYResult {
 		res := evalRow(in.Now, whole, in.Runs, firstUpload, false, period, maxH)
 		res.colour = applyIncidents(res.colour, t.Name, "", in.Incidents)
 		results = append(results, res)
-		out.Rows = append(out.Rows, HeroRow{
-			Target: t.Name, Kind: "whole_drive", Label: "Whole drive (" + t.SourcePath + ")",
-			Colour: res.colour, Text: res.text, DataAge: res.dataAge,
-		})
+		// Year mode shows year rows only: a "Whole drive ... Protected" line would claim more than the
+		// year folders prove (P212). The row still counts in the overall answer.
+		if in.FY.Mode != fy.ModeFY {
+			out.Rows = append(out.Rows, HeroRow{
+				Target: t.Name, Kind: "whole_drive", Label: "Whole drive (" + t.SourcePath + ")",
+				Colour: res.colour, Text: res.text, DataAge: res.dataAge,
+			})
+		}
 
 		lines, retired := heroFYLines(in, t.Name)
 		out.RetiredLines = append(out.RetiredLines, retired...)
@@ -205,13 +209,28 @@ func heroFYLines(in heroFYInput, target string) ([]fyLine, []string) {
 			name: prev.Name(), label: prev.Name() + " (last year)", held: e.State == fy.StateHeld,
 		})
 	case fy.StateRetired:
-		retired = append(retired, retiredLine(prev.Name(), e.RetiredAt))
+		if backedUpByProgram(in.Runs, target, prev.Name()) {
+			retired = append(retired, retiredLine(prev.Name(), e.RetiredAt))
+		} else {
+			retired = append(retired, prev.Name()+": not backed up by the program (old years are archived by hand).")
+		}
 	}
 	if fy.NextActive(in.FY, in.Now) {
 		next := cur.Next()
 		lines = append(lines, fyLine{name: next.Name(), label: next.Name() + " (next year)"})
 	}
 	return lines, retired
+}
+
+// backedUpByProgram reports whether the store has a good backup run of (target, year): only then is a retired
+// year "backup kept". The status run list holds the last good run of the previous year (statusRuns).
+func backedUpByProgram(runs []store.Run, target, year string) bool {
+	for _, r := range runs {
+		if r.Target == target && r.FY == year && status.IsGood(r.Job, status.Status(r.Status)) {
+			return true
+		}
+	}
+	return false
 }
 
 // retiredLine is the grey line of a retired previous FY (17 s6.7.1). A missing fy_retired_at drops the

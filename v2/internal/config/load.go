@@ -149,11 +149,10 @@ func Load(path string) (*Config, error) {
 	}
 
 	if raw.Source == nil {
-		probs = append(probs, requiredProb("source.mode"), requiredProb("source.path"))
+		probs = append(probs, requiredProb("source.path"))
 	} else {
-		if raw.Source.Mode == nil {
-			probs = append(probs, requiredProb("source.mode"))
-		} else {
+		// source.mode is optional: year folders ("fy") when it is absent (P213).
+		if raw.Source.Mode != nil {
 			cfg.Source.Mode = *raw.Source.Mode
 		}
 		if raw.Source.Path == nil {

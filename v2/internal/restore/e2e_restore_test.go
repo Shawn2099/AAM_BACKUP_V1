@@ -5,7 +5,7 @@ package restore
 // and the copy runs with --ignore-existing. The pre-existing folder and its a.txt stay untouched.
 //
 // Rig: the RST-001 fixture (fakerclone scripted by the default rules, fakeWin elevated) with the scripted
-// answers of ansCloudFYHappy, one line per prompt: cloud, FY26-27, Everything, destination, YES.
+// answers of ansCloudFYHappy, one line per prompt: cloud, FY26-27, destination, YES.
 
 import (
 	"os"
@@ -27,7 +27,7 @@ func TestE2E170_RestoreNeverOverwritesExistingFolder(t *testing.T) {
 	}
 
 	// cloud, FY26-27, Everything, the existing folder (refused: not empty), Enter (default stamp folder), YES.
-	f.answer("1\n1\n0\n" + existing + "\n\nYES\n")
+	f.answer("1\n1\n" + existing + "\n\nYES\n")
 	if code := f.run(); code != 0 {
 		t.Fatalf("exit = %d, want 0; out:\n%s", code, f.out.String())
 	}
