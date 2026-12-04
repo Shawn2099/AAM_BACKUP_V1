@@ -275,7 +275,7 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) (res Result) {
 		restore(aamExe, aamPrev, aamKeep, restoreAam, keptAam)
 		restore(rcloneExe, rclonePrev, rcloneKeep, restoreRclone, keptRclone)
 		if len(problems) == 0 {
-			if err := d.Win.StartService(winsys.ServiceName); err != nil {
+			if err := startFresh(d.Win, opts.StopWait); err != nil {
 				problems = append(problems, fmt.Sprintf("could not start the service: %v", err))
 			}
 		} else {
@@ -377,7 +377,7 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) (res Result) {
 	steps = append(steps, lpStep)
 
 	// 8. StartService and run quick doctor.
-	if err := d.Win.StartService(winsys.ServiceName); err != nil {
+	if err := startFresh(d.Win, opts.StopWait); err != nil {
 		return abort("start_service", err, hadAam, hadRclone)
 	}
 	steps = append(steps, StepResult{Name: "start_service", State: "done"})
@@ -394,4 +394,20 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) (res Result) {
 	}
 
 	return Result{Exit: 0, Warned: lpWarned, Steps: steps, Report: formatReport(steps)}
+}
+
+// startFresh starts the service after the binaries were swapped, making sure the process that runs is one
+// started from the current files. The SCM recovery actions (restart after 60 s / 5 min / 15 min) can start
+// the old exe between "stopped" and "swapped", for example when the service had crashed before the upgrade
+// and its restart timer was still pending: Stop then finds it already stopped, the timer fires during the
+// swap, and a plain Start would answer ALREADY_RUNNING (accepted as success by winsys.StartService) with the
+// old exe running under swapped binaries. So a running or starting service is stopped and started again.
+func startFresh(w WinOps, stopWait time.Duration) error {
+	if info, err := w.QueryService(winsys.ServiceName); err == nil &&
+		(info.State == winsys.StateRunning || info.State == winsys.StateStartPending) {
+		if err := w.StopService(winsys.ServiceName, stopWait); err != nil {
+			return fmt.Errorf("service was started by the SCM during the swap and could not be stopped again: %w", err)
+		}
+	}
+	return w.StartService(winsys.ServiceName)
 }

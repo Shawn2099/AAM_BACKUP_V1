@@ -40,6 +40,7 @@ type lifecycleFakeWin struct {
 	startErr error
 	lastSvc  winsys.InstallSpec
 	recovery []winsys.RecoveryAction
+	running  bool  // QueryService reports Running (an SCM restart fired mid-swap)
 	lpErr    error // scripted EnableLongPaths error (P245)
 }
 
@@ -74,6 +75,9 @@ func (f *lifecycleFakeWin) RegisterTask(winsys.TaskSpec) error { return nil }
 func (f *lifecycleFakeWin) QueryService(name string) (winsys.ServiceInfo, error) {
 	if f.queryErr != nil {
 		return winsys.ServiceInfo{}, f.queryErr
+	}
+	if f.running {
+		return winsys.ServiceInfo{State: winsys.StateRunning}, nil
 	}
 	return winsys.ServiceInfo{State: winsys.StateStopped}, nil
 }
