@@ -1,6 +1,6 @@
 # Guide: moving to top-level financial-year folders
 
-For the owner, for the client's IT contact and for whoever installs. Plain and short. Basis: P113, P161, P167, P173, P178, P65, P111, P179, P196; naming rules from `v2/internal/core/fy/names.go` and `PRD.md` FY-3.
+For the owner, for the client's IT contact and for whoever installs. Plain and short. Basis: P113, P161, P167, P173, P178, P65, P111, P179, P196, P241 to P243; naming rules from `v2/internal/core/fy/names.go` and `PRD.md` FY-3.
 
 ## Why
 
@@ -37,7 +37,7 @@ Do it outside office hours, with nobody working, and with Tally, Winman, Access 
 
 ## US calendar-year work
 
-It stays inside the April to March year folders (P65, CONTEXT). There are no calendar-year folders, so a US tax year spans two Indian year folders. **The docs do not say which year folder a given US job goes into.** The rule that follows from P111 is: save work by the date it is done, in that period's folder (work done in July 2026 goes in `FY26-27`, even for a US 2025 return). After 1 April staff do not work in the old year's folder. Confirm this rule with the client and put it on the staff note.
+The product does not distinguish US (calendar-year) work from Indian work (P243). It follows only the financial-year concept: work goes in the current FY folder; from 1 January to 31 March both the current and the next FY folder are in use; then the rollover (P84, P181, P218). After 1 April staff do not work in the old year's folder (P111).
 
 ## Old years
 
@@ -47,18 +47,8 @@ It stays inside the April to March year folders (P65, CONTEXT). There are no cal
 
 ## What year mode does not back up
 
-Everything outside the year folders: the archive folder, loose files in the drive root, other top-level folders. The client's report shows Tally, Winman, Access and SQL Server data on the server (P167). **The docs do not say where that data lives or whether it must sit inside a year folder.** Ask the client. If some of it must be backed up and cannot go into a year folder, that is a gap for the owner (no decision covers it).
+Everything outside the year folders: the archive folder, loose files in the drive root, other top-level folders. The client's report shows Tally, Winman, Access and SQL Server data on the server (P167). **Program data kept outside the year folders is not backed up in v1** (P242). Examples: Tally, Access or SQL Server data folders (P167). The client is told so in writing at install. Ask the client where that data lives, so the written note is accurate.
 
-## If the client cannot move: whole-drive mode
+## Year folders are required
 
-`source_mode` is `whole_drive`; the wizard page "source layout" offers it as "the whole folder or drive". The program backs up the entire chosen drive or folder as one exact mirror, as a single pass each night.
-
-What it means and what is lost:
-
-- **No per-year handling.** No year rollover, no final backup of an old year, **no per-year retirement** (FY-5 to FY-8 are year mode only). The mirror keeps following the source for ever.
-- A deletion at the source is a deletion in the mirror. The NAS `_versions` (90 days) and the bucket's old versions still hold deleted files for their time.
-- A large rearrangement of folders later looks like a large deletion plus a large new copy (P173).
-- Everything on the drive is included except system files (`$RECYCLE.BIN`, `pagefile.sys` and similar). The archive folder and software data are no longer ignored.
-- The program's restore then restores the whole mirror, not a year (P214 describes year folders). Single files are restored by hand as always.
-
-**The docs do not settle whether whole-drive mode may be used at the client in v1.** P161: year mode first, whole-drive "may wait if it is hard". `V1_READINESS.md`: whole mode never ran as the installed service ("Later", P161), and its lane L20-E is after v1 (P204). So whole-drive mode is **unproven** and needs an owner decision before it is offered as the fallback. The other fallback is to delay the install until the move is done.
+The client moves its data into top-level financial-year folders before install (P241). Whole-drive mode is not a fallback in v1 and is not tested for v1. If the move is not done, the install waits.

@@ -6,7 +6,7 @@ For the owner and the staff doing the install by remote desktop. Do the steps in
 
 - [ ] **Access.** Administrator login by remote desktop; an elevated PowerShell opens. The server is on and stays on for the night (P228).
 - [ ] **Survey answered**, all 11 items (`CLIENT_FOLLOWUP_SURVEY.md`, with its "pre-filled from the client report" table). Nothing open that blocks install: time source (item 1), shadow storage (4, 6, 7), antivirus (9).
-- [ ] **Year folders done** (`CLIENT_YEAR_FOLDERS_GUIDE.md`; survey item 11 shows the top-level list). Year folders sit in the drive root, one per year, one naming style. Old years in one `Archive` folder. If not done, stop, or get the owner's decision on whole-drive mode (unproven).
+- [ ] **Year folders done** (`CLIENT_YEAR_FOLDERS_GUIDE.md`; survey item 11 shows the top-level list). Year folders sit in the drive root, one per year, one naming style. Old years in one `Archive` folder. If not done, stop: year folders required (P241).
 - [ ] **Old AAM install moved aside:** `%ProgramData%\AAM` and `C:\Program Files\AAM Backup` renamed `*_pre_v1_<date>` if they exist (`CLIENT_PREREQUISITES.md`, "An older AAM Backup install").
 - [ ] **Proof 5 not yet needed;** it is step J (P235).
 - [ ] Installer copied to the server; its SHA-256 matches the build's; unblocked (`RUNBOOK.md` section 6).
@@ -84,6 +84,7 @@ Answers, in page order: firm name; bucket and folder in the bucket (empty folder
 
 - [ ] Staff told: save everything inside the year folders; never rename, move or delete a year folder, never make a second one; names must not end in a dot or space; close Tally at night; leave the server on at night; do not touch the NAS or the bucket.
 - [ ] Client told what the mails mean (no mail = a good night), whom to call (us, for every critical mail, every restore, and before moving anything large), and that Server 2016 support ends 13 January 2027.
+- [ ] Tell the client in writing that program data outside the year folders (Tally, Access, SQL) is not backed up (P242).
 - [ ] We know what we watch: alert mails, weekly report, missed nights, NAS free space, bucket billing and settings, mail app password.
 
 ## N. Keys (`RUNBOOK.md` section 5)
