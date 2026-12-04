@@ -1,6 +1,6 @@
 # Context: read this first
 
-Background and working agreements, so they need not be repeated. Requirements are in `PRD.md`, owner decisions in `DECISIONS.md`, design in `ARCHITECTURE.md`, build phases in `PLAN.md`, the simulation harness in `HARNESS.md` and its inputs, flow, outputs and situations in `SIMULATION.md`, UI changes for the next round in `UI.md`, the test and acceptance matrix in `ACCEPTANCE.md`, current state and known faults in `STATUS.md`. Last updated 2026-12-03.
+Background and working agreements, so they need not be repeated. Requirements are in `PRD.md`, owner decisions in `DECISIONS.md`, design in `ARCHITECTURE.md`, build phases in `PLAN.md`, the simulation harness in `HARNESS.md` and its inputs, flow, outputs and situations in `SIMULATION.md`, UI changes for the next round in `UI.md`, the test and acceptance matrix in `ACCEPTANCE.md`, current state and known faults in `STATUS.md`. Last updated 2026-12-04 (pointers under "Where things stand"; the rest is of 2026-12-03).
 
 ## The client
 
@@ -61,7 +61,7 @@ The first idea was no VSS: a locked file is picked up by a later night. Decided 
 | Owner decisions of 2026-12-04 | `DECISIONS.md` P199 to P217. Key ones: P204 lane set, P205 and P206 bucket policy with no program gate, P207 and P208 waivers, P209 domain controller later, P210 scale test, P211 to P215 last changes, P216 mid-trial upgrade, P217 feature freeze |
 | Every open review finding and its fix branch | `reviews/FINDINGS_TRACKER.md` (the four reviews are beside it) |
 | The real 14-night test: how it was installed, where its logs are, the morning check | `experiments/2026-12-04_trial_14night_deploy.md` |
-| The two-year lane L20 | `experiments/L20_README.md`, written by branch `l20-two-year` (not on `aam-rclone-go` until that branch merges) |
+| The two-year lane L20 | `experiments/L20_README.md`, to be written by branch `l20-two-year` (not written yet on 2026-12-04) |
 | Readiness audit and gap list | `V1_READINESS.md` |
 | Questions for the client | `CLIENT_FOLLOWUP_SURVEY.md` |
 

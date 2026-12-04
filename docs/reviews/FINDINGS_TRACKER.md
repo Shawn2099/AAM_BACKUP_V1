@@ -74,18 +74,18 @@ A finding is closed only by a test that fails on the old code and passes on the 
 
 | ID | Sev. | Summary | Area | Checked | Same as | Fix | State |
 |---|---|---|---|---|---|---|---|
-| R3-1 | HIGH | A transient error in `quick_check` (busy database) is treated as corruption and the live database is moved aside | `store` | PLAUSIBLE (path read; fault not injected) | — | `fix-store-growth` | in fix |
-| R3-2 | MEDIUM | The flow trace folder is never purged | flow trace | CONFIRMED | — | `fix-store-growth` | in fix |
-| R3-3 | MEDIUM | The application log has no per-day size cap | `applog` | PLAUSIBLE | — | `fix-store-growth` | in fix |
-| R3-4 | MEDIUM | The `VACUUM INTO` backup is renamed into place without an fsync of the produced file | `store` | PLAUSIBLE | — | `fix-store-growth` | in fix |
-| R3-5 | MEDIUM | A stale `-wal` or `-shm` file is applied to a restored or newly created database | `store` | PLAUSIBLE | — | `fix-store-growth` | in fix |
-| R3-6 | MEDIUM | Restoring an old database leaks VSS snapshots whose ledger rows are gone | `store`, snapshot ledger | PLAUSIBLE | — | `fix-store-growth` | in fix |
-| R3-7 | LOW | `skipped_paths` and `snapshots` rows are never purged | `store` | CONFIRMED | — | `fix-store-growth` | in fix |
-| R3-8 | LOW | Support bundle zips and `aam.db.corrupt-*` files are never removed | `support`, `store` | CONFIRMED | — | `fix-store-growth` | in fix |
-| R3-9 | LOW | Mail error text is cut at 300 bytes, which can split a UTF-8 character | mail error text | CONFIRMED by reading | — | `fix-store-growth` | in fix |
-| R3-10 | LOW | One unreadable foreign shadow copy makes every snapshot list call fail | snapshot listing | PLAUSIBLE | — | none yet | open |
-| R3-11 | LOW | `boot_id` is derived from the wall clock and can differ between processes or after a clock step | `boot_id` | PLAUSIBLE | — | none yet | open |
-| R3-12 | LOW | A config change is recorded before the file is replaced; a crash between the two leaves them disagreeing (accepted by design) | `config`, `store` | CONFIRMED by reading | — | none | note |
+| R3-1 | HIGH | A transient error in `quick_check` (busy database) is treated as corruption and the live database is moved aside | `store/db.go`, `store/backup.go` | PLAUSIBLE (path read; fault not injected) | — | `fix-store-growth` | in fix |
+| R3-2 | MEDIUM | The flow trace folder is never purged | `flowtrace`, `core/maint/housekeeping.go` | CONFIRMED | — | `fix-store-growth` | in fix |
+| R3-3 | MEDIUM | The application log has no per-day size cap | `applog/applog.go` | PLAUSIBLE | — | `fix-store-growth` | in fix |
+| R3-4 | MEDIUM | The `VACUUM INTO` backup is renamed into place without an fsync of the produced file | `store/backup.go` | PLAUSIBLE | — | `fix-store-growth` | in fix |
+| R3-5 | MEDIUM | A stale `-wal` or `-shm` file is applied to a restored or newly created database | `store/db.go`, `store/backup.go` | PLAUSIBLE | — | `fix-store-growth` | in fix |
+| R3-6 | MEDIUM | Restoring an old database leaks VSS snapshots whose ledger rows are gone | `store/db.go`, `core/snap`, `store/snapshots.go` | PLAUSIBLE | — | `fix-store-growth` | in fix |
+| R3-7 | LOW | `skipped_paths` and `snapshots` rows are never purged | `store/retention.go` | CONFIRMED | — | `fix-store-growth` | in fix |
+| R3-8 | LOW | Support bundle zips and `aam.db.corrupt-*` files are never removed | `paths`, `support/bundle.go`, `store/backup.go` | CONFIRMED | — | `fix-store-growth` | in fix |
+| R3-9 | LOW | Mail error text is cut at 300 bytes, which can split a UTF-8 character | `mail/retry.go` | CONFIRMED by reading | — | `fix-store-growth` | in fix |
+| R3-10 | LOW | One unreadable foreign shadow copy makes every snapshot list call fail | `winsys/snapshot_vss.go` | PLAUSIBLE | — | none yet | open |
+| R3-11 | LOW | `boot_id` is derived from the wall clock and can differ between processes or after a clock step | `winsys/process_windows.go` | PLAUSIBLE | — | none yet | open |
+| R3-12 | LOW | A config change is recorded before the file is replaced; a crash between the two leaves them disagreeing (accepted by design) | `config/save.go` | CONFIRMED by reading | — | none | note |
 
 ### Review 4: service, dashboard, mail, setup
 
@@ -132,7 +132,7 @@ States are from `V1_READINESS.md` section 3 (audit at `826fbac`) and from the re
 | B9 | A failed `copied.txt` write still allows SUCCESS | — | none yet | open |
 | B10 | A failed final write leaves a run RUNNING until restart | R1-3, second effect (reading) | `fix-pipeline-r1` | in fix |
 | B11 | A running run can be reported as superseded | — | none yet | open |
-| A4 | A lost report or one-off warning is never retried | — | `research/2026-12-04_remaining_work.md`: can wait for v1.1 | later |
+| A4 | A lost report or one-off warning is never retried | — | none yet | open (research note `research/2026-12-04_remaining_work.md`: can wait for v1.1; not an owner ruling) |
 | A5 | After an SMTP password change the fallback mail uses the old one | R4-9 | none yet | open |
 | A7 | `last_good_alerts.json` is not access-restricted | — | none yet | open |
 | A10 | `support-bundle --no-filenames` still includes client file names | — | none yet | open |
@@ -147,7 +147,7 @@ States are from `V1_READINESS.md` section 3 (audit at `826fbac`) and from the re
 | R5 | Year retired with locked files | merged, with test | `TestYearRules_R5_NonSuccessNeverRetires`. R1-1 is another way to retire a year wrongly |
 | I1 | Installer passed the wrong folders | merged; a fresh silent install ran on the box on 2026-12-04; the upgrade path is not run | `3daeff9`; `experiments/2026-12-04_trial_14night_deploy.md` |
 | I5, I6 | Upgrade overwrites the account; unquoted service path | merged, with tests | `ACCEPTANCE.md` section 4. The box install wrote a quoted path (deploy doc) |
-| B1 | NAS restore hang on a bare share | waived for v1 (P20; restore narrowed by P214) | — |
+| B1 | NAS restore hang on a bare share | waived under P20 (restore out of scope). P214 puts whole-year `aam restore` in v1, so this waiver needs a new ruling | — |
 | B3 | Recycle bin not excluded in other letter case | merged; code only, no test | `rclone/argv.go` (`--ignore-case`) |
 | B12 | System tools started by bare name | merged, with test | `winsys/systool_windows_test.go` |
 | A1, A2 | Old crash alerts mailed again; reminders every minute | merged, with tests | `core/runner/sweep_a1_test.go`, `notify/c1_test.go` |

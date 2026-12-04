@@ -140,7 +140,7 @@ Each is closed only by a test that fails on the old code and passes on the new. 
 | R6 | One unlistable folder stops all copying | A (dry run removed), B | C; L10 | — |
 | R7 | Settings need a restart | B, G | C; L15 | — |
 | R8 | Report shows PROTECTED for a week with missed nights | F | C; L20 | — |
-| I1–I4 | Upgrade arguments, no restore on failure, stopped service, running backup | G | Proof 16 | I1 built (2026-12-04: fresh silent install run on the trial box; upgrade not run); I2, I3 in fix as R4-1, R4-2 (`fix-upgrade-path`); I4 — |
+| I1–I4 | Upgrade arguments, no restore on failure, stopped service, running backup | G | Proof 16 | I1 fixed in the script (2026-12-04: the fresh-install half run on the trial box; the upgrade half not run); I2, I3 in fix as R4-1, R4-2 (`fix-upgrade-path`); I4 — |
 | I5 | Upgrade overwrites the account | A | U (written); proof 16 | built |
 | I6 | Unquoted service path; inherited permission | A | U (written); T | built |
 | B1 | NAS restore hang on a bare share | later (restore is out of scope, P20) | — | waived for version 1 |

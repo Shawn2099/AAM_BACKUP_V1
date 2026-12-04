@@ -15,7 +15,7 @@ This section is the current plan. It replaces the order table in section 7 and t
 | # | Step | What it is | Gate | Depends on |
 |---|---|---|---|---|
 | 1 | Review fixes | Merge `p211-p212-fixes` (P211 to P215), `fix-pipeline-r1` (R1-1 to R1-9), `fix-upgrade-path` (R4-1, R4-2, R4-5), `fix-store-growth` (R3-1 to R3-9). Then the held clock and year fixes R2-1 to R2-5, after P215 is merged. Each fix has a test that fails on the old code. Update the tracker at each merge | G8 | — |
-| 2 | Night-7 upgrade | Upgrade the running 14-night install once, around night 7, to the build with P211 to P215 (P216). First upgrade over a running service on Server 2016. The nights before and after both count | G4, G6 | 1 (at least `p211-p212-fixes` and `fix-upgrade-path`) |
+| 2 | Night-7 upgrade | Upgrade the running 14-night install once, around night 7, to the build with P211 to P215 (P216). First upgrade over a running service on Server 2016. The nights before and after both count | G4, G6 | 1 (the build with P211 to P215) |
 | 3 | L20: 14-day stage, then two years | The combined lane on the real NAS share (P204). First a 14-day stage; when it judges clean, extend to 731 lab days. It holds at 22:30 until the real 23:00 runs end. Evidence is copied off the box and never cleaned up | G3 | — (branch `l20-two-year`) |
 | 4 | Scale test | On the trial box with local stand-ins for NAS and cloud, at the client's file count, about 434,000 files (P210). After L20 is launched. The two speed-ups (partial-file scan only after a crashed run; reuse of destination listings) are decided after it | — (`V1_READINESS.md` gap 6) | 3 launched |
 | 5 | Restore and hand-first-upload trials | Restore a whole year folder from the NAS and from the cloud with `aam restore` (P214); one file and one older version by hand. Hand first upload with rclone, then install, then `aam decide adopt_target` (P194, P196) | — (gaps 5, 14) | 1 |
@@ -25,7 +25,7 @@ This section is the current plan. It replaces the order table in section 7 and t
 | 9 | Client prerequisites | The follow-up survey (`CLIENT_FOLLOWUP_SURVEY.md`, P172); the client's move to year folders (P173); shadow storage placed on another drive (P175) | — | client |
 | 10 | Client install | `RUNBOOK.md` | — | all gates; 9 |
 
-**In parallel:** front-end work with Google Stitch, on the `ui` branch, after the feature-freeze work. It does not block the steps above and is not merged into `aam-rclone-go` before v1 unless the owner says so.
+**In parallel:** front-end work with Google Stitch, on the `ui` branch, after the feature-freeze work. It does not block the steps above.
 
 **Running through all of it:** the 14 real nights (G4), started 2026-12-04, to about 2026-12-18. A morning check each day (`experiments/2026-12-04_trial_14night_deploy.md`).
 

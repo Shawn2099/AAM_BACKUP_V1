@@ -38,7 +38,7 @@ Details of the 14-night install:
 
 | What | Result | Evidence |
 |---|---|---|
-| L00d, 3 lab days, real NAS share | Passed after the P202 fix (partial leftovers after a power cut) | `experiments/2026-12-04_l00c_trialbox.md`; merged `1f3b241` |
+| L00d, 3 lab days, real NAS share | Ran all three days; recorded as passed. Night 2 NAS ended PARTIAL after the power cut: rclone partial leftovers, fixed as P202. Night 3 NAS was refused with AAM-DST-11 because the development PC's disk was below 5 GiB (correct behaviour) | `experiments/2026-12-04_l00c_trialbox.md`; merged `1f3b241` |
 | L00e, 3 lab days, real NAS share, every event | All three days pass. `deny_file` was not exercised (the denied file had not changed), so P70 is still not shown in a lane. Harness fixed (`e821d38`) | same write-up |
 | First silent install on Server 2016 | Exit 0; service, watchdog task, firewall rule, ACLs as expected | deploy doc; merged `ee583d4` |
 | Run-time analysis | The long real time per lab day is the harness (real-speed windows around each event), not the product | `experiments/2026-12-04_run_time_analysis.md` |
@@ -62,7 +62,7 @@ Lesson: the L00e raw results were purged before they were copied, so no per-step
 
 | Branch | Work | State |
 |---|---|---|
-| `l20-two-year` | The combined two-year lane L20 (P204, gate G3). Plan: a 14-day stage first, then extend to 731 lab days. Runs detached with an overseer. It holds at 22:30 until the real 23:00 runs end, so it never competes with the 14-night test. Evidence is copied to `\\DESKTOP-N7II2M6\aam_nas\aam_sim_L20_evidence` and never cleaned up. Its notes will be in `experiments/L20_README.md`, written by that branch (not on `aam-rclone-go` yet) | harness commits on the branch; no lane result recorded |
+| `l20-two-year` | The combined two-year lane L20 (P204, gate G3). Plan: a 14-day stage first, then extend to 731 lab days. Runs detached with an overseer. It holds at 22:30 until the real 23:00 runs end, so it never competes with the 14-night test. Evidence is copied to `\\DESKTOP-N7II2M6\aam_nas\aam_sim_L20_evidence` and never cleaned up. Its notes will be in `experiments/L20_README.md`, to be written by that branch (not written yet) | harness commits on the branch; no lane result recorded |
 | `p211-p212-fixes` | P211 to P215: stale AAM Backup services removed at install, small mail and status fixes, default year mode, whole-year restore, budget from the actual start | P211 committed (`0d99237`); the rest in work |
 | `fix-pipeline-r1` | R1-1 to R1-9 | opened, no commit yet |
 | `fix-upgrade-path` | R4-1, R4-2, R4-5 | opened, no commit yet |

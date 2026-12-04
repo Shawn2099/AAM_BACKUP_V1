@@ -21,7 +21,7 @@ The audit below was made at `826fbac`, before the first install. Since then (cur
 | The old install blocks the installer (section 7, item 18) | The old install was moved aside (`*_pre_v1_20261204` folders); P211 (in fix) removes stale AAM Backup services at install | `STATUS.md` |
 | Gaps 4, 19, 20, 23, 29 awaited rulings | P206 (no versioning gate), P207, P213 (default year mode, in fix), P215 (budget from the actual start, in fix), P208 | `DECISIONS.md` |
 | Findings list (section 3, gap 21) | Four code reviews added 56 findings (8 HIGH). All findings, old and new, are tracked in `reviews/FINDINGS_TRACKER.md` | tracker |
-| G7 never run | Partly done: `govulncheck` 0 called vulnerabilities, release binary clean, licences listed, untagged vet and tests pass | tracker section 4 |
+| `govulncheck` never ran | G7 partly done: `govulncheck` 0 called vulnerabilities, release binary clean, licences listed, untagged vet and tests pass | tracker section 4 |
 
 **Still true: no release gate is met, and no `ACCEPTANCE.md` row is `shown`.** The ordered remaining work is `PLAN.md` section 0. Rows below carry an "Update" note only where today's evidence changes them.
 
