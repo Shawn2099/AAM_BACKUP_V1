@@ -2,6 +2,8 @@
 
 Written 2026-12-04 on branch `upgrade-night7`, rebased on `aam-rclone-go` `64ce32d` (after the I4 merge and P244). Scripts and documents only: nothing has run on the trial box yet. The scripts were checked with the PowerShell parser and `Get-Command -Syntax`. Their helpers (the database copy query, argument quoting, the doctor parser) were run on the dev PC. The dry run of the real script was run on the dev PC, where it says NO-GO because there is no install. Nothing has run end to end; the rehearsal is the first real run. Decision P216: the 14-night install is upgraded once, around night 7, to the build with P211 to P215. This is also the first upgrade over a running service on Server 2016 (gate G6, `V1_READINESS.md` gap 2). The nights before and after the upgrade both count toward G4.
 
+**Revision P250 (2026-12-04, owner): the real upgrade moves to Sun 2026-12-06.** The trial box is upgraded to the exact pilot build on Sunday, so it runs at least one real night on that build before the Monday 2026-12-07 client install (`PILOT_PLAN.md`). Read "night 7" in this document as "the Sunday upgrade", and "night 7 runs on build B" as "night 3 (Sun 2026-12-06 23:00) runs on the pilot build". Dates change like this: rehearsal Sun 07:30 to 09:00; night-2 morning check Sun 07:00 (`-MorningCheckDone`; nights 1 and 2 must be SUCCESS, GO item 4); dry run 10:30; `-Confirm` 10:35 to 12:30; post-checks; rollback decision by 13:00; the morning check of section 7 is Mon 2026-12-07 (before leaving for the client). Build B is the pilot build (installer version `2.0.1`). The GO conditions and the rollback are unchanged. Thu 2026-12-10 is a re-check plus the T8 actions (section 9). The 14-night count (G4) is not changed by the move.
+
 | File | What it is |
 |---|---|
 | `tools/trial/upgrade_rehearsal.ps1` | Rehearsal on a lab instance (`AamLab_UPG7`). Runs detached, with `status.txt`, `results.tsv` and `stop.request`. Never touches `AamBackup`. |
@@ -188,3 +190,21 @@ The "over a running backup" part is shown only in the lab (S5). The real upgrade
 - **Night-7 risk (deployment fact, not a code bug at head).** A's upgrade code runs, so R4-1, R4-2 and R4-5 do not apply (section 1). The mitigation is the pre-checks, the evidence copy of A's binaries, never re-running the installer after a partial failure, and the rollback in section 6.
 - **I4.** The wait was waived (P244). The quick doctor after the upgrade (merged `abd8384`) first runs at the B-to-C upgrade, not at this one.
 - A valid program that crashes after start passes the product's `StartService` (it does not wait for Running), so the product does not roll it back. The post-checks (service Running, heartbeat after the upgrade) catch it. This is part of I4's missing "follow-up check".
+
+## 9. Thursday 2026-12-10: re-check and T8 (P250; approved additions)
+
+These are the only planned actions on the real trial install after the Sunday upgrade. By the main session, 11:00 to 12:30 box time, never in the 22:30 to 06:00 window, never during a run.
+
+**Re-check first** (any failure: stop, no T8 actions, judge by hand):
+1. `AamBackup` Running, heartbeat under 2 minutes old, no `maintenance.flag`, `\AAM\Watchdog` last result 0.
+2. In `runs`, every scheduled night since the Sunday upgrade is `SUCCESS` on both destinations with `app_version` 2.0.1, none ABANDONED with reason `upgrade`.
+3. Doctor as SYSTEM: the same FAIL list as before the upgrade. No new open incident.
+4. `aam.exe` is B's hash and `aam.exe.prev` still holds A's.
+
+**T8 actions** (in this order, each written into the deploy doc with the time and the result):
+1. **Watchdog proof 15.** End the service process by hand (`Stop-Process` on the `aam.exe` of the service, not `Stop-Service`). The watchdog task restarts it and sends a mail; after the restart a RESOLVED mail follows. Record the times, both mails (alert and resolved arrive on the real list), the heartbeat after the restart, and that no run row stayed RUNNING.
+2. **Real alert and resolved mails:** produced by action 1; confirm both arrived and read their text.
+3. **Dashboard actions:** Run now (one backup; record it so that night's count stays clean and it is not a night), a settings save that changes nothing (the config hash is unchanged), a report download, the Decisions page opens.
+4. Take the evidence snapshot.
+
+Mon 2026-12-07 08:00 (before leaving for the client) the weekly report mail is checked on both lists: that line is in the deploy doc's morning check.

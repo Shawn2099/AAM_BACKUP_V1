@@ -107,11 +107,21 @@ Replace `<DATA_ROOT>` with the drive or folder where the business data is kept (
       Get-ChildItem -LiteralPath '<DATA_ROOT>' -Directory | Select-Object Name
       ```
     - Send back: the list of top-level folder names. Then confirm in one line: "The data has been moved into the year-folder layout: yes or no." If it is not yet done, tell us the expected date.
+    - Also send: the date of the move, who did it, and whether Tally (and any other program that uses the data) was opened after the move and works.
 
 12. **Upload speed at the server.**
     - Why: The first upload of the data is big. The time it takes depends on the office link (P173). We plan the night and the office hours from this number.
     - Command: run a speed test at the server (for example speedtest.net in a browser on the server, or the client's own tool), at a quiet time.
     - Send back: the upload speed in Mbit/s (not download), and the time of the test. How long the 366 GB takes: about 81 hours at 10 Mbit/s, 16 hours at 50, 8 hours at 100 (the whole drive; only the current year's folder is the first upload).
+
+13. **The client's NAS.**
+    - Why: The second copy goes to the client's NAS. We need its model, how Windows reaches it and whether it is on at 23:00 (P228, proof 5).
+    - Command (replace `<NAS>` with the NAS computer name or address):
+      ```powershell
+      Test-NetConnection -ComputerName <NAS> -Port 445
+      Get-SmbConnection | Select-Object ServerName,ShareName,Dialect
+      ```
+    - Send back: the `TcpTestSucceeded` line; the SMB version (Dialect) if a connection is open (otherwise say none); the NAS make and model; the login the backup should use, written as `NASNAME\user` (the NAS computer name, then the account; never a bare name); whether the NAS is on at 23:00 every night; whether it can be woken over the network or shut down remotely (not needed at the pilot: it is left on).
 
 ## Pre-filled from the client report (June 2026)
 

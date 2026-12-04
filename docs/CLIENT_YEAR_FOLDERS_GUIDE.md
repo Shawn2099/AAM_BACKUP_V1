@@ -51,4 +51,8 @@ Everything outside the year folders: the archive folder, loose files in the driv
 
 ## Year folders are required
 
-The client moves its data into top-level financial-year folders before install (P241). Whole-drive mode is not a fallback in v1 and is not tested for v1. If the move is not done, the install waits.
+The client moves its data into top-level financial-year folders before install (P241). The pilot starts in year-folder mode (P249). The whole-folder mode stays a supported choice in the setup wizard (P248) and has its own tests, but it is not the plan for this client. If the move is not done, the install waits.
+
+## First copies (P250)
+
+The old archive is uploaded by hand, outside the program. The current year folder(s) are taken up by the program itself to the NAS and the cloud on its first nights; it makes the year marker. The first cloud copy may take days.
