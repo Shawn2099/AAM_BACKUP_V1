@@ -65,6 +65,12 @@ type productWatch struct {
 	passNote string
 
 	recent []timelapse.Point
+
+	// For the harness-timing check (audit F2): lab intervals in which the program could not act on its own
+	// (server off, service not running, startup grace), and the end of the last checked period.
+	down     []labdb.Down
+	downFrom time.Time // lab time the current down interval began (zero: up)
+	lateFrom time.Time
 }
 
 // remember keeps a run queue item as a passed point (called with controller.mu held).
@@ -134,6 +140,16 @@ func (c *controller) observeLapse() timelapse.Observation {
 			}
 		}
 		c.logf("lab service process %d (started lab %s): startup grace to %s", pid, buildinfo.TS(w.svcStart), buildinfo.TS(w.svcStart.Add(sched.StartupGrace)))
+		if !w.svcStart.IsZero() {
+			w.addDown(labdb.Down{From: w.svcStart, To: w.svcStart.Add(sched.StartupGrace), Why: "startup grace"})
+		}
+	}
+	switch down := !svcUp || w.serverOff; {
+	case down && w.downFrom.IsZero():
+		w.downFrom = now
+	case !down && !w.downFrom.IsZero():
+		w.addDown(labdb.Down{From: w.downFrom, To: now, Why: "server off or service not running"})
+		w.downFrom = time.Time{}
 	}
 
 	// The heartbeat: its file time is the real instant the tick wrote it; the offset history gives its lab time.
@@ -317,4 +333,48 @@ func (c *controller) watchdogPass(obs *timelapse.Observation, now time.Time, his
 		time.Sleep(time.Second)
 	}
 	c.logf("watchdog pass (%s): last_run did not move within %v", d.Why, passWait)
+}
+
+// addDown keeps a down interval (the last two lab weeks).
+func (w *productWatch) addDown(d labdb.Down) {
+	keep := w.down[:0]
+	for _, x := range w.down {
+		if d.To.Sub(x.To) < 14*24*time.Hour {
+			keep = append(keep, x)
+		}
+	}
+	w.down = append(keep, d)
+}
+
+// timingCheck is the harness-timing check of the morning judgment (audit F2): the program's job rows due
+// since the last check must have started within a tick of when they could, and none may have been closed or
+// left waiting past its deadline. Product lanes in time-lapse only.
+func (c *controller) timingCheck() []string {
+	if !c.lapseProduct() {
+		return nil
+	}
+	w := &c.prog
+	now := c.tl.Now()
+	hist := c.tl.History()
+	down := append([]labdb.Down(nil), w.down...)
+	if !w.downFrom.IsZero() {
+		down = append(down, labdb.Down{From: w.downFrom, To: now, Why: "down now"})
+	}
+	from := w.lateFrom
+	if from.IsZero() {
+		from = now.Add(-24 * time.Hour)
+	}
+	to := now.Add(-2 * labdb.LateTolerance)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	rows, err := labdb.ReadTimings(ctx, c.plan.Home, c.tl.ProgramNow(), func(p time.Time) (time.Time, bool) { return timelapse.ProgramToLab(hist, p) })
+	if err != nil {
+		return []string{"harness timing not checked: lab database not readable: " + err.Error()}
+	}
+	late, nc := labdb.Late(rows, down, from, to, now)
+	for _, l := range nc {
+		c.logf("harness timing: %s", l)
+	}
+	w.lateFrom = to
+	return late
 }
