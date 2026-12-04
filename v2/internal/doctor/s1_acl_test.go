@@ -34,7 +34,7 @@ func TestS1_ParseACLRights(t *testing.T) {
 		{`*S-1-5-32-544:(F)`, true, true, true, false, false, true},
 	}
 	for _, tc := range cases {
-		gs := parseACL(tc.line)
+		gs := parseACL("", tc.line)
 		if len(gs) != 1 {
 			t.Fatalf("%q: %d grants", tc.line, len(gs))
 		}
@@ -46,6 +46,32 @@ func TestS1_ParseACLRights(t *testing.T) {
 		if isSystemGrant(g) != tc.system || isAdminGrant(g) != tc.admin {
 			t.Errorf("%q: system=%v admin=%v, want %v %v", tc.line, isSystemGrant(g), isAdminGrant(g), tc.system, tc.admin)
 		}
+	}
+}
+
+// #50: the first icacls line starts with the path; a path with a space must not glue a word onto the principal
+// (real output of icacls "C:\Program Files", second principal changed to SYSTEM).
+func TestS1_ParseACLPathWithSpace(t *testing.T) {
+	const path = `D:\Office Data`
+	txt := path + ` NT AUTHORITY\SYSTEM:(OI)(CI)(M)
+               BUILTIN\Administrators:(OI)(CI)(F)
+               CORP\Staff:(OI)(CI)(RX,WD,AD)
+
+Successfully processed 1 files; Failed processing 0 files
+`
+	gs := parseACL(path, txt)
+	if len(gs) != 3 {
+		t.Fatalf("%d grants: %+v", len(gs), gs)
+	}
+	if gs[0].display != `NT AUTHORITY\SYSTEM` || !isSystemGrant(gs[0]) || !gs[0].modify {
+		t.Errorf("first grant = %+v, want the SYSTEM grant with modify", gs[0])
+	}
+	if !isAdminGrant(gs[1]) || gs[2].display != `CORP\Staff` || !gs[2].write {
+		t.Errorf("grants = %+v", gs)
+	}
+	// The lower-case path as icacls may echo it is removed too.
+	if gs := parseACL(path, `d:\office data NT AUTHORITY\SYSTEM:(F)`); len(gs) != 1 || !isSystemGrant(gs[0]) {
+		t.Errorf("case-insensitive path: %+v", gs)
 	}
 }
 

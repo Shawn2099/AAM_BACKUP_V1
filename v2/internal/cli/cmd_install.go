@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"aam/internal/lab"
 	"aam/internal/paths"
 	"aam/internal/secrets"
 	"aam/internal/setup"
@@ -100,12 +101,29 @@ func upgradeEnv(env Env, upgrade bool, binDir, newBin string) (Env, error) {
 	if newBin != "" && strings.EqualFold(filepath.Clean(binDir), filepath.Clean(newBin)) {
 		return env, fmt.Errorf("--bin-dir must be the installed program folder, not the --new-bin folder")
 	}
+	if lab.Active() != nil {
+		if err := labBinDirCheck(binDir, os.Getenv("ProgramFiles")); err != nil {
+			return env, fmt.Errorf("LAB BUILD: %w", err)
+		}
+	}
 	env.Paths = paths.New(env.Paths.Root, binDir)
 	if d, ok := env.Doctor.(liveDoctorOps); ok {
 		d.paths = env.Paths
 		env.Doctor = d
 	}
 	return env, nil
+}
+
+// labBinDirCheck refuses, for a lab build, a --bin-dir that is production's: the folders lab.CheckPath refuses,
+// and the real program folder <Program Files>\AAM Backup. Without it a lab upgrade could swap the real binaries.
+func labBinDirCheck(binDir, programFiles string) error {
+	if err := lab.CheckPath("--bin-dir", binDir); err != nil {
+		return err
+	}
+	if programFiles != "" && strings.EqualFold(filepath.Clean(binDir), filepath.Join(programFiles, "AAM Backup")) {
+		return fmt.Errorf("--bin-dir %q is the production program folder", binDir)
+	}
+	return nil
 }
 
 // upgradeOptions are the options of `aam install --upgrade`. After the new service has started, the upgrade runs

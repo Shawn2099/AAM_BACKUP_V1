@@ -67,13 +67,15 @@ func Rollback(ctx context.Context, d Deps, opts RollbackOptions) (res Result) {
 	steps = append(steps, StepResult{Name: "stop_service", State: "done"})
 
 	if err := swapPrevBinary(aamExe, aamPrev); err != nil {
-		return fail("swap_aam", err, 1)
+		return fail("swap_aam", fmt.Errorf("%w. Nothing was rolled back and the service is stopped: start it with "+
+			"'sc start %s' (the current version), or fix the cause and run 'aam rollback' again", err, winsys.ServiceName), 1)
 	}
 	rcloneExe := d.Paths.RcloneExe()
 	rclonePrev := rcloneExe + ".prev"
 	if _, err := os.Stat(rclonePrev); err == nil {
 		if err := swapPrevBinary(rcloneExe, rclonePrev); err != nil {
-			return fail("swap_rclone", err, 1)
+			return fail("swap_rclone", fmt.Errorf("%w. aam.exe is already the previous version (the newer one is %s); "+
+				"the service is stopped: start it with 'sc start %s'", err, aamExe+".new-discard", winsys.ServiceName), 1)
 		}
 	}
 	steps = append(steps, StepResult{Name: "swap_binaries", State: "done"})

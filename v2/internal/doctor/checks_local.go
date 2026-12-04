@@ -287,7 +287,7 @@ func checkRootACL(_ context.Context, rs *runState) Check {
 	if err != nil {
 		return warnf("could not read the ACL of Root (%v)", err)
 	}
-	c := evalRootACL(parseACL(txt))
+	c := evalRootACL(parseACL(rs.d.Paths.Root, txt))
 	if c.State == Fail {
 		return c
 	}
@@ -445,7 +445,7 @@ func (rs *runState) folderCreatable(path string) bool {
 	if err != nil {
 		return false
 	}
-	for _, g := range parseACL(txt) {
+	for _, g := range parseACL(path, txt) {
 		if g.write && (isSystemGrant(g) || isBroadGrant(g)) {
 			return true
 		}
@@ -474,7 +474,7 @@ func checkTLSCert(_ context.Context, rs *runState) Check {
 	if aclErr != nil {
 		return warnf("could not read the key ACL (%v)", aclErr)
 	}
-	for _, g := range parseACL(keyTxt) {
+	for _, g := range parseACL(p.TLSKey(), keyTxt) {
 		if g.write && !isSystemGrant(g) && !isAdminGrant(g) {
 			return failf("private key writable by %s: tighten its ACL", g.display)
 		}
@@ -712,9 +712,11 @@ var aclWriteRights = map[string]bool{
 	"WDAC": true, "WO": true, "MA": true, "GA": true, "GW": true,
 }
 
-// parseACL reads icacls output. Lines without a ":(" grant are summary or blank lines and are skipped. Each
-// parenthesised group is split on commas, so a granular mask such as (RX,WD,AD) is read right by right.
-func parseACL(txt string) []aclGrant {
+// parseACL reads the icacls output for path. Lines without a ":(" grant are summary or blank lines and are
+// skipped. The first line starts with the path as it was passed to icacls; it is removed by its text, because a
+// path with a space ("C:\Program Files") defeats driveRe. Each parenthesised group is split on commas, so a
+// granular mask such as (RX,WD,AD) is read right by right.
+func parseACL(path, txt string) []aclGrant {
 	var out []aclGrant
 	for _, line := range strings.Split(txt, "\n") {
 		line = strings.TrimRight(line, "\r")
@@ -722,7 +724,13 @@ func parseACL(txt string) []aclGrant {
 		if i < 0 {
 			continue
 		}
-		name := strings.TrimSpace(driveRe.ReplaceAllString(line[:i], ""))
+		head := line[:i]
+		if path != "" && len(head) >= len(path) && strings.EqualFold(head[:len(path)], path) {
+			head = head[len(path):]
+		} else {
+			head = driveRe.ReplaceAllString(head, "")
+		}
+		name := strings.TrimSpace(head)
 		if name == "" {
 			continue
 		}

@@ -78,3 +78,25 @@ func TestS1_InstallBinDirWithoutUpgradeIsUsage(t *testing.T) {
 		t.Errorf("stderr = %q", errb.String())
 	}
 }
+
+// #58 --bin-dir in a lab build: production folders are refused, a lab folder passes.
+func TestS1_LabBinDirCheck(t *testing.T) {
+	pf := `C:\Program Files`
+	t.Setenv("ProgramData", `C:\ProgramData`)
+	cases := []struct {
+		dir string
+		ok  bool
+	}{
+		{`C:\aam_lab\upg7\bin`, true},
+		{`C:\Program Files\AAM Backup`, false},
+		{`c:\program files\aam backup\`, false},
+		{`C:\ProgramData\AAM`, false},
+		{`C:\AAMBackup\bin`, false},
+		{`C:\Program Files\AAM Backup Lab`, true},
+	}
+	for _, tc := range cases {
+		if err := labBinDirCheck(tc.dir, pf); (err == nil) != tc.ok {
+			t.Errorf("%s: err = %v, want ok=%v", tc.dir, err, tc.ok)
+		}
+	}
+}

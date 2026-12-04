@@ -315,7 +315,8 @@ func TestS1_RollbackSwapFailureKeepsAamExe(t *testing.T) {
 	if got := readStr(t, p.AamExe()); got != "old-aam" {
 		t.Errorf("aam.exe = %q, want old-aam still there", got)
 	}
-	if !strings.Contains(res.Report, "swap_aam: failed") || !strings.Contains(res.Report, "left in place") {
+	if !strings.Contains(res.Report, "swap_aam: failed") || !strings.Contains(res.Report, "left in place") ||
+		!strings.Contains(res.Report, "service is stopped") || !strings.Contains(res.Report, "sc start "+winsys.ServiceName) {
 		t.Errorf("report:\n%s", res.Report)
 	}
 }
