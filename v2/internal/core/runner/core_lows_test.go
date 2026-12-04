@@ -7,11 +7,13 @@ package runner_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"aam/internal/core/runner"
 	"aam/internal/winsys"
@@ -86,6 +88,62 @@ func TestR1_12_YearNameWriteFailureStopsCopy(t *testing.T) {
 			t.Fatalf("remembered %q (%v), want FY 26-27", name, err)
 		}
 	})
+}
+
+// R1-12, service stop: the service stops while the year's name is written (the S7 start, right after S6 ended
+// ok; the write then fails on the cancelled context). That is a stop, not a store fault: the pass ends ABANDONED
+// with the stop reason, not FAILED AAM-SYS-13, and no copy starts.
+func TestR1_12_StopDuringYearNameWrite(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var traceDir string
+	g := newPipeRig(t, pipeOpts{traceWrap: func(now func() time.Time) func() time.Time {
+		return func() time.Time {
+			if traceDir != "" {
+				if last, ok := lastTraceRec(traceDir); ok && last.Step == "S6" && last.Edge == "end" && last.Outcome == "ok" {
+					cancel()
+				}
+			}
+			return now()
+		}
+	}})
+	traceDir = g.trace
+	rows := g.occurrence("cloud", nil)
+	if err := os.Rename(filepath.Join(g.src, "FY26-27"), filepath.Join(g.src, "FY 26-27")); err != nil {
+		t.Fatal(err)
+	}
+	g.run(ctx, rows[0])
+	if ctx.Err() == nil {
+		t.Fatal("the stop was never injected (no S6 ok end)")
+	}
+	if n := len(g.tool.steps("transfer")); n != 0 {
+		t.Fatalf("copy started %d times after the stop", n)
+	}
+	r := g.row(rows[0].ID)
+	if r.Status != "ABANDONED" || deref(r.FaultCode) == "AAM-SYS-13" || deref(r.StatusReason) == "" {
+		t.Fatalf("row = %s/%s/%s, want ABANDONED with the stop reason and no SYS-13; detail %s", r.Status, deref(r.StatusReason), deref(r.FaultCode), r.DetailJSON)
+	}
+	if name, copied, err := g.env.DB.YearDestName(context.Background(), "cloud", "FY26-27"); err != nil || name != "" || copied {
+		t.Fatalf("YearDestName = (%q, %v, %v), want (\"\", false)", name, copied, err)
+	}
+}
+
+// lastTraceRec is the last record in the flow trace folder (one file per day; the rig runs within one day).
+func lastTraceRec(dir string) (tRec, bool) {
+	ents, err := os.ReadDir(dir)
+	if err != nil || len(ents) == 0 {
+		return tRec{}, false
+	}
+	b, err := os.ReadFile(filepath.Join(dir, ents[len(ents)-1].Name()))
+	if err != nil {
+		return tRec{}, false
+	}
+	lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
+	var r tRec
+	if json.Unmarshal([]byte(lines[len(lines)-1]), &r) != nil {
+		return tRec{}, false
+	}
+	return r, true
 }
 
 func mklinkJ(t *testing.T, link, to string) {

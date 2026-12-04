@@ -269,7 +269,8 @@ type pipeOpts struct {
 	notify     runner.Notifier
 	snapshots  runner.Snapshotter // overrides the fake manager
 	tool       runner.RcloneRunner
-	realNotify bool // the real notify.Notifier over the run's store (mail sends are counted, never made)
+	realNotify bool                                        // the real notify.Notifier over the run's store (mail sends are counted, never made)
+	traceWrap  func(now func() time.Time) func() time.Time // wraps the flow trace's clock (a hook at each record)
 }
 
 type pipeRig struct {
@@ -329,6 +330,10 @@ func newPipeRig(t *testing.T, o pipeOpts) *pipeRig {
 	}
 	mgr := &snap.Manager{VSS: vss, Ledger: env.DB, Now: env.Clock.Now, Sleep: func(context.Context, time.Duration) error { return nil }}
 	traceDir := filepath.Join(env.Paths.Root, "trace")
+	traceNow := env.Clock.Now
+	if o.traceWrap != nil {
+		traceNow = o.traceWrap(traceNow)
+	}
 	var rt runner.RcloneRunner = tool
 	if o.tool != nil {
 		rt = o.tool
@@ -370,7 +375,7 @@ func newPipeRig(t *testing.T, o pipeOpts) *pipeRig {
 		PID:          1,
 		EnableGuards: true,
 		Source:       deviceFS{mount: mount},
-		Trace:        flowtrace.New(traceDir, "boot1", env.Clock.Now, nil),
+		Trace:        flowtrace.New(traceDir, "boot1", traceNow, nil),
 		ProbeSource:  o.probe,
 	}
 	switch {
