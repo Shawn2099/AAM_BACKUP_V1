@@ -71,3 +71,25 @@ func TestA1_FullCheckDifferencesCountReachesMail(t *testing.T) {
 	g.wantStatus(rows[0].ID, "CHECK_FAILED", "differences", faults.CodeCHK01)
 	wantCount(t, chk01Mail(t, g), "3", g.cfg.Source.Path)
 }
+
+// An empty year folder against a destination with files is BLOCKED by G1 (AAM-SRC-03): the mail names the
+// number of files the destination holds, from the G1 verdict the run recorded.
+func TestA1_G1BlockCountReachesMail(t *testing.T) {
+	g := newPipeRig(t, pipeOpts{realNotify: true})
+	if err := os.Remove(filepath.Join(g.src, "FY26-27", "doc.txt")); err != nil {
+		t.Fatal(err)
+	}
+	rows := g.occurrence("cloud", nil)
+	g.run(context.Background(), rows[0])
+	g.wantStatus(rows[0].ID, "BLOCKED", "g1", faults.CodeSRC03)
+	var body string
+	for _, m := range *g.mails {
+		if strings.Contains(m.Subject, "Source looks empty") {
+			body = m.Text
+		}
+	}
+	if body == "" || strings.Contains(body, "unknown number") || !strings.Contains(body, "still holds ") {
+		t.Fatalf("mails %d, body:\n%s", len(*g.mails), body)
+	}
+	t.Logf("body: %s", body)
+}
