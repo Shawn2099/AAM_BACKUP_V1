@@ -53,27 +53,30 @@ func checkPeriod(t *testing.T, got Period, wantKind Kind, wantStart, wantEnd tim
 	}
 }
 
-// RPT-001: the report Monday 08:00 covers Tue 00:00 .. next Tue 00:00 IST.
+// RPT-001: the report Monday 08:00 covers the seven days before it: Mon 00:00 .. next Mon 00:00 IST (2.1 #43).
 func TestRPT001_WeeklyFromMondayEightAM(t *testing.T) {
 	sched := ist(2026, 11, 23, 8, 0)
 	mustWeekday(t, sched, time.Monday)
 	checkPeriod(t, Weekly(sched), "weekly",
-		ist(2026, 11, 17, 0, 0), ist(2026, 11, 24, 0, 0),
-		"2026-11-23", "2026-11-17..2026-11-23")
+		ist(2026, 11, 16, 0, 0), ist(2026, 11, 23, 0, 0),
+		"2026-11-23", "2026-11-16..2026-11-22")
 }
 
-// RPT-001: year rollover. Report Monday 2027-01-04 covers Tue 2026-12-29 .. Mon 2027-01-04.
+// RPT-001: year rollover. Report Monday 2027-01-04 covers Mon 2026-12-28 .. Sun 2027-01-03.
 func TestRPT001_WeeklyYearRollover(t *testing.T) {
 	sched := ist(2027, 1, 4, 8, 0)
 	mustWeekday(t, sched, time.Monday)
 	checkPeriod(t, Weekly(sched), "weekly",
-		ist(2026, 12, 29, 0, 0), ist(2027, 1, 5, 0, 0),
-		"2027-01-04", "2026-12-29..2027-01-04")
+		ist(2026, 12, 28, 0, 0), ist(2027, 1, 4, 0, 0),
+		"2027-01-04", "2026-12-28..2027-01-03")
 }
 
-// RPT-002: boundaries of the week. The period is decided by the IST date of scheduled_for,
-// and the Monday night belongs to the Monday report.
+// RPT-002: boundaries of the week. The report Monday is the most recent Monday on or before the instant (IST
+// date). The period is the seven days before that Monday (2.1 #43).
 func TestRPT002_WeeklyBoundaries(t *testing.T) {
+	p1623 := func(t *testing.T) (time.Time, time.Time) { return ist(2026, 11, 16, 0, 0), ist(2026, 11, 23, 0, 0) }
+	s16, e23 := p1623(t)
+	s09, e16 := ist(2026, 11, 9, 0, 0), ist(2026, 11, 16, 0, 0)
 	cases := []struct {
 		name               string
 		sched              time.Time
@@ -81,46 +84,46 @@ func TestRPT002_WeeklyBoundaries(t *testing.T) {
 		wantID, wantLabel  string
 	}{
 		{
-			name:      "Monday 23:59:59.999999999 IST is the last instant of the previous report",
-			sched:     istNano(2026, 11, 16, 23, 59, 59, 999999999),
-			wantStart: ist(2026, 11, 10, 0, 0), wantEnd: ist(2026, 11, 17, 0, 0),
-			wantID: "2026-11-16", wantLabel: "2026-11-10..2026-11-16",
+			name:      "Sunday 23:59:59.999999999 IST still belongs to the report of the Monday before",
+			sched:     istNano(2026, 11, 15, 23, 59, 59, 999999999),
+			wantStart: s09.AddDate(0, 0, -7), wantEnd: s09,
+			wantID: "2026-11-09", wantLabel: "2026-11-02..2026-11-08",
 		},
 		{
 			name:      "Monday 00:00 IST opens the report Monday",
-			sched:     ist(2026, 11, 23, 0, 0),
-			wantStart: ist(2026, 11, 17, 0, 0), wantEnd: ist(2026, 11, 24, 0, 0),
-			wantID: "2026-11-23", wantLabel: "2026-11-17..2026-11-23",
+			sched:     ist(2026, 11, 16, 0, 0),
+			wantStart: s09, wantEnd: e16,
+			wantID: "2026-11-16", wantLabel: "2026-11-09..2026-11-15",
 		},
 		{
-			name:      "Monday 23:59:59.999999999 IST is still the Monday report",
-			sched:     istNano(2026, 11, 23, 23, 59, 59, 999999999),
-			wantStart: ist(2026, 11, 17, 0, 0), wantEnd: ist(2026, 11, 24, 0, 0),
-			wantID: "2026-11-23", wantLabel: "2026-11-17..2026-11-23",
-		},
-		{
-			name:      "Monday 08:00 IST (the scheduled_for of the Monday report) maps to the same period",
+			name:      "Monday 08:00 IST (the scheduled_for of the Monday report)",
 			sched:     ist(2026, 11, 23, 8, 0),
-			wantStart: ist(2026, 11, 17, 0, 0), wantEnd: ist(2026, 11, 24, 0, 0),
-			wantID: "2026-11-23", wantLabel: "2026-11-17..2026-11-23",
+			wantStart: s16, wantEnd: e23,
+			wantID: "2026-11-23", wantLabel: "2026-11-16..2026-11-22",
 		},
 		{
-			name:      "Tuesday 00:00 IST opens the next period (first instant of the week)",
-			sched:     ist(2026, 11, 17, 0, 0),
-			wantStart: ist(2026, 11, 17, 0, 0), wantEnd: ist(2026, 11, 24, 0, 0),
-			wantID: "2026-11-23", wantLabel: "2026-11-17..2026-11-23",
+			name:      "Sunday 23:59:59.999999999 IST is still the Monday-16 report",
+			sched:     istNano(2026, 11, 22, 23, 59, 59, 999999999),
+			wantStart: s09, wantEnd: e16,
+			wantID: "2026-11-16", wantLabel: "2026-11-09..2026-11-15",
+		},
+		{
+			name:      "Tuesday 00:00 IST catch-up still reports the Monday before",
+			sched:     ist(2026, 11, 24, 0, 0),
+			wantStart: s16, wantEnd: e23,
+			wantID: "2026-11-23", wantLabel: "2026-11-16..2026-11-22",
 		},
 		{
 			name:      "Sun 2026-11-22 20:00 UTC is Mon 01:30 IST: the IST date decides",
 			sched:     time.Date(2026, 11, 22, 20, 0, 0, 0, time.UTC),
-			wantStart: ist(2026, 11, 17, 0, 0), wantEnd: ist(2026, 11, 24, 0, 0),
-			wantID: "2026-11-23", wantLabel: "2026-11-17..2026-11-23",
+			wantStart: s16, wantEnd: e23,
+			wantID: "2026-11-23", wantLabel: "2026-11-16..2026-11-22",
 		},
 		{
-			name:      "Mon 2026-11-16 18:29:59 UTC is Mon 23:59:59 IST: still the previous report",
-			sched:     time.Date(2026, 11, 16, 18, 29, 59, 0, time.UTC),
-			wantStart: ist(2026, 11, 10, 0, 0), wantEnd: ist(2026, 11, 17, 0, 0),
-			wantID: "2026-11-16", wantLabel: "2026-11-10..2026-11-16",
+			name:      "Sun 2026-11-22 18:29:59 UTC is Sun 23:59:59 IST: still the previous report",
+			sched:     time.Date(2026, 11, 22, 18, 29, 59, 0, time.UTC),
+			wantStart: s09, wantEnd: e16,
+			wantID: "2026-11-16", wantLabel: "2026-11-09..2026-11-15",
 		},
 	}
 	for _, tc := range cases {
@@ -129,9 +132,9 @@ func TestRPT002_WeeklyBoundaries(t *testing.T) {
 		})
 	}
 
-	t.Run("every scheduled day Tue..Mon of one week maps to the same report Monday", func(t *testing.T) {
-		first := ist(2026, 11, 17, 12, 0)
-		mustWeekday(t, first, time.Tuesday)
+	t.Run("every day Mon..Sun after a report Monday maps to that report Monday", func(t *testing.T) {
+		first := ist(2026, 11, 23, 12, 0)
+		mustWeekday(t, first, time.Monday)
 		for i := 0; i < 7; i++ {
 			day := first.AddDate(0, 0, i)
 			if id := Weekly(day).ID(); id != "2026-11-23" {
@@ -141,16 +144,16 @@ func TestRPT002_WeeklyBoundaries(t *testing.T) {
 	})
 
 	t.Run("consecutive periods share no instant and leave no gap", func(t *testing.T) {
-		prev := Weekly(ist(2026, 11, 16, 23, 59))
-		cur := Weekly(ist(2026, 11, 17, 0, 0))
+		prev := Weekly(ist(2026, 11, 22, 23, 59))
+		cur := Weekly(ist(2026, 11, 23, 0, 0))
 		if !prev.End.Equal(cur.Start) {
 			t.Errorf("previous End %s != current Start %s", fmtIST(prev.End), fmtIST(cur.Start))
 		}
 	})
 }
 
-// RPT-002: every weekly period from 2026 to 2027 is exactly 168 h and starts at IST midnight
-// on a Tuesday. Catches any local-time or DST arithmetic.
+// RPT-002: every weekly period from 2026 to 2027 is exactly 168 h, starts at IST midnight on a Monday and
+// ends at the report Monday, which is its ID. Catches any local-time or DST arithmetic.
 func TestRPT002_EveryWeekIsSevenDaysAtIST(t *testing.T) {
 	const week = 7 * 24 * time.Hour
 	sched := ist(2026, 1, 5, 8, 0)
@@ -162,8 +165,8 @@ func TestRPT002_EveryWeekIsSevenDaysAtIST(t *testing.T) {
 			t.Errorf("Weekly(%s): span %s, want %s", fmtIST(sched), span, week)
 			return
 		}
-		if s := p.Start.In(buildinfo.IST()); s.Hour() != 0 || s.Minute() != 0 || s.Weekday() != time.Tuesday {
-			t.Errorf("Weekly(%s): Start %s is not Tuesday 00:00 IST", fmtIST(sched), fmtIST(p.Start))
+		if s := p.Start.In(buildinfo.IST()); s.Hour() != 0 || s.Minute() != 0 || s.Weekday() != time.Monday {
+			t.Errorf("Weekly(%s): Start %s is not Monday 00:00 IST", fmtIST(sched), fmtIST(p.Start))
 			return
 		}
 		if want := sched.Format("2006-01-02"); p.ID() != want {
@@ -173,19 +176,21 @@ func TestRPT002_EveryWeekIsSevenDaysAtIST(t *testing.T) {
 	}
 }
 
-// RPT-002a: the Monday 01:00 night is inside the Monday report and not inside the next one.
-// Every instant of three weeks belongs to exactly one weekly period (no gap, no overlap).
-func TestRPT002a_MondayOneAMNightInOwnPeriod(t *testing.T) {
-	night := ist(2026, 11, 23, 1, 0)
-	if p := Weekly(ist(2026, 11, 23, 8, 0)); !p.Contains(night) {
-		t.Errorf("Monday 08:00 report period %s..%s does not contain Monday 01:00 night",
+// RPT-002a (2.1 #43): the Monday-night backup is reported by
+// the NEXT Monday's report, and the Monday 01:00 night is not in the report made at 08:00 that day.
+func TestRPT002a_MondayNightIsInNextReport(t *testing.T) {
+	night := ist(2026, 11, 23, 23, 0)
+	mustWeekday(t, night, time.Monday)
+	if p := Weekly(ist(2026, 11, 23, 8, 0)); p.Contains(night) {
+		t.Errorf("the Monday 08:00 report %s..%s contains a night that has not happened yet",
 			fmtIST(p.Start), fmtIST(p.End))
 	}
-	if p := Weekly(ist(2026, 11, 30, 8, 0)); p.Contains(night) {
-		t.Errorf("next week's period contains the Monday 01:00 night (must be in exactly one report)")
+	if p := Weekly(ist(2026, 11, 30, 8, 0)); !p.Contains(night) {
+		t.Errorf("the next Monday's report %s..%s does not contain the Monday 23:00 night (#43)",
+			fmtIST(p.Start), fmtIST(p.End))
 	}
-	if p := Weekly(ist(2026, 11, 16, 8, 0)); p.Contains(night) {
-		t.Errorf("previous week's period contains the Monday 01:00 night")
+	if p := Weekly(ist(2026, 12, 7, 8, 0)); p.Contains(night) {
+		t.Errorf("two weeks later still contains the Monday 23:00 night")
 	}
 }
 
@@ -195,7 +200,8 @@ func TestRPT002a_NoGapNoOverlapAcrossWeeks(t *testing.T) {
 	end := ist(2026, 12, 15, 0, 0)
 	for ts := ist(2026, 11, 17, 0, 0); ts.Before(end); ts = ts.Add(step) {
 		hits := 0
-		for _, rep := range []time.Time{ts.Add(-7 * day), ts, ts.Add(7 * day)} {
+		for i := -2; i <= 4; i++ {
+			rep := ist(2026, 11, 23, 8, 0).Add(time.Duration(7*i) * day)
 			if Weekly(rep).Contains(ts) {
 				hits++
 			}
@@ -286,8 +292,8 @@ func TestRPT004_ParsePeriod(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ParsePeriod(weekly, 2026-11-23): unexpected error %v", err)
 		}
-		checkPeriod(t, got, "weekly", ist(2026, 11, 17, 0, 0), ist(2026, 11, 24, 0, 0),
-			"2026-11-23", "2026-11-17..2026-11-23")
+		checkPeriod(t, got, "weekly", ist(2026, 11, 16, 0, 0), ist(2026, 11, 23, 0, 0),
+			"2026-11-23", "2026-11-16..2026-11-22")
 	})
 
 	t.Run("weekly ID round-trips for Weekly periods", func(t *testing.T) {
@@ -328,6 +334,7 @@ func TestRPT004_ParsePeriod(t *testing.T) {
 		id   string
 	}{
 		{"weekly on a Tuesday is rejected", "weekly", "2026-11-17"},
+		{"weekly on a Sunday is rejected", "weekly", "2026-11-22"},
 		{"weekly impossible date is rejected", "weekly", "2026-02-30"},
 		{"weekly with month-only form is rejected", "weekly", "2026-11"},
 		{"weekly empty ID is rejected", "weekly", ""},
@@ -347,18 +354,18 @@ func TestRPT004_ParsePeriod(t *testing.T) {
 
 // RPT-005: periods are half-open [Start, End). A row at End belongs to the next period.
 func TestRPT005_HalfOpenMembership(t *testing.T) {
-	weekly := Weekly(ist(2026, 11, 23, 8, 0)) // period [Tue 11-17 00:00, Tue 11-24 00:00)
+	weekly := Weekly(ist(2026, 11, 23, 8, 0)) // period [Mon 11-16 00:00, Mon 11-23 00:00)
 	weeklyCases := []struct {
 		name string
 		at   time.Time
 		want bool
 	}{
-		{"Start (Tue 11-17 00:00 IST) is inside", ist(2026, 11, 17, 0, 0), true},
-		{"one nanosecond before Start is outside", istNano(2026, 11, 16, 23, 59, 59, 999999999), false},
-		{"one nanosecond before End is inside", istNano(2026, 11, 23, 23, 59, 59, 999999999), true},
-		{"row scheduled_for == End (Tue 11-24 00:00 IST) is excluded", ist(2026, 11, 24, 0, 0), false},
-		{"row scheduled_for == End given in UTC (Mon 18:30 UTC) is excluded",
-			time.Date(2026, 11, 23, 18, 30, 0, 0, time.UTC), false},
+		{"Start (Mon 11-16 00:00 IST) is inside", ist(2026, 11, 16, 0, 0), true},
+		{"one nanosecond before Start is outside", istNano(2026, 11, 15, 23, 59, 59, 999999999), false},
+		{"one nanosecond before End is inside", istNano(2026, 11, 22, 23, 59, 59, 999999999), true},
+		{"row scheduled_for == End (Mon 11-23 00:00 IST) is excluded", ist(2026, 11, 23, 0, 0), false},
+		{"row scheduled_for == End given in UTC (Sun 18:30 UTC) is excluded",
+			time.Date(2026, 11, 22, 18, 30, 0, 0, time.UTC), false},
 	}
 	for _, tc := range weeklyCases {
 		t.Run("weekly: "+tc.name, func(t *testing.T) {

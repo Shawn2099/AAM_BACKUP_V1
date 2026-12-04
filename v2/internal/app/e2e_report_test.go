@@ -10,7 +10,7 @@ package app
 // Subjects and attachments are matched by content, not by exact timestamps.
 //
 // Weekly period of the report Monday 2026-11-23: [Tue 17 Nov 00:00, Tue 24 Nov 00:00) IST, label
-// "2026-11-17..2026-11-23" (report.Weekly, period.go). Backup rows are seeded at 06:00 IST, away from
+// "2026-11-16..2026-11-22" (report.Weekly, period.go). Backup rows are seeded at 06:00 IST, away from
 // the boundaries.
 
 import (
@@ -281,8 +281,8 @@ func e2eBBodyHas(t *testing.T, raw []byte, needle string) bool {
 }
 
 // TestE2E_Row160_WeeklyReportCoversPeriodFromEightDayRuns: backups over 8 days (16..23 Nov); the Monday
-// 08:00 tick enqueues the weekly report, whose mail carries a CSV of the period 17..23 Nov only. The
-// 16 Nov row (day 8 of the run series) is outside the period and must not appear.
+// 08:00 tick enqueues the weekly report, whose mail carries a CSV of the period 16..22 Nov only. The
+// 23 Nov row (day 8 of the run series) is outside the period and must not appear.
 func TestE2E_Row160_WeeklyReportCoversPeriodFromEightDayRuns(t *testing.T) {
 	tick := e2eBAt(time.November, 23, 8, 0).Add(30 * time.Second)
 	env, sink := e2eBRig(t, e2eBAt(time.November, 22, 12, 0))
@@ -302,24 +302,24 @@ func TestE2E_Row160_WeeklyReportCoversPeriodFromEightDayRuns(t *testing.T) {
 	if len(mails) != 1 {
 		t.Fatalf("weekly report mails = %d, want 1", len(mails))
 	}
-	if !strings.Contains(mails[0].Subject, "Weekly backup report 2026-11-17..2026-11-23") {
-		t.Errorf("subject = %q, want period 2026-11-17..2026-11-23", mails[0].Subject)
+	if !strings.Contains(mails[0].Subject, "Weekly backup report 2026-11-16..2026-11-22") {
+		t.Errorf("subject = %q, want period 2026-11-16..2026-11-22", mails[0].Subject)
 	}
 	got := map[string]int{}
 	for _, d := range e2eBBackupDays(t, e2eBCSV(t, e2eBParts(t, mails[0].Data), c20cReportCSV)) {
 		got[d]++
 	}
-	for d := 17; d <= 23; d++ {
+	for d := 16; d <= 22; d++ {
 		day := e2eBAt(time.November, d, 0, 0).Format("2006-01-02")
 		if got[day] != 1 {
 			t.Errorf("CSV backup rows for %s = %d, want 1", day, got[day])
 		}
 	}
-	if got["2026-11-16"] != 0 {
-		t.Errorf("CSV has %d backup rows of 2026-11-16 (outside the period), want 0", got["2026-11-16"])
+	if got["2026-11-23"] != 0 {
+		t.Errorf("CSV has %d backup rows of 2026-11-23 (outside the period, 2.1 #43), want 0", got["2026-11-23"])
 	}
 	if len(got) != 7 {
-		t.Errorf("CSV backup days = %v, want the 7 days 17..23 Nov", got)
+		t.Errorf("CSV backup days = %v, want the 7 days 16..22 Nov", got)
 	}
 }
 
@@ -343,7 +343,7 @@ func TestE2E_Row161_EmptyPeriodSendsAttentionMail(t *testing.T) {
 	}
 	// The code puts "ATTENTION: " before the kind name, after the firm (report/html.go Subject), not at
 	// the start of the subject as the FLOWS row words it.
-	if !strings.Contains(mails[0].Subject, "ATTENTION: Weekly backup report 2026-11-17..2026-11-23") {
+	if !strings.Contains(mails[0].Subject, "ATTENTION: Weekly backup report 2026-11-16..2026-11-22") {
 		t.Errorf("subject = %q, want the ATTENTION: flag before the weekly report label", mails[0].Subject)
 	}
 	if !e2eBBodyHas(t, mails[0].Data, "AAM-RPT-01") {
@@ -397,8 +397,8 @@ func TestE2E_Row163_LateReportCoversPreviousWeek(t *testing.T) {
 	if len(mails) != 1 {
 		t.Fatalf("weekly report mails = %d, want 1", len(mails))
 	}
-	if !strings.Contains(mails[0].Subject, "Weekly backup report 2026-11-17..2026-11-23") {
-		t.Errorf("subject = %q, want the previous week 2026-11-17..2026-11-23", mails[0].Subject)
+	if !strings.Contains(mails[0].Subject, "Weekly backup report 2026-11-16..2026-11-22") {
+		t.Errorf("subject = %q, want the previous week 2026-11-16..2026-11-22", mails[0].Subject)
 	}
 }
 
@@ -436,8 +436,8 @@ func TestE2E_Row113_TwoMissedMondaysCatchUpMakesOneReport(t *testing.T) {
 	if len(mails) != 1 {
 		t.Fatalf("weekly report mails = %d, want 1", len(mails))
 	}
-	if !strings.Contains(mails[0].Subject, "Weekly backup report 2026-11-17..2026-11-23") {
-		t.Errorf("subject = %q, want the newest Monday's period 2026-11-17..2026-11-23", mails[0].Subject)
+	if !strings.Contains(mails[0].Subject, "Weekly backup report 2026-11-16..2026-11-22") {
+		t.Errorf("subject = %q, want the newest Monday's period 2026-11-16..2026-11-22", mails[0].Subject)
 	}
 }
 

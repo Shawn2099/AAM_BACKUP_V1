@@ -195,6 +195,7 @@ var (
 	atRiskIncidentClasses = map[string]bool{
 		"run_failed": true, "blocked": true, "crash_loop": true, "stale": true,
 		"clock": true, "final": true, "audit": true, "yearfolder": true,
+		"serial": true, "snapshot": true, "deletion": true, // 2.1 #45: critical report-only incidents
 	}
 	// ATTENTION rule 6: these classes, or any WARNING incident. copy_only (P43) and retired_changed (P13)
 	// are gone; migration 002 closes their open incidents.
@@ -624,11 +625,18 @@ func buildNights(rows []store.Run) []nightGroup {
 			}
 		}
 
+		// 2.1 #42: a MISSED row in an occurrence that has other passes is a year that got no time. It is a
+		// gap, so the night is not good, and the label says so.
+		label := rowLabel(latestRun(passes))
+		if len(gaps) > 0 {
+			allOK = false
+			label = rowLabel(latestRun(gaps))
+		}
 		out = append(out, nightGroup{
 			scheduledFor: at,
 			count:        1,
 			good:         allOK && anyGood,
-			label:        rowLabel(latestRun(passes)),
+			label:        label,
 		})
 	}
 	return out
