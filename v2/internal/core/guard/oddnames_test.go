@@ -29,28 +29,28 @@ func TestUnsupportedName(t *testing.T) {
 		{"d\uFFFD\uFFFD\uFFFDr", true},
 		{"Clients/d\uFFFD\uFFFD\uFFFDr/in.txt", true},
 		{"one \uFFFD replacement.txt", false}, // a legal character
-		{"emoji \U0001F600.txt", false},     // a surrogate pair is a normal character
-		// #62: a bare reserved device name, any case, at any depth.
-		{"NUL", true},
-		{"WeirdNames/NUL", true},
-		{"a/con", true},
-		{"Prn", true},
-		{"aux", true},
-		{"COM1", true},
-		{"lpt9", true},
-		{"x/NUL/y.txt", true},
-		{"CON.txt", false},
-		{"aux.doc", false},
-		{"COM1.log", false},
-		{"NUL2", false},
-		{"COM0", false},
-		{"COM10", false},
-		{"LPT", false},
-		{"nullable", false},
+		{"emoji \U0001F600.txt", false},       // a surrogate pair is a normal character
+		// #62: rclone reads a device name at the source; only the NAS rename refusal makes it a bad name.
+		{"NUL", false},
+		{"Aux/Ledger.mdb", false},
 	}
 	for _, c := range cases {
 		if got := UnsupportedName(c.path); got != c.want {
 			t.Errorf("UnsupportedName(%q) = %v, want %v", c.path, got, c.want)
+		}
+	}
+}
+
+// #62: a bare reserved device name, any case; with an extension or another suffix it is a normal name.
+func TestReservedDeviceName(t *testing.T) {
+	for _, n := range []string{"NUL", "nul", "CON", "con", "Prn", "aux", "AUX", "COM1", "com9", "LPT1", "lpt9"} {
+		if !ReservedDeviceName(n) {
+			t.Errorf("ReservedDeviceName(%q) = false, want true", n)
+		}
+	}
+	for _, n := range []string{"CON.txt", "aux.doc", "COM1.log", "NUL2", "COM0", "COM10", "LPT", "nullable", "a/NUL", "NUL ", "", "CONIN"} {
+		if ReservedDeviceName(n) {
+			t.Errorf("ReservedDeviceName(%q) = true, want false", n)
 		}
 	}
 }
@@ -85,8 +85,10 @@ func TestUnsupportedNameError(t *testing.T) {
 		{"lone surrogate file", "error", surrogateFile, "a\uFFFD\uFFFD\uFFFDb.txt", true},
 		{"lone surrogate folder", "error", dirFail, "d\uFFFD\uFFFD\uFFFDr", true},
 		{"locked file with one U+FFFD", "error", "Failed to copy: failed to open source object: The process cannot access the file", "one \uFFFD.mdb", false},
-		// #62: a device name is matched on a source-read line too; the NAS line is rclone.deviceNameRename's.
-		{"device name source line", "error", openFail, "NUL", true},
+		// #62: a device name on a source-read line is not a bad name (a locked file in a folder named Aux is still
+		// probed as locked); the NAS line is rclone.deviceNameRename's.
+		{"device name source line", "error", openFail, "NUL", false},
+		{"locked file under a device-named folder", "error", "Failed to copy: failed to open source object: The process cannot access the file", "Aux/Ledger.mdb", false},
 		{"device name with extension", "error", openFail, "CON.txt", false},
 		{"NAS rename refusal is not a source line", "error", `partial file rename failed: CreateFile \\?\UNC\nas\aam_nas\l1\dst\NUL: Access is denied.`, "NUL.e5d9092a.aampartial", false},
 	}

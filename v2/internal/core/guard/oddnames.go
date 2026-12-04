@@ -31,8 +31,12 @@ const (
 const loneSurrogate = "\uFFFD\uFFFD\uFFFD"
 
 // UnsupportedName reports whether a '/'-separated path relative to the sync root has a segment (file or folder
-// name) that is a bad name: it ends in a dot or a space, holds a lone surrogate as rclone logs it, or is a bare
-// reserved device name. "." and ".." segments are not names and never match.
+// name) that rclone cannot read at the source: it ends in a dot or a space, or holds a lone surrogate as rclone
+// logs it. "." and ".." segments are not names and never match.
+//
+// A reserved device name is not matched here: rclone reads NUL at the source, and a locked file under a folder
+// named Aux must still be probed and counted as locked. Only the NAS's rename refusal makes a device name a bad
+// name (ReservedDeviceName, used by rclone/skiperrors.go).
 func UnsupportedName(path string) bool {
 	for _, seg := range strings.Split(path, "/") {
 		if seg == "" || seg == "." || seg == ".." {
@@ -41,7 +45,7 @@ func UnsupportedName(path string) bool {
 		if last := seg[len(seg)-1]; last == '.' || last == ' ' {
 			return true
 		}
-		if strings.Contains(seg, loneSurrogate) || ReservedDeviceName(seg) {
+		if strings.Contains(seg, loneSurrogate) {
 			return true
 		}
 	}
