@@ -119,7 +119,6 @@ func DeleteTask(string) error                                         { return n
 func QueryTask(string) (TaskInfo, error)                              { return TaskInfo{}, nil }
 func QueryFirewall(string) (FirewallRuleInfo, error)                  { return FirewallRuleInfo{}, nil }
 func UserExists(string) (bool, error)                                 { return false, nil }
-func DeleteLocalUser(string) error                                    { return nil }
 
 // EventLogAdapter is a no-op on non-Windows.
 type EventLogAdapter struct{}

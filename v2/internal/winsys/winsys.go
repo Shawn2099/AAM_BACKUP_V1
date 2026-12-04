@@ -16,8 +16,8 @@ const ServiceAccount = "LocalSystem"
 var (
 	// ServiceName is the Windows service name (03 s9).
 	ServiceName = "AamBackup"
-	// LegacyServiceAccount is the dedicated account older installs created. Nothing creates it now; uninstall
-	// removes it if it is still there. Empty in a lab: there is no lab legacy account to remove.
+	// LegacyServiceAccount is the dedicated account older installs created. Nothing creates it now, and AAM never
+	// deletes a Windows account (P248): install and uninstall only report it when it exists. Empty in a lab.
 	LegacyServiceAccount = `.\AamBackupSvc`
 	// EventSource is the Windows Application Event Log source (03 s9).
 	EventSource = "AamBackup"

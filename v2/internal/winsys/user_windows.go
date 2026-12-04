@@ -12,7 +12,6 @@ import (
 
 var (
 	netapi32             = windows.NewLazySystemDLL("netapi32.dll")
-	procNetUserDel       = netapi32.NewProc("NetUserDel")
 	procNetUserGetInfo   = netapi32.NewProc("NetUserGetInfo")
 	procNetApiBufferFree = netapi32.NewProc("NetApiBufferFree")
 )
@@ -39,14 +38,4 @@ func UserExists(account string) (bool, error) {
 		return false, nil
 	}
 	return false, fmt.Errorf("NetUserGetInfo error %d", r1)
-}
-
-// DeleteLocalUser deletes a local Windows user (returns nil if not found).
-func DeleteLocalUser(account string) error {
-	namePtr, _ := windows.UTF16PtrFromString(stripLocalPrefix(account))
-	r1, _, _ := procNetUserDel.Call(0, uintptr(unsafe.Pointer(namePtr)))
-	if r1 == 0 || r1 == 2221 {
-		return nil
-	}
-	return fmt.Errorf("NetUserDel error %d", r1)
 }

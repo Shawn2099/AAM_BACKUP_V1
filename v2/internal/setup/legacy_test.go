@@ -22,7 +22,6 @@ type staleWin struct {
 	tasks    map[string]winsys.TaskInfo
 	stopErr  error
 	delErr   error
-	userErr  error
 	stopped  []string
 	removed  []string
 	delTasks []string
@@ -95,13 +94,6 @@ func (w *staleWin) DeleteTask(n string) error {
 	return nil
 }
 
-func (w *staleWin) DeleteLocalUser(a string) error {
-	if w.userErr != nil {
-		return w.userErr
-	}
-	return w.fakeWin.DeleteLocalUser(a)
-}
-
 func stepOf(steps []setup.StepResult, name string) (setup.StepResult, bool) {
 	for _, s := range steps {
 		if s.Name == name {
@@ -138,11 +130,8 @@ func TestStaleServicesAllRemoved(t *testing.T) {
 	if s.Detail != "found, removed" {
 		t.Fatalf("step %+v", s)
 	}
-	if u, ok := stepOf(steps, "legacy_service_account"); !ok || u.State != "removed" {
-		t.Fatalf("legacy account step %+v", u)
-	}
-	if len(w.fakeWin.deleted) != 1 || w.fakeWin.deleted[0] != winsys.LegacyServiceAccount {
-		t.Fatalf("deleted users %v", w.fakeWin.deleted)
+	if u, ok := stepOf(steps, "legacy_service_account"); ok {
+		t.Fatalf("legacy account step for an absent account: %+v", u)
 	}
 }
 
@@ -178,7 +167,7 @@ func TestStaleFailuresAreWarnings(t *testing.T) {
 	w = newStaleWin()
 	w.addOld("AamWatchdog", winsys.StateStopped)
 	w.delErr = errors.New("access denied")
-	w.userErr = errors.New("user busy")
+	w.fakeWin.userErr = errors.New("user lookup failed")
 	steps, warned = setup.RemoveStale(w)
 	if !warned {
 		t.Fatal("not warned")
@@ -187,8 +176,8 @@ func TestStaleFailuresAreWarnings(t *testing.T) {
 	if s.State != "warning" || !strings.Contains(s.Detail, "access denied") {
 		t.Fatalf("step %+v", s)
 	}
-	if u, _ := stepOf(steps, "legacy_service_account"); u.State != "warning" || !strings.Contains(u.Detail, "user busy") {
-		t.Fatalf("user step %+v", u)
+	if u, ok := stepOf(steps, "legacy_service_account"); ok {
+		t.Fatalf("a failed account lookup is not a step: %+v", u)
 	}
 }
 
@@ -229,24 +218,22 @@ func TestStaleDisplayNameOrPathProves(t *testing.T) {
 	}
 }
 
-func TestStaleLegacyUserKeptWhileInUse(t *testing.T) {
+// P248: the legacy account is never deleted (WinOps has no delete call); when it exists, install reports it
+// as left in place, whether or not a service still uses it, and it is not a warning.
+func TestStaleLegacyAccountOnlyReported(t *testing.T) {
 	w := newStaleWin()
-	w.svcs["AamF4Rig"] = winsys.StateStopped
-	w.cfgs["AamF4Rig"] = winsys.ServiceConfig{DisplayName: "AAM F4 Rig", BinaryPath: `C:\dev\nssm.exe`,
-		Account: `.\AamBackupSvc`}
-	steps, _ := setup.RemoveStale(w)
-	if len(w.fakeWin.deleted) != 0 {
-		t.Fatalf("deleted user while in use: %v", w.fakeWin.deleted)
+	w.fakeWin.users[winsys.LegacyServiceAccount] = true
+	w.addOld("AamWatchdog", winsys.StateStopped)
+	steps, warned := setup.RemoveStale(w)
+	if warned {
+		t.Fatalf("warned: %+v", steps)
 	}
-	if u, _ := stepOf(steps, "legacy_service_account"); u.State != "kept" {
-		t.Fatalf("user step %+v", u)
+	u, ok := stepOf(steps, "legacy_service_account")
+	if !ok || u.State != "kept" || u.Detail != "left in place: "+winsys.LegacyServiceAccount+" (not created by this installer)" {
+		t.Fatalf("legacy account step %+v (found %v)", u, ok)
 	}
-	// The current service still on the old account also keeps it.
-	w = newStaleWin()
-	w.cfgs[winsys.ServiceName] = winsys.ServiceConfig{Account: `.\AamBackupSvc`}
-	setup.RemoveStale(w)
-	if len(w.fakeWin.deleted) != 0 {
-		t.Fatalf("deleted user used by AamBackup: %v", w.fakeWin.deleted)
+	if !w.fakeWin.users[winsys.LegacyServiceAccount] {
+		t.Fatal("the account is gone")
 	}
 }
 
