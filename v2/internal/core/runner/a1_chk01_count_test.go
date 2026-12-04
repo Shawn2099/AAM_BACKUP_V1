@@ -88,8 +88,10 @@ func TestA1_G1BlockCountReachesMail(t *testing.T) {
 			body = m.Text
 		}
 	}
-	if body == "" || strings.Contains(body, "unknown number") || !strings.Contains(body, "still holds ") {
+	if body == "" || strings.Contains(body, "unknown number") || !strings.Contains(body, "still holds 5 files of FY26-27") {
 		t.Fatalf("mails %d, body:\n%s", len(*g.mails), body)
 	}
-	t.Logf("body: %s", body)
+	if !strings.Contains(body, g.cfg.Source.Path) {
+		t.Fatalf("mail does not name the source %q:\n%s", g.cfg.Source.Path, body)
+	}
 }

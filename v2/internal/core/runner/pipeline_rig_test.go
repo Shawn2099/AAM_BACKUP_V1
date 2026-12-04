@@ -22,6 +22,7 @@ import (
 
 	"aam/internal/clockcheck"
 	"aam/internal/config"
+	"aam/internal/core/audit"
 	"aam/internal/core/runner"
 	"aam/internal/core/snap"
 	"aam/internal/core/target"
@@ -269,10 +270,11 @@ type pipeOpts struct {
 	notify     runner.Notifier
 	snapshots  runner.Snapshotter // overrides the fake manager
 	tool       runner.RcloneRunner
-	realNotify bool                                        // the real notify.Notifier over the run's store (mail sends are counted, never made)
-	flag       func() string                               // runner.Deps.FlagPurpose (maintenance.flag purpose)
-	source     runner.SourceFS                             // overrides the device-mapped source view
-	traceWrap  func(now func() time.Time) func() time.Time // wraps the flow trace's clock (a hook at each record)
+	realNotify bool                                                                                    // the real notify.Notifier over the run's store (mail sends are counted, never made)
+	flag       func() string                                                                           // runner.Deps.FlagPurpose (maintenance.flag purpose)
+	source     runner.SourceFS                                                                         // overrides the device-mapped source view
+	traceWrap  func(now func() time.Time) func() time.Time                                             // wraps the flow trace's clock (a hook at each record)
+	audit      func(env *tempenv.Env, cfg *config.Config, targets map[string]target.Target) *audit.Job // the real audit driver (weekly_audit rows)
 }
 
 type pipeRig struct {
@@ -386,6 +388,9 @@ func newPipeRig(t *testing.T, o pipeOpts) *pipeRig {
 	}
 	if o.source != nil {
 		d.Source = o.source
+	}
+	if o.audit != nil {
+		d.Audit = o.audit(env, &cfg, targets)
 	}
 	switch {
 	case o.snapshots != nil:

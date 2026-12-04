@@ -159,7 +159,11 @@ func legacyAccountStep() StepResult {
 
 // usesLegacyAccount reports whether a service runs as the legacy account (empty in a lab: never).
 func usesLegacyAccount(c winsys.ServiceConfig) bool {
-	norm := func(s string) string { return strings.ToLower(strings.TrimPrefix(strings.TrimSpace(s), `.\`)) }
+	// Compare the part after the last backslash: on a domain controller the same account reads DOMAIN\AamBackupSvc.
+	norm := func(s string) string {
+		s = strings.TrimSpace(s)
+		return strings.ToLower(s[strings.LastIndex(s, `\`)+1:])
+	}
 	return winsys.LegacyServiceAccount != "" && c.Account != "" && norm(c.Account) == norm(winsys.LegacyServiceAccount)
 }
 

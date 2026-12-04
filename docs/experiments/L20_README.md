@@ -79,3 +79,5 @@ See the calendar comment at the end of `tools/harness/l20_calendar.py` and the s
 ## Known false NAS failures in stage 1 (2026-12-04)
 
 Stage 1 (days 1–14) runs with an `aamsim` built before c069ec2. Its judge reports NAS `deletions` and `nothing_lost` failures for every file staff renamed (first: day 2, `Pillai + Co/GST/Computation Dec.pdf` renamed to `Form 26AS - final (4).pdf`). The product is right: with `--track-renames` (P174) the file is moved on the NAS under its new name with the same sha256, and `_versions` stays empty. Cloud passes only because it has no `_versions` check. Fixed in the judge by c069ec2 (`Journal.RenamedTo`, `keptByRename`). Before stage 2, rebuild `aamsim.exe` into `C:\aam_labkit_L20` (after `DONE`, with the overseer stopped) (superseded: the stage-1 rerun uses lane L20b with its own kit `C:\aam_labkit_L20b`) and read stage-1 NAS DIFF days whose only offenders are renamed paths as passes.
+
+L20b's scenario (`L20b_two_year_remote.toml`) is kept as it was run and is not regenerated: it no longer equals the generator's output.

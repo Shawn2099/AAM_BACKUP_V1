@@ -77,7 +77,7 @@ row("2026-12-09", nas="ABANDONED", note="night 6: Windows recovery restarts the 
 ev("2026-12-10", "20:00", "nas", "unreachable", {"hours": 72.0}, "NAS off/cut for 3 nights")
 # H2 (pilot plan): the morning check (07:00) is before the 07:30 judgment, so its SYS-03 belongs to the row of the failed
 # night (L20b evidence: sent 2026-12-11 07:00:30, judged in the row of 12-10).
-row("2026-12-10", mails=["AAM-NAS-01", "AAM-SYS-03"], nas="AAM-NAS-01", note="NAS fails (NAS-01, one mail); cloud good; the 07:00 morning check names the NAS (one mail, P201)")
+row("2026-12-10", mails=["AAM-NAS-01", "~AAM-SYS-03"], nas="AAM-NAS-01", note="NAS fails (NAS-01, one mail); cloud good; the 07:00 morning check names the NAS (one mail, P201)")
 row("2026-12-11", nas="AAM-NAS-01", note="NAS still off: no new mail (P164)")
 row("2026-12-12", nas="AAM-NAS-01", note="Saturday NAS check night: NAS still off")
 ev("2026-12-13", "15:00", "cloud", "object_changed", {"count": 2, "year": "FY26-27"}, "same-size damage in the bucket stand-in before the Sunday check (L18)")

@@ -16,8 +16,8 @@ import (
 // is a real fault code (a typo would give hundreds of false DAY DIFF rows), every event on the real NAS is one
 // the harness plays there, no event is "not available", and stage 1 (days 1-14) carries the mix the owner
 // asked for.
-// L20Files are the generated two-year lanes (tools/harness/l20_calendar.py): L20 and its fresh rerun L20b.
-var L20Files = []string{"L20_two_year_remote.toml", "L20b_two_year_remote.toml"}
+// L20Files are the generated two-year lanes (tools/harness/l20_calendar.py): L20, its fresh rerun L20b and stage 2 L20c.
+var L20Files = []string{"L20_two_year_remote.toml", "L20b_two_year_remote.toml", "L20c_two_year_remote.toml"}
 
 func TestL20Calendar(t *testing.T) {
 	for _, name := range L20Files {

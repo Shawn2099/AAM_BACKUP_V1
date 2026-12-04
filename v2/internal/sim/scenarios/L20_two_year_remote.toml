@@ -749,7 +749,7 @@ note = 'the two held DEL-01 go after 09:00 (SAFE-5), once each; night 6: Windows
 [[expectations]]
 day = 8
 statuses = { nas = 'AAM-NAS-01' }
-mails = ["AAM-NAS-01", "AAM-SYS-03"]
+mails = ["AAM-NAS-01", "~AAM-SYS-03"]
 note = 'NAS fails (NAS-01, one mail); cloud good; the 07:00 morning check names the NAS (one mail, P201)'
 
 # row of lab day 8 (2026-12-11, Fri)

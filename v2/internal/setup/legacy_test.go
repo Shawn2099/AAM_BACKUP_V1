@@ -333,3 +333,26 @@ func TestInstallReportsStaleCleanup(t *testing.T) {
 		}
 	}
 }
+
+// S3: the legacy account is recognised by the name after the last backslash, case-insensitive, so the P248 line
+// also appears where a domain controller reports DOMAIN\AamBackupSvc.
+func TestLegacyAccountNameForms(t *testing.T) {
+	for _, c := range []struct {
+		account string
+		want    bool
+	}{
+		{`.\AamBackupSvc`, true}, {`DOMAIN\AamBackupSvc`, true}, {"aambackupsvc", true},
+		{`DOMAIN\AAMBACKUPSVC`, true}, {"LocalSystem", false}, {`DOMAIN\Other`, false}, {"", false},
+	} {
+		w := newStaleWin()
+		w.addOld("AamWatchdog", winsys.StateStopped)
+		w.cfgs["AamWatchdog"] = winsys.ServiceConfig{DisplayName: "AAM Backup AamWatchdog",
+			BinaryPath: `C:\AAMBackup\deployin
+ssm.exe`, Account: c.account}
+		steps, _ := setup.RemoveStale(w)
+		_, got := stepOf(steps, "legacy_service_account")
+		if got != c.want {
+			t.Errorf("account %q: line present %v, want %v", c.account, got, c.want)
+		}
+	}
+}

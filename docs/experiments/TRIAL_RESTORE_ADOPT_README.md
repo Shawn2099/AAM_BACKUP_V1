@@ -77,7 +77,7 @@ The status file of a finished run ends `DONE trial ...: every step OK. Nothing w
 
 ## Names and safety
 
-Everything lab-named. Service `AamLab_TRIAL_<TRIAL><suffix>` (and `...W` for the wrong-name instance, `...REAL`), watchdog task `<service>_wd`, dashboard ports 18990 to 18993, folders `aam_lab_trial_*`. Never touched: `C:\Program Files\AAM Backup`, `C:\ProgramData\AAM`, service `AamBackup`, NAS folder `v2trial`, bucket prefix `v2trial/`. The status file records a read-only fingerprint of the real install at start and end and the last step fails if they differ. The real-bucket prefix must match `aam_lab_trial_[a-z0-9_]+` and can never start with `v2trial` or be empty.
+Everything lab-named. Service `AamLab_TRIAL_<TRIAL><suffix>` (and `...W` for the wrong-name instance, `...REAL`), watchdog task `<service>_wd`, dashboard ports 18990 to 18993, folders `aam_lab_trial_*`. Never touched: `C:\Program Files\AAM Backup`, `C:\ProgramData\AAM`, service `AamBackup`, NAS folder `v2trial`, bucket prefix `v2trial/`. The status file records a read-only fingerprint of the real install at start and end and the last step fails if they differ. The real-bucket prefix must start with `aam-v2-test` and can never start with `v2trial` or be empty.
 
 One deviation from the plain `aam_lab_trial_*` rule: a lab build only accepts a `home` and `cloud_root` that contain a path segment exactly `aam_lab` (or `aam_sim`). So the folders are `C:\aam_lab\aam_lab_trial_...`, `E:\aam_lab\aam_lab_trial_...`, `F:\aam_lab\aam_lab_trial_...`. The NAS folder is `aam_lab_trial_<T><suffix>` directly on the share (the NAS path has no such rule).
 
