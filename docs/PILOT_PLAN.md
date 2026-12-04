@@ -6,8 +6,8 @@ The pilot build is the head of `aam-rclone-go` after the batch merge of Saturday
 root cause and not patches.
 
 **Revised Fri 2026-12-04 evening for the owner's answers (P250):** the old archive is uploaded by hand and the
-current FY folder(s) by the program; the trial box is upgraded to the pilot build on Sun 12-06; the client install
-uses the wizard; the fresh wizard install is rehearsed only after the pilot (P251), on the trial server after the owner formats it, and the Sunday upgrade of the trial box runs the wizard's upgrade path; the scale cloud steps run now, in parallel. **Combined-review
+current FY folder(s) by the program; the trial box is upgraded to the pilot build on Sat 12-05, 10:00-12:30; the client install
+uses the wizard; the fresh wizard install is rehearsed only after the pilot (P251), on the trial server after the owner formats it, and the Saturday upgrade of the trial box runs the wizard's upgrade path; the scale cloud steps run now, in parallel. **Combined-review
 rule:** all pilot code fixes (T1 to T4) go through the one combined Fable review. Documents only (this plan, T5,
 T8, `WIZARD_REHEARSAL.md`) need no Fable review.
 
@@ -37,7 +37,7 @@ the main checkout commit only.
 | F7 | L20b day 8 DAY DIFF with every cell "match": the kit's judge needed the mail verdict to be exactly `match`; "match (expected in the next row)" failed it. Head changed this in `5d4028f` (not in the kit) | `git show 85870eb:v2/cmd/aamsim/dayverdict_windows.go:139` | Harness, already fixed at head |
 | F8 | Days 1 to 5: known (A1, extra RESOLVED mails under the old judge, clock seam; all fixed at head). Day 10: DAY OK | status file | Nothing new |
 | F9 | **Evidence copy Win32 1219** (15:45, 16:15): raised by `aamsim evidence` at its own share logon, in the launcher's logon session. The product did not run that call. The real service and the lab service both run as Local System and both use the same user string for the share (`HOST\user`), so they cannot clash with each other. Which other connection held the host under another name in those 30 minutes is **not proven** | `cmd/aamsim/oversee_windows.go:219-222`; box `config.toml` (user line) and lab service accounts read 19:25 | Harness only. No evidence lost (the next copies caught up). Fix H3, low priority |
-| F10 | Status page faults seen on the trial box at install ("Whole drive ... Protected" in year mode; "retired, backup kept" for a year never copied) are fixed at head | `internal/web/view.go:134-143, 225-233` | The trial box still shows them until the Sunday 12-06 upgrade (P250); the pilot build does not |
+| F10 | Status page faults seen on the trial box at install ("Whole drive ... Protected" in year mode; "retired, backup kept" for a year never copied) are fixed at head | `internal/web/view.go:134-143, 225-233` | The trial box still shows them until the Saturday 2026-12-05 upgrade, 10:00-12:30 (P250); the pilot build does not |
 | F11 | **L20b verdict: no new product fault in days 1 to 10.** Day 1 was the known product fault A1 (open-grown file), fixed at head (`32f3050`); every other difference is the harness or an old expectation. Days 11 to 14 are still running | above | Triage note T6 confirms on the files after DONE |
 | F12 | The restore trial's real-bucket prefix is `aam_lab_trial_restore...`, which breaks the rule "tests use only `aam-v2-test*` prefixes" | `tools/trial/trial_restore.ps1:31` | Script fix H4 |
 | F13 | No scenario uses `mode = "whole"`; the simulator and the judge both support it | `internal/sim/scenario/validate.go:109`, `sim/judge/judge.go:391`, `sim/labinstall/labinstall.go:131-137` | Lane W1 |
@@ -159,13 +159,13 @@ nothing is deleted.
 
 | Addition | Where it goes | When |
 |---|---|---|
-| Upgrade of the trial box to the pilot build (P250) | `NIGHT7_UPGRADE_README.md` steps (rehearsal, dry run, `-Confirm`, post-checks, rollback ready); the "night 7" wording in that document becomes "the Sunday 12-06 upgrade" | Sun 12-06, 10:30 to 12:30 (the script's own window), by the main session |
+| Upgrade of the trial box to the pilot build (P250) | `NIGHT7_UPGRADE_README.md` steps (rehearsal, dry run, `-Confirm`, post-checks, rollback ready); the "night 7" wording in that document becomes "the Saturday 12-05 upgrade" | Sat 12-05, 10:00 to 12:30 (the script's own window), by the main session |
 | Real report mail | `experiments/2026-12-04_trial_14night_deploy.md`, morning check: "Mon 2026-12-07 08:00: the weekly report arrived on both lists" | Mon 12-07 morning, before leaving for the client |
-| Watchdog proof 15 (service process ended by hand; the watchdog restarts it and mails; a RESOLVED mail follows) | `NIGHT7_UPGRADE_README.md`, new section after the post-checks | Thu 12-10, 11:00 to 12:30, by the main session. The upgrade post-checks passed on Sunday; Thursday starts with a re-check (service, heartbeat, last nights SUCCESS, doctor as SYSTEM, `app_version` of the pilot build on every night since Sunday) |
+| Watchdog proof 15 (service process ended by hand; the watchdog restarts it and mails; a RESOLVED mail follows) | `NIGHT7_UPGRADE_README.md`, new section after the post-checks | Thu 12-10, 11:00 to 12:30, by the main session. The upgrade post-checks passed on Saturday; Thursday starts with a re-check (service, heartbeat, last nights SUCCESS, doctor as SYSTEM, `app_version` of the pilot build on every night since Saturday) |
 | Real alert and resolved mails | Same: proof 15 produces both | Thu 12-10 |
 | Dashboard actions (Run now, a settings save that changes nothing, report download, Decisions page) | Same section; the Run now run is recorded so that night's count stays clean | Thu 12-10 |
 
-These are the only planned actions on the real trial install besides the Sunday upgrade itself. Nothing else
+These are the only planned actions on the real trial install besides the Saturday upgrade itself. Nothing else
 touches it. The fresh wizard rehearsal (T9) is run on it only after the pilot, once the owner has formatted the trial server (P251).
 
 ### T9. Wizard rehearsal (Sonnet writes `docs/WIZARD_REHEARSAL.md`; main session and owner run it after the pilot)
@@ -173,7 +173,7 @@ touches it. The fresh wizard rehearsal (T9) is run on it only after the pilot, o
 The client install uses the wizard (P250), and the fresh-install pages have run on no machine. The document gives
 the facts read from `v2/installer/aam.iss`, the screen-by-screen values, the steps and the pass list. **It is not a
 pilot gate (P251):** after everything is tested and final, the owner formats the trial server and the fresh wizard
-install is rehearsed there. Before the pilot, the Sunday upgrade of the trial box runs through the setup exe, which
+install is rehearsed there. Before the pilot, the Saturday upgrade of the trial box runs through the setup exe, which
 is the wizard's upgrade path. The risk that the client install is the first fresh run is covered by the silent-install
 fallback of `INSTALL_DAY_CHECKLIST.md` step E.
 
@@ -201,6 +201,8 @@ run with `-File`), with a status file and a stop file.
 
 One build or test job at a time on the dev PC, and `C:` stays above 6 GiB free: parallel builds pushed the share
 under the L20 floor this morning.
+
+(past; see Status above)
 
 | Order | Track | What | Owner |
 |---|---|---|---|
@@ -252,7 +254,7 @@ item 11 says how to decide). L20c from Tue 12-08 (section 6). The scale cloud st
 ## 5. Pilot gates, in order
 
 1. Baseline `tools/ci.ps1` green on `4e477fc`. **Done Fri.**
-2. T1 and T2 built with their tests (T2 is a hard gate: F2).
+2. T1 and T2 built with their tests (T2 is a hard gate: F2). **Done Fri.**
 3. The one combined Fable review passed. **Done Fri** (no BLOCKER).
 4. `tools/ci.ps1` green on the merged head; release build clean; installer hash recorded. **Done Fri** (build 2.0.1 from `1ec326d`).
 5. W1 run and judged (a whole-mode fault does not block; see T3).
@@ -271,13 +273,13 @@ Real risks, accepted or to be decided:
 
 | Risk | What we do |
 |---|---|
-| The pilot binary has run only one real night before Monday (night 3, after the Sunday upgrade) | L01, W1, the restore check and the upgrade post-checks run on it; the upgrade is by build A's installed code, so the README's rollback stays ready until 13:00 |
+| The pilot binary has run only one real night before Monday (nights 2 and 3, after the Saturday upgrade) | L01, W1, the restore check and the upgrade post-checks run on it; the upgrade is by build A's installed code, so the README's rollback stays ready until 13:00 |
 | The program's first copy of the current year at the client's size (about 366 GB on the drive; the current year is a share of it) is unproven | The client is told the first cloud copy may take days; no alert during first upload; the archive is by hand, outside the program (P250) |
 | The weekly full check at 366 GB may not fit the night (P247) | An unfinished check is retried (P224), data stays safe; watch the first weekend |
-| Restore has never run before Sunday | Gate 7; the full restore trial stays last (P248) |
+| Restore has never run before Saturday | Gate 7; the full restore trial stays last (P248) |
 | The client's NAS, wake and shutdown are unproven (proof 5) | NAS left on, shutdown off, wake values empty at the pilot |
 | The fresh wizard install has not been shown on any machine; the silent install has | Not a pilot gate (P251). Mitigation: the filled answers file on the pen drive and the fallback of `INSTALL_DAY_CHECKLIST.md` step E (`aam.exe install --answers <file>` if a half-finished wizard already wrote `config.toml`) |
-| The upgrade path that will carry final v1 to the client is first proven on 12-06 | Rehearsal and real upgrade on Sunday as planned; Thursday re-checks |
+| The upgrade path that will carry final v1 to the client is first proven on 12-05 | Rehearsal and real upgrade on Saturday as planned; Thursday re-checks |
 
 Deferred, not blockers:
 
@@ -289,7 +291,7 @@ Deferred, not blockers:
 - Clean install, Defender scan, domain-controller test, full restore trial: last (P248).
 - Proof 5 at the client: just before final go-live (P235).
 
-Never, in any step: the real install outside section T8 and the Sunday upgrade; a fresh wizard install on the trial box before the owner formats it (P251); `cleanup --purge`; deleting logs
+Never, in any step: the real install outside section T8 and the Saturday upgrade; a fresh wizard install on the trial box before the owner formats it (P251); `cleanup --purge`; deleting logs
 or evidence; a box restart in the night window or during a run; the GCS key printed or committed; client names,
 hosts or addresses in documents; anything from `docs/client server evidance/` committed.
 
@@ -298,12 +300,12 @@ hosts or addresses in documents; anything from `docs/client server evidance/` co
 Answered (P250, recorded in `DECISIONS.md`):
 
 - ~~First upload on Monday~~: the archive by hand, the current FY folder(s) by the program (answer 1). Trial B dropped.
-- ~~Pilot binary and real nights~~: the trial box is upgraded on Sun 12-06 (answer 2).
+- ~~Pilot binary and real nights~~: the trial box is upgraded on Sat 12-05 (answer 2).
 - ~~Wizard or silent install~~: the wizard (answer 3); the fresh rehearsal is after the pilot on the formatted trial server (P251).
 - ~~Proof 15 and the dashboard actions on Thu 12-10~~: kept as a re-check plus T8 (answer 2).
 
 Open:
 
-1. ~~Which machine for the wizard rehearsal?~~ Answered (P251): the trial server, after the pilot, once the owner has formatted it and everything is final. Before the pilot, the Sunday trial-box upgrade runs through the setup exe (the wizard's upgrade path).
+1. ~~Which machine for the wizard rehearsal?~~ Answered (P251): the trial server, after the pilot, once the owner has formatted it and everything is final. Before the pilot, the Saturday trial-box upgrade runs through the setup exe (the wizard's upgrade path).
 2. **Who confirms, and when, that the client's FY folders are in place** (date of the move, who did it, Tally
    opened after it)? Install does not start without it.
