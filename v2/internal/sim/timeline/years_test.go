@@ -95,6 +95,31 @@ func TestCompareSkipped(t *testing.T) {
 	}
 }
 
+// Owner rule 2026-12-04: only a missing alert mail is a day difference, and only a row late.
+func TestJudgeMails(t *testing.T) {
+	cases := []struct {
+		name                            string
+		expected, late, carried, actual []string
+		want                            string // prefix "match" / "diff", and a fragment
+		carry                           []string
+	}{
+		{"exact", []string{"AAM-NAS-01", "report:weekly"}, nil, nil, []string{"report:weekly", "AAM-NAS-01"}, "match", nil},
+		{"duplicate is a note", []string{"AAM-NAS-01"}, nil, nil, []string{"AAM-NAS-01", "AAM-NAS-01"}, "match (notes: extra [AAM-NAS-01])", nil},
+		{"unexpected alert is a note", nil, nil, nil, []string{"AAM-SYS-03"}, "match (notes: extra [AAM-SYS-03])", nil},
+		{"missing alert waits a row", []string{"AAM-NAS-01"}, nil, nil, nil, "match (notes: expected in the next row", []string{"AAM-NAS-01"}},
+		{"alert a row late is fine", nil, nil, []string{"AAM-NAS-01"}, []string{"AAM-NAS-01"}, "match", nil},
+		{"alert still missing a row later", nil, nil, []string{"AAM-NAS-01"}, nil, "diff: missing alert [AAM-NAS-01 (expected a row ago)]", nil},
+		{"missing report or resolved is a note", []string{"report:weekly", "RESOLVED:AAM-NAS-01"}, nil, nil, nil, "match (notes: missing report:weekly; missing RESOLVED:AAM-NAS-01", nil},
+		{"~ label carried", nil, []string{"AAM-SYS-03"}, nil, nil, "match (notes: expected in the next row", []string{"AAM-SYS-03"}},
+	}
+	for _, c := range cases {
+		v, carry := JudgeMails(c.expected, c.late, c.carried, c.actual)
+		if !strings.HasPrefix(v, c.want) || !reflect.DeepEqual(carry, c.carry) {
+			t.Errorf("%s: got %q carry %q, want %q carry %q", c.name, v, carry, c.want, c.carry)
+		}
+	}
+}
+
 func TestYearReads(t *testing.T) {
 	places, states := YearReads(map[string]string{
 		"FY27-28/source": "folder", "FY27-28/nas": "folder", "FY26-27/nas": "held", "FY26-27/cloud": "folder retired",

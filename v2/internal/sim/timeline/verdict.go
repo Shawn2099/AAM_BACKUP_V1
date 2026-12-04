@@ -344,6 +344,76 @@ func CompareMailsLate(expected, late, carried, actual []string) (verdict string,
 	return fmt.Sprintf("diff: missing %v extra %v", missing, extra), carry
 }
 
+// JudgeMails is the day's mail verdict under the owner's rule of 2026-12-04 ("duplicate mails are okay; make
+// sure the core backup works"; P8, P230): only a MISSING alert mail (a fault code, AAM-...) makes the day a
+// difference, and only once it is a row late: an alert expected in this row may come in the next one (the product
+// mails at its next own action). Everything else is a note on a matching day: an extra or duplicate mail, a
+// missing RESOLVED or report mail. expected are this row's plain labels, late its "~" labels, carried the labels
+// the row before still waits for. It returns "match", "match (notes: ...)" or "diff: missing alert ...
+// (notes: ...)", and the labels the next row must still see.
+func JudgeMails(expected, late, carried, actual []string) (verdict string, carry []string) {
+	isAlert := func(l string) bool { return strings.HasPrefix(l, "AAM-") }
+	left := map[string]int{}
+	for _, a := range actual {
+		left[a]++
+	}
+	take := func(l string) bool {
+		if left[l] > 0 {
+			left[l]--
+			return true
+		}
+		return false
+	}
+	var missingAlert, notes []string
+	// The row before's labels first: they are the oldest.
+	for _, e := range carried {
+		if take(e) {
+			continue
+		}
+		if isAlert(e) {
+			missingAlert = append(missingAlert, e+" (expected a row ago)")
+		} else {
+			notes = append(notes, "missing "+e+" (expected a row ago)")
+		}
+	}
+	for _, e := range expected {
+		switch {
+		case take(e):
+		case isAlert(e):
+			carry = append(carry, e)
+		default:
+			notes = append(notes, "missing "+e)
+		}
+	}
+	for _, e := range late {
+		if !take(e) {
+			carry = append(carry, e)
+		}
+	}
+	var extra []string
+	for k, n := range left {
+		for ; n > 0; n-- {
+			extra = append(extra, k)
+		}
+	}
+	sort.Strings(extra)
+	if len(extra) > 0 {
+		notes = append(notes, fmt.Sprintf("extra %v", extra))
+	}
+	if len(carry) > 0 {
+		notes = append(notes, fmt.Sprintf("expected in the next row: %v", carry))
+	}
+	tail := ""
+	if len(notes) > 0 {
+		tail = " (notes: " + strings.Join(notes, "; ") + ")"
+	}
+	if len(missingAlert) > 0 {
+		sort.Strings(missingAlert)
+		return fmt.Sprintf("diff: missing alert %v%s", missingAlert, tail), carry
+	}
+	return "match" + tail, carry
+}
+
 // SplitLate separates "~X" entries (X may come in this row or the next) from the plain labels.
 func SplitLate(labels []string) (plain, late []string) {
 	for _, l := range labels {
