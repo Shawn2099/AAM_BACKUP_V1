@@ -2,7 +2,9 @@
 
 Tested 2026-12-03 with the real rclone v1.76.0, the program's own transfer flags, log reader and classifier. Destination was a local folder, **not** a real NAS or bucket. "NAS" and "Cloud" below mean the NAS and cloud flag sets.
 
-Test: `v2/internal/rclone/locked_proof_windows_test.go` (runs only when `AAM_TEST_RCLONE` is set; it currently **fails**, which is the point). Each case: one good backup, then edit a file, add a file, delete another file, then lock or deny and back up again.
+**Superseded 2026-12-04.** The tables below are the first run, made before the skip rerun (P70). The test was rewritten to drive the real pass (first sync, source probe, rerun with an exclude list, `ClassifyPass`) on the live drive. Exclusively opened and byte-range-locked files now end SKIPPED_FILES with the files named, and other edits, new files and deletions are applied, with the NAS and the cloud flags. ACL deny is no longer tested: the service reads with backup privilege (F6). On the NAS flags the older copy of a skipped file still leaves the live folder for `_versions`; P70 accepts that.
+
+Test: `v2/internal/rclone/locked_proof_windows_test.go` (runs only when `AAM_TEST_RCLONE` is set; the description here is of the first version, which **failed** on purpose). Each case: one good backup, then edit a file, add a file, delete another file, then lock or deny and back up again.
 
 ## Results of the first run
 
