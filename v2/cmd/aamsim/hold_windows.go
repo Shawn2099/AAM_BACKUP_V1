@@ -33,8 +33,18 @@ type holdState struct {
 func holdRequestPath(p labfile.Plan) string { return filepath.Join(p.Base, "hold.request") }
 func holdStatePath(p labfile.Plan) string   { return filepath.Join(p.Base, "hold.state") }
 
+// holdRequested: the launcher's request (hold.request, the real install's night) or the overseer's
+// (hold.oversee, box disk low). A stop.request from the overseer or a person stops the lane cleanly.
 func (c *controller) holdRequested() bool {
-	_, err := os.Stat(holdRequestPath(c.plan))
+	if _, err := os.Stat(filepath.Join(c.plan.Base, "stop.request")); err == nil && !c.stop.Load() {
+		c.logf("stop.request found: the lane stops cleanly (resume by removing it and starting the launcher)")
+		c.stop.Store(true)
+		return false
+	}
+	if _, err := os.Stat(holdRequestPath(c.plan)); err == nil {
+		return true
+	}
+	_, err := os.Stat(filepath.Join(c.plan.Base, "hold.oversee"))
 	return err == nil
 }
 

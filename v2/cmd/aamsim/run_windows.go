@@ -87,8 +87,9 @@ type controller struct {
 	afterMargin time.Duration
 	logw        io.Writer
 
-	holdPID      uint32 // the lab service process suspended by the current hold (0: none)
-	holdTaskOff  bool   // the current hold disabled the watchdog task
+	fired        map[int][]string // names of the queue items run, by lab day (the overseer's check)
+	holdPID      uint32           // the lab service process suspended by the current hold (0: none)
+	holdTaskOff  bool             // the current hold disabled the watchdog task
 	chunkStart   time.Time
 	dayRealStart time.Time
 
@@ -934,6 +935,13 @@ func (c *controller) play() error {
 				break
 			}
 			c.logf("-> %s", it.name)
+			c.mu.Lock()
+			if c.fired == nil {
+				c.fired = map[int][]string{}
+			}
+			d := c.labDay(it.at)
+			c.fired[d] = append(c.fired[d], it.name)
+			c.mu.Unlock()
 			if err := it.fn(); err != nil {
 				c.eventError(it.name, err)
 			}
@@ -1109,6 +1117,7 @@ func (c *controller) morning(n int) error {
 	c.mu.Lock()
 	row.Notes = append(row.Notes, c.notes[n]...)
 	c.mu.Unlock()
+	defer c.writeDayTable()
 	judgedAny := false
 	for _, t := range row.Targets {
 		judgedAny = judgedAny || t.Judge == "pass" || strings.HasPrefix(t.Judge, "fail")
@@ -1133,6 +1142,7 @@ func (c *controller) morning(n int) error {
 		return err
 	}
 	row.Timeline = filepath.Base(tf)
+	c.fillVerdict(n, &row, night, jrecs)
 	c.report.Upsert(row)
 	if err := c.report.Save(filepath.Join(p.Results, "report.json"), filepath.Join(p.Results, "report.md")); err != nil {
 		return err

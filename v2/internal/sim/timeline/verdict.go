@@ -1,0 +1,243 @@
+//go:build sim
+
+package timeline
+
+import (
+	"fmt"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"aam/internal/sim/trace"
+)
+
+// The per-day verdict of a long lane (L20): mails expected against mails sent, by code, and statuses
+// expected against the passes seen in the trace. Expectations come from the scenario ([[expectations]],
+// which cite the documents); a day with none is a normal day: every pass ok on each destination that runs,
+// and only the reports the calendar calls for (weekly on Monday, monthly on the 1st, 08:00).
+
+var subjectRe = regexp.MustCompile(`^\[AAM ([A-Z]+)\] .*? - (.*)$`)
+
+// MailLabel turns a mail subject into its label: "report:weekly", "report:monthly", the fault code of an
+// alert ("AAM-NAS-01"), "RESOLVED:<code>" for a resolved mail; the title itself when the code is unknown.
+// titles maps a fault title to its code (from the product's fault catalogue, which is data).
+func MailLabel(subject string, titles map[string]string) string {
+	m := subjectRe.FindStringSubmatch(strings.TrimSpace(subject))
+	if m == nil {
+		return "?" + subject
+	}
+	tag, title := m[1], strings.TrimSpace(m[2])
+	if tag == "REPORT" {
+		switch {
+		case strings.Contains(title, "Weekly backup report"):
+			return "report:weekly"
+		case strings.Contains(title, "Monthly backup report"):
+			return "report:monthly"
+		}
+		return "report:?"
+	}
+	code, ok := titles[title]
+	if !ok {
+		code = "title:" + title
+	}
+	if tag == "RESOLVED" {
+		return "RESOLVED:" + code
+	}
+	return code
+}
+
+// ReportsDue returns the report labels the calendar calls for in a day row: the row of lab day d holds the
+// mails from day d's morning judgment to the next one, and the reports go at 08:00.
+func ReportsDue(d time.Time) []string {
+	var out []string
+	if d.Weekday() == time.Monday {
+		out = append(out, "report:weekly")
+	}
+	if d.Day() == 1 {
+		out = append(out, "report:monthly")
+	}
+	return out
+}
+
+// ExpectedMails builds the expected label list of a day: the reports due, plus the scenario's list. A
+// scenario entry "-report:weekly" removes a due report (the program was off at 08:00); "?" means the
+// day's mail is not judged.
+func ExpectedMails(due, scenario []string) (labels []string, judged bool) {
+	judged = true
+	out := append([]string(nil), due...)
+	for _, s := range scenario {
+		switch {
+		case s == "?":
+			judged = false
+		case strings.HasPrefix(s, "-"):
+			for i, x := range out {
+				if x == s[1:] {
+					out = append(out[:i], out[i+1:]...)
+					break
+				}
+			}
+		default:
+			out = append(out, s)
+		}
+	}
+	sort.Strings(out)
+	return out, judged
+}
+
+// CompareMails compares two label lists as multisets: "match", or "diff: missing [...] extra [...]".
+func CompareMails(expected, actual []string) string {
+	cnt := map[string]int{}
+	for _, e := range expected {
+		cnt[e]++
+	}
+	for _, a := range actual {
+		cnt[a]--
+	}
+	var missing, extra []string
+	for k, n := range cnt {
+		for ; n > 0; n-- {
+			missing = append(missing, k)
+		}
+		for ; n < 0; n++ {
+			extra = append(extra, k)
+		}
+	}
+	if len(missing) == 0 && len(extra) == 0 {
+		return "match"
+	}
+	sort.Strings(missing)
+	sort.Strings(extra)
+	return fmt.Sprintf("diff: missing %v extra %v", missing, extra)
+}
+
+// StepDurations sums, per occurrence, the program time between each step's start and end records
+// ("nas@2026-12-05T23:00 S1 0s S6 12s S7 41s total 1m3s"), so the product's own work can be told from the
+// harness's waiting.
+func StepDurations(recs []trace.Rec) []string {
+	type key struct{ occ, step string }
+	start := map[key]time.Time{}
+	dur := map[string]map[string]time.Duration{}
+	first, last := map[string]time.Time{}, map[string]time.Time{}
+	var occs []string
+	for _, r := range recs {
+		if r.Occ == "" {
+			continue
+		}
+		if _, ok := dur[r.Occ]; !ok {
+			dur[r.Occ] = map[string]time.Duration{}
+			occs = append(occs, r.Occ)
+			first[r.Occ] = r.TS
+		}
+		if r.TS.After(last[r.Occ]) {
+			last[r.Occ] = r.TS
+		}
+		k := key{r.Occ, r.Step}
+		switch r.Edge {
+		case trace.Start:
+			start[k] = r.TS
+		case trace.End:
+			if s, ok := start[k]; ok {
+				dur[r.Occ][r.Step] += r.TS.Sub(s)
+				delete(start, k)
+			}
+		}
+	}
+	var out []string
+	for _, o := range occs {
+		var steps []string
+		for s := range dur[o] {
+			steps = append(steps, s)
+		}
+		sort.Strings(steps)
+		parts := []string{o}
+		for _, s := range steps {
+			if d := dur[o][s]; d >= time.Second {
+				parts = append(parts, fmt.Sprintf("%s %v", s, d.Round(time.Second)))
+			}
+		}
+		parts = append(parts, fmt.Sprintf("total %v", last[o].Sub(first[o]).Round(time.Second)))
+		out = append(out, strings.Join(parts, " "))
+	}
+	return out
+}
+
+// DayTable renders the compact day table of a long lane: one line per lab day, easy to scan.
+func DayTable(r *Report) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "# %s: day table\n\n", r.Lane)
+	b.WriteString("One line per lab day (the night of that day, judged the next morning). Verdict: DAY OK when the files match at both destinations, the statuses are as expected and the mails are exactly the expected set; otherwise DAY DIFF and the cells say what differs. Details per day: `day-NN.json`, `night-NN.md`, `report.md`.\n\n")
+	b.WriteString("| Day | Date | Verdict | Staff | Events | NAS | Cloud | Mails sent | Mails expected | Mail verdict | Health | Real min |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n")
+	for _, row := range r.Rows {
+		dest := map[string]string{}
+		for _, t := range row.Targets {
+			st := strings.Join(t.Statuses, ", ")
+			if st == "" {
+				st = "no run"
+			}
+			dest[t.Name] = fmt.Sprintf("%s; judge %s; status %s", st, t.Judge, row.StatusVerdict[t.Name])
+		}
+		d, _ := time.Parse("2006-01-02", row.Date)
+		ev := strings.Join(row.Events, "; ")
+		if len(ev) > 400 {
+			ev = ev[:400] + "..."
+		}
+		fmt.Fprintf(&b, "| %d | %s %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %.1f |\n", row.Day, row.Date, d.Weekday().String()[:3],
+			cell(row.Verdict), cell(fmt.Sprintf("+%d ~%d -%d", row.Staff.Added, row.Staff.Changed, row.Staff.Deleted)), cell(ev),
+			cell(dest["nas"]), cell(dest["cloud"]), cell(strings.Join(row.MailLabels, ", ")), cell(strings.Join(row.MailsExpected, ", ")),
+			cell(row.MailVerdict), cell(row.Health), row.RealMin)
+	}
+	return b.String()
+}
+
+// CompareStatus judges one destination's passes (Target.Statuses, "FY26-27 ok reason" for each S7f end and
+// "S5 fail reason" for a failed step) against an expectation:
+//
+//	"ok" (the default)   at least one pass, and every pass ok
+//	"none"               no pass ran
+//	"fail"               at least one pass or step not ok
+//	"any" or "?"         not judged
+//	anything else        a word that must appear in one of the statuses ("block", "AAM-NAS-01", ...)
+func CompareStatus(expected string, statuses []string) string {
+	if expected == "" {
+		expected = "ok"
+	}
+	allOK, passes := true, 0
+	for _, s := range statuses {
+		f := strings.Fields(s)
+		if len(f) >= 2 && strings.HasPrefix(f[0], "FY") {
+			passes++
+		}
+		if len(f) < 2 || f[1] != "ok" {
+			allOK = false
+		}
+	}
+	switch expected {
+	case "any", "?":
+		return "not judged"
+	case "ok":
+		if passes > 0 && allOK {
+			return "match"
+		}
+		if passes == 0 {
+			return "diff: expected ok passes, none ran"
+		}
+		return "diff: expected all ok, got " + strings.Join(statuses, "; ")
+	case "none":
+		if passes == 0 {
+			return "match"
+		}
+		return "diff: expected no pass, got " + strings.Join(statuses, "; ")
+	case "fail":
+		if !allOK {
+			return "match"
+		}
+		return "diff: expected a failure, got " + strings.Join(statuses, "; ")
+	}
+	for _, s := range statuses {
+		if strings.Contains(s, expected) {
+			return "match"
+		}
+	}
+	return fmt.Sprintf("diff: expected %q in %v", expected, statuses)
+}

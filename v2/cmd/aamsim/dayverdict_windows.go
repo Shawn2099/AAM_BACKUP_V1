@@ -1,0 +1,229 @@
+//go:build sim && windows
+
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"aam/cmd/aamsim/internal/win"
+	"aam/internal/buildinfo"
+	"aam/internal/core/faults"
+	"aam/internal/sim/journal"
+	"aam/internal/sim/oversee"
+	"aam/internal/sim/scenario"
+	"aam/internal/sim/timeline"
+	"aam/internal/sim/trace"
+)
+
+// The per-day verdict and the overseer's day check (L20, docs/HARNESS.md sections 4a and 7a).
+
+// faultTitles maps a fault title to its code, from the product's fault catalogue (data, no decision).
+func faultTitles() map[string]string {
+	out := map[string]string{}
+	for _, f := range faults.All() {
+		if _, dup := out[f.Title]; dup {
+			out[f.Title] += "|" + f.Code
+			continue
+		}
+		out[f.Title] = f.Code
+	}
+	return out
+}
+
+// evidenceDir is the lane's evidence folder on the share (next to the lane folder, \\host\share\<lane>_evidence).
+func (c *controller) evidenceDir() string {
+	if !c.plan.NASRemote {
+		return ""
+	}
+	return c.plan.NASDir + "_evidence"
+}
+
+// dirBytes sums the file sizes under dir (0 when it is missing).
+func dirBytes(dir string) int64 {
+	var n int64
+	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if !d.IsDir() {
+			if fi, err := d.Info(); err == nil {
+				n += fi.Size()
+			}
+		}
+		return nil
+	})
+	return n
+}
+
+func (c *controller) isWorkday(d time.Time) bool {
+	key := d.Format("2006-01-02")
+	for _, h := range c.sc.Staff.Holidays {
+		if h == key {
+			return false
+		}
+	}
+	wd := strings.ToLower(d.Weekday().String()[:3])
+	for _, w := range c.sc.Staff.WorkDays {
+		if strings.EqualFold(w, wd) {
+			return true
+		}
+	}
+	return len(c.sc.Staff.WorkDays) == 0 && d.Weekday() != time.Sunday
+}
+
+// plannedFor lists the harness events (non-office) and the office events planned on lab day n.
+func (c *controller) plannedFor(n int) (planned []oversee.PlannedEvent, office []string) {
+	for i, e := range c.sc.Events {
+		first, last, err := c.sc.EventDays(e.Day, e.Days)
+		if err != nil || n < first || n > last {
+			continue
+		}
+		if e.Actor == "office" {
+			office = append(office, e.Event)
+			continue
+		}
+		fs, _, ok := c.sc.Window(e, n)
+		if !ok {
+			continue
+		}
+		planned = append(planned, oversee.PlannedEvent{Name: fmt.Sprintf("day %d events[%d] %s %s", n, i, e.Actor, e.Event), At: fs,
+			Trig: e.ParamString("after_step", "") != ""})
+	}
+	for i, a := range c.sc.Operator.Actions {
+		if a.Day == n {
+			planned = append(planned, oversee.PlannedEvent{Name: fmt.Sprintf("day %d operator[%d] %s", n, i, a.Action)})
+		}
+	}
+	return planned, office
+}
+
+// fillVerdict completes a day row: mails by code against the expected set, statuses against the expected
+// ones, the program's step durations, the overseer's line and the real time the day took.
+func (c *controller) fillVerdict(n int, row *timeline.DayRow, night []trace.Rec, jrecs []journal.Rec) {
+	titles := faultTitles()
+	for _, s := range row.Mails {
+		row.MailLabels = append(row.MailLabels, timeline.MailLabel(s, titles))
+	}
+	var scMails []string
+	expStatus := map[string]string{}
+	for _, x := range c.sc.Expectations {
+		if f, l, err := c.sc.EventDays(x.Day, x.Days); err == nil && n+1 >= f && n+1 <= l {
+			scMails = append(scMails, x.Mails...)
+			for k, v := range x.Statuses {
+				expStatus[k] = v
+			}
+		}
+	}
+	exp, judged := timeline.ExpectedMails(timeline.ReportsDue(c.sc.DayDate(n)), scMails)
+	row.MailsExpected = exp
+	if judged {
+		row.MailVerdict = timeline.CompareMails(exp, row.MailLabels)
+	} else {
+		row.MailVerdict = "not judged (scenario: ?)"
+	}
+	row.StatusVerdict = map[string]string{}
+	dayOK := row.MailVerdict == "match" || !judged
+	for _, t := range row.Targets {
+		v := timeline.CompareStatus(expStatus[t.Name], t.Statuses)
+		row.StatusVerdict[t.Name] = v
+		if strings.HasPrefix(v, "diff") || strings.HasPrefix(t.Judge, "fail") || strings.HasPrefix(t.Judge, "error") {
+			dayOK = false
+		}
+	}
+	if dayOK {
+		row.Verdict = "DAY OK"
+	} else {
+		row.Verdict = "DAY DIFF"
+	}
+	row.Steps = timeline.StepDurations(night)
+
+	// Real time of the day: from the previous morning judgment (or the chunk start) to this one.
+	if c.dayRealStart.IsZero() {
+		c.dayRealStart = c.chunkStart
+	}
+	row.RealMin = time.Since(c.dayRealStart).Minutes()
+	c.dayRealStart = time.Now()
+	if c.tl != nil {
+		row.Boundary = fmt.Sprintf("chunk %d; holds so far in this chunk %d (%v real)", c.state.Chunks, c.tl.Holds, c.tl.Held.Round(time.Second))
+	}
+
+	// The overseer's day check.
+	planned, office := c.plannedFor(n)
+	c.mu.Lock()
+	fired := append([]string(nil), c.fired[n]...)
+	c.mu.Unlock()
+	h := oversee.CheckDay(oversee.DayInput{Day: n, Date: c.sc.DayDate(n), Workday: c.isWorkday(c.sc.DayDate(n)), Recs: jrecs,
+		Planned: planned, Fired: fired, OfficeEv: office,
+		MorningAt: c.sc.DayDate(n + 1).Add(c.sc.JudgeAtDuration()), JudgedAt: c.tl.Now()})
+	long := c.longStates()
+	h = oversee.Merge(h, oversee.OpenHandles(jrecs, c.tl.Now(), 40*time.Hour, func(r journal.Rec) bool { return long[r.Path] || r.Op == journal.OpDeny }))
+	sz := oversee.Sizes{Source: dirBytes(c.plan.Source), NAS: dirBytes(c.plan.NASDir), Cloud: dirBytes(c.plan.CloudRoot), NASFree: -1, BoxFree: -1}
+	if ev := c.evidenceDir(); ev != "" {
+		sz.Evidence = dirBytes(ev)
+	}
+	if c.plan.NASRemote {
+		if free, _, err := win.FreeBytes(c.plan.NASShareRoot + `\`); err == nil {
+			sz.NASFree = int64(free)
+		}
+	}
+	if free, _, err := win.FreeBytes(filepath.VolumeName(c.plan.Base) + `\`); err == nil {
+		sz.BoxFree = int64(free)
+	}
+	h = oversee.Merge(h, oversee.CheckSizes(sz, oversee.DefaultBudget))
+	row.Health = h.Line()
+	line := fmt.Sprintf("%s day %d (%s) %s | %s | sizes MB: source %d, NAS %d, cloud %d, evidence %d, NAS free %d, box free %d | real %.1f min",
+		time.Now().Format("2006-01-02 15:04:05"), n, row.Date, row.Verdict, row.Health,
+		sz.Source>>20, sz.NAS>>20, sz.Cloud>>20, sz.Evidence>>20, sz.NASFree>>20, sz.BoxFree>>20, row.RealMin)
+	appendLine(filepath.Join(c.plan.Results, "overseer.log"), line)
+	b, _ := json.Marshal(map[string]any{"day": n, "date": row.Date, "verdict": row.Verdict, "health": h, "sizes": sz, "real_min": row.RealMin})
+	appendLine(filepath.Join(c.plan.Results, "health.jsonl"), string(b))
+	switch {
+	case len(h.Hard) > 0:
+		// Stop cleanly: the play loop ends after this morning; the launcher sees stop.request and stops.
+		_ = os.WriteFile(filepath.Join(c.plan.Base, "stop.request"), []byte(line+"\n"), 0o644)
+		c.logf("OVERSEER: hard problem, the lane stops cleanly: %s", row.Health)
+		c.stop.Store(true)
+	case len(h.Pause) > 0:
+		_ = os.WriteFile(filepath.Join(c.plan.Base, "hold.oversee"), []byte(line+"\n"), 0o644)
+		c.logf("OVERSEER: pause asked: %s", row.Health)
+	default:
+		_ = os.Remove(filepath.Join(c.plan.Base, "hold.oversee"))
+	}
+}
+
+// longStates are the paths of the scenario's long office holds (deny or lock events of more than a day),
+// which may stay open past the overseer's handle age.
+func (c *controller) longStates() map[string]bool {
+	out := map[string]bool{}
+	for _, e := range c.sc.Events {
+		if e.Actor == "office" && e.ParamFloat("hours", 0) > 30 {
+			if p := e.ParamString("path", ""); p != "" {
+				out[p] = true
+			}
+		}
+	}
+	return out
+}
+
+func appendLine(path, line string) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	_, _ = f.WriteString(line + "\n")
+}
+
+// writeDayTable writes the compact day table next to the report.
+func (c *controller) writeDayTable() {
+	_ = os.WriteFile(filepath.Join(c.plan.Results, "daytable.md"), []byte(timeline.DayTable(c.report)), 0o644)
+}
+
+var _ = buildinfo.TS
+var _ = scenario.KindState
