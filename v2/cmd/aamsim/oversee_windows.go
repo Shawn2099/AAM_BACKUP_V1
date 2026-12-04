@@ -115,7 +115,7 @@ func cmdOversee(args []string) error {
 		if free, _, err := win.FreeBytes(filepath.VolumeName(p.Base) + `\`); err == nil {
 			sz.BoxFree = int64(free)
 		}
-		h = oversee.Merge(h, oversee.CheckSizes(sz, oversee.DefaultBudget))
+		h = oversee.Merge(h, oversee.CheckSizes(sz, oversee.BudgetFor(p.NASRemote)))
 		pausePath := filepath.Join(p.Base, "hold.oversee")
 		switch {
 		case len(h.Hard) > 0:
@@ -129,7 +129,7 @@ func cmdOversee(args []string) error {
 				say("PAUSE: hold.oversee written: %s", h.Line())
 			}
 		default:
-			if _, err := os.Stat(pausePath); err == nil && oversee.PauseOver(sz, oversee.DefaultBudget) {
+			if _, err := os.Stat(pausePath); err == nil && oversee.PauseOver(sz, oversee.BudgetFor(p.NASRemote)) {
 				_ = os.Remove(pausePath)
 				say("pause cleared: NAS share free %d MB, box lab drive free %d MB", sz.NASFree>>20, sz.BoxFree>>20)
 			}

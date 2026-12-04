@@ -233,7 +233,7 @@ func (c *controller) fillVerdict(n int, row *timeline.DayRow, night []trace.Rec,
 	if free, _, err := win.FreeBytes(filepath.VolumeName(c.plan.Base) + `\`); err == nil {
 		sz.BoxFree = int64(free)
 	}
-	h = oversee.Merge(h, oversee.CheckSizes(sz, oversee.DefaultBudget))
+	h = oversee.Merge(h, oversee.CheckSizes(sz, oversee.BudgetFor(c.plan.NASRemote)))
 	row.Health = h.Line()
 	line := fmt.Sprintf("%s day %d (%s) %s | %s | sizes MB: source %d, NAS %d, cloud %d, evidence %d, NAS free %d, box free %d | real %.1f min",
 		time.Now().Format("2006-01-02 15:04:05"), n, row.Date, row.Verdict, row.Health,
@@ -251,7 +251,7 @@ func (c *controller) fillVerdict(n int, row *timeline.DayRow, night []trace.Rec,
 		_ = os.WriteFile(filepath.Join(c.plan.Base, "hold.oversee"), []byte(line+"\n"), 0o644)
 		c.logf("OVERSEER: pause asked: %s", row.Health)
 	default:
-		if oversee.PauseOver(sz, oversee.DefaultBudget) {
+		if oversee.PauseOver(sz, oversee.BudgetFor(c.plan.NASRemote)) {
 			_ = os.Remove(filepath.Join(c.plan.Base, "hold.oversee"))
 		}
 	}

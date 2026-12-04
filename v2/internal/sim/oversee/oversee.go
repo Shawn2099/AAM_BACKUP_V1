@@ -200,6 +200,15 @@ type Budget struct {
 // DefaultBudget is L20's.
 var DefaultBudget = Budget{Total: 2 << 30, NAS: 1200 << 20, NASFloor: 5632 << 20, BoxFloor: 5 << 30}
 
+// BudgetFor is the budget of a lane: a remote-NAS lane (its data on the dev PC's small share) gets L20's
+// size caps; a local lane (NAS and bucket stand-ins on the box) has no size cap, only the box free-space floor.
+func BudgetFor(nasRemote bool) Budget {
+	if nasRemote {
+		return DefaultBudget
+	}
+	return Budget{BoxFloor: DefaultBudget.BoxFloor}
+}
+
 // CheckSizes judges the sizes. Over 80% of a budget is a warning; over it is hard. Low free space (NAS share,
 // box lab drive) is a pause.
 func CheckSizes(s Sizes, b Budget) Health {

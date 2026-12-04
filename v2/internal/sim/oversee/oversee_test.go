@@ -150,3 +150,17 @@ func TestCheckLive(t *testing.T) {
 		t.Fatalf("%+v", h)
 	}
 }
+
+func TestBudgetForLocalLaneHasNoSizeCap(t *testing.T) {
+	big := Sizes{Source: 4 << 30, NAS: 4 << 30, Cloud: 4 << 30, NASFree: -1, BoxFree: 100 << 30}
+	if h := CheckSizes(big, BudgetFor(false)); len(h.Hard) > 0 || len(h.Pause) > 0 {
+		t.Fatalf("local lane: want no hard/pause, got %+v", h)
+	}
+	if h := CheckSizes(big, BudgetFor(true)); len(h.Hard) == 0 {
+		t.Fatalf("remote lane: want the L20 size cap to stop it, got %+v", h)
+	}
+	low := Sizes{NASFree: -1, BoxFree: 1 << 30}
+	if h := CheckSizes(low, BudgetFor(false)); len(h.Pause) == 0 {
+		t.Fatalf("local lane: want a pause on low box free space, got %+v", h)
+	}
+}
