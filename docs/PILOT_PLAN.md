@@ -151,7 +151,7 @@ nothing is deleted.
 ### T7. Stale documents (Haiku)
 
 - `V1_READINESS.md`: the "Still true: no release gate is met" line and section 0: G7 and G8 are met; add P249.
-- `HANDOFF_2026-12-04.md`: one head line "history; the pick-up page is `PROGRESS.md`".
+- `archive/HANDOFF_2026-12-04.md`: one head line "history; the pick-up page is `PROGRESS.md`".
 - `PROGRESS.md`: "Where to look" says P1 to P245 (now P249); next step "a" (see T5); link this plan.
 - The P248 lines of T2.
 

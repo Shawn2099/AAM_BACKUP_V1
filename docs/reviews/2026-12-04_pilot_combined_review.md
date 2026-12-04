@@ -145,7 +145,7 @@ Conflicts at step 6:
 | `docs/CLIENT_PREREQUISITES.md` | "An older AAM Backup install", first bullet and the `net user AamBackupSvc` bullet | `fix-pilot-small` (ours) for both. It says what the report prints and why. Optional: keep `pilot-stale`'s last sentence "the server may be a domain controller" |
 | `docs/RUNBOOK.md` | the "Install removes stale services (P211)" bullet | `fix-pilot-small` (ours). It quotes the real report line and covers upgrade, uninstall and purge |
 
-`docs/PILOT_PLAN.md` and `docs/experiments/NIGHT7_UPGRADE_README.md` are touched by both `pilot-docs` and `pilot-stale` and merge by themselves. `pilot-stale`'s other files (`ARCHITECTURE.md`, `HANDOFF_2026-12-04.md`, `V1_READINESS.md`) have no second writer.
+`docs/PILOT_PLAN.md` and `docs/experiments/NIGHT7_UPGRADE_README.md` are touched by both `pilot-docs` and `pilot-stale` and merge by themselves. `pilot-stale`'s other files (`ARCHITECTURE.md`, `archive/HANDOFF_2026-12-04.md`, `V1_READINESS.md`) have no second writer.
 
 The test code of branches 1 to 4 was not compiled together. `fix-pilot-small` changes the shared runner rig (`pipeline_rig_test.go`, a new `mails` field) and removes `fakeWin.deleted`; the other branches' new tests use only helpers that exist on the base, by reading. CI on the merged head proves it.
 

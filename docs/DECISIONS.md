@@ -132,7 +132,7 @@ Newest owner decisions win. Anything under `archive/` is not binding.
 
 ### Build plan (2026-12-03, evening)
 
-The plan in `PLAN.md` listed these as recommendations. The owner replied "fix the edge cases we missed and add that to the architecture and plan", which is recorded here as accepting them. Any of them can be reversed before its phase is built.
+The plan in `archive/PLAN_2026-12-03_draft.md` listed these as recommendations. The owner replied "fix the edge cases we missed and add that to the architecture and plan", which is recorded here as accepting them. Any of them can be reversed before its phase is built.
 
 | ID | Decision |
 |---|---|
@@ -141,7 +141,7 @@ The plan in `PLAN.md` listed these as recommendations. The owner replied "fix th
 | P119 | The source volume's serial number is recorded at setup. A different volume at the source path blocks the backup, with a critical mail, until a user accepts it. |
 | P120 | Default budgets: NAS 3 hours, the cloud the rest of the window. On check nights both backups run before the check. |
 | P121 | Edge-case rules of architecture draft 6: when the skip rerun is allowed (at most 200 paths, known errors only); NAS versions period at least 30 days; a cloud run is blocked until bucket versioning is confirmed; a certificate-date error counts as a wrong clock; no self-repair when over 1% of files differ; time limits on the scheduler's database calls; VERIFIED needs at least one compared file. *The versioning gate part is replaced by P206.* |
-| P122 | The build follows the phases in `PLAN.md`: the run pipeline and the watchdog are rewritten, the rest of the code is kept and patched. Opus and Sonnet subagents may be used to build. |
+| P122 | The build follows the phases in `archive/PLAN_2026-12-03_draft.md`: the run pipeline and the watchdog are rewritten, the rest of the code is kept and patched. Opus and Sonnet subagents may be used to build. |
 | P123 | The source drive or folder can be switched. `E:` was only an example: the source is whatever is set at install, on any drive, and can be changed later in the dashboard. Strengthens P64. |
 | P124 | Tests use the real rclone and real VSS snapshots, not fakes. During development and first testing the NAS and the cloud bucket are local folders; the owner will provide the real NAS and bucket for the final tests. |
 | P125 | Everything must be shown to work on the trial box (Windows Server 2016) and validated there. |

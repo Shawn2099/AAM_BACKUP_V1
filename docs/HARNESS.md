@@ -360,7 +360,7 @@ The judge must be shown to fail: for every check there is a test that feeds it a
 
 ## 9. What the harness cannot show
 
-Left for the real NAS and bucket (phase H of `PLAN.md`):
+Left for the real NAS and bucket (phase H of `archive/PLAN_2026-12-03_draft.md`):
 
 - wake from power-off, remote shutdown and login on a real second server (Proofs 5, 5b);
 - a real NAS disk filling (Proof 6);

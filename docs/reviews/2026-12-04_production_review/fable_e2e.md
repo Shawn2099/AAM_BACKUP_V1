@@ -420,7 +420,7 @@ Each row was checked against the snapshot code by me; "test" means I ran somethi
 | SURF-03 MEDIUM: worker panics not recovered | CONFIRMED | `runner.go:197-207`: `Run` starts two goroutines with no `recover`; only `backupRun.run`/`closeOut` have one. A panic in audit, maintenance, report or Flush ends the process with Go's exit 2 and no log line; SCM still restarts it. |
 | SURF-04 MEDIUM: doctor pings the healthcheck URL | CONFIRMED by reading, no v1 effect | `notify/healthcheck.go:85-88` sends HEAD to the base URL. No outside heartbeat is used in v1 (P228 c), so the URL is empty. |
 
-### Findings from the tests on the real trial install (`docs/reviews/2026-12-04_user_scenarios.md`, branch user-scenarios)
+### Findings from the tests on the real trial install (`docs/reviews/2026-12-04_production_review/user_scenarios.md`, branch user-scenarios)
 
 | Finding | Verdict | Rating | Reason |
 |---|---|---|---|

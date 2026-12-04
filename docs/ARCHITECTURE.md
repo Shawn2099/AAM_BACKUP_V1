@@ -1,6 +1,6 @@
 # AAM Backup: core architecture (draft 6, 2026-12-03)
 
-Replaces draft 5. Draft 6 adds the edge-case rules found in the code read before the build (P117–P122); they are marked **[d6]**. Small changes after the watchdog review (P151–P157) are marked **[d7]**. The build phases are in `PLAN.md`. Covers the core (backup, years, time, safety, checks), the alerts and watchdog they depend on, and the final stack. Sources:
+Replaces draft 5. Draft 6 adds the edge-case rules found in the code read before the build (P117–P122); they are marked **[d6]**. Small changes after the watchdog review (P151–P157) are marked **[d7]**. The build phases are in `archive/PLAN_2026-12-03_draft.md`. Covers the core (backup, years, time, safety, checks), the alerts and watchdog they depend on, and the final stack. Sources:
 
 - requirements from `PRD.md`;
 - decisions (P*, C*) from `DECISIONS.md`;
@@ -592,7 +592,7 @@ Rule: do not reinvent; prefer Windows and rclone features; keep it simple; swap 
 
 ## 22. Build order
 
-**[d6]** The build follows the phases in `PLAN.md` (P122), which regroup these steps: steps 5 to 8 and 10 all change the same run pipeline, which is rewritten as one piece. The steps and their pass conditions below still apply.
+**[d6]** The build follows the phases in `archive/PLAN_2026-12-03_draft.md` (P122), which regroup these steps: steps 5 to 8 and 10 all change the same run pipeline, which is rewritten as one piece. The steps and their pass conditions below still apply.
 
 Each step is tested through the real wiring.
 

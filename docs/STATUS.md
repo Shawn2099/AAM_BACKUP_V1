@@ -59,7 +59,7 @@ Every branch that the sections below call "not merged" is merged, except `scale-
 
 **14-night real test:** night 1 is 2026-12-04 23:00. Morning check on 2026-12-05.
 
-**Next:** see "Next steps" in `docs/HANDOFF_2026-12-04.md`.
+**Next:** see "Next steps" in `docs/archive/HANDOFF_2026-12-04.md`.
 
 ## Update, 2026-12-04 (P224, P225, P226 built; branch `p224-p225-offnights`, not merged)
 
@@ -201,7 +201,7 @@ Sections 0 to 4 below were written on 2026-12-03 and describe the code as review
 - **Odd names (P159, P184):** skipped and mailed once per year folder; the weekly check skips them (built).
 - **Destination off (P165, P183):** built in part (`PROGRESS.md` item 6); the rest, and the dashboard side, are in `UI.md` rows 18 and 45.
 
-## 0. Build progress (`PLAN.md`)
+## 0. Build progress (`archive/PLAN_2026-12-03_draft.md`)
 
 The build started on 2026-12-03 (P122). Baseline before any change: `go build`, `go vet` and `go test ./...` passed in `v2/`. Finished pieces are committed and pushed as they are verified. Sections 1 to 4 describe the code as reviewed and are updated as each phase is checked.
 

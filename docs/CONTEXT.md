@@ -1,6 +1,6 @@
 # Context: read this first
 
-Background and working agreements, so they need not be repeated. Requirements are in `PRD.md`, owner decisions in `DECISIONS.md`, design in `ARCHITECTURE.md`, build phases in `PLAN.md`, the simulation harness in `HARNESS.md` and its inputs, flow, outputs and situations in `SIMULATION.md`, UI changes for the next round in `UI.md`, the test and acceptance matrix in `ACCEPTANCE.md`, current state and known faults in `STATUS.md`. Last updated 2026-12-04 (pointers under "Where things stand"; the rest is of 2026-12-03).
+Background and working agreements, so they need not be repeated. Requirements are in `PRD.md`, owner decisions in `DECISIONS.md`, design in `ARCHITECTURE.md`, build phases in `archive/PLAN_2026-12-03_draft.md`, the simulation harness in `HARNESS.md` and its inputs, flow, outputs and situations in `SIMULATION.md`, UI changes for the next round in `UI.md`, the test and acceptance matrix in `ACCEPTANCE.md`, current state and known faults in `STATUS.md`. Last updated 2026-12-04 (pointers under "Where things stand"; the rest is of 2026-12-03).
 
 ## The client
 
@@ -50,8 +50,8 @@ The first idea was no VSS: a locked file is picked up by a later night. Decided 
 
 - Requirements at draft 12, architecture at draft 6 (with the final stack and the edge-case rules), plan at draft 1, runbook at draft 2.
 - The locked-file and VSS experiments are finished (`experiments/2026-12-03_locks_vss.md`). They answered the VSS questions on space, failure behaviour and leftovers.
-- Tool research was written by a small model; only what `research/VERIFIED.md` confirms counts. The raw reports are in `archive/research/`; `research/mcp.md` and `research/code_signing.md` are unverified notes for v2.
-- The build started on 2026-12-03 (P122), with phase A and the watchdog of `PLAN.md`. Progress is in `STATUS.md`.
+- Tool research was written by a small model; only what `research/VERIFIED.md` confirms counts. The raw reports are in `archive/research/`; `archive/research/mcp.md` and `research/code_signing.md` are unverified notes for v2.
+- The build started on 2026-12-03 (P122), with phase A and the watchdog of `archive/PLAN_2026-12-03_draft.md`. Progress is in `STATUS.md`.
 
 ### Pointers added 2026-12-04
 

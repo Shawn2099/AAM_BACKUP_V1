@@ -1,6 +1,6 @@
 # AAM Backup: test and acceptance matrix (draft 1, 2026-12-03)
 
-What must be shown before version 1 is released, where it is shown, and its state. Requirement IDs are from `PRD.md`, scenarios (SC) from `SCENARIOS.md`, proofs from `ARCHITECTURE.md` section 18, findings (R, I, B, A) from `STATUS.md`, lanes (L) from `HARNESS.md`, phases from `PLAN.md`.
+What must be shown before version 1 is released, where it is shown, and its state. Requirement IDs are from `PRD.md`, scenarios (SC) from `SCENARIOS.md`, proofs from `ARCHITECTURE.md` section 18, findings (R, I, B, A) from `STATUS.md`, lanes (L) from `HARNESS.md`, phases from `archive/PLAN_2026-12-03_draft.md`.
 
 ## 1. How to read
 
