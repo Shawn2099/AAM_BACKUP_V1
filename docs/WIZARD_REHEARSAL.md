@@ -1,6 +1,6 @@
-# Wizard rehearsal (gate 8 of `PILOT_PLAN.md`; P250)
+# Wizard rehearsal (after the pilot, on the formatted trial server; P250, P251)
 
-The client install on Mon 2026-12-07 uses the setup wizard, `AAMBackupSetup-<version>.exe`. The wizard has run on no machine yet (the silent install with an answers file has). This page says what the wizard does, what to enter, where to rehearse it and what must pass. No client names, hosts, addresses or user names are written here; the values below are placeholders.
+The client install on Mon 2026-12-07 uses the setup wizard, `AAMBackupSetup-<version>.exe`. The fresh-install pages have run on no machine yet (the silent install with an answers file has). **P251: the fresh wizard install is rehearsed only after everything is tested and final, on the trial server after the owner formats it. It is not a pilot gate.** Before the pilot, the Sunday trial-box upgrade runs through the same exe (the wizard's upgrade path, no pages). The source folder is chosen on the "Source folder" page and can be changed later in dashboard Settings (a missing folder is refused with HTTP 422; refused while a backup runs; applies to the next run without a restart). This page says what the wizard does, what to enter, where to rehearse it and what must pass. No client names, hosts, addresses or user names are written here; the values below are placeholders.
 
 ## 1. Facts read from the code
 
@@ -8,7 +8,7 @@ Source: `v2/installer/aam.iss` (Inno Setup 6), `v2/internal/cli/cmd_install.go`,
 
 - **It runs as administrator, in an interactive session** (remote desktop is fine; over ssh only the silent install works). It is a normal Windows setup exe built by `tools\build.ps1 -Installer -Version <v>`.
 - **First install versus upgrade is decided by one file:** `%ProgramData%\AAM\config.toml`. Absent: first install, the wizard pages show. Present: upgrade, **no pages**; the new files go to a staging folder and the installed `aam.exe` runs `install --upgrade --quiet --new-bin <staging>`. So **the wizard can upgrade** (that is how the Sunday trial-box upgrade runs, `experiments/NIGHT7_UPGRADE_README.md`), and it keeps all settings. It refuses `/ANSWERS` on an installed machine and leaves the file alone.
-- **A fresh wizard install on the trial box is therefore impossible** while the real install is there: setup would upgrade it and show no pages. A rehearsal needs a machine without `config.toml`.
+- **A fresh wizard install on the trial box is therefore impossible** while the real install is there: setup would upgrade it and show no pages. It becomes possible after the owner formats the trial server (P251); that is when this rehearsal runs.
 - **Pages, in order:** Firm and cloud; Source folder; Source layout; Cloud key; Mail account; Mail recipients; Dashboard logins; NAS (optional); NAS wake-up (optional, shown only when a NAS path was typed); then the install; the last page shows the install report (`%ProgramData%\AAM\install-report-<time>.txt`).
 - **What each page checks before Next:** firm name and bucket not empty; source folder exists; key file exists; mail account and app password not empty; at least one alert address; admin password at least 10 characters, typed twice, equal; viewer password (optional) at least 10, equal twice, different from admin; NAS path starts with `\\` if given; a NAS password needs a NAS user; NAS user, password or shutdown box without a NAS path is refused; wake MAC and broadcast both or neither.
 - **After the last page:** the wizard writes `answers.json` into a folder under its own temp folder that only Administrators and SYSTEM can open, runs `aam.exe install --answers <file> --quiet --report <file>`, and deletes the folder (aam.exe also zeroes and deletes the file). The answers are not in the setup log. A failed check in `aam install` does not stop the install (P197): read the warnings in the report.
@@ -50,14 +50,14 @@ Fill in on paper before the day. Never write a password in a document.
 
 After the last page: read the report; `long_paths` line; `aam doctor` as SYSTEM (`tools/client/doctor_as_system.ps1`); `aam mail-test`; dashboard from another PC.
 
-## 3. Where to rehearse (owner question, `PILOT_PLAN.md` section 7)
+## 3. Where to rehearse (answered, P251: the trial server after the format; the options below are kept for reference)
 
 | Option | What it proves | Cost and risk |
 |---|---|---|
 | (a) A clean Windows Server 2016 virtual machine or spare machine, no AAM install | All of it: pages, checks, install, service, watchdog, report, doctor | Needs a machine and a test bucket prefix `aam-v2-test...`, a small two-year-folder source, a NAS folder on the dev PC. Best |
 | (b) The dev PC | The same, on Windows 11 | It is the NAS of the lanes and the real night. Install, then at once set both schedules to `manual`; at the end `aam uninstall --keep-data`. Never when a lane or the real night is running; never `cleanup --purge` |
 | (c) Dry walk on any machine without an install | The screens and their checks only | Cancel before the files are copied (the answers file and the install start only after the last page). Confirm on the first walk that nothing was changed: no `%ProgramData%\AAM`, no service |
-| The trial box | Not possible | Setup would upgrade the real install and show no pages |
+| The trial server, after the owner formats it (P251) | All of it; the chosen place | Only after the pilot and when everything is final. Before the format it is not possible: setup would upgrade the real install and show no pages |
 
 ## 4. Steps
 
@@ -76,5 +76,5 @@ After the last page: read the report; `long_paths` line; `aam doctor` as SYSTEM 
 - Every page check refused its bad value; the good values installed.
 - Report clean (or each warning explained), doctor 0 fail, mail test and dashboard login worked, both first runs SUCCESS.
 - The second run of the exe upgraded without pages and kept the settings.
-- A one-page list of unclear screens and wording problems, handed to the owner before Monday.
-- If the wizard fails and the cause cannot be fixed by Monday, the fallback is the silent install with an answers file (it has run on a real machine); the owner decides.
+- A one-page list of unclear screens and wording problems, handed to the owner.
+- Until this rehearsal has run, the fallback at the client is the silent install with an answers file (it has run on a real machine; `INSTALL_DAY_CHECKLIST.md` step E, failure path); the owner decides.

@@ -22,7 +22,7 @@ State of the code: branch `aam-rclone-go`, head after `22cf15d`. CI was green at
    - Agents running: `pilot-whole-folder` (T3, Sonnet), `pilot-harness` (T4, Sonnet), `pilot-docs` (T5/T8 + PILOT_PLAN for P250 + wizard rehearsal, Sonnet), `pilot-stale` (T7, Haiku); scale cloud steps started early on the box (Sonnet, branch scale-test).
    - **Fri 20:15: all pilot branches written and pushed:** `fix-pilot-small` 534137a, `pilot-source-change` fc3a932 (P251: dashboard refuses a missing source folder; new path used without restart), `pilot-whole-folder` 17658b1 (tests + lane L53W1, `docs/experiments/LW1_README.md`), `pilot-harness` eb03ed6, `pilot-docs` a7cd82b, `pilot-stale` 42d02fa. Targeted tests passed; full `go vet ./...` + `go test ./...` owed Sat 08:00 per branch. The combined Fable review was started Fri ~20:15 (output: branch `pilot-review`, `docs/reviews/2026-12-04_pilot_combined_review.md`).
    - Scale: `audit_nas` (weekly NAS check) took 184 min for 434,000 files / 25 GB; cloud steps started 19:53 at BelowNormal, run overnight, expected end Sat ~08:00-10:00; the Sat 08:00 task is disabled (scale-test 2506774).
-   - Then: the combined review's fixes, batch merge, CI, build 2.0.1, L01, W1, quick restore check, Sun trial-box upgrade to the pilot build, wizard rehearsal, go/no-go Sun 17:00.
+   - Then: the combined review's fixes, batch merge, CI, build 2.0.1, L01, W1, quick restore check, Sun trial-box upgrade to the pilot build (through the setup exe), go/no-go Sun 17:00; the fresh wizard rehearsal is after the pilot (P251).
 3. **Release-readiness triage:** `reviews/2026-12-04_release_readiness_triage.md`.
    - **Owner said yes (17:45)** to all of these; do them next: fix the A1 mail wording ("unknown number of files" when the check counted 2).
    - Add the plan gaps to the 14-night test: watchdog (proof 15), real alert/resolved/report mails, dashboard actions.
@@ -69,7 +69,7 @@ Earlier today (before the handoff): fix-clock-pb `3623446`, sim-honesty-f1-f8 `d
 
 | # | Step | Who | Exit evidence |
 |---|---|---|---|
-| a | On a domain controller, do not delete the `AamBackupSvc` domain account (report it instead; P248). The wizard's "whole folder or drive" option **stays** (P248, supersedes the removal in P241); the pilot starts in FY mode (P249). The client install uses the wizard (P250): rehearse it first (`WIZARD_REHEARSAL.md`). Pilot plan: `PILOT_PLAN.md` | Agent, Fable review | Account fix merged with tests; wizard rehearsal passed |
+| a | On a domain controller, do not delete the `AamBackupSvc` domain account (report it instead; P248). The wizard's "whole folder or drive" option **stays** (P248, supersedes the removal in P241); the pilot starts in FY mode (P249). The client install uses the wizard (P250); the fresh wizard rehearsal is after the pilot on the formatted trial server (P251; `WIZARD_REHEARSAL.md`). Pilot plan: `PILOT_PLAN.md` | Agent, Fable review | Account fix merged with tests; Sunday upgrade ran through the setup exe |
 | b | Triage L20b tonight, on files and statuses (not on mails alone) | Main session or an agent, read-only first | Row 2 below |
 | c | Scale results and the P210 speed-up decision (being read now) | Main session | Decision written into `DECISIONS.md`; scale write-up (row 3) |
 | 1 | Morning check of real night 1 (2026-12-05) | Main session or an agent, read-only | The deploy doc's checklist ticked in `experiments/2026-12-04_trial_14night_deploy.md`; both destinations SUCCESS |

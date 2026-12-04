@@ -7,7 +7,7 @@ root cause and not patches.
 
 **Revised Fri 2026-12-04 evening for the owner's answers (P250):** the old archive is uploaded by hand and the
 current FY folder(s) by the program; the trial box is upgraded to the pilot build on Sun 12-06; the client install
-uses the wizard (so a wizard rehearsal is a gate); the scale cloud steps run now, in parallel. **Combined-review
+uses the wizard; the fresh wizard install is rehearsed only after the pilot (P251), on the trial server after the owner formats it, and the Sunday upgrade of the trial box runs the wizard's upgrade path; the scale cloud steps run now, in parallel. **Combined-review
 rule:** all pilot code fixes (T1 to T4) go through the one combined Fable review. Documents only (this plan, T5,
 T8, `WIZARD_REHEARSAL.md`) need no Fable review.
 
@@ -119,7 +119,7 @@ the main checkout commit only.
 - A: **client NAS probe**: `aam doctor` row `nas_connect` after install is the probe of the client's NAS (login
   named as `NASNAME\user`); before install, `Test-NetConnection <nas> -Port 445` and a `net use` with the service
   login from an elevated prompt, then `net use /delete`.
-- A: **wizard rehearsal done** (`WIZARD_REHEARSAL.md`, gate 8) and the wizard values sheet filled in on paper.
+- A: the wizard values sheet filled in on paper **and** a filled silent-install answers file on the pen drive only (the fallback, step E). The fresh wizard rehearsal is not a pilot gate (P251): the client install is the wizard's first fresh run.
 - D (P250): **the old archive by hand, the current year by the program.** Only the `Archive` folder is uploaded by
   hand, outside the program (P178), to its own NAS folder and bucket prefix outside `nas_path` and `cloud_prefix`.
   The current FY folder(s) are not hand-uploaded and not adopted: the program makes the year marker and does the
@@ -166,14 +166,21 @@ nothing is deleted.
 | Dashboard actions (Run now, a settings save that changes nothing, report download, Decisions page) | Same section; the Run now run is recorded so that night's count stays clean | Thu 12-10 |
 
 These are the only planned actions on the real trial install besides the Sunday upgrade itself. Nothing else
-touches it. The wizard rehearsal (T9) is never run on it.
+touches it. The fresh wizard rehearsal (T9) is run on it only after the pilot, once the owner has formatted the trial server (P251).
 
-### T9. Wizard rehearsal (Sonnet writes `docs/WIZARD_REHEARSAL.md`; main session and owner run it)
+### T9. Wizard rehearsal (Sonnet writes `docs/WIZARD_REHEARSAL.md`; main session and owner run it after the pilot)
 
-The client install uses the wizard (P250), and the wizard has run on no machine. The document gives the facts read
-from `v2/installer/aam.iss`, the screen-by-screen values, the machine options, the steps and the pass list. It is a
-hard gate before Monday. The machine is an owner question (section 7): the trial box already holds the real
-install, so a fresh wizard install there is not possible without removing it.
+The client install uses the wizard (P250), and the fresh-install pages have run on no machine. The document gives
+the facts read from `v2/installer/aam.iss`, the screen-by-screen values, the steps and the pass list. **It is not a
+pilot gate (P251):** after everything is tested and final, the owner formats the trial server and the fresh wizard
+install is rehearsed there. Before the pilot, the Sunday upgrade of the trial box runs through the setup exe, which
+is the wizard's upgrade path. The risk that the client install is the first fresh run is covered by the silent-install
+fallback of `INSTALL_DAY_CHECKLIST.md` step E.
+
+**Source folder (P251):** the source folder is chosen on the wizard's "Source folder" page and can be changed later
+in dashboard Settings (`source.path`; the mode stays fixed). A folder that does not exist is refused (HTTP 422,
+nothing saved); the change is refused while a backup runs; it applies to the next run without a restart. Tested
+before the pilot (`pilot-source-change`).
 
 ## 4. Schedule
 
@@ -219,7 +226,6 @@ under the L20 floor this morning.
 | 07:30-09:00 | Gate | Upgrade rehearsal on the lab instance (`upgrade_rehearsal.ps1`, about 45 min), as `NIGHT7_UPGRADE_README.md` section 4. It must pass before the real upgrade | Sonnet runs, main session judges |
 | 09:00-10:30 | Gate | **Quick restore check** on the trial box: trial A (`tools/trial/trial_restore.ps1`) with the lab build of the pilot commit (a release exe refuses the lab file): `aam restore` of the year folder from the lab NAS folder and from the cloud, hashes compared; a few files fetched by hand from NAS `_versions`. **`-RealCloud` is required**: prefix `aam-v2-test-restore...` only, key from memory, never printed. No other `AamLab_*` service running | Sonnet runs, main session judges |
 | 10:30-12:30 | Real | **Trial box upgrade to the exact pilot build** (P250): dry run must say GO, then `-Confirm`, post-checks (`NIGHT7_UPGRADE_README.md` section 5; the script's start window is 10:00 to 12:30). Installer is the pilot installer; record its SHA-256 and `aam version`. Rollback ready until 13:00 | Main session |
-| 12:00-16:00 | Gate | **Wizard rehearsal** (T9) on the machine the owner names; W1 or a lane rerun in the buffer if Saturday ran long | Main session, owner; Sonnet |
 | 14:00-16:00 | Docs | Install pack assembled (checklist printed, hashes, `gcs_lifecycle.json`, doctor script, the wizard values sheet); T8 texts in | Sonnet, Haiku |
 | 17:00 | Go/no-go | Section 5 gates read with the owner | Main session, owner |
 | 23:00 | Real | Night 3, the first real night on the pilot build | none |
@@ -246,7 +252,7 @@ item 11 says how to decide). L20c from Tue 12-08 (section 6). The scale cloud st
 5. W1 run and judged (a whole-mode fault does not block; see T3).
 6. L01 passed with the pilot kit.
 7. Quick restore check passed (NAS, and the real bucket under `aam-v2-test-restore...`).
-8. **Wizard rehearsal passed** (T9, `WIZARD_REHEARSAL.md`) on the machine the owner names, with the pilot installer.
+8. **The Sunday upgrade of the trial box ran through the setup exe** (the wizard's upgrade path, no pages, settings kept) with the pilot installer. The fresh wizard rehearsal is after the pilot (P251).
 9. **Trial box upgraded to the pilot build on Sun 12-06**; post-checks passed; night 3 (Sun 23:00) SUCCESS on
    both destinations on the pilot build, or the cause understood. Nights 1 and 2 SUCCESS before the upgrade.
 10. Checklist and survey updated (T5); the client confirmed the FY folders exist.
@@ -264,7 +270,7 @@ Real risks, accepted or to be decided:
 | The weekly full check at 366 GB may not fit the night (P247) | An unfinished check is retried (P224), data stays safe; watch the first weekend |
 | Restore has never run before Sunday | Gate 7; the full restore trial stays last (P248) |
 | The client's NAS, wake and shutdown are unproven (proof 5) | NAS left on, shutdown off, wake values empty at the pilot |
-| The wizard install has not been shown on any machine; the silent install has | Gate 8: wizard rehearsal before Monday on a machine the owner names (question 1). Fallback if it fails and cannot be fixed: the silent install with an answers file |
+| The fresh wizard install has not been shown on any machine; the silent install has | Not a pilot gate (P251). Mitigation: the filled answers file on the pen drive and the fallback of `INSTALL_DAY_CHECKLIST.md` step E (`aam.exe install --answers <file>` if a half-finished wizard already wrote `config.toml`) |
 | The upgrade path that will carry final v1 to the client is first proven on 12-06 | Rehearsal and real upgrade on Sunday as planned; Thursday re-checks |
 
 Deferred, not blockers:
@@ -277,7 +283,7 @@ Deferred, not blockers:
 - Clean install, Defender scan, domain-controller test, full restore trial: last (P248).
 - Proof 5 at the client: just before final go-live (P235).
 
-Never, in any step: the real install outside section T8 and the Sunday upgrade; a fresh wizard install on the trial box; `cleanup --purge`; deleting logs
+Never, in any step: the real install outside section T8 and the Sunday upgrade; a fresh wizard install on the trial box before the owner formats it (P251); `cleanup --purge`; deleting logs
 or evidence; a box restart in the night window or during a run; the GCS key printed or committed; client names,
 hosts or addresses in documents; anything from `docs/client server evidance/` committed.
 
@@ -287,18 +293,11 @@ Answered (P250, recorded in `DECISIONS.md`):
 
 - ~~First upload on Monday~~: the archive by hand, the current FY folder(s) by the program (answer 1). Trial B dropped.
 - ~~Pilot binary and real nights~~: the trial box is upgraded on Sun 12-06 (answer 2).
-- ~~Wizard or silent install~~: the wizard (answer 3); the rehearsal machine is open below.
+- ~~Wizard or silent install~~: the wizard (answer 3); the fresh rehearsal is after the pilot on the formatted trial server (P251).
 - ~~Proof 15 and the dashboard actions on Thu 12-10~~: kept as a re-check plus T8 (answer 2).
 
 Open:
 
-1. **Which machine for the wizard rehearsal?** The wizard needs a machine with no `%ProgramData%\AAM\config.toml`
-   (with one it only upgrades, and shows no pages). The trial box has the real install, so a fresh wizard install
-   there would mean removing it: not allowed. Options, best first: (a) a clean Windows Server 2016 virtual machine
-   or spare machine, a real service, a test bucket prefix `aam-v2-test...`, a small source with two FY folders, a
-   NAS folder on the dev PC; (b) the dev PC, only with a held install (both schedules set to `manual` straight
-   after, uninstall `--keep-data` at the end), because it is the NAS of the lanes and the real night; (c) only a
-   dry walk of the pages on any machine without an install, cancelled before the files are copied (it proves the
-   screens and their checks, not the install). Recommended: (a); if none exists by Sunday noon, (b) plus (c).
+1. ~~Which machine for the wizard rehearsal?~~ Answered (P251): the trial server, after the pilot, once the owner has formatted it and everything is final. Before the pilot, the Sunday trial-box upgrade runs through the setup exe (the wizard's upgrade path).
 2. **Who confirms, and when, that the client's FY folders are in place** (date of the move, who did it, Tally
    opened after it)? Install does not start without it.
