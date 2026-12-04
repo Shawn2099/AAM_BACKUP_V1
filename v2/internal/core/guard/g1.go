@@ -16,6 +16,9 @@ type Walk struct {
 	ParentMissing bool
 	Unlistable    bool
 	FirstFile     string
+	// SkippedDirs is the number of sub-folders the walk could not list. With no file found the source was not
+	// measured: FAILED AAM-SRC-02, never "empty" (review R1-7). A file found with skipped folders passes (P70).
+	SkippedDirs int
 }
 
 // G1Outcome is the control-flow result of G1.
@@ -50,6 +53,14 @@ func G1(w Walk, destFiles int64) (Verdict, G1Outcome) {
 			Verdict: "PASS",
 			Metrics: map[string]any{"first_file": w.FirstFile},
 		}, G1Pass
+	}
+	if w.SkippedDirs > 0 {
+		return Verdict{
+			Guard:   "G1",
+			Verdict: "FAIL",
+			Code:    "AAM-SRC-02",
+			Metrics: map[string]any{"skipped_dirs": w.SkippedDirs},
+		}, G1Fail
 	}
 	if destFiles > 0 {
 		return Verdict{

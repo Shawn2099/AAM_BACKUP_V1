@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"aam/internal/core/target"
 )
 
 var (
@@ -31,8 +33,18 @@ type WalkResult struct {
 	FirstSkipErr string
 }
 
-func isIgnored(name string, ignore []string) bool {
+// isIgnored reports whether the entry name (at rel, '/'-separated under the walk root) is ignored. A plain name
+// matches the entry's name in any letter case, at any depth, file or folder. An entry with '/', '*', '?' or '['
+// is an rclone tree-filter rule and is matched as the sync reads it (target.MatchTreeRule), so the walk skips
+// what the sync does not copy (review R1-1).
+func isIgnored(name, rel string, isDir bool, ignore []string) bool {
 	for _, ig := range ignore {
+		if strings.ContainsAny(ig, "/*?[") {
+			if target.MatchTreeRule(ig, rel, isDir) {
+				return true
+			}
+			continue
+		}
 		if strings.EqualFold(name, ig) {
 			return true
 		}
@@ -80,18 +92,18 @@ func FirstRegularFile(ctx context.Context, root string, ignore []string) (WalkRe
 				}
 			}
 			name := entry.Name()
-			if isIgnored(name, ignore) {
+			typ := entry.Type()
+			rel, err := filepath.Rel(root, filepath.Join(cur.dir, name))
+			if err != nil {
+				rel = filepath.Join(cur.dir, name)
+			}
+			if isIgnored(name, filepath.ToSlash(rel), typ.IsDir(), ignore) {
 				continue
 			}
-			typ := entry.Type()
 			if typ&fs.ModeSymlink != 0 || typ&fs.ModeIrregular != 0 {
 				continue
 			}
 			if typ.IsRegular() {
-				rel, err := filepath.Rel(root, filepath.Join(cur.dir, name))
-				if err != nil {
-					rel = filepath.Join(cur.dir, name)
-				}
 				res.FirstFile = rel
 				return res, nil
 			}
