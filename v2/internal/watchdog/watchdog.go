@@ -376,6 +376,23 @@ func (p *pass) databaseWork(db *store.DB, ntf Notifier, cfg *config.Config, plan
 		}
 	}
 
+	// The clock (PB1, PB2): while a clock episode is open and the service is healthy the morning check waits for
+	// the episode to end (MorningGated). A state that cannot be read never gates and never tolerates.
+	cs, csErr := db.ClockState(p.ctx)
+	if csErr != nil {
+		p.warn("clock state unreadable: morning check not deferred", "err", csErr.Error())
+	}
+	if MorningGated(cs.EpisodeOpen(), csErr == nil, plan.ServiceHealthy) {
+		p.info("clock episode open: morning check deferred until the clock is right")
+		return
+	}
+	// A recorded due time dated in the future was written while the clock was ahead: it is dropped (PB2). The
+	// morning check below closes the alert when nothing else is missed.
+	if kept, dropped := DropFutureMissed(p.st.MissedDue, p.now, csErr == nil && cs.ToleratesFutureStamps(p.now)); dropped {
+		p.info("missed record dated in the future dropped (written while the clock was ahead)")
+		p.st.MissedDue = kept
+	}
+
 	// Only scheduled destinations can stay missed: one switched to "manual" or "off" leaves the record (P165).
 	configured := map[string]bool{"cloud": cfg.DestScheduled("cloud"), "nas": cfg.DestScheduled("nas")}
 	readFailed := false
