@@ -22,7 +22,7 @@ param(
     [string]$EvidenceDir = '',
     [switch]$MorningCheckDone,
     [switch]$AcceptOpenIncidents,
-    [switch]$SkipPostRun,
+    [switch]$PostRun,
     [switch]$Rollback,
     [switch]$Confirm,
     [switch]$Worker
@@ -52,6 +52,12 @@ if (-not $EvidenceDir) {
         $EvidenceDir = Join-Path $EvRoot ('night7_upgrade_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
         if (-not $Confirm) { $EvidenceDir += '_dryrun' }
     }
+}
+if (-not $EvidenceDir) {
+    'Refused: no night-7 evidence folder with pre\hashes.txt found under C:\aam_trial_evidence; pass -EvidenceDir.'
+    'By hand (README section 6): & "C:\Program Files\AAM Backup\aam.exe" rollback   - or: Stop-Service AamBackup;'
+    'copy aam.exe.prev over aam.exe and rclone.exe.prev over rclone.exe; move run\maintenance.flag away; Start-Service AamBackup.'
+    exit 1
 }
 $StatusFile = Join-Path $EvidenceDir 'status.txt'
 $LogFile = Join-Path $EvidenceDir 'upgrade.log'
@@ -102,6 +108,17 @@ function Invoke-DoctorAsSystem([string]$OutFile) {
     if (-not (Test-Path $OutFile)) { return '' }
     return (Get-Content -LiteralPath $OutFile -Raw)
 }
+# Get-SvcState is what the upgrade re-applies and must leave as it was: service account and start type, the
+# watchdog task's program and arguments, and whether port 8443 listens. Spaces become '_' (hashes.txt format).
+function Get-SvcState {
+    $s = Get-CimInstance Win32_Service -Filter "Name='$Svc'" -ErrorAction SilentlyContinue
+    $task = Get-ScheduledTask -TaskPath '\AAM\' -TaskName 'Watchdog' -ErrorAction SilentlyContinue
+    $act = '-'
+    if ($task) { $act = ($task.Actions | ForEach-Object { "$($_.Execute) $($_.Arguments)" }) -join ';' }
+    $l = [bool](Get-NetTCPConnection -LocalPort 8443 -State Listen -ErrorAction SilentlyContinue)
+    $v = $(if ($s) { "account=$($s.StartName)|start=$($s.StartMode)|delayed=$($s.DelayedAutoStart)" } else { 'service=absent' }) + "|task=$act|listen8443=$l"
+    return ($v -replace '\s', '_')
+}
 function Read-PreHashes {
     $f = Join-Path $PreDir 'hashes.txt'
     $h = @{}
@@ -118,7 +135,7 @@ Installer SHA-256:  $InstallerSha256 (must match)
 New aam.exe SHA-256: $NewAamSha256 (dist\aam.exe of build B; checked after the upgrade)
 Evidence folder:    $EvidenceDir
 Steps:
-  1. Pre-checks (read-only; any FAIL is NO-GO): elevated; box time $('{0:D2}:{1:D2}' -f [int]($WindowStart/60), $WindowStart%60) to 12:30;
+  1. Pre-checks (read-only; any FAIL is NO-GO): elevated; box time 10:00 to 12:30;
      -MorningCheckDone given (night-6 morning check ticked in the deploy doc); last night's scheduled backup rows
      of nas and cloud SUCCESS; no RUNNING or QUEUED row of any job; no rclone.exe running from the install folder;
      no open incident (or -AcceptOpenIncidents); service Running, heartbeat under 2 minutes old, no maintenance.flag;
@@ -129,11 +146,11 @@ Steps:
      (the INSTALLED build A runs 'aam.exe install --upgrade --quiet --new-bin <staging>'; it does not wait for a
      running backup, which is why step 1 refuses one).
   4. Post-checks (any FAIL means roll back): installer exit 0; aam.exe = build B hash; aam.exe.prev and
-     rclone.exe.prev = the build-A hashes; service Running, LocalSystem, Automatic; heartbeat written after the
-     upgrade; maintenance.flag gone; config.toml and secrets.dpapi unchanged; watchdog task points at aam.exe;
-     port 8443 listening; doctor as SYSTEM has no FAIL beyond the pre-upgrade list; no new open incident;
-     $(if ($SkipPostRun) { 'post-upgrade backups SKIPPED (-SkipPostRun)' } else { 'one manual backup each to nas and cloud ends SUCCESS with runs.app_version of build B' }).
-  5. On a FAIL: the rollback commands are printed; run this script with -Rollback -Confirm (README section 5).
+     rclone.exe.prev = the build-A hashes; service Running; service account, start type, watchdog task action
+     and the 8443 listener the same as before the upgrade; heartbeat written after the upgrade; maintenance.flag
+     gone; config.toml and secrets.dpapi unchanged; doctor as SYSTEM has no FAIL beyond the pre-upgrade list;
+     no new open incident; $(if ($PostRun) { 'one manual backup each to nas and cloud ends SUCCESS with runs.app_version of build B (-PostRun)' } else { 'no manual backups (add -PostRun; otherwise night 7 is the first run on B)' }).
+  5. On a FAIL: the rollback commands are printed; run this script with -Rollback -Confirm (README section 6).
 "@
 }
 function Show-RollbackPlan {
@@ -147,7 +164,7 @@ Automatic choice, in this order:
      aam.exe and rclone.exe.prev (or $PreDir\rclone.exe) over rclone.exe; move a leftover maintenance.flag into
      the evidence folder; Start-Service $Svc
 Then: aam.exe = the pre-upgrade hash; service Running; heartbeat fresh; flag gone; doctor as SYSTEM no new FAIL;
-$(if ($SkipPostRun) { 'no post-rollback backup (-SkipPostRun)' } else { 'one manual backup each to nas and cloud SUCCESS' }).
+$(if ($PostRun) { 'one manual backup each to nas and cloud SUCCESS (-PostRun)' } else { 'no manual backups (add -PostRun)' }).
 "@
 }
 
@@ -193,6 +210,8 @@ function Invoke-PreChecks {
     $free = (Get-PSDrive C).Free
     Check $g '2 GB free on C:' ($free -gt 2GB) ('{0:N1} GB' -f ($free / 1GB))
     Check $g 'python for the read-only database copy' (Test-Path -LiteralPath $Python) $Python
+    # Recorded, not judged: the post-checks compare these with the values taken right before the upgrade.
+    Log ('service and task state now: ' + (Get-SvcState))
 }
 
 # ------------------------------------------------------------------ evidence snapshot
@@ -231,7 +250,9 @@ function Invoke-PostChecks([string]$Group, [datetime]$Since, [string]$WantAam, $
         if (-not ($running -and $hbOk -and $flagGone)) { Start-Sleep -Seconds 5 }
     }
     $s = Get-CimInstance Win32_Service -Filter "Name='$Svc'"
-    Check $Group 'service Running, LocalSystem, Automatic' ($running -and $s.StartName -eq 'LocalSystem' -and $s.StartMode -eq 'Auto') $(if ($s) { "$($s.State) $($s.StartName) $($s.StartMode)" } else { 'absent' })
+    Check $Group 'service Running' $running $(if ($s) { "$($s.State) $($s.StartName) $($s.StartMode)" } else { 'absent' })
+    $st = Get-SvcState
+    Check $Group 'service account, start type, watchdog task action, 8443 listener: same as before' ($st -eq $Pre['svc_state']) "now $st before $($Pre['svc_state'])"
     Check $Group 'heartbeat written after the step' $hbOk $(if (Test-Path $HeartbeatFile) { (Get-Item $HeartbeatFile).LastWriteTime.ToString('HH:mm:ss') } else { 'none' })
     Check $Group 'maintenance.flag gone' $flagGone ''
     $h = Get-UpgHash $AamExe
@@ -242,11 +263,6 @@ function Invoke-PostChecks([string]$Group, [datetime]$Since, [string]$WantAam, $
     }
     Check $Group 'config.toml unchanged' ((Get-UpgHash (Join-Path $DataRoot 'config.toml')) -eq $Pre['config.toml']) ''
     Check $Group 'secrets.dpapi unchanged' ((Get-UpgHash (Join-Path $DataRoot 'secrets.dpapi')) -eq $Pre['secrets.dpapi']) ''
-    $task = Get-ScheduledTask -TaskPath '\AAM\' -TaskName 'Watchdog' -ErrorAction SilentlyContinue
-    $act = $(if ($task) { $task.Actions[0].Execute } else { '' })
-    Check $Group 'watchdog task points at aam.exe' ($task -and $act.Trim('"') -ieq $AamExe) "$act"
-    $l = Get-NetTCPConnection -LocalPort 8443 -State Listen -ErrorAction SilentlyContinue
-    Check $Group 'dashboard port 8443 listening' ([bool]$l) ''
     $docOut = Invoke-DoctorAsSystem (Join-Path $EvidenceDir "doctor_system_$Group.txt")
     $fails = Get-UpgDoctorFails $docOut
     $base = @(($Pre['doctor_fails'] -split ',') | Where-Object { $_ -ne '' -and $_ -ne '-' })
@@ -256,7 +272,7 @@ function Invoke-PostChecks([string]$Group, [datetime]$Since, [string]$WantAam, $
     $preInc = @(($Pre['open_incidents'] -split ',') | Where-Object { $_ -ne '' -and $_ -ne '-' })
     $newInc = @($inc | Where-Object { $preInc -notcontains $_.key })
     Check $Group 'no new open incident' ($null -ne $inc -and $newInc.Count -eq 0) (($newInc | ForEach-Object { "$($_.fault_code) $($_.target)" }) -join '; ')
-    if (-not $SkipPostRun) {
+    if ($PostRun) {
         $max = 0
         $rows = Get-Rows 'runs' @('1')
         if ($rows -and $rows.Count -gt 0) { $max = [int]$rows[-1].id }
@@ -336,7 +352,9 @@ function Invoke-RollbackWork {
         if (Test-Path $FlagFile) { Move-Item $FlagFile (Join-Path $EvidenceDir ('maintenance.flag.moved_' + (Get-Date -Format 'HHmmss'))) }
         Start-Service -Name $Svc
     }
-    Invoke-PostChecks 'rollback' $t0 $pre['aam.exe'] $pre $false
+    Log ("rollback steps took {0} s" -f [int]((Get-Date) - $t0).TotalSeconds)
+    # Heartbeat must be newer than the end of the rollback steps (the restarted service writes it every 30 s).
+    Invoke-PostChecks 'rollback' (Get-Date) $pre['aam.exe'] $pre $false
 }
 
 # ------------------------------------------------------------------ upgrade worker
@@ -360,6 +378,7 @@ function Invoke-UpgradeWork {
         'secrets.dpapi'  = Get-UpgHash (Join-Path $DataRoot 'secrets.dpapi')
         'doctor_fails'   = $(if ($fails.Count) { $fails -join ',' } else { '-' })
         'open_incidents' = $(if ($inc -and $inc.Count) { ($inc | ForEach-Object { $_.key }) -join ',' } else { '-' })
+        'svc_state'      = Get-SvcState
     }
     Write-UpgUtf8 (Join-Path $PreDir 'hashes.txt') ((($pre.Keys | ForEach-Object { "$_=$($pre[$_] -replace '\s', '_')" }) -join "`r`n") + "`r`n")
     Log ('pre: ' + (($pre.Keys | ForEach-Object { "$_=$($pre[$_])" }) -join '; '))
@@ -399,7 +418,6 @@ if (-not $Worker) {
         exit 0
     }
     if (Test-UpgNightWindow (Get-Date)) { 'Refused: inside the night window 22:30-03:00.'; exit 1 }
-    if ($Rollback -and -not $EvidenceDir) { 'Refused: no night-7 evidence folder found; pass -EvidenceDir.'; exit 1 }
     New-Item -ItemType Directory -Force $EvidenceDir | Out-Null
     $wargs = @('-Python', $Python, '-EvidenceDir', $EvidenceDir, '-Confirm', '-Worker')
     if ($Installer) { $wargs += @('-Installer', $Installer) }
@@ -407,17 +425,24 @@ if (-not $Worker) {
     if ($NewAamSha256) { $wargs += @('-NewAamSha256', $NewAamSha256) }
     if ($MorningCheckDone) { $wargs += '-MorningCheckDone' }
     if ($AcceptOpenIncidents) { $wargs += '-AcceptOpenIncidents' }
-    if ($SkipPostRun) { $wargs += '-SkipPostRun' }
+    if ($PostRun) { $wargs += '-PostRun' }
     if ($Rollback) { $wargs += '-Rollback' }
-    $procId = Start-UpgDetached -ScriptPath $PSCommandPath -ScriptArgs $wargs -WorkDir $EvidenceDir
-    "started worker pid $procId; following $StatusFile (Ctrl+C stops only the following, not the worker)"
+    $console = Join-Path $EvidenceDir 'worker_console.log'
+    $procId = Start-UpgDetached -ScriptPath $PSCommandPath -ScriptArgs $wargs -WorkDir $EvidenceDir -ConsoleLog $console
+    "started worker (cmd.exe pid $procId); following $StatusFile (Ctrl+C stops only the following, not the worker)"
     $lastText = ''
     for ($i = 0; $i -lt 360; $i++) {
         Start-Sleep -Seconds 10
+        $alive = [bool](Get-Process -Id $procId -ErrorAction SilentlyContinue)
         if (Test-Path $StatusFile) {
             $txt = (Get-Content -LiteralPath $StatusFile -Raw).Trim()
             if ($txt -ne $lastText) { $txt; $lastText = $txt }
             if ($txt -match 'DONE|NO-GO|stop\.request|ERROR') { break }
+        }
+        if (-not $alive) {
+            "The worker has ended without a final status. Its console output ($console):"
+            if (Test-Path $console) { Get-Content -LiteralPath $console -Tail 40 }
+            break
         }
     }
     if (Test-Path $ResultsFile) { ''; Get-Content -LiteralPath $ResultsFile }

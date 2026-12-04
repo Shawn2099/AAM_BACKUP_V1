@@ -1,6 +1,6 @@
 # Night-7 upgrade of the 14-night install: plan, rehearsal, go/no-go, rollback
 
-Written 2026-12-04 on branch `upgrade-night7`, from `aam-rclone-go` `6a5a435`. Scripts and documents only: nothing has run on the trial box yet. Decision P216: the 14-night install is upgraded once, around night 7, to the build with P211 to P215. This is also the first upgrade over a running service on Server 2016 (gate G6, `V1_READINESS.md` gap 2). The nights before and after the upgrade both count toward G4.
+Written 2026-12-04 on branch `upgrade-night7`, from `aam-rclone-go` `6a5a435`. Scripts and documents only: nothing has run on the trial box yet. The scripts were checked with the PowerShell parser and `Get-Command -Syntax`. Their helpers (the database copy query, argument quoting, the doctor parser) were run on the dev PC. The dry run of the real script was run on the dev PC, where it says NO-GO because there is no install. Nothing has run end to end; the rehearsal is the first real run. Decision P216: the 14-night install is upgraded once, around night 7, to the build with P211 to P215. This is also the first upgrade over a running service on Server 2016 (gate G6, `V1_READINESS.md` gap 2). The nights before and after the upgrade both count toward G4.
 
 | File | What it is |
 |---|---|
@@ -34,7 +34,7 @@ Night numbering: install 2026-12-04 07:40; night 1 = 2026-12-04 23:00; night 6 =
 | Tue 12-08 or Wed 12-09, 10:00 to 18:00 | Rehearsal on the box (section 4): about 45 min, with 90 min allowed. Review `results.tsv`. Main session decides GO for the real upgrade. | Agent; main session |
 | Thu 12-10, about 07:00 | Night-6 morning check (deploy doc checklist) and evidence snapshot. | Agent |
 | Thu 12-10 10:00 | Dry run: `upgrade_real_night7.ps1 ... -MorningCheckDone` (no `-Confirm`). It must say GO. | Main session |
-| Thu 12-10 10:05 to 12:30 (latest start) | `... -Confirm`: the upgrade takes about 2 min; post-checks with two manual backups about 10 min. | Main session |
+| Thu 12-10 10:05 to 12:30 (latest start) | `... -Confirm`: the upgrade takes about 2 min, the post-checks about 5 min (about 10 with `-PostRun`). | Main session |
 | By 13:00 | If any post-check FAILs: `-Rollback -Confirm` (section 6). | Main session |
 | Thu 12-10 23:00 | Night 7 runs on build B. Quiet window 22:30 to 03:00: no work on the box. | none |
 | Fri 12-11 morning | Night-7 check (section 7). | Agent |
@@ -83,11 +83,11 @@ At the end, the lab service is uninstalled with `--keep-data`, and the evidence 
 
 | Stage | What | Expected |
 |---|---|---|
-| S1 | Install A as the lab service | exit 0; service running |
+| S1 | Install A as the lab service, then set `cloud.bwlimit = '1M'` and restart it (config is read only at start) | exit 0; service running |
 | S2 | One backup on A | SUCCESS; the cloud copy matches the source; baselines taken (doctor FAIL list, `config.toml` and `secrets.dpapi` hashes) |
 | S3 | Upgrade A to B, idle, run by the installed A (**the night-7 case**) | exit 0; `aam.exe` = B; `aam.exe.prev` = A; `rclone.exe.prev` present; service running; heartbeat fresh; flag gone; config and secrets unchanged; no doctor FAIL beyond the baseline; next backup SUCCESS with `app_version` B |
 | S4 | `aam rollback` B to A (**the night-7 fallback**) | exit 0; `aam.exe` = A; service healthy; config and secrets unchanged; backup SUCCESS with `app_version` A |
-| S5 | Upgrade A to B over a RUNNING backup (bandwidth limit 1M, 120 MB of new files) | NOTE records what happened. Expected with A: it does not wait, the row ends ABANDONED with reason `upgrade` (I4). The cut row must not stay RUNNING; the follow-up run (product retry, or a manual run) must be SUCCESS; the cloud copy must match the source |
+| S5 | Upgrade A to B over a RUNNING backup (120 MB of new files at 1 MB/s). The row is read again right before the upgrade; if it is no longer RUNNING, the case is inconclusive (FAIL on that check) | NOTE records what happened. Expected with A: it does not wait, the row ends ABANDONED with reason `upgrade` (I4). The cut row must not stay RUNNING; the follow-up run (product retry, or a manual run) must be SUCCESS; the cloud copy must match the source. A failure in S5 is recorded and S6 still runs (B is put on first if needed) |
 | S6 | Failed upgrade B to a broken B (a file that is not a program) | exit not 0; "previous version is back"; `aam.exe` = B; service healthy; backup SUCCESS. **Expected FAIL:** "aam.exe.prev still holds build A" (UPG-1) |
 | S7 | `aam rollback` | If `.prev` exists, back to A. With UPG-1 it is gone, so the rollback refuses with "nothing to roll back to" (NOTE) and B keeps running |
 | S8 | Uninstall the lab service, data kept; copy the evidence | service gone; real install untouched |
@@ -103,7 +103,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File $s @a              # dry run
 powershell -NoProfile -ExecutionPolicy Bypass -File $s @a -Confirm     # act (detached worker; this window follows status.txt)
 ```
 
-**GO only when all of these hold** (the script checks each one; any FAIL means NO-GO):
+**GO only when all of these hold.** Items 1, 10 and 11 are human checks. The script checks the rest, and any FAIL is NO-GO.
 1. The rehearsal passed, as in section 4, and the main session said GO.
 2. Box time is 10:00 to 12:30 (the latest start, which leaves 30 minutes for a rollback before 13:00). The script refuses 22:30 to 03:00 in any case.
 3. The night-6 morning check is ticked in the deploy doc (`-MorningCheckDone`).
@@ -114,6 +114,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File $s @a -Confirm     # act (de
 8. The installer's SHA-256 matches. The installed `aam.exe` is not already B, and there is no `aam.exe.prev` yet.
 9. At least 2 GB is free on C:, and Python is present.
 10. Nobody else is working on the box at that time: no lane or scale test using E:, and no other agent on the box.
+11. At commit B, the upgrade command line in `v2/installer/aam.iss` (`install --upgrade --quiet --new-bin <dir> --report <file>`) uses only flags that build A's `install` accepts. A has `--answers`, `--quiet`, `--report`, `--upgrade` and `--new-bin` (`git show 45bbd4d:v2/internal/cli/cmd_install.go`), and the line at `6a5a435` fits. Check this again if `g8-r6-r8-i4` or another merge changes `aam.iss`. A flag A does not know makes A exit 2 (usage) before anything is changed, but the upgrade is then not done.
 
 Then the worker:
 1. Takes the evidence snapshot to `C:\aam_trial_evidence\night7_upgrade_<time>\pre`. It holds:
@@ -129,12 +130,12 @@ Then the worker:
 **Post-checks** (any FAIL means roll back):
 1. The installer exits 0, and the setup log says `aam.exe install exit code: 0`.
 2. `aam.exe` = B's hash. `aam.exe.prev` and `rclone.exe.prev` = the hashes of A.
-3. The service is Running as LocalSystem with Automatic start. The heartbeat was written after the upgrade. `maintenance.flag` is gone (the new service deletes it at start).
-4. `config.toml` and `secrets.dpapi` are unchanged.
-5. `\AAM\Watchdog` runs `aam.exe`, and port 8443 is listening.
+3. The service is Running. The heartbeat was written after the upgrade. `maintenance.flag` is gone (the new service deletes it at start).
+4. The service account, start type (delayed start included), the `\AAM\Watchdog` program and arguments, and the 8443 listener are the same as just before the upgrade. They are compared with the values recorded in `pre\hashes.txt`, not with expected text.
+5. `config.toml` and `secrets.dpapi` are unchanged.
 6. Doctor as SYSTEM shows no FAIL that was not already in the pre-upgrade list (at deploy that list was only `secrets`).
 7. No new open incident.
-8. One manual backup each to nas and to cloud ends SUCCESS with `app_version` 2.0.1. This is a daytime extra run on small data, as at deploy; it is not a night. Leave it out with `-SkipPostRun`.
+8. **Only with `-PostRun` (the coordinator decides):** one manual backup each to nas and to cloud ends SUCCESS with `app_version` 2.0.1. This proves B before night 7 and leaves time to roll back the same morning. But it is an extra daytime run inside the G4 soak, and if it fails it opens an incident and sends mail. Without `-PostRun`, night 7 is the first run on B.
 
 ## 6. Rollback
 
@@ -150,7 +151,7 @@ The worker takes a new evidence snapshot first. Then:
   3. **Move** (never delete) a leftover `maintenance.flag` into the evidence folder.
   4. `Start-Service AamBackup`.
 
-After either path, the same post-checks run, expecting A's hash, plus the two manual backups. If the script itself cannot run, the same steps by hand are printed in `upgrade.log` after a failed post-check.
+After either path, the same post-checks run, expecting A's hash, and the two manual backups run only with `-PostRun`. If the script itself cannot run, the same steps by hand are printed in `upgrade.log` after a failed post-check.
 
 When to roll back:
 - Any post-check FAIL.
@@ -162,7 +163,7 @@ A rollback keeps the 14-night count (G4 counts the nights before and after, and 
 ## 7. Night-7 morning check (Fri 2026-12-11)
 
 Run the deploy doc's morning check (`experiments/2026-12-04_trial_14night_deploy.md`), plus:
-1. In `runs`, the two `scheduled` backup rows for 2026-12-10 23:00 (nas and cloud) are `SUCCESS` with `app_version` 2.0.1, both ended before 06:00. There are no ABANDONED rows with reason `upgrade` after the upgrade's manual runs.
+1. In `runs`, the two `scheduled` backup rows for 2026-12-10 23:00 (nas and cloud) are `SUCCESS` with `app_version` 2.0.1, both ended before 06:00. There are no ABANDONED rows with reason `upgrade`.
 2. No new incident. `notifications` shows nothing unexpected.
 3. Heartbeat is fresh. `\AAM\Watchdog` last result is 0, and `watchdog_state.json` is recent. There is no `maintenance.flag`.
 4. `aam.exe` still has B's hash, and `aam.exe.prev` still has A's (the rollback target is kept).
@@ -172,7 +173,7 @@ Run the deploy doc's morning check (`experiments/2026-12-04_trial_14night_deploy
 
 ## 8. What counts, and findings
 
-**G4 (14 real nights).** Nights 1 to 6 on A and nights 7 to 14 on B all count (P216). Each counts when its morning check is clean. The daytime manual runs after the upgrade are neither nights nor failures. If the upgrade makes night 7 MISSED or FAILED, that night is a failure, judged like any other.
+**G4 (14 real nights).** Nights 1 to 6 on A and nights 7 to 14 on B all count (P216). Each counts when its morning check is clean. Daytime manual runs (`-PostRun`) are not nights. If the upgrade makes night 7 MISSED or FAILED, that night is a failure, judged like any other.
 
 **G6 (installer).** This upgrade is the evidence for "upgrade from one v1 build to the next over a running service on Server 2016" when all three hold:
 - the installer exits 0 and every post-check is PASS;

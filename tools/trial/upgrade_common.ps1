@@ -43,6 +43,7 @@ function Invoke-UpgExe {
 }
 
 function Get-UpgHash([string]$Path) {
+    if ([string]::IsNullOrEmpty($Path)) { return 'absent' }
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return 'absent' }
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
 }
@@ -60,9 +61,19 @@ function Copy-UpgDb([string]$DataRoot, [string]$Into) {
 function Get-UpgDbRows {
     param([string]$DataRoot, [string]$Into, [string]$Python, [string]$Query, [string[]]$Extra = @())
     $py = Join-Path $PSScriptRoot 'upgrade_db_query.py'
-    try { $copy = Copy-UpgDb $DataRoot $Into } catch { return $null }
-    $r = Invoke-UpgExe -File $Python -ArgList (@('-I', $py, $copy, $Query) + $Extra) -TimeoutSec 120
-    if ($r.Exit -ne 0) { return $null }
+    # A copy of a live WAL database can be torn (copied mid-checkpoint): try up to three fresh copies.
+    $r = $null
+    for ($try = 1; $try -le 3; $try++) {
+        $copy = $null
+        try { $copy = Copy-UpgDb $DataRoot $Into } catch { $copy = $null }
+        if ($copy) {
+            $r = Invoke-UpgExe -File $Python -ArgList (@('-I', $py, $copy, $Query) + $Extra) -TimeoutSec 120
+            if ($r.Exit -eq 0) { break }
+        }
+        $r = $null
+        Start-Sleep -Seconds 2
+    }
+    if ($null -eq $r) { return $null }
     $lines = @($r.Out -split "`r?`n" | Where-Object { $_ -ne '' })
     if ($lines.Count -lt 1) { return $null }
     $head = $lines[0] -split "`t"
@@ -131,9 +142,12 @@ function Write-UpgUtf8([string]$Path, [string]$Text) {
 
 # Start-UpgDetached starts this PowerShell script again as a separate process (Win32_Process.Create), so it
 # survives the end of an ssh session (Start-Process inside ssh is killed when ssh ends; deploy doc note 8).
-function Start-UpgDetached([string]$ScriptPath, [string[]]$ScriptArgs, [string]$WorkDir) {
-    $cmd = 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ' + (Format-UpgArg $ScriptPath) + ' ' +
+# Everything the worker prints, including a failure before its own logging starts, is appended to ConsoleLog
+# (as tools/harness/box_lane.ps1 does). It returns the process id of the cmd.exe that holds the worker.
+function Start-UpgDetached([string]$ScriptPath, [string[]]$ScriptArgs, [string]$WorkDir, [string]$ConsoleLog) {
+    $ps = 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ' + (Format-UpgArg $ScriptPath) + ' ' +
         (($ScriptArgs | ForEach-Object { Format-UpgArg $_ }) -join ' ')
+    $cmd = 'cmd.exe /c "' + $ps + ' >> "' + $ConsoleLog + '" 2>&1"'
     $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd; CurrentDirectory = $WorkDir }
     if ($r.ReturnValue -ne 0) { throw "Win32_Process.Create failed, code $($r.ReturnValue)" }
     return $r.ProcessId

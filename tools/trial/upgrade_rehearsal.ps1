@@ -288,8 +288,8 @@ if (-not $Worker) {
     if (-not $Start) { 'Nothing started (add -Start).'; exit 0 }
     New-Item -ItemType Directory -Force $Root | Out-Null
     $wargs = @('-KitA', $KitA, '-KitB', $KitB, '-Root', $Root, '-Source', $Source, '-Python', $Python, '-Port', [string]$Port, '-Worker')
-    $procId = Start-UpgDetached -ScriptPath $PSCommandPath -ScriptArgs $wargs -WorkDir $Root
-    "started worker pid $procId; status: $StatusFile; log: $LogFile; stop: New-Item $StopFile"
+    $procId = Start-UpgDetached -ScriptPath $PSCommandPath -ScriptArgs $wargs -WorkDir $Root -ConsoleLog (Join-Path $Root 'worker_console.log')
+    "started worker (cmd.exe pid $procId); status: $StatusFile; log: $LogFile; console: $(Join-Path $Root 'worker_console.log'); stop: New-Item $StopFile"
     exit 0
 }
 
@@ -359,6 +359,13 @@ try {
     Check 'S1' 'install A exit 0' $(if ($r.Exit -eq 0) { 'PASS' } else { 'FAIL' }) "exit $($r.Exit)"
     if ($r.Exit -ne 0) { throw 'install of build A failed' }
     Check 'S1' 'lab service running' $(if (Wait-ServiceRunning) { 'PASS' } else { 'FAIL' }) $SvcName
+    # cloud.bwlimit 1M for every run, so the S5 backup runs long enough to be cut. The service reads config.toml
+    # only at start (P227), so it is set now, with a restart, before any baseline is taken.
+    Stop-Service -Name $SvcName
+    (Get-Service -Name $SvcName).WaitForStatus('Stopped', [TimeSpan]::FromMinutes(6))
+    Set-CloudBwLimit '1M'
+    Start-Service -Name $SvcName
+    Check 'S1' 'lab service running with cloud.bwlimit 1M' $(if (Wait-ServiceRunning) { 'PASS' } else { 'FAIL' }) $SvcName
     Assert-RealUnchanged 'S1'
 
     # ---------------- S2 backup on A, baselines
@@ -403,64 +410,77 @@ try {
     # ---------------- S5 upgrade A -> B over a running backup
     if (Test-Stop) { throw 'stopped' }
     Set-Status 'S5 upgrade A -> B over a running backup'
-    Set-CloudBwLimit '1M'
-    New-SourceFiles (Join-Path $Source "$FY\Clients\Beta") 120 1024 'beta'
-    $CfgHash5 = Get-UpgHash (Join-Path $LabHome 'config.toml')
-    $since = Get-MaxRunId
-    $r = Lab @('run', 'backup', '--target', 'cloud')
-    if ($r.Exit -ne 0) { throw "S5: run backup not queued: $($r.Out)" }
-    $deadline = (Get-Date).AddSeconds(300); $running = $null
-    while ((Get-Date) -lt $deadline) {
-        $rows = Get-Runs 10
-        $running = @($rows | Where-Object { [int]$_.id -gt $since -and $_.status -eq 'RUNNING' })
-        if ($running.Count -gt 0 -and (Get-UpgRcloneProcs $Bin).Count -gt 0) { break }
-        Start-Sleep -Seconds 3
+    # A failure inside S5 is recorded and the rehearsal goes on to S6 (unless the real install changed).
+    try {
+        New-SourceFiles (Join-Path $Source "$FY\Clients\Beta") 120 1024 'beta'
+        $since = Get-MaxRunId
+        $r = Lab @('run', 'backup', '--target', 'cloud')
+        if ($r.Exit -ne 0) { throw "run backup not queued: $($r.Out)" }
+        $deadline = (Get-Date).AddSeconds(300); $running = @()
+        while ((Get-Date) -lt $deadline) {
+            $rows = Get-Runs 10
+            $running = @($rows | Where-Object { [int]$_.id -gt $since -and $_.status -eq 'RUNNING' })
+            if ($running.Count -gt 0 -and (Get-UpgRcloneProcs $Bin).Count -gt 0) { break }
+            Start-Sleep -Seconds 3
+        }
+        if ($running.Count -eq 0) { throw 'the backup did not reach RUNNING with rclone copying within 5 minutes' }
+        Start-Sleep -Seconds 15
+        $cutId = [int]$running[0].id
+        # Re-read the row right before the upgrade: the case is only conclusive if it is still RUNNING.
+        $pre = Get-UpgDbRows -DataRoot $LabHome -Into $Work -Python $Python -Query 'run' -Extra @([string]$cutId)
+        $stillRunning = ($null -ne $pre -and $pre.Count -gt 0 -and $pre[0].status -eq 'RUNNING' -and (Get-UpgRcloneProcs $Bin).Count -gt 0)
+        Check 'S5' 'backup RUNNING with rclone copying right before the upgrade' $(if ($stillRunning) { 'PASS' } else { 'FAIL' }) ("run id $cutId (if FAIL the case is inconclusive)`n" + (Format-UpgRuns $pre))
+        $u = Upgrade 'S5' $StageB
+        Check 'S5' 'upgrade exit 0' $(if ($u.Exit -eq 0) { 'PASS' } else { 'FAIL' }) "exit $($u.Exit) in $($u.Seconds) s"
+        Check-Healthy 'S5' $u.End $HashB $HashA
+        Check-Kept 'S5' $CfgHash $SecHash
+        Start-Sleep -Seconds 60
+        $cut = Get-UpgDbRows -DataRoot $LabHome -Into $Work -Python $Python -Query 'run' -Extra @([string]$cutId)
+        $cutRow = $null
+        if ($null -ne $cut -and $cut.Count -gt 0) { $cutRow = $cut[0] }
+        $how = 'unknown'
+        if ($cutRow) {
+            $endedBefore = $false
+            if ($cutRow.ended_at) { try { $endedBefore = ([datetime]::Parse($cutRow.ended_at) -lt $u.Start) } catch { } }
+            if (-not $stillRunning) { $how = 'inconclusive: the run was no longer running when the upgrade started' }
+            elseif ($cutRow.status -eq 'SUCCESS' -and -not $endedBefore) { $how = 'the product WAITED: the run finished during the upgrade, before the service stopped' }
+            elseif ($cutRow.status -in @('RUNNING', 'QUEUED')) { $how = 'the run row is still ' + $cutRow.status + ' after the upgrade' }
+            else { $how = "the product did NOT wait: the run was cut ($($cutRow.status), reason $($cutRow.status_reason)) (I4)" }
+        }
+        Check 'S5' 'upgrade over a running backup: behaviour' 'NOTE' ("$how; upgrade took $($u.Seconds) s`n" + (Format-UpgRuns $cut))
+        Check 'S5' 'cut run row ended (not left RUNNING)' $(if ($cutRow -and $cutRow.status -notin @('RUNNING', 'QUEUED')) { 'PASS' } else { 'FAIL' }) (Format-UpgRuns $cut)
+        # Follow-up: the product's own retry (reason upgrade) or, if none was queued, a manual run.
+        $rows = $null
+        if ($cutRow -and $cutRow.status -ne 'SUCCESS') { $rows = Wait-Backup $cutId 1200 }
+        if ($null -ne $rows -and $rows.Count -gt 0) {
+            $bad = @($rows | Where-Object { $_.status -ne 'SUCCESS' })
+            Check 'S5' 'follow-up run after the cut ended SUCCESS' $(if ($bad.Count -eq 0) { 'PASS' } else { 'FAIL' }) (Format-UpgRuns $rows)
+        } else {
+            Check 'S5' 'product queued a follow-up run' 'NOTE' 'no follow-up row (or the run was not cut); running one by hand'
+            $null = Run-Backup 'S5' $AppB
+        }
+        Check-CloudCopy 'S5' $FY
+        $null = Check-Doctor 'S5' $BaseFails
+    } catch {
+        Check 'S5' 'stage completed' 'FAIL' $_.Exception.Message
     }
-    if ($running.Count -eq 0) { throw 'S5: the backup did not reach RUNNING with rclone copying within 5 minutes' }
-    Start-Sleep -Seconds 15
-    $cutId = [int]$running[0].id
-    Check 'S5' 'backup RUNNING with rclone copying before the upgrade' 'PASS' "run id $cutId"
-    $u = Upgrade 'S5' $StageB
-    Check 'S5' 'upgrade exit 0' $(if ($u.Exit -eq 0) { 'PASS' } else { 'FAIL' }) "exit $($u.Exit) in $($u.Seconds) s"
-    Check-Healthy 'S5' $u.End $HashB $HashA
-    Check-Kept 'S5' $CfgHash5 $SecHash
-    Start-Sleep -Seconds 60
-    $cut = Get-UpgDbRows -DataRoot $LabHome -Into $Work -Python $Python -Query 'run' -Extra @([string]$cutId)
-    $cutRow = $null
-    if ($null -ne $cut -and $cut.Count -gt 0) { $cutRow = $cut[0] }
-    $how = 'unknown'
-    if ($cutRow) {
-        if ($cutRow.status -eq 'SUCCESS') { $how = 'the product WAITED: the run finished before the service stopped' }
-        elseif ($cutRow.status -in @('RUNNING', 'QUEUED')) { $how = 'the run row is still ' + $cutRow.status + ' after the upgrade' }
-        else { $how = "the product did NOT wait: the run was cut ($($cutRow.status), reason $($cutRow.status_reason)) (I4)" }
-    }
-    Check 'S5' 'upgrade over a running backup: behaviour' 'NOTE' ("$how; upgrade took $($u.Seconds) s`n" + (Format-UpgRuns $cut))
-    Check 'S5' 'cut run row ended (not left RUNNING)' $(if ($cutRow -and $cutRow.status -notin @('RUNNING', 'QUEUED')) { 'PASS' } else { 'FAIL' }) (Format-UpgRuns $cut)
-    # Follow-up: the product's own retry (reason upgrade) or, if none was queued, a manual run.
-    $rows = $null
-    if ($cutRow -and $cutRow.status -ne 'SUCCESS') { $rows = Wait-Backup $cutId 1200 }
-    if ($null -ne $rows -and $rows.Count -gt 0) {
-        $bad = @($rows | Where-Object { $_.status -ne 'SUCCESS' })
-        Check 'S5' 'follow-up run after the cut ended SUCCESS' $(if ($bad.Count -eq 0) { 'PASS' } else { 'FAIL' }) (Format-UpgRuns $rows)
-    } else {
-        Check 'S5' 'product queued a follow-up run' 'NOTE' 'no follow-up row within 20 minutes; running one by hand'
-        $null = Run-Backup 'S5' $AppB
-    }
-    Set-CloudBwLimit ''
-    Check-CloudCopy 'S5' $FY
-    $null = Check-Doctor 'S5' $BaseFails
     Assert-RealUnchanged 'S5'
+    # S6 needs build B installed; if S5 left A in place, put B on first.
+    if ((Get-UpgHash $Aam) -ne $HashB) {
+        $u = Upgrade 'S5b' $StageB
+        Check 'S5' 'B installed before S6 (repair upgrade)' $(if ($u.Exit -eq 0 -and (Get-UpgHash $Aam) -eq $HashB) { 'PASS' } else { 'FAIL' }) "exit $($u.Exit)"
+        if ((Get-UpgHash $Aam) -ne $HashB) { throw 'build B is not installed: S6 and S7 cannot run' }
+    }
 
     # ---------------- S6 failed upgrade B -> broken
     if (Test-Stop) { throw 'stopped' }
     Set-Status 'S6 failed upgrade B -> broken B (run by the installed B)'
-    $CfgHash6 = Get-UpgHash (Join-Path $LabHome 'config.toml')
     $prevBefore = Get-UpgHash ($Aam + '.prev')
     $u = Upgrade 'S6' $StageBroken
     Check 'S6' 'failed upgrade exits non-zero' $(if ($u.Exit -ne 0) { 'PASS' } else { 'FAIL' }) "exit $($u.Exit) in $($u.Seconds) s"
     Check 'S6' 'report says the previous version is back' $(if ($u.Out -match 'previous version is back') { 'PASS' } else { 'FAIL' }) ''
     Check-Healthy 'S6' $u.End $HashB ''
-    Check-Kept 'S6' $CfgHash6 $SecHash
+    Check-Kept 'S6' $CfgHash $SecHash
     $prevAfter = Get-UpgHash ($Aam + '.prev')
     Check 'S6' 'aam.exe.prev still holds build A after the failed upgrade (finding UPG-1)' $(if ($prevAfter -eq $prevBefore) { 'PASS' } else { 'FAIL' }) "before $prevBefore after $prevAfter"
     $null = Run-Backup 'S6' $AppB
