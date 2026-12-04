@@ -325,12 +325,12 @@ $steps = @(
     @{ n = 'churn';          latest = '20:45'; f = { param($o) StepChurn $o ($Seed + 1) } },
     @{ n = 'nas_churn';      latest = '20:50'; f = { param($o) StepAam @('run', 'backup', '--target', 'nas') $o } },
     @{ n = 'calib';          latest = '21:10'; f = { param($o) StepCalib $o } },
-    @{ n = 'audit_nas';      latest = '17:45'; f = { param($o) StepAam @('run', 'weekly_audit', '--target', 'nas') $o } },
+    @{ n = 'audit_nas';      latest = '17:15'; f = { param($o) StepAam @('run', 'weekly_audit', '--target', 'nas') $o } },
     @{ n = 'cloud_first';    latest = '16:45'; f = { param($o) StepAam @('run', 'backup', '--target', 'cloud') $o } },
     @{ n = 'cloud_nochange'; latest = '20:45'; f = { param($o) StepAam @('run', 'backup', '--target', 'cloud') $o } },
     @{ n = 'churn2';         latest = '20:45'; f = { param($o) StepChurn $o ($Seed + 2) } },
     @{ n = 'cloud_churn';    latest = '21:00'; f = { param($o) StepAam @('run', 'backup', '--target', 'cloud') $o } },
-    @{ n = 'audit_cloud';    latest = '17:45'; f = { param($o) StepAam @('run', 'weekly_audit', '--target', 'cloud') $o } },
+    @{ n = 'audit_cloud';    latest = '17:15'; f = { param($o) StepAam @('run', 'weekly_audit', '--target', 'cloud') $o } },
     @{ n = 'listing';        latest = '21:20'; f = { param($o) StepListing $o } },
     @{ n = 'collect';        latest = '21:40'; f = { param($o) StepCollect $o } }
 )
