@@ -13,8 +13,8 @@ import (
 // A later upgrade B -> C that fails after the swap removes aam.exe.prev (A), renames B to aam.exe.prev, and on
 // abort renames that back to aam.exe: B runs again, but aam.exe.prev is gone, so `aam rollback` answers
 // "nothing to roll back to" and the last different good build (A) is lost. RUNBOOK section 6 promises that
-// `aam rollback` still returns to the last different good build. This test fails on the current code; it is a
-// report, not a fix (P217: the fix is the coordinator's call).
+// `aam rollback` still returns to the last different good build. Fixed: Upgrade sets the earlier .prev aside as
+// .prev.keep and puts it back on abort.
 func TestUpgradeFailureKeepsEarlierPrev(t *testing.T) {
 	p, newBinB := upgradeFixture(t) // installed: old-aam (A), old-rclone; staged: new-aam (B), new-rclone
 	fw := &lifecycleFakeWin{elevated: true}
@@ -39,6 +39,15 @@ func TestUpgradeFailureKeepsEarlierPrev(t *testing.T) {
 	}
 	if got := readStr(t, p.AamExe()); got != "new-aam" {
 		t.Fatalf("after the failed upgrade aam.exe = %q, want new-aam (B) back", got)
+	}
+
+	for _, f := range []string{p.AamExe() + ".prev.keep", p.RcloneExe() + ".prev.keep"} {
+		if _, err := os.Stat(f); !os.IsNotExist(err) {
+			t.Errorf("%s left behind after the failed upgrade", f)
+		}
+	}
+	if got := readStr(t, p.RcloneExe()+".prev"); got != "old-rclone" {
+		t.Errorf("after the failed upgrade rclone.exe.prev = %q, want old-rclone", got)
 	}
 
 	// The rollback target A must still be there.

@@ -8,7 +8,7 @@ Written 2026-12-04 on branch `upgrade-night7`, rebased on `aam-rclone-go` `64ce3
 | `tools/trial/upgrade_real_night7.ps1` | The real upgrade of `AamBackup`. Without `-Confirm` it prints the plan and runs the read-only pre-checks; with `-Confirm` it acts. `-Rollback` rolls back. |
 | `tools/trial/upgrade_common.ps1` | Helpers shared by both scripts (dot-sourced). |
 | `tools/trial/upgrade_db_query.py` | Read-only queries on a **copy** of `aam.db`: runs, RUNNING/QUEUED rows, open incidents. |
-| `v2/internal/setup/upgrade_prev_after_failure_test.go` | Failing test for finding UPG-1 (section 8). |
+| `v2/internal/setup/upgrade_prev_after_failure_test.go` | Test for finding UPG-1 (section 8); passes since the fix on this branch. |
 
 ## 1. Facts that shape the plan (read from the code)
 
@@ -88,11 +88,11 @@ At the end, the lab service is uninstalled with `--keep-data`, and the evidence 
 | S3 | Upgrade A to B, idle, run by the installed A (**the night-7 case**) | exit 0; `aam.exe` = B; `aam.exe.prev` = A; `rclone.exe.prev` present; service running; heartbeat fresh; flag gone; config and secrets unchanged; no doctor FAIL beyond the baseline; next backup SUCCESS with `app_version` B |
 | S4 | `aam rollback` B to A (**the night-7 fallback**) | exit 0; `aam.exe` = A; service healthy; config and secrets unchanged; backup SUCCESS with `app_version` A |
 | S5 | Upgrade A to B over a RUNNING backup (120 MB of new files at 1 MB/s). The row is read again right before the upgrade; if it is no longer RUNNING, the case is inconclusive (FAIL on that check) | NOTE records what happened. Expected with A: it does not wait, the row ends ABANDONED with reason `upgrade` (I4). The cut row must not stay RUNNING; the follow-up run (product retry, or a manual run) must be SUCCESS; the cloud copy must match the source. A failure in S5 is recorded and S6 still runs (B is put on first if needed) |
-| S6 | Failed upgrade B to a broken B (a file that is not a program) | exit not 0; "previous version is back"; `aam.exe` = B; service healthy; backup SUCCESS. **Expected FAIL:** "aam.exe.prev still holds build A" (UPG-1) |
-| S7 | `aam rollback` | If `.prev` exists, back to A. With UPG-1 it is gone, so the rollback refuses with "nothing to roll back to" (NOTE) and B keeps running |
+| S6 | Failed upgrade B to a broken B (a file that is not a program) | exit not 0; "previous version is back"; `aam.exe` = B; service healthy; backup SUCCESS. "aam.exe.prev still holds build A" PASS when B has the UPG-1 fix (an older B fails it) |
+| S7 | `aam rollback` | If `.prev` exists, back to A (expected with the UPG-1 fix). Without the fix it is gone, so the rollback refuses with "nothing to roll back to" (NOTE) and B keeps running |
 | S8 | Uninstall the lab service, data kept; copy the evidence | service gone; real install untouched |
 
-**The rehearsal passes** when every check is PASS except the known UPG-1 check in S6 (and its NOTE in S7). The things that must hold are: S3 and S4 all PASS, S5 with no stuck row and a successful follow-up run, S6 back on B and healthy, and the real install unchanged. Limits: it is a lab build (testseams), it uses the cloud stand-in, it has no NAS, and its doctor runs as administrator, not as SYSTEM.
+**The rehearsal passes** when every check is PASS (a B built before the UPG-1 fix fails the `.prev` check in S6 and gives the NOTE in S7). The things that must hold are: S3 and S4 all PASS, S5 with no stuck row and a successful follow-up run, S6 back on B and healthy, and the real install unchanged. Limits: it is a lab build (testseams), it uses the cloud stand-in, it has no NAS, and its doctor runs as administrator, not as SYSTEM.
 
 ## 5. Real upgrade: go/no-go and commands
 
@@ -183,7 +183,7 @@ Run the deploy doc's morning check (`experiments/2026-12-04_trial_14night_deploy
 The "over a running backup" part is shown only in the lab (S5). The real upgrade refuses a running backup by design. G6 also needs the clean install and the uninstall (P237, after night 14); they are not part of this plan.
 
 **Findings from reading the code:**
-- **UPG-1 (new, MEDIUM).** A failed upgrade loses the rollback target. After A to B, a failed B to C (the new service does not start) deletes `aam.exe.prev` (A), renames B to `.prev`, and on abort renames it back: B runs, `.prev` is gone, and `aam rollback` answers "nothing to roll back to". This breaks the RUNBOOK section 6 promise. The failing test is `v2/internal/setup/upgrade_prev_after_failure_test.go` (`TestUpgradeFailureKeepsEarlierPrev`). It does not affect the night-7 upgrade itself: that upgrade runs A's code, and the hand rollback keeps A's binaries in `pre\`. It does affect every later upgrade. Not fixed here (P217: the coordinator decides). The test is red, so merge it only together with a fix.
+- **UPG-1 (MEDIUM, fixed on this branch).** A failed upgrade lost the rollback target. After A to B, a failed B to C (the new service does not start) deleted `aam.exe.prev` (A), renamed B to `.prev`, and on abort renamed it back: B ran, `.prev` was gone, and `aam rollback` answered "nothing to roll back to", breaking the RUNBOOK section 6 promise. Fix: `setup.Upgrade` now sets the earlier `.prev` aside as `.prev.keep` (same for `rclone.exe.prev`), puts it back when the upgrade aborts, and deletes it once the new service has started. Test: `TestUpgradeFailureKeepsEarlierPrev` (`v2/internal/setup/upgrade_prev_after_failure_test.go`). It never affected the night-7 upgrade itself (that runs A's code, and the hand rollback keeps A's binaries in `pre\`); with B installed, every later upgrade has the fix. Remaining risk: a crash or power loss in the middle of the swap can leave `aam.exe.prev.keep` beside `.prev`; the RUNBOOK hand rollback (copy `.prev` over `aam.exe`) still works, and the next successful upgrade deletes it.
 - **Night-7 risk (deployment fact, not a code bug at head).** A's upgrade code runs, so R4-1, R4-2 and R4-5 do not apply (section 1). The mitigation is the pre-checks, the evidence copy of A's binaries, never re-running the installer after a partial failure, and the rollback in section 6.
 - **I4.** The wait was waived (P244). The quick doctor after the upgrade (merged `abd8384`) first runs at the B-to-C upgrade, not at this one.
 - A valid program that crashes after start passes the product's `StartService` (it does not wait for Running), so the product does not roll it back. The post-checks (service Running, heartbeat after the upgrade) catch it. This is part of I4's missing "follow-up check".

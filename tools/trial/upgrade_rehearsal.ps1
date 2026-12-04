@@ -21,7 +21,7 @@
 #   S5 upgrade A -> B again over a RUNNING backup (bandwidth limit 1M makes it run long); records whether the
 #      product waited, refused or cut the run (I4), then the follow-up run must end SUCCESS
 #   S6 a failed upgrade B -> broken B: the old build must come back and run
-#   S7 aam rollback (to A if aam.exe.prev is still there; finding UPG-1 says it is not)
+#   S7 aam rollback (to A if aam.exe.prev is still there; a B without the UPG-1 fix loses it)
 #   S8 uninstall the lab service (data kept), copy the evidence to C:\aam_trial_evidence, final verdict
 #
 # Safety: every product command runs as "<lab aam.exe> --lab-file <lab file> <verb>" with AAM_LAB_FILE set, so
