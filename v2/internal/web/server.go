@@ -34,6 +34,9 @@ import (
 // HTTPMaxBodyBytes is the request body limit of 17 s6.3 step 3 (PROPOSED-ADD: 1 MiB).
 const HTTPMaxBodyBytes = 1 << 20
 
+// bodyReadTimeout bounds the read of a request body in limitBody (A11). A var only for tests.
+var bodyReadTimeout = 30 * time.Second
+
 // Server settings of 17 s6.3.
 const (
 	HTTPReadHeaderTimeout = 10 * time.Second
@@ -319,7 +322,12 @@ func limitBody(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		// A11: the body read has a deadline, so a client that stalls mid-body cannot hold the connection and
+		// its buffer for ever. It is cleared after the read, so a long handler is not cut off.
+		rc := http.NewResponseController(w)
+		_ = rc.SetReadDeadline(time.Now().Add(bodyReadTimeout))
 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, HTTPMaxBodyBytes))
+		_ = rc.SetReadDeadline(time.Time{})
 		if err != nil {
 			var tooBig *http.MaxBytesError
 			if errors.As(err, &tooBig) {
