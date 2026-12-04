@@ -132,7 +132,7 @@ type pgEnv struct {
 }
 
 // pgEnvNew builds the server with routeTable(d) at now, like hdEnv, with the Restart seam above.
-func pgEnvNew(t *testing.T, configTOML string, now time.Time) *pgEnv {
+func pgEnvNew(t *testing.T, configTOML string, now time.Time, opts ...func(*ServerDeps)) *pgEnv {
 	t.Helper()
 	env := tempenv.New(t, tempenv.Options{Now: now, ConfigTOML: configTOML})
 	if err := env.Secrets.Create(); err != nil {
@@ -184,6 +184,9 @@ func pgEnvNew(t *testing.T, configTOML string, now time.Time) *pgEnv {
 		Now:  clock,
 		Log:  logger,
 		Rand: rand.Reader,
+	}
+	for _, o := range opts {
+		o(&d)
 	}
 	srv, err := newServer(d, routeTable(d))
 	if err != nil {
@@ -408,12 +411,33 @@ func TestWEB718_NotSetUpPage(t *testing.T) {
 
 // ---- WEB-719, WEB-720: POST /settings/restart (17 s6.11) -------------------
 
-// TestWEB719_RestartOK is spec WEB-719: no RUNNING backup or weekly_audit row. The answer is the 200
-// restarting page with no refresh tag, and Restart is called once after the answer. A QUEUED backup
-// and a RUNNING weekly_report do not block (step 1 names RUNNING backup or weekly_audit only).
-// A Restart error is logged at ERROR and the page is still sent.
+// pgRestartingPage is the text of GET /settings/restarting for the pgConfig listen address.
+const pgRestartingPage = "Restarting. Open https://aam.test:8443/status in about 2 minutes."
+
+func init() {
+	// The handler waits restartAfter before Restart so the browser's GET is served first (R1); tests do not wait.
+	restartAfter = 0
+}
+
+// pgWantRestarting checks the R1 answer of a restart POST: 303 to /settings/restarting, and that page (GET, as a
+// viewer) shows the restarting text with no refresh tag.
+func pgWantRestarting(t *testing.T, pe *pgEnv, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	shWantCode(t, rec, http.StatusSeeOther)
+	if loc := rec.Header().Get("Location"); loc != "/settings/restarting" {
+		t.Fatalf("Location = %q, want /settings/restarting", loc)
+	}
+	page := hdDo(t, pe.hdE, hdViewer, http.MethodGet, "/settings/restarting", nil, "")
+	shWantCode(t, page, http.StatusOK)
+	hstWantContains(t, page.Body.String(), pgRestartingPage)
+	hstWantAbsent(t, page.Body.String(), `http-equiv="refresh"`)
+}
+
+// TestWEB719_RestartOK is spec WEB-719: no RUNNING backup or weekly_audit row. Since R1 (fix-batch-203) the answer
+// is a 303 to GET /settings/restarting, which shows the restarting text with no refresh tag, and Restart is called
+// once after the answer. A QUEUED backup and a RUNNING weekly_report do not block (step 1 names RUNNING backup or
+// weekly_audit only). A Restart error is logged at ERROR and the answer is still sent.
 func TestWEB719_RestartOK(t *testing.T) {
-	const page = "Restarting. Open https://aam.test:8443/status in about 2 minutes."
 	post := func(pe *pgEnv) *httptest.ResponseRecorder {
 		return hdDo(t, pe.hdE, hdAdmin, http.MethodPost, "/settings/restart", hdFormHdr, "")
 	}
@@ -421,8 +445,7 @@ func TestWEB719_RestartOK(t *testing.T) {
 	t.Run("no heavy row: restarting page and one Restart call", func(t *testing.T) {
 		pe := pgEnvNew(t, pgConfig(t, "fy", "", 0), srvNow)
 		rec := post(pe)
-		shWantCode(t, rec, http.StatusOK)
-		hstWantContains(t, rec.Body.String(), page)
+		pgWantRestarting(t, pe, rec)
 		hstWantAbsent(t, rec.Body.String(), `http-equiv="refresh"`)
 		if n := pgWaitRestart(pe); n != 1 {
 			t.Errorf("Restart called %d times, want 1", n)
@@ -433,8 +456,7 @@ func TestWEB719_RestartOK(t *testing.T) {
 		pe := pgEnvNew(t, pgConfig(t, "fy", "", 0), srvNow)
 		hstAddRun(t, pe.env, hstRun{Status: string(status.Queued), Started: srvNow, Sched: srvNow})
 		rec := post(pe)
-		shWantCode(t, rec, http.StatusOK)
-		hstWantContains(t, rec.Body.String(), page)
+		pgWantRestarting(t, pe, rec)
 		if n := pgWaitRestart(pe); n != 1 {
 			t.Errorf("Restart called %d times, want 1", n)
 		}
@@ -446,8 +468,7 @@ func TestWEB719_RestartOK(t *testing.T) {
 			Job: "weekly_report", Target: "cloud", Status: string(status.Running), Started: srvNow.Add(-10 * time.Minute),
 		})
 		rec := post(pe)
-		shWantCode(t, rec, http.StatusOK)
-		hstWantContains(t, rec.Body.String(), page)
+		pgWantRestarting(t, pe, rec)
 		if n := pgWaitRestart(pe); n != 1 {
 			t.Errorf("Restart called %d times, want 1", n)
 		}
@@ -464,8 +485,7 @@ func TestWEB719_RestartOK(t *testing.T) {
 		pe := pgEnvNew(t, pgConfig(t, "fy", "", 0), srvNow)
 		pe.restartErr = errors.New("service manager refused the restart")
 		rec := post(pe)
-		shWantCode(t, rec, http.StatusOK)
-		hstWantContains(t, rec.Body.String(), page)
+		pgWantRestarting(t, pe, rec)
 		if n := pgWaitRestart(pe); n != 1 {
 			t.Errorf("Restart called %d times, want 1", n)
 		}
@@ -491,6 +511,57 @@ func TestWEB720_RestartWhileRunning(t *testing.T) {
 			hstWantContains(t, rec.Body.String(), msg)
 			if n := pgDrainRestarts(pe, 150*time.Millisecond); n != 0 {
 				t.Errorf("Restart called %d times while a heavy row runs, want 0", n)
+			}
+		})
+	}
+}
+
+// TestR1_RestartingPageHasNoSideEffect (R1, fix-batch-203): GET /settings/restarting, loaded and refreshed by any
+// session, shows the restarting text and never restarts.
+func TestR1_RestartingPageHasNoSideEffect(t *testing.T) {
+	pe := pgEnvNew(t, pgConfig(t, "fy", "", 0), srvNow)
+	for _, s := range []hdSess{hdViewer, hdAdmin, hdAdmin} {
+		rec := hdDo(t, pe.hdE, s, http.MethodGet, "/settings/restarting", nil, "")
+		shWantCode(t, rec, http.StatusOK)
+		hstWantContains(t, rec.Body.String(), pgRestartingPage)
+	}
+	if n := pgDrainRestarts(pe, 150*time.Millisecond); n != 0 {
+		t.Errorf("Restart called %d times by GET /settings/restarting, want 0", n)
+	}
+}
+
+// TestR1_RestartGuardJustStarted (R1, fix-batch-203): a restart POST while the service has run under 2 minutes
+// answers 409 "The service started less than 2 minutes ago. If you saved a setting since then, wait 2 minutes and press Restart again." and restarts nothing; from 2 minutes on it restarts. A negative
+// uptime (clock trouble) does not block.
+func TestR1_RestartGuardJustStarted(t *testing.T) {
+	cases := []struct {
+		name    string
+		uptime  time.Duration
+		blocked bool
+	}{
+		{"5 s after the start", 5 * time.Second, true},
+		{"1 min 59 s after the start", 2*time.Minute - time.Second, true},
+		{"2 min after the start", 2 * time.Minute, false},
+		{"1 h after the start", time.Hour, false},
+		{"negative uptime", -time.Minute, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			pe := pgEnvNew(t, pgConfig(t, "fy", "", 0), srvNow, func(d *ServerDeps) {
+				d.Uptime = func() time.Duration { return c.uptime }
+			})
+			rec := hdDo(t, pe.hdE, hdAdmin, http.MethodPost, "/settings/restart", hdFormHdr, "")
+			if c.blocked {
+				shWantCode(t, rec, http.StatusConflict)
+				hstWantContains(t, rec.Body.String(), "The service started less than 2 minutes ago. If you saved a setting since then, wait 2 minutes and press Restart again.")
+				if n := pgDrainRestarts(pe, 150*time.Millisecond); n != 0 {
+					t.Errorf("Restart called %d times within 2 minutes of the start, want 0", n)
+				}
+				return
+			}
+			pgWantRestarting(t, pe, rec)
+			if n := pgWaitRestart(pe); n != 1 {
+				t.Errorf("Restart called %d times, want 1", n)
 			}
 		})
 	}

@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"io"
 	"log/slog"
@@ -38,8 +37,7 @@ func (defaultWinOps) TerminateProcess(pid uint32) error {
 var watchdogRun = watchdog.Run
 
 func cmdWatchdog(env Env, args []string) int {
-	fs := flag.NewFlagSet("watchdog", flag.ContinueOnError)
-	fs.SetOutput(env.Stderr)
+	fs := newVerbFlags(env, "watchdog")
 	if err := parseFlags(fs, args); err != nil {
 		return ExitUsage
 	}
@@ -83,5 +81,7 @@ func watchdogDeps(env Env, log *slog.Logger) watchdog.Deps {
 			RootCAs: mailRootCAs,
 		},
 		Log: log,
+		// L6 (CLI flow findings 2026-12-04): a hand-run `aam watchdog` says what it saw and did in one line.
+		Report: func(line string) { fmt.Fprintln(env.Stdout, line) },
 	}
 }

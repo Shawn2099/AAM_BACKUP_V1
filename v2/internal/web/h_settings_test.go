@@ -511,7 +511,7 @@ func TestSET704_ValidationError(t *testing.T) {
 	var want string
 	for _, p := range config.Validate(bad, config.DefaultEnv()) {
 		if p.Key == "cloud.max_hours" && p.Severity == config.SevError {
-			want = p.Msg
+			want = settingsFieldWords(p.Key, p.Msg) // the field label, not the raw key (UI-L6)
 		}
 	}
 	if want == "" {

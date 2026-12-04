@@ -222,6 +222,12 @@ func Validate(c *Config, env Env) []Problem {
 			addWarn("source.path", "path_missing", fmt.Sprintf("source.path check failed: %v", err))
 		} else if !ok {
 			addWarn("source.path", "path_missing", "source.path does not exist now")
+		} else if env.IsDir != nil {
+			// A path that exists but is a file is a typo, not a drive that is not mounted yet. It is a warning
+			// here like a missing folder (P251: the service still starts); the dashboard refuses to save it.
+			if dir, err := env.IsDir(c.Source.Path); err == nil && !dir {
+				addWarn("source.path", "path_not_folder", "source.path is a file, not a folder")
+			}
 		}
 	}
 	if c.NAS != nil && c.NAS.ShutdownAfterBackup && !c.NAS.WOL.Enabled {

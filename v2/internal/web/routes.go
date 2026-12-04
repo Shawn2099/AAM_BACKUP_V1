@@ -31,7 +31,7 @@ func routeTable(d ServerDeps) []route {
 
 		{Pattern: "GET /login", Access: accessPublic, Handler: loginPageHandler()},
 		{Pattern: "POST /login", Access: accessPublic, Handler: loginSubmitHandler(d, login)},
-		{Pattern: "POST /logout", Access: accessViewer, Handler: http.HandlerFunc(logoutHandler)},
+		{Pattern: "POST /logout", Access: accessViewer, Handler: logoutHandler(d)},
 
 		{Pattern: "GET /status", Access: accessViewer, Handler: statusHandler(d)},                           // M5-C09
 		{Pattern: "GET /runs", Access: accessViewer, Handler: runsHandler(d)},                               // M5-C09
@@ -44,6 +44,7 @@ func routeTable(d ServerDeps) []route {
 		{Pattern: "POST /settings/secret", Access: accessAdminFresh, Handler: settingsSecretHandler(d)},     // M5-C12
 		{Pattern: "POST /settings/password", Access: accessAdminFresh, Handler: settingsPasswordHandler(d)}, // M5-C12
 		{Pattern: "POST /settings/restart", Access: accessAdminFresh, Handler: restartHandler(d)},           // M5-C13
+		{Pattern: "GET /settings/restarting", Access: accessViewer, Handler: restartingHandler(d)},          // R1: text only
 		{Pattern: "GET /restore", Access: accessViewer, Handler: restoreHandler(d)},                         // M5-C13
 		{Pattern: "GET /reports", Access: accessViewer, Handler: reportsHandler(d)},                         // M5-C13
 		{Pattern: "GET /reports/{kind}/{file}", Access: accessViewer, Handler: reportDownloadHandler(d)},    // M6-C16
@@ -55,7 +56,19 @@ func rootRedirect(w http.ResponseWriter, _ *http.Request) {
 	redirect(w, "/status", http.StatusSeeOther)
 }
 
-// logoutHandler is POST /logout (17 s6.5).
-func logoutHandler(w http.ResponseWriter, _ *http.Request) {
-	logoutResponse(w)
+// logoutHandler is POST /logout (17 s6.5). The cookie is also ended on the server (UI-L1): its id goes into the
+// revoked set, so a copy of it is refused too. A failed write is logged; the browser cookie is cleared anyway.
+func logoutHandler(d ServerDeps) http.Handler {
+	log := logOf(d)
+	now := clockOf(d)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := r.Cookie(sessionCookieName)
+		claims, ok := r.Context().Value(claimsCtxKey{}).(sessionClaims)
+		if err == nil && ok && d.Store != nil {
+			if err := revokeSession(r.Context(), d.Store, c.Value, claims.Issued, now()); err != nil {
+				log.Error("logout", "err", err.Error())
+			}
+		}
+		logoutResponse(w)
+	})
 }

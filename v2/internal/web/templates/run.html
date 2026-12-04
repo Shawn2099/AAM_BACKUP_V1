@@ -52,6 +52,17 @@
 {{end}}{{if .LockedMore}}<p class="muted">and {{.LockedMore}} more</p>
 {{end}}</section>
 {{end}}
+{{if .Audit}}<section>
+<h2>Safety audit</h2>
+{{template "kvlist" .Audit}}
+{{if .AuditFiles}}<h3>Files that differ</h3>
+<ul>
+{{range .AuditFiles}}<li>{{.}}</li>
+{{end}}</ul>
+{{end}}{{if .AuditMore}}<p class="muted">and {{.AuditMore}} more</p>
+{{end}}{{if .AuditNote}}<p class="muted">{{.AuditNote}}</p>
+{{end}}</section>
+{{end}}
 {{if .Other}}<section>
 <h2>Other details</h2>
 {{template "kvlist" .Other}}

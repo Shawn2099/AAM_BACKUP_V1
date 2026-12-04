@@ -186,6 +186,39 @@ func TestDOC018_DatabaseRestoredOrNoBackupWarn(t *testing.T) {
 	})
 }
 
+// TestDOC018_NoBackupOnYoungInstallL4 (CLI flow findings 2026-12-04, L4): with no database backup at all, the row is
+// WARN only when the install is 3 days old or more, or its install time is unknown; a younger install is PASS.
+func TestDOC018_NoBackupOnYoungInstallL4(t *testing.T) {
+	cases := []struct {
+		name      string
+		installed *time.Duration // age of installed_at; nil deletes it
+		want      State
+	}{
+		{"installed 14 h ago", durPtr(14 * time.Hour), Pass},
+		{"installed 2 days 23 h ago", durPtr(71 * time.Hour), Pass},
+		{"installed 3 days ago", durPtr(72 * time.Hour), Warn},
+		{"installed 30 days ago", durPtr(30 * 24 * time.Hour), Warn},
+		{"installed_at missing", nil, Warn},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			must(t, os.Remove(f.env.Paths.DBBackup(fixedNow)))
+			ctx := context.Background()
+			must(t, f.env.DB.Write(ctx, func(tx *store.Tx) error {
+				if c.installed == nil {
+					return tx.DeleteSetting(ctx, store.KeyInstalledAt)
+				}
+				return tx.SetTime(ctx, store.KeyInstalledAt, fixedNow.Add(-*c.installed))
+			}))
+			cs := f.run(true)
+			wantRow(t, cs, "database", c.want)
+		})
+	}
+}
+
+func durPtr(d time.Duration) *time.Duration { return &d }
+
 // TestDOC019_RuntimeDisk: free space at 3x, 1.5x and 0.5x of MinFreeRuntimeBytes is PASS, WARN and FAIL.
 func TestDOC019_RuntimeDisk(t *testing.T) {
 	cases := []struct {

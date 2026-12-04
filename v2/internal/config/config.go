@@ -205,6 +205,9 @@ func (e *Invalid) Error() string {
 // Env supplies host-environment callbacks to Validate so unit tests remain pure.
 type Env struct {
 	PathExists func(p string) (bool, error)
+	// IsDir reports whether an existing path is a folder (false for a file). Nil skips the check, so an Env built
+	// for a test that only answers PathExists keeps working.
+	IsDir      func(p string) (bool, error)
 	LocalNames func() []string
 	LocalIPs   func() []net.IP
 }
@@ -221,6 +224,13 @@ func DefaultEnv() Env {
 				return false, nil
 			}
 			return false, err
+		},
+		IsDir: func(p string) (bool, error) {
+			fi, err := os.Stat(p)
+			if err != nil {
+				return false, err
+			}
+			return fi.IsDir(), nil
 		},
 		LocalNames: func() []string {
 			names := []string{"localhost"}

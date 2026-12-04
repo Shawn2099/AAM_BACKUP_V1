@@ -92,7 +92,7 @@ func Rollback(ctx context.Context, d Deps, opts RollbackOptions) (res Result) {
 		}
 	}
 
-	if err := d.Win.StartService(winsys.ServiceName); err != nil {
+	if err := startFresh(d.Win, opts.StopWait); err != nil {
 		return fail("start_service", fmt.Errorf("%w; if the old binary refused the DB, restore aam.pre-<NNN>.db per docs/runbooks/upgrade-rollback.md", err), 1)
 	}
 	steps = append(steps, StepResult{Name: "start_service", State: "done"})

@@ -205,7 +205,10 @@ func SetRecovery(name string, actions []RecoveryAction, reset time.Duration, onN
 	return s.SetRecoveryActionsOnNonCrashFailures(onNonCrash)
 }
 
-// StartService starts an installed Windows service.
+// StartService starts an installed Windows service. ERROR_SERVICE_ALREADY_RUNNING (1056) is success: the
+// service is running, which is what the caller wants (an SCM recovery restart can win the race against a
+// manual start). Callers that must know the running process is a fresh one (upgrade, rollback) check the
+// state themselves; see setup.startFresh.
 func StartService(name string) error {
 	m, err := mgr.Connect()
 	if err != nil {
@@ -221,7 +224,16 @@ func StartService(name string) error {
 		return err
 	}
 	defer func() { _ = s.Close() }()
-	return s.Start()
+	if err := s.Start(); err != nil && !isAlreadyRunningErr(err) {
+		return err
+	}
+	return nil
+}
+
+// isAlreadyRunningErr reports ERROR_SERVICE_ALREADY_RUNNING (1056).
+func isAlreadyRunningErr(err error) bool {
+	var errno syscall.Errno
+	return errors.As(err, &errno) && errno == 1056
 }
 
 // StopService sends Stop to a Windows service and waits up to wait for Stopped.

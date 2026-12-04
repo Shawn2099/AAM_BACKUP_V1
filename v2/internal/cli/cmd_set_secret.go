@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -20,8 +19,7 @@ func cleanSecretText(s string) string {
 }
 
 func cmdSetSecret(env Env, args []string) int {
-	fs := flag.NewFlagSet("set-secret", flag.ContinueOnError)
-	fs.SetOutput(env.Stderr)
+	fs := newVerbFlags(env, "set-secret")
 	filePath := fs.String("file", "", "read secret value from file")
 	rotate := fs.Bool("rotate-session-key", false, "replace the dashboard session key (signs everyone out after a restart)")
 	if err := parseFlags(fs, args); err != nil {

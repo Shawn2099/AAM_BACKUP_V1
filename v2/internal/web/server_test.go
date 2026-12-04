@@ -71,6 +71,7 @@ func srvSpecRoutes() []route {
 		{Pattern: "POST /settings/secret", Access: accessAdminFresh},
 		{Pattern: "POST /settings/password", Access: accessAdminFresh},
 		{Pattern: "POST /settings/restart", Access: accessAdminFresh},
+		{Pattern: "GET /settings/restarting", Access: accessViewer}, // R1 (fix-batch-203)
 		{Pattern: "GET /restore", Access: accessViewer},
 		{Pattern: "GET /reports", Access: accessViewer},
 		{Pattern: "GET /reports/{kind}/{file}", Access: accessViewer}, // M6-C16 (WEB-219)
@@ -496,6 +497,13 @@ func TestWEB216_PostSettingsRestart(t *testing.T) {
 	if e.restarts != 0 {
 		t.Errorf("Restart called %d times, want 0", e.restarts)
 	}
+}
+
+// R1 (fix-batch-203): the restarting page is text only, so any session may read it; no session goes to the login.
+func TestWEB216b_GetSettingsRestarting(t *testing.T) {
+	srvRunRow(t, srvRow{pattern: "GET /settings/restarting", cells: [4]srvCell{
+		srvLoginGET("/settings/restarting"), srvReached, srvReached, srvReached,
+	}})
 }
 
 func TestWEB217_GetRestore(t *testing.T) {

@@ -25,6 +25,7 @@ var badgeStyles = map[Badge]template.CSS{
 	BadgeProtected:       "background:#d4edda;color:#155724;",
 	BadgeAttentionNeeded: "background:#fff3cd;color:#664d03;",
 	BadgeAtRisk:          "background:#f8d7da;color:#842029;",
+	BadgeNotInstalled:    "background:#e2e3e5;color:#41464b;",
 }
 
 // htmlFuncs are the helpers the templates call. They only format values; nothing here reads I/O.
@@ -67,7 +68,8 @@ func RenderHTML(m Model) (string, error) {
 }
 
 // Subject returns the mail subject (16 s6.6, 03 s7.1): "[AAM REPORT] <firm> - Weekly backup report
-// <label>", with "ATTENTION: " before the kind name when the badge is not PROTECTED. The monthly
+// <label>", with "ATTENTION: " before the kind name when the badge is AT RISK or ATTENTION NEEDED (not for
+// PROTECTED or NOT INSTALLED YET, UI-M1). The monthly
 // prefix follows s6.6 (EC-RPT-1 is open, see the report).
 func Subject(m Model) string {
 	kind := "Weekly"
@@ -75,7 +77,7 @@ func Subject(m Model) string {
 		kind = "Monthly"
 	}
 	prefix := ""
-	if m.Badge != BadgeProtected {
+	if m.Badge == BadgeAtRisk || m.Badge == BadgeAttentionNeeded {
 		prefix = "ATTENTION: "
 	}
 	return fmt.Sprintf("[AAM REPORT] %s - %s%s backup report %s", m.FirmName, prefix, kind, m.Period.Label())

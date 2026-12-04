@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -545,10 +546,18 @@ func settingsSaveHandler(d ServerDeps) http.Handler {
 		all := append(parseErrs, config.Validate(next, config.DefaultEnv())...)
 		// P251: a source folder chosen in the dashboard must exist now. Validate only warns (the folder may be on
 		// a drive that is not mounted at service start), but a save of a changed path that is not there is a typo.
+		// A path that exists but is a file is refused the same way (UI-H1): the live config would point the
+		// next backup at a file.
 		if cfg.Source.Path != next.Source.Path {
-			if ok, err := config.DefaultEnv().PathExists(next.Source.Path); err == nil && !ok {
+			env := config.DefaultEnv()
+			if ok, err := env.PathExists(next.Source.Path); err == nil && !ok {
 				all = append(all, config.Problem{Key: "source.path", Severity: config.SevError,
 					Msg: "Source folder: this folder does not exist. Check the path or create the folder first."})
+			} else if err == nil {
+				if dir, err := env.IsDir(next.Source.Path); err == nil && !dir {
+					all = append(all, config.Problem{Key: "source.path", Severity: config.SevError,
+						Msg: "Source folder: this is a file, not a folder."})
+				}
 			}
 		}
 		ps := collectProblems(all)
@@ -662,22 +671,80 @@ type problemSet struct {
 	errorCount int
 }
 
-// collectProblems splits ps. A Problem with a key of the table is shown next to that field.
+// collectProblems splits ps. A Problem with a key of the table is shown next to that field. Each problem is
+// listed once and in the page's words (UI-L6): a config key in a message becomes the field label (next to the
+// field) or "<section> > <label>" (at the top of the page); a warning about a field that already shows an
+// error is left out (the bad source folder showed "source.path does not exist now" above the field's own
+// error); the same text is not repeated. config keeps its key-based messages for the CLI and doctor.
 func collectProblems(ps []config.Problem) problemSet {
 	out := problemSet{byKey: map[string][]string{}}
+	errKeys := map[string]bool{}
+	for _, p := range ps {
+		if p.Severity != config.SevWarning && settingFieldKeys[p.Key] {
+			errKeys[p.Key] = true
+		}
+	}
+	seen := map[string]bool{}
 	for _, p := range ps {
 		if p.Severity == config.SevWarning {
-			out.warnings = append(out.warnings, p.Msg)
+			if errKeys[p.Key] {
+				continue
+			}
+			msg := settingsPageWords(p.Msg)
+			if !seen["w|"+msg] {
+				seen["w|"+msg] = true
+				out.warnings = append(out.warnings, msg)
+			}
 			continue
 		}
 		out.errorCount++
 		if settingFieldKeys[p.Key] {
-			out.byKey[p.Key] = append(out.byKey[p.Key], p.Msg)
+			msg := settingsFieldWords(p.Key, p.Msg)
+			if !seen[p.Key+"|"+msg] {
+				seen[p.Key+"|"+msg] = true
+				out.byKey[p.Key] = append(out.byKey[p.Key], msg)
+			}
 		} else {
-			out.page = append(out.page, p.Msg)
+			msg := settingsPageWords(p.Msg)
+			if !seen["p|"+msg] {
+				seen["p|"+msg] = true
+				out.page = append(out.page, msg)
+			}
 		}
 	}
 	return out
+}
+
+// settingsKeyNames are the config keys of the settings table, longest first (so that no key is replaced inside
+// a longer one), with the field label and the "<section> > <label>" page name.
+var settingsKeyNames = func() []struct{ key, label, page string } {
+	var out []struct{ key, label, page string }
+	for _, g := range settingGroupTable {
+		for _, f := range g.Fields {
+			out = append(out, struct{ key, label, page string }{f.Key, f.Label, g.Title + " > " + f.Label})
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return len(out[i].key) > len(out[j].key) })
+	return out
+}()
+
+// settingsFieldWords is a message shown under the field key: its own key is the field label, other keys are
+// page names.
+func settingsFieldWords(key, msg string) string {
+	for _, n := range settingsKeyNames {
+		if n.key == key {
+			msg = strings.ReplaceAll(msg, n.key, n.label)
+		}
+	}
+	return settingsPageWords(msg)
+}
+
+// settingsPageWords replaces every config key of the table in msg by its page name.
+func settingsPageWords(msg string) string {
+	for _, n := range settingsKeyNames {
+		msg = strings.ReplaceAll(msg, n.key, n.page)
+	}
+	return msg
 }
 
 // renderSettings writes the settings page with status. The secret states come from the secrets file; an

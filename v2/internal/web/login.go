@@ -7,6 +7,7 @@ package web
 
 import (
 	"log/slog"
+	"net"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -58,6 +59,17 @@ func newLoginGate(verify func(phc, pw string) (bool, error), sleep func(time.Dur
 // attempt runs the 17 s6.5 steps 1-6 for one POST /login. adminHash and viewerHash are the
 // stored PHC strings ("" means not set). A failure sleeps LoginFailDelay while the mutex is held.
 func (g *loginGate) attempt(adminHash, viewerHash, pw, next string, now time.Time) loginResult {
+	return g.attemptFrom("", adminHash, viewerHash, pw, next, now)
+}
+
+// attemptFrom is attempt with the client address of the request (UI-L2): remote (host only, from RemoteAddr,
+// never a forwarded header) is written to the login record, so failed logins can be traced to a machine.
+// "" leaves the field out.
+func (g *loginGate) attemptFrom(remote, adminHash, viewerHash, pw, next string, now time.Time) loginResult {
+	log := g.log
+	if remote != "" {
+		log = log.With("remote", remote)
+	}
 	// Step 1: an empty or oversize password is refused before any verification or sleep.
 	if pw == "" || len(pw) > password.PasswordMaxLength {
 		return loginResult{Status: http.StatusBadRequest, Message: "Enter the password."}
@@ -66,7 +78,7 @@ func (g *loginGate) attempt(adminHash, viewerHash, pw, next string, now time.Tim
 	role, outcome := g.gated(adminHash, viewerHash, pw)
 	switch outcome {
 	case outcomeOK:
-		g.log.Info("login", "outcome", outcomeOK, "role", role)
+		log.Info("login", "outcome", outcomeOK, "role", role)
 		claims := sessionClaims{
 			Role:   role,
 			Issued: now.Unix(),
@@ -77,12 +89,12 @@ func (g *loginGate) attempt(adminHash, viewerHash, pw, next string, now time.Tim
 		}
 		return loginResult{Status: http.StatusSeeOther, Role: role, Claims: claims, Location: safeNext(next)}
 	case outcomeBusy:
-		g.log.Warn("login", "outcome", outcomeBusy)
+		log.Warn("login", "outcome", outcomeBusy)
 		return loginResult{Status: http.StatusServiceUnavailable, Message: "Too many sign-in attempts at once. Wait a few seconds and try again."}
 	case outcomeHashError:
-		g.log.Error("login", "outcome", outcomeHashError)
+		log.Error("login", "outcome", outcomeHashError)
 	default:
-		g.log.Info("login", "outcome", outcomeFail)
+		log.Info("login", "outcome", outcomeFail)
 	}
 	return loginResult{Status: http.StatusUnauthorized, Message: "Wrong password."}
 }
@@ -125,6 +137,15 @@ func (g *loginGate) check(adminHash, viewerHash, pw string) (role, outcome strin
 		return roleViewer, outcomeOK
 	}
 	return "", outcomeFail
+}
+
+// remoteHost is the host part of r.RemoteAddr (the TCP peer), or RemoteAddr itself when it has no port.
+func remoteHost(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
 }
 
 // logoutResponse writes the POST /logout response (17 s6.5): the session cookie is cleared

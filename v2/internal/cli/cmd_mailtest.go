@@ -3,8 +3,8 @@ package cli
 import (
 	"context"
 	"crypto/x509"
-	"flag"
 	"fmt"
+	"strings"
 	"time"
 
 	"aam/internal/applog"
@@ -20,8 +20,7 @@ import (
 var mailRootCAs *x509.CertPool
 
 func cmdMailTest(env Env, args []string) int {
-	fs := flag.NewFlagSet("mail-test", flag.ContinueOnError)
-	fs.SetOutput(env.Stderr)
+	fs := newVerbFlags(env, "mail-test")
 	samples := fs.Bool("samples", false, "also send sample templates")
 	if err := parseFlags(fs, args); err != nil {
 		return ExitUsage
@@ -62,11 +61,32 @@ func cmdMailTest(env Env, args []string) int {
 		fmt.Fprintf(env.Stderr, "mail-test failed: %v\n", err)
 		return ExitFail
 	}
-	for i, o := range outcomes {
-		fmt.Fprintf(env.Stdout, "Mail %d: %s\n", i+1, o)
-		if o != string(mail.SENT) {
+	for _, o := range outcomes {
+		fmt.Fprintln(env.Stdout, mailTestLine(o))
+		if o.Outcome != string(mail.SENT) {
 			return ExitFail
 		}
 	}
 	return ExitOK
+}
+
+// mailTestLine is the line of one test mail (L5, CLI flow findings 2026-12-04): the list and the recipients it went
+// to, then the outcome. Example: "Mail to the alert list (a@x, b@x): SENT".
+func mailTestLine(o notify.TestMail) string {
+	list := "the alert list"
+	switch o.List {
+	case "reports":
+		list = "the report list"
+	case "alerts+reports":
+		list = "the alert and report lists"
+	}
+	to := strings.Join(o.To, ", ")
+	if to == "" {
+		to = "no recipients"
+	}
+	line := fmt.Sprintf("Mail to %s (%s)", list, to)
+	if o.Sample != "" {
+		line += ", sample " + o.Sample
+	}
+	return line + ": " + o.Outcome
 }

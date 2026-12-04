@@ -369,10 +369,18 @@ func (c *calendar) buildDay(i int, d fy.Date, prev *Day) (Day, error) {
 					r.state = fy.StateHeld
 				}
 			}
-		case JobWeeklyReport:
-			day.Mails = append(day.Mails, MailExpect{Kind: MailReportWeekly, Audience: AudienceReports, Count: 1})
-		case JobMonthlyReport:
-			day.Mails = append(day.Mails, MailExpect{Kind: MailReportMonthly, Audience: AudienceReports, Count: 1})
+		case JobWeeklyReport, JobMonthlyReport:
+			// The period of a report due on day d ends at d 00:00 (16 s6.1). A period that ended at or before the
+			// install is "not installed yet" and the job mails nothing (UI-M1): a lane that starts on a Monday or
+			// on the 1st gets no report mail on its first day.
+			if !istAt(d, 0, 0).After(c.installed) {
+				break
+			}
+			kind := MailReportWeekly
+			if o.job == JobMonthlyReport {
+				kind = MailReportMonthly
+			}
+			day.Mails = append(day.Mails, MailExpect{Kind: kind, Audience: AudienceReports, Count: 1})
 		}
 	}
 

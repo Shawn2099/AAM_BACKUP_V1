@@ -11,6 +11,7 @@ import (
 	"net/url"
 
 	"aam/internal/core/faults"
+	"aam/internal/store"
 )
 
 // Settings keys read by the gate (17 s4).
@@ -27,6 +28,7 @@ type gateState struct {
 	adminHash  string
 	viewerHash string
 	key        []byte
+	revoked    revokedSessions // cookies ended by POST /logout (UI-L1)
 }
 
 // gateCtxKey is the context key of the gateState of a request.
@@ -87,7 +89,17 @@ func (s *Server) loadGate(w http.ResponseWriter, r *http.Request) (gateState, bo
 		s.gateBroken(w, "session_key_unreadable", err)
 		return gateState{}, false
 	}
-	return gateState{adminHash: adminHash, viewerHash: viewerHash, key: key}, true
+	rawRevoked, _, err := s.deps.Store.GetSetting(ctx, store.KeyWebRevokedSessions)
+	if err != nil {
+		s.gateBroken(w, "db_unreadable", err)
+		return gateState{}, false
+	}
+	revoked, ok := parseRevoked(rawRevoked)
+	if !ok {
+		// Only a hand edit of the settings table can do this; the next logout rewrites the value.
+		s.log.Error("gate", "state", "revoked_sessions_unreadable")
+	}
+	return gateState{adminHash: adminHash, viewerHash: viewerHash, key: key, revoked: revoked}, true
 }
 
 // writeNotSetUp is the not-set-up answer of 17 s5.2: notsetup.html with status 503. If that page cannot be
@@ -216,6 +228,9 @@ func (s *Server) sessionFrom(w http.ResponseWriter, r *http.Request, g gateState
 		return sessionClaims{}, false
 	}
 	claims, ok := decodeSession(c.Value, g.key, g.adminHash, g.viewerHash, s.now())
+	if ok && g.revoked.isRevoked(c.Value, s.now()) {
+		ok = false // logged out (UI-L1)
+	}
 	if !ok {
 		clearSessionCookie(w)
 		return sessionClaims{}, false

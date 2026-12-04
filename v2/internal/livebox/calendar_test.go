@@ -63,6 +63,7 @@ const (
 	calDeltaMonthlyTime   = "Python monthly report 08:30; Go monthly_report 08:00 (sched.MonthlyReportSchedule)"
 	calDeltaRolloverTime  = "Python rollover_check 06:00; Go maintenance 05:00 (sched.MaintenanceSchedule), no rollover job"
 	calDeltaNoAudit       = "Python weekly audit rows on Sundays; Go schedules none: the weekly full check runs inside the backup on check nights (P118, P120), LB-CAL-11"
+	calDeltaPreInstallRpt = "Python mails the report due on the install day (a lane starting on a Monday or the 1st); its period ended at the install, so Go mails none (UI-M1, report.Build NotInstalled)"
 )
 
 type pyGolden struct {
@@ -456,8 +457,17 @@ func TestLBCAL06_MailCounts(t *testing.T) {
 			g := calLoadGolden(t, tc.name)
 			days := calBuild(t, tc.start, tc.days)
 			var goWeekly, goMonthly, goFirst int
+			pyWeeklyTotal, pyMonthlyTotal := g.Totals["weekly"], g.Totals["monthly"]
 			for i, d := range days {
 				py := g.PerDay[i]
+				pyW, pyM := py.Mails["weekly"], py.Mails["monthly"]
+				if i == 0 && (pyW != 0 || pyM != 0) {
+					// Day 0 is the install day (00:00): a report due on it covers a period that ended at the install.
+					t.Logf("documented delta %s: python weekly=%d monthly=%d, go 0 (%s)", py.Date, pyW, pyM, calDeltaPreInstallRpt)
+					pyWeeklyTotal -= pyW
+					pyMonthlyTotal -= pyM
+					pyW, pyM = 0, 0
+				}
 				w, m := 0, 0
 				for _, mail := range d.Mails {
 					switch mail.Kind {
@@ -473,11 +483,11 @@ func TestLBCAL06_MailCounts(t *testing.T) {
 				}
 				goWeekly += w
 				goMonthly += m
-				if w != py.Mails["weekly"] {
-					t.Errorf("%s: weekly mails go=%d python=%d", py.Date, w, py.Mails["weekly"])
+				if w != pyW {
+					t.Errorf("%s: weekly mails go=%d python=%d", py.Date, w, pyW)
 				}
-				if m != py.Mails["monthly"] {
-					t.Errorf("%s: monthly mails go=%d python=%d", py.Date, m, py.Mails["monthly"])
+				if m != pyM {
+					t.Errorf("%s: monthly mails go=%d python=%d", py.Date, m, pyM)
 				}
 				if py.Mails["problem"] != 0 {
 					t.Errorf("%s: python problem mails=%d on a healthy lane", py.Date, py.Mails["problem"])
@@ -488,9 +498,9 @@ func TestLBCAL06_MailCounts(t *testing.T) {
 						py.Date, py.Mails["activated"], py.Mails["announce"], calDeltaActivatedMail, calDeltaAnnounceMail)
 				}
 			}
-			if goWeekly != g.Totals["weekly"] || goMonthly != g.Totals["monthly"] {
-				t.Errorf("totals weekly go=%d python=%d, monthly go=%d python=%d",
-					goWeekly, g.Totals["weekly"], goMonthly, g.Totals["monthly"])
+			if goWeekly != pyWeeklyTotal || goMonthly != pyMonthlyTotal {
+				t.Errorf("totals weekly go=%d python=%d, monthly go=%d python=%d (after the documented install-day delta)",
+					goWeekly, pyWeeklyTotal, goMonthly, pyMonthlyTotal)
 			}
 			// P201: the first-upload INFO (AAM-RUN-07) is not mailed, so the calendar plans none.
 			if goFirst != 0 {

@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -17,6 +19,7 @@ import (
 	"aam/internal/buildinfo"
 	"aam/internal/core/faults"
 	"aam/internal/core/status"
+	"aam/internal/rclone"
 	"aam/internal/store"
 )
 
@@ -155,6 +158,10 @@ type runPage struct {
 	Locked      []kv
 	LockedPaths []string
 	LockedMore  int
+	Audit       []kv     // the weekly_audit verdict and counts (detail.audit)
+	AuditFiles  []string // the first AuditFilesCap differences of the run's diff.txt
+	AuditMore   int      // differences not listed
+	AuditNote   string   // where the full list is, or why it cannot be shown
 	Other       []kv
 	Fault       *faultView
 }
@@ -201,8 +208,8 @@ type runJSON struct {
 	Transport *struct {
 		Status string `json:"status"`
 	} `json:"transport"`
-	Killed   *bool  `json:"killed"`
-	ExitCode *int64 `json:"exit_code"`
+	Killed   *killedField `json:"killed"`
+	ExitCode *int64       `json:"exit_code"`
 	Shutdown *struct {
 		Requested bool `json:"requested"`
 	} `json:"shutdown"`
@@ -216,6 +223,40 @@ type runJSON struct {
 	Clock        *struct {
 		Result string `json:"result"`
 	} `json:"clock"`
+	Audit *auditJSON `json:"audit"`
+}
+
+// auditJSON is detail.audit of a weekly_audit row (03 s3.6, core/audit): the verdict and its counts, or not_run
+// for a check the clock gate refused.
+type auditJSON struct {
+	Verdict     string `json:"verdict"`
+	Differences int64  `json:"differences"`
+	Pending     int64  `json:"pending"`
+	OneWay      bool   `json:"one_way"`
+	Note        string `json:"note"`
+	NotRun      string `json:"not_run"`
+}
+
+// killedField is detail.killed: the kill reason ("stall", "wall", "deadline", "stop"; 03 s3.6), "" when the step
+// was not killed. Every writer writes a string; rows written before UI-H2 by core/audit carry "killed":"", and
+// older test rows a bool, so the reader takes both (a bool true reads as an unnamed kill).
+type killedField struct {
+	Reason string
+	Killed bool
+}
+
+func (k *killedField) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err == nil {
+		*k = killedField{Reason: s, Killed: s != ""}
+		return nil
+	}
+	var v bool
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	*k = killedField{Killed: v}
+	return nil
 }
 
 // runDetailHandler is GET /runs/{id} (17 s6.9). A malformed id, an absent row and a sub path are 404.
@@ -321,6 +362,9 @@ func runPageOf(run store.Run, nav []navItem) runPage {
 			page.LockedPaths = shown
 		}
 		page.Other = otherRows(dj)
+		if dj.Audit != nil {
+			page.Audit, page.AuditFiles, page.AuditMore, page.AuditNote = auditRows(*dj.Audit, derefStr(run.RunDir))
+		}
 	}
 	if run.FaultCode != nil && *run.FaultCode != "" {
 		if _, ok := faults.Lookup(*run.FaultCode); ok {
@@ -377,7 +421,11 @@ func otherRows(dj runJSON) []kv {
 		rows = append(rows, kv{"Transport", orText(dj.Transport.Status)})
 	}
 	if dj.Killed != nil {
-		rows = append(rows, kv{"Stopped by kill", yesNo(*dj.Killed)})
+		v := yesNo(dj.Killed.Killed)
+		if dj.Killed.Reason != "" {
+			v += " (" + dj.Killed.Reason + ")"
+		}
+		rows = append(rows, kv{"Stopped by kill", v})
 	}
 	if dj.ExitCode != nil {
 		rows = append(rows, kv{"Exit code", strconv.FormatInt(*dj.ExitCode, 10)})
@@ -399,6 +447,68 @@ func otherRows(dj runJSON) []kv {
 		rows = append(rows, kv{"Clock check", orText(dj.Clock.Result)})
 	}
 	return rows
+}
+
+// AuditFilesCap is the number of differing files the run detail lists from the audit's diff.txt, like
+// LockedPathsCap for open files.
+const AuditFilesCap = LockedPathsCap
+
+// auditRows is the safety audit block of a weekly_audit row: the verdict and counts of detail.audit and, when
+// files differ, the first AuditFilesCap of them read from diff.txt in the run folder (AAM-AUD-01 tells the owner
+// the list is on the dashboard). A run folder removed by the 90-day purge, or a diff.txt that cannot be read, is
+// a plain line, not an error.
+func auditRows(a auditJSON, runDir string) (rows []kv, files []string, more int, note string) {
+	if a.NotRun != "" {
+		rows = append(rows, kv{"Not run", orText(a.Note)})
+		return rows, nil, 0, ""
+	}
+	rows = append(rows,
+		kv{"Result", orText(a.Verdict)},
+		kv{"Files that differ", strconv.FormatInt(a.Differences, 10)},
+		kv{"Of these, changed after the last backup", strconv.FormatInt(a.Pending, 10)},
+		kv{"Compared both ways", yesNo(!a.OneWay)},
+	)
+	if a.Note != "" {
+		rows = append(rows, kv{"Note", a.Note})
+	}
+	if a.Differences <= 0 {
+		return rows, nil, 0, ""
+	}
+	if runDir == "" {
+		return rows, nil, 0, "The list of files is not available: this run has no run folder."
+	}
+	path := filepath.Join(runDir, "diff.txt")
+	f, err := os.Open(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return rows, nil, 0, "The list of files is no longer on the server (run folders are kept for 90 days)."
+		}
+		return rows, nil, 0, "The list of files could not be read: " + path
+	}
+	defer func() { _ = f.Close() }()
+	first, total, err := rclone.FirstDifferences(f, AuditFilesCap)
+	if err != nil {
+		return rows, nil, 0, "The list of files could not be read: " + path
+	}
+	for _, e := range first {
+		files = append(files, e.Path+" ("+diffSymText(e.Sym)+")")
+	}
+	return rows, files, total - len(first), "Full list: " + path
+}
+
+// diffSymText is the plain meaning of an rclone --combined symbol for the owner.
+func diffSymText(sym byte) string {
+	switch sym {
+	case '+':
+		return "missing in the backup"
+	case '-':
+		return "only in the backup"
+	case '*':
+		return "different in the backup"
+	case '!':
+		return "could not be read"
+	}
+	return string(sym)
 }
 
 // runColumns lists every column of the row (03 s3.2) in plain English. The run folder is text only.

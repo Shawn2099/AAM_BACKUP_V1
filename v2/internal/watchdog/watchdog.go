@@ -69,6 +69,9 @@ type Deps struct {
 	ServiceName string
 	MaxRuntime  time.Duration
 	Log         *slog.Logger
+	// Report, when set, receives the one-line summary of the pass (Summary) at its end. The CLI prints it for a
+	// hand-run `aam watchdog` (L6); the scheduled task's runs print nothing anyone reads.
+	Report func(line string)
 }
 
 // ErrWiring is returned when Run is called without the parts it needs to act or to mail.
@@ -233,7 +236,7 @@ func (p *pass) run() {
 	}
 
 	// 4. Act.
-	started := false
+	started, startFailed, killed := false, false, false
 	if plan.Start {
 		if err := p.d.Win.StartService(p.d.ServiceName); err != nil && isAlreadyRunning(err) {
 			// Windows recovery or delayed auto-start won the race between the read and the start: not a failure.
@@ -242,6 +245,7 @@ func (p *pass) run() {
 			p.info("service was already starting or running", "err", err.Error())
 		} else if err != nil {
 			p.addAlert(AlertStartFailed)
+			startFailed = true
 			p.warn("service start failed", "err", err.Error())
 			p.event("ERROR", "watchdog could not start the service: "+err.Error())
 		} else {
@@ -251,6 +255,7 @@ func (p *pass) run() {
 		}
 	}
 	if plan.Kill && p.kill(plan.KillPID) {
+		killed = true
 		// The kill mail is kept in the state until it has gone out, through notify or directly (finding D).
 		if p.st.PendingMail == nil {
 			p.st.PendingMail = map[string]time.Time{}
@@ -319,6 +324,21 @@ func (p *pass) run() {
 		if err := SaveState(statePath, p.st); err != nil {
 			p.warn("watchdog state not writable at the end of the pass", "err", err.Error())
 		}
+	}
+
+	// 7. The one-line summary for a hand-run `aam watchdog` (L6).
+	if p.d.Report != nil {
+		p.d.Report(Summary(PassSummary{
+			QueryOK:      in.QueryOK,
+			Service:      in.Service,
+			HeartbeatOK:  in.HeartbeatOK,
+			HeartbeatAge: p.now.Sub(in.HeartbeatAt),
+			Maintenance:  in.Maintenance,
+			Started:      started,
+			StartFailed:  startFailed,
+			Killed:       killed,
+			Alerts:       p.alerts,
+		}))
 	}
 }
 
