@@ -17,6 +17,11 @@ State of the code: branch `aam-rclone-go`, head after `22cf15d`. CI was green at
    - Suggested: one quick restore of a few files before the client relies on it, even though the full restore trial is last (P248).
    - Install day: run doctor at the client (`nas_connect`) as the NAS probe. Tell the client the first cloud copy may take days (cloud timing comes from tomorrow's scale steps).
    - Owner questions: go for the pilot? Year folders or whole-folder mode at the client?
+2a. **Fri 20:25: PILOT BUILD 2.0.1 made from `aam-rclone-go` 1ec326d** (all pilot branches + review fix-ups merged; combined Fable review `reviews/2026-12-04_pilot_combined_review.md`: no BLOCKER; SHOULDs S1-S7 fixed; CI + sim tests green).
+   - `dist/AAMBackupSetup-2.0.1.exe` SHA-256 `CB0868BF5F17436C554D4DAA000C73403396BF4F09B98533BC7C1103606D273F`; `dist/aam.exe` SHA-256 `6e055349e08884ea1eb941a645c26c6557ecf6794f37c482638e1df538ba386e`. (The string `NetUserDel` in aam.exe is Go's own Windows API name table, not product code.)
+   - Lab kit lab-1ec326d on the box: `C:am_labkit_PILOT_L01` (lane L01, 14 days) and `C:am_labkit_PILOT_LW1` (lane L53W1 whole-folder, 4 days), both via `box_lane_l20.ps1` (hold 22:30 until the real night ends). Launched 20:27.
+   - L20b day 11 cloud PARTIAL: stand-in artefact (local-backend dir chtimes error -> unknown line -> fail-safe PARTIAL); real GCS has no dirs; not a pilot issue. Harness fix later: `--create-empty-src-dirs` for the local cloud stand-in only.
+   - Next: judge L01 and L53W1; Sat quick restore check (-RealCloud, aam-v2-test-restore prefix); Sun trial-box upgrade to 2.0.1 via the setup exe; go/no-go Sun 17:00.
 2c. **Pilot work in flight (Fri 20:00), plan `PILOT_PLAN.md`, decisions P248-P250:**
    - `fix-pilot-small` (534137a, pushed, go test ./... green): A1 count in mails (CHK-01, AUD-01, RUN-02, SRC-03) and P248 never delete an account (DeleteLocalUser removed).
    - Agents running: `pilot-whole-folder` (T3, Sonnet), `pilot-harness` (T4, Sonnet), `pilot-docs` (T5/T8 + PILOT_PLAN for P250 + wizard rehearsal, Sonnet), `pilot-stale` (T7, Haiku); scale cloud steps started early on the box (Sonnet, branch scale-test).
