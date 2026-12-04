@@ -21,6 +21,8 @@ type Banner struct {
 // BannerInput is the settings the banners read.
 type BannerInput struct {
 	Settings map[string]string
+	// CertNotice is why the supplied TLS certificate is not used (CertNotice()); "" shows no banner (B13).
+	CertNotice string
 }
 
 // BuildBanners builds the banners in table order: mail, clock, restore (17 s6.7.5). An unparsable
@@ -39,6 +41,9 @@ func BuildBanners(in BannerInput, log *slog.Logger) []Banner {
 			Text: "The backup history was restored from " + file + " at startup. A few recent entries may be " +
 				"missing. Saving Settings once hides this message.",
 		})
+	}
+	if in.CertNotice != "" {
+		out = append(out, Banner{Colour: ColourAmber, Text: in.CertNotice + " The built-in certificate is used instead."})
 	}
 	return out
 }

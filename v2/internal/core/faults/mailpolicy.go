@@ -100,6 +100,9 @@ var mailPolicy = map[string]MailPolicy{
 	CodeSVC03: {true, "P49 backups stopped; P94, P152"},
 	CodeSVC04: {true, "P155: the kill mail is kept and retried; P94, P98"},
 
+	// Dashboard
+	CodeWEB01: {true, "T1: the dashboard cannot start (port in use); one mail, the backups are not affected"},
+
 	// Backup tool
 	CodeTOOL01: {true, "P49 backups failing"},
 	CodeTOOL02: {true, "P49 backups failing"},

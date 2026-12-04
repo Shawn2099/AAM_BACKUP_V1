@@ -4,6 +4,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -14,7 +15,9 @@ import (
 	"math/big"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"aam/internal/paths"
@@ -302,4 +305,132 @@ func firstPEMBlock(data []byte, typ string) *pem.Block {
 			return blk
 		}
 	}
+}
+
+// Supplied certificate (2.1 B13). The owner may put a certificate of their own in the tls folder under these fixed
+// names. The program never writes or deletes them.
+const (
+	SuppliedCertFile = "supplied-cert.pem"
+	SuppliedKeyFile  = "supplied-key.pem"
+	minRSABits       = 2048
+)
+
+// suppliedCertNotice is the reason the supplied certificate is not used, or "" (read by the banner and the doctor).
+var suppliedCertNotice atomic.Value // string
+
+// SetCertNotice records why the supplied certificate is not used ("" when it is used or none is supplied).
+func SetCertNotice(reason string) { suppliedCertNotice.Store(reason) }
+
+// CertNotice returns the reason the supplied certificate is not used, or "".
+func CertNotice() string {
+	s, _ := suppliedCertNotice.Load().(string)
+	return s
+}
+
+// SuppliedCertPaths returns the fixed paths of the supplied certificate and key.
+func SuppliedCertPaths(p paths.Paths) (cert, key string) {
+	return filepath.Join(p.TLSDir(), SuppliedCertFile), filepath.Join(p.TLSDir(), SuppliedKeyFile)
+}
+
+// ChooseCert returns the certificate the dashboard serves. A supplied pair that passes every check is used. When
+// none is supplied the built-in pair is used (EnsureCert). When a supplied pair is bad the built-in pair is used
+// too and notice says why, so the dashboard is never locked out. The error is the built-in pair's.
+func ChooseCert(p paths.Paths, now time.Time, names CertNames, log *slog.Logger) (cert tls.Certificate, notice string, err error) {
+	return chooseCertWith(tlsSeams{SetKeyACL: winsys.SetKeyACL}, p, now, names, log)
+}
+
+func chooseCertWith(s tlsSeams, p paths.Paths, now time.Time, names CertNames, log *slog.Logger) (tls.Certificate, string, error) {
+	if log == nil {
+		log = slog.Default()
+	}
+	cert, present, reason := LoadSuppliedCert(p, now, names)
+	if present && reason == "" {
+		log.Info("tls_cert", "reason", "supplied_in_use")
+		return cert, "", nil
+	}
+	notice := ""
+	if present {
+		notice = "The supplied certificate is not used: " + reason + "."
+		log.Warn("tls_cert", "reason", "supplied_not_used", "why", reason)
+	}
+	cert, err := ensureCertWith(s, p, now, names, log)
+	return cert, notice, err
+}
+
+// LoadSuppliedCert checks the supplied pair. present is false when neither file exists. Otherwise reason is "" for
+// a pair that is good (cert is set) and a plain-words reason for one that is not.
+func LoadSuppliedCert(p paths.Paths, now time.Time, names CertNames) (cert tls.Certificate, present bool, reason string) {
+	certPath, keyPath := SuppliedCertPaths(p)
+	certPEM, certErr := os.ReadFile(certPath)
+	keyPEM, keyErr := os.ReadFile(keyPath)
+	switch {
+	case certErr != nil && keyErr != nil && errors.Is(certErr, os.ErrNotExist) && errors.Is(keyErr, os.ErrNotExist):
+		return tls.Certificate{}, false, ""
+	case certErr != nil && errors.Is(certErr, os.ErrNotExist):
+		return tls.Certificate{}, true, "the certificate file " + SuppliedCertFile + " is missing"
+	case keyErr != nil && errors.Is(keyErr, os.ErrNotExist):
+		return tls.Certificate{}, true, "the key file " + SuppliedKeyFile + " is missing"
+	case certErr != nil:
+		return tls.Certificate{}, true, "the certificate file cannot be read"
+	case keyErr != nil:
+		return tls.Certificate{}, true, "the key file cannot be read"
+	}
+	cert, reason = CheckSuppliedCert(certPEM, keyPEM, now, names)
+	return cert, true, reason
+}
+
+// CheckSuppliedCert is the pure check of a supplied pair (B13): both files readable, key matches, RSA of 2048 bits
+// or more or ECDSA, valid at now, and the computer name, FQDN or an address of this server among its names.
+func CheckSuppliedCert(certPEM, keyPEM []byte, now time.Time, names CertNames) (tls.Certificate, string) {
+	pair, err := tls.X509KeyPair(certPEM, keyPEM)
+	if err != nil {
+		if strings.Contains(err.Error(), "does not match") {
+			return tls.Certificate{}, "the key does not match the certificate"
+		}
+		return tls.Certificate{}, "the files are not a readable certificate and key"
+	}
+	leaf, err := x509.ParseCertificate(pair.Certificate[0])
+	if err != nil {
+		return tls.Certificate{}, "the certificate cannot be read"
+	}
+	switch pub := leaf.PublicKey.(type) {
+	case *rsa.PublicKey:
+		if pub.N.BitLen() < minRSABits {
+			return tls.Certificate{}, fmt.Sprintf("the RSA key is only %d bits (2048 or more is needed)", pub.N.BitLen())
+		}
+	case *ecdsa.PublicKey:
+	default:
+		return tls.Certificate{}, "the key type is not RSA or ECDSA"
+	}
+	if !now.Before(leaf.NotAfter) {
+		return tls.Certificate{}, "it expired on " + leaf.NotAfter.UTC().Format("2006-01-02")
+	}
+	if now.Before(leaf.NotBefore) {
+		return tls.Certificate{}, "it is not valid until " + leaf.NotBefore.UTC().Format("2006-01-02")
+	}
+	if !certCoversServer(leaf, names) {
+		return tls.Certificate{}, "it does not cover this server's name (" + names.Computer + ") or address"
+	}
+	pair.Leaf = leaf
+	return pair, ""
+}
+
+// certCoversServer reports whether the certificate names the computer, its FQDN or one of its addresses.
+func certCoversServer(leaf *x509.Certificate, n CertNames) bool {
+	var hosts []string
+	if n.Computer != "" {
+		hosts = append(hosts, n.Computer)
+	}
+	if n.FQDN != "" {
+		hosts = append(hosts, n.FQDN)
+	}
+	for _, ip := range ipv4List(n.IPv4) {
+		hosts = append(hosts, ip.String())
+	}
+	for _, h := range hosts {
+		if leaf.VerifyHostname(h) == nil {
+			return true
+		}
+	}
+	return false
 }
