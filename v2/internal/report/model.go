@@ -21,6 +21,9 @@ const (
 	BadgeProtected       Badge = "PROTECTED"
 	BadgeAttentionNeeded Badge = "ATTENTION NEEDED"
 	BadgeAtRisk          Badge = "AT RISK"
+	// BadgeNotInstalled is a period that ended before the install (UI-M1): nothing could be backed up in it, so
+	// it is neither at risk nor protected.
+	BadgeNotInstalled Badge = "NOT INSTALLED YET"
 )
 
 // Input is everything Build reads. run.go fills it from the store; Build does no I/O (16 s3).
@@ -91,6 +94,9 @@ type Model struct {
 	Exceptions []Exception
 	Mail       MailLine
 	Timeline   []TimelineDay
+	// NotInstalled is a period that ended at or before Input.InstalledAt (UI-M1): Badge is BadgeNotInstalled and
+	// no badge rule applies; Run sends no mail for it.
+	NotInstalled bool
 	// DashboardURL is copied from Input (16 s3); the renderers read it, Build does not use it.
 	DashboardURL string
 }
@@ -177,9 +183,11 @@ const (
 // Fixed texts (16 s6.4, s6.5).
 const (
 	reasonNoBackups = "No backups recorded in this period"
-	mailWorkingText = "Alert mail is working: you are reading this report."
-	mailProblemsFmt = "Mail problems: %d of %d mails could not be sent in this period. Open the dashboard."
-	noNightCell     = "-"
+	// reasonNotInstalled is followed by the install date (UI-M1).
+	reasonNotInstalled = "Not installed yet in this period: AAM was installed on "
+	mailWorkingText    = "Alert mail is working: you are reading this report."
+	mailProblemsFmt    = "Mail problems: %d of %d mails could not be sent in this period. Open the dashboard."
+	noNightCell        = "-"
 )
 
 var (
@@ -316,6 +324,15 @@ func Build(in Input) Model {
 
 	m.Timeline = timeline(in.Period, checks, loc)
 	m.NoBackups = noBackups
+
+	// UI-M1: a period that ended before the install is not "at risk": the program did not exist yet.
+	if !in.InstalledAt.IsZero() && !in.Period.End.After(in.InstalledAt) {
+		m.NotInstalled = true
+		m.NoBackups = false // no AAM-RPT-01 banner: there was nothing to back up with
+		m.Badge = BadgeNotInstalled
+		m.BadgeReasons = []string{reasonNotInstalled + in.InstalledAt.In(loc).Format(dateLayout) + "."}
+		return m
+	}
 
 	// Badge rules (16 s6.5). Every matching rule adds its reason, AT RISK rules and ATTENTION rules
 	// alike, in rule order.

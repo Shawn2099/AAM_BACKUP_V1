@@ -87,6 +87,12 @@ func Run(ctx context.Context, d Deps, kind Kind, scheduledFor time.Time) (status
 		return "FAILED", faults.CodeSYS13
 	}
 	m := Build(in)
+	// UI-M1: a period that ended before the install has nothing to report; the job sends no mail for it (a
+	// manual `aam run weekly_report` in the first days of an install picks such a period).
+	if m.NotInstalled {
+		log.Info("report_not_installed", "kind", string(kind), "period", p.ID(), "installed_at", in.InstalledAt.Format(time.RFC3339))
+		return "SUCCESS", ""
+	}
 	html, err := RenderHTML(m)
 	if err != nil {
 		log.Error("report_run", "kind", string(kind), "period", p.ID(), "err", err.Error())
@@ -214,11 +220,13 @@ func LoadInput(ctx context.Context, db *store.DB, cfg *config.Config, p Period, 
 		if ti.CheckRows, err = lastChecks(ctx, db, target, fysOf(append(append([]store.Run(nil), backup...), audits...), currentFY)); err != nil {
 			return Input{}, nil, err
 		}
-		if ti.LastGood, err = db.LastGoodForTarget(ctx, target); err != nil {
+		// "Last good backup" and the data per year are bounded by the period's end (UI-M1): a report of an
+		// earlier period does not show a backup made after it.
+		if ti.LastGood, err = db.LastGoodForTargetBefore(ctx, target, p.End); err != nil {
 			return Input{}, nil, err
 		}
 		for _, name := range fysOf(backup, currentFY) {
-			g, err := db.LastGoodForFY(ctx, target, name)
+			g, err := db.LastGoodForFYBefore(ctx, target, name, p.End)
 			if err != nil {
 				return Input{}, nil, err
 			}

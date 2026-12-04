@@ -815,6 +815,43 @@ func (d *DB) LastGoodForTarget(ctx context.Context, target string) (*Run, error)
 	return &r, nil
 }
 
+// LastGoodForTargetBefore is LastGoodForTarget limited to the rows scheduled before before: the "last good backup"
+// of a report period is bounded by the period's end (UI-M1), with the same scheduled_for rule as RowsInPeriod.
+func (d *DB) LastGoodForTargetBefore(ctx context.Context, target string, before time.Time) (*Run, error) {
+	ph, args := goodStatusInSQL()
+	qArgs := append([]any{target, buildinfo.TS(before)}, args...)
+	row := d.r.QueryRowContext(ctx, `
+		SELECT `+runSelectCols+` FROM runs
+		WHERE job = 'backup' AND target = ? AND scheduled_for < ? AND status IN (`+ph+`)
+		ORDER BY started_at DESC, id DESC LIMIT 1`, qArgs...)
+	r, err := scanRun(row)
+	if err == ErrNotFound {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
+// LastGoodForFYBefore is LastGoodForFY limited to the rows scheduled before before (a report period's end, UI-M1).
+func (d *DB) LastGoodForFYBefore(ctx context.Context, target, fy string, before time.Time) (*Run, error) {
+	ph, args := goodStatusInSQL()
+	qArgs := append([]any{target, fy, buildinfo.TS(before)}, args...)
+	row := d.r.QueryRowContext(ctx, `
+		SELECT `+runSelectCols+` FROM runs
+		WHERE job = 'backup' AND target = ? AND fy = ? AND scheduled_for < ? AND status IN (`+ph+`)
+		ORDER BY started_at DESC, id DESC LIMIT 1`, qArgs...)
+	r, err := scanRun(row)
+	if err == ErrNotFound {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
 // HasGoodSince reports whether a good backup row for target exists with started_at >= since.
 func (d *DB) HasGoodSince(ctx context.Context, target string, since time.Time) (bool, error) {
 	return hasGoodSinceQ(ctx, d.r, target, since)

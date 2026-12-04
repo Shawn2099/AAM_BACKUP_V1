@@ -233,6 +233,8 @@ func pdfBadgeColor(b Badge) *props.Color {
 		return &props.Color{Red: 22, Green: 120, Blue: 50}
 	case BadgeAttentionNeeded:
 		return &props.Color{Red: 180, Green: 110, Blue: 0}
+	case BadgeNotInstalled:
+		return &props.Color{Red: 90, Green: 90, Blue: 90}
 	default:
 		return &props.Color{Red: 190, Green: 30, Blue: 30}
 	}
