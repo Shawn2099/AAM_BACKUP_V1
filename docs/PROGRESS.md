@@ -9,7 +9,7 @@ State of the code: branch `aam-rclone-go`, head `370b323`, CI green there (`tool
 | What | Where | Status file | Ends | How to stop |
 |---|---|---|---|---|
 | L20b, stage-1 rerun of the two-year lane, lab days 1 to 14. Kit `lab-85870eb`, so it does NOT have the afternoon fixes | Trial box `innoviztawinserver2016`, detached since 14:15 | `C:\aam_sim\L20b\launcher\L20b_two_year_remote_status.txt` | Still in lab night 5 at 17:07 (mail down 12 h by design; the scale audit shares the disk). Day 14 expected about 19:30 to 20:30. Holds 22:30 to 03:00 | Write `C:\aam_sim\L20b\stop.request` (see `experiments/L20_README.md`, "Pause, resume, stop"). Never `cleanup --purge` |
-| Scale test P210, branch `scale-test` (`bea6a42`, pushed, not merged). Weekly NAS audit running since 16:48 | Trial box, `E:\aam_scale` | `E:\aam_scale\launcher\status.txt` | Hard stop 21:50 tonight. Cloud steps from 2026-12-05 08:00 by task `AamLab_SCALE_launcher_am` | Write `E:\aam_scale\stop.request`; `Disable-ScheduledTask AamLab_SCALE_launcher_am` to cancel tomorrow's start (scale-test branch `experiments/SCALE_README.md`) |
+| Scale test P210, branch `scale-test` (`bea6a42`, pushed, not merged). Weekly NAS audit running since 16:48 (expected end about 19:45) | Trial box, `E:\aam_scale` | `E:\aam_scale\launcher\status.txt` | Hard stop 21:50 tonight. Cloud steps from 2026-12-05 08:00 by task `AamLab_SCALE_launcher_am` | Write `E:\aam_scale\stop.request`; `Disable-ScheduledTask AamLab_SCALE_launcher_am` to cancel tomorrow's start (scale-test branch `experiments/SCALE_README.md`) |
 | Branch `fix-install-hygiene`: P245 long paths in the installer and doctor, NAS user `HOST\user` (F1), queued-retry block (F2), A10, A11, A7 | Dev PC | The agent's report | Still being built | Not by hand; the coordinator merges it after the gates |
 | 14-night real test (gate G4), service `AamBackup` | Trial box | Morning check list in `experiments/2026-12-04_trial_14night_deploy.md` | Night 1 is tonight, 2026-12-04 23:00. Nights run to about 2026-12-18 | Do not stop or restart it in the night window |
 
@@ -57,6 +57,8 @@ Findings R6, R8, I4 and G8 are merged (`abd8384`, tracker updated in `ce739d4`).
 For the client (survey, before install): their report (June 2026) shows no top-level year folders on D: (year-style names sit 2 or more levels down, 79% of files under them) and about 366 GB, 15 times the scale test's bytes (`experiments/2026-12-04_client_shape.md`). Year mode needs `FY…` folders at the source root: the move to year folders (P173) must be done before install (P241). Confirm with the client.
 
 Settled (P246): the program backs up only the current FY folder, plus the next one when the P243 condition holds; nothing else. Older years (`Archive`) are a manual job outside the program.
+
+Settled (P247): neither P210 speed-up is built for v1 (they save about 73 s a night). Open risk: the weekly full check at the client's 366 GB is not proven to fit the night (extrapolated 1.5 to 5.5 h); an unfinished check is retried the next night (P224). Watch it on the first client weeks; the office upload speed (survey item 12) is still needed for the cloud.
 
 For the owner: while the service is stopped, should a manual `aam run` take over a queued retry (F-6)? Today it is refused with a clear message until the service starts. Not built (P217).
 
