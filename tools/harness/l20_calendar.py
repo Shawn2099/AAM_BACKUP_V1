@@ -8,6 +8,8 @@
 # mail that may come in this row or the next (sent at the product's next own action), "?" = mail not judged.
 # Statuses per destination: "ok" (default), "none", "fail", "any", or a word that must be in a pass status.
 import datetime as dt
+import re
+import sys
 
 START = dt.date(2026, 12, 4)
 DAYS = 731
@@ -243,7 +245,24 @@ def tparams(p):
 
 out = []
 w = out.append
-w(open(__file__.replace("l20_calendar.py", "l20_header.toml"), encoding="utf-8").read().rstrip() + "\n")
+header = open(__file__.replace("l20_calendar.py", "l20_header.toml"), encoding="utf-8").read().rstrip() + "\n"
+# --lane <short> (e.g. L20b): the same calendar as a fresh lane with its own folders, NAS folder and lab objects, so
+# an earlier run's lane root and NAS folder stay untouched as evidence (rerun of stage 1 from day 1, 2026-12-04).
+#   python tools/harness/l20_calendar.py --lane L20b > v2/internal/sim/scenarios/L20b_two_year_remote.toml
+if "--lane" in sys.argv:
+    short = sys.argv[sys.argv.index("--lane") + 1]
+    if not re.fullmatch(r"L20[a-z]", short):
+        sys.exit(f"--lane {short!r}: expected L20 plus one letter (L20b)")
+    for old, new in (('name = "L20_two_year_remote"', f'name = "{short}_two_year_remote"'),
+                     ("source_folder = 'aam_sim\\L20\\source'", f"source_folder = 'aam_sim\\{short}\\source'"),
+                     ("\\aam_nas\\aam_sim_L20'", f"\\aam_nas\\aam_sim_{short}'")):
+        if header.count(old) != 1:
+            sys.exit(f"--lane: header line {old!r} not found exactly once")
+        header = header.replace(old, new)
+    header = header.replace("aam_sim_L20 (the 14-night", f"aam_sim_{short} (the 14-night").replace(
+        "Evidence goes to aam_sim_L20_evidence.", f"Evidence goes to aam_sim_{short}_evidence.")
+    header = header.replace("# L20 The two-year lane", f"# {short}: a fresh run of the L20 two-year lane", 1)
+w(header)
 for (date, at, actor, event, params, c, deliberate) in sorted(events, key=lambda e: (e[0], e[1])):
     w("")
     if c:
