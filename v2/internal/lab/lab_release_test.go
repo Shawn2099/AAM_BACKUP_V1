@@ -19,6 +19,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"aam/internal/lab"
 )
@@ -64,7 +65,7 @@ func TestLAB020_ReleaseIgnoresLabFile(t *testing.T) {
 }
 
 // TestLAB020Child is the child half of TestLAB020: it checks what lab.Current, lab.StripArgs and
-// lab.NowFunc make of the environment the parent set.
+// lab.NowFunc and lab.MonoFunc make of the environment the parent set.
 func TestLAB020Child(t *testing.T) {
 	want := os.Getenv("AAM_LAB020_CHILD")
 	if want == "" {
@@ -82,6 +83,20 @@ func TestLAB020Child(t *testing.T) {
 		}
 		if lab.Active() != nil {
 			t.Fatal("release build: lab.Active() != nil")
+		}
+		// H2: the running-time clock is the plain process clock: it starts at zero and follows real time,
+		// whatever an offset file would say.
+		mono := lab.MonoFunc()
+		m0 := mono()
+		if m0 < 0 || m0 > time.Second {
+			t.Fatalf("release build: lab.MonoFunc() starts at %v; want about 0", m0)
+		}
+		time.Sleep(50 * time.Millisecond)
+		if d := mono() - m0; d < 40*time.Millisecond || d > 5*time.Second {
+			t.Fatalf("release build: lab.MonoFunc() advanced %v over 50 ms of real time", d)
+		}
+		if d := time.Until(lab.NowFunc()()); d > time.Second || d < -time.Second {
+			t.Fatalf("release build: lab.NowFunc() is %v from the real clock", d)
 		}
 	case "refused":
 		if s != nil || err == nil {
