@@ -6,19 +6,12 @@ State of the code: branch `aam-rclone-go`, head after `22cf15d`. CI was green at
 
 ## Session end, 17:40: pick up here
 
-1. **fix-install-hygiene: merge it.**
-   - What it holds: P245 long paths, the F-7 NAS user `HOST\user`, the F-6 message, A10, A11 and an A7 test.
-   - The Fable review said "merge after one fix": with an IP host in `nas_path`, the user is left unqualified (option A).
-   - An Opus agent was making that fix in a worktree, merging `origin/aam-rclone-go` into the branch, resolving the three doc conflicts (RUNBOOK keeps `nas_schedule` at `daily 23:00`) and running CI, then pushing the branch.
-   - It was still running at session end, so check `git log origin/fix-install-hygiene`.
-   - If the fix is there and CI passes, merge into `aam-rclone-go` and push.
-   - If not, redo the fix in `v2/internal/nas/smb.go` `LoginUser`: `if net.ParseIP(u.Host) != nil { return user }`, and flip the row in `loginuser_test.go`.
-   - Not on the main branch until merged.
+1. **fix-install-hygiene: merged** as `a577d2f` (head 20613aa, with the IP-host fix 469b76f after the Fable review). CI was green on the branch. After the merge, vet and the tests of nas, setup, web, support, cli, doctor and paths pass. A full `tools/ci.ps1` on the main branch is still to run, before 21:45 or tomorrow.
 2. **Then the two installer safety fixes, each Fable-reviewed:**
    - On a domain controller, do not delete the AamBackupSvc domain account; report it instead.
    - Remove the wizard's "whole folder or drive" option (P241).
 3. **Release-readiness triage:** `reviews/2026-12-04_release_readiness_triage.md`.
-   - Proposed to the owner, awaiting a yes: fix the A1 mail wording ("unknown number of files" when the check counted 2).
+   - **Owner said yes (17:45)** to all of these; do them next: fix the A1 mail wording ("unknown number of files" when the check counted 2).
    - Add the plan gaps to the 14-night test: watchdog (proof 15), real alert/resolved/report mails, dashboard actions.
    - Add a client-NAS probe and the FY-folder move date and owner to the client survey.
 4. **Tonight:**
