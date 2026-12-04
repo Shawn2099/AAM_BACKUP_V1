@@ -127,15 +127,28 @@ func RunLimit(w NightWindow, now time.Time, budget time.Duration) time.Duration 
 // window's stop (06:00 by default) that follows ref. ref is the scheduled time of a scheduled or catch-up run (so a
 // run that starts after that night's stop has no time left) and the start itself for a manual run.
 func RunDeadline(w NightWindow, ref, start time.Time, budget time.Duration) time.Time {
+	stop := NightStop(w, ref)
+	if d := start.Add(budget); d.Before(stop) {
+		return d
+	}
+	return stop
+}
+
+// NightStop is the window's stop (06:00 by default) that follows ref, the scheduled time of an occurrence.
+func NightStop(w NightWindow, ref time.Time) time.Time {
 	r := ref.In(buildinfo.IST())
 	stop := time.Date(r.Year(), r.Month(), r.Day(), w.EndHour, w.EndMin, 0, 0, buildinfo.IST())
 	if !stop.After(r) {
 		stop = stop.AddDate(0, 0, 1)
 	}
-	if d := start.Add(budget); d.Before(stop) {
-		return d
-	}
 	return stop
+}
+
+// QueuedInTime reports whether an occurrence due at due was queued before its night's stop. A scheduled row
+// queued after the stop was queued by a service that started late (the server was off, P223), not by one that
+// was running at the due time; its budget miss is an off night (P225), not a night that ran out of time (P201).
+func QueuedInTime(w NightWindow, due, enqueued time.Time) bool {
+	return enqueued.Before(NightStop(w, due))
 }
 
 // PassShare is the time for the next pass: remaining divided by the passes

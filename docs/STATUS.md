@@ -9,6 +9,10 @@ As of 2026-12-03, branch `aam-rclone-go`. The code was reviewed at commit `6c73b
 
 Nothing was tested against a real NAS, cloud bucket or installed service. The simulator and test helpers were not reviewed. The race detector could not run.
 
+## Update, 2026-12-04 (P224, P225, P226 built; branch `p224-p225-offnights`, not merged)
+
+P224: a missed or record-less weekly check night is caught up on the next night the backup runs (`verify.FullCheckDue`, new `FirstRow` input; `FullCheckRecord` history from the runner; a read error skips the catch-up). P225, P226 a and c: the morning check counts nights not attempted from due times and rows (`watchdog.OffNights`); one off night with the server really off sends no mail, 2 or more send one AAM-SYS-03 listing them, now critical (7-day reminder); notify no longer counts a late-queued MISSED budget row as a limited night. P73 proved by `TestP73BootAt0900AfterOffNightRunsNothingInTheDaytime` (no code change). The L20 calendar (unmerged branch) needs the rows listed in `reviews/2026-12-04_offnights_design_review.md`.
+
 ## Update, 2026-12-04 (fix-service-r4)
 
 R4-4, R4-6, R4-7, R4-9, R4-11, R4-13 fixed on branch `fix-service-r4` (not merged); R4-10 no code change, documented in RUNBOOK; R4-15 not fixed (no small cross-process lock fits).

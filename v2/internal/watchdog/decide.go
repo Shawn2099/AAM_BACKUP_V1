@@ -439,6 +439,7 @@ type RunRow struct {
 	Reason       string
 	StartedAt    time.Time // zero if not started
 	ScheduledFor time.Time // the occurrence's due time; zero if unknown
+	EnqueuedAt   time.Time // when the row was queued; zero if unknown (P225: queued in time or late)
 }
 
 // DestInput is one scheduled destination for the morning check.
@@ -448,6 +449,14 @@ type DestInput struct {
 	// Rows are the destination's backup rows started at or after LastDue, its RUNNING rows, and its QUEUED rows
 	// scheduled at or after LastDue (store.BackupRowsSince).
 	Rows []RunRow
+	// Floor is when the destination's schedule began counting: the later of the install time and the time its
+	// schedule was last changed (the tick's own floor). Nights due at or before it are not looked at (P225). Zero
+	// when unknown.
+	Floor time.Time
+	// PrevPass is the time of the watchdog's previous pass (State.LastRun, read before this pass updated it).
+	// Zero when unknown. A single not-run night is excused only when this is older than the night's due time:
+	// the server was really off then (P226 c).
+	PrevPass time.Time
 }
 
 // DestResult is the morning-check verdict for one destination.
@@ -456,6 +465,10 @@ type DestResult struct {
 	Due    time.Time // zero if the schedule is unreadable
 	Missed bool
 	Why    string
+	// OffNights are the nights, oldest first, that no backup attempted before this morning, counted back from
+	// the last due time (P225). Set only with 2 or more of them, the case that is mailed. A single night is not
+	// mailed when the server was off (P226 c).
+	OffNights []time.Time
 	// MissedYears are the open years that did not progress (P201), sorted. Empty when the destination is fine,
 	// when no year could be seen, or when the schedule is unreadable.
 	MissedYears []string
@@ -493,6 +506,19 @@ func EvaluateDest(d DestInput, now, installedAt time.Time, serviceAlive bool) De
 	if !installedAt.IsZero() && installedAt.After(due) {
 		res.Why = "installed after the last due time"
 		return res
+	}
+	// P225: nights that no backup attempted, counted back from the last due time. They do not depend on whether
+	// the tick has already written its late MISSED rows, so the verdict is the same before and after the tick.
+	if off := OffNights(d, now, installedAt, serviceAlive); len(off) > 0 {
+		switch {
+		case len(off) >= OffNightsMail:
+			res.Missed, res.OffNights = true, off
+			res.Why = fmt.Sprintf("%d nights not run since %s", len(off), buildinfo.TS(off[0]))
+			return res
+		case !d.PrevPass.IsZero() && d.PrevPass.Before(due):
+			res.Why = "one night not run while the server was off; the next night catches up (P225)"
+			return res
+		}
 	}
 	type yearState struct{ good, progress, retired, seen bool }
 	years := map[string]*yearState{}
@@ -557,6 +583,100 @@ func EvaluateDest(d DestInput, now, installedAt time.Time, serviceAlive bool) De
 		res.Why = "every open year progressed (time limit, running, queued or first upload) since " + buildinfo.TS(due)
 	}
 	return res
+}
+
+const (
+	// OffNightsMail: this many nights in a row that no backup attempted (the server was off, a weekend included)
+	// are mailed once, the next morning (P225). One night is caught up the next night.
+	OffNightsMail = 2
+	// OffNightsWalk: the walk back from the last due time looks at no more than this many nights.
+	OffNightsWalk = 14
+)
+
+// dueTimes returns up to n due times of spec at or before now, newest first.
+func dueTimes(spec string, now time.Time, n int) []time.Time {
+	sp, err := schedule.Parse(spec)
+	if err != nil {
+		return nil
+	}
+	var out []time.Time
+	t := schedule.Latest(sp, now)
+	for len(out) < n {
+		if len(out) > 0 && !t.Before(out[len(out)-1]) {
+			break // the schedule has no earlier occurrence
+		}
+		out = append(out, t)
+		t = schedule.Latest(sp, t.Add(-time.Second))
+	}
+	return out
+}
+
+// NightsLookBack is the oldest due time the morning check needs rows from (OffNightsWalk nights back), or zero
+// when the schedule cannot be read.
+func NightsLookBack(spec string, now time.Time) time.Time {
+	ds := dueTimes(spec, now, OffNightsWalk)
+	if len(ds) == 0 {
+		return time.Time{}
+	}
+	return ds[len(ds)-1]
+}
+
+// OffNights returns the nights, oldest first, that no backup attempted: the walk starts at the last due time and
+// goes back while the night was not attempted, to at most OffNightsWalk nights, and stops at a night due at or
+// before the floor (the later of installedAt and d.Floor). A night counts as attempted when a row of that night
+// started in [due, next due), when its row is RUNNING or QUEUED while the service is alive, or when it is a
+// MISSED budget row that was queued in time (the night ran out of time, P201: AAM-RUN-03 handles it). It is not
+// attempted when it has no row, only a gap row, or only a MISSED budget row queued after the night's stop (a
+// service that started late, P223). "The server was off" and "the service was not running" cannot be told apart
+// in the rows; they are treated alike (the watchdog starts a stopped service, so only a server that is off
+// stays without a run). A row of any other kind in the night (FAILED, PARTIAL, a retry) is an attempt.
+func OffNights(d DestInput, now, installedAt time.Time, serviceAlive bool) []time.Time {
+	dues := dueTimes(d.Schedule, now, OffNightsWalk)
+	floor := d.Floor
+	if installedAt.After(floor) {
+		floor = installedAt
+	}
+	w := schedule.DefaultWindow()
+	var off []time.Time
+	for i, due := range dues {
+		if !floor.IsZero() && !due.After(floor) {
+			break
+		}
+		var next time.Time // zero: open ended (the last due time)
+		if i > 0 {
+			next = dues[i-1]
+		}
+		attempted := false
+		for _, r := range d.Rows {
+			inNight := !r.ScheduledFor.IsZero() && !r.ScheduledFor.Before(due) && (next.IsZero() || r.ScheduledFor.Before(next))
+			startedIn := !r.StartedAt.IsZero() && !r.StartedAt.Before(due) && (next.IsZero() || r.StartedAt.Before(next))
+			st := status.Status(r.Status)
+			switch {
+			case startedIn:
+				attempted = true
+			case i == 0 && st == status.Running && serviceAlive:
+				attempted = true // a long run that began before the due time is still making progress (P95)
+			case !inNight:
+			case st == status.Retired:
+			case st == status.Missed && r.Reason == "gap":
+			case st == status.Missed && r.Reason == "budget" && !r.EnqueuedAt.IsZero() && !schedule.QueuedInTime(w, due, r.EnqueuedAt):
+			case (st == status.Running || st == status.Queued) && !serviceAlive:
+			default:
+				attempted = true
+			}
+			if attempted {
+				break
+			}
+		}
+		if attempted {
+			break
+		}
+		off = append(off, due)
+	}
+	for i, j := 0, len(off)-1; i < j; i, j = i+1, j-1 {
+		off[i], off[j] = off[j], off[i]
+	}
+	return off
 }
 
 // namedYears drops the empty year name (a row with no year recorded).
@@ -648,7 +768,11 @@ func MissedVars(results []DestResult) map[string]string {
 		if r.Due.IsZero() {
 			return "its schedule could not be read"
 		}
-		return r.Due.In(buildinfo.IST()).Format("02 Jan 2006 15:04") + " IST"
+		at := r.Due
+		if len(r.OffNights) > 0 {
+			at = r.OffNights[0] // the first night not run
+		}
+		return at.In(buildinfo.IST()).Format("02 Jan 2006 15:04") + " IST"
 	}
 	switch len(missed) {
 	case 0:
@@ -674,8 +798,16 @@ func MissedVars(results []DestResult) map[string]string {
 	}
 }
 
-// yearsNote names the years that did not progress (P201), for the missed-backup mail.
+// yearsNote names the years that did not progress (P201), or the nights not run (P225), for the missed-backup
+// mail. The nights go inside the existing last_good phrase: no new template variable.
 func yearsNote(r DestResult) string {
+	if len(r.OffNights) > 0 {
+		days := make([]string, len(r.OffNights))
+		for i, n := range r.OffNights {
+			days[i] = n.In(buildinfo.IST()).Format("Mon 2 Jan")
+		}
+		return "; nights not run: " + strings.Join(days, ", ")
+	}
 	if len(r.MissedYears) == 0 {
 		return ""
 	}

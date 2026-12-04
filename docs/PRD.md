@@ -103,7 +103,7 @@ Each destination keeps its own list of **open years**; every backup covers all o
 | NAS-1 | The NAS is normally off: wake it, back up, check, shut it down (P59). Waking and shutdown are optional settings, for a NAS that stays on (P64). |
 | MAIL-1 | Two recipient lists: alerts and reports (P28). |
 | MAIL-2 | Mail only critical and urgent matters; no spam. Everything else stays on the dashboard (P35, C1). Scheduled reports are mailed. One fault, one mail: one when a fault starts, one when it is resolved, open faults listed in the weekly report, and for a critical fault only a reminder every 7 days while it stays open (P164). |
-| MAIL-3 | Backups that have stopped are noticed within 24 hours where the machine is on (P8). A powered-off machine is covered only if the optional outside heartbeat is set up (P100). |
+| MAIL-3 | Backups that have stopped are noticed within 24 hours where the machine is on (P8). One night missed because the server was off sends no mail; the next night catches it up. Two or more nights in a row (a weekend included) send one mail the next morning listing them, repeated every 7 days while backups keep being missed (P225, P226). A powered-off machine is covered only if the optional outside heartbeat is set up (P100). |
 | REP-1 | Weekly and monthly reports by mail, with configurable timing. The weekly report shows backed up or not per destination and year, deletions, uncopied files and space left (P41). |
 | UI-1 | Dashboard: status, settings, run now, verify now, and the decisions the program asks for. |
 | OPS-1 | Install by EXE, with upgrade and rollback. Updates are run by hand (P41). |
@@ -122,7 +122,7 @@ Each destination keeps its own list of **open years**; every backup covers all o
 | Time zone | Indian time only in the first version (P89). |
 | Watchdog | Sends alerts only; reports come from the main program (P96). It may kill or restart the service only when it is proven frozen (P98). |
 | Accepted delays | Changes made between two backups, or missed at the end of a window, wait for the next backup; nothing extra is built for them (P97). |
-| Self-repair | When confident, the program copies again the files a full check found different (P99). |
+| Self-repair | When confident, the program copies again the files a full check found different (P99). A weekly full check that was missed runs on the next night the backup runs (P224). |
 | Outside heartbeat | Optional: the first version can ping one; nothing requires it (P100). |
 | Client server | Stays on Windows Server 2016 (P101), whose extended support ends 13 January 2027 (Microsoft's listed end). |
 

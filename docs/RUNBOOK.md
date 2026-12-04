@@ -141,6 +141,7 @@ Proof numbers are from ARCHITECTURE section 18.
 - [ ] Simulated year end (nothing new on 31 December; the next year on 1 January, P181) and the April final backup (with its full comparison).
 - [ ] Watchdog: stopped service, crash loop (no fourth restart), frozen service, missed night; mails received (Proof 15).
 - [ ] Upgrade over a running install (Proof 16).
+- [ ] Know the 1 May case: if the server is off at 05:00 on 1 May and starts at 09:00, maintenance runs after the 06:00 deadline, so the old year is held that morning (AAM-FY-01) and P218's extra night of 1 May does not happen. Cure: P84's "7 more days" still applies.
 - [ ] About two weeks unattended (proposed, not yet agreed).
 - [ ] **Restore tried once** from the NAS and from the cloud, including an older version.
 

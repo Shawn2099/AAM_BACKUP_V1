@@ -86,7 +86,7 @@ var mailPolicy = map[string]MailPolicy{
 	CodeRUN07: {false, "P201: not mailed; the first good backup shows on the dashboard"},
 
 	// System and watchdog
-	CodeSYS03: {true, "P8, P201: morning check mail, one per morning, naming the years that did not progress"},
+	CodeSYS03: {true, "P8, P201: morning check mail, one per morning, naming the years that did not progress; P225: 2 or more nights not run, listed; P226 a: critical, repeated every 7 days while open"},
 	CodeSYS05: {true, "P49 backups failing"},
 	CodeSYS10: {false, "C1 warning; the dashboard shows the restored-database banner"},
 	CodeSYS11: {true, "P49 backups stopped; P94 watchdog alert"},

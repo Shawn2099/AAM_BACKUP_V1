@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"aam/internal/core/faults"
+	"aam/internal/core/schedule"
 	"aam/internal/core/status"
 	"aam/internal/store"
 )
@@ -199,8 +200,10 @@ func (n *Notifier) timeLimitNights(ctx context.Context, run store.Run) (int, err
 		}
 		seen[night] = true
 		reason := stringOrEmpty(r.StatusReason)
+		// A MISSED budget row queued after its night's stop is a night the server was off (P225), not a night
+		// that ran out of time: it is not a "limited" night, so AAM-RUN-03 does not follow AAM-SYS-03.
 		limited = append(limited, (r.Status == string(status.Partial) && reason == "time_limit") ||
-			(r.Status == string(status.Missed) && reason == "budget"))
+			(r.Status == string(status.Missed) && reason == "budget" && schedule.QueuedInTime(schedule.DefaultWindow(), r.ScheduledFor, r.EnqueuedAt)))
 	}
 	return TimeLimitNightsInRow(limited), nil
 }

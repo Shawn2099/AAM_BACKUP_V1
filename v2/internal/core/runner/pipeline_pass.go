@@ -624,8 +624,9 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 		if mode, ok := b.cfg.DestMode(row.Target); ok && mode == schedule.ModeManual {
 			checkNight, checkDue = verify.ManualCheckDue(r.now(), b.lastFinishedCheck(ctx, row))
 		} else if row.Trigger != "manual" {
+			hist, first := b.fullCheckHistory(ctx, row)
 			checkNight, checkDue = verify.FullCheckDue(verify.FullCheckDueInput{Target: row.Target, ScheduledFor: row.ScheduledFor,
-				History: b.fullCheckHistory(ctx, row), IsCheckNight: r.d.CheckNight})
+				History: hist, FirstRow: first, IsCheckNight: r.d.CheckNight})
 		}
 	}
 	// P84: the old year's final backup includes a full comparison, whatever the night or trigger.
@@ -677,24 +678,32 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 }
 
 // fullCheckHistory is the full-check records of the earlier backup rows of row's destination and year (newest
-// 20), the stored facts verify.FullCheckDue reads. An unreadable history gives none: no retry, the regular check
-// night still runs.
-func (b *backupRun) fullCheckHistory(ctx context.Context, row store.Run) []verify.FullCheckRecord {
+// 20) and the oldest scheduled_for among those rows (any trigger), the stored facts verify.FullCheckDue reads.
+// An unreadable history gives none and a zero first row: no retry and no catch-up of a missed check night
+// (P224); the regular check night still runs.
+func (b *backupRun) fullCheckHistory(ctx context.Context, row store.Run) ([]verify.FullCheckRecord, time.Time) {
 	rows, err := b.r.d.Store.BackupRowsNewestFirst(ctx, row.Target, row.FY, 20)
 	if err != nil {
-		b.log.Warn("full check history unreadable; no retry tonight", applog.KeyRunID, row.ID, "err", err.Error())
-		return nil
+		b.log.Warn("full check history unreadable; no retry or catch-up tonight", applog.KeyRunID, row.ID, "err", err.Error())
+		return nil, time.Time{}
 	}
 	var out []verify.FullCheckRecord
+	var first time.Time
 	for _, h := range rows {
-		if h.ID == row.ID || h.Trigger == "manual" {
+		if h.ID == row.ID {
+			continue
+		}
+		if first.IsZero() || h.ScheduledFor.Before(first) {
+			first = h.ScheduledFor
+		}
+		if h.Trigger == "manual" {
 			continue
 		}
 		if rec, ok := verify.ParseFullCheckRecord(h.ScheduledFor, h.DetailJSON); ok {
 			out = append(out, rec)
 		}
 	}
-	return out
+	return out, first
 }
 
 // lastFinishedCheck is when the last finished full check of row's destination and year happened (P165,
