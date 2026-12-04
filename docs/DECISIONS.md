@@ -96,7 +96,7 @@ Newest owner decisions win. Anything under `archive/` is not binding.
 | P81 | Prefer simple logic and architecture. Use existing libraries and tools rather than building our own. Scenarios that could break the design are tested and proven, and patched only if needed. |
 | P82 | The service runs as Local System (P52) and connects to the NAS with a saved NAS username and password. |
 | P83 | A run made without a snapshot may close a year if nothing was skipped and its check passed. |
-| P84 | The old year's final backup includes a full comparison. Its last chance is the night of 30 April, ending 06:00 on 1 May. |
+| P84 | The old year's final backup includes a full comparison. Its last chance is the night of 30 April, ending 06:00 on 1 May. (Narrowed by P218: the hold comes at the first maintenance after that, 05:00 on 2 May, and the night of 1 May still runs.) |
 | P85 | A year folder name that differs only in capitals or spaces is the same folder. |
 | P86 | "Run now" and "Verify now" are allowed in the daytime. |
 | P87 | For a wrong clock the program only asks Windows to resync, and alerts. It does not set the clock itself. |
@@ -254,3 +254,4 @@ The open items are listed in `PRD.md`, section 9.
 | P215 | 2026-12-04, owner. A run's time budget counts from the run's actual start (P53, PRD CORE-8), never past the 06:00 stop. The code counted from the scheduled time; it is changed. |
 | P216 | 2026-12-04, owner. The 14-night trial is upgraded once, around night 7, to the build with P211 to P215; this is also the first upgrade over a running service on Server 2016 (gate G6). The nights before and after both count toward G4. |
 | P217 | 2026-12-04, owner. **Feature freeze for v1.** No new product features from now on. Work is refining and proving what exists: the simulator lanes, the real 14-night and later runs, tests, and fixes of bugs they find. P211 to P215 (already decided) are finished as the last changes. A bug fix must not add behaviour beyond what the documents already require. |
+| P218 | 2026-12-04, owner, on review finding R2-4. **P84 is read as the code behaves; no code change.** The deadline is checked at the daily 05:00 maintenance. If the old year's final backup is not clean by 06:00 on 1 May, the year stays active one more night (1 May, 23:00), with the full comparison again. If that night ends clean, the year is retired without a mail. If not, it is held and the critical AAM-FY-01 mail goes at 05:00 on 2 May. In effect the last chance is the night of 1 May, and the hold comes at the first maintenance after 06:00 on 1 May. This narrows P84 and P186. |
