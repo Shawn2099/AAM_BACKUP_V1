@@ -44,7 +44,9 @@ Findings R6, R8, I4 and the G8 line are being changed on `g8-r6-r8-i4`; do not e
 
 ## Open questions for the owner
 
-Only one, low priority: was P201 (the morning check is per open year; mail detail) the owner's own decision? DECISIONS.md marks it "derived, not asked".
+For the client (survey, before install): their report (June 2026) shows no top-level year folders on D: (year-style names sit 2 or more levels down, 79% of files under them) and about 366 GB, 15 times the scale test's bytes (`experiments/2026-12-04_client_shape.md`). Year mode needs `FY…` folders at the source root: the move to year folders (P173) must be done before install, or the install uses whole-drive mode. Confirm with the client.
+
+For the owner, low priority: was P201 (the morning check is per open year; mail detail) the owner's own decision? DECISIONS.md marks it "derived, not asked".
 
 ## Rules
 
