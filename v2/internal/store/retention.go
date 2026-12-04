@@ -108,3 +108,29 @@ func (tx *Tx) PurgeConfigChanges(ctx context.Context, cutoff time.Time) (int, er
 	n, err := res.RowsAffected()
 	return int(n), err
 }
+
+// PurgeSnapshots deletes ledger rows that are finished ('deleted' or 'abandoned') and older than cutoff.
+// 'creating' and 'active' rows are never removed: they are still needed to delete or report a snapshot.
+func (tx *Tx) PurgeSnapshots(ctx context.Context, cutoff time.Time) (int, error) {
+	res, err := tx.tx.ExecContext(ctx, `
+		DELETE FROM snapshots
+		WHERE state IN ('deleted', 'abandoned')
+		  AND COALESCE(deleted_at, created_at, intent_at) < ?`, buildinfo.TS(cutoff))
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	return int(n), err
+}
+
+// PurgeSkippedPaths deletes skipped-path rows last skipped on a night before the IST date of cutoff. A path
+// that old has no running streak, so no skip rule reads it any more.
+func (tx *Tx) PurgeSkippedPaths(ctx context.Context, cutoff time.Time) (int, error) {
+	night := cutoff.In(buildinfo.IST()).Format("2006-01-02")
+	res, err := tx.tx.ExecContext(ctx, `DELETE FROM skipped_paths WHERE last_night < ?`, night)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	return int(n), err
+}

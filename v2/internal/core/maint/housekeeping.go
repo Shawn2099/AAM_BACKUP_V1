@@ -5,9 +5,13 @@ package maint
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"aam/internal/core/faults"
+	"aam/internal/buildinfo"
 	"aam/internal/runlog"
 	"aam/internal/store"
 	"aam/internal/winsys"
@@ -48,7 +52,7 @@ func (j *Job) backupDB(ctx context.Context, now time.Time) (string, error) {
 func (j *Job) purgeOld(ctx context.Context, now time.Time) error {
 	const age = retentionDays * 24 * time.Hour
 	before := now.Add(-age)
-	var runs, notifications, incidents, decisions, changes int
+	var runs, notifications, incidents, decisions, changes, snaps, skipped int
 	dbErr := j.d.Store.Write(ctx, func(tx *store.Tx) error {
 		var err error
 		if runs, err = tx.PurgeRuns(ctx, before); err != nil {
@@ -63,7 +67,13 @@ func (j *Job) purgeOld(ctx context.Context, now time.Time) error {
 		if decisions, err = tx.PurgeDecisions(ctx, before); err != nil {
 			return err
 		}
-		changes, err = tx.PurgeConfigChanges(ctx, before)
+		if changes, err = tx.PurgeConfigChanges(ctx, before); err != nil {
+			return err
+		}
+		if snaps, err = tx.PurgeSnapshots(ctx, before); err != nil {
+			return err
+		}
+		skipped, err = tx.PurgeSkippedPaths(ctx, before)
 		return err
 	})
 	purge := j.d.Purge
@@ -72,7 +82,85 @@ func (j *Job) purgeOld(ctx context.Context, now time.Time) error {
 	}
 	folders, folderErr := purge(j.d.Paths.RunLogsDir(), age, now)
 	logs, logErr := purge(j.d.Paths.LogsDir(), age, now)
+	traces, traceErr := purge(j.d.Paths.TraceDir(), age, now)
+	zips, zipErr := pruneOldFiles(j.d.Paths.SupportDir(), "", ".zip", before)
+	corrupt, corruptErr := pruneOldFiles(j.d.Paths.Root, "aam.db.corrupt-", "", before)
 	j.log().Info("retention", "runs", runs, "notifications", notifications, "incidents", incidents,
-		"decisions", decisions, "config_changes", changes, "run_folders", len(folders), "log_files", len(logs))
-	return errors.Join(dbErr, folderErr, logErr)
+		"decisions", decisions, "config_changes", changes, "run_folders", len(folders), "log_files", len(logs),
+		"snapshots", snaps, "skipped_paths", skipped, "trace_files", len(traces),
+		"support_zips", len(zips), "corrupt_copies", len(corrupt))
+	return errors.Join(dbErr, folderErr, logErr, traceErr, zipErr, corruptErr)
+}
+
+// pruneOldFiles removes files in dir named prefix*suffix whose newest modification time is before cutoff,
+// always keeping the newest one. Files that differ only by a -wal or -shm tail belong to one copy (a moved-aside
+// database), which is kept or removed as a whole. A missing dir is not an error. It returns the removed names.
+func pruneOldFiles(dir, prefix, suffix string, cutoff time.Time) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	type group struct {
+		names []string
+		mod   time.Time
+	}
+	groups := map[string]*group{}
+	for _, e := range entries {
+		name := e.Name()
+		if !e.Type().IsRegular() || !strings.HasPrefix(name, prefix) {
+			continue
+		}
+		key := name
+		if suffix == "" {
+			key = strings.TrimSuffix(strings.TrimSuffix(name, "-wal"), "-shm")
+		} else if !strings.HasSuffix(name, suffix) {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		t := info.ModTime()
+		if prefix != "" {
+			// A rename keeps the old mtime, so a name that carries its own IST stamp is dated by the name.
+			if ts, perr := time.ParseInLocation("20060102-150405", strings.TrimPrefix(key, prefix), buildinfo.IST()); perr == nil {
+				t = ts
+			}
+		}
+		g := groups[key]
+		if g == nil {
+			g = &group{}
+			groups[key] = g
+		}
+		g.names = append(g.names, name)
+		if t.After(g.mod) {
+			g.mod = t
+		}
+	}
+	var newest *group
+	for _, g := range groups {
+		if newest == nil || g.mod.After(newest.mod) {
+			newest = g
+		}
+	}
+	var removed []string
+	var firstErr error
+	for _, g := range groups {
+		if g == newest || !g.mod.Before(cutoff) {
+			continue
+		}
+		for _, n := range g.names {
+			if err := os.Remove(filepath.Join(dir, n)); err != nil {
+				if firstErr == nil && !os.IsNotExist(err) {
+					firstErr = err
+				}
+				continue
+			}
+			removed = append(removed, n)
+		}
+	}
+	return removed, firstErr
 }

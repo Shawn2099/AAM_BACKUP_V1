@@ -85,6 +85,9 @@ func (d *DB) applyMigrations(ctx context.Context, migs []migration, currentUV in
 		if _, err := d.w.ExecContext(ctx, fmt.Sprintf("VACUUM INTO '%s'", escaped)); err != nil {
 			return nil, "", fmt.Errorf("%w: pre-migration copy: %v", ErrMigration, err)
 		}
+		if err := syncFile(prePath); err != nil {
+			return nil, "", fmt.Errorf("%w: pre-migration copy sync: %v", ErrMigration, err)
+		}
 		preMig = preName
 	}
 

@@ -77,7 +77,13 @@ type Options struct {
 	Now     func() time.Time
 }
 
+// MaxDayFileBytes caps one daily log file (R3-3). Past it the sink writes one marker line and counts the rest
+// as dropped; the count is reported on the next day's file. A variable so tests can lower it.
+var MaxDayFileBytes int64 = 200 << 20
+
 type dailySink struct {
+	size        int64
+	capped      bool
 	mu          sync.Mutex
 	logsDir     string
 	prefix      string
@@ -102,6 +108,11 @@ func (s *dailySink) openForDay(day string) error {
 	}
 	s.file = f
 	s.curDay = day
+	s.capped = false
+	s.size = 0
+	if fi, err := f.Stat(); err == nil {
+		s.size = fi.Size()
+	}
 	return nil
 }
 
@@ -134,12 +145,26 @@ func (s *dailySink) writeLine(t time.Time, line []byte) {
 			}
 		}
 	}
+	if s.size+int64(len(line)) > MaxDayFileBytes {
+		if !s.capped {
+			s.capped = true
+			marker := fmt.Sprintf(`{"time":%q,"level":"WARN","msg":"log file size cap reached, further records of this day are dropped","event":"startup_step"}`+"\n",
+				formatISTMillis(t))
+			if _, err := s.file.Write([]byte(marker)); err == nil {
+				s.size += int64(len(marker))
+			}
+		}
+		s.dropped++
+		return
+	}
 	if _, err := s.file.Write(line); err != nil {
 		_ = s.file.Close()
 		s.file = nil
 		s.lastFailAt = t
 		s.dropped++
+		return
 	}
+	s.size += int64(len(line))
 }
 
 func (s *dailySink) Close() error {

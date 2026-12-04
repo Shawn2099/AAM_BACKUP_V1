@@ -14,7 +14,10 @@ import (
 	"aam/internal/buildinfo"
 )
 
-const backupPrefix = "aam.db.bak-"
+const (
+	backupPrefix  = "aam.db.bak-"
+	corruptPrefix = "aam.db.corrupt-"
+)
 
 // BackupFile describes one daily backup file in Root.
 type BackupFile struct {
@@ -105,17 +108,63 @@ func (d *DB) VacuumInto(ctx context.Context, dest string) error {
 		return fmt.Errorf("store: backup quick_check failed: %w", chkErr)
 	}
 
+	if err := syncFile(tmp); err != nil {
+		_ = os.Remove(tmp)
+		return fmt.Errorf("store: sync backup %s: %w", tmp, err)
+	}
+
 	if err := os.Rename(tmp, dest); err != nil {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("store: rename backup %s: %w", dest, err)
 	}
+	syncDir(filepath.Dir(dest))
 	return nil
+}
+
+// syncFile flushes a finished file to disk (a seam for tests). VACUUM INTO does not promise this.
+var syncFile = func(path string) error {
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+// syncDir flushes a directory entry where the platform allows it; failures are ignored (Windows cannot
+// open a directory for sync through os.Open).
+func syncDir(dir string) {
+	f, err := os.Open(dir)
+	if err != nil {
+		return
+	}
+	_ = f.Sync()
+	_ = f.Close()
+}
+
+// moveAsideStaleWAL renames aam.db-wal and aam.db-shm when aam.db itself is missing, so SQLite cannot replay
+// frames of an older database onto a restored or newly created file.
+func moveAsideStaleWAL(root, dbPath string, now time.Time) {
+	ts := now.In(buildinfo.IST()).Format("20060102-150405")
+	for _, suffix := range []string{"-wal", "-shm"} {
+		src := dbPath + suffix
+		if _, err := os.Stat(src); err != nil {
+			continue
+		}
+		dst := filepath.Join(root, corruptPrefix+ts+suffix)
+		if err := os.Rename(src, dst); err != nil {
+			_ = os.Remove(src)
+		}
+	}
 }
 
 func autoRestore(ctx context.Context, root, dbPath string, exists bool, newest int, now time.Time) (restoredFrom, corruptMovedTo string, err error) {
 	if exists {
 		ts := now.In(buildinfo.IST()).Format("20060102-150405")
-		corruptName := "aam.db.corrupt-" + ts
+		corruptName := corruptPrefix + ts
 		corruptPath := filepath.Join(root, corruptName)
 		if err := os.Rename(dbPath, corruptPath); err != nil {
 			return "", "", ErrCorruptNoBackup
@@ -124,7 +173,9 @@ func autoRestore(ctx context.Context, root, dbPath string, exists bool, newest i
 		for _, suffix := range []string{"-wal", "-shm"} {
 			src := dbPath + suffix
 			if _, stErr := os.Stat(src); stErr == nil {
-				_ = os.Rename(src, corruptPath+suffix)
+				if err := os.Rename(src, corruptPath+suffix); err != nil {
+					_ = os.Remove(src) // never leave a stale WAL beside the restored file
+				}
 			}
 		}
 	}
