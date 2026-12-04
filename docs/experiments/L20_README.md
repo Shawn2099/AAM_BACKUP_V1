@@ -12,7 +12,9 @@ This file is written so a session can pick the lane up cold. Read section "State
 
 | When (box time) | What |
 |---|---|
-| 2026-12-04 | Stage 1 (lab days 1 to 14, 4 to 17 December 2026) launched; see the status file. The owner asked to stop after day 14, judge, report, and extend to 731 days only after the main session approves. |
+| 2026-12-04 08:55 | Stage 1 (lab days 1 to 14, 4 to 17 December 2026) launched (kit `lab-750f94f`). The owner asked to stop after day 14, judge, report, and extend to 731 days only after the main session approves. |
+| 2026-12-04 08:57 and 09:07 | Both starts stopped cleanly by the overseer before the first night: the NAS share's disk (the dev PC's C:) had about 5.5 GiB free, under the lane's 5.5 GiB floor (product floor 5 GiB). Parallel Go builds and tests of other sessions on the dev PC take 1 to 2 GB at a time. Since 9cd94d8 low NAS free space PAUSES the lane (`hold.oversee`, lifted at floor + 512 MB) instead of stopping it. Lab day 0 (seeded, nothing backed up yet). |
+| 2026-12-04 09:31 | Relaunched (`-ToDay 14`, real hold defaults 22:30/23:00/03:00, aamsim of 9cd94d8). Dev PC C: at 4.6 GiB free (below the product's own 5 GiB floor): the overseer paused it, and the lab clock froze at lab 07:03:12 of day 1 (service suspended, watchdog task off: the hold mechanism works on the box). It continues by itself once the share has more than 6 GiB free, and stops after judging day 14. |
 
 Update this table at each stage (launch, stop, extension, end).
 
