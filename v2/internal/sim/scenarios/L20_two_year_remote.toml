@@ -342,13 +342,13 @@ at = "13:00"
 actor = "clock"
 event = "fix"
 
-# 2027-06-04: internet down for a weekend (L05)
+# 2027-06-04: internet down for a weekend (L05); back at 07:45 Monday, clear of the 07:00 watchdog check and the 08:00 weekly report (timer lint)
 [[events]]
 day = 183
 at = "20:00"
 actor = "server"
 event = "internet_down"
-params = { hours = 60.0 }
+params = { hours = 59.75 }
 
 # 2027-07-14: update restart inside the window
 [[events]]
@@ -357,6 +357,7 @@ at = "23:01"
 actor = "server"
 event = "update_restart"
 params = { pause_min = 3.0 }
+deliberate = true
 
 # 2027-08-30: year folder renamed for real (P78)
 [[events]]
@@ -462,6 +463,7 @@ day = 411
 at = "05:58"
 actor = "server"
 event = "on"
+deliberate = true
 
 [[events]]
 day = 431
@@ -543,6 +545,7 @@ at = "23:02"
 actor = "server"
 event = "update_restart"
 params = { pause_min = 3.0 }
+deliberate = true
 
 # 2028-09-20: slow drift, under an hour: nothing wrong
 [[events]]
@@ -1185,7 +1188,7 @@ statuses = { cloud = 'AAM-CLD-01' }
 [[expectations]]
 day = 187
 mails = ["AAM-CLD-01", "AAM-SYS-03", "RESOLVED:AAM-CLD-01", "~RESOLVED:AAM-SYS-03"]
-note = 'held mails after 08:00; catch-up'
+note = 'held mails after 07:45; catch-up'
 
 # row of lab day 200 (2027-06-21, Mon)
 [[expectations]]
