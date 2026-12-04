@@ -92,6 +92,9 @@ type SafetyContext struct {
 	ProgramDataAAM  string
 	FirstFY         string
 	FYLeaves        []string
+	// WholeDrive is the whole-drive lane (-lb.mode whole_drive): the source holds the seeded Client_### folders,
+	// and the year folder the lane makes for the layout switch day, instead of year folders alone.
+	WholeDrive bool
 
 	// S-GO-5: config and rclone binding.
 	AppConfigPath        string
@@ -358,6 +361,9 @@ func safetyCheckS4(c SafetyContext) error {
 		return fmt.Errorf("first FY %q is malformed", c.FirstFY)
 	}
 	for _, leaf := range c.FYLeaves {
+		if c.WholeDrive && safetyWholeLeafRE.MatchString(leaf) {
+			continue
+		}
 		if !safetyContainsFold(allowed, leaf) {
 			return fmt.Errorf("FY folder %q is not in the start-derived set %v", leaf, allowed)
 		}
@@ -696,3 +702,7 @@ func SafetyPauses(results []Result) []Result {
 	}
 	return out
 }
+
+// safetyWholeLeafRE is a top-level folder of the churned whole-drive source (churn.go: Client_###, and the Clients,
+// Large and Late folders of the monthly large file and the late edits).
+var safetyWholeLeafRE = regexp.MustCompile(`^(Client_[0-9]{3}|Clients|Large|Late)$`)
