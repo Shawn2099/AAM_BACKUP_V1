@@ -3,6 +3,7 @@ package rclone_test
 import (
 	"testing"
 
+	"aam/internal/core/guard"
 	"aam/internal/rclone"
 )
 
@@ -26,5 +27,18 @@ func TestParseLsjsonRootIgnoresMarkerPartial(t *testing.T) {
 		if err != nil || rl.MarkerPresent != c.marker || rl.Others != c.others {
 			t.Errorf("%s: got (%+v, %v), want marker=%v others=%d", c.json, rl, err, c.marker, c.others)
 		}
+	}
+}
+
+// Pins current behaviour: a root holding only an empty `_versions` folder and no marker counts as populated, so
+// the target guard blocks it with AAM-DST-10 (T7). Real installs never pre-create _versions before the marker.
+func TestRootWithOnlyVersionsFolderIsPopulatedNoMarker(t *testing.T) {
+	rl, err := rclone.ParseLsjsonRoot([]byte(`[{"Name":"_versions","IsDir":true}]`))
+	if err != nil || rl.MarkerPresent || rl.Others != 1 {
+		t.Fatalf("got (%+v, %v), want no marker and 1 other", rl, err)
+	}
+	v, _ := guard.TargetGuard(guard.TargetFacts{MarkerPresent: rl.MarkerPresent, RootEmpty: rl.Others == 0})
+	if v.Verdict != "BLOCK" || v.Code != "AAM-DST-10" {
+		t.Fatalf("got %+v, want BLOCK AAM-DST-10", v)
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"aam/cmd/aamsim/internal/win"
+	"aam/internal/sim/labfile"
 	"aam/internal/sim/ledger"
 	"aam/internal/sim/nasoff"
 	"aam/internal/sim/naswarm"
@@ -56,6 +57,32 @@ type NAS struct {
 // NasoffDir is the stand-in's folder.
 func NasoffDir(e *Env) string { return filepath.Join(e.Plan.Base, "nasoff") }
 
+// PrepareNASFolders makes the NAS root the product backs up to (p.NASMain) and nothing inside it: a real install
+// has an empty (or not yet existing) root before the first run, and the product writes its marker first and
+// makes _versions itself. A folder pre-made inside the root reads as a populated root without a marker and the
+// target guard blocks every night (AAM-DST-10). The versions folder is made only where it lies outside the root
+// (whole mode: the parent of main).
+func PrepareNASFolders(p labfile.Plan, mode string) error {
+	dirs := []string{p.NASMain}
+	for _, v := range []string{p.NASVersions, p.VersionsFor(mode)} {
+		if !underDir(p.NASMain, v) {
+			dirs = append(dirs, v)
+		}
+	}
+	for _, d := range dirs {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// underDir reports whether path lies inside dir (either spelling of the separator, any case).
+func underDir(dir, path string) bool {
+	d := strings.ToLower(strings.ReplaceAll(strings.TrimRight(dir, `\/`), "/", `\`)) + `\`
+	return strings.HasPrefix(strings.ToLower(strings.ReplaceAll(path, "/", `\`)), d)
+}
+
 // NewNAS prepares the stand-in: folders, users, the stand-in program's config, the wake listener and the
 // shutdown watcher. It starts in the state the lane asks for (off when the program wakes it, else on).
 func NewNAS(e *Env) (*NAS, error) {
@@ -66,10 +93,11 @@ func NewNAS(e *Env) (*NAS, error) {
 	n := &NAS{e: e, mac: mac, baseBoot: e.Sc.NASBoot(), bootDelay: e.Sc.NASBoot(), shutMode: nasoff.Mode{Mode: nasoff.Accepted},
 		held: map[string]windows.Handle{}, stop: make(chan struct{})}
 	p := e.Plan
-	for _, d := range []string{p.NASMain, p.NASVersions, p.VersionsFor(e.Sc.Program.Mode), NasoffDir(e)} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			return nil, err
-		}
+	if err := PrepareNASFolders(p, e.Sc.Program.Mode); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(NasoffDir(e), 0o755); err != nil {
+		return nil, err
 	}
 	if err := nasoff.WriteMode(NasoffDir(e), n.shutMode); err != nil {
 		return nil, err
