@@ -227,6 +227,26 @@ func TestProgramToLab(t *testing.T) {
 	}
 }
 
+// A program time inside a skip (never lived, e.g. a row's 06:00 deadline) is still on the lab timeline: the skew
+// is the same on both sides. Inside a clock event's change of skew it is not.
+func TestProgramToLabInsideSkip(t *testing.T) {
+	r0 := time.Date(2025, 6, 1, 12, 0, 0, 0, time.UTC)
+	h := []HistoryEntry{
+		{Real: r0, TrueOffset: time.Hour, ProgOffset: time.Hour},
+		{Real: r0.Add(10 * time.Minute), TrueOffset: 5 * time.Hour, ProgOffset: 5 * time.Hour},
+		{Real: r0.Add(20 * time.Minute), TrueOffset: 5 * time.Hour, ProgOffset: 5*time.Hour + 30*24*time.Hour},
+	}
+	// The skip at r0+10m jumped the lab from r0+1h10m to r0+5h10m: lab r0+3h was never lived.
+	in := r0.Add(3 * time.Hour)
+	if l, ok := ProgramToLab(h, in); !ok || !l.Equal(in) {
+		t.Fatalf("inside the skip: %v %v", l, ok)
+	}
+	// The clock jump at r0+20m: a program time between the two sides is not explained.
+	if l, ok := ProgramToLab(h, r0.Add(5*time.Hour+20*time.Minute+15*24*time.Hour)); ok {
+		t.Fatalf("inside a clock jump mapped to %v", l)
+	}
+}
+
 func TestRestoreKeepsHistory(t *testing.T) {
 	f := &fakeEnv{real: time.Date(2025, 6, 1, 12, 0, 0, 0, time.UTC)}
 	c, _ := New(f.env(nil), lab(9, 0), false)

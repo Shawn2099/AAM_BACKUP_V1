@@ -95,10 +95,12 @@ type Named struct {
 // CompareSkipped checks P70's "skipped and named" on a night expected SKIPPED_FILES: every file the journal
 // shows locked across the target's run (held, journal paths "FY 26-27/Client/a.pdf") must be among the paths the
 // product recorded as skipped for that target on that night. More names are not judged here (audit F10).
-// It returns "match" or "diff: ...". A night with nothing held is a diff: the expectation cannot be met.
+// It returns "match", "diff: ..." or, when no file was held (a night skipped for another reason, such as a name
+// ending in a dot, which the product does not keep in skipped_paths), "not checked: ..."; the status comparison
+// still judges such a night.
 func CompareSkipped(target, night string, held []string, named []Named) string {
 	if len(held) == 0 {
-		return "diff: no file was held locked across the run, so SKIPPED_FILES has no file to name"
+		return "not checked: no file was held locked across the run"
 	}
 	have := map[string]bool{}
 	for _, s := range named {

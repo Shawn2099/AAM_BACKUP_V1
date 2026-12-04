@@ -72,11 +72,17 @@ func TestCompareSkipped(t *testing.T) {
 		{"two held, both named", "nas", []string{"FY26-27/Pillai + Co/GST/a.pdf", "FY 27-28/Tally/Data/x.900"}, "match"},
 		{"named on an earlier night only", "cloud", []string{"FY26-27/Pillai + Co/GST/a.pdf"}, "cloud did not name"},
 		{"not named", "nas", []string{"FY26-27/Other/b.pdf"}, "FY26-27/Other/b.pdf"},
-		{"nothing held", "nas", nil, "no file to name"},
+		{"nothing held", "nas", nil, "not checked"},
 		{"outside a year folder", "nas", []string{"Misc/c.pdf"}, "Misc/c.pdf"},
 	}
 	for _, c := range cases {
 		got := CompareSkipped(c.target, "2027-02-01", c.held, named)
+		if c.want == "not checked" {
+			if !strings.HasPrefix(got, "not checked") {
+				t.Errorf("%s: got %q", c.name, got)
+			}
+			continue
+		}
 		if c.want == "match" {
 			if got != "match" {
 				t.Errorf("%s: got %q", c.name, got)
