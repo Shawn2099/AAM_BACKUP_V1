@@ -28,7 +28,7 @@
 # it uses lab names (AamLab_UPG7, AamLabWatchdog_UPG7, port 18490, the lab home). It never runs
 # AAMBackupSetup-*.exe (the installer would find C:\ProgramData\AAM\config.toml and upgrade the REAL install).
 # A fingerprint of the real install (AamBackup) is taken before and after every stage; a change stops the run.
-# It refuses to run in the real install's night window (22:30-03:00) and stops by 21:30. It deletes nothing.
+# It refuses to run in the real install's night window (22:30-06:00) and stops by 21:30. It deletes nothing.
 param(
     [string]$KitA = 'C:\aam_upg7_kits\A',
     [string]$KitB = 'C:\aam_upg7_kits\B',
@@ -82,7 +82,7 @@ function Check([string]$Stage, [string]$Name, [string]$State, [string]$Detail) {
 function Test-Stop {
     if (Test-Path -LiteralPath $StopFile) { Log 'stop.request found'; $script:Stopped = $true; return $true }
     $n = Get-Date
-    if (($n.Hour * 60 + $n.Minute) -ge (21 * 60 + 30) -or $n.Hour -lt 3) { Log 'past 21:30: stopping before the night window'; $script:Stopped = $true; return $true }
+    if (($n.Hour * 60 + $n.Minute) -ge (21 * 60 + 30) -or $n.Hour -lt 6) { Log 'past 21:30: stopping before the night window'; $script:Stopped = $true; return $true }
     return $false
 }
 function Lab([string[]]$Verb, [string]$Exe = $Aam, [string]$StdIn = '', [int]$TimeoutSec = 900) {
@@ -273,7 +273,7 @@ function Test-Inputs {
     if ($Port -eq 8443) { $errs += 'port 8443 is the production port' }
     if (Get-Service -Name $SvcName -ErrorAction SilentlyContinue) { $errs += "service $SvcName already exists: a previous rehearsal is installed (uninstall it, or use a new -Root and keep the old one as evidence)" }
     if (Test-Path (Join-Path $LabHome 'config.toml')) { $errs += "$LabHome already holds an install: use a new -Root (the old one stays as evidence)" }
-    if (Test-UpgNightWindow (Get-Date)) { $errs += 'inside the night window 22:30-03:00' }
+    if (Test-UpgNightWindow (Get-Date)) { $errs += 'inside the night window 22:30-06:00' }
     if ((Get-Date).Hour -ge 20) { $errs += 'too late in the day: it must end before 21:30' }
     if (-not (Test-Path (Join-Path $PSScriptRoot 'upgrade_db_query.py'))) { $errs += 'upgrade_db_query.py is not next to this script' }
     return , $errs

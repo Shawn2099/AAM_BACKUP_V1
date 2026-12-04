@@ -105,10 +105,10 @@ function Get-UpgDoctorFails([string]$Text) {
     return , $names
 }
 
-# Test-UpgNightWindow is true between 22:30 and 03:00 box time (the real install's quiet window, P238).
+# Test-UpgNightWindow is true between 22:30 and 06:00 box time (the real install's quiet window, P238).
 function Test-UpgNightWindow([datetime]$t) {
     $m = $t.Hour * 60 + $t.Minute
-    return ($m -ge (22 * 60 + 30)) -or ($m -lt (3 * 60))
+    return ($m -ge (22 * 60 + 30)) -or ($m -lt (6 * 60))
 }
 
 # Get-UpgRealPrint is a fingerprint of the real install: binary and config hashes, .prev presence, the

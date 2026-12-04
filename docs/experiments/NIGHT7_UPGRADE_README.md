@@ -16,6 +16,7 @@ Written 2026-12-04 on branch `upgrade-night7`, rebased on `aam-rclone-go` `64ce3
    - A failure after the binaries are swapped (ACLs, event source, firewall, service, task, start) leaves the service stopped, B's files in place and `maintenance.flag` present. The scheduler then skips its ticks and the watchdog stays quiet for up to 2 hours (`MaintenanceFlagMaxAge`).
    - A failure while stopping the service (5 min 30 s timeout) leaves the flag behind, while the service may still be running.
    - A failure during the copy puts A back and starts it, but leaves the flag.
+   - A failure at `backup_bin` or `backup_config` (renaming the old files to `.prev`, copying `config.toml.bak`) puts A back but does not start it, and leaves the flag. The script's post-checks and rollback handle this state.
    - Every run of A's upgrade replaces `aam.exe.prev` (R4-5). **Never re-run the installer after a partial failure while A is installed: roll back first.**
    - The rollback afterwards is done by whichever `aam.exe` is installed. If that is B, it has the fixes: an already stopped service is fine, and `.prev` is swapped back.
 2. **The product neither waits for a running backup nor refuses one.** The owner waived the wait for v1 (P244, on finding I4). The service is stopped mid-run. At the next start, the startup sweep closes the row ABANDONED with reason `upgrade` and queues a retry 5 seconds later (`core/runner/sweep.go`), if the night's time limit has not passed. The other half of I4, merged in `abd8384`, makes the upgrade run the quick doctor after the new service starts (in its report; no rollback, exit code unchanged). That is B's code, and the night-7 upgrade runs A's code, so **the night-7 upgrade has neither**. P244 says upgrades are done in the daytime. So **the scripts refuse to upgrade while any run is RUNNING or QUEUED, or while an `rclone.exe` from the install folder is running.** The post-checks run doctor as SYSTEM themselves.
@@ -36,7 +37,7 @@ Night numbering: install 2026-12-04 07:40; night 1 = 2026-12-04 23:00; night 6 =
 | Thu 12-10 10:00 | Dry run: `upgrade_real_night7.ps1 ... -MorningCheckDone` (no `-Confirm`). It must say GO. | Main session |
 | Thu 12-10 10:05 to 12:30 (latest start) | `... -Confirm`: the upgrade takes about 2 min, the post-checks about 5 min (about 10 with `-PostRun`). | Main session |
 | By 13:00 | If any post-check FAILs: `-Rollback -Confirm` (section 6). | Main session |
-| Thu 12-10 23:00 | Night 7 runs on build B. Quiet window 22:30 to 03:00: no work on the box. | none |
+| Thu 12-10 23:00 | Night 7 runs on build B. Quiet window 22:30 to 06:00 (the cloud run can last until 06:00, P238): no work on the box. | none |
 | Fri 12-11 morning | Night-7 check (section 7). | Agent |
 
 ## 3. Builds (dev PC only; build nothing on the box)
@@ -105,7 +106,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File $s @a -Confirm     # act (de
 
 **GO only when all of these hold.** Items 1, 10 and 11 are human checks. The script checks the rest, and any FAIL is NO-GO.
 1. The rehearsal passed, as in section 4, and the main session said GO.
-2. Box time is 10:00 to 12:30 (the latest start, which leaves 30 minutes for a rollback before 13:00). The script refuses 22:30 to 03:00 in any case.
+2. Box time is 10:00 to 12:30 (the latest start, which leaves 30 minutes for a rollback before 13:00). The script refuses 22:30 to 06:00 in any case (P238: the cloud run can last until 06:00).
 3. The night-6 morning check is ticked in the deploy doc (`-MorningCheckDone`).
 4. Last night's `scheduled` backup rows for nas and cloud are SUCCESS. A night that needed a retry shows as NO-GO: judge it by hand.
 5. No RUNNING or QUEUED row of any job. This includes a QUEUED retry row (scale finding F2). No `rclone.exe` is running from `C:\Program Files\AAM Backup`. The database copy is readable.
@@ -124,7 +125,7 @@ Then the worker:
    - `hashes.txt`;
    - a doctor run as SYSTEM.
 2. Checks again that no run is RUNNING or QUEUED.
-3. Runs `AAMBackupSetup-2.0.1.exe /VERYSILENT /SUPPRESSMSGBOXES /LOG=<evidence>\setup_upgrade.log`.
+3. Runs `AAMBackupSetup-2.0.1.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=<evidence>\setup_upgrade.log`.
 4. Runs the post-checks.
 
 **Post-checks** (any FAIL means roll back):
@@ -135,7 +136,7 @@ Then the worker:
 5. `config.toml` and `secrets.dpapi` are unchanged.
 6. Doctor as SYSTEM shows no FAIL that was not already in the pre-upgrade list (at deploy that list was only `secrets`).
 7. No new open incident.
-8. **Only with `-PostRun` (the coordinator decides):** one manual backup each to nas and to cloud ends SUCCESS with `app_version` 2.0.1. This proves B before night 7 and leaves time to roll back the same morning. But it is an extra daytime run inside the G4 soak, and if it fails it opens an incident and sends mail. Without `-PostRun`, night 7 is the first run on B.
+8. **Only with `-PostRun` (off by default; the owner runs the post-upgrade manual backups himself, so leave it off):** one manual backup each to nas and to cloud ends SUCCESS with `app_version` 2.0.1. This proves B before night 7 and leaves time to roll back the same morning. But it is an extra daytime run inside the G4 soak, and if it fails it opens an incident and sends mail. Without `-PostRun`, night 7 is the first run on B.
 
 ## 6. Rollback
 

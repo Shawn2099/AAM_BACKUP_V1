@@ -122,7 +122,7 @@ function Get-SvcState {
 function Read-PreHashes {
     $f = Join-Path $PreDir 'hashes.txt'
     $h = @{}
-    if (Test-Path $f) { foreach ($ln in Get-Content $f) { if ($ln -match '^(\S+)=(\S+)$') { $h[$Matches[1]] = $Matches[2] } } }
+    if (Test-Path $f) { foreach ($ln in Get-Content $f) { if ($ln -match '^([^=\s]+)=(\S+)$') { $h[$Matches[1]] = $Matches[2] } } }
     return $h
 }
 
@@ -142,7 +142,7 @@ Steps:
      installer hash; installed aam.exe is not already build B; no aam.exe.prev yet; 2 GB free on C:.
   2. Evidence snapshot to $PreDir (database copy, config.toml, logs, trace, run logs, reports, service and task
      settings, aam.exe and rclone.exe of build A for a hand rollback, hashes, doctor as SYSTEM, run rows).
-  3. Upgrade: Start-Process '$Installer' /VERYSILENT /SUPPRESSMSGBOXES /LOG=<evidence>\setup_upgrade.log -Wait
+  3. Upgrade: Start-Process '$Installer' /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=<evidence>\setup_upgrade.log -Wait
      (the INSTALLED build A runs 'aam.exe install --upgrade --quiet --new-bin <staging>'; it does not wait for a
      running backup, which is why step 1 refuses one).
   4. Post-checks (any FAIL means roll back): installer exit 0; aam.exe = build B hash; aam.exe.prev and
@@ -392,7 +392,7 @@ function Invoke-UpgradeWork {
     Unblock-File -LiteralPath $Installer -ErrorAction SilentlyContinue
     $setupLog = Join-Path $EvidenceDir 'setup_upgrade.log'
     $t0 = Get-Date
-    $p = Start-Process -FilePath $Installer -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', "/LOG=$setupLog") -Wait -PassThru
+    $p = Start-Process -FilePath $Installer -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$setupLog") -Wait -PassThru
     $t1 = Get-Date
     Log ("installer exit {0} in {1} s" -f $p.ExitCode, [int]($t1 - $t0).TotalSeconds)
     $setupText = $(if (Test-Path $setupLog) { Get-Content -LiteralPath $setupLog -Raw } else { '' })
@@ -417,7 +417,7 @@ if (-not $Worker) {
         "(dry-run notes in $EvidenceDir)"
         exit 0
     }
-    if (Test-UpgNightWindow (Get-Date)) { 'Refused: inside the night window 22:30-03:00.'; exit 1 }
+    if (Test-UpgNightWindow (Get-Date)) { 'Refused: inside the night window 22:30-06:00.'; exit 1 }
     New-Item -ItemType Directory -Force $EvidenceDir | Out-Null
     $wargs = @('-Python', $Python, '-EvidenceDir', $EvidenceDir, '-Confirm', '-Worker')
     if ($Installer) { $wargs += @('-Installer', $Installer) }
@@ -449,6 +449,7 @@ if (-not $Worker) {
     exit 0
 }
 
+if (-not $Confirm) { 'Refused: -Worker needs -Confirm.'; exit 1 }
 New-Item -ItemType Directory -Force $EvidenceDir | Out-Null
 try {
     if ($Rollback) { Invoke-RollbackWork } else { Invoke-UpgradeWork }
