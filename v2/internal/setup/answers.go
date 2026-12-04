@@ -228,9 +228,7 @@ func (a Answers) ToConfig() config.Config {
 	cfg.SchemaVersion = 1
 	cfg.FirmName = a.FirmName
 	if a.SourceMode != "" {
-		cfg.Source.Mode = a.SourceMode
-	} else {
-		cfg.Source.Mode = "whole_drive"
+		cfg.Source.Mode = a.SourceMode // otherwise config.Default: year folders (P213)
 	}
 	cfg.Source.Path = filepath.Clean(a.SourcePath)
 	cfg.Cloud.Bucket = a.CloudBucket

@@ -170,14 +170,14 @@ func TestRST021_ACLBeforeCopy(t *testing.T) {
 		{
 			name: "default_dest",
 			setup: func(_ *testing.T, f *fixture) (string, string) {
-				return "1\n0\n\nYES\n", filepath.Join(f.restoreRoot, restoreStamp)
+				return "1\n\nYES\n", filepath.Join(f.restoreRoot, restoreStamp)
 			},
 		},
 		{
 			name: "typed_new_folder",
 			setup: func(_ *testing.T, f *fixture) (string, string) {
 				dest := filepath.Join(f.base, "fresh")
-				return "1\n0\n" + dest + "\nYES\n", dest
+				return "1\n" + dest + "\nYES\n", dest
 			},
 		},
 		{
@@ -187,7 +187,7 @@ func TestRST021_ACLBeforeCopy(t *testing.T) {
 				if err := os.MkdirAll(dest, 0o750); err != nil {
 					t.Fatal(err)
 				}
-				return "1\n0\n" + dest + "\nYES\n", dest
+				return "1\n" + dest + "\nYES\n", dest
 			},
 			existed: true,
 		},
@@ -254,8 +254,8 @@ func TestRST022_CtrlCMidCopy(t *testing.T) {
 		rules       []testsupport.Rule
 		wantCancels int
 	}{
-		{"cloud_not_connected", false, "1\n0\n\nYES\n", cloudFYRules(), 0},
-		{"nas_connected", true, "2\n1\n2\n0\n\nYES\n", nasFYRules(), 1},
+		{"cloud_not_connected", false, "1\n\nYES\n", cloudFYRules(), 0},
+		{"nas_connected", true, "2\n1\n\nYES\n", nasFYRules(), 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -415,7 +415,8 @@ func TestWEB708_StatusSnapshotWiring(t *testing.T) {
 		e := hstEnv(t, cfg, srvNow.Add(-48*time.Hour))
 		rec := hstGet(t, e, "/status")
 		hstWantCode(t, rec, "/status", http.StatusOK)
-		hstWantContains(t, rec.Body.String(), "FY25-26: retired on 13 Jan 2027, backup kept.")
+		hstWantContains(t, rec.Body.String(), "FY25-26: not backed up by the program (old years are archived by hand).")
+		hstWantAbsent(t, rec.Body.String(), "backup kept", "Whole drive")
 		hstWantAbsent(t, rec.Body.String(), "FY25-26 (last year)")
 		if got, _ := hstSetting(t, e.env, store.KeyFYState("cloud", hstPrevFY)); got != "retired" {
 			t.Errorf("fy_state:cloud:%s = %q, want retired written by the install floor", hstPrevFY, got)
@@ -745,7 +746,7 @@ func TestWEB429_StatusPageSeededComponent(t *testing.T) {
 		"Use this as the backup target",
 		"Last updated 13:30:00",
 		buildinfo.Version,
-		"FY25-26: retired on 13 Jan 2027, backup kept.",
+		"FY25-26: not backed up by the program (old years are archived by hand).",
 	)
 	for _, tg := range []string{"cloud", "nas"} {
 		if n := strings.Count(body, `href="/runs?target=`+tg+`"`); n != 30 {

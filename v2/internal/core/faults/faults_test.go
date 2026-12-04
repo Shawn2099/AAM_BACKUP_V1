@@ -72,7 +72,7 @@ var expectedFaults = []struct {
 	// Runs (7)
 	{"AAM-RUN-01", "Backup reached its time limit", KindWarning, false, "run_failed"},
 	{"AAM-RUN-02", "Some files could not be copied", KindWarning, false, "run_failed"},
-	{"AAM-RUN-03", "A financial year was skipped: no time left tonight", KindWarning, false, "run_failed"},
+	{"AAM-RUN-03", "A financial year was skipped: no time left in the backup window", KindWarning, false, "run_failed"},
 	{"AAM-RUN-04", "Backup was interrupted", KindAction, false, "run_failed"},
 	{"AAM-RUN-05", "Backup was interrupted twice and was stopped", KindAction, true, "crash_loop"},
 	{"AAM-RUN-06", "Scheduled backup did not run", KindWarning, false, "run_failed"},
@@ -341,5 +341,33 @@ func TestClockTextsSayPaused(t *testing.T) {
 	}
 	if r := Render(CodeCLK03, nil); !strings.Contains(r.What, "is not right") {
 		t.Errorf("CLK-03 What = %q, want the skew fallback", r.What)
+	}
+}
+
+// P212: the large-deletion subject names the destination, whether the caller passes the name or the phrase.
+func TestDeletionTitleNamesDestination(t *testing.T) {
+	for _, c := range []struct{ target, want string }{
+		{"nas", "Many files were deleted from the backup (NAS)"},
+		{"cloud", "Many files were deleted from the backup (cloud)"},
+		{TargetPhrase("nas"), "Many files were deleted from the backup (NAS)"},
+		{TargetPhrase("cloud"), "Many files were deleted from the backup (cloud)"},
+		{"", "Many files were deleted from the backup"},
+	} {
+		if got := Render(CodeDEL01, map[string]string{"target": c.target}).Title; got != c.want {
+			t.Errorf("target %q: title %q, want %q", c.target, got, c.want)
+		}
+	}
+	if got := Render(CodeDEL01, map[string]string{"target": TargetPhrase("nas"), "fy": "FY26-27"}).What; !strings.Contains(got, "office NAS backup of FY26-27") {
+		t.Errorf("body lost the destination: %q", got)
+	}
+}
+
+// P212: no mail text says "tonight": a mail can arrive the next morning after a mail outage.
+func TestNoTonightInMailText(t *testing.T) {
+	for _, f := range catalog {
+		all := f.Title + " " + f.What + " " + f.Risk + " " + strings.Join(f.Steps, " ")
+		if strings.Contains(strings.ToLower(all), "tonight") {
+			t.Errorf("%s says tonight: %s", f.Code, all)
+		}
 	}
 }

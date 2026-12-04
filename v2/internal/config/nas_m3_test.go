@@ -104,7 +104,6 @@ func TestCFG010_M3_RequiredKeysIncludingNASPath(t *testing.T) {
 	}{
 		{"schema_version", "schema_version = 1\n"},
 		{"firm_name", "firm_name = \"Acme\"\n"},
-		{"source.mode", "mode = \"fy\"\n"},
 		{"source.path", "path = 'D:\\Clients'\n"},
 		{"cloud.bucket", "bucket = \"acme-backups\"\n"},
 		{"notifications.smtp_username", "smtp_username = \"aam@example.com\"\n"},

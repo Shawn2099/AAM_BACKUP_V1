@@ -62,6 +62,7 @@ The NAS keeping period is changed in the program's settings; the cloud period on
 
 - [ ] Version 1 is unsigned (P108): compare the installer's SHA-256 after copying it, unblock it if Windows marks it as downloaded, and report any antivirus false alarm to Microsoft.
 - [ ] Have ready for the installer (P110): source folder, NAS address, share, user, password and MAC address, bucket and key file, mail account and app password, both mail lists, admin login.
+- [ ] **Install removes stale services of older AAM Backup installs (P211).** Only from a fixed list of names (`AamBackupAgent`, `AamChaosAgent`, `AamChaosServer`, `AamF4Rig`, `AamPrefectServer`, `AamWatchdog`; never a pattern), and only when the service is proven AAM Backup: its display name contains "AAM Backup" or its program lies under `C:\AAMBackup\`, `C:\AAMBackup_v113\` or `C:\Program Files\AAM Backup` (or a `_pre_v1_` renamed copy). Anything else is kept and the install report says "kept: not an AAM Backup service" (so another program such as AAM Merger, or the lab services `AamLab_*`, is never touched). The stale task `\AAM Seed Test Files` goes by the same rule (exact name, action in those folders). The local user `AamBackupSvc` is deleted only when no remaining service uses it. An existing `AamBackup` service is reconfigured and the report says what it was (start type, account). A lab build skips every removal.
 - [ ] The installer writes an answers file and runs `aam install --answers <file> --quiet [--report <file>]` as administrator. A first install (no `config.toml` yet) without `--answers`, or with answers that have no `admin_password`, stops with a usage error (exit 2) before anything is created (P198). A re-run **with** `--answers` rewrites `config.toml` from those answers and replaces the stored secrets that the answers give (P197), so a wrong bucket or key is corrected by running install again. Without `--answers` on an installed machine, install re-runs from the existing `config.toml` and leaves it as it is.
 
 ### Building the installer
@@ -83,7 +84,7 @@ JSON, one object; an unknown key is refused. Sample with every key: `docs/answer
 | Key | Required | Meaning |
 |---|---|---|
 | `firm_name` | yes | Firm name shown in mail and the dashboard. |
-| `source_mode` | no | `fy` (year folders) or `whole_drive` (default). |
+| `source_mode` | no | `fy` (year folders, the default: P213) or `whole_drive`. The same default applies to a `config.toml` without `source.mode`. |
 | `source_path` | yes | Source folder or drive, for example `E:\`. |
 | `cloud_bucket` | yes | GCS bucket name. |
 | `cloud_prefix` | no | Folder inside the bucket; empty for the bucket root. |
@@ -142,7 +143,10 @@ Proof numbers are from ARCHITECTURE section 18.
 - [ ] About two weeks unattended (proposed, not yet agreed).
 - [ ] **Restore tried once** from the NAS and from the cloud, including an older version.
 
-## 8. Manual restore (program restore is out of scope, P20)
+## 8. Restore (P214: the program restores a whole year folder; the rest is by hand)
+
+- **Program restore (`aam restore`, the Restore shortcut):** a whole financial-year folder, latest copy, from the NAS or the cloud, into a new empty folder. It has no choice of sub-folder, file or older version.
+- **By hand (below):** single files and older versions.
 
 - **NAS:** copy the file from the backup folder. Older or deleted files are under `_versions\<year>\<run time>` for 90 days. A file the last run could not finish may be only in `_versions` [exp A11]; look there too.
 - **Cloud (to verify):** in the Google Cloud console open the bucket, turn on "Show deleted data" to see older (noncurrent) versions, and download the one wanted (90 days). Soft-deleted objects (up to 7 days after removal) must be restored first.

@@ -47,6 +47,9 @@ type Fault struct {
 	Steps    []string
 	Vars     []string
 	Retired  bool
+	// TitleDest adds the destination ("NAS" / "cloud") to the title, so the subject of a mail tells the
+	// destinations apart (P212).
+	TitleDest bool
 }
 
 // Rendered is the plain-English rendered text for a fault.
@@ -273,9 +276,13 @@ func Render(code string, vars map[string]string) Rendered {
 	}
 	sort.Strings(missing)
 
+	title := f.Title
+	if f.TitleDest {
+		title += titleDestination(vars["target"])
+	}
 	return Rendered{
 		Code:    f.Code,
-		Title:   f.Title,
+		Title:   title,
 		What:    what,
 		Risk:    risk,
 		Steps:   steps,
@@ -290,12 +297,36 @@ func targetsPhrase(v string) string {
 	var phrases []string
 	for _, name := range strings.Split(v, ",") {
 		name = strings.TrimSpace(name)
+		// Callers may pass the phrase TargetPhrase made already; it renders as itself.
+		switch name {
+		case TargetPhrase("cloud"):
+			name = "cloud"
+		case TargetPhrase("nas"):
+			name = "nas"
+		}
 		if name != "cloud" && name != "nas" {
 			return ""
 		}
 		phrases = append(phrases, TargetPhrase(name))
 	}
 	return strings.Join(phrases, " and ")
+}
+
+// titleDestination is the " (NAS)" / " (cloud)" / " (NAS and cloud)" suffix of a title; empty when the target
+// is not a known destination.
+func titleDestination(target string) string {
+	var names []string
+	for _, name := range strings.Split(target, ",") {
+		switch strings.TrimSpace(name) {
+		case "cloud", TargetPhrase("cloud"):
+			names = append(names, "cloud")
+		case "nas", TargetPhrase("nas"):
+			names = append(names, "NAS")
+		default:
+			return ""
+		}
+	}
+	return " (" + strings.Join(names, " and ") + ")"
 }
 
 // TargetPhrase returns the plain-English phrase for a target name.

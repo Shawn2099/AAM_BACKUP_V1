@@ -1,6 +1,6 @@
 // Package restore implements `aam restore` (spec 23): numbered prompts choose the backup (cloud or
-// NAS), the financial year, the folder and the point in time; rclone then copies it into a new empty
-// folder. Nothing is ever overwritten and nothing in the backup is changed.
+// NAS) and the financial year; rclone then copies that whole year folder (its latest copy) into a new empty
+// folder (P214: single files and older versions are restored by hand). Nothing is ever overwritten and nothing in the backup is changed.
 package restore
 
 import (
@@ -54,22 +54,19 @@ const (
 	stepSize            = "size"         // rclone row 4
 	stepRestore         = "restore"      // rclone row 15
 	modeWholeDrive      = "whole_drive"  // source.mode
-	noticeCloudFull     = "Cloud restores the newest copy of each file. For an older version, use the Google Cloud Console (see the runbook gcs-noncurrent-restore.md) or call support."
+	wholeYearNotice     = "This restores a whole financial-year folder, with the latest copy of its files. A single file or an older version of a file is restored by support: please call us."
 	mismatchMessage     = "Backup tool version mismatch (AAM-TOOL-01)."
 	nasOffMessage       = "The NAS is off or not reachable. Switch it on, or restore from the cloud."
 	liveDataMessage     = "Never restore into the live data."
 	notDriveMessage     = "Type a folder on this computer, such as D:\\Restore\\Jan. Network paths are not allowed."
 	notEmptyMessage     = "That folder is not empty. Choose an empty folder or a new one."
-	notFoundMessage     = "That folder is not in the backup. Try again."
 	protectMessage      = "Could not protect the restore folder."
 	createMessage       = "Could not create the restore folder."
-	versionsNote        = "A versions folder holds only the files that the backup at that time replaced or deleted, as they were before. It is not a full copy."
 	noFYMessage         = "No financial-year folders were found in the backup."
 	nothingMessage      = "Nothing was restored."
 	noPermsNotice       = "Permissions of this folder were not changed."
 	elevateMessage      = "Restore needs administrator rights. Press Enter and allow the Windows prompt."
 	elevateFailMessage  = "The administrator prompt was declined or could not be started. Nothing was restored."
-	versionTimeLayout   = "2 Jan 2006 15:04"
 )
 
 // WinOps is the winsys subset restore uses (spec 23 s3; names from spec 21 s3).
@@ -290,16 +287,11 @@ func (s *session) run() error {
 		return err
 	}
 	s.fy, s.fyFolder = canon, yearFolder
-	base, err := s.choosePoint()
-	if err != nil {
-		return err
-	}
-	s.base = base
-	folder, err := s.chooseFolder()
-	if err != nil {
-		return err
-	}
-	s.folder = folder
+	// P214: restore means a whole financial-year folder, its latest copy. There is no choice of sub-folder, file
+	// or older version: those are restored by hand by support.
+	fmt.Fprintln(s.out, wholeYearNotice)
+	s.base = s.tgt.Remote(target.Pass{FY: s.fy, Folder: s.fyFolder})
+	s.folder = ""
 
 	src := restoreSource(s.base, s.folder)
 	size, err := s.measure(src)
@@ -493,141 +485,6 @@ func (s *session) chooseFY() (string, string, error) {
 	}
 	n, _ := strconv.Atoi(ans)
 	return fys[n-1].name, fys[n-1].canon, nil
-}
-
-// choosePoint returns the base to copy from: the latest mirror, or a NAS _versions folder (spec 23 s6.5).
-func (s *session) choosePoint() (string, error) {
-	latest := s.tgt.Remote(target.Pass{FY: s.fy, Folder: s.fyFolder})
-	if s.kind == rclone.KindGCS {
-		fmt.Fprintln(s.out, noticeCloudFull)
-		return latest, nil
-	}
-	versionsRoot := nas.VersionsRoot(s.cfg.NAS.Path, s.mode)
-	items, err := s.listDirs(versionsRoot)
-	if errors.Is(err, errNotFound) {
-		items, err = nil, nil
-	}
-	if err != nil {
-		return "", err
-	}
-	type version struct {
-		name string
-		at   time.Time
-	}
-	var vs []version
-	for _, it := range items {
-		at, ok := nas.ParseStamp(it.Name, s.mode)
-		if !ok {
-			continue
-		}
-		if s.mode == nas.ModeFY && !strings.HasSuffix(it.Name, "_"+s.fy) {
-			continue
-		}
-		vs = append(vs, version{name: it.Name, at: at})
-	}
-	sort.Slice(vs, func(i, j int) bool { return vs[i].at.After(vs[j].at) })
-	fmt.Fprintln(s.out, "Which copy?")
-	fmt.Fprintln(s.out, versionsNote)
-	fmt.Fprintln(s.out, "  1) Latest copy (the mirror)")
-	for i, v := range vs {
-		fmt.Fprintf(s.out, "  %d) %s\n", i+2, v.at.Format(versionTimeLayout))
-	}
-	ans, err := s.ask(fmt.Sprintf("Type 1-%d (q to quit): ", len(vs)+1), func(in string) (bool, error) {
-		n, perr := strconv.Atoi(in)
-		return perr == nil && n >= 1 && n <= len(vs)+1, nil
-	})
-	if err != nil {
-		return "", err
-	}
-	n, _ := strconv.Atoi(ans)
-	if n == 1 {
-		return latest, nil
-	}
-	return versionsRoot + `\` + vs[n-2].name, nil
-}
-
-// chooseFolder lists the sub-folders of base: 0 everything, a number, or p to type a path (spec 23 s6.6).
-func (s *session) chooseFolder() (string, error) {
-	items, err := s.listDirs(s.base)
-	if errors.Is(err, errNotFound) {
-		items, err = nil, nil
-	}
-	if err != nil {
-		return "", err
-	}
-	sort.Slice(items, func(i, j int) bool { return strings.ToLower(items[i].Name) < strings.ToLower(items[j].Name) })
-	fmt.Fprintln(s.out, "Which folder?")
-	fmt.Fprintln(s.out, "  0) Everything")
-	for i, it := range items {
-		fmt.Fprintf(s.out, "  %d) %s\n", i+1, it.Name)
-	}
-	fmt.Fprintln(s.out, "  p) Type a path")
-	ans, err := s.ask("Type a number, or p (q to quit): ", func(in string) (bool, error) {
-		if in == "0" || in == "p" {
-			return true, nil
-		}
-		n, perr := strconv.Atoi(in)
-		return perr == nil && n >= 1 && n <= len(items), nil
-	})
-	if err != nil {
-		return "", err
-	}
-	switch ans {
-	case "0":
-		return "", nil
-	case "p":
-		return s.typePath()
-	}
-	n, _ := strconv.Atoi(ans)
-	return items[n-1].Name, nil
-}
-
-// typePath asks for a relative path inside the backup and checks that it exists (spec 23 s6.6, RST-008/009).
-func (s *session) typePath() (string, error) {
-	var folder string
-	_, err := s.ask(`Type the folder path inside the backup, such as Clients\A (q to quit): `, func(in string) (bool, error) {
-		rel, reason := validRelPath(in)
-		if reason != "" {
-			fmt.Fprintln(s.out, reason)
-			return false, nil
-		}
-		_, lerr := s.listDirs(restoreSource(s.base, rel))
-		if errors.Is(lerr, errNotFound) {
-			fmt.Fprintln(s.out, notFoundMessage)
-			return false, nil
-		}
-		if lerr != nil {
-			return false, lerr
-		}
-		folder = rel
-		return true, nil
-	})
-	return folder, err
-}
-
-// validRelPath enforces spec 23 s6.6: relative, no ".." or ":", no leading separator, no control characters.
-func validRelPath(in string) (string, string) {
-	if in == "" {
-		return "", `Type a folder path such as Clients\A.`
-	}
-	if strings.HasPrefix(in, `\`) || strings.HasPrefix(in, "/") {
-		return "", "The path must be relative to the backup, with no leading slash."
-	}
-	if strings.Contains(in, ":") {
-		return "", "The path must not contain a colon."
-	}
-	for _, r := range in {
-		if r < 0x20 || r == 0x7f {
-			return "", "The path contains a control character."
-		}
-	}
-	rel := strings.TrimRight(strings.ReplaceAll(in, "/", `\`), `\`)
-	for _, seg := range strings.Split(rel, `\`) {
-		if seg == "" || seg == "." || seg == ".." {
-			return "", `The path must not contain empty, "." or ".." parts.`
-		}
-	}
-	return rel, ""
 }
 
 // chooseDest asks for the destination folder (spec 23 s6.7). Enter takes RestoreRoot\<stamp>.

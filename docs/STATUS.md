@@ -63,9 +63,9 @@ Lesson: the L00e raw results were purged before they were copied, so no per-step
 | Branch | Work | State |
 |---|---|---|
 | `l20-two-year` | The combined two-year lane L20 (P204, gate G3). Plan: a 14-day stage first, then extend to 731 lab days. Runs detached with an overseer. It holds at 22:30 until the real 23:00 runs end, so it never competes with the 14-night test. Evidence is copied to `\\DESKTOP-N7II2M6\aam_nas\aam_sim_L20_evidence` and never cleaned up. Its notes will be in `experiments/L20_README.md`, to be written by that branch (not written yet) | harness commits on the branch; no lane result recorded |
-| `p211-p212-fixes` | P211 to P215: stale AAM Backup services removed at install, small mail and status fixes, default year mode, whole-year restore, budget from the actual start | P211 committed (`0d99237`); the rest in work |
+| `p211-p212-fixes` | P211 to P215: stale AAM Backup services removed at install, small mail and status fixes, default year mode, whole-year restore, budget from the actual start | merged into `aam-rclone-go` 2026-12-04 |
 | `fix-pipeline-r1` | R1-1 to R1-9 | opened, no commit yet |
-| `fix-upgrade-path` | R4-1, R4-2, R4-5 | opened, no commit yet |
+| `fix-upgrade-path` | R4-1, R4-2, R4-5 | merged `9012a22` |
 | `fix-store-growth` | R3-1 to R3-9 | opened, no commit yet |
 | (not opened) | R2-1 to R2-5, clock and year fixes | held until P215 merges |
 
@@ -76,6 +76,10 @@ The ordered list is `PLAN.md` section 0. In short: merge the review fixes; upgra
 ### Still not shown
 
 Wizard install, upgrade, rollback and uninstall on a machine. Watchdog behaviour (proof 15). Any restore. The hand first upload and adopt. Scale (the largest run is 278 files). A denied file in a lane (P70). Weekly full check and repair on the real destinations. NAS wake and shutdown. A domain controller. A restart of the server (P143 forbids it on the trial box).
+
+## Update, 2026-12-04 (P211 to P215 built)
+
+Branch `p211-p212-fixes` (not merged): P211 stale-service removal with the "proven AAM Backup" rule; P212 mail subject names the destination (DEL-01), no "tonight" in mail text, no whole-drive line in year mode, unbacked-up old years not shown as "backup kept", `aam status` per destination; P213 `source_mode` defaults to `fy`; P214 restore is a whole year folder only; P215 the run deadline is counted from the actual start (never past 06:00), set by the runner. Gates run on this branch only; nothing was tried on the trial box.
 
 ## Update, 2026-12-04 (later): readiness audit at `826fbac`
 

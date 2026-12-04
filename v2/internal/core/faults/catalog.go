@@ -12,7 +12,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou, WhoSupport},
 		What:  "The backup could not find {source} on the server, so the {target} did not run for {fy}.",
 		Risk:  "Your backup copy is safe and unchanged: nothing was copied or deleted. Work saved after {last_good} is not protected until this is fixed.",
-		Steps: []string{"Check on the server that {source} opens in File Explorer. If a drive is disconnected, reconnect it; if the folder was renamed or moved, put it back.", "Then press Run now on the dashboard or wait for tonight's backup. If you cannot find the folder, forward this email to support."},
+		Steps: []string{"Check on the server that {source} opens in File Explorer. If a drive is disconnected, reconnect it; if the folder was renamed or moved, put it back.", "Then press Run now on the dashboard or wait for the next backup. If you cannot find the folder, forward this email to support."},
 		Vars:  []string{"source", "target", "fy", "last_good"},
 	},
 	{
@@ -45,7 +45,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou, WhoSupport},
 		What:  "The disk that holds {source} is not the one recorded at setup (its volume serial number changed). This is expected after a disk was replaced or restored from a backup. The backup went on as normal.",
 		Risk:  "Not if the disk was changed on purpose. If nobody changed it, the backup may be reading a different disk than before.",
-		Steps: []string{"If the disk was replaced or restored on purpose: open the dashboard and acknowledge the notice.", "If nobody changed the disk, call support before tonight's backup."},
+		Steps: []string{"If the disk was replaced or restored on purpose: open the dashboard and acknowledge the notice.", "If nobody changed the disk, call support before the next backup."},
 		Vars:  []string{"source"},
 	},
 
@@ -85,7 +85,7 @@ var catalog = []Fault{
 	{
 		Code: CodeDST11, Title: "NAS is full", Kind: KindAction, Status: "FAILED", Retry: "no", Class: "run_failed",
 		Who:   []Who{WhoYou, WhoIT},
-		What:  "The NAS has {free} free, but tonight's backup of {fy} needs about {needed}. We did not start, so the NAS does not fill up completely.",
+		What:  "The NAS has {free} free, but the next backup of {fy} needs about {needed}. We did not start, so the NAS does not fill up completely.",
 		Risk:  "Your existing backup on the NAS is safe. Changes made after {last_good} are not yet on the NAS.",
 		Steps: []string{"Free space on the NAS or add a disk. Do not delete the backup's own folders (the FY folders and _versions); old versions in _versions are removed automatically after their keep period.", "Then press Run now on the dashboard. Call support if unsure what to delete."},
 		Vars:  []string{"free", "fy", "needed", "last_good"},
@@ -235,9 +235,9 @@ var catalog = []Fault{
 
 	// Deletions (P43, P45, SAFE-4): applied and reported, never held.
 	{
-		Code: CodeDEL01, Title: "Many files were deleted from the backup", Kind: KindAction, Critical: true, Status: "(any; report only)", Retry: "no", Class: "deletion",
+		Code: CodeDEL01, Title: "Many files were deleted from the backup", TitleDest: true, Kind: KindAction, Critical: true, Status: "(any; report only)", Retry: "no", Class: "deletion",
 		Who:   []Who{WhoYou},
-		What:  "Tonight's {target} of {fy} removed {count} files from the backup, more than the set limit of {allowance}, because they were deleted, moved or renamed on the server. Folders with the most deletions: {top_folders}",
+		What:  "The {target} of {fy} removed {count} files from the backup, more than the set limit of {allowance}, because they were deleted, moved or renamed on the server. Folders with the most deletions: {top_folders}",
 		Risk:  "Not yet. The removed files are kept for 90 days among the backup's old versions and can be restored.",
 		Steps: []string{"Check with your staff that these files were deleted or moved on purpose. If so, nothing is needed.", "If not, call support at once: the files can be restored for 90 days."},
 		Vars:  []string{"target", "fy", "count", "allowance", "top_folders"},
@@ -257,16 +257,16 @@ var catalog = []Fault{
 	{
 		Code: CodeCHK01, Title: "Daily check found differences after the copy", Kind: KindAction, Status: "CHECK_FAILED", Retry: "no", Class: "run_failed",
 		Who:   []Who{WhoSupport},
-		What:  "After tonight's {target} of {fy}, the check found {count} files that differ between {source} and the backup.",
+		What:  "After the {target} of {fy}, the check found {count} files that differ between {source} and the backup.",
 		Risk:  "Those files may not be backed up correctly. All other files were checked and are fine.",
-		Steps: []string{phraseNext + " (it copies and checks again tonight).", "If you get this mail again, forward it to support; the list of files is on the dashboard."},
+		Steps: []string{phraseNext + " (it copies and checks again at the next backup).", "If you get this mail again, forward it to support; the list of files is on the dashboard."},
 		Vars:  []string{"target", "fy", "count", "source"},
 	},
 	{
 		Code: CodeCHK02, Title: "Daily check could not run", Kind: KindAction, Status: "CHECK_FAILED", Retry: "no", Class: "run_failed",
 		Who:   []Who{WhoSupport},
-		What:  "Tonight's {target} of {fy} copied the files, but the check after the copy could not run, so we cannot prove the copy is complete.",
-		Risk:  "Probably not, but it is not proven for tonight's changes.",
+		What:  "The {target} of {fy} copied the files, but the check after the copy could not run, so we cannot prove the copy is complete.",
+		Risk:  "Probably not, but it is not proven for the latest changes.",
 		Steps: []string{phraseNext, "If you get this mail again, " + phraseFwd},
 		Vars:  []string{"target", "fy"},
 	},
@@ -395,15 +395,15 @@ var catalog = []Fault{
 	{
 		Code: CodeRUN02, Title: "Some files could not be copied", Kind: KindWarning, Status: "PARTIAL errors", Retry: "no", Class: "run_failed",
 		Who:   []Who{WhoYou},
-		What:  "During the {target} of {fy}, {count} files could not be copied. All other files were copied. No files were deleted from the backup tonight.",
+		What:  "During the {target} of {fy}, {count} files could not be copied. All other files were copied. No files were deleted from the backup in this run.",
 		Risk:  "The latest versions of those files are not in the backup yet.",
-		Steps: []string{phraseNext + " (tonight's backup tries them again).", "If you get this mail again, forward it to support; the list is on the dashboard."},
+		Steps: []string{phraseNext + " (the next backup tries them again).", "If you get this mail again, forward it to support; the list is on the dashboard."},
 		Vars:  []string{"target", "fy", "count"},
 	},
 	{
-		Code: CodeRUN03, Title: "A financial year was skipped: no time left tonight", Kind: KindWarning, Status: "MISSED budget", Retry: "no", Class: "run_failed",
+		Code: CodeRUN03, Title: "A financial year was skipped: no time left in the backup window", Kind: KindWarning, Status: "MISSED budget", Retry: "no", Class: "run_failed",
 		Who:   []Who{WhoNobody, WhoSupport},
-		What:  "The {target} ran out of its nightly time before it reached {fy}, so {fy} was skipped tonight.",
+		What:  "The {target} ran out of its nightly time before it reached {fy}, so {fy} was skipped in this run.",
 		Risk:  "Changes to {fy} after {last_good} wait for the next backup.",
 		Steps: []string{"Nothing if this happens once.", "If it keeps happening, tell support: the time limit may be too short."},
 		Vars:  []string{"target", "fy", "last_good"},
@@ -413,7 +413,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou},
 		What:  "The {target} of {fy} was interrupted (the server restarted or the backup program stopped) and the automatic re-run did not succeed.",
 		Risk:  "Your existing backup is safe. Changes made after {last_good} may not be backed up yet.",
-		Steps: []string{"If the server restarted for Windows Update: nothing; tonight's backup runs again.", "Tell support if this keeps happening."},
+		Steps: []string{"If the server restarted for Windows Update: nothing; the next backup runs again.", "Tell support if this keeps happening."},
 		Vars:  []string{"target", "fy", "last_good"},
 	},
 	{

@@ -230,3 +230,15 @@ func TestAnswersCloudHoursAndRetention(t *testing.T) {
 		t.Fatal("nas_retention_days without nas_path accepted")
 	}
 }
+
+// P213: answers without source_mode mean year folders.
+func TestAnswersSourceModeDefaultsToFY(t *testing.T) {
+	a := setup.Answers{FirmName: "x", SourcePath: `D:\x`, CloudBucket: "b"}
+	if got := a.ToConfig().Source.Mode; got != "fy" {
+		t.Fatalf("source mode = %q, want fy", got)
+	}
+	a.SourceMode = "whole_drive"
+	if got := a.ToConfig().Source.Mode; got != "whole_drive" {
+		t.Fatalf("explicit source mode = %q, want whole_drive", got)
+	}
+}

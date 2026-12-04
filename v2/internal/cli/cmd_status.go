@@ -6,7 +6,10 @@ import (
 	"flag"
 	"fmt"
 
+	"aam/internal/buildinfo"
 	"aam/internal/config"
+	"aam/internal/core/schedule"
+	"aam/internal/report"
 	"aam/internal/store"
 )
 
@@ -24,7 +27,8 @@ func cmdStatus(env Env, args []string) int {
 		return ExitUsage
 	}
 
-	if _, _, err := config.LoadAndValidate(env.Paths.Config(), config.DefaultEnv()); err != nil {
+	cfg, _, err := config.LoadAndValidate(env.Paths.Config(), config.DefaultEnv())
+	if err != nil {
 		fmt.Fprintf(env.Stderr, "config error: %v\n", err)
 		return ExitConfig
 	}
@@ -46,5 +50,46 @@ func cmdStatus(env Env, args []string) int {
 
 	uv, _ := db.UserVersion(context.Background())
 	fmt.Fprintf(env.Stdout, "DB schema version: %d\n", uv)
+	writeDestinations(context.Background(), env, db, cfg)
 	return ExitOK
+}
+
+// writeDestinations prints one block per destination (P212, read-only): enabled, manual or off; the last backup
+// run (scheduled time, status, end); the next due time; the number of open incidents.
+func writeDestinations(ctx context.Context, env Env, db *store.DB, cfg *config.Config) {
+	now := env.Now()
+	for _, t := range report.TargetNames(cfg) {
+		spec := cfg.Cloud.Schedule
+		if t == "nas" && cfg.NAS != nil {
+			spec = cfg.NAS.Schedule
+		}
+		state := "enabled (" + spec + ")"
+		next := "none"
+		switch schedule.DestModeOf(spec) {
+		case schedule.ModeManual:
+			state, next = "manual", "none (manual: Run now only)"
+		case schedule.ModeOff:
+			state, next = "off", "none (off)"
+		default:
+			if sp, err := schedule.Parse(spec); err == nil {
+				next = schedule.Next(sp, now).Format("2006-01-02 15:04 MST")
+			}
+		}
+		last := "none yet"
+		job, tt := "backup", t
+		if rs, err := db.ListRuns(ctx, store.RunFilter{Job: &job, Target: &tt, Limit: 1}); err == nil && len(rs) > 0 {
+			r := rs[0]
+			ended := "not ended"
+			if r.EndedAt != nil {
+				ended = "ended " + r.EndedAt.In(buildinfo.IST()).Format("2006-01-02 15:04 MST")
+			}
+			last = fmt.Sprintf("%s (%s), scheduled %s, %s", r.Status, r.Trigger,
+				r.ScheduledFor.In(buildinfo.IST()).Format("2006-01-02 15:04 MST"), ended)
+		}
+		open := "unknown"
+		if inc, err := db.OpenIncidents(ctx, &tt); err == nil {
+			open = fmt.Sprint(len(inc))
+		}
+		fmt.Fprintf(env.Stdout, "%s: %s\n  last run: %s\n  next due: %s\n  open incidents: %s\n", t, state, last, next, open)
+	}
 }

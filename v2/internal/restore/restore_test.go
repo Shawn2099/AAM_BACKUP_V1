@@ -43,8 +43,7 @@ const (
 	restoreCloudRoot = "aam_gcs:b/aam-v2-test"
 	restoreSentinel  = "SENTINELRST019"
 	restoreGCSKey    = `{"type":"service_account","client_email":"aam@proj.iam.gserviceaccount.com","private_key":"-----BEGIN PRIVATE KEY-----\nSENTINELRST019\n-----END PRIVATE KEY-----\n"}`
-	ansCloudFYHappy  = "1\n1\n0\n\nYES\n" // cloud, FY, FY26-27 (newest), Everything, default dest, YES
-	noticeCloud      = "Cloud restores the newest copy of each file."
+	ansCloudFYHappy  = "1\n1\n\nYES\n" // cloud, FY26-27 (newest), default dest, YES
 )
 
 const (
@@ -273,7 +272,7 @@ func TestRST001_CloudFYHappyPath(t *testing.T) {
 // RST-002: no [nas] section, so no target prompt is shown.
 func TestRST002_NASOffNoTargetPrompt(t *testing.T) {
 	f := newFixture(t, restoreConfig("fy", false), cloudFYRules()...)
-	f.answer("1\n0\n\nYES\n")
+	f.answer("1\n\nYES\n")
 	if code := f.run(); code != 0 {
 		t.Fatalf("exit = %d, want 0; out:\n%s", code, f.out.String())
 	}
@@ -302,7 +301,7 @@ func TestRST003_NoFYFolders(t *testing.T) {
 // RST-004: whole_drive has no FY prompt; the base is the cloud root.
 func TestRST004_WholeDriveNoFYPrompt(t *testing.T) {
 	f := newFixture(t, restoreConfig("whole_drive", false), cloudFYRules()...)
-	f.answer("0\n\nYES\n")
+	f.answer("\nYES\n")
 	if code := f.run(); code != 0 {
 		t.Fatalf("exit = %d, want 0; out:\n%s", code, f.out.String())
 	}
@@ -323,42 +322,6 @@ func TestRST004_WholeDriveNoFYPrompt(t *testing.T) {
 	}
 }
 
-// RST-005: NAS fy versions list. Only the FY26-27 version folder is offered (junk and FY25-26 are not).
-func TestRST005_NASVersionsFYList(t *testing.T) {
-	f := newFixture(t, restoreConfig("fy", true), nasFYRules()...)
-	// 2 = NAS, 1 = FY26-27, 3 = invalid (only two point-in-time choices), 2 = the FY26-27 version, folder 0, default dest, YES.
-	f.answer("2\n1\n3\n2\n0\n\nYES\n")
-	if code := f.run(); code != 0 {
-		t.Fatalf("exit = %d, want 0; out:\n%s", code, f.out.String())
-	}
-	copies := f.calls("copy")
-	if len(copies) != 1 || len(copies[0].Argv) < 2 {
-		t.Fatalf("copy calls = %d, want 1", len(copies))
-	}
-	src := copies[0].Argv[1]
-	if !strings.Contains(src, `\_versions\`) || !strings.HasSuffix(src, `\2026-11-20_0100_FY26-27`) {
-		t.Errorf("copy source = %q, want the 2026-11-20_0100_FY26-27 folder under _versions", src)
-	}
-}
-
-// RST-006: NAS whole_drive versions list. Stamps are listed newest first; junk is not a stamp.
-func TestRST006_NASVersionsWholeDriveStamps(t *testing.T) {
-	f := newFixture(t, restoreConfig("whole_drive", true), lsjsonRule("_versions", jsonVersionsWhole))
-	// 2 = NAS, 2 = newest stamp (2026-11-27_0100), folder 0, default dest, YES.
-	f.answer("2\n2\n0\n\nYES\n")
-	if code := f.run(); code != 0 {
-		t.Fatalf("exit = %d, want 0; out:\n%s", code, f.out.String())
-	}
-	copies := f.calls("copy")
-	if len(copies) != 1 || len(copies[0].Argv) < 2 {
-		t.Fatalf("copy calls = %d, want 1", len(copies))
-	}
-	src := copies[0].Argv[1]
-	if !strings.HasSuffix(src, `\_versions\2026-11-27_0100`) {
-		t.Errorf("copy source = %q, want the newest stamp 2026-11-27_0100 (newest first)", src)
-	}
-}
-
 // RST-007: NAS port 445 closed -> exit 1 with the NAS-off message, no copy.
 func TestRST007_NASUnreachable(t *testing.T) {
 	f := newFixture(t, restoreConfig("fy", true), nasFYRules()...)
@@ -375,54 +338,6 @@ func TestRST007_NASUnreachable(t *testing.T) {
 	}
 }
 
-// RST-008: typed path validation. Four invalid paths are re-asked; Clients\A is accepted.
-func TestRST008_TypedPathValidation(t *testing.T) {
-	f := newFixture(t, restoreConfig("whole_drive", false), cloudFYRules()...)
-	f.answer("p\n" + `..\x` + "\n" + `C:\x` + "\n" + `\x` + "\n" + `a:b` + "\n" + `Clients\A` + "\n\nYES\n")
-	if code := f.run(); code != 0 {
-		t.Fatalf("exit = %d, want 0; out:\n%s", code, f.out.String())
-	}
-	copies := f.calls("copy")
-	if len(copies) != 1 || len(copies[0].Argv) < 2 {
-		t.Fatalf("copy calls = %d, want 1", len(copies))
-	}
-	if got := copies[0].Argv[1]; got != restoreCloudRoot+"/Clients/A" {
-		t.Errorf("copy source = %q, want %s/Clients/A", got, restoreCloudRoot)
-	}
-	for _, c := range f.calls("lsjson") {
-		// Only the remote path argument: --log-file values live under C:\Users\...
-		for _, a := range c.Argv[1:min(2, len(c.Argv))] {
-			for _, bad := range []string{"/x", `\x`, "..", "C:", "a:b"} {
-				if strings.Contains(a, bad) {
-					t.Errorf("rejected path reached rclone: argv %v", c.Argv)
-				}
-			}
-		}
-	}
-}
-
-// RST-009: typed path not found (restore_list exit 3) is re-asked; the next valid path is accepted.
-func TestRST009_TypedPathNotFoundReasks(t *testing.T) {
-	rules := append([]testsupport.Rule{{Cmd: "lsjson", ArgsContain: []string{"Nope"}, Exit: 3}}, cloudFYRules()...)
-	f := newFixture(t, restoreConfig("whole_drive", false), rules...)
-	f.answer("p\nNope\n" + `Clients\A` + "\n\nYES\n")
-	if code := f.run(); code != 0 {
-		t.Fatalf("exit = %d, want 0; out:\n%s", code, f.out.String())
-	}
-	copies := f.calls("copy")
-	if len(copies) != 1 || len(copies[0].Argv) < 2 {
-		t.Fatalf("copy calls = %d, want 1", len(copies))
-	}
-	if got := copies[0].Argv[1]; got != restoreCloudRoot+"/Clients/A" {
-		t.Errorf("copy source = %q, want %s/Clients/A", got, restoreCloudRoot)
-	}
-	for _, c := range f.calls("copy") {
-		if strings.Contains(strings.Join(c.Argv, " "), "Nope") {
-			t.Errorf("copy used the not-found path: %v", c.Argv)
-		}
-	}
-}
-
 // RST-010: destination refusals (non-empty folder, inside source.path, UNC) are re-asked; a fresh folder is accepted.
 func TestRST010_DestinationRefusalsReasked(t *testing.T) {
 	f := newFixture(t, restoreConfig("whole_drive", false), cloudFYRules()...)
@@ -436,7 +351,7 @@ func TestRST010_DestinationRefusalsReasked(t *testing.T) {
 	inside := filepath.Join(f.sourceDir, "restore-here")
 	unc := `\\server\share\restore`
 	fresh := filepath.Join(f.base, "fresh")
-	f.answer("0\n" + nonEmpty + "\n" + inside + "\n" + unc + "\n" + fresh + "\nYES\n")
+	f.answer(nonEmpty + "\n" + inside + "\n" + unc + "\n" + fresh + "\nYES\n")
 	if code := f.run(); code != 0 {
 		t.Fatalf("exit = %d, want 0; out:\n%s", code, f.out.String())
 	}
@@ -473,7 +388,7 @@ func TestRST011_FreeSpaceBoundary(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t, restoreConfig("whole_drive", false), cloudFYRules()...)
 			f.win.free = tc.free
-			f.answer("0\n\nYES\n")
+			f.answer("\nYES\n")
 			if code := f.run(); code != tc.wantExit {
 				t.Fatalf("exit = %d, want %d; out:\n%s", code, tc.wantExit, f.out.String())
 			}
@@ -493,7 +408,7 @@ func TestRST011_FreeSpaceBoundary(t *testing.T) {
 // RST-012: confirmation must be exactly YES.
 func TestRST012_ConfirmMustBeExactYES(t *testing.T) {
 	f := newFixture(t, restoreConfig("whole_drive", false), cloudFYRules()...)
-	f.answer("0\n\nyes\n")
+	f.answer("\nyes\n")
 	if code := f.run(); code != 1 {
 		t.Fatalf("exit = %d, want 1; out:\n%s", code, f.out.String())
 	}
@@ -514,7 +429,7 @@ func TestRST013_CopyErrorsPrintedMax10(t *testing.T) {
 		})
 	}
 	f := newFixture(t, restoreConfig("whole_drive", false), testsupport.Rule{Cmd: "copy", Exit: 1, Log: logs})
-	f.answer("0\n\nYES\n")
+	f.answer("\nYES\n")
 	if code := f.run(); code != 1 {
 		t.Fatalf("exit = %d, want 1; out:\n%s", code, f.out.String())
 	}
@@ -535,10 +450,8 @@ func TestRST014_QuitAtEachPrompt(t *testing.T) {
 	}{
 		{"target", "q\n"},
 		{"fy", "1\nq\n"},
-		{"point_in_time_nas", "2\n1\nq\n"},
-		{"folder", "1\n1\nq\n"},
-		{"destination", "1\n1\n0\nq\n"},
-		{"confirm", "1\n1\n0\n\nq\n"},
+		{"destination", "1\n1\nq\n"},
+		{"confirm", "1\n1\n\nq\n"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -629,16 +542,45 @@ func TestRST017_NotElevatedSelfElevates(t *testing.T) {
 	}
 }
 
-// RST-018: cloud point in time prints the newest-copy notice and the runbook pointer.
-func TestRST018_CloudNoticePrinted(t *testing.T) {
-	f := newFixture(t, restoreConfig("fy", true), cloudFYRules()...)
-	f.answer(ansCloudFYHappy)
-	if code := f.run(); code != 0 {
-		t.Fatalf("exit = %d, want 0; out:\n%s", code, f.out.String())
-	}
-	out := f.out.String()
-	if !strings.Contains(out, noticeCloud) || !strings.Contains(out, "gcs-noncurrent-restore.md") {
-		t.Errorf("missing cloud notice; out:\n%s", out)
+// RST-018 (P214): the restore is a whole financial-year folder of the latest copy, for the cloud and the NAS.
+// There is no prompt for a sub-folder, a typed path or an older version; the text says support restores those.
+func TestRST018_WholeYearOnly(t *testing.T) {
+	for _, c := range []struct {
+		name, answers string
+		nas           bool
+		rules         []testsupport.Rule
+		wantSrc       string
+	}{
+		{"cloud", ansCloudFYHappy, false, cloudFYRules(), restoreCloudRoot + "/FY26-27"},
+		{"nas", "2~1~~YES~", true, nasFYRules(), ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t, restoreConfig("fy", c.nas), c.rules...)
+			f.answer(lit(c.answers))
+			if code := f.run(); code != 0 {
+				t.Fatalf("exit = %d, want 0; out:\n%s", code, f.out.String())
+			}
+			out := f.out.String()
+			for _, banned := range []string{"Which folder?", "Which copy?", "Type a path", "Everything"} {
+				if strings.Contains(out, banned) {
+					t.Errorf("restore still offers %q; out:\n%s", banned, out)
+				}
+			}
+			if !strings.Contains(out, "whole financial-year folder") || !strings.Contains(out, "older version") {
+				t.Errorf("missing whole-year wording; out:\n%s", out)
+			}
+			copies := f.calls("copy")
+			if len(copies) != 1 || len(copies[0].Argv) < 2 {
+				t.Fatalf("copy calls = %d, want 1", len(copies))
+			}
+			src := copies[0].Argv[1]
+			if c.wantSrc != "" && src != c.wantSrc {
+				t.Errorf("copy source = %q, want %q", src, c.wantSrc)
+			}
+			if strings.Contains(src, "_versions") || !strings.HasSuffix(src, "FY26-27") {
+				t.Errorf("copy source = %q, want the FY26-27 mirror folder", src)
+			}
+		})
 	}
 }
 
@@ -826,3 +768,6 @@ func TestM3_QuitAtElevationPrompt(t *testing.T) {
 		})
 	}
 }
+
+// lit turns "~" into a newline: scripted console answers, one line per prompt.
+func lit(s string) string { return strings.ReplaceAll(s, "~", "\n") }

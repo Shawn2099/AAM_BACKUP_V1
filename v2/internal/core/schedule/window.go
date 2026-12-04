@@ -123,6 +123,21 @@ func RunLimit(w NightWindow, now time.Time, budget time.Duration) time.Duration 
 	return budget
 }
 
+// RunDeadline is the time a run must end (P215): its budget counted from the run's actual start, never past the
+// window's stop (06:00 by default) that follows ref. ref is the scheduled time of a scheduled or catch-up run (so a
+// run that starts after that night's stop has no time left) and the start itself for a manual run.
+func RunDeadline(w NightWindow, ref, start time.Time, budget time.Duration) time.Time {
+	r := ref.In(buildinfo.IST())
+	stop := time.Date(r.Year(), r.Month(), r.Day(), w.EndHour, w.EndMin, 0, 0, buildinfo.IST())
+	if !stop.After(r) {
+		stop = stop.AddDate(0, 0, 1)
+	}
+	if d := start.Add(budget); d.Before(stop) {
+		return d
+	}
+	return stop
+}
+
 // PassShare is the time for the next pass: remaining divided by the passes
 // still to run. Negative remaining gives zero. passesLeft below 1 is an error.
 func PassShare(remaining time.Duration, passesLeft int) (time.Duration, error) {

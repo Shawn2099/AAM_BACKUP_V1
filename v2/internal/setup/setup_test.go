@@ -62,6 +62,11 @@ func (f *fakeWin) RunSystemTool(context.Context, string, []string, time.Duration
 	return winsys.ToolResult{Exit: 0}
 }
 
+func (f *fakeWin) QueryServiceConfig(string) (winsys.ServiceConfig, error) {
+	return winsys.ServiceConfig{}, winsys.ErrNotInstalled
+}
+func (f *fakeWin) QueryTask(string) (winsys.TaskInfo, error) { return winsys.TaskInfo{}, nil }
+
 type fakeCipher struct{}
 
 func (fakeCipher) Protect(b []byte) ([]byte, error)   { return append([]byte("T:"), b...), nil }
@@ -129,6 +134,9 @@ func TestSET_InstallAndUninstall(t *testing.T) {
 	if res2.Exit != 0 {
 		t.Fatalf("Idempotent re-run failed: %+v", res2)
 	}
+
+	// Install removes the legacy account if present (P211); only the uninstall step is judged below.
+	fw.deleted = nil
 
 	// Uninstall
 	uRes := setup.Uninstall(context.Background(), setup.Deps{Win: fw, Paths: p}, true, false)
