@@ -339,8 +339,19 @@ func TestRunFacts_LargeDeletionNotice(t *testing.T) {
 	if inc := g.open(t, "deletion"); len(inc) != 0 {
 		t.Fatalf("notice still open on a later night: %+v", inc)
 	}
-	if got := g.mails("", tl); got != 1 {
-		t.Fatalf("mails after close = %d, want 1 (no RESOLVED mail for a notice)", got)
+	// P255(3), #64: the close sends one RESOLVED mail (it was none before 2.1), and only one.
+	if got := g.mails("[AAM RESOLVED]", tl); got != 1 {
+		t.Fatalf("RESOLVED mails after close = %d, want 1 (P255)", got)
+	}
+	if got := g.mails("", tl); got != 2 {
+		t.Fatalf("mails after close = %d, want 2 (the notice and its RESOLVED mail)", got)
+	}
+	g.rfEnd(t, "cloud", 10, "SUCCESS", rfDetail(false, guard.SerialSame, nil, nil))
+	if err := g.N.Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := g.mails("[AAM RESOLVED]", tl); got != 1 {
+		t.Fatalf("RESOLVED mails after another night and a Flush = %d, want 1", got)
 	}
 }
 
