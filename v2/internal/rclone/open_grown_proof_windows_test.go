@@ -178,25 +178,67 @@ func TestProofOpenGrownFileQuickCheck(t *testing.T) {
 
 	type tc struct {
 		name    string
-		prior   bool                             // a backup of the closed seed exists before the day
-		trouble func(t *testing.T, file string)  // held through the pass
-		corrupt bool                             // the copy at the destination is damaged before the check
-		want    func(v verify.DailyVerdict) bool // the honest verdict
-		wantTxt string
+		prior   bool                            // a backup of the closed seed exists before the day
+		trouble func(t *testing.T, file string) // held through the pass
+		// tamper changes the copy (dstFile) or the live source (liveSrc) between the copy and the check.
+		tamper   func(t *testing.T, dstFile, liveSrc string, k rclone.Kind)
+		liveOnly bool                             // the tamper changes the live source: meaningless in a snapshot
+		want     func(v verify.DailyVerdict) bool // the honest verdict
+		wantTxt  string
 	}
 	pass := func(v verify.DailyVerdict) bool { return v.Pass }
 	chk01 := func(v verify.DailyVerdict) bool { return !v.Pass && v.Fault == "AAM-CHK-01" }
 	grow := func(t *testing.T, f string) { grownHold(t, f, share, grownAfter-grownSeed, 'N') }
+	flip := func(t *testing.T, dstFile, _ string, _ rclone.Kind) {
+		b, err := os.ReadFile(dstFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b[len(b)/2] ^= 0xFF
+		if err := os.WriteFile(dstFile, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	truncate := func(t *testing.T, dstFile, _ string, _ rclone.Kind) {
+		if err := os.Truncate(dstFile, grownSeed); err != nil {
+			t.Fatal(err)
+		}
+	}
+	remove := func(t *testing.T, dstFile, _ string, _ rclone.Kind) {
+		if err := os.Remove(dstFile); err != nil {
+			t.Fatal(err)
+		}
+	}
+	srcGone := func(t *testing.T, _, liveSrc string, k rclone.Kind) {
+		if err := os.Remove(filepath.Join(liveSrc, "other", "gone_"+string(k)+".txt")); err != nil {
+			t.Fatal(err)
+		}
+	}
 	cases := []tc{
 		// L20b night 1: open, grown, copied that night (first backup). The copy is right: the check must pass.
-		{"grown_open_copied", false, grow, false, pass, "pass"},
+		{"grown_open_copied", false, grow, nil, false, pass, "pass"},
 		// Stage 1 night 6 (P158): open and grown, but the listed size and time still equal the destination's,
 		// so nothing is copied, the check has nothing to compare and the destination keeps the last save.
-		{"grown_open_not_copied", true, grow, false, pass, "pass (nothing copied, old copy kept)"},
+		{"grown_open_not_copied", true, grow, nil, false, pass, "pass (nothing copied, old copy kept)"},
 		// Open, same length, content changed, copied that night.
-		{"same_length_open_copied", false, func(t *testing.T, f string) { sameLengthHold(t, f, share) }, false, pass, "pass"},
-		// Honesty: the same file copied wrong must still fail.
-		{"grown_open_copy_damaged", false, grow, true, chk01, "CHECK_FAILED AAM-CHK-01"},
+		{"same_length_open_copied", false, func(t *testing.T, f string) { sameLengthHold(t, f, share) }, nil, false, pass, "pass"},
+		// Honesty: the same file copied wrong must still fail: damaged (same size), cut short, or gone.
+		{"grown_open_copy_damaged", false, grow, flip, false, chk01, "CHECK_FAILED AAM-CHK-01"},
+		{"grown_open_copy_truncated", false, grow, truncate, false, chk01, "CHECK_FAILED AAM-CHK-01"},
+		{"grown_open_copy_deleted", false, grow, remove, false, chk01, "CHECK_FAILED AAM-CHK-01"},
+		// A copied source file deleted before the check (live drive only) is still left without an entry, so the
+		// coverage rule of R1-5 (the runner's Vanished excuse) sees it exactly as before.
+		{"source_deleted_after_copy", false, grow, srcGone, true,
+			func(v verify.DailyVerdict) bool { return !v.Pass && v.Uncompared == 1 }, "no entry for the deleted file (Uncompared 1)"},
+	}
+	if vss {
+		kept := cases[:0]
+		for _, c := range cases {
+			if !c.liveOnly {
+				kept = append(kept, c)
+			}
+		}
+		cases = kept
 	}
 	kinds := []rclone.Kind{rclone.KindSMB, rclone.KindGCS}
 	dir := func(c tc, k rclone.Kind, part string) string { return filepath.Join(base, c.name, string(k), part) }
@@ -220,6 +262,9 @@ func TestProofOpenGrownFileQuickCheck(t *testing.T) {
 		proofWrite(t, file(c), strings.Repeat("S", grownSeed))
 		proofWrite(t, filepath.Join(filepath.Dir(file(c)), "Master.900"), strings.Repeat("M", 92500))
 		proofWrite(t, filepath.Join(base, c.name, "src", "other", "plain.txt"), "plain")
+		for _, k := range kinds {
+			proofWrite(t, filepath.Join(base, c.name, "src", "other", "gone_"+string(k)+".txt"), "deleted after the copy")
+		}
 		if c.prior {
 			for _, k := range kinds {
 				if r := proofComposedPass(t, exe, k, filepath.Join(base, c.name, "src"), dir(c, k, "dst"), dir(c, k, "work"), "prior"); r.out.Status != status.Success {
@@ -271,10 +316,22 @@ func TestProofOpenGrownFileQuickCheck(t *testing.T) {
 		diagLook("live, after the snapshot", base)
 		listing("snapshot", readBase)
 		diagLook("snapshot, listing", readBase)
-		if info, err := os.Lstat(filepath.Join(readBase, "diag", "Company.900")); err == nil {
-			t.Logf("diag snapshot, lookup: size %d time %s", info.Size(), info.ModTime().Format("15:04:05.000"))
+		listed := int64(-1)
+		if ents, err := os.ReadDir(filepath.Join(readBase, "diag")); err == nil && len(ents) == 1 {
+			if info, err := ents[0].Info(); err == nil {
+				listed = info.Size()
+			}
 		}
+		info, err := os.Lstat(filepath.Join(readBase, "diag", "Company.900"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("diag snapshot, lookup: size %d time %s", info.Size(), info.ModTime().Format("15:04:05.000"))
 		diagLook("snapshot, listing after the lookup", readBase)
+		// The proof means something only when the snapshot shows the A1 state: a stale folder entry.
+		if listed != grownSeed || info.Size() != grownAfter {
+			t.Fatalf("the snapshot did not keep a stale folder entry (listing %d, lookup %d): A1 not reproduced, nothing proven", listed, info.Size())
+		}
 	}
 	time.Sleep(1100 * time.Millisecond)
 	syncStarted := time.Now()
@@ -289,24 +346,20 @@ func TestProofOpenGrownFileQuickCheck(t *testing.T) {
 					t.Fatalf("pass status %s (%s), want SUCCESS", p.out.Status, p.out.Reason)
 				}
 				dstFile := filepath.Join(dst, "Tally", "Data", "10000", "Company.900")
-				if c.corrupt {
-					b, err := os.ReadFile(dstFile)
-					if err != nil {
-						t.Fatal(err)
-					}
-					b[len(b)/2] ^= 0xFF
-					if err := os.WriteFile(dstFile, b, 0o644); err != nil {
-						t.Fatal(err)
-					}
+				if c.tamper != nil {
+					c.tamper(t, dstFile, filepath.Join(base, c.name, "src"), k)
 				}
 				v := proofQuickCheck(t, exe, k, readSrc, dst, filepath.Join(work, "run_night"), p, syncStarted)
-				st, _ := os.Stat(dstFile)
-				t.Logf("copied %v; destination Company.900 size %d", p.first.Evidence.Copied, st.Size())
-				if !c.want(v) {
-					t.Errorf("quick check verdict pass=%t reason=%q fault=%q failing=%d, want %s", v.Pass, v.Reason, v.Fault, v.Failing, c.wantTxt)
+				size := int64(-1)
+				if st, err := os.Stat(dstFile); err == nil {
+					size = st.Size()
 				}
-				if c.prior && st.Size() != grownSeed {
-					t.Logf("note: the held file was copied (size %d), not left at the last save", st.Size())
+				t.Logf("copied %v; destination Company.900 size %d", p.first.Evidence.Copied, size)
+				if !c.want(v) {
+					t.Errorf("quick check verdict pass=%t reason=%q fault=%q failing=%d uncompared=%d, want %s", v.Pass, v.Reason, v.Fault, v.Failing, v.Uncompared, c.wantTxt)
+				}
+				if c.prior && size != grownSeed {
+					t.Logf("note: the held file was copied (size %d), not left at the last save", size)
 				}
 			})
 		}

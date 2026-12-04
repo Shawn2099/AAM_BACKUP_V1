@@ -62,9 +62,21 @@ diag snapshot, listing after the lookup: folder listing size 99488 time 14:58:40
 | `grown_open_not_copied` (stage 1 night 6: a copy exists) | pass: nothing copied (`no_changes`), destination keeps 99,488 (P158) | same |
 | `same_length_open_copied` | pass | pass |
 | `grown_open_copy_damaged` (one byte of the copy changed) | CHECK_FAILED AAM-CHK-01 (`sizes differ` at head) | CHECK_FAILED AAM-CHK-01 (`md5 differ`) |
+| `grown_open_copy_truncated` (copy cut to 99,488) | (added after the head run) | CHECK_FAILED AAM-CHK-01 |
+| `grown_open_copy_deleted` (copy removed) | (added after the head run) | CHECK_FAILED AAM-CHK-01 |
 
-`proof_snapshot_fix.txt` is the same run with the fix (all 8 pass). `proof_live_fix_devpc.txt` is live mode on
-the dev PC with the fix (all pass, and the P70 proof `TestProofSkippedUnreadableSourceFiles` still passes).
+`proof_snapshot_fix.txt` is the final run with the fix on the box (all 12 pass). The snapshot mode now fails at
+once ("A1 not reproduced, nothing proven") unless the snapshot shows the stale entry (listing 99,488, lookup
+124,064), so a pass with the fix cannot come from a rig that did not reproduce A1.
+
+Live mode on the dev PC (`proof_live_head_devpc.txt` with head's `checkrepair.go`, `proof_live_fix_devpc.txt`
+with the fix) gives the same verdicts both ways for all 14 cases, including `source_deleted_after_copy`: a copied
+file deleted from the live source before the check still gets no entry (exit 0, `Uncompared` 1), so the runner's
+R1-5 coverage rule and its `Vanished` excuse (`pipeline_check.go`) see it exactly as before.
+
+Not tested: a real GCS bucket. Both flag sets ran against local folders. With `--no-traverse` rclone looks up each
+listed object on the bucket instead of listing it; correct by rclone's design, but on a first-upload night with
+many copied files it is one request per file. Worth one look on the next real-bucket run.
 
 Two observations that bound the claim:
 
@@ -111,8 +123,14 @@ With the fix the quick check passes, so the pass is SUCCESS and the final full c
 (`BuildFullCheck`, a folder listing of the whole year) still sees `*` for such a file; the repair copies it again
 from the same snapshot and the second check (`BuildCheckList`, now `--no-traverse`, `pipeline_check.go:337`)
 passes, so the comparison ends "repaired then clean", which counts as clean (`fy/final.go:248-252`,
-`verify.FinalCompareClean`). This path is reasoned from the code, not run in the proof. The same holds on a weekly
-check night: such a file is reported as repaired, not failed. Not changed here (no new mechanism).
+`verify.FinalCompareClean`, `v2/internal/core/verify/checkdue.go:22-31`). This path is reasoned from the code, not
+run in the proof. The same holds on a weekly check night: such a file is reported as repaired, not failed.
+
+Residual (not changed here; beyond a bug fix): when the repair is refused (`verify.DecideRepair`,
+`v2/internal/core/verify/fullcheck.go:68-82`: clock not confirmed, target marker, source errors, or over the
+repair limit), the full check ends with differences left (`fullcheck.go:199-200`, `CheckFails`), the pass ends
+CHECK_FAILED (`pipeline_pass.go:647-648`) and the old year is not retired that night. With the clock and marker
+normal and one or two such files, the repair is allowed.
 
 ## Mail wording
 

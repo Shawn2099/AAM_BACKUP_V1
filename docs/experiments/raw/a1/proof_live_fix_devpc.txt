@@ -1,158 +1,130 @@
-=== RUN   TestProofSkippedUnreadableSourceFiles
-=== RUN   TestProofSkippedUnreadableSourceFiles/smb/open_but_shared
-    locked_proof_windows_test.go:222: first attempt: exit 0
-    locked_proof_windows_test.go:222: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
-    locked_proof_windows_test.go:235: first attempt: exit 0
-    locked_proof_windows_test.go:235: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
-    locked_proof_windows_test.go:242: copy now: held="edited today" new_held="created today" plain="edited today" new_plain="created today" removed="<absent>"; held in versions="old"
-=== RUN   TestProofSkippedUnreadableSourceFiles/smb/opened_exclusively
-    locked_proof_windows_test.go:222: first attempt: exit 0
-    locked_proof_windows_test.go:222: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
-    locked_proof_windows_test.go:235: transfer: rclone error line: object="work/new_held.txt" msg="Failed to copy: failed to open source object: The process cannot access the file because it is being used by another process."
-    locked_proof_windows_test.go:235: transfer: rclone error line: object="work/held.txt" msg="Failed to copy: failed to open source object: The process cannot access the file because it is being used by another process."
-    locked_proof_windows_test.go:235: first attempt: exit 1
-    locked_proof_windows_test.go:235: classify: candidate file "work/new_held.txt" readable=false (open C:\Users\malliath\AppData\Local\Temp\TestProofSkippedUnreadableSourceFilessmbopened_exclusively777267908\001\src\work\new_held.txt: The process cannot access the file because it is being used by another process.) msg="Failed to copy: failed to open source object: The process cannot access the file because it is being used by another process."
-    locked_proof_windows_test.go:235: classify: candidate file "work/held.txt" readable=false (open C:\Users\malliath\AppData\Local\Temp\TestProofSkippedUnreadableSourceFilessmbopened_exclusively777267908\001\src\work\held.txt: The process cannot access the file because it is being used by another process.) msg="Failed to copy: failed to open source object: The process cannot access the file because it is being used by another process."
-    locked_proof_windows_test.go:235: classify: candidates=2 unknown=0 dest_companion=0 stats_gap=false
-    locked_proof_windows_test.go:235: rerun decision: allowed=true reason="" conditions=[{Code:already_rerun OK:true Value:already_rerun=false} {Code:exit_code OK:true Value:exit=1} {Code:fatal OK:true Value:fatal=false} {Code:root_error OK:true Value:source_root_error=false} {Code:snapshot_gone OK:true Value:snapshot_in_use=false still_exists=false} {Code:unknown_error OK:true Value:unknown_lines=0} {Code:dest_companion OK:true Value:dest_companion_lines=0} {Code:no_candidates OK:true Value:candidates=2} {Code:over_cap OK:true Value:candidates=2 cap=200} {Code:probe_readable OK:true Value:readable=0}]
-    locked_proof_windows_test.go:235: exclude.txt:
-        /work/held.txt
-        /work/new_held.txt
-    locked_proof_windows_test.go:235: rerun: exit 0
-    locked_proof_windows_test.go:235: pass: status=SKIPPED_FILES reason="skipped" fault="" row=P-skipped refused="" skipped=[work/held.txt work/new_held.txt]
-    locked_proof_windows_test.go:242: copy now: held="<absent>" new_held="<absent>" plain="edited today" new_plain="created today" removed="<absent>"; held in versions="old"
-=== RUN   TestProofSkippedUnreadableSourceFiles/smb/byte_range_locked
-    locked_proof_windows_test.go:222: first attempt: exit 0
-    locked_proof_windows_test.go:222: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
-    locked_proof_windows_test.go:235: transfer: rclone error line: object="work/new_held.txt" msg="Failed to copy: read \\\\?\\C:\\Users\\malliath\\AppData\\Local\\Temp\\TestProofSkippedUnreadableSourceFilessmbbyte_range_locked589840034\\001\\src\\work\\new_held.txt: The process cannot access the file because another process has locked a portion of the file."
-    locked_proof_windows_test.go:235: transfer: rclone error line: object="work/held.txt" msg="Failed to copy: read \\\\?\\C:\\Users\\malliath\\AppData\\Local\\Temp\\TestProofSkippedUnreadableSourceFilessmbbyte_range_locked589840034\\001\\src\\work\\held.txt: The process cannot access the file because another process has locked a portion of the file."
-    locked_proof_windows_test.go:235: first attempt: exit 1
-    locked_proof_windows_test.go:235: classify: candidate file "work/new_held.txt" readable=false (read C:\Users\malliath\AppData\Local\Temp\TestProofSkippedUnreadableSourceFilessmbbyte_range_locked589840034\001\src\work\new_held.txt: The process cannot access the file because another process has locked a portion of the file.) msg="Failed to copy: read \\\\?\\C:\\Users\\malliath\\AppData\\Local\\Temp\\TestProofSkippedUnreadableSourceFilessmbbyte_range_locked589840034\\001\\src\\work\\new_held.txt: The process cannot access the file because another process has locked a portion of the file."
-    locked_proof_windows_test.go:235: classify: candidate file "work/held.txt" readable=false (read C:\Users\malliath\AppData\Local\Temp\TestProofSkippedUnreadableSourceFilessmbbyte_range_locked589840034\001\src\work\held.txt: The process cannot access the file because another process has locked a portion of the file.) msg="Failed to copy: read \\\\?\\C:\\Users\\malliath\\AppData\\Local\\Temp\\TestProofSkippedUnreadableSourceFilessmbbyte_range_locked589840034\\001\\src\\work\\held.txt: The process cannot access the file because another process has locked a portion of the file."
-    locked_proof_windows_test.go:235: classify: candidates=2 unknown=0 dest_companion=0 stats_gap=false
-    locked_proof_windows_test.go:235: rerun decision: allowed=true reason="" conditions=[{Code:already_rerun OK:true Value:already_rerun=false} {Code:exit_code OK:true Value:exit=1} {Code:fatal OK:true Value:fatal=false} {Code:root_error OK:true Value:source_root_error=false} {Code:snapshot_gone OK:true Value:snapshot_in_use=false still_exists=false} {Code:unknown_error OK:true Value:unknown_lines=0} {Code:dest_companion OK:true Value:dest_companion_lines=0} {Code:no_candidates OK:true Value:candidates=2} {Code:over_cap OK:true Value:candidates=2 cap=200} {Code:probe_readable OK:true Value:readable=0}]
-    locked_proof_windows_test.go:235: exclude.txt:
-        /work/held.txt
-        /work/new_held.txt
-    locked_proof_windows_test.go:235: rerun: exit 0
-    locked_proof_windows_test.go:235: pass: status=SKIPPED_FILES reason="skipped" fault="" row=P-skipped refused="" skipped=[work/held.txt work/new_held.txt]
-    locked_proof_windows_test.go:242: copy now: held="<absent>" new_held="<absent>" plain="edited today" new_plain="created today" removed="<absent>"; held in versions="old"
-=== RUN   TestProofSkippedUnreadableSourceFiles/gcs/open_but_shared
-    locked_proof_windows_test.go:222: first attempt: exit 0
-    locked_proof_windows_test.go:222: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
-    locked_proof_windows_test.go:235: first attempt: exit 0
-    locked_proof_windows_test.go:235: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
-    locked_proof_windows_test.go:242: copy now: held="edited today" new_held="created today" plain="edited today" new_plain="created today" removed="<absent>"; held in versions="<absent>"
-=== RUN   TestProofSkippedUnreadableSourceFiles/gcs/opened_exclusively
-    locked_proof_windows_test.go:222: first attempt: exit 0
-    locked_proof_windows_test.go:222: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
-    locked_proof_windows_test.go:235: transfer: rclone error line: object="work/held.txt" msg="Failed to copy: failed to open source object: The process cannot access the file because it is being used by another process."
-    locked_proof_windows_test.go:235: transfer: rclone error line: object="work/new_held.txt" msg="Failed to copy: failed to open source object: The process cannot access the file because it is being used by another process."
-    locked_proof_windows_test.go:235: first attempt: exit 1
-    locked_proof_windows_test.go:235: classify: candidate file "work/held.txt" readable=false (open C:\Users\malliath\AppData\Local\Temp\TestProofSkippedUnreadableSourceFilesgcsopened_exclusively246868108\001\src\work\held.txt: The process cannot access the file because it is being used by another process.) msg="Failed to copy: failed to open source object: The process cannot access the file because it is being used by another process."
-    locked_proof_windows_test.go:235: classify: candidate file "work/new_held.txt" readable=false (open C:\Users\malliath\AppData\Local\Temp\TestProofSkippedUnreadableSourceFilesgcsopened_exclusively246868108\001\src\work\new_held.txt: The process cannot access the file because it is being used by another process.) msg="Failed to copy: failed to open source object: The process cannot access the file because it is being used by another process."
-    locked_proof_windows_test.go:235: classify: candidates=2 unknown=0 dest_companion=0 stats_gap=false
-    locked_proof_windows_test.go:235: rerun decision: allowed=true reason="" conditions=[{Code:already_rerun OK:true Value:already_rerun=false} {Code:exit_code OK:true Value:exit=1} {Code:fatal OK:true Value:fatal=false} {Code:root_error OK:true Value:source_root_error=false} {Code:snapshot_gone OK:true Value:snapshot_in_use=false still_exists=false} {Code:unknown_error OK:true Value:unknown_lines=0} {Code:dest_companion OK:true Value:dest_companion_lines=0} {Code:no_candidates OK:true Value:candidates=2} {Code:over_cap OK:true Value:candidates=2 cap=200} {Code:probe_readable OK:true Value:readable=0}]
-    locked_proof_windows_test.go:235: exclude.txt:
-        /work/held.txt
-        /work/new_held.txt
-    locked_proof_windows_test.go:235: rerun: exit 0
-    locked_proof_windows_test.go:235: pass: status=SKIPPED_FILES reason="skipped" fault="" row=P-skipped refused="" skipped=[work/held.txt work/new_held.txt]
-    locked_proof_windows_test.go:242: copy now: held="old" new_held="<absent>" plain="edited today" new_plain="created today" removed="<absent>"; held in versions="<absent>"
-=== RUN   TestProofSkippedUnreadableSourceFiles/gcs/byte_range_locked
-    locked_proof_windows_test.go:222: first attempt: exit 0
-    locked_proof_windows_test.go:222: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
-    locked_proof_windows_test.go:235: transfer: rclone error line: object="work/held.txt" msg="Failed to copy: read \\\\?\\C:\\Users\\malliath\\AppData\\Local\\Temp\\TestProofSkippedUnreadableSourceFilesgcsbyte_range_locked2702952357\\001\\src\\work\\held.txt: The process cannot access the file because another process has locked a portion of the file."
-    locked_proof_windows_test.go:235: transfer: rclone error line: object="work/new_held.txt" msg="Failed to copy: read \\\\?\\C:\\Users\\malliath\\AppData\\Local\\Temp\\TestProofSkippedUnreadableSourceFilesgcsbyte_range_locked2702952357\\001\\src\\work\\new_held.txt: The process cannot access the file because another process has locked a portion of the file."
-    locked_proof_windows_test.go:235: first attempt: exit 1
-    locked_proof_windows_test.go:235: classify: candidate file "work/held.txt" readable=false (read C:\Users\malliath\AppData\Local\Temp\TestProofSkippedUnreadableSourceFilesgcsbyte_range_locked2702952357\001\src\work\held.txt: The process cannot access the file because another process has locked a portion of the file.) msg="Failed to copy: read \\\\?\\C:\\Users\\malliath\\AppData\\Local\\Temp\\TestProofSkippedUnreadableSourceFilesgcsbyte_range_locked2702952357\\001\\src\\work\\held.txt: The process cannot access the file because another process has locked a portion of the file."
-    locked_proof_windows_test.go:235: classify: candidate file "work/new_held.txt" readable=false (read C:\Users\malliath\AppData\Local\Temp\TestProofSkippedUnreadableSourceFilesgcsbyte_range_locked2702952357\001\src\work\new_held.txt: The process cannot access the file because another process has locked a portion of the file.) msg="Failed to copy: read \\\\?\\C:\\Users\\malliath\\AppData\\Local\\Temp\\TestProofSkippedUnreadableSourceFilesgcsbyte_range_locked2702952357\\001\\src\\work\\new_held.txt: The process cannot access the file because another process has locked a portion of the file."
-    locked_proof_windows_test.go:235: classify: candidates=2 unknown=0 dest_companion=0 stats_gap=false
-    locked_proof_windows_test.go:235: rerun decision: allowed=true reason="" conditions=[{Code:already_rerun OK:true Value:already_rerun=false} {Code:exit_code OK:true Value:exit=1} {Code:fatal OK:true Value:fatal=false} {Code:root_error OK:true Value:source_root_error=false} {Code:snapshot_gone OK:true Value:snapshot_in_use=false still_exists=false} {Code:unknown_error OK:true Value:unknown_lines=0} {Code:dest_companion OK:true Value:dest_companion_lines=0} {Code:no_candidates OK:true Value:candidates=2} {Code:over_cap OK:true Value:candidates=2 cap=200} {Code:probe_readable OK:true Value:readable=0}]
-    locked_proof_windows_test.go:235: exclude.txt:
-        /work/held.txt
-        /work/new_held.txt
-    locked_proof_windows_test.go:235: rerun: exit 0
-    locked_proof_windows_test.go:235: pass: status=SKIPPED_FILES reason="skipped" fault="" row=P-skipped refused="" skipped=[work/held.txt work/new_held.txt]
-    locked_proof_windows_test.go:242: copy now: held="old" new_held="<absent>" plain="edited today" new_plain="created today" removed="<absent>"; held in versions="<absent>"
---- PASS: TestProofSkippedUnreadableSourceFiles (25.05s)
-    --- PASS: TestProofSkippedUnreadableSourceFiles/smb/open_but_shared (0.48s)
-    --- PASS: TestProofSkippedUnreadableSourceFiles/smb/opened_exclusively (5.66s)
-    --- PASS: TestProofSkippedUnreadableSourceFiles/smb/byte_range_locked (5.96s)
-    --- PASS: TestProofSkippedUnreadableSourceFiles/gcs/open_but_shared (1.26s)
-    --- PASS: TestProofSkippedUnreadableSourceFiles/gcs/opened_exclusively (5.73s)
-    --- PASS: TestProofSkippedUnreadableSourceFiles/gcs/byte_range_locked (5.96s)
 === RUN   TestProofOpenGrownFileQuickCheck
-    open_grown_proof_windows_test.go:225: first attempt: exit 0
-    open_grown_proof_windows_test.go:225: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
-    open_grown_proof_windows_test.go:225: first attempt: exit 0
-    open_grown_proof_windows_test.go:225: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
-    open_grown_proof_windows_test.go:256: live, after the write grown_open_copied: folder listing size 99488
-    open_grown_proof_windows_test.go:256: live, after the write grown_open_copied: folder listing size 92500
-    open_grown_proof_windows_test.go:256: live, after the write grown_open_not_copied: folder listing size 99488
-    open_grown_proof_windows_test.go:256: live, after the write grown_open_not_copied: folder listing size 92500
-    open_grown_proof_windows_test.go:256: live, after the write same_length_open_copied: folder listing size 99488
-    open_grown_proof_windows_test.go:256: live, after the write same_length_open_copied: folder listing size 92500
-    open_grown_proof_windows_test.go:256: live, after the write grown_open_copy_damaged: folder listing size 99488
-    open_grown_proof_windows_test.go:256: live, after the write grown_open_copy_damaged: folder listing size 92500
+    open_grown_proof_windows_test.go:270: first attempt: exit 0
+    open_grown_proof_windows_test.go:270: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:270: first attempt: exit 0
+    open_grown_proof_windows_test.go:270: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:301: live, after the write grown_open_copied: folder listing size 99488
+    open_grown_proof_windows_test.go:301: live, after the write grown_open_copied: folder listing size 92500
+    open_grown_proof_windows_test.go:301: live, after the write grown_open_not_copied: folder listing size 99488
+    open_grown_proof_windows_test.go:301: live, after the write grown_open_not_copied: folder listing size 92500
+    open_grown_proof_windows_test.go:301: live, after the write same_length_open_copied: folder listing size 99488
+    open_grown_proof_windows_test.go:301: live, after the write same_length_open_copied: folder listing size 92500
+    open_grown_proof_windows_test.go:301: live, after the write grown_open_copy_damaged: folder listing size 99488
+    open_grown_proof_windows_test.go:301: live, after the write grown_open_copy_damaged: folder listing size 92500
+    open_grown_proof_windows_test.go:301: live, after the write grown_open_copy_truncated: folder listing size 99488
+    open_grown_proof_windows_test.go:301: live, after the write grown_open_copy_truncated: folder listing size 92500
+    open_grown_proof_windows_test.go:301: live, after the write grown_open_copy_deleted: folder listing size 99488
+    open_grown_proof_windows_test.go:301: live, after the write grown_open_copy_deleted: folder listing size 92500
+    open_grown_proof_windows_test.go:301: live, after the write source_deleted_after_copy: folder listing size 99488
+    open_grown_proof_windows_test.go:301: live, after the write source_deleted_after_copy: folder listing size 92500
 === RUN   TestProofOpenGrownFileQuickCheck/live/smb/grown_open_copied
-    open_grown_proof_windows_test.go:287: first attempt: exit 0
-    open_grown_proof_windows_test.go:287: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
-    open_grown_proof_windows_test.go:302: check log: {"time":"2026-12-04T15:03:46.4647216+05:30","level":"notice","msg":"0 differences found","object":"Local file system at //?/C:/Users/malliath/AppData/Local/Temp/TestProofOpenGrownFileQuickCheck3878394210/001/grown_open_copied/smb/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
-    open_grown_proof_windows_test.go:302: quick check: argv tail [--contimeout 60s --skip-links --ignore-case-sync --checkers 4] exit 0 entries [{61 other/plain.txt} {61 Tally/Data/10000/Master.900} {61 Tally/Data/10000/Company.900}] verdict {Pass:true Reason: Fault: DiffTotal:0 ExcusedAF12:0 ExcusedLocked:0 Failing:0 ExcusedVanished:0 Uncompared:0 Skipped:}
-    open_grown_proof_windows_test.go:304: copied [other/plain.txt Tally/Data/10000/Company.900 Tally/Data/10000/Master.900]; destination Company.900 size 124064
+    open_grown_proof_windows_test.go:344: first attempt: exit 0
+    open_grown_proof_windows_test.go:344: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:14:36.1104465+05:30","level":"notice","msg":"0 differences found","object":"Local file system at //?/C:/Users/malliath/AppData/Local/Temp/TestProofOpenGrownFileQuickCheck4061656562/001/grown_open_copied/smb/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
+    open_grown_proof_windows_test.go:352: quick check: argv tail [--contimeout 60s --skip-links --ignore-case-sync --checkers 4] exit 0 entries [{61 other/gone_smb.txt} {61 other/gone_gcs.txt} {61 other/plain.txt} {61 Tally/Data/10000/Company.900} {61 Tally/Data/10000/Master.900}] verdict {Pass:true Reason: Fault: DiffTotal:0 ExcusedAF12:0 ExcusedLocked:0 Failing:0 ExcusedVanished:0 Uncompared:0 Skipped:}
+    open_grown_proof_windows_test.go:357: copied [other/plain.txt Tally/Data/10000/Company.900 other/gone_smb.txt other/gone_gcs.txt Tally/Data/10000/Master.900]; destination Company.900 size 124064
 === RUN   TestProofOpenGrownFileQuickCheck/live/gcs/grown_open_copied
-    open_grown_proof_windows_test.go:287: first attempt: exit 0
-    open_grown_proof_windows_test.go:287: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
-    open_grown_proof_windows_test.go:302: check log: {"time":"2026-12-04T15:03:47.0632612+05:30","level":"notice","msg":"0 differences found","object":"Local file system at //?/C:/Users/malliath/AppData/Local/Temp/TestProofOpenGrownFileQuickCheck3878394210/001/grown_open_copied/gcs/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
-    open_grown_proof_windows_test.go:302: quick check: argv tail [--contimeout 60s --skip-links --fast-list --checkers 8] exit 0 entries [{61 other/plain.txt} {61 Tally/Data/10000/Company.900} {61 Tally/Data/10000/Master.900}] verdict {Pass:true Reason: Fault: DiffTotal:0 ExcusedAF12:0 ExcusedLocked:0 Failing:0 ExcusedVanished:0 Uncompared:0 Skipped:}
-    open_grown_proof_windows_test.go:304: copied [other/plain.txt Tally/Data/10000/Company.900 Tally/Data/10000/Master.900]; destination Company.900 size 124064
+    open_grown_proof_windows_test.go:344: first attempt: exit 0
+    open_grown_proof_windows_test.go:344: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:14:36.5143667+05:30","level":"notice","msg":"0 differences found","object":"Local file system at //?/C:/Users/malliath/AppData/Local/Temp/TestProofOpenGrownFileQuickCheck4061656562/001/grown_open_copied/gcs/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
+    open_grown_proof_windows_test.go:352: quick check: argv tail [--contimeout 60s --skip-links --fast-list --checkers 8] exit 0 entries [{61 other/plain.txt} {61 other/gone_smb.txt} {61 Tally/Data/10000/Company.900} {61 other/gone_gcs.txt} {61 Tally/Data/10000/Master.900}] verdict {Pass:true Reason: Fault: DiffTotal:0 ExcusedAF12:0 ExcusedLocked:0 Failing:0 ExcusedVanished:0 Uncompared:0 Skipped:}
+    open_grown_proof_windows_test.go:357: copied [other/plain.txt other/gone_smb.txt other/gone_gcs.txt Tally/Data/10000/Master.900 Tally/Data/10000/Company.900]; destination Company.900 size 124064
 === RUN   TestProofOpenGrownFileQuickCheck/live/smb/grown_open_not_copied
-    open_grown_proof_windows_test.go:287: first attempt: exit 0
-    open_grown_proof_windows_test.go:287: pass: status=SUCCESS reason="no_changes" fault="" row=P-success refused="" skipped=[]
-    open_grown_proof_windows_test.go:302: quick check not run: "nothing_copied"
-    open_grown_proof_windows_test.go:304: copied []; destination Company.900 size 99488
+    open_grown_proof_windows_test.go:344: first attempt: exit 0
+    open_grown_proof_windows_test.go:344: pass: status=SUCCESS reason="no_changes" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:352: quick check not run: "nothing_copied"
+    open_grown_proof_windows_test.go:357: copied []; destination Company.900 size 99488
 === RUN   TestProofOpenGrownFileQuickCheck/live/gcs/grown_open_not_copied
-    open_grown_proof_windows_test.go:287: first attempt: exit 0
-    open_grown_proof_windows_test.go:287: pass: status=SUCCESS reason="no_changes" fault="" row=P-success refused="" skipped=[]
-    open_grown_proof_windows_test.go:302: quick check not run: "nothing_copied"
-    open_grown_proof_windows_test.go:304: copied []; destination Company.900 size 99488
+    open_grown_proof_windows_test.go:344: first attempt: exit 0
+    open_grown_proof_windows_test.go:344: pass: status=SUCCESS reason="no_changes" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:352: quick check not run: "nothing_copied"
+    open_grown_proof_windows_test.go:357: copied []; destination Company.900 size 99488
 === RUN   TestProofOpenGrownFileQuickCheck/live/smb/same_length_open_copied
-    open_grown_proof_windows_test.go:287: first attempt: exit 0
-    open_grown_proof_windows_test.go:287: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
-    open_grown_proof_windows_test.go:302: check log: {"time":"2026-12-04T15:03:48.1853317+05:30","level":"notice","msg":"0 differences found","object":"Local file system at //?/C:/Users/malliath/AppData/Local/Temp/TestProofOpenGrownFileQuickCheck3878394210/001/same_length_open_copied/smb/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
-    open_grown_proof_windows_test.go:302: quick check: argv tail [--contimeout 60s --skip-links --ignore-case-sync --checkers 4] exit 0 entries [{61 Tally/Data/10000/Company.900} {61 other/plain.txt} {61 Tally/Data/10000/Master.900}] verdict {Pass:true Reason: Fault: DiffTotal:0 ExcusedAF12:0 ExcusedLocked:0 Failing:0 ExcusedVanished:0 Uncompared:0 Skipped:}
-    open_grown_proof_windows_test.go:304: copied [other/plain.txt Tally/Data/10000/Master.900 Tally/Data/10000/Company.900]; destination Company.900 size 99488
+    open_grown_proof_windows_test.go:344: first attempt: exit 0
+    open_grown_proof_windows_test.go:344: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:14:37.3175037+05:30","level":"notice","msg":"0 differences found","object":"Local file system at //?/C:/Users/malliath/AppData/Local/Temp/TestProofOpenGrownFileQuickCheck4061656562/001/same_length_open_copied/smb/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
+    open_grown_proof_windows_test.go:352: quick check: argv tail [--contimeout 60s --skip-links --ignore-case-sync --checkers 4] exit 0 entries [{61 other/gone_gcs.txt} {61 Tally/Data/10000/Company.900} {61 other/gone_smb.txt} {61 Tally/Data/10000/Master.900} {61 other/plain.txt}] verdict {Pass:true Reason: Fault: DiffTotal:0 ExcusedAF12:0 ExcusedLocked:0 Failing:0 ExcusedVanished:0 Uncompared:0 Skipped:}
+    open_grown_proof_windows_test.go:357: copied [Tally/Data/10000/Master.900 other/gone_smb.txt other/gone_gcs.txt other/plain.txt Tally/Data/10000/Company.900]; destination Company.900 size 99488
 === RUN   TestProofOpenGrownFileQuickCheck/live/gcs/same_length_open_copied
-    open_grown_proof_windows_test.go:287: first attempt: exit 0
-    open_grown_proof_windows_test.go:287: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
-    open_grown_proof_windows_test.go:302: check log: {"time":"2026-12-04T15:03:48.7068351+05:30","level":"notice","msg":"0 differences found","object":"Local file system at //?/C:/Users/malliath/AppData/Local/Temp/TestProofOpenGrownFileQuickCheck3878394210/001/same_length_open_copied/gcs/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
-    open_grown_proof_windows_test.go:302: quick check: argv tail [--contimeout 60s --skip-links --fast-list --checkers 8] exit 0 entries [{61 other/plain.txt} {61 Tally/Data/10000/Master.900} {61 Tally/Data/10000/Company.900}] verdict {Pass:true Reason: Fault: DiffTotal:0 ExcusedAF12:0 ExcusedLocked:0 Failing:0 ExcusedVanished:0 Uncompared:0 Skipped:}
-    open_grown_proof_windows_test.go:304: copied [other/plain.txt Tally/Data/10000/Company.900 Tally/Data/10000/Master.900]; destination Company.900 size 99488
+    open_grown_proof_windows_test.go:344: first attempt: exit 0
+    open_grown_proof_windows_test.go:344: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:14:37.7151038+05:30","level":"notice","msg":"0 differences found","object":"Local file system at //?/C:/Users/malliath/AppData/Local/Temp/TestProofOpenGrownFileQuickCheck4061656562/001/same_length_open_copied/gcs/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
+    open_grown_proof_windows_test.go:352: quick check: argv tail [--contimeout 60s --skip-links --fast-list --checkers 8] exit 0 entries [{61 other/gone_smb.txt} {61 other/plain.txt} {61 other/gone_gcs.txt} {61 Tally/Data/10000/Company.900} {61 Tally/Data/10000/Master.900}] verdict {Pass:true Reason: Fault: DiffTotal:0 ExcusedAF12:0 ExcusedLocked:0 Failing:0 ExcusedVanished:0 Uncompared:0 Skipped:}
+    open_grown_proof_windows_test.go:357: copied [other/plain.txt other/gone_gcs.txt other/gone_smb.txt Tally/Data/10000/Master.900 Tally/Data/10000/Company.900]; destination Company.900 size 99488
 === RUN   TestProofOpenGrownFileQuickCheck/live/smb/grown_open_copy_damaged
-    open_grown_proof_windows_test.go:287: first attempt: exit 0
-    open_grown_proof_windows_test.go:287: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
-    open_grown_proof_windows_test.go:302: check log: {"time":"2026-12-04T15:03:49.2641917+05:30","level":"error","msg":"md5 differ","object":"Tally/Data/10000/Company.900","objectType":"*local.Object","source":"operations/check.go:287"}
-    open_grown_proof_windows_test.go:302: check log: {"time":"2026-12-04T15:03:49.2641917+05:30","level":"notice","msg":"1 differences found","object":"Local file system at //?/C:/Users/malliath/AppData/Local/Temp/TestProofOpenGrownFileQuickCheck3878394210/001/grown_open_copy_damaged/smb/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
-    open_grown_proof_windows_test.go:302: check log: {"time":"2026-12-04T15:03:49.2649436+05:30","level":"notice","msg":"Failed to check: 1 differences found","source":"cmd/cmd.go:334"}
-    open_grown_proof_windows_test.go:302: quick check: argv tail [--contimeout 60s --skip-links --ignore-case-sync --checkers 4] exit 1 entries [{61 other/plain.txt} {61 Tally/Data/10000/Master.900} {42 Tally/Data/10000/Company.900}] verdict {Pass:false Reason:differences Fault:AAM-CHK-01 DiffTotal:1 ExcusedAF12:0 ExcusedLocked:0 Failing:1 ExcusedVanished:0 Uncompared:0 Skipped:}
-    open_grown_proof_windows_test.go:304: copied [other/plain.txt Tally/Data/10000/Company.900 Tally/Data/10000/Master.900]; destination Company.900 size 124064
+    open_grown_proof_windows_test.go:344: first attempt: exit 0
+    open_grown_proof_windows_test.go:344: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:14:38.1219978+05:30","level":"error","msg":"md5 differ","object":"Tally/Data/10000/Company.900","objectType":"*local.Object","source":"operations/check.go:287"}
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:14:38.1418825+05:30","level":"notice","msg":"1 differences found","object":"Local file system at //?/C:/Users/malliath/AppData/Local/Temp/TestProofOpenGrownFileQuickCheck4061656562/001/grown_open_copy_damaged/smb/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:14:38.1418825+05:30","level":"notice","msg":"Failed to check: 1 differences found","source":"cmd/cmd.go:334"}
+    open_grown_proof_windows_test.go:352: quick check: argv tail [--contimeout 60s --skip-links --ignore-case-sync --checkers 4] exit 1 entries [{61 other/gone_gcs.txt} {61 other/gone_smb.txt} {61 Tally/Data/10000/Master.900} {61 other/plain.txt} {42 Tally/Data/10000/Company.900}] verdict {Pass:false Reason:differences Fault:AAM-CHK-01 DiffTotal:1 ExcusedAF12:0 ExcusedLocked:0 Failing:1 ExcusedVanished:0 Uncompared:0 Skipped:}
+    open_grown_proof_windows_test.go:357: copied [Tally/Data/10000/Master.900 other/plain.txt other/gone_smb.txt other/gone_gcs.txt Tally/Data/10000/Company.900]; destination Company.900 size 124064
 === RUN   TestProofOpenGrownFileQuickCheck/live/gcs/grown_open_copy_damaged
-    open_grown_proof_windows_test.go:287: first attempt: exit 0
-    open_grown_proof_windows_test.go:287: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
-    open_grown_proof_windows_test.go:302: check log: {"time":"2026-12-04T15:03:49.8250091+05:30","level":"error","msg":"md5 differ","object":"Tally/Data/10000/Company.900","objectType":"*local.Object","source":"operations/check.go:287"}
-    open_grown_proof_windows_test.go:302: check log: {"time":"2026-12-04T15:03:49.8250091+05:30","level":"notice","msg":"1 differences found","object":"Local file system at //?/C:/Users/malliath/AppData/Local/Temp/TestProofOpenGrownFileQuickCheck3878394210/001/grown_open_copy_damaged/gcs/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
-    open_grown_proof_windows_test.go:302: check log: {"time":"2026-12-04T15:03:49.8256811+05:30","level":"notice","msg":"Failed to check: 1 differences found","source":"cmd/cmd.go:334"}
-    open_grown_proof_windows_test.go:302: quick check: argv tail [--contimeout 60s --skip-links --fast-list --checkers 8] exit 1 entries [{61 other/plain.txt} {61 Tally/Data/10000/Master.900} {42 Tally/Data/10000/Company.900}] verdict {Pass:false Reason:differences Fault:AAM-CHK-01 DiffTotal:1 ExcusedAF12:0 ExcusedLocked:0 Failing:1 ExcusedVanished:0 Uncompared:0 Skipped:}
-    open_grown_proof_windows_test.go:304: copied [other/plain.txt Tally/Data/10000/Master.900 Tally/Data/10000/Company.900]; destination Company.900 size 124064
---- PASS: TestProofOpenGrownFileQuickCheck (5.77s)
-    --- PASS: TestProofOpenGrownFileQuickCheck/live/smb/grown_open_copied (0.54s)
-    --- PASS: TestProofOpenGrownFileQuickCheck/live/gcs/grown_open_copied (0.60s)
-    --- PASS: TestProofOpenGrownFileQuickCheck/live/smb/grown_open_not_copied (0.29s)
-    --- PASS: TestProofOpenGrownFileQuickCheck/live/gcs/grown_open_not_copied (0.28s)
-    --- PASS: TestProofOpenGrownFileQuickCheck/live/smb/same_length_open_copied (0.55s)
-    --- PASS: TestProofOpenGrownFileQuickCheck/live/gcs/same_length_open_copied (0.52s)
-    --- PASS: TestProofOpenGrownFileQuickCheck/live/smb/grown_open_copy_damaged (0.56s)
-    --- PASS: TestProofOpenGrownFileQuickCheck/live/gcs/grown_open_copy_damaged (0.56s)
+    open_grown_proof_windows_test.go:344: first attempt: exit 0
+    open_grown_proof_windows_test.go:344: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:14:38.5400355+05:30","level":"error","msg":"md5 differ","object":"Tally/Data/10000/Company.900","objectType":"*local.Object","source":"operations/check.go:287"}
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:14:38.5522588+05:30","level":"notice","msg":"1 differences found","object":"Local file system at //?/C:/Users/malliath/AppData/Local/Temp/TestProofOpenGrownFileQuickCheck4061656562/001/grown_open_copy_damaged/gcs/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:14:38.5522588+05:30","level":"notice","msg":"Failed to check: 1 differences found","source":"cmd/cmd.go:334"}
+    open_grown_proof_windows_test.go:352: quick check: argv tail [--contimeout 60s --skip-links --fast-list --checkers 8] exit 1 entries [{61 other/gone_gcs.txt} {61 other/gone_smb.txt} {61 other/plain.txt} {61 Tally/Data/10000/Master.900} {42 Tally/Data/10000/Company.900}] verdict {Pass:false Reason:differences Fault:AAM-CHK-01 DiffTotal:1 ExcusedAF12:0 ExcusedLocked:0 Failing:1 ExcusedVanished:0 Uncompared:0 Skipped:}
+    open_grown_proof_windows_test.go:357: copied [other/gone_smb.txt other/plain.txt other/gone_gcs.txt Tally/Data/10000/Company.900 Tally/Data/10000/Master.900]; destination Company.900 size 124064
+=== RUN   TestProofOpenGrownFileQuickCheck/live/smb/grown_open_copy_truncated
+    open_grown_proof_windows_test.go:344: first attempt: exit 0
+    open_grown_proof_windows_test.go:344: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:14:38.9455159+05:30","level":"error","msg":"sizes differ","object":"Tally/Data/10000/Company.900","objectType":"*local.Object","source":"operations/check.go:131"}
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:14:38.9571868+05:30","level":"notice","msg":"1 differences found","object":"Local file system at //?/C:/Users/malliath/AppData/Local/Temp/TestProofOpenGrownFileQuickCheck4061656562/001/grown_open_copy_truncated/smb/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:14:38.9571868+05:30","level":"notice","msg":"Failed to check: 1 differences found","source":"cmd/cmd.go:334"}
+    open_grown_proof_windows_test.go:352: quick check: argv tail [--contimeout 60s --skip-links --ignore-case-sync --checkers 4] exit 1 entries [{61 other/gone_gcs.txt} {61 other/plain.txt} {61 other/gone_smb.txt} {61 Tally/Data/10000/Master.900} {42 Tally/Data/10000/Company.900}] verdict {Pass:false Reason:differences Fault:AAM-CHK-01 DiffTotal:1 ExcusedAF12:0 ExcusedLocked:0 Failing:1 ExcusedVanished:0 Uncompared:0 Skipped:}
+    open_grown_proof_windows_test.go:357: copied [other/plain.txt other/gone_gcs.txt Tally/Data/10000/Company.900 other/gone_smb.txt Tally/Data/10000/Master.900]; destination Company.900 size 99488
+=== RUN   TestProofOpenGrownFileQuickCheck/live/gcs/grown_open_copy_truncated
+    open_grown_proof_windows_test.go:344: first attempt: exit 0
+    open_grown_proof_windows_test.go:344: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:14:39.351646+05:30","level":"error","msg":"sizes differ","object":"Tally/Data/10000/Company.900","objectType":"*local.Object","source":"operations/check.go:131"}
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:14:39.3656839+05:30","level":"notice","msg":"1 differences found","object":"Local file system at //?/C:/Users/malliath/AppData/Local/Temp/TestProofOpenGrownFileQuickCheck4061656562/001/grown_open_copy_truncated/gcs/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:14:39.3656839+05:30","level":"notice","msg":"Failed to check: 1 differences found","source":"cmd/cmd.go:334"}
+    open_grown_proof_windows_test.go:352: quick check: argv tail [--contimeout 60s --skip-links --fast-list --checkers 8] exit 1 entries [{61 other/gone_gcs.txt} {61 other/gone_smb.txt} {61 other/plain.txt} {61 Tally/Data/10000/Master.900} {42 Tally/Data/10000/Company.900}] verdict {Pass:false Reason:differences Fault:AAM-CHK-01 DiffTotal:1 ExcusedAF12:0 ExcusedLocked:0 Failing:1 ExcusedVanished:0 Uncompared:0 Skipped:}
+    open_grown_proof_windows_test.go:357: copied [Tally/Data/10000/Master.900 other/gone_smb.txt other/gone_gcs.txt other/plain.txt Tally/Data/10000/Company.900]; destination Company.900 size 99488
+=== RUN   TestProofOpenGrownFileQuickCheck/live/smb/grown_open_copy_deleted
+    open_grown_proof_windows_test.go:344: first attempt: exit 0
+    open_grown_proof_windows_test.go:344: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:14:39.776391+05:30","level":"error","msg":"file not in Local file system at //?/C:/Users/malliath/AppData/Local/Temp/TestProofOpenGrownFileQuickCheck4061656562/001/grown_open_copy_deleted/smb/dst","object":"Tally/Data/10000/Company.900","objectType":"*local.Object","source":"operations/check.go:108"}
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:14:39.7887301+05:30","level":"notice","msg":"1 differences found","object":"Local file system at //?/C:/Users/malliath/AppData/Local/Temp/TestProofOpenGrownFileQuickCheck4061656562/001/grown_open_copy_deleted/smb/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:14:39.7887301+05:30","level":"notice","msg":"Failed to check: 1 differences found","source":"cmd/cmd.go:334"}
+    open_grown_proof_windows_test.go:352: quick check: argv tail [--contimeout 60s --skip-links --ignore-case-sync --checkers 4] exit 1 entries [{61 other/gone_gcs.txt} {61 other/gone_smb.txt} {61 other/plain.txt} {43 Tally/Data/10000/Company.900} {61 Tally/Data/10000/Master.900}] verdict {Pass:false Reason:differences Fault:AAM-CHK-01 DiffTotal:1 ExcusedAF12:0 ExcusedLocked:0 Failing:1 ExcusedVanished:0 Uncompared:0 Skipped:}
+    open_grown_proof_windows_test.go:357: copied [Tally/Data/10000/Master.900 other/gone_smb.txt other/plain.txt other/gone_gcs.txt Tally/Data/10000/Company.900]; destination Company.900 size -1
+=== RUN   TestProofOpenGrownFileQuickCheck/live/gcs/grown_open_copy_deleted
+    open_grown_proof_windows_test.go:344: first attempt: exit 0
+    open_grown_proof_windows_test.go:344: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:14:40.1784338+05:30","level":"error","msg":"file not in Local file system at //?/C:/Users/malliath/AppData/Local/Temp/TestProofOpenGrownFileQuickCheck4061656562/001/grown_open_copy_deleted/gcs/dst","object":"Tally/Data/10000/Company.900","objectType":"*local.Object","source":"operations/check.go:108"}
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:14:40.1904211+05:30","level":"notice","msg":"1 differences found","object":"Local file system at //?/C:/Users/malliath/AppData/Local/Temp/TestProofOpenGrownFileQuickCheck4061656562/001/grown_open_copy_deleted/gcs/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:14:40.1904211+05:30","level":"notice","msg":"Failed to check: 1 differences found","source":"cmd/cmd.go:334"}
+    open_grown_proof_windows_test.go:352: quick check: argv tail [--contimeout 60s --skip-links --fast-list --checkers 8] exit 1 entries [{61 other/gone_gcs.txt} {61 other/gone_smb.txt} {61 other/plain.txt} {43 Tally/Data/10000/Company.900} {61 Tally/Data/10000/Master.900}] verdict {Pass:false Reason:differences Fault:AAM-CHK-01 DiffTotal:1 ExcusedAF12:0 ExcusedLocked:0 Failing:1 ExcusedVanished:0 Uncompared:0 Skipped:}
+    open_grown_proof_windows_test.go:357: copied [other/gone_smb.txt other/gone_gcs.txt other/plain.txt Tally/Data/10000/Master.900 Tally/Data/10000/Company.900]; destination Company.900 size -1
+=== RUN   TestProofOpenGrownFileQuickCheck/live/smb/source_deleted_after_copy
+    open_grown_proof_windows_test.go:344: first attempt: exit 0
+    open_grown_proof_windows_test.go:344: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:14:40.5827228+05:30","level":"notice","msg":"0 differences found","object":"Local file system at //?/C:/Users/malliath/AppData/Local/Temp/TestProofOpenGrownFileQuickCheck4061656562/001/source_deleted_after_copy/smb/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
+    open_grown_proof_windows_test.go:352: quick check: argv tail [--contimeout 60s --skip-links --ignore-case-sync --checkers 4] exit 0 entries [{61 other/gone_gcs.txt} {61 other/plain.txt} {61 Tally/Data/10000/Master.900} {61 Tally/Data/10000/Company.900}] verdict {Pass:false Reason:could_not_check Fault:AAM-CHK-02 DiffTotal:0 ExcusedAF12:0 ExcusedLocked:0 Failing:0 ExcusedVanished:0 Uncompared:1 Skipped:}
+    open_grown_proof_windows_test.go:357: copied [Tally/Data/10000/Master.900 other/gone_gcs.txt other/gone_smb.txt other/plain.txt Tally/Data/10000/Company.900]; destination Company.900 size 124064
+=== RUN   TestProofOpenGrownFileQuickCheck/live/gcs/source_deleted_after_copy
+    open_grown_proof_windows_test.go:344: first attempt: exit 0
+    open_grown_proof_windows_test.go:344: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:14:40.9716517+05:30","level":"notice","msg":"0 differences found","object":"Local file system at //?/C:/Users/malliath/AppData/Local/Temp/TestProofOpenGrownFileQuickCheck4061656562/001/source_deleted_after_copy/gcs/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
+    open_grown_proof_windows_test.go:352: quick check: argv tail [--contimeout 60s --skip-links --fast-list --checkers 8] exit 0 entries [{61 other/plain.txt} {61 Tally/Data/10000/Master.900} {61 Tally/Data/10000/Company.900}] verdict {Pass:false Reason:could_not_check Fault:AAM-CHK-02 DiffTotal:0 ExcusedAF12:0 ExcusedLocked:0 Failing:0 ExcusedVanished:0 Uncompared:1 Skipped:}
+    open_grown_proof_windows_test.go:357: copied [other/plain.txt other/gone_gcs.txt Tally/Data/10000/Company.900 Tally/Data/10000/Master.900]; destination Company.900 size 124064
+--- PASS: TestProofOpenGrownFileQuickCheck (6.93s)
+    --- PASS: TestProofOpenGrownFileQuickCheck/live/smb/grown_open_copied (0.41s)
+    --- PASS: TestProofOpenGrownFileQuickCheck/live/gcs/grown_open_copied (0.40s)
+    --- PASS: TestProofOpenGrownFileQuickCheck/live/smb/grown_open_not_copied (0.21s)
+    --- PASS: TestProofOpenGrownFileQuickCheck/live/gcs/grown_open_not_copied (0.19s)
+    --- PASS: TestProofOpenGrownFileQuickCheck/live/smb/same_length_open_copied (0.40s)
+    --- PASS: TestProofOpenGrownFileQuickCheck/live/gcs/same_length_open_copied (0.40s)
+    --- PASS: TestProofOpenGrownFileQuickCheck/live/smb/grown_open_copy_damaged (0.41s)
+    --- PASS: TestProofOpenGrownFileQuickCheck/live/gcs/grown_open_copy_damaged (0.41s)
+    --- PASS: TestProofOpenGrownFileQuickCheck/live/smb/grown_open_copy_truncated (0.40s)
+    --- PASS: TestProofOpenGrownFileQuickCheck/live/gcs/grown_open_copy_truncated (0.41s)
+    --- PASS: TestProofOpenGrownFileQuickCheck/live/smb/grown_open_copy_deleted (0.43s)
+    --- PASS: TestProofOpenGrownFileQuickCheck/live/gcs/grown_open_copy_deleted (0.39s)
+    --- PASS: TestProofOpenGrownFileQuickCheck/live/smb/source_deleted_after_copy (0.40s)
+    --- PASS: TestProofOpenGrownFileQuickCheck/live/gcs/source_deleted_after_copy (0.39s)
 PASS
-ok  	aam/internal/rclone	31.710s
+ok  	aam/internal/rclone	7.704s

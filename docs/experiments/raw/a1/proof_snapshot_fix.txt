@@ -1,90 +1,134 @@
 ﻿=== RUN   TestProofOpenGrownFileQuickCheck
-    open_grown_proof_windows_test.go:225: first attempt: exit 0
-    open_grown_proof_windows_test.go:225: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
-    open_grown_proof_windows_test.go:225: first attempt: exit 0
-    open_grown_proof_windows_test.go:225: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
-    open_grown_proof_windows_test.go:233: seed age 1m0s
-    open_grown_proof_windows_test.go:256: live, after the write grown_open_copied: folder listing size 99488
-    open_grown_proof_windows_test.go:256: live, after the write grown_open_copied: folder listing size 92500
-    open_grown_proof_windows_test.go:256: live, after the write grown_open_not_copied: folder listing size 99488
-    open_grown_proof_windows_test.go:256: live, after the write grown_open_not_copied: folder listing size 92500
-    open_grown_proof_windows_test.go:256: live, after the write same_length_open_copied: folder listing size 99488
-    open_grown_proof_windows_test.go:256: live, after the write same_length_open_copied: folder listing size 92500
-    open_grown_proof_windows_test.go:256: live, after the write grown_open_copy_damaged: folder listing size 99488
-    open_grown_proof_windows_test.go:256: live, after the write grown_open_copy_damaged: folder listing size 92500
-    open_grown_proof_windows_test.go:267: settle 30s before the snapshot
-    open_grown_proof_windows_test.go:245: diag live, before the snapshot: folder listing size 99488 time 15:01:26.498
-    open_grown_proof_windows_test.go:270: snapshot {CDBFAC9A-CC10-40A6-AC90-F8DE5B2FCB6B} read as \\?\AAMSNAP_CDBFAC9A-CC10-40A6-AC90-F8DE5B2FCB6B\aam_lab_a1\vss\150126
-    open_grown_proof_windows_test.go:245: diag live, after the snapshot: folder listing size 99488 time 15:01:26.498
-    open_grown_proof_windows_test.go:256: snapshot grown_open_copied: folder listing size 99488
-    open_grown_proof_windows_test.go:256: snapshot grown_open_copied: folder listing size 92500
-    open_grown_proof_windows_test.go:256: snapshot grown_open_not_copied: folder listing size 99488
-    open_grown_proof_windows_test.go:256: snapshot grown_open_not_copied: folder listing size 92500
-    open_grown_proof_windows_test.go:256: snapshot same_length_open_copied: folder listing size 99488
-    open_grown_proof_windows_test.go:256: snapshot same_length_open_copied: folder listing size 92500
-    open_grown_proof_windows_test.go:256: snapshot grown_open_copy_damaged: folder listing size 99488
-    open_grown_proof_windows_test.go:256: snapshot grown_open_copy_damaged: folder listing size 92500
-    open_grown_proof_windows_test.go:245: diag snapshot, listing: folder listing size 99488 time 15:01:26.498
-    open_grown_proof_windows_test.go:275: diag snapshot, lookup: size 124064 time 15:02:28.415
-    open_grown_proof_windows_test.go:245: diag snapshot, listing after the lookup: folder listing size 99488 time 15:01:26.498
+    open_grown_proof_windows_test.go:270: first attempt: exit 0
+    open_grown_proof_windows_test.go:270: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:270: first attempt: exit 0
+    open_grown_proof_windows_test.go:270: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:278: seed age 1m0s
+    open_grown_proof_windows_test.go:301: live, after the write grown_open_copied: folder listing size 99488
+    open_grown_proof_windows_test.go:301: live, after the write grown_open_copied: folder listing size 92500
+    open_grown_proof_windows_test.go:301: live, after the write grown_open_not_copied: folder listing size 99488
+    open_grown_proof_windows_test.go:301: live, after the write grown_open_not_copied: folder listing size 92500
+    open_grown_proof_windows_test.go:301: live, after the write same_length_open_copied: folder listing size 99488
+    open_grown_proof_windows_test.go:301: live, after the write same_length_open_copied: folder listing size 92500
+    open_grown_proof_windows_test.go:301: live, after the write grown_open_copy_damaged: folder listing size 99488
+    open_grown_proof_windows_test.go:301: live, after the write grown_open_copy_damaged: folder listing size 92500
+    open_grown_proof_windows_test.go:301: live, after the write grown_open_copy_truncated: folder listing size 99488
+    open_grown_proof_windows_test.go:301: live, after the write grown_open_copy_truncated: folder listing size 92500
+    open_grown_proof_windows_test.go:301: live, after the write grown_open_copy_deleted: folder listing size 99488
+    open_grown_proof_windows_test.go:301: live, after the write grown_open_copy_deleted: folder listing size 92500
+    open_grown_proof_windows_test.go:312: settle 30s before the snapshot
+    open_grown_proof_windows_test.go:290: diag live, before the snapshot: folder listing size 99488 time 15:15:40.670
+    open_grown_proof_windows_test.go:315: snapshot {8AB8CBE9-0E28-46D2-8336-09A2C31AEA5F} read as \\?\AAMSNAP_8AB8CBE9-0E28-46D2-8336-09A2C31AEA5F\aam_lab_a1\vss\151540
+    open_grown_proof_windows_test.go:290: diag live, after the snapshot: folder listing size 99488 time 15:15:40.670
+    open_grown_proof_windows_test.go:301: snapshot grown_open_copied: folder listing size 99488
+    open_grown_proof_windows_test.go:301: snapshot grown_open_copied: folder listing size 92500
+    open_grown_proof_windows_test.go:301: snapshot grown_open_not_copied: folder listing size 99488
+    open_grown_proof_windows_test.go:301: snapshot grown_open_not_copied: folder listing size 92500
+    open_grown_proof_windows_test.go:301: snapshot same_length_open_copied: folder listing size 99488
+    open_grown_proof_windows_test.go:301: snapshot same_length_open_copied: folder listing size 92500
+    open_grown_proof_windows_test.go:301: snapshot grown_open_copy_damaged: folder listing size 99488
+    open_grown_proof_windows_test.go:301: snapshot grown_open_copy_damaged: folder listing size 92500
+    open_grown_proof_windows_test.go:301: snapshot grown_open_copy_truncated: folder listing size 99488
+    open_grown_proof_windows_test.go:301: snapshot grown_open_copy_truncated: folder listing size 92500
+    open_grown_proof_windows_test.go:301: snapshot grown_open_copy_deleted: folder listing size 99488
+    open_grown_proof_windows_test.go:301: snapshot grown_open_copy_deleted: folder listing size 92500
+    open_grown_proof_windows_test.go:290: diag snapshot, listing: folder listing size 99488 time 15:15:40.670
+    open_grown_proof_windows_test.go:329: diag snapshot, lookup: size 124064 time 15:16:43.205
+    open_grown_proof_windows_test.go:290: diag snapshot, listing after the lookup: folder listing size 99488 time 15:15:40.670
 === RUN   TestProofOpenGrownFileQuickCheck/snapshot/smb/grown_open_copied
-    open_grown_proof_windows_test.go:287: first attempt: exit 0
-    open_grown_proof_windows_test.go:287: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
-    open_grown_proof_windows_test.go:302: check log: {"time":"2026-12-04T15:03:02.1567535+05:30","level":"notice","msg":"0 differences found","object":"Local file system at //?/C:/aam_lab_a1/vss/150126/grown_open_copied/smb/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
-    open_grown_proof_windows_test.go:302: quick check: argv tail [--contimeout 60s --skip-links --ignore-case-sync --checkers 4] exit 0 entries [{61 other/plain.txt} {61 Tally/Data/10000/Master.900} {61 Tally/Data/10000/Company.900}] verdict {Pass:true Reason: Fault: DiffTotal:0 ExcusedAF12:0 ExcusedLocked:0 Failing:0 ExcusedVanished:0 Uncompared:0 Skipped:}
-    open_grown_proof_windows_test.go:304: copied [other/plain.txt Tally/Data/10000/Master.900 Tally/Data/10000/Company.900]; destination Company.900 size 124064
+    open_grown_proof_windows_test.go:344: first attempt: exit 0
+    open_grown_proof_windows_test.go:344: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:17:16.7152047+05:30","level":"notice","msg":"0 differences found","object":"Local file system at //?/C:/aam_lab_a1/vss/151540/grown_open_copied/smb/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
+    open_grown_proof_windows_test.go:352: quick check: argv tail [--contimeout 60s --skip-links --ignore-case-sync --checkers 4] exit 0 entries [{61 other/gone_gcs.txt} {61 other/plain.txt} {61 other/gone_smb.txt} {61 Tally/Data/10000/Company.900} {61 Tally/Data/10000/Master.900}] verdict {Pass:true Reason: Fault: DiffTotal:0 ExcusedAF12:0 ExcusedLocked:0 Failing:0 ExcusedVanished:0 Uncompared:0 Skipped:}
+    open_grown_proof_windows_test.go:357: copied [other/gone_smb.txt other/plain.txt other/gone_gcs.txt Tally/Data/10000/Company.900 Tally/Data/10000/Master.900]; destination Company.900 size 124064
 === RUN   TestProofOpenGrownFileQuickCheck/snapshot/gcs/grown_open_copied
-    open_grown_proof_windows_test.go:287: first attempt: exit 0
-    open_grown_proof_windows_test.go:287: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
-    open_grown_proof_windows_test.go:302: check log: {"time":"2026-12-04T15:03:02.3628602+05:30","level":"notice","msg":"0 differences found","object":"Local file system at //?/C:/aam_lab_a1/vss/150126/grown_open_copied/gcs/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
-    open_grown_proof_windows_test.go:302: quick check: argv tail [--contimeout 60s --skip-links --fast-list --checkers 8] exit 0 entries [{61 other/plain.txt} {61 Tally/Data/10000/Master.900} {61 Tally/Data/10000/Company.900}] verdict {Pass:true Reason: Fault: DiffTotal:0 ExcusedAF12:0 ExcusedLocked:0 Failing:0 ExcusedVanished:0 Uncompared:0 Skipped:}
-    open_grown_proof_windows_test.go:304: copied [other/plain.txt Tally/Data/10000/Master.900 Tally/Data/10000/Company.900]; destination Company.900 size 124064
+    open_grown_proof_windows_test.go:344: first attempt: exit 0
+    open_grown_proof_windows_test.go:344: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:17:16.9182445+05:30","level":"notice","msg":"0 differences found","object":"Local file system at //?/C:/aam_lab_a1/vss/151540/grown_open_copied/gcs/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
+    open_grown_proof_windows_test.go:352: quick check: argv tail [--contimeout 60s --skip-links --fast-list --checkers 8] exit 0 entries [{61 other/gone_smb.txt} {61 other/gone_gcs.txt} {61 other/plain.txt} {61 Tally/Data/10000/Master.900} {61 Tally/Data/10000/Company.900}] verdict {Pass:true Reason: Fault: DiffTotal:0 ExcusedAF12:0 ExcusedLocked:0 Failing:0 ExcusedVanished:0 Uncompared:0 Skipped:}
+    open_grown_proof_windows_test.go:357: copied [other/plain.txt Tally/Data/10000/Master.900 other/gone_gcs.txt other/gone_smb.txt Tally/Data/10000/Company.900]; destination Company.900 size 124064
 === RUN   TestProofOpenGrownFileQuickCheck/snapshot/smb/grown_open_not_copied
-    open_grown_proof_windows_test.go:287: first attempt: exit 0
-    open_grown_proof_windows_test.go:287: pass: status=SUCCESS reason="no_changes" fault="" row=P-success refused="" skipped=[]
-    open_grown_proof_windows_test.go:302: quick check not run: "nothing_copied"
-    open_grown_proof_windows_test.go:304: copied []; destination Company.900 size 99488
+    open_grown_proof_windows_test.go:344: first attempt: exit 0
+    open_grown_proof_windows_test.go:344: pass: status=SUCCESS reason="no_changes" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:352: quick check not run: "nothing_copied"
+    open_grown_proof_windows_test.go:357: copied []; destination Company.900 size 99488
 === RUN   TestProofOpenGrownFileQuickCheck/snapshot/gcs/grown_open_not_copied
-    open_grown_proof_windows_test.go:287: first attempt: exit 0
-    open_grown_proof_windows_test.go:287: pass: status=SUCCESS reason="no_changes" fault="" row=P-success refused="" skipped=[]
-    open_grown_proof_windows_test.go:302: quick check not run: "nothing_copied"
-    open_grown_proof_windows_test.go:304: copied []; destination Company.900 size 99488
+    open_grown_proof_windows_test.go:344: first attempt: exit 0
+    open_grown_proof_windows_test.go:344: pass: status=SUCCESS reason="no_changes" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:352: quick check not run: "nothing_copied"
+    open_grown_proof_windows_test.go:357: copied []; destination Company.900 size 99488
 === RUN   TestProofOpenGrownFileQuickCheck/snapshot/smb/same_length_open_copied
-    open_grown_proof_windows_test.go:287: first attempt: exit 0
-    open_grown_proof_windows_test.go:287: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
-    open_grown_proof_windows_test.go:302: check log: {"time":"2026-12-04T15:03:03.2140441+05:30","level":"notice","msg":"0 differences found","object":"Local file system at //?/C:/aam_lab_a1/vss/150126/same_length_open_copied/smb/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
-    open_grown_proof_windows_test.go:302: quick check: argv tail [--contimeout 60s --skip-links --ignore-case-sync --checkers 4] exit 0 entries [{61 other/plain.txt} {61 Tally/Data/10000/Company.900} {61 Tally/Data/10000/Master.900}] verdict {Pass:true Reason: Fault: DiffTotal:0 ExcusedAF12:0 ExcusedLocked:0 Failing:0 ExcusedVanished:0 Uncompared:0 Skipped:}
-    open_grown_proof_windows_test.go:304: copied [other/plain.txt Tally/Data/10000/Company.900 Tally/Data/10000/Master.900]; destination Company.900 size 99488
+    open_grown_proof_windows_test.go:344: first attempt: exit 0
+    open_grown_proof_windows_test.go:344: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:17:17.484134+05:30","level":"notice","msg":"0 differences found","object":"Local file system at //?/C:/aam_lab_a1/vss/151540/same_length_open_copied/smb/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
+    open_grown_proof_windows_test.go:352: quick check: argv tail [--contimeout 60s --skip-links --ignore-case-sync --checkers 4] exit 0 entries [{61 other/gone_gcs.txt} {61 other/gone_smb.txt} {61 Tally/Data/10000/Company.900} {61 Tally/Data/10000/Master.900} {61 other/plain.txt}] verdict {Pass:true Reason: Fault: DiffTotal:0 ExcusedAF12:0 ExcusedLocked:0 Failing:0 ExcusedVanished:0 Uncompared:0 Skipped:}
+    open_grown_proof_windows_test.go:357: copied [other/plain.txt other/gone_smb.txt other/gone_gcs.txt Tally/Data/10000/Master.900 Tally/Data/10000/Company.900]; destination Company.900 size 99488
 === RUN   TestProofOpenGrownFileQuickCheck/snapshot/gcs/same_length_open_copied
-    open_grown_proof_windows_test.go:287: first attempt: exit 0
-    open_grown_proof_windows_test.go:287: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
-    open_grown_proof_windows_test.go:302: check log: {"time":"2026-12-04T15:03:03.423101+05:30","level":"notice","msg":"0 differences found","object":"Local file system at //?/C:/aam_lab_a1/vss/150126/same_length_open_copied/gcs/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
-    open_grown_proof_windows_test.go:302: quick check: argv tail [--contimeout 60s --skip-links --fast-list --checkers 8] exit 0 entries [{61 other/plain.txt} {61 Tally/Data/10000/Master.900} {61 Tally/Data/10000/Company.900}] verdict {Pass:true Reason: Fault: DiffTotal:0 ExcusedAF12:0 ExcusedLocked:0 Failing:0 ExcusedVanished:0 Uncompared:0 Skipped:}
-    open_grown_proof_windows_test.go:304: copied [other/plain.txt Tally/Data/10000/Company.900 Tally/Data/10000/Master.900]; destination Company.900 size 99488
+    open_grown_proof_windows_test.go:344: first attempt: exit 0
+    open_grown_proof_windows_test.go:344: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:17:17.6977028+05:30","level":"notice","msg":"0 differences found","object":"Local file system at //?/C:/aam_lab_a1/vss/151540/same_length_open_copied/gcs/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
+    open_grown_proof_windows_test.go:352: quick check: argv tail [--contimeout 60s --skip-links --fast-list --checkers 8] exit 0 entries [{61 other/gone_gcs.txt} {61 other/gone_smb.txt} {61 other/plain.txt} {61 Tally/Data/10000/Company.900} {61 Tally/Data/10000/Master.900}] verdict {Pass:true Reason: Fault: DiffTotal:0 ExcusedAF12:0 ExcusedLocked:0 Failing:0 ExcusedVanished:0 Uncompared:0 Skipped:}
+    open_grown_proof_windows_test.go:357: copied [Tally/Data/10000/Company.900 other/plain.txt other/gone_smb.txt other/gone_gcs.txt Tally/Data/10000/Master.900]; destination Company.900 size 99488
 === RUN   TestProofOpenGrownFileQuickCheck/snapshot/smb/grown_open_copy_damaged
-    open_grown_proof_windows_test.go:287: first attempt: exit 0
-    open_grown_proof_windows_test.go:287: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
-    open_grown_proof_windows_test.go:302: check log: {"time":"2026-12-04T15:03:03.6461957+05:30","level":"error","msg":"md5 differ","object":"Tally/Data/10000/Company.900","objectType":"*local.Object","source":"operations/check.go:287"}
-    open_grown_proof_windows_test.go:302: check log: {"time":"2026-12-04T15:03:03.6461957+05:30","level":"notice","msg":"1 differences found","object":"Local file system at //?/C:/aam_lab_a1/vss/150126/grown_open_copy_damaged/smb/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
-    open_grown_proof_windows_test.go:302: check log: {"time":"2026-12-04T15:03:03.646725+05:30","level":"notice","msg":"Failed to check: 1 differences found","source":"cmd/cmd.go:334"}
-    open_grown_proof_windows_test.go:302: quick check: argv tail [--contimeout 60s --skip-links --ignore-case-sync --checkers 4] exit 1 entries [{61 other/plain.txt} {61 Tally/Data/10000/Master.900} {42 Tally/Data/10000/Company.900}] verdict {Pass:false Reason:differences Fault:AAM-CHK-01 DiffTotal:1 ExcusedAF12:0 ExcusedLocked:0 Failing:1 ExcusedVanished:0 Uncompared:0 Skipped:}
-    open_grown_proof_windows_test.go:304: copied [other/plain.txt Tally/Data/10000/Master.900 Tally/Data/10000/Company.900]; destination Company.900 size 124064
+    open_grown_proof_windows_test.go:344: first attempt: exit 0
+    open_grown_proof_windows_test.go:344: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:17:18.0822237+05:30","level":"error","msg":"md5 differ","object":"Tally/Data/10000/Company.900","objectType":"*local.Object","source":"operations/check.go:287"}
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:17:18.0822237+05:30","level":"notice","msg":"1 differences found","object":"Local file system at //?/C:/aam_lab_a1/vss/151540/grown_open_copy_damaged/smb/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:17:18.082749+05:30","level":"notice","msg":"Failed to check: 1 differences found","source":"cmd/cmd.go:334"}
+    open_grown_proof_windows_test.go:352: quick check: argv tail [--contimeout 60s --skip-links --ignore-case-sync --checkers 4] exit 1 entries [{61 other/gone_gcs.txt} {61 other/gone_smb.txt} {61 Tally/Data/10000/Master.900} {61 other/plain.txt} {42 Tally/Data/10000/Company.900}] verdict {Pass:false Reason:differences Fault:AAM-CHK-01 DiffTotal:1 ExcusedAF12:0 ExcusedLocked:0 Failing:1 ExcusedVanished:0 Uncompared:0 Skipped:}
+    open_grown_proof_windows_test.go:357: copied [other/gone_smb.txt other/gone_gcs.txt other/plain.txt Tally/Data/10000/Company.900 Tally/Data/10000/Master.900]; destination Company.900 size 124064
 === RUN   TestProofOpenGrownFileQuickCheck/snapshot/gcs/grown_open_copy_damaged
-    open_grown_proof_windows_test.go:287: first attempt: exit 0
-    open_grown_proof_windows_test.go:287: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
-    open_grown_proof_windows_test.go:302: check log: {"time":"2026-12-04T15:03:03.8562553+05:30","level":"error","msg":"md5 differ","object":"Tally/Data/10000/Company.900","objectType":"*local.Object","source":"operations/check.go:287"}
-    open_grown_proof_windows_test.go:302: check log: {"time":"2026-12-04T15:03:03.8562553+05:30","level":"notice","msg":"1 differences found","object":"Local file system at //?/C:/aam_lab_a1/vss/150126/grown_open_copy_damaged/gcs/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
-    open_grown_proof_windows_test.go:302: check log: {"time":"2026-12-04T15:03:03.85776+05:30","level":"notice","msg":"Failed to check: 1 differences found","source":"cmd/cmd.go:334"}
-    open_grown_proof_windows_test.go:302: quick check: argv tail [--contimeout 60s --skip-links --fast-list --checkers 8] exit 1 entries [{61 other/plain.txt} {61 Tally/Data/10000/Master.900} {42 Tally/Data/10000/Company.900}] verdict {Pass:false Reason:differences Fault:AAM-CHK-01 DiffTotal:1 ExcusedAF12:0 ExcusedLocked:0 Failing:1 ExcusedVanished:0 Uncompared:0 Skipped:}
-    open_grown_proof_windows_test.go:304: copied [other/plain.txt Tally/Data/10000/Master.900 Tally/Data/10000/Company.900]; destination Company.900 size 124064
---- PASS: TestProofOpenGrownFileQuickCheck (97.95s)
-    --- PASS: TestProofOpenGrownFileQuickCheck/snapshot/smb/grown_open_copied (0.29s)
-    --- PASS: TestProofOpenGrownFileQuickCheck/snapshot/gcs/grown_open_copied (0.21s)
-    --- PASS: TestProofOpenGrownFileQuickCheck/snapshot/smb/grown_open_not_copied (0.24s)
-    --- PASS: TestProofOpenGrownFileQuickCheck/snapshot/gcs/grown_open_not_copied (0.19s)
-    --- PASS: TestProofOpenGrownFileQuickCheck/snapshot/smb/same_length_open_copied (0.42s)
-    --- PASS: TestProofOpenGrownFileQuickCheck/snapshot/gcs/same_length_open_copied (0.21s)
-    --- PASS: TestProofOpenGrownFileQuickCheck/snapshot/smb/grown_open_copy_damaged (0.23s)
-    --- PASS: TestProofOpenGrownFileQuickCheck/snapshot/gcs/grown_open_copy_damaged (0.21s)
+    open_grown_proof_windows_test.go:344: first attempt: exit 0
+    open_grown_proof_windows_test.go:344: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:17:18.3309196+05:30","level":"error","msg":"md5 differ","object":"Tally/Data/10000/Company.900","objectType":"*local.Object","source":"operations/check.go:287"}
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:17:18.3314225+05:30","level":"notice","msg":"1 differences found","object":"Local file system at //?/C:/aam_lab_a1/vss/151540/grown_open_copy_damaged/gcs/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:17:18.3503272+05:30","level":"notice","msg":"Failed to check: 1 differences found","source":"cmd/cmd.go:334"}
+    open_grown_proof_windows_test.go:352: quick check: argv tail [--contimeout 60s --skip-links --fast-list --checkers 8] exit 1 entries [{61 other/gone_smb.txt} {61 other/gone_gcs.txt} {61 other/plain.txt} {61 Tally/Data/10000/Master.900} {42 Tally/Data/10000/Company.900}] verdict {Pass:false Reason:differences Fault:AAM-CHK-01 DiffTotal:1 ExcusedAF12:0 ExcusedLocked:0 Failing:1 ExcusedVanished:0 Uncompared:0 Skipped:}
+    open_grown_proof_windows_test.go:357: copied [Tally/Data/10000/Company.900 other/plain.txt other/gone_smb.txt other/gone_gcs.txt Tally/Data/10000/Master.900]; destination Company.900 size 124064
+=== RUN   TestProofOpenGrownFileQuickCheck/snapshot/smb/grown_open_copy_truncated
+    open_grown_proof_windows_test.go:344: first attempt: exit 0
+    open_grown_proof_windows_test.go:344: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:17:18.5849119+05:30","level":"error","msg":"sizes differ","object":"Tally/Data/10000/Company.900","objectType":"*local.Object","source":"operations/check.go:131"}
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:17:18.5854134+05:30","level":"notice","msg":"1 differences found","object":"Local file system at //?/C:/aam_lab_a1/vss/151540/grown_open_copy_truncated/smb/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:17:18.5864445+05:30","level":"notice","msg":"Failed to check: 1 differences found","source":"cmd/cmd.go:334"}
+    open_grown_proof_windows_test.go:352: quick check: argv tail [--contimeout 60s --skip-links --ignore-case-sync --checkers 4] exit 1 entries [{42 Tally/Data/10000/Company.900} {61 other/gone_smb.txt} {61 other/plain.txt} {61 other/gone_gcs.txt} {61 Tally/Data/10000/Master.900}] verdict {Pass:false Reason:differences Fault:AAM-CHK-01 DiffTotal:1 ExcusedAF12:0 ExcusedLocked:0 Failing:1 ExcusedVanished:0 Uncompared:0 Skipped:}
+    open_grown_proof_windows_test.go:357: copied [other/gone_gcs.txt other/plain.txt other/gone_smb.txt Tally/Data/10000/Company.900 Tally/Data/10000/Master.900]; destination Company.900 size 99488
+=== RUN   TestProofOpenGrownFileQuickCheck/snapshot/gcs/grown_open_copy_truncated
+    open_grown_proof_windows_test.go:344: first attempt: exit 0
+    open_grown_proof_windows_test.go:344: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:17:18.7964743+05:30","level":"error","msg":"sizes differ","object":"Tally/Data/10000/Company.900","objectType":"*local.Object","source":"operations/check.go:131"}
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:17:18.7964743+05:30","level":"notice","msg":"1 differences found","object":"Local file system at //?/C:/aam_lab_a1/vss/151540/grown_open_copy_truncated/gcs/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:17:18.7974772+05:30","level":"notice","msg":"Failed to check: 1 differences found","source":"cmd/cmd.go:334"}
+    open_grown_proof_windows_test.go:352: quick check: argv tail [--contimeout 60s --skip-links --fast-list --checkers 8] exit 1 entries [{61 other/gone_smb.txt} {61 other/gone_gcs.txt} {61 other/plain.txt} {42 Tally/Data/10000/Company.900} {61 Tally/Data/10000/Master.900}] verdict {Pass:false Reason:differences Fault:AAM-CHK-01 DiffTotal:1 ExcusedAF12:0 ExcusedLocked:0 Failing:1 ExcusedVanished:0 Uncompared:0 Skipped:}
+    open_grown_proof_windows_test.go:357: copied [Tally/Data/10000/Master.900 other/gone_gcs.txt other/gone_smb.txt other/plain.txt Tally/Data/10000/Company.900]; destination Company.900 size 99488
+=== RUN   TestProofOpenGrownFileQuickCheck/snapshot/smb/grown_open_copy_deleted
+    open_grown_proof_windows_test.go:344: first attempt: exit 0
+    open_grown_proof_windows_test.go:344: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:17:19.0030654+05:30","level":"error","msg":"file not in Local file system at //?/C:/aam_lab_a1/vss/151540/grown_open_copy_deleted/smb/dst","object":"Tally/Data/10000/Company.900","objectType":"*local.Object","source":"operations/check.go:108"}
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:17:19.0035666+05:30","level":"notice","msg":"1 differences found","object":"Local file system at //?/C:/aam_lab_a1/vss/151540/grown_open_copy_deleted/smb/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:17:19.0040948+05:30","level":"notice","msg":"Failed to check: 1 differences found","source":"cmd/cmd.go:334"}
+    open_grown_proof_windows_test.go:352: quick check: argv tail [--contimeout 60s --skip-links --ignore-case-sync --checkers 4] exit 1 entries [{61 other/gone_gcs.txt} {61 other/plain.txt} {61 other/gone_smb.txt} {43 Tally/Data/10000/Company.900} {61 Tally/Data/10000/Master.900}] verdict {Pass:false Reason:differences Fault:AAM-CHK-01 DiffTotal:1 ExcusedAF12:0 ExcusedLocked:0 Failing:1 ExcusedVanished:0 Uncompared:0 Skipped:}
+    open_grown_proof_windows_test.go:357: copied [other/plain.txt other/gone_smb.txt other/gone_gcs.txt Tally/Data/10000/Company.900 Tally/Data/10000/Master.900]; destination Company.900 size -1
+=== RUN   TestProofOpenGrownFileQuickCheck/snapshot/gcs/grown_open_copy_deleted
+    open_grown_proof_windows_test.go:344: first attempt: exit 0
+    open_grown_proof_windows_test.go:344: pass: status=SUCCESS reason="" fault="" row=P-success refused="" skipped=[]
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:17:19.2767919+05:30","level":"error","msg":"file not in Local file system at //?/C:/aam_lab_a1/vss/151540/grown_open_copy_deleted/gcs/dst","object":"Tally/Data/10000/Company.900","objectType":"*local.Object","source":"operations/check.go:108"}
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:17:19.2772945+05:30","level":"notice","msg":"1 differences found","object":"Local file system at //?/C:/aam_lab_a1/vss/151540/grown_open_copy_deleted/gcs/dst","objectType":"*local.Fs","source":"operations/check.go:252"}
+    open_grown_proof_windows_test.go:352: check log: {"time":"2026-12-04T15:17:19.2777949+05:30","level":"notice","msg":"Failed to check: 1 differences found","source":"cmd/cmd.go:334"}
+    open_grown_proof_windows_test.go:352: quick check: argv tail [--contimeout 60s --skip-links --fast-list --checkers 8] exit 1 entries [{61 other/gone_gcs.txt} {61 other/plain.txt} {61 other/gone_smb.txt} {43 Tally/Data/10000/Company.900} {61 Tally/Data/10000/Master.900}] verdict {Pass:false Reason:differences Fault:AAM-CHK-01 DiffTotal:1 ExcusedAF12:0 ExcusedLocked:0 Failing:1 ExcusedVanished:0 Uncompared:0 Skipped:}
+    open_grown_proof_windows_test.go:357: copied [Tally/Data/10000/Company.900 other/gone_gcs.txt other/plain.txt other/gone_smb.txt Tally/Data/10000/Master.900]; destination Company.900 size -1
+--- PASS: TestProofOpenGrownFileQuickCheck (99.22s)
+    --- PASS: TestProofOpenGrownFileQuickCheck/snapshot/smb/grown_open_copied (0.26s)
+    --- PASS: TestProofOpenGrownFileQuickCheck/snapshot/gcs/grown_open_copied (0.20s)
+    --- PASS: TestProofOpenGrownFileQuickCheck/snapshot/smb/grown_open_not_copied (0.10s)
+    --- PASS: TestProofOpenGrownFileQuickCheck/snapshot/gcs/grown_open_not_copied (0.10s)
+    --- PASS: TestProofOpenGrownFileQuickCheck/snapshot/smb/same_length_open_copied (0.37s)
+    --- PASS: TestProofOpenGrownFileQuickCheck/snapshot/gcs/same_length_open_copied (0.30s)
+    --- PASS: TestProofOpenGrownFileQuickCheck/snapshot/smb/grown_open_copy_damaged (0.30s)
+    --- PASS: TestProofOpenGrownFileQuickCheck/snapshot/gcs/grown_open_copy_damaged (0.27s)
+    --- PASS: TestProofOpenGrownFileQuickCheck/snapshot/smb/grown_open_copy_truncated (0.24s)
+    --- PASS: TestProofOpenGrownFileQuickCheck/snapshot/gcs/grown_open_copy_truncated (0.21s)
+    --- PASS: TestProofOpenGrownFileQuickCheck/snapshot/smb/grown_open_copy_deleted (0.22s)
+    --- PASS: TestProofOpenGrownFileQuickCheck/snapshot/gcs/grown_open_copy_deleted (0.25s)
 PASS
 exit 0
