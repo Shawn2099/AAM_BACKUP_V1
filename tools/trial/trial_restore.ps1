@@ -7,7 +7,7 @@
 #   live source (exit evidence: 0 differences), and a by-hand restore of the OLD copy of a file from the NAS
 #   _versions folder, compared with the hash recorded before the change.
 # Optional instance "real" (-RealCloud): a cloud-only lab install on the REAL bucket under the prefix
-#   aam_lab_trial_restore<suffix>/ (never v2trial/, never empty). Needs the real key from the old install's DPAPI
+#   aam-v2-test-restore<suffix>/ (tests use only aam-v2-test* prefixes; never v2trial/, never empty). Needs the real key from the old install's DPAPI
 #   file. Restores that prefix with `aam restore` and fetches an older object generation through the GCS JSON API
 #   (rclone 1.76 cannot see noncurrent versions). Without -RealCloud the older-version step is SKIPPED, not passed.
 param(
@@ -28,7 +28,7 @@ $short2 = 'TRIAL_RESTOREREAL' + $Suffix.ToUpper().Replace('_', '')
 $FY = 'FY26-27'
 $GROW = 'Ledgers\Document 01 (Ledgers).dat'
 $SAME = 'GST\Document 01 (GST).dat'
-$realPrefix = ('aam_lab_trial_restore' + $Suffix.ToLower())
+$realPrefix = ('aam-v2-test-restore' + $Suffix.ToLower())
 
 function Invoke-RestoreAndCompare {
     param($i, [bool]$HasNas, [string]$From, [string]$Tag)

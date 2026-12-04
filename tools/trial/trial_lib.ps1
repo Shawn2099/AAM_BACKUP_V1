@@ -356,9 +356,9 @@ function New-FakeGcsKey {
 
 # ---------------------------------------------------------------- lab instance ----------------------------------
 function Test-LabPrefix {
-    # The only prefixes the optional real-bucket step may use: aam_lab_trial_<lower case, digits, _> and never v2trial.
+    # The only prefixes the optional real-bucket step may use: aam-v2-test<lower case, digits, - and _> (rule: tests use only aam-v2-test* prefixes), never v2trial.
     param([string]$Prefix)
-    return ($Prefix -match '^aam_lab_trial_[a-z0-9_]+$') -and ($Prefix -notmatch '^v2trial')
+    return ($Prefix -match '^aam-v2-test[a-z0-9_-]*$') -and ($Prefix -notmatch '^v2trial')
 }
 
 function New-LabInstance {
@@ -381,7 +381,7 @@ function New-LabInstance {
     $i.Aam = Pj $i.Bin 'aam.exe'
     $i.Rclone = Pj $i.Bin 'rclone.exe'
     if ($RealCloud) {
-        if (-not (Test-LabPrefix $CloudPrefix)) { throw "refusing real-bucket prefix '$CloudPrefix': it must match aam_lab_trial_[a-z0-9_]+ and not v2trial" }
+        if (-not (Test-LabPrefix $CloudPrefix)) { throw "refusing real-bucket prefix '$CloudPrefix': it must match aam-v2-test[a-z0-9_-]* and not v2trial" }
         if (-not $RealBucket) { throw 'real bucket name missing' }
         $i.Bucket = $RealBucket; $i.Prefix = $CloudPrefix
     } else {

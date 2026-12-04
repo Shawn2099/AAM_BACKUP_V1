@@ -75,8 +75,10 @@ ev("2026-12-09", "22:00", "server", "power_cut", {"after_step": "S7a", "edge": "
 # ARCHITECTURE s9 status table); the word must be in one NAS row. Whether the rerun is SUCCESS is judged by the files.
 row("2026-12-09", nas="ABANDONED", note="night 6: Windows recovery restarts the service, sweep abandons the cut run, NAS rerun cleans partials (P202) and is good; RUN-04 held and closed without mail")
 ev("2026-12-10", "20:00", "nas", "unreachable", {"hours": 72.0}, "NAS off/cut for 3 nights")
-row("2026-12-10", mails=["AAM-NAS-01"], nas="AAM-NAS-01", note="NAS fails (NAS-01, one mail); cloud good")
-row("2026-12-11", mails=["~AAM-SYS-03"], nas="AAM-NAS-01", note="morning check names the NAS (one mail, P201); NAS still off: no new mail (P164)")
+# H2 (pilot plan): the morning check (07:00) is before the 07:30 judgment, so its SYS-03 belongs to the row of the failed
+# night (L20b evidence: sent 2026-12-11 07:00:30, judged in the row of 12-10).
+row("2026-12-10", mails=["AAM-NAS-01", "AAM-SYS-03"], nas="AAM-NAS-01", note="NAS fails (NAS-01, one mail); cloud good; the 07:00 morning check names the NAS (one mail, P201)")
+row("2026-12-11", nas="AAM-NAS-01", note="NAS still off: no new mail (P164)")
 row("2026-12-12", nas="AAM-NAS-01", note="Saturday NAS check night: NAS still off")
 ev("2026-12-13", "15:00", "cloud", "object_changed", {"count": 2, "year": "FY26-27"}, "same-size damage in the bucket stand-in before the Sunday check (L18)")
 row("2026-12-13", mails=["RESOLVED:AAM-NAS-01", "~RESOLVED:AAM-SYS-03"], cloud="any",
@@ -150,8 +152,7 @@ row("2027-03-12", mails=["?"], note="return: catch-up that night; late report/mi
 ev("2027-03-23", "20:00", "nas", "unreachable", {"hours": 984.0}, "NAS off 41 nights, across 31 March and 1 May (L03 variant)")
 for d in span("2027-03-23", "2027-05-02"):
     row(d, nas="AAM-NAS-01")
-row("2027-03-23", mails=["AAM-NAS-01"])
-row("2027-03-24", mails=["~AAM-SYS-03"])
+row("2027-03-23", mails=["AAM-NAS-01", "~AAM-SYS-03"])
 row("2027-04-01", note="1 April: final backup of FY26-27 on the cloud, full compare, retired (P13, P84); NAS cannot")
 # F13: a late file in the old year on 1 April, before the cloud's final backup that night, so the final backup must
 # carry it (FY-6); the NAS gets it with its own final on 4 May. A file saved after the cloud retired the year is not
@@ -199,13 +200,13 @@ ev("2027-07-14", "23:01", "server", "update_restart", {"pause_min": 3.0}, "updat
 op("2027-08-02", "10:00", "set_budget", {"target": "nas", "hours": 2}, "settings change: budget")
 op("2027-08-16", "10:00", "set_budget", {"target": "nas", "hours": 7}, "settings change back")
 ev("2027-08-30", "11:00", "office", "rename_year_folder", {"from": "FY 27-28", "to": "FY 27-28 old"}, "year folder renamed for real (P78)")
-row("2027-08-30", mails=["AAM-FY-05"], nas="AAM-FY-05", cloud="AAM-FY-05")
-row("2027-08-31", mails=["~AAM-SYS-03"], nas="AAM-FY-05", cloud="AAM-FY-05")
+row("2027-08-30", mails=["AAM-FY-05", "~AAM-SYS-03"], nas="AAM-FY-05", cloud="AAM-FY-05")
+row("2027-08-31", nas="AAM-FY-05", cloud="AAM-FY-05")
 ev("2027-09-01", "11:00", "office", "rename_year_folder", {"from": "FY 27-28 old", "to": "FY 27-28"}, "put back")
 row("2027-09-01", mails=["RESOLVED:AAM-FY-05", "~RESOLVED:AAM-SYS-03"])
 ev("2027-09-13", "11:00", "office", "create_year_folder", {"name": "FY2027-28"}, "two folders for one year (P192)")
-row("2027-09-13", mails=["AAM-FY-06"], nas="AAM-FY-06", cloud="AAM-FY-06")
-row("2027-09-14", mails=["~AAM-SYS-03"], nas="AAM-FY-06", cloud="AAM-FY-06")
+row("2027-09-13", mails=["AAM-FY-06", "~AAM-SYS-03"], nas="AAM-FY-06", cloud="AAM-FY-06")
+row("2027-09-14", nas="AAM-FY-06", cloud="AAM-FY-06")
 ev("2027-09-15", "11:00", "office", "delete_folder", {"path": "FY2027-28"}, "the extra folder removed")
 row("2027-09-15", mails=["RESOLVED:AAM-FY-06", "~RESOLVED:AAM-SYS-03"])
 ev("2027-09-25", "15:00", "nas", "damage", {"count": 2}, "NAS damage #2 before the Saturday check")
@@ -267,8 +268,7 @@ row("2028-05-20", nas="any")
 ev("2028-06-15", "20:00", "nas", "unreachable", {"hours": 528.0}, "NAS off 3 weeks")
 for d in span("2028-06-15", "2028-07-06"):
     row(d, nas="AAM-NAS-01")
-row("2028-06-15", mails=["AAM-NAS-01"])
-row("2028-06-16", mails=["~AAM-SYS-03"])
+row("2028-06-15", mails=["AAM-NAS-01", "~AAM-SYS-03"])
 row("2028-07-07", mails=["RESOLVED:AAM-NAS-01", "~RESOLVED:AAM-SYS-03"])
 ev("2028-09-18", "23:02", "server", "update_restart", {"pause_min": 3.0}, deliberate=True)
 ev("2028-09-20", "09:00", "clock", "drift", {"per_day": "+3m"}, "slow drift, under an hour: nothing wrong")

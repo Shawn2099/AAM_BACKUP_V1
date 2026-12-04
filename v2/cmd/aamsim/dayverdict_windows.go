@@ -28,12 +28,21 @@ import (
 // faultTitles maps a fault title to its code, from the product's fault catalogue (data, no decision).
 func faultTitles() map[string]string {
 	out := map[string]string{}
-	for _, f := range faults.All() {
-		if _, dup := out[f.Title]; dup {
-			out[f.Title] += "|" + f.Code
-			continue
+	add := func(title, code string) {
+		if _, dup := out[title]; dup {
+			out[title] += "|" + code
+			return
 		}
-		out[f.Title] = f.Code
+		out[title] = code
+	}
+	for _, f := range faults.All() {
+		add(f.Title, f.Code)
+		if f.TitleDest {
+			// The subject carries the destination (P212): " (NAS)", " (cloud)", " (NAS and cloud)".
+			for _, d := range []string{" (NAS)", " (cloud)", " (NAS and cloud)", " (cloud and NAS)"} {
+				add(f.Title+d, f.Code)
+			}
+		}
 	}
 	return out
 }

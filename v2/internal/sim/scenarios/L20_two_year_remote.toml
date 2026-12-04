@@ -749,15 +749,14 @@ note = 'the two held DEL-01 go after 09:00 (SAFE-5), once each; night 6: Windows
 [[expectations]]
 day = 8
 statuses = { nas = 'AAM-NAS-01' }
-mails = ["AAM-NAS-01"]
-note = 'NAS fails (NAS-01, one mail); cloud good'
+mails = ["AAM-NAS-01", "AAM-SYS-03"]
+note = 'NAS fails (NAS-01, one mail); cloud good; the 07:00 morning check names the NAS (one mail, P201)'
 
 # row of lab day 8 (2026-12-11, Fri)
 [[expectations]]
 day = 9
 statuses = { nas = 'AAM-NAS-01' }
-mails = ["~AAM-SYS-03"]
-note = 'morning check names the NAS (one mail, P201); NAS still off: no new mail (P164)'
+note = 'NAS still off: no new mail (P164)'
 
 # row of lab day 9 (2026-12-12, Sat)
 [[expectations]]
@@ -1246,14 +1245,13 @@ years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source"
 [[expectations]]
 day = 111
 statuses = { nas = 'AAM-NAS-01' }
-mails = ["AAM-NAS-01"]
+mails = ["AAM-NAS-01", "~AAM-SYS-03"]
 years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 
 # row of lab day 111 (2027-03-24, Wed)
 [[expectations]]
 day = 112
 statuses = { nas = 'AAM-NAS-01' }
-mails = ["~AAM-SYS-03"]
 years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 
 # row of lab day 112 (2027-03-25, Thu)
@@ -1660,13 +1658,12 @@ statuses = { nas = 'none' }
 [[expectations]]
 day = 271
 statuses = { nas = 'AAM-FY-05', cloud = 'AAM-FY-05' }
-mails = ["AAM-FY-05"]
+mails = ["AAM-FY-05", "~AAM-SYS-03"]
 
 # row of lab day 271 (2027-08-31, Tue)
 [[expectations]]
 day = 272
 statuses = { nas = 'AAM-FY-05', cloud = 'AAM-FY-05' }
-mails = ["~AAM-SYS-03"]
 
 # row of lab day 272 (2027-09-01, Wed)
 [[expectations]]
@@ -1677,13 +1674,12 @@ mails = ["RESOLVED:AAM-FY-05", "~RESOLVED:AAM-SYS-03"]
 [[expectations]]
 day = 285
 statuses = { nas = 'AAM-FY-06', cloud = 'AAM-FY-06' }
-mails = ["AAM-FY-06"]
+mails = ["AAM-FY-06", "~AAM-SYS-03"]
 
 # row of lab day 285 (2027-09-14, Tue)
 [[expectations]]
 day = 286
 statuses = { nas = 'AAM-FY-06', cloud = 'AAM-FY-06' }
-mails = ["~AAM-SYS-03"]
 
 # row of lab day 286 (2027-09-15, Wed)
 [[expectations]]
@@ -2335,13 +2331,12 @@ statuses = { nas = 'any' }
 [[expectations]]
 day = 561
 statuses = { nas = 'AAM-NAS-01' }
-mails = ["AAM-NAS-01"]
+mails = ["AAM-NAS-01", "~AAM-SYS-03"]
 
 # row of lab day 561 (2028-06-16, Fri)
 [[expectations]]
 day = 562
 statuses = { nas = 'AAM-NAS-01' }
-mails = ["~AAM-SYS-03"]
 
 # row of lab day 562 (2028-06-17, Sat)
 [[expectations]]
