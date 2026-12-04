@@ -52,6 +52,12 @@ The product does not distinguish US (calendar-year) work from Indian work (P243)
 - Save new work in the new year's folder.
 - If you must change last year's files after 1 April, tell us first.
 
+## Next year's folder
+
+- Do not save work in next year's folder (for example `FY27-28`) before 1 January, or before the date set in the program's Settings.
+- Files saved there earlier are **not backed up** until that date.
+- The date is set in Settings > Financial year > "Overlap starts" (default 01-01). Setting it to 31 March makes the backup follow one year at a time. Only the nights of 31 March and 1 April then cover two years.
+
 ## What year mode does not back up
 
 Everything outside the year folders: the archive folder, loose files in the drive root, other top-level folders. The client's report shows Tally, Winman, Access and SQL Server data on the server (P167). **Program data kept outside the year folders is not backed up in v1** (P242). Examples: Tally, Access or SQL Server data folders (P167). The client is told so in writing at install. Ask the client where that data lives, so the written note is accurate.
