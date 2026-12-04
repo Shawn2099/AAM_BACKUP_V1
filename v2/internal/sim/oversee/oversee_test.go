@@ -82,8 +82,11 @@ func TestCheckSizes(t *testing.T) {
 	}
 	floor := ok
 	floor.NASFree = 5 << 30
-	if h := CheckSizes(floor, b); len(h.Hard) != 1 {
+	if h := CheckSizes(floor, b); len(h.Hard) != 0 || len(h.Pause) != 1 {
 		t.Fatalf("%+v", h)
+	}
+	if PauseOver(floor, b) || !PauseOver(ok, b) {
+		t.Fatal("PauseOver")
 	}
 	box := ok
 	box.BoxFree = 1 << 30

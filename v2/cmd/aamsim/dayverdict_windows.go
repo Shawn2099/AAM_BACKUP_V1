@@ -201,7 +201,9 @@ func (c *controller) fillVerdict(n int, row *timeline.DayRow, night []trace.Rec,
 		_ = os.WriteFile(filepath.Join(c.plan.Base, "hold.oversee"), []byte(line+"\n"), 0o644)
 		c.logf("OVERSEER: pause asked: %s", row.Health)
 	default:
-		_ = os.Remove(filepath.Join(c.plan.Base, "hold.oversee"))
+		if oversee.PauseOver(sz, oversee.DefaultBudget) {
+			_ = os.Remove(filepath.Join(c.plan.Base, "hold.oversee"))
+		}
 	}
 }
 

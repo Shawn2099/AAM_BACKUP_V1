@@ -170,7 +170,8 @@ type Budget struct {
 // DefaultBudget is L20's.
 var DefaultBudget = Budget{Total: 2 << 30, NAS: 1200 << 20, NASFloor: 5632 << 20, BoxFloor: 5 << 30}
 
-// CheckSizes judges the sizes. Over 80% of a budget is a warning; over it is hard.
+// CheckSizes judges the sizes. Over 80% of a budget is a warning; over it is hard. Low free space (NAS share,
+// box lab drive) is a pause.
 func CheckSizes(s Sizes, b Budget) Health {
 	var h Health
 	mb := func(n int64) string { return fmt.Sprintf("%.0f MB", float64(n)/(1<<20)) }
@@ -191,7 +192,9 @@ func CheckSizes(s Sizes, b Budget) Health {
 	if s.NASFree >= 0 && b.NASFloor > 0 {
 		switch {
 		case s.NASFree < b.NASFloor:
-			h.Hard = append(h.Hard, fmt.Sprintf("NAS share free %s under %s (the product refuses the NAS below 5 GiB)", mb(s.NASFree), mb(b.NASFloor)))
+			// A pause, not a stop (owner: if disk is tight, pause and log): the share's disk is shared with other
+			// work on the NAS machine, so its free space dips and recovers. The lane holds until it is back.
+			h.Pause = append(h.Pause, fmt.Sprintf("NAS share free %s under %s (the product refuses the NAS below 5 GiB)", mb(s.NASFree), mb(b.NASFloor)))
 		case s.NASFree < b.NASFloor+(1<<30):
 			h.Warn = append(h.Warn, fmt.Sprintf("NAS share free %s near the floor", mb(s.NASFree)))
 		}
@@ -234,4 +237,10 @@ func Merge(hs ...Health) Health {
 		out.merge(h)
 	}
 	return out
+}
+
+// PauseOver reports whether a size pause can be lifted: both free spaces are back above their floor with a
+// margin (unknown counts as fine).
+func PauseOver(s Sizes, b Budget) bool {
+	return (s.NASFree < 0 || s.NASFree > b.NASFloor+(512<<20)) && (s.BoxFree < 0 || s.BoxFree > b.BoxFloor+(1<<30))
 }

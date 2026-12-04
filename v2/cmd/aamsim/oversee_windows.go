@@ -128,9 +128,9 @@ func cmdOversee(args []string) error {
 				say("PAUSE: hold.oversee written: %s", h.Line())
 			}
 		default:
-			if _, err := os.Stat(pausePath); err == nil && sz.BoxFree > oversee.DefaultBudget.BoxFloor+(1<<30) {
+			if _, err := os.Stat(pausePath); err == nil && oversee.PauseOver(sz, oversee.DefaultBudget) {
 				_ = os.Remove(pausePath)
-				say("pause cleared: box lab drive free %d MB", sz.BoxFree>>20)
+				say("pause cleared: NAS share free %d MB, box lab drive free %d MB", sz.NASFree>>20, sz.BoxFree>>20)
 			}
 		}
 		line := h.Line()
