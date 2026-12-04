@@ -23,7 +23,6 @@ type labWin struct {
 func (*labWin) IsElevated() bool                                { return true }
 func (*labWin) LongPathsEnabled() (bool, error)                 { return false, nil }
 func (*labWin) EnableLongPaths() error                          { panic("a lab install must not write the long-path setting") }
-func (*labWin) DeleteLocalUser(string) error                    { return nil }
 func (*labWin) ApplyACL(context.Context, [][]string) error      { return nil }
 func (*labWin) RegisterEventSource(string) error                { return nil }
 func (*labWin) RemoveEventSource(string) error                  { return nil }

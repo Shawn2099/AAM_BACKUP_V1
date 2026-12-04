@@ -20,7 +20,6 @@ import (
 // WinOps abstracts winsys operations for setup (real in production, fake in tests).
 type WinOps interface {
 	IsElevated() bool
-	DeleteLocalUser(account string) error
 	ApplyACL(ctx context.Context, argvs [][]string) error
 	RegisterEventSource(source string) error
 	RemoveEventSource(source string) error
@@ -45,7 +44,6 @@ type WinOps interface {
 type RealWin struct{}
 
 func (RealWin) IsElevated() bool                               { return winsys.IsElevated() }
-func (RealWin) DeleteLocalUser(a string) error                 { return winsys.DeleteLocalUser(a) }
 func (RealWin) ApplyACL(c context.Context, a [][]string) error { return winsys.ApplyACL(c, a) }
 func (RealWin) RegisterEventSource(s string) error             { return winsys.RegisterEventSource(s) }
 func (RealWin) RemoveEventSource(s string) error               { return winsys.RemoveEventSource(s) }
@@ -286,7 +284,7 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 	}
 	steps = append(steps, StepResult{Name: "windows_objects", State: "done"})
 
-	// P211: remove stale services, tasks and the legacy account of older installs. Warnings only.
+	// P211: remove stale services and tasks of older installs (the legacy account is only reported, P248). Warnings only.
 	staleSteps, staleWarned := RemoveStale(d.Win)
 	steps = append(steps, staleSteps...)
 	warned = warned || staleWarned

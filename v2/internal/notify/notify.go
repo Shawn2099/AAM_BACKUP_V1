@@ -453,6 +453,7 @@ func (n *Notifier) raiseForRun(ctx context.Context, run store.Run, info RunEndIn
 	if f.Class == "yearfolder" {
 		yearFolderVars(vars, run.DetailJSON, n.cfg())
 	}
+	runCountVars(vars, run, code, n.cfg())
 	ev := Event{
 		Code:   code,
 		Target: run.Target,

@@ -287,6 +287,7 @@ type pipeRig struct {
 	trace string
 	ntf   *notify.Notifier
 	sends *int
+	mails *[]mail.Mail // the mails the real notifier sent (realNotify)
 }
 
 type nopEventLog struct{}
@@ -343,14 +344,16 @@ func newPipeRig(t *testing.T, o pipeOpts) *pipeRig {
 	ntf := o.notify
 	var real *notify.Notifier
 	sends := new(int)
+	mails := new([]mail.Mail)
 	if o.realNotify {
 		cfg.Notifications.Alerts = []string{"alerts@example.test"}
 		real = notify.New(notify.Deps{
 			DB:      env.DB,
 			Config:  func() *config.Config { return &cfg },
 			Secrets: func() (secrets.Secrets, error) { return secrets.Secrets{SMTPPassword: "pw"}, nil },
-			Send: func(context.Context, mail.Settings, string, mail.Mail) mail.Result {
+			Send: func(_ context.Context, _ mail.Settings, _ string, m mail.Mail) mail.Result {
 				*sends++
+				*mails = append(*mails, m)
 				return mail.Result{Outcome: mail.SENT, Attempts: 1}
 			},
 			EventLog: nopEventLog{},
@@ -413,7 +416,7 @@ func newPipeRig(t *testing.T, o pipeOpts) *pipeRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &pipeRig{t: t, r: r, env: env, tool: tool, vss: vss, mgr: mgr, cfg: &cfg, src: src, trace: traceDir, ntf: real, sends: sends}
+	return &pipeRig{t: t, r: r, env: env, tool: tool, vss: vss, mgr: mgr, cfg: &cfg, src: src, trace: traceDir, ntf: real, sends: sends, mails: mails}
 }
 
 // occurrence writes one QUEUED occurrence of target with one row per year (or one whole-mode row).

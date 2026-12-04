@@ -64,11 +64,8 @@ func UninstallWithOptions(ctx context.Context, d Deps, opts UninstallOptions) Re
 
 	if opts.Purge && !opts.KeepData {
 		record("event_source", d.Win.RemoveEventSource(winsys.EventSource))
-		// Older installs created a dedicated account; current installs run as Local System and have none.
-		// DeleteLocalUser returns nil when the account does not exist.
-		if winsys.LegacyServiceAccount != "" { // empty in a lab: there is no lab legacy account
-			record("legacy_service_account", d.Win.DeleteLocalUser(winsys.LegacyServiceAccount))
-		}
+		// P248: no Windows account is ever deleted, also not the AamBackupSvc of older installs (on a domain
+		// controller it is a domain account). The service runs as Local System and owns no account.
 		record("purge_root", os.RemoveAll(d.Paths.Root))
 	}
 

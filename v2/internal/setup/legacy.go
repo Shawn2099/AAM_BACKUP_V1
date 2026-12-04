@@ -45,8 +45,13 @@ func ReportTakeover(w WinOps) []StepResult {
 		}
 		return []StepResult{{Name: "existing_service", State: "warning", Detail: "could not read: " + err.Error()}}
 	}
-	return []StepResult{{Name: "existing_service", State: "reconfigured", Detail: fmt.Sprintf(
+	steps := []StepResult{{Name: "existing_service", State: "reconfigured", Detail: fmt.Sprintf(
 		"existing service reconfigured: was %s, account %s", startTypeLabel(cfg.StartType), cfg.Account)}}
+	if usesLegacyAccount(cfg) {
+		// P248: the service moves to Local System; its old account is left in place.
+		steps = append(steps, legacyAccountStep())
+	}
+	return steps
 }
 
 func startTypeLabel(s string) string {
@@ -63,10 +68,10 @@ func startTypeLabel(s string) string {
 	return s
 }
 
-// RemoveStale removes the stale services, the stale scheduled tasks and the legacy local account of older
-// installs (P211) and returns one step per item found. A failure is a step with State "warning" and the
-// error; it never stops the install (P197 style); warned is true when there was one. In a lab build every
-// removal is skipped (lab safety).
+// RemoveStale removes the stale services and the stale scheduled tasks of older installs (P211) and returns one
+// step per item found. The legacy local account is never deleted (P248): when a stale service runs as it, one
+// "left in place" line is added. A failure is a step with State "warning" and the error; it never stops the
+// install (P197 style); warned is true when there was one. In a lab build every removal is skipped (lab safety).
 func RemoveStale(w WinOps) (steps []StepResult, warned bool) {
 	if lab.Active() != nil {
 		return []StepResult{{Name: "stale_cleanup", State: "skipped", Detail: "skipped (lab)"}}, false
@@ -75,8 +80,7 @@ func RemoveStale(w WinOps) (steps []StepResult, warned bool) {
 		warned = true
 		steps = append(steps, StepResult{Name: name, State: "warning", Detail: detail})
 	}
-	var legacyInUse bool // a service that remains uses the legacy account
-	usesLegacy := func(c winsys.ServiceConfig) bool { return sameAccount(c.Account, winsys.LegacyServiceAccount) }
+	seenLegacy := false // a stale service configuration names the legacy account
 	for _, name := range StaleServiceNames {
 		step := "stale_service " + name
 		info, err := w.QueryService(name)
@@ -95,27 +99,24 @@ func RemoveStale(w WinOps) (steps []StepResult, warned bool) {
 		}
 		if err != nil {
 			warn(step, "found, configuration unreadable, kept: "+err.Error())
-			legacyInUse = true // unknown account: keep the user
 			continue
 		}
+		seenLegacy = seenLegacy || usesLegacyAccount(cfg)
 		if !isAAMBackupService(cfg) {
 			steps = append(steps, StepResult{Name: step, State: "kept", Detail: fmt.Sprintf(
 				"kept: not an AAM Backup service (%s, %s)", cfg.DisplayName, cfg.BinaryPath)})
-			legacyInUse = legacyInUse || usesLegacy(cfg)
 			continue
 		}
 		detail := "found"
 		if info.State != winsys.StateStopped {
 			if err := w.StopService(name, staleStopWait); err != nil {
 				warn(step, detail+", stop failed: "+err.Error())
-				legacyInUse = legacyInUse || usesLegacy(cfg)
 				continue
 			}
 			detail += ", stopped"
 		}
 		if err := w.DeleteService(name); err != nil {
 			warn(step, detail+", remove failed: "+err.Error())
-			legacyInUse = legacyInUse || usesLegacy(cfg)
 			continue
 		}
 		steps = append(steps, StepResult{Name: step, State: "removed", Detail: detail + ", removed"})
@@ -141,24 +142,25 @@ func RemoveStale(w WinOps) (steps []StepResult, warned bool) {
 		}
 		steps = append(steps, StepResult{Name: step, State: "removed", Detail: "found, removed"})
 	}
-	// The legacy account goes only when no remaining service uses it: not the current AamBackup service
-	// (reconfigured to Local System by now) and not a kept or unremovable stale service. DeleteLocalUser
-	// returns nil for a missing account (as uninstall relies on), so the report says "if present".
-	if winsys.LegacyServiceAccount != "" {
-		if c, err := w.QueryServiceConfig(winsys.ServiceName); err == nil && usesLegacy(c) {
-			legacyInUse = true
-		}
-		if legacyInUse {
-			steps = append(steps, StepResult{Name: "legacy_service_account", State: "kept",
-				Detail: "kept: a service still uses " + winsys.LegacyServiceAccount})
-		} else if err := w.DeleteLocalUser(winsys.LegacyServiceAccount); err != nil {
-			warn("legacy_service_account", "remove failed: "+err.Error())
-		} else {
-			steps = append(steps, StepResult{Name: "legacy_service_account", State: "removed",
-				Detail: winsys.LegacyServiceAccount + " deleted if present"})
-		}
+	if seenLegacy {
+		steps = append(steps, legacyAccountStep())
 	}
 	return steps, warned
+}
+
+// legacyAccountStep is the report line for the dedicated account older installs created
+// (winsys.LegacyServiceAccount), added when a service configuration read by install names it. P248: AAM never
+// deletes a Windows account (on a domain controller it would be a domain account); this installer creates none
+// (the service runs as Local System), so the account is left in place. No Windows query of its own.
+func legacyAccountStep() StepResult {
+	return StepResult{Name: "legacy_service_account", State: "kept",
+		Detail: "left in place: " + winsys.LegacyServiceAccount + "; accounts are never deleted (P248)"}
+}
+
+// usesLegacyAccount reports whether a service runs as the legacy account (empty in a lab: never).
+func usesLegacyAccount(c winsys.ServiceConfig) bool {
+	norm := func(s string) string { return strings.ToLower(strings.TrimPrefix(strings.TrimSpace(s), `.\`)) }
+	return winsys.LegacyServiceAccount != "" && c.Account != "" && norm(c.Account) == norm(winsys.LegacyServiceAccount)
 }
 
 // aamBackupDirs are the lower-case path prefixes of old AAM Backup installs (and their renamed copies).
@@ -192,9 +194,4 @@ func underAAMBackupDir(cmdline string) bool {
 		}
 	}
 	return false
-}
-
-func sameAccount(a, b string) bool {
-	norm := func(s string) string { return strings.ToLower(strings.TrimPrefix(strings.TrimSpace(s), `.\`)) }
-	return a != "" && b != "" && norm(a) == norm(b)
 }

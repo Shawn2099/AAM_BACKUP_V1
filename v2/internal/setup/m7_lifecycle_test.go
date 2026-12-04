@@ -70,7 +70,6 @@ func (f *lifecycleFakeWin) SetRecovery(_ string, a []winsys.RecoveryAction, _ ti
 	return nil
 }
 func (f *lifecycleFakeWin) RegisterTask(winsys.TaskSpec) error { return nil }
-func (f *lifecycleFakeWin) DeleteLocalUser(string) error       { return nil }
 
 func (f *lifecycleFakeWin) QueryService(name string) (winsys.ServiceInfo, error) {
 	if f.queryErr != nil {

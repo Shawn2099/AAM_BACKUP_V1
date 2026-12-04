@@ -27,7 +27,6 @@ type fakeWin struct {
 	recovery   []winsys.RecoveryAction
 	reset      time.Duration
 	onNonCrash bool
-	deleted    []string
 
 	// P245 long paths: the fake registry value, a scripted write error, and the writes made.
 	longPaths    bool
@@ -46,11 +45,7 @@ func (f *fakeWin) EnableLongPaths() error {
 }
 
 func (f *fakeWin) IsElevated() bool { return f.elevated }
-func (f *fakeWin) DeleteLocalUser(a string) error {
-	f.deleted = append(f.deleted, a)
-	delete(f.users, a)
-	return nil
-}
+
 func (f *fakeWin) ApplyACL(context.Context, [][]string) error { return nil }
 func (f *fakeWin) RegisterEventSource(string) error           { return nil }
 func (f *fakeWin) RemoveEventSource(string) error             { return nil }
@@ -158,31 +153,26 @@ func TestSET_InstallAndUninstall(t *testing.T) {
 		t.Fatalf("re-run without answers: exit %d, writes %d, report:\n%s", res3.Exit, fw.lpWrites, res3.Report)
 	}
 
-	// Install removes the legacy account if present (P211); only the uninstall step is judged below.
-	fw.deleted = nil
-
 	// Uninstall
 	uRes := setup.Uninstall(context.Background(), setup.Deps{Win: fw, Paths: p}, true, false)
 	if uRes.Exit != 0 || fw.taskReg || fw.svcState != winsys.StateNotInstalled {
 		t.Fatalf("Uninstall failed: %+v fw=%+v", uRes, fw)
 	}
-	if len(fw.deleted) != 0 {
-		t.Fatalf("a plain uninstall must not delete accounts, deleted %v", fw.deleted)
-	}
 }
 
-// TestUninstallPurgeRemovesLegacyAccount: a purge removes the AamBackupSvc account an older install may have left.
-func TestUninstallPurgeRemovesLegacyAccount(t *testing.T) {
+// TestUninstallPurgeKeepsAccounts (P248): a purge deletes no Windows account, also not the AamBackupSvc an older
+// install may have left (WinOps has no account call at all), and has no account step.
+func TestUninstallPurgeKeepsAccounts(t *testing.T) {
 	p := paths.Paths{Root: filepath.Join(t.TempDir(), "root")}
 	if err := os.MkdirAll(p.RunDir(), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	fw := &fakeWin{elevated: true, users: map[string]bool{}, svcState: winsys.StateStopped}
+	fw := &fakeWin{elevated: true, users: map[string]bool{`.\AamBackupSvc`: true}, svcState: winsys.StateStopped}
 	res := setup.Uninstall(context.Background(), setup.Deps{Win: fw, Paths: p}, false, true)
 	if res.Exit != 0 {
 		t.Fatalf("Uninstall purge: %+v", res)
 	}
-	if len(fw.deleted) != 1 || fw.deleted[0] != `.\AamBackupSvc` {
-		t.Fatalf("deleted accounts = %v, want [AamBackupSvc]", fw.deleted)
+	if strings.Contains(res.Report, "legacy_service_account") || !fw.users[`.\AamBackupSvc`] {
+		t.Fatalf("account touched or reported:\n%s", res.Report)
 	}
 }
