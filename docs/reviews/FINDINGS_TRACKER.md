@@ -1,4 +1,4 @@
-# Findings tracker (started 2026-12-04)
+﻿# Findings tracker (started 2026-12-04)
 
 The single place to track review findings until release (gate G8, `ACCEPTANCE.md` section 2). Update a row here when its state changes; do not track findings anywhere else.
 
@@ -36,56 +36,56 @@ A finding is closed only by a test that fails on the old code and passes on the 
 
 | ID | Sev. | Summary | Area | Checked | Same as | Fix | State |
 |---|---|---|---|---|---|---|---|
-| R1-1 | HIGH | A source holding only files rclone excludes (an Office lock file) passes the empty-source guard; the sync empties the destination; in April the year can be retired | `core/runner/measure.go`, `core/guard`, `rclone/argv.go` | CONFIRMED (year mode) | — | `fix-pipeline-r1` | fixed, merged 01e2b12 |
-| R1-2 | HIGH | The stall watchdog kills rclone while it hashes one very large file (about 36 GB or more at the measured speed), every night | `rclone/stats.go`, `rclone/exec.go` | CONFIRMED mechanism; size PLAUSIBLE | — | `fix-pipeline-r1` | fixed, merged 01e2b12 |
+| R1-1 | HIGH | A source holding only files rclone excludes (an Office lock file) passes the empty-source guard; the sync empties the destination; in April the year can be retired | `core/runner/measure.go`, `core/guard`, `rclone/argv.go` | CONFIRMED (year mode) | â€” | `fix-pipeline-r1` | fixed, merged 01e2b12 |
+| R1-2 | HIGH | The stall watchdog kills rclone while it hashes one very large file (about 36 GB or more at the measured speed), every night | `rclone/stats.go`, `rclone/exec.go` | CONFIRMED mechanism; size PLAUSIBLE | â€” | `fix-pipeline-r1` | fixed, merged 01e2b12 |
 | R1-3 | HIGH | A backup row whose state cannot be written (disk full) is retried in a tight loop for ever; a failed final write leaves the row RUNNING | `core/runner/runner.go`, `pipeline.go` | CONFIRMED | B8, B10 (reading) | `fix-pipeline-r1` | fixed, merged 01e2b12 |
-| R1-4 | MEDIUM | A NAS repair overwrites the old version that the same night's sync saved in `_versions` | `core/runner/pipeline_check.go` | CONFIRMED | — | `fix-pipeline-r1` | fixed, merged 01e2b12 |
-| R1-5 | MEDIUM | The quick check passes when it compared nothing | `core/verify/daily.go` | CONFIRMED | — | `fix-pipeline-r1` | fixed, merged 01e2b12 |
-| R1-6 | MEDIUM | Old versions are purged on a destination the marker guard refused | `core/runner/pipeline.go` | CONFIRMED by trace | — | `fix-pipeline-r1` | fixed, merged 01e2b12 |
+| R1-4 | MEDIUM | A NAS repair overwrites the old version that the same night's sync saved in `_versions` | `core/runner/pipeline_check.go` | CONFIRMED | â€” | `fix-pipeline-r1` | fixed, merged 01e2b12 |
+| R1-5 | MEDIUM | The quick check passes when it compared nothing | `core/verify/daily.go` | CONFIRMED | â€” | `fix-pipeline-r1` | fixed, merged 01e2b12 |
+| R1-6 | MEDIUM | Old versions are purged on a destination the marker guard refused | `core/runner/pipeline.go` | CONFIRMED by trace | â€” | `fix-pipeline-r1` | fixed, merged 01e2b12 |
 | R1-7 | MEDIUM | A source folder whose subfolders cannot be listed reads as "empty" | `core/runner/measure.go`, `source/walk.go` | CONFIRMED | B5 (reading) | `fix-pipeline-r1` | fixed, merged 01e2b12 |
 | R1-8 | MEDIUM | The marker guard reads its stored facts without checking for errors; a failed read can adopt a foreign destination | `core/runner/measure.go` | CONFIRMED by reading | B6 (reading, same area) | `fix-pipeline-r1` | fixed, merged 01e2b12 |
-| R1-9 | MEDIUM | The quick check has a fixed 30-minute limit whatever was copied | `core/runner/measure.go`, `pipeline_check.go` | PLAUSIBLE | — | `fix-pipeline-r1` | fixed, merged 01e2b12 |
+| R1-9 | MEDIUM | The quick check has a fixed 30-minute limit whatever was copied | `core/runner/measure.go`, `pipeline_check.go` | PLAUSIBLE | â€” | `fix-pipeline-r1` | fixed, merged 01e2b12 |
 | R1-10 | LOW | Transport faults are matched against message text that contains file paths (a folder named `Billing` reads as a billing fault) | `rclone/transport.go` | CONFIRMED by reading | B2 | none yet | note |
-| R1-11 | LOW | The rerun probe reads one byte, so a file locked further in is "readable" | `source/probe.go` | PLAUSIBLE | — | none yet | note |
-| R1-12 | LOW | A failed write of the year's destination name is only logged; the year can be uploaded twice | `core/runner/yearfolder.go` | PLAUSIBLE | — | none yet | note |
-| R1-13 | LOW | A differing copy is excused when the source file's time is in the future | `core/verify/daily.go` | CONFIRMED by reading | — | none yet | open |
-| R1-14 | LOW | The marker write can leave a `.partial` file that blocks the next run | `rclone/argv.go` | PLAUSIBLE | — | none yet | open |
-| R1-15 | LOW | Note for the P213 to P215 branch: all limits must read the same new deadline; a manual whole-drive cloud run has no deadline | `core/runner/occurrence.go`, `budget.go` | — | — | `fix-pipeline-r1` (to check) | open: a whole-drive cloud backup started by hand gets no deadline (core/runner/occurrence.go WriteOccurrence) |
+| R1-11 | LOW | The rerun probe reads one byte, so a file locked further in is "readable" | `source/probe.go` | PLAUSIBLE | â€” | none yet | note |
+| R1-12 | LOW | A failed write of the year's destination name is only logged; the year can be uploaded twice | `core/runner/yearfolder.go` | PLAUSIBLE | â€” | none yet | note |
+| R1-13 | LOW | A differing copy is excused when the source file's time is in the future | `core/verify/daily.go` | CONFIRMED by reading | â€” | none yet | open |
+| R1-14 | LOW | The marker write can leave a `.partial` file that blocks the next run | `rclone/argv.go` | PLAUSIBLE | â€” | none yet | open |
+| R1-15 | LOW | Note for the P213 to P215 branch: all limits must read the same new deadline; a manual whole-drive cloud run has no deadline | `core/runner/occurrence.go`, `budget.go` | â€” | â€” | `fix-pipeline-r1` (to check) | open: a whole-drive cloud backup started by hand gets no deadline (core/runner/occurrence.go WriteOccurrence) |
 
 ### Review 2: scheduling, time, financial years
 
 | ID | Sev. | Summary | Area | Checked | Same as | Fix | State |
 |---|---|---|---|---|---|---|---|
 | R2-1 | HIGH | The clock-ahead safety net (TIME-5, P160) is not wired; after a forward clock jump, backups stop silently for as long as the jump was | `core/schedule/clockahead.go`, `store/clockahead.go`, `core/sched/tick.go` | CONFIRMED mechanism; trigger PLAUSIBLE | old R3 (reading) | `fix-clock-r2` | fixed, merged c774ad9 |
-| R2-2 | MEDIUM | An unconfirmed forward jump is saved as the last good time within a minute; an offline correction then pauses backups with no way out | `core/clockwatch/watch.go` | CONFIRMED by reading | — | `fix-clock-r2` | fixed, merged c774ad9 |
-| R2-3 | MEDIUM | The maintenance retention purge uses a weaker clock gate than the documents and the NAS purge | `core/maint/maint.go` | CONFIRMED | — | `fix-clock-r2` | fixed, merged c774ad9 |
-| R2-4 | MEDIUM | The old year is held up to 23 hours after the 06:00 deadline of P84, and the 1 May night can still retire it without a mail. The review asks for an owner ruling on the reading of P84 | `core/fy/final.go`, `core/sched/jobs.go` | CONFIRMED by test | — | none (P218) | closed by owner ruling P218: P84 reworded, no code change |
+| R2-2 | MEDIUM | An unconfirmed forward jump is saved as the last good time within a minute; an offline correction then pauses backups with no way out | `core/clockwatch/watch.go` | CONFIRMED by reading | â€” | `fix-clock-r2` | fixed, merged c774ad9 |
+| R2-3 | MEDIUM | The maintenance retention purge uses a weaker clock gate than the documents and the NAS purge | `core/maint/maint.go` | CONFIRMED | â€” | `fix-clock-r2` | fixed, merged c774ad9 |
+| R2-4 | MEDIUM | The old year is held up to 23 hours after the 06:00 deadline of P84, and the 1 May night can still retire it without a mail. The review asks for an owner ruling on the reading of P84 | `core/fy/final.go`, `core/sched/jobs.go` | CONFIRMED by test | â€” | none (P218) | closed by owner ruling P218: P84 reworded, no code change |
 | R2-5 | MEDIUM | The night window (P89) and the 06:00 stop are not enforced anywhere | `core/schedule/window.go` | CONFIRMED by reading | `V1_READINESS.md` gap 23 | `p211-p212-fixes` | rest waived for v1 (P240) |
-| R2-6 | LOW | An unreadable or corrupt `clock_state` pauses every backup for ever, with no mail | `core/clockwatch/watch.go` | PLAUSIBLE | — | `fix-clock-r2` | fixed, merged c774ad9 |
-| R2-7 | LOW | The weekly full check is skipped for 14 days when the check night left no record (by design, undocumented) | `core/verify/checkdue.go` | CONFIRMED | — | docs | documented (ARCHITECTURE) |
-| R2-8 | LOW | The NAS `_versions` purge keeps 89 days, and never runs unless internet time confirms the clock | `nas/versions.go` | CONFIRMED | — | none (review: no fix for v1) | note |
-| R2-9 | LOW | A long manual run that overlaps 23:00 makes the night's scheduled NAS run MISSED | `core/runner`, `core/sched/tick.go` | PLAUSIBLE | — | `p211-p212-fixes` | fixed, merged 4e8d92d (tick counts only scheduled rows; TestTickManualRunOverlapping2300DoesNotMissScheduledNAS) |
-| R2-10 | LOW | Durations are measured on the wall clock against stored deadlines | `core/runner/budget.go` | CONFIRMED | — | none yet | open |
-| R2-11 | LOW | Daily database backups are pruned by the date in the file name; future-dated files from a jumped clock push out real ones | `store/backup.go`, `core/maint/housekeeping.go` | PLAUSIBLE | — | `fix-clock-r2` | fixed, merged c774ad9; prune needs a confirmed clock; offline limit accepted (P222) |
-| R2-12 | LOW | Busy loop of clock checks if the deferral write fails | `core/runner/pipeline.go` | PLAUSIBLE | — | none yet | open |
-| R2-13 | LOW | The two-digit year pivot disagrees with the canonical name (not reachable before 2070) | `core/fy/names.go` | CONFIRMED | — | none (a comment only) | note |
+| R2-6 | LOW | An unreadable or corrupt `clock_state` pauses every backup for ever, with no mail | `core/clockwatch/watch.go` | PLAUSIBLE | â€” | `fix-clock-r2` | fixed, merged c774ad9 |
+| R2-7 | LOW | The weekly full check is skipped for 14 days when the check night left no record (by design, undocumented) | `core/verify/checkdue.go` | CONFIRMED | â€” | docs | documented (ARCHITECTURE) |
+| R2-8 | LOW | The NAS `_versions` purge keeps 89 days, and never runs unless internet time confirms the clock | `nas/versions.go` | CONFIRMED | â€” | none (review: no fix for v1) | note |
+| R2-9 | LOW | A long manual run that overlaps 23:00 makes the night's scheduled NAS run MISSED | `core/runner`, `core/sched/tick.go` | PLAUSIBLE | â€” | `p211-p212-fixes` | fixed, merged 4e8d92d (tick counts only scheduled rows; TestTickManualRunOverlapping2300DoesNotMissScheduledNAS) |
+| R2-10 | LOW | Durations are measured on the wall clock against stored deadlines | `core/runner/budget.go` | CONFIRMED | â€” | none yet | open |
+| R2-11 | LOW | Daily database backups are pruned by the date in the file name; future-dated files from a jumped clock push out real ones | `store/backup.go`, `core/maint/housekeeping.go` | PLAUSIBLE | â€” | `fix-clock-r2` | fixed, merged c774ad9; prune needs a confirmed clock; offline limit accepted (P222) |
+| R2-12 | LOW | Busy loop of clock checks if the deferral write fails | `core/runner/pipeline.go` | PLAUSIBLE | â€” | none yet | open |
+| R2-13 | LOW | The two-digit year pivot disagrees with the canonical name (not reachable before 2070) | `core/fy/names.go` | CONFIRMED | â€” | none (a comment only) | note |
 
 ### Review 3: platform and store
 
 | ID | Sev. | Summary | Area | Checked | Same as | Fix | State |
 |---|---|---|---|---|---|---|---|
-| R3-1 | HIGH | A transient error in `quick_check` (busy database) is treated as corruption and the live database is moved aside | `store/db.go`, `store/backup.go` | PLAUSIBLE (path read; fault not injected) | — | `fix-store-growth` | fixed, merged c9c0988 |
-| R3-2 | MEDIUM | The flow trace folder is never purged | `flowtrace`, `core/maint/housekeeping.go` | CONFIRMED | — | `fix-store-growth` | fixed, merged c9c0988 |
-| R3-3 | MEDIUM | The application log has no per-day size cap | `applog/applog.go` | PLAUSIBLE | — | `fix-store-growth` | fixed, merged c9c0988 |
-| R3-4 | MEDIUM | The `VACUUM INTO` backup is renamed into place without an fsync of the produced file | `store/backup.go` | PLAUSIBLE | — | `fix-store-growth` | fixed, merged c9c0988 |
-| R3-5 | MEDIUM | A stale `-wal` or `-shm` file is applied to a restored or newly created database | `store/db.go`, `store/backup.go` | PLAUSIBLE | — | `fix-store-growth` | fixed, merged c9c0988 |
-| R3-6 | MEDIUM | Restoring an old database leaks VSS snapshots whose ledger rows are gone | `store/db.go`, `core/snap`, `store/snapshots.go` | PLAUSIBLE | — | `fix-platform-r3low` | fixed, merged 08936d0 (reported in a WARN, never deleted, per P151/P67) |
-| R3-7 | LOW | `skipped_paths` and `snapshots` rows are never purged | `store/retention.go` | CONFIRMED | — | `fix-store-growth` | fixed, merged c9c0988 |
-| R3-8 | LOW | Support bundle zips and `aam.db.corrupt-*` files are never removed | `paths`, `support/bundle.go`, `store/backup.go` | CONFIRMED | — | `fix-store-growth` | fixed, merged c9c0988 |
-| R3-9 | LOW | Mail error text is cut at 300 bytes, which can split a UTF-8 character | `mail/retry.go` | CONFIRMED by reading | — | `fix-store-growth` | fixed, merged c9c0988 |
-| R3-10 | LOW | One unreadable foreign shadow copy makes every snapshot list call fail | `winsys/snapshot_vss.go` | PLAUSIBLE | — | `fix-platform-r3low` | fixed, merged 08936d0 |
-| R3-11 | LOW | `boot_id` is derived from the wall clock and can differ between processes or after a clock step | `winsys/process_windows.go` | PLAUSIBLE | — | `fix-platform-r3low` | fixed, merged 08936d0 |
-| R3-12 | LOW | A config change is recorded before the file is replaced; a crash between the two leaves them disagreeing (accepted by design) | `config/save.go` | CONFIRMED by reading | — | none | note |
+| R3-1 | HIGH | A transient error in `quick_check` (busy database) is treated as corruption and the live database is moved aside | `store/db.go`, `store/backup.go` | PLAUSIBLE (path read; fault not injected) | â€” | `fix-store-growth` | fixed, merged c9c0988 |
+| R3-2 | MEDIUM | The flow trace folder is never purged | `flowtrace`, `core/maint/housekeeping.go` | CONFIRMED | â€” | `fix-store-growth` | fixed, merged c9c0988 |
+| R3-3 | MEDIUM | The application log has no per-day size cap | `applog/applog.go` | PLAUSIBLE | â€” | `fix-store-growth` | fixed, merged c9c0988 |
+| R3-4 | MEDIUM | The `VACUUM INTO` backup is renamed into place without an fsync of the produced file | `store/backup.go` | PLAUSIBLE | â€” | `fix-store-growth` | fixed, merged c9c0988 |
+| R3-5 | MEDIUM | A stale `-wal` or `-shm` file is applied to a restored or newly created database | `store/db.go`, `store/backup.go` | PLAUSIBLE | â€” | `fix-store-growth` | fixed, merged c9c0988 |
+| R3-6 | MEDIUM | Restoring an old database leaks VSS snapshots whose ledger rows are gone | `store/db.go`, `core/snap`, `store/snapshots.go` | PLAUSIBLE | â€” | `fix-platform-r3low` | fixed, merged 08936d0 (reported in a WARN, never deleted, per P151/P67) |
+| R3-7 | LOW | `skipped_paths` and `snapshots` rows are never purged | `store/retention.go` | CONFIRMED | â€” | `fix-store-growth` | fixed, merged c9c0988 |
+| R3-8 | LOW | Support bundle zips and `aam.db.corrupt-*` files are never removed | `paths`, `support/bundle.go`, `store/backup.go` | CONFIRMED | â€” | `fix-store-growth` | fixed, merged c9c0988 |
+| R3-9 | LOW | Mail error text is cut at 300 bytes, which can split a UTF-8 character | `mail/retry.go` | CONFIRMED by reading | â€” | `fix-store-growth` | fixed, merged c9c0988 |
+| R3-10 | LOW | One unreadable foreign shadow copy makes every snapshot list call fail | `winsys/snapshot_vss.go` | PLAUSIBLE | â€” | `fix-platform-r3low` | fixed, merged 08936d0 |
+| R3-11 | LOW | `boot_id` is derived from the wall clock and can differ between processes or after a clock step | `winsys/process_windows.go` | PLAUSIBLE | â€” | `fix-platform-r3low` | fixed, merged 08936d0 |
+| R3-12 | LOW | A config change is recorded before the file is replaced; a crash between the two leaves them disagreeing (accepted by design) | `config/save.go` | CONFIRMED by reading | â€” | none | note |
 
 ### Review 4: service, dashboard, mail, setup
 
@@ -94,33 +94,33 @@ A finding is closed only by a test that fails on the old code and passes on the 
 | R4-1 | HIGH | A failed upgrade leaves the service stopped, the new binaries in place and the watchdog silent for 2 hours | `setup/upgrade.go` | CONFIRMED by reading | I2 | `fix-upgrade-path` | fixed, merged 9012a22 (unit tests; live upgrade on the box at night 7) |
 | R4-2 | HIGH | Upgrade and rollback abort when the service is already stopped | `winsys/service_windows.go`, `setup` | CONFIRMED by code | I3 | `fix-upgrade-path` | fixed, merged 9012a22 (unit tests; live upgrade on the box at night 7) |
 | R4-3 | HIGH | Destination settings (bucket, prefix, NAS path, user, wake, shutdown, retention) are saved but do not reach the running service until a restart | `app/app.go`, `web/h_settings.go` | CONFIRMED | old R7 | notice in 9014dba | waived, deferred (P227) |
-| R4-4 | MEDIUM | A dashboard port change leaves the firewall rule on the old port | `setup/firewall.go` | CONFIRMED | — | `fix-service-r4` | fixed, merged 70ece5e |
-| R4-5 | MEDIUM | Re-running an upgrade replaces the good `.prev` with the already-new binary | `setup/upgrade.go` | CONFIRMED by reading | — | `fix-upgrade-path` | fixed, merged 9012a22 (unit tests; live upgrade on the box at night 7) |
-| R4-6 | MEDIUM | A RESOLVED mail that fails to send is lost for good | `notify/notify.go` | CONFIRMED by trace | — | `fix-service-r4` | fixed, merged 70ece5e |
-| R4-7 | MEDIUM | One slow SMTP server blocks every raise and the light worker for minutes | `notify`, `mail` | PLAUSIBLE | — | `fix-service-r4` | fixed, merged 70ece5e |
+| R4-4 | MEDIUM | A dashboard port change leaves the firewall rule on the old port | `setup/firewall.go` | CONFIRMED | â€” | `fix-service-r4` | fixed, merged 70ece5e |
+| R4-5 | MEDIUM | Re-running an upgrade replaces the good `.prev` with the already-new binary | `setup/upgrade.go` | CONFIRMED by reading | â€” | `fix-upgrade-path` | fixed, merged 9012a22 (unit tests; live upgrade on the box at night 7) |
+| R4-6 | MEDIUM | A RESOLVED mail that fails to send is lost for good | `notify/notify.go` | CONFIRMED by trace | â€” | `fix-service-r4` | fixed, merged 70ece5e |
+| R4-7 | MEDIUM | One slow SMTP server blocks every raise and the light worker for minutes | `notify`, `mail` | PLAUSIBLE | â€” | `fix-service-r4` | fixed, merged 70ece5e |
 | R4-8 | MEDIUM | An installer re-run with new answers does not reach the running service | `setup/install.go` | CONFIRMED by reading | follows from R4-3 | notice in 9014dba | waived, deferred (P227) |
 | R4-9 | MEDIUM | After an SMTP password change the watchdog's fallback mail still holds the old one | `web/h_secrets.go`, `notify/lastgood.go` | CONFIRMED | A5 | `fix-service-r4` | fixed, merged 70ece5e |
-| R4-10 | MEDIUM | Every dashboard "Restart" uses one of the three service recovery restarts | `app/lifecycle.go`, `setup/service.go` | CONFIRMED by code | — | none | closed by owner ruling P221 (kept as designed; RUNBOOK explains it) |
-| R4-11 | LOW | The settings save has no in-process lock; two saves lose one update | `web/h_settings.go` | PLAUSIBLE | — | `fix-service-r4` | fixed, merged 70ece5e |
-| R4-12 | LOW | Logout cannot revoke a session cookie (by design) | `web/auth.go` | — | — | none | note |
+| R4-10 | MEDIUM | Every dashboard "Restart" uses one of the three service recovery restarts | `app/lifecycle.go`, `setup/service.go` | CONFIRMED by code | â€” | none | closed by owner ruling P221 (kept as designed; RUNBOOK explains it) |
+| R4-11 | LOW | The settings save has no in-process lock; two saves lose one update | `web/h_settings.go` | PLAUSIBLE | â€” | `fix-service-r4` | fixed, merged 70ece5e |
+| R4-12 | LOW | Logout cannot revoke a session cookie (by design) | `web/auth.go` | â€” | â€” | none | note |
 | R4-13 | LOW | Login gate: one global lock held through the failure sleep, no limit on queued attempts | `web/login.go` | PLAUSIBLE | related: A11 | `fix-service-r4` | fixed, merged 70ece5e |
 | R4-14 | LOW | The shutdown budget is longer than Windows gives the service; rclone is killed hard at shutdown (already designed for) | `app/lifecycle.go` | PLAUSIBLE | B7 area | `fix-restart-p219` | fixed, 472337e (preshutdown clean stop) |
-| R4-15 | LOW | The `secrets.Store` lock is in-process only; the dashboard and `aam set-secret` can drop one write | `secrets` | — | — | none | open LOW: a cross-process lock does not fit in a small fix |
-| R4-16 | LOW | Note for the P211 and P213 merge: the removal must delete only AAM Backup services and go through the R4-2 fix | `setup` | — | — | checked at merge 4e8d92d | done: legacy.go stops through winsys.StopService (R4-2 fix) and removes only proven AAM Backup services |
-| P219-1 | MEDIUM | A run cut by a Windows restart counts as a crash; two restarts in one night lose the night (AAM-RUN-05, no retry) | core/runner/sweep.go, retry.go, store/runs.go | CONFIRMED by reading | — | fix-restart-p219 | fixed, 472337e; cut cap of 4 (P226 d) also 472337e |
+| R4-15 | LOW | The `secrets.Store` lock is in-process only; the dashboard and `aam set-secret` can drop one write | `secrets` | â€” | â€” | none | open LOW: a cross-process lock does not fit in a small fix |
+| R4-16 | LOW | Note for the P211 and P213 merge: the removal must delete only AAM Backup services and go through the R4-2 fix | `setup` | â€” | â€” | checked at merge 4e8d92d | done: legacy.go stops through winsys.StopService (R4-2 fix) and removes only proven AAM Backup services |
+| P219-1 | MEDIUM | A run cut by a Windows restart counts as a crash; two restarts in one night lose the night (AAM-RUN-05, no retry) | core/runner/sweep.go, retry.go, store/runs.go | CONFIRMED by reading | â€” | fix-restart-p219 | fixed, 472337e; cut cap of 4 (P226 d) also 472337e |
 
 ### Found after the reviews (2026-12-04)
 
 | ID | Sev. | Summary | Area | Checked | Same as | Fix | State |
 |---|---|---|---|---|---|---|---|
-| F-1 | LOW | Stopping an audit run before rclone starts leaves its row RUNNING until the next service start | core/audit/audit.go | CONFIRMED by failing test | — | `fix-audit-stop-running` | fixed, merged dbad99f (abandon on any post-start stop path) |
-| F-2 | LOW | P225 build: a boot between 23:00 and 07:00 after one missed night still mails (needs a real late boot to confirm) | — | — | — | `p224-p225-offnights` | open (check against P229 and STATUS P225 line; see fable plan) |
-| F-3 | LOW | P225 build: a late-queued MISSED budget row breaks a time-limit streak | — | — | — | `p224-p225-offnights` | open (check against P229 and STATUS P225 line; see fable plan) |
-| F-4 | LOW | P225 build: with the server off most nights, the 7-day SYS-03 reminder repeats | — | — | — | `p224-p225-offnights` | open (check against P229 and STATUS P225 line; see fable plan) |
-| F-5 | LOW | P225 build: no catch-up check in the first week after install | — | — | — | `p224-p225-offnights` | open (check against P229 and STATUS P225 line; see fable plan) |
-| F-6 | LOW or unknown | A failed NAS run leaves a QUEUED retry row that blocks a later foreground `aam run` | — | — | — | — | open (reported by the scale agent, 2026-12-04; to triage) |
-| F-7 | unknown | SMB login with a bare local user name fails with WNet 1312; HOST\user works (likely the cause of the earlier unexplained 1312) | — | — | — | — | open (reported by the scale agent, 2026-12-04; to triage) |
-| UPG-1 | MEDIUM | A failed upgrade after a good one deletes `aam.exe.prev`, so `aam rollback` has nothing to return to (RUNBOOK section 6) | `setup/upgrade.go` | CONFIRMED by failing test (`TestUpgradeFailureKeepsEarlierPrev`) | related: R4-1, R4-5 | `upgrade-night7` 38fc085: the earlier `.prev` is set aside as `.prev.keep`, put back on abort, deleted after a good start | fixed, on `upgrade-night7` (not merged; Fable review) |
+| F-1 | LOW | Stopping an audit run before rclone starts leaves its row RUNNING until the next service start | core/audit/audit.go | CONFIRMED by failing test | â€” | `fix-audit-stop-running` | fixed, merged dbad99f (abandon on any post-start stop path) |
+| F-2 | LOW | P225 build: a boot between 23:00 and 07:00 after one missed night still mails (needs a real late boot to confirm) | â€” | â€” | â€” | `p224-p225-offnights` | open (check against P229 and STATUS P225 line; see fable plan) |
+| F-3 | LOW | P225 build: a late-queued MISSED budget row breaks a time-limit streak | â€” | â€” | â€” | `p224-p225-offnights` | open (check against P229 and STATUS P225 line; see fable plan) |
+| F-4 | LOW | P225 build: with the server off most nights, the 7-day SYS-03 reminder repeats | â€” | â€” | â€” | `p224-p225-offnights` | open (check against P229 and STATUS P225 line; see fable plan) |
+| F-5 | LOW | P225 build: no catch-up check in the first week after install | â€” | â€” | â€” | `p224-p225-offnights` | open (check against P229 and STATUS P225 line; see fable plan) |
+| F-6 | LOW or unknown | A failed NAS run leaves a QUEUED retry row that blocks a later foreground `aam run` | â€” | â€” | â€” | â€” | open (reported by the scale agent, 2026-12-04; to triage) |
+| F-7 | unknown | SMB login with a bare local user name fails with WNet 1312; HOST\user works (likely the cause of the earlier unexplained 1312) | â€” | â€” | â€” | â€” | open (reported by the scale agent, 2026-12-04; to triage) |
+| UPG-1 | MEDIUM | A failed upgrade after a good one deletes `aam.exe.prev`, so `aam rollback` has nothing to return to (RUNBOOK section 6) | `setup/upgrade.go` | CONFIRMED by failing test (`TestUpgradeFailureKeepsEarlierPrev`) | related: R4-1, R4-5 | `upgrade-night7` 38fc085: the earlier `.prev` is set aside as `.prev.keep`, put back on abort, deleted after a good start | fixed, merged 71966a5 (Fable review) |
 
 ## 2. Older findings (`STATUS.md` section 3, review of 2026-12-03)
 
@@ -131,25 +131,25 @@ States are from `V1_READINESS.md` section 3 (audit at `826fbac`) and from the re
 | ID | Summary | New ID | Fix | State |
 |---|---|---|---|---|
 | R3 | After the clock was ahead and is corrected, scheduled jobs stop silently | R2-1 (reading) | with R2-1 | fixed with R2-1, merged c774ad9 |
-| R6 | One source folder that cannot be listed stops all copying | — | none needed: the dry run that failed was removed in 8f7cf73 (phase A); P70 rules. `TestR6_UnlistableFolderDoesNotStopCopying` (3786d0f, branch `g8-r6-r8-i4`): an unlistable sub-folder is skipped and named, other files copy, deletions go on, SKIPPED_FILES; an unlistable year folder fails only its own pass (AAM-SRC-02), the other year copies. The passes of a night come from the dates and config (`fy` pass plan), not from reading the folders, and `planYearFolder` lists only the source root, where a denied year folder's name is still visible. Fake rclone and a played denial; real ACL deny still untested (F6) | no longer applies (test), merged abd8384 |
+| R6 | One source folder that cannot be listed stops all copying | â€” | none needed: the dry run that failed was removed in 8f7cf73 (phase A); P70 rules. `TestR6_UnlistableFolderDoesNotStopCopying` (3786d0f, branch `g8-r6-r8-i4`): an unlistable sub-folder is skipped and named, other files copy, deletions go on, SKIPPED_FILES; an unlistable year folder fails only its own pass (AAM-SRC-02), the other year copies. The passes of a night come from the dates and config (`fy` pass plan), not from reading the folders, and `planYearFolder` lists only the source root, where a denied year folder's name is still visible. Fake rclone and a played denial; real ACL deny still untested (F6) | no longer applies (test), merged abd8384 |
 | R7 | Changed destination settings need a restart | R4-3 | notice in 9014dba | waived, deferred (P227) |
-| R8 | A report can show PROTECTED for a week with missed nights | — | `g8-r6-r8-i4` 55ded6f: the report fits each gap row to the period (loads gaps dated earlier that reach into it, counts only the nights inside, by the schedule). A gap that spans two periods now appears in both reports (CSV and exceptions), each time dated at its first night in that period with that period's count. `TestR8_GapBeforeThePeriodIsNotProtected` (fails on the old code), `TestR8_ClipGapsWithoutSchedule` | fixed, merged abd8384 |
+| R8 | A report can show PROTECTED for a week with missed nights | â€” | `g8-r6-r8-i4` 55ded6f: the report fits each gap row to the period (loads gaps dated earlier that reach into it, counts only the nights inside, by the schedule). A gap that spans two periods now appears in both reports (CSV and exceptions), each time dated at its first night in that period with that period's count. `TestR8_GapBeforeThePeriodIsNotProtected` (fails on the old code), `TestR8_ClipGapsWithoutSchedule` | fixed, merged abd8384 |
 | I2 | A failed upgrade does not restart the service or restore the old binary | R4-1 | `fix-upgrade-path` | fixed, merged 9012a22 |
 | I3 | Rollback and upgrade abort when the service is already stopped | R4-2 | `fix-upgrade-path` | fixed, merged 9012a22 |
-| I4 | Upgrade does not wait for a running backup or run the follow-up check | — | Follow-up check: `g8-r6-r8-i4` a34d8f6, the CLI now wires the quick doctor into `install --upgrade` (`TestI4_UpgradeRunsQuickDoctor`; quick mode has no NAS, cloud or SMTP probe and is capped at 120 s; a FAIL is a warning step, no rollback). The installer runs the *installed* aam.exe for the upgrade (`installer/aam.iss`), so this takes effect from the upgrade after the one that installs it: the night-7 upgrade runs the box's build (no wait, no follow-up check). Wait: not built. Today the upgrade stops the service at once; the running pass ends ABANDONED `upgrade` (not a crash), and the new service's start sweep queues a retry of the same night 5 s after start if the night's time limit (`deadline_at`) has not passed; past it, no retry and the next night's sync catches up (`TestI4_UpgradeOverRunningBackup`). `setup.Upgrade` has an unwired busy wait with no time limit (archived spec 20 s6.7); wiring it as it is could hang the silent installer. Proposal for the owner: wait only while the service runs and a heavy run is busy, at most until that run's `deadline_at`; a busy-check error exits 1 before anything is stopped | follow-up check fixed, merged abd8384; wait waived by the owner (P244) |
+| I4 | Upgrade does not wait for a running backup or run the follow-up check | â€” | Follow-up check: `g8-r6-r8-i4` a34d8f6, the CLI now wires the quick doctor into `install --upgrade` (`TestI4_UpgradeRunsQuickDoctor`; quick mode has no NAS, cloud or SMTP probe and is capped at 120 s; a FAIL is a warning step, no rollback). The installer runs the *installed* aam.exe for the upgrade (`installer/aam.iss`), so this takes effect from the upgrade after the one that installs it: the night-7 upgrade runs the box's build (no wait, no follow-up check). Wait: not built. Today the upgrade stops the service at once; the running pass ends ABANDONED `upgrade` (not a crash), and the new service's start sweep queues a retry of the same night 5 s after start if the night's time limit (`deadline_at`) has not passed; past it, no retry and the next night's sync catches up (`TestI4_UpgradeOverRunningBackup`). `setup.Upgrade` has an unwired busy wait with no time limit (archived spec 20 s6.7); wiring it as it is could hang the silent installer. Proposal for the owner: wait only while the service runs and a heavy run is busy, at most until that run's `deadline_at`; a busy-check error exits 1 before anything is stopped | follow-up check fixed, merged abd8384; wait waived by the owner (P244) |
 | B2 | File names in error text select the cloud fault code | R1-10 | none yet | open |
-| B4 | A source or year folder that is a junction is reported unreadable | — | none yet | open (a junction source passed in EXP-VSS case 6b; no test) |
+| B4 | A source or year folder that is a junction is reported unreadable | â€” | none yet | open (a junction source passed in EXP-VSS case 6b; no test) |
 | B5 | Unreadable subfolders can give a successful "nothing to back up" | R1-7 (reading) | `fix-pipeline-r1` | fixed by reading via R1-7, merged 01e2b12 (no own test) |
 | B6 | Guard inputs read as "fine" when a database read fails | R1-8 (reading, same area) | `fix-pipeline-r1` | fixed by reading via R1-8, merged 01e2b12 (no own test) |
 | B7 | Stopping the service during early phases records a crash | R4-14 names the area | none yet | open |
 | B8 | The worker retries with no delay when a run cannot be started | R1-3 (reading) | `fix-pipeline-r1` | fixed by reading via R1-3, merged 01e2b12 (no own test) |
-| B9 | A failed `copied.txt` write still allows SUCCESS | — | none yet | open |
+| B9 | A failed `copied.txt` write still allows SUCCESS | â€” | none yet | open |
 | B10 | A failed final write leaves a run RUNNING until restart | R1-3, second effect (reading) | `fix-pipeline-r1` | fixed by reading via R1-3, merged 01e2b12 (no own test) |
-| B11 | A running run can be reported as superseded | — | none yet | open |
-| A4 | A lost report or one-off warning is never retried | — | none yet | open (research note `research/2026-12-04_remaining_work.md`: can wait for v1.1; not an owner ruling) |
+| B11 | A running run can be reported as superseded | â€” | none yet | open |
+| A4 | A lost report or one-off warning is never retried | â€” | none yet | open (research note `research/2026-12-04_remaining_work.md`: can wait for v1.1; not an owner ruling) |
 | A5 | After an SMTP password change the fallback mail uses the old one | R4-9 | `fix-service-r4` | fixed via R4-9, merged 70ece5e (no own test) |
-| A7 | `last_good_alerts.json` is not access-restricted | — | none yet | open |
-| A10 | `support-bundle --no-filenames` still includes client file names | — | none yet | open |
+| A7 | `last_good_alerts.json` is not access-restricted | â€” | none yet | open |
+| A10 | `support-bundle --no-filenames` still includes client file names | â€” | none yet | open |
 | A11 | Unauthenticated requests can probably tie up memory and block login | related: R4-13 | none yet | open |
 
 ### Merged, waived or deferred
@@ -161,7 +161,7 @@ States are from `V1_READINESS.md` section 3 (audit at `826fbac`) and from the re
 | R5 | Year retired with locked files | merged, with test | `TestYearRules_R5_NonSuccessNeverRetires`. R1-1 is another way to retire a year wrongly |
 | I1 | Installer passed the wrong folders | merged; a fresh silent install ran on the box on 2026-12-04; the upgrade path is not run | `3daeff9`; `experiments/2026-12-04_trial_14night_deploy.md` |
 | I5, I6 | Upgrade overwrites the account; unquoted service path | merged, with tests | `ACCEPTANCE.md` section 4. The box install wrote a quoted path (deploy doc) |
-| B1 | NAS restore hang on a bare share | waived under P20 (restore out of scope). P214 puts whole-year `aam restore` in v1, so this waiver needs a new ruling | — |
+| B1 | NAS restore hang on a bare share | waived under P20 (restore out of scope). P214 puts whole-year `aam restore` in v1, so this waiver needs a new ruling | â€” |
 | B3 | Recycle bin not excluded in other letter case | merged; code only, no test | `rclone/argv.go` (`--ignore-case`) |
 | B12 | System tools started by bare name | merged, with test | `winsys/systool_windows_test.go` |
 | A1, A2 | Old crash alerts mailed again; reminders every minute | merged, with tests | `core/runner/sweep_a1_test.go`, `notify/c1_test.go` |
@@ -185,7 +185,7 @@ States are from `V1_READINESS.md` section 3 (audit at `826fbac`) and from the re
 | `fix-restart-p219` | R4-14, P219-1, cut cap (P226 d) | Merged 472337e |
 | `p224-p225-offnights` | P224 (missed check night caught up the next night); P225 and P226 a, c (off-night mail rule, AAM-SYS-03 critical) | Merged 675a988 |
 | `p227-restart-notice` | R4-3 and R4-8 waived per P227; restart notice on the dashboard and installer | Merged 9014dba |
-| `fix-clock-pb` | PB1, PB2, no-last-good floor, CLK-03 wording, review C1–C3 (`docs/reviews/2026-12-04_fix_clock_pb_review.md`; limits in P233) | Merged 3623446 |
+| `fix-clock-pb` | PB1, PB2, no-last-good floor, CLK-03 wording, review C1â€“C3 (`docs/reviews/2026-12-04_fix_clock_pb_review.md`; limits in P233) | Merged 3623446 |
 | `sim-honesty-f1-f8` | Harness audit F1, F3, F4, F5, F7, F8 (`docs/reviews/2026-12-04_harness_honesty_audit.md`) | Merged d2112b3 |
 
 ## 4. Release checks (gate G7), run 2026-12-04
@@ -195,10 +195,10 @@ Reported by the release-check agent on 2026-12-04. **G7 is partly done.** Done: 
 | ID | Sev. | Check | Result | Action | Blocks G7 | State |
 |---|---|---|---|---|---|---|
 | G7-1 | LOW | `govulncheck` | 0 vulnerabilities in called code. GO-2026-5932 is in `golang.org/x/crypto` v0.58.0; the vulnerable symbol is not called. The fix is in v0.58.1-0.20261009181718-2f1f834330b2 | Bump `x/crypto` once the fix branches have merged, before packaging | yes | done: bumped, merged 40cb0e0; re-run 2026-12-04 at 2f5baf5 (govulncheck v1.10.0, go1.27.4): "No vulnerabilities found." |
-| G7-2 | — | Release build ignores lab settings | PASS. The release windows/amd64 binary has no `testseams`, lab, sim or livebox code, and 0 hits for `AAM_HOME`, `AAM_TOOL_RCLONE`, `AAM_LAB_FILE` and `--lab-file` | none | no | done; re-checked 2026-12-04 at 2f5baf5 on the fresh release build (`tools/build.ps1`, SHA-256 83FB0DF5...0BEB52): 0 hits for all six strings (`AAM_HOME`, `AAM_TOOL_RCLONE`, `AAM_LAB_FILE`, `--lab-file`, `testseams`, `aamsim`); `aam.exe version` prints 2.0.0 |
+| G7-2 | â€” | Release build ignores lab settings | PASS. The release windows/amd64 binary has no `testseams`, lab, sim or livebox code, and 0 hits for `AAM_HOME`, `AAM_TOOL_RCLONE`, `AAM_LAB_FILE` and `--lab-file` | none | no | done; re-checked 2026-12-04 at 2f5baf5 on the fresh release build (`tools/build.ps1`, SHA-256 83FB0DF5...0BEB52): 0 hits for all six strings (`AAM_HOME`, `AAM_TOOL_RCLONE`, `AAM_LAB_FILE`, `--lab-file`, `testseams`, `aamsim`); `aam.exe version` prints 2.0.0 |
 | G7-2a | LOW | `internal/paths/root_other.go:19` reads `AAM_HOME` in non-Windows builds without a build tag | Not in the release (Windows only) | optional | no | note |
-| G7-3 | — | Licences file | PASS. All 27 release modules are listed with matching versions. The file is dated 2026-12-02 | Regenerate `dist\THIRD_PARTY_LICENSES.txt` with `tools/build.ps1` after the `x/crypto` bump | yes (after the bump) | done: regenerated after the bump, merged 40cb0e0; regenerated again 2026-12-04 at 2f5baf5: no content change |
-| G7-4 | — | `go vet ./...` and `go test ./...` | PASS, 42 packages. Untagged only: the `livebox`, `testseams` and `integration` tags were not run at the time (livebox and sim were run later at d2112b3, see State) | Run the tagged vet (and the tagged tests where they can run) | yes (tagged vet) | done: 2026-12-04 at 2f5baf5, `tools/ci.ps1` passes (vet, livebox vet, sim vet, tests, sim tests, govulncheck) and `go test -tags testseams ./...` passes. Not run: `integration` tag and `AAM_TEST_RCLONE` suite (not on the dev PC while it is the NAS) |
+| G7-3 | â€” | Licences file | PASS. All 27 release modules are listed with matching versions. The file is dated 2026-12-02 | Regenerate `dist\THIRD_PARTY_LICENSES.txt` with `tools/build.ps1` after the `x/crypto` bump | yes (after the bump) | done: regenerated after the bump, merged 40cb0e0; regenerated again 2026-12-04 at 2f5baf5: no content change |
+| G7-4 | â€” | `go vet ./...` and `go test ./...` | PASS, 42 packages. Untagged only: the `livebox`, `testseams` and `integration` tags were not run at the time (livebox and sim were run later at d2112b3, see State) | Run the tagged vet (and the tagged tests where they can run) | yes (tagged vet) | done: 2026-12-04 at 2f5baf5, `tools/ci.ps1` passes (vet, livebox vet, sim vet, tests, sim tests, govulncheck) and `go test -tags testseams ./...` passes. Not run: `integration` tag and `AAM_TEST_RCLONE` suite (not on the dev PC while it is the NAS) |
 
 All of these are rerun on the final build (`PLAN.md` section 0, step 7).
 
