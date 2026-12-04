@@ -465,12 +465,14 @@ func (b *backupRun) clockStep(ctx context.Context) bool {
 
 	// Paused: no snapshot, no wake, no backup, no purge, no year step. The watcher has raised the incident.
 	var ids []int64
+	deferFailed := false
 	for _, p := range b.live() {
 		ids = append(ids, p.row.ID)
 	}
 	if _, err := r.writeDefer(ctx, ids, recheck); err != nil {
 		data["defer_error"] = err.Error()
 		b.log.Error("paused rows not deferred", applog.KeyEvent, applog.EvClock, "err", err.Error())
+		deferFailed = true
 	}
 	data["recheck_at"] = recheck
 	data["rows_waiting"] = ids
@@ -478,6 +480,11 @@ func (b *backupRun) clockStep(ctx context.Context) bool {
 	b.log.Warn("backup paused by the clock", applog.KeyEvent, applog.EvClock, "reason", gate.Reason, "kind", b.clockKind, "recheck_at", recheck.Format(time.RFC3339))
 	s2.end(flowtrace.Block, gate.Reason, data)
 	b.paused = true
+	if deferFailed {
+		// The rows keep their old not_before and would be picked again at once, with a clock check each time:
+		// wait a tick first (#40).
+		_ = r.d.Sleep(ctx, TickInterval)
+	}
 	return false
 }
 
