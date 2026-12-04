@@ -25,6 +25,14 @@ import (
 	"aam/internal/winsys"
 )
 
+// executeSeams are the composition seams Execute uses. Production leaves the zero value (the real wiring); the
+// lifecycle tests set it to fake the clock checker, the cloud target, disk space and shadow copies.
+var executeSeams composeSeams
+
+// serviceAccepts is what the running service takes from the SCM. Pre-shutdown is the one that lets a backup
+// stop cleanly when Windows restarts or shuts down (P219, R4-14).
+const serviceAccepts = winsys.AcceptStop | winsys.AcceptShutdown | winsys.AcceptPreshutdown
+
 // Options configures RunLifecycle for testing or production.
 type Options struct {
 	Paths    paths.Paths
@@ -79,7 +87,7 @@ func Execute(opts Options, _ []string, r <-chan winsys.ChangeRequest, s chan<- w
 					return false
 				}
 				switch req.Cmd {
-				case winsys.CmdStop, winsys.CmdShutdown:
+				case winsys.CmdStop, winsys.CmdShutdown, winsys.CmdPreshutdown:
 					return true
 				case winsys.CmdInterrogate:
 					sendStatus(winsys.Status{State: curState, CheckPoint: cp, WaitHint: 30000})
@@ -185,7 +193,7 @@ func Execute(opts Options, _ []string, r <-chan winsys.ChangeRequest, s chan<- w
 		log.Info("database migrations applied", applog.KeyEvent, applog.EvMigration, "applied", rep.Applied, "pre_backup", rep.PreMigration)
 	}
 
-	a, err := New(opts.Paths, cfg, sec, log, db, nowFn, el)
+	a, err := compose(opts.Paths, cfg, sec, log, db, nowFn, el, executeSeams)
 	if err != nil {
 		log.Error("app composition failed", applog.KeyEvent, applog.EvStartupStep, "step", 5, "err", err.Error())
 		sendStatus(winsys.Status{State: winsys.StateStopped, ExitCode: 1, ServiceSpecific: true})
@@ -219,7 +227,7 @@ func Execute(opts Options, _ []string, r <-chan winsys.ChangeRequest, s chan<- w
 		select {
 		case req, ok := <-r:
 			t.Stop()
-			if ok && (req.Cmd == winsys.CmdStop || req.Cmd == winsys.CmdShutdown) {
+			if ok && (req.Cmd == winsys.CmdStop || req.Cmd == winsys.CmdShutdown || req.Cmd == winsys.CmdPreshutdown) {
 				return abortStartup()
 			}
 			if ok && req.Cmd == winsys.CmdInterrogate {
@@ -261,7 +269,7 @@ func Execute(opts Options, _ []string, r <-chan winsys.ChangeRequest, s chan<- w
 	dash, dashCert, dashOK := a.dashboardSetup(log)
 	sendStatus(winsys.Status{
 		State:   winsys.StateRunning,
-		Accepts: winsys.AcceptStop | winsys.AcceptShutdown,
+		Accepts: serviceAccepts,
 	})
 	_ = el.Info(100, fmt.Sprintf("service started %s", buildinfo.Version))
 	log.Info("service started", applog.KeyEvent, applog.EvServiceStart, "version", buildinfo.Version)
@@ -310,10 +318,15 @@ loop:
 			case winsys.CmdInterrogate:
 				sendStatus(winsys.Status{
 					State:   winsys.StateRunning,
-					Accepts: winsys.AcceptStop | winsys.AcceptShutdown,
+					Accepts: serviceAccepts,
 				})
 			case winsys.CmdStop:
 				budget = StopGrace + StopWriteSlack
+				break loop
+			case winsys.CmdPreshutdown:
+				// P219, R4-14: Windows gives a pre-shutdown stop 180 s by default (a plain shutdown control only a few
+				// seconds), so it gets the same clean stop as a service stop: the run rows end ABANDONED "stop".
+				budget = PreshutdownStopGrace + PreshutdownSlack
 				break loop
 			case winsys.CmdShutdown:
 				budget = ShutdownStopGrace + ShutdownSlack

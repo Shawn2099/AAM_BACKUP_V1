@@ -30,6 +30,8 @@ func (h *svcHandler) Execute(args []string, r <-chan svc.ChangeRequest, changes 
 				cmd = CmdStop
 			case svc.Shutdown:
 				cmd = CmdShutdown
+			case svc.PreShutdown:
+				cmd = CmdPreshutdown
 			default:
 				cmd = CmdInterrogate
 			}
@@ -72,6 +74,9 @@ func toSvcStatus(s Status) svc.Status {
 	}
 	if s.Accepts&AcceptShutdown != 0 {
 		acc |= svc.AcceptShutdown
+	}
+	if s.Accepts&AcceptPreshutdown != 0 {
+		acc |= svc.AcceptPreShutdown
 	}
 	return svc.Status{
 		State:      state,

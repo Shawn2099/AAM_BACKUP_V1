@@ -13,7 +13,8 @@ const (
 	// RetryAfter is the delay before a transport retry or after_crash row runs (spec 03 s9: 30 min).
 	// Defined once in notify; runner imports notify, so the value cannot drift.
 	RetryAfter = notify.RetryAfter
-	// CrashLoopAbandons is the number of crash-abandoned rows for the same pass that trips AAM-RUN-05.
+	// CrashLoopAbandons is the number of crash-abandoned rows for the same pass that trips AAM-RUN-05. Rows cut by a
+	// restart (reason "reboot", P219), a stop or an upgrade are not counted.
 	CrashLoopAbandons = 2
 	// BudgetMinRemaining is the least budget a retry row may start with (spec 07 s6.4, PROPOSED-ADD
 	// 60 s). A retry whose deadline - not_before is not greater than this is not written (s6.9 rule 3).

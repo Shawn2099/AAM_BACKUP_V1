@@ -22,6 +22,22 @@ func SameBoot(a, b string) bool {
 	return diff <= BootIDTolerance
 }
 
+// DifferentBoot reports whether two boot_id values are two different OS boots: both parse and they differ by more
+// than BootIDTolerance. A value that is empty or does not parse is never "different" (P219: the caller then keeps
+// the safer reading, a crash). boot_id is rounded to the minute, so one boot can give values up to a minute apart.
+func DifferentBoot(a, b string) bool {
+	ta, errA := time.Parse(time.RFC3339, a)
+	tb, errB := time.Parse(time.RFC3339, b)
+	if errA != nil || errB != nil {
+		return false
+	}
+	diff := ta.Sub(tb)
+	if diff < 0 {
+		diff = -diff
+	}
+	return diff > BootIDTolerance
+}
+
 // systemTools maps each allow-listed tool to its file below the Windows system folder
 // (%SystemRoot%\System32). Tools are always started by this full path, never by bare name, so a
 // file of the same name in the working folder or on PATH is never run (finding B12).

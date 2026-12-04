@@ -11,6 +11,6 @@ func bootTimeAt(now time.Time, uptime time.Duration) time.Time {
 }
 
 // formatBootID renders a boot time as the stored boot_id string. boot_id is
-// informational (runs.boot_id, heartbeat, trace names); no code compares it to
-// take a destructive action.
+// stored in runs.boot_id, the heartbeat and trace names. The startup sweep
+// compares it with DifferentBoot to tell a run cut by a restart from a crash (P219); it is never used to delete.
 func formatBootID(bt time.Time) string { return bt.Format(time.RFC3339) }
