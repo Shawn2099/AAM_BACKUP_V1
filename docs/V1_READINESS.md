@@ -98,7 +98,7 @@ Suite run for this audit (2026-12-04, development PC, `v2/`): see section 4, gat
 
 | ID | Built | Seen on the trial box | Gap |
 |---|---|---|---|
-| VER-1 | **No.** `config` has no verification setting; check nights are fixed (NAS Saturday, cloud Sunday). | — | Decide: waive for v1 (P180 asks for fewer settings) or build. |
+| VER-1 | **No.** `config` has no verification setting; check nights are fixed (NAS Saturday, cloud Sunday). | — | waived (P208) |
 | VER-2 | Yes (`23cdf7a`, `8440189`, `core/audit/*_test.go`, `rclone/checkrepair_test.go`). | Full check and repair on the snapshot, local destination (EXP-VSS case 4). | No check night fell inside a 3-day cut. Never run over the real NAS or the real bucket (proofs 14, 17). |
 | VER-3 | Yes (`bf2e652`, `core/runner/audit_dispatch_test.go`). | No. | "Verify now" never run on the box. |
 
@@ -111,7 +111,7 @@ Suite run for this audit (2026-12-04, development PC, `v2/`): see section 4, gat
 | CFG-7 | Yes (`9fa8960`, `fb6fbfe`, `fbb748c`, `core/runner/p159_oddnames_test.go`). | No. | Never run on the box. |
 | CFG-3 | Partly. Defaults NAS 23:00 for 3 h and cloud 23:00 for 7 h (`4ad1041`); gentle stop by rclone `--max-duration` with `--cutoff-mode SOFT`. `schedule.WindowEnd` is not used by the runner. | Runs started at night only. | No run reached its budget on the box. A changed schedule can cross 06:00 (the config test only checks the defaults). |
 | CFG-5 | Yes (`eadd7fe`, `9b94def`, `65ace9c`, `3daeff9`, `setup/answers_test.go`, `installer_keys_test.go`). | The lab install from an answers file ran: `aam install`, `set-secret`, `set-password` exit 0 (EXP-L00c). | **The wizard, the silent install, the upgrade and the uninstall never ran on a machine** (RUNBOOK section 6 says so). |
-| CAP-1 | **No 80% warning found in code.** Only a fixed minimum of 5 GiB (`MinFreeNASBytes`, AAM-DST-11). | AAM-DST-11 fired correctly below 5 GiB (EXP-L00d day 3). | Build the 80% warning or waive it. |
+| CAP-1 | **No 80% warning found in code.** Only a fixed minimum of 5 GiB (`MinFreeNASBytes`, AAM-DST-11). | AAM-DST-11 fired correctly below 5 GiB (EXP-L00d day 3). | waived (P207) |
 | AUD-1 | No. Shared `admin` and `viewer` passwords only. | — | Should; UI round. Contradicts RUNBOOK (section 7, item 11). |
 | CFG-2 | No. | — | Should; later. |
 | NAS-1 | Yes (`nas/wake_test.go`, `shutdown_test.go`, `connect_test.go`). | Connect and write as Local System to the real share (EXP-L00c probe, EXP-L00d). Wake packet sent to a stand-in. | Wake and shutdown of a real NAS never run (P146 forbids it on the dev PC). Needs a second machine (P162). |
@@ -224,7 +224,7 @@ Suite run for this audit, 2026-12-04, development PC, fresh worktree at `826fbac
 | 14 | NAS credentials | Saved user and password; `WNetAddConnection` as SYSTEM; bare user or `HOST\user`. | **Yes**, real share (EXP-L00c probe, EXP-L00d). |
 | 15 | NAS wake and shutdown | Magic packet; `shutdown /m`; non-admin user with the shutdown right. | **No** (no second machine, P162). |
 | 16 | GCS key | Service-account key through `gcs_key_file`; install probe writes and deletes one object. | **No.** Lanes use a fake key and a local folder. Lab builds skip the install probe. |
-| 17 | Bucket versioning and lifecycle | Manual step in RUNBOOK. `aam doctor` warns when it can read the settings. **Nothing blocks a cloud run when versioning is off**, although P121 says it should. In production the doctor row is always SKIPPED (the key cannot read the settings), so there is no warning either. Ruled: build the confirmation gate (P203, section 6a). | No. |
+| 17 | Bucket versioning and lifecycle | Manual step in RUNBOOK. `aam doctor` warns when it can read the settings. **Nothing blocks a cloud run when versioning is off**, although P121 says it should. In production the doctor row is always SKIPPED (the key cannot read the settings), so there is no warning either. Not built, replaced by P206 (no gate). | No. |
 | 18 | VSS and shadow storage | Snapshot per run; storage placed on another drive by an administrator (P175); `aam doctor` reports it. | Snapshots: yes. Doctor rows: no. Small shadow storage: no. |
 | 19 | Time | Read-only rule (P188). | Yes (EXP-L00d). Domain controller: no. |
 | 20 | Mail | Gmail SMTP 587 with an app password; two lists; `aam mail-test`. | **No real mail sent by the product.** Lab sink only. |
@@ -248,7 +248,7 @@ Ordered by risk to a real client delivery. Size: S under half a day, M about a d
 | 1 | Installer never run | Build `AAMBackupSetup` and run on the trial box: wizard first install, silent install with `/ANSWERS`, a failed cloud check (P197), re-run with new answers. Check service, recovery, task, firewall rule, ACLs, install report. **First** settle the old install on the box: it has the same service name and the same `%ProgramData%\AAM`, so setup would treat it as an upgrade (section 5, item 29; section 7, item 18). Copy its folder aside (it holds the test secrets, P145), then uninstall or move it. G6 says "clean install": the trial box is not a clean machine and cannot be restarted (P143), so a clean Server 2016 VM is the better place for this item if one can be had. | Manual on the box, release build, in `aam_lab` paths where possible; write the steps as a script kept in `tools/` | M | **Yes** (G6) |
 | 2 | Upgrade, rollback and uninstall never run | Upgrade build A to build B over a running service and over a running backup; failed upgrade restores `.prev`; `aam rollback`; uninstall with keep-data, then reinstall over kept data; uninstall with purge. Close I1 to I4 with tests that fail on the old code. | Manual on the box + component tests in `setup` | M | **Yes** (G6, proof 16) |
 | 3 | Real bucket never used by the product | One small lane or component run with the real key and a lab prefix (P145, P163): install probe, test write, sync, deletions, renames, quick check, full check with one object's bytes changed (proof 14), self-repair (proof 17), `aam doctor` cloud rows. Then check in the console that a deleted and a changed file have noncurrent versions, and download one (proof 7, less the 90-day wait). | `integration` tests (`cloud/gcs_integration_test.go`) + one aamsim cut with a real-bucket option, small data | M | **Yes** (G5) |
-| 4 | Bucket versioning is not enforced (P121) | With versioning off, a cloud sync deletes for good. **Ruled (P203): build the gate** as a stored confirmation; spec in section 6a. | Unit + component | S to M | **Yes** (build) |
+| 4 | Bucket versioning is not enforced (P121) | With versioning off, a cloud sync deletes for good. **Replaced by P206: not built, no gate** (P203 spec in section 6a is superseded). | — | — | No (replaced by P206) |
 | 5 | Hand first upload and adopt never run | Write the exact rclone commands in RUNBOOK (NAS and bucket, exact folder names, P196). On the box: upload by hand, install, first run stops at the marker check, `aam decide adopt_target`, next run copies nothing. Also the wrong-name case (year copied again). | Manual on the box + one aamsim cut that starts from pre-filled destinations | M | **Yes** |
 | 6 | Scale never tried | One run at client shape: about 400,000 small files in 40,000 folders, 2 cores (affinity), long paths disabled as at the client, with some paths over 260 characters, real SMB if the NAS disk allows, else local. Measure: snapshot time, guard walk, rclone listing memory, nightly no-change run time, full-check time (proof 10), database and log growth. | aamsim lane with a generated tree, or a plain component run on the box | L | **Yes** |
 | 7 | Dashboard never used on the box | From another PC over HTTPS: certificate warning, login, status, settings save reaching the next run (R7), Run now, Verify now, each decision, report download, restart. Lockout and memory under bad logins (A11). | Manual with a checklist + the operator actor of the harness | M | **Yes** (UI-1) |
@@ -263,7 +263,7 @@ Ordered by risk to a real client delivery. Size: S under half a day, M about a d
 | 16 | Unreadable things in the product | Finish the L00e evidence; add a denied folder and the same file denied for 4 nights (critical on night 3, P70). | aamsim cut (L10 shape) | S | **Yes** |
 | 17 | Snapshot trouble | VSS disabled one night (runs from the drive and says so); shadow storage too small so the snapshot is lost (live retry, P175); another tool's snapshot survives (proof 2). `aam doctor` shadow-storage rows on the box. | aamsim cut (L11 shape) + manual | M | **Yes** (the client has 52 GB free) |
 | 18 | Domain controller never tried | The first client is a production DC (P168). At least: install and run a few nights on a lab DC (a VM is enough), check snapshots with the NTDS writer present, `aam doctor` AD rows, the clock rule. If no DC can be had, the owner accepts the risk in writing. | Manual; needs a VM | M | **Yes** for that client; *waiver?* for "any client" |
-| 19 | CAP-1: no 80% warning | Build a NAS "80% full" warning (dashboard and report; mail per C1 rules) or waive. | Unit + component | S | *waiver?* |
+| 19 | CAP-1: no 80% warning | Waived (P207). | — | — | waived (P207) |
 | 20 | Answers default mode | `setup/answers.go` defaults `source_mode` to `whole_drive` when the key is absent. Year mode is the proven mode (P161). Make the key required, or default to `fy`. | Unit | S | **Yes** (small, cheap) |
 | 21 | Findings without a closing test | R3, R6, R7, R8, I2 to I4, B2, B4 to B11, A5, A7, A10, A11: for each, either a test that fails on the old code, or a line "not reproduced / no longer applies" with the reason. Then rewrite `STATUS.md` sections 2 and 3. | Unit and component | M | **Yes** (G8) |
 | 22 | G7 hygiene | Install `govulncheck` and run it. Run the suite with `AAM_TEST_RCLONE` set (not on the development PC while it is the NAS of a running lane). `rclone/locked_proof_windows_test.go` fails on purpose with that variable set, so retire or gate that test first, or the real-rclone suite cannot be green. Fix `go.mod` (direct imports marked indirect). Fresh-clone line-end failure if it still occurs. Regenerate the licences file. | Local | S | **Yes** (G7) |
@@ -273,7 +273,7 @@ Ordered by risk to a real client delivery. Size: S under half a day, M about a d
 | 26 | NAS wake and shutdown on real hardware | Proofs 5, 5b with a second machine. | Hardware | M | No for a NAS that stays on; **Yes** before a client uses wake/shutdown (P162: last step) |
 | 27 | April rollover on the box | L07 shape: final backup, full compare, retire, held, "7 more days", accept. | aamsim | L | No (P189: before 1 April 2027) |
 | 28 | Year mistakes | L09 shape: two folders for one year, renamed year folder, odd names, 8,000 deletions. | aamsim | M | No, but before the first client (cheap once item 12 works) |
-| 29 | VER-1 selectable verification | Not built. | — | — | *waiver?* (P180: fewer settings) |
+| 29 | VER-1 selectable verification | Not built. | — | — | waived (P208) |
 | 30 | Whole-drive mode | Proven only in parts. | — | — | Later (P161) |
 | 31 | Per-person logins (AUD-1), manual-only reminders (CFG-2), report retry (A4), `aam survey`; lanes L15, L16, L20-C and L20-E (P204) | — | — | — | Later |
 
@@ -281,7 +281,7 @@ Ordered by risk to a real client delivery. Size: S under half a day, M about a d
 
 Two items of the gap list were ruled on the owner's delegation after this audit.
 
-### Gap 4: bucket versioning gate (P203), to build
+### Gap 4: bucket versioning gate (P203), not built, replaced by P206
 
 A cloud backup run is blocked until a person has confirmed bucket versioning for the bucket in the settings. The confirmation is stored; nothing is measured in v1.
 
@@ -333,13 +333,13 @@ Ruling follows the newest decision. No new behaviour is proposed.
 | 4 | `RUNBOOK.md` answers table | Examples `daily 18:00` and `daily 01:00`. | P193 wins: 23:00 for both. |
 | 5 | `RUNBOOK.md` answers table against the wizard and P161 | `source_mode` default is `whole_drive` in the answers file; the wizard defaults to year folders. | P161: year mode first. Gap 20. |
 | 6 | `PROGRESS.md` "Latest state" | Large deletion: "one mail per night it happens". | P164 wins: one mail per fault, retried until sent. Check what `notify` does on a second night. |
-| 7 | `DECISIONS.md` P121 against the code and `RUNBOOK.md` section 3 | P121: a cloud run is blocked until versioning is confirmed. Nothing blocks. | Settled by P203: the gate is built as a stored confirmation (section 6a). |
+| 7 | `DECISIONS.md` P121 against the code and `RUNBOOK.md` section 3 | P121: a cloud run is blocked until versioning is confirmed. Nothing blocks. | Settled by P203, then replaced by P206: no program gate. |
 | 8 | P20 and B1 (restore out of scope, waived) against the code and the installer | `aam restore`, a dashboard restore handler and a Start-menu "Restore AAM Backup" shortcut ship. B1 says the NAS restore can hang on a bare share. | P20 is the latest word. Until restore is tested, remove the shortcut from the installer or mark it; keep the code (P189: nothing discarded). |
 | 9 | `PRD.md` CORE-8 against the code | "A budget counts from when the run starts" (P53). The code counts from the scheduled time (`runner/occurrence.go` `nasBudget`). `PROGRESS.md` says so too. | P53 stands. Build, or the owner accepts the simpler rule (gap 23). |
 | 10 | `DECISIONS.md` P121 against `config/validate.go` and `RUNBOOK.md` | NAS versions period "at least 30 days"; the code and RUNBOOK allow 7 to 3650. | P121 is the only decision on it: raise the lower bound to 30, or the owner rules 7 (P200 lab lanes may need a short period: use the lab file). |
 | 11 | `RUNBOOK.md` section 6 against the code and `ACCEPTANCE.md` AUD-1 | "Logins created per person (P44)". Only `admin` and `viewer` exist; AUD-1 is Should, UI round. | P129 and ACCEPTANCE win for v1: strike the RUNBOOK line until the UI round. |
-| 12 | `PRD.md` CAP-1 against the code | Warn at 80%. Not in the code; a fixed 5 GiB minimum instead. | P68 approved the 80% warning. Gap 19. |
-| 13 | `PRD.md` VER-1 against the code and P180 | Verification selectable per destination. No such setting; P180 asks for fewer settings. | P180 is newer: propose to waive VER-1 for v1. Owner ruling. |
+| 12 | `PRD.md` CAP-1 against the code | Warn at 80%. Not in the code; a fixed 5 GiB minimum instead. | P68 approved the 80% warning. Gap 19. Waived (P207). |
+| 13 | `PRD.md` VER-1 against the code and P180 | Verification selectable per destination. No such setting; P180 asks for fewer settings. | P180 is newer. Waived for v1 (P208). |
 | 14 | `STATUS.md` "Update, 2026-12-04" | Says the clock verdict is not wired and P185/P186 are not recorded. | Stale: `cf88be1` (wired), `3ca1c1b` (P185, P186). New dated section added. |
 | 15 | `ACCEPTANCE.md` SAFE-1 "wrong volume (P119)", L15 | Implies a changed volume blocks. | P147 wins: reported, not blocked. |
 | 16 | `PRD.md` TIME-1 | "5 minute tolerance". | P188: no pause and no mail under 1 hour off (`PROGRESS.md`: 5 to 59 minutes off runs with no mail). Reword TIME-1 so the 5 minutes does not read as a trigger. |
