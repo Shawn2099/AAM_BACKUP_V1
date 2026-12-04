@@ -16,8 +16,8 @@ Classes: **BLOCKER** = fix before the merge. **SHOULD** = fix before the pilot b
 | `pilot-source-change` | `fc3a932` | Merge. Product code is right. S5, S6 |
 | `pilot-whole-folder` | `17658b1` | Merge. Tests and a lane only |
 | `pilot-harness` | `eb03ed6` | Merge. Harness only. S7 |
-| `pilot-docs` | `a7cd82b` | Merge last, with a P251 fix-up commit. S1, S2 |
-| `pilot-stale` | `42d02fa` | Merge. Two text conflicts with `fix-pilot-small` (section 4) |
+| `pilot-docs` | `a7cd82b` | Merge fifth, with a P251 fix-up commit. S1, S2 |
+| `pilot-stale` | `42d02fa` | Merge last. Two text conflicts with `fix-pilot-small` (section 4) |
 
 ## 2. Checks asked for
 
@@ -30,6 +30,7 @@ Classes: **BLOCKER** = fix before the merge. **SHOULD** = fix before the pilot b
   - `v2/cmd/aamsim/internal/win/objects_windows.go:156` (`Remove-LocalUser`, simulator only, refused unless the name is a lab name);
   - `tools/harness/nas_warm_probe/cleanup.ps1:9` (a probe's own test user);
   - `docs/experiments/scripts/flags/e17.ps1:68` (an old experiment script).
+- A second search for commands built from separate arguments (`"/delete"`, `"user",`, `"localgroup"`, `"net"` or `"net.exe"` as a program) in `v2/internal` and `v2/cmd/aam` finds only Go's `net` package imports.
 - The only account call left in the product is `UserExists` (`NetUserGetInfo`, read only).
 
 ### 2.2 A1 mail counts: right, and wired through the real caller for two of four codes
@@ -107,10 +108,12 @@ Related owner note: the P211 stale-service removal and the P248 line have never 
 
 **S7. `pilot-harness` loose ends.**
 
-- `v2/internal/sim/scenario/l20_test.go:20` (`L20Files`) and `v2/internal/sim/rehearse/rehearse_test.go:49` list L20 and L20b only. Add `L20c_two_year_remote.toml`, or no test loads the lane that will run next.
+- `v2/internal/sim/scenario/l20_test.go:20` (`L20Files`) and `v2/internal/sim/rehearse/rehearse_test.go:49` list L20 and L20b only. Add `L20c_two_year_remote.toml`. The tests that read every scenario file (`scenario_test.go:29`, `rehearse_test.go:120`) do load L20c and LW1, but the L20 calendar checks (fault codes, stage-1 mix, years) and the L20 rehearsal do not run on L20c.
 - `docs/experiments/TRIAL_RESTORE_ADOPT_README.md:80` still says the real-bucket prefix must match `aam_lab_trial_[a-z0-9_]+`. The script now requires `aam-v2-test...`. Fix the sentence.
 - `tools/harness/l20_calendar.py:80`: the moved morning-check mail is written `"AAM-SYS-03"` (required) for 2026-12-10, but `"~AAM-SYS-03"` (optional) in the four other moved rows, and it was optional before the move. Moving the row is supported by the L20b evidence; making it required is a judge change. Use `~` there too, or record why this one is required.
 - `L20b_two_year_remote.toml` was not regenerated, so it no longer equals the generator's output. L20b is a finished lane; say in `L20_README.md` that it is kept as run.
+
+**H3 note, no finding.** `win.WNetUser` now wraps the Windows error (`"Win32 %d: %w"`, `v2/cmd/aamsim/internal/win/wnet_windows.go:49, 62`) so `errors.Is` can see 1219 and 85. No code in `v2` or `tools` reads the old text form `Win32 N (text)`. The connection that was not made by the evidence copy is not dropped afterwards, which is right.
 
 **S8. Full CI is owed.** `go vet ./...`, the livebox and sim vets, `go test ./...` and the sim tests were not run on any merged head. `tools/ci.ps1` on the merged head is the gate before the build.
 
