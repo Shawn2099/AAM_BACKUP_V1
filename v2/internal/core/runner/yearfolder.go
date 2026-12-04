@@ -72,15 +72,17 @@ func (r *Runner) recordYearFolder(ctx context.Context, id int64, p *fy.PassPlan)
 }
 
 // rememberYearFolder fixes the year's destination folder name when the pass starts copying (P117): at the year's
-// first backup to this destination it is the source folder's own name (FY-3). A failed write is logged; the next
-// copy tries again.
-func (r *Runner) rememberYearFolder(ctx context.Context, row store.Run, p *fy.PassPlan) {
+// first backup to this destination it is the source folder's own name (FY-3). A failed write is returned and the
+// copy must not start: a copy with no name remembered makes the next night read the year as copied before P117
+// (fy.RememberedOrLegacy) and upload it again under the standard name (review R1-12).
+func (r *Runner) rememberYearFolder(ctx context.Context, row store.Run, p *fy.PassPlan) error {
 	if p == nil || p.Remember == "" || p.Missing || len(p.Several) > 0 {
-		return
+		return nil
 	}
 	if err := r.d.Store.RememberYearDestName(ctx, row.Target, row.FY, p.Remember); err != nil {
 		r.d.Log.Warn("year folder name not remembered", applog.KeyRunID, row.ID, "err", err.Error())
-		return
+		return err
 	}
 	p.Remember = ""
+	return nil
 }
