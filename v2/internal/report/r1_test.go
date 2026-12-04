@@ -240,3 +240,27 @@ func TestR1_36_EmptyCurrentYearReportLine(t *testing.T) {
 }
 
 func modelTargetLabel() string { return faults.TargetPhrase(modelTarget) }
+
+// TestR1_36_RunShowsEmptyCurrentYear goes through the real Run: a stored SUCCESS nothing_to_do row of the current
+// year makes the report ATTENTION NEEDED with the status page's text in the mail.
+func TestR1_36_RunShowsEmptyCurrentYear(t *testing.T) {
+	env := tempenv.New(t, tempenv.Options{})
+	ctx := context.Background()
+	sched := ist(2026, 11, 18, 23, 0)
+	if err := env.DB.Write(ctx, func(tx *store.Tx) error {
+		reason := "nothing_to_do"
+		_, err := tx.InsertRun(ctx, store.NewRun{Job: "backup", Target: "cloud", FY: "FY26-27", PassOrder: 1, Trigger: "scheduled",
+			ScheduledFor: sched, Status: "SUCCESS", StatusReason: &reason, AppVersion: runVersion, DetailJSON: "{}", EndedAt: &sched})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s := runSentSender()
+	if st, fault := Run(ctx, runDeps(env, runConfig(), s), KindWeekly, ist(2026, 11, 23, 8, 0)); st != "SUCCESS" || fault != "" {
+		t.Fatalf("Run = (%q, %q)", st, fault)
+	}
+	m := runOneMail(t, s)
+	if !strings.Contains(m.HTML, "ATTENTION NEEDED") || !strings.Contains(m.HTML, "Nothing to back up yet: the folder FY26-27 is empty.") {
+		t.Errorf("subject %q: an empty current-year folder must show ATTENTION NEEDED with the empty-year text", m.Subject)
+	}
+}

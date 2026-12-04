@@ -205,6 +205,9 @@ func TestR1_56_ReportMailRetriedThenIncident(t *testing.T) {
 			!rw.NotBefore.Equal(rows[i-1].EndedAt.Add(report.MailRetryDelay)) {
 			t.Fatalf("try %d: trigger %s reason %v not_before %v, previous end %v", i+1, rw.Trigger, rw.Reason, rw.NotBefore, rows[i-1].EndedAt)
 		}
+		if rw.StartedAt == nil || rw.StartedAt.Before(*rw.NotBefore) {
+			t.Fatalf("try %d started %v, before its not_before %v", i+1, rw.StartedAt, rw.NotBefore)
+		}
 	}
 	inc, err := env.DB.OpenIncidents(ctx, nil)
 	if err != nil {
