@@ -24,6 +24,9 @@ const (
 	KeyClockPause            = "clock_pause" // guard.ClockPause JSON: backups paused by the clock, since when (P29, P55)
 	KeyClockState            = "clock_state" // core/clockwatch: last known good time and the clock episode (P164, P166, P171)
 	KeyDBRestoredFrom        = "db_restored_from"
+	// KeyWebRevokedSessions holds the dashboard cookies ended by POST /logout (UI-L1): JSON {"<token id>":
+	// <expiry unix seconds>}, written and read by web only.
+	KeyWebRevokedSessions = "web_revoked_sessions"
 )
 
 // Key builders matching 03 s3.7.

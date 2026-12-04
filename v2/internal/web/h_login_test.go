@@ -98,7 +98,7 @@ func loginRoutes(d ServerDeps, g *loginGate) []route {
 	return []route{
 		{Pattern: "GET /login", Access: accessPublic, Handler: loginPageHandler()},
 		{Pattern: "POST /login", Access: accessPublic, Handler: loginSubmitHandler(d, g)},
-		{Pattern: "POST /logout", Access: accessViewer, Handler: http.HandlerFunc(logoutHandler)},
+		{Pattern: "POST /logout", Access: accessViewer, Handler: logoutHandler(d)},
 		{Pattern: "GET /static/app.css", Access: accessPublic, Handler: staticCSSHandler()},
 	}
 }

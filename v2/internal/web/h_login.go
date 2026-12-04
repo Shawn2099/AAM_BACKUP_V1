@@ -51,7 +51,16 @@ func loginSubmitHandler(d ServerDeps, g *loginGate) http.Handler {
 
 		res := g.attempt(gs.adminHash, gs.viewerHash, r.PostForm.Get("password"), next, now())
 		if res.Status == http.StatusSeeOther {
-			writeSessionCookie(w, encodeSession(gs.key, res.Claims))
+			value := encodeSession(gs.key, res.Claims)
+			// A login in the same second as a logout of the same role issues the logged-out value again (UI-L1).
+			if d.Store != nil && gs.revoked.isRevoked(value, now()) {
+				if err := unrevokeSession(r.Context(), d.Store, value, now()); err != nil {
+					logOf(d).Error("login", "err", err.Error())
+					writeMessage(w, programErrorMessage())
+					return
+				}
+			}
+			writeSessionCookie(w, value)
 			redirect(w, res.Location, http.StatusSeeOther)
 			return
 		}
