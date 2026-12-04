@@ -53,9 +53,8 @@ type productWatch struct {
 	dbErr      error
 	dbErrSince time.Time // real time the database became unreadable while the service ran
 
-	runnableID    int64
-	runnableSince time.Time // real time
-	runnableNoted bool
+	pending map[string]time.Time // runnable row or due mail action -> real time first seen (runnableMax)
+	noted   map[string]bool
 
 	svcPID    uint32
 	svcStart  time.Time // lab time the current service process started (zero: unknown)
@@ -156,18 +155,40 @@ func (c *controller) observeLapse() timelapse.Observation {
 		obs.RunnableRow = true
 		obs.Note = "database unreadable: " + w.dbErr.Error()
 	}
-	if id := w.snap.Runnable; alive && id != 0 {
-		if id != w.runnableID {
-			w.runnableID, w.runnableSince, w.runnableNoted = id, time.Now(), false
+	// A runnable row, or a mail action whose time has come: the program takes it at its next loop, which a skip
+	// would move to a later point. Each counts as working for runnableMax after it is first seen.
+	var keys []string
+	if id := w.snap.Runnable; id != 0 {
+		keys = append(keys, fmt.Sprintf("row %d runnable", id))
+	}
+	for _, d := range w.snap.Due {
+		keys = append(keys, d.What+" (due "+buildinfo.TS(d.At)+")")
+	}
+	if !alive {
+		keys = nil
+	}
+	if w.pending == nil {
+		w.pending, w.noted = map[string]time.Time{}, map[string]bool{}
+	}
+	live := map[string]bool{}
+	for _, k := range keys {
+		live[k] = true
+		if _, ok := w.pending[k]; !ok {
+			w.pending[k] = time.Now()
 		}
-		if time.Since(w.runnableSince) < runnableMax {
+		if time.Since(w.pending[k]) < runnableMax {
 			obs.RunnableRow = true
-		} else if !w.runnableNoted {
-			w.runnableNoted = true
-			c.logf("row %d runnable for %v without starting: no longer counted as working", id, runnableMax)
+			obs.Note = k
+		} else if !w.noted[k] {
+			w.noted[k] = true
+			c.logf("%s for %v without the program acting: no longer counted as working", k, runnableMax)
 		}
-	} else {
-		w.runnableID = 0
+	}
+	for k := range w.pending {
+		if !live[k] {
+			delete(w.pending, k)
+			delete(w.noted, k)
+		}
 	}
 
 	c.watchdogPass(&obs, now, hist)

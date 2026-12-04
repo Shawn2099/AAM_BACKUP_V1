@@ -28,6 +28,10 @@ type Snapshot struct {
 	// Timers are the program's own future actions: retry not_before, the night window's end of a waiting row,
 	// held-mail release, mail resend after a failed attempt, critical reminder.
 	Timers []timelapse.Timer
+	// Due are mail actions whose time has come and that the program has not taken yet (a held mail not yet
+	// released, a resend or reminder not yet tried). The program takes them at its next light-worker loop or
+	// tick, which a skip would move to a later point: they count as working.
+	Due []timelapse.Timer
 }
 
 // Jobs returns the names of every job in the program's job table (sched.Jobs), once each.
@@ -108,14 +112,17 @@ func read(ctx context.Context, db *store.DB, now time.Time) (Snapshot, error) {
 			}
 			if last != nil {
 				s.add(now, last.CreatedAt.Add(notify.MailResendAfter), "mail "+inc.Key+" resent")
+			} else {
+				s.add(now, inc.OpenedAt, "mail "+inc.Key+" first")
 			}
 			continue
 		}
 		if inc.LastSentAt == nil {
 			continue
 		}
-		if at, ok := notify.NextRepeatAt(inc.Class, inc.Kind, inc.Critical, *inc.FirstMailedAt, *inc.LastSentAt, inc.Sends); ok {
-			s.add(now, at, "reminder "+inc.Key)
+		at, ok := notify.NextRepeatAt(inc.Class, inc.Kind, inc.Critical, *inc.FirstMailedAt, *inc.LastSentAt, inc.Sends)
+		if !ok {
+			continue
 		}
 		last, err := db.LastSendAttemptFor(ctx, inc.Key)
 		if err != nil {
@@ -123,6 +130,8 @@ func read(ctx context.Context, db *store.DB, now time.Time) (Snapshot, error) {
 		}
 		if last != nil && last.Outcome != string(mail.SENT) && last.CreatedAt.After(*inc.LastSentAt) {
 			s.add(now, last.CreatedAt.Add(notify.MailResendAfter), "reminder "+inc.Key+" resent")
+		} else {
+			s.add(now, at, "reminder "+inc.Key)
 		}
 	}
 	closed, err := db.ClosedWithoutResolved(ctx, now.Add(-8*24*time.Hour))
@@ -130,11 +139,18 @@ func read(ctx context.Context, db *store.DB, now time.Time) (Snapshot, error) {
 		return s, err
 	}
 	for _, inc := range closed {
+		// The closes that never mean a RESOLVED mail (notify.flushResolved).
+		if inc.ClosedAt == nil || !faults.Mailed(inc.FaultCode) || (inc.CloseNote != nil && (*inc.CloseNote == "dest_off_approved" || *inc.CloseNote == "install_check_ok")) {
+			continue
+		}
 		last, err := db.LastSendAttemptFor(ctx, inc.Key)
 		if err != nil {
 			return s, err
 		}
-		if last != nil && inc.ClosedAt != nil && !last.CreatedAt.Before(*inc.ClosedAt) && last.Outcome != string(mail.SENT) {
+		switch {
+		case last == nil || last.CreatedAt.Before(*inc.ClosedAt):
+			s.add(now, *inc.ClosedAt, "RESOLVED mail "+inc.Key)
+		case last.Outcome != string(mail.SENT):
 			s.add(now, last.CreatedAt.Add(notify.MailResendAfter), "RESOLVED mail "+inc.Key+" resent")
 		}
 	}
@@ -150,9 +166,11 @@ func read(ctx context.Context, db *store.DB, now time.Time) (Snapshot, error) {
 	return s, nil
 }
 
-// add keeps a timer that is still to come.
+// add keeps a mail timer: still to come (Timers) or come and not yet acted on (Due).
 func (s *Snapshot) add(now, at time.Time, what string) {
 	if at.After(now) {
 		s.Timers = append(s.Timers, timelapse.Timer{At: at, What: what})
+	} else {
+		s.Due = append(s.Due, timelapse.Timer{At: at, What: what})
 	}
 }
