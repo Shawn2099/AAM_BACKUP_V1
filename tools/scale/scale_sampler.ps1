@@ -17,7 +17,7 @@ if ($PidFile) { Set-Content -Path $PidFile -Value $PID -Encoding ASCII }
 if (-not (Test-Path $Out)) {
     Add-Content -Path $Out -Value 'time,kind,pid,name,cpu_s,ws_mb,private_mb,read_mb,write_mb,machine_cpu_pct,disk_busy_pct,disk_queue' -Encoding ASCII
 }
-$h, $m = $StopAt.Split(':'); $stopMin = [int]$h * 60 + [int]$m
+if ($StopAt -ne 'never') { $h, $m = $StopAt.Split(':'); $stopMin = [int]$h * 60 + [int]$m } else { $stopMin = 99999 }
 $binLow = $Bin.ToLower()
 $idle = 0
 while ($true) {

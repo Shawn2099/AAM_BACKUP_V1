@@ -36,7 +36,12 @@ param(
     [int]$Port = 18980,
     [string]$HardStop = '21:50',
     [int]$AffinityMask = 5,        # logical CPUs 0 and 2 = two physical cores of the i7-7700 (client has 2 cores)
-    [string]$Python = 'C:\Program Files\Python312\python.exe'
+    [string]$Python = 'C:\Program Files\Python312\python.exe',
+    # P250 (owner, 2026-12-04): run the remaining steps straight through the night. -NoLimits lifts the hard stop,
+    # every per-step latest start and the sampler stop for this run only; -Priority sets the launcher and every
+    # process it starts (aam, rclone, python; children inherit) so the real 23:00 night is not starved.
+    [switch]$NoLimits,
+    [ValidateSet('Normal', 'BelowNormal', 'Idle')] [string]$Priority = 'Normal'
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -88,13 +93,14 @@ if (Test-Path $pidFile) {
     }
 }
 Set-Content -Path $pidFile -Value $PID -Encoding ASCII
-Status "launcher pid ${PID}: name $Name, files $Files, root $Root, dest $DestRoot, kit $Kit, hard stop $HardStop, affinity $AffinityMask"
+try { (Get-Process -Id $PID).PriorityClass = $Priority } catch { }
+Status "launcher pid ${PID}: name $Name, files $Files, root $Root, dest $DestRoot, kit $Kit, hard stop $(if ($NoLimits) {'NONE (-NoLimits)'} else {$HardStop}), affinity $AffinityMask, priority $Priority, latest-start limits $(if ($NoLimits) {'LIFTED (-NoLimits)'} else {'on'})"
 
 # ---------- sampler (detached, its own process) ----------
 $samplerPid = Join-Path $Launcher 'sampler.pid'
 $sp = if (Test-Path $samplerPid) { Get-Content $samplerPid | Select-Object -First 1 } else { '' }
 if (-not ($sp -and (Get-CimInstance Win32_Process -Filter "ProcessId=$sp" -ErrorAction SilentlyContinue))) {
-    $scmd = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$Kit\scale_sampler.ps1`" -Bin `"$Bin`" -Out `"$Evidence\samples_$Name.csv`" -LauncherPid $PID -PidFile `"$samplerPid`" -StopAt 22:05"
+    $scmd = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$Kit\scale_sampler.ps1`" -Bin `"$Bin`" -Out `"$Evidence\samples_$Name.csv`" -LauncherPid $PID -PidFile `"$samplerPid`" -StopAt $(if ($NoLimits) {'never'} else {'22:05'})"
     $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $scmd; CurrentDirectory = $Kit }
     Status "sampler started pid $($r.ProcessId) (exit code of create $($r.ReturnValue))"
 }
@@ -244,10 +250,11 @@ function RunTimed([string]$file, [string]$argLine, [string]$out, [bool]$pin) {
     $env:AAM_LAB_FILE = $LabFile
     $p = Start-Process -FilePath $file -ArgumentList $argLine -RedirectStandardOutput $out -RedirectStandardError "$out.err" -PassThru -NoNewWindow
     $null = $p.Handle   # keeps the exit code readable after exit
+    if ($Priority -ne 'Normal') { try { $p.PriorityClass = $Priority } catch { Status "priority not set: $_" } }
     if ($pin) { try { $p.ProcessorAffinity = [IntPtr]$AffinityMask } catch { Status "affinity not set: $_" } }
     Status "  pid $($p.Id): $file $argLine"
     while (-not $p.WaitForExit(30000)) {
-        if ((NowMin) -ge (Minutes $HardStop)) {
+        if (-not $NoLimits -and (NowMin) -ge (Minutes $HardStop)) {
             Status "  HARD STOP $HardStop reached: killing pid $($p.Id) and its children (taskkill /T /F /PID)"
             & taskkill.exe /T /F /PID $p.Id | Out-Null
             $p.WaitForExit(60000) | Out-Null
@@ -339,7 +346,7 @@ foreach ($s in $steps) {
     $done = Join-Path $StepsDir "$($s.n).done"
     if (Test-Path $done) { continue }
     if (Test-Path $StopFile) { Status "STOP: $StopFile found before step $($s.n): $((Get-Content $StopFile -Raw).Trim())"; $exitCode = 2; break }
-    if ((NowMin) -ge (Minutes $s.latest)) { Status "DEFERRED: step $($s.n) may not start after $($s.latest) box time; resume tomorrow (daytime)"; $exitCode = 3; break }
+    if (-not $NoLimits -and (NowMin) -ge (Minutes $s.latest)) { Status "DEFERRED: step $($s.n) may not start after $($s.latest) box time; resume tomorrow (daytime)"; $exitCode = 3; break }
     if ($s.n -ne 'setup') { EnsureLoopbackIP; KeepDisabled }
     L20Check
     $out = Join-Path $Launcher "$($s.n).out"
