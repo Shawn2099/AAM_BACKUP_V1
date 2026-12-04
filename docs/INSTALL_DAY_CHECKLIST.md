@@ -45,6 +45,8 @@ For the owner and the staff doing the install by remote desktop. Do the steps in
     - Never switch to whole-folder mode with an archive inside the program's destination root (whole mode syncs the root).
 - [ ] **Do not touch the current year's folder(s)** on the destinations, and do not copy them by hand. Install may go ahead with empty destinations for them: the program does the first copies.
 - [ ] **Tell the client (and write it in the notes):** the first cloud copy of the current year may take days (about 8 h at 100 Mbit/s up to about 81 h at 10 Mbit/s for the whole 366 GB drive, of which the current year is a share; survey item 12). The NAS copy is faster. Until the first copies finish, nights stopped by the time limit during the first upload show "Not yet: the first upload is still running" with bytes done, raise no incident and send no mail or morning "backup overdue" mail. Real failures (files that could not be copied, guard blocks, a server that did not run for 2 nights) still alert. Test: `TestPilot_FirstUploadNightsQuietThenSuccess` (`v2/internal/core/runner/first_upload_nights_test.go`). Office hours are not limited (no bandwidth change, P249).
+- [ ] **Tell the client (P253), in these words:** on the night of 1 April the program makes a final backup of last year's folder and then stops backing it up. Any change to last year's folder after that is NOT backed up, and there is no warning. Save new work in the new year's folder. If you must change last year's files after 1 April, tell us first.
+- [ ] **Tell the client (one line):** do not save work in next year's folder before 1 January (or the date set in Settings); files saved there earlier are not backed up until then.
 - [ ] After the first night, step I and L: both destinations show the current year, no second folder for a year, `aam doctor` row `first_upload` passes when the copy is done.
 
 ## E. Install with the wizard (`RUNBOOK.md` section 6, "Wizard"; `WIZARD_REHEARSAL.md`; the client install uses the wizard, P250; *not yet shown on a machine: the client install is its first fresh run*)
@@ -68,6 +70,9 @@ Run `AAMBackupSetup-<version>.exe` as administrator in the remote desktop sessio
 | NAS wake-up | MAC and broadcast | **both empty** until proof 5 has passed (step J) |
 
 Schedules are not asked: 23:00 is the default (P193).
+
+- [ ] **Schedules:** keep the default (NAS and cloud both daily 23:00; the NAS runs first) or set the NAS a few minutes before the cloud; never the cloud first (P253).
+- [ ] **Financial year > Overlap starts:** default 01-01; set 03-31 if the client wants one year at a time (owner choice per client).
 
 - [ ] NAS user entered as `NASNAME\user` (the NAS computer name, for example `nas-server\aambackup`), never a bare `aambackup` (Windows error 1312, F-7). A bare name is qualified with the NAS computer name; with an IP in the NAS path a bare name is sent unchanged, so give `NASNAME\user`.
 - [ ] Install report read, every `!!! WARNING` block explained (`%ProgramData%\AAM\install-report-<time>.txt`). A failed check does not stop the install (P197).
