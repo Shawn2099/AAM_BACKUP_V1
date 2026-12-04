@@ -15,6 +15,7 @@ import (
 	"aam/internal/buildinfo"
 	"aam/internal/config"
 	"aam/internal/core/faults"
+	"aam/internal/core/schedule"
 	"aam/internal/core/status"
 	"aam/internal/core/verify"
 	"aam/internal/mail"
@@ -1058,12 +1059,33 @@ func (n *Notifier) SendReport(ctx context.Context, r ReportMail) (ReportResult, 
 
 // ReleaseDueHolds clears expired holds whose follow-up is QUEUED, terminal non-good, or missing (DB only, no network).
 func (n *Notifier) ReleaseDueHolds(ctx context.Context, now time.Time) (int, error) {
-	released, err := n.releaseDueHolds(ctx, now)
+	_, tolerate := n.clockView(ctx, now)
+	released, err := n.releaseDueHolds(ctx, now, tolerate)
 	return len(released), err
 }
 
-// releaseDueHolds is ReleaseDueHolds that also returns the keys it released.
-func (n *Notifier) releaseDueHolds(ctx context.Context, now time.Time) (map[string]bool, error) {
+// clockView reads the stored clock state (settings clock_state, written by core/clockwatch) for the mail rules
+// of PB2: episodeOpen pauses reminders and RESOLVED retries; tolerate lets a stamp dated more than
+// schedule.FutureTolerance ahead be ignored (schedule.ToleratesFutureStamps). A state that cannot be read or
+// parsed gives neither, which is the behaviour from before these rules.
+func (n *Notifier) clockView(ctx context.Context, now time.Time) (episodeOpen, tolerate bool) {
+	if n.d.DB == nil {
+		return false, false
+	}
+	st, err := n.d.DB.ClockState(ctx)
+	if err != nil {
+		if n.d.Log != nil {
+			n.d.Log.Warn("clock state unreadable: mail timing rules for a wrong clock not applied", applog.KeyEvent, applog.EvIncident, "err", err.Error())
+		}
+		return false, false
+	}
+	return st.EpisodeOpen(), st.ToleratesFutureStamps(now)
+}
+
+// releaseDueHolds is ReleaseDueHolds that also returns the keys it released. With tolerate, a hold dated more
+// than schedule.FutureTolerance ahead (written while the clock was ahead) is expired too (PB2): it cannot be
+// true. One mail, perhaps early.
+func (n *Notifier) releaseDueHolds(ctx context.Context, now time.Time, tolerate bool) (map[string]bool, error) {
 	released := map[string]bool{}
 	if n.d.DB == nil {
 		return released, nil
@@ -1071,6 +1093,13 @@ func (n *Notifier) releaseDueHolds(ctx context.Context, now time.Time) (map[stri
 	expired, err := n.d.DB.HeldExpired(ctx, now)
 	if err != nil {
 		return nil, err
+	}
+	if tolerate {
+		future, err := n.d.DB.HeldAfter(ctx, schedule.FutureLimit(now))
+		if err != nil {
+			return nil, err
+		}
+		expired = append(expired, future...)
 	}
 	for _, inc := range expired {
 		if inc.FollowupRunID != nil {
@@ -1099,6 +1128,11 @@ func (n *Notifier) releaseDueHolds(ctx context.Context, now time.Time) (map[stri
 // Dashboard-only incidents (C1, faults.Mailed) are never mailed.
 // While the auth banner (535) is set, Flush makes one send attempt; if that attempt fails the
 // banner stays set and the rest of the round is skipped (spec 14 s6.11, s6.12 step 4, s10).
+//
+// The clock (PB2, P231): while a clock episode is open, Flush sends first mails only (the clock mail must go
+// out); reminders and RESOLVED retries wait, because their stamps were written under another clock. Otherwise,
+// when the clock is trusted (clockView), a stamp dated more than schedule.FutureTolerance ahead never holds a
+// mail back: it was written while the clock was ahead, and the next attempt writes a true one (TIME-5).
 func (n *Notifier) Flush(ctx context.Context) error {
 	if n.d.DB == nil {
 		return nil
@@ -1107,7 +1141,8 @@ func (n *Notifier) Flush(ctx context.Context) error {
 	// database send claim, so a slow SMTP server does not hold up the workers' raises.
 	n.sendMu.Lock()
 	now := n.now()
-	released, err := n.releaseDueHolds(ctx, now)
+	episodeOpen, tolerate := n.clockView(ctx, now)
+	released, err := n.releaseDueHolds(ctx, now, tolerate)
 	var open []store.Incident
 	if err == nil {
 		open, err = n.d.DB.OpenIncidents(ctx, nil)
@@ -1135,7 +1170,7 @@ func (n *Notifier) Flush(ctx context.Context) error {
 				if err != nil {
 					continue
 				}
-				if last != nil && now.Sub(last.CreatedAt) < MailResendAfter {
+				if last != nil && now.Sub(last.CreatedAt) < MailResendAfter && !schedule.IgnoreFutureStamp(last.CreatedAt, now, tolerate) {
 					continue
 				}
 			}
@@ -1147,12 +1182,13 @@ func (n *Notifier) Flush(ctx context.Context) error {
 			}
 			continue
 		}
-		if inc.LastSentAt != nil {
+		if inc.LastSentAt != nil && !episodeOpen {
 			if nextAt, ok := NextRepeatAt(inc.Class, inc.Kind, inc.Critical, *inc.FirstMailedAt, *inc.LastSentAt, inc.Sends); ok {
-				if !now.Before(nextAt) {
+				// A last mail dated in the future (clock was ahead) does not put the reminder off (PB2).
+				if !now.Before(nextAt) || schedule.IgnoreFutureStamp(*inc.LastSentAt, now, tolerate) {
 					// A2: a reminder that did not go out is tried again only MailResendAfter after the failed
 					// attempt, as a first mail is, not on every flush.
-					if n.reminderCoolingDown(ctx, inc, now) {
+					if n.reminderCoolingDown(ctx, inc, now, tolerate) {
 						continue
 					}
 					rem := fmt.Sprintf("First reported %s. Reminder %d.", buildinfo.TS(*inc.FirstMailedAt), inc.Sends)
@@ -1166,10 +1202,10 @@ func (n *Notifier) Flush(ctx context.Context) error {
 			}
 		}
 	}
-	if authBlocked && attempted {
+	if (authBlocked && attempted) || episodeOpen {
 		return nil
 	}
-	return n.flushResolved(ctx, now)
+	return n.flushResolved(ctx, now, tolerate)
 }
 
 // resolvedRetryWindow is how long after it closed an incident's unsent RESOLVED mail is still retried.
@@ -1177,8 +1213,10 @@ const resolvedRetryWindow = 7 * 24 * time.Hour
 
 // flushResolved sends the RESOLVED mail of a mailed incident that closed while its first RESOLVED attempt
 // failed (R4-6): the row is closed, so the open-incident loop never sees it. It uses the same resend rule as a
-// first mail (MailResendAfter after the last failed attempt) and makes at most one attempt per round.
-func (n *Notifier) flushResolved(ctx context.Context, now time.Time) error {
+// first mail (MailResendAfter after the last failed attempt) and makes at most one attempt per round. With
+// tolerate (PB2), an attempt dated in the future does not cool, and a close dated in the future cannot order the
+// attempts: then a RESOLVED mail sent after the close is recognised by being the newest attempt.
+func (n *Notifier) flushResolved(ctx context.Context, now time.Time, tolerate bool) error {
 	list, err := n.d.DB.ClosedWithoutResolved(ctx, now.Add(-resolvedRetryWindow))
 	if err != nil {
 		return err
@@ -1198,9 +1236,19 @@ func (n *Notifier) flushResolved(ctx context.Context, now time.Time) error {
 		if n.destOff(inc.Target) || !faults.Mailed(inc.FaultCode) || !shouldSendResolved(inc.Class, note) {
 			continue
 		}
+		closedFuture := inc.ClosedAt != nil && schedule.IgnoreFutureStamp(*inc.ClosedAt, now, tolerate)
 		cooling := func() bool {
 			last, err := n.d.DB.LastSendAttemptFor(ctx, inc.Key)
-			return err == nil && last != nil && inc.ClosedAt != nil && !last.CreatedAt.Before(*inc.ClosedAt) && now.Sub(last.CreatedAt) < MailResendAfter
+			if err != nil || last == nil || inc.ClosedAt == nil {
+				return false
+			}
+			if closedFuture && last.Kind == "RESOLVED" && last.Outcome == string(mail.SENT) {
+				return true // sent after the close; the query cannot see it because closed_at is in the future
+			}
+			if schedule.IgnoreFutureStamp(last.CreatedAt, now, tolerate) {
+				return false
+			}
+			return (closedFuture || !last.CreatedAt.Before(*inc.ClosedAt)) && now.Sub(last.CreatedAt) < MailResendAfter
 		}
 		if cooling() {
 			continue
@@ -1220,13 +1268,19 @@ func (n *Notifier) flushResolved(ctx context.Context, now time.Time) error {
 }
 
 // reminderCoolingDown reports whether the newest send attempt of inc failed after its last sent mail and less
-// than MailResendAfter ago (A2). An unreadable history does not block the reminder.
-func (n *Notifier) reminderCoolingDown(ctx context.Context, inc store.Incident, now time.Time) bool {
+// than MailResendAfter ago (A2). An unreadable history does not block the reminder. With tolerate (PB2), a stamp
+// dated in the future is ignored: an attempt so dated does not cool, and a last mail so dated does not hide the
+// true attempts made since (they would otherwise never count as "after" it, and the reminder would be tried on
+// every flush).
+func (n *Notifier) reminderCoolingDown(ctx context.Context, inc store.Incident, now time.Time, tolerate bool) bool {
 	last, err := n.d.DB.LastSendAttemptFor(ctx, inc.Key)
 	if err != nil || last == nil || last.Outcome == string(mail.SENT) {
 		return false
 	}
-	if inc.LastSentAt != nil && !last.CreatedAt.After(*inc.LastSentAt) {
+	if schedule.IgnoreFutureStamp(last.CreatedAt, now, tolerate) {
+		return false
+	}
+	if inc.LastSentAt != nil && !schedule.IgnoreFutureStamp(*inc.LastSentAt, now, tolerate) && !last.CreatedAt.After(*inc.LastSentAt) {
 		return false
 	}
 	return now.Sub(last.CreatedAt) < MailResendAfter

@@ -219,6 +219,19 @@ func heldExpiredQ(ctx context.Context, q rowsQuerier, now time.Time) ([]Incident
 	return scanIncidents(rows)
 }
 
+// HeldAfter returns open incidents whose held_until is strictly after limit. notify uses it to release a hold
+// dated in the future, written while the clock was ahead (PB2).
+func (d *DB) HeldAfter(ctx context.Context, limit time.Time) ([]Incident, error) {
+	rows, err := d.r.QueryContext(ctx, `
+		SELECT `+incidentCols+`
+		FROM incidents WHERE closed_at IS NULL AND held_until IS NOT NULL AND held_until > ?`, buildinfo.TS(limit))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanIncidents(rows)
+}
+
 // IncidentsByFollowup returns open incidents linked to followup_run_id.
 func (d *DB) IncidentsByFollowup(ctx context.Context, runID int64) ([]Incident, error) {
 	return incidentsByFollowupQ(ctx, d.r, runID)
