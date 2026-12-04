@@ -1,5 +1,7 @@
 # Build progress and hand-over (updated 2026-12-03, late)
 
+> **Superseded.** This file is no longer the resume point. The current state is the top section of `docs/STATUS.md` and section 0 of `docs/PLAN.md`. The content below is kept as history.
+
 This file is the place to resume from if the session ends. Branch `aam-rclone-go`, all commits pushed. Target: Windows Server 2016 only for version 1. Decisions are in `DECISIONS.md` (through P157), the design in `ARCHITECTURE.md` (draft 7 marks), the plan in `PLAN.md`, the simulation in `SIMULATION.md` and `HARNESS.md`, UI work deferred to `UI.md` (rows 1 to 42).
 
 ## Latest state (2026-12-03, second session). This section overrides the older sections below

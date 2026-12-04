@@ -357,6 +357,7 @@ The scheduler queues nothing (backups, reports, maintenance) while the clock is 
   - `--files-from-raw` cannot be combined with excludes. The list is explicit, so none are needed.
 - **Weekly:** a full `rclone check --combined`. The old year's final backup includes one (P84).
   - **[d6] Same snapshot as that night's backup (P118).** The weekly check follows that destination's backup and reads the same snapshot, so every difference is a real fault. With a fresh snapshot, files staff changed in between would look the same as damage. If the backup did not end SUCCESS or SKIPPED_FILES, the check waits for the next night.
+  - If a weekly check night leaves no record (missed, failed before the check, or a clock pause), the next full check comes a week later. A destination can therefore go 14 days without one.
   - **[d6] "Verify now"** in the daytime uses a fresh snapshot. Differences in files changed after the last good backup are listed as "changed since backup"; they are not faults and are not repaired.
 - **Self-repair (P99):**
   1. Take the paths marked `*` (different) or `+` (missing at the destination) from the check file.

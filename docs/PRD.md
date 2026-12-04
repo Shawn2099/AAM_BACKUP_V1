@@ -128,7 +128,7 @@ Each destination keeps its own list of **open years**; every backup covers all o
 
 ## Out of scope for now
 
-Restore features (P20), bulk backup of old years (P23; done by hand outside the program, P178), watching retired years for changes (P13), running an outside heartbeat service of our own (the first version can ping one; using it is optional, P100), the large first upload, handled as a separate task (P58), ransomware protection (P9), UI redesign (C5).
+Restore of single files or older versions by the program (P20, narrowed by P214: the program restores a whole year folder only, and support restores the rest by hand), bulk backup of old years (P23; done by hand outside the program, P178), watching retired years for changes (P13), running an outside heartbeat service of our own (the first version can ping one; using it is optional, P100), the large first upload, handled as a separate task (P58), ransomware protection (P9), UI redesign (C5).
 
 ## 9. Open items
 
