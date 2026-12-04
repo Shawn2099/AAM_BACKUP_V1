@@ -76,7 +76,7 @@ nas_user = 'DESKTOP-N7II2M6\aambackup'
 judge_at = "07:30"
 
 
-# 2026-12-07: a partner denies read on a changed FY26-27 file (P70)
+# 2026-12-07: regression guard (F6): a partner denies read on a changed FY26-27 file; the service reads with SeBackupPrivilege
 [[events]]
 day = 4
 at = "11:15"
@@ -242,6 +242,14 @@ actor = "cloud"
 event = "object_changed"
 params = { count = 2, year = 'FY26-27' }
 
+# 2027-01-13: one larger file, 40 MB, in the current year (F13)
+[[events]]
+day = 41
+at = "15:00"
+actor = "office"
+event = "save_file"
+params = { size = '40MB' }
+
 # 2027-01-17: mail login refused (L05)
 [[events]]
 day = 45
@@ -258,13 +266,21 @@ actor = "office"
 event = "deny_folder"
 params = { hours = 20.0, year = 'FY26-27' }
 
-# 2027-02-01: same file denied 4 nights (L10)
+# 2027-02-01: VSS off 4 nights (given back to the machine during the L20 hold)
+[[events]]
+day = 60
+at = "10:25"
+actor = "server"
+event = "vss_disabled"
+params = { hours = 92.0 }
+
+# 2027-02-01: same file locked 4 nights (L10)
 [[events]]
 day = 60
 at = "10:30"
 actor = "office"
-event = "deny_file"
-params = { hours = 92.0, change = true, year = 'FY26-27' }
+event = "lock_file"
+params = { lock = 'exclusive', hours = 92.0, change = true, year = 'FY26-27' }
 
 # 2027-02-09: power cut #2 at the cloud snapshot step
 [[events]]
@@ -280,6 +296,29 @@ at = "16:00"
 actor = "office"
 event = "tally_overnight"
 params = { lock = 'exclusive' }
+
+# 2027-02-23: server off for a few minutes after the night
+[[events]]
+day = 82
+at = "08:20"
+actor = "server"
+event = "off"
+params = { hours = 0.33 }
+
+# 2027-02-23: it boots with the clock reset (CMOS battery)
+[[events]]
+day = 82
+at = "08:30"
+actor = "clock"
+event = "cmos"
+params = { date = '2019-01-01' }
+
+# 2027-02-24: clock fixed a day later
+[[events]]
+day = 83
+at = "10:00"
+actor = "clock"
+event = "fix"
 
 # 2027-03-03: server off 9 days (L02 9-day outage)
 [[events]]
@@ -303,6 +342,14 @@ at = "20:00"
 actor = "nas"
 event = "unreachable"
 params = { hours = 984.0 }
+
+# 2027-04-01: a late file saved in the old year (F13)
+[[events]]
+day = 119
+at = "11:00"
+actor = "office"
+event = "save_file"
+params = { year = 'FY26-27' }
 
 # 2027-04-12: power cut #3 after the cloud copy
 [[events]]
@@ -341,6 +388,14 @@ day = 168
 at = "13:00"
 actor = "clock"
 event = "fix"
+
+# 2027-05-28: server off for the weekend (F13)
+[[events]]
+day = 176
+at = "19:00"
+actor = "server"
+event = "off"
+params = { hours = 60.75 }
 
 # 2027-06-04: internet down for a weekend (L05); back at 07:45 Monday, clear of the 07:00 watchdog check and the 08:00 weekly report (timer lint)
 [[events]]
@@ -507,13 +562,21 @@ actor = "server"
 event = "power_cut"
 params = { after_step = 'S7a', edge = 'start', target = 'cloud', delay_s = 0.0 }
 
-# 2028-03-30: a file unreadable all April (L07 held variant)
+# 2028-03-30: VSS off all April (given back to the machine during the L20 hold)
+[[events]]
+day = 483
+at = "09:55"
+actor = "server"
+event = "vss_disabled"
+params = { hours = 800.0 }
+
+# 2028-03-30: a file locked all April (L07 held variant)
 [[events]]
 day = 483
 at = "10:00"
 actor = "office"
-event = "deny_file"
-params = { hours = 800.0, change = true, year = 'FY 27-28' }
+event = "lock_file"
+params = { lock = 'exclusive', hours = 800.0, change = true, year = 'FY 27-28' }
 
 # 2028-04-01: internet time wrong on 1 April
 [[events]]
@@ -712,7 +775,7 @@ note = 'Sunday: the cloud full check night (P208)'
 # row of lab day 4 (2026-12-07, Mon)
 [[expectations]]
 day = 5
-note = 'night 4: both SKIPPED_FILES naming only the denied file; no mail (LCK-01 needs 3 nights)'
+note = 'night 4: the denied file is still read (SeBackupPrivilege, triage F6): both SUCCESS, the new version copied (judge); no mail'
 
 # row of lab day 5 (2026-12-08, Tue)
 [[expectations]]
@@ -790,159 +853,518 @@ note = 'New Year 1, server on: nothing new on 31 December, one year open (P181)'
 # row of lab day 29 (2027-01-01, Fri)
 [[expectations]]
 day = 30
+years = { "FY27-28/source" = "folder" }
 note = 'FY27-28 active from 1 January: the staffs FY 27-28 used, no second folder (P182); two passes per destination'
+
+# row of lab day 30 (2027-01-02, Sat)
+[[expectations]]
+day = 31
+years = { "FY27-28/source" = "folder" }
+
+# row of lab day 31 (2027-01-03, Sun)
+[[expectations]]
+day = 32
+years = { "FY27-28/source" = "folder" }
+
+# row of lab day 32 (2027-01-04, Mon)
+[[expectations]]
+day = 33
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 
 # row of lab day 33 (2027-01-05, Tue)
 [[expectations]]
 day = 34
 mails = ["AAM-DEL-01", "AAM-DEL-01"]
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 34 (2027-01-06, Wed)
+[[expectations]]
+day = 35
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 35 (2027-01-07, Thu)
+[[expectations]]
+day = 36
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 36 (2027-01-08, Fri)
+[[expectations]]
+day = 37
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 37 (2027-01-09, Sat)
+[[expectations]]
+day = 38
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 
 # row of lab day 38 (2027-01-10, Sun)
 [[expectations]]
 day = 39
 statuses = { cloud = 'any' }
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 39 (2027-01-11, Mon)
+[[expectations]]
+day = 40
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 40 (2027-01-12, Tue)
+[[expectations]]
+day = 41
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 41 (2027-01-13, Wed)
+[[expectations]]
+day = 42
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+note = 'the 40 MB file copied to both (judge)'
+
+# row of lab day 42 (2027-01-14, Thu)
+[[expectations]]
+day = 43
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 43 (2027-01-15, Fri)
+[[expectations]]
+day = 44
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 44 (2027-01-16, Sat)
+[[expectations]]
+day = 45
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 45 (2027-01-17, Sun)
+[[expectations]]
+day = 46
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 
 # row of lab day 46 (2027-01-18, Mon)
 [[expectations]]
 day = 47
 mails = ["-report:weekly"]
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 note = 'weekly report held: mail login refused'
 
 # row of lab day 47 (2027-01-19, Tue)
 [[expectations]]
 day = 48
 mails = ["report:weekly"]
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 note = 'held weekly report sent once after 12:00'
+
+# row of lab day 48 (2027-01-20, Wed)
+[[expectations]]
+day = 49
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 49 (2027-01-21, Thu)
+[[expectations]]
+day = 50
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 
 # row of lab day 50 (2027-01-22, Fri)
 [[expectations]]
 day = 51
 statuses = { nas = 'any', cloud = 'any' }
 mails = ["?"]
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 note = 'denied folder: copy at the destination untouched (judge); mail not fixed by the docs for one night'
+
+# row of lab day 51 (2027-01-23, Sat)
+[[expectations]]
+day = 52
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 52 (2027-01-24, Sun)
+[[expectations]]
+day = 53
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 53 (2027-01-25, Mon)
+[[expectations]]
+day = 54
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 54 (2027-01-26, Tue)
+[[expectations]]
+day = 55
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 55 (2027-01-27, Wed)
+[[expectations]]
+day = 56
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 56 (2027-01-28, Thu)
+[[expectations]]
+day = 57
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 57 (2027-01-29, Fri)
+[[expectations]]
+day = 58
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 58 (2027-01-30, Sat)
+[[expectations]]
+day = 59
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 59 (2027-01-31, Sun)
+[[expectations]]
+day = 60
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 60 (2027-02-01, Mon)
+[[expectations]]
+day = 61
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+note = 'no snapshot: the locked file skipped and named by both (P70)'
+
+# row of lab day 61 (2027-02-02, Tue)
+[[expectations]]
+day = 62
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+note = 'no snapshot: the locked file skipped and named by both (P70)'
 
 # row of lab day 62 (2027-02-03, Wed)
 [[expectations]]
 day = 63
-mails = ["AAM-LCK-01"]
-note = 'third night: LCK-01 critical'
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+note = 'no snapshot: the locked file skipped and named by both (P70); third night: LCK-01 critical, per destination'
+
+# row of lab day 63 (2027-02-04, Thu)
+[[expectations]]
+day = 64
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+note = 'no snapshot: the locked file skipped and named by both (P70)'
 
 # row of lab day 64 (2027-02-05, Fri)
 [[expectations]]
 day = 65
-mails = ["RESOLVED:AAM-LCK-01"]
-note = 'access back: copied, resolved'
+mails = ["?"]
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+note = 'lock and VSS back: copied, resolved'
+
+# row of lab day 65 (2027-02-06, Sat)
+[[expectations]]
+day = 66
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 66 (2027-02-07, Sun)
+[[expectations]]
+day = 67
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 67 (2027-02-08, Mon)
+[[expectations]]
+day = 68
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 68 (2027-02-09, Tue)
+[[expectations]]
+day = 69
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 69 (2027-02-10, Wed)
+[[expectations]]
+day = 70
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 70 (2027-02-11, Thu)
+[[expectations]]
+day = 71
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 71 (2027-02-12, Fri)
+[[expectations]]
+day = 72
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 72 (2027-02-13, Sat)
+[[expectations]]
+day = 73
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 73 (2027-02-14, Sun)
+[[expectations]]
+day = 74
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 74 (2027-02-15, Mon)
+[[expectations]]
+day = 75
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 75 (2027-02-16, Tue)
+[[expectations]]
+day = 76
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 76 (2027-02-17, Wed)
+[[expectations]]
+day = 77
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 77 (2027-02-18, Thu)
+[[expectations]]
+day = 78
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 78 (2027-02-19, Fri)
+[[expectations]]
+day = 79
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 79 (2027-02-20, Sat)
+[[expectations]]
+day = 80
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 80 (2027-02-21, Sun)
+[[expectations]]
+day = 81
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 81 (2027-02-22, Mon)
+[[expectations]]
+day = 82
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 82 (2027-02-23, Tue)
+[[expectations]]
+day = 83
+statuses = { nas = 'none', cloud = 'none' }
+mails = ["AAM-CLK-03"]
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+note = 'CMOS boot: clock pause, one critical mail; the night does not run'
+
+# row of lab day 83 (2027-02-24, Wed)
+[[expectations]]
+day = 84
+mails = ["?"]
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+note = 'clock fixed: RESOLVED:AAM-CLK-03; normal night'
+
+# row of lab day 84 (2027-02-25, Thu)
+[[expectations]]
+day = 85
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 85 (2027-02-26, Fri)
+[[expectations]]
+day = 86
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 86 (2027-02-27, Sat)
+[[expectations]]
+day = 87
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 87 (2027-02-28, Sun)
+[[expectations]]
+day = 88
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 88 (2027-03-01, Mon)
+[[expectations]]
+day = 89
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 89 (2027-03-02, Tue)
+[[expectations]]
+day = 90
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 
 # row of lab day 90 (2027-03-03, Wed)
 [[expectations]]
 day = 91
 statuses = { nas = 'none', cloud = 'none' }
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 
 # row of lab day 91 (2027-03-04, Thu)
 [[expectations]]
 day = 92
 statuses = { nas = 'none', cloud = 'none' }
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 
 # row of lab day 92 (2027-03-05, Fri)
 [[expectations]]
 day = 93
 statuses = { nas = 'none', cloud = 'none' }
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 
 # row of lab day 93 (2027-03-06, Sat)
 [[expectations]]
 day = 94
 statuses = { nas = 'none', cloud = 'none' }
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 
 # row of lab day 94 (2027-03-07, Sun)
 [[expectations]]
 day = 95
 statuses = { nas = 'none', cloud = 'none' }
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 
 # row of lab day 95 (2027-03-08, Mon)
 [[expectations]]
 day = 96
 statuses = { nas = 'none', cloud = 'none' }
 mails = ["-report:weekly"]
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 note = 'server off at the report time'
 
 # row of lab day 96 (2027-03-09, Tue)
 [[expectations]]
 day = 97
 statuses = { nas = 'none', cloud = 'none' }
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 
 # row of lab day 97 (2027-03-10, Wed)
 [[expectations]]
 day = 98
 statuses = { nas = 'none', cloud = 'none' }
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 
 # row of lab day 98 (2027-03-11, Thu)
 [[expectations]]
 day = 99
 statuses = { nas = 'none', cloud = 'none' }
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 
 # row of lab day 99 (2027-03-12, Fri)
 [[expectations]]
 day = 100
 mails = ["?"]
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 note = 'return: catch-up that night; late report/missed lines not fixed by the docs'
+
+# row of lab day 100 (2027-03-13, Sat)
+[[expectations]]
+day = 101
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 101 (2027-03-14, Sun)
+[[expectations]]
+day = 102
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 102 (2027-03-15, Mon)
+[[expectations]]
+day = 103
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 103 (2027-03-16, Tue)
+[[expectations]]
+day = 104
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 104 (2027-03-17, Wed)
+[[expectations]]
+day = 105
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 105 (2027-03-18, Thu)
+[[expectations]]
+day = 106
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 106 (2027-03-19, Fri)
+[[expectations]]
+day = 107
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 107 (2027-03-20, Sat)
+[[expectations]]
+day = 108
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 108 (2027-03-21, Sun)
+[[expectations]]
+day = 109
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
+
+# row of lab day 109 (2027-03-22, Mon)
+[[expectations]]
+day = 110
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 
 # row of lab day 110 (2027-03-23, Tue)
 [[expectations]]
 day = 111
 statuses = { nas = 'AAM-NAS-01' }
 mails = ["AAM-NAS-01"]
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 
 # row of lab day 111 (2027-03-24, Wed)
 [[expectations]]
 day = 112
 statuses = { nas = 'AAM-NAS-01' }
 mails = ["~AAM-SYS-03"]
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 
 # row of lab day 112 (2027-03-25, Thu)
 [[expectations]]
 day = 113
 statuses = { nas = 'AAM-NAS-01' }
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 
 # row of lab day 113 (2027-03-26, Fri)
 [[expectations]]
 day = 114
 statuses = { nas = 'AAM-NAS-01' }
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 
 # row of lab day 114 (2027-03-27, Sat)
 [[expectations]]
 day = 115
 statuses = { nas = 'AAM-NAS-01' }
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 
 # row of lab day 115 (2027-03-28, Sun)
 [[expectations]]
 day = 116
 statuses = { nas = 'AAM-NAS-01' }
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 
 # row of lab day 116 (2027-03-29, Mon)
 [[expectations]]
 day = 117
 statuses = { nas = 'AAM-NAS-01' }
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 
 # row of lab day 117 (2027-03-30, Tue)
 [[expectations]]
 day = 118
 statuses = { nas = 'AAM-NAS-01' }
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 
 # row of lab day 118 (2027-03-31, Wed)
 [[expectations]]
 day = 119
 statuses = { nas = 'AAM-NAS-01' }
+years = { "FY27-28/cloud" = "folder", "FY27-28/nas" = "folder", "FY27-28/source" = "folder" }
 
 # row of lab day 119 (2027-04-01, Thu)
 [[expectations]]
 day = 120
 statuses = { nas = 'AAM-NAS-01' }
+years = { "FY26-27/cloud" = "retired", "FY26-27/nas" = "active" }
 note = '1 April: final backup of FY26-27 on the cloud, full compare, retired (P13, P84); NAS cannot'
 
 # row of lab day 120 (2027-04-02, Fri)
 [[expectations]]
 day = 121
 statuses = { nas = 'AAM-NAS-01' }
+years = { "FY26-27/cloud" = "retired", "FY26-27/nas" = "active" }
 
 # row of lab day 121 (2027-04-03, Sat)
 [[expectations]]
@@ -1008,6 +1430,7 @@ statuses = { nas = 'AAM-NAS-01' }
 [[expectations]]
 day = 134
 statuses = { nas = 'AAM-NAS-01' }
+years = { "FY26-27/cloud" = "retired", "FY26-27/nas" = "active" }
 
 # row of lab day 134 (2027-04-16, Fri)
 [[expectations]]
@@ -1083,12 +1506,14 @@ statuses = { nas = 'AAM-NAS-01' }
 [[expectations]]
 day = 149
 statuses = { nas = 'AAM-NAS-01' }
+years = { "FY26-27/cloud" = "retired", "FY26-27/nas" = "active" }
 
 # row of lab day 149 (2027-05-01, Sat)
 [[expectations]]
 day = 150
 statuses = { nas = 'any' }
 mails = ["?"]
+years = { "FY26-27/cloud" = "retired", "FY26-27/nas" = "held" }
 note = '1 May: FY26-27 held for the NAS only (FY-01 critical); cloud retired'
 
 # row of lab day 150 (2027-05-02, Sun)
@@ -1096,12 +1521,14 @@ note = '1 May: FY26-27 held for the NAS only (FY-01 critical); cloud retired'
 day = 151
 statuses = { nas = 'any' }
 mails = ["?"]
+years = { "FY26-27/cloud" = "retired", "FY26-27/nas" = "held" }
 
 # row of lab day 151 (2027-05-03, Mon)
 [[expectations]]
 day = 152
 statuses = { nas = 'any' }
 mails = ["?"]
+years = { "FY26-27/cloud" = "retired", "FY26-27/nas" = "held" }
 note = 'NAS back 20:00: catch-up, NAS-01 and SYS-03 resolved'
 
 # row of lab day 152 (2027-05-04, Tue)
@@ -1109,12 +1536,14 @@ note = 'NAS back 20:00: catch-up, NAS-01 and SYS-03 resolved'
 day = 153
 statuses = { nas = 'any' }
 mails = ["?"]
+years = { "FY26-27/cloud" = "retired", "FY26-27/nas" = "retired" }
 
 # row of lab day 153 (2027-05-05, Wed)
 [[expectations]]
 day = 154
 statuses = { nas = 'any' }
 mails = ["?"]
+years = { "FY26-27/cloud" = "retired", "FY26-27/nas" = "retired" }
 
 # row of lab day 154 (2027-05-06, Thu)
 [[expectations]]
@@ -1157,6 +1586,7 @@ mails = ["?"]
 day = 161
 statuses = { nas = 'any' }
 mails = ["?"]
+years = { "FY26-27/cloud" = "retired", "FY26-27/nas" = "retired" }
 
 # row of lab day 162 (2027-05-14, Fri)
 [[expectations]]
@@ -1168,6 +1598,27 @@ note = 'held DEL-01 sent once after the mail server is back'
 [[expectations]]
 day = 169
 mails = ["AAM-CLK-03", "RESOLVED:AAM-CLK-03"]
+
+# row of lab day 176 (2027-05-28, Fri)
+[[expectations]]
+day = 177
+statuses = { nas = 'none', cloud = 'none' }
+
+# row of lab day 177 (2027-05-29, Sat)
+[[expectations]]
+day = 178
+statuses = { nas = 'none', cloud = 'none' }
+
+# row of lab day 178 (2027-05-30, Sun)
+[[expectations]]
+day = 179
+statuses = { nas = 'none', cloud = 'none' }
+
+# row of lab day 179 (2027-05-31, Mon)
+[[expectations]]
+day = 180
+mails = ["AAM-SYS-03", "~RESOLVED:AAM-SYS-03"]
+note = 'one SYS-03 for the weekend; catch-up with both full checks (P224)'
 
 # row of lab day 183 (2027-06-04, Fri)
 [[expectations]]
@@ -1434,100 +1885,671 @@ mails = ["-report:monthly"]
 [[expectations]]
 day = 396
 mails = ["?"]
+years = { "FY28-29/source" = "folder" }
 note = 'return: FY28-29 step on return (FY-10), catch-up, late monthly report'
+
+# row of lab day 396 (2028-01-03, Mon)
+[[expectations]]
+day = 397
+years = { "FY28-29/source" = "folder" }
+
+# row of lab day 397 (2028-01-04, Tue)
+[[expectations]]
+day = 398
+years = { "FY28-29/source" = "folder" }
+
+# row of lab day 398 (2028-01-05, Wed)
+[[expectations]]
+day = 399
+years = { "FY28-29/source" = "folder" }
+
+# row of lab day 399 (2028-01-06, Thu)
+[[expectations]]
+day = 400
+years = { "FY28-29/source" = "folder" }
+
+# row of lab day 400 (2028-01-07, Fri)
+[[expectations]]
+day = 401
+years = { "FY28-29/source" = "folder" }
+
+# row of lab day 401 (2028-01-08, Sat)
+[[expectations]]
+day = 402
+years = { "FY28-29/source" = "folder" }
+
+# row of lab day 402 (2028-01-09, Sun)
+[[expectations]]
+day = 403
+years = { "FY28-29/source" = "folder" }
+
+# row of lab day 403 (2028-01-10, Mon)
+[[expectations]]
+day = 404
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 404 (2028-01-11, Tue)
+[[expectations]]
+day = 405
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
 
 # row of lab day 405 (2028-01-12, Wed)
 [[expectations]]
 day = 406
 mails = ["AAM-DEL-01", "AAM-DEL-01"]
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 406 (2028-01-13, Thu)
+[[expectations]]
+day = 407
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 407 (2028-01-14, Fri)
+[[expectations]]
+day = 408
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 408 (2028-01-15, Sat)
+[[expectations]]
+day = 409
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 409 (2028-01-16, Sun)
+[[expectations]]
+day = 410
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
 
 # row of lab day 410 (2028-01-17, Mon)
 [[expectations]]
 day = 411
 statuses = { nas = 'budget', cloud = 'budget' }
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
 note = 'MISSED budget for both open years; no mail (P201); counts as progress'
+
+# row of lab day 411 (2028-01-18, Tue)
+[[expectations]]
+day = 412
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 412 (2028-01-19, Wed)
+[[expectations]]
+day = 413
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 413 (2028-01-20, Thu)
+[[expectations]]
+day = 414
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 414 (2028-01-21, Fri)
+[[expectations]]
+day = 415
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 415 (2028-01-22, Sat)
+[[expectations]]
+day = 416
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 416 (2028-01-23, Sun)
+[[expectations]]
+day = 417
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 417 (2028-01-24, Mon)
+[[expectations]]
+day = 418
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 418 (2028-01-25, Tue)
+[[expectations]]
+day = 419
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 419 (2028-01-26, Wed)
+[[expectations]]
+day = 420
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 420 (2028-01-27, Thu)
+[[expectations]]
+day = 421
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 421 (2028-01-28, Fri)
+[[expectations]]
+day = 422
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 422 (2028-01-29, Sat)
+[[expectations]]
+day = 423
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 423 (2028-01-30, Sun)
+[[expectations]]
+day = 424
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 424 (2028-01-31, Mon)
+[[expectations]]
+day = 425
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 425 (2028-02-01, Tue)
+[[expectations]]
+day = 426
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 426 (2028-02-02, Wed)
+[[expectations]]
+day = 427
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 427 (2028-02-03, Thu)
+[[expectations]]
+day = 428
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 428 (2028-02-04, Fri)
+[[expectations]]
+day = 429
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 429 (2028-02-05, Sat)
+[[expectations]]
+day = 430
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 430 (2028-02-06, Sun)
+[[expectations]]
+day = 431
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
 
 # row of lab day 431 (2028-02-07, Mon)
 [[expectations]]
 day = 432
 mails = ["AAM-NAM-01"]
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 432 (2028-02-08, Tue)
+[[expectations]]
+day = 433
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
 
 # row of lab day 433 (2028-02-09, Wed)
 [[expectations]]
 day = 434
 mails = ["RESOLVED:AAM-NAM-01"]
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 434 (2028-02-10, Thu)
+[[expectations]]
+day = 435
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 435 (2028-02-11, Fri)
+[[expectations]]
+day = 436
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 436 (2028-02-12, Sat)
+[[expectations]]
+day = 437
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 437 (2028-02-13, Sun)
+[[expectations]]
+day = 438
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 438 (2028-02-14, Mon)
+[[expectations]]
+day = 439
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 439 (2028-02-15, Tue)
+[[expectations]]
+day = 440
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 440 (2028-02-16, Wed)
+[[expectations]]
+day = 441
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 441 (2028-02-17, Thu)
+[[expectations]]
+day = 442
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 442 (2028-02-18, Fri)
+[[expectations]]
+day = 443
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 443 (2028-02-19, Sat)
+[[expectations]]
+day = 444
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 444 (2028-02-20, Sun)
+[[expectations]]
+day = 445
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
 
 # row of lab day 445 (2028-02-21, Mon)
 [[expectations]]
 day = 446
 statuses = { nas = 'none', cloud = 'none' }
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
 
 # row of lab day 446 (2028-02-22, Tue)
 [[expectations]]
 day = 447
 statuses = { nas = 'none', cloud = 'none' }
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
 
 # row of lab day 447 (2028-02-23, Wed)
 [[expectations]]
 day = 448
 statuses = { nas = 'none', cloud = 'none' }
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
 
 # row of lab day 448 (2028-02-24, Thu)
 [[expectations]]
 day = 449
 mails = ["?"]
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 449 (2028-02-25, Fri)
+[[expectations]]
+day = 450
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 450 (2028-02-26, Sat)
+[[expectations]]
+day = 451
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 451 (2028-02-27, Sun)
+[[expectations]]
+day = 452
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 452 (2028-02-28, Mon)
+[[expectations]]
+day = 453
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 453 (2028-02-29, Tue)
+[[expectations]]
+day = 454
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 454 (2028-03-01, Wed)
+[[expectations]]
+day = 455
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
 
 # row of lab day 455 (2028-03-02, Thu)
 [[expectations]]
 day = 456
 statuses = { cloud = 'AAM-CLD-01' }
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
 
 # row of lab day 456 (2028-03-03, Fri)
 [[expectations]]
 day = 457
 statuses = { cloud = 'any' }
 mails = ["AAM-CLD-01", "~AAM-SYS-03", "RESOLVED:AAM-CLD-01", "~RESOLVED:AAM-SYS-03"]
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 457 (2028-03-04, Sat)
+[[expectations]]
+day = 458
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 458 (2028-03-05, Sun)
+[[expectations]]
+day = 459
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 459 (2028-03-06, Mon)
+[[expectations]]
+day = 460
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 460 (2028-03-07, Tue)
+[[expectations]]
+day = 461
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 461 (2028-03-08, Wed)
+[[expectations]]
+day = 462
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 462 (2028-03-09, Thu)
+[[expectations]]
+day = 463
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 463 (2028-03-10, Fri)
+[[expectations]]
+day = 464
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 464 (2028-03-11, Sat)
+[[expectations]]
+day = 465
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 465 (2028-03-12, Sun)
+[[expectations]]
+day = 466
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 466 (2028-03-13, Mon)
+[[expectations]]
+day = 467
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 467 (2028-03-14, Tue)
+[[expectations]]
+day = 468
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 468 (2028-03-15, Wed)
+[[expectations]]
+day = 469
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 469 (2028-03-16, Thu)
+[[expectations]]
+day = 470
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 470 (2028-03-17, Fri)
+[[expectations]]
+day = 471
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 471 (2028-03-18, Sat)
+[[expectations]]
+day = 472
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 472 (2028-03-19, Sun)
+[[expectations]]
+day = 473
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 473 (2028-03-20, Mon)
+[[expectations]]
+day = 474
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 474 (2028-03-21, Tue)
+[[expectations]]
+day = 475
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 475 (2028-03-22, Wed)
+[[expectations]]
+day = 476
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 476 (2028-03-23, Thu)
+[[expectations]]
+day = 477
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 477 (2028-03-24, Fri)
+[[expectations]]
+day = 478
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 478 (2028-03-25, Sat)
+[[expectations]]
+day = 479
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 479 (2028-03-26, Sun)
+[[expectations]]
+day = 480
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 480 (2028-03-27, Mon)
+[[expectations]]
+day = 481
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 481 (2028-03-28, Tue)
+[[expectations]]
+day = 482
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 482 (2028-03-29, Wed)
+[[expectations]]
+day = 483
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 483 (2028-03-30, Thu)
+[[expectations]]
+day = 484
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
+
+# row of lab day 484 (2028-03-31, Fri)
+[[expectations]]
+day = 485
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+years = { "FY28-29/cloud" = "folder", "FY28-29/nas" = "folder", "FY28-29/source" = "folder" }
 
 # row of lab day 485 (2028-04-01, Sat)
 [[expectations]]
 day = 486
-mails = ["AAM-LCK-01", "AAM-CLK-03", "RESOLVED:AAM-CLK-03"]
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+years = { "FY27-28/cloud" = "active", "FY27-28/nas" = "active" }
+note = 'LCK-01 per destination (third night), CLK-03 and its RESOLVED (internet time wrong), SNP-01 (?)'
+
+# row of lab day 486 (2028-04-02, Sun)
+[[expectations]]
+day = 487
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+
+# row of lab day 487 (2028-04-03, Mon)
+[[expectations]]
+day = 488
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+
+# row of lab day 488 (2028-04-04, Tue)
+[[expectations]]
+day = 489
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+
+# row of lab day 489 (2028-04-05, Wed)
+[[expectations]]
+day = 490
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+
+# row of lab day 490 (2028-04-06, Thu)
+[[expectations]]
+day = 491
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+
+# row of lab day 491 (2028-04-07, Fri)
+[[expectations]]
+day = 492
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
 
 # row of lab day 492 (2028-04-08, Sat)
 [[expectations]]
 day = 493
-mails = ["~AAM-LCK-01"]
-note = '7-day reminder of a critical fault (P164)'
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+note = '7-day reminders of the critical faults (P164)'
+
+# row of lab day 493 (2028-04-09, Sun)
+[[expectations]]
+day = 494
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+
+# row of lab day 494 (2028-04-10, Mon)
+[[expectations]]
+day = 495
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+
+# row of lab day 495 (2028-04-11, Tue)
+[[expectations]]
+day = 496
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+
+# row of lab day 496 (2028-04-12, Wed)
+[[expectations]]
+day = 497
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+
+# row of lab day 497 (2028-04-13, Thu)
+[[expectations]]
+day = 498
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+
+# row of lab day 498 (2028-04-14, Fri)
+[[expectations]]
+day = 499
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
 
 # row of lab day 499 (2028-04-15, Sat)
 [[expectations]]
 day = 500
-mails = ["~AAM-LCK-01"]
-note = '7-day reminder of a critical fault (P164)'
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+years = { "FY27-28/cloud" = "active", "FY27-28/nas" = "active" }
+note = '7-day reminders of the critical faults (P164)'
+
+# row of lab day 500 (2028-04-16, Sun)
+[[expectations]]
+day = 501
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+
+# row of lab day 501 (2028-04-17, Mon)
+[[expectations]]
+day = 502
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+
+# row of lab day 502 (2028-04-18, Tue)
+[[expectations]]
+day = 503
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+
+# row of lab day 503 (2028-04-19, Wed)
+[[expectations]]
+day = 504
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+
+# row of lab day 504 (2028-04-20, Thu)
+[[expectations]]
+day = 505
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+
+# row of lab day 505 (2028-04-21, Fri)
+[[expectations]]
+day = 506
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
 
 # row of lab day 506 (2028-04-22, Sat)
 [[expectations]]
 day = 507
-mails = ["~AAM-LCK-01"]
-note = '7-day reminder of a critical fault (P164)'
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+note = '7-day reminders of the critical faults (P164)'
+
+# row of lab day 507 (2028-04-23, Sun)
+[[expectations]]
+day = 508
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+
+# row of lab day 508 (2028-04-24, Mon)
+[[expectations]]
+day = 509
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+
+# row of lab day 509 (2028-04-25, Tue)
+[[expectations]]
+day = 510
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+
+# row of lab day 510 (2028-04-26, Wed)
+[[expectations]]
+day = 511
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+
+# row of lab day 511 (2028-04-27, Thu)
+[[expectations]]
+day = 512
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+
+# row of lab day 512 (2028-04-28, Fri)
+[[expectations]]
+day = 513
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
 
 # row of lab day 513 (2028-04-29, Sat)
 [[expectations]]
 day = 514
-mails = ["~AAM-LCK-01"]
-note = '7-day reminder of a critical fault (P164)'
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+note = '7-day reminders of the critical faults (P164)'
+
+# row of lab day 514 (2028-04-30, Sun)
+[[expectations]]
+day = 515
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
+mails = ["?"]
+years = { "FY27-28/cloud" = "active", "FY27-28/nas" = "active" }
 
 # row of lab day 515 (2028-05-01, Mon)
 [[expectations]]
 day = 516
 statuses = { nas = 'any', cloud = 'any' }
 mails = ["?"]
+years = { "FY27-28/cloud" = "held", "FY27-28/nas" = "held" }
+note = 'held on both at 05:00 on 2 May (FY-01)'
 
 # row of lab day 516 (2028-05-02, Tue)
 [[expectations]]
 day = 517
 statuses = { nas = 'any', cloud = 'any' }
 mails = ["?"]
+years = { "FY27-28/cloud" = "retired", "FY27-28/nas" = "retired" }
 
 # row of lab day 517 (2028-05-03, Wed)
 [[expectations]]
@@ -1540,6 +2562,7 @@ mails = ["?"]
 day = 519
 statuses = { nas = 'any', cloud = 'any' }
 mails = ["?"]
+years = { "FY27-28/cloud" = "retired", "FY27-28/nas" = "retired" }
 
 # row of lab day 534 (2028-05-20, Sat)
 [[expectations]]
