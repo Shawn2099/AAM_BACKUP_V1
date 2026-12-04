@@ -120,9 +120,9 @@ func (a *Actor) officeEvent(e scenario.Event, first, last, day int, t time.Time)
 		p := e.ParamString("path", "")
 		if p == "" {
 			if dir {
-				p = a.pickClient(a.curYear(t))
+				p = a.pickClient(yearOr(a.yearParam(e), a.curYear(t)))
 			} else {
-				p = a.pickOpenFile(func(f string) bool { return len(f) < 180 })
+				p = a.pickEventFile(e, t, func(f string) bool { return len(f) < 180 })
 			}
 		}
 		if p == "" || a.busyBelow(p) {
@@ -181,7 +181,7 @@ func (a *Actor) officeEvent(e scenario.Event, first, last, day int, t time.Time)
 		// it first saves a new version the ordinary way (handle closed), as in exp A1.
 		p := e.ParamString("path", "")
 		if p == "" {
-			p = a.pickOpenFile(nil)
+			p = a.pickEventFile(e, t, nil)
 		}
 		if p == "" || a.busyAt(p) {
 			return nil

@@ -10,19 +10,19 @@ import (
 
 // Lab is the [lab] group: where and how the lane's stand-ins are made on the machine (H3).
 type Lab struct {
-	Index         int     `toml:"index"`            // 0..99; ports and the NAS address follow from it; -1 or absent: from the lane name
-	NAS           string  `toml:"nas"`              // "stand_in" (default) or "remote" (a real other machine, P146)
-	NASMAC        string  `toml:"nas_mac"`          // the stand-in's MAC for the magic packet, default 02:aa:51:00:00:<index+10>
-	NASBootS      float64 `toml:"nas_boot_s"`       // seconds from a valid wake packet to the share being reachable, default 40
-	NASVolumeMB   int     `toml:"nas_volume_mb"`    // > 0: the NAS share is on a lab virtual disk of this size
-	SourceVolMB   int     `toml:"source_volume_mb"` // > 0: the source is on a lab virtual disk of this size
-	JudgeAt       string  `toml:"judge_at"`         // lab time of the morning judgment, default "07:30"
+	Index       int     `toml:"index"`            // 0..99; ports and the NAS address follow from it; -1 or absent: from the lane name
+	NAS         string  `toml:"nas"`              // "stand_in" (default) or "remote" (a real other machine, P146)
+	NASMAC      string  `toml:"nas_mac"`          // the stand-in's MAC for the magic packet, default 02:aa:51:00:00:<index+10>
+	NASBootS    float64 `toml:"nas_boot_s"`       // seconds from a valid wake packet to the share being reachable, default 40
+	NASVolumeMB int     `toml:"nas_volume_mb"`    // > 0: the NAS share is on a lab virtual disk of this size
+	SourceVolMB int     `toml:"source_volume_mb"` // > 0: the source is on a lab virtual disk of this size
+	JudgeAt     string  `toml:"judge_at"`         // lab time of the morning judgment, default "07:30"
 	// NASPath and NASUser are for nas = "remote" only: the lane's own folder on the real NAS share
 	// (\\host\share\aam_sim_<lane>; the product's nas.path is its "main" subfolder) and the share login. The
 	// password is never in a scenario: aamsim takes it from AAM_INT_NAS_PASSWORD (labfile.RemoteNASPasswordEnv).
-	NASPath string `toml:"nas_path"`
-	NASUser string `toml:"nas_user"`
-	ReactionDelay string  `toml:"-"`
+	NASPath       string `toml:"nas_path"`
+	NASUser       string `toml:"nas_user"`
+	ReactionDelay string `toml:"-"`
 }
 
 // Param types.
@@ -116,6 +116,7 @@ var Catalogue = map[string]map[string]EventSpec{
 		"share_missing":       {Kind: KindState, Params: hours},
 		"file_open":           {Kind: KindState, Params: with(hours, "path", pString)},
 		"always_on":           {Kind: KindPoint, Help: "NAS stays on; the program's wake and shutdown settings decide the rest"},
+		"unreachable":         {Kind: KindState, Params: hours, Help: "lab.nas = remote only: the NAS is off or cut from the network for the lab program (an outbound block of TCP 445/139 for the lane's aam.exe and rclone.exe; the real install and the harness still reach the share)"},
 	},
 	"cloud": {
 		"unreachable":     {Kind: KindState, Params: hours},
@@ -173,8 +174,9 @@ var Operators = map[string]OperatorSpec{
 	"accept_retire":       {Via: "cli", Params: map[string]string{"target": pString, "fy": pString}, Note: "aam decide retire_folder"},
 	"accept_destination":  {Via: "cli", Params: map[string]string{"target": pString}, Note: "aam decide adopt_target"},
 	"accept_volume":       {Note: "no page or verb for accepting a source volume yet"},
-	"set_schedule":        {Params: map[string]string{"target": pString, "at": pString}, Note: "settings form not driven yet"},
-	"set_budget":          {Params: map[string]string{"target": pString, "minutes": pInt}, Note: "settings form not driven yet"},
+	"set_schedule":        {Via: "dashboard", Params: map[string]string{"target": pString, "schedule": pString}, Note: "Settings page: <target>.schedule (\"daily HH:MM\", \"manual\", \"off\"); the whole form is posted back"},
+	"set_budget":          {Via: "dashboard", Params: map[string]string{"target": pString, "hours": pInt}, Note: "Settings page: <target>.max_hours"},
+	"set_setting":         {Via: "dashboard", Params: map[string]string{"key": pString, "value": pString}, Note: "Settings page: any field by its key (a box takes on or off)"},
 	"switch_source":       {Params: map[string]string{"path": pString}, Note: "settings form not driven yet"},
 	"change_nas_password": {Note: "the password must also change on the NAS stand-in; settings form not driven yet"},
 	"add_login":           {Note: "no verb for adding a dashboard login yet"},

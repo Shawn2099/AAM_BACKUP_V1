@@ -9,6 +9,7 @@ import (
 	"io"
 	"math"
 	"math/rand/v2"
+	"os"
 	"path"
 	"sort"
 	"strings"
@@ -248,26 +249,79 @@ func (a *Actor) laneDay(t time.Time) int {
 
 // curYear returns the year folder staff use for new work at t.
 func (a *Actor) curYear(t time.Time) string {
-	want := scenario.FYName(scenario.FYStart(t))
-	for _, y := range a.years {
-		if y == want {
-			return y
-		}
+	if y := a.yearFolder(scenario.FYStart(t)); y != "" {
+		return y
 	}
 	if len(a.years) == 0 {
-		return want
+		return scenario.FYName(scenario.FYStart(t))
 	}
 	return a.years[len(a.years)-1]
 }
 
 func (a *Actor) prevYear(t time.Time) string {
-	want := scenario.FYName(scenario.FYStart(t) - 1)
+	return a.yearFolder(scenario.FYStart(t) - 1)
+}
+
+// nextYear is the next year's folder from 1 January (P181: the program makes it then), "" before.
+func (a *Actor) nextYear(t time.Time) string {
+	if t.In(buildinfo.IST()).Month() > time.March {
+		return ""
+	}
+	return a.yearFolder(scenario.FYStart(t) + 1)
+}
+
+// yearFolder returns the known year folder of the FY starting in April of start: the exactly named one
+// ("FY27-28") first, else one in another style ("FY 27-28", P182), else "".
+func (a *Actor) yearFolder(start int) string {
+	want := scenario.FYName(start)
+	other := ""
 	for _, y := range a.years {
 		if y == want {
 			return y
 		}
+		if other == "" && scenario.YearStartOf(y) == start && a.onlyOfItsYear(start) {
+			other = y
+		}
 	}
-	return ""
+	return other
+}
+
+// onlyOfItsYear: a second folder of the same year that staff made by mistake (P192) is not worked in.
+func (a *Actor) onlyOfItsYear(start int) bool {
+	n := 0
+	for _, x := range a.years {
+		if scenario.YearStartOf(x) == start {
+			n++
+		}
+	}
+	return n == 1
+}
+
+// inWorkYears is pickFile's filter for ordinary staff work at t: the current year's folder, and from
+// January to March the next one too (CONTEXT.md). Closed and finished years are not worked in: staff do
+// not use the old year's folder after 1 April (P111), and years closed before the lane are not touched.
+func (a *Actor) inWorkYears(t time.Time) func(string) bool {
+	cur, next := a.curYear(t), a.nextYear(t)
+	return func(f string) bool {
+		top := topDir(f)
+		return top == cur || (next != "" && top == next)
+	}
+}
+
+// discoverYears adds the year folders that appeared at the source root since the last look (the program
+// makes the next year's folder on 1 January, P181, P182), so staff work in them as in an office.
+func (a *Actor) discoverYears() {
+	ents, err := os.ReadDir(a.root.Dir())
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		if e.IsDir() && scenario.LooksLikeYear(e.Name()) && !a.isYear(e.Name()) {
+			a.years = append(a.years, e.Name())
+			sort.Strings(a.years)
+			a.note("year folder found at the source root: " + e.Name())
+		}
+	}
 }
 
 func (a *Actor) isYear(name string) bool {
@@ -384,6 +438,7 @@ func (a *Actor) scheduleDay(day, from time.Time) {
 	})
 	key := dateKey(day)
 	a.note(fmt.Sprintf("day %s (lane day %d)", key, a.laneDay(day)))
+	a.discoverYears()
 
 	// Dated scenario events for the office.
 	n := a.laneDay(day)
@@ -589,6 +644,29 @@ func (a *Actor) pickOpenFile(ok func(string) bool) string {
 	return a.pickFile(func(f string) bool {
 		return a.sc.OpenYear(topDir(f)) && (ok == nil || ok(f))
 	})
+}
+
+// pickEventFile picks the random file of a dated event: from the event's "year" (a year folder name, or
+// its FY by YearStartOf) when given, else from the years staff work in at t (L20: an event after 1 April
+// must not land in the finished old year unless the scenario says so).
+func (a *Actor) pickEventFile(e scenario.Event, t time.Time, ok func(string) bool) string {
+	in := a.inWorkYears(t)
+	if y := a.yearParam(e); y != "" {
+		in = func(f string) bool { return topDir(f) == y }
+	}
+	return a.pickOpenFile(func(f string) bool { return in(f) && (ok == nil || ok(f)) })
+}
+
+// yearParam resolves an event's "year" parameter to a known year folder ("" when not given or unknown).
+func (a *Actor) yearParam(e scenario.Event) string {
+	y := e.ParamString("year", "")
+	if y == "" || a.isYear(y) {
+		return y
+	}
+	if s := scenario.YearStartOf(y); s != 0 {
+		return a.yearFolder(s)
+	}
+	return ""
 }
 
 func topDir(rel string) string {

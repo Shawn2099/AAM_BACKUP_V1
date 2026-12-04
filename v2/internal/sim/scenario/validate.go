@@ -52,15 +52,15 @@ var officeParams = map[string]map[string]string{
 	"delete_folder":        {"path": "string"},
 	"create_year_folder":   {"name": "string"},
 	"save_outside_year":    {"files": "int", "folder": "string"},
-	"deny_file":            {"path": "string", "hours": "float", "change": "bool"},
-	"deny_folder":          {"path": "string", "hours": "float"},
+	"deny_file":            {"path": "string", "hours": "float", "change": "bool", "year": "string"},
+	"deny_folder":          {"path": "string", "hours": "float", "year": "string"},
 	"tally_overnight":      {"lock": "string"},
 	"open_overnight":       {"files": "int"},
 	"mmap_write":           {"path": "string"},
 	"same_size_rewrite":    {"path": "string"},
 	"late_night":           {"until": "string", "staff": "int"},
 	"copy_last_year":       {"folder": "string"},
-	"lock_file":            {"path": "string", "lock": "string", "hours": "float", "change": "bool"},
+	"lock_file":            {"path": "string", "lock": "string", "hours": "float", "change": "bool", "year": "string"},
 }
 
 var (

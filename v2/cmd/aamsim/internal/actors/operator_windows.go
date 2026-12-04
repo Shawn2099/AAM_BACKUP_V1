@@ -123,6 +123,46 @@ func (o *Operator) Trigger(job, target string) error {
 	}
 }
 
+// SetSettings opens the settings page, changes the given fields and saves the whole form, as a person does.
+func (o *Operator) SetSettings(kv map[string]string) error {
+	resp, err := o.client.Get(o.base + "/settings")
+	if err != nil {
+		return err
+	}
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("settings page: HTTP %d (%s)", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	page := string(b)
+	form, err := SettingsForm(page)
+	if err != nil {
+		return err
+	}
+	var what []string
+	for k, v := range kv {
+		if err := SetField(form, page, k, v); err != nil {
+			return err
+		}
+		what = append(what, k+" = "+v)
+	}
+	r, body, err := o.post("/settings", form)
+	if err != nil {
+		return err
+	}
+	loc := r.Header.Get("Location")
+	text := strings.TrimSpace(spaceRe.ReplaceAllString(tagRe.ReplaceAllString(body, " "), " "))
+	if len(text) > 300 {
+		text = text[:300]
+	}
+	if r.StatusCode == http.StatusSeeOther && strings.Contains(loc, "done=") {
+		o.human(fmt.Sprintf("changed settings %s: saved (%s)", strings.Join(what, ", "), loc))
+		return nil
+	}
+	o.human(fmt.Sprintf("changed settings %s: NOT saved, HTTP %d %s %s", strings.Join(what, ", "), r.StatusCode, loc, text))
+	return fmt.Errorf("settings not saved: HTTP %d %s", r.StatusCode, text)
+}
+
 // CLI runs a verb of the lab binary with the lab file named, as a person at the command line would.
 func (o *Operator) CLI(args ...string) (string, error) {
 	exe := filepath.Join(o.e.Plan.Bin, "aam.exe")
@@ -192,6 +232,24 @@ func (o *Operator) Do(a scenario.OperatorAction) error {
 		}
 		_, err := o.CLI(args...)
 		return err
+	case "set_schedule", "set_budget", "set_setting":
+		if err := o.Login(); err != nil { // the settings page needs a fresh admin login
+			return err
+		}
+		kv := map[string]string{}
+		switch a.Action {
+		case "set_schedule":
+			kv[ps("target", "nas")+".schedule"] = ps("schedule", "")
+		case "set_budget":
+			h := 0
+			if f, ok := a.Params["hours"].(int64); ok {
+				h = int(f)
+			}
+			kv[ps("target", "nas")+".max_hours"] = fmt.Sprint(h)
+		case "set_setting":
+			kv[ps("key", "")] = ps("value", "")
+		}
+		return o.SetSettings(kv)
 	case "doctor":
 		_, err := o.CLI("doctor")
 		return err

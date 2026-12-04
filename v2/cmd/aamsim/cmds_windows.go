@@ -62,6 +62,8 @@ func cmdCleanup(args []string) error {
 	if _, err := os.Stat(actors.LedgerPath(p)); err != nil {
 		return fmt.Errorf("no ledger at %s", actors.LedgerPath(p))
 	}
+	// A hold left by a harness that ended during it: resume the suspended service first, or it cannot stop.
+	resumeFrozen(p, func(f string, a ...any) { fmt.Printf(f+"\n", a...) })
 	if st, _, _ := win.ServiceState(p.ServiceName); st == "running" {
 		es, _ := ledger.Read(actors.LedgerPath(p))
 		for _, x := range ledger.Outstanding(es) {

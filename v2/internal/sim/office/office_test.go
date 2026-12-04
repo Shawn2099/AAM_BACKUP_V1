@@ -226,11 +226,13 @@ func TestJournalMatchesDisk(t *testing.T) {
 			t.Errorf("%s on disk but not in the journal tree", p)
 		}
 	}
-	if !long {
-		t.Error("no path over 260 characters was seeded")
-	}
 	mal, special, caseDiff := false, false, 0
-	for p := range disk {
+	// The name styles are a property of the seed (staff may rename or delete those files during the day).
+	seeded := j.TreeAt(dayStart(s).Add(8*time.Hour + time.Minute))
+	for p := range seeded {
+		if len(p) > 260 {
+			long = true
+		}
 		if strings.Contains(p, "അ") || strings.Contains(p, "മ") || strings.Contains(p, "ര") {
 			mal = true
 		}
@@ -240,6 +242,9 @@ func TestJournalMatchesDisk(t *testing.T) {
 		if strings.HasSuffix(p, "/GST/Notice.pdf") || strings.HasSuffix(p, "/GST/NOTICE.pdf") {
 			caseDiff++
 		}
+	}
+	if !long {
+		t.Error("no path over 260 characters was seeded")
 	}
 	if !mal || !special || caseDiff != 2 {
 		t.Errorf("name styles: malayalam %v special %v case pair %d", mal, special, caseDiff)
