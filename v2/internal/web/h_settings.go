@@ -545,10 +545,18 @@ func settingsSaveHandler(d ServerDeps) http.Handler {
 		all := append(parseErrs, config.Validate(next, config.DefaultEnv())...)
 		// P251: a source folder chosen in the dashboard must exist now. Validate only warns (the folder may be on
 		// a drive that is not mounted at service start), but a save of a changed path that is not there is a typo.
+		// A path that exists but is a file is refused the same way (UI-H1): the live config would point the
+		// next backup at a file.
 		if cfg.Source.Path != next.Source.Path {
-			if ok, err := config.DefaultEnv().PathExists(next.Source.Path); err == nil && !ok {
+			env := config.DefaultEnv()
+			if ok, err := env.PathExists(next.Source.Path); err == nil && !ok {
 				all = append(all, config.Problem{Key: "source.path", Severity: config.SevError,
 					Msg: "Source folder: this folder does not exist. Check the path or create the folder first."})
+			} else if err == nil {
+				if dir, err := env.IsDir(next.Source.Path); err == nil && !dir {
+					all = append(all, config.Problem{Key: "source.path", Severity: config.SevError,
+						Msg: "Source folder: this is a file, not a folder."})
+				}
 			}
 		}
 		ps := collectProblems(all)
