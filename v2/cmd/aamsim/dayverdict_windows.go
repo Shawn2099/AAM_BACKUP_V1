@@ -139,11 +139,15 @@ func (c *controller) fillVerdict(n int, row *timeline.DayRow, night []trace.Rec,
 		// Owner, 2026-12-04: only a missing alert mail is a difference; extra, duplicate or late mails are notes.
 		row.MailVerdict, c.state.MailCarry = timeline.JudgeMails(exp, late, c.state.MailCarry, row.MailLabels)
 	} else {
-		row.MailVerdict = "not judged (scenario: ?)"
+		// A "?" row still owes the alerts carried from the row before (P8).
+		row.MailVerdict = timeline.UnjudgedRow(c.state.MailCarry, row.MailLabels)
 		c.state.MailCarry = nil
 	}
+	if n == c.sc.Lane.Days {
+		row.MailVerdict = timeline.LaneEnd(row.MailVerdict, c.state.MailCarry)
+	}
 	row.StatusVerdict = map[string]string{}
-	dayOK := strings.HasPrefix(row.MailVerdict, "match") || !judged
+	dayOK := !strings.HasPrefix(row.MailVerdict, "diff")
 	for _, t := range row.Targets {
 		v := timeline.CompareStatus(expStatus[t.Name], t.Statuses)
 		row.StatusVerdict[t.Name] = v

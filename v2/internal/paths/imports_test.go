@@ -216,7 +216,7 @@ func TestPTH005_HarnessTags(t *testing.T) {
 		if err != nil {
 			t.Fatalf("go list -tags %s: %v", tags, err)
 		}
-		listed := 0
+		listed, checked := 0, 0
 		for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 			parts := strings.SplitN(strings.TrimSpace(line), "|", 2)
 			if len(parts) != 2 || !strings.HasPrefix(parts[0], modPrefix) {
@@ -227,6 +227,7 @@ func TestPTH005_HarnessTags(t *testing.T) {
 				listed++
 				continue
 			}
+			checked++
 			for _, imp := range strings.Split(parts[1], ",") {
 				if to := strings.TrimPrefix(imp, modPrefix); imp != to && harness(to) {
 					t.Errorf("-tags %s: product package %s imports the harness package %s", tags, from, to)
@@ -235,6 +236,9 @@ func TestPTH005_HarnessTags(t *testing.T) {
 		}
 		if tags == "sim" && listed == 0 {
 			t.Error("-tags sim listed no harness package: the check would pass for the wrong reason")
+		}
+		if checked < 20 {
+			t.Errorf("-tags %s: only %d product packages checked: the check would pass for the wrong reason", tags, checked)
 		}
 	}
 }

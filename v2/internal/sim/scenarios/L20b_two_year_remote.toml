@@ -706,19 +706,6 @@ day = 369
 at = "10:00"
 action = "cli_status"
 
-# 2028-05-02: accept and retire
-[[operator.actions]]
-day = 516
-at = "10:00"
-action = "accept_retire"
-params = { target = 'nas', fy = 'FY27-28' }
-
-[[operator.actions]]
-day = 516
-at = "10:05"
-action = "accept_retire"
-params = { target = 'cloud', fy = 'FY27-28' }
-
 [[operator.actions]]
 day = 718
 at = "10:00"
@@ -2327,28 +2314,16 @@ years = { "FY27-28/cloud" = "retired", "FY27-28/nas" = "retired" }
 # row of lab day 515 (2028-05-01, Mon)
 [[expectations]]
 day = 516
-statuses = { nas = 'any', cloud = 'any' }
-mails = ["?"]
 years = { "FY27-28/cloud" = "retired", "FY27-28/nas" = "retired" }
 
 # row of lab day 516 (2028-05-02, Tue)
 [[expectations]]
 day = 517
-statuses = { nas = 'any', cloud = 'any' }
-mails = ["?"]
 years = { "FY27-28/cloud" = "retired", "FY27-28/nas" = "retired" }
-
-# row of lab day 517 (2028-05-03, Wed)
-[[expectations]]
-day = 518
-statuses = { nas = 'any', cloud = 'any' }
-mails = ["?"]
 
 # row of lab day 518 (2028-05-04, Thu)
 [[expectations]]
 day = 519
-statuses = { nas = 'any', cloud = 'any' }
-mails = ["?"]
 years = { "FY27-28/cloud" = "retired", "FY27-28/nas" = "retired" }
 
 # row of lab day 534 (2028-05-20, Sat)

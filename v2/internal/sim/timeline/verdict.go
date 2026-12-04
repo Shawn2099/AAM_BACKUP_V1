@@ -414,6 +414,23 @@ func JudgeMails(expected, late, carried, actual []string) (verdict string, carry
 	return "match" + tail, carry
 }
 
+// UnjudgedRow is the mail verdict of a row whose mails are not judged ("?"): alerts carried from the row before
+// are still due (P8: someone must know), so one that is still missing is a difference; otherwise not judged.
+func UnjudgedRow(carried, actual []string) string {
+	if v, _ := JudgeMails(nil, nil, carried, actual); strings.HasPrefix(v, "diff") {
+		return v + " (row not judged: ?)"
+	}
+	return "not judged (scenario: ?)"
+}
+
+// LaneEnd closes the lane's last row: alerts it still carries for a next row that will not come are missing.
+func LaneEnd(verdict string, carry []string) string {
+	if v, _ := JudgeMails(nil, nil, carry, nil); strings.HasPrefix(v, "diff") {
+		return v + " (at the lane's last row; the row: " + verdict + ")"
+	}
+	return verdict
+}
+
 // SplitLate separates "~X" entries (X may come in this row or the next) from the plain labels.
 func SplitLate(labels []string) (plain, late []string) {
 	for _, l := range labels {

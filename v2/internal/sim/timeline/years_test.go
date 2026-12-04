@@ -120,6 +120,30 @@ func TestJudgeMails(t *testing.T) {
 	}
 }
 
+// P8 on "?" rows: the CMOS boot row (2027-02-23) expects AAM-CLK-03; the next row (02-24) is "?". A CLK-03 that
+// came on neither row is a difference; one that came a row late is not; and the lane's last row cannot carry.
+func TestUnjudgedRowStillOwesCarriedAlerts(t *testing.T) {
+	v, carry := JudgeMails([]string{"AAM-CLK-03"}, nil, nil, nil) // row 02-23: not sent yet
+	if !strings.HasPrefix(v, "match") || len(carry) != 1 {
+		t.Fatalf("row 02-23: %q %q", v, carry)
+	}
+	if got := UnjudgedRow(carry, nil); !strings.HasPrefix(got, "diff: missing alert [AAM-CLK-03") {
+		t.Errorf("row 02-24 (?) without the mail: %q", got)
+	}
+	if got := UnjudgedRow(carry, []string{"AAM-CLK-03", "AAM-SYS-03"}); got != "not judged (scenario: ?)" {
+		t.Errorf("row 02-24 (?) with the late mail: %q", got)
+	}
+	if got := UnjudgedRow(nil, nil); got != "not judged (scenario: ?)" {
+		t.Errorf("nothing carried: %q", got)
+	}
+	if got := LaneEnd("match", []string{"AAM-NAS-01"}); !strings.HasPrefix(got, "diff: missing alert") {
+		t.Errorf("lane end with a carried alert: %q", got)
+	}
+	if got := LaneEnd("match", []string{"RESOLVED:AAM-NAS-01"}); got != "match" {
+		t.Errorf("lane end with a carried non-alert: %q", got)
+	}
+}
+
 func TestYearReads(t *testing.T) {
 	places, states := YearReads(map[string]string{
 		"FY27-28/source": "folder", "FY27-28/nas": "folder", "FY26-27/nas": "held", "FY26-27/cloud": "folder retired",

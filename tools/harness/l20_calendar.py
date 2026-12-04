@@ -258,14 +258,10 @@ ev("2028-03-10", "22:00", "server", "power_cut", {"after_step": "S7a", "edge": "
 ev("2028-04-01", "22:30", "nettime", "wrong", {"by": "+1d", "hours": 1.0}, "internet time wrong on 1 April")
 row("2028-04-01", mails=["AAM-CLK-03", "RESOLVED:AAM-CLK-03"], note="internet time wrong at the schedule: runs wait, then the final backups of FY27-28 run")
 # Year states (F9): FY27-28 is the previous year from 1 April 2028; its final backups (full compare) retire it on
-# both (FY-6, P84, P13). The accept-and-retire decisions of 2 May then find it retired already (allowed from any
-# state, 05 s6.9).
+# both (FY-6, P84, P13). Nothing is held, so no operator decision follows (accept and retire is not played, see
+# the end of this file).
 for d in ["2028-04-02", "2028-04-15", "2028-04-30", "2028-05-01", "2028-05-02", "2028-05-04"]:
     row(d, years={"FY27-28/nas": "retired", "FY27-28/cloud": "retired"})
-for d in span("2028-05-01", "2028-05-04"):
-    row(d, mails=["?"], nas="any", cloud="any")
-op("2028-05-02", "10:00", "accept_retire", {"target": "nas", "fy": "FY27-28"}, "accept and retire")
-op("2028-05-02", "10:05", "accept_retire", {"target": "cloud", "fy": "FY27-28"})
 ev("2028-05-20", "15:00", "nas", "damage", {"count": 2}, "NAS damage #3")
 row("2028-05-20", nas="any")
 ev("2028-06-15", "20:00", "nas", "unreachable", {"hours": 528.0}, "NAS off 3 weeks")
@@ -376,6 +372,8 @@ print("\n".join(out))
 #   where the AamBackup service exists). A deny is played only as the regression guard of day 4 (SeBackupPrivilege:
 #   expected SUCCESS, file copied). So L10 (unreadable 4 nights, LCK-01) and the April held-on-both variant are not
 #   played: April 2028 is an ordinary clean final.
+# - Accept and retire (P139, P185 "accept and retire" button, `aam decide retire_folder`): it needs a held year,
+#   and April 2028 now retires by itself. Year 1 plays the other button ("7 more days", 4 May 2027).
 # - A late file in the old year after it is retired (F13): retired means no more backups (P13) and the judge has
 #   no retired-year rule yet. Played instead: a late file on 1 April, before the final backup.
 # - Source switched / empty or missing source (L15, SAFE-1): no settings verb for switch_source/accept_volume;
