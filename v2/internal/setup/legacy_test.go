@@ -167,7 +167,6 @@ func TestStaleFailuresAreWarnings(t *testing.T) {
 	w = newStaleWin()
 	w.addOld("AamWatchdog", winsys.StateStopped)
 	w.delErr = errors.New("access denied")
-	w.fakeWin.userErr = errors.New("user lookup failed")
 	steps, warned = setup.RemoveStale(w)
 	if !warned {
 		t.Fatal("not warned")
@@ -177,7 +176,7 @@ func TestStaleFailuresAreWarnings(t *testing.T) {
 		t.Fatalf("step %+v", s)
 	}
 	if u, ok := stepOf(steps, "legacy_service_account"); ok {
-		t.Fatalf("a failed account lookup is not a step: %+v", u)
+		t.Fatalf("no service named the account, yet a step: %+v", u)
 	}
 }
 
@@ -221,19 +220,39 @@ func TestStaleDisplayNameOrPathProves(t *testing.T) {
 // P248: the legacy account is never deleted (WinOps has no delete call); when it exists, install reports it
 // as left in place, whether or not a service still uses it, and it is not a warning.
 func TestStaleLegacyAccountOnlyReported(t *testing.T) {
+	const want = `left in place: .\AamBackupSvc; accounts are never deleted (P248)`
+	for _, inUse := range []bool{false, true} {
+		w := newStaleWin()
+		w.addOld("AamWatchdog", winsys.StateStopped)
+		w.cfgs["AamWatchdog"] = winsys.ServiceConfig{DisplayName: "AAM Backup AamWatchdog",
+			BinaryPath: `C:\AAMBackup\deploy\bin\nssm.exe`, Account: `.\AamBackupSvc`}
+		if inUse { // a foreign service still on the account is kept too
+			w.svcs["AamF4Rig"] = winsys.StateStopped
+			w.cfgs["AamF4Rig"] = winsys.ServiceConfig{DisplayName: "AAM F4 Rig", BinaryPath: `C:\dev\nssm.exe`, Account: `.\AamBackupSvc`}
+		}
+		steps, warned := setup.RemoveStale(w)
+		if warned {
+			t.Fatalf("warned: %+v", steps)
+		}
+		n := 0
+		for _, s := range steps {
+			if s.Name == "legacy_service_account" {
+				n++
+				if s.State != "kept" || s.Detail != want {
+					t.Fatalf("legacy account step %+v", s)
+				}
+			}
+		}
+		if n != 1 {
+			t.Fatalf("legacy account steps = %d, want 1: %+v", n, steps)
+		}
+	}
+	// No service names the account: no line (and no Windows query of its own).
 	w := newStaleWin()
-	w.fakeWin.users[winsys.LegacyServiceAccount] = true
 	w.addOld("AamWatchdog", winsys.StateStopped)
-	steps, warned := setup.RemoveStale(w)
-	if warned {
-		t.Fatalf("warned: %+v", steps)
-	}
-	u, ok := stepOf(steps, "legacy_service_account")
-	if !ok || u.State != "kept" || u.Detail != "left in place: "+winsys.LegacyServiceAccount+" (not created by this installer)" {
-		t.Fatalf("legacy account step %+v (found %v)", u, ok)
-	}
-	if !w.fakeWin.users[winsys.LegacyServiceAccount] {
-		t.Fatal("the account is gone")
+	steps, _ := setup.RemoveStale(w)
+	if u, ok := stepOf(steps, "legacy_service_account"); ok {
+		t.Fatalf("step without a service naming the account: %+v", u)
 	}
 }
 
@@ -265,7 +284,12 @@ func TestReportTakeover(t *testing.T) {
 	}
 	w.cfgs[winsys.ServiceName] = winsys.ServiceConfig{StartType: "disabled", Account: `.\AamBackupSvc`}
 	got := setup.ReportTakeover(w)
-	if len(got) != 1 || got[0].Detail != `existing service reconfigured: was Disabled, account .\AamBackupSvc` {
+	if len(got) != 2 || got[0].Detail != `existing service reconfigured: was Disabled, account .\AamBackupSvc` ||
+		got[1].Name != "legacy_service_account" || got[1].Detail != `left in place: .\AamBackupSvc; accounts are never deleted (P248)` {
+		t.Fatalf("got %+v", got)
+	}
+	w.cfgs[winsys.ServiceName] = winsys.ServiceConfig{StartType: "automatic", Account: "LocalSystem"}
+	if got := setup.ReportTakeover(w); len(got) != 1 {
 		t.Fatalf("got %+v", got)
 	}
 }

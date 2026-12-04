@@ -80,7 +80,7 @@ Lifecycle (P205): old versions go to Coldline after 1 day. A version is deleted 
 
 ### An older AAM Backup install on the server
 
-- Install removes stale services of older AAM Backup installs and the task `\AAM Seed Test Files` (P211). It never deletes a Windows account: a local user `AamBackupSvc` left by an older install is kept and only named in the report (P248). It uses a fixed list of names and removes only what is proven to be AAM Backup. Another program, such as AAM Merger, is kept and the report says so. **Not yet shown** on a real machine: the trial install used a build from before P211.
+- Install removes stale services of older AAM Backup installs and the task `\AAM Seed Test Files` (P211). It never deletes a Windows account: a local user `AamBackupSvc` left by an older install is kept; the report names it when an old service ran as it (P248). It uses a fixed list of names and removes only what is proven to be AAM Backup. Another program, such as AAM Merger, is kept and the report says so. **Not yet shown** on a real machine: the trial install used a build from before P211.
 - An existing `AamBackup` service is reconfigured in place. A Disabled one is enabled and started.
 - P211 does not remove old folders. An old `%ProgramData%\AAM\config.toml` makes setup run as an upgrade from an unsupported build (P148). **Before install, move the old `%ProgramData%\AAM` and `C:\Program Files\AAM Backup` aside**, as on the trial box (`*_pre_v1_<date>`).
 - Old secrets cannot be read on another machine. Have the key and the passwords ready again.

@@ -20,8 +20,6 @@ import (
 // WinOps abstracts winsys operations for setup (real in production, fake in tests).
 type WinOps interface {
 	IsElevated() bool
-	// UserExists reports whether a local Windows account exists (read only: AAM never deletes one, P248).
-	UserExists(account string) (bool, error)
 	ApplyACL(ctx context.Context, argvs [][]string) error
 	RegisterEventSource(source string) error
 	RemoveEventSource(source string) error
@@ -46,7 +44,6 @@ type WinOps interface {
 type RealWin struct{}
 
 func (RealWin) IsElevated() bool                               { return winsys.IsElevated() }
-func (RealWin) UserExists(a string) (bool, error)              { return winsys.UserExists(a) }
 func (RealWin) ApplyACL(c context.Context, a [][]string) error { return winsys.ApplyACL(c, a) }
 func (RealWin) RegisterEventSource(s string) error             { return winsys.RegisterEventSource(s) }
 func (RealWin) RemoveEventSource(s string) error               { return winsys.RemoveEventSource(s) }
