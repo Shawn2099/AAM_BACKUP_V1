@@ -466,9 +466,39 @@ func (s *Server) vssDisabled(begin bool) error {
 		return fmt.Errorf("VSS is already disabled on this machine; not touching it")
 	}
 	return s.e.Make(ledger.KindStartType, "VSS", map[string]string{"was": was}, func() error {
-		s.e.Note("server", "VSS service start type set to disabled (was "+was+")")
-		return win.SetVSSStartType("disabled")
+		s.e.Note("server", "VSS service start type set to disabled (was "+was+") and the service stopped")
+		return DisableVSS()
 	})
+}
+
+// DisableVSS sets the VSS start type to disabled, stops the service and checks both took effect (the event's
+// effect probe: a VSS that can still make a snapshot makes the event an error, so the day is DAY INVALID, never
+// a false product difference). Used by the event and again when a hold ends (hold_windows.go).
+func DisableVSS() error {
+	if err := win.SetVSSStartType("disabled"); err != nil {
+		return err
+	}
+	if err := win.StopVSS(90 * time.Second); err != nil {
+		return err
+	}
+	if t, err := win.VSSStartType(); err != nil || t != "disabled" {
+		return fmt.Errorf("VSS start type is %q after disabling it (%v)", t, err)
+	}
+	return nil
+}
+
+// OutstandingVSS returns the start type VSS had before a vss_disabled event that is still on ("" when none).
+func OutstandingVSS(ledgerPath string) (string, error) {
+	es, err := ledger.Read(ledgerPath)
+	if err != nil {
+		return "", err
+	}
+	for _, x := range ledger.Outstanding(es) {
+		if x.Kind == ledger.KindStartType {
+			return x.Params["was"], nil
+		}
+	}
+	return "", nil
 }
 
 func (s *Server) snapshot(kind string) error {

@@ -341,6 +341,25 @@ func SetVSSStartType(t string) error {
 	return err
 }
 
+// StopVSS stops the VSS service and waits until it is stopped. A disabled start type alone does not stop a
+// VSS service that is already running (it idles out by itself only after some minutes), and a running VSS
+// still makes snapshots (F6, docs/reviews/2026-12-04_L20_stage1_triage.md). Already stopped is fine.
+func StopVSS(timeout time.Duration) error {
+	if st, _, err := ServiceState("VSS"); err == nil && st == "stopped" {
+		return nil
+	}
+	_, stopErr := Run(30*time.Second, "sc.exe", "stop", "VSS")
+	for end := time.Now().Add(timeout); ; time.Sleep(time.Second) {
+		st, _, err := ServiceState("VSS")
+		if err == nil && st == "stopped" {
+			return nil
+		}
+		if time.Now().After(end) {
+			return fmt.Errorf("VSS service still %q after %v (stop: %v, query: %v)", st, timeout, stopErr, err)
+		}
+	}
+}
+
 // ResizeShadowStorage caps shadow storage for a lab volume on itself.
 func ResizeShadowStorage(volume string, mb int) error {
 	_, err := Run(2*time.Minute, "vssadmin.exe", "add", "shadowstorage", "/for="+volume, "/on="+volume, fmt.Sprintf("/maxsize=%dMB", mb))

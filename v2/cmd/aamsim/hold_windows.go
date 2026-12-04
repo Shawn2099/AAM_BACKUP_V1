@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"aam/cmd/aamsim/internal/actors"
 	"aam/cmd/aamsim/internal/win"
 	"aam/internal/buildinfo"
 	"aam/internal/sim/labfile"
@@ -52,8 +53,12 @@ func (c *controller) holdRequested() bool {
 // idle: children (rclone, a snapshot tool), CPU in use, or a new trace record.
 func (c *controller) freeze() (bool, error) {
 	p := c.plan
-	c.holdPID, c.holdTaskOff = 0, false
+	c.holdPID, c.holdTaskOff, c.holdVSS = 0, false, false
 	backout := func(why string) (bool, error) {
+		if c.holdVSS {
+			_ = actors.DisableVSS()
+			c.holdVSS = false
+		}
 		if c.holdPID != 0 {
 			_ = win.Resume(c.holdPID)
 			c.holdPID = 0
@@ -126,6 +131,17 @@ func (c *controller) freeze() (bool, error) {
 			return backout("a new trace record appeared")
 		}
 	}
+	// A vss_disabled event is machine-wide, and the hold is the real install's night: give VSS its start type
+	// back for the hold, so the real install's snapshot is never taken away by the lab (F6). thaw disables it again.
+	if was, err := actors.OutstandingVSS(actors.LedgerPath(p)); err != nil {
+		return backout("the ledger could not be read for a vss_disabled event: " + err.Error())
+	} else if was != "" {
+		if err := win.SetVSSStartType(was); err != nil {
+			return backout("VSS start type not given back for the hold: " + err.Error())
+		}
+		c.holdVSS = true
+		c.env.Note("harness", "HOLD: VSS start type given back ("+was+") for the real install's night; disabled again when the hold ends")
+	}
 	hs := holdState{PID: c.holdPID, TaskOff: c.holdTaskOff, Real: time.Now(), Lab: c.tl.Now()}
 	b, _ := json.Marshal(hs)
 	if err := labfile.WriteAtomic(holdStatePath(p), b); err != nil {
@@ -149,6 +165,11 @@ func (c *controller) thaw() error {
 	}
 	if c.holdTaskOff {
 		errs = append(errs, win.LabTask(p.TaskName, p.TaskName, true))
+	}
+	if c.holdVSS {
+		// The lab's vss_disabled event is still on: disable and stop VSS again before the lab clock runs.
+		errs = append(errs, actors.DisableVSS())
+		c.holdVSS = false
 	}
 	c.holdPID, c.holdTaskOff = 0, false
 	_ = os.Remove(holdStatePath(p))

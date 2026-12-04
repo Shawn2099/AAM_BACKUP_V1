@@ -66,6 +66,9 @@ func For(p labfile.Plan, actor, event string) ([]Intent, error) {
 			return []Intent{{ledger.KindLimit, p.ServiceName}}, nil
 		case "antivirus":
 			return []Intent{{ledger.KindMove, filepath.Join(p.Bin, "rclone.exe")}}, nil
+		case "vss_disabled":
+			// Server.vssDisabled: the VSS start type (machine-wide; given back during the L20 hold).
+			return []Intent{{ledger.KindStartType, "VSS"}}, nil
 		case "internet_down":
 			// Server.internet: the lane's programs are blocked (a remote NAS keeps SMB open, so the rules
 			// are made with a udp twin), then the cloud stand-in goes read-denied.
