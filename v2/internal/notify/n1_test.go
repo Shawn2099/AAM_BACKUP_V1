@@ -556,3 +556,52 @@ func TestN1_ReportMailFailureIncident(t *testing.T) {
 		t.Fatalf("mails = %d, want 0 (no RESOLVED mail for a dashboard incident)", n)
 	}
 }
+
+// #88: in whole-drive mode the rows have no year, so the {fy} of AAM-DEL-01, AAM-RUN-01 and the run-failure mails
+// says "the source folder" (the rule N1 used for AAM-LCK-01 and AAM-NAM-01), never the fallback "the financial
+// year". A year row in year-folder mode keeps its year.
+func TestWholeDriveMailsNameTheSourceFolder(t *testing.T) {
+	over := rfDetail(false, guard.SerialSame, map[string]any{"files": 900, "folders": []rclone.FolderCount{{Folder: "Acc", Files: 900}},
+		"includes_renames": false, "stats_known": true, "consistent": true, "limit": int64(500), "dest_files_before": int64(10000), "over_limit": true}, nil)
+	timeLimit := store.Terminal{Status: "PARTIAL", StatusReason: "time_limit"}
+	cases := []struct {
+		name   string
+		mode   string
+		fy     string
+		code   string
+		term   store.Terminal
+		detail map[string]any
+		nights int
+		want   string
+	}{
+		{"DEL-01 whole drive", "whole_drive", "", faults.CodeDEL01, store.Terminal{Status: "SUCCESS"}, over, 1, "the source folder"},
+		{"RUN-01 whole drive", "whole_drive", "", faults.CodeRUN01, timeLimit, nil, TimeLimitMailNights, "the source folder"},
+		{"run failure whole drive", "whole_drive", "", faults.CodeTOOL02, n1Failed(faults.CodeTOOL02), nil, 1, "the source folder"},
+		{"run failure year folder", "fy", rfFY, faults.CodeTOOL02, n1Failed(faults.CodeTOOL02), nil, 1, rfFY},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			g := newRfRig(t)
+			g.Cfg.Source.Mode = c.mode
+			for i := 0; i < c.nights; i++ {
+				at := rfNight0.AddDate(0, 0, i)
+				row := n1Row(t, g, "backup", "cloud", c.fy, at, at.Add(30*time.Minute), c.term, c.detail)
+				if err := g.N.OnRunEnd(context.Background(), row, RunEndInfo{}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var body string
+			for _, m := range g.Sink.Mails() {
+				if strings.Contains(m.Subject, title(c.code)) {
+					body = m.Body
+				}
+			}
+			if body == "" {
+				t.Fatalf("no %s mail among %d", c.code, len(g.Sink.Mails()))
+			}
+			if !strings.Contains(body, "of "+c.want) || strings.Contains(body, "the financial year") {
+				t.Fatalf("%s mail body does not name %q: %q", c.code, c.want, body)
+			}
+		})
+	}
+}

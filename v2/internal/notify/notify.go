@@ -556,7 +556,7 @@ func (n *Notifier) raiseForRun(ctx context.Context, run store.Run, info RunEndIn
 	}
 	vars := map[string]string{
 		"target": faults.TargetPhrase(run.Target),
-		"fy":     run.FY,
+		"fy":     FactsYearText(run.FY, WholeDriveRow(run, n.cfg())), // #88: "the source folder" in whole-drive mode
 		"job":    run.Job,
 	}
 	if f.Class == "yearfolder" {

@@ -82,7 +82,7 @@ func (n *Notifier) runFactsRunEnd(ctx context.Context, run store.Run, replay boo
 
 	if out.Deletion {
 		d := facts.Deletions
-		vars := map[string]string{"target": target, "fy": run.FY, "count": faults.FormatCount(int64(d.Files)), "top_folders": folderLine(facts)}
+		vars := map[string]string{"target": target, "fy": yearText, "count": faults.FormatCount(int64(d.Files)), "top_folders": folderLine(facts)}
 		if d.Limit != nil {
 			vars["allowance"] = faults.FormatCount(*d.Limit)
 		}
@@ -116,7 +116,7 @@ func (n *Notifier) runFactsRunEnd(ctx context.Context, run store.Run, replay boo
 	}
 
 	if out.TimeLimit {
-		vars := map[string]string{"target": target, "fy": run.FY}
+		vars := map[string]string{"target": target, "fy": yearText}
 		errs = append(errs, n.Raise(ctx, Event{Code: faults.CodeRUN01, Target: run.Target, FY: run.FY, RunID: &runID, Vars: vars}))
 	}
 
