@@ -140,7 +140,7 @@ var allowedReasons = map[Status]map[string]bool{
 	Failed:      {"fault": true, "unproven": true},
 	Blocked:     {"g1": true, "target": true},
 	Missed:      {"gap": true, "budget": true, "superseded": true, ReasonClockAhead: true, ReasonDestOff: true},
-	Abandoned:   {"crash": true, "stop": true, "upgrade": true, ReasonClockAhead: true},
+	Abandoned:   {"crash": true, "stop": true, "upgrade": true, "reboot": true, ReasonClockAhead: true},
 	Retired:     {"accepted": true, "folder_retired": true},
 	CheckFailed: {"differences": true, "could_not_check": true},
 }

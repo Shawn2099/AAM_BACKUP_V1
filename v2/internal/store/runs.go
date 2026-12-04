@@ -622,6 +622,12 @@ func (tx *Tx) SetDecisionID(ctx context.Context, id, decisionID int64) error {
 
 // AbandonRunning marks all RUNNING rows as ABANDONED with reason and endedAt, returning the affected rows.
 func (tx *Tx) AbandonRunning(ctx context.Context, reason string, endedAt time.Time) ([]Run, error) {
+	return tx.AbandonRunningBy(ctx, func(Run) string { return reason }, endedAt)
+}
+
+// AbandonRunningBy is AbandonRunning with the reason chosen per row, from the row as it was RUNNING (P219: a run
+// cut by an earlier boot is closed "reboot", which CountAbandoned does not count).
+func (tx *Tx) AbandonRunningBy(ctx context.Context, reasonFor func(Run) string, endedAt time.Time) ([]Run, error) {
 	rows, err := tx.tx.QueryContext(ctx, `SELECT `+runSelectCols+` FROM runs WHERE status IN ('QUEUED', 'RUNNING') AND status = 'RUNNING' ORDER BY id`)
 	if err != nil {
 		return nil, err
@@ -635,12 +641,13 @@ func (tx *Tx) AbandonRunning(ctx context.Context, reason string, endedAt time.Ti
 		return nil, nil
 	}
 	endedStr := buildinfo.TS(endedAt)
-	if _, err := tx.tx.ExecContext(ctx, `
-		UPDATE runs SET status = 'ABANDONED', status_reason = ?, ended_at = ?
-		WHERE status IN ('QUEUED', 'RUNNING') AND status = 'RUNNING'`, reason, endedStr); err != nil {
-		return nil, err
-	}
 	for i := range running {
+		reason := reasonFor(running[i])
+		if _, err := tx.tx.ExecContext(ctx, `
+			UPDATE runs SET status = 'ABANDONED', status_reason = ?, ended_at = ?
+			WHERE id = ? AND status = 'RUNNING'`, reason, endedStr, running[i].ID); err != nil {
+			return nil, err
+		}
 		running[i].Status = string(status.Abandoned)
 		rCopy := reason
 		running[i].StatusReason = &rCopy
@@ -677,7 +684,7 @@ func unresolvedAbandonedQ(ctx context.Context, q rowsQuerier) ([]Run, error) {
 	return scanRuns(rows)
 }
 
-// CountAbandoned counts ABANDONED crash rows for (job, target, scheduledFor, fy).
+// CountAbandoned counts ABANDONED rows with reason "crash" (not "stop", "upgrade" or "reboot") for (job, target, scheduledFor, fy).
 func (d *DB) CountAbandoned(ctx context.Context, job, target string, scheduledFor time.Time, fy string) (int, error) {
 	return countAbandonedQ(ctx, d.r, job, target, scheduledFor, fy)
 }
@@ -692,6 +699,17 @@ func countAbandonedQ(ctx context.Context, q querier, job, target string, schedul
 	err := q.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM runs
 		WHERE job = ? AND target = ? AND scheduled_for = ? AND fy = ? AND status = 'ABANDONED' AND status_reason = 'crash'`,
+		job, target, buildinfo.TS(scheduledFor), fy).Scan(&cnt)
+	return cnt, err
+}
+
+// CountAbandonedCuts counts ABANDONED rows with reason "crash" or "reboot" for (job, target, scheduledFor, fy):
+// every cut of the pass by the service dying or Windows restarting (P226 d).
+func (tx *Tx) CountAbandonedCuts(ctx context.Context, job, target string, scheduledFor time.Time, fy string) (int, error) {
+	var cnt int
+	err := tx.tx.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM runs
+		WHERE job = ? AND target = ? AND scheduled_for = ? AND fy = ? AND status = 'ABANDONED' AND status_reason IN ('crash', 'reboot')`,
 		job, target, buildinfo.TS(scheduledFor), fy).Scan(&cnt)
 	return cnt, err
 }

@@ -138,6 +138,7 @@ Proof numbers are from ARCHITECTURE section 18.
 - [ ] Open and locked files, including Tally (Proof 3).
 - [ ] A same-size change saved within 2 seconds is still copied (Proof 13).
 - [ ] Power cut, network loss, NAS off, wrong clock (on a domain controller: mail only, the program does not resync, P171).
+- [ ] Windows restart while a backup runs (P219): the run row ends ABANDONED with reason `stop` (pre-shutdown), or `reboot` after a power cut or a hard restart, and the night is retried after 30 minutes. A restart is never counted toward AAM-RUN-05; two crashes of the service in one boot still are.
 - [ ] Simulated year end (nothing new on 31 December; the next year on 1 January, P181) and the April final backup (with its full comparison).
 - [ ] Watchdog: stopped service, crash loop (no fourth restart), frozen service, missed night; mails received (Proof 15).
 - [ ] Upgrade over a running install (Proof 16).

@@ -37,7 +37,11 @@ const (
 	StopWriteSlack    = 10 * time.Second
 	ShutdownStopGrace = 10 * time.Second
 	ShutdownSlack     = 5 * time.Second
-	RestartExitCode   = 9
+	// PreshutdownStopGrace and PreshutdownSlack are the stop budget after a pre-shutdown control (P219, R4-14):
+	// the same 30 s as a service stop, well inside the 180 s Windows allows by default.
+	PreshutdownStopGrace = StopGrace
+	PreshutdownSlack     = StopWriteSlack
+	RestartExitCode      = 9
 )
 
 // App holds the composed long-lived service components.

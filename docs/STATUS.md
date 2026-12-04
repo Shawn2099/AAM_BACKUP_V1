@@ -20,6 +20,7 @@ This section is the newest and wins over everything below. Branch `aam-rclone-go
 **Version 1 is not releasable yet. No release gate is met.** Feature freeze is in force (P217): only fixes and proofs from now on.
 
 - 2026-12-04, branch `fix-clock-r2` (not merged): R2-1 clock-ahead safety net wired into the scheduler tick, R2-2 no last-good save after an unconfirmed jump, R2-3 and R2-11 retention purge and DB-backup pruning gated on a clock confirmed by internet time, R2-6 corrupt `clock_state` resets to the zero state. R1-15 checked: a manual whole-drive cloud run still gets no deadline.
+- 2026-12-04, branch `fix-restart-p219` (not merged): P219 restarts are normal. R4-14: the service accepts pre-shutdown and ends a running backup with the clean stop (rows ABANDONED `stop`, 30 s budget inside the 180 s Windows default). A run still RUNNING from an earlier boot (boot_id more than 120 s from the current one) is closed ABANDONED `reboot`, which the crash-loop count (AAM-RUN-05) ignores, and the normal retry is queued; two real crashes of one boot still raise AAM-RUN-05, and so do 4 crash and reboot cuts of one night together, which end its retries (P226 d). A boot_id that cannot be read counts as a crash.
 
 ### Running now
 

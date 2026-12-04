@@ -9,6 +9,7 @@ import (
 	"aam/internal/core/status"
 	"aam/internal/notify"
 	"aam/internal/store"
+	"aam/internal/winsys"
 )
 
 // SweepReport summarizes the startup sweep actions.
@@ -24,9 +25,19 @@ func (r *Runner) Sweep(ctx context.Context, flagPurpose string) (SweepReport, er
 	now := r.now()
 	var rep SweepReport
 
-	reason := "crash"
-	if flagPurpose == "upgrade" || flagPurpose == "rollback" {
-		reason = "upgrade"
+	upgrade := flagPurpose == "upgrade" || flagPurpose == "rollback"
+	// P219: a run still RUNNING from an earlier boot was cut by a Windows restart or power cut, not by a crash of the
+	// service, so it is closed "reboot", which the crash-loop count ignores. A run of this boot (or one whose boot
+	// cannot be read) was cut by a crash: "crash", counted as before.
+	reasonFor := func(run store.Run) string {
+		switch {
+		case upgrade:
+			return "upgrade"
+		case run.BootID != nil && winsys.DifferentBoot(*run.BootID, r.d.BootID):
+			return "reboot"
+		default:
+			return "crash"
+		}
 	}
 
 	type sweepItem struct {
@@ -37,7 +48,7 @@ func (r *Runner) Sweep(ctx context.Context, flagPurpose string) (SweepReport, er
 	var items []sweepItem
 
 	err := r.d.Store.Write(ctx, func(tx *store.Tx) error {
-		newlyAbandoned, err := tx.AbandonRunning(ctx, reason, now)
+		newlyAbandoned, err := tx.AbandonRunningBy(ctx, reasonFor, now)
 		if err != nil {
 			return err
 		}
@@ -55,7 +66,12 @@ func (r *Runner) Sweep(ctx context.Context, flagPurpose string) (SweepReport, er
 			if err != nil {
 				return err
 			}
-			if cnt >= CrashLoopAbandons {
+			cuts, err := tx.CountAbandonedCuts(ctx, u.Job, u.Target, u.ScheduledFor, u.FY)
+			if err != nil {
+				return err
+			}
+			// P226 d: restarts do not count as crashes, but 4 cuts (crash and reboot together) of one night end its retries.
+			if cnt >= CrashLoopAbandons || cuts >= CutLoopAbandons {
 				rep.CrashLoops = append(rep.CrashLoops, u.ID)
 				items = append(items, sweepItem{abandoned: u, crashLoop: true})
 				continue

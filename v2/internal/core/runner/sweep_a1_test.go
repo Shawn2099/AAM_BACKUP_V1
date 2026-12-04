@@ -30,6 +30,12 @@ type a1Rig struct {
 
 func newA1Rig(t *testing.T, env *tempenv.Env, mails *[]string) a1Rig {
 	t.Helper()
+	return newA1RigBoot(t, env, mails, "boot")
+}
+
+// newA1RigBoot is newA1Rig with the runner's current boot_id (the P219 tests need a readable one).
+func newA1RigBoot(t *testing.T, env *tempenv.Env, mails *[]string, bootID string) a1Rig {
+	t.Helper()
 	cfg := config.Default()
 	cfg.Source.Path = env.SourceDir
 	cfg.Source.Mode = "whole_drive"
@@ -58,7 +64,7 @@ func newA1Rig(t *testing.T, env *tempenv.Env, mails *[]string) a1Rig {
 		Paths:    env.Paths,
 		Now:      env.Clock.Now,
 		Log:      applog.Discard(),
-		BootID:   "boot",
+		BootID:   bootID,
 		PID:      1,
 	})
 	if err != nil {

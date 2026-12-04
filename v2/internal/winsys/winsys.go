@@ -71,6 +71,9 @@ const (
 	CmdInterrogate Cmd = iota
 	CmdStop
 	CmdShutdown
+	// CmdPreshutdown is SERVICE_CONTROL_PRESHUTDOWN: sent before the shutdown control, with a long timeout
+	// (180 s by default), so a stop can finish. P219, R4-14.
+	CmdPreshutdown
 )
 
 // ChangeRequest is delivered on the service control channel.
@@ -96,6 +99,8 @@ type Accepts uint32
 const (
 	AcceptStop     Accepts = 1 << 0
 	AcceptShutdown Accepts = 1 << 1
+	// AcceptPreshutdown is SERVICE_ACCEPT_PRESHUTDOWN (P219, R4-14).
+	AcceptPreshutdown Accepts = 1 << 2
 )
 
 // Status is reported to the SCM via the status channel.
