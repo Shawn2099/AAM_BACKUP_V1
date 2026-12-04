@@ -46,7 +46,7 @@ func (w WNetUser) Connect(unc string) error {
 	nr := netResource{Type: 1 /* RESOURCETYPE_DISK */, RemoteName: remote}
 	r, _, _ := procWNetAddConnection2.Call(uintptr(unsafe.Pointer(&nr)), uintptr(unsafe.Pointer(pw)), uintptr(unsafe.Pointer(user)), 0)
 	if r != 0 {
-		return fmt.Errorf("Win32 %d (%s)", r, syscall.Errno(r).Error())
+		return fmt.Errorf("Win32 %d: %w", r, syscall.Errno(r))
 	}
 	return nil
 }
@@ -59,7 +59,7 @@ func (w WNetUser) Disconnect(unc string) error {
 	}
 	r, _, _ := procWNetCancelConnection.Call(uintptr(unsafe.Pointer(remote)), 0, 1)
 	if r != 0 {
-		return fmt.Errorf("Win32 %d (%s)", r, syscall.Errno(r).Error())
+		return fmt.Errorf("Win32 %d: %w", r, syscall.Errno(r))
 	}
 	return nil
 }
