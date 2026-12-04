@@ -50,7 +50,7 @@ A finding is closed only by a test that fails on the old code and passes on the 
 | R1-12 | LOW | A failed write of the year's destination name is only logged; the year can be uploaded twice | `core/runner/yearfolder.go` | PLAUSIBLE | — | none yet | open |
 | R1-13 | LOW | A differing copy is excused when the source file's time is in the future | `core/verify/daily.go` | CONFIRMED by reading | — | none yet | open |
 | R1-14 | LOW | The marker write can leave a `.partial` file that blocks the next run | `rclone/argv.go` | PLAUSIBLE | — | none yet | open |
-| R1-15 | LOW | Note for the P213 to P215 branch: all limits must read the same new deadline; a manual whole-drive cloud run has no deadline | `core/runner/occurrence.go`, `budget.go` | — | — | check when `p211-p212-fixes` is reviewed | note |
+| R1-15 | LOW | Note for the P213 to P215 branch: all limits must read the same new deadline; a manual whole-drive cloud run has no deadline | `core/runner/occurrence.go`, `budget.go` | — | — | merged 4e8d92d sets one deadline at actual start (runner startDeadline); whether a manual whole-drive cloud run gets a deadline is not yet checked | open, recheck with R2 fixes |
 
 ### Review 2: scheduling, time, financial years
 
@@ -60,11 +60,11 @@ A finding is closed only by a test that fails on the old code and passes on the 
 | R2-2 | MEDIUM | An unconfirmed forward jump is saved as the last good time within a minute; an offline correction then pauses backups with no way out | `core/clockwatch/watch.go` | CONFIRMED by reading | — | none yet | held until P215 merges |
 | R2-3 | MEDIUM | The maintenance retention purge uses a weaker clock gate than the documents and the NAS purge | `core/maint/maint.go` | CONFIRMED | — | none yet | held until P215 merges |
 | R2-4 | MEDIUM | The old year is held up to 23 hours after the 06:00 deadline of P84, and the 1 May night can still retire it without a mail. The review asks for an owner ruling on the reading of P84 | `core/fy/final.go`, `core/sched/jobs.go` | CONFIRMED by test | — | none yet | held until P215 merges |
-| R2-5 | MEDIUM | The night window (P89) and the 06:00 stop are not enforced anywhere | `core/schedule/window.go` | CONFIRMED by reading | `V1_READINESS.md` gap 23 | none yet | held until P215 merges |
+| R2-5 | MEDIUM | The night window (P89) and the 06:00 stop are not enforced anywhere | `core/schedule/window.go` | CONFIRMED by reading | `V1_READINESS.md` gap 23 | `p211-p212-fixes` | fixed for the 06:00 stop, merged 4e8d92d (schedule.RunDeadline, deadline set at actual start); night-window start rule unchanged |
 | R2-6 | LOW | An unreadable or corrupt `clock_state` pauses every backup for ever, with no mail | `core/clockwatch/watch.go` | PLAUSIBLE | — | none yet | open |
 | R2-7 | LOW | The weekly full check is skipped for 14 days when the check night left no record (by design, undocumented) | `core/verify/checkdue.go` | CONFIRMED | — | none yet | open |
 | R2-8 | LOW | The NAS `_versions` purge keeps 89 days, and never runs unless internet time confirms the clock | `nas/versions.go` | CONFIRMED | — | none (review: no fix for v1) | note |
-| R2-9 | LOW | A long manual run that overlaps 23:00 makes the night's scheduled NAS run MISSED | `core/runner`, `core/sched/tick.go` | PLAUSIBLE | — | P215 changes the budget (`p211-p212-fixes`); recheck after it | open |
+| R2-9 | LOW | A long manual run that overlaps 23:00 makes the night's scheduled NAS run MISSED | `core/runner`, `core/sched/tick.go` | PLAUSIBLE | — | `p211-p212-fixes` | fixed, merged 4e8d92d (tick counts only scheduled rows; TestTickManualRunOverlapping2300DoesNotMissScheduledNAS) |
 | R2-10 | LOW | Durations are measured on the wall clock against stored deadlines | `core/runner/budget.go` | CONFIRMED | — | none yet | open |
 | R2-11 | LOW | Daily database backups are pruned by the date in the file name; future-dated files from a jumped clock push out real ones | `store/backup.go`, `core/maint/housekeeping.go` | PLAUSIBLE | — | none yet (same gate as R2-3) | open |
 | R2-12 | LOW | Busy loop of clock checks if the deferral write fails | `core/runner/pipeline.go` | PLAUSIBLE | — | none yet | open |
@@ -106,7 +106,7 @@ A finding is closed only by a test that fails on the old code and passes on the 
 | R4-13 | LOW | Login gate: one global lock held through the failure sleep, no limit on queued attempts | `web/login.go` | PLAUSIBLE | related: A11 | none yet | open |
 | R4-14 | LOW | The shutdown budget is longer than Windows gives the service; rclone is killed hard at shutdown (already designed for) | `app/lifecycle.go` | PLAUSIBLE | B7 area | none | note |
 | R4-15 | LOW | The `secrets.Store` lock is in-process only; the dashboard and `aam set-secret` can drop one write | `secrets` | — | — | none yet | open |
-| R4-16 | LOW | Note for the P211 and P213 merge: the removal must delete only AAM Backup services and go through the R4-2 fix | `setup` | — | — | check when `p211-p212-fixes` is reviewed | note |
+| R4-16 | LOW | Note for the P211 and P213 merge: the removal must delete only AAM Backup services and go through the R4-2 fix | `setup` | — | — | checked at merge 4e8d92d | done: legacy.go stops through winsys.StopService (R4-2 fix) and removes only proven AAM Backup services |
 
 ## 2. Older findings (`STATUS.md` section 3, review of 2026-12-03)
 
@@ -163,7 +163,7 @@ States are from `V1_READINESS.md` section 3 (audit at `826fbac`) and from the re
 | `fix-pipeline-r1` | R1-1 to R1-9 | Opened at `3fc1b95`; no commit yet |
 | `fix-upgrade-path` | R4-1, R4-2, R4-5 | Merged 9012a22 (commit b37bba1), 2026-12-04 |
 | `fix-store-growth` | R3-1 to R3-9 | Opened at `1c90943`; no commit yet |
-| `p211-p212-fixes` | P211 to P215 (decisions, not review findings). R1-15, R4-16 and R2-9 are checked against it | P211 committed (`0d99237`); the rest in work |
+| `p211-p212-fixes` | P211 to P215 (decisions, not review findings). R1-15, R4-16 and R2-9 are checked against it | Merged 4e8d92d, 2026-12-04 |
 | (not opened) | R2-1 to R2-5, clock and year fixes | Held until P215 merges |
 
 ## 4. Release checks (gate G7), run 2026-12-04
