@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"aam/internal/core/faults"
+	"aam/internal/core/target"
 	"aam/internal/core/verify"
 	"aam/internal/flowtrace"
 	"aam/internal/rclone"
@@ -110,7 +111,13 @@ func (b *backupRun) quickCheck(ctx context.Context, p *passRow, copied []string,
 		s7d.end(flowtrace.Fail, "budget", nil)
 		return &verify.DailyVerdict{Pass: false, Reason: "could_not_check", Fault: faults.CodeCHK02}, false
 	}
-	res, rerr := r.d.Tool.Run(ctx, rclone.Request{Step: "check", Args: args, Env: b.tgt.Env(), RunDir: p.dir.Path, Limit: lim, StallWatch: true, Redact: b.tgt.RedactValues()})
+	// R1-9: the check hashes every copied file at both ends (about 50 s per GB), so a big night needs more than 30
+	// minutes. It may use what is left of the pass's time, as the full check does (checkLimit, P120), and never
+	// gets less than the 30 minutes it always had.
+	if more, ok := b.checkLimit(p, StepLimitFullCheck); ok && more > lim {
+		lim = more
+	}
+	res, rerr := r.d.Tool.Run(ctx, rclone.Request{Step: "check", Args: args, Env: b.tgt.Env(), RunDir: p.dir.Path, Limit: lim, Redact: b.tgt.RedactValues()})
 	data := map[string]any{"argv": redactArgv(append([]string{"rclone"}, args...), b.tgt.RedactValues()), "exit": res.Exit, "files": len(copied)}
 	if rerr != nil {
 		data["err"] = rerr.Error()
@@ -124,9 +131,32 @@ func (b *backupRun) quickCheck(ctx context.Context, p *passRow, copied []string,
 	entries, parsed := readCombined(diffPath)
 	var srcTimes map[string]verify.TimeInfo
 	var need []string
+	inDiff := make(map[string]bool, len(entries))
 	for _, e := range entries {
+		inDiff[verify.NormPath(e.Path)] = true
 		if e.Sym == '+' || e.Sym == '*' {
 			need = append(need, e.Path)
+		}
+	}
+	// A listed file with no entry was not compared: rclone check skips, without an error, a listed file it cannot
+	// find at the source. One that is gone from the source now was deleted or moved since the copy (R1-5). Only a
+	// pass that read the live drive can lose a file: nothing vanishes from a snapshot, so there a missing entry is
+	// never excused (it would hide a path-form mismatch between the list and the check).
+	var vanished map[string]bool
+	if parsed && b.snap != nil && b.snap.FromDrive() {
+		var notSeen []string
+		for _, c := range copied {
+			if !inDiff[verify.NormPath(c)] {
+				notSeen = append(notSeen, c)
+			}
+		}
+		if len(notSeen) > 0 {
+			vanished = map[string]bool{}
+			for pth, info := range r.sourceFS().Mtimes(readSrc, notSeen) {
+				if info.Missing {
+					vanished[verify.NormPath(pth)] = true
+				}
+			}
 		}
 	}
 	if len(need) > 0 {
@@ -142,9 +172,12 @@ func (b *backupRun) quickCheck(ctx context.Context, p *passRow, copied []string,
 		locked[verify.NormPath(c.Path)] = true
 	}
 	v := verify.DecideDaily(verify.DailyInput{Exit: res.Exit, Killed: res.Killed, SpawnErr: res.SpawnErr != nil, DiffParsed: parsed,
-		Entries: entries, SourceTimes: srcTimes, Locked: locked, SyncStartedAt: syncStarted})
+		Entries: entries, SourceTimes: srcTimes, Locked: locked, SyncStartedAt: syncStarted, Now: r.now(), Listed: copied, Vanished: vanished})
 	data["differences"] = v.DiffTotal
 	data["failing"] = v.Failing
+	if v.ExcusedVanished > 0 || v.Uncompared > 0 {
+		data["vanished"], data["uncompared"] = v.ExcusedVanished, v.Uncompared
+	}
 	if v.Pass {
 		s7d.end(flowtrace.OK, "", data)
 	} else {
@@ -232,9 +265,11 @@ func (b *backupRun) fullCheck(ctx context.Context, p *passRow, readSrc, remote, 
 	return out, false
 }
 
-// runCheck runs one check command and parses its --combined file.
+// runCheck runs one check command and parses its --combined file. The check steps (quick check, full check,
+// repair, second check) run without the stall watch: rclone moves no counter while it hashes one large file
+// (review R1-2), and each step has its own wall limit.
 func (b *backupRun) runCheck(ctx context.Context, p *passRow, step string, args []string, lim time.Duration, diff string) verify.CheckRun {
-	res, err := b.r.d.Tool.Run(ctx, rclone.Request{Step: step, Args: args, Env: b.tgt.Env(), RunDir: p.dir.Path, Limit: lim, StallWatch: true, Redact: b.tgt.RedactValues()})
+	res, err := b.r.d.Tool.Run(ctx, rclone.Request{Step: step, Args: args, Env: b.tgt.Env(), RunDir: p.dir.Path, Limit: lim, Redact: b.tgt.RedactValues()})
 	cr := verify.CheckRun{Ran: true, Exit: res.Exit, Killed: res.Killed, SpawnErr: err != nil || res.SpawnErr != nil}
 	if !cr.SpawnErr && res.Killed == "" {
 		cr.Entries, cr.DiffParsed = readCombined(diff)
@@ -242,8 +277,25 @@ func (b *backupRun) runCheck(ctx context.Context, p *passRow, step string, args 
 	return cr
 }
 
+// repairVersionsDir is the NAS repair's own `_versions` folder (R1-4): rclone overwrites a file already in the
+// --backup-dir folder, and the sync's folder (syncDir) holds the night's old good versions, so the repair's bad
+// copies go to a folder stamped at the repair's start, one minute later when that is the sync's (the stamp has
+// minute resolution). The name is a normal stamp, so retention purges it like any other.
+func (b *backupRun) repairVersionsDir(fy, syncDir string) string {
+	v, ok := b.tgt.(target.Versioned)
+	if !ok || syncDir == "" {
+		return syncDir
+	}
+	now := b.r.now()
+	d := v.VersionsDir(fy, now)
+	if d == syncDir {
+		d = v.VersionsDir(fy, now.Add(time.Minute))
+	}
+	return d
+}
+
 // repair copies the listed paths again from the same snapshot (--ignore-times; on the NAS the bad copy goes to
-// the night's `_versions` folder) and checks them again.
+// its own `_versions` folder, repairVersionsDir) and checks them again.
 func (b *backupRun) repair(ctx context.Context, p *passRow, readSrc, remote, backupDir string, list []string) (repaired bool, recheck verify.CheckRun, stop bool) {
 	row := p.row
 	sr := b.tr.start("S7e", row.ID, row.FY, map[string]any{"part": "repair", "paths": len(list)})
@@ -253,7 +305,7 @@ func (b *backupRun) repair(ctx context.Context, p *passRow, readSrc, remote, bac
 		sr.end(flowtrace.Fail, "repair_list_write", map[string]any{"err": err.Error()})
 		return false, recheck, false
 	}
-	bd := backupDir
+	bd := b.repairVersionsDir(row.FY, backupDir)
 	if b.kind == rclone.KindGCS {
 		bd = ""
 	}
@@ -267,7 +319,7 @@ func (b *backupRun) repair(ctx context.Context, p *passRow, readSrc, remote, bac
 		sr.end(flowtrace.Skip, "budget", nil)
 		return false, recheck, false
 	}
-	res, rerr := b.r.d.Tool.Run(ctx, rclone.Request{Step: "repair", Args: args, Env: b.tgt.Env(), RunDir: p.dir.Path, Limit: lim, StallWatch: true, Redact: b.tgt.RedactValues()})
+	res, rerr := b.r.d.Tool.Run(ctx, rclone.Request{Step: "repair", Args: args, Env: b.tgt.Env(), RunDir: p.dir.Path, Limit: lim, Redact: b.tgt.RedactValues()})
 	d := map[string]any{"argv": redactArgv(append([]string{"rclone"}, args...), b.tgt.RedactValues()), "exit": res.Exit, "killed": res.Killed}
 	if res.Killed == "stop" || ctx.Err() != nil {
 		sr.end(flowtrace.Stop, "stop", d)

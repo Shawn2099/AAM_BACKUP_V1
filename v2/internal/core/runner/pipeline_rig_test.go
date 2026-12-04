@@ -126,7 +126,22 @@ func (p *pipeTool) Run(ctx context.Context, req rclone.Request) (rclone.Result, 
 		switch req.Step {
 		case "transfer", "rerun", "live_retry":
 			s.log = []map[string]any{lnCopied("doc.txt"), lnStats(1, 0, 0)}
-		case "check", "full_check", "recheck":
+		case "check":
+			// As real rclone: "= <path>" for every file of the --files-from-raw list (the quick check passes only
+			// when every copied file was compared, review R1-5).
+			s.diff = "= doc.txt\n"
+			if b, err := os.ReadFile(argAfter(req.Args, "--files-from-raw")); err == nil {
+				var out strings.Builder
+				for _, p := range strings.Split(strings.TrimRight(string(b), "\n"), "\n") {
+					if p != "" {
+						out.WriteString("= " + p + "\n")
+					}
+				}
+				if out.Len() > 0 {
+					s.diff = out.String()
+				}
+			}
+		case "full_check", "recheck":
 			s.diff = "= doc.txt\n"
 		}
 	}

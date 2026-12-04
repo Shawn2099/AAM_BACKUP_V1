@@ -44,6 +44,18 @@ var G1IgnoreNames = []string{
 	".aam_target_mounted",
 }
 
+// G1Ignore is the G1 walk's ignore list: G1IgnoreNames and every rule of the sync's tree filter (the Office temp
+// names and, in whole-drive mode, the system files), so a source holding only files the sync does not copy is
+// empty to the guard (SAFE-1, review R1-1). The rules are the same variables rclone.appendTree uses.
+func G1Ignore(wholeDrive bool) []string {
+	out := append([]string{}, G1IgnoreNames...)
+	out = append(out, rclone.OfficeTempExcludes...)
+	if wholeDrive {
+		out = append(out, rclone.WholeDriveExcludes...)
+	}
+	return out
+}
+
 // SourceFS abstracts source-side filesystem operations for runner.
 type SourceFS interface {
 	FirstRegularFile(ctx context.Context, root string, ignore []string) (source.WalkResult, error)
@@ -254,7 +266,7 @@ func (r *Runner) runGuardsAndPlan(ctx context.Context, row store.Run, tgt target
 			if m.FolderCreated {
 				walkPath = drivePath
 			}
-			w, code := r.measureWalk(ctx, walkPath, bud)
+			w, code := r.measureWalk(ctx, walkPath, bud, tree.WholeDrive)
 			if code != "" {
 				return failRes(string(status.Failed), "fault", code, false, dec.Verdicts, 0)
 			}
@@ -381,8 +393,18 @@ func (r *Runner) measureProbe(ctx context.Context, targetName string, tgt target
 		return nil, faults.CodeDST12, false, false
 	}
 
-	adoptedID, _, _ := r.d.Store.GetSetting(ctx, store.KeyAdoptedMarkerID(targetName))
-	firstRunStr, _, _ := r.d.Store.GetSetting(ctx, store.KeyFirstRun(targetName))
+	// A stored identity that cannot be read is a missing measurement: the pass fails, it never adopts the marker
+	// it sees as this install's (SAFE-2, review R1-8).
+	adoptedID, _, err := r.d.Store.GetSetting(ctx, store.KeyAdoptedMarkerID(targetName))
+	if err != nil {
+		r.d.Log.Error("adopted marker id unreadable", applog.KeyEvent, "guard", "target", targetName, "err", err.Error())
+		return nil, faults.CodeSYS13, false, false
+	}
+	firstRunStr, _, err := r.d.Store.GetSetting(ctx, store.KeyFirstRun(targetName))
+	if err != nil {
+		r.d.Log.Error("first run flag unreadable", applog.KeyEvent, "guard", "target", targetName, "err", err.Error())
+		return nil, faults.CodeSYS13, false, false
+	}
 	adoptDec := r.adoptDecisionFor(ctx, targetName, r.now())
 
 	return &guard.TargetFacts{
@@ -584,7 +606,7 @@ func (r *Runner) measureSize(ctx context.Context, tgt target.Target, kind rclone
 	return so.Count, "", false, false
 }
 
-func (r *Runner) measureWalk(ctx context.Context, srcPath string, bud stepBudget) (*guard.Walk, string) {
+func (r *Runner) measureWalk(ctx context.Context, srcPath string, bud stepBudget, wholeDrive bool) (*guard.Walk, string) {
 	lim, ok := bud.limit(rclone.StepLimitProbe)
 	if !ok {
 		return nil, faults.CodeRUN03
@@ -592,12 +614,12 @@ func (r *Runner) measureWalk(ctx context.Context, srcPath string, bud stepBudget
 	walkCtx, cancel := context.WithTimeout(ctx, lim)
 	defer cancel()
 
-	res, err := r.sourceFS().FirstRegularFile(walkCtx, srcPath, G1IgnoreNames)
+	res, err := r.sourceFS().FirstRegularFile(walkCtx, srcPath, G1Ignore(wholeDrive))
 	if err == nil {
 		if res.SkippedDirs > 0 {
 			r.d.Log.Warn("source walk skipped unreadable subdirs", applog.KeyEvent, "guard", "skipped_dirs", res.SkippedDirs, "first_err", res.FirstSkipErr)
 		}
-		return &guard.Walk{FirstFile: res.FirstFile}, ""
+		return &guard.Walk{FirstFile: res.FirstFile, SkippedDirs: res.SkippedDirs}, ""
 	}
 	if errors.Is(err, source.ErrSourceMissing) {
 		parentMissing := false

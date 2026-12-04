@@ -239,10 +239,14 @@ func newestWalk(ctx context.Context, folder string, ignore []string, withCreatio
 					return time.Time{}, false, err
 				}
 			}
-			if isIgnored(entry.Name(), ignore) {
+			typ := entry.Type()
+			rel, rerr := filepath.Rel(folder, filepath.Join(cur.dir, entry.Name()))
+			if rerr != nil {
+				rel = entry.Name()
+			}
+			if isIgnored(entry.Name(), filepath.ToSlash(rel), typ.IsDir(), ignore) {
 				continue
 			}
-			typ := entry.Type()
 			if linkLike(typ) || (!typ.IsRegular() && !typ.IsDir()) {
 				continue
 			}

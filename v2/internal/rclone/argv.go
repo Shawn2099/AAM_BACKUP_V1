@@ -21,13 +21,18 @@ const (
 )
 
 const (
-	RcloneVersion    = "v1.76.0"
-	TransfersCloud   = "4"
-	CheckersCloud    = "8"
-	TransfersNAS     = "4"
-	CheckersNAS      = "4"
-	StatsInterval    = "1m"
-	StallLines       = 30
+	RcloneVersion  = "v1.76.0"
+	TransfersCloud = "4"
+	CheckersCloud  = "8"
+	TransfersNAS   = "4"
+	CheckersNAS    = "4"
+	StatsInterval  = "1m"
+	// StallLines is how many identical stats lines (one a minute) end a StallWatch step as stalled: 3 hours.
+	// While rclone hashes one file (the --track-renames map and source side, the comparison after a copy, the
+	// MD5 before a cloud upload) no counter moves and `checking`/`transferring` may be empty (measured with
+	// the pinned rclone, review R1-2). At about 50 s per GB (ARCHITECTURE s12) 3 hours covers a file of about
+	// 200 GB; a real hang is still ended, and the hard deadline and the no-output limit stay as backstops.
+	StallLines       = 180
 	StepLimitVersion = 30 * time.Second
 	StepLimitProbe   = 5 * time.Minute
 	StepLimitMarker  = 5 * time.Minute

@@ -438,13 +438,12 @@ func (j *Job) runRow(ctx context.Context, rw RowWriter, t target.Target, cfg *co
 		tool := j.d.Tool
 		var runErr error
 		res, runErr = tool.Run(ctx, rclone.Request{
-			Step:       "audit",
-			Args:       args,
-			Env:        t.Env(),
-			RunDir:     runDir,
-			Limit:      limit,
-			StallWatch: true,
-			Redact:     t.RedactValues(),
+			Step:   "audit",
+			Args:   args,
+			Env:    t.Env(),
+			RunDir: runDir,
+			Limit:  limit, // no stall watch: rclone moves no counter while it hashes one large file (R1-2)
+			Redact: t.RedactValues(),
 		})
 		if ctx.Err() != nil || res.Killed == "stop" {
 			return "", true, j.abandon(ctx, rw, row)
