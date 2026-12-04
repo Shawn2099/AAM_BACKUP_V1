@@ -229,9 +229,24 @@ func StopService(name string, wait time.Duration) error {
 	}
 	defer func() { _ = s.Close() }()
 
-	st, err := s.Control(svc.Stop)
+	// Already stopped is success, and a stop already pending is only waited for (R4-2): sending Stop to
+	// such a service fails with ERROR_SERVICE_NOT_ACTIVE (1062), which would block upgrade and rollback
+	// exactly when a crashed service needs the fixed build.
+	st, err := s.Query()
 	if err != nil {
 		return err
+	}
+	if st.State != svc.Stopped && st.State != svc.StopPending {
+		st, err = s.Control(svc.Stop)
+		if err != nil {
+			if !isNotActiveErr(err) {
+				return err
+			}
+			st, err = s.Query()
+			if err != nil {
+				return err
+			}
+		}
 	}
 	deadline := time.Now().Add(wait)
 	for st.State != svc.Stopped {
@@ -245,6 +260,12 @@ func StopService(name string, wait time.Duration) error {
 		}
 	}
 	return nil
+}
+
+// isNotActiveErr reports ERROR_SERVICE_NOT_ACTIVE (1062): the service is not running.
+func isNotActiveErr(err error) bool {
+	var errno syscall.Errno
+	return errors.As(err, &errno) && errno == 1062
 }
 
 // DeleteService removes a Windows service (returns nil if not installed).

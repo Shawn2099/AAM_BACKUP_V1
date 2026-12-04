@@ -17,7 +17,7 @@ type RollbackOptions struct {
 }
 
 // Rollback restores the previous binaries (.prev) and, if schema_version changed, config.toml.bak (20 s6.11, F-ROLLBACK).
-func Rollback(ctx context.Context, d Deps, opts RollbackOptions) Result {
+func Rollback(ctx context.Context, d Deps, opts RollbackOptions) (res Result) {
 	if d.Win == nil {
 		d.Win = RealWin{}
 	}
@@ -52,6 +52,13 @@ func Rollback(ctx context.Context, d Deps, opts RollbackOptions) Result {
 	if err := writeMaintenanceFlag(d.Paths.MaintenanceFlag(), "rollback", by, d.Now()); err != nil {
 		return fail("maintenance_flag", err, 1)
 	}
+
+	// A failed rollback must not leave a fresh flag that silences the watchdog (R4-1).
+	defer func() {
+		if res.Exit != 0 {
+			_ = os.Remove(d.Paths.MaintenanceFlag())
+		}
+	}()
 
 	if err := d.Win.StopService(winsys.ServiceName, opts.StopWait); err != nil {
 		return fail("stop_service", err, 1)
