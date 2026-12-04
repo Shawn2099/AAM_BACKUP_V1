@@ -69,7 +69,7 @@ Earlier today (before the handoff): fix-clock-pb `3623446`, sim-honesty-f1-f8 `d
 
 | # | Step | Who | Exit evidence |
 |---|---|---|---|
-| a | After `fix-install-hygiene` merges: on a domain controller, do not delete the `AamBackupSvc` domain account (report it instead); remove the wizard's "whole folder or drive" option (P241) | Agent, Fable review | Both fixes merged, with tests |
+| a | On a domain controller, do not delete the `AamBackupSvc` domain account (report it instead; P248). The wizard's "whole folder or drive" option **stays** (P248, supersedes the removal in P241); the pilot starts in FY mode (P249). The client install uses the wizard (P250): rehearse it first (`WIZARD_REHEARSAL.md`). Pilot plan: `PILOT_PLAN.md` | Agent, Fable review | Account fix merged with tests; wizard rehearsal passed |
 | b | Triage L20b tonight, on files and statuses (not on mails alone) | Main session or an agent, read-only first | Row 2 below |
 | c | Scale results and the P210 speed-up decision (being read now) | Main session | Decision written into `DECISIONS.md`; scale write-up (row 3) |
 | 1 | Morning check of real night 1 (2026-12-05) | Main session or an agent, read-only | The deploy doc's checklist ticked in `experiments/2026-12-04_trial_14night_deploy.md`; both destinations SUCCESS |

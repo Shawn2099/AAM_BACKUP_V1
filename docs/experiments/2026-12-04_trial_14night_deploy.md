@@ -77,5 +77,6 @@ A good night:
 3. No new row in `incidents`; `notifications` has only `EVENTLOG` rows (or mails sent; with no SMTP password mails are held and a mail-not-sending notice shows, expected until the password is set).
 4. `churn.log` has two `done` lines for yesterday and no `ERROR`. The NAS folder and the bucket prefix contain yesterday's added and renamed files; deleted files are under `_versions\<year>\<run time>` on the NAS. Counts: `check_cloud.ps1` shows 0 differences.
 5. `doctor_as_system.ps1`: the only FAIL may be `secrets` (until the password is set). Take the evidence snapshot.
+6. **Mon 2026-12-07, 08:00 (T8, P250):** the weekly report mail arrived on both lists (alert list and report list). Check before leaving for the client.
 
 A bad night: a run with `FAILED`, `MISSED` or `PARTIAL`, an open incident, a heartbeat older than 10 minutes, or the first night having no new rows at all (look in the program log for `clock`, `enqueue`, and `AAM-` codes).
