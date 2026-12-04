@@ -191,7 +191,8 @@ function Invoke-PreChecks {
         $yday = (Get-Date).Date.AddDays(-1).ToString('yyyy-MM-dd')
         foreach ($t in @('nas', 'cloud')) {
             $last = $rows | Where-Object { $_.job -eq 'backup' -and $_.target -eq $t -and $_.trigger -eq 'scheduled' } | Select-Object -Last 1
-            $ok = $last -and $last.status -eq 'SUCCESS' -and $last.scheduled_for.StartsWith($yday)
+            # -AnyTime (owner fast-forward, trial box): the latest scheduled row counts even when it ran today.
+            $ok = $last -and $last.status -eq 'SUCCESS' -and ($last.scheduled_for.StartsWith($yday) -or [bool]$AnyTime)
             Check $g "last night's scheduled $t backup SUCCESS" ([bool]$ok) $(if ($last) { (Format-UpgRuns @($last)).Trim() } else { 'no scheduled row' })
         }
     }
