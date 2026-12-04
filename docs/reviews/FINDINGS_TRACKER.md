@@ -26,7 +26,7 @@ A finding is closed only by a test that fails on the old code and passes on the 
 
 **Totals on 2026-12-04:** 56 new findings. No CRITICAL. 8 HIGH, 22 MEDIUM, 26 LOW (two of the LOW are branch notes). Merged so far: fix-upgrade-path, p211-p212-fixes, fix-store-growth (see each row). The three fix branches `fix-pipeline-r1`, `fix-upgrade-path` and `fix-store-growth` had no commit of their own when this was written, so their rows are "in fix", not "fixed".
 
-**G8.** The gate's condition is unchanged: no open finding rated most serious (old R) or install (old I). The owner has not ruled which of the new severities must be closed before release. Every HIGH has a fix branch, except R2-1 (held) and R4-3 (later).
+**G8.** The gate's condition is unchanged: no open finding rated most serious (old R) or install (old I). Owner rule P220: every HIGH and MEDIUM finding is fixed or waived by the owner by name before release; LOW may stay as notes. Every HIGH has a fix branch, except R2-1 (held) and R4-3 (later).
 
 ## 1. Findings of the four reviews (2026-12-04)
 
@@ -50,23 +50,23 @@ A finding is closed only by a test that fails on the old code and passes on the 
 | R1-12 | LOW | A failed write of the year's destination name is only logged; the year can be uploaded twice | `core/runner/yearfolder.go` | PLAUSIBLE | — | none yet | open |
 | R1-13 | LOW | A differing copy is excused when the source file's time is in the future | `core/verify/daily.go` | CONFIRMED by reading | — | none yet | open |
 | R1-14 | LOW | The marker write can leave a `.partial` file that blocks the next run | `rclone/argv.go` | PLAUSIBLE | — | none yet | open |
-| R1-15 | LOW | Note for the P213 to P215 branch: all limits must read the same new deadline; a manual whole-drive cloud run has no deadline | `core/runner/occurrence.go`, `budget.go` | — | — | merged 4e8d92d sets one deadline at actual start (runner startDeadline); whether a manual whole-drive cloud run gets a deadline is not yet checked | open, recheck with R2 fixes |
+| R1-15 | LOW | Note for the P213 to P215 branch: all limits must read the same new deadline; a manual whole-drive cloud run has no deadline | `core/runner/occurrence.go`, `budget.go` | — | — | `fix-pipeline-r1` (to check) | open: a whole-drive cloud backup started by hand gets no deadline (core/runner/occurrence.go WriteOccurrence) |
 
 ### Review 2: scheduling, time, financial years
 
 | ID | Sev. | Summary | Area | Checked | Same as | Fix | State |
 |---|---|---|---|---|---|---|---|
-| R2-1 | HIGH | The clock-ahead safety net (TIME-5, P160) is not wired; after a forward clock jump, backups stop silently for as long as the jump was | `core/schedule/clockahead.go`, `store/clockahead.go`, `core/sched/tick.go` | CONFIRMED mechanism; trigger PLAUSIBLE | old R3 (reading) | none yet | held until P215 merges |
-| R2-2 | MEDIUM | An unconfirmed forward jump is saved as the last good time within a minute; an offline correction then pauses backups with no way out | `core/clockwatch/watch.go` | CONFIRMED by reading | — | none yet | held until P215 merges |
-| R2-3 | MEDIUM | The maintenance retention purge uses a weaker clock gate than the documents and the NAS purge | `core/maint/maint.go` | CONFIRMED | — | none yet | held until P215 merges |
+| R2-1 | HIGH | The clock-ahead safety net (TIME-5, P160) is not wired; after a forward clock jump, backups stop silently for as long as the jump was | `core/schedule/clockahead.go`, `store/clockahead.go`, `core/sched/tick.go` | CONFIRMED mechanism; trigger PLAUSIBLE | old R3 (reading) | `fix-clock-r2` | fixed, merged c774ad9 |
+| R2-2 | MEDIUM | An unconfirmed forward jump is saved as the last good time within a minute; an offline correction then pauses backups with no way out | `core/clockwatch/watch.go` | CONFIRMED by reading | — | `fix-clock-r2` | fixed, merged c774ad9 |
+| R2-3 | MEDIUM | The maintenance retention purge uses a weaker clock gate than the documents and the NAS purge | `core/maint/maint.go` | CONFIRMED | — | `fix-clock-r2` | fixed, merged c774ad9 |
 | R2-4 | MEDIUM | The old year is held up to 23 hours after the 06:00 deadline of P84, and the 1 May night can still retire it without a mail. The review asks for an owner ruling on the reading of P84 | `core/fy/final.go`, `core/sched/jobs.go` | CONFIRMED by test | — | none (P218) | closed by owner ruling P218: P84 reworded, no code change |
 | R2-5 | MEDIUM | The night window (P89) and the 06:00 stop are not enforced anywhere | `core/schedule/window.go` | CONFIRMED by reading | `V1_READINESS.md` gap 23 | `p211-p212-fixes` | fixed for the 06:00 stop, merged 4e8d92d (schedule.RunDeadline, deadline set at actual start); night-window start rule unchanged |
-| R2-6 | LOW | An unreadable or corrupt `clock_state` pauses every backup for ever, with no mail | `core/clockwatch/watch.go` | PLAUSIBLE | — | none yet | open |
+| R2-6 | LOW | An unreadable or corrupt `clock_state` pauses every backup for ever, with no mail | `core/clockwatch/watch.go` | PLAUSIBLE | — | `fix-clock-r2` | fixed, merged c774ad9 |
 | R2-7 | LOW | The weekly full check is skipped for 14 days when the check night left no record (by design, undocumented) | `core/verify/checkdue.go` | CONFIRMED | — | docs | documented (ARCHITECTURE) |
 | R2-8 | LOW | The NAS `_versions` purge keeps 89 days, and never runs unless internet time confirms the clock | `nas/versions.go` | CONFIRMED | — | none (review: no fix for v1) | note |
 | R2-9 | LOW | A long manual run that overlaps 23:00 makes the night's scheduled NAS run MISSED | `core/runner`, `core/sched/tick.go` | PLAUSIBLE | — | `p211-p212-fixes` | fixed, merged 4e8d92d (tick counts only scheduled rows; TestTickManualRunOverlapping2300DoesNotMissScheduledNAS) |
 | R2-10 | LOW | Durations are measured on the wall clock against stored deadlines | `core/runner/budget.go` | CONFIRMED | — | none yet | open |
-| R2-11 | LOW | Daily database backups are pruned by the date in the file name; future-dated files from a jumped clock push out real ones | `store/backup.go`, `core/maint/housekeeping.go` | PLAUSIBLE | — | none yet (same gate as R2-3) | open |
+| R2-11 | LOW | Daily database backups are pruned by the date in the file name; future-dated files from a jumped clock push out real ones | `store/backup.go`, `core/maint/housekeeping.go` | PLAUSIBLE | — | `fix-clock-r2` | fixed, merged c774ad9; prune needs a confirmed clock; offline limit accepted (P222) |
 | R2-12 | LOW | Busy loop of clock checks if the deferral write fails | `core/runner/pipeline.go` | PLAUSIBLE | — | none yet | open |
 | R2-13 | LOW | The two-digit year pivot disagrees with the canonical name (not reachable before 2070) | `core/fy/names.go` | CONFIRMED | — | none (a comment only) | note |
 
@@ -79,12 +79,12 @@ A finding is closed only by a test that fails on the old code and passes on the 
 | R3-3 | MEDIUM | The application log has no per-day size cap | `applog/applog.go` | PLAUSIBLE | — | `fix-store-growth` | fixed, pushed 6f04a68 + a63102a |
 | R3-4 | MEDIUM | The `VACUUM INTO` backup is renamed into place without an fsync of the produced file | `store/backup.go` | PLAUSIBLE | — | `fix-store-growth` | fixed, pushed 6f04a68 + a63102a |
 | R3-5 | MEDIUM | A stale `-wal` or `-shm` file is applied to a restored or newly created database | `store/db.go`, `store/backup.go` | PLAUSIBLE | — | `fix-store-growth` | fixed, pushed 6f04a68 + a63102a |
-| R3-6 | MEDIUM | Restoring an old database leaks VSS snapshots whose ledger rows are gone | `store/db.go`, `core/snap`, `store/snapshots.go` | PLAUSIBLE | — | none | open: left as a note by fix-store-growth; needs its own fix |
+| R3-6 | MEDIUM | Restoring an old database leaks VSS snapshots whose ledger rows are gone | `store/db.go`, `core/snap`, `store/snapshots.go` | PLAUSIBLE | — | `fix-platform-r3low` | fixed, merged 08936d0 (reported in a WARN, never deleted, per P151/P67) |
 | R3-7 | LOW | `skipped_paths` and `snapshots` rows are never purged | `store/retention.go` | CONFIRMED | — | `fix-store-growth` | fixed, pushed 6f04a68 + a63102a |
 | R3-8 | LOW | Support bundle zips and `aam.db.corrupt-*` files are never removed | `paths`, `support/bundle.go`, `store/backup.go` | CONFIRMED | — | `fix-store-growth` | fixed, pushed 6f04a68 + a63102a |
 | R3-9 | LOW | Mail error text is cut at 300 bytes, which can split a UTF-8 character | `mail/retry.go` | CONFIRMED by reading | — | `fix-store-growth` | fixed, pushed 6f04a68 + a63102a |
-| R3-10 | LOW | One unreadable foreign shadow copy makes every snapshot list call fail | `winsys/snapshot_vss.go` | PLAUSIBLE | — | none yet | open |
-| R3-11 | LOW | `boot_id` is derived from the wall clock and can differ between processes or after a clock step | `winsys/process_windows.go` | PLAUSIBLE | — | none yet | open |
+| R3-10 | LOW | One unreadable foreign shadow copy makes every snapshot list call fail | `winsys/snapshot_vss.go` | PLAUSIBLE | — | `fix-platform-r3low` | fixed, merged 08936d0 |
+| R3-11 | LOW | `boot_id` is derived from the wall clock and can differ between processes or after a clock step | `winsys/process_windows.go` | PLAUSIBLE | — | `fix-platform-r3low` | fixed, merged 08936d0 |
 | R3-12 | LOW | A config change is recorded before the file is replaced; a crash between the two leaves them disagreeing (accepted by design) | `config/save.go` | CONFIRMED by reading | — | none | note |
 
 ### Review 4: service, dashboard, mail, setup
@@ -94,19 +94,20 @@ A finding is closed only by a test that fails on the old code and passes on the 
 | R4-1 | HIGH | A failed upgrade leaves the service stopped, the new binaries in place and the watchdog silent for 2 hours | `setup/upgrade.go` | CONFIRMED by reading | I2 | `fix-upgrade-path` | fixed, merged 9012a22 (unit tests; live upgrade on the box at night 7) |
 | R4-2 | HIGH | Upgrade and rollback abort when the service is already stopped | `winsys/service_windows.go`, `setup` | CONFIRMED by code | I3 | `fix-upgrade-path` | fixed, merged 9012a22 (unit tests; live upgrade on the box at night 7) |
 | R4-3 | HIGH | Destination settings (bucket, prefix, NAS path, user, wake, shutdown, retention) are saved but do not reach the running service until a restart | `app/app.go`, `web/h_settings.go` | CONFIRMED | old R7 | later | later |
-| R4-4 | MEDIUM | A dashboard port change leaves the firewall rule on the old port | `setup/firewall.go` | CONFIRMED | — | none yet | open |
+| R4-4 | MEDIUM | A dashboard port change leaves the firewall rule on the old port | `setup/firewall.go` | CONFIRMED | — | `fix-service-r4` | fixed, merged 70ece5e |
 | R4-5 | MEDIUM | Re-running an upgrade replaces the good `.prev` with the already-new binary | `setup/upgrade.go` | CONFIRMED by reading | — | `fix-upgrade-path` | fixed, merged 9012a22 (unit tests; live upgrade on the box at night 7) |
-| R4-6 | MEDIUM | A RESOLVED mail that fails to send is lost for good | `notify/notify.go` | CONFIRMED by trace | — | none yet | open |
-| R4-7 | MEDIUM | One slow SMTP server blocks every raise and the light worker for minutes | `notify`, `mail` | PLAUSIBLE | — | none yet | open |
+| R4-6 | MEDIUM | A RESOLVED mail that fails to send is lost for good | `notify/notify.go` | CONFIRMED by trace | — | `fix-service-r4` | fixed, merged 70ece5e |
+| R4-7 | MEDIUM | One slow SMTP server blocks every raise and the light worker for minutes | `notify`, `mail` | PLAUSIBLE | — | `fix-service-r4` | fixed, merged 70ece5e |
 | R4-8 | MEDIUM | An installer re-run with new answers does not reach the running service | `setup/install.go` | CONFIRMED by reading | follows from R4-3 | none yet | open |
-| R4-9 | MEDIUM | After an SMTP password change the watchdog's fallback mail still holds the old one | `web/h_secrets.go`, `notify/lastgood.go` | CONFIRMED | A5 | none yet | open |
-| R4-10 | MEDIUM | Every dashboard "Restart" uses one of the three service recovery restarts | `app/lifecycle.go`, `setup/service.go` | CONFIRMED by code | — | none yet | open |
-| R4-11 | LOW | The settings save has no in-process lock; two saves lose one update | `web/h_settings.go` | PLAUSIBLE | — | none yet | open |
+| R4-9 | MEDIUM | After an SMTP password change the watchdog's fallback mail still holds the old one | `web/h_secrets.go`, `notify/lastgood.go` | CONFIRMED | A5 | `fix-service-r4` | fixed, merged 70ece5e |
+| R4-10 | MEDIUM | Every dashboard "Restart" uses one of the three service recovery restarts | `app/lifecycle.go`, `setup/service.go` | CONFIRMED by code | — | none | closed by owner ruling P221 (kept as designed; RUNBOOK explains it) |
+| R4-11 | LOW | The settings save has no in-process lock; two saves lose one update | `web/h_settings.go` | PLAUSIBLE | — | `fix-service-r4` | fixed, merged 70ece5e |
 | R4-12 | LOW | Logout cannot revoke a session cookie (by design) | `web/auth.go` | — | — | none | note |
-| R4-13 | LOW | Login gate: one global lock held through the failure sleep, no limit on queued attempts | `web/login.go` | PLAUSIBLE | related: A11 | none yet | open |
-| R4-14 | LOW | The shutdown budget is longer than Windows gives the service; rclone is killed hard at shutdown (already designed for) | `app/lifecycle.go` | PLAUSIBLE | B7 area | none | note |
-| R4-15 | LOW | The `secrets.Store` lock is in-process only; the dashboard and `aam set-secret` can drop one write | `secrets` | — | — | none yet | open |
+| R4-13 | LOW | Login gate: one global lock held through the failure sleep, no limit on queued attempts | `web/login.go` | PLAUSIBLE | related: A11 | `fix-service-r4` | fixed, merged 70ece5e |
+| R4-14 | LOW | The shutdown budget is longer than Windows gives the service; rclone is killed hard at shutdown (already designed for) | `app/lifecycle.go` | PLAUSIBLE | B7 area | `fix-restart-p219` | in fix (preshutdown handling; P219 makes it matter) |
+| R4-15 | LOW | The `secrets.Store` lock is in-process only; the dashboard and `aam set-secret` can drop one write | `secrets` | — | — | none | open LOW: a cross-process lock does not fit in a small fix |
 | R4-16 | LOW | Note for the P211 and P213 merge: the removal must delete only AAM Backup services and go through the R4-2 fix | `setup` | — | — | checked at merge 4e8d92d | done: legacy.go stops through winsys.StopService (R4-2 fix) and removes only proven AAM Backup services |
+| P219-1 | MEDIUM | A run cut by a Windows restart counts as a crash; two restarts in one night lose the night (AAM-RUN-05, no retry) | core/runner/sweep.go, retry.go, store/runs.go | CONFIRMED by reading | — | fix-restart-p219 | in fix |
 
 ## 2. Older findings (`STATUS.md` section 3, review of 2026-12-03)
 
@@ -164,19 +165,23 @@ States are from `V1_READINESS.md` section 3 (audit at `826fbac`) and from the re
 | `fix-upgrade-path` | R4-1, R4-2, R4-5 | Merged 9012a22 (commit b37bba1), 2026-12-04 |
 | `fix-store-growth` | R3-1 to R3-9 | Pushed 6f04a68 + a63102a (rebased, tree equal to merge c9c0988); R3-6 not done |
 | `p211-p212-fixes` | P211 to P215 (decisions, not review findings). R1-15, R4-16 and R2-9 are checked against it | Merged 4e8d92d, 2026-12-04 |
-| (not opened) | R2-1 to R2-5, clock and year fixes | Held until P215 merges |
+| `fix-clock-r2` | R2-1, R2-2, R2-3, R2-6, R2-11 (clock) | Merged c774ad9 |
+| `fix-platform-r3low` | R3-6, R3-10, R3-11 | Merged 08936d0 |
+| `fix-service-r4` | R4-4, R4-6, R4-7, R4-9, R4-11, R4-13 | Merged 70ece5e |
+| `g7-crypto-bump` | G7-1, G7-3 (x/crypto bump, licences) | Merged 40cb0e0 |
+| `fix-restart-p219` | R4-14, P219-1 | in work |
 
 ## 4. Release checks (gate G7), run 2026-12-04
 
-Reported by the release-check agent on 2026-12-04. **G7 is partly done.** Open: the `x/crypto` bump, the licence file regeneration after it, and the tagged vet and tests.
+Reported by the release-check agent on 2026-12-04. **G7 is partly done.** Done: the `x/crypto` bump and the licence file regeneration (merged 40cb0e0). Open: the tagged tests. The tagged vet (livebox and sim) passes at each merge.
 
 | ID | Sev. | Check | Result | Action | Blocks G7 | State |
 |---|---|---|---|---|---|---|
-| G7-1 | LOW | `govulncheck` | 0 vulnerabilities in called code. GO-2026-5932 is in `golang.org/x/crypto` v0.58.0; the vulnerable symbol is not called. The fix is in v0.58.1-0.20261009181718-2f1f834330b2 | Bump `x/crypto` once the fix branches have merged, before packaging | yes | open |
+| G7-1 | LOW | `govulncheck` | 0 vulnerabilities in called code. GO-2026-5932 is in `golang.org/x/crypto` v0.58.0; the vulnerable symbol is not called. The fix is in v0.58.1-0.20261009181718-2f1f834330b2 | Bump `x/crypto` once the fix branches have merged, before packaging | yes | done: bumped, merged 40cb0e0; govulncheck "No vulnerabilities found" |
 | G7-2 | — | Release build ignores lab settings | PASS. The release windows/amd64 binary has no `testseams`, lab, sim or livebox code, and 0 hits for `AAM_HOME`, `AAM_TOOL_RCLONE`, `AAM_LAB_FILE` and `--lab-file` | none | no | done |
 | G7-2a | LOW | `internal/paths/root_other.go:19` reads `AAM_HOME` in non-Windows builds without a build tag | Not in the release (Windows only) | optional | no | note |
-| G7-3 | — | Licences file | PASS. All 27 release modules are listed with matching versions. The file is dated 2026-12-02 | Regenerate `dist\THIRD_PARTY_LICENSES.txt` with `tools/build.ps1` after the `x/crypto` bump | yes (after the bump) | open |
-| G7-4 | — | `go vet ./...` and `go test ./...` | PASS, 42 packages. Untagged only: the `livebox`, `testseams` and `integration` tags were not run | Run the tagged vet (and the tagged tests where they can run) | yes (tagged vet) | open |
+| G7-3 | — | Licences file | PASS. All 27 release modules are listed with matching versions. The file is dated 2026-12-02 | Regenerate `dist\THIRD_PARTY_LICENSES.txt` with `tools/build.ps1` after the `x/crypto` bump | yes (after the bump) | done: regenerated after the bump, merged 40cb0e0 |
+| G7-4 | — | `go vet ./...` and `go test ./...` | PASS, 42 packages. Untagged only: the `livebox`, `testseams` and `integration` tags were not run | Run the tagged vet (and the tagged tests where they can run) | yes (tagged vet) | partly done: livebox and sim vet pass at each merge; tagged tests not run |
 
 All of these are rerun on the final build (`PLAN.md` section 0, step 7).
 
