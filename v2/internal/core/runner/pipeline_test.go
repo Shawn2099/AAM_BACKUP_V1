@@ -464,7 +464,9 @@ func TestPipe_CheckNight(t *testing.T) {
 			t.Fatalf("full_check = %v", fc)
 		}
 		rep := g.tool.steps("repair")
-		if len(rep) != 1 || !contains(rep[0].Args, "--ignore-times") || argAfter(rep[0].Args, "--backup-dir") != argAfter(g.tool.steps("transfer")[0].Args, "--backup-dir") {
+		// R1-4: the repair has its own `_versions` folder, never the sync's (was: the same folder).
+		repDir := argAfter(rep[0].Args, "--backup-dir")
+		if len(rep) != 1 || !contains(rep[0].Args, "--ignore-times") || repDir == "" || repDir == argAfter(g.tool.steps("transfer")[0].Args, "--backup-dir") {
 			t.Fatalf("repair = %v", rep)
 		}
 		list, _ := os.ReadFile(argAfter(rep[0].Args, "--files-from-raw"))

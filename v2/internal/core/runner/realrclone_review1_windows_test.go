@@ -13,8 +13,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"aam/internal/core/runner"
+	"aam/internal/nas"
 	"aam/internal/rclone"
 	"aam/internal/source"
 )
@@ -112,5 +114,82 @@ func TestRealRclone_R1_1_LockFileOnlySourceKeepsBackup(t *testing.T) {
 		if len(ents) > 0 {
 			t.Fatalf("_versions holds %d folder(s) after a blocked night", len(ents))
 		}
+	}
+}
+
+// minuteNAS is the NAS stand-in with the product's `_versions` names (nas.VersionsDir: minute stamps in IST), so a
+// repair in the sync's minute meets the sync's folder as in production.
+type minuteNAS struct{ pipeTarget }
+
+func (t *minuteNAS) VersionsDir(fy string, at time.Time) string {
+	return nas.VersionsDir(t.root, nas.ModeFY, fy, at)
+}
+
+// hookTool runs before[step] once, just before that rclone step starts.
+type hookTool struct {
+	inner  runner.RcloneRunner
+	before map[string]func()
+}
+
+func (h *hookTool) CheckVersion(ctx context.Context, runDir string) (string, string) {
+	return h.inner.CheckVersion(ctx, runDir)
+}
+
+func (h *hookTool) Run(ctx context.Context, req rclone.Request) (rclone.Result, error) {
+	if f := h.before[req.Step]; f != nil {
+		delete(h.before, req.Step)
+		f()
+	}
+	return h.inner.Run(ctx, req)
+}
+
+// R1-4 with the real rclone: a check night; ledger.dat changed today, so the sync moves yesterday's good copy into
+// `_versions`; then tonight's new copy on the NAS is damaged before the full check. The repair puts the right file
+// back in main, and yesterday's good version must still be in `_versions` (CORE-6, P46).
+func TestRealRclone_R1_4_RepairKeepsYesterdaysVersion(t *testing.T) {
+	g := newRealRig(t)
+	g.r = rebuildWith(t, g, func(d *runner.Deps) {
+		d.Targets["nas"] = &minuteNAS{pipeTarget{name: "nas", kind: "nas", root: g.nasRoot}}
+	})
+	src := filepath.Join(g.src, "FY26-27", "ledger.dat")
+	writeFile(t, src, "v1 good old version")
+	wantRow(t, g.night("nas"), "SUCCESS")
+	writeFile(t, src, "v2 the new version!")
+	dst := filepath.Join(g.nasRoot, "FY26-27", "ledger.dat")
+	g.r = rebuildWith(t, g, func(d *runner.Deps) {
+		d.Targets["nas"] = &minuteNAS{pipeTarget{name: "nas", kind: "nas", root: g.nasRoot}}
+		d.CheckNight = func(string, time.Time) bool { return true }
+		d.Clock = fcChecker(t, time.Now())
+		d.Tool = &hookTool{inner: d.Tool, before: map[string]func(){"full_check": func() {
+			st, err := os.Stat(dst)
+			if err != nil {
+				t.Errorf("NAS copy missing before the check: %v", err)
+				return
+			}
+			writeFile(t, dst, "XX damaged copy XXX")
+			_ = os.Chtimes(dst, st.ModTime(), st.ModTime())
+		}}}
+	})
+	row := g.night("nas")
+	wantRow(t, row, "SUCCESS")
+	if fc := detailOf(t, row)["full_check"].(map[string]any); fc["result"] != "repaired" {
+		t.Fatalf("full_check = %v", fc)
+	}
+	if got := readFile(t, dst); got != "v2 the new version!" {
+		t.Fatalf("NAS main = %q after the repair", got)
+	}
+	found := false
+	_ = filepath.WalkDir(filepath.Join(g.nasRoot, "_versions"), func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && d.Name() == "ledger.dat" {
+			b, _ := os.ReadFile(p)
+			t.Logf("%s = %q", p, b)
+			if string(b) == "v1 good old version" {
+				found = true
+			}
+		}
+		return nil
+	})
+	if !found {
+		t.Fatal("yesterday's good version is gone from _versions: the repair overwrote it")
 	}
 }

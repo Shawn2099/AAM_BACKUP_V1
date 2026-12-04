@@ -285,6 +285,7 @@ func (b *backupRun) runPass(ctx context.Context, p *passRow) {
 		// Only tests run without guards (production sets EnableGuards). Without the marker guard there is no
 		// proof the destination is ours, so the test write is not made either.
 		d6["guards"] = "off"
+		b.targetOK = true // as before guards: the purge is not gated in tests without guards
 		s6.end(flowtrace.Skip, "guards_off", d6)
 		b.transferPass(ctx, p, readSrc, guardRunResult{Proceed: true})
 		return
@@ -295,6 +296,11 @@ func (b *backupRun) runPass(ctx context.Context, p *passRow) {
 		readSrc = b.passSource(b.snap.ReadPath(), plan)
 	}
 	d6["verdicts"] = gr.Verdicts
+	for _, v := range gr.Verdicts {
+		if v.Guard == "TARGET" && (v.Verdict == "PASS" || v.Verdict == "ADOPTED") {
+			b.targetOK = true // also when the pass then ends nothing_to_do or blocked by the source (R1-6)
+		}
+	}
 	if !gr.Proceed {
 		term := store.Terminal{Status: string(status.Failed), StatusReason: "fault", FaultCode: ptrStr(faults.CodeSYS13)}
 		if gr.Terminal != nil {
@@ -432,8 +438,8 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 	remote := passRemote(b.tgt, row, p.yf)
 	var backupDir string
 	if v, ok := b.tgt.(target.Versioned); ok {
-		// One `_versions` folder per night: the rerun, the live-drive retry and any repair use the first attempt's
-		// stamp.
+		// One `_versions` folder per night: the rerun and the live-drive retry use the first attempt's stamp. The
+		// repair has its own (repairVersionsDir, R1-4).
 		backupDir = v.VersionsDir(row.FY, versionsAt)
 	}
 	tree := rclone.TreeOpts{WholeDrive: b.cfg.Source.Mode == "whole_drive"}
