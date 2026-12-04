@@ -2,15 +2,15 @@
 
 Question from the owner: does the harness do what it claims, is it faking results anywhere, and does it cover enough events? Priorities are P230: the core backup, FY activation and the year rollover must be perfect; late or duplicate mail and a gap of up to 2 runs healed by the weekly check are acceptable.
 
-Audited: `origin/aam-rclone-go` at `1289d2e`. Read only; no code was changed and nothing was run except read-only queries on copies of the evidence.
+Audited: `aam-rclone-go` at `1289d2e`. Read only; no code was changed and nothing was run except read-only queries on copies of the evidence.
+
+**The branch moved during the audit.** `sim-h4-h6` (H4, H6) and `sim-h2-mono` (H2) were merged while it was being written; the branch is now at `07b52e3`. Line numbers below are those of `1289d2e`. Section 2.7 says what the merges changed for these findings and what they left open. H1, H3, H7, PB1 and PB2 (`sim-h1-h3-points`, `fix-clock-pb`) are not merged yet. Where a finding overlaps a builder's work, the text says what must also be covered.
 
 How each claim was checked:
 
 - **[evidence]**: the stage 1 evidence in `C:\AAM_NAS\aam_sim_L20_evidence` (day table, day rows, judge results, journal, `aamsim.log`) and the copied lab data (database, run logs). The kit of that run was the old build `lab-750f94f`.
-- **[code]**: read in the code at `1289d2e`.
-- **[not checked]**: reasoned, not run.
-
-Four builder branches are working on H1–H4, H6, H7, PB1 and PB2 (`sim-h1-h3-points`, `sim-h2-mono`, `sim-h4-h6`, `fix-clock-pb`). Where a finding overlaps, the text says what they must also cover.
+- **[code]**: read in the code at `1289d2e`, or at `07b52e3` where the text says so.
+- **[not checked]**: reasoned, not run. No test was run for this audit.
 
 ## 1. Verdict
 
@@ -39,7 +39,10 @@ So: the two-year lane, as built, can prove "the files at both destinations are r
 
 | Substitution | What it cannot show |
 |---|---|
-| Bucket = a local folder (`cloud.NewLocal`, `app/lab_wiring.go:88-93`) | Everything specific to Google Cloud Storage: checksums, renames, versions and soft delete, a wrong or revoked key, bucket policy or lifecycle changes, rate limits, slow uploads. **No aamsim lane uses a real bucket.** |
+| Bucket = a local folder (`cloud.NewLocal`, `app/lab_wiring.go:88-93`) | Everything specific to Google Cloud Storage: checksums, renames, versions and soft delete, a wrong or revoked key, bucket policy or lifecycle changes, rate limits, slow uploads. **No aamsim lane uses a real bucket:** the lane plan always sets `cloud_root` to a local folder (`labfile/plan.go:166`) and the scenario format has no key to choose a real bucket. [code] |
+| Install probes | A lab build **skips** the install-time NAS and cloud probes (`setup/install_checks.go:67`) and the removal of old installs (`setup/legacy.go:71`). So the lanes do not show these two install steps. |
+| Restore | In a lab build restore reads the stand-in folder (`restore/restore.go:373`). No lane calls restore anyway. |
+| Other seams | Lab names, port and data folder (`setup/service.go`, `task.go`, `install.go:191`, `:255`, `upgrade.go:333`); the "NAS may be this machine" address rule (`config/config.go:254`); the shutdown stand-in and wake address (`app/lab_wiring.go:107`, `:130`); the lab CA for mail and internet time. These change names and addresses, not behaviour. [code] |
 | The date = an offset file | Files get the box's real dates while the program believes the lab date. Any product rule that compares a file date with "now" sees files two years old. [not checked] which rules do this |
 | "Server off", "power cut" = service stop or process kill | The Windows boot identity never changes (`winsys.BootID()` is the real one; there is no boot seam in `internal/lab`). The sweep labels a cut run "reboot" only when the boot differs (`core/runner/sweep.go:36`). **So every simulated power cut is a "crash" to the product.** The P219 and P226(d) rules for reboots are never played in a lane. |
 | "Internet down" = firewall rules plus the stand-ins switched off | Fine in principle. It has never played to the end in a remote-NAS lane (H6). |
@@ -62,7 +65,7 @@ So: the two-year lane, as built, can prove "the files at both destinations are r
 | Time (nothing ran outside the window) | **Absent** | |
 | Leftovers (snapshots, stray rclone, NAS state) | **Absent** in the morning judgment | |
 | Told in time | Only through the day's mail list | |
-| Safety | The ledger refuses paths outside the lane's folders. That guard works: it is what stopped `internet_down` on day 13 | `ledger`, [evidence] |
+| Safety | The ledger refuses paths outside the lane's folders. That guard works: it is what stopped `internet_down` on day 13. The other half of the claim, "the production service has the same process ID as at the start", is **absent** | `ledger`, [evidence] |
 
 "What only the long lanes can show" (section 7a): Years, Checks ("none falsely VERIFIED, none silently missed"), Reports agreeing with the judge, Growth, Leftovers and Clock ("no backup, purge or year step while the clock is wrong") have no check of their own. Only "Old versions" (kept for 90 days) and "Mail" are judged. Old versions that should be gone after 90 days are not checked either: the judge only stops expecting them (`judge.go:524`, `:568`).
 
@@ -81,15 +84,16 @@ Counted in the generated `L20_two_year_remote.toml` (185 expectation rows) [code
 
 | Kind | Rows | Effect |
 |---|---|---|
-| status `none` | 49 | No run expected. The judge writes "not judged", the destination is not looked at, the day is OK |
-| status `any` | 24 | Status not judged. Files are still judged if a run left a trace |
+| status `none` on both destinations | 15 | The three server-off periods. No run expected, the judge writes "not judged" for both, **no destination is looked at**, the day is OK |
+| status `none` on one destination | 34 | NAS 27 (schedule manual or off), cloud 7 (schedule off). That destination is not looked at; the other is judged in full |
+| status `any` | 24 | Status not judged. Files are still judged whenever a run left a trace |
 | mail `?` | 20 | Mail not judged; extra or missing mail is invisible; a carried `~` mail is dropped (`dayverdict_windows.go:135-136`) |
 | note only | 7 | The note is printed, never checked. Example: "1 April: final backup of FY26-27 on the cloud, full compare, retired" |
 | `~X` late mail | 17 | Sound: a late mail that never comes is reported missing in the next row, unless that row is `?` |
 
 The day verdict is `dayverdict_windows.go:139-151`: OK when the mail matches or is not judged, no status says "diff" and no judge says "fail". **It does not look at** event errors (`row.Notes`), trace findings (`row.Trace`), the overseer's warnings (`row.Health`) or a judge that did not run.
 
-**A day with no backup at all:** with no expectation row it is DIFF ("expected ok passes, none ran", `verdict.go:462`). That default is good. With `none` or `any` it is OK with no file check. That covers 73 rows, among them every server-off period and the NAS-off schedule periods.
+**A day with no backup at all:** with no expectation row it is DIFF ("expected ok passes, none ran", `verdict.go:462`). That default is good. A day is OK with no file check at all on the 15 rows where both destinations are `none`, and on any `any` row where the run left no trace. On 34 more rows one destination goes unlooked-at for up to 14 nights in a row.
 
 ### 2.6 Judge exemptions that could hide loss
 
@@ -104,6 +108,27 @@ The day verdict is `dayverdict_windows.go:139-151`: OK when the mail matches or 
 | Unknown content | Only after a failed in-place write by the harness itself. Low. |
 
 The opposite fault also exists: the judge has **no rule for a file the product could not read**. If a denied, changed file is skipped as designed, the judge reports "wrong content" or "missing from main" every night of the deny [code]. In April 2028 (a file denied for 800 hours) that is a month of false differences, which would bury real ones.
+
+### 2.7 What the merges of today changed (`07b52e3`) [code, not run]
+
+| Merge | Changes for this audit | Still open |
+|---|---|---|
+| H4 (`judge/failed.go`, `gap.go`, `cmd/aamsim/judge_night_windows.go`) | A run that did not end well is no longer compared with the source. It is judged as "nothing lost since the last good run"; the day's expectation must name the outcome (`ok`, `any`, `?` and no row do not); a counter per destination fails after more than 2 runs without a full match, or when a check night does not end in a full match | A night with **no trace record** is still "not judged" (`run_windows.go:1093-1094`), and the counter ignores such nights. So the 15 + 34 `none` rows of 2.5 are unchanged. The outcome still comes from the trace words. A ledger that cannot be loaded still turns the history off without a word. `IsCheckNight` takes no destination: Saturday and Sunday both count as a check night for both, so a NAS failure on a Sunday may be flagged wrongly |
+| H6 (`labfile/plan.go`, `sim/rehearse`) | The cloud folder of a remote lane is now inside the lane's roots, and a test dry-plays every L20 event through the ledger guard | The dry play uses a table that mirrors the actors, not the actors. It finds ledger refusals only. An event that fails at run time for any other reason is still a note with Health "ok" (3.1) |
+| H2 (`lab.MonoFunc`, offset file with two values) | The program's running time follows the lab clock | Nothing asserts it during a lane (F3) |
+
+### 2.8 Tests that show a check can fail
+
+HARNESS.md section 8 says every check has a test that feeds it something wrong and expects FAIL. [code, test names read, not run]
+
+| Check | Must-fail test |
+|---|---|
+| Main copy, deletions, nothing lost, never backed up | Yes: `TestWrongBackupsFail` (same size other bytes, missing file, deleted file left in main, old version gone from `_versions`, lock file at the destination, file that never existed, outside year folders), `TestEndToEndRealRclone` |
+| Failed run, gap counter (H4) | Yes: `TestFailedRunVanishedVersionFails`, `TestGapCounter` |
+| Status and mail comparison | Yes: `TestCompareStatus`, `TestExpectedAndCompareMails`, `TestCompareMailsLate` |
+| Overseer day check | Yes for missing staff work and an event not popped (`TestCheckDayCatchesMissingWorkAndEvents`). **No** test for an event that ran and failed, because the check does not exist |
+| A missing mail | Yes, at the comparison level |
+| A leftover snapshot, a wrong year state, a wrong skipped-file list, a false VERIFIED, a run outside the window | **No**: the checks do not exist |
 
 ## 3. What stage 1 shows about the harness itself
 
@@ -121,7 +146,7 @@ The opposite fault also exists: the judge has **no rule for a file the product c
 - **The deny did not stop the product, and nothing noticed.** The cause is not established. `STATUS.md` already lists "whether an enabled backup privilege lets rclone read such files" as not settled, and "a denied file in a lane (P70)" as not shown.
 - Consequence: every L20 row that depends on a denied file cannot happen as planned: AAM-LCK-01 on the third night (February 2027) and the whole "year held by an unreadable file" variant of April 2028. This must be settled before the rerun reaches those days, and it is also a product question: is P70 reachable at all for the service account?
 
-### 3.3 Days 1–14: product timers ran late and every day said "match" [evidence]
+### 3.3 Days 1–14: product timers ran late and no verdict showed it [evidence]
 
 - Maintenance is due at 05:00 and the weekly report at 08:00. They started at 22:58 (rows 3, 6, 9, 10), 19:58, 09:48, 14:58 and 11:59: up to 18 hours late, from day 1.
 - This is H1 and H3. It was visible in the database on the first morning. No check reads it. One read-only lateness check would have stopped the lane on day 1 instead of after 14.
@@ -164,7 +189,7 @@ The opposite fault also exists: the judge has **no rule for a file the product c
 
 | Risk | State |
 |---|---|
-| NAS unreachable (3 nights, 41 nights across April, 3 weeks) | Played by a firewall rule. During the outage the judge compares the NAS with today's source (H4). After the fix: see section 6, F5 |
+| NAS unreachable (3 nights, 41 nights across April, 3 weeks) | Played by a firewall rule. In stage 1 the judge compared the NAS with today's source (H4). Since the H4 merge a failed run is judged as "nothing lost" with a gap counter (2.7) |
 | NAS full, wrong password, login clash, open file, wake, shutdown | Not played on a real share (README) |
 | NAS damage | Same-size change, three times. **A deleted file on the NAS is never played** |
 | Cloud unreachable | Only inside `internet_down`, which has never played (H6). It is done with a deny entry on the folder; given 3.2, check that this stops the lab service at all |
@@ -183,13 +208,14 @@ The opposite fault also exists: the judge has **no rule for a file the product c
 | Clock forward +30 d | Twice, at noon for one hour with the service running |
 | Clock back | Once, −2 d at noon, service running, internet up. **No `cmos` event, no boot with a wrong clock, no offline case** (the fix-plan review asks for these; P231 makes them a must) |
 | Internet time down or wrong | Covered, including 1 January and 1 April |
-| Weekly check self-healing | Real for same-size damage on the bucket stand-in. Not shown: a missing file, healing after a real gap of 1 or 2 runs (the P230 rule), the NAS (stage 1 NAS damage is on day 23) |
+| Weekly check self-healing | Real for same-size damage on the bucket stand-in. Not shown: a missing file, healing after a real gap of 1 or 2 runs (the P230 rule), the NAS (the first NAS damage is on day 23, after stage 1) |
 | Upgrade | Not available (proofs 15 and 16) |
 | Restore | Not played anywhere |
 
 ### 4.5 The other lanes
 
-- **L00 family, L01:** no expectation rows, so every night must be a normal night with ok passes and only the due reports. That is the strict default. Good.
+- **L01:** no expectation rows, so every night must be a normal night with ok passes and only the due reports. That is the strict default. Good.
+- **L00 family (L00, L00c, L00d, L00e):** their expectation rows are **notes only** (for example "the denied file is named as skipped each night", "power cut on night 9: ... at most one mail"), plus one status in L00 in the old word `SUCCESS`, which can never match. Notes are printed, not judged. So these lanes too are judged by the default rule: a night that is meant to fail or to skip reads DIFF, and a person decides from the write-up. Gate G2 (P204) rests on L00, L01 and L02; for L00 and L02 "pass" is therefore a reading by hand, not the harness's verdict. [code] `scenarios/L00*.toml`
 - **L02:** its expectations use `MISSED`, `SUCCESS` and `server_was_off`. `CompareStatus` looks for these words in trace statuses such as `FY26-27 ok`, where they never appear, so L02's verdict can only be DIFF and must be read by hand [code] `scenarios/L02_three_day_outage.toml`, `verdict.go:477-482`. Its power cut at 02:10 probably hits an idle service with small data [not checked].
 - **livebox** (`internal/livebox`, `app/livebox_*_test.go`): the real composed app inside a test process, real rclone, a fake clock, local folders, NAS spies. It is not the installed service. Its tree check runs "after a SUCCESS pass" against the source as it is then, so it leans on the product's status. It does have three checks aamsim lacks: a retired tree stays unchanged (`CheckFrozen`), `_versions` placement, and no early purge. [code, not run]
 - **Release safety of the seams:** `lab_release_test.go` checks that a release build ignores the lab file. Not re-run here.
@@ -205,7 +231,7 @@ The list is honest but incomplete. Add: no real bucket; reboot against crash (bo
 | 1 | No year-state oracle; rollover days are `?` and `any` | P230 "must be perfect"; a wrong year step is silent |
 | 2 | Events not verified (failed, or no effect) | Every other result rests on the event having happened |
 | 3 | Ordinary off nights and reboot identity | The client's daily pattern (P219, P223) |
-| 4 | Outage nights not judged, or judged against the wrong thing (H4) | A loss can hide behind "not judged" |
+| 4 | Nights with no run are not looked at (the rest of H4) | A loss can hide behind "not judged" |
 | 5 | Backward clock at boot (`cmos`) | Expected on the client (P231) |
 | 6 | Unreadable files: not effective, and no judge rule | P70, AAM-LCK-01, the held year |
 | 7 | P158 excuse without limit | Tally data is the firm's books |
@@ -235,11 +261,11 @@ Each is the smallest change at the root cause. Product data is read only through
 
 | # | Fix | Overlap |
 |---|---|---|
-| F1 | **A third verdict, DAY INVALID.** A day is INVALID, never OK or DIFF, when an event returned an error, an armed trigger did not fire by its limit, or a check below fails. Record "fired" only after the event's function returned without error. | `sim-h4-h6` fixes only the one ledger refusal (H6). It must also carry this rule, and its dry-play test must fail on **any** event error, not only ledger refusals |
+| F1 | **A third verdict, DAY INVALID.** A day is INVALID, never OK or DIFF, when an event returned an error, an armed trigger did not fire by its limit, or a check below fails. Record "fired" only after the event's function returned without error. | `sim-h4-h6` (merged) fixed the one ledger refusal and added a dry play of ledger intents (H6). This rule is still missing: the dry play cannot see an event that fails at run time |
 | F2 | **A lateness check.** Every job row (backup, retry, maintenance, reports) started within a few lab minutes of its due time or `not_before`, unless the scenario has the server off or a clock episode open. Otherwise INVALID: "the harness skipped a product timer". | `sim-h1-h3-points` must add this assertion, not only the new points. Without it the next H1-type regression is again found after the fact |
-| F3 | **A clock-seam check.** A clock doubt or episode on a day with no clock or internet-time event makes the day INVALID. | `sim-h2-mono` (commit `e7f1d45`) changes the seam; it must add the check |
+| F3 | **A clock-seam check.** A clock doubt or episode on a day with no clock or internet-time event makes the day INVALID. | `sim-h2-mono` (merged) changed the seam; the check is still to be added |
 | F4 | **Run-row statuses.** Compare the row's status and fault code (SUCCESS, SKIPPED_FILES, FAILED, MISSED, code) with the expectation, in place of the trace word. Turn the notes that state a status into checkable statuses (row 2026-12-07: `SKIPPED_FILES`). | New |
-| F5 | **H4 as reviewed, plus:** a `none` row and a failed run still run "nothing lost, nothing deleted" on the destination; no target may ever be "not judged" on an OK day. | `sim-h4-h6` |
+| F5 | **Finish H4** (merged at `1e60534` for runs that left a trace): a night with no trace record must also run "nothing lost, nothing deleted" on each destination, so that no target is ever "not judged" on an OK day (the 15 + 34 `none` rows). Give `IsCheckNight` the destination. | `sim-h4-h6`, merged; this is the rest |
 | F6 | **Settle the denied file** (3.2): find why the lab service read it. Then either make the event effective and add an effect probe, or record that P70 cannot occur for the service account and take the LCK-01 and held-year rows out of the calendar. | New; also a product question |
 | F7 | **Judge floors.** A ledger that cannot be loaded is a judge error. `main_copy` must have checked at least the number of live journal files in open years; fewer is INVALID. | New |
 | F8 | **A lane summary** at each chunk end and at DONE: days OK, DIFF, INVALID; days with a full file check per destination; days not judged, with the reason. | New |
@@ -255,7 +281,7 @@ Each is the smallest change at the root cause. Product data is read only through
 | F13 | **Calendar additions:** one night off 18:00 to 09:00 (no mail, P225); Friday evening to Monday morning (one mail); `cmos` while off with the internet down, then fixed a day later (the review's item); a late file in the old year in April and one after retirement; a deleted file at each destination before its check; damage planted two nights before the check, with the nights between expected to fail and the check night expected to heal (the P230 gap rule, and proof that the judge sees the damage); a Saturday off, then the catch-up check (P224); one file of some tens of MB each quarter so that a run lasts long enough to be cut. |
 | F14 | **Remove `?` from the return-from-off rows** once the rerun shows the real mails, and do not drop a carried `~` mail on a `?` row. |
 | F15 | **A boot seam** for the lab build (the boot identity from a lab file), so that "server off" and "power cut" are reboots to the product (P219, P226(d)). It is a test seam in the product, so it goes through review and gets a release-ignores-it test. |
-| F16 | **L02:** rewrite its expectations in the current vocabulary. |
+| F16 | **L00 and L02:** rewrite their expectations in the current vocabulary (F4), so that gate G2 is the harness's verdict and not a reading by hand. |
 
 ### Later (before release, not before stage 2)
 
