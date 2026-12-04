@@ -40,13 +40,15 @@ About 366 GB. Needed because the client's data is large; for small data skip to 
 
 Answers, in page order: firm name; bucket and folder in the bucket (empty folder = bucket root); **source folder: the data drive chosen here (P234), for example the one the client confirmed**; source layout **year folders** (the default, P213); key file; mail account, app password, sender; alert list (**with our support address**) and report list; dashboard admin password (10 or more characters) and optional viewer; NAS path, user, password, "shut down after backup" (off unless proof 5 passed); NAS wake MAC and broadcast (both or neither). Schedules are not asked: 23:00 is the default (P193).
 
+- [ ] NAS user entered as `NASNAME\user` (the NAS computer name, for example `nas-server\aambackup`), never a bare `aambackup` (Windows error 1312, F-7). With a bare name the program uses `<host of the NAS path>\user`; with an IP address in the NAS path that form is not yet shown to work.
 - [ ] Install report read, every `!!! WARNING` block explained (`%ProgramData%\AAM\install-report-<time>.txt`). A failed check does not stop the install (P197).
+- [ ] Report line `long_paths: done` or `unchanged` (P245: Windows long paths enabled). `warning` means the registry write failed: set `HKLM\SYSTEM\CurrentControlSet\Control\FileSystem\LongPathsEnabled = 1` by hand; backups work without it.
 - [ ] Service `AamBackup` runs as LocalSystem, automatic (delayed); task `\AAM\Watchdog` present.
 - [ ] Answers file gone; key file deleted from the server; no other copy of secrets.
 
 ## F. Doctor
 
-- [ ] `aam doctor` as the service account (SYSTEM task, `tools/trial/doctor_as_system.ps1`): **0 fail.** Expected warnings: no database backup yet; network address if DHCP.
+- [ ] `aam doctor` as the service account (SYSTEM task, `tools/trial/doctor_as_system.ps1`): **0 fail.** Expected warnings: no database backup yet; network address if DHCP. Row `long_paths` PASS; row `nas_connect` names the NAS login as used (`NASNAME\user`).
 
 ## G. Mail test (`RUNBOOK.md` section 4)
 

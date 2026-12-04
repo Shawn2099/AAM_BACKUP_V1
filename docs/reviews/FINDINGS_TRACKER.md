@@ -118,8 +118,8 @@ A finding is closed only by a test that fails on the old code and passes on the 
 | F-3 | LOW | P225 build: a late-queued MISSED budget row breaks a time-limit streak | — | — | — | `p224-p225-offnights` | open (check against P229 and STATUS P225 line; see fable plan) |
 | F-4 | LOW | P225 build: with the server off most nights, the 7-day SYS-03 reminder repeats | — | — | — | `p224-p225-offnights` | open (check against P229 and STATUS P225 line; see fable plan) |
 | F-5 | LOW | P225 build: no catch-up check in the first week after install | — | — | — | `p224-p225-offnights` | open (check against P229 and STATUS P225 line; see fable plan) |
-| F-6 | LOW or unknown | A failed NAS run leaves a QUEUED retry row that blocks a later foreground `aam run` | — | — | — | — | open (reported by the scale agent, 2026-12-04; to triage) |
-| F-7 | unknown | SMB login with a bare local user name fails with WNet 1312; HOST\user works (likely the cause of the earlier unexplained 1312) | — | — | — | — | open (reported by the scale agent, 2026-12-04; to triage) |
+| F-6 | LOW | A failed NAS run leaves a QUEUED retry row that blocks a later foreground `aam run` | `cli/cmd_run.go` | CONFIRMED (RUN-243 extended: the second foreground run is ErrBusy) | — | `fix-install-hygiene` | refusal is by design (spec 07 s6.17: a foreground run's transport retry "stays QUEUED for the service"; no run beside a queued one; the row runs when the service starts or ends at its deadline). The bug was the raw text: the foreground path now prints "A backup of nas is already waiting or running. Nothing was run." and to start the service (`TestF6_RunForegroundBusyIsAlreadyQueued`). Taking over a queued retry in the foreground would be new behaviour (P217): not built |
+| F-7 | MEDIUM | SMB login with a bare local user name fails with WNet 1312; HOST\user works (likely the cause of the earlier unexplained 1312) | `nas/smb.go`, `nas/connect.go` | CONFIRMED by the scale evidence; wiring test | — | `fix-install-hygiene` | fixed: `nas.LoginUser` qualifies a bare name as `<host of nas.path>\<user>` at the one connect point (service, restore, install probe, doctor); config is not rewritten; doctor `nas_connect` names the effective login. Not rejected: `config.Validate` runs on every load, so a rejection would stop an existing service. **Not shown:** an IP host (`\\10.x\share` gives `10.x\user`); the evidence covers a computer-name prefix only, so the RUNBOOK still asks for `NASNAME\user` |
 
 ## 2. Older findings (`STATUS.md` section 3, review of 2026-12-03)
 
@@ -147,9 +147,9 @@ States are from `V1_READINESS.md` section 3 (audit at `826fbac`) and from the re
 | B11 | A running run can be reported as superseded | — | none yet | open |
 | A4 | A lost report or one-off warning is never retried | — | none yet | open (research note `research/2026-12-04_remaining_work.md`: can wait for v1.1; not an owner ruling) |
 | A5 | After an SMTP password change the fallback mail uses the old one | R4-9 | `fix-service-r4` | fixed via R4-9, merged 70ece5e (no own test) |
-| A7 | `last_good_alerts.json` is not access-restricted | — | none yet | open |
-| A10 | `support-bundle --no-filenames` still includes client file names | — | none yet | open |
-| A11 | Unauthenticated requests can probably tie up memory and block login | related: R4-13 | none yet | open |
+| A7 | `last_good_alerts.json` is not access-restricted | — | `fix-install-hygiene` | not reproduced: no data file gets its own ACL (`secrets.RestrictFile` has no production caller; only the TLS key gets `SetKeyACL`); `secrets.dpapi`, `config.toml`, `aam.db` and this file sit in Root and inherit its SYSTEM + Administrators ACL. Placement locked by `TestA7_LastGoodAlertsInheritsRootACLLikeSecrets`; no code change |
+| A10 | `support-bundle --no-filenames` still includes client file names | — | `fix-install-hygiene` | fixed (reproduced by `TestA10_NoFileNamesLeavesNoClientNameAnywhere`): run and incident `detail_json` emptied, and `exclude.txt`, `full_diff.txt`, `recheck_diff.txt`, `repair.txt`, `*.stdout`, `*.stderr` skipped; the manifest line stays truthful |
+| A11 | Unauthenticated requests can probably tie up memory and block login | related: R4-13 | `fix-install-hygiene` | fixed: the login half was closed by R4-13 (bounded gate); the memory half reproduced by `TestA11_StalledBodyIsCutOff` (a stalled body held the connection and up to 1 MiB for ever) and fixed with a 30 s body read deadline in `limitBody`, cleared after the read |
 
 ### Merged, waived or deferred
 
