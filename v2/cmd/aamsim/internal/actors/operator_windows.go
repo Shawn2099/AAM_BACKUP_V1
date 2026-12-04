@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -119,7 +120,8 @@ func (o *Operator) Trigger(job, target string) error {
 			text = text[:200]
 		}
 		o.human(fmt.Sprintf("pressed %s for %s: HTTP %d %s", job, target, resp.StatusCode, text))
-		return nil
+		// F1: the press did not start the job: the planned effect did not happen.
+		return fmt.Errorf("%s %s refused: HTTP %d %s", job, target, resp.StatusCode, text)
 	}
 }
 
@@ -195,13 +197,14 @@ func errText(err error) string {
 // Do carries out one scenario operator action.
 func (o *Operator) Do(a scenario.OperatorAction) error {
 	sp := scenario.Operators[a.Action]
+	// F1: an action that was not carried out is an error (the day is invalid), never a note only.
 	if sp.Via == "" {
 		o.human(fmt.Sprintf("%s: not available yet (%s)", a.Action, sp.Note))
-		return nil
+		return fmt.Errorf("%s: not available yet (%s)", a.Action, sp.Note)
 	}
 	if o.e.Dry {
 		o.human(fmt.Sprintf("%s: %v", a.Action, ErrNeedsProduct))
-		return nil
+		return ErrNeedsProduct
 	}
 	ps := func(k, def string) string {
 		if v, ok := a.Params[k].(string); ok {
@@ -250,11 +253,14 @@ func (o *Operator) Do(a scenario.OperatorAction) error {
 			kv[ps("key", "")] = ps("value", "")
 		}
 		return o.SetSettings(kv)
-	case "doctor":
-		_, err := o.CLI("doctor")
-		return err
-	case "cli_status":
-		_, err := o.CLI("status")
+	case "doctor", "cli_status":
+		// The verb ran and its answer is in the journal: a non-zero exit is the product's report (doctor exits
+		// non-zero on findings), not an action that did not happen. A verb that could not run is an error.
+		_, err := o.CLI(map[string]string{"doctor": "doctor", "cli_status": "status"}[a.Action])
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			return nil
+		}
 		return err
 	}
 	return fmt.Errorf("operator action %q not handled", a.Action)

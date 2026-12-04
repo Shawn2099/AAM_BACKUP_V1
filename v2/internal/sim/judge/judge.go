@@ -341,6 +341,40 @@ func (o Options) ignoredFunc() func(string) bool {
 	}
 }
 
+// FloorPercent is the judge floor (audit F7): a full judgment must have checked in main at least this share
+// of the files the source holds at the morning, by the same ignore rules. The slack covers staff changes
+// between the run and the morning; a judge that silently checked a fraction of the data falls below it.
+const FloorPercent = 90
+
+// BelowFloor counts the source files a full judgment must cover (walked now, by o's ignore rules) and returns
+// a problem when the main copy check covered fewer than FloorPercent of them, or "" when it is above the floor.
+func BelowFloor(o Options, source string, r *Result) (string, error) {
+	live := 0
+	ignored := o.ignoredFunc()
+	err := filepath.WalkDir(source, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil // an unreadable folder lowers the floor, never raises it
+		}
+		rel, rerr := filepath.Rel(source, p)
+		if rerr == nil && !ignored(filepath.ToSlash(rel)) {
+			live++
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	mc := r.Check(MainCopy)
+	got := 0
+	if mc != nil {
+		got = mc.Checked + mc.Exempt
+	}
+	if live > 0 && got*100 < live*FloorPercent {
+		return fmt.Sprintf("judge floor: main copy checked %d files, the source holds %d (floor %d%%)", got, live, FloorPercent), nil
+	}
+	return "", nil
+}
+
 // Judge runs the checks.
 func Judge(o Options) (*Result, *Ledger, error) {
 	if o.Journal == nil {

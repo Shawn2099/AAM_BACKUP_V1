@@ -166,7 +166,8 @@ func StepDurations(recs []trace.Rec) []string {
 func DayTable(r *Report) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s: day table\n\n", r.Lane)
-	b.WriteString("One line per lab day (the night of that day, judged the next morning). Verdict: DAY OK when the files match at both destinations, the statuses are as expected and the mails are exactly the expected set; otherwise DAY DIFF and the cells say what differs. Details per day: `day-NN.json`, `night-NN.md`, `report.md`.\n\n")
+	b.WriteString("One line per lab day (the night of that day, judged the next morning). Verdict: DAY OK when the files match at both destinations, the statuses are as expected and the mails are exactly the expected set; otherwise DAY DIFF and the cells say what differs. DAY INVALID when the harness did not observe what it planned (an event failed or did not fire, a product timer skipped, a clock seam, a judge below its floor): such a day is no evidence either way. Details per day: `day-NN.json`, `night-NN.md`, `report.md`.\n\n")
+	fmt.Fprintf(&b, "**Lane summary:** %s.\n\n", r.Summary())
 	b.WriteString("| Day | Date | Verdict | Staff | Events | NAS | Cloud | Mails sent | Mails expected | Mail verdict | Health | Real min |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n")
 	for _, row := range r.Rows {
 		dest := map[string]string{}
@@ -190,57 +191,100 @@ func DayTable(r *Report) string {
 	return b.String()
 }
 
-// CompareStatus judges one destination's passes (Target.Statuses, "FY26-27 ok reason" for each S7f end and
-// "S5 fail reason" for a failed step) against an expectation:
+// / CompareStatus judges one destination's night against an expectation. The statuses are the product's own
+// run rows of the night, read through the store (audit F4): "<fy> <STATUS> <fault code or -> <reason or ->",
+// for example "FY26-27 SUCCESS - -", "FY26-27 FAILED AAM-NAS-01 port_closed", "FY26-27 MISSED AAM-RUN-03 budget".
+// The trace form of earlier versions ("FY26-27 ok", "S5 fail reason") is read the same way.
 //
-//	"ok" (the default)   at least one pass, and every pass ok
-//	"none"               no pass ran
-//	"fail"               at least one pass or step not ok
-//	"any" or "?"         not judged
-//	anything else        a word that must appear in one of the statuses ("block", "AAM-NAS-01", ...)
+//	"ok" (the default)   at least one row ran, and every row is SUCCESS (nothing to do is a SUCCESS)
+//	"none"               no row ran (a MISSED row, the product's record of a night it could not run, is no run)
+//	"fail"               at least one row ran and did not end SUCCESS
+//	"any" or "?"         the outcome is not judged, but a night with no row at all is a difference (F5)
+//	anything else        words that must all appear in one row: a status (SKIPPED_FILES, FAILED, MISSED), a
+//	                     fault code (AAM-NAS-01), a reason (budget), or several ("MISSED budget")
 func CompareStatus(expected string, statuses []string) string {
 	if expected == "" {
 		expected = "ok"
 	}
-	allOK, passes := true, 0
+	allOK, ran := true, 0
 	for _, s := range statuses {
 		f := strings.Fields(s)
-		if len(f) >= 2 && strings.HasPrefix(f[0], "FY") {
-			passes++
-		}
-		// A pass with nothing to copy is a good pass: the product's trace gives it "skip nothing_to_do".
-		if len(f) < 2 || (f[1] != "ok" && !(f[1] == "skip" && len(f) >= 3 && f[2] == "nothing_to_do")) {
+		good := len(f) >= 2 && (f[1] == "ok" || f[1] == "SUCCESS" || (f[1] == "skip" && len(f) >= 3 && f[2] == "nothing_to_do"))
+		if !good {
 			allOK = false
 		}
+		if len(f) >= 2 && f[1] != "MISSED" && (strings.HasPrefix(f[0], "FY") || f[0] == "-" || !good) {
+			ran++
+		}
 	}
+	got := strings.Join(statuses, "; ")
 	switch expected {
 	case "any", "?":
+		if len(statuses) == 0 {
+			return "diff: expected a run (outcome not judged), no run row at all"
+		}
 		return "not judged"
 	case "ok":
-		if passes > 0 && allOK {
+		if ran > 0 && allOK {
 			return "match"
 		}
-		if passes == 0 {
+		if len(statuses) == 0 {
 			return "diff: expected ok passes, none ran"
 		}
-		return "diff: expected all ok, got " + strings.Join(statuses, "; ")
+		return "diff: expected all SUCCESS, got " + got
 	case "none":
-		if passes == 0 {
+		if ran == 0 {
 			return "match"
 		}
-		return "diff: expected no pass, got " + strings.Join(statuses, "; ")
+		return "diff: expected no pass, got " + got
 	case "fail":
-		if !allOK {
+		if ran > 0 && !allOK {
 			return "match"
 		}
-		return "diff: expected a failure, got " + strings.Join(statuses, "; ")
+		return "diff: expected a failure, got " + got
 	}
+	words := strings.Fields(expected)
 	for _, s := range statuses {
-		if strings.Contains(s, expected) {
+		all := true
+		for _, w := range words {
+			all = all && strings.Contains(s, w)
+		}
+		if all {
 			return "match"
 		}
 	}
 	return fmt.Sprintf("diff: expected %q in %v", expected, statuses)
+}
+
+// DayVerdict is the day's verdict. invalid are the lines that make the day invalid evidence whatever the
+// product did, each "<kind>: <detail>" (harness timing, event, clock seam, judge floor, run rows). With any,
+// the day is DAY INVALID and the product's own verdict is kept in the text: a harness that did not observe
+// what it planned never reports OK (audit F1).
+func DayVerdict(productOK bool, invalid []string) string {
+	v := "DAY DIFF"
+	if productOK {
+		v = "DAY OK"
+	}
+	if len(invalid) == 0 {
+		return v
+	}
+	count := map[string]int{}
+	var kinds []string
+	for _, l := range invalid {
+		k := l
+		if i := strings.Index(l, ":"); i > 0 {
+			k = l[:i]
+		}
+		if count[k] == 0 {
+			kinds = append(kinds, k)
+		}
+		count[k]++
+	}
+	var parts []string
+	for _, k := range kinds {
+		parts = append(parts, fmt.Sprintf("%s: %d", k, count[k]))
+	}
+	return fmt.Sprintf("DAY INVALID (%s; product verdict would be %s)", strings.Join(parts, ", "), v)
 }
 
 // CompareMailsLate is CompareMails with labels that may come late. A scenario entry "~X" expects X in this row

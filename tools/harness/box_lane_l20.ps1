@@ -53,6 +53,12 @@ $status = Join-Path $LogDir "${stem}_status.txt"
 $holdReq = Join-Path $base 'hold.request'
 $stopReq = Join-Path $base 'stop.request'
 function Status($m) { "$((Get-Date).ToString('yyyy-MM-dd HH:mm:ss')) $m" | Add-Content $status }
+# The lane summary (audit F8): counts of DAY OK, DIFF, INVALID and of days with something not judged, written by aamsim
+# to results\summary.txt at every morning judgment.
+function LaneSummary($when) {
+    $sf = Join-Path $base 'results\summary.txt'
+    if (Test-Path $sf) { Status "SUMMARY at ${when}: $((Get-Content $sf -Raw).Trim())" } else { Status "SUMMARY at ${when}: no day judged yet" }
+}
 "$PID" | Set-Content (Join-Path $LogDir 'launcher.pid')
 Remove-Item (Join-Path $LogDir 'DONE') -ErrorAction SilentlyContinue
 Status "launcher pid ${PID}: lane $name, days to $ToDay, kit $Kit, near $Near after $After quiet $Quiet, hold from $HoldFrom (real night $RealAt, cap $HoldCap) for service $RealService"
@@ -208,6 +214,7 @@ while ($true) {
     $code = $p.ExitCode
     if ($null -eq $code -or "$code" -eq '') { $code = 'unknown' }
     Status ("chunk days {0}..{1} end: exit {2}, {3:N0} real min, last judged day {4}" -f $from, $to, $code, ((Get-Date) - $t0).TotalMinutes, (LastDay))
+    LaneSummary 'chunk end'
     Evidence 'chunk end'; $lastEvidence = Get-Date
     if ("$code" -ne '0') {
         if (Test-Path $stopReq) { continue }
@@ -224,3 +231,4 @@ while ($true) {
 }
 "done $((Get-Date).ToString('s'))" | Set-Content (Join-Path $LogDir 'DONE')
 Status "DONE: lab days to $ToDay judged; nothing purged"
+LaneSummary 'DONE'

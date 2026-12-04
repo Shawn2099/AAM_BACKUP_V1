@@ -21,22 +21,56 @@ func TestCheckDayCatchesMissingWorkAndEvents(t *testing.T) {
 	}
 	h := CheckDay(in)
 	line := h.Line()
-	for _, want := range []string{"no staff file action", "office event mass_delete planned but not seen", "event not fired: day 32 events[1] mail down"} {
+	for _, want := range []string{"no staff file action", "office event mass_delete planned but not seen"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("missing %q in %q", want, line)
 		}
 	}
-	if strings.Contains(line, "power_cut") {
-		t.Errorf("a triggered event that did not fire is no warning: %q", line)
+	// F1: an event that did not fire, timed or triggered by the trace, makes the day invalid (it was a
+	// warning, and a trigger that never fired was no finding at all).
+	if len(h.Invalid) != 2 || !strings.HasPrefix(line, "INVALID: ") || !strings.Contains(line, "event did not fire: day 32 events[1] mail down") ||
+		!strings.Contains(line, "event did not fire: day 32 events[2] server power_cut") {
+		t.Errorf("missed events must be invalid: %q", line)
+	}
+	// Arming a trigger is not firing it.
+	in.Fired = []string{"day 32 events[1] mail down", "day 32 events[2] server power_cut (armed)"}
+	if h := CheckDay(in); len(h.Invalid) != 1 || !strings.Contains(h.Invalid[0], "power_cut") {
+		t.Errorf("an armed trigger that never fired: %v", h.Invalid)
 	}
 	// The same day done right.
 	in.Recs = []journal.Rec{
 		{T: at(10), Op: journal.OpWrite, Kind: "create", Actor: "staff1", Path: "FY26-27/a.pdf"},
 		{T: at(11), Op: journal.OpNote, Actor: "event", Note: "event day 32: office mass_delete map[]"},
 	}
-	in.Fired = []string{"day 32 events[1] mail down"}
+	in.Fired = []string{"day 32 events[1] mail down", "day 32 events[2] server power_cut"}
 	if h := CheckDay(in); h.Line() != "ok" {
 		t.Fatalf("good day: %q", h.Line())
+	}
+}
+
+// F1: an event that returned an error is invalid once (not also "did not fire"), and so is an error of an event
+// that is not on the plan (the end of a state).
+func TestCheckDayEventErrors(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		fired   []string
+		failed  []string
+		invalid int
+		want    string
+	}{
+		{"ok", []string{"day 13 events[4] server internet_down"}, nil, 0, ""},
+		{"errored", nil, []string{`day 13 events[4] server internet_down: ledger: path "F:\x" is outside the lane's lab folders`}, 1, "event failed: day 13 events[4] server internet_down: ledger"},
+		{"end of state errored", []string{"day 13 events[4] server internet_down"}, []string{"day 13 events[4] server internet_down ends: firewall"}, 1, "event failed: day 13 events[4] server internet_down ends"},
+		{"resumed", []string{"day 13 events[4] server internet_down (resumed)"}, nil, 0, ""},
+	} {
+		h := CheckDay(DayInput{Day: 13, Date: day, Planned: []PlannedEvent{{Name: "day 13 events[4] server internet_down", At: at(12)}},
+			Fired: c.fired, Failed: c.failed})
+		if len(h.Invalid) != c.invalid || (c.want != "" && !strings.Contains(h.Line(), c.want)) {
+			t.Errorf("%s: %v", c.name, h.Invalid)
+		}
+		if c.invalid > 0 && !strings.HasPrefix(h.Line(), "INVALID") {
+			t.Errorf("%s: health must not read ok or warn: %q", c.name, h.Line())
+		}
 	}
 }
 

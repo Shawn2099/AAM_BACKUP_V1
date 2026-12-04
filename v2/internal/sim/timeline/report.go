@@ -98,10 +98,62 @@ type DayRow struct {
 	Health        string            `json:"health,omitempty"`         // the overseer's line
 	RealMin       float64           `json:"real_min,omitempty"`       // real minutes this lab day took
 	Boundary      string            `json:"boundary,omitempty"`       // chunk start, retry, holds in the day
-	// Timing is the harness-timing check (audit F2): job rows that started late or were closed past their
-	// deadline because the time-lapse skipped a product timer. Any line makes the day DAY INVALID: it says
-	// nothing about the product.
-	Timing []string `json:"timing,omitempty"`
+	// Invalid are the lines that make the day invalid evidence, each "<kind>: <detail>" (DayVerdict): harness
+	// timing (audit F2: a job row late because the time-lapse skipped a product timer), event (F1: an event
+	// that failed, did not fire, or whose effect did not happen), clock seam (F3), judge floor (F7), run rows
+	// (the product's rows could not be read). Any line makes the day DAY INVALID: it says nothing about the
+	// product. (Before F1 this list held the timing lines only, as "timing".)
+	Invalid []string `json:"invalid,omitempty"`
+}
+
+// Summary counts the lane's days (audit F8): OK, DIFF, INVALID, and the days on which something was not
+// judged (mail "?", a status "any", a destination not judged), with the reasons.
+func (r *Report) Summary() string {
+	var ok, diff, inv, other, nj int
+	why := map[string]int{}
+	for _, row := range r.Rows {
+		switch {
+		case strings.HasPrefix(row.Verdict, "DAY OK"):
+			ok++
+		case strings.HasPrefix(row.Verdict, "DAY DIFF"):
+			diff++
+		case strings.HasPrefix(row.Verdict, "DAY INVALID"):
+			inv++
+		default:
+			other++
+		}
+		var reasons []string
+		if strings.HasPrefix(row.MailVerdict, "not judged") {
+			reasons = append(reasons, "mail")
+		}
+		for _, t := range row.Targets {
+			if strings.HasPrefix(row.StatusVerdict[t.Name], "not judged") {
+				reasons = append(reasons, t.Name+" status")
+			}
+			if !strings.HasPrefix(t.Judge, "pass") && !strings.HasPrefix(t.Judge, "fail") && !strings.HasPrefix(t.Judge, "error") && !strings.HasPrefix(t.Judge, "invalid") {
+				reasons = append(reasons, t.Name+" files")
+			}
+		}
+		if len(reasons) > 0 {
+			nj++
+		}
+		for _, w := range reasons {
+			why[w]++
+		}
+	}
+	var parts []string
+	for _, k := range sortedKeys(why) {
+		parts = append(parts, fmt.Sprintf("%s %d", k, why[k]))
+	}
+	s := fmt.Sprintf("days %d: OK %d, DIFF %d, INVALID %d", len(r.Rows), ok, diff, inv)
+	if other > 0 {
+		s += fmt.Sprintf(", no verdict %d", other)
+	}
+	s += fmt.Sprintf("; days with something not judged %d", nj)
+	if len(parts) > 0 {
+		s += " (" + strings.Join(parts, ", ") + ")"
+	}
+	return s
 }
 
 // Difference is one line below the table.
@@ -140,6 +192,7 @@ func (r *Report) Markdown() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s: expected against actual\n\n", r.Lane)
 	fmt.Fprintf(&b, "Scenario `%s`. Mode: %s. Started %s (real time).\n\n", r.Scenario, r.Mode, buildinfo.TS(r.Started))
+	fmt.Fprintf(&b, "**Lane summary:** %s.\n\n", r.Summary())
 	b.WriteString("The Expected column is filled from H4 (rule table and scenario expectations); until then it shows the scenario's notes.\n\n")
 	b.WriteString("| Day, date | What staff did | Events | Expected | Actual | Judge |\n|---|---|---|---|---|---|\n")
 	for _, row := range r.Rows {

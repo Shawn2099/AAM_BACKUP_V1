@@ -23,6 +23,8 @@ type nightJudgment struct {
 	ClosedBefore int
 	// SyncStarted: the trace has S7a start, so rclone may have changed the destination.
 	SyncStarted bool
+	// NoRun: the trace has no record for this destination tonight (F5); Start and End are the night's bounds.
+	NoRun bool
 }
 
 func (c *controller) judgeGapPath(target string) string {
@@ -47,11 +49,20 @@ func (c *controller) expectedStatuses(n int) map[string]string {
 // difference. A run that ended well gets the full judgment (destination against source). A run that did not
 // (failed, missed, abandoned, partial) is never compared with the source and never skipped: it is judged as
 // "nothing lost since the last good run", the day's expectation must name its outcome, and the per-target
-// count of judged runs since the last full match (judge.Gap) must stay within judge.MaxGap (H4).
+// count of judged runs since the last full match (judge.Gap) must stay within judge.MaxGap (H4). A night with
+// no run (F5) is judged the same way with no copy started: nothing lost and main unchanged; whether no run was
+// right is the status comparison's business, and it does not count towards the gap. A full judgment that
+// checked fewer files than the floor (F7) is "invalid: ...", which makes the day DAY INVALID.
 func (c *controller) judgeNight(n int, t *timeline.Target, in nightJudgment) bool {
 	target := t.Name
+	led, lerr := judge.LoadLedger(c.judgeLedgerPath(target))
+	if lerr != nil {
+		// F7: a ledger that cannot be loaded is a judge error, never "no history"; and it is not overwritten.
+		t.Judge = "error: judge ledger: " + lerr.Error()
+		return false
+	}
 	opts := judge.Options{Journal: in.J, Dest: in.Dest, Versions: in.Versions, Start: in.Start, End: in.End,
-		Mode: in.Mode, RetentionDays: c.sc.Program.RetentionDays, Ledger: c.judgeLedger(target), ClosedBefore: in.ClosedBefore}
+		Mode: in.Mode, RetentionDays: c.sc.Program.RetentionDays, Ledger: led, ClosedBefore: in.ClosedBefore}
 	// A run row with no status at all (killed before any pass ended) did not end well either.
 	failed := judge.ClassifyRun(t.Statuses) != judge.RunGood
 	var (
@@ -60,6 +71,35 @@ func (c *controller) judgeNight(n int, t *timeline.Target, in nightJudgment) boo
 		jerr    error
 		problem []string
 	)
+	if in.NoRun {
+		res, nl, jerr = judge.JudgeFailedRun(opts, false)
+		if jerr != nil {
+			t.Judge = "error: " + jerr.Error()
+			return false
+		}
+		t.Files = res.DestFiles
+		_ = res.WriteJSON(filepath.Join(c.plan.Results, fmt.Sprintf("judge-day%02d-%s.json", n, target)))
+		if !res.Pass {
+			var bad []string
+			for _, ch := range res.Checks {
+				if ch.Status == judge.Fail {
+					bad = append(bad, fmt.Sprintf("%s (%d)", ch.Name, ch.Failed))
+					for i, o := range ch.Offenders {
+						if i < 5 {
+							c.report.Differences = append(c.report.Differences, timeline.Difference{Day: n, T: in.End, What: fmt.Sprintf("%s %s: %s", target, ch.Name, o.Problem), Ref: o.Path})
+						}
+					}
+				}
+			}
+			t.Judge = "fail: no run tonight, yet " + strings.Join(bad, ", ")
+			return false
+		}
+		t.Judge = "pass (no run tonight: nothing lost, main unchanged since the last good run)"
+		if lost := res.Check(judge.NothingLost); lost != nil && lost.Status == judge.NotEvaluated {
+			t.Judge = "pass (no run tonight; no good run judged yet, nothing to compare)"
+		}
+		return true
+	}
 	if failed {
 		if p := judge.ExpectationNamesOutcome(c.expectedStatuses(n)[target], t.Statuses); p != "" {
 			problem = append(problem, p)
@@ -112,6 +152,16 @@ func (c *controller) judgeNight(n int, t *timeline.Target, in nightJudgment) boo
 		t.Judge = fmt.Sprintf("pass (run did not end well; nothing lost since the last good run; %d runs since the last full match)", gap.Nights)
 	default:
 		t.Judge = "pass"
+	}
+	if !failed {
+		// F7: a full judgment must have covered the source.
+		floor, ferr := judge.BelowFloor(opts, c.plan.Source, res)
+		if ferr != nil {
+			floor = "judge floor: the source could not be counted: " + ferr.Error()
+		}
+		if floor != "" {
+			t.Judge = fmt.Sprintf("invalid: %s at %s (judge said %s)", floor, target, t.Judge)
+		}
 	}
 	_ = res.WriteJSON(filepath.Join(c.plan.Results, fmt.Sprintf("judge-day%02d-%s.json", n, target)))
 	// A run that did not end well hands back the ledger unchanged; a lost version must keep failing.
