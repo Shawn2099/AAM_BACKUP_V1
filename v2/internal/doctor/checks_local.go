@@ -507,6 +507,22 @@ func checkTLSCert(_ context.Context, rs *runState) Check {
 	return passf("certificate valid until %s", cert.NotAfter.Format("2006-01-02"))
 }
 
+// checkSuppliedCert is the supplied-certificate row (2.1 B13, plan 4.7): a pair the owner put in the tls folder
+// that fails its checks is not used, the built-in pair is served instead, and this row says why.
+func checkSuppliedCert(_ context.Context, rs *runState) Check {
+	if rs.d.SuppliedCert == nil {
+		return skipf("supplied-certificate check not wired")
+	}
+	present, reason := rs.d.SuppliedCert(rs.now())
+	switch {
+	case !present:
+		return passf("no certificate supplied (the built-in one is used)")
+	case reason != "":
+		return warnf("The supplied certificate is not used: %s", reason)
+	}
+	return passf("the supplied certificate is valid and is used")
+}
+
 func anyIPIn(ips, san []net.IP) bool {
 	for _, ip := range ips {
 		for _, s := range san {

@@ -20,7 +20,7 @@ import (
 // added to the switch without a row in verbTable is unknown to Run and fails the test below.
 var dispatchedVerbs = []string{
 	"status", "run", "install", "uninstall", "rollback", "watchdog", "set-secret", "set-password", "mail-test",
-	"decide", "doctor", "restore", "support-bundle", "version",
+	"decide", "doctor", "restore", "support-bundle", "check", "version",
 }
 
 // M1: the usage text lists every verb, doctor, rollback and decide included.

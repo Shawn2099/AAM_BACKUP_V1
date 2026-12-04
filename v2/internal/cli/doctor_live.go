@@ -29,6 +29,7 @@ import (
 	"aam/internal/rclone"
 	"aam/internal/secrets"
 	"aam/internal/store"
+	"aam/internal/web"
 	"aam/internal/winsys"
 )
 
@@ -95,6 +96,7 @@ func (o liveDoctorOps) checks(ctx context.Context, quick bool) []doctor.Check {
 		Host:          liveHostProbe{},
 		HTTP:          notify.ProbeHealthcheck,
 		RcloneVersion: o.rcloneVersion,
+		SuppliedCert:  o.suppliedCert,
 		Log:           log,
 	}
 	if cfg != nil {
@@ -107,6 +109,16 @@ func (o liveDoctorOps) checks(ctx context.Context, quick bool) []doctor.Check {
 	}
 
 	return doctor.Run(ctx, d, quick)
+}
+
+// suppliedCert checks the certificate the owner supplied in the tls folder with the dashboard's own rule
+// (web.LoadSuppliedCert), against this computer's names and addresses.
+func (o liveDoctorOps) suppliedCert(now time.Time) (bool, string) {
+	var names web.CertNames
+	names.Computer, names.FQDN, _ = winsys.ComputerNames()
+	names.IPv4, _ = winsys.LocalIPv4s()
+	_, present, reason := web.LoadSuppliedCert(o.paths, now, names)
+	return present, reason
 }
 
 // rcloneVersion runs `rclone version` through the rclone wrapper. A version that differs from the pinned one is
@@ -183,7 +195,7 @@ func newLiveCloudProbe(cfg *config.Config, sec *secrets.Store, p paths.Paths) *l
 	}
 	return &liveCloudProbe{
 		gcs:    gcs,
-		tool:   rclone.NewTool(p.RcloneExe(), lab.NowFunc(), app.StopGrace, nil),
+		tool:   rclone.NewTool(p.RcloneExe(), lab.NowFunc(), app.StopGrace, nil).WithProxy(cfg.Network.Proxy),
 		runDir: p.RunDir(),
 	}
 }
