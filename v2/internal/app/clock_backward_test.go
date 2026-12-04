@@ -10,6 +10,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -414,6 +416,36 @@ func TestForwardJumpThenFixMailNotHeldBack(t *testing.T) {
 func TestStartupSweepUnderPastClockIsCosmetic(t *testing.T) {
 	r := newCBRig(t, false, true)
 	ctx := context.Background()
+	// Year-folder mode: the year of a run and the year folders could come from the clock.
+	r.cfg.Source.Mode = "fy"
+	if r.a.Config().Source.Mode != "fy" {
+		t.Fatal("the composed app does not see fy mode")
+	}
+	if err := os.MkdirAll(filepath.Join(r.env.SourceDir, c20cAuditFY), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		entries, err := os.ReadDir(r.env.SourceDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range entries {
+			if e.Name() != c20cAuditFY {
+				t.Errorf("source holds %q: a year folder made from the wrong date", e.Name())
+			}
+		}
+		for _, prefix := range []string{"fy_state:", "fy_active_since:", "final_deadline:", "fy_retired_at:"} {
+			kv, err := r.env.DB.SettingsWithPrefix(ctx, prefix)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for k, v := range kv {
+				if strings.Contains(k, "FY19") || strings.Contains(k, "FY20-") || strings.HasPrefix(v, "2019") || strings.HasPrefix(v, "2020") {
+					t.Errorf("year setting written from the wrong date: %s = %s", k, v)
+				}
+			}
+		}
+	}()
 	night := time.Date(2026, 11, 28, 23, 0, 0, 0, buildinfo.IST())
 	cutID := p219RunningRow(t, r.env, night, "scheduled", p219EarlierBoot(t))
 	if err := r.env.DB.Write(ctx, func(tx *store.Tx) error {
