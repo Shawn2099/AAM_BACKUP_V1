@@ -1,0 +1,196 @@
+package report
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"aam/internal/core/faults"
+	"aam/internal/store"
+	"aam/internal/testsupport/tempenv"
+)
+
+// Tests of 2.1 package R1: #42 (a MISSED year is not a good night), #45 (report badge classes), #56 (mail retry
+// rules), #78 (report note before the install), #80 L1 (an installed_at in the future).
+
+// TestR1_42_MissedYearIsNotAGoodNight: one year of an occurrence ended MISSED (no time left), the other is good.
+func TestR1_42_MissedYearIsNotAGoodNight(t *testing.T) {
+	sched := ist(2026, 11, 18, 23, 0)
+	cases := []struct {
+		name        string
+		rows        []store.Run
+		total, good int
+	}{
+		{"older year good, newer year MISSED", []store.Run{
+			modelRun(1, "scheduled", "FY25-26", "SUCCESS", sched),
+			modelRun(2, "scheduled", "FY26-27", "MISSED", sched),
+		}, 1, 0},
+		{"older year MISSED, newer year good", []store.Run{
+			modelRun(1, "scheduled", "FY25-26", "MISSED", sched),
+			modelRun(2, "scheduled", "FY26-27", "SUCCESS", sched),
+		}, 1, 0},
+		{"both years good stays good", []store.Run{
+			modelRun(1, "scheduled", "FY25-26", "SUCCESS", sched),
+			modelRun(2, "scheduled", "FY26-27", "SUCCESS", sched),
+		}, 1, 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			checkNights(t, modelNightsOf(t, c.rows...), c.total, c.good)
+		})
+	}
+	t.Run("the night reads as missed in the timeline label", func(t *testing.T) {
+		g := buildNights([]store.Run{
+			modelRun(1, "scheduled", "FY25-26", "SUCCESS", sched),
+			modelRun(2, "scheduled", "FY26-27", "MISSED", sched),
+		})
+		if len(g) != 1 || !strings.HasPrefix(g[0].label, "Did not run") {
+			t.Fatalf("groups = %+v, want one night labelled Did not run", g)
+		}
+	})
+}
+
+// TestR1_42_RunWithMissedYearIsNotProtected goes through the real Run: store rows, LoadInput, Build, mail.
+func TestR1_42_RunWithMissedYearIsNotProtected(t *testing.T) {
+	env := tempenv.New(t, tempenv.Options{})
+	ctx := context.Background()
+	sched := ist(2026, 11, 18, 23, 0)
+	err := env.DB.Write(ctx, func(tx *store.Tx) error {
+		for i, c := range []struct{ fy, st, reason string }{{"FY25-26", "SUCCESS", ""}, {"FY26-27", "MISSED", "budget"}} {
+			nr := store.NewRun{Job: "backup", Target: "cloud", FY: c.fy, PassOrder: i + 1, Trigger: "scheduled",
+				ScheduledFor: sched, Status: c.st, AppVersion: runVersion, DetailJSON: "{}", EndedAt: &sched}
+			if c.reason != "" {
+				r := c.reason
+				nr.StatusReason = &r
+			}
+			if _, err := tx.InsertRun(ctx, nr); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := runSentSender()
+	if st, fault := Run(ctx, runDeps(env, runConfig(), s), KindWeekly, ist(2026, 11, 23, 8, 0)); st != "SUCCESS" || fault != "" {
+		t.Fatalf("Run = (%q, %q)", st, fault)
+	}
+	m := runOneMail(t, s)
+	if !strings.Contains(m.HTML, "AT RISK") || !strings.Contains(m.HTML, "1 of 1 nights were not good") {
+		t.Errorf("subject %q: a night with a MISSED year must be AT RISK, not good", m.Subject)
+	}
+}
+
+// TestR1_43_MondayNightIsInTheNextReport: through Run, a Monday 23:00 night appears in the report of the
+// following Monday and not in the report made on that Monday.
+func TestR1_43_MondayNightIsInTheNextReport(t *testing.T) {
+	env := tempenv.New(t, tempenv.Options{})
+	night := runRow(t, env, "cloud", ist(2026, 11, 23, 23, 0), "SUCCESS")
+	for _, c := range []struct {
+		report time.Time
+		want   bool
+	}{{ist(2026, 11, 23, 8, 0), false}, {ist(2026, 11, 30, 8, 0), true}} {
+		s := runSentSender()
+		d := runDeps(env, runConfig(), s)
+		d.Now = func() time.Time { return c.report.Add(time.Hour) }
+		if st, _ := Run(context.Background(), d, KindWeekly, c.report); st != "SUCCESS" {
+			t.Fatalf("Run %s = %s", c.report, st)
+		}
+		ids := runCSVRunIDs(runCSVRecords(t, runCSVBody(t, runOneMail(t, s))))
+		got := len(ids) == 1 && ids[0] == runIDStr(night)[0]
+		if got != c.want {
+			t.Errorf("report of %s lists the Monday 23:00 night = %v, want %v (ids %v)", c.report.Format("2006-01-02"), got, c.want, ids)
+		}
+	}
+}
+
+// TestR1_45_CriticalReportOnlyClassesMoveTheBadge: serial, snapshot and deletion ACTION incidents are AT RISK.
+func TestR1_45_CriticalReportOnlyClassesMoveTheBadge(t *testing.T) {
+	for _, class := range []string{"serial", "snapshot", "deletion"} {
+		t.Run(class, func(t *testing.T) {
+			in := modelHealthy()
+			in.OpenIncidents = []store.Incident{modelIncident("ACTION", class, "AAM-X-01", ist(2026, 11, 20, 9, 0))}
+			if m := Build(in); m.Badge != BadgeAtRisk {
+				t.Errorf("badge = %s, want %s", m.Badge, BadgeAtRisk)
+			}
+		})
+	}
+	t.Run("healthy stays protected", func(t *testing.T) {
+		if m := Build(modelHealthy()); m.Badge != BadgeProtected {
+			t.Errorf("badge = %s", m.Badge)
+		}
+	})
+}
+
+// TestR1_56_MailRetryRules is the table of the retry decision.
+func TestR1_56_MailRetryRules(t *testing.T) {
+	now := ist(2026, 12, 7, 8, 0)
+	cases := []struct {
+		name  string
+		code  string
+		tries int
+		want  bool
+	}{
+		{"MAIL-02 first failure", faults.CodeMAIL02, 1, true},
+		{"MAIL-01 first failure", faults.CodeMAIL01, 1, true},
+		{"MAIL-02 fifth failure", faults.CodeMAIL02, 5, true},
+		{"MAIL-02 sixth failure ends", faults.CodeMAIL02, 6, false},
+		{"SYS-13 is not retried", faults.CodeSYS13, 1, false},
+		{"empty code is not retried", "", 1, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			at, ok := NextMailTry(c.code, c.tries, now)
+			if ok != c.want {
+				t.Fatalf("ok = %v, want %v", ok, c.want)
+			}
+			if ok && !at.Equal(now.Add(30*time.Minute)) {
+				t.Errorf("next try %s, want 30 minutes later", at)
+			}
+		})
+	}
+}
+
+// TestR1_78_NoteBeforeTheInstall: Run says why no mail was sent. RunNoted returns the note; Run is unchanged.
+func TestR1_78_NoteBeforeTheInstall(t *testing.T) {
+	env := tempenv.New(t, tempenv.Options{})
+	uim1SetInstalled(t, env, ist(2026, 11, 24, 7, 40))
+	s := runSentSender()
+	d := runDeps(env, runConfig(), s)
+	st, fault, note := RunNoted(context.Background(), d, KindWeekly, runNow)
+	if st != "SUCCESS" || fault != "" || note != "not_installed" {
+		t.Fatalf("RunNoted = (%q, %q, %q), want SUCCESS, no fault, not_installed", st, fault, note)
+	}
+	if len(s.mails) != 0 {
+		t.Fatalf("a mail was sent before the install")
+	}
+	// A period after the install sends a mail and has no note.
+	env2 := tempenv.New(t, tempenv.Options{})
+	uim1SetInstalled(t, env2, ist(2026, 11, 20, 9, 0))
+	s2 := runSentSender()
+	if _, _, note := RunNoted(context.Background(), runDeps(env2, runConfig(), s2), KindWeekly, runNow); note != "" {
+		t.Errorf("note after the install = %q, want none", note)
+	}
+	runOneMail(t, s2)
+}
+
+// TestR1_80_FutureInstalledAtIsIgnored: an installed_at after now must not turn the period into "not installed".
+func TestR1_80_FutureInstalledAtIsIgnored(t *testing.T) {
+	env := tempenv.New(t, tempenv.Options{})
+	uim1SetInstalled(t, env, runNow.Add(48*time.Hour))
+	s := runSentSender()
+	st, fault, note := RunNoted(context.Background(), runDeps(env, runConfig(), s), KindWeekly, runNow)
+	if st != "SUCCESS" || fault != "" || note != "" {
+		t.Fatalf("RunNoted = (%q, %q, %q)", st, fault, note)
+	}
+	runOneMail(t, s) // the report was built and sent
+	in, _, err := LoadInput(context.Background(), env.DB, runConfig(), weeklyPeriodFor(runNow), "", runNow, runVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !in.InstalledAt.IsZero() {
+		t.Errorf("InstalledAt = %s, want zero (future value ignored)", in.InstalledAt)
+	}
+}
