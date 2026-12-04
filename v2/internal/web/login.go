@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"aam/internal/password"
@@ -22,11 +23,18 @@ const (
 	outcomeOK        = "ok"
 	outcomeFail      = "fail"
 	outcomeHashError = "hash_error"
+	outcomeBusy      = "busy"
 )
+
+// loginMaxQueued is how many attempts may be in the gate (one verifying or sleeping, the rest waiting) before
+// further ones are refused with 503 (R4-13). Each failure holds the gate for LoginFailDelay, so a flood cannot
+// keep a real login waiting longer than about loginMaxQueued seconds.
+const loginMaxQueued = 8
 
 // loginGate serialises login verification behind one mutex (17 s6.5 step 2).
 type loginGate struct {
 	mu     sync.Mutex
+	queued atomic.Int32
 	verify func(phc, pw string) (bool, error)
 	sleep  func(time.Duration)
 	log    *slog.Logger
@@ -68,6 +76,9 @@ func (g *loginGate) attempt(adminHash, viewerHash, pw, next string, now time.Tim
 			claims.AdminUnix = now.Unix()
 		}
 		return loginResult{Status: http.StatusSeeOther, Role: role, Claims: claims, Location: safeNext(next)}
+	case outcomeBusy:
+		g.log.Warn("login", "outcome", outcomeBusy)
+		return loginResult{Status: http.StatusServiceUnavailable, Message: "Too many sign-in attempts at once. Wait a few seconds and try again."}
 	case outcomeHashError:
 		g.log.Error("login", "outcome", outcomeHashError)
 	default:
@@ -79,6 +90,11 @@ func (g *loginGate) attempt(adminHash, viewerHash, pw, next string, now time.Tim
 // gated runs the verification under the global mutex (17 s6.5 steps 2-5). Every failure,
 // including a hash error, sleeps LoginFailDelay before the mutex is released.
 func (g *loginGate) gated(adminHash, viewerHash, pw string) (role, outcome string) {
+	if g.queued.Add(1) > loginMaxQueued {
+		g.queued.Add(-1)
+		return "", outcomeBusy
+	}
+	defer g.queued.Add(-1)
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	role, outcome = g.check(adminHash, viewerHash, pw)

@@ -57,9 +57,12 @@ type ServerDeps struct {
 	Runner    Enqueuer              // spec 07 runner.Runner satisfies it
 	Jobs      func() []sched.JobRow // spec 08 job table
 	Restart   func() error          // app.RequestRestart (spec 26 s6.8)
-	Now       func() time.Time      // composition clock (03 s1 "now")
-	Log       *slog.Logger          // structured log (03 s11.3)
-	Rand      io.Reader             // crypto/rand.Reader in production
+	// SecretSaved runs after a secret is stored from the dashboard; app rewrites last_good_alerts.json with it so
+	// the watchdog's fallback mail holds the new SMTP password (R4-9). May be nil.
+	SecretSaved func()
+	Now         func() time.Time // composition clock (03 s1 "now")
+	Log         *slog.Logger     // structured log (03 s11.3)
+	Rand        io.Reader        // crypto/rand.Reader in production
 }
 
 // Enqueuer is 17 s3.2 (runner.ErrBusy maps to 409, checked by the handler).

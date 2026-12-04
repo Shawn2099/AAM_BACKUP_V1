@@ -1,7 +1,10 @@
 package app
 
 import (
+	"context"
+
 	"aam/internal/lab"
+	"aam/internal/setup"
 	"aam/internal/winsys"
 )
 
@@ -13,7 +16,9 @@ func RunService() int {
 		return 1
 	}
 	err = winsys.RunService(winsys.ServiceName, func(args []string, r <-chan winsys.ChangeRequest, s chan<- winsys.Status) (bool, uint32) {
-		return Execute(Options{Paths: p, Now: lab.NowFunc()}, args, r, s)
+		return Execute(Options{Paths: p, Now: lab.NowFunc(), EnsureFirewall: func(ctx context.Context, listen string) error {
+			return setup.EnsureFirewall(ctx, setup.RealWin{}, listen)
+		}}, args, r, s)
 	})
 	if err != nil {
 		return 1

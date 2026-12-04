@@ -35,6 +35,9 @@ type Options struct {
 		Error(id int, msg string) error
 	}
 	SkipChdir bool
+	// EnsureFirewall makes the dashboard's firewall rule match the live listen address (R4-4). Nil skips it
+	// (tests, and any caller that must not touch the firewall); RunService sets the real one.
+	EnsureFirewall func(ctx context.Context, listen string) error
 }
 
 // Execute runs the Windows service lifecycle (steps 1-8 + stop).
@@ -247,6 +250,14 @@ func Execute(opts Options, _ []string, r <-chan winsys.ChangeRequest, s chan<- w
 
 	// Step 8: the dashboard's certificate and server first (a failure disables the dashboard for this
 	// run only), then report Running, Event Log 100, start sched + runner + web goroutines.
+	if opts.EnsureFirewall != nil {
+		sendPending(30 * time.Second)
+		fwCtx, fwCancel := context.WithTimeout(context.Background(), 20*time.Second)
+		if err := opts.EnsureFirewall(fwCtx, a.Config().Dashboard.Listen); err != nil {
+			log.Warn("dashboard firewall rule not updated", applog.KeyEvent, applog.EvStartupStep, "step", 8, "err", err.Error())
+		}
+		fwCancel()
+	}
 	dash, dashCert, dashOK := a.dashboardSetup(log)
 	sendStatus(winsys.Status{
 		State:   winsys.StateRunning,

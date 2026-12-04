@@ -83,6 +83,9 @@ func settingsSecretHandler(d ServerDeps) http.Handler {
 			return
 		}
 		log.Info("secret_set", "name", name, "actor", settingsActor)
+		if d.SecretSaved != nil {
+			d.SecretSaved()
+		}
 		renderSettings(w, d, http.StatusOK, cfg, settingsView{
 			vals:     settingsValues(cfg),
 			notice:   out.notice,
