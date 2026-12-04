@@ -16,6 +16,7 @@ const (
 	CodeDST12 = "AAM-DST-12"
 	CodeDST13 = "AAM-DST-13"
 	CodeDST14 = "AAM-DST-14"
+	CodeDST15 = "AAM-DST-15"
 
 	CodeNAS01 = "AAM-NAS-01"
 	CodeNAS02 = "AAM-NAS-02"

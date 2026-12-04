@@ -1,6 +1,7 @@
 package rclone
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -20,8 +21,9 @@ type SkipCandidate struct {
 	Path string   // rclone object: relative to the sync root, with '/'
 	Kind SkipKind // file or folder
 	Msg  string   // the log message that named it
-	// Unsupported is true when the path has a name Windows cannot hand to rclone (ends in a dot or a space,
-	// guard.UnsupportedNameError, P159). Such a path is skipped without a source probe (the probe cannot open it
+	// Unsupported is true when the path has a name Windows cannot hand to rclone (ends in a dot or a space or
+	// holds a lone surrogate: guard.UnsupportedNameError, P159, #61) or the NAS share refuses (a bare device name
+	// such as NUL: deviceNameRename, #62). Such a path is skipped without a source probe (the probe cannot open it
 	// either and reads it as missing) and is not a locked file: it is listed in its own mail, not in AAM-LCK-01.
 	Unsupported bool
 }
@@ -67,6 +69,18 @@ func ClassifyDetailed(ev Evidence) Classification {
 	}
 	seen := map[string]bool{}
 	for _, e := range ev.Errors {
+		if path, ok := deviceNameRename(e); ok {
+			// #62: the NAS share refused a bare device name such as NUL. A destination line, but only the name is
+			// at fault: the file is skipped and named like a source name rclone cannot open.
+			switch k := string(SkipFile) + "\x00" + path; {
+			case companionObj[objKey(e.Object)]:
+				c.DestCompanion = append(c.DestCompanion, e)
+			case !seen[k]:
+				seen[k] = true
+				c.Candidates = append(c.Candidates, SkipCandidate{Path: path, Kind: SkipFile, Msg: e.Msg, Unsupported: true})
+			}
+			continue
+		}
 		kind, ok := sourceReadKind(e, ev.SourceRoot)
 		switch {
 		case !ok || e.Object == "":
@@ -147,6 +161,38 @@ func sourceReadKind(e ErrLine, sourceRoot string) (SkipKind, bool) {
 		return SkipFolder, true
 	}
 	return "", false
+}
+
+// msgPartialRename is rclone's message when the finished partial file cannot be renamed to its real name.
+const msgPartialRename = "partial file rename failed:"
+
+// partialObject is the object rclone names in that message: the partial file `<path>.<8 hex>.aampartial`.
+var partialObject = regexp.MustCompile(`^(.+)\.[0-9a-f]{8}` + regexp.QuoteMeta(PartialSuffix) + `$`)
+
+// deviceNameRename reports whether e is the NAS share's refusal of a bare reserved device name (#62), as in
+//
+//	msg    partial file rename failed: CreateFile \\?\UNC\nas\share\FY26-27\WeirdNames\NUL: Access is denied.
+//	object WeirdNames/NUL.b5cf14f1.aampartial
+//
+// and returns the file's path: the object without the partial suffix. The last name must be a device name
+// (guard.ReservedDeviceName) and the message must name that same path; any other rename failure is not matched
+// and stays an unknown error. The Windows error text after the path is not read: it depends on the language.
+func deviceNameRename(e ErrLine) (string, bool) {
+	if e.Level != "error" || !strings.HasPrefix(e.Msg, msgPartialRename) {
+		return "", false
+	}
+	m := partialObject.FindStringSubmatch(e.Object)
+	if m == nil {
+		return "", false
+	}
+	path := m[1]
+	if !guard.ReservedDeviceName(path[strings.LastIndex(path, "/")+1:]) {
+		return "", false
+	}
+	if !strings.Contains(normWinPath(e.Msg), `\`+normWinPath(path)+": ") {
+		return "", false
+	}
+	return path, true
 }
 
 // readPathUnderSource checks the `<path>: <error>` rest of a `Failed to copy: read` message: the path must end

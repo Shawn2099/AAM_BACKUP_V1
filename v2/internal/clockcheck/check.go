@@ -34,7 +34,8 @@ const (
 	KindSkewed     Kind = "SKEWED"     // the clock is judged wrong and backups are paused
 	KindUnverified Kind = "UNVERIFIED" // no internet time; the clock is trusted (P166 (1), (7))
 	// KindOff: the clock is more than ClockTolerance but at most PauseOffset off internet time (P188). Backups
-	// run with no mail; it is not a confirmed clock (no purge, no year step).
+	// run with no mail; it is not a confirmed clock (no purge). Year steps run when the offset cannot change
+	// the IST date (Result.DateSafe, #39).
 	KindOff Kind = "OFF"
 )
 
@@ -66,20 +67,37 @@ type Result struct {
 	Reason        string
 	// Verdict is the clock verdict reason (schedule.ClockReason) when the result comes from core/clockwatch.
 	Verdict string
+	// DateSafe (OFF only): the measured offset cannot put now on the wrong IST calendar day, that is the IST
+	// date of the clock equals the IST date of internet time (OffsetKeepsDate). Year steps depend only on the
+	// date, so an OFF clock that is DateSafe may take them (#39).
+	DateSafe bool
 }
 
-// AllowsFYActions is true unless the clock is SKEWED or OFF, or the offline clock looks jumped forward or is
-// behind the run history.
+// AllowsFYActions is true unless the clock is SKEWED, OFF on a different IST date than internet time, or the
+// offline clock looks jumped forward or is behind the run history.
 func (r Result) AllowsFYActions() bool {
-	return r.Kind != KindSkewed && r.Kind != KindOff && !r.ForwardSuspect && !r.HistoryBehind
+	if r.Kind == KindOff && !r.DateSafe {
+		return false
+	}
+	return r.Kind != KindSkewed && !r.ForwardSuspect && !r.HistoryBehind
 }
 
-// AllowsDeadlineAction is true when the clock is OK, or UNVERIFIED but plausible and not forward suspect.
+// AllowsDeadlineAction is true when the clock is OK, OFF on the same IST date as internet time, or UNVERIFIED
+// but plausible and not forward suspect.
 func (r Result) AllowsDeadlineAction() bool {
-	if r.Kind == KindOK {
+	switch r.Kind {
+	case KindOK:
 		return true
+	case KindOff:
+		return r.DateSafe && !r.ForwardSuspect && !r.HistoryBehind
 	}
 	return r.Kind == KindUnverified && r.Plausible && !r.ForwardSuspect
+}
+
+// OffsetKeepsDate reports whether a clock reading now that is offset ahead of internet time (offset = clock minus
+// internet time) shows the same IST calendar date as internet time, now - offset (#39).
+func OffsetKeepsDate(now time.Time, offset time.Duration) bool {
+	return fy.DateOf(now) == fy.DateOf(now.Add(-offset))
 }
 
 type Checker struct {
@@ -263,6 +281,9 @@ func (r Result) DetailJSON() map[string]any {
 	}
 	if r.Kind == KindUnverified {
 		m["plausible"] = r.Plausible
+	}
+	if r.Kind == KindOff {
+		m["date_safe"] = r.DateSafe
 	}
 	if r.ForwardSuspect {
 		m["forward_suspect"] = true

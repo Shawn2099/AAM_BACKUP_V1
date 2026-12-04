@@ -69,6 +69,10 @@ type RunFactsIn struct {
 	TimeLimitNights int
 	// UnsupportedNames is the number of paths this row skipped because their name ends in a dot or a space (P159).
 	UnsupportedNames int
+	// OtherDestNames: the newest good row of the same year on another destination that runs (P165) still skipped
+	// bad names, or that could not be read. A device name such as NUL fails on the NAS only (#62), so a good cloud
+	// row alone does not prove the names are gone.
+	OtherDestNames bool
 }
 
 // RunFactsOut is what OnRunEnd does for the row.
@@ -82,7 +86,7 @@ type RunFactsOut struct {
 	SkippedClose  bool // a good row with no path at the threshold: close AAM-LCK-01
 	TimeLimit     bool // raise AAM-RUN-01 (warning, one mail for the streak; closed by a good row, P190, P164)
 	Names         bool // raise AAM-NAM-01 (one incident per year folder listing the names, P159, P164)
-	NamesClose    bool // a good row with no such name: close AAM-NAM-01 (one RESOLVED mail)
+	NamesClose    bool // the newest good row of every destination has no such name: close AAM-NAM-01 (one RESOLVED mail)
 }
 
 // RunFactsDecide is the pure rule table for the run facts. Below the thresholds nothing is mailed: the dashboard
@@ -109,7 +113,7 @@ func RunFactsDecide(in RunFactsIn) RunFactsOut {
 	out.SkippedClose = in.Good && in.SkippedCritical == 0
 	// P159: mailed from the first night (renaming is the fix, waiting does not help); not critical.
 	out.Names = in.UnsupportedNames > 0
-	out.NamesClose = in.Good && in.UnsupportedNames == 0
+	out.NamesClose = in.Good && in.UnsupportedNames == 0 && !in.OtherDestNames
 	return out
 }
 

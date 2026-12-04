@@ -18,7 +18,7 @@ import (
 
 const modelTarget = "cloud"
 
-// modelPeriod is the weekly period of the report Monday 2026-11-23: [Tue 11-17, Tue 11-24) IST.
+// modelPeriod is the weekly period of the report Monday 2026-11-23: [Mon 11-16, Mon 11-23) IST.
 func modelPeriod() Period {
 	return Weekly(ist(2026, 11, 23, 8, 0))
 }

@@ -24,7 +24,7 @@ func uim1SetInstalled(t *testing.T, env *tempenv.Env, at time.Time) {
 	}
 }
 
-// TestUIM1_BuildNotInstalledPeriod: the install boundary of Build. Period [2026-11-17, 2026-11-24).
+// TestUIM1_BuildNotInstalledPeriod: the install boundary of Build. Period [2026-11-16, 2026-11-23).
 func TestUIM1_BuildNotInstalledPeriod(t *testing.T) {
 	p := Weekly(ist(2026, 11, 23, 8, 0))
 	cases := []struct {
@@ -78,7 +78,7 @@ func TestUIM1_BuildNotInstalledPeriod(t *testing.T) {
 // sends nothing and ends SUCCESS; the same job for a period after the install still sends.
 func TestUIM1_RunSendsNoMailBeforeInstall(t *testing.T) {
 	env := tempenv.New(t, tempenv.Options{})
-	uim1SetInstalled(t, env, ist(2026, 11, 24, 7, 40)) // after the period [11-17, 11-24) of runNow
+	uim1SetInstalled(t, env, ist(2026, 11, 24, 7, 40)) // after the period [11-16, 11-23) of runNow
 	runRow(t, env, "cloud", ist(2026, 11, 24, 8, 0), "SUCCESS")
 	s := runSentSender()
 	st, fault := Run(context.Background(), runDeps(env, runConfig(), s), KindWeekly, runNow)
@@ -102,9 +102,9 @@ func TestUIM1_RunSendsNoMailBeforeInstall(t *testing.T) {
 // backup"; the newest one scheduled inside it is, also when it ended after the period end (a Sunday-night run).
 func TestUIM1_LastGoodBoundedByPeriodEnd(t *testing.T) {
 	env := tempenv.New(t, tempenv.Options{})
-	p := Weekly(ist(2026, 11, 23, 8, 0)) // [11-17, 11-24)
-	inside := runRow(t, env, "cloud", ist(2026, 11, 23, 23, 30), "SUCCESS")
-	runRow(t, env, "cloud", ist(2026, 11, 24, 8, 30), "SUCCESS") // after the period end
+	p := Weekly(ist(2026, 11, 23, 8, 0)) // [11-16, 11-23)
+	inside := runRow(t, env, "cloud", ist(2026, 11, 22, 23, 30), "SUCCESS")
+	runRow(t, env, "cloud", ist(2026, 11, 23, 8, 30), "SUCCESS") // after the period end
 
 	in, _, err := LoadInput(context.Background(), env.DB, runConfig(), p, "", ist(2026, 12, 4, 23, 0), runVersion)
 	if err != nil {

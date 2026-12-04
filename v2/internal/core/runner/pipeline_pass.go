@@ -408,15 +408,16 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 	syncStarted := r.now()
 	var limit time.Duration
 	var share map[string]any
-	versionsAt, syncStep := syncStarted, "transfer"
+	syncStep := "transfer"
 	if p.live == nil {
 		limit, share = b.passLimit(p, syncStarted)
 	} else {
-		// The retry from the live drive (P175): what is left of the pass's share, not a second share (FY-11),
-		// and the first attempt's `_versions` folder (one folder for the night, ARCHITECTURE s6 d6).
+		// The retry from the live drive (P175): what is left of the pass's share, not a second share (FY-11).
+		// Its `_versions` folder is its own (P255 (1), #54), so it never replaces the old version the first
+		// attempt saved that night.
 		limit = transferMaxDuration(p.live.limit, &p.live.end, syncStarted)
 		share = map[string]any{"attempt": liveRetryStep, "after": guard.SnapReasonRetryLive, "limit_s": int64(limit / time.Second)}
-		versionsAt, syncStep = p.live.syncStarted, liveRetryStep
+		syncStep = liveRetryStep
 		detail["snapshot_lost"] = p.live.detail
 		detail["without_snapshot"] = true
 	}
@@ -450,9 +451,13 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 	remote := passRemote(b.tgt, row, p.yf)
 	var backupDir string
 	if v, ok := b.tgt.(target.Versioned); ok {
-		// One `_versions` folder per night: the rerun and the live-drive retry use the first attempt's stamp. The
-		// repair has its own (repairVersionsDir, R1-4).
-		backupDir = v.VersionsDir(row.FY, versionsAt)
+		// The `_versions` folder is stamped at this attempt's start; the rerun uses it too. The live-drive retry
+		// and the repair (repairVersionsDir, R1-4) each have their own, one minute later when the stamp would
+		// equal the earlier attempt's (P255 (1), #54).
+		backupDir = v.VersionsDir(row.FY, syncStarted)
+		if p.live != nil {
+			backupDir = ownVersionsDir(v, row.FY, syncStarted, v.VersionsDir(row.FY, p.live.syncStarted))
+		}
 	}
 	tree := rclone.TreeOpts{WholeDrive: b.cfg.Source.Mode == "whole_drive"}
 	var hard time.Time

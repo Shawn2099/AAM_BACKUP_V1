@@ -14,6 +14,7 @@ import (
 	"aam/internal/core/faults"
 	"aam/internal/core/fy"
 	"aam/internal/core/schedule"
+	"aam/internal/core/status"
 	"aam/internal/core/verify"
 	"aam/internal/mail"
 	"aam/internal/notify"
@@ -56,6 +57,21 @@ type Deps struct {
 // sends it through d.Sender and returns ("SUCCESS", "") or ("FAILED", fault) (spec 16 s6.10, 07 s6.14).
 // Every failure before the send fails closed with AAM-SYS-13 and sends nothing.
 func Run(ctx context.Context, d Deps, kind Kind, scheduledFor time.Time) (status, faultCode string) {
+	status, faultCode, _ = RunNoted(ctx, d, kind, scheduledFor)
+	return status, faultCode
+}
+
+// NoteNotInstalled is the note RunNoted returns for a report whose period ended before the install (2.1 #78). The
+// runner stores it as the row's status reason; core/status prints its label. No mail is sent for such a period.
+const NoteNotInstalled = status.ReasonNotInstalled
+
+// RunNoted is Run with a third value: a short note for the row's status reason, "" when there is none (2.1 #78).
+func RunNoted(ctx context.Context, d Deps, kind Kind, scheduledFor time.Time) (status, faultCode, note string) {
+	status, faultCode = run(ctx, d, kind, scheduledFor, &note)
+	return status, faultCode, note
+}
+
+func run(ctx context.Context, d Deps, kind Kind, scheduledFor time.Time, note *string) (status, faultCode string) {
 	log := d.logger()
 	if d.Store == nil || d.Config == nil || d.Sender == nil || d.Now == nil {
 		log.Error("report_run", "kind", string(kind), "err", "report deps not wired")
@@ -91,6 +107,7 @@ func Run(ctx context.Context, d Deps, kind Kind, scheduledFor time.Time) (status
 	// manual `aam run weekly_report` in the first days of an install picks such a period).
 	if m.NotInstalled {
 		log.Info("report_not_installed", "kind", string(kind), "period", p.ID(), "installed_at", in.InstalledAt.Format(time.RFC3339))
+		*note = NoteNotInstalled
 		return "SUCCESS", ""
 	}
 	html, err := RenderHTML(m)
@@ -127,17 +144,12 @@ func Run(ctx context.Context, d Deps, kind Kind, scheduledFor time.Time) (status
 	}
 }
 
-// weeklyPeriodFor returns the weekly period of a scheduled report (spec 16 s6.1). The report of a week is
-// due Monday 08:00 IST, so the period is the one whose report Monday is the most recent Monday on or before
-// scheduledFor. A late catch-up (Tue, Wed or later, server was off) therefore still reports the previous
-// Monday's period, and a Monday or Tuesday 00:00 catch-up reports the same period as before. Period math
-// itself (Weekly, period.go) is unchanged.
+// weeklyPeriodFor returns the weekly period of a scheduled report (spec 16 s6.1, 2.1 #43). The report of a
+// week is due Monday 08:00 IST, so the period is the one whose report Monday is the most recent Monday on or
+// before scheduledFor: the seven days before it. A late catch-up (Tue, Wed or later, server was off) therefore
+// still reports the previous Monday's period.
 func weeklyPeriodFor(scheduledFor time.Time) Period {
-	loc := buildinfo.IST()
-	t := scheduledFor.In(loc)
-	y, m, d := t.Date()
-	sinceMonday := (int(t.Weekday()) + 6) % 7 // Monday=0 .. Sunday=6
-	return Weekly(time.Date(y, m, d-sinceMonday, 0, 0, 0, 0, loc))
+	return Weekly(scheduledFor)
 }
 
 // logger returns d.Log, or a logger that discards everything when none is set.
@@ -168,7 +180,9 @@ func LoadInput(ctx context.Context, db *store.DB, cfg *config.Config, p Period, 
 	if err != nil {
 		return Input{}, nil, err
 	}
-	if installed != nil {
+	// 2.1 #80 L1: an installed_at after now (a clock that was ahead at install) would turn every period into "not
+	// installed yet", so it is ignored, as if unknown.
+	if installed != nil && !installed.After(now) {
 		in.InstalledAt = *installed
 	}
 	for _, target := range TargetNames(cfg) {

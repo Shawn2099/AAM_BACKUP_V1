@@ -113,9 +113,13 @@ func buildHeroFY(in heroFYInput) heroFYResult {
 	var out heroFYResult
 	var results []rowResult
 	anyOff := false
+	offTargets := make(map[string]bool)
+	matched := make([]bool, len(in.Incidents))
+	cur := fy.Of(in.Now).Name()
 	for _, t := range in.Targets {
 		if t.Off {
 			anyOff = true
+			offTargets[t.Name] = true
 			out.Rows = append(out.Rows, HeroRow{
 				Target: t.Name, Kind: "off", Label: "Whole drive (" + t.SourcePath + ")",
 				Colour: ColourOff, Text: OffSinceText(t.OffSince) + ": no backups and no checks",
@@ -126,15 +130,16 @@ func buildHeroFY(in heroFYInput) heroFYResult {
 		firstUpload := inFirstUpload(t.Name, baseline, in.Runs)
 		period := periodOf(t.Schedule, in.Now)
 		maxH := time.Duration(t.MaxHours) * time.Hour
+		opt := rowOpts{manual: schedule.DestModeOf(t.Schedule) == schedule.ModeManual}
 
-		// Whole drive: every FY of the target counts.
-		whole := scope{target: t.Name, anyFY: true}
-		res := evalRow(in.Now, whole, in.Runs, firstUpload, false, period, maxH)
-		res.colour = applyIncidents(res.colour, t.Name, "", in.Incidents)
-		results = append(results, res)
 		// Year mode shows year rows only: a "Whole drive ... Protected" line would claim more than the
-		// year folders prove (P212). The row still counts in the overall answer.
+		// year folders prove (P212). The hidden row also stays out of the overall answer (#52), so the
+		// answer and the visible rows always agree.
 		if in.FY.Mode != fy.ModeFY {
+			whole := scope{target: t.Name, anyFY: true}
+			res := evalRow(in.Now, whole, in.Runs, firstUpload, false, period, maxH, opt)
+			res.colour = applyIncidents(res.colour, t.Name, "", in.Incidents, matched)
+			results = append(results, res)
 			out.Rows = append(out.Rows, HeroRow{
 				Target: t.Name, Kind: "whole_drive", Label: "Whole drive (" + t.SourcePath + ")",
 				Colour: res.colour, Text: res.text, DataAge: res.dataAge,
@@ -145,8 +150,10 @@ func buildHeroFY(in heroFYInput) heroFYResult {
 		out.RetiredLines = append(out.RetiredLines, retired...)
 		for _, line := range lines {
 			sc := scope{target: t.Name, fy: line.name}
-			res := evalRow(in.Now, sc, in.Runs, firstUpload, line.held, period, maxH)
-			res.colour = applyIncidents(res.colour, t.Name, line.name, in.Incidents)
+			lopt := opt
+			lopt.current = line.name == cur
+			res := evalRow(in.Now, sc, in.Runs, firstUpload, line.held, period, maxH, lopt)
+			res.colour = applyIncidents(res.colour, t.Name, line.name, in.Incidents, matched)
 			results = append(results, res)
 			out.Rows = append(out.Rows, HeroRow{
 				Target: t.Name, Kind: "fy", FY: line.name, Label: line.label,
@@ -154,11 +161,47 @@ func buildHeroFY(in heroFYInput) heroFYResult {
 			})
 		}
 	}
+	// An open incident that no visible row matched (no destination, or a year that has no row) is a row of
+	// its own, so a green page never hides it (#45).
+	for i, inc := range in.Incidents {
+		if matched[i] || offTargets[inc.Target] {
+			continue
+		}
+		var c Colour
+		switch inc.Kind {
+		case "ACTION":
+			c = ColourRed
+		case "WARNING":
+			c = ColourAmber
+		default:
+			continue
+		}
+		out.Rows = append(out.Rows, HeroRow{
+			Target: "", Kind: "problem", Label: "Open problem", Colour: c, Text: incidentTitle(inc),
+		})
+		results = append(results, rowResult{colour: c})
+	}
 	out.Overall = overallAnswer(results)
 	if len(results) == 0 && anyOff {
 		out.Overall = overallAllOff
 	}
 	return out
+}
+
+// incidentTitle is the line of an open-problem row: the fault title, else the incident class, with the
+// destination when the incident names one.
+func incidentTitle(inc store.Incident) string {
+	title := inc.Class
+	if f, ok := faults.Lookup(inc.FaultCode); ok && f.Title != "" {
+		title = f.Title
+	}
+	if title == "" {
+		title = "see the incident list"
+	}
+	if inc.Target != "" {
+		title += " (" + faults.TargetPhrase(inc.Target) + ")"
+	}
+	return title
 }
 
 // fyLine is one FY row of a target. held marks the previous FY in state held (rule 2).
@@ -188,6 +231,10 @@ type heroFYResult struct {
 // previous and next passes (05 s6.2), so whole_drive and an absent fy config give the current row alone.
 func heroFYLines(in heroFYInput, target string) ([]fyLine, []string) {
 	cur := fy.Of(in.Now)
+	if in.FY.Mode == fy.ModeWholeDrive {
+		// Whole-drive mode has no year folders: a "this year" row would match no run and read red (#38).
+		return nil, nil
+	}
 	lines := []fyLine{{name: cur.Name(), label: cur.Name() + " (this year)"}}
 	if in.FY.Mode != fy.ModeFY {
 		return lines, nil
@@ -250,14 +297,29 @@ type rowResult struct {
 	firstUpload bool // amber from rule 1 alone (before any incident)
 }
 
+// rowOpts are the per-row facts evalRow needs besides the runs: manual is a destination that only runs on
+// Run now (#47); current is the current-year row (#36).
+type rowOpts struct {
+	manual  bool
+	current bool
+}
+
+// manualOldAfter is the age of the last good copy of a manual destination after which its row is an amber
+// reminder (CFG-2). It is the same 7 days after which the first Run now does the full check.
+const manualOldAfter = 7 * 24 * time.Hour
+
 // evalRow applies the first-match rule table of 17 s6.7.1. held is rule 2: the previous FY row in state
 // held. It is evaluated after rule 1 and before rule 3, as the table orders them.
-func evalRow(now time.Time, sc scope, runs []store.Run, firstUpload, held bool, period, maxH time.Duration) rowResult {
+func evalRow(now time.Time, sc scope, runs []store.Run, firstUpload, held bool, period, maxH time.Duration, opt rowOpts) rowResult {
 	good := latestGood(sc, runs)
 	var res rowResult
 	if good != nil {
 		age := now.Sub(*good.StartedAt)
-		res.dataAge = fmt.Sprintf("Data age %s (target: every %s)", ageText(age), ageText(period))
+		if opt.manual {
+			res.dataAge = fmt.Sprintf("Data age %s (manual destination)", ageText(age))
+		} else {
+			res.dataAge = fmt.Sprintf("Data age %s (target: every %s)", ageText(age), ageText(period))
+		}
 	}
 
 	// Rule 1: first-upload state (target level).
@@ -279,7 +341,8 @@ func evalRow(now time.Time, sc scope, runs []store.Run, firstUpload, held bool, 
 	}
 	// Rule 4: overdue. Age is measured from the started_at of the latest good row.
 	age := now.Sub(*good.StartedAt)
-	if age > period+maxH+OverdueGrace {
+	// A manual destination has no period, so it is never overdue (#47); an old copy is a reminder below.
+	if !opt.manual && age > period+maxH+OverdueGrace {
 		res.colour, res.text = ColourRed, "Not backed up for "+ageText(age)
 		return res
 	}
@@ -294,6 +357,21 @@ func evalRow(now time.Time, sc scope, runs []store.Run, firstUpload, held bool, 
 			res.colour, res.text = ColourAmber, runLabel(*nt, d)
 			return res
 		}
+		// An empty current-year folder is not protection (#36).
+		if opt.current {
+			reason := ""
+			if nt.StatusReason != nil {
+				reason = *nt.StatusReason
+			}
+			if status.EmptyCurrentYear(status.Status(nt.Status), reason) {
+				res.colour, res.text = ColourAmber, status.EmptyYearText(sc.fy)
+				return res
+			}
+		}
+	}
+	if opt.manual && age > manualOldAfter {
+		res.colour, res.text = ColourAmber, "Last copy is "+ageText(age)+" old: run it now"
+		return res
 	}
 	// Rule 7.
 	res.colour, res.text = ColourGreen, "Protected"
@@ -323,14 +401,17 @@ func overallAnswer(results []rowResult) string {
 // applyIncidents raises a row colour from open incidents (17 s6.7.1 incident rule). An ACTION incident
 // raises the row to red and a WARNING raises it to amber. A TARGET-guard incident and a stale incident
 // match every row of the target. Any other incident matches only the row of its own FY.
-func applyIncidents(colour Colour, target, rowFY string, incs []store.Incident) Colour {
-	for _, inc := range incs {
+func applyIncidents(colour Colour, target, rowFY string, incs []store.Incident, matched []bool) Colour {
+	for i, inc := range incs {
 		if inc.Target != target {
 			continue
 		}
 		guardTarget := inc.Guard != nil && *inc.Guard == "TARGET"
 		if !guardTarget && inc.Class != "stale" && inc.FY != rowFY {
 			continue
+		}
+		if matched != nil {
+			matched[i] = true
 		}
 		switch inc.Kind {
 		case "ACTION":

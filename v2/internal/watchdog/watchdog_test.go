@@ -4,10 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"slices"
-	"syscall"
+	"strings"
 	"testing"
 	"time"
 
@@ -240,13 +239,67 @@ func TestRunStartAlreadyRunningIsNoFailure(t *testing.T) {
 	r.markMorningDone()
 	r.markStoppedFor(20 * time.Minute)
 	r.win.info = winsys.ServiceInfo{State: winsys.StateStopped, StartType: "automatic"}
-	r.win.startErr = fmt.Errorf("start: %w", syscall.Errno(1056)) // ERROR_SERVICE_ALREADY_RUNNING
+	r.win.startErr = winsys.ErrAlreadyRunning // what winsys.StartService returns for 1056 (#80 L2)
 	r.run()
 	if r.win.starts != 1 {
 		t.Fatalf("starts = %d, want 1 attempt", r.win.starts)
 	}
+	for _, m := range r.win.eventMsgs {
+		if strings.Contains(m, "started the stopped service") {
+			t.Fatalf("watchdog claimed a start it did not make: %q", m)
+		}
+	}
 	if len(r.ntf.raised) != 0 {
 		t.Fatalf("raised = %v on an already-running service", r.ntf.codes())
+	}
+}
+
+// #46: through the real store read, a RUNNING row from two nights ago and a QUEUED row from last night whose
+// deadlines are over are not progress; a RUNNING row inside its budget is.
+func TestRunMorningCheckStuckRowsAreNotProgress(t *testing.T) {
+	due := time.Date(2026, 12, 2, 23, 0, 0, 0, buildinfo.IST())
+	cases := []struct {
+		name     string
+		started  time.Time
+		deadline time.Time
+		queued   bool
+		alarm    bool
+	}{
+		{"RUNNING from two nights ago, deadline long past", due.Add(-48 * time.Hour), due.Add(-40 * time.Hour), false, true},
+		{"RUNNING inside its budget", due, due.Add(8 * time.Hour), false, false},
+		{"QUEUED since last night, deadline over", due, due.Add(7 * time.Hour), true, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := newRig(t)
+			r.cfg.Cloud.Schedule = "daily 23:00"
+			r.cfg.NAS = nil
+			r.now = time.Date(2026, 12, 3, 7, 2, 0, 0, buildinfo.IST())
+			ctx := context.Background()
+			err := r.env.DB.Write(ctx, func(tx *store.Tx) error {
+				id, err := tx.InsertRun(ctx, store.NewRun{Job: "backup", Target: "cloud", FY: "FY26-27", PassOrder: 1, Trigger: "scheduled", ScheduledFor: due, Status: string(status.Queued)})
+				if err != nil {
+					return err
+				}
+				if !c.queued {
+					if err := tx.MarkRunning(ctx, id, store.RunStart{StartedAt: c.started}); err != nil {
+						return err
+					}
+				}
+				return tx.SetDeadline(ctx, id, c.deadline)
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := sched.WriteHeartbeat(r.env.Paths, r.now.Add(-time.Minute), 999, "b1"); err != nil {
+				t.Fatal(err)
+			}
+			r.win.info = winsys.ServiceInfo{State: winsys.StateRunning, StartType: "automatic", Pid: 999}
+			r.run()
+			if got := len(r.ntf.raised) > 0; got != c.alarm {
+				t.Fatalf("alarm = %v (%v), want %v", got, r.ntf.codes(), c.alarm)
+			}
+		})
 	}
 }
 

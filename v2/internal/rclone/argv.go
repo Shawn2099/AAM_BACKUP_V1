@@ -57,6 +57,13 @@ var WholeDriveExcludes = []string{
 // thumbnail and folder-setting files. A pattern without a leading '/' matches the name at any depth.
 var OfficeTempExcludes = []string{"~$*", "~WRL*.tmp", "Thumbs.db", "desktop.ini"}
 
+// ProbeExcludes are the destination test files AAM itself writes and deletes at the destination root: the run's
+// test write (runner testWrite), the setup write canary and the cloud install probe (setup, doctor). A leftover
+// one (a write that could not be deleted) is never synced, counted, compared or restored; in whole-drive mode the
+// destination root is the synced tree, so without this the next sync would delete it or move it to `_versions`.
+// Anchored at the root and starting with ".aam", so no client file is hidden.
+var ProbeExcludes = []string{"/.aam_write_test_*", "/.aam-install-canary-*", "/.aam-install-probe"}
+
 // LockedTexts are the Win32 sharing/lock error substrings (03 s9).
 var LockedTexts = []string{
 	"being used by another process",
@@ -142,14 +149,17 @@ func appendTreeNoFilter(args []string) []string {
 	return append(args, "--skip-links")
 }
 
-// appendTree adds the tree filter: the marker, the office temp names and, in whole-drive mode, the system
-// files. Rules without a leading '/' match at any depth; "/x" matches only at the root. --ignore-case makes
+// appendTree adds the tree filter: the marker, AAM's own test files (ProbeExcludes), the office temp names and,
+// in whole-drive mode, the system files. Rules without a leading '/' match at any depth; "/x" matches only at the root. --ignore-case makes
 // every --exclude and --exclude-from rule match in any letter case (filters are case-sensitive by default), so
 // $Recycle.Bin and Thumbs.db are caught however they are written. It does not change --files-from lists and
 // it is not --ignore-case-sync. A side effect: an exclude-from rule for "/a.txt" also matches "/A.txt".
 func appendTree(args []string, t TreeOpts) []string {
 	args = appendTreeNoFilter(args)
 	args = append(args, "--exclude", "/"+target.MarkerName)
+	for _, ex := range ProbeExcludes {
+		args = append(args, "--exclude", ex)
+	}
 	for _, ex := range OfficeTempExcludes {
 		args = append(args, "--exclude", ex)
 	}

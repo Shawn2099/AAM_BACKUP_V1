@@ -18,10 +18,8 @@ const (
 // Calendar constants for period math (spec 16 s6.1).
 const (
 	daysPerWeek = 7
-	// The report Monday is the last day of a Tue..Mon period, i.e. six days after its Tuesday start.
-	reportMondayOffset = 6
-	// Days since the period's Tuesday start, for a Go weekday (Sunday=0 .. Saturday=6).
-	tuesdayOffsetAdd = 5
+	// A weekly period ends at its report Monday 00:00, so its last day is the Sunday before.
+	lastDayOffset = 6
 )
 
 const (
@@ -37,16 +35,17 @@ type Period struct {
 	Start, End time.Time
 }
 
-// Weekly returns the weekly period that contains scheduledFor (R3 I, spec 16 s6.1).
-// A weekly period runs Tuesday 00:00 IST to the next Tuesday 00:00 IST. Its ID is the report
-// Monday, which is the last day of the period, so the Monday 01:00 night belongs to the Monday report.
+// Weekly returns the weekly period of the report Monday on or before scheduledFor (2.1 #43, spec 16 s6.1).
+// A weekly period is the seven days before that Monday: Monday 00:00 IST a week earlier up to the report
+// Monday 00:00 IST. Its ID is the report Monday, which is the End date, so the Sunday-night and Monday-night
+// backups of the week are in it, and nothing in it lies after the report is made.
 func Weekly(scheduledFor time.Time) Period {
 	loc := buildinfo.IST()
 	t := scheduledFor.In(loc)
 	y, m, d := t.Date()
-	sinceTuesday := (int(t.Weekday()) + tuesdayOffsetAdd) % daysPerWeek
-	start := time.Date(y, m, d-sinceTuesday, 0, 0, 0, 0, loc)
-	end := time.Date(y, m, d-sinceTuesday+daysPerWeek, 0, 0, 0, 0, loc)
+	sinceMonday := (int(t.Weekday()) + daysPerWeek - int(time.Monday)) % daysPerWeek
+	end := time.Date(y, m, d-sinceMonday, 0, 0, 0, 0, loc)
+	start := time.Date(y, m, d-sinceMonday-daysPerWeek, 0, 0, 0, 0, loc)
 	return Period{Kind: KindWeekly, Start: start, End: end}
 }
 
@@ -89,7 +88,7 @@ func ParsePeriod(kind Kind, id string) (Period, error) {
 func (p Period) ID() string {
 	switch p.Kind {
 	case KindWeekly:
-		return p.Start.In(buildinfo.IST()).AddDate(0, 0, reportMondayOffset).Format(dateLayout)
+		return p.End.In(buildinfo.IST()).Format(dateLayout)
 	case KindMonthly:
 		return p.Start.In(buildinfo.IST()).Format(idLayoutMonthly)
 	default:
@@ -102,7 +101,7 @@ func (p Period) Label() string {
 	switch p.Kind {
 	case KindWeekly:
 		first := p.Start.In(buildinfo.IST())
-		last := first.AddDate(0, 0, reportMondayOffset)
+		last := first.AddDate(0, 0, lastDayOffset)
 		return first.Format(dateLayout) + ".." + last.Format(dateLayout)
 	case KindMonthly:
 		return p.Start.In(buildinfo.IST()).Format(monthLabelLayout)

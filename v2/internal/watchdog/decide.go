@@ -440,6 +440,16 @@ type RunRow struct {
 	StartedAt    time.Time // zero if not started
 	ScheduledFor time.Time // the occurrence's due time; zero if unknown
 	EnqueuedAt   time.Time // when the row was queued; zero if unknown (P225: queued in time or late)
+	// DeadlineAt is the row's run deadline (runs.deadline_at); nil when none was set. A RUNNING or QUEUED row is
+	// progress only while this is not over (#46).
+	DeadlineAt *time.Time
+}
+
+// inBudget reports whether a RUNNING or QUEUED row may still count as progress at now: it has no deadline, or
+// the deadline plus grace is not over (#46). A row left RUNNING from an earlier night, or queued last night
+// behind a job that never finished, is past its deadline and is "seen, no progress".
+func inBudget(r RunRow, now time.Time, grace time.Duration) bool {
+	return r.DeadlineAt == nil || !now.After(r.DeadlineAt.Add(grace))
 }
 
 // DestInput is one scheduled destination for the morning check.
@@ -457,6 +467,9 @@ type DestInput struct {
 	// Zero when unknown. A single not-run night is excused only when this is older than the night's due time:
 	// the server was really off then (P226 c).
 	PrevPass time.Time
+	// DeadlineGrace is how long past its deadline a run may still be working (the runner's HardKillGrace). It is
+	// added to a RUNNING or QUEUED row's DeadlineAt before the row stops counting as progress (#46).
+	DeadlineGrace time.Duration
 }
 
 // DestResult is the morning-check verdict for one destination.
@@ -550,9 +563,9 @@ func EvaluateDest(d DestInput, now, installedAt time.Time, serviceAlive bool) De
 			y.progress, y.seen = true, true
 		case st == status.Missed && r.Reason == "budget" && (started || scheduled):
 			y.progress, y.seen = true, true
-		case st == status.Running && serviceAlive:
+		case st == status.Running && serviceAlive && inBudget(r, now, d.DeadlineGrace):
 			y.progress, y.seen = true, true
-		case st == status.Queued && scheduled && serviceAlive:
+		case st == status.Queued && scheduled && serviceAlive && inBudget(r, now, d.DeadlineGrace):
 			y.progress, y.seen = true, true
 		case started || scheduled || st == status.Running:
 			y.seen = true // an attempt that did not progress

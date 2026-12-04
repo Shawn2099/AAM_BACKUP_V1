@@ -48,6 +48,7 @@ func TestRunFactsDecide(t *testing.T) {
 		{"skipped at threshold", RunFactsIn{SkippedCritical: 2, Good: true}, RunFactsOut{Skipped: true, NamesClose: true}},
 		{"unsupported names, good row", RunFactsIn{UnsupportedNames: 2, Good: true}, RunFactsOut{SkippedClose: true, Names: true}},
 		{"unsupported names, bad row", RunFactsIn{UnsupportedNames: 1}, RunFactsOut{Names: true}},
+		{"good row, other destination still has names", RunFactsIn{Good: true, OtherDestNames: true}, RunFactsOut{SkippedClose: true}},
 		{"skipped at threshold, bad row", RunFactsIn{SkippedCritical: 1}, RunFactsOut{Skipped: true}},
 	}
 	for _, c := range cases {
@@ -148,6 +149,7 @@ type rfRig struct {
 	N    *Notifier
 	Env  *tempenv.Env
 	Sink *smtpsink.Sink
+	Cfg  *config.Config // the notifier's config; a test may change it before its first run end
 }
 
 // rfNight0 is 23:00 IST on the first night.
@@ -181,7 +183,7 @@ func newRfRig(t *testing.T) *rfRig {
 		Paths:    env.Paths,
 		Now:      env.Clock.Now,
 	})
-	return &rfRig{N: n, Env: env, Sink: sink}
+	return &rfRig{N: n, Env: env, Sink: sink, Cfg: &cfg}
 }
 
 // rfDetail is the detail_json of a finished pass as the pipeline writes it: snapshot facts and without_snapshot
@@ -339,8 +341,19 @@ func TestRunFacts_LargeDeletionNotice(t *testing.T) {
 	if inc := g.open(t, "deletion"); len(inc) != 0 {
 		t.Fatalf("notice still open on a later night: %+v", inc)
 	}
-	if got := g.mails("", tl); got != 1 {
-		t.Fatalf("mails after close = %d, want 1 (no RESOLVED mail for a notice)", got)
+	// P255(3), #64: the close sends one RESOLVED mail (it was none before 2.1), and only one.
+	if got := g.mails("[AAM RESOLVED]", tl); got != 1 {
+		t.Fatalf("RESOLVED mails after close = %d, want 1 (P255)", got)
+	}
+	if got := g.mails("", tl); got != 2 {
+		t.Fatalf("mails after close = %d, want 2 (the notice and its RESOLVED mail)", got)
+	}
+	g.rfEnd(t, "cloud", 10, "SUCCESS", rfDetail(false, guard.SerialSame, nil, nil))
+	if err := g.N.Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := g.mails("[AAM RESOLVED]", tl); got != 1 {
+		t.Fatalf("RESOLVED mails after another night and a Flush = %d, want 1", got)
 	}
 }
 
@@ -519,5 +532,40 @@ func TestRunFacts_UnsupportedNamesOneMail(t *testing.T) {
 	}
 	if got := g.mails("[AAM RESOLVED]", tl); got != 1 {
 		t.Fatalf("resolved mails = %d, want 1", got)
+	}
+}
+
+// #62: a bare device name (NUL) fails on the NAS only; the cloud copies it. AAM-NAM-01 is one incident per year for
+// both destinations, so the clean cloud row of the same night must not close it: over three nights, NAS then cloud,
+// one ACTION mail and no RESOLVED mail. Once the NAS row is clean too, it closes with one RESOLVED mail.
+func TestL1_62_NamesOnOneDestinationDoNotFlap(t *testing.T) {
+	g := newRfRig(t)
+	nas := config.DefaultNAS()
+	nas.Path = `\nas\aam`
+	g.Cfg.NAS = &nas
+	tl := title(faults.CodeNAM01)
+	nul := func() map[string]any {
+		d := rfDetail(false, guard.SerialSame, nil, nil)
+		d["unsupported_names"] = []string{"WeirdNames/NUL"}
+		return d
+	}
+	for night := 0; night < 3; night++ {
+		g.rfEnd(t, "nas", night, "SKIPPED_FILES", nul())
+		g.rfEnd(t, "cloud", night, "SUCCESS", rfDetail(false, guard.SerialSame, nil, nil))
+		if a, r := g.mails("[AAM ACTION]", tl), g.mails("[AAM RESOLVED]", tl); a != 1 || r != 0 {
+			t.Fatalf("night %d: action mails %d, resolved mails %d, want 1 and 0", night+1, a, r)
+		}
+		if inc := g.open(t, "names"); len(inc) != 1 {
+			t.Fatalf("night %d: names incidents %+v, want one open", night+1, inc)
+		}
+	}
+	// NUL renamed: the NAS row is clean; the cloud's newest good row is clean too, so the incident closes.
+	g.rfEnd(t, "nas", 3, "SUCCESS", rfDetail(false, guard.SerialSame, nil, nil))
+	if inc := g.open(t, "names"); len(inc) != 0 {
+		t.Fatalf("still open after both destinations are clean: %+v", inc)
+	}
+	g.rfEnd(t, "cloud", 3, "SUCCESS", rfDetail(false, guard.SerialSame, nil, nil))
+	if a, r := g.mails("[AAM ACTION]", tl), g.mails("[AAM RESOLVED]", tl); a != 1 || r != 1 {
+		t.Fatalf("after the rename: action %d, resolved %d, want 1 and 1", a, r)
 	}
 }

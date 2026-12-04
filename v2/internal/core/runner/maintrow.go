@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"time"
 
 	"aam/internal/applog"
@@ -37,7 +38,7 @@ func (r *Runner) executeMaintenanceRow(ctx context.Context, row store.Run, now t
 			RunDir:    rdir.Path,
 		})
 	}); err != nil {
-		r.d.Log.Error("mark running failed", applog.KeyEvent, applog.EvRunStart, applog.KeyRunID, row.ID, "err", err.Error())
+		r.markRunningFailed(ctx, row, rdir.Path, err)
 		return
 	}
 
@@ -73,7 +74,8 @@ func (r *Runner) executeMaintenanceRow(ctx context.Context, row store.Run, now t
 // executeReportRow runs a weekly_report or monthly_report row through Deps.Report (spec 07 s6.14). The
 // row is marked RUNNING in phase run, the report function renders and sends the mail, and the terminal
 // row takes SUCCESS, or FAILED with the fault the report function returns (AAM-SYS-13 when it names none).
-// A stop ends the row ABANDONED; the sweep retries it inside LightJobWindow. Light rows write no follow-up.
+// A stop ends the row ABANDONED; the sweep retries it inside LightJobWindow. The only follow-up a report row
+// writes is the mail retry (2.1 #56, retryPlan).
 func (r *Runner) executeReportRow(ctx context.Context, row store.Run, now time.Time) {
 	kind := report.KindWeekly
 	if row.Job == "monthly_report" {
@@ -100,12 +102,12 @@ func (r *Runner) executeReportRow(ctx context.Context, row store.Run, now time.T
 		}
 		return tx.SetPhase(ctx, row.ID, "run")
 	}); err != nil {
-		r.d.Log.Error("mark running failed", applog.KeyEvent, applog.EvRunStart, applog.KeyRunID, row.ID, "err", err.Error())
+		r.markRunningFailed(ctx, row, rdir.Path, err)
 		return
 	}
 
 	// The report mail is stored with this row's Run id (report.WithRunID), not 0.
-	st, fault := r.d.Report(report.WithRunID(ctx, row.ID), kind, row.ScheduledFor)
+	st, fault, note := r.d.Report(report.WithRunID(ctx, row.ID), kind, row.ScheduledFor)
 	if ctx.Err() != nil {
 		_ = r.finishTerminal(context.Background(), row, store.Terminal{
 			Status:       string(status.Abandoned),
@@ -119,6 +121,9 @@ func (r *Runner) executeReportRow(ctx context.Context, row store.Run, now time.T
 		Status:  string(status.Success),
 		EndedAt: r.now(),
 	}
+	if st == string(status.Success) && note != "" {
+		term.StatusReason = note // 2.1 #78: e.g. not_installed, shown by status.Label
+	}
 	if st != string(status.Success) {
 		if fault == "" {
 			fault = faults.CodeSYS13
@@ -127,5 +132,16 @@ func (r *Runner) executeReportRow(ctx context.Context, row store.Run, now time.T
 		term.StatusReason = "fault"
 		term.FaultCode = ptrStr(fault)
 	}
-	_ = r.finishTerminal(ctx, row, term, false)
+	// 2.1 #56: a failed send is tried again later (a retry row, passed to notify as the follow-up, so the mail
+	// incident is raised only by the last failed try). The worker does not wait: the row's not_before wakes it.
+	_ = r.finishTerminalRetry(ctx, row, term, report.MailRetryable(fault))
+}
+
+// markRunningFailed handles a light row whose RUNNING state could not be written: the row stays QUEUED, its new,
+// empty run folder goes, and the worker waits a tick before it picks the row again, so a store that cannot be
+// written neither spins the worker nor leaves a folder per attempt (#40, as startRow does for backups).
+func (r *Runner) markRunningFailed(ctx context.Context, row store.Run, dir string, err error) {
+	r.d.Log.Error("mark running failed", applog.KeyEvent, applog.EvRunStart, applog.KeyRunID, row.ID, "err", err.Error())
+	_ = os.Remove(dir)
+	_ = r.d.Sleep(ctx, TickInterval)
 }

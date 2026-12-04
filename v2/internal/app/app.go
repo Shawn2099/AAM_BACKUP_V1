@@ -239,9 +239,9 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 		Log:       log,
 		Snapshots: snapMgr,
 	})
-	reportRun := func(ctx context.Context, kind report.Kind, scheduledFor time.Time) (string, string) {
+	reportRun := func(ctx context.Context, kind report.Kind, scheduledFor time.Time) (string, string, string) {
 		// Env is zero: the dashboard link falls back to the OS hostname and lookup, as the notifier does.
-		return report.Run(ctx, report.Deps{
+		return report.RunNoted(ctx, report.Deps{
 			Store:      db,
 			Config:     a.Config,
 			Sender:     a.Notify,

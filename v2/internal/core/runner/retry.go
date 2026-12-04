@@ -6,6 +6,7 @@ import (
 	"aam/internal/core/faults"
 	"aam/internal/core/status"
 	"aam/internal/notify"
+	"aam/internal/report"
 	"aam/internal/store"
 )
 
@@ -47,6 +48,45 @@ func buildRetryRow(orig store.Run, notBefore time.Time, reason string, appVersio
 		AppVersion:   appVersion,
 		DetailJSON:   orig.DetailJSON,
 	}
+}
+
+// retryReasonMail is the reason of a report row tried again after its mail failed (2.1 #56).
+const retryReasonMail = "mail"
+
+// retryPlan decides the retry row of a FAILED row whose caller allowed a retry. rows are the occurrence's rows read
+// in the terminal tx, the finished row included. A report row whose mail failed is tried again report.MailRetryDelay
+// later until report.MailRetryMax tries (FAILED rows of the occurrence with a mail fault) are used (2.1 #56). Any
+// other row gets one transport retry per (occurrence, fy) that keeps its budget (spec 07 s6.9 rules 2 and 3).
+func retryPlan(row store.Run, term store.Terminal, rows []store.Run) (notBefore time.Time, reason string, ok bool) {
+	fault := ""
+	if term.FaultCode != nil {
+		fault = *term.FaultCode
+	}
+	if isReportJob(row.Job) {
+		at, ok := report.NextMailTry(fault, mailTries(rows), term.EndedAt)
+		return at, retryReasonMail, ok
+	}
+	nb := term.EndedAt.Add(RetryAfter)
+	if row.DeadlineAt != nil && row.DeadlineAt.Sub(nb) <= BudgetMinRemaining {
+		return time.Time{}, "", false
+	}
+	if hasTransportRetry(rows, row.FY) {
+		return time.Time{}, "", false
+	}
+	return nb, retryReasonTransport, true
+}
+
+func isReportJob(job string) bool { return job == "weekly_report" || job == "monthly_report" }
+
+// mailTries counts the tries of a report occurrence that failed on the mail (2.1 #56).
+func mailTries(rows []store.Run) int {
+	n := 0
+	for _, rw := range rows {
+		if rw.Status == string(status.Failed) && rw.FaultCode != nil && report.MailRetryable(*rw.FaultCode) {
+			n++
+		}
+	}
+	return n
 }
 
 // hasTransportRetry reports whether rows of one occurrence already hold a transport retry for fy

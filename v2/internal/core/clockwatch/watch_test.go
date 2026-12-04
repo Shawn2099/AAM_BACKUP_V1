@@ -166,8 +166,8 @@ func TestFarOffPausesOnceAndResumes(t *testing.T) {
 	}
 }
 
-// P188: 5 to 59 minutes off internet time: no mail, backups run (OFF), but it is not a confirmed clock (no purge,
-// no year step) and the last good time is not moved to the off clock.
+// P188: 5 to 59 minutes off internet time: no mail, backups run (OFF), but it is not a confirmed clock (no purge)
+// and the last good time is not moved to the off clock. Year steps run when the IST date is right (#39).
 func TestOffBelowOneHourRunsWithoutMail(t *testing.T) {
 	for _, d := range []time.Duration{6 * time.Minute, 30 * time.Minute, -59 * time.Minute} {
 		w := newWorld(t)
@@ -180,8 +180,12 @@ func TestOffBelowOneHourRunsWithoutMail(t *testing.T) {
 		if g := guard.DecideClockGate(string(out.Result.Kind)); !g.Run {
 			t.Fatalf("%v off: gate %+v, want the backup to run", d, g)
 		}
-		if ok, _ := guard.PurgeAllowed(string(out.Result.Kind)); ok || out.Result.AllowsFYActions() {
-			t.Fatalf("%v off: purge or year steps allowed", d)
+		if ok, _ := guard.PurgeAllowed(string(out.Result.Kind)); ok {
+			t.Fatalf("%v off: purge allowed", d)
+		}
+		// #39: the year steps run when the offset cannot change the IST date (here 04:30 IST, so it never does).
+		if !out.Result.DateSafe || !out.Result.AllowsFYActions() || !out.Result.AllowsDeadlineAction() {
+			t.Fatalf("%v off: year steps refused on the same IST date: %+v", d, out.Result)
 		}
 		if strings.Contains(stateOf(t, w), "\"last_good\":\"2026") {
 			t.Fatalf("%v off: last good saved from an unconfirmed clock: %s", d, stateOf(t, w))

@@ -135,7 +135,7 @@ func Allowed(job string, s Status) bool {
 }
 
 var allowedReasons = map[Status]map[string]bool{
-	Success:     {"": true, "no_changes": true, "nothing_to_do": true, ReasonNothingToCompare: true},
+	Success:     {"": true, "no_changes": true, "nothing_to_do": true, ReasonNothingToCompare: true, ReasonNotInstalled: true},
 	Partial:     {"time_limit": true, "first_upload": true, "errors": true},
 	Failed:      {"fault": true, "unproven": true},
 	Blocked:     {"g1": true, "target": true},
@@ -170,6 +170,10 @@ func EndedDestOff(s Status, reason string) bool {
 // continues the next night. It is progress, not a failure (no mail, not a missed backup).
 const ReasonFirstUpload = "first_upload"
 
+// ReasonNotInstalled is the status_reason of a SUCCESS report row whose period ended before AAM was installed:
+// nothing was sent (2.1 #78, report.NoteNotInstalled).
+const ReasonNotInstalled = "not_installed"
+
 // ReasonAllowed reports whether reason is permitted for status s.
 func ReasonAllowed(s Status, reason string) bool {
 	if !knownSet[s] {
@@ -179,6 +183,18 @@ func ReasonAllowed(s Status, reason string) bool {
 		return set[reason]
 	}
 	return reason == ""
+}
+
+// EmptyCurrentYear reports whether a pass that ended with s and reason found the current year's folder empty at
+// both ends. The pass counts as a good run, but it protects nothing, so the status page and the weekly report
+// show it amber (#36). It is no incident and sends no mail.
+func EmptyCurrentYear(s Status, reason string) bool {
+	return s == Success && reason == "nothing_to_do"
+}
+
+// EmptyYearText is the line shown for an empty current-year folder (#36).
+func EmptyYearText(year string) string {
+	return "Nothing to back up yet: the folder " + year + " is empty. Check that the source folder is the right one."
 }
 
 // Label returns the human-readable label for status s, reason, and lockedCount.
@@ -196,6 +212,8 @@ func Label(s Status, reason string, lockedCount int) string {
 			return "Nothing to back up yet"
 		case ReasonNothingToCompare:
 			return "Checked, nothing to compare"
+		case ReasonNotInstalled:
+			return "No report: this period ended before AAM was installed"
 		default:
 			return "Completed"
 		}
@@ -277,6 +295,8 @@ func TriggerLabel(trigger, reason string, catchup bool) string {
 		switch reason {
 		case "transport":
 			return "Retry after a network error"
+		case "mail":
+			return "Retry after the report mail failed"
 		case "after_crash":
 			return "Re-run after an interruption"
 		case "upgrade":

@@ -205,11 +205,33 @@ func HeldFutureLimit(now time.Time) time.Time {
 	return schedule.FutureLimit(now.Add(RetryAfter + FollowupGrace))
 }
 
-// OnRunEnd handles Event Log, incident closing, follow-up release, and raising for a terminal run row.
+// OnRunEnd handles Event Log, incident closing, follow-up release, and raising for a terminal run row. When it
+// returns nil for a FAILED or BLOCKED row, the row is marked notified (#57), so SweepUnnotified leaves it alone.
 func (n *Notifier) OnRunEnd(ctx context.Context, run store.Run, info RunEndInfo) error {
+	return n.onRunEnd(ctx, run, info, false)
+}
+
+// onRunEnd is OnRunEnd. replay is the sweep of a row whose end may never have been handled (#57): it raises but
+// closes no incident (step 2, step 3 and the closes of the run facts), because a replayed row may be older than
+// the rows that opened those incidents since (an incident without a year or destination, such as the destination
+// guard's, the changed source volume's or the snapshot's, is shared by several rows).
+func (n *Notifier) onRunEnd(ctx context.Context, run store.Run, info RunEndInfo, replay bool) error {
 	if n.d.DB == nil {
 		return nil
 	}
+	if err := n.handleRunEnd(ctx, run, info, replay); err != nil {
+		return err
+	}
+	if NeedsAlertRecord(run.Status) {
+		if err := n.d.DB.MarkRunNotified(ctx, run.ID); err != nil && n.d.Log != nil {
+			// Not an error of the run end: the sweep replays the row, and its incident key keeps that to one mail.
+			n.d.Log.Warn("run end handled but not marked", applog.KeyEvent, applog.EvIncident, applog.KeyRunID, run.ID, "err", err.Error())
+		}
+	}
+	return nil
+}
+
+func (n *Notifier) handleRunEnd(ctx context.Context, run store.Run, info RunEndInfo, replay bool) error {
 	// 1. Event Log marker (idempotent per run.ID).
 	hasEL, err := n.d.DB.HasEventLogMarker(ctx, run.ID)
 	if err != nil {
@@ -241,12 +263,14 @@ func (n *Notifier) OnRunEnd(ctx context.Context, run store.Run, info RunEndInfo)
 	}
 
 	// 2. Closing open incidents for this target.
-	if err := n.closeMatchingForRun(ctx, run, info); err != nil {
-		return err
+	if !replay {
+		if err := n.closeMatchingForRun(ctx, run, info); err != nil {
+			return err
+		}
 	}
 
 	// 3. RetiredFY close.
-	if info.RetiredFY != "" {
+	if info.RetiredFY != "" && !replay {
 		_ = n.CloseKey(ctx, IncidentKey("final", run.Target, info.RetiredFY, faults.CodeFY01, ""), "good_run")
 	}
 
@@ -263,12 +287,92 @@ func (n *Notifier) OnRunEnd(ctx context.Context, run store.Run, info RunEndInfo)
 	// 6. The run facts of a backup row: large deletion, changed source volume, without a snapshot, and the
 	// skipped files at 3 nights (one incident listing the paths, A6). Runs after the raise, as in 14 s6.1; a
 	// failure here is logged and never stops the rest of OnRunEnd.
-	if err := n.runFactsRunEnd(ctx, run); err != nil && n.d.Log != nil {
+	if err := n.runFactsRunEnd(ctx, run, replay); err != nil && n.d.Log != nil {
 		n.d.Log.Warn("run facts check failed", "run_id", run.ID, "error", err.Error())
 	}
 
 	// 7. FirstUploadDone: AAM-RUN-07 is not mailed (P201); the flag stays in RunEndInfo as the runner's record.
 	return nil
+}
+
+// SweepWindow and SweepSettle bound the rows SweepUnnotified replays (#57): rows that ended in the last
+// SweepWindow, and only SweepSettle after their end, so the sweep never meets an OnRunEnd still running on the
+// other worker.
+const (
+	SweepWindow = 48 * time.Hour
+	SweepSettle = 10 * time.Minute
+)
+
+// UnnotifiedSweeper is the sweep of finished rows whose end never reached notify (#57). *Notifier implements it;
+// the runner calls it at service start and in the light worker's loop next to Flush.
+type UnnotifiedSweeper interface {
+	SweepUnnotified(ctx context.Context, now time.Time) (int, error)
+}
+
+// NeedsAlertRecord reports whether a finished row of status st is marked notified once OnRunEnd handled it, and
+// so may be replayed by SweepUnnotified when it is not (#57): FAILED and BLOCKED, the ends that raise an alert.
+// ABANDONED rows have their own start-up sweep (core/runner sweep.go).
+func NeedsAlertRecord(st string) bool {
+	switch status.Status(st) {
+	case status.Failed, status.Blocked:
+		return true
+	default:
+		return false
+	}
+}
+
+// SweepDue reports whether SweepUnnotified replays run at now (#57): a FAILED or BLOCKED row that ended within
+// SweepWindow, at least SweepSettle ago, and is not marked notified. The store has already left out rows with a
+// later row of their (job, target, fy) and rows an incident names.
+func SweepDue(run store.Run, now time.Time) bool {
+	if !NeedsAlertRecord(run.Status) || run.EndedAt == nil {
+		return false
+	}
+	age := now.Sub(*run.EndedAt)
+	if age < SweepSettle || age > SweepWindow {
+		return false
+	}
+	var d struct {
+		Notified bool `json:"notified"`
+	}
+	if run.DetailJSON != "" && json.Unmarshal([]byte(run.DetailJSON), &d) == nil && d.Notified {
+		return false
+	}
+	return true
+}
+
+// SweepUnnotified replays the end of each finished FAILED or BLOCKED row whose OnRunEnd never completed (#57):
+// the process stopped between the row's commit and OnRunEnd, or OnRunEnd failed (for example the database was
+// busy at the raise). Each such row gets its incident now; a row raised before (an incident names it) or followed
+// by a later row is left alone, and the incident key keeps any replay to one mail. It returns how many rows it
+// replayed. A row that fails again is tried at the next sweep.
+func (n *Notifier) SweepUnnotified(ctx context.Context, now time.Time) (int, error) {
+	if n.d.DB == nil {
+		return 0, nil
+	}
+	rows, err := n.d.DB.UnalertedFailures(ctx, now.Add(-SweepWindow), faults.CodeSYS13)
+	if err != nil {
+		return 0, err
+	}
+	done := 0
+	var errs []error
+	for _, row := range rows {
+		if ctx.Err() != nil {
+			return done, ctx.Err()
+		}
+		if !SweepDue(row, now) {
+			continue
+		}
+		if err := n.onRunEnd(ctx, row, RunEndInfo{}, true); err != nil {
+			errs = append(errs, fmt.Errorf("run %d: %w", row.ID, err))
+			continue
+		}
+		done++
+		if n.d.Log != nil {
+			n.d.Log.Info("run end replayed: its alert was never raised", applog.KeyEvent, applog.EvIncident, applog.KeyRunID, row.ID)
+		}
+	}
+	return done, errors.Join(errs...)
 }
 
 func (n *Notifier) closeMatchingForRun(ctx context.Context, run store.Run, info RunEndInfo) error {
@@ -422,7 +526,12 @@ func (n *Notifier) raiseForRun(ctx context.Context, run store.Run, info RunEndIn
 		}
 	}
 	f, found := faults.Lookup(code)
-	if !found || f.Class == "mail" {
+	if !found || (f.Class == "mail" && !ReportMailIncident(run.Job, code)) {
+		return nil
+	}
+	// #56: a report whose mail failed is tried again by the runner; the incident is raised only when no retry
+	// follows (the follow-up row is the retry).
+	if f.Class == "mail" && info.Followup != nil {
 		return nil
 	}
 	// P201: a night with no time left (MISSED budget) is on the dashboard only. It is mailed after
@@ -447,7 +556,7 @@ func (n *Notifier) raiseForRun(ctx context.Context, run store.Run, info RunEndIn
 	}
 	vars := map[string]string{
 		"target": faults.TargetPhrase(run.Target),
-		"fy":     run.FY,
+		"fy":     FactsYearText(run.FY, wholeDriveRunOrAudit(run, n.cfg())), // #88: "the source folder" in whole-drive mode
 		"job":    run.Job,
 	}
 	if f.Class == "yearfolder" {
@@ -517,6 +626,19 @@ func (n *Notifier) Raise(ctx context.Context, ev Event) error {
 	return ignoreNotSent(n.raiseWithFollowup(ctx, ev, "", "", "", nil))
 }
 
+// ReportMailIncident reports whether a mail fault (class "mail") of a finished row becomes an incident (#56):
+// only AAM-MAIL-01 and AAM-MAIL-02 of a weekly or monthly report row, the report that could not be sent. It is
+// a dashboard incident (faults.Mailed is false for both codes) and closes when a later report of the same kind
+// is sent (status.ClosesIncident). Every other mail fault stays banner and Event Log only.
+func ReportMailIncident(job, code string) bool {
+	switch job {
+	case "weekly_report", "monthly_report":
+		return code == faults.CodeMAIL01 || code == faults.CodeMAIL02
+	default:
+		return false
+	}
+}
+
 // RaiseAndMail is Raise for a caller that has another way to deliver the alert (the watchdog's direct mail).
 // It returns an error wrapping ErrNotSent when this call tried to mail the incident and the mail did not go
 // out. It returns nil when the mail was sent, when none was due (already mailed, held), and when another
@@ -533,7 +655,7 @@ func (n *Notifier) raiseWithFollowup(ctx context.Context, ev Event, job, runStat
 	if !ok {
 		return fmt.Errorf("notify: unknown fault code %q", ev.Code)
 	}
-	if f.Class == "mail" {
+	if f.Class == "mail" && !ReportMailIncident(job, ev.Code) {
 		return nil
 	}
 	// C1: a dashboard-only fault is stored as an incident (dashboard, reports) and never mailed.
@@ -973,6 +1095,10 @@ func shouldSendResolved(class, note string) bool {
 		return true
 	case "final":
 		return note == "good_run"
+	case "deletion":
+		// P255(3): one RESOLVED mail when a large-deletion notice closes. Only the note written since 2.1: a
+		// notice closed by 2.0.3 ("notice_done", no mail by design then) is not mailed late by flushResolved.
+		return note == DeletionClosedNote
 	default:
 		return false
 	}
