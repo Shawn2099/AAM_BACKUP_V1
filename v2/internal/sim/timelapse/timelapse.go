@@ -45,12 +45,47 @@ type Point struct {
 	What string
 }
 
+// DefaultMaxOpen bounds how long (lab time, at real speed) a passed point waits for the program to show it has
+// seen it. A program that writes no heartbeat for this long while the server is on is stopped or frozen; the
+// watchdog has had its passes by then (stale after 30 min, two readings 5 to 25 min apart, StoppedGrace 16 min).
+const DefaultMaxOpen = 60 * time.Minute
+
 // Observation is what the harness saw of the program just now.
 type Observation struct {
 	LastTrace     time.Time // real time the newest trace record appeared (zero: none)
 	RcloneRunning bool      // a rclone.exe of this lane is running
-	RunningRow    bool      // a RUNNING row in the database (H4; false until then)
-	Note          string    // free text for the log
+	RunningRow    bool      // a RUNNING row in the program's database, or an open run in the trace
+	// RunnableRow: a QUEUED row whose not_before has passed (or has none). The program's runner takes it
+	// within one loop, so the clock must not skip (H1: a retry, the next pass of a night).
+	RunnableRow bool
+	// PassPending: a watchdog pass is due and waits (for a fresh heartbeat); the reason. Counts as working (H3).
+	PassPending string
+	Note        string // free text for the log
+	// Seen is what the program has shown it saw (product lanes). Nil when there is no program to watch (dry
+	// runs): a passed point's window then closes after the fixed After margin.
+	Seen *Seen
+}
+
+// Seen is the program's own evidence of having seen a time.
+type Seen struct {
+	// Heartbeat is the lab time of the newest heartbeat the program's scheduler tick wrote (zero: none).
+	// A point's window closes only when a heartbeat at or after the point exists: the tick that wrote it
+	// saw the point.
+	Heartbeat time.Time
+	// ServerOff: the scenario has the server off. Nothing can see a point, so no passed point holds the clock.
+	ServerOff bool
+	// MaxOpen bounds the wait for a passed point (0: DefaultMaxOpen).
+	MaxOpen time.Duration
+}
+
+// Waiting reports whether the passed point p (p.At <= labNow) still holds real speed: the server is on, no
+// heartbeat at or after p exists yet, and p is less than MaxOpen ago.
+func (s *Seen) Waiting(p Point, labNow time.Time) bool {
+	maxOpen := s.MaxOpen
+	if maxOpen <= 0 {
+		maxOpen = DefaultMaxOpen
+	}
+	return !s.ServerOff && s.Heartbeat.Before(p.At) && labNow.Sub(p.At) < maxOpen
 }
 
 // Decision is what to do now.
@@ -58,6 +93,8 @@ type Decision struct {
 	Skip   bool
 	To     time.Time // lab time to move to when Skip
 	Reason string
+	// Cut names a passed point whose window was closed at MaxOpen without the program seeing it (for the log).
+	Cut string
 }
 
 // Decide is the pure rule. labNow and realNow are the current lab and real times; until is the lab time
@@ -69,6 +106,10 @@ func Decide(labNow, realNow, until time.Time, points []Point, obs Observation, n
 // DecideLA is Decide with separate margins: real speed from lead before a point until after after it
 // (L20 speed work, docs/experiments/2026-12-04_run_time_analysis.md: the product needs a scheduler tick, about
 // a minute of real time, to see a due point; it is "working" by its trace after that).
+//
+// With obs.Seen set (product lanes) the window after a point is observed, not fixed: it stays open until the
+// program has written a heartbeat at or after the point (Seen.Waiting); after is not used. A row that is
+// RUNNING or runnable keeps the clock at real speed through Working.
 func DecideLA(labNow, realNow, until time.Time, points []Point, obs Observation, lead, after, quiet time.Duration) Decision {
 	near := lead
 	if !until.After(labNow) {
@@ -78,8 +119,18 @@ func DecideLA(labNow, realNow, until time.Time, points []Point, obs Observation,
 		return Decision{Reason: "working: " + w}
 	}
 	target := until
+	cut := ""
 	for _, p := range points {
 		d := p.At.Sub(labNow)
+		if obs.Seen != nil && d <= 0 {
+			if obs.Seen.Waiting(p, labNow) {
+				return Decision{Reason: fmt.Sprintf("waiting for the program to see %s at %s", p.What, buildinfo.TS(p.At))}
+			}
+			if !obs.Seen.ServerOff && obs.Seen.Heartbeat.Before(p.At) && cut == "" {
+				cut = fmt.Sprintf("%s at %s", p.What, buildinfo.TS(p.At))
+			}
+			continue
+		}
 		if d > -after && d <= near {
 			return Decision{Reason: fmt.Sprintf("near %s at %s", p.What, buildinfo.TS(p.At))}
 		}
@@ -90,7 +141,7 @@ func DecideLA(labNow, realNow, until time.Time, points []Point, obs Observation,
 	if !target.After(labNow) {
 		return Decision{Reason: "next point is close"}
 	}
-	return Decision{Skip: true, To: target, Reason: "idle"}
+	return Decision{Skip: true, To: target, Reason: "idle", Cut: cut}
 }
 
 // Working returns why the program counts as working, or "".
@@ -98,6 +149,10 @@ func Working(realNow time.Time, obs Observation, quiet time.Duration) string {
 	switch {
 	case obs.RunningRow:
 		return "RUNNING row"
+	case obs.RunnableRow:
+		return "runnable QUEUED row"
+	case obs.PassPending != "":
+		return "watchdog pass due: " + obs.PassPending
 	case obs.RcloneRunning:
 		return "rclone.exe of the lane is running"
 	case !obs.LastTrace.IsZero() && realNow.Sub(obs.LastTrace) <= quiet:
@@ -187,6 +242,8 @@ type Controller struct {
 	After time.Duration
 	// MaxHold caps one hold in real time (0: none); after it the clock thaws and the hold is logged as cut.
 	MaxHold time.Duration
+	// MaxOpen bounds the observed window after a point (0: DefaultMaxOpen); see Seen.
+	MaxOpen time.Duration
 	// Held is the total real time spent in holds; Holds counts them.
 	Held  time.Duration
 	Holds int
@@ -196,6 +253,7 @@ type Controller struct {
 	progAt   time.Time // program time while frozen
 
 	noHoldUntil time.Time // real time; set when a hold is cut at MaxHold
+	lastCut     string    // the last window cut at MaxOpen (logged once)
 }
 
 // New returns a controller whose lab time is labNow now. realTime lanes never skip and keep offset 0.
@@ -366,15 +424,30 @@ func (c *Controller) SleepUntil(t time.Time) {
 			c.hold()
 			continue
 		}
-		var pts []Point
-		if c.env.Points != nil {
-			pts = c.env.Points(now.Add(-c.Near), t.Add(c.Near))
-		}
 		after := c.After
 		if after <= 0 {
 			after = c.Near
 		}
+		back := max(c.Near, after)
+		if obs.Seen != nil {
+			if obs.Seen.MaxOpen <= 0 {
+				obs.Seen.MaxOpen = c.MaxOpen
+			}
+			if obs.Seen.MaxOpen <= 0 {
+				obs.Seen.MaxOpen = DefaultMaxOpen
+			}
+			back = max(back, obs.Seen.MaxOpen)
+		}
+		var pts []Point
+		if c.env.Points != nil {
+			// Passed points are asked for as far back as a window can stay open (the observed window).
+			pts = c.env.Points(now.Add(-back), t.Add(c.Near))
+		}
 		d := DecideLA(now, c.env.RealNow(), t, pts, obs, c.Near, after, c.Quiet)
+		if d.Cut != "" && d.Cut != c.lastCut {
+			c.lastCut = d.Cut
+			c.logf("window of %s closed after %v without a heartbeat from the program (server on)", d.Cut, obs.Seen.MaxOpen)
+		}
 		if d.Skip {
 			to := d.To
 			if c.MaxSkip > 0 && to.Sub(now) > c.MaxSkip {

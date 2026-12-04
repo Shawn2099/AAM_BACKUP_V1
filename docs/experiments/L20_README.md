@@ -67,7 +67,7 @@ Nobody reboots it on purpose (rule). If it happens: the launcher, aamsim and the
 
 ## Speed
 
-The time-lapse runs at real speed only where the product works: 90 s before a schedule point or event (one scheduler tick plus margin), 60 s after it, and while the product works (a run in progress, the lane's rclone, or a trace record in the last 90 s); the end of a state (mail back, deny lifted) has no window. Values are launcher parameters (`-Near`, `-After`, `-Quiet`). Measured figures per normal and heavy day are in the stage write-ups.
+The time-lapse runs at real speed only where the product works or acts on its own: `-Near` before a schedule point, an event or one of the product's own timers (retry `not_before`, the 06:00 stop of a waiting row, held-mail release, 30-minute mail resend, 7-day reminder, 05:00 maintenance, 08:00 reports, the watchdog's 07:00, the startup grace); after a point until the product's heartbeat shows it saw it (`-After` is ignored with the product since 2026-12-04, branch `sim-h1-h3-points`); and while the product works (a RUNNING or runnable row, a due mail, the lane's rclone, a trace record in the last `-Quiet`). The end of a state (mail back, deny lifted) has no window. The harness runs the lab watchdog's passes itself at lab cadence (the task's real-time trigger is off). A day whose job rows started late or ran past their deadline because of the time-lapse is `DAY INVALID (harness timing)`. Details: `docs/HARNESS.md` section 4, "What holds real speed". Measured figures per normal and heavy day are in the stage write-ups.
 
 ## Not covered by L20 (with reason)
 

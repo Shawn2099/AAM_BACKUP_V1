@@ -149,6 +149,14 @@ func (c *controller) fillVerdict(n int, row *timeline.DayRow, night []trace.Rec,
 	} else {
 		row.Verdict = "DAY DIFF"
 	}
+	// The harness-timing check (audit F2) is separate from the product's verdict: a late row is the harness's
+	// fault, and the day is invalid evidence whatever the files and mails say.
+	if row.Timing = c.timingCheck(); len(row.Timing) > 0 {
+		row.Verdict = fmt.Sprintf("DAY INVALID (harness timing: %d; product verdict would be %s)", len(row.Timing), row.Verdict)
+		for _, l := range row.Timing {
+			c.report.Differences = append(c.report.Differences, timeline.Difference{Day: n, T: c.tl.Now(), What: "harness timing: " + l})
+		}
+	}
 	row.Steps = timeline.StepDurations(night)
 
 	// Real time of the day: from the previous morning judgment (or the chunk start) to this one.

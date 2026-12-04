@@ -60,10 +60,11 @@ type laneState struct {
 }
 
 type item struct {
-	at   time.Time
-	seq  int
-	name string
-	fn   func() error
+	at    time.Time // nominal lab time (the lab day, the journal, the real-speed point)
+	apply time.Time // lab time the item is run: at, or a little earlier for a scenario state change (H7)
+	seq   int
+	name  string
+	fn    func() error
 }
 
 type trigger struct {
@@ -124,6 +125,8 @@ type controller struct {
 
 	productInstalled bool
 	remoteNASUser    *win.WNetUser // the harness's own logon to a real NAS share (lab.nas = "remote")
+
+	prog productWatch // what the harness sees of the lab program (H1, H3; product_windows.go)
 }
 
 func cmdRun(args []string) error {
@@ -138,7 +141,7 @@ func cmdRun(args []string) error {
 	aam := fs.String("aam", "", "the lab build of aam.exe (go build -tags testseams) to copy into the lane and install")
 	untilDay := fs.Int("until-day", 0, "stop after judging this lab day (0: the whole lane)")
 	near := fs.Duration("near", timelapse.DefaultNear, "real-speed margin before schedule points and events (lab time); shorter only for quick dry checks")
-	after := fs.Duration("after", 0, "real-speed margin after schedule points and events (lab time; 0: as --near)")
+	after := fs.Duration("after", 0, "real-speed margin after schedule points and events (lab time; 0: as --near); dry runs only: with the product the window after a point closes when the program's heartbeat shows it saw the point")
 	quiet := fs.Duration("quiet", timelapse.DefaultQuiet, "the program counts as working this long (real time) after its last trace record")
 	_ = fs.Parse(args)
 	if fs.NArg() != 1 {
@@ -255,7 +258,7 @@ func (c *controller) run(resume bool) (err error) {
 		RealNow:     time.Now,
 		Sleep:       func(d time.Duration) { time.Sleep(min(d, time.Second)) },
 		WriteOffset: func(d, tr time.Duration) error { return labfile.WriteOffsets(p.OffsetFile, d, tr) },
-		Observe:     c.observe,
+		Observe:     c.observeLapse,
 		Points:      c.points,
 		Log:         c.logf,
 		Stop:        c.stop.Load,
@@ -619,13 +622,27 @@ func (c *controller) after(at time.Time, name string, fn func()) {
 }
 
 func (c *controller) add(at time.Time, name string, fn func() error) {
+	c.addAt(at, at, name, fn)
+}
+
+// eventLead is how much earlier than its nominal time a scenario event's state change is applied (H7): the
+// actor's own run time (a firewall rule, a service stop) must be over before the program's clock reaches the
+// instant, so no expectation depends on a race inside one second. The journal keeps both times.
+const eventLead = 10 * time.Second
+
+// addEvent queues a scenario event's state change (start or end) eventLead before its nominal time.
+func (c *controller) addEvent(at time.Time, name string, fn func() error) {
+	c.addAt(at, at.Add(-eventLead), name, fn)
+}
+
+func (c *controller) addAt(at, apply time.Time, name string, fn func() error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.iseq++
-	c.items = append(c.items, &item{at: at, seq: c.iseq, name: name, fn: fn})
+	c.items = append(c.items, &item{at: at, apply: apply, seq: c.iseq, name: name, fn: fn})
 	sort.SliceStable(c.items, func(i, j int) bool {
-		if !c.items[i].at.Equal(c.items[j].at) {
-			return c.items[i].at.Before(c.items[j].at)
+		if !c.items[i].apply.Equal(c.items[j].apply) {
+			return c.items[i].apply.Before(c.items[j].apply)
 		}
 		return c.items[i].seq < c.items[j].seq
 	})
@@ -634,7 +651,7 @@ func (c *controller) add(at time.Time, name string, fn func() error) {
 func (c *controller) pop(before time.Time) *item {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if len(c.items) == 0 || c.items[0].at.After(before) {
+	if len(c.items) == 0 || c.items[0].apply.After(before) {
 		return nil
 	}
 	it := c.items[0]
@@ -648,31 +665,40 @@ func (c *controller) nextAt() (time.Time, bool) {
 	if len(c.items) == 0 {
 		return time.Time{}, false
 	}
-	return c.items[0].at, true
+	return c.items[0].apply, true
 }
 
 // points are the real-speed points for the time-lapse: the program's schedule (in its own, possibly
-// skewed, time) and every queued item that is not the harness's own bookkeeping.
+// skewed, time), every queued item that is not the harness's own bookkeeping (and, for the observed window,
+// those run recently), and in product lanes the program's own timers (productPoints).
 func (c *controller) points(from, to time.Time) []timelapse.Point {
 	at := c.sc.SchedulesAt(from) // the program's schedule as the operator has set it by then (set_schedule)
 	pts := timelapse.SchedulePoints(from, to, at, "schedule", c.tl.Skew())
 	c.mu.Lock()
 	for _, it := range c.items {
-		// The end of a state (mail up, internet time back, a deny lifted) needs no real-speed window: the
-		// program finds the new state at its next own action (L20 speed work).
-		if strings.HasPrefix(it.name, "morning") || strings.HasSuffix(it.name, "(armed)") || strings.HasSuffix(it.name, " ends") {
-			continue
-		}
-		if !it.at.Before(from) && it.at.Before(to) {
+		if itemIsPoint(it.name) && !it.at.Before(from) && it.at.Before(to) {
 			pts = append(pts, timelapse.Point{At: it.at, What: it.name})
 		}
 	}
+	for _, p := range c.prog.recent {
+		if !p.At.Before(from) && p.At.Before(to) {
+			pts = append(pts, p)
+		}
+	}
 	c.mu.Unlock()
-	return pts
+	return append(pts, c.productPoints(from, to)...)
+}
+
+// itemIsPoint: the end of a state (mail up, internet time back, a deny lifted) needs no real-speed window: the
+// program finds the new state at its next own action (L20 speed work). Morning judgments and armed triggers
+// are the harness's own.
+func itemIsPoint(name string) bool {
+	return !strings.HasPrefix(name, "morning") && !strings.HasSuffix(name, "(armed)") && !strings.HasSuffix(name, " ends")
 }
 
 // observe is called by the time-lapse controller while it decides: it reads new trace records (for the
-// "working" signal and for event triggers) and looks for the lane's rclone.exe by full path.
+// "working" signal and for event triggers) and looks for the lane's rclone.exe by full path. The time-lapse
+// calls observeLapse, which adds what the program's database and heartbeat say and runs watchdog passes.
 func (c *controller) observe() timelapse.Observation {
 	var obs timelapse.Observation
 	if recs, _, err := c.tail.Next(); err == nil && len(recs) > 0 {
@@ -748,7 +774,7 @@ func (c *controller) actorFor(actor string) func(scenario.Event, bool) error {
 	case "nettime":
 		return c.nettime.Apply
 	case "server":
-		return c.server.Apply
+		return c.serverEvent
 	case "clock":
 		return c.clockEvent
 	}
@@ -880,9 +906,13 @@ func (c *controller) scheduleDay(n int, from time.Time) {
 			}
 			fs = from // resumed inside a state event: put the state back, then end it as planned
 		}
-		c.add(fs, name, func() error { return apply(e, true) })
+		if fs.Equal(from) {
+			c.add(fs, name, func() error { return apply(e, true) }) // put back at resume: now
+		} else {
+			c.addEvent(fs, name, func() error { return apply(e, true) })
+		}
 		if sp.Kind == scenario.KindState {
-			c.add(to, name+" ends", func() error { return apply(e, false) })
+			c.addEvent(to, name+" ends", func() error { return apply(e, false) })
 		}
 	}
 	for i, a := range c.sc.Operator.Actions {
@@ -942,12 +972,19 @@ func (c *controller) play() error {
 				break
 			}
 			c.logf("-> %s", it.name)
+			if !it.apply.Equal(it.at) {
+				c.env.Note("harness", fmt.Sprintf("%s: applied at %s, %v before its nominal time %s (H7)", it.name,
+					buildinfo.TS(c.tl.Now()), it.at.Sub(c.tl.Now()).Round(time.Second), buildinfo.TS(it.at)))
+			}
 			c.mu.Lock()
 			if c.fired == nil {
 				c.fired = map[int][]string{}
 			}
 			d := c.labDay(it.at)
 			c.fired[d] = append(c.fired[d], it.name)
+			if itemIsPoint(it.name) {
+				c.prog.remember(timelapse.Point{At: it.at, What: it.name}, c.tl.Now())
+			}
 			c.mu.Unlock()
 			if err := it.fn(); err != nil {
 				c.eventError(it.name, err)
