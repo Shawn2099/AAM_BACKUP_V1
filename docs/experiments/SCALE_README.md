@@ -1,4 +1,4 @@
-# Scale test (P210): how to find, read, stop and resume it
+﻿# Scale test (P210): how to find, read, stop and resume it
 
 The scale test measures the product at the client's file count (about 434,000 files) on the trial box
 (`innoviztawinserver2016`, Server 2016), with the NAS and the cloud both as local stand-ins on the box. Results and
@@ -13,8 +13,51 @@ This file lets a session pick the test up cold. Read "State" first.
 | 2026-12-04 10:37 to 10:53 | Smoke run `SCALESMK` (400 files) proved the launcher and every verb. Found: a bare local user name for the NAS login fails with Win32 1312 over the loopback SMB, `HOST\user` works (setup now writes `nas_username` as `<computer>\<user>`); a failed NAS run leaves a QUEUED retry row that blocks later foreground runs. |
 | 2026-12-04 10:53 | Main run `SCALE` launched as SYSTEM (`scale_start.ps1`). Setup and config check OK (NAS and cloud both local). 434,000 files, 25.1 GB generated in 13.4 min. `nas_first` started 11:07. |
 | 2026-12-04 12:55 | The first night's quick check hashes every file at about 37 files/s (one spindle, disk 100% busy, CPU 2%), so it ends about 16:00. Steps reordered (no-change and churn nights first, each audit straight after its backup, a disk calibration step), failed backups now stop the launcher. `stop.request` stops the old launcher after `nas_first`; `scale_chain.ps1` (pid 11208) then starts the new one as SYSTEM, and registered `AamLab_SCALE_launcher_am` to resume at 2026-12-05 08:00. |
+| 2026-12-04 15:45 | `nas_first` still in its quick check (about 85% read; ends about 16:10). The agent stopped watching here to save tokens; the box carries on by itself (see "What runs next"). |
 
 Update this table at each launch, stop and finish.
+
+## What runs next (no one needs to watch)
+
+1. Today: when `nas_first` ends (about 16:10), the old launcher (pid 2836) sees `stop.request` and stops. The chain
+   waiter (`scale_chain.ps1`, pid 11208, started 12:53) then moves `stop.request` aside (`stop.request.handled_*`) and
+   starts the new launcher as SYSTEM (task `AamLab_SCALE_launcher`). It runs `nas_nochange`, `churn` (seed 211),
+   `nas_churn` and `calib`, then `audit_nas` only if it can start by 17:15 (a full hash pass takes about 3.3 h here).
+   Each step has a latest start. A step that cannot start in time is `DEFERRED`, and the launcher stops.
+2. Hard stop at 21:50: an `aam run` still running then is killed by its process id (recorded; the step is not marked
+   done). No step starts after its latest start (the last one is 21:40, for `collect`), so the box is quiet for the
+   real 23:00 night and for the L20 hold from 22:30.
+3. Tomorrow, 2026-12-05 at 08:00, the one-shot task `AamLab_SCALE_launcher_am` (SYSTEM) starts the launcher again. It
+   resumes after the last `steps\*.done`: `audit_nas` if it is not done, then `cloud_first`, `cloud_nochange`,
+   `churn2` (seed 212), `cloud_churn`, `audit_cloud` (latest start 17:15, so it may be deferred to another day),
+   `listing` and `collect`. Nothing is scheduled after that day; a later resume is by hand (`scale_start.ps1`).
+4. To stop cleanly at any time, write `E:\aam_scale\stop.request` (any text). It is read between steps; an `aam run`
+   that is already running is not interrupted. To also cancel tomorrow's start, run
+   `Disable-ScheduledTask AamLab_SCALE_launcher_am`.
+5. Where to check:
+   - progress: `Get-Content E:\aam_scale\launcher\status.txt -Tail 20`;
+   - per-step output: `E:\aam_scale\launcher\<step>.out` and `<step>.out.err`;
+   - product records: `E:\aam_scale\aam_lab\home\{trace,run_logs}`;
+   - resource samples: `E:\aam_scale\evidence\samples_SCALE.csv`;
+   - after `collect`: `E:\aam_scale\evidence\collect\timings.md`, with S-step durations, every rclone call and
+     resource use for each step.
+
+## Measured so far (main instance: 434,000 files, 25.1 GB, one year folder)
+
+| Step | Time | Notes |
+|---|---|---|
+| Generate the tree (`scalegen.py gen`) | 13.4 min | About 540 files/s on the HDD |
+| NAS first copy: S4 snapshot | 25.8 s | Made right after 25 GB were written (VSS flush) |
+| NAS first copy: S6 guards | 46.5 s | Source walk of 434,000 files from the snapshot: about 40 s, cold. Destination `size`: 0.1 s (folder missing, exit 3). Test writes: 3.4 s |
+| NAS first copy: partial-file scan (P202) | 5.1 s | Folder missing: exit 3 plus one 5 s retry sleep. The real figure needs a populated folder; it comes from `nas_nochange` |
+| NAS first copy: S7a sync | 89.7 min (5,381 s) | 434,000 files, 25.1 GB over loopback SMB on the same HDD: about 81 files/s, 4.7 MB/s. rclone ran about 210,000 checks before the first transfer (`--track-renames` waits for the checks) |
+| NAS first copy: S7d quick check | about 3 h (12:38 to about 16:10) | Every copied file hashed on both sides at about 35 to 40 files/s. Disk 100% busy, machine CPU 2 to 30%, rclone working set 110 MB. On this box the weekly full check does the same work |
+| Memory | aam.exe about 45 MB working set (115 MB private); rclone about 110 to 170 MB working set during sync and check | From `samples_SCALE.csv` |
+
+One HDD serves the snapshot source and both stand-ins, so the copy and hash rates here are limited by disk seeks.
+They are a lower bound for the client, whose source and NAS are on separate machines. The `calib` step compares the
+hash rate of one reader alone with two readers on the same disk, to separate disk effects from product effects. The
+L20 lane, and from this afternoon L20b, used the same box and disk.
 
 ## Where everything is (box)
 

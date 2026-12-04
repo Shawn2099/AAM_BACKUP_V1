@@ -15,3 +15,8 @@ DRAFT, filled in as the steps finish. How to run, read, stop and resume it: `SCA
 | Cloud stand-in | `F:\aam_scale\aam_lab\cloud` (lab `cloud_root`: the GCS target's code with rclone's local backend) |
 | Mail | none listening (SMTP port of the lab file closed); no mail goes out. A run that needs to send mail spends about 2.5 min on 3 failed attempts (seen in the smoke run), so only failed runs carry that cost |
 | Other load | the L20 lane ran on the same box and disk all day (time-lapse lab nights); the real 14-night install idle in the daytime |
+
+## Status
+
+Unfinished: the measurements are still running on the box. Numbers so far and how to pick the test up are in `SCALE_README.md`. The full write-up (one table of step, time and notes per night type, the bottlenecks, the two speed-ups, and whether a night fits the window) is written once `collect` has run.
+
