@@ -103,7 +103,7 @@ func checkMailHistory(ctx context.Context, rs *runState) Check {
 	return passf("last mail outcome %s", outcome)
 }
 
-// checkHealthcheckURL is row 35: one GET or HEAD of the ping URL without the /start suffix. The URL is never printed.
+// checkHealthcheckURL is row 35: a TLS handshake to the ping URL host and no request, so the success ping is never hit (#49). The URL is never printed.
 func checkHealthcheckURL(ctx context.Context, rs *runState) Check {
 	cfg, ok := rs.configUsable()
 	if !ok {
@@ -119,6 +119,9 @@ func checkHealthcheckURL(ctx context.Context, rs *runState) Check {
 	code, err := rs.d.HTTP(ctx, url)
 	if err != nil {
 		return failf("healthcheck URL not reachable (DNS, TLS or timeout): check healthcheck_url in config")
+	}
+	if code == 0 { // the probe completes a TLS handshake and sends no request (#49), so there is no status
+		return passf("healthcheck host reachable (TLS handshake ok)")
 	}
 	if code >= 200 && code < 400 {
 		return passf("healthcheck URL answers HTTP %d", code)

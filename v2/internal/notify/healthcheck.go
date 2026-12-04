@@ -1,9 +1,14 @@
 package notify
 
 import (
+	"bufio"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -80,21 +85,98 @@ func (n *Notifier) Ping(ctx context.Context, kind PingKind) {
 	}
 }
 
-// ProbeHealthcheck sends one HEAD to a healthcheck URL and returns the HTTP status (doctor row 35). The caller passes
-// the base URL without a /start or /fail suffix. It does not log. Errors carry no URL, since the URL is a token.
-func ProbeHealthcheck(ctx context.Context, base string) (int, error) {
-	reqCtx, cancel := context.WithTimeout(ctx, HealthcheckTimeout)
-	defer cancel()
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodHead, base, nil)
-	if err != nil {
-		return 0, errors.New(pingErrText(err))
+// NewHealthcheckClient is the HTTP client of the healthcheck pings: through the proxy of config network.proxy
+// (an http://host:port URL, already validated), or direct when it is empty, whatever the machine's proxy variables
+// say (2.1 B12).
+func NewHealthcheckClient(proxy string) *http.Client {
+	return &http.Client{Timeout: HealthcheckTimeout, Transport: proxyTransport(proxy)}
+}
+
+func proxyTransport(proxy string) *http.Transport {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.Proxy = nil
+	if u, err := url.Parse(proxy); err == nil && proxy != "" {
+		tr.Proxy = http.ProxyURL(u)
 	}
-	resp, err := (&http.Client{Timeout: HealthcheckTimeout}).Do(req)
-	if err != nil {
-		return 0, errors.New(pingErrText(err))
+	return tr
+}
+
+// ProbeHealthcheck is HealthcheckProbe with no proxy.
+func ProbeHealthcheck(ctx context.Context, base string) (int, error) { return HealthcheckProbe("")(ctx, base) }
+
+// HealthcheckProbe returns the doctor's healthcheck probe (row 35), through proxy when it is not empty. It resolves
+// the host and completes a TLS handshake to its port and sends no HTTP request: a request to the ping URL, even a
+// HEAD, counts as a success ping on healthchecks-style services and resets the outside monitor (#49). It returns
+// (0, nil) when the handshake worked, since no HTTP status is read. Errors carry no URL, which is a token.
+func HealthcheckProbe(proxy string) func(ctx context.Context, base string) (int, error) {
+	return HealthcheckProbeTrusting(proxy, nil)
+}
+
+// HealthcheckProbeTrusting is HealthcheckProbe checking the host's certificate against roots (nil = the system's).
+// Tests use it with the certificate of their own TLS server.
+func HealthcheckProbeTrusting(proxy string, roots *x509.CertPool) func(ctx context.Context, base string) (int, error) {
+	return func(ctx context.Context, base string) (int, error) {
+		u, err := url.Parse(base)
+		if err != nil || u.Hostname() == "" {
+			return 0, errors.New("healthcheck URL is not valid")
+		}
+		port := u.Port()
+		if port == "" {
+			port = "443"
+			if u.Scheme == "http" {
+				port = "80"
+			}
+		}
+		addr := net.JoinHostPort(u.Hostname(), port)
+		ctx, cancel := context.WithTimeout(ctx, HealthcheckTimeout)
+		defer cancel()
+		conn, err := dialVia(ctx, proxy, addr)
+		if err != nil {
+			return 0, err
+		}
+		defer conn.Close()
+		if u.Scheme == "http" {
+			return 0, nil // plain HTTP URL: reaching the port is all there is to check
+		}
+		tc := tls.Client(conn, &tls.Config{ServerName: u.Hostname(), MinVersion: tls.VersionTLS12, RootCAs: roots})
+		if err := tc.HandshakeContext(ctx); err != nil {
+			return 0, errors.New("tls: " + err.Error())
+		}
+		return 0, nil
 	}
-	_ = resp.Body.Close()
-	return resp.StatusCode, nil
+}
+
+// dialVia connects to addr directly, or through the HTTP proxy with CONNECT.
+func dialVia(ctx context.Context, proxy, addr string) (net.Conn, error) {
+	var d net.Dialer
+	if proxy == "" {
+		return d.DialContext(ctx, "tcp", addr)
+	}
+	pu, err := url.Parse(proxy)
+	if err != nil {
+		return nil, errors.New("proxy is not valid")
+	}
+	conn, err := d.DialContext(ctx, "tcp", pu.Host)
+	if err != nil {
+		return nil, err
+	}
+	if dl, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(dl)
+	}
+	if _, err := fmt.Fprintf(conn, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n", addr, addr); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	resp, err := http.ReadResponse(bufio.NewReader(conn), &http.Request{Method: http.MethodConnect})
+	if err != nil {
+		conn.Close()
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		conn.Close()
+		return nil, fmt.Errorf("proxy answered HTTP %d", resp.StatusCode)
+	}
+	return conn, nil
 }
 
 // pingErrText returns the error text without the request URL. *url.Error embeds the full URL,
