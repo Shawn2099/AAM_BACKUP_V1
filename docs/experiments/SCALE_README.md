@@ -86,3 +86,41 @@ Touch the real install (`AamBackup`, `C:\Program Files\AAM Backup`, `C:\ProgramD
 `*_pre_v1_20261204`, `E:\v2trial_source`, `C:\v2trial`, `C:\aam_trial_evidence`) or the L20 lane
 (`C:\aam_sim\L20`, `C:\aam_labkit_L20`, `E:\aam_sim\L20`, `F:\aam_sim\L20`, `AamLab_L20*`, aamsim and its
 launcher); restart the box; change its clock; run heavy work after 22:00.
+
+## Findings for triage (from the smoke run `SCALESMK`, 2026-12-04)
+
+### F1. WNet 1312 with a bare local user name for the NAS login
+
+- Set-up: lab NAS stand-in share `AamLab_SCALESMK_nas` on this box at `\\192.0.2.91` (loopback), local user
+  `AamLabSCALESMKnas`, `nas_username = 'AamLabSCALESMKnas'` (no host part) in `config.toml`.
+- Smoke DB (`E:\aam_scale\smoke\aam_lab\home\aam.db`, copy in `E:\aam_scale\smoke\evidence\dbcopy_agent`): runs 3 and 5
+  (backup nas, 10:41 and 10:42) connected and ended SUCCESS. From 10:42:29 every NAS connect failed: run 7 (weekly_audit
+  nas, AUDIT_INCOMPLETE, AAM-AUD-02), run 9 (backup nas, FAILED, AAM-NAS-07), run 12 (weekly_audit nas,
+  AUDIT_INCOMPLETE). The product log line each time (launcher `*.out.err`):
+  `{"level":"ERROR","msg":"nas_connect","result":"fault","win32":1312,"code":"AAM-NAS-07"}`, retried 3 times 30 s apart
+  (`prepare_retry`), then the run ends. It happened both with the launcher under the ssh administrator logon and as SYSTEM.
+- Manual test (10:49, as the ssh administrator, password reset to a fresh value first):
+  `net use \\192.0.2.91\AamLab_SCALESMK_nas /user:AamLabSCALESMKnas <pw>` -> `System error 1312 has occurred. A specified
+  logon session does not exist.`; `/user:.\AamLabSCALESMKnas` -> `System error 87` (parameter incorrect);
+  `/user:INNOVIZTA-SERVE\AamLabSCALESMKnas` -> `The command completed successfully.`
+- After `nas.username` was changed to `INNOVIZTA-SERVE\AamLabSCALESMKnas` the NAS connects again (smoke run 14 connected;
+  it ended AUDIT_FAILED only because the churn had not been backed up to the NAS). The main instance is set up with
+  `<computer>\<user>` from the start.
+- Reading: a bare account name makes Windows resolve the account against the client's own logon context; over loopback
+  (and plausibly against a real NAS with a local account) that can give 1312. The documented example `nas-server\aambackup`
+  (`docs/answers.sample.json`) already has the host part. Unproven: whether this is the cause of the 1312 seen earlier on
+  the real NAS (CONTEXT, "To be checked"). Suggested: install/doctor could warn when `nas_username` has no `HOST\` or
+  `DOMAIN\` part (owner decision; P217 freeze).
+
+### F2. A failed NAS run leaves a QUEUED retry row that blocks the next foreground `aam run`
+
+- Smoke run 9 (backup nas, manual, 10:45:39, FAILED AAM-NAS-07 after 3 connect retries) wrote run 10:
+  `{'id': 10, 'job': 'backup', 'target': 'nas', 'fy': 'FY26-27', 'trigger': 'retry', 'reason': 'transport',
+  'scheduled_for': '2026-12-04T10:45:39+05:30', 'status': 'QUEUED'}`.
+- The service was stopped and disabled (as in this test), so nothing picked it up. The next foreground run,
+  `aam --lab-file E:\aam_scale\smoke\aam_lab\lab.toml run backup --target nas` at 10:49:57, exited 1 at once with
+  `Run failed: runner: an occurrence of this (job, target) is QUEUED or RUNNING` (`E:\aam_scale\smoke\launcher\nas_churn.out.err`).
+- Reading: with the service running the retry would run within a minute, so in production this mostly matters when a
+  person runs `aam run` by hand while the service is stopped (support by remote desktop, P218-style manual runs). The
+  message does not say that the queued row is a retry or how to clear it. Not triaged: whether `run` in foreground
+  should take over a queued retry of the same (job, target). The row is still in the smoke DB for inspection.
