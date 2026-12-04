@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"aam/internal/core/faults"
+	"aam/internal/buildinfo"
 	"aam/internal/runlog"
 	"aam/internal/store"
 	"aam/internal/winsys"
@@ -118,9 +119,16 @@ func pruneOldFiles(dir, prefix, suffix string, cutoff time.Time) ([]string, erro
 		} else if !strings.HasSuffix(name, suffix) {
 			continue
 		}
-		fi, err := e.Info()
+		info, err := e.Info()
 		if err != nil {
 			continue
+		}
+		t := info.ModTime()
+		if prefix != "" {
+			// A rename keeps the old mtime, so a name that carries its own IST stamp is dated by the name.
+			if ts, perr := time.ParseInLocation("20060102-150405", strings.TrimPrefix(key, prefix), buildinfo.IST()); perr == nil {
+				t = ts
+			}
 		}
 		g := groups[key]
 		if g == nil {
@@ -128,8 +136,8 @@ func pruneOldFiles(dir, prefix, suffix string, cutoff time.Time) ([]string, erro
 			groups[key] = g
 		}
 		g.names = append(g.names, name)
-		if fi.ModTime().After(g.mod) {
-			g.mod = fi.ModTime()
+		if t.After(g.mod) {
+			g.mod = t
 		}
 	}
 	var newest *group
