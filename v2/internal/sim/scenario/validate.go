@@ -249,7 +249,7 @@ func (s *Scenario) Validate() error {
 			}
 			// The day verdict's words (timeline.CompareStatus): ok, none, fail, any, ?, or a word that must be in a
 			// pass status (a fault code such as AAM-NAS-01, or a reason such as budget); the older status names too.
-			if !contains([]string{"SUCCESS", "PARTIAL", "SKIPPED_FILES", "FAILED", "BLOCKED", "MISSED", "VERIFIED", "NONE",
+			if !contains([]string{"SUCCESS", "PARTIAL", "SKIPPED_FILES", "FAILED", "BLOCKED", "MISSED", "ABANDONED", "VERIFIED", "NONE",
 				"ok", "none", "fail", "any", "?"}, st) && !statusWordRe.MatchString(st) {
 				add("expectations[%d].statuses.%s: unknown status %q", i, target, st)
 			}

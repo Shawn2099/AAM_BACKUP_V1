@@ -107,7 +107,7 @@ func checkL20F6(t *testing.T, s *Scenario) {
 			if e.Day != 4 {
 				t.Errorf("day %d: deny_file outside the day-4 regression guard", e.Day)
 			}
-			if st := s.expectedOn(e.Day + 1); st["nas"] != "" || st["cloud"] != "" {
+			if st := s.expectedOn(e.Day + 1); (st["nas"] != "" && st["nas"] != "ok") || (st["cloud"] != "" && st["cloud"] != "ok") {
 				t.Errorf("day %d: the deny_file guard must expect SUCCESS (ok), got %v", e.Day, st)
 			}
 		case e.Actor == "office" && e.Event == "lock_file":

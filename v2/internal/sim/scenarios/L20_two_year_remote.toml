@@ -775,6 +775,7 @@ note = 'Sunday: the cloud full check night (P208)'
 # row of lab day 4 (2026-12-07, Mon)
 [[expectations]]
 day = 5
+statuses = { nas = 'ok', cloud = 'ok' }
 note = 'night 4: the denied file is still read (SeBackupPrivilege, triage F6): both SUCCESS, the new version copied (judge); no mail'
 
 # row of lab day 5 (2026-12-08, Tue)
@@ -785,6 +786,7 @@ note = 'night 5: deletions applied, in _versions on the NAS (P46); one DEL-01 pe
 # row of lab day 6 (2026-12-09, Wed)
 [[expectations]]
 day = 7
+statuses = { nas = 'ABANDONED' }
 mails = ["AAM-DEL-01", "AAM-DEL-01"]
 note = 'the two held DEL-01 go after 09:00 (SAFE-5), once each; night 6: Windows recovery restarts the service, sweep abandons the cut run, NAS rerun cleans partials (P202) and is good; RUN-04 held and closed without mail'
 
@@ -818,6 +820,7 @@ note = 'NAS back at 20:00: catch-up good; cloud check finds and recopies the dam
 # row of lab day 11 (2026-12-14, Mon)
 [[expectations]]
 day = 12
+statuses = { nas = 'SKIPPED_FILES', cloud = 'SKIPPED_FILES' }
 mails = ["AAM-CLK-03", "RESOLVED:AAM-CLK-03", "AAM-NAM-01"]
 note = 'clock pause one critical + resolved (P188); night: SKIPPED_FILES, NAM-01 once for the year folder (P184)'
 

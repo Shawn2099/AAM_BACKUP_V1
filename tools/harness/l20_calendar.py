@@ -63,13 +63,17 @@ row("2026-12-05", note="Saturday: the NAS full check night (P208)")
 row("2026-12-06", note="Sunday: the cloud full check night (P208)")
 ev("2026-12-07", "11:15", "office", "deny_file", {"hours": 20.0, "change": True, "year": "FY26-27"},
    "regression guard (F6): a partner denies read on a changed FY26-27 file; the service reads with SeBackupPrivilege")
-row("2026-12-07", note="night 4: the denied file is still read (SeBackupPrivilege, triage F6): both SUCCESS, the new version copied (judge); no mail")
+# A4 (Fable plan 2026-12-04): explicit statuses where the note names the outcome (since F4 the default "ok" means
+# every row SUCCESS, so a note alone can hide an expectation).
+row("2026-12-07", nas="ok", cloud="ok", note="night 4: the denied file is still read (SeBackupPrivilege, triage F6): both SUCCESS, the new version copied (judge); no mail")
 ev("2026-12-08", "16:40", "office", "mass_delete", {"files": 40, "year": "FY26-27"}, "whole client folders deleted by mistake, over the limit (SAFE-4)")
 ev("2026-12-08", "21:00", "mail", "down", {"hours": 12.0}, "mail server down over the night")
 row("2026-12-08", note="night 5: deletions applied, in _versions on the NAS (P46); one DEL-01 per destination, held (mail down)")
 row("2026-12-09", mails=["AAM-DEL-01", "AAM-DEL-01"], note="the two held DEL-01 go after 09:00 (SAFE-5), once each")
 ev("2026-12-09", "22:00", "server", "power_cut", {"after_step": "S7a", "edge": "start", "target": "nas", "delay_s": 0.0}, "power cut at the NAS transfer start")
-row("2026-12-09", note="night 6: Windows recovery restarts the service, sweep abandons the cut run, NAS rerun cleans partials (P202) and is good; RUN-04 held and closed without mail")
+# A4: the cut row is closed ABANDONED by the start sweep, then the NAS rerun runs that night ("did not complete",
+# ARCHITECTURE s9 status table); the word must be in one NAS row. Whether the rerun is SUCCESS is judged by the files.
+row("2026-12-09", nas="ABANDONED", note="night 6: Windows recovery restarts the service, sweep abandons the cut run, NAS rerun cleans partials (P202) and is good; RUN-04 held and closed without mail")
 ev("2026-12-10", "20:00", "nas", "unreachable", {"hours": 72.0}, "NAS off/cut for 3 nights")
 row("2026-12-10", mails=["AAM-NAS-01"], nas="AAM-NAS-01", note="NAS fails (NAS-01, one mail); cloud good")
 row("2026-12-11", mails=["~AAM-SYS-03"], nas="AAM-NAS-01", note="morning check names the NAS (one mail, P201); NAS still off: no new mail (P164)")
@@ -80,7 +84,8 @@ row("2026-12-13", mails=["RESOLVED:AAM-NAS-01", "~RESOLVED:AAM-SYS-03"], cloud="
 ev("2026-12-14", "11:00", "office", "bad_name", {"kind": "dot", "year": "FY26-27"}, "a scanner saves a name ending in a dot (P159)")
 ev("2026-12-14", "12:00", "clock", "jump", {"by": "+30d"}, "machine clock a month ahead")
 ev("2026-12-14", "13:00", "clock", "fix", {}, "clock fixed")
-row("2026-12-14", mails=["AAM-CLK-03", "RESOLVED:AAM-CLK-03", "AAM-NAM-01"],
+# A4: the name ending in a dot is skipped, the pass SKIPPED_FILES on both (CFG-7, ARCHITECTURE s5 P159/P184).
+row("2026-12-14", mails=["AAM-CLK-03", "RESOLVED:AAM-CLK-03", "AAM-NAM-01"], nas="SKIPPED_FILES", cloud="SKIPPED_FILES",
     note="clock pause one critical + resolved (P188); night: SKIPPED_FILES, NAM-01 once for the year folder (P184)")
 ev("2026-12-15", "10:00", "office", "bad_name_fix", {}, "the name is fixed")
 ev("2026-12-15", "22:50", "nettime", "wrong", {"by": "+1d", "hours": 0.75}, "internet time a day wrong at the schedule")
@@ -338,7 +343,9 @@ if "--lane" in sys.argv:
         sys.exit(f"--lane {short!r}: expected L20 plus one letter (L20b)")
     for old, new in (('name = "L20_two_year_remote"', f'name = "{short}_two_year_remote"'),
                      ("source_folder = 'aam_sim\\L20\\source'", f"source_folder = 'aam_sim\\{short}\\source'"),
-                     ("\\aam_nas\\aam_sim_L20'", f"\\aam_nas\\aam_sim_{short}'")):
+                     ("\\aam_nas\\aam_sim_L20'", f"\\aam_nas\\aam_sim_{short}'"),
+                     # its own lab index (ports, lab object numbers), so two lanes never share one: L20b 61, L20c 62
+                     ("index = 60\n", f"index = {60 + ord(short[-1]) - ord('a')}\n")):
         if header.count(old) != 1:
             sys.exit(f"--lane: header line {old!r} not found exactly once")
         header = header.replace(old, new)
