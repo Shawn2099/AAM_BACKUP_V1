@@ -453,6 +453,21 @@ func Judge(o Options) (*Result, *Ledger, error) {
 		return false
 	}
 
+	// keptByRename: p was renamed away at the source and the same content sits at its new name, in main
+	// or in _versions there. The product renames on the destination (--track-renames, P174), so nothing
+	// is copied and `_versions` stays empty.
+	keptByRename := func(p, sha string) bool {
+		for _, to := range j.RenamedTo(p, o.End) {
+			if f, ok := dest.lookup(to); ok && f.sha == sha {
+				return true
+			}
+			if inVersions(to, sha) {
+				return true
+			}
+		}
+		return false
+	}
+
 	// Deletions: deleted before the run, not back during it.
 	for _, d := range j.DeletedBefore(o.Start) {
 		if ignored(d.Path) || !j.Between(d.Path, o.Start, o.End).Gone() {
@@ -467,7 +482,7 @@ func Judge(o Options) (*Result, *Ledger, error) {
 		if o.Versions != "" {
 			e, ok := lastSeen[strings.ToLower(d.Path)]
 			expired := ok && o.RetentionDays > 0 && e.LastSeen.Before(o.End.Add(-time.Duration(o.RetentionDays)*24*time.Hour))
-			if ok && !expired && !inVersions(d.Path, e.SHA256) {
+			if ok && !expired && !inVersions(d.Path, e.SHA256) && !keptByRename(d.Path, e.SHA256) {
 				add(&del, Offender{Path: d.Path, Problem: "deleted file's last backed-up version is not in _versions", Expected: []string{e.SHA256}})
 			}
 		}
@@ -522,7 +537,7 @@ func Judge(o Options) (*Result, *Ledger, error) {
 			if f, ok := dest.lookup(e.Path); ok && f.sha == e.SHA256 {
 				continue
 			}
-			if inVersions(e.Path, e.SHA256) {
+			if inVersions(e.Path, e.SHA256) || keptByRename(e.Path, e.SHA256) {
 				continue
 			}
 			add(&lost, Offender{Path: e.Path, Problem: "a version backed up earlier (last seen " + buildinfo.TS(e.LastSeen) + ") is in neither main nor _versions", Expected: []string{e.SHA256}})

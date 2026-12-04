@@ -124,6 +124,26 @@ func TestUnreadable(t *testing.T) {
 	}
 }
 
+func TestRenamedTo(t *testing.T) {
+	j := build(t, func(w *Writer) {
+		act(w, Rec{Op: OpWrite, Path: "A/x.pdf", SHA256: "s1", Size: 1}, 0, "")
+		act(w, Rec{Op: OpRename, Path: "A/x.pdf", To: "A/y.pdf"}, 10, "")
+		act(w, Rec{Op: OpRename, Path: "A", To: "B", Dir: true}, 20, "")
+		act(w, Rec{Op: OpRename, Path: "B/y.pdf", To: "B/z.pdf"}, 30, "boom")
+		act(w, Rec{Op: OpRename, Path: "B/y.pdf", To: "B/w.pdf"}, 40, "")
+	})
+	cases := []struct {
+		min  int
+		want string
+	}{{5, ""}, {15, "A/y.pdf"}, {25, "B/y.pdf"}, {35, "B/y.pdf"}, {45, "B/w.pdf"}}
+	for _, c := range cases {
+		got := j.RenamedTo("A/x.pdf", at(c.min))
+		if c.want == "" && len(got) != 0 || c.want != "" && (len(got) != 1 || got[0] != c.want) {
+			t.Errorf("min %d: %v, want %q", c.min, got, c.want)
+		}
+	}
+}
+
 func TestTornLineAndResume(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "j.jsonl")
 	w, _ := Create(p)
