@@ -37,8 +37,9 @@ func TestVER001_020_DecideDaily(t *testing.T) {
 	})
 
 	t.Run("VER-004 exit 0 no diff file", func(t *testing.T) {
+		// Review R1-5: an unreadable diff file proves nothing; it is never a pass (was: Pass).
 		v := verify.DecideDaily(verify.DailyInput{Exit: 0, DiffParsed: false})
-		if !v.Pass {
+		if v.Pass || v.Reason != "could_not_check" || v.Fault != "AAM-CHK-02" {
 			t.Fatalf("%+v", v)
 		}
 	})

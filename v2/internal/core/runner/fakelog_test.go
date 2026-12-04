@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"strings"
 	"sync"
 
 	"aam/internal/core/runner"
@@ -48,6 +49,9 @@ func (l *logWriter) Run(ctx context.Context, req rclone.Request) (rclone.Result,
 		// The destination test write (P149) succeeds unless a test scripts it with its own tool.
 		return rclone.Result{Step: req.Step, Exit: 0}, nil
 	}
+	if req.Step == "check" {
+		return l.runCheck(ctx, req)
+	}
 	sync := req.Step == "transfer" || req.Step == "rerun"
 	var rec *copyRecorder
 	if sync {
@@ -69,6 +73,35 @@ func (l *logWriter) Run(ctx context.Context, req rclone.Request) (rclone.Result,
 		}
 	}
 	writeFakeLog(path, res, rec.paths, nas)
+	return res, err
+}
+
+// runCheck runs the fake's quick check. A clean check (exit 0) that wrote no --combined file gets the one real
+// rclone writes: "= <path>" for every file of the --files-from-raw list (the quick check passes only when every
+// copied file was compared, review R1-5). A fake that wrote its own file is left alone.
+func (l *logWriter) runCheck(ctx context.Context, req rclone.Request) (rclone.Result, error) {
+	res, err := l.inner.Run(ctx, req)
+	if err != nil || res.Exit != 0 || res.Killed != "" || res.SpawnErr != nil {
+		return res, err
+	}
+	comb, list := argAfter(req.Args, "--combined"), argAfter(req.Args, "--files-from-raw")
+	if comb == "" || list == "" {
+		return res, err
+	}
+	if fi, serr := os.Stat(comb); serr == nil && fi.Size() > 0 {
+		return res, err
+	}
+	b, rerr := os.ReadFile(list)
+	if rerr != nil {
+		return res, err
+	}
+	var out strings.Builder
+	for _, p := range strings.Split(strings.TrimRight(string(b), "\n"), "\n") {
+		if p != "" {
+			out.WriteString("= " + p + "\n")
+		}
+	}
+	_ = os.WriteFile(comb, []byte(out.String()), 0o600)
 	return res, err
 }
 

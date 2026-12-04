@@ -257,6 +257,10 @@ func TestGRD040_046_G1(t *testing.T) {
 		{"GRD-044 no file dest 1", guard.Walk{}, 1, "BLOCK", "AAM-SRC-03", guard.G1Block},
 		{"GRD-045 no file dest 0", guard.Walk{}, 0, "PASS", "", guard.G1NothingToDo},
 		{"GRD-046 Missing + FirstFile", guard.Walk{Missing: true, FirstFile: "a.txt"}, 0, "FAIL", "AAM-SRC-01", guard.G1Fail},
+		// R1-7: no file found but sub-folders could not be listed: the source was not measured.
+		{"R1-7 no file, skipped dirs, dest 0", guard.Walk{SkippedDirs: 1}, 0, "FAIL", "AAM-SRC-02", guard.G1Fail},
+		{"R1-7 no file, skipped dirs, dest 5", guard.Walk{SkippedDirs: 2}, 5, "FAIL", "AAM-SRC-02", guard.G1Fail},
+		{"R1-7 file found, skipped dirs (P70)", guard.Walk{FirstFile: "a.txt", SkippedDirs: 1}, 5, "PASS", "", guard.G1Pass},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

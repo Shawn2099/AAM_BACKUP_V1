@@ -31,6 +31,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"os"
 	"runtime/debug"
 	"sort"
 	"strconv"
@@ -81,6 +82,8 @@ type backupRun struct {
 	snap          RunSnapshot
 	prepared      bool // S5 ended ok: the destination was reached
 	markerOK      bool
+	targetOK      bool // the marker guard gave PASS or ADOPTED on a pass: the destination is ours (purge, R1-6)
+	writeFailed   bool // a row's state could not be written (store error): the worker backs off (R1-3)
 	serial        map[string]any
 	tw            *testWriteResult
 	fyActions     bool
@@ -110,6 +113,13 @@ func (r *Runner) executeBackupRun(ctx context.Context, first store.Run) {
 	}
 	bctx := context.WithValue(ctx, endBatchKey{}, b.batch)
 	b.run(bctx)
+	if b.writeFailed {
+		// A row's state could not be written (disk full, database locked or damaged): its row may still be QUEUED
+		// and the worker would pick it again at once, for ever. Wait a tick first, as the audit path does (R1-3).
+		r.d.Log.Error("backup run state not written; waiting a tick before the queue is read again", applog.KeyEvent, applog.EvRunEnd,
+			applog.KeyRunID, first.ID, "wait_s", int64(TickInterval/time.Second))
+		_ = r.d.Sleep(ctx, TickInterval)
+	}
 }
 
 // runnableOccurrenceRows returns first and every other QUEUED row of its occurrence that may run now, in id
@@ -307,6 +317,9 @@ func (b *backupRun) startRow(ctx context.Context, p *passRow, now time.Time) {
 		return tx.SetPhase(ctx, p.row.ID, "prepare")
 	}); err != nil {
 		r.d.Log.Error("mark running failed", applog.KeyEvent, applog.EvRunStart, applog.KeyRunID, p.row.ID, "err", err.Error())
+		// The row stays QUEUED and is tried again a tick later: its new, empty run folder goes, so a store that
+		// cannot be written does not leave a folder per attempt (R1-3).
+		_ = os.Remove(rdir.Path)
 		b.finishPass(ctx, p, failTerm(faults.CodeSYS13), false, nil, "mark_running")
 		return
 	}
@@ -687,6 +700,11 @@ func (b *backupRun) recordPass(ctx context.Context, p *passRow, term store.Termi
 		traceData["fault"] = *term.FaultCode
 	}
 	if err != nil {
+		// The worker backs off only when the row did not end: a refused status may have been written as the
+		// FAILED fallback (finishTerminalRetry). A row that cannot be read back counts as not ended.
+		if cur, gerr := b.r.d.Store.GetRun(wctx, p.row.ID); gerr != nil || !status.IsTerminal(status.Status(cur.Status)) {
+			b.writeFailed = true
+		}
 		traceData["write_error"] = err.Error()
 		s7f.end(flowtrace.Fail, "terminal_write", traceData)
 		return
@@ -883,6 +901,9 @@ func (b *backupRun) purge(ctx context.Context, stopped bool) map[string]any {
 		return map[string]any{"ran": false, "why": "stop"}
 	case !b.prepared:
 		return map[string]any{"ran": false, "why": "destination_not_reached"}
+	case !b.targetOK:
+		// SAFE-2: a destination whose marker is not this install's is not written to, purge included (R1-6).
+		return map[string]any{"ran": false, "why": "marker_not_confirmed"}
 	}
 	if allowed, why := guard.PurgeAllowed(b.clockKind); !allowed {
 		return map[string]any{"ran": false, "why": why}
