@@ -282,7 +282,7 @@ function StepListing($out) {
 }
 
 function StepCollect($out) {
-    $code = RunTimed $Python ("-I `"$Kit\scale_collect.py`" `"$Home_`" `"$Launcher`" `"$Evidence\collect`"") $out $false
+    $code = RunTimed $Python ("-I `"$Kit\scale_collect.py`" `"$Home_`" `"$Launcher`" `"$Evidence\collect`" `"$Evidence\samples_$Name.csv`"") $out $false
     foreach ($d in @('trace', 'run_logs', 'logs', 'reports')) {
         $src = Join-Path $Home_ $d
         if (Test-Path $src) { & robocopy.exe $src (Join-Path $Evidence "home_$d") /E /R:1 /W:1 /NP /NFL /NDL | Out-Null }

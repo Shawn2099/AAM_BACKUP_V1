@@ -1,6 +1,6 @@
 """Collects the scale test's per-step times from the lab program's own records (read only).
 
-    python -I scale_collect.py <lab home> <launcher folder> <out folder>
+    python -I scale_collect.py <lab home> <launcher folder> <out folder> [samples.csv]
 
 Reads <home>\\trace\\*.jsonl (flow trace: S1..S10 start/end edges), <home>\\run_logs\\*\\commands.jsonl (every
 rclone call with its step and duration_ms) and the runs table of <home>\\aam.db (opened read only). Writes
@@ -99,8 +99,57 @@ def within(t, a, b):
     return a <= x <= b
 
 
+def load_samples(path):
+    rows = []
+    if path and os.path.exists(path):
+        import csv
+        with open(path, encoding="ascii", errors="replace") as f:
+            for r in csv.DictReader(f):
+                try:
+                    r["t"] = datetime.strptime(r["time"], "%Y-%m-%d %H:%M:%S").timestamp()
+                except ValueError:
+                    continue
+                rows.append(r)
+    return rows
+
+
+def fnum(x):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def sample_summary(rows, a, b):
+    """Resource use inside one launcher step: peak memory per process name, CPU seconds used (per pid, last
+    minus first sample), mean machine CPU and disk busy."""
+    inside = [r for r in rows if a <= r["t"] <= b]
+    if not inside:
+        return None
+    mach = [r for r in inside if r["kind"] == "machine"]
+    procs = [r for r in inside if r["kind"] == "proc"]
+    out = {"samples": len(mach)}
+    if mach:
+        out["machine_cpu_pct_mean"] = round(sum(fnum(r["machine_cpu_pct"]) for r in mach) / len(mach), 1)
+        out["disk_busy_pct_mean"] = round(sum(min(100.0, fnum(r["disk_busy_pct"])) for r in mach) / len(mach), 1)
+    by = {}
+    for r in procs:
+        by.setdefault(r["name"], {}).setdefault(r["pid"], []).append(r)
+    for name, pids in by.items():
+        # CPU used inside the step: a process already sampled before the step counts from its first sample in it.
+        before = {r["pid"] for r in rows if r["t"] < a and r["kind"] == "proc"}
+        cpu = sum(fnum(v[-1]["cpu_s"]) - (fnum(v[0]["cpu_s"]) if pid in before else 0.0) for pid, v in pids.items())
+        out[name] = {"processes": len(pids), "cpu_s": round(cpu, 1),
+                     "peak_ws_mb": max(fnum(r["ws_mb"]) for v in pids.values() for r in v),
+                     "peak_private_mb": max(fnum(r["private_mb"]) for v in pids.values() for r in v),
+                     "read_mb": round(sum(fnum(v[-1]["read_mb"]) for v in pids.values()), 0),
+                     "write_mb": round(sum(fnum(v[-1]["write_mb"]) for v in pids.values()), 0)}
+    return out
+
+
 def main():
     home, launcher, out = sys.argv[1], sys.argv[2], sys.argv[3]
+    samples = load_samples(sys.argv[4] if len(sys.argv) > 4 else "")
     os.makedirs(out, exist_ok=True)
     spans, cmds, runs, steps = load_trace(home), load_commands(home), load_runs(home), load_steps(launcher)
     result = {"steps": [], "runs": runs}
@@ -111,11 +160,14 @@ def main():
         a, b = ts(st["start"]).timestamp(), ts(st["end"]).timestamp()
         s_in = [s for s in spans if within(s["start"], a, b)]
         c_in = [c for c in cmds if c.get("time") and within(c["time"], a, b)]
-        result["steps"].append({"launcher_step": st, "spans": s_in, "commands": c_in})
+        res = sample_summary(samples, a, b)
+        result["steps"].append({"launcher_step": st, "spans": s_in, "commands": c_in, "resources": res})
         md.append("## %s: %.1f min, exit %s" % (st["name"], st.get("minutes", 0), st.get("exit")))
         if st.get("note"):
             md.append("")
             md.append(st["note"])
+        if res:
+            md += ["", "Resources: " + json.dumps(res)]
         if s_in:
             md += ["", "| S-step | target | fy | part | seconds | outcome | reason |", "|---|---|---|---|---|---|---|"]
             for s in s_in:
