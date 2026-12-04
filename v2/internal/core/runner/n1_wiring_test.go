@@ -7,6 +7,7 @@ package runner_test
 import (
 	"context"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -45,7 +46,7 @@ var _ notify.UnnotifiedSweeper = (*notify.Notifier)(nil)
 func TestN1Wiring_LostRunEndSweptAfterRestart(t *testing.T) {
 	k := &killedNotifier{}
 	g := newPipeRig(t, pipeOpts{notify: k, probe: unreadable})
-	sends := 0
+	var sends atomic.Int32
 	cfg := g.cfg
 	cfg.Notifications.Alerts = []string{"alerts@example.test"}
 	k.Notifier = notify.New(notify.Deps{
@@ -53,7 +54,7 @@ func TestN1Wiring_LostRunEndSweptAfterRestart(t *testing.T) {
 		Config:  func() *config.Config { return cfg },
 		Secrets: func() (secrets.Secrets, error) { return secrets.Secrets{SMTPPassword: "pw"}, nil },
 		Send: func(context.Context, mail.Settings, string, mail.Mail) mail.Result {
-			sends++
+			sends.Add(1)
 			return mail.Result{Outcome: mail.SENT, Attempts: 1}
 		},
 		EventLog: nopEventLog{},
@@ -73,21 +74,34 @@ func TestN1Wiring_LostRunEndSweptAfterRestart(t *testing.T) {
 	if k.lost != 1 {
 		t.Fatalf("the run end was not lost (%d)", k.lost)
 	}
-	if inc := openIncidents(t, g, "cloud"); len(inc) != 0 || sends != 0 {
-		t.Fatalf("before the sweep: incidents %+v, mails %d", inc, sends)
+	if inc := openIncidents(t, g, "cloud"); len(inc) != 0 || sends.Load() != 0 {
+		t.Fatalf("before the sweep: incidents %+v, mails %d", inc, sends.Load())
 	}
-	// Restart: the sweep runs once the row has settled.
+	// Restart: the service starts the runner once the row has settled. Runner.Run sweeps at start (light
+	// worker) and again next to Flush; the incident must come from there, not from a direct call.
 	g.env.Clock.Advance(notify.SweepSettle)
-	n, err := k.Notifier.SweepUnnotified(context.Background(), g.env.Clock.Now())
-	if err != nil || n != 1 {
-		t.Fatalf("sweep = %d, %v; want 1 row", n, err)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = g.r.Run(ctx)
+	}()
+	var inc []store.Incident
+	for wait := time.Now().Add(5 * time.Second); time.Now().Before(wait); time.Sleep(20 * time.Millisecond) {
+		if inc = openIncidents(t, g, "cloud"); len(inc) > 0 && sends.Load() > 0 {
+			break
+		}
 	}
-	inc := openIncidents(t, g, "cloud")
+	// Let the loop's second sweep (next to Flush) run too: it must not raise or mail again.
+	time.Sleep(200 * time.Millisecond)
+	cancel()
+	<-done
+	inc = openIncidents(t, g, "cloud")
 	if len(inc) != 1 || inc[0].FaultCode != faults.CodeSRC01 || inc[0].FY != "FY26-27" || inc[0].LastRunID == nil || *inc[0].LastRunID != rows[0].ID {
 		t.Fatalf("incidents = %+v", inc)
 	}
-	if sends != 1 {
-		t.Fatalf("mails = %d, want 1", sends)
+	if sends.Load() != 1 {
+		t.Fatalf("mails = %d, want 1", sends.Load())
 	}
 	if !strings.Contains(g.row(rows[0].ID).DetailJSON, `"notified":true`) {
 		t.Fatalf("row not marked notified: %s", g.row(rows[0].ID).DetailJSON)
@@ -95,8 +109,8 @@ func TestN1Wiring_LostRunEndSweptAfterRestart(t *testing.T) {
 	if n, err := k.Notifier.SweepUnnotified(context.Background(), g.env.Clock.Now().Add(time.Hour)); err != nil || n != 0 {
 		t.Fatalf("second sweep = %d, %v", n, err)
 	}
-	if sends != 1 {
-		t.Fatalf("mails after the second sweep = %d, want 1", sends)
+	if sends.Load() != 1 {
+		t.Fatalf("mails after the second sweep = %d, want 1", sends.Load())
 	}
 }
 

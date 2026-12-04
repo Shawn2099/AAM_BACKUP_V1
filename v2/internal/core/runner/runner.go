@@ -239,6 +239,7 @@ func (r *Runner) Run(ctx context.Context) error {
 		r.workerLoop(ctx, heavyJobs, r.heavyWake, false)
 	})
 	worker("light", func() {
+		r.sweepUnnotified(ctx) // #57: at service start
 		r.workerLoop(ctx, lightJobs, r.lightWake, true)
 	})
 	wg.Wait()
@@ -269,6 +270,7 @@ func (r *Runner) workerLoop(ctx context.Context, jobs []string, wake <-chan stru
 		}
 
 		if isLight && r.d.Notify != nil && ctx.Err() == nil {
+			r.sweepUnnotified(ctx) // #57
 			_ = r.d.Notify.Flush(ctx)
 		}
 
@@ -290,6 +292,17 @@ func (r *Runner) workerLoop(ctx context.Context, jobs []string, wake <-chan stru
 			t.Stop()
 		case <-t.C:
 		}
+	}
+}
+
+// sweepUnnotified raises the alert of a finished FAILED or BLOCKED row whose run end never reached notify (#57).
+func (r *Runner) sweepUnnotified(ctx context.Context) {
+	s, ok := r.d.Notify.(notify.UnnotifiedSweeper)
+	if !ok || ctx.Err() != nil {
+		return
+	}
+	if _, err := s.SweepUnnotified(ctx, r.now()); err != nil && r.d.Log != nil {
+		r.d.Log.Warn("unnotified sweep failed", applog.KeyEvent, applog.EvIncident, "err", err.Error())
 	}
 }
 
