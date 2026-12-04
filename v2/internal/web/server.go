@@ -15,11 +15,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"log/slog"
 	"net"
 	"net/http"
 	"runtime/debug"
 	"strings"
+	"sync"
 	"time"
 
 	"aam/internal/config"
@@ -60,6 +62,9 @@ type ServerDeps struct {
 	Runner    Enqueuer              // spec 07 runner.Runner satisfies it
 	Jobs      func() []sched.JobRow // spec 08 job table
 	Restart   func() error          // app.RequestRestart (spec 26 s6.8)
+	// Uptime is the service's running time. POST /settings/restart restarts nothing while it is under 2 minutes (R1).
+	// Nil turns that guard off.
+	Uptime func() time.Duration
 	// SecretSaved runs after a secret is stored from the dashboard; app rewrites last_good_alerts.json with it so
 	// the watchdog's fallback mail holds the new SMTP password (R4-9). May be nil.
 	SecretSaved func()
@@ -198,8 +203,82 @@ func (s *Server) httpServer(cert tls.Certificate) *http.Server {
 			MinVersion:   tls.VersionTLS12,
 			Certificates: []tls.Certificate{cert},
 		},
-		ErrorLog: slog.NewLogLogger(s.log.Handler(), slog.LevelWarn),
+		ErrorLog: log.New(newServerErrorLog(s.log, s.now), "", 0),
 	}
+}
+
+// tlsHandshakePrefix starts the line net/http logs for a failed TLS handshake.
+const tlsHandshakePrefix = "http: TLS handshake error from "
+
+// handshakeLogEvery is how often a failed TLS handshake from one client address is logged at WARN (L9).
+const handshakeLogEvery = time.Hour
+
+// serverErrorLog is the http.Server ErrorLog (L9, CLI flow findings 2026-12-04). Every line goes to the app log at
+// WARN, except TLS handshake errors: a browser that rejects the self-signed certificate fails every few minutes,
+// so those are logged at WARN at most once per hour per client IP and at DEBUG otherwise.
+type serverErrorLog struct {
+	log  *slog.Logger
+	now  func() time.Time
+	mu   sync.Mutex
+	last map[string]time.Time // client IP -> last WARN line
+}
+
+func newServerErrorLog(l *slog.Logger, now func() time.Time) *serverErrorLog {
+	return &serverErrorLog{log: l, now: now, last: map[string]time.Time{}}
+}
+
+func (e *serverErrorLog) Write(p []byte) (int, error) {
+	msg := strings.TrimRight(string(p), "\r\n")
+	ip, ok := handshakeClient(msg)
+	if !ok {
+		e.log.Warn(msg)
+		return len(p), nil
+	}
+	if e.warnHandshake(ip, e.now()) {
+		e.log.Warn(msg, "repeats", "logged at most once per hour per client")
+	} else {
+		e.log.Debug(msg)
+	}
+	return len(p), nil
+}
+
+// warnHandshake reports whether a handshake error from ip at now is logged at WARN, and records it.
+func (e *serverErrorLog) warnHandshake(ip string, now time.Time) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if t, seen := e.last[ip]; seen && !now.Before(t) && now.Sub(t) < handshakeLogEvery {
+		return false
+	}
+	if len(e.last) >= 1024 {
+		// Bounded: drop the entries older than the hour; if all are recent, start again.
+		for k, t := range e.last {
+			if now.Sub(t) >= handshakeLogEvery || now.Before(t) {
+				delete(e.last, k)
+			}
+		}
+		if len(e.last) >= 1024 {
+			clear(e.last)
+		}
+	}
+	e.last[ip] = now
+	return true
+}
+
+// handshakeClient returns the client IP of a "http: TLS handshake error from <ip>:<port>: <reason>" line.
+func handshakeClient(msg string) (string, bool) {
+	rest, ok := strings.CutPrefix(msg, tlsHandshakePrefix)
+	if !ok {
+		return "", false
+	}
+	addr, _, ok := strings.Cut(rest, ": ")
+	if !ok {
+		return "", false
+	}
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return addr, true
+	}
+	return host, true
 }
 
 // dispatch is step 6: the mux. An unknown path is 404 and a wrong method on a known path is 405 with

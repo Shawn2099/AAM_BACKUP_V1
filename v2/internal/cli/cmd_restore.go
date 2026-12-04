@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -70,8 +69,7 @@ func waitBeforeClose(env Env) {
 // restoreVerb builds the restore.Env from config.toml, the secrets store, an rclone Tool and the production WinOps, then
 // returns the code of restore.Run unchanged (22 s6.1 step 5: restore is not refused here, restore.Run self-elevates).
 func restoreVerb(env Env, args []string) int {
-	flags := flag.NewFlagSet("restore", flag.ContinueOnError)
-	flags.SetOutput(env.Stderr)
+	flags := newVerbFlags(env, "restore")
 	if err := parseFlags(flags, args); err != nil {
 		return ExitUsage
 	}

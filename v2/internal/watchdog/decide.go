@@ -842,3 +842,84 @@ func DropFutureMissed(recorded map[string]time.Time, now time.Time, tolerate boo
 	}
 	return out, dropped
 }
+
+// PassSummary is what one pass saw and did, for the one-line summary of a hand-run `aam watchdog` (L6, CLI flow
+// findings 2026-12-04).
+type PassSummary struct {
+	QueryOK      bool
+	Service      winsys.State
+	HeartbeatOK  bool
+	HeartbeatAge time.Duration // now minus the heartbeat time; negative when the heartbeat is dated ahead
+	Maintenance  bool
+	Started      bool // the service was started (or was already starting) this pass
+	StartFailed  bool
+	Killed       bool
+	Alerts       []AlertKind // raised this pass ("missed" when the morning check found a missed backup)
+}
+
+// Summary is the one line printed by a hand-run `aam watchdog`, for example
+// "Watchdog: service running, heartbeat 1 min old; nothing to do."
+func Summary(s PassSummary) string {
+	var b strings.Builder
+	b.WriteString("Watchdog: ")
+	if s.QueryOK {
+		b.WriteString("service " + serviceWord(s.Service))
+	} else {
+		b.WriteString("service state unreadable")
+	}
+	switch {
+	case !s.HeartbeatOK:
+		b.WriteString(", no heartbeat")
+	case s.HeartbeatAge < 0:
+		b.WriteString(", heartbeat dated ahead of the clock")
+	default:
+		fmt.Fprintf(&b, ", heartbeat %d min old", int(s.HeartbeatAge/time.Minute))
+	}
+	if s.Maintenance {
+		b.WriteString(", maintenance flag present")
+	}
+	acted := false
+	if s.Started {
+		b.WriteString("; started the service")
+		acted = true
+	}
+	if s.StartFailed {
+		b.WriteString("; could not start the service")
+		acted = true
+	}
+	if s.Killed {
+		b.WriteString("; ended the frozen service process")
+		acted = true
+	}
+	if len(s.Alerts) > 0 {
+		names := make([]string, len(s.Alerts))
+		for i, a := range s.Alerts {
+			names[i] = string(a)
+		}
+		b.WriteString("; alerts: " + strings.Join(names, ", "))
+		acted = true
+	}
+	if !acted {
+		b.WriteString("; nothing to do")
+	}
+	b.WriteString(".")
+	return b.String()
+}
+
+func serviceWord(s winsys.State) string {
+	switch s {
+	case winsys.StateRunning:
+		return "running"
+	case winsys.StateStopped:
+		return "stopped"
+	case winsys.StateStartPending:
+		return "starting"
+	case winsys.StateStopPending:
+		return "stopping"
+	case winsys.StatePaused:
+		return "paused"
+	case winsys.StateNotInstalled:
+		return "not installed"
+	}
+	return "in an unknown state"
+}

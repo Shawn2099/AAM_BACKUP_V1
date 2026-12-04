@@ -350,6 +350,8 @@ func wwHasLogLine(lines []string, level string, needles ...string) bool {
 // APP-017 (26 s13): a restart request stops the service with code 9. The request is the real
 // one: an admin login, then POST /settings/restart (17 s6.11), which calls app.RequestRestart.
 func TestAPP017_RestartRequestStopsWithCode9(t *testing.T) {
+	// The restart is pressed seconds after the start; the just-started guard (R1) is checked in TestAPP017b.
+	app.DisableRestartGuard(t)
 	p := wwPaths(t)
 	addr := wwFreeAddr(t)
 	wwWriteConfig(t, p, addr)
@@ -381,8 +383,8 @@ func TestAPP017_RestartRequestStopsWithCode9(t *testing.T) {
 	}
 
 	restart := wwPost(t, client, base+"/settings/restart", url.Values{}, session)
-	if restart.code != http.StatusOK {
-		t.Fatalf("POST /settings/restart: status %d, want 200 (restarting page)", restart.code)
+	if restart.code != http.StatusSeeOther {
+		t.Fatalf("POST /settings/restart: status %d, want 303 to the restarting page (R1)", restart.code)
 	}
 
 	exit := svc.waitExit()
@@ -391,6 +393,49 @@ func TestAPP017_RestartRequestStopsWithCode9(t *testing.T) {
 	}
 	if !svc.el.has(101) {
 		t.Errorf("Event Log 101 (service stopped) not written: %v", svc.el.ids)
+	}
+}
+
+// TestAPP017b_RestartRightAfterStartRefused (R1, fix-batch-203): the real app passes its uptime to the dashboard, so
+// a restart POST in the first 2 minutes after the start (a resent form after a restart) answers "Restarted just
+// now; nothing to do." and the service keeps running.
+func TestAPP017b_RestartRightAfterStartRefused(t *testing.T) {
+	p := wwPaths(t)
+	addr := wwFreeAddr(t)
+	wwWriteConfig(t, p, addr)
+	const adminPW = "Admin-Pass-4417"
+	wwCreateDB(t, p, map[string]string{
+		store.KeyAdminHash:  wwHash(t, adminPW),
+		store.KeyViewerHash: wwHash(t, "Viewer-Pass-9034"),
+	})
+	wwCreateSecrets(t, p)
+
+	svc := wwStart(t, p)
+	svc.waitRunning()
+	wwWaitDialable(t, addr)
+	client := wwClient(t, p)
+	base := "https://" + addr
+
+	login := wwPost(t, client, base+"/login", url.Values{"password": {adminPW}, "next": {"/status"}}, nil)
+	var session *http.Cookie
+	for _, c := range login.cookies {
+		if c.Name == "aam_s" {
+			session = c
+		}
+	}
+	if session == nil {
+		t.Fatalf("admin login set no aam_s cookie (status %d)", login.code)
+	}
+
+	restart := wwPost(t, client, base+"/settings/restart", url.Values{}, session)
+	if restart.code != http.StatusConflict || !strings.Contains(restart.body, "Restarted just now; nothing to do.") {
+		t.Fatalf("POST /settings/restart right after the start: status %d, want 409 \"Restarted just now\" (body %q)",
+			restart.code, restart.body)
+	}
+	select {
+	case e := <-svc.done:
+		t.Fatalf("service exited (%+v) after a refused restart", e)
+	case <-time.After(3 * time.Second):
 	}
 }
 
@@ -628,8 +673,8 @@ func TestINTAPP002_RestartViaFailureActions(t *testing.T) {
 	if session == nil {
 		t.Fatal("admin login on the VM set no aam_s cookie")
 	}
-	if r := wwPost(t, client, base+"/settings/restart", url.Values{}, session); r.code != http.StatusOK {
-		t.Fatalf("POST /settings/restart on the VM: status %d, want 200", r.code)
+	if r := wwPost(t, client, base+"/settings/restart", url.Values{}, session); r.code != http.StatusSeeOther {
+		t.Fatalf("POST /settings/restart on the VM: status %d, want 303 (R1; 409 means the service started under 2 minutes ago)", r.code)
 	}
 
 	deadline := time.Now().Add(2 * time.Minute)

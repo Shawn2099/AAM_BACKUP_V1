@@ -218,21 +218,40 @@ func checkDatabase(ctx context.Context, rs *runState) Check {
 			daysSince(rs.now(), *restored)))
 	}
 	backups, err := store.ListBackups(rs.d.Paths.Root)
+	backupText := "recent backup present"
 	switch {
 	case err != nil:
 		warns = append(warns, "backups cannot be listed")
-	case !hasRecentBackup(backups, rs.now()):
+	case hasRecentBackup(backups, rs.now()):
+	case installedWithin(ctx, db, rs.now(), dbBackupMaxAge):
+		// L4 (CLI flow findings 2026-12-04): an install younger than 3 days may not have had its first daily
+		// database backup yet, so no backup is not a fault. An unknown install time keeps the WARN.
+		backupText = "no database backup yet (installed less than 3 days ago)"
+	default:
 		warns = append(warns, "no database backup younger than 3 days: check the daily backup")
 	}
 	if len(warns) > 0 {
 		return warnf("%s", strings.Join(warns, "; "))
 	}
-	return passf("opens, schema %d current, recent backup present", uv)
+	return passf("opens, schema %d current, %s", uv, backupText)
+}
+
+// dbBackupMaxAge is the age past which the newest database backup is too old (and the install-age grace of L4).
+const dbBackupMaxAge = 3 * 24 * time.Hour
+
+// installedWithin reports whether installed_at is known and less than d before now.
+func installedWithin(ctx context.Context, db *store.DB, now time.Time, d time.Duration) bool {
+	inst, err := db.GetTime(ctx, store.KeyInstalledAt)
+	if err != nil || inst == nil {
+		return false
+	}
+	age := now.Sub(*inst)
+	return age >= 0 && age < d
 }
 
 func hasRecentBackup(backups []store.BackupFile, now time.Time) bool {
 	for _, b := range backups {
-		if now.Sub(b.Date) < 3*24*time.Hour {
+		if now.Sub(b.Date) < dbBackupMaxAge {
 			return true
 		}
 	}

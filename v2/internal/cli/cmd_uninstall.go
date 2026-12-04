@@ -9,8 +9,7 @@ import (
 )
 
 func cmdUninstall(env Env, args []string) int {
-	fs := flag.NewFlagSet("uninstall", flag.ContinueOnError)
-	fs.SetOutput(env.Stderr)
+	fs := newVerbFlags(env, "uninstall")
 	keepData := fs.Bool("keep-data", true, "keep Root data directory")
 	purge := fs.Bool("purge", false, "remove Root data directory and service account")
 	yes := fs.Bool("yes", false, "confirm --purge without interactive prompt")

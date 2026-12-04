@@ -21,7 +21,12 @@ import (
 var supportBuild = support.Build
 
 // supportNamesWarning is printed on every run that includes client file and folder names (24 s6 step 3.9).
-const supportNamesWarning = "This bundle can contain the names of client files and folders. Send it only to support."
+// L7: config.toml is in every bundle, so both warnings name the e-mail addresses of the settings.
+const supportNamesWarning = "This bundle can contain the names of client files and folders, and it contains the e-mail addresses from the settings. Send it only to support."
+
+// supportAddressesWarning is printed with --no-filenames: the names are left out, the settings (with their e-mail
+// addresses) are not.
+const supportAddressesWarning = "This bundle contains the e-mail addresses from the settings. Send it only to support."
 
 // supportBundleUsage is the usage text of `aam support-bundle` (22 s6.1, 24 s6 step 3.9).
 const supportBundleUsage = "Usage: aam support-bundle [--out DIR] [--no-filenames]"
@@ -73,6 +78,8 @@ func cmdSupportBundle(env Env, args []string) int {
 	fmt.Fprintf(env.Stdout, "Support bundle written: %s\n", path)
 	if !*noNames {
 		fmt.Fprintln(env.Stdout, supportNamesWarning)
+	} else {
+		fmt.Fprintln(env.Stdout, supportAddressesWarning)
 	}
 	return ExitOK
 }

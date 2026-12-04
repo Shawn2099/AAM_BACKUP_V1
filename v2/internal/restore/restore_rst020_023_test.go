@@ -91,10 +91,31 @@ func TestRST020_ContainmentRefusals(t *testing.T) {
 		if err != nil {
 			t.Fatalf("checkDest error: %v", err)
 		}
-		if reason != notDriveMessage {
-			t.Errorf("checkDest(%q) reason = %q, want %q", dest, reason, notDriveMessage)
+		if reason != fullPathMessage {
+			t.Errorf("checkDest(%q) reason = %q, want %q", dest, reason, fullPathMessage)
 		}
 	})
+
+	// L8 (CLI flow findings 2026-12-04): only a network path gets the network message; a relative or
+	// drive-relative path is asked for in full.
+	for _, tc := range []struct{ dest, want string }{
+		{`Restore\Jan`, fullPathMessage},
+		{`.\out`, fullPathMessage},
+		{`D:`, fullPathMessage},
+		{`D:Restore`, fullPathMessage},
+		{`\\nas\share\Restore`, notDriveMessage},
+		{`//nas/share/Restore`, notDriveMessage},
+	} {
+		t.Run("form_"+tc.dest, func(t *testing.T) {
+			reason, _, err := s.checkDest(tc.dest)
+			if err != nil {
+				t.Fatalf("checkDest error: %v", err)
+			}
+			if reason != tc.want {
+				t.Errorf("checkDest(%q) reason = %q, want %q", tc.dest, reason, tc.want)
+			}
+		})
+	}
 
 	t.Run("refused_extended_length_prefix", func(t *testing.T) {
 		// \\?\ is not a drive path, so the drive-letter rule refuses it before containment runs.

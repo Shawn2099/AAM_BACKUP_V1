@@ -14,6 +14,18 @@ import (
 	"aam/internal/winsys"
 )
 
+// restartGuardOff turns the dashboard's just-started restart guard off (R1). Only tests that restart a service seconds
+// after its start set it (export_test.go).
+var restartGuardOff bool
+
+// restartGuardUptime is the uptime the dashboard's restart guard reads (R1), or nil when the guard is off.
+func (a *App) restartGuardUptime() func() time.Duration {
+	if restartGuardOff {
+		return nil
+	}
+	return a.uptime
+}
+
 // webDeps builds the web server's dependencies from the app's own components (26 s6.3, 17 s3.2).
 // Restart asks the service to stop with RestartExitCode (26 s6.8); SetConfig and Config are the live
 // config pointer (26 s6.6).
@@ -27,6 +39,7 @@ func (a *App) webDeps() web.ServerDeps {
 		Runner:    a.Runner,
 		Jobs:      sched.Jobs,
 		Restart:   a.RequestRestart,
+		Uptime:    a.restartGuardUptime(),
 		SecretSaved: func() {
 			if a.Notify == nil {
 				return

@@ -141,6 +141,9 @@ func runName(req runner.ManualRequest) string {
 	return req.Job + " " + req.Target
 }
 
+// queuedLine is printed after a request was queued for the running service.
+const queuedLine = "Queued. The service starts it within about a minute; follow it on the dashboard or with `aam status`."
+
 // runQueue hands the request to the running service (22 s6.2 step 3).
 func runQueue(ctx context.Context, env Env, req runner.ManualRequest) int {
 	res, err := env.Run.Enqueue(ctx, req)
@@ -171,7 +174,8 @@ func runQueue(ctx context.Context, env Env, req runner.ManualRequest) int {
 		return ExitOK
 	}
 	fmt.Fprintf(env.Stdout, "Queued %s (%d pass(es), first row %d)\n", runName(req), passes, first)
-	fmt.Fprintln(env.Stdout, "The service starts it within a minute.")
+	// M2 (CLI flow findings 2026-12-04): the CLI only queues; say so, and where to follow the run.
+	fmt.Fprintln(env.Stdout, queuedLine)
 	return ExitOK
 }
 

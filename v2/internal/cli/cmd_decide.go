@@ -59,8 +59,7 @@ const decideUsage = "Usage: aam decide <adopt_target|retire_folder|extend_final|
 
 // cmdDecide implements `aam decide` (22 s6.4).
 func cmdDecide(env Env, args []string) int {
-	fs := flag.NewFlagSet("decide", flag.ContinueOnError)
-	fs.SetOutput(env.Stderr)
+	fs := newVerbFlags(env, "decide")
 	targetName := fs.String("target", "", "backup target (cloud or nas)")
 	fyName := fs.String("fy", "", "financial year FYyy-yy, for the kinds that take one")
 	fromRun := fs.Int64("from-run", 0, "id of the run row the decision is based on (0 = newest)")

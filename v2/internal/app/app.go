@@ -67,6 +67,9 @@ type App struct {
 
 	cfg       atomic.Pointer[config.Config]
 	startTime time.Time
+	// uptime is this process's running time (the scheduler's startup grace clock); the dashboard's restart guard
+	// reads it too (R1).
+	uptime func() time.Duration
 
 	restartMu sync.Mutex
 	restartCh chan struct{}
@@ -193,6 +196,7 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 	if seams.mono != nil {
 		uptime = func() time.Duration { return mono() - monoAtCompose }
 	}
+	a.uptime = uptime
 	clockWatch := clockwatch.New(clockwatch.Deps{
 		Store:   db,
 		Notify:  a.Notify,

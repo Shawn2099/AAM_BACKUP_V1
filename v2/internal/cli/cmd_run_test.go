@@ -248,8 +248,8 @@ func TestCLI007_RunServiceRunningEnqueues(t *testing.T) {
 		t.Errorf("service running but lock or foreground used: %v", h.ops.calls)
 	}
 	if !strings.Contains(h.out.String(), "Queued backup cloud (1 pass(es), first row 7)") ||
-		!strings.Contains(h.out.String(), "The service starts it within a minute.") {
-		t.Errorf("stdout = %q, want the Queued line", h.out.String())
+		!strings.Contains(h.out.String(), "Queued. The service starts it within about a minute; follow it on the dashboard or with `aam status`.") {
+		t.Errorf("stdout = %q, want the Queued line and the M2 line (where to follow the run)", h.out.String())
 	}
 
 	// Light job and weekly_audit go through the same enqueue path (22 s5 row 1 "any").

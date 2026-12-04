@@ -345,8 +345,8 @@ func TestNTF047_049_OneOffAndSendTest(t *testing.T) {
 	}
 
 	outcomes, err := n.SendTest(ctx, false)
-	if err != nil || len(outcomes) != 1 || outcomes[0] != "SENT" {
-		t.Fatalf("SendTest equal lists = %v, err=%v", outcomes, err)
+	if err != nil || len(outcomes) != 1 || outcomes[0].Outcome != "SENT" || outcomes[0].List != "alerts+reports" {
+		t.Fatalf("SendTest equal lists = %+v, err=%v", outcomes, err)
 	}
 }
 

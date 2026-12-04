@@ -59,6 +59,8 @@ const (
 	nasOffMessage       = "The NAS is off or not reachable. Switch it on, or restore from the cloud."
 	liveDataMessage     = "Never restore into the live data."
 	notDriveMessage     = "Type a folder on this computer, such as D:\\Restore\\Jan. Network paths are not allowed."
+	fullPathMessage     = "Type a full path, for example D:\\Restore."
+	cancelledMessage    = "Cancelled. Nothing was restored."
 	notEmptyMessage     = "That folder is not empty. Choose an empty folder or a new one."
 	protectMessage      = "Could not protect the restore folder."
 	createMessage       = "Could not create the restore folder."
@@ -227,8 +229,9 @@ func Run(ctx context.Context, e Env) int {
 	switch {
 	case err == nil:
 	case errors.Is(err, errQuit):
-		fmt.Fprintln(s.out, nothingMessage)
-		code = exitFail
+		// M3: the user stopped it (q, end of input, or no YES): not a failure, so exit 0. Scripts and the Restore
+		// shortcut can tell it from a real failure, which stays exit 1.
+		fmt.Fprintln(s.out, cancelledMessage)
 	case errors.Is(err, errTooMany):
 		fmt.Fprintln(s.out, "Too many wrong answers. "+nothingMessage)
 		code = exitFail
@@ -256,8 +259,8 @@ func elevatedArgs() []string {
 func (s *session) elevate() int {
 	fmt.Fprintln(s.out, elevateMessage)
 	if strings.EqualFold(s.readLine(), "q") {
-		fmt.Fprintln(s.out, nothingMessage)
-		return exitFail
+		fmt.Fprintln(s.out, cancelledMessage)
+		return exitOK
 	}
 	exe, err := os.Executable()
 	if err == nil {
@@ -516,7 +519,7 @@ func (s *session) chooseDest() (string, bool, error) {
 // checkDest applies the destination rules (spec 23 s6.7). It returns a refusal reason, or "" with whether the folder exists.
 func (s *session) checkDest(dest string) (string, bool, error) {
 	if !driveRe.MatchString(dest) {
-		return notDriveMessage, false, nil
+		return destFormMessage(dest), false, nil
 	}
 	dest = filepath.Clean(dest)
 	if s.cfg.Source.Path != "" {
@@ -936,6 +939,15 @@ func pathElems(p string) []string {
 		}
 	}
 	return out
+}
+
+// destFormMessage is the refusal for a destination that is not a drive path (L8): a network path (\\host\share or
+// //host/share) is refused as such; anything else (a relative path, "D:" or "D:folder") is asked for in full.
+func destFormMessage(dest string) string {
+	if strings.HasPrefix(dest, `\\`) || strings.HasPrefix(dest, "//") {
+		return notDriveMessage
+	}
+	return fullPathMessage
 }
 
 // existingAncestor returns p or its nearest existing parent, for free-space queries.

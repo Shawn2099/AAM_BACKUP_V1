@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"strings"
@@ -13,8 +12,7 @@ import (
 )
 
 func cmdInstall(env Env, args []string) int {
-	fs := flag.NewFlagSet("install", flag.ContinueOnError)
-	fs.SetOutput(env.Stderr)
+	fs := newVerbFlags(env, "install")
 	answersPath := fs.String("answers", "", "path to setup answers JSON")
 	quiet := fs.Bool("quiet", false, "non-interactive")
 	reportPath := fs.String("report", "", "write installation report to file")

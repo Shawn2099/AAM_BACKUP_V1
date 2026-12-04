@@ -3,6 +3,7 @@ package cli
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"io"
 	"log/slog"
@@ -141,21 +142,34 @@ func Run(env Env, args []string) int {
 	verb := args[0]
 	rest := args[1:]
 
-	if verb == "-h" || verb == "--help" {
+	// L1: "help", "-h", "--help" and "/?" print the usage; "help <verb>" prints that verb's usage.
+	if isHelpWord(verb) || verb == "help" {
+		if verb == "help" && len(rest) > 0 {
+			if v, ok := verbByName(rest[0]); ok {
+				fmt.Fprintln(env.Stdout, v.usage)
+				return ExitOK
+			}
+		}
 		printUsage(env.Stdout)
+		return ExitOK
+	}
+
+	info, known := verbByName(verb)
+	if !known {
+		fmt.Fprintf(env.Stderr, "Unknown command %q.\n", verb)
+		printUsage(env.Stderr)
+		return ExitUsage
+	}
+
+	// L2: "<verb> -h" (or --help) prints the verb's usage and exits 0 for every verb, before the elevation gate, the
+	// log and any flag parsing: asking for help needs no administrator rights and changes nothing.
+	if wantsHelp(rest) {
+		fmt.Fprintln(env.Stdout, info.usage)
 		return ExitOK
 	}
 
 	if verb == "version" {
 		return cmdVersion(env, rest)
-	}
-
-	switch verb {
-	case "run", "status", "install", "uninstall", "rollback", "watchdog", "set-secret", "set-password", "mail-test", "decide", "doctor", "restore", "support-bundle":
-	default:
-		fmt.Fprintf(env.Stderr, "Unknown command %q.\n", verb)
-		printUsage(env.Stderr)
-		return ExitUsage
 	}
 
 	if verb != "watchdog" && verb != "restore" && !env.Win.IsElevated() {
@@ -168,7 +182,7 @@ func Run(env Env, args []string) int {
 	// does not open the log here: that open would print a WARN before the elevation prompt. The elevated copy opens it.
 	log, closeLog := applog.Discard(), func() {}
 	if (verb != "restore" || env.Win.IsElevated()) && verb != "watchdog" {
-		log, closeLog = openVerbLog(env)
+		log, closeLog = openVerbLog(env, verbLogConsole(env, verb))
 	}
 	defer func() { closeLog() }()
 	env.Log = log
@@ -213,14 +227,34 @@ func Run(env Env, args []string) int {
 	}
 }
 
-// openVerbLog opens Root\logs\aam-YYYY-MM-DD.jsonl with Console set to Stderr (22 s6.1 step 6). A failure is reported at
-// WARN on Stderr and the verb continues with a discarding logger. With no Root (a zero Paths, as in tests that call Run
-// without paths) no log is opened, so nothing is written under the working directory.
-func openVerbLog(env Env) (*slog.Logger, func()) {
+// fileOnlyLogVerbs write their app log to the log file only (L3, CLI flow findings 2026-12-04): their own output is
+// plain text for office staff, and JSON log lines mixed into it read as faults. The other verbs keep the copy on
+// Stderr (22 s6.1 step 6), so a foreground `aam run` still shows its progress.
+var fileOnlyLogVerbs = map[string]bool{
+	"doctor":         true,
+	"mail-test":      true,
+	"restore":        true,
+	"support-bundle": true,
+	"status":         true,
+}
+
+// verbLogConsole is the console copy of the verb's app log: Stderr, or nil for the verbs of fileOnlyLogVerbs.
+func verbLogConsole(env Env, verb string) io.Writer {
+	if fileOnlyLogVerbs[verb] {
+		return nil
+	}
+	return env.Stderr
+}
+
+// openVerbLog opens Root\logs\aam-YYYY-MM-DD.jsonl with its console copy going to console (22 s6.1 step 6; nil writes
+// the file only). A failure is reported at WARN on Stderr and the verb continues with a discarding logger. With no Root
+// (a zero Paths, as in tests that call Run without paths) no log is opened, so nothing is written under the working
+// directory.
+func openVerbLog(env Env, console io.Writer) (*slog.Logger, func()) {
 	if env.Paths.Root == "" {
 		return applog.Discard(), func() {}
 	}
-	log, closer, err := applog.Open(env.Paths.LogsDir(), applog.Options{Prefix: "aam", Console: env.Stderr, Now: env.Now})
+	log, closer, err := applog.Open(env.Paths.LogsDir(), applog.Options{Prefix: "aam", Console: console, Now: env.Now})
 	if err != nil {
 		fmt.Fprintf(env.Stderr, "WARN applog: %v\n", err)
 		return applog.Discard(), func() {}
@@ -236,7 +270,98 @@ func labBanner(log *slog.Logger) {
 	}
 }
 
+// verbInfo is one row of the verb table: the name typed after aam, a one-line summary for the command list and the
+// usage text printed for "<verb> --help". The table is the single list of verbs (M1): dispatch, help and the command
+// list all read it, so a verb cannot work without being listed.
+type verbInfo struct {
+	name    string
+	summary string
+	usage   string
+}
+
+var verbTable = []verbInfo{
+	{"status", "show each destination: last run, next run, open problems", "Usage: aam status"},
+	{"run", "run or queue a job now (backup, weekly_audit, maintenance, reports)", runUsage},
+	{"doctor", "check the installation and print what needs attention", doctorUsage},
+	{"restore", "restore a whole financial-year folder from the NAS or the cloud", restoreUsage},
+	{"mail-test", "send a test mail to the alert and report lists", mailTestUsage},
+	{"support-bundle", "make a zip of logs and settings (no passwords) for support", supportBundleUsage},
+	{"watchdog", "check the service once (the scheduled task does this every 10 minutes)", "Usage: aam watchdog"},
+	{"set-secret", "store the mail or NAS password or the cloud key", setSecretUsage},
+	{"set-password", "set the dashboard admin or viewer password", setPasswordHelp},
+	{"install", "install, re-run setup or upgrade the program", installUsage},
+	{"uninstall", "remove the service (the data stays unless --purge)", "Usage: aam uninstall [--keep-data | --purge [--yes]]"},
+	{"rollback", "support only: go back to the previous program after an upgrade", "Usage: aam rollback"},
+	{"decide", "support only: record a decision from the command line", decideUsage},
+	{"version", "print the program version", "Usage: aam version"},
+}
+
+const (
+	restoreUsage = "Usage: aam restore\n" +
+		"  Asks its questions; takes no flags. Needs administrator rights (it asks for them)."
+	mailTestUsage = "Usage: aam mail-test [--samples]\n" +
+		"  --samples  also send one sample mail of each kind to the alert list"
+	setSecretUsage = "Usage: aam set-secret <smtp_password|gcs_key_json|nas_password> [--file path]\n" +
+		"       aam set-secret --rotate-session-key"
+	installUsage = "Usage: aam install [--answers <file>] [--quiet] [--report <file>]\n" +
+		"       aam install --upgrade --new-bin <dir> [--quiet] [--report <file>]"
+)
+
+// verbByName returns the row of the verb table for name.
+func verbByName(name string) (verbInfo, bool) {
+	for _, v := range verbTable {
+		if v.name == name {
+			return v, true
+		}
+	}
+	return verbInfo{}, false
+}
+
+// isHelpWord reports whether a is one of the ways to ask for help.
+func isHelpWord(a string) bool {
+	switch a {
+	case "-h", "-help", "--help", "/?":
+		return true
+	}
+	return false
+}
+
+// wantsHelp reports whether the arguments of a verb ask for its help. Arguments after "--" are positional.
+func wantsHelp(args []string) bool {
+	for _, a := range args {
+		if a == "--" {
+			return false
+		}
+		if isHelpWord(a) {
+			return true
+		}
+	}
+	return false
+}
+
+// newVerbFlags is the flag set of a verb whose parse errors go to Stderr. After the error it prints the verb's usage
+// and, when the verb has flags, their defaults; never the bare "Usage of <verb>:" of the flag package (L2).
+func newVerbFlags(env Env, name string) *flag.FlagSet {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	fs.SetOutput(env.Stderr)
+	fs.Usage = func() {
+		if v, ok := verbByName(name); ok {
+			fmt.Fprintln(fs.Output(), v.usage)
+		}
+		n := 0
+		fs.VisitAll(func(*flag.Flag) { n++ })
+		if n > 0 {
+			fs.PrintDefaults()
+		}
+	}
+	return fs
+}
+
 func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage: aam <command> [flags]")
-	fmt.Fprintln(w, "Commands: run, status, install, uninstall, watchdog, set-secret, set-password, mail-test, restore, support-bundle, version")
+	fmt.Fprintln(w, "Commands:")
+	for _, v := range verbTable {
+		fmt.Fprintf(w, "  %-15s %s\n", v.name, v.summary)
+	}
+	fmt.Fprintln(w, "Type aam <command> --help for the use of one command.")
 }

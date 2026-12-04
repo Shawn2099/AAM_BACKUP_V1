@@ -1300,8 +1300,17 @@ func (n *Notifier) authBannerSet(ctx context.Context) bool {
 	return ok && code == BannerCodeAuth
 }
 
+// TestMail is the outcome of one mail of SendTest (L5): which list it went to, its recipients, the sample kind (empty
+// for the plain test mail) and the mail outcome (SENT, FAILED, ...).
+type TestMail struct {
+	List    string // "alerts", "reports", or "alerts+reports" when the two lists are the same
+	To      []string
+	Sample  string // "", or ACTION, CRITICAL, WARNING, RESOLVED, INFO
+	Outcome string
+}
+
 // SendTest sends test mail(s) to alerts (and reports if different).
-func (n *Notifier) SendTest(ctx context.Context, samples bool) ([]string, error) {
+func (n *Notifier) SendTest(ctx context.Context, samples bool) ([]TestMail, error) {
 	cfg := n.cfg()
 	if cfg == nil {
 		return nil, fmt.Errorf("notify: nil config")
@@ -1318,8 +1327,8 @@ func (n *Notifier) SendTest(ctx context.Context, samples bool) ([]string, error)
 	reportsTo := Recipients(cfg, "reports")
 	subj := Subject(cfg.FirmName, "INFO", false, "Test mail")
 
-	var outcomes []string
-	sendOne := func(to []string, s, html, text string) {
+	var outcomes []TestMail
+	sendOne := func(list, sample string, to []string, s, html, text string) {
 		res := n.d.Send(ctx, mailSettings(cfg), sec.SMTPPassword, mail.Mail{
 			To:      to,
 			Subject: s,
@@ -1328,12 +1337,14 @@ func (n *Notifier) SendTest(ctx context.Context, samples bool) ([]string, error)
 		})
 		n.recordMailResult(ctx, nil, "INFO", "alerts", s, nil, res)
 		n.updateBannerFromResult(ctx, res)
-		outcomes = append(outcomes, string(res.Outcome))
+		outcomes = append(outcomes, TestMail{List: list, To: to, Sample: sample, Outcome: string(res.Outcome)})
 	}
 
-	sendOne(alertsTo, subj, "<p>AAM Backup test mail.</p>", "AAM Backup test mail.")
-	if !equalStringSetsFold(alertsTo, reportsTo) {
-		sendOne(reportsTo, subj, "<p>AAM Backup test mail.</p>", "AAM Backup test mail.")
+	if equalStringSetsFold(alertsTo, reportsTo) {
+		sendOne("alerts+reports", "", alertsTo, subj, "<p>AAM Backup test mail.</p>", "AAM Backup test mail.")
+	} else {
+		sendOne("alerts", "", alertsTo, subj, "<p>AAM Backup test mail.</p>", "AAM Backup test mail.")
+		sendOne("reports", "", reportsTo, subj, "<p>AAM Backup test mail.</p>", "AAM Backup test mail.")
 	}
 
 	if samples {
@@ -1352,7 +1363,11 @@ func (n *Notifier) SendTest(ctx context.Context, samples bool) ([]string, error)
 		}
 		for _, k := range samplesOf {
 			m := composeAlertMail(cfg, n.d.Env, "alerts", k.kind, k.critical, faults.CodeCLD01, vars, "cloud", "FY26-27", nil, "", buildinfo.TS(n.now()), "", nil)
-			sendOne(alertsTo, m.Subject, m.HTML, m.Text)
+			sample := k.kind
+			if k.critical {
+				sample = "CRITICAL"
+			}
+			sendOne("alerts", sample, alertsTo, m.Subject, m.HTML, m.Text)
 		}
 	}
 	return outcomes, nil

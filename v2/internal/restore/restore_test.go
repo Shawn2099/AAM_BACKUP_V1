@@ -405,12 +405,15 @@ func TestRST011_FreeSpaceBoundary(t *testing.T) {
 	}
 }
 
-// RST-012: confirmation must be exactly YES.
+// RST-012: confirmation must be exactly YES. Anything else cancels (exit 0 since M3, nothing copied).
 func TestRST012_ConfirmMustBeExactYES(t *testing.T) {
 	f := newFixture(t, restoreConfig("whole_drive", false), cloudFYRules()...)
 	f.answer("\nyes\n")
-	if code := f.run(); code != 1 {
-		t.Fatalf("exit = %d, want 1; out:\n%s", code, f.out.String())
+	if code := f.run(); code != 0 {
+		t.Fatalf("exit = %d, want 0 (cancelled); out:\n%s", code, f.out.String())
+	}
+	if !strings.Contains(f.out.String(), cancelledMessage) {
+		t.Errorf("missing %q; out:\n%s", cancelledMessage, f.out.String())
 	}
 	if n := len(f.calls("copy")); n != 0 {
 		t.Errorf("copy calls = %d, want 0", n)
@@ -442,7 +445,8 @@ func TestRST013_CopyErrorsPrintedMax10(t *testing.T) {
 	}
 }
 
-// RST-014: q at each prompt -> exit 1, no copy.
+// RST-014: q (or end of input) at each prompt -> exit 0 "Cancelled. Nothing was restored.", no copy. M3 (CLI flow
+// findings 2026-12-04): a quit is not a failure; it was exit 1 before.
 func TestRST014_QuitAtEachPrompt(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -452,15 +456,17 @@ func TestRST014_QuitAtEachPrompt(t *testing.T) {
 		{"fy", "1\nq\n"},
 		{"destination", "1\n1\nq\n"},
 		{"confirm", "1\n1\n\nq\n"},
+		{"eof at target", ""},
+		{"eof at destination", "1\n1\n"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t, restoreConfig("fy", true), append(cloudFYRules(), nasFYRules()...)...)
 			f.answer(tc.answers)
-			if code := f.run(); code != 1 {
-				t.Fatalf("exit = %d, want 1; out:\n%s", code, f.out.String())
+			if code := f.run(); code != 0 {
+				t.Fatalf("exit = %d, want 0; out:\n%s", code, f.out.String())
 			}
-			if !strings.Contains(f.out.String(), "Nothing was restored.") {
+			if !strings.Contains(f.out.String(), cancelledMessage) {
 				t.Errorf("missing quit message; out:\n%s", f.out.String())
 			}
 			if n := len(f.calls("copy")); n != 0 {
@@ -759,8 +765,12 @@ func TestM3_QuitAtElevationPrompt(t *testing.T) {
 			win := &fakeWin{elevated: false}
 			out := &bytes.Buffer{}
 			e := Env{In: strings.NewReader(tc.in), Out: out, Win: win}
-			if code := Run(context.Background(), e); code != exitFail {
-				t.Fatalf("exit = %d, want %d; out:\n%s", code, exitFail, out.String())
+			// M3 (CLI flow findings 2026-12-04): quitting is not a failure, so exit 0 with the cancelled line.
+			if code := Run(context.Background(), e); code != exitOK {
+				t.Fatalf("exit = %d, want %d; out:\n%s", code, exitOK, out.String())
+			}
+			if !strings.Contains(out.String(), cancelledMessage) {
+				t.Errorf("missing %q; out:\n%s", cancelledMessage, out.String())
 			}
 			if len(win.runElevArgs) != 0 {
 				t.Errorf("RunElevated called %d times, want 0", len(win.runElevArgs))

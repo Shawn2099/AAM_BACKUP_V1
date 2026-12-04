@@ -211,7 +211,7 @@ func TestD231_ZeroRootCreatesNoLogsDir(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chdir(prevWD) })
 
 	env := Env{Paths: paths.Paths{}, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
-	log, closer := openVerbLog(env)
+	log, closer := openVerbLog(env, env.Stderr)
 	if log == nil {
 		t.Fatal("openVerbLog returned a nil logger for zero Paths")
 	}

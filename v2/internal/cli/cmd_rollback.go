@@ -2,15 +2,13 @@ package cli
 
 import (
 	"context"
-	"flag"
 	"fmt"
 
 	"aam/internal/setup"
 )
 
 func cmdRollback(env Env, args []string) int {
-	fs := flag.NewFlagSet("rollback", flag.ContinueOnError)
-	fs.SetOutput(env.Stderr)
+	fs := newVerbFlags(env, "rollback")
 	if err := parseFlags(fs, args); err != nil {
 		return ExitUsage
 	}

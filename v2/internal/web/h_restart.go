@@ -1,7 +1,8 @@
 package web
 
-// POST /settings/restart (17 s6.11, admin fresh). The answer is the restarting page; Restart runs in a
-// goroutine after the answer is flushed, so a Restart that stops the process cannot cut the page short.
+// POST /settings/restart (17 s6.11, admin fresh). The answer is a 303 to GET /settings/restarting (R1); Restart runs
+// in a goroutine restartAfter after the answer is flushed, so a Restart that stops the process cannot cut the
+// answer short and the browser's GET of the restarting page is served first.
 
 import (
 	"fmt"
@@ -14,7 +15,23 @@ import (
 	"aam/internal/store"
 )
 
+// restartAfter is the wait between the 303 answer and the restart request, so the browser's GET of the restarting
+// page is served before the web server shuts down (R1). A var only for tests.
+var restartAfter = 2 * time.Second
+
+// restartGuard is the uptime under which POST /settings/restart does nothing (R1): the service has just (re)started,
+// so a second POST (a resent form) must not count as one more Windows recovery restart.
+const restartGuard = 2 * time.Minute
+
+// restartingPath is the GET page the restart POST redirects to (R1, Post/Redirect/Get).
+const restartingPath = "/settings/restarting"
+
 // restartHandler is POST /settings/restart (17 s6.11). The form posts no fields; its body is read and ignored.
+//
+// R1 (owner, 2026-12-04): the answer is a 303 to GET /settings/restarting, not the page itself, so a browser refresh
+// repeats the harmless GET and never posts the restart again (the admin session survives the restart, and each
+// restart counts as one Windows recovery failure). As a second guard, a POST within restartGuard of the service
+// start restarts nothing.
 func restartHandler(d ServerDeps) http.Handler {
 	log := logOf(d)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -22,6 +39,19 @@ func restartHandler(d ServerDeps) http.Handler {
 		if cfg == nil || d.Store == nil || d.Restart == nil {
 			writeMessage(w, programErrorMessage())
 			return
+		}
+		if d.Uptime != nil {
+			if up := d.Uptime(); up >= 0 && up < restartGuard {
+				log.Info("restart_skipped", "reason", "started_just_now", "uptime_s", int(up/time.Second))
+				writeMessage(w, message{
+					Code:     http.StatusConflict,
+					Title:    "The restart was not started",
+					Lines:    []string{"Restarted just now; nothing to do."},
+					LinkHref: "/status",
+					LinkText: "Go to the status page",
+				})
+				return
+			}
 		}
 		running, err := d.Store.Running(r.Context())
 		if err != nil {
@@ -40,22 +70,38 @@ func restartHandler(d ServerDeps) http.Handler {
 			return
 		}
 
+		redirect(w, restartingPath, http.StatusSeeOther)
+		// The answer must be on the wire before Restart runs. A writer that cannot flush is not an error here.
+		_ = http.NewResponseController(w).Flush()
+		go func() {
+			time.Sleep(restartAfter)
+			if err := d.Restart(); err != nil {
+				log.Error("restart_failed", "err", err.Error())
+			}
+		}()
+	})
+}
+
+// restartingHandler is GET /settings/restarting (R1): the restarting text only. It has no side effect, so a refresh
+// of this page is harmless.
+func restartingHandler(d ServerDeps) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		cfg := configOf(d)
+		if cfg == nil {
+			writeMessage(w, programErrorMessage())
+			return
+		}
 		hostname, err := os.Hostname()
 		if err != nil {
 			hostname = "localhost"
 		}
 		writeMessage(w, message{
-			Code:  http.StatusOK,
-			Title: "Restarting",
-			Lines: []string{restartingLine(cfg.Dashboard.Listen, hostname)},
+			Code:     http.StatusOK,
+			Title:    "Restarting",
+			Lines:    []string{restartingLine(cfg.Dashboard.Listen, hostname)},
+			LinkHref: "/status",
+			LinkText: "Go to the status page",
 		})
-		// The answer must be on the wire before Restart runs. A writer that cannot flush is not an error here.
-		_ = http.NewResponseController(w).Flush()
-		go func() {
-			if err := d.Restart(); err != nil {
-				log.Error("restart_failed", "err", err.Error())
-			}
-		}()
 	})
 }
 
