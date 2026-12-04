@@ -2,11 +2,13 @@ package setup
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"aam/internal/buildinfo"
@@ -108,6 +110,31 @@ func copyFileAtomic(src, dst string, perm os.FileMode) error {
 	return os.Rename(tmp, dst)
 }
 
+// sameContent reports whether both files exist and have the same SHA-256.
+func sameContent(a, b string) bool {
+	ha, err := fileSHA256(a)
+	if err != nil {
+		return false
+	}
+	hb, err := fileSHA256(b)
+	return err == nil && ha == hb
+}
+
+func fileSHA256(path string) ([32]byte, error) {
+	var sum [32]byte
+	f, err := os.Open(path)
+	if err != nil {
+		return sum, err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return sum, err
+	}
+	copy(sum[:], h.Sum(nil))
+	return sum, nil
+}
+
 func copyFileIfPresent(src, dst string, perm os.FileMode) error {
 	if _, err := os.Stat(src); os.IsNotExist(err) {
 		return nil
@@ -116,7 +143,11 @@ func copyFileIfPresent(src, dst string, perm os.FileMode) error {
 }
 
 // Upgrade performs an in-place upgrade of binaries and Windows objects (20 s6.7, F-UPGRADE).
-func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) Result {
+//
+// Once maintenance.flag is written, any failed exit removes it again, so the watchdog is not held off for two
+// hours by an upgrade that is over (R4-1). A failure after the service was stopped puts the old binaries back and
+// starts the old service (see abort below).
+func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) (res Result) {
 	if d.Win == nil {
 		d.Win = RealWin{}
 	}
@@ -165,6 +196,11 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) Result {
 	if err := writeMaintenanceFlag(d.Paths.MaintenanceFlag(), "upgrade", by, d.Now()); err != nil {
 		return fail("maintenance_flag", err, 1)
 	}
+	defer func() {
+		if res.Exit != 0 {
+			_ = os.Remove(d.Paths.MaintenanceFlag())
+		}
+	}()
 
 	// 3. Busy check.
 	if opts.Busy != nil {
@@ -196,97 +232,121 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) Result {
 		}
 	}
 
-	// 4. StopService and wait for Stopped.
+	// 4. StopService and wait for Stopped (an already stopped service is success).
 	if err := d.Win.StopService(winsys.ServiceName, opts.StopWait); err != nil {
 		return fail("stop_service", err, 1)
 	}
 	steps = append(steps, StepResult{Name: "stop_service", State: "done"})
 
-	// 5. Rename Bin\aam.exe -> aam.exe.prev, rclone.exe -> rclone.exe.prev; copy config.toml -> config.toml.bak.
 	aamExe := d.Paths.AamExe()
 	aamPrev := aamExe + ".prev"
 	rcloneExe := d.Paths.RcloneExe()
 	rclonePrev := rcloneExe + ".prev"
 
+	// abort ends a failed upgrade after the service was stopped (R4-1): it puts back the binaries renamed to
+	// .prev in this run, starts the old service and says exactly what state the machine is left in.
+	abort := func(name string, cause error, restoreAam, restoreRclone bool) Result {
+		steps = append(steps, StepResult{Name: name, State: "failed", Detail: cause.Error()})
+		var problems []string
+		if restoreAam {
+			if err := swapPrevBinary(aamExe, aamPrev); err != nil {
+				problems = append(problems, fmt.Sprintf("could not restore %s from %s: %v", aamExe, aamPrev, err))
+			}
+		}
+		if restoreRclone {
+			if err := swapPrevBinary(rcloneExe, rclonePrev); err != nil {
+				problems = append(problems, fmt.Sprintf("could not restore %s from %s: %v", rcloneExe, rclonePrev, err))
+			}
+		}
+		if len(problems) == 0 {
+			if err := d.Win.StartService(winsys.ServiceName); err != nil {
+				problems = append(problems, fmt.Sprintf("could not start the service: %v", err))
+			}
+		} else {
+			problems = append(problems, "the service was not started")
+		}
+		if len(problems) == 0 {
+			steps = append(steps, StepResult{Name: "rollback", State: "done",
+				Detail: "the previous version is back and the service is started; nothing was upgraded"})
+		} else {
+			steps = append(steps, StepResult{Name: "rollback", State: "failed",
+				Detail: "THE MACHINE IS IN AN UNKNOWN STATE (the service may be stopped): " + strings.Join(problems, "; ") +
+					". Run 'aam rollback' as administrator, or copy aam.exe.prev over aam.exe and start the AamBackup service"})
+		}
+		return Result{Exit: 1, Steps: steps, Report: formatReport(steps)}
+	}
+
+	// 5. Rename Bin\aam.exe -> aam.exe.prev, rclone.exe -> rclone.exe.prev; copy config.toml -> config.toml.bak.
+	// A repeated upgrade (same staged build already installed) keeps the existing .prev: the installed binary is
+	// the new one, and copying it over .prev would lose the last different good build (R4-5).
+	newAam := filepath.Join(opts.NewBinDir, "aam.exe")
+	newRclone := filepath.Join(opts.NewBinDir, "rclone.exe")
 	hadAam := false
 	if _, err := os.Stat(aamExe); err == nil {
-		_ = os.Remove(aamPrev)
-		if err := os.Rename(aamExe, aamPrev); err != nil {
-			return fail("backup_bin", err, 1)
+		if _, perr := os.Stat(aamPrev); perr == nil && sameContent(aamExe, newAam) {
+			// keep .prev
+		} else {
+			_ = os.Remove(aamPrev)
+			if err := os.Rename(aamExe, aamPrev); err != nil {
+				return abort("backup_bin", err, false, false)
+			}
+			hadAam = true
 		}
-		hadAam = true
 	}
 	hadRclone := false
 	if _, err := os.Stat(rcloneExe); err == nil {
-		_ = os.Remove(rclonePrev)
-		if err := os.Rename(rcloneExe, rclonePrev); err != nil {
-			if hadAam {
-				_ = os.Rename(aamPrev, aamExe)
+		if _, perr := os.Stat(rclonePrev); perr == nil && sameContent(rcloneExe, newRclone) {
+			// keep .prev
+		} else {
+			_ = os.Remove(rclonePrev)
+			if err := os.Rename(rcloneExe, rclonePrev); err != nil {
+				return abort("backup_bin", err, hadAam, false)
 			}
-			return fail("backup_bin", err, 1)
+			hadRclone = true
 		}
-		hadRclone = true
 	}
 	if err := copyFileAtomic(d.Paths.Config(), d.Paths.Config()+".bak", 0o640); err != nil {
-		if hadAam {
-			_ = os.Rename(aamPrev, aamExe)
-		}
-		if hadRclone {
-			_ = os.Rename(rclonePrev, rcloneExe)
-		}
-		return fail("backup_config", err, 1)
+		return abort("backup_config", err, hadAam, hadRclone)
 	}
 
 	// 6. Copy new aam.exe, rclone.exe, THIRD_PARTY_LICENSES.txt from NewBinDir.
-	restorePrev := func() {
-		if hadAam {
-			_ = os.Rename(aamPrev, aamExe)
-		}
-		if hadRclone {
-			_ = os.Rename(rclonePrev, rcloneExe)
-		}
-		_ = d.Win.StartService(winsys.ServiceName)
+	if err := copyFileAtomic(newAam, aamExe, 0o755); err != nil {
+		return abort("copy_aam", err, hadAam, hadRclone)
 	}
-	if err := copyFileAtomic(filepath.Join(opts.NewBinDir, "aam.exe"), aamExe, 0o755); err != nil {
-		restorePrev()
-		return fail("copy_aam", err, 1)
-	}
-	if err := copyFileIfPresent(filepath.Join(opts.NewBinDir, "rclone.exe"), rcloneExe, 0o755); err != nil {
-		restorePrev()
-		return fail("copy_rclone", err, 1)
+	if err := copyFileIfPresent(newRclone, rcloneExe, 0o755); err != nil {
+		return abort("copy_rclone", err, hadAam, hadRclone)
 	}
 	if err := copyFileIfPresent(filepath.Join(opts.NewBinDir, "THIRD_PARTY_LICENSES.txt"), filepath.Join(d.Paths.Bin, "THIRD_PARTY_LICENSES.txt"), 0o644); err != nil {
-		restorePrev()
-		return fail("copy_licenses", err, 1)
+		return abort("copy_licenses", err, hadAam, hadRclone)
 	}
 	steps = append(steps, StepResult{Name: "swap_binaries", State: "done"})
 
 	// 7. Re-apply ACLs and Windows objects idempotently. EnsureService sets the account to Local System every time,
 	// so an upgrade of an older install (dedicated account, or an account changed by hand) ends on Local System (STATUS I5).
 	if err := ApplyRootACL(ctx, d.Win, d.Paths.Root); err != nil {
-		return fail("acls", err, 1)
+		return abort("acls", err, hadAam, hadRclone)
 	}
 	if err := d.Win.RegisterEventSource(winsys.EventSource); err != nil {
-		return fail("event_source", err, 1)
+		return abort("event_source", err, hadAam, hadRclone)
 	}
 	listen := cfg.Dashboard.Listen
 	if s := lab.Active(); s != nil {
 		listen = s.Listen(listen) // a lab dashboard is on the lab port
 	}
 	if err := EnsureFirewall(ctx, d.Win, listen); err != nil {
-		return fail("firewall", err, 1)
+		return abort("firewall", err, hadAam, hadRclone)
 	}
 	if err := EnsureService(d.Win, aamExe); err != nil {
-		return fail("service", err, 1)
+		return abort("service", err, hadAam, hadRclone)
 	}
 	if err := EnsureWatchdogTask(d.Win, aamExe, d.Paths.RunDir(), d.Now()); err != nil {
-		return fail("task", err, 1)
+		return abort("task", err, hadAam, hadRclone)
 	}
 	steps = append(steps, StepResult{Name: "windows_objects", State: "done"})
 
 	// 8. StartService and run quick doctor.
 	if err := d.Win.StartService(winsys.ServiceName); err != nil {
-		return fail("start_service", err, 1)
+		return abort("start_service", err, hadAam, hadRclone)
 	}
 	steps = append(steps, StepResult{Name: "start_service", State: "done"})
 
