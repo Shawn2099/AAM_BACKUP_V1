@@ -56,7 +56,9 @@ Findings R6, R8, I4 and G8 are merged (`abd8384`, tracker updated in `ce739d4`).
 
 For the client (survey, before install): their report (June 2026) shows no top-level year folders on D: (year-style names sit 2 or more levels down, 79% of files under them) and about 366 GB, 15 times the scale test's bytes (`experiments/2026-12-04_client_shape.md`). Year mode needs `FY…` folders at the source root: the move to year folders (P173) must be done before install (P241). Confirm with the client.
 
-For the owner: first upload = the current year folder only; older years go to a separate one-time Archive upload (as written in RUNBOOK section 6). Confirm.
+Settled (P246): the program backs up only the current FY folder, plus the next one when the P243 condition holds; nothing else. Older years (`Archive`) are a manual job outside the program.
+
+For the owner: while the service is stopped, should a manual `aam run` take over a queued retry (F-6)? Today it is refused with a clear message until the service starts. Not built (P217).
 
 For the owner, low priority: was P201 (the morning check is per open year; mail detail) the owner's own decision? DECISIONS.md marks it "derived, not asked".
 
