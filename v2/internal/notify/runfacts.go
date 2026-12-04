@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"aam/internal/buildinfo"
+	"aam/internal/core/faults"
 	"aam/internal/core/guard"
 	"aam/internal/store"
 )
@@ -46,6 +47,29 @@ type runFacts struct {
 	WithoutSnapshot *bool `json:"without_snapshot"`
 	// UnsupportedNames are the skipped paths whose name ends in a dot or a space (P159).
 	UnsupportedNames []string `json:"unsupported_names"`
+	// Verify is the quick check after the copy (verify.DailyVerdict, which has no JSON tags).
+	Verify *struct {
+		Fault   string `json:"Fault"`
+		Failing int    `json:"Failing"`
+	} `json:"verify"`
+	// FullCheck is the full check of the year (runner fullCheckDetail).
+	FullCheck *struct {
+		CheckFails bool `json:"check_fails"`
+		Remaining  int  `json:"remaining"`
+	} `json:"full_check"`
+}
+
+// checkDifferences is the number of files a CHECK_FAILED differences row (AAM-CHK-01) found different, from what
+// the run recorded: the full check's remaining differences when it failed the pass (it decides last), else the
+// quick check's failing files. ok is false when the row recorded no count: the mail then says "an unknown number".
+func checkDifferences(f runFacts) (n int, ok bool) {
+	if f.FullCheck != nil && f.FullCheck.CheckFails && f.FullCheck.Remaining > 0 {
+		return f.FullCheck.Remaining, true
+	}
+	if f.Verify != nil && f.Verify.Fault == faults.CodeCHK01 && f.Verify.Failing > 0 {
+		return f.Verify.Failing, true
+	}
+	return 0, false
 }
 
 func parseRunFacts(detail string) runFacts {

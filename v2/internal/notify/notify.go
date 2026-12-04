@@ -453,6 +453,16 @@ func (n *Notifier) raiseForRun(ctx context.Context, run store.Run, info RunEndIn
 	if f.Class == "yearfolder" {
 		yearFolderVars(vars, run.DetailJSON, n.cfg())
 	}
+	if code == faults.CodeCHK01 {
+		// The catalogue text names the number of differing files and the source (A1: the count the run recorded
+		// in detail_json must reach the mail; "an unknown number" only when the row has none).
+		if cnt, ok := checkDifferences(parseRunFacts(run.DetailJSON)); ok {
+			vars["count"] = faults.FormatCount(int64(cnt))
+		}
+		if cfg := n.cfg(); cfg != nil && cfg.Source.Path != "" {
+			vars["source"] = cfg.Source.Path
+		}
+	}
 	ev := Event{
 		Code:   code,
 		Target: run.Target,
