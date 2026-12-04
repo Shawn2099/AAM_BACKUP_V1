@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"aam/internal/buildinfo"
+	"aam/internal/core/schedule"
 	"aam/internal/core/status"
 	"aam/internal/winsys"
 )
@@ -373,7 +374,7 @@ func TestMorningDue(t *testing.T) {
 		{"UTC now after 07:00 IST", time.Date(2026, 12, 3, 1, 35, 0, 0, time.UTC), "2026-12-02", true},
 	}
 	for _, c := range cases {
-		if got := MorningDue(c.now, c.last); got != c.want {
+		if got := MorningDue(c.now, c.last, schedule.DefaultWindow()); got != c.want {
 			t.Errorf("%s: MorningDue = %v, want %v", c.name, got, c.want)
 		}
 	}
@@ -435,22 +436,22 @@ func TestEvaluateDest(t *testing.T) {
 
 func TestFallbackAllowed(t *testing.T) {
 	st := NewState()
-	if !FallbackAllowed(AlertDBUnreadable, t0, st, true) {
+	if !FallbackAllowed(AlertDBUnreadable, t0, st, true, schedule.DefaultWindow()) {
 		t.Fatal("first direct mail refused")
 	}
 	st.Alerts[string(AlertDBUnreadable)] = t0.Add(-time.Hour)
-	if FallbackAllowed(AlertDBUnreadable, t0, st, true) {
+	if FallbackAllowed(AlertDBUnreadable, t0, st, true, schedule.DefaultWindow()) {
 		t.Fatal("second direct mail within a day allowed")
 	}
-	if !FallbackAllowed(AlertConfigInvalid, t0, st, true) {
+	if !FallbackAllowed(AlertConfigInvalid, t0, st, true, schedule.DefaultWindow()) {
 		t.Fatal("another kind refused")
 	}
 	st.Alerts[string(AlertDBUnreadable)] = t0.Add(-24 * time.Hour)
-	if !FallbackAllowed(AlertDBUnreadable, t0, st, true) {
+	if !FallbackAllowed(AlertDBUnreadable, t0, st, true, schedule.DefaultWindow()) {
 		t.Fatal("direct mail after a day refused")
 	}
 	st.Alerts[string(AlertDBUnreadable)] = t0.Add(5 * time.Hour)
-	if !FallbackAllowed(AlertDBUnreadable, t0, st, true) {
+	if !FallbackAllowed(AlertDBUnreadable, t0, st, true, schedule.DefaultWindow()) {
 		t.Fatal("future last-sent time blocked the mail")
 	}
 	// No writable state: only in the 07:00-07:10 IST slot.
@@ -466,7 +467,7 @@ func TestFallbackAllowed(t *testing.T) {
 		{ist(2026, 12, 3, 7, 15), false},
 		{ist(2026, 12, 3, 10, 0), false},
 	} {
-		if got := FallbackAllowed(AlertDBUnreadable, c.now, NewState(), false); got != c.want {
+		if got := FallbackAllowed(AlertDBUnreadable, c.now, NewState(), false, schedule.DefaultWindow()); got != c.want {
 			t.Errorf("unwritable at %s: %v, want %v", c.now.Format("15:04"), got, c.want)
 		}
 	}

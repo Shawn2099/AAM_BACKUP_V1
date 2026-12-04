@@ -1,10 +1,13 @@
 package setup
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"aam/internal/config"
@@ -48,6 +51,16 @@ func Rollback(ctx context.Context, d Deps, opts RollbackOptions) (res Result) {
 	aamPrev := aamExe + ".prev"
 	if _, err := os.Stat(aamPrev); err != nil {
 		return fail("precheck", fmt.Errorf("nothing to roll back to (%s missing)", aamPrev), 1)
+	}
+
+	// 2.1 plan section 3 (rollback): the previous version (2.0.3) refuses unknown keys and some values. Checked
+	// before anything is touched, so a refusal leaves the running service as it is.
+	cfgStep, err := configFor203(ctx, d.Paths.Config(), d.Now())
+	if err != nil {
+		return fail("config_203", err, 1)
+	}
+	if cfgStep.Name != "" {
+		steps = append(steps, cfgStep)
 	}
 
 	if err := writeMaintenanceFlag(d.Paths.MaintenanceFlag(), "rollback", by, d.Now()); err != nil {
@@ -100,6 +113,69 @@ func Rollback(ctx context.Context, d Deps, opts RollbackOptions) (res Result) {
 	}
 	steps = append(steps, StepResult{Name: "start_service", State: "done"})
 	return Result{Exit: 0, Steps: steps, Report: formatReport(steps)}
+}
+
+// reset203 tells, for each key config.NotFor203 can name, how to set it back so that 2.0.3 accepts the file.
+var reset203 = map[string]string{
+	"window.start":                    "set Settings, Night window, start back to 23:00",
+	"window.end":                      "set Settings, Night window, end back to 06:00",
+	"notifications.time_limit_nights": "set Settings, Mail, Time-limit nights before a mail back to 3",
+	"network.proxy":                   "clear Settings, Network, Proxy",
+	"notifications.smtp_port":         "set Settings, Mail, SMTP port to 587 (the previous version cannot use 465)",
+	"notifications.smtp_username":     "set Settings, Mail, SMTP user name to the full email address of the mail account",
+	"notifications.sender":            "set Settings, Mail, Sender address to the same address as the SMTP user name",
+}
+
+// configFor203 makes sure config.toml can be read by the previous version (2.0.3) before a rollback. A setting
+// that 2.0.3 refuses (config.NotFor203) stops the rollback with one line per key saying how to set it back. A
+// file edited by hand can also hold a 2.1 key at its default value, which NotFor203 cannot see (the loaded
+// Config is the same) but 2.0.3 refuses as unknown: the file is saved again through config.Save, which writes
+// no default 2.1 key, whenever that changes its bytes (config.toml.bak then holds the file as it was). A file
+// written by a 2.1 save is left untouched. No config.toml: nothing to check.
+func configFor203(ctx context.Context, cfgPath string, now time.Time) (StepResult, error) {
+	cfg, err := config.Load(cfgPath)
+	if errors.Is(err, config.ErrNotFound) {
+		return StepResult{}, nil
+	}
+	if err != nil {
+		return StepResult{}, fmt.Errorf("config.toml cannot be read (%v); the previous version would not start with it either. "+
+			"Fix config.toml (or copy config.toml.bak over it), then run 'aam rollback' again. Nothing was changed", err)
+	}
+	if keys := config.NotFor203(cfg); len(keys) > 0 {
+		lines := make([]string, 0, len(keys))
+		for _, k := range keys {
+			how, ok := reset203[k]
+			if !ok {
+				how = "set it back to the value it had before the upgrade"
+			}
+			lines = append(lines, fmt.Sprintf("%s: %s", k, how))
+		}
+		return StepResult{}, fmt.Errorf("these settings are newer than the previous version and it would refuse them: %s. "+
+			"Set them back on the dashboard, then run 'aam rollback' again. Nothing was changed", strings.Join(lines, "; "))
+	}
+	// Save into a side file first and compare: a file already in the 2.0.3 shape is not rewritten.
+	side := cfgPath + ".rollback-check"
+	_ = os.Remove(side)
+	defer func() { _ = os.Remove(side) }()
+	if err := config.Save(ctx, side, nil, cfg, "setup", nil, now); err != nil {
+		return StepResult{}, fmt.Errorf("config.toml could not be checked for the previous version (%v). Nothing was changed", err)
+	}
+	want, err := os.ReadFile(side)
+	if err != nil {
+		return StepResult{}, err
+	}
+	have, err := os.ReadFile(cfgPath)
+	if err != nil {
+		return StepResult{}, err
+	}
+	if bytes.Equal(bytes.TrimPrefix(have, []byte{0xEF, 0xBB, 0xBF}), want) {
+		return StepResult{Name: "config_203", State: "unchanged"}, nil
+	}
+	if err := config.Save(ctx, cfgPath, nil, cfg, "setup", nil, now); err != nil {
+		return StepResult{}, fmt.Errorf("config.toml could not be saved in the previous version's form (%v). Nothing was changed", err)
+	}
+	return StepResult{Name: "config_203", State: "done",
+		Detail: "config.toml saved again without settings at their default (same meaning; the old file is config.toml.bak)"}, nil
 }
 
 // renameFile renames a file (a variable so tests can make a rename fail).

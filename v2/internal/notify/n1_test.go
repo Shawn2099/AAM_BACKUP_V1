@@ -575,7 +575,7 @@ func TestWholeDriveMailsNameTheSourceFolder(t *testing.T) {
 		want   string
 	}{
 		{"DEL-01 whole drive", "whole_drive", "", faults.CodeDEL01, store.Terminal{Status: "SUCCESS"}, over, 1, "the source folder"},
-		{"RUN-01 whole drive", "whole_drive", "", faults.CodeRUN01, timeLimit, nil, TimeLimitMailNights, "the source folder"},
+		{"RUN-01 whole drive", "whole_drive", "", faults.CodeRUN01, timeLimit, nil, config.DefaultTimeLimitNights, "the source folder"},
 		{"run failure whole drive", "whole_drive", "", faults.CodeTOOL02, n1Failed(faults.CodeTOOL02), nil, 1, "the source folder"},
 		{"run failure year folder", "fy", rfFY, faults.CodeTOOL02, n1Failed(faults.CodeTOOL02), nil, 1, rfFY},
 		{"AUD-01 whole drive", "whole_drive", "", faults.CodeAUD01, store.Terminal{Status: "AUDIT_FAILED", FaultCode: n1Ptr(faults.CodeAUD01)}, nil, 1, "the source folder"},

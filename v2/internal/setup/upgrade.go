@@ -377,8 +377,11 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) (res Result) {
 	if s := lab.Active(); s != nil {
 		listen = s.Listen(listen) // a lab dashboard is on the lab port
 	}
+	// B5, P197: a failed firewall rule is a warning, as in install; the dashboard still works on this server.
+	fwWarned := false
 	if err := EnsureFirewall(ctx, d.Win, listen); err != nil {
-		return abort("firewall", err, hadAam, hadRclone)
+		steps = append(steps, StepResult{Name: "firewall", State: "warning", Detail: FirewallWarning(listen) + ": " + err.Error()})
+		fwWarned = true
 	}
 	if err := EnsureService(d.Win, aamExe); err != nil {
 		return abort("service", err, hadAam, hadRclone)
@@ -420,7 +423,7 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) (res Result) {
 		}
 	}
 
-	return Result{Exit: 0, Warned: lpWarned || ownerWarned, Steps: steps, Report: formatReport(steps)}
+	return Result{Exit: 0, Warned: lpWarned || ownerWarned || fwWarned, Steps: steps, Report: formatReport(steps)}
 }
 
 // startFresh starts the service after the binaries were swapped, making sure the process that runs is one

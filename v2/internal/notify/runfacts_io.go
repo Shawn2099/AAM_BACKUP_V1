@@ -31,6 +31,8 @@ func (n *Notifier) runFactsRunEnd(ctx context.Context, run store.Run, replay boo
 		WithoutSnapshot:  facts.WithoutSnapshot,
 		Good:             status.IsGood(run.Job, status.Status(run.Status)),
 		UnsupportedNames: len(facts.UnsupportedNames),
+		// B5: the configured number of nights (nil-safe: 3 without settings).
+		TimeLimitMailNights: n.cfg().TimeLimitMailNights(),
 	}
 	if facts.Deletions != nil && facts.Deletions.OverLimit != nil {
 		in.OverLimit = *facts.Deletions.OverLimit
@@ -116,7 +118,8 @@ func (n *Notifier) runFactsRunEnd(ctx context.Context, run store.Run, replay boo
 	}
 
 	if out.TimeLimit {
-		vars := map[string]string{"target": target, "fy": yearText}
+		// days: the configured number of nights (notifications.time_limit_nights), not a fixed 3 (2.1 B5).
+		vars := map[string]string{"target": target, "fy": yearText, "days": strconv.Itoa(in.TimeLimitMailNights)}
 		errs = append(errs, n.Raise(ctx, Event{Code: faults.CodeRUN01, Target: run.Target, FY: run.FY, RunID: &runID, Vars: vars}))
 	}
 
@@ -252,6 +255,7 @@ func (n *Notifier) timeLimitNights(ctx context.Context, run store.Run) (int, err
 			all = append(all, r)
 		}
 	}
+	w := n.cfg().Window() // B7: the configured night window (nil-safe: 23:00-06:00 without settings)
 	seen := map[string]bool{}
 	var limited []bool
 	for _, r := range all {
@@ -264,7 +268,7 @@ func (n *Notifier) timeLimitNights(ctx context.Context, run store.Run) (int, err
 		// A MISSED budget row queued after its night's stop is a night the server was off (P225), not a night
 		// that ran out of time: it is not a "limited" night, so AAM-RUN-03 does not follow AAM-SYS-03.
 		limited = append(limited, (r.Status == string(status.Partial) && reason == "time_limit") ||
-			(r.Status == string(status.Missed) && reason == "budget" && schedule.QueuedInTime(schedule.DefaultWindow(), r.ScheduledFor, r.EnqueuedAt)))
+			(r.Status == string(status.Missed) && reason == "budget" && schedule.QueuedInTime(w, r.ScheduledFor, r.EnqueuedAt)))
 	}
 	return TimeLimitNightsInRow(limited), nil
 }

@@ -535,13 +535,14 @@ func (n *Notifier) raiseForRun(ctx context.Context, run store.Run, info RunEndIn
 		return nil
 	}
 	// P201: a night with no time left (MISSED budget) is on the dashboard only. It is mailed after
-	// TimeLimitMailNights nights in a row without a full night, counted together with the time-limit nights.
+	// notifications.time_limit_nights nights in a row without a full night (default 3, 2.1 B5), counted together
+	// with the time-limit nights.
 	if code == faults.CodeRUN03 {
 		nights, err := n.timeLimitNights(ctx, run)
 		if err != nil {
 			return err
 		}
-		if nights < TimeLimitMailNights {
+		if nights < n.cfg().TimeLimitMailNights() {
 			return nil
 		}
 	}
@@ -585,7 +586,7 @@ func faultCodeForRun(run store.Run, info RunEndInfo) (code string, guard string,
 			return "", "", false
 		case "time_limit":
 			// P190, C1: one night at the limit is on the dashboard only. The mail comes from runFactsRunEnd
-			// after TimeLimitMailNights nights in a row.
+			// after notifications.time_limit_nights nights in a row.
 			return "", "", false
 		default:
 			return faults.CodeRUN02, "", true
