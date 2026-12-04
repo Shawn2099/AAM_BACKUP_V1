@@ -91,8 +91,14 @@ var diffFields = []diffField{
 	{key: "notifications.reports", get: func(c *Config) string { return listText(c.Notifications.Reports) }},
 	{key: "notifications.support", get: func(c *Config) string { return listText(c.Notifications.Support) }},
 	{key: "notifications.healthcheck_url", get: func(c *Config) string { return c.Notifications.HealthcheckURL }},
+	{key: "notifications.time_limit_nights", get: func(c *Config) string { return itoa(c.Notifications.TimeLimitNights) }},
 	{key: "dashboard.listen", get: func(c *Config) string { return c.Dashboard.Listen }},
 	{key: "dashboard.public_url", get: func(c *Config) string { return c.Dashboard.PublicURL }},
+	// 2.1 keys (plan section 3). Save writes them only when not the default; they are listed here so a change
+	// is saved and recorded, and so Save's round-trip check covers them.
+	{key: "window.start", get: func(c *Config) string { return c.NightWindow.Start }},
+	{key: "window.end", get: func(c *Config) string { return c.NightWindow.End }},
+	{key: "network.proxy", get: func(c *Config) string { return c.Network.Proxy }},
 }
 
 // Diff lists the changed keys in s8.1 order (01 s6.5 step 2). old == nil lists every key with Old "".
@@ -152,6 +158,7 @@ var riskyKeySet = map[string]bool{
 // restartKeySet is the s8.1 "Hot or restart" column that says restart (01 s6.7).
 var restartKeySet = map[string]bool{
 	"dashboard.listen": true, "nas": true,
+	"network.proxy": true, // 2.1, B12: rclone, the clock check and the healthcheck take it at start
 }
 
 // RiskyKeys returns the keys of ch whose s8.1 Risky column is yes, in ch order.
@@ -206,7 +213,7 @@ func ScheduleJobs(ch []Change) []JobTarget {
 }
 
 // Effective is the config the running service uses after a hot reload (01 s6.7): a copy of onDisk where
-// dashboard.listen keeps the running value and the NAS presence follows running when running has no NAS
+// dashboard.listen and network.proxy keep the running value and the NAS presence follows running when running has no NAS
 // or onDisk has none. All other keys come from onDisk.
 func Effective(running, onDisk *Config) *Config {
 	if onDisk == nil {
@@ -217,6 +224,7 @@ func Effective(running, onDisk *Config) *Config {
 		return &eff
 	}
 	eff.Dashboard.Listen = running.Dashboard.Listen
+	eff.Network.Proxy = running.Network.Proxy // a restart key (2.1, B12), like dashboard.listen
 	switch {
 	case running.NAS == nil:
 		eff.NAS = nil

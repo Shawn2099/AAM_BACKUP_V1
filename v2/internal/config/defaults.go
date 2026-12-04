@@ -30,14 +30,25 @@ func Default() Config {
 			MonthlyReport: true,
 		},
 		Notifications: Notifications{
-			SMTPHost: "smtp.gmail.com",
-			SMTPPort: 587,
+			SMTPHost:        "smtp.gmail.com",
+			SMTPPort:        587,
+			TimeLimitNights: DefaultTimeLimitNights,
 		},
 		Dashboard: Dashboard{
 			Listen: "0.0.0.0:8443",
 		},
+		NightWindow: WindowConfig{Start: DefaultWindowStart, End: DefaultWindowEnd},
+		// Network.Proxy: empty, no proxy.
 	}
 }
+
+// Defaults of the 2.1 keys. Save writes each of them only when its value differs from these, so a 2.1
+// build saves a 2.0.3 config.toml byte for byte and 2.0.3 can load it again after a rollback.
+const (
+	DefaultWindowStart     = "23:00"
+	DefaultWindowEnd       = "06:00"
+	DefaultTimeLimitNights = 3
+)
 
 // DefaultNAS returns the [nas] table defaults (P193), for callers that build a NAS section (setup answers).
 func DefaultNAS() NAS { return defaultNAS() }
