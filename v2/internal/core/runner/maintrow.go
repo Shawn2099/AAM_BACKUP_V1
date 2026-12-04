@@ -74,7 +74,8 @@ func (r *Runner) executeMaintenanceRow(ctx context.Context, row store.Run, now t
 // executeReportRow runs a weekly_report or monthly_report row through Deps.Report (spec 07 s6.14). The
 // row is marked RUNNING in phase run, the report function renders and sends the mail, and the terminal
 // row takes SUCCESS, or FAILED with the fault the report function returns (AAM-SYS-13 when it names none).
-// A stop ends the row ABANDONED; the sweep retries it inside LightJobWindow. Light rows write no follow-up.
+// A stop ends the row ABANDONED; the sweep retries it inside LightJobWindow. The only follow-up a report row
+// writes is the mail retry (2.1 #56, retryPlan).
 func (r *Runner) executeReportRow(ctx context.Context, row store.Run, now time.Time) {
 	kind := report.KindWeekly
 	if row.Job == "monthly_report" {
@@ -131,7 +132,9 @@ func (r *Runner) executeReportRow(ctx context.Context, row store.Run, now time.T
 		term.StatusReason = "fault"
 		term.FaultCode = ptrStr(fault)
 	}
-	_ = r.finishTerminal(ctx, row, term, false)
+	// 2.1 #56: a failed send is tried again later (a retry row, passed to notify as the follow-up, so the mail
+	// incident is raised only by the last failed try). The worker does not wait: the row's not_before wakes it.
+	_ = r.finishTerminalRetry(ctx, row, term, report.MailRetryable(fault))
 }
 
 // markRunningFailed handles a light row whose RUNNING state could not be written: the row stays QUEUED, its new,

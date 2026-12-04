@@ -186,18 +186,18 @@ func TestN1Wiring_WholeDriveLockedFileRaisesLCK01(t *testing.T) {
 
 // #56, incident part, through the real runReportRow: a weekly report whose mail failed (AAM-MAIL-02 from the
 // report runner) ends FAILED and the real notifier opens one dashboard incident (class "mail", no alert mail); the
-// next weekly report that is sent closes it. The retry (R1) is not part of this package.
+// next weekly report that is sent closes it. With the R1 retry (#56) the incident comes from the last of the tries.
 func TestN1Wiring_ReportMailFailureIncident(t *testing.T) {
 	env := tempenv.New(t, tempenv.Options{})
 	cfg := auDispConfig(env)
 	cfg.Notifications.Alerts = []string{"alerts@example.test"}
-	sends := 0
+	var sends atomic.Int32
 	ntf := notify.New(notify.Deps{
 		DB:      env.DB,
 		Config:  func() *config.Config { return &cfg },
 		Secrets: func() (secrets.Secrets, error) { return secrets.Secrets{SMTPPassword: "pw"}, nil },
 		Send: func(context.Context, mail.Settings, string, mail.Mail) mail.Result {
-			sends++
+			sends.Add(1)
 			return mail.Result{Outcome: mail.SENT, Attempts: 1}
 		},
 		EventLog: nopEventLog{},
@@ -206,7 +206,9 @@ func TestN1Wiring_ReportMailFailureIncident(t *testing.T) {
 	})
 	d := auDispDeps(env, &cfg, nil, ntf)
 	outcome := [2]string{string(status.Failed), faults.CodeMAIL02}
-	d.Report = func(context.Context, report.Kind, time.Time) (string, string, string) { return outcome[0], outcome[1], "" }
+	d.Report = func(context.Context, report.Kind, time.Time) (string, string, string) {
+		return outcome[0], outcome[1], ""
+	}
 	r, err := runner.New(d)
 	if err != nil {
 		t.Fatal(err)
@@ -215,7 +217,15 @@ func TestN1Wiring_ReportMailFailureIncident(t *testing.T) {
 	if err != nil || len(fg.RowIDs) != 1 {
 		t.Fatalf("RunForeground = %+v, %v", fg, err)
 	}
-	row, _ := env.DB.GetRun(context.Background(), fg.RowIDs[0])
+	// R1 #56: the first try is followed by retries; only the last failed try (no follow-up) raises the incident.
+	if inc, _ := env.DB.OpenIncidents(context.Background(), nil); len(inc) != 0 {
+		t.Fatalf("incident while retries follow: %+v", inc)
+	}
+	tries := r1DriveRetries(t, r, env, fg.RowIDs[0], report.MailRetryMax)
+	if len(tries) != report.MailRetryMax {
+		t.Fatalf("tries = %d, want %d", len(tries), report.MailRetryMax)
+	}
+	row := tries[len(tries)-1]
 	if row.Status != string(status.Failed) || row.FaultCode == nil || *row.FaultCode != faults.CodeMAIL02 {
 		t.Fatalf("row = %s %v", row.Status, row.FaultCode)
 	}
@@ -227,8 +237,8 @@ func TestN1Wiring_ReportMailFailureIncident(t *testing.T) {
 		inc[0].LastRunID == nil || *inc[0].LastRunID != row.ID {
 		t.Fatalf("incidents = %+v, want one mail incident of the report row", inc)
 	}
-	if sends != 0 {
-		t.Fatalf("alert mails = %d, want 0 (dashboard incident)", sends)
+	if sends.Load() != 0 {
+		t.Fatalf("alert mails = %d, want 0 (dashboard incident)", sends.Load())
 	}
 	env.Clock.Advance(time.Hour)
 	outcome = [2]string{string(status.Success), ""}

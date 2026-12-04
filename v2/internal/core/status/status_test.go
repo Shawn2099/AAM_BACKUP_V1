@@ -306,6 +306,7 @@ func TestSTA014_TriggerLabel(t *testing.T) {
 		{"retry", "after_crash", false, "Re-run after an interruption"},
 		{"retry", "upgrade", false, "Re-run after an upgrade"},
 		{"retry", "first_upload", false, "First upload continues"},
+		{"retry", "mail", false, "Retry after the report mail failed"},
 		{"retry", "other", false, "Retry"},
 		{"custom", "", false, "custom"},
 	}

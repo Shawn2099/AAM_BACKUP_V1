@@ -295,6 +295,8 @@ func TriggerLabel(trigger, reason string, catchup bool) string {
 		switch reason {
 		case "transport":
 			return "Retry after a network error"
+		case "mail":
+			return "Retry after the report mail failed"
 		case "after_crash":
 			return "Re-run after an interruption"
 		case "upgrade":

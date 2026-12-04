@@ -107,27 +107,24 @@ func (r *Runner) finishTerminalWrite(ctx context.Context, row store.Run, term st
 		r.rememberLayoutInTx(ctx, tx, row, term)
 
 		if retry && term.Status == string(status.Failed) {
-			nb := term.EndedAt.Add(RetryAfter)
-			if row.DeadlineAt == nil || row.DeadlineAt.Sub(nb) > BudgetMinRemaining {
-				rows, err := tx.RowsForOccurrence(ctx, row.Job, row.Target, row.ScheduledFor)
+			rows, err := tx.RowsForOccurrence(ctx, row.Job, row.Target, row.ScheduledFor)
+			if err != nil {
+				return err
+			}
+			if nb, reason, ok := retryPlan(row, term, rows); ok {
+				rid, err := tx.InsertRun(ctx, buildRetryRow(row, nb, reason, buildinfo.Version))
 				if err != nil {
 					return err
 				}
-				if !hasTransportRetry(rows, row.FY) {
-					rid, err := tx.InsertRun(ctx, buildRetryRow(row, nb, retryReasonTransport, buildinfo.Version))
-					if err != nil {
-						return err
-					}
-					followup = &store.Run{
-						ID:           rid,
-						Job:          row.Job,
-						Target:       row.Target,
-						FY:           row.FY,
-						ScheduledFor: row.ScheduledFor,
-						EnqueuedAt:   now,
-						NotBefore:    &nb,
-						Status:       string(status.Queued),
-					}
+				followup = &store.Run{
+					ID:           rid,
+					Job:          row.Job,
+					Target:       row.Target,
+					FY:           row.FY,
+					ScheduledFor: row.ScheduledFor,
+					EnqueuedAt:   now,
+					NotBefore:    &nb,
+					Status:       string(status.Queued),
 				}
 			}
 		}
