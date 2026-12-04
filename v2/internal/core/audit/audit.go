@@ -510,7 +510,10 @@ func (j *Job) runRow(ctx context.Context, rw RowWriter, t target.Target, cfg *co
 	}
 	detail := base
 	detail["exit_code"] = res.Exit
-	detail["killed"] = res.Killed
+	// killed is the kill reason string of 03 s3.6, written only when the check was killed (as the runner does).
+	if res.Killed != "" {
+		detail["killed"] = res.Killed
+	}
 	if transportFault != "" {
 		detail["transport"] = map[string]any{"fault": transportFault}
 	}
