@@ -7,6 +7,8 @@ import (
 	"os"
 	"strings"
 
+	"aam/internal/config"
+	"aam/internal/notify"
 	"aam/internal/secrets"
 	"aam/internal/winsys"
 )
@@ -79,8 +81,28 @@ func cmdSetSecret(env Env, args []string) int {
 	for _, w := range warnings {
 		fmt.Fprintf(env.Stderr, "WARN: %s\n", w.Msg)
 	}
+	if name == secrets.NameSMTPPassword {
+		refreshLastGood(env, st)
+	}
 	fmt.Fprintf(env.Stdout, "Secret %s updated.\n", name)
 	return ExitOK
+}
+
+// refreshLastGood rewrites last_good_alerts.json after an SMTP password change, so the watchdog's fallback mail
+// does not keep the old password (R4-9). Best effort: a failure is a warning, the secret itself is saved.
+func refreshLastGood(env Env, st *secrets.Store) {
+	cfg, _, err := config.LoadAndValidate(env.Paths.Config(), config.DefaultEnv())
+	if err == nil {
+		n := notify.New(notify.Deps{
+			Paths:   env.Paths,
+			Secrets: st.Snapshot,
+			Protect: winsys.Protect,
+		})
+		err = n.WriteLastGood(cfg)
+	}
+	if err != nil {
+		fmt.Fprintf(env.Stderr, "WARN: last_good_alerts.json not refreshed (the watchdog's fallback mail may use the old password): %v\n", err)
+	}
 }
 
 // rotateSessionKey is `set-secret --rotate-session-key` (22 s6.5 step 5). The running service loads the key

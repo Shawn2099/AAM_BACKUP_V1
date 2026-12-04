@@ -182,6 +182,22 @@ func openIncidentsQ(ctx context.Context, q rowsQuerier, target *string) ([]Incid
 	return scanIncidents(rows)
 }
 
+// ClosedWithoutResolved returns incidents closed at or after since that were mailed (first_mailed_at set) and
+// have no RESOLVED notification with outcome SENT dated after the close, oldest first (R4-6).
+func (d *DB) ClosedWithoutResolved(ctx context.Context, since time.Time) ([]Incident, error) {
+	rows, err := d.r.QueryContext(ctx, `
+		SELECT `+incidentCols+`
+		FROM incidents i WHERE closed_at IS NOT NULL AND closed_at >= ? AND first_mailed_at IS NOT NULL
+		  AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.incident_key = i."key" AND n.kind = 'RESOLVED'
+		                  AND n.outcome = 'SENT' AND n.created_at >= i.closed_at)
+		ORDER BY closed_at`, buildinfo.TS(since))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanIncidents(rows)
+}
+
 // HeldExpired returns open incidents whose held_until is strictly before now.
 func (d *DB) HeldExpired(ctx context.Context, now time.Time) ([]Incident, error) {
 	return heldExpiredQ(ctx, d.r, now)

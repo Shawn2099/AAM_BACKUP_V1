@@ -46,6 +46,33 @@ func (d *DB) ClaimIncidentSend(ctx context.Context, key string, wantSends int, n
 	return true, token, nil
 }
 
+// ClaimClosedIncidentSend is ClaimIncidentSend for an incident that is already closed: it lets one process at a
+// time retry the RESOLVED mail that failed when the incident closed (R4-6).
+func (d *DB) ClaimClosedIncidentSend(ctx context.Context, key string, wantSends int, now time.Time, ttl time.Duration) (bool, string, error) {
+	if ttl <= 0 {
+		ttl = IncidentClaimTTL
+	}
+	token := buildinfo.TS(now.Add(ttl))
+	var claimed bool
+	err := d.Write(ctx, func(tx *Tx) error {
+		res, err := tx.tx.ExecContext(ctx, `
+			UPDATE incidents SET sending_until = ?
+			WHERE "key" = ? AND closed_at IS NOT NULL AND sends = ?
+			  AND (sending_until IS NULL OR sending_until = '' OR sending_until <= ? OR sending_until > ?)`,
+			token, key, wantSends, buildinfo.TS(now), token)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		claimed = n > 0
+		return err
+	})
+	if err != nil || !claimed {
+		return false, "", err
+	}
+	return true, token, nil
+}
+
 // ReleaseIncidentSend drops the claim token on key. A claim another process took after this one expired is
 // left alone.
 func (d *DB) ReleaseIncidentSend(ctx context.Context, key, token string) error {

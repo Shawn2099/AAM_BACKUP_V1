@@ -108,6 +108,12 @@ type shE struct {
 // server_test.go: no settings route enqueues a run.
 func shEnv(t *testing.T, configTOML string, now time.Time, secretValues map[string]string) *shE {
 	t.Helper()
+	return shEnvHook(t, configTOML, now, secretValues, nil)
+}
+
+// shEnvHook is shEnv with onSet, when not nil, called inside every SetConfig (R4-11 overlap test).
+func shEnvHook(t *testing.T, configTOML string, now time.Time, secretValues map[string]string, onSet func()) *shE {
+	t.Helper()
 	env := tempenv.New(t, tempenv.Options{Now: now, ConfigTOML: configTOML})
 	if err := env.Secrets.Create(); err != nil {
 		t.Fatalf("secrets.Create: %v", err)
@@ -124,17 +130,23 @@ func shEnv(t *testing.T, configTOML string, now time.Time, secretValues map[stri
 	logger, logs := tlsLogger()
 	e := &shE{cur: env.Config}
 	d := ServerDeps{
-		Paths:     env.Paths,
-		Store:     env.DB,
-		Config:    func() *config.Config { return e.cur },
-		SetConfig: func(c *config.Config) { e.cur = c; e.sets++ },
-		Secrets:   env.Secrets,
-		Runner:    &srvRunner{},
-		Jobs:      sched.Jobs,
-		Restart:   func() error { e.restartN++; return nil },
-		Now:       func() time.Time { return now },
-		Log:       logger,
-		Rand:      rand.Reader,
+		Paths:  env.Paths,
+		Store:  env.DB,
+		Config: func() *config.Config { return e.cur },
+		SetConfig: func(c *config.Config) {
+			if onSet != nil {
+				onSet()
+			}
+			e.cur = c
+			e.sets++
+		},
+		Secrets: env.Secrets,
+		Runner:  &srvRunner{},
+		Jobs:    sched.Jobs,
+		Restart: func() error { e.restartN++; return nil },
+		Now:     func() time.Time { return now },
+		Log:     logger,
+		Rand:    rand.Reader,
 	}
 	srv, err := newServer(d, routeTable(d))
 	if err != nil {

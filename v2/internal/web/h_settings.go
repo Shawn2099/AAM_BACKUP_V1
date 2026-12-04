@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"aam/internal/buildinfo"
@@ -437,11 +438,18 @@ func settingsPageHandler(d ServerDeps) http.Handler {
 	})
 }
 
+// settingsSaveMu serialises POST /settings (R4-11). The dashboard is one server per process.
+var settingsSaveMu sync.Mutex
+
 // settingsSaveHandler is POST /settings (17 s6.11). The changed keys are found by comparing the canonical
 // values of the form with the live config. A Problem (parse or validation) answers 422 and saves nothing.
 func settingsSaveHandler(d ServerDeps) http.Handler {
 	log := logOf(d)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// One save at a time (R4-11): read the live config, diff, write and swap are one step, so two saves
+		// cannot both diff against the same config and lose one update.
+		settingsSaveMu.Lock()
+		defer settingsSaveMu.Unlock()
 		cfg := configOf(d)
 		if cfg == nil || d.Store == nil || d.SetConfig == nil {
 			writeMessage(w, programErrorMessage())

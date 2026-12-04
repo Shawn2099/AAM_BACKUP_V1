@@ -71,8 +71,9 @@ type Deps struct {
 // Notifier is the single alert/notification coordinator.
 type Notifier struct {
 	d Deps
-	// sendMu keeps "is it due?" and the send as one step: workers raise while the tick flushes, and
-	// an incident is only marked mailed after SMTP returns.
+	// sendMu keeps the "is it due?" decision (read and write of the incident row) one step: workers raise while
+	// the tick flushes. It is never held across SMTP (R4-7): the database send claim (ClaimIncidentSend)
+	// already lets only one sender mail an incident, so a slow mail server delays only its own sender.
 	sendMu sync.Mutex
 }
 
@@ -554,8 +555,6 @@ func (n *Notifier) raiseWithFollowup(ctx context.Context, ev Event, job, runStat
 	)
 
 	n.sendMu.Lock()
-	defer n.sendMu.Unlock()
-
 	err := n.d.DB.Write(ctx, func(tx *store.Tx) error {
 		inc, err := tx.GetIncident(ctx, key)
 		if err != nil {
@@ -694,6 +693,7 @@ func (n *Notifier) raiseWithFollowup(ctx context.Context, ev Event, job, runStat
 		})
 		return err
 	})
+	n.sendMu.Unlock()
 	if err != nil {
 		return err
 	}
@@ -1103,14 +1103,16 @@ func (n *Notifier) Flush(ctx context.Context) error {
 	if n.d.DB == nil {
 		return nil
 	}
+	// The lock covers the decision phase only (R4-7); the sends below run outside it, guarded by the
+	// database send claim, so a slow SMTP server does not hold up the workers' raises.
 	n.sendMu.Lock()
-	defer n.sendMu.Unlock()
 	now := n.now()
 	released, err := n.releaseDueHolds(ctx, now)
-	if err != nil {
-		return err
+	var open []store.Incident
+	if err == nil {
+		open, err = n.d.DB.OpenIncidents(ctx, nil)
 	}
-	open, err := n.d.DB.OpenIncidents(ctx, nil)
+	n.sendMu.Unlock()
 	if err != nil {
 		return err
 	}
@@ -1137,9 +1139,12 @@ func (n *Notifier) Flush(ctx context.Context) error {
 					continue
 				}
 			}
-			_ = n.sendIncident(ctx, inc, inc.Kind, "", inc.LastRunID)
+			failed := n.sendIncident(ctx, inc, inc.Kind, "", inc.LastRunID) != nil
 			attempted = true
 			authBlocked = n.authBannerSet(ctx)
+			if failed {
+				return nil // R4-7: one failed attempt per round; the next tick takes the next incident
+			}
 			continue
 		}
 		if inc.LastSentAt != nil {
@@ -1151,12 +1156,65 @@ func (n *Notifier) Flush(ctx context.Context) error {
 						continue
 					}
 					rem := fmt.Sprintf("First reported %s. Reminder %d.", buildinfo.TS(*inc.FirstMailedAt), inc.Sends)
-					_ = n.sendIncident(ctx, inc, inc.Kind, rem, inc.LastRunID)
+					failed := n.sendIncident(ctx, inc, inc.Kind, rem, inc.LastRunID) != nil
 					attempted = true
 					authBlocked = n.authBannerSet(ctx)
+					if failed {
+						return nil // R4-7
+					}
 				}
 			}
 		}
+	}
+	if authBlocked && attempted {
+		return nil
+	}
+	return n.flushResolved(ctx, now)
+}
+
+// resolvedRetryWindow is how long after it closed an incident's unsent RESOLVED mail is still retried.
+const resolvedRetryWindow = 7 * 24 * time.Hour
+
+// flushResolved sends the RESOLVED mail of a mailed incident that closed while its first RESOLVED attempt
+// failed (R4-6): the row is closed, so the open-incident loop never sees it. It uses the same resend rule as a
+// first mail (MailResendAfter after the last failed attempt) and makes at most one attempt per round.
+func (n *Notifier) flushResolved(ctx context.Context, now time.Time) error {
+	list, err := n.d.DB.ClosedWithoutResolved(ctx, now.Add(-resolvedRetryWindow))
+	if err != nil {
+		return err
+	}
+	for _, inc := range list {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		note := ""
+		if inc.CloseNote != nil {
+			note = *inc.CloseNote
+		}
+		// Closes made outside closeIncident never meant a RESOLVED mail (destination switched off, install check).
+		if note == "dest_off_approved" || note == "install_check_ok" {
+			continue
+		}
+		if n.destOff(inc.Target) || !faults.Mailed(inc.FaultCode) || !shouldSendResolved(inc.Class, note) {
+			continue
+		}
+		cooling := func() bool {
+			last, err := n.d.DB.LastSendAttemptFor(ctx, inc.Key)
+			return err == nil && last != nil && inc.ClosedAt != nil && !last.CreatedAt.Before(*inc.ClosedAt) && now.Sub(last.CreatedAt) < MailResendAfter
+		}
+		if cooling() {
+			continue
+		}
+		// One sender at a time across the service and the watchdog; the check is repeated under the claim.
+		ok, token, err := n.d.DB.ClaimClosedIncidentSend(ctx, inc.Key, inc.Sends, now, store.IncidentClaimTTL)
+		if err != nil || !ok {
+			continue
+		}
+		if !cooling() {
+			_ = n.sendIncident(ctx, inc, "RESOLVED", "", inc.LastRunID)
+		}
+		_ = n.d.DB.ReleaseIncidentSend(context.WithoutCancel(ctx), inc.Key, token)
+		return nil
 	}
 	return nil
 }

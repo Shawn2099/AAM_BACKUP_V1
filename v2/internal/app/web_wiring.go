@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"aam/internal/applog"
 	"aam/internal/core/sched"
 	"aam/internal/web"
 	"aam/internal/winsys"
@@ -26,9 +27,17 @@ func (a *App) webDeps() web.ServerDeps {
 		Runner:    a.Runner,
 		Jobs:      sched.Jobs,
 		Restart:   a.RequestRestart,
-		Now:       a.Now,
-		Log:       a.Log,
-		Rand:      rand.Reader,
+		SecretSaved: func() {
+			if a.Notify == nil {
+				return
+			}
+			if err := a.Notify.WriteLastGood(a.Config()); err != nil && a.Log != nil {
+				a.Log.Warn("WriteLastGood failed after secret save", applog.KeyEvent, applog.EvConfigSaved, "err", err.Error())
+			}
+		},
+		Now:  a.Now,
+		Log:  a.Log,
+		Rand: rand.Reader,
 	}
 }
 

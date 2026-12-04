@@ -9,6 +9,10 @@ As of 2026-12-03, branch `aam-rclone-go`. The code was reviewed at commit `6c73b
 
 Nothing was tested against a real NAS, cloud bucket or installed service. The simulator and test helpers were not reviewed. The race detector could not run.
 
+## Update, 2026-12-04 (fix-service-r4)
+
+R4-4, R4-6, R4-7, R4-9, R4-11, R4-13 fixed on branch `fix-service-r4` (not merged); R4-10 no code change, documented in RUNBOOK; R4-15 not fixed (no small cross-process lock fits).
+
 ## Update, 2026-12-04 (end of day)
 
 This section is the newest and wins over everything below. Branch `aam-rclone-go` at `3fc1b95`. Open findings are tracked in `reviews/FINDINGS_TRACKER.md`, the remaining work in `PLAN.md` section 0, decisions P199 to P217 in `DECISIONS.md`.
