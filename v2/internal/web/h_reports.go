@@ -80,7 +80,8 @@ func completedReportPeriods(now, installedAt time.Time) (weekly, monthly []repor
 		return true, false
 	}
 
-	// report.Weekly(t) is the period that contains t; the period before it is one week earlier.
+	// report.Weekly(t) is the Monday-to-Sunday week that ends at the report Monday on or before t (2.1 #43); the
+	// period before it is one week earlier.
 	for i := 0; len(weekly) < reportWeeklyShown; i++ {
 		p := report.Weekly(now.AddDate(0, 0, -7*i))
 		listed, stop := keep(p)

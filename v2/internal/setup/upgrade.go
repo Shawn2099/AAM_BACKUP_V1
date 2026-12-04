@@ -427,7 +427,7 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) (res Result) {
 // started from the current files. The SCM recovery actions (restart after 60 s / 5 min / 15 min) can start
 // the old exe between "stopped" and "swapped", for example when the service had crashed before the upgrade
 // and its restart timer was still pending: Stop then finds it already stopped, the timer fires during the
-// swap, and a plain Start would answer ALREADY_RUNNING (accepted as success by winsys.StartService) with the
+// swap, and a plain Start would answer ALREADY_RUNNING (which setup.RealWin maps to success) with the
 // old exe running under swapped binaries. So a running or starting service is stopped and started again.
 //
 // A failed state query is returned (#80 L3): without the state the re-stop cannot be decided, and a plain Start
