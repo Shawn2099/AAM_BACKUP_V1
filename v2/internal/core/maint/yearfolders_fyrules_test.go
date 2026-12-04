@@ -28,9 +28,11 @@ func TestYearFolders_CreationByClockVerdict(t *testing.T) {
 		{"offline_with_recent_history", mtClockOffline, mtAt(2027, 1, 1, 23, 0), both, ""},
 		{"online_skewed_plainly_wrong", mtClockSkewed, time.Time{}, nil, mtClk03},
 		{"offline_far_ahead_of_history", mtClockOffline, mtAt(2026, 8, 1, 23, 0), nil, ""},
-		// P188: maintenance only refuses the year step here; the pause and its AAM-CLK-03 mail
-		// for a clock behind the last known good time come from core/clockwatch, not from maint.
-		{"offline_behind_newest_run", mtClockOffline, mtAt(2027, 3, 1, 23, 0), nil, ""},
+		// P188: the pause and its AAM-CLK-03 come from core/clockwatch. With no last good time stored
+		// (this rig saves none), the newest run start is the clock floor (review 2026-12-04 s5, "smaller
+		// gap", P231): a clock two months behind it pauses like one behind the last good time. Before
+		// that fix this case ran with fault "" and only refused the year step.
+		{"offline_behind_newest_run", mtClockOffline, mtAt(2027, 3, 1, 23, 0), nil, mtClk03},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
