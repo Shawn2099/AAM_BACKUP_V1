@@ -9,6 +9,13 @@ import (
 // after a repair): `check src remote --one-way --files-from-raw <list> --combined <diff>`, hashing each listed
 // file. rclone refuses --files-from-raw together with any filter, so there is no tree filter: the list is
 // explicit. step names the log (<step>.rclone.jsonl).
+//
+// --no-traverse makes rclone look up each listed file by itself instead of listing its folder (A1): in a
+// snapshot, the folder entry of a file a program held open and grew in place keeps the old size (NTFS refreshes
+// it only when the file is next opened, which a read-only snapshot cannot do), while the file itself, which the
+// copy read, has the new one. A folder listing then reports "sizes differ" for a copy that is right. The lookup
+// gives the size the copy saw, and the hash comparison that follows is unchanged, so a wrong copy still fails.
+// The list holds only the files copied in this pass, so one lookup per file stays cheap.
 func BuildCheckList(k Kind, src, remote, runDir, listFile, step, diffFile string) ([]string, error) {
 	if err := validateKindAndRunDir(k, runDir); err != nil {
 		return nil, err
@@ -16,7 +23,7 @@ func BuildCheckList(k Kind, src, remote, runDir, listFile, step, diffFile string
 	if src == "" || remote == "" || listFile == "" || diffFile == "" || step == "" {
 		return nil, fmt.Errorf("%w: empty src, remote, list, diff or step", ErrBadArgs)
 	}
-	args := []string{"check", src, remote, "--one-way", "--files-from-raw", listFile, "--combined", diffFile}
+	args := []string{"check", src, remote, "--one-way", "--files-from-raw", listFile, "--no-traverse", "--combined", diffFile}
 	args = appendLog(args, runDir, step)
 	args = appendStats(args)
 	args = appendNetTransfer(args)
