@@ -94,6 +94,28 @@ func TestC3LayoutSwitchBlocksUntilNewPlace(t *testing.T) {
 		t.Fatalf("layout after the block = %q, want fy (unchanged)", got)
 	}
 
+	// Approving another place that already holds files (another marker, DST-08) does not convert it: still
+	// AAM-DST-15, with no adopt and nothing written.
+	g.tool.guard.markerStdout = `{"marker_id":"m2"}`
+	night = night.Add(24 * time.Hour)
+	rows = g.c3Night("nas", night)
+	g.wantStatus(rows[0].ID, "BLOCKED", "target", faults.CodeDST08)
+	if _, err := g.r.ApplyDecision(context.Background(), runner.DecisionRequest{Kind: "adopt_target", Target: "nas", Actor: "web:admin"}); err != nil {
+		t.Fatalf("approve the populated place: %v", err)
+	}
+	night = night.Add(24 * time.Hour)
+	from = len(g.c3StepsSince(0))
+	rows = g.c3Night("nas", night)
+	g.wantStatus(rows[0].ID, "BLOCKED", "target", faults.CodeDST15)
+	for _, s := range g.c3StepsSince(from) {
+		if s != "probe" && s != "marker_read" {
+			t.Fatalf("rclone step %q at an approved populated place in the other layout (steps %v)", s, g.c3StepsSince(from))
+		}
+	}
+	if got := g.c3Layout("nas"); got != "fy" {
+		t.Fatalf("layout after approving a populated place = %q, want fy (never converted in place)", got)
+	}
+
 	// The way out: a new, empty place (no marker), which blocks as a new target until it is approved.
 	g.tool.guard.probeStdout = `[]`
 	g.tool.guard.markerStdout = ""

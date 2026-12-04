@@ -258,3 +258,22 @@ func TestC2LiveRetryOwnVersionsFolderSameStamp(t *testing.T) {
 		t.Fatalf("rerun backup dir %q, want the retry's %q", c, b)
 	}
 }
+
+// #54: no clock advance: the first attempt, the live retry and the repair after it each get their own `_versions`
+// folder; the repair avoids the first attempt's folder as well as the retry's.
+func TestC2LiveRetryThenRepairThreeFolders(t *testing.T) {
+	g := newPipeRig(t, pipeOpts{targets: []target.Target{nasTarget()}, probe: unreadable, checkNight: true, clockOK: true})
+	g.tool.on("transfer", pStep{exit: 3, noStats: true, hook: g.dropSnapshots})
+	g.tool.on("full_check", pStep{exit: 1, diff: "= doc.txt\n* b.txt\n"})
+	rows := g.occurrence("nas", nil)
+	g.run(context.Background(), rows[0])
+
+	tr, lr, rp := g.tool.steps("transfer"), g.tool.steps("live_retry"), g.tool.steps("repair")
+	if len(tr) != 1 || len(lr) != 1 || len(rp) != 1 {
+		t.Fatalf("transfers %d, live retries %d, repairs %d; detail %s", len(tr), len(lr), len(rp), g.row(rows[0].ID).DetailJSON)
+	}
+	a, b, c := argAfter(tr[0].Args, "--backup-dir"), argAfter(lr[0].Args, "--backup-dir"), argAfter(rp[0].Args, "--backup-dir")
+	if a == "" || b == "" || c == "" || a == b || a == c || b == c {
+		t.Fatalf("backup dirs: first %q, retry %q, repair %q; want three different folders", a, b, c)
+	}
+}

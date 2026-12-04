@@ -540,12 +540,11 @@ func (r *Runner) performAdopt(ctx context.Context, runID int64, targetName strin
 		if err := tx.SetSetting(ctx, store.KeyAdoptedMarkerID(targetName), adoptID); err != nil {
 			return err
 		}
-		// The adopted destination takes the current source layout (#19): this is also the way out of AAM-DST-15,
-		// pointing the destination at a new, empty folder or prefix.
-		if cfg := r.d.Config(); cfg != nil && cfg.Source.Mode != "" {
-			if err := tx.SetSetting(ctx, store.KeySourceMode(targetName), cfg.Source.Mode); err != nil {
-				return err
-			}
+		// The source layout (#19): a new, empty place takes the current layout (the way out of AAM-DST-15:
+		// point the destination at a new, empty folder or prefix); a place that holds files keeps the stored one,
+		// and gets the current one only when none is stored.
+		if err := r.rememberLayoutTx(ctx, tx, targetName, act.SetBaseline); err != nil {
+			return err
 		}
 		if act.SetBaseline {
 			// The baseline is the start of the adopting run, not this moment: the adopt comes after
@@ -673,12 +672,26 @@ func (r *Runner) rememberLayoutInTx(ctx context.Context, tx *store.Tx, row store
 	if cfg == nil || cfg.Source.Mode == "" || r.fyRowShapeMismatch(row) != "" {
 		return
 	}
-	key := store.KeySourceMode(row.Target)
-	_, ok, err := tx.GetSetting(ctx, key)
-	if err == nil && !ok {
-		err = tx.SetSetting(ctx, key, cfg.Source.Mode)
-	}
-	if err != nil {
+	if err := r.rememberLayoutTx(ctx, tx, row.Target, false); err != nil {
 		r.d.Log.Warn("source layout not stored", applog.KeyRunID, row.ID, applog.KeyTarget, row.Target, "err", err.Error())
 	}
+}
+
+// rememberLayoutTx stores source.mode as the layout of target: always when replace, else only when none is
+// stored yet.
+func (r *Runner) rememberLayoutTx(ctx context.Context, tx *store.Tx, targetName string, replace bool) error {
+	if r.d.Config == nil {
+		return nil
+	}
+	cfg := r.d.Config()
+	if cfg == nil || cfg.Source.Mode == "" {
+		return nil
+	}
+	key := store.KeySourceMode(targetName)
+	if !replace {
+		if _, ok, err := tx.GetSetting(ctx, key); err != nil || ok {
+			return err
+		}
+	}
+	return tx.SetSetting(ctx, key, cfg.Source.Mode)
 }

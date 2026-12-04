@@ -26,13 +26,15 @@ func TestLayoutGuardTable(t *testing.T) {
 	}
 }
 
-// Decide applies the layout rule after the target guard: an earlier adopted destination in the other layout is
-// BLOCKED (reason target, AAM-DST-15) before anything is measured; a destination adopted by this run is not
-// checked (the adopt stores the current layout); a target block comes first.
+// Decide applies the layout rule after the target guard and before any adopt I/O: a destination in the other
+// layout is BLOCKED (reason target, AAM-DST-15) before anything is measured; only a new, empty place adopted by
+// this run is not checked (the adopt stores the current layout); a target block comes first.
 func TestLayoutInDecide(t *testing.T) {
 	adopted := &TargetFacts{MarkerPresent: true, MarkerID: "m1", AdoptedID: "m1"}
 	fresh := &TargetFacts{MarkerPresent: true, MarkerID: "m2"} // nothing adopted yet: T8 adopt read
 	foreign := &TargetFacts{MarkerPresent: true, MarkerID: "m2", AdoptedID: "m1"}
+	empty := &TargetFacts{RootEmpty: true, FirstRun: true}                                         // T5: silent adopt, SetBaseline
+	populatedWrite := &TargetFacts{AdoptedID: "m1", Adopt: &AdoptDecision{ID: 7, Action: "write"}} // T2 on files (DST-10 approved)
 	cases := []struct {
 		name    string
 		m       Measurement
@@ -44,8 +46,14 @@ func TestLayoutInDecide(t *testing.T) {
 		{"switched, adopted earlier", Measurement{Target: adopted}, "fy", "block", CodeLayoutChanged, ""},
 		{"unchanged", Measurement{Target: adopted}, "whole_drive", "", "", "size"},
 		{"not known yet", Measurement{Target: adopted}, "", "", "", "size"},
-		{"adopted by this run", Measurement{Target: fresh, AdoptDone: true}, "fy", "", "", "size"},
-		{"adopt still to do", Measurement{Target: fresh}, "fy", "", "", "adopt"},
+		// A place that holds files is never converted by adopting it (an approved DST-08 or DST-10, or a
+		// marker found with nothing adopted): the layout blocks before any adopt I/O.
+		{"adopt read of a populated place", Measurement{Target: fresh}, "fy", "block", CodeLayoutChanged, ""},
+		{"adopt read, layout not known", Measurement{Target: fresh}, "", "", "", "adopt"},
+		{"approved write on a populated place", Measurement{Target: populatedWrite}, "fy", "block", CodeLayoutChanged, ""},
+		// A new, empty place takes the current layout: adopted, then on.
+		{"empty place, adopt to do", Measurement{Target: empty}, "fy", "", "", "adopt"},
+		{"empty place adopted by this run", Measurement{Target: empty, AdoptDone: true}, "fy", "", "", "size"},
 		{"target block first", Measurement{Target: foreign}, "fy", "block", "AAM-DST-08", ""},
 	}
 	for _, c := range cases {

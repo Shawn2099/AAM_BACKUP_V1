@@ -77,19 +77,11 @@ func Decide(m Measurement, in Inputs) Result {
 			Verdicts: verdicts,
 		}
 	}
-	if tv.Verdict == "ADOPTED" && !m.AdoptDone {
-		return Result{
-			Need:     "adopt",
-			Phase:    "guards",
-			Adopt:    act,
-			Verdicts: verdicts,
-		}
-	}
-
-	// 2b. Source layout (#19, P260). A destination adopted by this run takes the current layout (the adopt
-	// stores it), so only an earlier adopted destination is checked. Its verdict is recorded only when it blocks,
-	// so the verdict list of every other pass is as before.
-	if tv.Verdict != "ADOPTED" {
+	// 2b. Source layout (#19, P260), before any adopt I/O. Only a new, empty place adopted by this run takes the
+	// current layout (the adopt replaces the stored one, act.SetBaseline); adopting a place that holds files (an
+	// approved DST-08 or DST-10) never converts it. The verdict is recorded only when it blocks, so the verdict
+	// list of every other pass is as before.
+	if !(tv.Verdict == "ADOPTED" && act.SetBaseline) {
 		if lv, ok := LayoutGuard(in.StoredLayout, in.Mode); !ok {
 			return Result{
 				Phase:    "guards",
@@ -98,6 +90,15 @@ func Decide(m Measurement, in Inputs) Result {
 				Reason:   "target",
 				Verdicts: append(verdicts, lv),
 			}
+		}
+	}
+
+	if tv.Verdict == "ADOPTED" && !m.AdoptDone {
+		return Result{
+			Need:     "adopt",
+			Phase:    "guards",
+			Adopt:    act,
+			Verdicts: verdicts,
 		}
 	}
 
