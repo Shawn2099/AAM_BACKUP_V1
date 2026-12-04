@@ -161,6 +161,91 @@ func TestR1_1_LockFileOnlyOldYearNotRetired(t *testing.T) {
 	}
 }
 
+// R1-5: rclone check --files-from-raw skips a listed file it cannot find at the source and exits 0 with nothing
+// compared. The quick check must not pass then; a listed file gone from the source since the copy is excused.
+func TestR1_5_QuickCheckNeedsEveryCopiedFileCompared(t *testing.T) {
+	t.Run("nothing compared", func(t *testing.T) {
+		g := newPipeRig(t, pipeOpts{})
+		g.tool.on("check", pStep{exit: 0, diff: ""})
+		rows := g.occurrence("cloud", nil)
+		g.run(context.Background(), rows[0])
+		g.wantStatus(rows[0].ID, "CHECK_FAILED", "could_not_check", "AAM-CHK-02")
+	})
+	t.Run("one of two compared", func(t *testing.T) {
+		g := newPipeRig(t, pipeOpts{})
+		if err := os.WriteFile(filepath.Join(g.src, "FY26-27", "b.txt"), []byte("b"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		g.tool.on("transfer", pStep{log: []map[string]any{lnCopied("doc.txt"), lnCopied("b.txt"), lnStats(2, 0, 0)}})
+		g.tool.on("check", pStep{exit: 0, diff: "= doc.txt\n"})
+		rows := g.occurrence("cloud", nil)
+		g.run(context.Background(), rows[0])
+		g.wantStatus(rows[0].ID, "CHECK_FAILED", "could_not_check", "AAM-CHK-02")
+	})
+	t.Run("diff file unreadable", func(t *testing.T) {
+		g := newPipeRig(t, pipeOpts{})
+		removed := 0
+		g.tool.on("check", pStep{exit: 0, hook: func() {
+			_ = filepath.WalkDir(g.env.Paths.RunLogsDir(), func(p string, d os.DirEntry, err error) error {
+				if err == nil && !d.IsDir() && d.Name() == "diff.txt" {
+					if os.Remove(p) == nil {
+						removed++
+					}
+				}
+				return nil
+			})
+		}})
+		rows := g.occurrence("cloud", nil)
+		g.run(context.Background(), rows[0])
+		if removed != 1 {
+			t.Fatalf("diff files removed = %d, want 1", removed)
+		}
+		g.wantStatus(rows[0].ID, "CHECK_FAILED", "could_not_check", "AAM-CHK-02")
+	})
+	t.Run("vanished since the copy is excused", func(t *testing.T) {
+		g := newPipeRig(t, pipeOpts{})
+		g.tool.on("transfer", pStep{log: []map[string]any{lnCopied("doc.txt"), lnCopied("moved.txt"), lnStats(2, 0, 0)}})
+		g.tool.on("check", pStep{exit: 0, diff: "= doc.txt\n"})
+		rows := g.occurrence("cloud", nil)
+		g.run(context.Background(), rows[0])
+		g.wantStatus(rows[0].ID, "SUCCESS", "", "")
+		v := g.detail(rows[0].ID)["verify"].(map[string]any)
+		if v["ExcusedVanished"] != float64(1) {
+			t.Fatalf("verify = %v, want one vanished file excused", v)
+		}
+	})
+}
+
+// R1-9: the quick check may use the pass's remaining time, never less than its 30 minutes.
+func TestR1_9_QuickCheckLimitScales(t *testing.T) {
+	t.Run("single pass gets the time left", func(t *testing.T) {
+		g := newPipeRig(t, pipeOpts{})
+		deadline := bdT0.Add(4 * time.Hour)
+		rows := g.occurrence("cloud", &deadline)
+		g.run(context.Background(), rows[0])
+		g.wantStatus(rows[0].ID, "SUCCESS", "*", "")
+		c := g.tool.steps("check")
+		if len(c) != 1 || c[0].Limit <= runner.StepLimitCheck {
+			t.Fatalf("check limit = %v, want more than %v", c[0].Limit, runner.StepLimitCheck)
+		}
+	})
+	t.Run("first of two passes, share used up: still 30 minutes", func(t *testing.T) {
+		g := newPipeRig(t, pipeOpts{years: []string{"FY25-26", "FY26-27"}})
+		deadline := bdT0.Add(4 * time.Hour)
+		n := 0
+		g.tool.on("transfer", pStep{log: []map[string]any{lnCopied("doc.txt"), lnStats(1, 0, 0)}, hook: func() {
+			n++
+			g.env.Clock.Advance(2*time.Hour + time.Minute)
+		}})
+		rows := g.occurrence("cloud", &deadline)
+		g.run(context.Background(), rows[0])
+		c := g.tool.steps("check")
+		if len(c) == 0 || c[0].Limit != runner.StepLimitCheck {
+			t.Fatalf("first check limit = %v, want %v", c, runner.StepLimitCheck)
+		}
+	})
+}
+
 // unreadableSetting makes reads of one settings key fail (a SQL error at SELECT time) while every other key and
 // every write still works: the table is renamed and a view with INSTEAD OF triggers takes its name.
 func unreadableSetting(t *testing.T, dbPath, key string) {
