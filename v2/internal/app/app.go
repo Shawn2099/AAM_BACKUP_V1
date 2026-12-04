@@ -184,6 +184,14 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 		monoStart := time.Now()
 		mono = func() time.Duration { return time.Since(monoStart) }
 	}
+	// Scheduler uptime (startup grace): in release the seam is nil and nowFn().Sub(a.startTime) already uses
+	// Go's monotonic reading, which a Windows date change does not move. A lab or fake clock moves the wall
+	// reading, so with the seam set Uptime comes from it (review C2).
+	monoAtCompose := mono()
+	uptime := func() time.Duration { return nowFn().Sub(a.startTime) }
+	if seams.mono != nil {
+		uptime = func() time.Duration { return mono() - monoAtCompose }
+	}
 	clockWatch := clockwatch.New(clockwatch.Deps{
 		Store:   db,
 		Notify:  a.Notify,
@@ -289,7 +297,7 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 		Paths:  p,
 		Config: a.Config,
 		Now:    nowFn,
-		Uptime: func() time.Duration { return nowFn().Sub(a.startTime) },
+		Uptime: uptime,
 		PID:    a.PID,
 		BootID: a.BootID,
 		Log:    log,

@@ -83,11 +83,9 @@ func New(d Deps) *Watcher {
 	return &Watcher{d: d}
 }
 
-// stored is settings clock_state.
-type stored struct {
-	LastGood time.Time             `json:"last_good"`
-	Episode  schedule.ClockEpisode `json:"episode"`
-}
+// stored is settings clock_state. The shape lives in core/schedule, so notify and the watchdog read the same
+// value (store.ClockState).
+type stored = schedule.ClockState
 
 // Outcome is one full check, for callers and tests.
 type Outcome struct {
@@ -137,8 +135,13 @@ func (w *Watcher) Tick(ctx context.Context) (paused bool) {
 		}
 		return w.full(ctx, now, time.Time{}, clockcheck.ForBackup).Step.Pause
 	}
+	fl, err := w.floor(ctx, st.LastGood)
+	if err != nil {
+		w.d.Log.Warn("run history unreadable with no last good time: nothing is queued", applog.KeyEvent, applog.EvClock, "err", err.Error())
+		return true
+	}
 	drift := w.drift(now)
-	behind := !st.LastGood.IsZero() && st.LastGood.Sub(now) > schedule.ClockTolerance
+	behind := !fl.IsZero() && fl.Sub(now) > schedule.ClockTolerance
 	if absDur(drift) > schedule.ClockTolerance || behind {
 		w.d.Log.Info("clock doubted", applog.KeyEvent, applog.EvClock, "drift_s", int64(drift/time.Second), "behind_last_good", behind)
 		return w.full(ctx, now, time.Time{}, clockcheck.ForBackup).Step.Pause
@@ -170,8 +173,18 @@ func (w *Watcher) full(ctx context.Context, now, lastStarted time.Time, p clockc
 		// the stored episode survives a read failure; the run itself pauses (see below).
 		w.d.Log.Warn("clock state unreadable", applog.KeyEvent, applog.EvClock, "err", loadErr.Error())
 	}
+	lastGood := st.LastGood
+	if loadErr == nil {
+		fl, err := w.floor(ctx, st.LastGood)
+		if err != nil {
+			// Without the floor a clock years back would pass: fail closed, as for an unreadable state.
+			w.d.Log.Warn("run history unreadable with no last good time", applog.KeyEvent, applog.EvClock, "err", err.Error())
+			loadErr = err
+		}
+		lastGood = fl
+	}
 	m := w.measure(ctx, now)
-	f := schedule.ClockFacts{Now: now, LastGood: st.LastGood, Drift: w.drift(now), Internet: m.State, InternetOffset: m.Offset}
+	f := schedule.ClockFacts{Now: now, LastGood: lastGood, Drift: w.drift(now), Internet: m.State, InternetOffset: m.Offset}
 	v := schedule.DecideClock(f)
 	step := schedule.NextClockStep(st.Episode, f, v)
 	if v.Note == schedule.NoteJumpUnconfirmed {
@@ -266,6 +279,21 @@ func (w *Watcher) sinceFull(now time.Time) time.Duration {
 		return w.d.Mono() - w.lastFullMono
 	}
 	return now.Round(0).Sub(w.lastFullWall.Round(0))
+}
+
+// floor is the time the clock must not be behind: the saved last good time, or, when none is saved (first start,
+// or clock_state lost or reset, R2-6), the newest run start. Without it a clock years back at boot with no
+// internet would pass and be saved as the last good time (review 2026-12-04 s5, the "smaller gap"); the run's
+// offline check (clockcheck.Offline) uses the same history. The run-start floor is never stored as last good.
+func (w *Watcher) floor(ctx context.Context, lastGood time.Time) (time.Time, error) {
+	if !lastGood.IsZero() || w.d.Store == nil {
+		return lastGood, nil
+	}
+	t, err := w.d.Store.MaxStartedAt(ctx, 0)
+	if err != nil || t == nil {
+		return time.Time{}, err
+	}
+	return *t, nil
 }
 
 func (w *Watcher) load(ctx context.Context) (stored, error) {

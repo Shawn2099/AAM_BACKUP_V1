@@ -30,7 +30,11 @@ func (s *Scheduler) reportOffFaults(ctx context.Context, cfg *config.Config, now
 		if err != nil || !had || cur.Mode != string(schedule.ModeOff) || cur.FaultsReported {
 			continue
 		}
-		if cur.ReportTriedAt != nil && now.Sub(*cur.ReportTriedAt) < notify.MailResendAfter {
+		// An attempt dated more than an hour ahead was made while the clock was ahead and does not hold the retry
+		// back (PB2). The tick reaches this step only when the clock check did not pause it (step 4b): no episode
+		// is open and the clock is not behind its last good time, so the tolerance is safe here.
+		if cur.ReportTriedAt != nil && now.Sub(*cur.ReportTriedAt) < notify.MailResendAfter &&
+			!schedule.IgnoreFutureStamp(*cur.ReportTriedAt, now, true) {
 			continue
 		}
 		n, merr := s.d.Notify.ReportDestOff(ctx, target, cur.Since)

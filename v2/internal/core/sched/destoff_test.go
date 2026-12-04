@@ -247,3 +247,28 @@ func TestTickSwitchOffAgainReportsAgain(t *testing.T) {
 		t.Fatalf("switched off again: %d mails, want 2", len(g.mails))
 	}
 }
+
+// PB2: a switch-off mail that failed while the clock was 30 days ahead has ReportTriedAt in the future. Once the
+// clock is corrected the mail is retried, not held back until the future date.
+func TestTickSwitchOffMailRetriedAfterForwardJump(t *testing.T) {
+	g := newOffRig(t)
+	ctx := context.Background()
+	g.incident(t, "run_failed", "AAM-CLD-03", "cloud", false)
+	trueNow := g.env.Clock.Now()
+	g.env.Clock.Set(trueNow.AddDate(0, 0, 30))
+	g.cfg.Cloud.Schedule = "off"
+	g.fail = true
+	g.s.Tick(ctx)
+	if ms := g.modeState(t); ms.FaultsReported || ms.ReportTriedAt == nil {
+		t.Fatalf("after a failed send: %+v", ms)
+	}
+	g.fail = false
+	g.env.Clock.Set(trueNow.Add(time.Minute))
+	g.s.Tick(ctx)
+	if len(g.mails) != 1 {
+		t.Fatalf("after the correction: %d mails, want 1 (not held until the future attempt + 30 min)", len(g.mails))
+	}
+	if ms := g.modeState(t); !ms.FaultsReported {
+		t.Fatalf("state after the retry = %+v", ms)
+	}
+}

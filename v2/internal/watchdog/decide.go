@@ -813,3 +813,32 @@ func yearsNote(r DestResult) string {
 	}
 	return "; not backed up: " + strings.Join(r.MissedYears, ", ")
 }
+
+// MorningGated reports whether the morning check is deferred this pass (PB1; P160, P164, P188). While a clock
+// episode is open every time the check uses (the date, the last due time, the stamps it writes) comes from a
+// clock known to be wrong, and the clock mail (AAM-CLK-03) already says backups are paused. Deferred means: no
+// morning check, no resolving of the recorded misses, and LastMorningCheck is not written; service care goes on.
+// The gate needs the clock state to be known (episodeKnown: read and parsed; otherwise a duplicate mail is
+// better than silence) and the service to be healthy (only a live service rechecks the clock, so a stale open
+// episode must not silence the watchdog). After the episode closes the next pass runs the normal check (P225).
+func MorningGated(episodeOpen, episodeKnown, serviceHealthy bool) bool {
+	return episodeOpen && episodeKnown && serviceHealthy
+}
+
+// DropFutureMissed returns recorded without the destinations whose due time is dated more than
+// schedule.FutureTolerance ahead of now, and whether any was dropped (PB2). Such a due time was recorded while
+// the clock was ahead: no run can ever be "since" it, so the missed alert would never resolve and later real
+// misses would be suppressed. tolerate is schedule.ClockState.ToleratesFutureStamps (no episode open, clock not
+// behind last good); without it nothing is dropped. recorded is not changed.
+func DropFutureMissed(recorded map[string]time.Time, now time.Time, tolerate bool) (map[string]time.Time, bool) {
+	out := make(map[string]time.Time, len(recorded))
+	dropped := false
+	for k, v := range recorded {
+		if schedule.IgnoreFutureStamp(v, now, tolerate) {
+			dropped = true
+			continue
+		}
+		out[k] = v
+	}
+	return out, dropped
+}
