@@ -64,9 +64,9 @@ func TestUIL6_SettingsProblemsOnceWithLabels(t *testing.T) {
 	})
 	t.Run("bad_schedule", func(t *testing.T) {
 		e := c14Env(t)
-		rec := shSave(t, e, shWith(shForm(e.cur), "cloud.schedule", "bogus"))
+		rec := shSave(t, e, shWith(shForm(e.cur), "cloud.schedule.kind", "bogus"))
 		shWantCode(t, rec, http.StatusUnprocessableEntity)
-		uil6Check(t, rec.Body.String(), "Schedule must match 'daily HH:MM'")
+		uil6Check(t, rec.Body.String(), "Schedule: pick how often from the list")
 	})
 }
 

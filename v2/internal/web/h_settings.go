@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"sort"
 	"strconv"
@@ -19,6 +18,7 @@ import (
 
 	"aam/internal/buildinfo"
 	"aam/internal/config"
+	"aam/internal/core/schedule"
 	"aam/internal/secrets"
 	"aam/internal/store"
 )
@@ -30,7 +30,10 @@ const settingsActor = "web:admin"
 const nasInstallerNote = "To add or remove the office NAS backup or change the backup mode, run the installer again."
 
 // settingsIgnoredKeys are the keys the web never saves (17 s6.11 POST step 1). A submitted one is logged WARN.
-var settingsIgnoredKeys = []string{"source.mode", "schema_version"}
+var settingsIgnoredKeys = []string{
+	"source.mode", "schema_version",
+	"guards.max_delete_files", "guards.max_delete_percent", "guards.min_delete_floor_files", "jobs.weekly_audit",
+}
 
 // settingsRecorder is the config.Recorder of a settings save (01 s3.2): it writes the change through
 // store.RecordConfigChange in one transaction. config and store are both L1 and config may not import
@@ -61,22 +64,32 @@ func (r settingsRecorder) RecordConfigChange(ctx context.Context, rc config.Conf
 // Parse errors of a submitted value. The label is put in front of them in the Problem text.
 var (
 	errWholeNumber = errors.New("must be a whole number")
-	errNumber      = errors.New("must be a number")
-	errDate        = errors.New("must be a date as MM-DD")
+	errDate        = errors.New("must be a date: pick one in the calendar")
+	errTime        = errors.New("must be a time: pick one with the time control")
 )
 
-// settingField is one editable key of the settings form (17 s6.11 table). Kind is "text", "check" or
-// "lines". Show is nil when the key is always shown; the getter and setter may then assume the table
-// that Show checks is present (for example c.NAS for the nas.* keys).
+// settingOption is one entry of a pick list.
+type settingOption struct{ Value, Label string }
+
+// settingField is one editable key of the settings form (17 s6.11 table). Kind is "text", "number", "select",
+// "time", "date", "schedule", "check" or "lines" (2.1, B3): the page shows the control that cannot hold a wrong
+// kind of value (a number box with a range, a pick list, a time or calendar control). A "schedule" is posted as
+// three controls, key.kind, key.day and key.time, and composed into the stored text. Show is nil when the key
+// is always shown; the getter and setter may then assume the table that Show checks is present (for example
+// c.NAS for the nas.* keys).
 type settingField struct {
 	Key     string
 	Label   string
 	Hint    string
 	Kind    string
 	Restart bool // a change takes effect only after a service restart (P227)
-	show    func(*config.Config) bool
-	get     func(*config.Config) string
-	set     func(*config.Config, string) error
+	// Min, Max and Step are the range attributes of a number or time control; Options is the pick list of a
+	// "select". They help the person; the server checks every value again.
+	Min, Max, Step string
+	Options        []settingOption
+	show           func(*config.Config) bool
+	get            func(*config.Config) string
+	set            func(*config.Config, string) error
 }
 
 // visible reports whether the field is on the page for c.
@@ -103,9 +116,12 @@ func textField(key, label string, get func(*config.Config) string, set func(*con
 	}
 }
 
-func intField[T int | int64](key, label, hint string, get func(*config.Config) T, set func(*config.Config, T)) settingField {
+// intField is a whole number in a number control limited to min..max (the config validation checks the same
+// range again and says so next to the field).
+func intField[T int | int64](key, label, hint string, min, max int, get func(*config.Config) T, set func(*config.Config, T)) settingField {
 	return settingField{
-		Key: key, Label: label, Hint: hint, Kind: "text",
+		Key: key, Label: label, Hint: hint, Kind: "number",
+		Min: strconv.Itoa(min), Max: strconv.Itoa(max),
 		get: func(c *config.Config) string { return strconv.FormatInt(int64(get(c)), 10) },
 		set: func(c *config.Config, raw string) error {
 			n, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
@@ -118,27 +134,18 @@ func intField[T int | int64](key, label, hint string, get func(*config.Config) T
 	}
 }
 
-func percentField(key, label string, get func(*config.Config) config.Hundredths, set func(*config.Config, config.Hundredths)) settingField {
+// dateField is a calendar control. The page shows the next occurrence of the stored month and day within
+// the coming year; the server keeps only month and day. A plain MM-DD is accepted too.
+func dateField(key, label, hint string, get func(*config.Config) config.MMDD, set func(*config.Config, config.MMDD)) settingField {
 	return settingField{
-		Key: key, Label: label, Kind: "text",
+		Key: key, Label: label, Hint: hint, Kind: "date",
 		get: func(c *config.Config) string { return get(c).String() },
 		set: func(c *config.Config, raw string) error {
-			f, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
-			if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || math.Abs(f) > 1e6 {
-				return errNumber
+			raw = strings.TrimSpace(raw)
+			t, err := time.Parse("2006-01-02", raw)
+			if err != nil {
+				t, err = time.Parse("01-02", raw)
 			}
-			set(c, config.Hundredths(math.Round(f*100)))
-			return nil
-		},
-	}
-}
-
-func dateField(key, label string, get func(*config.Config) config.MMDD, set func(*config.Config, config.MMDD)) settingField {
-	return settingField{
-		Key: key, Label: label, Kind: "text",
-		get: func(c *config.Config) string { return get(c).String() },
-		set: func(c *config.Config, raw string) error {
-			t, err := time.Parse("01-02", strings.TrimSpace(raw))
 			if err != nil {
 				return errDate
 			}
@@ -146,6 +153,131 @@ func dateField(key, label string, get func(*config.Config) config.MMDD, set func
 			return nil
 		},
 	}
+}
+
+// timeField is a time control (HH:MM, 24 hours). min, max and step narrow what the control offers.
+func timeField(key, label, hint, min, max, step string, get func(*config.Config) string, set func(*config.Config, string)) settingField {
+	return settingField{
+		Key: key, Label: label, Hint: hint, Kind: "time", Min: min, Max: max, Step: step, get: get,
+		set: func(c *config.Config, raw string) error {
+			raw = strings.TrimSpace(raw)
+			if _, err := time.Parse("15:04", raw); err != nil {
+				return errTime
+			}
+			set(c, raw)
+			return nil
+		},
+	}
+}
+
+// selectField is a pick list of known values. A posted value that is not in the list is refused.
+func selectField(key, label, hint string, opts []settingOption, get func(*config.Config) string, set func(*config.Config, string)) settingField {
+	return settingField{
+		Key: key, Label: label, Hint: hint, Kind: "select", Options: opts, get: get,
+		set: func(c *config.Config, raw string) error {
+			raw = strings.TrimSpace(raw)
+			for _, o := range opts {
+				if o.Value == raw {
+					set(c, raw)
+					return nil
+				}
+			}
+			return errNotInList
+		},
+	}
+}
+
+var errNotInList = errors.New("pick one from the list")
+
+// Schedule parts, as posted: key + these suffixes.
+const (
+	schedKind = ".kind"
+	schedDay  = ".day"
+	schedTime = ".time"
+)
+
+var scheduleKinds = []settingOption{
+	{"daily", "Every day"},
+	{"weekly", "Every week"},
+	{"monthly", "Every month"},
+	{schedule.WordManual, "Only when I press Run now"},
+	{schedule.WordOff, "Off (no backups, no checks)"},
+}
+
+var scheduleWeekdays = []settingOption{
+	{"mon", "Monday"}, {"tue", "Tuesday"}, {"wed", "Wednesday"}, {"thu", "Thursday"},
+	{"fri", "Friday"}, {"sat", "Saturday"}, {"sun", "Sunday"},
+}
+
+// scheduleField is a backup schedule shown as three controls (how often, which day, what time).
+func scheduleField(key, label string, get func(*config.Config) string, set func(*config.Config, string)) settingField {
+	return settingField{
+		Key: key, Label: label, Kind: "schedule", Hint: hintSchedule, get: get,
+		set: func(c *config.Config, raw string) error { set(c, raw); return nil },
+	}
+}
+
+// composeSchedule is the stored schedule text of the three controls (B3). The file grammar does not change:
+// "daily 23:00", "weekly mon 23:00", "monthly 5 23:00", "manual" or "off". The day belongs to weekly and
+// monthly only and the time to the three timed kinds; an unused part is ignored. The error is a plain
+// sentence for the field.
+func composeSchedule(kind, day, tm string) (string, error) {
+	kind, day, tm = strings.TrimSpace(kind), strings.TrimSpace(day), strings.TrimSpace(tm)
+	switch kind {
+	case schedule.WordManual, schedule.WordOff:
+		return kind, nil
+	case string(schedule.KindDaily), string(schedule.KindWeekly), string(schedule.KindMonthly):
+	default:
+		return "", errors.New("pick how often from the list")
+	}
+	t, err := time.Parse("15:04", tm)
+	if err != nil {
+		return "", errors.New("pick a time")
+	}
+	sp := schedule.Spec{Kind: schedule.Kind(kind), Hour: t.Hour(), Minute: t.Minute()}
+	switch sp.Kind {
+	case schedule.KindWeekly:
+		found := false
+		for _, o := range scheduleWeekdays {
+			if o.Value == day {
+				found = true
+			}
+		}
+		if !found {
+			return "", errors.New("pick a day of the week")
+		}
+		return "weekly " + day + " " + t.Format("15:04"), nil
+	case schedule.KindMonthly:
+		n, err := strconv.Atoi(day)
+		if err != nil || n < 1 || n > 28 || strconv.Itoa(n) != day {
+			return "", errors.New("pick a day of the month, 1 to 28")
+		}
+		sp.Day = n
+	}
+	return sp.String(), nil
+}
+
+// splitSchedule is the three controls' values for a stored schedule text; the kind is empty when the text is
+// not a schedule (the page then shows "Choose" and the person picks).
+func splitSchedule(text string) (kind, day, tm string) {
+	switch schedule.DestModeOf(text) {
+	case schedule.ModeManual:
+		return schedule.WordManual, "", ""
+	case schedule.ModeOff:
+		return schedule.WordOff, "", ""
+	}
+	sp, err := schedule.Parse(text)
+	if err != nil {
+		return "", "", ""
+	}
+	tm = fmt.Sprintf("%02d:%02d", sp.Hour, sp.Minute)
+	switch sp.Kind {
+	case schedule.KindWeekly:
+		day = strings.ToLower(sp.Weekday.String()[:3])
+	case schedule.KindMonthly:
+		day = strconv.Itoa(sp.Day)
+	}
+	return string(sp.Kind), day, tm
 }
 
 func checkField(key, label string, get func(*config.Config) bool, set func(*config.Config, bool)) settingField {
@@ -203,137 +335,155 @@ func inFY(c *config.Config) bool { return c.Source.Mode == "fy" }
 func inNAS(c *config.Config) bool { return c.NAS != nil }
 
 const (
-	hintHours    = "Whole hours, 1 to 23."
-	hintSchedule = "daily HH:MM, weekly <day> HH:MM or monthly <1..28> HH:MM; manual (Run now only) or off (no backups, no checks)."
+	hintHours    = "Whole hours, 1 to 23. The backup is stopped when this time is used up."
+	hintSchedule = "Choose how often. For Every week pick a day of the week; for Every month pick a day from 1 to 28. The day is not used for Every day. The time is the start time (India time)."
 	hintListen   = "host:port. A change needs a dashboard restart."
 	hintRestart  = "A change takes effect after a service restart."
+	hintBWLimit  = "Leave empty for no limit. A number with a unit, for example 5M (5 megabytes a second)."
 )
+
+// smtpPortOptions are the two ports the mail client supports (B11): 587 starts plain and upgrades to TLS
+// (STARTTLS), 465 is TLS from the first byte. A saved port that is neither is still offered, so the page
+// never hides what the file holds.
+var smtpPortOptions = []settingOption{
+	{"587", "587 (STARTTLS)"},
+	{"465", "465 (TLS from the start)"},
+}
 
 // settingGroupTable is the editable table of 17 s6.11, in page order.
 var settingGroupTable = []settingGroup{
 	{ID: "firm", Title: "Firm", Fields: []settingField{
-		textField("firm_name", "Firm name",
+		hint(textField("firm_name", "Firm name",
 			func(c *config.Config) string { return c.FirmName },
-			func(c *config.Config, v string) { c.FirmName = v }),
+			func(c *config.Config, v string) { c.FirmName = v }), "Shown at the top of the pages and in the mails."),
 	}},
 	{ID: "source", Title: "Source", Fields: []settingField{
-		textField("source.path", "Source folder",
+		hint(textField("source.path", "Source folder",
 			func(c *config.Config) string { return c.Source.Path },
-			func(c *config.Config, v string) { c.Source.Path = v }),
+			func(c *config.Config, v string) { c.Source.Path = v }), "The folder that is backed up. A full path on this PC, for example D:\\Data. It must exist."),
 	}},
 	{ID: "fy", Title: "Financial year", Fields: []settingField{
-		when(dateField("fy.overlap_activate_on", "Overlap starts (MM-DD)",
+		when(dateField("fy.overlap_activate_on", "Overlap starts",
+			"From this day the next financial year folder is backed up too. Pick a day from 1 October to 31 March; only the month and day count.",
 			func(c *config.Config) config.MMDD { return c.FY.OverlapActivateOn },
 			func(c *config.Config, v config.MMDD) { c.FY.OverlapActivateOn = v }), inFY),
-		when(dateField("fy.old_year_deadline", "Old year deadline (MM-DD)",
+		when(dateField("fy.old_year_deadline", "Old year deadline",
+			"After this day the old financial year is no longer backed up. Pick a day from 2 April to 30 June; only the month and day count.",
 			func(c *config.Config) config.MMDD { return c.FY.OldYearDeadline },
 			func(c *config.Config, v config.MMDD) { c.FY.OldYearDeadline = v }), inFY),
 	}},
 	{ID: "cloud", Title: "Cloud backup", Fields: []settingField{
-		textField("cloud.bucket", "Bucket",
+		hint(textField("cloud.bucket", "Bucket",
 			func(c *config.Config) string { return c.Cloud.Bucket },
-			func(c *config.Config, v string) { c.Cloud.Bucket = v }),
-		textField("cloud.prefix", "Prefix",
+			func(c *config.Config, v string) { c.Cloud.Bucket = v }), "The Google Cloud Storage bucket name: 3 to 63 small letters, numbers, dashes or dots."),
+		hint(textField("cloud.prefix", "Prefix",
 			func(c *config.Config) string { return c.Cloud.Prefix },
-			func(c *config.Config, v string) { c.Cloud.Prefix = v }),
-		hint(textField("cloud.schedule", "Schedule",
+			func(c *config.Config, v string) { c.Cloud.Prefix = v }), "A folder name inside the bucket. Leave empty to use the top of the bucket."),
+		scheduleField("cloud.schedule", "Schedule",
 			func(c *config.Config) string { return c.Cloud.Schedule },
-			func(c *config.Config, v string) { c.Cloud.Schedule = v }), hintSchedule),
-		intField("cloud.max_hours", "Max hours", hintHours,
+			func(c *config.Config, v string) { c.Cloud.Schedule = v }),
+		intField("cloud.max_hours", "Max hours", hintHours, 1, 23,
 			func(c *config.Config) int { return c.Cloud.MaxHours },
 			func(c *config.Config, v int) { c.Cloud.MaxHours = v }),
-		textField("cloud.bwlimit", "Bandwidth limit",
+		hint(textField("cloud.bwlimit", "Bandwidth limit",
 			func(c *config.Config) string { return c.Cloud.BWLimit },
-			func(c *config.Config, v string) { c.Cloud.BWLimit = v }),
+			func(c *config.Config, v string) { c.Cloud.BWLimit = v }), hintBWLimit),
 	}},
 	{ID: "nas", Title: "Office NAS backup", Note: nasInstallerNote, Fields: []settingField{
-		when(textField("nas.path", "Share path",
+		when(hint(textField("nas.path", "Share path",
 			func(c *config.Config) string { return c.NAS.Path },
-			func(c *config.Config, v string) { c.NAS.Path = v }), inNAS),
-		when(textField("nas.username", "Username",
+			func(c *config.Config, v string) { c.NAS.Path = v }), "The network folder of the NAS, for example \\\\nas\\backups."), inNAS),
+		when(hint(textField("nas.username", "Username",
 			func(c *config.Config) string { return c.NAS.Username },
-			func(c *config.Config, v string) { c.NAS.Username = v }), inNAS),
-		when(hint(textField("nas.schedule", "Schedule",
+			func(c *config.Config, v string) { c.NAS.Username = v }), "The login name for the NAS share. The password is set further down."), inNAS),
+		when(scheduleField("nas.schedule", "Schedule",
 			func(c *config.Config) string { return c.NAS.Schedule },
-			func(c *config.Config, v string) { c.NAS.Schedule = v }), hintSchedule), inNAS),
-		when(intField("nas.max_hours", "Max hours", hintHours,
+			func(c *config.Config, v string) { c.NAS.Schedule = v }), inNAS),
+		when(intField("nas.max_hours", "Max hours", hintHours, 1, 23,
 			func(c *config.Config) int { return c.NAS.MaxHours },
 			func(c *config.Config, v int) { c.NAS.MaxHours = v }), inNAS),
-		when(textField("nas.bwlimit", "Bandwidth limit",
+		when(hint(textField("nas.bwlimit", "Bandwidth limit",
 			func(c *config.Config) string { return c.NAS.BWLimit },
-			func(c *config.Config, v string) { c.NAS.BWLimit = v }), inNAS),
-		when(intField("nas.versions_retention_days", "Keep old versions (days)", "",
+			func(c *config.Config, v string) { c.NAS.BWLimit = v }), hintBWLimit), inNAS),
+		when(intField("nas.versions_retention_days", "Keep old versions (days)",
+			"How long files that were changed or deleted stay on the NAS. 7 to 3650 days.", 7, 3650,
 			func(c *config.Config) int { return c.NAS.VersionsRetentionDays },
 			func(c *config.Config, v int) { c.NAS.VersionsRetentionDays = v }), inNAS),
 		when(checkField("nas.wol.enabled", "Wake the NAS before the backup",
 			func(c *config.Config) bool { return c.NAS.WOL.Enabled },
 			func(c *config.Config, v bool) { c.NAS.WOL.Enabled = v }), inNAS),
-		when(textField("nas.wol.mac", "Wake-on-LAN MAC address",
+		when(hint(textField("nas.wol.mac", "Wake-on-LAN MAC address",
 			func(c *config.Config) string { return c.NAS.WOL.MAC },
-			func(c *config.Config, v string) { c.NAS.WOL.MAC = v }), inNAS),
-		when(textField("nas.wol.broadcast", "Wake-on-LAN broadcast address",
+			func(c *config.Config, v string) { c.NAS.WOL.MAC = v }), "Six pairs of letters or numbers, for example 00:11:22:33:44:55. Needed only to wake the NAS."), inNAS),
+		when(hint(textField("nas.wol.broadcast", "Wake-on-LAN broadcast address",
 			func(c *config.Config) string { return c.NAS.WOL.Broadcast },
-			func(c *config.Config, v string) { c.NAS.WOL.Broadcast = v }), inNAS),
+			func(c *config.Config, v string) { c.NAS.WOL.Broadcast = v }), "Usually the network address ending in .255, for example 192.168.1.255."), inNAS),
 		when(checkField("nas.shutdown_after_backup", "Shut the NAS down after the backup",
 			func(c *config.Config) bool { return c.NAS.ShutdownAfterBackup },
 			func(c *config.Config, v bool) { c.NAS.ShutdownAfterBackup = v }), inNAS),
 	}},
-	{ID: "safety", Title: "Safety limits", Fields: []settingField{
-		intField("guards.max_delete_files", "Max files to delete",
-			"Not in use yet: deletions are never held or capped. These three limits will decide when a large deletion is mailed.",
-			func(c *config.Config) int64 { return c.Guards.MaxDeleteFiles },
-			func(c *config.Config, v int64) { c.Guards.MaxDeleteFiles = v }),
-		percentField("guards.max_delete_percent", "Max percent to delete",
-			func(c *config.Config) config.Hundredths { return c.Guards.MaxDeletePercent },
-			func(c *config.Config, v config.Hundredths) { c.Guards.MaxDeletePercent = v }),
-		intField("guards.min_delete_floor_files", "Minimum delete floor (files)", "",
-			func(c *config.Config) int64 { return c.Guards.MinDeleteFloorFiles },
-			func(c *config.Config, v int64) { c.Guards.MinDeleteFloorFiles = v }),
+	{ID: "window", Title: "Night window", Note: "Backups use the night. A backup is stopped when the window ends. The daily clean-up (05:00) and the reports (08:00) keep their times.", Fields: []settingField{
+		timeField("window.start", "Night window starts",
+			"From 18:00 to 23:30. Backup schedules should start inside the window.", "18:00", "23:30", "1800",
+			func(c *config.Config) string { return c.NightWindow.Start },
+			func(c *config.Config, v string) { c.NightWindow.Start = v }),
+		timeField("window.end", "Night window ends",
+			"From 03:00 to 07:00, on the next morning.", "03:00", "07:00", "1800",
+			func(c *config.Config) string { return c.NightWindow.End },
+			func(c *config.Config, v string) { c.NightWindow.End = v }),
 	}},
 	{ID: "jobs", Title: "Jobs", Fields: []settingField{
-		textField("jobs.weekly_audit", "Weekly audit schedule",
-			func(c *config.Config) string { return c.Jobs.WeeklyAudit },
-			func(c *config.Config, v string) { c.Jobs.WeeklyAudit = v }),
-		intField("jobs.audit_max_hours", "Audit max hours", hintHours,
+		intField("jobs.audit_max_hours", "Audit max hours", "Time limit of the weekly full check. "+hintHours, 1, 23,
 			func(c *config.Config) int { return c.Jobs.AuditMaxHours },
 			func(c *config.Config, v int) { c.Jobs.AuditMaxHours = v }),
-		checkField("jobs.weekly_report", "Send the weekly report",
+		hint(checkField("jobs.weekly_report", "Send the weekly report",
 			func(c *config.Config) bool { return c.Jobs.WeeklyReport },
-			func(c *config.Config, v bool) { c.Jobs.WeeklyReport = v }),
-		checkField("jobs.monthly_report", "Send the monthly report",
+			func(c *config.Config, v bool) { c.Jobs.WeeklyReport = v }), "The weekly report is mailed to the report recipients."),
+		hint(checkField("jobs.monthly_report", "Send the monthly report",
 			func(c *config.Config) bool { return c.Jobs.MonthlyReport },
-			func(c *config.Config, v bool) { c.Jobs.MonthlyReport = v }),
+			func(c *config.Config, v bool) { c.Jobs.MonthlyReport = v }), "The monthly report is mailed to the report recipients."),
 	}},
 	{ID: "mail", Title: "Mail", Fields: []settingField{
-		textField("notifications.smtp_host", "SMTP host",
+		hint(textField("notifications.smtp_host", "SMTP host",
 			func(c *config.Config) string { return c.Notifications.SMTPHost },
-			func(c *config.Config, v string) { c.Notifications.SMTPHost = v }),
-		intField("notifications.smtp_port", "SMTP port", "",
-			func(c *config.Config) int { return c.Notifications.SMTPPort },
-			func(c *config.Config, v int) { c.Notifications.SMTPPort = v }),
-		textField("notifications.smtp_username", "SMTP user name",
+			func(c *config.Config, v string) { c.Notifications.SMTPHost = v }), "The mail server name, for example smtp.gmail.com."),
+		selectField("notifications.smtp_port", "SMTP port",
+			"587 upgrades to a secure connection; 465 is secure from the start. Mail is never sent without TLS.", smtpPortOptions,
+			func(c *config.Config) string { return strconv.Itoa(c.Notifications.SMTPPort) },
+			func(c *config.Config, v string) { c.Notifications.SMTPPort, _ = strconv.Atoi(v) }),
+		hint(textField("notifications.smtp_username", "SMTP user name",
 			func(c *config.Config) string { return c.Notifications.SMTPUsername },
-			func(c *config.Config, v string) { c.Notifications.SMTPUsername = v }),
-		textField("notifications.sender", "Sender address",
+			func(c *config.Config, v string) { c.Notifications.SMTPUsername = v }), "The login for the mail server. The password is set further down."),
+		hint(textField("notifications.sender", "Sender address",
 			func(c *config.Config) string { return c.Notifications.Sender },
-			func(c *config.Config, v string) { c.Notifications.Sender = v }),
-		linesField("notifications.alerts", "Alert recipients (one address per line)",
+			func(c *config.Config, v string) { c.Notifications.Sender = v }), "The From address of the mails. With smtp.gmail.com it must be the Gmail account itself."),
+		hint(linesField("notifications.alerts", "Alert recipients (one address per line)",
 			func(c *config.Config) []string { return c.Notifications.Alerts },
-			func(c *config.Config, v []string) { c.Notifications.Alerts = v }),
-		linesField("notifications.reports", "Report recipients (one address per line)",
+			func(c *config.Config, v []string) { c.Notifications.Alerts = v }), "Who gets a mail when a backup needs attention."),
+		hint(linesField("notifications.reports", "Report recipients (one address per line)",
 			func(c *config.Config) []string { return c.Notifications.Reports },
-			func(c *config.Config, v []string) { c.Notifications.Reports = v }),
-		textField("notifications.healthcheck_url", "Healthcheck URL",
+			func(c *config.Config, v []string) { c.Notifications.Reports = v }), "Who gets the weekly and monthly reports."),
+		intField("notifications.time_limit_nights", "Time-limit nights before a mail",
+			"A backup that is stopped at its time limit is mailed only after this many nights in a row. 1 to 14.", 1, 14,
+			func(c *config.Config) int { return c.Notifications.TimeLimitNights },
+			func(c *config.Config, v int) { c.Notifications.TimeLimitNights = v }),
+		hint(textField("notifications.healthcheck_url", "Healthcheck URL",
 			func(c *config.Config) string { return c.Notifications.HealthcheckURL },
-			func(c *config.Config, v string) { c.Notifications.HealthcheckURL = v }),
+			func(c *config.Config, v string) { c.Notifications.HealthcheckURL = v }), "Optional. A web address that is pinged after each backup so a monitoring service can tell the PC is alive."),
+	}},
+	{ID: "network", Title: "Network", Fields: []settingField{
+		hint(textField("network.proxy", "Proxy",
+			func(c *config.Config) string { return c.Network.Proxy },
+			func(c *config.Config, v string) { c.Network.Proxy = v }),
+			"Leave empty for no proxy. Otherwise http://host:port, with no user name or password. The cloud backup, the clock check and the healthcheck use it; mail does not."),
 	}},
 	{ID: "dashboard", Title: "Dashboard", Fields: []settingField{
 		restartKey(hint(textField("dashboard.listen", "Listen address",
 			func(c *config.Config) string { return c.Dashboard.Listen },
 			func(c *config.Config, v string) { c.Dashboard.Listen = v }), hintListen)),
-		textField("dashboard.public_url", "Public address (shown on the restart page)",
+		hint(textField("dashboard.public_url", "Public address (shown on the restart page)",
 			func(c *config.Config) string { return c.Dashboard.PublicURL },
-			func(c *config.Config, v string) { c.Dashboard.PublicURL = v }),
+			func(c *config.Config, v string) { c.Dashboard.PublicURL = v }), "How other PCs open this dashboard, for example https://server:8443."),
 	}},
 }
 
@@ -345,6 +495,7 @@ var settingsRestartKeys = map[string]bool{
 	"nas.path": true, "nas.username": true,
 	"nas.wol.enabled": true, "nas.wol.mac": true, "nas.wol.broadcast": true,
 	"nas.shutdown_after_backup": true, "nas.versions_retention_days": true,
+	"network.proxy": true,
 }
 
 func init() {
@@ -403,11 +554,12 @@ func cloneConfig(c *config.Config) *config.Config {
 // settingsView is what one render of the settings page shows beside the saved config: the values of the
 // form, the problems per key, page-level errors, a notice and the warnings.
 type settingsView struct {
-	vals     map[string]string
-	problems map[string][]string
-	errors   []string
-	notice   string
-	warnings []string
+	vals      map[string]string
+	problems  map[string][]string
+	fieldWarn map[string][]string // warnings shown next to their field (outside_window)
+	errors    []string
+	notice    string
+	warnings  []string
 }
 
 // settingsFieldView is one input of the page.
@@ -419,6 +571,29 @@ type settingsFieldView struct {
 	Value    string
 	Checked  bool
 	Problems []string
+	Warnings []string
+	Min      string
+	Max      string
+	Step     string
+	Options  []settingOptionView  // select: the pick list
+	Sched    *settingScheduleView // schedule: the three controls
+}
+
+// settingOptionView is one entry of a pick list on the page.
+type settingOptionView struct {
+	Value, Label string
+	Selected     bool
+}
+
+// settingScheduleView is the three controls of a schedule: how often, which day (weekdays and days of the
+// month in one list) and the time.
+type settingScheduleView struct {
+	Kinds     []settingOptionView
+	Weekdays  []settingOptionView
+	MonthDays []settingOptionView
+	NoDay     bool // no day is chosen: the blank entry is selected
+	NoKind    bool
+	Time      string
 }
 
 // settingsGroupView is one section of the page.
@@ -466,7 +641,7 @@ func settingsPageHandler(d ServerDeps) http.Handler {
 		renderSettings(w, d, http.StatusOK, cfg, settingsView{
 			vals:     settingsValues(cfg),
 			notice:   settingsNotices[r.URL.Query().Get("done")],
-			warnings: ps.warnings,
+			warnings: ps.warnings, fieldWarn: ps.fieldWarn,
 		})
 	})
 }
@@ -509,13 +684,22 @@ func settingsSaveHandler(d ServerDeps) http.Handler {
 				if !f.visible(cfg) {
 					continue
 				}
-				raw, submitted := submittedValue(r, f)
+				raw, submitted, err := submittedValue(r, f)
 				if !submitted {
 					vals[f.Key] = cur[f.Key]
 					continue
 				}
 				vals[f.Key] = raw
-				if err := f.set(next, raw); err != nil {
+				if f.Kind == "schedule" {
+					// The page shows the three controls as the person left them, also when a part is wrong.
+					for _, sfx := range []string{schedKind, schedDay, schedTime} {
+						vals[f.Key+sfx] = r.PostForm.Get(f.Key + sfx)
+					}
+				}
+				if err == nil {
+					err = f.set(next, raw)
+				}
+				if err != nil {
 					parseErrs = append(parseErrs, config.Problem{
 						Key: f.Key, Severity: config.SevError, Msg: f.Label + ": " + err.Error(),
 					})
@@ -563,7 +747,7 @@ func settingsSaveHandler(d ServerDeps) http.Handler {
 		ps := collectProblems(all)
 		if ps.errorCount > 0 {
 			renderSettings(w, d, http.StatusUnprocessableEntity, cfg, settingsView{
-				vals: vals, problems: ps.byKey, errors: ps.page, warnings: ps.warnings,
+				vals: vals, problems: ps.byKey, errors: ps.page, warnings: ps.warnings, fieldWarn: ps.fieldWarn,
 			})
 			return
 		}
@@ -582,7 +766,7 @@ func settingsSaveHandler(d ServerDeps) http.Handler {
 				renderSettings(w, d, http.StatusConflict, cfg, settingsView{
 					vals:     vals,
 					errors:   []string{settingsBusyLine(until, risky)},
-					warnings: ps.warnings,
+					warnings: ps.warnings, fieldWarn: ps.fieldWarn,
 				})
 				return
 			}
@@ -599,7 +783,7 @@ func settingsSaveHandler(d ServerDeps) http.Handler {
 			renderSettings(w, d, http.StatusInternalServerError, cfg, settingsView{
 				vals:     vals,
 				errors:   []string{"Could not save the settings file: " + err.Error()},
-				warnings: ps.warnings,
+				warnings: ps.warnings, fieldWarn: ps.fieldWarn,
 			})
 			return
 		}
@@ -647,25 +831,34 @@ func settingsBusyLine(until *time.Time, keys []string) string {
 		until.In(buildinfo.IST()).Format("15:04"), list)
 }
 
-// submittedValue is the form value of f: a check is "on" or "" (absent is false, 17 s6.11); any other
-// key is present or not. A key that is not in the form is left as it is.
-func submittedValue(r *http.Request, f settingField) (string, bool) {
+// submittedValue is the form value of f: a check is "on" or "" (absent is false, 17 s6.11); a schedule is
+// composed from its three controls (the error is the plain sentence for the field); any other key is present
+// or not. A key that is not in the form is left as it is.
+func submittedValue(r *http.Request, f settingField) (string, bool, error) {
 	if f.Kind == "check" {
 		if r.PostForm.Get(f.Key) == "on" {
-			return "on", true
+			return "on", true, nil
 		}
-		return "", true
+		return "", true, nil
+	}
+	if f.Kind == "schedule" {
+		if !r.PostForm.Has(f.Key + schedKind) {
+			return "", false, nil
+		}
+		raw, err := composeSchedule(r.PostForm.Get(f.Key+schedKind), r.PostForm.Get(f.Key+schedDay), r.PostForm.Get(f.Key+schedTime))
+		return raw, true, err
 	}
 	if !r.PostForm.Has(f.Key) {
-		return "", false
+		return "", false, nil
 	}
-	return r.PostForm.Get(f.Key), true
+	return r.PostForm.Get(f.Key), true, nil
 }
 
 // problemSet is a list of config Problems split for the page: errors per field key, errors that belong to
 // no field, the number of errors, and the warnings.
 type problemSet struct {
 	byKey      map[string][]string
+	fieldWarn  map[string][]string // an outside_window warning, shown next to its field
 	page       []string
 	warnings   []string
 	errorCount int
@@ -677,7 +870,7 @@ type problemSet struct {
 // error is left out (the bad source folder showed "source.path does not exist now" above the field's own
 // error); the same text is not repeated. config keeps its key-based messages for the CLI and doctor.
 func collectProblems(ps []config.Problem) problemSet {
-	out := problemSet{byKey: map[string][]string{}}
+	out := problemSet{byKey: map[string][]string{}, fieldWarn: map[string][]string{}}
 	errKeys := map[string]bool{}
 	for _, p := range ps {
 		if p.Severity != config.SevWarning && settingFieldKeys[p.Key] {
@@ -688,6 +881,14 @@ func collectProblems(ps []config.Problem) problemSet {
 	for _, p := range ps {
 		if p.Severity == config.SevWarning {
 			if errKeys[p.Key] {
+				continue
+			}
+			if p.Code == "outside_window" && settingFieldKeys[p.Key] {
+				msg := settingsPageWords(p.Msg) // with the section name: two schedule fields would show the same text
+				if !seen[p.Key+"|w|"+msg] {
+					seen[p.Key+"|w|"+msg] = true
+					out.fieldWarn[p.Key] = append(out.fieldWarn[p.Key], msg)
+				}
 				continue
 			}
 			msg := settingsPageWords(p.Msg)
@@ -767,17 +968,33 @@ func renderSettings(w http.ResponseWriter, d ServerDeps, status int, cfg *config
 		NASSet:        nas,
 		GCSSet:        gcs,
 	}
+	now := time.Now()
+	if d.Now != nil {
+		now = d.Now()
+	}
+	now = now.In(buildinfo.IST())
 	for _, g := range settingGroupTable {
 		gv := settingsGroupView{ID: g.ID, Title: g.Title, Note: g.Note}
 		for _, f := range g.Fields {
 			if !f.visible(cfg) {
 				continue
 			}
-			fv := settingsFieldView{Key: f.Key, Label: f.Label, Hint: f.Hint, Kind: f.Kind, Problems: v.problems[f.Key]}
-			if f.Kind == "check" {
-				fv.Checked = v.vals[f.Key] == "on"
-			} else {
-				fv.Value = v.vals[f.Key]
+			fv := settingsFieldView{Key: f.Key, Label: f.Label, Hint: f.Hint, Kind: f.Kind,
+				Problems: v.problems[f.Key], Warnings: v.fieldWarn[f.Key], Min: f.Min, Max: f.Max, Step: f.Step}
+			val := v.vals[f.Key]
+			switch f.Kind {
+			case "check":
+				fv.Checked = val == "on"
+			case "select":
+				fv.Options = optionViews(f.Options, val, true)
+			case "date":
+				fv.Value = calendarValue(val, now)
+				fv.Min = now.Format("2006-01-02")
+				fv.Max = now.AddDate(1, 0, -1).Format("2006-01-02")
+			case "schedule":
+				fv.Sched = scheduleView(f.Key, val, v.vals)
+			default:
+				fv.Value = val
 			}
 			gv.Fields = append(gv.Fields, fv)
 		}
@@ -807,4 +1024,69 @@ func settingsSecretStates(st *secrets.Store) (smtp, nas, gcs bool, err error) {
 		return false, false, false, err
 	}
 	return smtp, nas, gcs, nil
+}
+
+// optionViews is the pick list with the entry for value selected. With keep set, a value that is not in the
+// list (a port written by hand in the file) is added at the end, so the page never hides what the file holds.
+func optionViews(opts []settingOption, value string, keep bool) []settingOptionView {
+	out := make([]settingOptionView, 0, len(opts)+1)
+	found := false
+	for _, o := range opts {
+		sel := o.Value == value
+		found = found || sel
+		out = append(out, settingOptionView{Value: o.Value, Label: o.Label, Selected: sel})
+	}
+	if keep && !found && value != "" {
+		out = append(out, settingOptionView{Value: value, Label: value, Selected: true})
+	}
+	return out
+}
+
+// calendarValue is the value of a calendar control for a stored month and day ("MM-DD"): its next occurrence
+// on or after today, so it lies inside the control's range (today to one year). A value that is not MM-DD is
+// shown as it is (a bad value the person typed stays visible next to its message).
+func calendarValue(mmdd string, now time.Time) string {
+	t, err := time.Parse("01-02", mmdd)
+	if err != nil {
+		if _, err2 := time.Parse("2006-01-02", mmdd); err2 == nil {
+			return mmdd
+		}
+		return ""
+	}
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	for y := now.Year(); y <= now.Year()+1; y++ {
+		c := time.Date(y, t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+		if c.Month() == t.Month() && !c.Before(today) {
+			return c.Format("2006-01-02")
+		}
+	}
+	return ""
+}
+
+// scheduleView is the three controls of a schedule field. After a refused save the posted parts (in vals,
+// under key.kind, key.day, key.time) win over the stored text.
+func scheduleView(key, stored string, vals map[string]string) *settingScheduleView {
+	kind, day, tm := splitSchedule(stored)
+	if k, ok := vals[key+schedKind]; ok {
+		kind, day, tm = k, vals[key+schedDay], vals[key+schedTime]
+	}
+	sv := &settingScheduleView{Time: tm, NoKind: true}
+	for _, o := range scheduleKinds {
+		sel := o.Value == kind
+		sv.NoKind = sv.NoKind && !sel
+		sv.Kinds = append(sv.Kinds, settingOptionView{Value: o.Value, Label: o.Label, Selected: sel})
+	}
+	sv.NoDay = true
+	for _, o := range scheduleWeekdays {
+		sel := o.Value == day
+		sv.NoDay = sv.NoDay && !sel
+		sv.Weekdays = append(sv.Weekdays, settingOptionView{Value: o.Value, Label: o.Label, Selected: sel})
+	}
+	for i := 1; i <= 28; i++ {
+		s := strconv.Itoa(i)
+		sel := s == day
+		sv.NoDay = sv.NoDay && !sel
+		sv.MonthDays = append(sv.MonthDays, settingOptionView{Value: s, Label: s, Selected: sel})
+	}
+	return sv
 }
