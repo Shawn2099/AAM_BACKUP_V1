@@ -50,7 +50,7 @@ Windows server (source drive, also a file share)
 
 **Code:** changed:
 
-- install as LocalSystem; drop the `.\AamBackupSvc` account (`setup/account.go`);
+- install as LocalSystem; the service does not use a `.\AamBackupSvc` account and the installer never deletes any account: an account is left in place and only reported if a service used it (P248) (`setup/account.go`);
 - add a fourth recovery entry `{Type: "none"}` (`setup/service.go:23`). `SetRecovery` already maps it to no action (V1a).
 
 ## 3. Scheduling and the night window (P53, P57, P62, P73, P80, P86, P88, CORE-8)
@@ -537,7 +537,7 @@ Rule: do not reinvent; prefer Windows and rclone features; keep it simple; swap 
 
 | Need | Chosen | Custom code that remains | Existing code to delete | 2016 | 10/11 |
 |---|---|---|---|---|---|
-| Service host | `golang.org/x/sys/windows/svc`, `svc/mgr` | lifecycle in `app` | `.\AamBackupSvc` account: `setup/account.go`, its use in `setup/answers.go`; user creation in `winsys/user_windows.go` if nothing else uses it | existing service runs | untested |
+| Service host | `golang.org/x/sys/windows/svc`, `svc/mgr` | lifecycle in `app` | `.\AamBackupSvc` account: `setup/account.go`, its use in `setup/answers.go`; user creation in `winsys/user_windows.go`. The account is never deleted: left in place, reported only if a service used it (P248) | existing service runs | untested |
 | Crash restart | Windows service recovery (3 restarts, then none) | one setup entry | none | documented; Proof 15 | same API |
 | Watchdog | Task Scheduler task (`schtasks /XML`) running `aam watchdog` | start, freeze and morning-check rules (`watchdog/`) | `watchdog/overdue.go` period math | Proof 15 | untested |
 | Scheduling | own minute tick and `runs` table (no library; Task Scheduler cannot see runs, V6) | `core/sched`, `core/schedule` | catch-up-at-any-hour path in `core/sched/tick.go` | built | untested |

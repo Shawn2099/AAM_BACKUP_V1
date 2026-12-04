@@ -80,11 +80,11 @@ Lifecycle (P205): old versions go to Coldline after 1 day. A version is deleted 
 
 ### An older AAM Backup install on the server
 
-- Install removes stale services of older AAM Backup installs, the task `\AAM Seed Test Files` and the local user `AamBackupSvc` (P211). It uses a fixed list of names and removes only what is proven to be AAM Backup. Another program, such as AAM Merger, is kept and the report says so. **Not yet shown** on a real machine: the trial install used a build from before P211.
+- Install removes stale services of older AAM Backup installs, and the task `\AAM Seed Test Files` (P211). It uses a fixed list of names and removes only what is proven to be AAM Backup. Another program, such as AAM Merger, is kept and the report says so. The local user `AamBackupSvc` is never deleted: it is left in place and only reported if a service used it (P248). **Not yet shown** on a real machine: the trial install used a build from before P211.
 - An existing `AamBackup` service is reconfigured in place. A Disabled one is enabled and started.
 - P211 does not remove old folders. An old `%ProgramData%\AAM\config.toml` makes setup run as an upgrade from an unsupported build (P148). **Before install, move the old `%ProgramData%\AAM` and `C:\Program Files\AAM Backup` aside**, as on the trial box (`*_pre_v1_<date>`).
 - Old secrets cannot be read on another machine. Have the key and the passwords ready again.
-- **Before install, run `net user AamBackupSvc` on the server and report the output** (does the account exist, is it a member of groups). Install deletes that local user when no remaining service uses it (P211); a product change for domain controllers is pending, so we must know first.
+- **Before install, run `net user AamBackupSvc` on the server and report the output** (does the account exist, is it a member of groups). Install does not delete that account (P248); it is reported only if a service used it. We still need to know the account before install, because the server may be a domain controller.
 
 ## 2. Install day
 

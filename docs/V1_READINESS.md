@@ -23,13 +23,13 @@ The audit below was made at `826fbac`, before the first install. Since then (cur
 | Findings list (section 3, gap 21) | Four code reviews added 56 findings (8 HIGH). All findings, old and new, are tracked in `reviews/FINDINGS_TRACKER.md` | tracker |
 | `govulncheck` never ran | G7 partly done: `govulncheck` 0 called vulnerabilities, release binary clean, licences listed, untagged vet and tests pass | tracker section 4 |
 
-**Still true: no release gate is met, and no `ACCEPTANCE.md` row is `shown`.** The ordered remaining work is `PLAN.md` section 0. Rows below carry an "Update" note only where today's evidence changes them.
+**Update: release gates G7 and G8 are met; G1 to G6 are open. No `ACCEPTANCE.md` row is `shown`.** Pilot install Mon 2026-12-07: see `PILOT_PLAN.md` and DECISIONS P249-P250. The ordered remaining work is `PLAN.md` section 0. Rows below carry an "Update" note only where today's evidence changes them.
 
 ## 0. Summary
 
 | Question | Answer |
 |---|---|
-| Is v1 releasable today? | **No.** No release gate (G1 to G8) is met. |
+| Is v1 releasable today? | **No.** Release gates G7 and G8 are met; G1 to G6 are open. Pilot install Mon 2026-12-07: see `PILOT_PLAN.md` and DECISIONS P249-P250. |
 | What is strong | The nightly core in year mode. It ran as the real composed service on Server 2016, with real rclone, real snapshots and a real SMB share, in two short cuts: L00c for 1 lab day (stand-in NAS) and L00d for 3 lab days (real share). |
 | What is weakest | Everything a new client meets first: the installer, upgrade and uninstall were never run on a machine. The real bucket was never used by the product. The dashboard was never opened on the box. The watchdog never ran on the box. **Update 2026-12-04, end of day:** the silent install has now run and the real bucket, the dashboard and the watchdog task have been used once (see the update table above). The wizard, upgrade and uninstall, and the watchdog's behaviour, are still not run. |
 | Largest size ever run | The write-ups record 21 to 67 judged files per destination. The plan allows up to about 2 GB (P200). The first client has about 434,000 files on 2 cores (P167). **Update 2026-12-04, end of day:** 278 files, about 350 MB, per destination in the 14-night install. |
