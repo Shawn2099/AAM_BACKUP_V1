@@ -291,7 +291,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoIT},
 		What:  "The server's date or time is {skew}. A wrong date can put files in the wrong financial year, so backups, checks and year changes are paused until the clock is right. The dashboard shows a clock warning.",
 		Risk:  "Your existing backups are safe. Work saved while backups are paused is not backed up yet.",
-		Steps: []string{"Ask your IT person to correct the server's date and time (Windows Settings, Time and language, Sync now). If Windows does not correct it, set the date and time by hand.", "Nothing else is needed: backups start again by themselves a few minutes after the clock is right, and you get a mail then."},
+		Steps: []string{"Ask your IT person to correct the server's date and time. If the date is more than 15 hours off (for example years back after a power cut), set the date and time by hand: Windows does not correct so large an error by itself. Otherwise use Windows Settings, Time and language, Sync now; if that does not correct it, set the date and time by hand.", "Nothing else is needed: backups start again by themselves a few minutes after the clock is right, and you get a mail then."},
 		Vars:  []string{"skew"},
 	},
 
