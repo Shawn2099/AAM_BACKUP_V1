@@ -154,8 +154,14 @@ func TestTCK010_020_GapSupersedeAndBackwardJump(t *testing.T) {
 	// Backward clock jump: fires nothing.
 	env.Clock.Set(env.Clock.Now().Add(-48 * time.Hour))
 	rep3 := s.Tick(ctx)
-	if len(rep3.Enqueued) != 0 {
-		t.Fatalf("backward clock jump should fire nothing, got %+v", rep3.Enqueued)
+	// R2-1 (TIME-5, P160): the first-sight floors (schedule_changed_at) of the light jobs were written at the
+	// earlier, later-dated clock; they are now in the future, so schedule.EffectiveFloor replaces them and a
+	// report or maintenance occurrence may repeat after a backward correction (the owner accepts that, P160).
+	// The backup does not fire: its newest scheduled row (the gap row) is not in the future.
+	for _, o := range rep3.Enqueued {
+		if o.Job == "backup" {
+			t.Fatalf("backward clock jump should fire no backup, got %+v", rep3.Enqueued)
+		}
 	}
 }
 

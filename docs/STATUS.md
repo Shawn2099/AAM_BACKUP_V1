@@ -15,6 +15,8 @@ This section is the newest and wins over everything below. Branch `aam-rclone-go
 
 **Version 1 is not releasable yet. No release gate is met.** Feature freeze is in force (P217): only fixes and proofs from now on.
 
+- 2026-12-04, branch `fix-clock-r2` (not merged): R2-1 clock-ahead safety net wired into the scheduler tick, R2-2 no last-good save after an unconfirmed jump, R2-3 and R2-11 retention purge and DB-backup pruning gated on a clock confirmed by internet time, R2-6 corrupt `clock_state` resets to the zero state. R1-15 checked: a manual whole-drive cloud run still gets no deadline.
+
 ### Running now
 
 | What | State | Where to read |

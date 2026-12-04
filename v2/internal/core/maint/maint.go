@@ -12,6 +12,7 @@ import (
 	"aam/internal/config"
 	"aam/internal/core/clockwatch"
 	"aam/internal/core/faults"
+	"aam/internal/core/guard"
 	"aam/internal/core/fy"
 	"aam/internal/notify"
 	"aam/internal/paths"
@@ -119,14 +120,17 @@ func (j *Job) Run(ctx context.Context, row store.Run) Result {
 	}
 
 	// Step 2: DB backup, never gated on clock trust.
-	code, err := j.backupDB(ctx, now)
+	// Retention and the pruning of old database backups use the same gate as the NAS version purge
+	// (guard.PurgeAllowed): only a clock confirmed by internet time (R2-3, R2-11).
+	purgeOK, _ := guard.PurgeAllowed(string(clk.Kind))
+	code, err := j.backupDB(ctx, now, purgeOK)
 	res.Steps = append(res.Steps, StepResult{Name: stepDBBackup, OK: err == nil, Err: errText(err)})
 	if err != nil && res.Fault == "" {
 		res.Fault = code
 	}
 
-	// Step 3: retention, skipped on a SKEWED clock (a purge must not use a wrong date).
-	if clk.Kind != clockcheck.KindSkewed {
+	// Step 3: retention, only on a clock confirmed by internet time (a purge must not use a wrong date).
+	if purgeOK {
 		err := j.purgeOld(ctx, now)
 		res.Steps = append(res.Steps, StepResult{Name: stepRetention, OK: err == nil, Err: errText(err)})
 		if err != nil && res.Fault == "" {

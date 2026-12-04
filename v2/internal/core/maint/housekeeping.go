@@ -26,8 +26,10 @@ const (
 )
 
 // backupDB writes aam.db.bak-<IST date> (a second run the same day refreshes it) and keeps the newest
-// dbBackupsKept. It is not gated on the clock. It returns the fault code of a failed backup.
-func (j *Job) backupDB(ctx context.Context, now time.Time) (string, error) {
+// dbBackupsKept. Writing the backup is not gated on the clock; pruning old ones is (prune): the file names carry
+// the date, so a clock that jumped forward would push the real backups out (R2-11). It returns the fault code of
+// a failed backup.
+func (j *Job) backupDB(ctx context.Context, now time.Time, prune bool) (string, error) {
 	if j.d.Paths.Root == "" {
 		return faults.CodeSYS13, errors.New("maint: no data folder configured")
 	}
@@ -40,6 +42,9 @@ func (j *Job) backupDB(ctx context.Context, now time.Time) (string, error) {
 			return faults.CodeSYS05, err
 		}
 		return faults.CodeSYS13, err
+	}
+	if !prune {
+		return "", nil
 	}
 	if _, err := store.PruneBackups(j.d.Paths.Root, dbBackupsKept); err != nil {
 		j.log().Warn("db_backup_prune_failed", "err", err.Error())

@@ -2,6 +2,7 @@ package clockwatch_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
@@ -297,25 +298,95 @@ func TestOfflineUnverifiedRuns(t *testing.T) {
 	}
 }
 
-// An unreadable clock state is never "assume fine": the tick reports paused, the run check pauses, and nothing
-// is written, raised or closed, so the stored episode is not erased.
+// A clock state that cannot be read from the store is never "assume fine": the tick reports paused, the run
+// check pauses, and nothing is written, raised or closed, so the stored episode is not erased.
 func TestUnreadableStateFailsClosed(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
-	if err := w.env.DB.SetSetting(ctx, store.KeyClockState, "{broken"); err != nil {
-		t.Fatal(err)
-	}
 	wt := w.watcher()
+	_ = w.env.DB.Close() // every read now fails
 	if !wt.Tick(ctx) {
 		t.Fatal("tick on an unreadable state reported not paused")
 	}
 	if r := check(wt, w).Result; r.Kind != clockcheck.KindSkewed {
 		t.Fatalf("check on an unreadable state = %+v, want SKEWED (paused)", r)
 	}
-	if got := stateOf(t, w); got != "{broken" {
-		t.Fatalf("state overwritten: %q", got)
-	}
 	if len(w.raised) != 0 || w.closes != 0 {
 		t.Fatalf("raised %v closes %d on an unreadable state", w.codes(), w.closes)
 	}
+}
+
+// R2-6: a stored clock_state that does not parse is reset to the zero state, so backups are not paused for
+// ever; the next tick writes a valid state.
+func TestR2_6_CorruptStateResets(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	if err := w.env.DB.SetSetting(ctx, store.KeyClockState, "{broken"); err != nil {
+		t.Fatal(err)
+	}
+	wt := w.watcher()
+	if wt.Tick(ctx) {
+		t.Fatal("tick on a corrupt state still pauses")
+	}
+	if got := stateOf(t, w); got == "{broken" || !strings.Contains(got, "last_good") {
+		t.Fatalf("state not replaced by a valid one: %q", got)
+	}
+	if r := check(wt, w).Result; r.Kind == clockcheck.KindSkewed {
+		t.Fatalf("run check still pauses after the reset: %+v", r)
+	}
+	if len(w.raised) != 0 {
+		t.Fatalf("raised %v", w.codes())
+	}
+}
+
+// R2-2: an unconfirmed forward jump must not become the saved last good time one tick later. After the clock is
+// corrected offline, the clock is behind the jumped time but not behind the real last good time: no pause.
+func TestR2_2_UnconfirmedJumpNotSavedAsLastGood(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	w.offline = true
+	wt := w.watcher()
+	wt.Tick(ctx)
+	w.pass(time.Minute)
+	wt.Tick(ctx) // last good = real time
+	good := stateOf(t, w)
+	w.jump(6 * 24 * time.Hour)
+	w.pass(time.Minute)
+	if wt.Tick(ctx) {
+		t.Fatal("unconfirmed jump paused")
+	}
+	for i := 0; i < 3; i++ {
+		w.pass(time.Minute)
+		wt.Tick(ctx)
+	}
+	if got := stateOf(t, w); !strings.Contains(got, `"last_good":`) || lastGoodOf(t, got) != lastGoodOf(t, good) {
+		t.Fatalf("last good moved to the jumped time: before %s, after %s", good, got)
+	}
+	// A run-start check (offline, drift now re-based) must not store the jumped time either.
+	if r := check(wt, w).Result; r.Kind == clockcheck.KindSkewed {
+		t.Fatalf("run check paused: %+v", r)
+	}
+	if got := stateOf(t, w); lastGoodOf(t, got) != lastGoodOf(t, good) {
+		t.Fatalf("run-start check moved last good to the jumped time: %s", got)
+	}
+	// Corrected offline: not behind the real last good time, so nothing pauses.
+	w.jump(-6 * 24 * time.Hour)
+	w.pass(time.Minute)
+	if wt.Tick(ctx) {
+		t.Fatal("paused after an offline correction of an unconfirmed jump")
+	}
+	if len(w.raised) != 0 {
+		t.Fatalf("raised %v", w.codes())
+	}
+}
+
+func lastGoodOf(t *testing.T, state string) string {
+	t.Helper()
+	var st struct {
+		LastGood string `json:"last_good"`
+	}
+	if err := json.Unmarshal([]byte(state), &st); err != nil {
+		t.Fatal(err)
+	}
+	return st.LastGood
 }

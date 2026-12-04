@@ -14,6 +14,7 @@ import (
 	"aam/internal/core/clockwatch"
 	"aam/internal/core/runner"
 	"aam/internal/core/schedule"
+	"aam/internal/core/status"
 	"aam/internal/notify"
 	"aam/internal/paths"
 	"aam/internal/store"
@@ -180,6 +181,10 @@ func (s *Scheduler) Tick(ctx context.Context) TickReport {
 	s.clockPaused = false
 	s.mu.Unlock()
 
+	// 4c. Rows dated in the future by a clock that was ahead and has been corrected (TIME-5, P160 safety net):
+	// they stop counting before any row is looked up below.
+	s.endClockAhead(ctx, now)
+
 	cfg := s.cfg()
 	if cfg == nil || s.d.Store == nil || s.d.Runner == nil {
 		return rep
@@ -287,6 +292,9 @@ func (s *Scheduler) evalRow(ctx context.Context, cfg *config.Config, row JobRow,
 		floor = *chg
 	}
 
+	// A floor dated in the future was written while the clock was ahead (TIME-5): it cannot be true.
+	floor = schedule.EffectiveFloor(floor, due, now)
+
 	if !due.After(floor) {
 		return candidate{}, false, nil
 	}
@@ -344,6 +352,51 @@ func (s *Scheduler) evalRow(ctx context.Context, cfg *config.Config, row JobRow,
 			Worker:    row.Worker,
 		},
 	}, true, nil
+}
+
+// endClockAhead applies schedule.ClockAheadFor to every row dated later than now plus FutureTolerance (TIME-5,
+// ARCHITECTURE s11): a waiting row is ended without running (MISSED, or ABANDONED for jobs without MISSED), a
+// finished row is only marked, a running row is left to its runner and marked by a later tick. A marked row
+// never counts in HasRowsFor or NewestScheduledFor. Failures are logged and retried on the next tick.
+func (s *Scheduler) endClockAhead(ctx context.Context, now time.Time) {
+	if s.d.Store == nil {
+		return
+	}
+	limit := schedule.FutureLimit(now)
+	rows, err := s.d.Store.FutureDatedRows(ctx, limit)
+	if err != nil {
+		s.d.Log.Error("clock-ahead rows unreadable", applog.KeyEvent, applog.EvTick, "error", err.Error())
+		return
+	}
+	patch := store.ClockAheadPatch(now, limit)
+	for _, r := range rows {
+		act := schedule.ClockAheadFor(r.Status)
+		if act == schedule.ClockAheadLeave {
+			continue
+		}
+		var ok bool
+		err := s.d.Store.Write(ctx, func(tx *store.Tx) error {
+			var werr error
+			if act == schedule.ClockAheadEnd {
+				st := status.Abandoned
+				if status.Allowed(r.Job, status.Missed) {
+					st = status.Missed
+				}
+				ok, werr = tx.EndClockAhead(ctx, r.ID, st, patch, now)
+			} else {
+				ok, werr = tx.MarkClockAhead(ctx, r.ID, patch)
+			}
+			return werr
+		})
+		if err != nil {
+			s.d.Log.Error("clock-ahead row not marked", applog.KeyEvent, applog.EvTick, applog.KeyJob, r.Job, "run_id", r.ID, "error", err.Error())
+			continue
+		}
+		if ok {
+			s.d.Log.Warn("clock-ahead row ignored", applog.KeyEvent, applog.EvTick, applog.KeyJob, r.Job, applog.KeyTarget, r.Target,
+				"run_id", r.ID, "scheduled_for", buildinfo.TS(r.ScheduledFor), "action", string(act))
+		}
+	}
 }
 
 func (s *Scheduler) installedAt(ctx context.Context, now time.Time) time.Time {
