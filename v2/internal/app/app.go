@@ -58,6 +58,8 @@ type App struct {
 	EventLog notify.EventLogWriter
 	BootID   string
 	PID      int
+	// SnapMgr is the snapshot manager (also used by the runner).
+	SnapMgr *snap.Manager
 
 	cfg       atomic.Pointer[config.Config]
 	startTime time.Time
@@ -269,6 +271,7 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 	}
 	a.Runner = rnr
 
+	a.SnapMgr = snapMgr
 	a.Sched = sched.New(sched.Deps{
 		Clock:  clockWatch,
 		Store:  db,

@@ -395,9 +395,11 @@ func parseList(ctx context.Context, res ToolResult) ([]SnapshotInfo, error) {
 		if err != nil {
 			continue
 		}
+		// A bad install date keeps the entry (zero CreatedAt): the snapshot exists, and
+		// existence checks must not report a live snapshot as gone.
 		created, err := parseCIMTime(it.Created)
 		if err != nil {
-			continue
+			created = time.Time{}
 		}
 		items = append(items, SnapshotInfo{ID: id, Volume: it.Volume, DevicePath: it.Device, CreatedAt: created})
 	}

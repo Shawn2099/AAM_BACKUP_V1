@@ -17,8 +17,11 @@ func TestR3_10_ListSkipsUnparsableForeignEntry(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err %v", err)
 	}
-	if len(list) != 1 || list[0].DevicePath != "d0" {
+	if len(list) != 2 || list[0].DevicePath != "d0" || list[1].DevicePath != "d2" || !list[1].CreatedAt.IsZero() {
 		t.Fatalf("list %+v", list)
+	}
+	if ex, err := v.SnapshotExists(context.Background(), other); err != nil || !ex {
+		t.Fatalf("bad-date entry must still exist: %v %v", ex, err)
 	}
 	if ex, err := v.SnapshotExists(context.Background(), tID); err != nil || !ex {
 		t.Fatalf("exists %v err %v", ex, err)

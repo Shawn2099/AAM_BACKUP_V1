@@ -3,8 +3,9 @@ package winsys
 import "time"
 
 // bootTimeAt derives the boot timestamp from the current time and the system
-// uptime, rounded to the nearest minute (R3-11). Wall-clock jitter between
-// processes, or a small clock step, no longer changes the value for one boot.
+// uptime, rounded to the nearest minute (R3-11). Sub-minute jitter between
+// processes almost always gives the same value for one boot; a value that falls
+// near a half-minute boundary, or a clock step over about 30 s, can still differ.
 func bootTimeAt(now time.Time, uptime time.Duration) time.Time {
 	return now.Add(-uptime).Round(time.Minute)
 }

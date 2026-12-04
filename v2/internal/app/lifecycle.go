@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"runtime/debug"
 	"sync"
@@ -16,6 +17,7 @@ import (
 	"aam/internal/core/faults"
 	"aam/internal/core/runner"
 	"aam/internal/core/sched"
+	"aam/internal/core/snap"
 	"aam/internal/lab"
 	"aam/internal/paths"
 	"aam/internal/secrets"
@@ -229,6 +231,11 @@ func Execute(opts Options, _ []string, r <-chan winsys.ChangeRequest, s chan<- w
 	if info, ferr := sched.ReadMaintenanceFlag(opts.Paths, nowFn()); ferr == nil && info.Fresh {
 		flagPurpose = info.Purpose
 	}
+	// R3-6: after an auto-restore the ledger may lack snapshots made since the last backup. Report the
+	// unledgered ones in one WARN; deleting stays forbidden (only ledger IDs are ever deleted).
+	if rep.RestoredFrom != "" {
+		warnUnledgered(context.Background(), log, a.SnapMgr)
+	}
 	if _, err := a.Runner.Sweep(context.Background(), flagPurpose); err != nil {
 		log.Error("startup sweep failed", applog.KeyEvent, applog.EvStartupStep, "step", 6, "err", err.Error())
 	}
@@ -343,4 +350,21 @@ loop:
 		ServiceSpecific: exitCode != 0,
 	})
 	return exitCode != 0, exitCode
+}
+
+// warnUnledgered logs one WARN listing shadow copies that are in no ledger row (R3-6). Report only.
+func warnUnledgered(ctx context.Context, log *slog.Logger, m *snap.Manager) {
+	un, err := m.Unledgered(ctx)
+	if err != nil {
+		log.Warn("snapshot check after database restore failed", applog.KeyEvent, applog.EvStartupStep, "step", 6, "err", err.Error())
+		return
+	}
+	if len(un) == 0 {
+		return
+	}
+	ids := make([]string, 0, len(un))
+	for _, s := range un {
+		ids = append(ids, s.ID+" "+s.Volume+" "+s.CreatedAt.UTC().Format(time.RFC3339))
+	}
+	log.Warn("shadow copies not in the restored database; not deleted", applog.KeyEvent, applog.EvDBRestore, "count", len(un), "snapshots", ids)
 }
