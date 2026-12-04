@@ -9,7 +9,21 @@ As of 2026-12-03, branch `aam-rclone-go`. The code was reviewed at commit `6c73b
 
 Nothing was tested against a real NAS, cloud bucket or installed service. The simulator and test helpers were not reviewed. The race detector could not run.
 
-## Update, 2026-12-04 afternoon (newest; wins over everything below)
+## Update, 2026-12-04 15:55 (newest; wins over everything below)
+
+Live state and next steps: `docs/PROGRESS.md`. Branch `aam-rclone-go` at `600998f`, CI green there. Merged and pushed after the handoff, each with a Fable review:
+
+- `a8d26bb` l20-stage2-prep: year-state oracle (F9), lateness judged across time-lapse skips, explicit statuses, only a MISSING alert mail makes a day DIFF (extra, duplicate or late mails are notes; owner rule "keep it simple, duplicate mails are fine, core backup first"), sim checks in CI, no `vss_disabled` in L20 (the event refuses where `AamBackup` exists). Accept-and-retire is not played in L20; `TestFY405_AcceptAndRetire` and `TestCLI024M4_RetireFolderHeldRealRunner` cover it.
+- `32f3050` fix-a1-open-grown: the quick check uses `--no-traverse`; a file held open and grown in a VSS snapshot no longer fails AAM-CHK-01 (a year's final backup could otherwise have been held). `experiments/2026-12-04_a1_open_grown_file.md`.
+- `f36138a` and `600998f` clock-seam-fix: the time-lapse no longer skips inside the 05:00 tick (false AAM-CLK-03 on L20b day 4).
+
+**L20b** (stage-1 rerun, kit `lab-85870eb`, so before these three fixes) runs detached on the box from 14:15 to day 14 (about 19:30 box time), hold 22:30 to 03:00. Days 1 to 5 as read at 15:50: day 1 DAY DIFF (A1); days 2 and 3 DAY DIFF only on extra RESOLVED mails; day 4 DAY INVALID (clock seam); night 5 has mail down for 12 h, so it is slow by design. Status file: `C:\aam_sim\L20b\launcher\L20b_two_year_remote_status.txt`. Stage 2 will be a new lane L20c, from day 1, with a new kit.
+
+**Scale test (P210):** branch `scale-test` (`bea6a42`, pushed, not merged). First NAS copy of 434,000 files / 25.1 GB took 89.7 min; the quick check about 3 h (one HDD). Hard stop 21:50; resumes 2026-12-05 08:00 by task `AamLab_SCALE_launcher_am`. Findings F1 (Win32 1312 with a bare user name; `HOST\user` works) and F2 (a QUEUED retry blocks a foreground run). The write-up `2026-12-05_scale_test.md` is a skeleton.
+
+Running on the development PC until 21:45 at the latest: branch `g8-r6-r8-i4` (R6, R8, I4, the flaky `TestH2OffsetsWriterAndReader`), the stage-2 kit for L20c and `experiments/2026-12-04_client_shape.md`.
+
+## Update, 2026-12-04 afternoon (earlier; the section above is newer)
 
 Branch `aam-rclone-go` is at `85870eb` (`git rev-parse --short HEAD`). All gates pass at `d2112b3`: `tools/ci.ps1` (vet, livebox vet, 43 packages, govulncheck 0), `go test -tags sim ./internal/sim/... ./cmd/aamsim/...` and `go test -tags livebox ./internal/livebox/`. Commit `85870eb` came after `d2112b3` and is not covered by that gate run.
 

@@ -373,4 +373,5 @@ Left for the real NAS and bucket (phase H of `PLAN.md`):
 
 | Lane | Date | Size | Result | Report |
 |---|---|---|---|---|
-| — | — | — | Not yet run | — |
+| L20 stage 1 | 2026-12-04 | 14 lab days | Ran, not valid: it predates the harness fixes of the day (judge, clock seam, statuses) | `experiments/L20_README.md` |
+| L20b (stage-1 rerun) | 2026-12-04 | 14 lab days | Running on the trial box from 14:15 (kit `lab-85870eb`, before the A1 and clock-seam fixes); days 1 to 4 DIFF or INVALID for those reasons | `experiments/L20_README.md` |
