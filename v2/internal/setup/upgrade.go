@@ -248,19 +248,32 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) (res Result) {
 
 	// abort ends a failed upgrade after the service was stopped (R4-1): it puts back the binaries renamed to
 	// .prev in this run, starts the old service and says exactly what state the machine is left in.
+	// An earlier .prev (the last different good build) is set aside as .prev.keep while this run uses .prev, and
+	// abort puts it back, so a failed upgrade never loses the rollback target (UPG-1).
+	aamKeep := aamPrev + ".keep"
+	rcloneKeep := rclonePrev + ".keep"
+	keptAam, keptRclone := false, false
 	abort := func(name string, cause error, restoreAam, restoreRclone bool) Result {
 		steps = append(steps, StepResult{Name: name, State: "failed", Detail: cause.Error()})
 		var problems []string
-		if restoreAam {
-			if err := swapPrevBinary(aamExe, aamPrev); err != nil {
-				problems = append(problems, fmt.Sprintf("could not restore %s from %s: %v", aamExe, aamPrev, err))
+		restore := func(cur, prev, keep string, swap, kept bool) {
+			if swap {
+				if err := swapPrevBinary(cur, prev); err != nil {
+					problems = append(problems, fmt.Sprintf("could not restore %s from %s: %v", cur, prev, err))
+					if kept {
+						problems = append(problems, fmt.Sprintf("the earlier rollback copy is %s", keep))
+					}
+					return
+				}
+			}
+			if kept {
+				if err := os.Rename(keep, prev); err != nil {
+					problems = append(problems, fmt.Sprintf("could not put back %s from %s: %v", prev, keep, err))
+				}
 			}
 		}
-		if restoreRclone {
-			if err := swapPrevBinary(rcloneExe, rclonePrev); err != nil {
-				problems = append(problems, fmt.Sprintf("could not restore %s from %s: %v", rcloneExe, rclonePrev, err))
-			}
-		}
+		restore(aamExe, aamPrev, aamKeep, restoreAam, keptAam)
+		restore(rcloneExe, rclonePrev, rcloneKeep, restoreRclone, keptRclone)
 		if len(problems) == 0 {
 			if err := d.Win.StartService(winsys.ServiceName); err != nil {
 				problems = append(problems, fmt.Sprintf("could not start the service: %v", err))
@@ -289,7 +302,13 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) (res Result) {
 		if _, perr := os.Stat(aamPrev); perr == nil && sameContent(aamExe, newAam) {
 			// keep .prev
 		} else {
-			_ = os.Remove(aamPrev)
+			_ = os.Remove(aamKeep)
+			if _, perr := os.Stat(aamPrev); perr == nil {
+				if err := os.Rename(aamPrev, aamKeep); err != nil {
+					return abort("backup_bin", err, false, false)
+				}
+				keptAam = true
+			}
 			if err := os.Rename(aamExe, aamPrev); err != nil {
 				return abort("backup_bin", err, false, false)
 			}
@@ -301,7 +320,13 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) (res Result) {
 		if _, perr := os.Stat(rclonePrev); perr == nil && sameContent(rcloneExe, newRclone) {
 			// keep .prev
 		} else {
-			_ = os.Remove(rclonePrev)
+			_ = os.Remove(rcloneKeep)
+			if _, perr := os.Stat(rclonePrev); perr == nil {
+				if err := os.Rename(rclonePrev, rcloneKeep); err != nil {
+					return abort("backup_bin", err, hadAam, false)
+				}
+				keptRclone = true
+			}
 			if err := os.Rename(rcloneExe, rclonePrev); err != nil {
 				return abort("backup_bin", err, hadAam, false)
 			}
@@ -352,6 +377,8 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) (res Result) {
 		return abort("start_service", err, hadAam, hadRclone)
 	}
 	steps = append(steps, StepResult{Name: "start_service", State: "done"})
+	_ = os.Remove(aamKeep)
+	_ = os.Remove(rcloneKeep)
 
 	if opts.DoctorQuick != nil {
 		docOut, derr := opts.DoctorQuick(ctx)

@@ -120,6 +120,7 @@ A finding is closed only by a test that fails on the old code and passes on the 
 | F-5 | LOW | P225 build: no catch-up check in the first week after install | — | — | — | `p224-p225-offnights` | open (check against P229 and STATUS P225 line; see fable plan) |
 | F-6 | LOW or unknown | A failed NAS run leaves a QUEUED retry row that blocks a later foreground `aam run` | — | — | — | — | open (reported by the scale agent, 2026-12-04; to triage) |
 | F-7 | unknown | SMB login with a bare local user name fails with WNet 1312; HOST\user works (likely the cause of the earlier unexplained 1312) | — | — | — | — | open (reported by the scale agent, 2026-12-04; to triage) |
+| UPG-1 | MEDIUM | A failed upgrade after a good one deletes `aam.exe.prev`, so `aam rollback` has nothing to return to (RUNBOOK section 6) | `setup/upgrade.go` | CONFIRMED by failing test (`TestUpgradeFailureKeepsEarlierPrev`) | related: R4-1, R4-5 | `upgrade-night7` 38fc085: the earlier `.prev` is set aside as `.prev.keep`, put back on abort, deleted after a good start | fixed, on `upgrade-night7` (not merged; Fable review) |
 
 ## 2. Older findings (`STATUS.md` section 3, review of 2026-12-03)
 
