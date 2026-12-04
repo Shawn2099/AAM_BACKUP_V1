@@ -13,7 +13,7 @@ Nothing was tested against a real NAS, cloud bucket or installed service. The si
 
 Branch `aam-rclone-go` is at `85870eb` (`git rev-parse --short HEAD`). All gates pass at `d2112b3`: `tools/ci.ps1` (vet, livebox vet, 43 packages, govulncheck 0), `go test -tags sim ./internal/sim/... ./cmd/aamsim/...` and `go test -tags livebox ./internal/livebox/`. Commit `85870eb` came after `d2112b3` and is not covered by that gate run.
 
-Merged today (`git log --merges --since=2026-12-04`, newest first):
+Fix and harness branches merged today, newest first (a selection: about 40 merges are dated 2026-12-04; `git log --merges --since=2026-12-04` lists them all):
 
 - `d2112b3` sim-honesty-f1-f8
 - `3623446` fix-clock-pb
