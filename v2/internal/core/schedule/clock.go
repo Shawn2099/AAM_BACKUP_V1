@@ -86,7 +86,8 @@ const (
 	// more than ClockTolerance. The saved value was written under a wrong clock; the caller replaces it.
 	NoteLastGoodAhead ClockNote = "last_good_ahead"
 	// NoteInternetOff: more than ClockTolerance but at most PauseOffset off internet time. Backups run with no
-	// mail (P188); the clock is not confirmed (no purge, no year step, no last good saved).
+	// mail (P188); the clock is not confirmed (no purge, no last good saved). Year steps run when the offset
+	// cannot change the IST date (clockcheck.Result.DateSafe, #39).
 	NoteInternetOff ClockNote = "internet_off"
 	// NoteJumpUnconfirmed: the clock jumped and internet time could not confirm it. Not behind last good, so it
 	// runs (P166 (6)).
