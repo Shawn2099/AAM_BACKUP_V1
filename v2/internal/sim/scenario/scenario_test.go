@@ -86,6 +86,10 @@ func TestStrictAndValidation(t *testing.T) {
 		{"bad param type", "[[events]]\nday = 1\nactor = \"office\"\nevent = \"mass_delete\"\nparams = { files = \"many\" }", `parameter "files" must be int`},
 		{"unknown param", "[[events]]\nday = 1\nactor = \"office\"\nevent = \"mass_delete\"\nparams = { colour = 1 }", `unknown parameter "colour"`},
 		{"bad size", "", ""},
+		{"years: bad key", "[[expectations]]\nday = 2\nyears = { \"FY27-28\" = \"folder\" }", `must look like "FY26-27/nas"`},
+		{"years: bad word", "[[expectations]]\nday = 2\nyears = { \"FY26-27/nas\" = \"final\" }", `unknown word "final"`},
+		{"years: source state", "[[expectations]]\nday = 2\nyears = { \"FY26-27/source\" = \"retired\" }", "the source has no year state"},
+		{"years: two states", "[[expectations]]\nday = 2\nyears = { \"FY26-27/nas\" = \"held retired\" }", "more than one state"},
 	}
 	for _, c := range cases {
 		if c.edit == "" {

@@ -177,6 +177,13 @@ func DayTable(r *Report) string {
 				st = "no run"
 			}
 			dest[t.Name] = fmt.Sprintf("%s; judge %s; status %s", st, t.Judge, row.StatusVerdict[t.Name])
+			if t.Skipped != "" {
+				dest[t.Name] += "; skipped named " + t.Skipped
+			}
+		}
+		verdict := row.Verdict
+		if row.Years != "" {
+			verdict += "; years " + row.Years
 		}
 		d, _ := time.Parse("2006-01-02", row.Date)
 		ev := strings.Join(row.Events, "; ")
@@ -184,7 +191,7 @@ func DayTable(r *Report) string {
 			ev = ev[:400] + "..."
 		}
 		fmt.Fprintf(&b, "| %d | %s %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %.1f |\n", row.Day, row.Date, d.Weekday().String()[:3],
-			cell(row.Verdict), cell(fmt.Sprintf("+%d ~%d -%d", row.Staff.Added, row.Staff.Changed, row.Staff.Deleted)), cell(ev),
+			cell(verdict), cell(fmt.Sprintf("+%d ~%d -%d", row.Staff.Added, row.Staff.Changed, row.Staff.Deleted)), cell(ev),
 			cell(dest["nas"]), cell(dest["cloud"]), cell(strings.Join(row.MailLabels, ", ")), cell(strings.Join(row.MailsExpected, ", ")),
 			cell(row.MailVerdict), cell(row.Health), row.RealMin)
 	}

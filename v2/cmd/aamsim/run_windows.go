@@ -118,6 +118,7 @@ type controller struct {
 	fired        map[int][]string // names of the queue items run, by lab day (the overseer's check)
 	holdPID      uint32           // the lab service process suspended by the current hold (0: none)
 	holdTaskOff  bool             // the current hold disabled the watchdog task
+	holdVSS      bool             // the current hold gave VSS back to the machine (a vss_disabled event is on)
 	chunkStart   time.Time
 	dayRealStart time.Time
 
@@ -1178,6 +1179,12 @@ func (c *controller) morning(n int) error {
 		}
 		if runRows {
 			t.Statuses = labdb.NightStatuses(rows, s.Target, nightFrom, nightTo)
+			if strings.Contains(c.expectedStatuses(n)[s.Target], "SKIPPED_FILES") {
+				// P70 (F6): the files locked across this run must be named as skipped by the product.
+				if inv := c.checkSkippedNamed(&t, j, row.Date, start, end); inv != "" {
+					row.Invalid = append(row.Invalid, inv)
+				}
+			}
 		}
 		dest, versions := p.CloudRoot, ""
 		if s.Target == "nas" {

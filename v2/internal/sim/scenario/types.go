@@ -155,6 +155,6 @@ type Expectation struct {
 	Days     string            `toml:"days"`
 	Statuses map[string]string `toml:"statuses"` // target -> status
 	Mails    []string          `toml:"mails"`    // expected critical mail kinds
-	Years    map[string]string `toml:"years"`    // "FY25-26/nas" -> "final"
+	Years    map[string]string `toml:"years"`    // "FY27-28/source" -> "folder", "FY26-27/nas" -> "retired" (timeline.CompareYears)
 	Note     string            `toml:"note"`
 }

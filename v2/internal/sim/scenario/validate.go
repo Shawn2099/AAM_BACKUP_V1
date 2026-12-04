@@ -69,6 +69,7 @@ var (
 	statusWordRe = regexp.MustCompile(`^(AAM-[A-Z]+-[0-9]{2}|[a-z_]+)$`)
 	hhmmRe       = regexp.MustCompile(`^([01][0-9]|2[0-3]):([0-5][0-9])$`)
 	rangeRe      = regexp.MustCompile(`^([0-9]+)\.\.([0-9]+)$`)
+	yearKeyRe    = regexp.MustCompile(`^FY[0-9]{2}-[0-9]{2}/(source|nas|cloud)$`)
 	sizeRe       = regexp.MustCompile(`^(?i)([0-9]+(?:\.[0-9]+)?)\s*(B|KB|MB|GB|TB)?$`)
 	weekday      = map[string]time.Weekday{
 		"sun": time.Sunday, "mon": time.Monday, "tue": time.Tuesday, "wed": time.Wednesday,
@@ -250,6 +251,35 @@ func (s *Scenario) Validate() error {
 			if !contains([]string{"SUCCESS", "PARTIAL", "SKIPPED_FILES", "FAILED", "BLOCKED", "MISSED", "VERIFIED", "NONE",
 				"ok", "none", "fail", "any", "?"}, st) && !statusWordRe.MatchString(st) {
 				add("expectations[%d].statuses.%s: unknown status %q", i, target, st)
+			}
+		}
+		// The year-state oracle (timeline.CompareYears, audit F9): "FY27-28/source" = "folder",
+		// "FY26-27/nas" = "retired" (or "folder retired").
+		for k, v := range x.Years {
+			m := yearKeyRe.FindStringSubmatch(k)
+			if m == nil {
+				add(`expectations[%d].years: key %q must look like "FY26-27/nas" (source, nas or cloud)`, i, k)
+				continue
+			}
+			words := strings.Fields(v)
+			if len(words) == 0 {
+				add("expectations[%d].years.%s: empty", i, k)
+			}
+			states := 0
+			for _, w := range words {
+				switch w {
+				case "folder":
+				case "active", "held", "retired", "unset":
+					states++
+					if m[1] == "source" {
+						add("expectations[%d].years.%s: the source has no year state (%q)", i, k, w)
+					}
+				default:
+					add("expectations[%d].years.%s: unknown word %q (folder, active, held, retired, unset)", i, k, w)
+				}
+			}
+			if states > 1 {
+				add("expectations[%d].years.%s: more than one state in %q", i, k, v)
 			}
 		}
 	}
