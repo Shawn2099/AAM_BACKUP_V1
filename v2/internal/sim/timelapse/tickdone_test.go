@@ -70,16 +70,20 @@ func TestSkipNotInsideTheTickThatSawThePoint(t *testing.T) {
 
 	s := &labbuild.Settings{ClockOffsetFile: off}
 	// Maintenance's clock step takes the program's time ...
+	realAtNow := time.Now()
 	now := s.Now()
 	// ... the harness decides once ...
 	c.SleepUntil(at(7, 30, 0))
-	time.Sleep(150 * time.Millisecond) // past the lab reader's 100 ms cache
-	// ... and the step asks internet time.
+	time.Sleep(150 * time.Millisecond) // past the lab reader's 100 ms cache	// ... and the step asks internet time. Measure counts only the real time from its own start, so the real
+	// time since now was taken (the decision, the cache wait, and any wait for the CPU under a loaded parallel
+	// run) would show as a clock offset of that size. pre takes it out: what is left is the Date header's
+	// whole seconds, and a skip inside the window would still show as hours.
+	pre := time.Since(realAtNow)
 	m := clockcheck.NewWithServer(srv.URL, nil, nil).Measure(context.Background(), now)
 	if m.Err != "" {
 		t.Fatalf("measure: %s", m.Err)
 	}
-	if m.Offset < -2*time.Second || m.Offset > 2*time.Second {
+	if off := m.Offset + pre; off < -2*time.Second || off > 2*time.Second {
 		t.Fatalf("the clock check measured %v against internet time with no clock event (skipped %v while the tick that saw 05:00 was still at work)", m.Offset.Round(time.Second), c.Skipped)
 	}
 	if c.Skipped != 0 {
