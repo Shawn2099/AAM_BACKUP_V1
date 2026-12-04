@@ -1014,6 +1014,24 @@ func (d *DB) RowsInPeriod(ctx context.Context, job, target string, from, to time
 	return scanRuns(rows)
 }
 
+// GapRowsReaching returns the MISSED gap rows (status_reason 'gap') of (job, target) dated before from whose
+// nights may reach from or later: a gap row is dated at its first missed night and written (ended_at) when the
+// occurrence after its last missed night is queued, so a gap written before from has no night at or after from.
+// Ordered by scheduled_for, id.
+func (d *DB) GapRowsReaching(ctx context.Context, job, target string, from time.Time) ([]Run, error) {
+	rows, err := d.r.QueryContext(ctx, `
+		SELECT `+runSelectCols+` FROM runs
+		WHERE job = ? AND target = ? AND status = 'MISSED' AND status_reason = 'gap'
+			AND scheduled_for < ? AND ended_at > ?
+		ORDER BY scheduled_for, id`,
+		job, target, buildinfo.TS(from), buildinfo.TS(from))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanRuns(rows)
+}
+
 // MaxStartedAt returns the newest started_at over all runs whose id is not excludeRunID (0 excludes
 // nothing), or nil when no run has started (spec 02 s3.3; clockcheck s3.1). The caller passes its own
 // runs.id so that its own start does not count as history. started_at is IST RFC3339 text, so the

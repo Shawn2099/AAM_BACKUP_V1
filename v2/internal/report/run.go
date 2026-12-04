@@ -184,6 +184,14 @@ func LoadInput(ctx context.Context, db *store.DB, cfg *config.Config, p Period, 
 		if err != nil {
 			return Input{}, nil, err
 		}
+		// A gap row dated before the period can stand for nights inside it (R8): load it, and fit every gap row
+		// to the period's nights.
+		earlier, err := db.GapRowsReaching(ctx, "backup", target, p.Start)
+		if err != nil {
+			return Input{}, nil, err
+		}
+		spec, specErr := schedule.Parse(backupSchedule(cfg, target))
+		backup = clipGaps(append(earlier, backup...), spec, specErr == nil, p)
 		audits, err := db.RowsInPeriod(ctx, "weekly_audit", target, p.Start, p.End)
 		if err != nil {
 			return Input{}, nil, err

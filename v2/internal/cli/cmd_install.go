@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 
 	"aam/internal/secrets"
 	"aam/internal/setup"
@@ -32,16 +33,7 @@ func cmdInstall(env Env, args []string) int {
 		res = setup.Upgrade(context.Background(), setup.Deps{
 			Paths: env.Paths,
 			Now:   env.Now,
-		}, setup.UpgradeOptions{
-			NewBinDir: *newBin,
-			Quiet:     *quiet,
-			CurrentUser: func() string {
-				if env.Win != nil {
-					return env.Win.CurrentUser()
-				}
-				return "cli"
-			},
-		})
+		}, upgradeOptions(env, *newBin, *quiet))
 	} else {
 		sec := secrets.Open(env.Paths.Secrets(), winsys.DPAPI{})
 		res = setup.Install(context.Background(), setup.Deps{
@@ -78,4 +70,37 @@ func cmdInstall(env Env, args []string) int {
 		}
 	}
 	return res.Exit
+}
+
+// upgradeOptions are the options of `aam install --upgrade`. After the new service has started, the upgrade runs
+// the quick doctor and puts its result in the report (spec 20 s6.7 step 8; finding I4): a FAIL row is shown, the
+// upgrade is not rolled back and the exit code is not changed.
+func upgradeOptions(env Env, newBin string, quiet bool) setup.UpgradeOptions {
+	opts := setup.UpgradeOptions{
+		NewBinDir: newBin,
+		Quiet:     quiet,
+		CurrentUser: func() string {
+			if env.Win != nil {
+				return env.Win.CurrentUser()
+			}
+			return "cli"
+		},
+	}
+	if env.Doctor != nil {
+		opts.DoctorQuick = func(ctx context.Context) (string, error) {
+			var lines, failed []string
+			for _, c := range env.Doctor.Run(ctx, true) {
+				lines = append(lines, fmt.Sprintf("%s  %s  %s", c.Result, c.Name, c.Detail))
+				if c.Result == "FAIL" {
+					failed = append(failed, c.Name)
+				}
+			}
+			out := strings.Join(lines, "\n")
+			if len(failed) > 0 {
+				return "", fmt.Errorf("quick check failed (%s):\n%s", strings.Join(failed, ", "), out)
+			}
+			return out, nil
+		}
+	}
+	return opts
 }
