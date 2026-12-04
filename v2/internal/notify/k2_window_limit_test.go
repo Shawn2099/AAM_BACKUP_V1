@@ -30,7 +30,7 @@ func TestK2_TimeLimitMailNightsRuleTable(t *testing.T) {
 }
 
 // K2 (2.1 B5) through the real OnRunEnd: with notifications.time_limit_nights = 2 the second time-limit night
-// in a row mails (the default 3 would not), and the mail names 2 nights, not a fixed 3.
+// in a row mails (the default 3 would not), and the mail points at the setting, not a fixed 3.
 func TestK2_TimeLimitNightsFromSettings(t *testing.T) {
 	rig := newNTFRig(t, ntfRigOpts{alerts: []string{"ops@example.test"}, reports: []string{"rep@example.test"}})
 	rig.Cfg.Notifications.TimeLimitNights = 2
@@ -44,8 +44,8 @@ func TestK2_TimeLimitNightsFromSettings(t *testing.T) {
 		t.Fatalf("after 2 nights with time_limit_nights 2: mails = %v, want one", tlSubjects(rig))
 	}
 	body := strings.Join(strings.Fields(mails[0].Body), " ")
-	if !strings.Contains(body, "happens 2 nights in a row") || strings.Contains(body, "3 nights in a row") {
-		t.Errorf("mail body does not name the configured 2 nights:\n%s", mails[0].Body)
+	if !strings.Contains(body, "Time-limit nights before a mail") || strings.Contains(body, "3 nights in a row") {
+		t.Errorf("mail body states a fixed number instead of pointing at the setting:\n%s", mails[0].Body)
 	}
 }
 

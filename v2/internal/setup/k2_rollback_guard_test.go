@@ -214,3 +214,19 @@ func TestK2_UpgradeFirewallFailureWarns(t *testing.T) {
 		t.Errorf("aam.exe = %q, want new-aam (not rolled back)", got)
 	}
 }
+
+// The golden file 2.0.3 wrote (config/testdata/config_203.toml) passes the guard and is not rewritten.
+func TestK2_RollbackPassesWithThe203Golden(t *testing.T) {
+	golden, err := os.ReadFile("../config/testdata/config_203.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, fw := k2RollbackFixture(t, string(golden))
+	res := k2Rollback(p, fw)
+	if res.Exit != 0 || !strings.Contains(res.Report, "config_203: unchanged") {
+		t.Fatalf("exit %d, want 0 with config_203 unchanged:\n%s", res.Exit, res.Report)
+	}
+	if got := readStr(t, p.Config()); got != string(golden) {
+		t.Errorf("config.toml was rewritten:\n%s", got)
+	}
+}

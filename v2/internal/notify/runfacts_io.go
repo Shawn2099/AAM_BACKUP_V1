@@ -118,8 +118,7 @@ func (n *Notifier) runFactsRunEnd(ctx context.Context, run store.Run, replay boo
 	}
 
 	if out.TimeLimit {
-		// days: the configured number of nights (notifications.time_limit_nights), not a fixed 3 (2.1 B5).
-		vars := map[string]string{"target": target, "fy": yearText, "days": strconv.Itoa(in.TimeLimitMailNights)}
+		vars := map[string]string{"target": target, "fy": yearText}
 		errs = append(errs, n.Raise(ctx, Event{Code: faults.CodeRUN01, Target: run.Target, FY: run.FY, RunID: &runID, Vars: vars}))
 	}
 

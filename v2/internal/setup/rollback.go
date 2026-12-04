@@ -148,7 +148,7 @@ func configFor203(ctx context.Context, cfgPath string, now time.Time) (StepResul
 			if !ok {
 				how = "set it back to the value it had before the upgrade"
 			}
-			lines = append(lines, fmt.Sprintf("%s: %s", k, how))
+			lines = append(lines, fmt.Sprintf("%s: %s (or remove %s from config.toml)", k, how, k))
 		}
 		return StepResult{}, fmt.Errorf("these settings are newer than the previous version and it would refuse them: %s. "+
 			"Set them back on the dashboard, then run 'aam rollback' again. Nothing was changed", strings.Join(lines, "; "))
