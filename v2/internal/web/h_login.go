@@ -49,7 +49,7 @@ func loginSubmitHandler(d ServerDeps, g *loginGate) http.Handler {
 		next := r.PostForm.Get("next")
 		reauth := r.PostForm.Get("reauth") == "1"
 
-		res := g.attempt(gs.adminHash, gs.viewerHash, r.PostForm.Get("password"), next, now())
+		res := g.attemptFrom(remoteHost(r), gs.adminHash, gs.viewerHash, r.PostForm.Get("password"), next, now())
 		if res.Status == http.StatusSeeOther {
 			value := encodeSession(gs.key, res.Claims)
 			// A login in the same second as a logout of the same role issues the logged-out value again (UI-L1).
