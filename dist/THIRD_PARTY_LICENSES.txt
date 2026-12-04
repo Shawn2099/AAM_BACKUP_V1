@@ -1,5 +1,5 @@
 ﻿AAM Backup - Third-Party Components
-Generated: 2026-12-04
+Generated: 2026-12-05
 
 Bundled external binary:
 - rclone v1.76.0 (MIT License) - https://rclone.org/
