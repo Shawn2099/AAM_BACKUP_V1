@@ -177,7 +177,7 @@ func cmdRun(args []string) error {
 	aam := fs.String("aam", "", "the lab build of aam.exe (go build -tags testseams) to copy into the lane and install")
 	untilDay := fs.Int("until-day", 0, "stop after judging this lab day (0: the whole lane)")
 	near := fs.Duration("near", timelapse.DefaultNear, "real-speed margin before schedule points and events (lab time); shorter only for quick dry checks")
-	after := fs.Duration("after", 0, "real-speed margin after schedule points and events (lab time; 0: as --near); dry runs only: with the product the window after a point closes when the program's heartbeat shows it saw the point")
+	after := fs.Duration("after", 0, "real-speed margin after schedule points and events (lab time; 0: as --near); dry runs only: with the product the window after a point closes when a program tick that saw the point has returned")
 	quiet := fs.Duration("quiet", timelapse.DefaultQuiet, "the program counts as working this long (real time) after its last trace record")
 	_ = fs.Parse(args)
 	if fs.NArg() != 1 {
