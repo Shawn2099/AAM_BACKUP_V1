@@ -7,9 +7,11 @@ State of the code: branch `aam-rclone-go`, head after `22cf15d`. CI was green at
 ## Session end, 17:40: pick up here
 
 1. **fix-install-hygiene: merged** as `a577d2f` (head 20613aa, with the IP-host fix 469b76f after the Fable review). CI was green on the branch. After the merge, vet and the tests of nas, setup, web, support, cli, doctor and paths pass. A full `tools/ci.ps1` on the main branch is still to run, before 21:45 or tomorrow.
-2. **Then the two installer safety fixes, each Fable-reviewed:**
-   - On a domain controller, do not delete the AamBackupSvc domain account; report it instead.
-   - Remove the wizard's "whole folder or drive" option (P241).
+2. **Owner decisions 18:xx (P248):**
+   - Installer fix, Fable-reviewed: never delete any account. The installer creates none (Local System), so drop the `AamBackupSvc` delete from install/upgrade (`setup/legacy.go`) and uninstall (`setup/uninstall.go`); report it only.
+   - The whole-folder or drive option **stays** (intended feature). No change.
+   - The 14-night trial already runs all production features (NAS, GCS, real mail, watchdog task, reports, weekly check).
+   - The restore trial and the clean-install, Defender and DC tests go **last**, after all dev work.
 3. **Release-readiness triage:** `reviews/2026-12-04_release_readiness_triage.md`.
    - **Owner said yes (17:45)** to all of these; do them next: fix the A1 mail wording ("unknown number of files" when the check counted 2).
    - Add the plan gaps to the 14-night test: watchdog (proof 15), real alert/resolved/report mails, dashboard actions.
