@@ -15,6 +15,12 @@ if (-not (Test-Path $rclone)) { throw "Pinned rclone.exe not found: $rclone" }
 $hash = (Get-FileHash $rclone -Algorithm SHA256).Hash
 "rclone.exe SHA256: $hash"
 
+# Version stamp, taken before the licence file is regenerated (it is tracked): short commit, "-dirty" when the
+# worktree has changes, and the commit date. `aam version` prints both.
+$commit = (git -C $root rev-parse --short HEAD).Trim()
+if (git -C $root status --porcelain) { $commit += "-dirty" }
+$buildDate = (git -C $root log -1 --format=%cI).Trim()
+
 # Generate THIRD_PARTY_LICENSES.txt
 & (Join-Path $PSScriptRoot "gen-licenses.ps1") -OutFile (Join-Path $dist "THIRD_PARTY_LICENSES.txt")
 
@@ -24,10 +30,6 @@ try {
     $env:GOOS = "windows"
     $env:GOARCH = "amd64"
     $env:CGO_ENABLED = "0"
-    # Version stamp: short commit (+"-dirty" when the worktree has changes) and the commit date, shown by `aam version`.
-    $commit = (git -C $root rev-parse --short HEAD).Trim()
-    if (git -C $root status --porcelain) { $commit += "-dirty" }
-    $buildDate = (git -C $root log -1 --format=%cI).Trim()
     $ldflags = "-s -w -X aam/internal/buildinfo.Version=$Version -X aam/internal/buildinfo.Commit=$commit -X aam/internal/buildinfo.BuildDate=$buildDate"
     & go build -trimpath -ldflags $ldflags -o (Join-Path $dist "aam.exe") ./cmd/aam
     if ($LASTEXITCODE -ne 0) { throw "go build failed" }
