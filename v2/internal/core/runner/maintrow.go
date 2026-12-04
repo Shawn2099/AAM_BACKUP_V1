@@ -106,7 +106,7 @@ func (r *Runner) executeReportRow(ctx context.Context, row store.Run, now time.T
 	}
 
 	// The report mail is stored with this row's Run id (report.WithRunID), not 0.
-	st, fault := r.d.Report(report.WithRunID(ctx, row.ID), kind, row.ScheduledFor)
+	st, fault, note := r.d.Report(report.WithRunID(ctx, row.ID), kind, row.ScheduledFor)
 	if ctx.Err() != nil {
 		_ = r.finishTerminal(context.Background(), row, store.Terminal{
 			Status:       string(status.Abandoned),
@@ -119,6 +119,9 @@ func (r *Runner) executeReportRow(ctx context.Context, row store.Run, now time.T
 	term := store.Terminal{
 		Status:  string(status.Success),
 		EndedAt: r.now(),
+	}
+	if st == string(status.Success) && note != "" {
+		term.StatusReason = note // 2.1 #78: e.g. not_installed, shown by status.Label
 	}
 	if st != string(status.Success) {
 		if fault == "" {

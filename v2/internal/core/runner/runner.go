@@ -50,9 +50,10 @@ type MaintRunner interface {
 	Run(ctx context.Context, row store.Run) maint.Result
 }
 
-// ReportRunner runs one weekly_report or monthly_report row (spec 07 s6.14, 16 s3): report.Run bound to
-// its Deps. It returns "SUCCESS" or "FAILED" with a fault code (AAM-MAIL-01/02, AAM-SYS-13).
-type ReportRunner func(ctx context.Context, kind report.Kind, scheduledFor time.Time) (status, faultCode string)
+// ReportRunner runs one weekly_report or monthly_report row (spec 07 s6.14, 16 s3): report.RunNoted bound to
+// its Deps. It returns "SUCCESS" or "FAILED" with a fault code (AAM-MAIL-01/02, AAM-SYS-13), and a note that
+// becomes the SUCCESS row's status reason ("" for none; "not_installed", 2.1 #78).
+type ReportRunner func(ctx context.Context, kind report.Kind, scheduledFor time.Time) (status, faultCode, note string)
 
 // Deps holds dependencies for Runner.
 type Deps struct {

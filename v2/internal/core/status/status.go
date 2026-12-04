@@ -135,7 +135,7 @@ func Allowed(job string, s Status) bool {
 }
 
 var allowedReasons = map[Status]map[string]bool{
-	Success:     {"": true, "no_changes": true, "nothing_to_do": true, ReasonNothingToCompare: true},
+	Success:     {"": true, "no_changes": true, "nothing_to_do": true, ReasonNothingToCompare: true, ReasonNotInstalled: true},
 	Partial:     {"time_limit": true, "first_upload": true, "errors": true},
 	Failed:      {"fault": true, "unproven": true},
 	Blocked:     {"g1": true, "target": true},
@@ -169,6 +169,10 @@ func EndedDestOff(s Status, reason string) bool {
 // ReasonFirstUpload is the status_reason of a PARTIAL backup pass that stopped because the first upload
 // continues the next night. It is progress, not a failure (no mail, not a missed backup).
 const ReasonFirstUpload = "first_upload"
+
+// ReasonNotInstalled is the status_reason of a SUCCESS report row whose period ended before AAM was installed:
+// nothing was sent (2.1 #78, report.NoteNotInstalled).
+const ReasonNotInstalled = "not_installed"
 
 // ReasonAllowed reports whether reason is permitted for status s.
 func ReasonAllowed(s Status, reason string) bool {
@@ -208,6 +212,8 @@ func Label(s Status, reason string, lockedCount int) string {
 			return "Nothing to back up yet"
 		case ReasonNothingToCompare:
 			return "Checked, nothing to compare"
+		case ReasonNotInstalled:
+			return "No report: this period ended before AAM was installed"
 		default:
 			return "Completed"
 		}

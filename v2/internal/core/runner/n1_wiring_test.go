@@ -206,7 +206,7 @@ func TestN1Wiring_ReportMailFailureIncident(t *testing.T) {
 	})
 	d := auDispDeps(env, &cfg, nil, ntf)
 	outcome := [2]string{string(status.Failed), faults.CodeMAIL02}
-	d.Report = func(context.Context, report.Kind, time.Time) (string, string) { return outcome[0], outcome[1] }
+	d.Report = func(context.Context, report.Kind, time.Time) (string, string, string) { return outcome[0], outcome[1], "" }
 	r, err := runner.New(d)
 	if err != nil {
 		t.Fatal(err)

@@ -83,8 +83,8 @@ func TestC2StoreWriteFailureWaitsATick(t *testing.T) {
 				BootID:   "b",
 				PID:      1,
 				Maint:    &fakeMaint{res: maint.Result{Status: maint.StatusSuccess}},
-				Report: func(context.Context, report.Kind, time.Time) (string, string) {
-					return "SUCCESS", ""
+				Report: func(context.Context, report.Kind, time.Time) (string, string, string) {
+					return "SUCCESS", "", ""
 				},
 				Sleep: func(ctx context.Context, d time.Duration) error {
 					if d == runner.TickInterval {

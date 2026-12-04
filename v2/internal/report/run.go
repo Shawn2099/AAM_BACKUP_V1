@@ -14,6 +14,7 @@ import (
 	"aam/internal/core/faults"
 	"aam/internal/core/fy"
 	"aam/internal/core/schedule"
+	"aam/internal/core/status"
 	"aam/internal/core/verify"
 	"aam/internal/mail"
 	"aam/internal/notify"
@@ -62,7 +63,7 @@ func Run(ctx context.Context, d Deps, kind Kind, scheduledFor time.Time) (status
 
 // NoteNotInstalled is the note RunNoted returns for a report whose period ended before the install (2.1 #78). The
 // runner stores it as the row's status reason; core/status prints its label. No mail is sent for such a period.
-const NoteNotInstalled = "not_installed"
+const NoteNotInstalled = status.ReasonNotInstalled
 
 // RunNoted is Run with a third value: a short note for the row's status reason, "" when there is none (2.1 #78).
 func RunNoted(ctx context.Context, d Deps, kind Kind, scheduledFor time.Time) (status, faultCode, note string) {

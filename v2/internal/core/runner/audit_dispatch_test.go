@@ -115,11 +115,11 @@ type auDispReport struct {
 	calls []auDispReportCall
 }
 
-func (f *auDispReport) run(_ context.Context, kind report.Kind, scheduledFor time.Time) (string, string) {
+func (f *auDispReport) run(_ context.Context, kind report.Kind, scheduledFor time.Time) (string, string, string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, auDispReportCall{kind: kind, scheduledFor: scheduledFor})
-	return f.status, f.fault
+	return f.status, f.fault, ""
 }
 func (f *auDispReport) callList() []auDispReportCall {
 	f.mu.Lock()
