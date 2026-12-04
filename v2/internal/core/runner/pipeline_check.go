@@ -110,7 +110,7 @@ func (b *backupRun) quickCheck(ctx context.Context, p *passRow, copied []string,
 		s7d.end(flowtrace.Fail, "budget", nil)
 		return &verify.DailyVerdict{Pass: false, Reason: "could_not_check", Fault: faults.CodeCHK02}, false
 	}
-	res, rerr := r.d.Tool.Run(ctx, rclone.Request{Step: "check", Args: args, Env: b.tgt.Env(), RunDir: p.dir.Path, Limit: lim, StallWatch: true, Redact: b.tgt.RedactValues()})
+	res, rerr := r.d.Tool.Run(ctx, rclone.Request{Step: "check", Args: args, Env: b.tgt.Env(), RunDir: p.dir.Path, Limit: lim, Redact: b.tgt.RedactValues()})
 	data := map[string]any{"argv": redactArgv(append([]string{"rclone"}, args...), b.tgt.RedactValues()), "exit": res.Exit, "files": len(copied)}
 	if rerr != nil {
 		data["err"] = rerr.Error()
@@ -232,9 +232,11 @@ func (b *backupRun) fullCheck(ctx context.Context, p *passRow, readSrc, remote, 
 	return out, false
 }
 
-// runCheck runs one check command and parses its --combined file.
+// runCheck runs one check command and parses its --combined file. The check steps (quick check, full check,
+// repair, second check) run without the stall watch: rclone moves no counter while it hashes one large file
+// (review R1-2), and each step has its own wall limit.
 func (b *backupRun) runCheck(ctx context.Context, p *passRow, step string, args []string, lim time.Duration, diff string) verify.CheckRun {
-	res, err := b.r.d.Tool.Run(ctx, rclone.Request{Step: step, Args: args, Env: b.tgt.Env(), RunDir: p.dir.Path, Limit: lim, StallWatch: true, Redact: b.tgt.RedactValues()})
+	res, err := b.r.d.Tool.Run(ctx, rclone.Request{Step: step, Args: args, Env: b.tgt.Env(), RunDir: p.dir.Path, Limit: lim, Redact: b.tgt.RedactValues()})
 	cr := verify.CheckRun{Ran: true, Exit: res.Exit, Killed: res.Killed, SpawnErr: err != nil || res.SpawnErr != nil}
 	if !cr.SpawnErr && res.Killed == "" {
 		cr.Entries, cr.DiffParsed = readCombined(diff)
@@ -267,7 +269,7 @@ func (b *backupRun) repair(ctx context.Context, p *passRow, readSrc, remote, bac
 		sr.end(flowtrace.Skip, "budget", nil)
 		return false, recheck, false
 	}
-	res, rerr := b.r.d.Tool.Run(ctx, rclone.Request{Step: "repair", Args: args, Env: b.tgt.Env(), RunDir: p.dir.Path, Limit: lim, StallWatch: true, Redact: b.tgt.RedactValues()})
+	res, rerr := b.r.d.Tool.Run(ctx, rclone.Request{Step: "repair", Args: args, Env: b.tgt.Env(), RunDir: p.dir.Path, Limit: lim, Redact: b.tgt.RedactValues()})
 	d := map[string]any{"argv": redactArgv(append([]string{"rclone"}, args...), b.tgt.RedactValues()), "exit": res.Exit, "killed": res.Killed}
 	if res.Killed == "stop" || ctx.Err() != nil {
 		sr.end(flowtrace.Stop, "stop", d)
