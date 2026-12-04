@@ -47,9 +47,9 @@ A finding is closed only by a test that fails on the old code and passes on the 
 | R1-9 | MEDIUM | The quick check has a fixed 30-minute limit whatever was copied | `core/runner/measure.go`, `pipeline_check.go` | PLAUSIBLE | — | `fix-pipeline-r1` | fixed, merged 01e2b12 |
 | R1-10 | LOW | Transport faults are matched against message text that contains file paths (a folder named `Billing` reads as a billing fault) | `rclone/transport.go` | CONFIRMED by reading | B2 | none yet | note |
 | R1-11 | LOW | The rerun probe reads one byte, so a file locked further in is "readable" | `source/probe.go` | PLAUSIBLE | — | none yet | note |
-| R1-12 | LOW | A failed write of the year's destination name is only logged; the year can be uploaded twice | `core/runner/yearfolder.go` | PLAUSIBLE | — | none yet | note |
+| R1-12 | LOW | A failed write of the year's destination name is only logged; the year can be uploaded twice | `core/runner/yearfolder.go` | CONFIRMED (test, store trigger) | — | `fix-core-lows` d59082b | fixed: the failed write ends the pass FAILED AAM-SYS-13 before the copy and before `sync_started_at`; test `TestR1_12_YearNameWriteFailureStopsCopy` (red before, green after) |
 | R1-13 | LOW | A differing copy is excused when the source file's time is in the future | `core/verify/daily.go` | CONFIRMED by reading | — | none yet | open |
-| R1-14 | LOW | The marker write can leave a `.partial` file that blocks the next run | `rclone/argv.go` | PLAUSIBLE | — | none yet | open |
+| R1-14 | LOW | The marker write can leave a `.partial` file that blocks the next run | `rclone/argv.go` | PLAUSIBLE | — | 3a23fd2 (`ParseLsjsonRoot` does not count the marker's own partial file) | fixed, merged (3a23fd2 is on `aam-rclone-go`); test `TestParseLsjsonRootIgnoresMarkerPartial` |
 | R1-15 | LOW | Note for the P213 to P215 branch: all limits must read the same new deadline; a manual whole-drive cloud run has no deadline | `core/runner/occurrence.go`, `budget.go` | — | — | `fix-pipeline-r1` (to check) | open: a whole-drive cloud backup started by hand gets no deadline (core/runner/occurrence.go WriteOccurrence) |
 
 ### Review 2: scheduling, time, financial years
@@ -137,12 +137,12 @@ States are from `V1_READINESS.md` section 3 (audit at `826fbac`) and from the re
 | I3 | Rollback and upgrade abort when the service is already stopped | R4-2 | `fix-upgrade-path` | fixed, merged 9012a22 |
 | I4 | Upgrade does not wait for a running backup or run the follow-up check | — | none yet | open (fake-based tests only) |
 | B2 | File names in error text select the cloud fault code | R1-10 | none yet | open |
-| B4 | A source or year folder that is a junction is reported unreadable | — | none yet | open (a junction source passed in EXP-VSS case 6b; no test) |
+| B4 | A source or year folder that is a junction is reported unreadable | — | source root: resolved (`winsys.VolumeOf` RealPath, `Lease.DrivePath`) | source root: fixed, pinned by `TestB4_SourceRootJunctionCopied` (rig) and `TestVSS_6b_SourceThroughJunction` (real VSS). Year folder: not followed, fails closed (FAILED AAM-SRC-02, SRC-01 for a non-standard name; no copy, nothing created), pinned by `TestB4_YearFolderJunctionFailsClosed` (`fix-core-lows` d59082b); following it is new behaviour (P217): owner decision open |
 | B5 | Unreadable subfolders can give a successful "nothing to back up" | R1-7 (reading) | `fix-pipeline-r1` | fixed by reading via R1-7, merged 01e2b12 (no own test) |
 | B6 | Guard inputs read as "fine" when a database read fails | R1-8 (reading, same area) | `fix-pipeline-r1` | fixed by reading via R1-8, merged 01e2b12 (no own test) |
 | B7 | Stopping the service during early phases records a crash | R4-14 names the area | none yet | open |
 | B8 | The worker retries with no delay when a run cannot be started | R1-3 (reading) | `fix-pipeline-r1` | fixed by reading via R1-3, merged 01e2b12 (no own test) |
-| B9 | A failed `copied.txt` write still allows SUCCESS | — | none yet | open |
+| B9 | A failed `copied.txt` write still allows SUCCESS | — | in the code since 8440189 (`quickCheck` returns AAM-CHK-02) | no longer applies: the pass ends CHECK_FAILED AAM-CHK-02 with no check run; pinned by `TestB9_CopiedListWriteFailureNeverSuccess` (`fix-core-lows` d59082b; red when the write error is ignored) |
 | B10 | A failed final write leaves a run RUNNING until restart | R1-3, second effect (reading) | `fix-pipeline-r1` | fixed by reading via R1-3, merged 01e2b12 (no own test) |
 | B11 | A running run can be reported as superseded | — | none yet | open |
 | A4 | A lost report or one-off warning is never retried | — | none yet | open (research note `research/2026-12-04_remaining_work.md`: can wait for v1.1; not an owner ruling) |
