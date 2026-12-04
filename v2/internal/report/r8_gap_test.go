@@ -27,8 +27,12 @@ func TestR8_GapBeforeThePeriodIsNotProtected(t *testing.T) {
 		if reason != "" {
 			rs = &reason
 		}
+		fyName, order := "FY26-27", 1
+		if reason == "gap" {
+			fyName, order = "", 0 // as runner.EnqueueOccurrence writes a gap row
+		}
 		err := env.DB.Write(ctx, func(tx *store.Tx) error {
-			_, err := tx.InsertRun(ctx, store.NewRun{Job: "backup", Target: "cloud", FY: "FY26-27", PassOrder: 1,
+			_, err := tx.InsertRun(ctx, store.NewRun{Job: "backup", Target: "cloud", FY: fyName, PassOrder: order,
 				Trigger: "scheduled", ScheduledFor: sched, Status: st, StatusReason: rs, AppVersion: runVersion,
 				DetailJSON: detail, EndedAt: &ended})
 			return err
