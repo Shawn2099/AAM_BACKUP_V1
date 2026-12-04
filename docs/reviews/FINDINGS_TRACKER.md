@@ -91,11 +91,11 @@ A finding is closed only by a test that fails on the old code and passes on the 
 
 | ID | Sev. | Summary | Area | Checked | Same as | Fix | State |
 |---|---|---|---|---|---|---|---|
-| R4-1 | HIGH | A failed upgrade leaves the service stopped, the new binaries in place and the watchdog silent for 2 hours | `setup/upgrade.go` | CONFIRMED by reading | I2 | `fix-upgrade-path` | in fix |
-| R4-2 | HIGH | Upgrade and rollback abort when the service is already stopped | `winsys/service_windows.go`, `setup` | CONFIRMED by code | I3 | `fix-upgrade-path` | in fix |
+| R4-1 | HIGH | A failed upgrade leaves the service stopped, the new binaries in place and the watchdog silent for 2 hours | `setup/upgrade.go` | CONFIRMED by reading | I2 | `fix-upgrade-path` | fixed, merged 9012a22 (unit tests; live upgrade on the box at night 7) |
+| R4-2 | HIGH | Upgrade and rollback abort when the service is already stopped | `winsys/service_windows.go`, `setup` | CONFIRMED by code | I3 | `fix-upgrade-path` | fixed, merged 9012a22 (unit tests; live upgrade on the box at night 7) |
 | R4-3 | HIGH | Destination settings (bucket, prefix, NAS path, user, wake, shutdown, retention) are saved but do not reach the running service until a restart | `app/app.go`, `web/h_settings.go` | CONFIRMED | old R7 | later | later |
 | R4-4 | MEDIUM | A dashboard port change leaves the firewall rule on the old port | `setup/firewall.go` | CONFIRMED | — | none yet | open |
-| R4-5 | MEDIUM | Re-running an upgrade replaces the good `.prev` with the already-new binary | `setup/upgrade.go` | CONFIRMED by reading | — | `fix-upgrade-path` | in fix |
+| R4-5 | MEDIUM | Re-running an upgrade replaces the good `.prev` with the already-new binary | `setup/upgrade.go` | CONFIRMED by reading | — | `fix-upgrade-path` | fixed, merged 9012a22 (unit tests; live upgrade on the box at night 7) |
 | R4-6 | MEDIUM | A RESOLVED mail that fails to send is lost for good | `notify/notify.go` | CONFIRMED by trace | — | none yet | open |
 | R4-7 | MEDIUM | One slow SMTP server blocks every raise and the light worker for minutes | `notify`, `mail` | PLAUSIBLE | — | none yet | open |
 | R4-8 | MEDIUM | An installer re-run with new answers does not reach the running service | `setup/install.go` | CONFIRMED by reading | follows from R4-3 | none yet | open |
@@ -120,8 +120,8 @@ States are from `V1_READINESS.md` section 3 (audit at `826fbac`) and from the re
 | R6 | One source folder that cannot be listed stops all copying | — | code only: the dry run is gone | open (needs a test, or a "no longer applies" line) |
 | R7 | Changed destination settings need a restart | R4-3 | later | later |
 | R8 | A report can show PROTECTED for a week with missed nights | — | none yet | open (no named test) |
-| I2 | A failed upgrade does not restart the service or restore the old binary | R4-1 | `fix-upgrade-path` | in fix |
-| I3 | Rollback and upgrade abort when the service is already stopped | R4-2 | `fix-upgrade-path` | in fix |
+| I2 | A failed upgrade does not restart the service or restore the old binary | R4-1 | `fix-upgrade-path` | fixed, merged 9012a22 |
+| I3 | Rollback and upgrade abort when the service is already stopped | R4-2 | `fix-upgrade-path` | fixed, merged 9012a22 |
 | I4 | Upgrade does not wait for a running backup or run the follow-up check | — | none yet | open (fake-based tests only) |
 | B2 | File names in error text select the cloud fault code | R1-10 | none yet | open |
 | B4 | A source or year folder that is a junction is reported unreadable | — | none yet | open (a junction source passed in EXP-VSS case 6b; no test) |
@@ -161,7 +161,7 @@ States are from `V1_READINESS.md` section 3 (audit at `826fbac`) and from the re
 | Branch | Covers | State when written |
 |---|---|---|
 | `fix-pipeline-r1` | R1-1 to R1-9 | Opened at `3fc1b95`; no commit yet |
-| `fix-upgrade-path` | R4-1, R4-2, R4-5 | Opened at `1c90943`; no commit yet |
+| `fix-upgrade-path` | R4-1, R4-2, R4-5 | Merged 9012a22 (commit b37bba1), 2026-12-04 |
 | `fix-store-growth` | R3-1 to R3-9 | Opened at `1c90943`; no commit yet |
 | `p211-p212-fixes` | P211 to P215 (decisions, not review findings). R1-15, R4-16 and R2-9 are checked against it | P211 committed (`0d99237`); the rest in work |
 | (not opened) | R2-1 to R2-5, clock and year fixes | Held until P215 merges |
