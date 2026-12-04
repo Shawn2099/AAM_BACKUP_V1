@@ -638,11 +638,22 @@ func settingsPageHandler(d ServerDeps) http.Handler {
 			return
 		}
 		ps := collectProblems(config.Validate(cfg, config.DefaultEnv()))
-		renderSettings(w, d, http.StatusOK, cfg, settingsView{
+		v := settingsView{
 			vals:     settingsValues(cfg),
 			notice:   settingsNotices[r.URL.Query().Get("done")],
 			warnings: ps.warnings, fieldWarn: ps.fieldWarn,
-		})
+		}
+		// U2: the folder browser's "Use this folder" fills the source field. It is only shown, not saved:
+		// the normal Save and its validation decide.
+		if raw := r.URL.Query().Get("use_source"); raw != "" {
+			if p, problem := chosenFolder(raw); problem != "" {
+				v.errors = append(v.errors, problem)
+			} else {
+				v.vals["source.path"] = p
+				v.notice = "Folder chosen: " + p + ". It is not saved yet: press Save settings."
+			}
+		}
+		renderSettings(w, d, http.StatusOK, cfg, v)
 	})
 }
 

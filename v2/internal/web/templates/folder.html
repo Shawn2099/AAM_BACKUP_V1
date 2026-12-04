@@ -1,0 +1,22 @@
+{{define "body"}}
+<h1>Choose a folder</h1>
+<p class="muted">Folders only. Nothing is changed here: "Use this folder" takes you back to the settings with the folder filled in, and it is saved only when you press Save settings.</p>
+{{if .Problem}}<p class="error" role="alert">{{.Problem}}</p>
+{{end}}{{if .Here}}<p>Folder: <code>{{.Here}}</code></p>
+<p><a href="{{.UpHref}}">Up one level</a> · <a href="/settings/folder">All drives</a> · <a href="/settings">Back to the settings</a></p>
+<form method="get" action="/settings" class="stack">
+<input type="hidden" name="use_source" value="{{.Here}}">
+<button type="submit">Use this folder</button>
+</form>
+{{if .Folders}}<ul>
+{{range .Folders}}<li><a href="{{.Href}}">{{.Name}}</a></li>
+{{end}}</ul>
+{{if .Truncated}}<p class="note">Only the first 1000 folders are shown.</p>
+{{end}}{{else if not .Problem}}<p>No folders inside this one.</p>
+{{end}}{{else}}<p>Pick a drive.</p>
+{{if .Drives}}<ul>
+{{range .Drives}}<li><a href="{{.Href}}">{{.Root}}</a> ({{.Kind}})</li>
+{{end}}</ul>
+{{else if not .Problem}}<p>No drives were found.</p>
+{{end}}<p><a href="/settings">Back to the settings</a></p>
+{{end}}{{end}}

@@ -71,7 +71,10 @@ func srvSpecRoutes() []route {
 		{Pattern: "POST /settings/secret", Access: accessAdminFresh},
 		{Pattern: "POST /settings/password", Access: accessAdminFresh},
 		{Pattern: "POST /settings/restart", Access: accessAdminFresh},
-		{Pattern: "GET /settings/restarting", Access: accessViewer}, // R1 (fix-batch-203)
+		{Pattern: "GET /settings/restarting", Access: accessViewer},    // R1 (fix-batch-203)
+		{Pattern: "GET /settings/folder", Access: accessAdminFresh},    // U2
+		{Pattern: "POST /settings/check", Access: accessAdminFresh},    // U2
+		{Pattern: "POST /settings/testmail", Access: accessAdminFresh}, // U2
 		{Pattern: "GET /restore", Access: accessViewer},
 		{Pattern: "GET /reports", Access: accessViewer},
 		{Pattern: "GET /reports/{kind}/{file}", Access: accessViewer}, // M6-C16 (WEB-219)

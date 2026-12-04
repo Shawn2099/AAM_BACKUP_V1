@@ -30,6 +30,7 @@ import (
 	"aam/internal/core/sched"
 	"aam/internal/paths"
 	"aam/internal/secrets"
+	"aam/internal/setup"
 	"aam/internal/store"
 )
 
@@ -72,9 +73,14 @@ type ServerDeps struct {
 	// SecretSaved runs after a secret is stored from the dashboard; app rewrites last_good_alerts.json with it so
 	// the watchdog's fallback mail holds the new SMTP password (R4-9). May be nil.
 	SecretSaved func()
-	Now         func() time.Time // composition clock (03 s1 "now")
-	Log         *slog.Logger     // structured log (03 s11.3)
-	Rand        io.Reader        // crypto/rand.Reader in production
+	// CheckNow runs the NAS and cloud checks and SendTestMail the mail check (2.1 U2). The app builds the input from the
+	// live config and stored secrets and names the groups, so the wake-up and shutdown tests are out of reach of the
+	// dashboard. Neither saves anything. Nil: the buttons answer the program-error page.
+	CheckNow     func(ctx context.Context) []setup.CheckResult
+	SendTestMail func(ctx context.Context) []setup.CheckResult
+	Now          func() time.Time // composition clock (03 s1 "now")
+	Log          *slog.Logger     // structured log (03 s11.3)
+	Rand         io.Reader        // crypto/rand.Reader in production
 }
 
 // Enqueuer is 17 s3.2 (runner.ErrBusy maps to 409, checked by the handler).
