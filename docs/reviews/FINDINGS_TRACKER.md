@@ -113,7 +113,7 @@ A finding is closed only by a test that fails on the old code and passes on the 
 
 | ID | Sev. | Summary | Area | Checked | Same as | Fix | State |
 |---|---|---|---|---|---|---|---|
-| F-1 | LOW | Stopping an audit run before rclone starts leaves its row RUNNING until the next service start | — | — | — | none yet | open |
+| F-1 | LOW | Stopping an audit run before rclone starts leaves its row RUNNING until the next service start | core/audit/audit.go | CONFIRMED by failing test | — | `fix-audit-stop-running` | fixed, see commit on that branch (abandon on any post-start stop path) |
 | F-2 | LOW | P225 build: a boot between 23:00 and 07:00 after one missed night still mails (needs a real late boot to confirm) | — | — | — | `p224-p225-offnights` | open |
 | F-3 | LOW | P225 build: a late-queued MISSED budget row breaks a time-limit streak | — | — | — | `p224-p225-offnights` | open |
 | F-4 | LOW | P225 build: with the server off most nights, the 7-day SYS-03 reminder repeats | — | — | — | `p224-p225-offnights` | open |

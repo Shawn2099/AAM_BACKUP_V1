@@ -286,7 +286,7 @@ func (j *Job) Run(ctx context.Context, rows []store.Run, rw RowWriter) error {
 // runRow drives one audit row. It returns the row's terminal status, stop=true when the row was
 // stopped (the caller ends the occurrence), and an error only when the row writer fails. Notify and
 // watch errors are appended to errs.
-func (j *Job) runRow(ctx context.Context, rw RowWriter, t target.Target, cfg *config.Config, row store.Run, last bool, occ *occSnap, errs *[]error) (string, bool, error) {
+func (j *Job) runRow(ctx context.Context, rw RowWriter, t target.Target, cfg *config.Config, row store.Run, last bool, occ *occSnap, errs *[]error) (st string, stop bool, err error) {
 	// Step a: head check. The runner writes MISSED/budget itself when it refuses.
 	ok, err := rw.HeadCheck(ctx, row)
 	if err != nil {
@@ -301,6 +301,14 @@ func (j *Job) runRow(ctx context.Context, rw RowWriter, t target.Target, cfg *co
 	if err != nil {
 		return "", false, fmt.Errorf("start row %d: %w", row.ID, err)
 	}
+	// A stop after the row started ends it ABANDONED on every path, also when a store write or a prepare
+	// step failed only because the stop cancelled the context (F-1: the row stayed RUNNING until the next
+	// service start). Paths that already abandoned return stop=true and are not repeated.
+	defer func() {
+		if err != nil && !stop && ctx.Err() != nil {
+			st, stop, err = "", true, j.abandon(ctx, rw, row)
+		}
+	}()
 	po, err := rw.Prepare(ctx, row, t)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -308,7 +316,7 @@ func (j *Job) runRow(ctx context.Context, rw RowWriter, t target.Target, cfg *co
 		}
 		return "", false, fmt.Errorf("prepare row %d: %w", row.ID, err)
 	}
-	if po.Stopped {
+	if po.Stopped || ctx.Err() != nil {
 		return "", true, j.abandon(ctx, rw, row)
 	}
 	base := map[string]any{}
@@ -512,7 +520,7 @@ func (j *Job) runRow(ctx context.Context, rw RowWriter, t target.Target, cfg *co
 		"differences", v.Differences, "pending", v.Pending, "one_way", oneWay, "note", v.Note)
 
 	// Step i: terminal write of the row.
-	st, err := j.finish(ctx, rw, row, Outcome{Status: v.Status, Reason: v.Reason, Fault: v.Fault, Detail: detail})
+	st, err = j.finish(ctx, rw, row, Outcome{Status: v.Status, Reason: v.Reason, Fault: v.Fault, Detail: detail})
 	return st, false, err
 }
 
