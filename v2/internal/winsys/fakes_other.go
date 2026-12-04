@@ -87,7 +87,7 @@ func RunSystemTool(context.Context, string, []string, time.Duration) ToolResult 
 }
 
 func BootTime() (time.Time, error)    { return time.Now().Round(time.Second), nil }
-func BootID() string                  { return time.Now().Format(time.RFC3339) }
+func BootID() string                  { return formatBootID(time.Now().Round(time.Minute)) }
 func IsElevated() bool                { return os.Geteuid() == 0 }
 func ConsoleOwnedByThisProcess() bool { return false }
 func CurrentUser() string             { return os.Getenv("USER") }

@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -49,6 +50,7 @@ type Ledger interface {
 	MarkSnapshotDeleted(ctx context.Context, shadowID string, at time.Time, note string) error
 	AbandonSnapshotIntent(ctx context.Context, token string, at time.Time, note string) error
 	OpenSnapshots(ctx context.Context) ([]store.SnapshotRow, error)
+	SnapshotRows(ctx context.Context) ([]store.SnapshotRow, error)
 }
 
 var _ Ledger = (*store.DB)(nil)
@@ -166,6 +168,34 @@ func (m *Manager) CleanLeftovers(ctx context.Context) (CleanReport, error) {
 		m.log().Info("snapshot leftovers", "deleted", rep.Deleted, "failed", len(rep.Failed), "abandoned", len(rep.Abandoned), "suspects", len(rep.Suspects))
 	}
 	return rep, nil
+}
+
+// Unledgered lists the snapshots Windows reports whose ID is in no ledger row (open or closed). After a
+// database auto-restore (R3-6) rows written since the last backup are gone, so a snapshot this program made
+// in that window looks the same as another program's. They are reported only, never deleted (P67): the
+// ledger is the only list of snapshots the program may delete.
+func (m *Manager) Unledgered(ctx context.Context) ([]winsys.SnapshotInfo, error) {
+	rows, err := m.Ledger.SnapshotRows(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("%w: read: %v", ErrLedger, err)
+	}
+	known := map[string]bool{}
+	for _, r := range rows {
+		if r.ShadowID != "" {
+			known[strings.ToLower(r.ShadowID)] = true
+		}
+	}
+	listed, err := m.VSS.ListSnapshots(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []winsys.SnapshotInfo
+	for _, s := range listed {
+		if !known[strings.ToLower(s.ID)] {
+			out = append(out, s)
+		}
+	}
+	return out, nil
 }
 
 // deleteRecorded removes the snapshot's name (derived from the recorded ID, and only while it points at

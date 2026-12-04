@@ -30,15 +30,15 @@ func BootTime() (time.Time, error) {
 	bootOnce.Do(func() {
 		r1, _, _ := procGetTick64.Call()
 		uptime := time.Duration(uint64(r1)) * time.Millisecond
-		bootTime = time.Now().Add(-uptime).Round(time.Second)
+		bootTime = bootTimeAt(time.Now(), uptime)
 	})
 	return bootTime, nil
 }
 
-// BootID returns BootTime formatted as RFC3339.
+// BootID returns BootTime formatted as RFC3339 (minute resolution, R3-11).
 func BootID() string {
 	bt, _ := BootTime()
-	return bt.Format(time.RFC3339)
+	return formatBootID(bt)
 }
 
 // IsElevated reports whether the current process has an elevated Administrators token.
