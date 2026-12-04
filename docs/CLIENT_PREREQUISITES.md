@@ -1,6 +1,6 @@
 # Client prerequisites and install-day checklist
 
-Draft 1, 2026-12-04. For us, the support team. It gathers what `RUNBOOK.md`, `DECISIONS.md` (to P227), `V1_READINESS.md` and the trial install (`experiments/2026-12-04_trial_14night_deploy.md`) say. Where they differ, the newest decision wins. The detail of each step stays in `RUNBOOK.md`.
+Draft 1, 2026-12-04. For us, the support team. It gathers what `RUNBOOK.md`, `DECISIONS.md` (to P240), `V1_READINESS.md` and the trial install (`experiments/2026-12-04_trial_14night_deploy.md`) say. Where they differ, the newest decision wins. The detail of each step stays in `RUNBOOK.md`.
 
 **Not yet shown** means not yet proven on a real machine (`V1_READINESS.md`, `ACCEPTANCE.md`). Version 1 is not released: no release gate is met yet. Do not install at a client before the gates say so.
 
@@ -16,7 +16,7 @@ Draft 1, 2026-12-04. For us, the support team. It gathers what `RUNBOOK.md`, `DE
 | Client told: support for Server 2016 ends 13 January 2027 | No security updates after that unless Extended Security Updates are bought | We tell | A written note to the client |
 | Built-in Windows parts usable: PowerShell 5.1, Task Scheduler, Volume Shadow Copy service not Disabled | Snapshots, the watchdog task and the service use them | Client | `Get-Service VSS` start type Manual or Automatic. A server with PowerShell blocked by policy, or a non-English Windows: **not yet shown** |
 | Admin access: a local or domain administrator login, by remote desktop | Install, `aam doctor` and every `aam` command need an elevated shell (P39) | Client | We log in and open an elevated PowerShell |
-| The source drive, with the data already in top-level year folders (`FY 26-27` style) | Year mode backs up only `FYxx-yy` folders at the source root (P113, P178). Install comes after the move (P173). `E:` is only an example; the survey lists `D:` (P123, P172) | Client | Survey item 11: list of top-level folders. One folder per year. Old years in one `Archive` folder |
+| The source drive, with the data already in top-level year folders (`FY 26-27` style) | Year mode backs up only `FYxx-yy` folders at the source root (P113, P178). Install comes after the move (P173). The drive is chosen in the setup wizard on install day (P234, P123); the client's report shows the data on `D:`, which the client confirms (P172). Year-folder guide: `CLIENT_YEAR_FOLDERS_GUIDE.md` | Client | Survey item 11: list of top-level folders. One folder per year. Old years in one `Archive` folder |
 | Shadow storage for the source drive on **another** drive, with a size cap | A backup reads a snapshot. The data drive has little free space (about 52 GB, P167). An administrator places it; the program only reports (P175, P105) | We, with the client | Record `vssadmin list shadowstorage` and `vssadmin list shadows` first. No existing shadow copy may be lost. About 1 GB per GB overwritten during a run; at least 300 MB |
 | Time zone India; Windows Time syncing | Version 1 uses Indian time only (P89). The program never changes the clock (P188) | Client | `tzutil /g` gives `India Standard Time`; `w32tm /query /status`. On a domain controller: the domain's time server has an external source (P171, survey items 1 and 2) |
 | Free space for the program's own data on the system drive | Database, logs and run logs are in `%ProgramData%\AAM`; the program is in `C:\Program Files\AAM Backup` | Client | `aam doctor` row `runtime_disk`: fails under 2 GiB free, warns under 4 GiB (a placeholder value in the code). Growth at the client's size: **not yet shown** |
@@ -34,7 +34,7 @@ Risks for the first client that no machine has shown yet: a domain controller (P
 - A server that is switched off cannot send mail. Only the optional outside heartbeat (P100) would notice.
 - A missed weekly full check runs on the next night a backup runs (P224).
 - So the client must leave the server on overnight often enough. How often is an open question (section 5).
-- Behaviour across a real restart is **not yet shown**: the trial box is never restarted (P143). It is played only in the simulator.
+- Behaviour across a real restart is **not yet shown**: the trial box may be restarted when a step needs it, but never in the night window or during a lane (P238, replaces P143). A real restart proof is still open; restarts are also played in the simulator.
 
 ### NAS (second Windows server)
 
@@ -44,7 +44,7 @@ Risks for the first client that no machine has shown yet: a domain controller (P
 | A dedicated local user, **not** an administrator; strong password that never expires | The service runs as Local System and logs in to the NAS with this user (P82, P104) | Client | `net user <name>` on the NAS. Only this user can write (share and NTFS); staff are read-only (P92) |
 | Free space: the data, plus 90 days of changed and deleted files in `_versions` | The program refuses a NAS run below 5 GiB free and never deletes to make room. There is no 80% warning in version 1 (P207) | Client | Free space on the NAS disk against about 200 GB per year (P25) |
 | Fixed IP address; MAC address noted; TCP 445 open from the backup server | Connection and Wake-on-LAN | Client | `Test-NetConnection <nas> -Port 445`. Install prints a detected MAC; it is not saved |
-| Wake-on-LAN on in BIOS and on the network adapter | The NAS is normally off: wake, back up, shut down (P59) | Client | **Not yet shown** on real hardware (proof 5, P162) |
+| Wake-on-LAN on in BIOS and on the network adapter | The NAS is normally off: wake, back up, shut down (P59) | Client | **Not yet shown** on real hardware (proof 5, P162, done last, P235). The client report shows Wake-on-LAN on for the backup server's adapters only; the NAS's own setting is unknown |
 | Remote shutdown: the backup user has "Force shutdown from a remote system" and "Shut down the system"; firewall group "Remote Shutdown" allowed from the backup server | The program shuts the NAS down after its backup, if that setting is on | Client, with us | **Not yet shown** (proof 5). Never set `LocalAccountTokenFilterPolicy` without the owner |
 | Fallback: BIOS wake timer before 23:00 and a scheduled shutdown after 06:00 | Used if wake or shutdown fails (P90) | Client | A fixed shutdown time can cut a run that is still going |
 | Nobody on the backup server maps the NAS with another account | Windows error 1219 | Client | `net use` on the server |
@@ -180,7 +180,7 @@ The wizard, upgrade, rollback and uninstall. Removal of old services (P211). The
 ## 5. Owner answers (P228, 2026-12-04)
 
 1. **Nights on.** Ask the client to leave the server on at night. It may be off at weekends; missed nights are caught up the next night and mailed per P225/P226.
-2. **NAS wake and shutdown.** Used from the first install. They are not yet proven on real hardware, so proof 5 (wake, backup, shutdown on a real NAS) must be shown before install day.
+2. **NAS wake and shutdown.** Used from the first install. They are not yet proven on real hardware, so proof 5 (wake, backup, shutdown on a real NAS) must be shown before the client install, done last, just before go-live (P235, `INSTALL_DAY_CHECKLIST.md` step J).
 3. **Outside heartbeat (P100).** Not for v1.
 4. **Google admin access.** The client grants our Google account the Storage Admin role on their project for the set-up; it can be removed afterwards.
 

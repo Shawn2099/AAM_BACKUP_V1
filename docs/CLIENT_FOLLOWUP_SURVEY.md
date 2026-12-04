@@ -10,7 +10,7 @@ Nothing in these commands changes the server. They only read settings and lists.
 
 ## Items
 
-Replace `<DATA_ROOT>` with the folder where the business data is kept, if asked in item 9.
+Replace `<DATA_ROOT>` with the drive or folder where the business data is kept (item 7 asks which one).
 
 1. **Windows time source and configuration.** We need to know where the server gets its time.
    - Why: The program never changes the clock. If the domain's time server has no external source, a person must set one before install (P188, P171).
@@ -66,7 +66,7 @@ Replace `<DATA_ROOT>` with the folder where the business data is kept, if asked 
    - Send back: both outputs in full.
 
 7. **Which drive holds the business data, and free space on each drive.**
-   - Why: The client's data drive must be confirmed before we set the source drive in the program's config. Shadow storage needs free space on a different drive (P172, P175, P123).
+   - Why: The data drive is chosen by the installer in the setup wizard on install day (P234); the client's answer tells us which one to choose. Shadow storage needs free space on a different drive (P172, P175, P123).
    - Command:
      ```powershell
      Get-PSDrive -PSProvider FileSystem | Select-Object Name,Root,@{n='UsedGB';e={[math]::Round($_.Used/1GB,1)}},@{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}}
@@ -107,6 +107,28 @@ Replace `<DATA_ROOT>` with the folder where the business data is kept, if asked 
       Get-ChildItem -LiteralPath '<DATA_ROOT>' -Directory | Select-Object Name
       ```
     - Send back: the list of top-level folder names. Then confirm in one line: "The data has been moved into the year-folder layout: yes or no." If it is not yet done, tell us the expected date.
+
+## Pre-filled from the client report (June 2026)
+
+Source: the client's own discovery report and D: listing, kept locally only (P236). Only generic facts and figures are written here, never names or addresses. The report was made in June 2026, so it is six months old: anything that can change (free space, updates, the move to year folders) must be asked again.
+
+| Item | What the report already answers | What stays open |
+|---|---|---|
+| 1 Time source | Time zone is India. The Windows Time service is running. Outbound time (UDP 123) to two public time servers is open. The report's own clock check against the web "could not verify". | The server's actual time source and configuration (this is a domain controller: P188, P171). Run the three commands. |
+| 2 PDC emulator | Not in the report. The server is a domain controller (a directory writer is present and Stable). | Does this server hold the PDC emulator role, and what is its time source. |
+| 3 Physical or virtual | Not in the report. It shows 2 CPU cores and 128 GB RAM. | Physical or virtual, and the hypervisor. |
+| 4 Shadow copies and shadow storage | Not in the report. The Volume Shadow Copy service was "stopped" when checked (normal: it starts on demand). | Existing shadow copies, existing shadow storage, any Previous Versions schedule. Where the new shadow storage goes is decided on install day (P175, below). |
+| 5 VSS writers | 13 writers listed, all Stable, no error, including the SQL Server and directory writers. The report's own headline said "errors detected", which does not match its list. | Run again: the report is old and the headline contradicts the list. |
+| 6 AD database and SYSVOL location | Not in the report. | Which drive holds them (to keep shadow storage away from it). |
+| 7 Data drive and free space | Three drives. C: 419.3 GB total, 234.8 GB free. D: 418.4 GB total, 52.2 GB free, about 366 GB used (the data listing is of D:). E: 931.5 GB total, 657.5 GB free. | **Data drive: chosen by the installer in the wizard (P234)**; the client confirms D:. **Shadow storage placement (P175):** E: has the room, D: does not (about 52 GB free). It must be on a drive other than the data drive, and not on the drive with the AD database unless the client agrees. Settled on install day after items 4 and 6. Current free space (June figures are old). |
+| 8 Long paths | The report files do not show the setting. P167 records it as disabled. The longest folder path on D: is 202 characters; none reaches 260, but file names are not known. | Run the command, confirm the value. |
+| 9 Antivirus | Not in the report. | Product name and exclusion lists. Still fully open. |
+| 10 Outbound connections | Internet works, DNS works, no system proxy. The Google storage host is reachable. Mail ports 587, 465 and 25 are open. | Nothing, unless the client has since changed the firewall. Re-run to be sure (two lines). |
+| 11 Year-folder move | D: has 13 top-level folders and none is a year folder. Year-style names sit two or more levels down, and about 79% of the 433,719 files are under such a path. | **Has the move to top-level year folders (P173) happened?** Install waits for it. See `CLIENT_YEAR_FOLDERS_GUIDE.md`. Expected date. |
+
+Also from the report, useful for install day: Windows Server 2016 Datacenter, build 14393; no restart pending; PowerShell execution policy RemoteSigned; User Account Control on; Windows updates set to automatic (so an update restart at night is possible: ask the client to set restarts outside 23:00 to 06:00, P60); the last start was at about 01:30 at night (ask why: an update restart or a power-off); a SQL Server database engine is installed; Wake-on-LAN is on for the four network adapters of this server. That last fact is about the backup server, not the NAS: the NAS's own Wake-on-LAN is still unknown (proof 5).
+
+Still fully open and not in the report: the NAS (which machine, its address, its Wake-on-LAN and shutdown settings), the Google project and bucket, the Gmail account, the people on the mail lists, the antivirus, the office upload speed, how often the server is switched off.
 
 ## Closing note
 
