@@ -14,6 +14,8 @@ func TestClosesIncidentScope(t *testing.T) {
 		{"maintenance failure, maintenance failed again", Incident{Class: "run_failed", Job: "maintenance"}, Outcome{Job: "maintenance", Status: Failed}},
 		{"cloud target block, nas passed", Incident{Class: "blocked", Guard: "TARGET", Target: "cloud"}, Outcome{Job: "backup", Target: "nas", Verdicts: pass}},
 		{"cloud target block, no guard pass", Incident{Class: "blocked", Guard: "TARGET", Target: "cloud"}, Outcome{Job: "backup", Target: "cloud", Status: Failed}},
+		{"layout block (DST-15), next night blocked by the layout again", Incident{Class: "blocked", Guard: "TARGET", Target: "cloud"},
+			Outcome{Job: "backup", Target: "cloud", Status: Blocked, Verdicts: []Verdict{{Guard: "TARGET", Verdict: "PASS"}, {Guard: "LAYOUT", Verdict: "BLOCK"}}}},
 		{"crash loop, same target failed", Incident{Class: "crash_loop", Target: "cloud", FY: "FY26-27"}, Outcome{Job: "backup", Target: "cloud", FY: "FY26-27", Status: Failed}},
 		{"crash loop, other target good", Incident{Class: "crash_loop", Target: "cloud", FY: "FY26-27"}, Outcome{Job: "backup", Target: "nas", FY: "FY26-27", Status: Success}},
 		{"crash loop, other FY good", Incident{Class: "crash_loop", Target: "cloud", FY: "FY26-27"}, Outcome{Job: "backup", Target: "cloud", FY: "FY25-26", Status: Success}},

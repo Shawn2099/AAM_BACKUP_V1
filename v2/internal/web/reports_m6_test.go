@@ -10,7 +10,7 @@ package web
 // which is 17:30 IST on Fri 27 Nov).
 //
 // Periods at rpmNow (IST, half-open, 16 s6.1):
-//   weekly 2026-11-23 = Tue 2026-11-17 00:00 .. Tue 2026-11-24 00:00   (ended)
+//   weekly 2026-11-23 = Mon 2026-11-16 00:00 .. Mon 2026-11-23 00:00   (ended)
 //   weekly 2026-11-30 = Tue 2026-11-24 00:00 .. Tue 2026-12-01 00:00   (not ended)
 //   monthly 2026-10   = 2026-10-01 .. 2026-11-01                         (ended)
 //   monthly 2026-11   = 2026-11-01 .. 2026-12-01                         (not ended)
@@ -281,7 +281,7 @@ func TestWEB809_ReportHTML(t *testing.T) {
 	cases := []struct {
 		path, label string
 	}{
-		{"/reports/weekly/2026-11-23.html", "2026-11-17..2026-11-23"},
+		{"/reports/weekly/2026-11-23.html", "2026-11-16..2026-11-22"},
 		{"/reports/monthly/2026-10.html", "Oct 2026"},
 	}
 	e, _ := rpmEnv(t)

@@ -22,7 +22,7 @@ var expectedFaults = []struct {
 	{"AAM-SRC-03", "Source looks empty but the backup has files", KindAction, false, "blocked"},
 	{"AAM-SRC-04", "Financial-year folder could not be created", KindAction, false, "run_failed"},
 	{"AAM-SRC-05", "The source drive has changed", KindAction, true, "serial"},
-	// Target (7)
+	// Target (8)
 	{"AAM-DST-07", "Backup target is this server", KindAction, false, "blocked"},
 	{"AAM-DST-08", "Backup target is a different disk or bucket", KindAction, false, "blocked"},
 	{"AAM-DST-09", "New empty backup target", KindAction, false, "blocked"},
@@ -31,6 +31,7 @@ var expectedFaults = []struct {
 	{"AAM-DST-12", "Backup target could not be checked", KindAction, false, "run_failed"},
 	{"AAM-DST-13", "Backup marker file is unreadable", KindAction, false, "run_failed"},
 	{"AAM-DST-14", "Backup destination turned off with open problems", KindWarning, false, ""},
+	{"AAM-DST-15", "Source layout changed", KindAction, false, "blocked"},
 	// NAS (7)
 	{"AAM-NAS-01", "NAS not reachable", KindAction, false, "run_failed"},
 	{"AAM-NAS-02", "NAS did not wake up", KindAction, false, "run_failed"},
@@ -104,8 +105,8 @@ var expectedFaults = []struct {
 
 func TestFLT001_002_003_Catalogue(t *testing.T) {
 	all := All()
-	if len(all) != 68 {
-		t.Fatalf("FLT-001: All() len = %d, want 68", len(all))
+	if len(all) != 69 {
+		t.Fatalf("FLT-001: All() len = %d, want 69", len(all))
 	}
 	byCode := make(map[string]Fault, len(all))
 	for _, f := range all {

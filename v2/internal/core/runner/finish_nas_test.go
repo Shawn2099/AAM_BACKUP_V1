@@ -65,7 +65,8 @@ func finishRunner(t *testing.T, tool runner.RcloneRunner, targets map[string]tar
 	t.Helper()
 	env := tempenv.New(t, tempenv.Options{})
 	cfg := config.Default()
-	cfg.Source.Mode = "whole_drive"
+	cfg.Source.Mode = "fy" // every row here names a year (#44: a year row does not run in whole-folder mode)
+	nasRetryFYMode(t, src)
 	cfg.Source.Path = src
 	cfg.Guards.MaxDeleteFiles = 100
 	cfg.Guards.MaxDeletePercent = 1000

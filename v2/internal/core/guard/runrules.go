@@ -111,15 +111,14 @@ func NextClockPause(prev *ClockPause, kind string, now, recheckAt time.Time) (ne
 }
 
 // PauseRecheckAt is when the rows of a paused run are tried again: ClockRecheck after now, but not after the
-// run's deadline, so a run still paused at its deadline is picked once more and ends MISSED there (ARCHITECTURE
-// s3 [d6]). A deadline already past gives now.
+// run's deadline, so a run paused at its deadline is picked once more and, once the clock passes the gate, ends
+// MISSED there (ARCHITECTURE s3 [d6]). A deadline already reached gives ClockRecheck after now: the budget is
+// judged only on a clock that passed the gate (#41), so a row still paused after its deadline waits for the next
+// check instead of being picked again at once.
 func PauseRecheckAt(now time.Time, deadline *time.Time) time.Time {
 	at := now.Add(ClockRecheck)
-	if deadline != nil && deadline.Before(at) {
+	if deadline != nil && deadline.Before(at) && deadline.After(now) {
 		at = *deadline
-		if at.Before(now) {
-			at = now
-		}
 	}
 	return at
 }

@@ -24,10 +24,33 @@ func TestUnsupportedName(t *testing.T) {
 		{"cafe\u0301.txt", false},
 		{"name\u3002", false}, // ideographic full stop is a different character
 		{"tab\t", false},
+		// #61: a lone surrogate, as rclone logs it (three U+FFFD, the object field of the real log).
+		{"a\uFFFD\uFFFD\uFFFDb.txt", true},
+		{"d\uFFFD\uFFFD\uFFFDr", true},
+		{"Clients/d\uFFFD\uFFFD\uFFFDr/in.txt", true},
+		{"one \uFFFD replacement.txt", false}, // a legal character
+		{"emoji \U0001F600.txt", false},       // a surrogate pair is a normal character
+		// #62: rclone reads a device name at the source; only the NAS rename refusal makes it a bad name.
+		{"NUL", false},
+		{"Aux/Ledger.mdb", false},
 	}
 	for _, c := range cases {
 		if got := UnsupportedName(c.path); got != c.want {
 			t.Errorf("UnsupportedName(%q) = %v, want %v", c.path, got, c.want)
+		}
+	}
+}
+
+// #62: a bare reserved device name, any case; with an extension or another suffix it is a normal name.
+func TestReservedDeviceName(t *testing.T) {
+	for _, n := range []string{"NUL", "nul", "CON", "con", "Prn", "aux", "AUX", "COM1", "com9", "LPT1", "lpt9"} {
+		if !ReservedDeviceName(n) {
+			t.Errorf("ReservedDeviceName(%q) = false, want true", n)
+		}
+	}
+	for _, n := range []string{"CON.txt", "aux.doc", "COM1.log", "NUL2", "COM0", "COM10", "LPT", "nullable", "a/NUL", "NUL ", "", "CONIN"} {
+		if ReservedDeviceName(n) {
+			t.Errorf("ReservedDeviceName(%q) = true, want false", n)
 		}
 	}
 }
@@ -38,6 +61,7 @@ func TestUnsupportedNameError(t *testing.T) {
 	const openFail = `Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\src\trailing dot．: The system cannot find the file specified.`
 	const openFailSp = `Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\src\trailing space.txt␠: The system cannot find the file specified.`
 	const dirFail = "error reading source directory: directory not found"
+	const surrogateFile = `Failed to copy: failed to open source object: GetFileAttributesEx \\?\E:\aam_lab\l1\src\a‛ED‛A0‛80b.txt: The system cannot find the file specified.`
 	cases := []struct {
 		name               string
 		level, msg, object string
@@ -57,6 +81,16 @@ func TestUnsupportedNameError(t *testing.T) {
 		{"destination trouble", "error", "Couldn't move: rename failed", "trailing dot.", false},
 		{"generic line", "error", "not deleting files as there were IO errors", "Local file system at //?/C:/dst", false},
 		{"read error", "error", `Failed to copy: read \\?\C:\src\x.: I/O error`, "x.", false},
+		// #61: the real lines of a lone surrogate (rclone v1.76.0, testdata/real/l1_bad_names_nas.jsonl in rclone).
+		{"lone surrogate file", "error", surrogateFile, "a\uFFFD\uFFFD\uFFFDb.txt", true},
+		{"lone surrogate folder", "error", dirFail, "d\uFFFD\uFFFD\uFFFDr", true},
+		{"locked file with one U+FFFD", "error", "Failed to copy: failed to open source object: The process cannot access the file", "one \uFFFD.mdb", false},
+		// #62: a device name on a source-read line is not a bad name (a locked file in a folder named Aux is still
+		// probed as locked); the NAS line is rclone.deviceNameRename's.
+		{"device name source line", "error", openFail, "NUL", false},
+		{"locked file under a device-named folder", "error", "Failed to copy: failed to open source object: The process cannot access the file", "Aux/Ledger.mdb", false},
+		{"device name with extension", "error", openFail, "CON.txt", false},
+		{"NAS rename refusal is not a source line", "error", `partial file rename failed: CreateFile \\?\UNC\nas\aam_nas\l1\dst\NUL: Access is denied.`, "NUL.e5d9092a.aampartial", false},
 	}
 	for _, c := range cases {
 		if got := UnsupportedNameError(c.level, c.msg, c.object); got != c.want {

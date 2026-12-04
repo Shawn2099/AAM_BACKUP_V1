@@ -69,9 +69,9 @@ func TestD234_RunIDFromContext(t *testing.T) {
 }
 
 // TestD235_WeeklyPeriodForIST is the table of scheduled times and the period each one reports. The period
-// of the Monday report 2026-11-23 is [Tue 2026-11-17 00:00 IST, Tue 2026-11-24 00:00 IST), ID 2026-11-23.
+// of the Monday report 2026-11-23 is [Mon 2026-11-16 00:00 IST, Mon 2026-11-23 00:00 IST), ID 2026-11-23.
 func TestD235_WeeklyPeriodForIST(t *testing.T) {
-	ist17 := ist(2026, 11, 17, 0, 0)
+	ist17 := ist(2026, 11, 16, 0, 0)
 	cases := []struct {
 		name      string
 		scheduled time.Time
@@ -85,7 +85,7 @@ func TestD235_WeeklyPeriodForIST(t *testing.T) {
 		{"Tuesday 00:00 given as Monday 18:30 UTC", time.Date(2026, 11, 23, 18, 30, 0, 0, time.UTC), "2026-11-23", ist17},
 		{"Wednesday 11:03 catch-up", ist(2026, 11, 25, 11, 3), "2026-11-23", ist17},
 		{"Sunday 23:59 before the next Monday", ist(2026, 11, 29, 23, 59), "2026-11-23", ist17},
-		{"next Monday 08:00 is the next period", ist(2026, 11, 30, 8, 0), "2026-11-30", ist(2026, 11, 24, 0, 0)},
+		{"next Monday 08:00 is the next period", ist(2026, 11, 30, 8, 0), "2026-11-30", ist(2026, 11, 23, 0, 0)},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -113,13 +113,14 @@ func TestD235_WednesdayCatchUpNoLongerReportsNextWeek(t *testing.T) {
 }
 
 // TestE2E163_LateReportCoversPreviousWeek: server off Monday 07:00-11:00, the weekly report runs at about
-// 11:03 with the scheduled_for of Monday 08:00. The mail covers the week Tue 2026-11-17..Mon 2026-11-23,
+// 11:03 with the scheduled_for of Monday 08:00. The mail covers the week Mon 2026-11-16..Sun 2026-11-22 (2.1 #43),
 // and the rows of that week are in the CSV. The end of the period is not asserted (D-225 open question).
 func TestE2E163_LateReportCoversPreviousWeek(t *testing.T) {
 	env := tempenv.New(t, tempenv.Options{})
 	cfg := runConfig()
 	inWeek := runRow(t, env, "cloud", ist(2026, 11, 18, 1, 0), "SUCCESS")
-	mondayNight := runRow(t, env, "cloud", ist(2026, 11, 23, 1, 0), "SUCCESS")
+	mondayNight := runRow(t, env, "cloud", ist(2026, 11, 16, 23, 0), "SUCCESS") // Monday night of the week
+	_ = runRow(t, env, "cloud", ist(2026, 11, 23, 1, 0), "SUCCESS")             // after the period: not in this report
 	s := runSentSender()
 
 	deps := runDeps(env, cfg, s)
@@ -129,14 +130,14 @@ func TestE2E163_LateReportCoversPreviousWeek(t *testing.T) {
 		t.Fatalf("Run = (%q, %q), want (SUCCESS, \"\")", st, fault)
 	}
 	m := runOneMail(t, s)
-	if want := "[AAM REPORT] Firm - Weekly backup report 2026-11-17..2026-11-23"; m.Subject != want {
+	if want := "[AAM REPORT] Firm - Weekly backup report 2026-11-16..2026-11-22"; m.Subject != want {
 		t.Errorf("subject = %q, want %q", m.Subject, want)
 	}
 	if a := m.Attachments[0]; a.Name != "aam-weekly-2026-11-23.csv" {
 		t.Errorf("attachment = %q, want aam-weekly-2026-11-23.csv", a.Name)
 	}
 	recs := runCSVRecords(t, runCSVBody(t, m))
-	if got, want := runCSVRunIDs(recs), runIDStr(inWeek, mondayNight); !runSameStrings(got, want) {
+	if got, want := runCSVRunIDs(recs), runIDStr(mondayNight, inWeek); !runSameStrings(got, want) {
 		t.Errorf("CSV run IDs = %v, want %v", got, want)
 	}
 }

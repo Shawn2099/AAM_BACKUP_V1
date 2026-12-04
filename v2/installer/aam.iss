@@ -6,8 +6,9 @@
 ; folder (aam.exe also zeroes and deletes the file on read), and shows the install report. The report (no
 ; secrets) is kept as %ProgramData%\AAM\install-report-<time>.txt.
 ; Upgrade (config.toml exists): no wizard pages. The new files go to a staging folder under {tmp}, and the
-; installed {app}\aam.exe runs `install --upgrade --new-bin <staging>`: it stops the service, keeps the old
-; binaries as *.prev, copies the new ones into {app} and starts the service; the settings are kept.
+; NEW aam.exe in that staging folder runs `install --upgrade --new-bin <staging> --bin-dir {app}`: it stops the
+; service, keeps the old binaries as *.prev, copies the new ones into {app}, starts the service and checks that it
+; stays running (otherwise it puts the old ones back); the settings are kept.
 ; Silent first install: AAMBackupSetup-<ver>.exe /VERYSILENT /ANSWERS=<absolute path of an answers file>.
 ;
 ; Build with tools\build.ps1 -Installer (it passes MyAppVersion and DistDir).
@@ -515,7 +516,13 @@ begin
   TmpReport := ExpandConstant('{tmp}\aam-report.txt');
   TmpOut := ExpandConstant('{tmp}\aam-output.txt');
   if UpgradeMode then
-    Params := 'install --upgrade --quiet --new-bin "' + ExpandConstant('{tmp}\aam-newbin') + '" --report "' + TmpReport + '"'
+  begin
+    // The NEW aam.exe from the staging folder runs the upgrade, so the new version's upgrade steps (start
+    // check and rollback, owner reset) act on this upgrade; --bin-dir names the installed program folder (#58).
+    Exe := ExpandConstant('{tmp}\aam-newbin\{#MyAppExeName}');
+    Params := 'install --upgrade --quiet --new-bin "' + ExpandConstant('{tmp}\aam-newbin') + '" --bin-dir "' +
+      ExpandConstant('{app}') + '" --report "' + TmpReport + '"';
+  end
   else
   begin
     if AnswersParam <> '' then

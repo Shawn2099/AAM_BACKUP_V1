@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 
 	"aam/internal/config"
@@ -66,13 +67,15 @@ func Rollback(ctx context.Context, d Deps, opts RollbackOptions) (res Result) {
 	steps = append(steps, StepResult{Name: "stop_service", State: "done"})
 
 	if err := swapPrevBinary(aamExe, aamPrev); err != nil {
-		return fail("swap_aam", err, 1)
+		return fail("swap_aam", fmt.Errorf("%w. Nothing was rolled back and the service is stopped: start it with "+
+			"'sc start %s' (the current version), or fix the cause and run 'aam rollback' again", err, winsys.ServiceName), 1)
 	}
 	rcloneExe := d.Paths.RcloneExe()
 	rclonePrev := rcloneExe + ".prev"
 	if _, err := os.Stat(rclonePrev); err == nil {
 		if err := swapPrevBinary(rcloneExe, rclonePrev); err != nil {
-			return fail("swap_rclone", err, 1)
+			return fail("swap_rclone", fmt.Errorf("%w. aam.exe is already the previous version (the newer one is %s); "+
+				"the service is stopped: start it with 'sc start %s'", err, aamExe+".new-discard", winsys.ServiceName), 1)
 		}
 	}
 	steps = append(steps, StepResult{Name: "swap_binaries", State: "done"})
@@ -99,15 +102,34 @@ func Rollback(ctx context.Context, d Deps, opts RollbackOptions) (res Result) {
 	return Result{Exit: 0, Steps: steps, Report: formatReport(steps)}
 }
 
+// renameFile renames a file (a variable so tests can make a rename fail).
+var renameFile = os.Rename
+
+// swapPrevBinary puts prev in place of cur; the current file is set aside as cur.new-discard. It never leaves the
+// machine without cur (#59): when prev cannot be renamed, the discard file is renamed back. If that also fails,
+// the error names both files and the one command that recovers.
 func swapPrevBinary(cur, prev string) error {
 	discard := cur + ".new-discard"
 	_ = os.Remove(discard)
+	setAside := false
 	if _, err := os.Stat(cur); err == nil {
-		if err := os.Rename(cur, discard); err != nil {
+		if err := renameFile(cur, discard); err != nil {
 			return err
 		}
+		setAside = true
 	}
-	return os.Rename(prev, cur)
+	if err := renameFile(prev, cur); err != nil {
+		if !setAside {
+			return err
+		}
+		if uerr := renameFile(discard, cur); uerr != nil {
+			return fmt.Errorf("could not rename %s to %s (%v), and could not put %s back (%v): %s is missing. "+
+				"To recover, run as administrator: ren \"%s\" %s",
+				prev, cur, err, discard, uerr, cur, discard, filepath.Base(cur))
+		}
+		return fmt.Errorf("could not rename %s to %s (%w); %s was left in place", prev, cur, err, cur)
+	}
+	return nil
 }
 
 func readSchemaVersion(cfgPath string) (int, error) {

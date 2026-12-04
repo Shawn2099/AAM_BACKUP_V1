@@ -485,3 +485,17 @@ func countEvent(ids []int, id int) int {
 	}
 	return n
 }
+
+// 2.1 #78: a report row that ended SUCCESS not_installed (its period ended before the install) prints that reason's
+// label on the `aam run` row line, not a bare "Completed".
+func TestR1_78_RunPrintsNotInstalledLabel(t *testing.T) {
+	h := newRunHarness(t, "", "stopped")
+	h.ops.fgRes = runner.ForegroundResult{RowIDs: []int64{9}, AllGood: true}
+	h.ops.row = cli.RunRowInfo{Scope: "weekly_report", Status: "SUCCESS", Reason: "not_installed"}
+	if code := runCLI(t, h.env, "run", "weekly_report"); code != cli.ExitOK {
+		t.Fatalf("exit=%d, want 0 (stderr=%q)", code, h.errb.String())
+	}
+	if want := "weekly_report: No report: this period ended before AAM was installed"; !strings.Contains(h.out.String(), want) {
+		t.Errorf("stdout = %q, want %q", h.out.String(), want)
+	}
+}

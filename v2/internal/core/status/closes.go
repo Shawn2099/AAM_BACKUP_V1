@@ -43,6 +43,16 @@ func hasGuardPass(verdicts []Verdict, guard string) bool {
 	return false
 }
 
+// hasGuardBlock reports a BLOCK verdict of guard.
+func hasGuardBlock(verdicts []Verdict, guard string) bool {
+	for _, v := range verdicts {
+		if v.Guard == guard && v.Verdict == "BLOCK" {
+			return true
+		}
+	}
+	return false
+}
+
 // hasGuardNotFailed reports a verdict of guard that is not FAIL (PASS, BLOCK, ADOPTED).
 func hasGuardNotFailed(verdicts []Verdict, guard string) bool {
 	for _, v := range verdicts {
@@ -85,7 +95,8 @@ func ClosesIncident(inc Incident, out Outcome) (closes bool, note string) {
 	case "blocked":
 		switch inc.Guard {
 		case "TARGET":
-			if out.Job == "backup" && sameT && hasGuardPass(out.Verdicts, "TARGET") {
+			// A layout block (AAM-DST-15, #19) records TARGET PASS too, but the pass is still blocked: it closes nothing.
+			if out.Job == "backup" && sameT && hasGuardPass(out.Verdicts, "TARGET") && !hasGuardBlock(out.Verdicts, "LAYOUT") {
 				return true, "guard_passed"
 			}
 		case "G1":
@@ -111,6 +122,13 @@ func ClosesIncident(inc Incident, out Outcome) (closes bool, note string) {
 	case "stale":
 		if out.Job == "backup" && good && sameT {
 			return true, "good_run"
+		}
+		return false, ""
+	case "mail":
+		// #56: a report that could not be mailed (AAM-MAIL-01/02 of a report row) closes when a later report of
+		// the same kind is sent.
+		if (inc.Job == "weekly_report" || inc.Job == "monthly_report") && out.Job == inc.Job && out.Status == Success {
+			return true, "report_sent"
 		}
 		return false, ""
 	case "audit":

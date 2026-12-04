@@ -253,6 +253,9 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) (res Result) {
 	aamKeep := aamPrev + ".keep"
 	rcloneKeep := rclonePrev + ".keep"
 	keptAam, keptRclone := false, false
+	// checkOld is set by the start check (#58): the old service must then stay running too before the report
+	// says it is running.
+	checkOld := false
 	abort := func(name string, cause error, restoreAam, restoreRclone bool) Result {
 		steps = append(steps, StepResult{Name: name, State: "failed", Detail: cause.Error()})
 		var problems []string
@@ -277,6 +280,10 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) (res Result) {
 		if len(problems) == 0 {
 			if err := startFresh(d.Win, opts.StopWait); err != nil {
 				problems = append(problems, fmt.Sprintf("could not start the service: %v", err))
+			} else if checkOld {
+				if err := checkStaysRunning(ctx, d.Win); err != nil {
+					problems = append(problems, fmt.Sprintf("the previous version did not stay running either: %v", err))
+				}
 			}
 		} else {
 			problems = append(problems, "the service was not started")
@@ -284,6 +291,13 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) (res Result) {
 		if len(problems) == 0 {
 			steps = append(steps, StepResult{Name: "rollback", State: "done",
 				Detail: "the previous version is back and the service is started; nothing was upgraded"})
+			if checkOld {
+				line := NewVersionNotRunning
+				if !restoreAam && !restoreRclone {
+					line = SameVersionNotRunning
+				}
+				steps = append(steps, StepResult{Name: "result", State: "failed", Detail: line})
+			}
 		} else {
 			steps = append(steps, StepResult{Name: "rollback", State: "failed",
 				Detail: "THE MACHINE IS IN AN UNKNOWN STATE (the service may be stopped): " + strings.Join(problems, "; ") +
@@ -351,9 +365,11 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) (res Result) {
 
 	// 7. Re-apply ACLs and Windows objects idempotently. EnsureService sets the account to Local System every time,
 	// so an upgrade of an older install (dedicated account, or an account changed by hand) ends on Local System (STATUS I5).
-	if err := ApplyRootACL(ctx, d.Win, d.Paths.Root); err != nil {
+	ownerStep, ownerWarned, err := applyRootACL(ctx, d.Win, d.Paths.Root)
+	if err != nil {
 		return abort("acls", err, hadAam, hadRclone)
 	}
+	steps = append(steps, ownerStep)
 	if err := d.Win.RegisterEventSource(winsys.EventSource); err != nil {
 		return abort("event_source", err, hadAam, hadRclone)
 	}
@@ -376,11 +392,22 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) (res Result) {
 	lpStep, lpWarned := EnsureLongPaths(d.Win)
 	steps = append(steps, lpStep)
 
-	// 8. StartService and run quick doctor.
+	// 8. StartService, check that the new service stays running (#58), then run quick doctor. A new version that
+	// does not stay running is stopped and the old binaries are put back and started (abort). The .keep files
+	// (the earlier rollback copies) are removed only after the check passed.
 	if err := startFresh(d.Win, opts.StopWait); err != nil {
 		return abort("start_service", err, hadAam, hadRclone)
 	}
 	steps = append(steps, StepResult{Name: "start_service", State: "done"})
+	if err := checkStaysRunning(ctx, d.Win); err != nil {
+		if serr := d.Win.StopService(winsys.ServiceName, opts.StopWait); serr != nil {
+			err = fmt.Errorf("%w; stopping the new version failed: %v", err, serr)
+		}
+		checkOld = true
+		return abort("start_check", err, hadAam, hadRclone)
+	}
+	steps = append(steps, StepResult{Name: "start_check", State: "done",
+		Detail: fmt.Sprintf("running on %d checks in a row", startCheckRuns)})
 	_ = os.Remove(aamKeep)
 	_ = os.Remove(rcloneKeep)
 
@@ -393,21 +420,105 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) (res Result) {
 		}
 	}
 
-	return Result{Exit: 0, Warned: lpWarned, Steps: steps, Report: formatReport(steps)}
+	return Result{Exit: 0, Warned: lpWarned || ownerWarned, Steps: steps, Report: formatReport(steps)}
 }
 
 // startFresh starts the service after the binaries were swapped, making sure the process that runs is one
 // started from the current files. The SCM recovery actions (restart after 60 s / 5 min / 15 min) can start
 // the old exe between "stopped" and "swapped", for example when the service had crashed before the upgrade
 // and its restart timer was still pending: Stop then finds it already stopped, the timer fires during the
-// swap, and a plain Start would answer ALREADY_RUNNING (accepted as success by winsys.StartService) with the
+// swap, and a plain Start would answer ALREADY_RUNNING (which setup.RealWin maps to success) with the
 // old exe running under swapped binaries. So a running or starting service is stopped and started again.
+//
+// A failed state query is returned (#80 L3): without the state the re-stop cannot be decided, and a plain Start
+// could again leave the old exe running.
 func startFresh(w WinOps, stopWait time.Duration) error {
-	if info, err := w.QueryService(winsys.ServiceName); err == nil &&
-		(info.State == winsys.StateRunning || info.State == winsys.StateStartPending) {
+	info, err := w.QueryService(winsys.ServiceName)
+	if err != nil {
+		return fmt.Errorf("could not read the service state before starting it: %w", err)
+	}
+	if info.State == winsys.StateRunning || info.State == winsys.StateStartPending {
 		if err := w.StopService(winsys.ServiceName, stopWait); err != nil {
 			return fmt.Errorf("service was started by the SCM during the swap and could not be stopped again: %w", err)
 		}
 	}
 	return w.StartService(winsys.ServiceName)
+}
+
+// Result lines of an upgrade whose new version did not stay running (#58).
+const (
+	NewVersionNotRunning  = "The new version did not stay running. The previous version was put back and is running."
+	SameVersionNotRunning = "The new version did not stay running. Nothing was swapped (this build was already installed); the service was started again and is running."
+)
+
+// The start check of an upgrade (#58): the service must report RUNNING on startCheckRuns checks in a row,
+// startCheckEvery apart, within startCheckLimit of the start. A service that crashes after starting, or never
+// leaves START_PENDING, fails it.
+const (
+	startCheckRuns  = 3
+	startCheckEvery = 5 * time.Second
+	startCheckLimit = 60 * time.Second
+)
+
+// startCheckSleep waits between two checks (a variable so tests do not wait).
+var startCheckSleep = func(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
+
+// checkStaysRunning polls the service state after a start (#58). It returns nil once the service was RUNNING on
+// startCheckRuns checks in a row, and an error naming the last state seen when that does not happen within
+// startCheckLimit.
+func checkStaysRunning(ctx context.Context, w WinOps) error {
+	streak := 0
+	last := ""
+	for waited := time.Duration(0); ; waited += startCheckEvery {
+		info, err := w.QueryService(winsys.ServiceName)
+		switch {
+		case err != nil:
+			streak, last = 0, "state not readable: "+err.Error()
+		case info.State == winsys.StateRunning:
+			streak++
+			if streak >= startCheckRuns {
+				return nil
+			}
+		default:
+			streak, last = 0, stateName(info.State)
+		}
+		if waited >= startCheckLimit {
+			if last == "" {
+				last = "RUNNING on fewer checks than needed"
+			}
+			return fmt.Errorf("the service was not running on %d checks in a row (%s apart) within %s; last state seen: %s",
+				startCheckRuns, startCheckEvery, startCheckLimit, last)
+		}
+		if err := startCheckSleep(ctx, startCheckEvery); err != nil {
+			return err
+		}
+	}
+}
+
+// stateName is the SCM name of a service state, for the upgrade report.
+func stateName(s winsys.State) string {
+	switch s {
+	case winsys.StateStopped:
+		return "STOPPED"
+	case winsys.StateStartPending:
+		return "START_PENDING"
+	case winsys.StateStopPending:
+		return "STOP_PENDING"
+	case winsys.StateRunning:
+		return "RUNNING"
+	case winsys.StatePaused:
+		return "PAUSED"
+	case winsys.StateNotInstalled:
+		return "NOT_INSTALLED"
+	}
+	return fmt.Sprintf("state %d", int(s))
 }

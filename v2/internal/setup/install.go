@@ -51,7 +51,12 @@ func (RealWin) InstallService(sp winsys.InstallSpec) error     { return winsys.I
 func (RealWin) SetRecovery(n string, a []winsys.RecoveryAction, r time.Duration, b bool) error {
 	return winsys.SetRecovery(n, a, r, b)
 }
-func (RealWin) StartService(n string) error                 { return winsys.StartService(n) }
+func (RealWin) StartService(n string) error {
+	if err := winsys.StartService(n); !errors.Is(err, winsys.ErrAlreadyRunning) {
+		return err
+	}
+	return nil // already running is success for setup, as before (#80 L2)
+}
 func (RealWin) StopService(n string, w time.Duration) error { return winsys.StopService(n, w) }
 func (RealWin) DeleteService(n string) error                { return winsys.DeleteService(n) }
 func (RealWin) QueryService(n string) (winsys.ServiceInfo, error) {

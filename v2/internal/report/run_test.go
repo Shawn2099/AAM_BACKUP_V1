@@ -57,7 +57,7 @@ const (
 )
 
 // runNow is the fixed clock of every Run test: Tue 2026-11-24 09:00 IST, after the weekly period whose
-// report Monday is 2026-11-23 (period [2026-11-17, 2026-11-24)).
+// report Monday is 2026-11-23 (period [2026-11-16, 2026-11-23)).
 var runNow = ist(2026, 11, 24, 9, 0)
 
 // runFakeSender is a fake ReportSender. It records every mail and returns the scripted result.
@@ -270,7 +270,7 @@ func TestRPT022Run_SendsWeeklyMailWithCSVThroughSMTP(t *testing.T) {
 		t.Fatalf("SMTP sink got %d mails, want 1", len(mails))
 	}
 	m := mails[0]
-	if want := "[AAM REPORT] Firm - Weekly backup report 2026-11-17..2026-11-23"; m.Subject != want {
+	if want := "[AAM REPORT] Firm - Weekly backup report 2026-11-16..2026-11-22"; m.Subject != want {
 		t.Errorf("subject = %q, want %q", m.Subject, want)
 	}
 	found := false
@@ -378,7 +378,7 @@ func TestRPT026Run_SendResultMapsToStatusAndFault(t *testing.T) {
 	}
 }
 
-// RPT-027: a weekly Run from Monday 2026-11-23 08:00 builds the period [11-17, 11-24). The subject is the
+// RPT-027: a weekly Run from Monday 2026-11-23 08:00 builds the period [11-16, 11-23). The subject is the
 // exact 03 s7.1 string (PROTECTED: no prefix), the attachment is aam-weekly-2026-11-23.csv of type
 // text/csv, the HTML links to <dashboard>/status, and the CSV lists the one row of the period.
 func TestRPT027Run_WeeklyPeriodSubjectAttachmentAndLinks(t *testing.T) {
@@ -392,7 +392,7 @@ func TestRPT027Run_WeeklyPeriodSubjectAttachmentAndLinks(t *testing.T) {
 		t.Fatalf("Run = (%q, %q), want (SUCCESS, \"\")", st, fault)
 	}
 	m := runOneMail(t, s)
-	if want := "[AAM REPORT] Firm - Weekly backup report 2026-11-17..2026-11-23"; m.Subject != want {
+	if want := "[AAM REPORT] Firm - Weekly backup report 2026-11-16..2026-11-22"; m.Subject != want {
 		t.Errorf("subject = %q, want %q", m.Subject, want)
 	}
 	if len(m.Attachments) != 2 {
@@ -414,15 +414,15 @@ func TestRPT027Run_WeeklyPeriodSubjectAttachmentAndLinks(t *testing.T) {
 }
 
 // RPT-028: period membership through Run is half-open [Start, End) in IST. A row at Sunday 23:59 (before
-// Start) and a row at Tuesday 00:00 (End) are left out. A row at Tuesday 00:00 (Start) and the Monday
-// 01:00 night are in. CSV rows come out ordered by scheduled_for.
+// Start) and a row at Monday 00:00 (End) are left out. A row at Monday 00:00 (Start) and the Sunday 23:00
+// night are in. CSV rows come out ordered by scheduled_for.
 func TestRPT028Run_RowsOfTheWeekAreHalfOpen(t *testing.T) {
 	env := tempenv.New(t, tempenv.Options{})
 	cfg := runConfig()
-	runRow(t, env, "cloud", ist(2026, 11, 16, 23, 59), "SUCCESS")
-	start := runRow(t, env, "cloud", ist(2026, 11, 17, 0, 0), "SUCCESS")
-	monday := runRow(t, env, "cloud", ist(2026, 11, 23, 1, 0), "SUCCESS")
-	runRow(t, env, "cloud", ist(2026, 11, 24, 0, 0), "SUCCESS")
+	runRow(t, env, "cloud", ist(2026, 11, 15, 23, 59), "SUCCESS")
+	start := runRow(t, env, "cloud", ist(2026, 11, 16, 0, 0), "SUCCESS")
+	monday := runRow(t, env, "cloud", ist(2026, 11, 22, 23, 0), "SUCCESS")
+	runRow(t, env, "cloud", ist(2026, 11, 23, 0, 0), "SUCCESS")
 	s := runSentSender()
 
 	if st, _ := Run(context.Background(), runDeps(env, cfg, s), KindWeekly, ist(2026, 11, 23, 8, 0)); st != "SUCCESS" {
@@ -430,7 +430,7 @@ func TestRPT028Run_RowsOfTheWeekAreHalfOpen(t *testing.T) {
 	}
 	recs := runCSVRecords(t, runCSVBody(t, runOneMail(t, s)))
 	if got, want := runCSVRunIDs(recs), runIDStr(start, monday); !runSameStrings(got, want) {
-		t.Errorf("CSV run IDs = %v, want %v (Start and Monday 01:00 in; Sunday 23:59 and End out)", got, want)
+		t.Errorf("CSV run IDs = %v, want %v (Start and Sunday 23:00 in; Sunday 23:59 before Start and End out)", got, want)
 	}
 }
 
@@ -475,7 +475,7 @@ func TestRPT030Run_EmptyPeriodStillSendsAReport(t *testing.T) {
 		t.Fatalf("Run = (%q, %q), want (SUCCESS, \"\")", st, fault)
 	}
 	m := runOneMail(t, s)
-	if want := "[AAM REPORT] Firm - ATTENTION: Weekly backup report 2026-11-17..2026-11-23"; m.Subject != want {
+	if want := "[AAM REPORT] Firm - ATTENTION: Weekly backup report 2026-11-16..2026-11-22"; m.Subject != want {
 		t.Errorf("subject = %q, want %q", m.Subject, want)
 	}
 	if !strings.Contains(m.HTML, "AAM-RPT-01") {
@@ -531,7 +531,7 @@ func TestRPT032Run_MailLineCountsOnlyThePeriodsMails(t *testing.T) {
 	env := tempenv.New(t, tempenv.Options{})
 	cfg := runConfig()
 	runRow(t, env, "cloud", ist(2026, 11, 18, 1, 0), "SUCCESS")
-	runMail(t, env, "SENT", ist(2026, 11, 16, 10, 0))
+	runMail(t, env, "SENT", ist(2026, 11, 15, 10, 0))
 	runMail(t, env, "SENT", ist(2026, 11, 18, 10, 0))
 	runMail(t, env, "FAILED_TEMP", ist(2026, 11, 19, 10, 0))
 	s := runSentSender()

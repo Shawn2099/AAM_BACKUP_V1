@@ -304,7 +304,7 @@ const (
 	setSecretUsage = "Usage: aam set-secret <smtp_password|gcs_key_json|nas_password> [--file path]\n" +
 		"       aam set-secret --rotate-session-key"
 	installUsage = "Usage: aam install [--answers <file>] [--quiet] [--report <file>]\n" +
-		"       aam install --upgrade --new-bin <dir> [--quiet] [--report <file>]"
+		"       aam install --upgrade --new-bin <dir> [--bin-dir <dir>] [--quiet] [--report <file>]"
 )
 
 // verbByName returns the row of the verb table for name.

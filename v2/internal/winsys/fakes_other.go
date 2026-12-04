@@ -102,6 +102,7 @@ func LocalIPv4s() ([]net.IP, error)                                   { return n
 func AccountSID(string) (string, error)                               { return "S-1-5-21-0", nil }
 func SetKeyACL(string) error                                          { return nil }
 func ACLText(string) (string, error)                                  { return "", nil }
+func OwnerSID(string) (string, error)                                 { return "", nil }
 func EventLog(int, string, string) error                              { return nil }
 func RegisterEventSource(string) error                                { return nil }
 func RemoveEventSource(string) error                                  { return nil }
