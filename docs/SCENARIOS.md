@@ -201,7 +201,7 @@ Evidence tags:
 - **Priority:** Should.
 
 ### SC-12 Client folders moved from the old year to the new year
-- **Happens:** In April, staff move ongoing client folders from `FY25-26` to `FY26-27` before the old year's final backup.
+- **Happens:** In April, staff move ongoing client folders from `FY25-26` to `FY26-27` before the old year's final backup. Owner, P205: staff do not move folders between years at rollover; this scenario stays only as a generic large-change case.
 - **Expected:** Each year is a separate pass, so this is a large deletion in the old year and an upload in the new one. Deletions applied; critical mail if over the limit (SAFE-4). The old year's final copy no longer contains the moved folders; they are in the new year's copy.
 - **Likely today:** `--track-renames` cannot see moves across passes [inf]. Code holds the deletions for approval instead [code `core/guard/g3.go`].
 - **Test:** Local rclone with two year folders.
