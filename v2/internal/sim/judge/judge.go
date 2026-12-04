@@ -74,11 +74,13 @@ type Offender struct {
 
 // Check is the result of one check.
 type Check struct {
-	Name      string     `json:"name"`
-	Status    string     `json:"status"`
-	Checked   int        `json:"checked"`
-	Failed    int        `json:"failed"`
-	Exempt    int        `json:"exempt,omitempty"`
+	Name    string `json:"name"`
+	Status  string `json:"status"`
+	Checked int    `json:"checked"`
+	Failed  int    `json:"failed"`
+	Exempt  int    `json:"exempt,omitempty"`
+	// StaleOpen counts files held open across the run whose copy is an earlier known version: a pass, kept visible (P158).
+	StaleOpen int        `json:"stale_open_p158,omitempty"`
 	Note      string     `json:"note,omitempty"`
 	Offenders []Offender `json:"offenders,omitempty"`
 }
@@ -395,6 +397,42 @@ func Judge(o Options) (*Result, *Ledger, error) {
 	consumed := map[*destFile]bool{}
 	caseNotes := 0
 
+	// Ledger: the latest version of each path seen in main by earlier judgments.
+	lastSeen := map[string]LedgerEntry{}
+	if o.Ledger != nil {
+		for _, e := range o.Ledger.Entries {
+			k := strings.ToLower(e.Path)
+			if cur, ok := lastSeen[k]; !ok || e.LastSeen.After(cur.LastSeen) {
+				lastSeen[k] = e
+			}
+		}
+	}
+	// heldOpen: p is under an exclusive lock taken before the run start and not released before it. A
+	// program that holds a file open and writes it in place (Tally) can be stale even in a VSS snapshot
+	// (P158): the backup then holds the data as of the program's last save.
+	heldOpen := func(p string) bool {
+		for _, h := range j.Locks() {
+			if h.Path == p && h.Kind == journal.LockExclusive && h.From.Before(o.Start) && (h.To.IsZero() || h.To.After(o.Start)) {
+				return true
+			}
+		}
+		return false
+	}
+	// staleOpen: a held-open file whose destination copy is an earlier version known to the journal or
+	// the ledger's last backed-up version.
+	staleOpen := func(p, sha string) bool {
+		if !heldOpen(p) {
+			return false
+		}
+		if j.Known(p, sha) {
+			return true
+		}
+		e, ok := lastSeen[strings.ToLower(p)]
+		return ok && e.SHA256 == sha
+	}
+	staleOpenCount := 0
+	var staleOpenPaths []string
+
 	// Main copy: every file that existed during the run.
 	for _, p := range j.Paths() {
 		if ignored(p) {
@@ -421,6 +459,9 @@ func Judge(o Options) (*Result, *Ledger, error) {
 			add(&main, Offender{Path: p, Problem: "destination file cannot be read: " + f.err.Error(), Expected: shas(st)})
 		case st.Stable() && !found:
 			add(&main, Offender{Path: p, Problem: "missing from main (unchanged during the run)", Expected: shas(st)})
+		case found && f.err == nil && !st.Has(f.sha) && !st.Unknown && staleOpen(p, f.sha):
+			staleOpenCount++
+			staleOpenPaths = append(staleOpenPaths, p)
 		case st.Stable() && f.sha != st.Versions[0].SHA256:
 			add(&main, Offender{Path: p, Problem: "wrong content (unchanged during the run)", Expected: shas(st), Found: f.sha})
 		case st.Stable():
@@ -430,20 +471,19 @@ func Judge(o Options) (*Result, *Ledger, error) {
 			add(&main, Offender{Path: p, Problem: "missing from main (changed during the run, never absent)", Expected: shas(st)})
 		}
 	}
+	main.StaleOpen = staleOpenCount
+	if staleOpenCount > 0 {
+		sort.Strings(staleOpenPaths)
+		list := staleOpenPaths
+		if len(list) > 5 {
+			list = append(list[:5:5], "...")
+		}
+		res.Notes = append(res.Notes, fmt.Sprintf("stale_open_p158: %d files held open under an exclusive lock across the run hold an earlier version (accepted, P158): %s", staleOpenCount, strings.Join(list, ", ")))
+	}
 	if caseNotes > 0 {
 		res.Notes = append(res.Notes, fmt.Sprintf("%d destination paths differ from the source only in case", caseNotes))
 	}
 
-	// Ledger: the latest version of each path seen in main by earlier judgments.
-	lastSeen := map[string]LedgerEntry{}
-	if o.Ledger != nil {
-		for _, e := range o.Ledger.Entries {
-			k := strings.ToLower(e.Path)
-			if cur, ok := lastSeen[k]; !ok || e.LastSeen.After(cur.LastSeen) {
-				lastSeen[k] = e
-			}
-		}
-	}
 	inVersions := func(p, sha string) bool {
 		for _, v := range vers[strings.ToLower(p)] {
 			if v.sha == sha {
@@ -616,6 +656,9 @@ func (r *Result) Summary() string {
 		fmt.Fprintf(&b, "  %-16s %-13s checked %d, failed %d", c.Name, strings.ToUpper(c.Status), c.Checked, c.Failed)
 		if c.Exempt > 0 {
 			fmt.Fprintf(&b, ", exempt (skipped) %d", c.Exempt)
+		}
+		if c.StaleOpen > 0 {
+			fmt.Fprintf(&b, ", stale_open_p158 %d", c.StaleOpen)
 		}
 		if c.Note != "" {
 			fmt.Fprintf(&b, " (%s)", c.Note)
