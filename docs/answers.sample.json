@@ -1,7 +1,7 @@
 {
   "firm_name": "Example Firm",
   "source_mode": "fy",
-  "source_path": "E:\\",
+  "source_path": "<DATA DRIVE>:\\",
   "cloud_bucket": "example-firm-backup",
   "cloud_prefix": "",
   "cloud_schedule": "daily 23:00",
@@ -17,7 +17,7 @@
   "public_url": "https://backup-server:8443",
   "smtp_password": "REPLACE-WITH-APP-PASSWORD",
   "gcs_key_json": "",
-  "gcs_key_file": "D:\\pen-drive\\gcs-key.json",
+  "gcs_key_file": "C:\\aam_stage\\gcs-key.json",
   "admin_password": "REPLACE-admin-password",
   "viewer_password": "",
   "nas_path": "\\\\nas-server\\backup\\main",
@@ -26,7 +26,7 @@
   "nas_schedule": "daily 23:00",
   "nas_max_hours": 3,
   "nas_retention_days": 90,
-  "nas_wake_mac": "00:11:22:33:44:55",
-  "nas_wake_broadcast": "192.168.1.255",
+  "nas_wake_mac": "",
+  "nas_wake_broadcast": "",
   "nas_shutdown_after_backup": false
 }
