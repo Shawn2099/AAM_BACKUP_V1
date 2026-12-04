@@ -7,7 +7,7 @@ Background and working agreements, so they need not be repeated. Requirements ar
 - A chartered accountancy (CA) firm with clients in India and in the US.
 - Indian work follows April to March; US work follows the calendar year. Staff save **everything inside the April–March `FY…` folders**, and will be trained to keep doing so. There are no separate calendar-year folders.
 - January to March, both the current and the next FY folder are in use. After 1 April staff do not use the old year's folder (P111).
-- The source drive is `E:` on a Windows Server 2016 machine, which is also a file share used from staff PCs. The client stays on Server 2016 (P101), although its extended support ends 13 January 2027 (Microsoft's listed end).
+- The data drive is chosen at install (P234; the client report shows `D:`). The server is a Windows Server 2016 domain controller and a file share used from staff PCs. The client stays on Server 2016 (P101), although its extended support ends 13 January 2027 (Microsoft's listed end).
 - Use is mostly in the daytime; at night about nine times out of ten nobody is working. Tally being open at midnight is unlikely.
 - The client server is **restarted often and is not always on**, so its uptime may be short (owner, 2026-12-04, P219). The program must be correct after any restart or long off period: missed nights, a run cut by a restart, catch-up, the watchdog, and boot-time values that come from uptime.
 - About 200 GB per year; about 10 GB changes per day; under about 1 GB would change during a backup run (owner's estimates, not measured).
