@@ -1,8 +1,34 @@
 # Progress: the live pick-up page
 
-Last updated 2026-12-04 17:08 (box time) by the docs agent (Claude, for the main session). A new session reads this page first, then `CONTEXT.md`.
+Last updated 2026-12-04 17:40 by the main session (session ended on the usage limit). A new session reads this page first, then `CONTEXT.md`.
 
-State of the code: branch `aam-rclone-go`, head `370b323`, CI green there (`tools/ci.ps1`, sim-tagged tests, livebox vet). Version 1 is not releasable yet: no release gate is met (`V1_READINESS.md`). Feature freeze is in force (P217).
+State of the code: branch `aam-rclone-go`, head after `22cf15d`. CI was green at `370b323`; the later commits are docs only. Release checks (G7) pass. No HIGH or MEDIUM finding is open (G8). Open gates: G1 to G6 (lanes, the 14 nights, installs). Feature freeze is in force (P217).
+
+## Session end, 17:40: pick up here
+
+1. **fix-install-hygiene: merge it.**
+   - What it holds: P245 long paths, the F-7 NAS user `HOST\user`, the F-6 message, A10, A11 and an A7 test.
+   - The Fable review said "merge after one fix": with an IP host in `nas_path`, the user is left unqualified (option A).
+   - An Opus agent was making that fix in a worktree, merging `origin/aam-rclone-go` into the branch, resolving the three doc conflicts (RUNBOOK keeps `nas_schedule` at `daily 23:00`) and running CI, then pushing the branch.
+   - It was still running at session end, so check `git log origin/fix-install-hygiene`.
+   - If the fix is there and CI passes, merge into `aam-rclone-go` and push.
+   - If not, redo the fix in `v2/internal/nas/smb.go` `LoginUser`: `if net.ParseIP(u.Host) != nil { return user }`, and flip the row in `loginuser_test.go`.
+   - Not on the main branch until merged.
+2. **Then the two installer safety fixes, each Fable-reviewed:**
+   - On a domain controller, do not delete the AamBackupSvc domain account; report it instead.
+   - Remove the wizard's "whole folder or drive" option (P241).
+3. **Release-readiness triage:** `reviews/2026-12-04_release_readiness_triage.md`.
+   - Proposed to the owner, awaiting a yes: fix the A1 mail wording ("unknown number of files" when the check counted 2).
+   - Add the plan gaps to the 14-night test: watchdog (proof 15), real alert/resolved/report mails, dashboard actions.
+   - Add a client-NAS probe and the FY-folder move date and owner to the client survey.
+4. **Tonight:**
+   - L20b ends around 19:00 to 20:30 (day 5 of 14 done at 17:09). Triage it on files and run statuses; days 1 and 4 have known, fixed causes.
+   - The scale weekly NAS audit should end around 19:45.
+   - Real night 1 is at 23:00.
+   - No dev-PC Go builds from 21:45 to 00:30.
+5. **Tomorrow:** the next steps below.
+
+Decisions today: P246 (only the current FY folder, and the next one when P243 holds) and P247 (no P210 speed-ups; the weekly check at the client's size is the open risk).
 
 ## Right now
 
