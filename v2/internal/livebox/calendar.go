@@ -188,6 +188,7 @@ func BuildCalendar(lane LaneConfig, start fy.Date, days int) ([]Day, error) {
 		weekly:     weekly,
 		monthly:    monthly,
 		recs:       map[prevKey]*prevRec{},
+		checks:     map[string]*checkHist{},
 	}
 
 	out := make([]Day, 0, days)
@@ -227,6 +228,14 @@ type calendar struct {
 	weekly     schedule.Spec
 	monthly    schedule.Spec
 	recs       map[prevKey]*prevRec
+	checks     map[string]*checkHist // planned full checks per target and year (P224: FullCheckDue input)
+}
+
+// checkHist is what the planned healthy lane has recorded so far for one target and year: the full checks that
+// run and the first backup row, the facts verify.FullCheckDue reads.
+type checkHist struct {
+	first time.Time
+	recs  []verify.FullCheckRecord
 }
 
 type occurrence struct {
@@ -320,10 +329,23 @@ func (c *calendar) buildDay(i int, d fy.Date, prev *Day) (Day, error) {
 			if err != nil {
 				return Day{}, err
 			}
-			checkNight := verify.IsCheckNight(o.target, o.at)
 			for _, p := range ps {
+				// P88, P224: planned through the runner's own rule, with the history this lane has made so far.
+				h := c.checks[o.target+"|"+p.FY]
+				if h == nil {
+					h = &checkHist{}
+					c.checks[o.target+"|"+p.FY] = h
+				}
+				checkNight, _ := verify.FullCheckDue(verify.FullCheckDueInput{Target: o.target, ScheduledFor: o.at,
+					History: h.recs, FirstRow: h.first})
 				// P84: the previous year's SUCCESS pass (its final backup) includes the full comparison on any night.
 				full := checkNight || fy.FinalCompareRequired(fy.ModeFY, p.Order, p.FY, o.at, StatusSuccess)
+				if h.first.IsZero() {
+					h.first = o.at
+				}
+				if full {
+					h.recs = append([]verify.FullCheckRecord{{ScheduledFor: o.at, Ran: true, Result: verify.FullVerified}}, h.recs...)
+				}
 				day.Passes = append(day.Passes, PassExpect{
 					At: o.at, Job: o.job, Target: o.target, FY: p.FY, Order: p.Order,
 					Allowed: []string{StatusSuccess}, FullCheck: full,

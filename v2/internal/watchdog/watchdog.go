@@ -124,6 +124,7 @@ type pass struct {
 	ctx      context.Context
 	now      time.Time
 	st       State
+	prevRun  time.Time // the previous pass (State.LastRun as loaded, before this pass updated it); P226 c
 	writable bool
 	alerts   []AlertKind
 	missed   []DestResult
@@ -180,6 +181,11 @@ func (p *pass) run() {
 			p.writable = false
 			p.warn("watchdog state not writable", "err", err.Error())
 		}
+	}
+
+	// A fresh state after a parse error has no last run: the previous pass is unknown, never "long ago".
+	if !reset {
+		p.prevRun = st.LastRun
 	}
 
 	// 2. Facts.
@@ -445,12 +451,25 @@ func (p *pass) morningCheck(db *store.DB, cfg *config.Config, serviceAlive bool)
 	}
 	out := make([]DestResult, 0, len(dests))
 	for _, dest := range dests {
-		if due, err := LastDue(dest.Schedule, p.now); err == nil {
-			rows, err := db.BackupRowsSince(p.ctx, dest.Name, due)
+		dest.PrevPass = p.prevRun
+		if _, err := LastDue(dest.Schedule, p.now); err == nil {
+			// Rows from OffNightsWalk nights back: the off-night count (P225) reads them; the rest of
+			// EvaluateDest filters by the last due time itself.
+			since := NightsLookBack(dest.Schedule, p.now)
+			if since.IsZero() {
+				since, _ = LastDue(dest.Schedule, p.now)
+			}
+			rows, err := db.BackupRowsSince(p.ctx, dest.Name, since)
 			if err != nil {
 				return nil, err
 			}
 			dest.Rows = toRunRows(rows)
+			// The floor is the tick's own: the later of the install time and the schedule's last change.
+			if t, err := db.GetTime(p.ctx, store.KeyScheduleChangedAt("backup", dest.Name)); err != nil {
+				return nil, err
+			} else if t != nil {
+				dest.Floor = *t
+			}
 		}
 		out = append(out, EvaluateDest(dest, p.now, installedAt, serviceAlive))
 	}
@@ -460,7 +479,7 @@ func (p *pass) morningCheck(db *store.DB, cfg *config.Config, serviceAlive bool)
 func toRunRows(rows []store.Run) []RunRow {
 	out := make([]RunRow, 0, len(rows))
 	for _, r := range rows {
-		rr := RunRow{FY: r.FY, Status: r.Status, ScheduledFor: r.ScheduledFor}
+		rr := RunRow{FY: r.FY, Status: r.Status, ScheduledFor: r.ScheduledFor, EnqueuedAt: r.EnqueuedAt}
 		if r.StatusReason != nil {
 			rr.Reason = *r.StatusReason
 		}

@@ -103,7 +103,7 @@ Priority: all rows are Must unless marked.
 | ID | Requirement (short) | Shown by | Levels | Phase | State |
 |---|---|---|---|---|---|
 | VER-1 | Selectable per destination | Settings tests | C | E | — (no such setting; waived, P208) |
-| VER-2 | Check after each backup; full check weekly; self-repair | L18; proofs 14, 17; R4 test | C, L, H | B, E | built |
+| VER-2 | Check after each backup; full check weekly, a missed check night caught up on the next night (P224); self-repair | L18; proofs 14, 17; R4 test; `verify/checkdue_p224_test.go`, `runner/p224_check_catchup_test.go` | C, L, H | B, E | built |
 | VER-3 | Verify by hand | Operator in L18; "changed since backup" listed apart | L | E | built |
 
 ### Add-ons
@@ -121,7 +121,7 @@ Priority: all rows are Must unless marked.
 | NAS-1 | Wake, back up, check, shut down; optional | L00, L03, L16 (stand-in); proof 5 | L, H | B, H | built |
 | MAIL-1 | Two lists | Mail tests; judge "mail" | C, L | F | built (2026-12-04: two test mails sent through Gmail on the trial box, reported; no alert or report mail yet) |
 | MAIL-2 | Only critical matters mailed; one fault, one mail, one when resolved, 7-day reminder for a critical fault only (P164) | Judge "mail" exact set, all lanes; L20-A sends reports only | L | F | built |
-| MAIL-3 | Stopped backups noticed within 24 hours | L14; proof 15; morning-check tests | U, T, L | F | built |
+| MAIL-3 | Stopped backups noticed within 24 hours; one night off sends no mail, 2 or more nights send one mail listing them (P225, P226) | L14; proof 15; morning-check tests; `watchdog/offnights_p225*_test.go` | U, T, L | F | built |
 | REP-1 | Weekly and monthly reports, correct content | L20 (128 reports against the judge's record); R8 test | C, L | F | built |
 | UI-1 | Status, settings, run now, verify now, decisions | Operator actor through the dashboard or the command line | L | UI round | built (2026-12-04: opened from another PC, login and pages only) |
 | OPS-1 | EXE install, upgrade, rollback | Proofs 16, 18; I1–I6 tests | T | G | built (2026-12-04: fresh silent install run on the trial box; upgrade and rollback not run; R4-1, R4-2, R4-5 in fix) |

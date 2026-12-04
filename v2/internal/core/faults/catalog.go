@@ -443,7 +443,7 @@ var catalog = []Fault{
 
 	// System
 	{
-		Code: CodeSYS03, Title: "Backup overdue", Kind: KindAction, Status: "(watchdog)", Retry: "no", Class: "stale",
+		Code: CodeSYS03, Title: "Backup overdue", Kind: KindAction, Critical: true, Status: "(watchdog)", Retry: "no", Class: "stale",
 		Who:   []Who{WhoYou, WhoSupport},
 		What:  "There has been no good backup to the {target} since {last_good}, longer than its schedule allows.",
 		Risk:  "Changes made after {last_good} may not be backed up yet.",

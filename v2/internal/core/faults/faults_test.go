@@ -78,7 +78,7 @@ var expectedFaults = []struct {
 	{"AAM-RUN-06", "Scheduled backup did not run", KindWarning, false, "run_failed"},
 	{"AAM-RUN-07", "Initial backup complete: nightly protection active", KindInfo, false, ""},
 	// System (6)
-	{"AAM-SYS-03", "Backup overdue", KindAction, false, "stale"},
+	{"AAM-SYS-03", "Backup overdue", KindAction, true, "stale"}, // P226 a: critical (was false)
 	{"AAM-SYS-05", "Server disk almost full", KindAction, false, "run_failed"},
 	{"AAM-SYS-10", "Backup database was restored from last night's copy", KindWarning, false, ""},
 	{"AAM-SYS-11", "Backup database is damaged and could not be restored", KindAction, true, "system"},

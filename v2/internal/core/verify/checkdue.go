@@ -49,6 +49,7 @@ const (
 	DueCheckNight      = "check_night"           // the regular weekly check night of the destination
 	DueRetryIncomplete = "retry_incomplete"      // the last check since the check night did not finish (P120)
 	DueRetryWaited     = "retry_backup_not_good" // the check waited because the backup was not good (s12 [d6])
+	DueMissedNight     = "check_missed"          // the check night left no record (server off, MISSED, clock pause; P224)
 	DueNone            = "not_check_night"
 )
 
@@ -60,16 +61,22 @@ type FullCheckDueInput struct {
 	// row first (id DESC, as store.BackupRowsNewestFirst returns them): the latest scheduled_for wins, and on equal
 	// scheduled_for the earlier entry does. Records of tonight's own night are ignored.
 	History []FullCheckRecord
+	// FirstRow is the oldest scheduled_for among the earlier backup rows of this destination and year that
+	// History was read from (zero when there is none). The catch-up of a missed check night (P224) applies only
+	// when the destination and year had a backup row on or before that night: a first backup, a new install or a
+	// new year folder had no check to miss.
+	FirstRow time.Time
 	// IsCheckNight is the regular weekly rule; nil means IsCheckNight.
 	IsCheckNight func(target string, scheduledFor time.Time) bool
 }
 
-// FullCheckDue reports whether the full check of a destination and year runs tonight (P88, P120). It runs on the
-// regular check night. On a later night it runs again while the newest record since the last regular check night
-// says the check is still owed: it did not finish (incomplete), or it waited because the backup was not good.
-// Any finished result (verified, nothing to compare, repaired, differences, could not check) ends the retries
-// until the next check night. With no record since the last check night (the backup did not run or ended before
-// the check step) nothing is retried.
+// FullCheckDue reports whether the full check of a destination and year runs tonight (P88, P120, P224). It runs
+// on the regular check night, whatever an earlier catch-up did (P226 b). On a later night it runs while the check
+// is still owed since the last regular check night: the newest record says it did not finish (incomplete) or
+// waited because the backup was not good, or there is no record at all since that night (the night was missed,
+// the server was off, the clock was paused, or the backup ended before the check step) and the destination and
+// year already had a backup row on or before that night (FirstRow; P224). Any finished result (verified, nothing
+// to compare, repaired, differences, could not check) ends the retries until the next check night.
 func FullCheckDue(in FullCheckDueInput) (bool, string) {
 	isNight := in.IsCheckNight
 	if isNight == nil {
@@ -103,6 +110,9 @@ func FullCheckDue(in FullCheckDueInput) (bool, string) {
 	}
 	switch {
 	case newest == nil:
+		if !in.FirstRow.IsZero() && NightDate(in.FirstRow) <= last {
+			return true, DueMissedNight
+		}
 		return false, DueNone
 	case newest.Ran && newest.Result == FullIncomplete:
 		return true, DueRetryIncomplete
