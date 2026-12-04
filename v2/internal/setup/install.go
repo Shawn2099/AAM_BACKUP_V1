@@ -83,6 +83,10 @@ type Deps struct {
 // ExitAnswersRequired is Install's exit code when a first install has no answers file (the CLI's usage code).
 const ExitAnswersRequired = 2
 
+// RestartNeededNote is the install report line of a re-run that changed settings while the service kept
+// running (P227). The installer does not restart the service.
+const RestartNeededNote = "The service kept running with the old settings. New settings take effect after a restart: use Settings → Restart on the dashboard."
+
 // ErrAnswersRequired is the error of a first install (no config.toml) started without --answers.
 var ErrAnswersRequired = errors.New("an answers file is required for a first install (no config.toml yet): aam install --answers <file>")
 
@@ -126,6 +130,9 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 		steps    []StepResult
 		warned   bool   // a check failed; the install went on (P197)
 		probeOut string // the probe section of the report, printed after the steps
+		// P227: a re-run that changed config.toml. A running service keeps its old
+		// settings until a restart, so the report says so.
+		settingsChanged bool
 	)
 	fail := func(name string, err error, code int) Result {
 		steps = append(steps, StepResult{Name: name, State: "failed", Detail: err.Error()})
@@ -214,6 +221,9 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 		if _, err := os.Stat(d.Paths.Config()); err == nil {
 			old, _ = config.Load(d.Paths.Config())
 		}
+		if old != nil && len(config.Diff(old, cfg)) > 0 {
+			settingsChanged = true
+		}
 		// The database is opened below, so no config_changes row is written here (rec nil; the install
 		// floor is installed_at). See D-151.
 		if err := config.Save(ctx, d.Paths.Config(), old, cfg, "setup", nil, d.Now()); err != nil {
@@ -285,6 +295,10 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 		steps = append(steps, StepResult{Name: "start_service", State: "done"})
 	} else {
 		steps = append(steps, StepResult{Name: "start_service", State: "unchanged"})
+		// P227: the running service has not read the new settings.
+		if err == nil && svcInfo.State == winsys.StateRunning && settingsChanged {
+			steps = append(steps, StepResult{Name: "restart_needed", State: "note", Detail: RestartNeededNote})
+		}
 	}
 
 	return Result{Exit: 0, Warned: warned, Steps: steps, Report: formatReport(steps) + probeOut}

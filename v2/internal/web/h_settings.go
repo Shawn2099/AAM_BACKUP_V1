@@ -72,7 +72,7 @@ type settingField struct {
 	Label   string
 	Hint    string
 	Kind    string
-	Restart bool // a change needs a dashboard restart (only dashboard.listen)
+	Restart bool // a change takes effect only after a service restart (P227)
 	show    func(*config.Config) bool
 	get     func(*config.Config) string
 	set     func(*config.Config, string) error
@@ -205,6 +205,7 @@ const (
 	hintHours    = "Whole hours, 1 to 23."
 	hintSchedule = "daily HH:MM, weekly <day> HH:MM or monthly <1..28> HH:MM; manual (Run now only) or off (no backups, no checks)."
 	hintListen   = "host:port. A change needs a dashboard restart."
+	hintRestart  = "A change takes effect after a service restart."
 )
 
 // settingGroupTable is the editable table of 17 s6.11, in page order.
@@ -335,6 +336,32 @@ var settingGroupTable = []settingGroup{
 	}},
 }
 
+// settingsRestartKeys are the keys the running service reads once at start (P227, R4-3): the cloud and
+// NAS targets are built from them in app.compose and never again. Every other key is read live from
+// Config() (schedules, max hours, bandwidth limits, source path, guards, jobs, mail, healthcheck).
+var settingsRestartKeys = map[string]bool{
+	"cloud.bucket": true, "cloud.prefix": true,
+	"nas.path": true, "nas.username": true,
+	"nas.wol.enabled": true, "nas.wol.mac": true, "nas.wol.broadcast": true,
+	"nas.shutdown_after_backup": true, "nas.versions_retention_days": true,
+}
+
+func init() {
+	for gi := range settingGroupTable {
+		for fi := range settingGroupTable[gi].Fields {
+			f := &settingGroupTable[gi].Fields[fi]
+			if settingsRestartKeys[f.Key] {
+				f.Restart = true
+				if f.Hint == "" {
+					f.Hint = hintRestart
+				} else {
+					f.Hint += " " + hintRestart
+				}
+			}
+		}
+	}
+}
+
 // settingFieldKeys is every key of the table, so a problem for another key is shown at page level.
 var settingFieldKeys = func() map[string]bool {
 	out := map[string]bool{}
@@ -404,14 +431,15 @@ type settingsGroupView struct {
 // settingsPage is the data of settings.html.
 type settingsPage struct {
 	layoutData
-	Groups   []settingsGroupView
-	Notice   string
-	Errors   []string
-	Warnings []string
-	NASShown bool
-	SMTPSet  bool
-	NASSet   bool
-	GCSSet   bool
+	Groups        []settingsGroupView
+	Notice        string
+	NoticeRestart bool // the notice is a restart notice: link to #restart
+	Errors        []string
+	Warnings      []string
+	NASShown      bool
+	SMTPSet       bool
+	NASSet        bool
+	GCSSet        bool
 }
 
 // settingsNotices maps the done parameter of the redirects to the notice text (17 s6.11 POST steps 2, 9).
@@ -419,6 +447,10 @@ var settingsNotices = map[string]string{
 	"saved":          "Settings saved.",
 	"nochange":       "No changes to save.",
 	"restart_needed": "Saved. The new dashboard address works after a restart.",
+	// "restart_settings" and "restart_both" (P227): a destination key changed. They point at the Restart
+	// section of this page (#restart).
+	"restart_settings": "Saved. Takes effect after a restart: use Restart below (Settings → Restart).",
+	"restart_both":     "Saved. Takes effect after a restart: use Restart below (Settings → Restart). The new dashboard address also works only after the restart.",
 }
 
 // settingsPageHandler is GET /settings (17 s6.11). No refresh tag.
@@ -558,17 +590,28 @@ func settingsSaveHandler(d ServerDeps) http.Handler {
 		// Steps 6-8: the live config (the restored-database banner was cleared by Save in step 5), the log line.
 		d.SetConfig(next)
 		keys := make([]string, 0, len(changed))
-		restart := false
+		listenChanged, otherRestart := false, false
 		for _, f := range changed {
 			keys = append(keys, f.Key)
 			if f.Restart {
-				restart = true
+				if f.Key == "dashboard.listen" {
+					listenChanged = true
+				} else {
+					otherRestart = true
+				}
 			}
 		}
 		log.Info("config_saved", "keys", strings.Join(keys, ","), "actor", settingsActor)
 
 		// Step 9.
-		if restart {
+		switch {
+		case listenChanged && otherRestart:
+			redirect(w, "/settings?done=restart_both", http.StatusSeeOther)
+			return
+		case otherRestart:
+			redirect(w, "/settings?done=restart_settings", http.StatusSeeOther)
+			return
+		case listenChanged:
 			redirect(w, "/settings?done=restart_needed", http.StatusSeeOther)
 			return
 		}
@@ -639,14 +682,15 @@ func renderSettings(w http.ResponseWriter, d ServerDeps, status int, cfg *config
 		return
 	}
 	page := settingsPage{
-		layoutData: layoutData{Title: "Settings", Nav: navFor(roleAdmin)},
-		Notice:     v.notice,
-		Errors:     v.errors,
-		Warnings:   v.warnings,
-		NASShown:   cfg.NAS != nil,
-		SMTPSet:    smtp,
-		NASSet:     nas,
-		GCSSet:     gcs,
+		layoutData:    layoutData{Title: "Settings", Nav: navFor(roleAdmin)},
+		Notice:        v.notice,
+		NoticeRestart: strings.Contains(v.notice, "Restart below"),
+		Errors:        v.errors,
+		Warnings:      v.warnings,
+		NASShown:      cfg.NAS != nil,
+		SMTPSet:       smtp,
+		NASSet:        nas,
+		GCSSet:        gcs,
 	}
 	for _, g := range settingGroupTable {
 		gv := settingsGroupView{ID: g.ID, Title: g.Title, Note: g.Note}
