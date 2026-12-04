@@ -16,7 +16,8 @@
 #   S0 prepare the lab folders, lab file, source (one year folder), staged B and a broken B (not a program)
 #   S1 install build A as lab service AamLab_UPG7 (cloud stand-in folder, schedule "manual": never runs at night)
 #   S2 one backup on A: SUCCESS; baselines (doctor FAILs, config and secrets hashes)
-#   S3 upgrade A -> B over the running, idle service, run by the INSTALLED A (as the installer does at night 7)
+#   S3 upgrade A -> B over the running, idle service, run by the NEW B from its staging folder with --bin-dir
+#      (as the 2.1 setup program does)
 #   S4 aam rollback B -> A (the night-7 fallback)
 #   S5 upgrade A -> B again over a RUNNING backup (bandwidth limit 1M makes it run long); records whether the
 #      product waited, refused or cut the run (I4), then the follow-up run must end SUCCESS
@@ -186,9 +187,17 @@ function Get-Version([string]$Exe = $Aam) {
 }
 # Version string the product writes into runs.app_version: the word after "aam " in `aam version`.
 function Get-AppVersion([string]$VersionLine) { if ($VersionLine -match '^aam (\S+)') { return $Matches[1] } return '' }
-function Upgrade([string]$Stage, [string]$NewBin) {
+# Upgrade runs the upgrade as the 2.1 setup program does: the NEW aam.exe from the staging folder, with --bin-dir
+# naming the installed folder (#58; needs a build B of 2.1 or later). -ByInstalled runs it with the installed
+# aam.exe instead (S6: the broken B is not a program).
+function Upgrade([string]$Stage, [string]$NewBin, [switch]$ByInstalled) {
     $t0 = Get-Date
-    $r = Lab @('install', '--upgrade', '--quiet', '--new-bin', $NewBin, '--report', (Join-Path $Ev "upgrade_report_$Stage.txt")) -TimeoutSec 1200
+    $argv = @('install', '--upgrade', '--quiet', '--new-bin', $NewBin, '--report', (Join-Path $Ev "upgrade_report_$Stage.txt"))
+    if ($ByInstalled) {
+        $r = Lab $argv -TimeoutSec 1200
+    } else {
+        $r = Lab ($argv + @('--bin-dir', $Bin)) -Exe (Join-Path $NewBin 'aam.exe') -TimeoutSec 1200
+    }
     $secs = [int]((Get-Date) - $t0).TotalSeconds
     Write-UpgUtf8 (Join-Path $Ev "upgrade_output_$Stage.txt") $r.Out
     Log "upgrade $Stage took $secs s, exit $($r.Exit)"
@@ -382,7 +391,7 @@ try {
 
     # ---------------- S3 upgrade A -> B, idle (the night-7 case)
     if (Test-Stop) { throw 'stopped' }
-    Set-Status 'S3 upgrade A -> B over the running idle service (run by the installed A)'
+    Set-Status 'S3 upgrade A -> B over the running idle service (run by the staged B)'
     $busy = Get-UpgDbRows -DataRoot $LabHome -Into $Work -Python $Python -Query 'busy'
     if ($null -eq $busy -or $busy.Count -gt 0) { throw ("S3 refused: RUNNING or QUEUED rows, or database not readable:`n" + (Format-UpgRuns $busy)) }
     $u = Upgrade 'S3' $StageB
@@ -476,7 +485,7 @@ try {
     if (Test-Stop) { throw 'stopped' }
     Set-Status 'S6 failed upgrade B -> broken B (run by the installed B)'
     $prevBefore = Get-UpgHash ($Aam + '.prev')
-    $u = Upgrade 'S6' $StageBroken
+    $u = Upgrade 'S6' $StageBroken -ByInstalled
     Check 'S6' 'failed upgrade exits non-zero' $(if ($u.Exit -ne 0) { 'PASS' } else { 'FAIL' }) "exit $($u.Exit) in $($u.Seconds) s"
     Check 'S6' 'report says the previous version is back' $(if ($u.Out -match 'previous version is back') { 'PASS' } else { 'FAIL' }) ''
     Check-Healthy 'S6' $u.End $HashB ''

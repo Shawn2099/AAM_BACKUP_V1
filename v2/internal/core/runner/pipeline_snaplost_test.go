@@ -33,8 +33,8 @@ func traceEndReasons(recs []tRec, step string) []string {
 	return out
 }
 
-// Lost during the sync (rclone exit 3, no stats), the retry from the drive is clean: SUCCESS, same `_versions`
-// folder, what is left of the share, its own log, the ledger closed, and the row says "without a snapshot".
+// Lost during the sync (rclone exit 3, no stats), the retry from the drive is clean: SUCCESS, its own `_versions`
+// folder (P255 (1)), what is left of the share, its own log, the ledger closed, and the row says "without a snapshot".
 func TestPipeSnapLost_RetryFromDriveSucceeds(t *testing.T) {
 	g := newPipeRig(t, pipeOpts{targets: []target.Target{nasTarget()}, probe: unreadable})
 	g.tool.on("transfer", pStep{exit: 3, noStats: true, hook: func() {
@@ -56,8 +56,11 @@ func TestPipeSnapLost_RetryFromDriveSucceeds(t *testing.T) {
 	if want := filepath.Join(g.src, "FY26-27"); lr[0].Args[1] != want {
 		t.Fatalf("retry reads %q, want the drive %q", lr[0].Args[1], want)
 	}
-	if a, b := argAfter(tr[0].Args, "--backup-dir"), argAfter(lr[0].Args, "--backup-dir"); a == "" || a != b {
-		t.Fatalf("backup dirs %q and %q, want one folder for the night", a, b)
+	// P255 (1), #54: the retry has its own `_versions` folder, stamped at its start (10 minutes later), so the
+	// old version the first attempt saved is not replaced.
+	if a, b := argAfter(tr[0].Args, "--backup-dir"), argAfter(lr[0].Args, "--backup-dir"); a == "" || a == b ||
+		b != nasTarget().VersionsDir("FY26-27", bdT0.Add(10*time.Minute)) {
+		t.Fatalf("backup dirs %q and %q, want the retry's own folder stamped at its start", a, b)
 	}
 	if got := argAfter(lr[0].Args, "--max-duration"); got != "24600s" {
 		t.Fatalf("retry --max-duration = %q, want what is left of the 7 h share (24600s)", got)
@@ -226,5 +229,51 @@ func TestPipeSnapLost_MailOnlyFromSnapshotNights(t *testing.T) {
 	night(bdT0.Add(3*24*time.Hour), false)
 	if got := snp(); got != 0 {
 		t.Fatalf("AAM-SNP-01 still open after a night with a snapshot")
+	}
+}
+
+// P255 (1), #54: the snapshot drops at once and the retry starts in the same second as the first attempt: its
+// `_versions` folder is still its own, one minute on (the real stamp has minute resolution). The skip rerun that
+// follows the retry keeps the retry's folder.
+func TestC2LiveRetryOwnVersionsFolderSameStamp(t *testing.T) {
+	g := newPipeRig(t, pipeOpts{targets: []target.Target{nasTarget()}, probe: unreadable})
+	g.tool.on("transfer", pStep{exit: 3, noStats: true, hook: g.dropSnapshots})
+	g.tool.on("live_retry", pStep{exit: 1, log: []map[string]any{lnLocked("Ledger.xlsx"), lnNotDeleting(), lnStats(0, 1, 0)}})
+	g.tool.on("rerun", pStep{log: []map[string]any{lnStats(0, 0, 0)}})
+	rows := g.occurrence("nas", nil)
+	g.run(context.Background(), rows[0])
+
+	tr, lr, rr := g.tool.steps("transfer"), g.tool.steps("live_retry"), g.tool.steps("rerun")
+	if len(tr) != 1 || len(lr) != 1 || len(rr) != 1 {
+		t.Fatalf("transfers %d, live retries %d, reruns %d", len(tr), len(lr), len(rr))
+	}
+	a, b, c := argAfter(tr[0].Args, "--backup-dir"), argAfter(lr[0].Args, "--backup-dir"), argAfter(rr[0].Args, "--backup-dir")
+	if a == "" || a == b {
+		t.Fatalf("backup dirs %q and %q: the retry would replace the first attempt's saved versions", a, b)
+	}
+	if want := nasTarget().VersionsDir("FY26-27", g.env.Clock.Now().Add(time.Minute)); b != want {
+		t.Fatalf("retry backup dir %q, want %q (one minute on)", b, want)
+	}
+	if c != b {
+		t.Fatalf("rerun backup dir %q, want the retry's %q", c, b)
+	}
+}
+
+// #54: no clock advance: the first attempt, the live retry and the repair after it each get their own `_versions`
+// folder; the repair avoids the first attempt's folder as well as the retry's.
+func TestC2LiveRetryThenRepairThreeFolders(t *testing.T) {
+	g := newPipeRig(t, pipeOpts{targets: []target.Target{nasTarget()}, probe: unreadable, checkNight: true, clockOK: true})
+	g.tool.on("transfer", pStep{exit: 3, noStats: true, hook: g.dropSnapshots})
+	g.tool.on("full_check", pStep{exit: 1, diff: "= doc.txt\n* b.txt\n"})
+	rows := g.occurrence("nas", nil)
+	g.run(context.Background(), rows[0])
+
+	tr, lr, rp := g.tool.steps("transfer"), g.tool.steps("live_retry"), g.tool.steps("repair")
+	if len(tr) != 1 || len(lr) != 1 || len(rp) != 1 {
+		t.Fatalf("transfers %d, live retries %d, repairs %d; detail %s", len(tr), len(lr), len(rp), g.row(rows[0].ID).DetailJSON)
+	}
+	a, b, c := argAfter(tr[0].Args, "--backup-dir"), argAfter(lr[0].Args, "--backup-dir"), argAfter(rp[0].Args, "--backup-dir")
+	if a == "" || b == "" || c == "" || a == b || a == c || b == c {
+		t.Fatalf("backup dirs: first %q, retry %q, repair %q; want three different folders", a, b, c)
 	}
 }

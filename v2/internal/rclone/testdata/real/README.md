@@ -20,6 +20,7 @@ as written by the experiment scripts.
 | `e2_nas_small`, `e2_cloud_small`, `e2_nas_cut`, `e2_cloud_cut` (`.jsonl` and `.truth.json`) | deletion counting runs (5 and 10 deleted, renames, the cut-off night with 8 queued files) |
 | `e2_dirs.jsonl` | folder deletions: deletes 4, deletedDirs 2 |
 | `p159_odd_names.jsonl` | P159 (not from the local experiments; a local run of 2026-12-03, user folder replaced by `E:\aam_lab\p159`): files `trailing dot.`, `trailing space.txt ` and folders `dir dot.`, `dir space ` beside `plain.txt`, exit 1, errors 4, deletions withheld. The rerun with the exclude list (`/trailing dot.`, `/trailing space.txt[ ]`, `/dir dot./**`, `/dir space /**`) exits 0 and applies the deletion. |
+| `l1_bad_names_nas.jsonl` | #61, #62 (2.1; not from the local experiments; a run of 2026-12-05 on the dev PC, NAS flag set, destination a Windows share reached by UNC; source shown as `E:\aam_lab\l1\src`, share as `\\nas\aam_nas\l1\dst`): a file `a<lone surrogate>b.txt` and a folder `d<lone surrogate>r` fail at the source (rclone logs each surrogate as three U+FFFD), the share refuses the final rename of `NUL` (`partial file rename failed`, object `NUL.<8 hex>.aampartial`); `plain.txt` and `CON.txt` copy. Exit 1, errors 3. The rerun with `/NUL`, `/a<3 U+FFFD>b.txt` and `/d<3 U+FFFD>r/**` exits 0. |
 
 Not copied (size): `e2_nas_large.jsonl` (211 KB) and `e2_cloud_large.jsonl` (118 KB), the 300-deletion runs.
 Exit codes are not stored in the files; the tests use the codes from the experiment report (1, 3, 0, 10).

@@ -1171,3 +1171,37 @@ func newestTerminalQ(ctx context.Context, q rowsQuerier, job, target, fy string)
 	}
 	return nil, nil
 }
+
+// UnalertedFailures returns the FAILED and BLOCKED rows that ended at or after since, have no later row of the
+// same (job, target, fy) and have no incident of their own, oldest first (#57). A row's own incident is one
+// (open or closed) that names the row (incidents.last_run_id) with the row's fault code, or fallbackCode when the
+// row has none (notify raises AAM-SYS-13 then); another incident naming the row (for example AAM-FY-04, raised
+// before the run end) does not count. These are the rows whose end may never have reached notify: the process
+// stopped between the commit and OnRunEnd, or OnRunEnd failed. A row with a later row is left to that row.
+// notify filters the rest (the notified flag, the settle time).
+func (d *DB) UnalertedFailures(ctx context.Context, since time.Time, fallbackCode string) ([]Run, error) {
+	rows, err := d.r.QueryContext(ctx, `
+		SELECT `+runSelectCols+` FROM runs r
+		WHERE r.status IN ('FAILED', 'BLOCKED') AND r.ended_at IS NOT NULL AND r.ended_at >= ?
+		  AND NOT EXISTS (SELECT 1 FROM runs r2 WHERE r2.job = r.job AND r2.target = r.target AND r2.fy = r.fy AND r2.id > r.id)
+		  AND NOT EXISTS (SELECT 1 FROM incidents i WHERE i.last_run_id = r.id
+		                  AND i.fault_code = COALESCE(NULLIF(r.fault_code, ''), ?))
+		ORDER BY r.id`, buildinfo.TS(since), fallbackCode)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanRuns(rows)
+}
+
+// MarkRunNotified merges {"notified":true} into the detail_json of a finished FAILED or BLOCKED row: notify
+// handled its end (#57). MergeDetail is for running rows only; this is the one write to a finished row's
+// detail. A row in another status, or with a detail that is not JSON, is left as it is (no error).
+func (d *DB) MarkRunNotified(ctx context.Context, id int64) error {
+	return d.Write(ctx, func(tx *Tx) error {
+		_, err := tx.tx.ExecContext(ctx, `
+			UPDATE runs SET detail_json = json_patch(detail_json, '{"notified":true}')
+			WHERE id = ? AND status IN ('FAILED', 'BLOCKED') AND json_valid(detail_json)`, id)
+		return err
+	})
+}

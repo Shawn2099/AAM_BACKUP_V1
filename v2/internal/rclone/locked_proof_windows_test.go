@@ -67,11 +67,18 @@ func proofOpen(t *testing.T, p string, share uint32) syscall.Handle {
 // proofRangeLock locks the bytes of an openly shared file, as database programs do.
 func proofRangeLock(t *testing.T, p string) {
 	t.Helper()
+	proofRangeLockAt(t, p, 0, 0xffffffff)
+}
+
+// proofRangeLockAt locks n bytes from offset off of an openly shared file (#53: Tally locks a range that need not
+// start at byte 0, so a one-byte read at the start succeeds).
+func proofRangeLockAt(t *testing.T, p string, off, n uint32) {
+	t.Helper()
 	h := proofOpen(t, p, syscall.FILE_SHARE_READ|syscall.FILE_SHARE_WRITE|syscall.FILE_SHARE_DELETE)
 	lock := syscall.NewLazyDLL("kernel32.dll").NewProc("LockFileEx")
-	var ov syscall.Overlapped
+	ov := syscall.Overlapped{Offset: off}
 	const exclusiveFailImmediately = 3
-	if r, _, err := lock.Call(uintptr(h), exclusiveFailImmediately, 0, 0xffffffff, 0, uintptr(unsafe.Pointer(&ov))); r == 0 {
+	if r, _, err := lock.Call(uintptr(h), exclusiveFailImmediately, 0, uintptr(n), 0, uintptr(unsafe.Pointer(&ov))); r == 0 {
 		t.Fatal(err)
 	}
 }
@@ -209,6 +216,15 @@ func TestProofSkippedUnreadableSourceFiles(t *testing.T) {
 		{"byte_range_locked", func(t *testing.T, src string) {
 			proofRangeLock(t, filepath.Join(src, "work", "held.txt"))
 			proofRangeLock(t, filepath.Join(src, "work", "new_held.txt"))
+		}, status.SkippedFiles, []string{"work/held.txt", "work/new_held.txt"}},
+		// Tally style (#53): open for sharing, bytes 1000 to 2000 locked, byte 0 free. The files are made larger
+		// than the lock offset first, or rclone's read would stop before the locked range.
+		{"byte_range_locked_mid_file", func(t *testing.T, src string) {
+			for _, n := range []string{"held.txt", "new_held.txt"} {
+				p := filepath.Join(src, "work", n)
+				proofWrite(t, p, proofRead(p)+strings.Repeat(".", 4000))
+				proofRangeLockAt(t, p, 1000, 1000)
+			}
 		}, status.SkippedFiles, []string{"work/held.txt", "work/new_held.txt"}},
 	}
 	for _, kind := range []rclone.Kind{rclone.KindSMB, rclone.KindGCS} {

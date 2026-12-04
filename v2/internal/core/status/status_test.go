@@ -171,10 +171,10 @@ func TestSTA009_ReasonAllowedExhaustive(t *testing.T) {
 		"", "no_changes", "nothing_to_do", "time_limit", "first_upload", "errors",
 		"fault", "unproven", "g1", "target", "backstop", "g3",
 		"gap", "budget", "superseded", "crash", "stop", "upgrade",
-		"accepted", "folder_retired", "differences", "could_not_check", "clock_ahead", "dest_off", "x",
+		"accepted", "folder_retired", "differences", "could_not_check", "clock_ahead", "dest_off", "not_installed", "x",
 	}
 	allowedMap := map[status.Status]map[string]bool{
-		status.Success:     {"": true, "no_changes": true, "nothing_to_do": true, "nothing_to_compare": true},
+		status.Success:     {"": true, "no_changes": true, "nothing_to_do": true, "nothing_to_compare": true, "not_installed": true},
 		status.Partial:     {"time_limit": true, "first_upload": true, "errors": true},
 		status.Failed:      {"fault": true, "unproven": true},
 		status.Blocked:     {"g1": true, "target": true},
@@ -213,6 +213,7 @@ func TestSTA010_LabelTable(t *testing.T) {
 		{status.Success, "", "Completed"},
 		{status.Success, "no_changes", "No changes"},
 		{status.Success, "nothing_to_do", "Nothing to back up yet"},
+		{status.Success, "not_installed", "No report: this period ended before AAM was installed"},
 		{status.Success, "unexpected", "Completed"},
 		{status.Partial, "time_limit", "Partly done (time limit)"},
 		{status.Partial, "first_upload", "Partly done (first upload)"},
@@ -305,6 +306,7 @@ func TestSTA014_TriggerLabel(t *testing.T) {
 		{"retry", "after_crash", false, "Re-run after an interruption"},
 		{"retry", "upgrade", false, "Re-run after an upgrade"},
 		{"retry", "first_upload", false, "First upload continues"},
+		{"retry", "mail", false, "Retry after the report mail failed"},
 		{"retry", "other", false, "Retry"},
 		{"custom", "", false, "custom"},
 	}

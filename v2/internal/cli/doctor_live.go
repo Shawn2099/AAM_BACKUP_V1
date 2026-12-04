@@ -396,6 +396,8 @@ func (liveWinOps) DiskFreeBytes(path string) (int64, error) { return winsys.Disk
 
 func (liveWinOps) ACLText(path string) (string, error) { return winsys.ACLText(path) }
 
+func (liveWinOps) OwnerSID(path string) (string, error) { return winsys.OwnerSID(path) }
+
 func (liveWinOps) OSVersion() string { return winsys.OSVersion() }
 
 func (liveWinOps) ComputerNames() (string, string, error) { return winsys.ComputerNames() }

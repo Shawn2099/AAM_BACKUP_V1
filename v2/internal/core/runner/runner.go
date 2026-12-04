@@ -3,7 +3,9 @@ package runner
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -48,9 +50,10 @@ type MaintRunner interface {
 	Run(ctx context.Context, row store.Run) maint.Result
 }
 
-// ReportRunner runs one weekly_report or monthly_report row (spec 07 s6.14, 16 s3): report.Run bound to
-// its Deps. It returns "SUCCESS" or "FAILED" with a fault code (AAM-MAIL-01/02, AAM-SYS-13).
-type ReportRunner func(ctx context.Context, kind report.Kind, scheduledFor time.Time) (status, faultCode string)
+// ReportRunner runs one weekly_report or monthly_report row (spec 07 s6.14, 16 s3): report.RunNoted bound to
+// its Deps. It returns "SUCCESS" or "FAILED" with a fault code (AAM-MAIL-01/02, AAM-SYS-13), and a note that
+// becomes the SUCCESS row's status reason ("" for none; "not_installed", 2.1 #78).
+type ReportRunner func(ctx context.Context, kind report.Kind, scheduledFor time.Time) (status, faultCode, note string)
 
 // Deps holds dependencies for Runner.
 type Deps struct {
@@ -191,21 +194,59 @@ func (r *Runner) Wake() {
 	}
 }
 
-// Run starts the heavy and light workers and blocks until ctx is cancelled and both stop cleanly.
+// WorkerPanic is a panic in one of the runner's worker goroutines, raised again by Run in the caller's goroutine
+// (#48): Value is what the worker panicked with, Stack the worker's stack at the panic.
+type WorkerPanic struct {
+	Worker string // "heavy" or "light"
+	Value  any
+	Stack  []byte
+}
+
+func (p *WorkerPanic) Error() string {
+	return fmt.Sprintf("runner %s worker panic: %v", p.Worker, p.Value)
+}
+
+// Run starts the heavy and light workers and blocks until ctx is cancelled and both stop cleanly. A panic in a
+// worker (maintenance, reports, audit and notify calls all run inside them) stops the other worker, and Run then
+// panics with a *WorkerPanic in the caller's goroutine, where the service's panic guard logs it (#48).
 func (r *Runner) Run(ctx context.Context) error {
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var (
+		wg    sync.WaitGroup
+		mu    sync.Mutex
+		first *WorkerPanic
+	)
+	worker := func(name string, fn func()) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() {
+				if rec := recover(); rec != nil {
+					mu.Lock()
+					if first == nil {
+						first = &WorkerPanic{Worker: name, Value: rec, Stack: debug.Stack()}
+					}
+					mu.Unlock()
+					cancel()
+				}
+			}()
+			fn()
+		}()
+	}
+	worker("heavy", func() {
 		// P151, ARCHITECTURE s5: at service start, delete the recorded leftover snapshots before the first run.
 		r.StartupSnapshotCleanup(ctx)
 		r.workerLoop(ctx, heavyJobs, r.heavyWake, false)
-	}()
-	go func() {
-		defer wg.Done()
+	})
+	worker("light", func() {
+		r.sweepUnnotified(ctx) // #57: at service start
 		r.workerLoop(ctx, lightJobs, r.lightWake, true)
-	}()
+	})
 	wg.Wait()
+	if first != nil {
+		panic(first)
+	}
 	return nil
 }
 
@@ -230,6 +271,7 @@ func (r *Runner) workerLoop(ctx context.Context, jobs []string, wake <-chan stru
 		}
 
 		if isLight && r.d.Notify != nil && ctx.Err() == nil {
+			r.sweepUnnotified(ctx) // #57
 			_ = r.d.Notify.Flush(ctx)
 		}
 
@@ -251,6 +293,17 @@ func (r *Runner) workerLoop(ctx context.Context, jobs []string, wake <-chan stru
 			t.Stop()
 		case <-t.C:
 		}
+	}
+}
+
+// sweepUnnotified raises the alert of a finished FAILED or BLOCKED row whose run end never reached notify (#57).
+func (r *Runner) sweepUnnotified(ctx context.Context) {
+	s, ok := r.d.Notify.(notify.UnnotifiedSweeper)
+	if !ok || ctx.Err() != nil {
+		return
+	}
+	if _, err := s.SweepUnnotified(ctx, r.now()); err != nil && r.d.Log != nil {
+		r.d.Log.Warn("unnotified sweep failed", applog.KeyEvent, applog.EvIncident, "err", err.Error())
 	}
 }
 

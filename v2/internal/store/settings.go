@@ -38,6 +38,12 @@ func KeyAdoptedMarkerID(target string) string {
 	return "adopted_marker_id:" + target
 }
 
+// KeySourceMode is the source layout ("fy" or "whole_drive") the destination target was written in (#19): set
+// when the destination is adopted, and by the first good run that finds none.
+func KeySourceMode(target string) string {
+	return "source_mode:" + target
+}
+
 func KeyFirstRun(target string) string {
 	return "first_run:" + target
 }

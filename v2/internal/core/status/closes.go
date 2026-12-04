@@ -113,6 +113,13 @@ func ClosesIncident(inc Incident, out Outcome) (closes bool, note string) {
 			return true, "good_run"
 		}
 		return false, ""
+	case "mail":
+		// #56: a report that could not be mailed (AAM-MAIL-01/02 of a report row) closes when a later report of
+		// the same kind is sent.
+		if (inc.Job == "weekly_report" || inc.Job == "monthly_report") && out.Job == inc.Job && out.Status == Success {
+			return true, "report_sent"
+		}
+		return false, ""
 	case "audit":
 		if out.Job == "weekly_audit" && sameT && (out.Status == Verified || out.Status == PendingBackup || out.Status == Success) {
 			return true, "audit_ok"

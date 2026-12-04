@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -280,18 +281,31 @@ func (b *backupRun) runCheck(ctx context.Context, p *passRow, step string, args 
 // repairVersionsDir is the NAS repair's own `_versions` folder (R1-4): rclone overwrites a file already in the
 // --backup-dir folder, and the sync's folder (syncDir) holds the night's old good versions, so the repair's bad
 // copies go to a folder stamped at the repair's start, one minute later when that is the sync's (the stamp has
-// minute resolution). The name is a normal stamp, so retention purges it like any other.
-func (b *backupRun) repairVersionsDir(fy, syncDir string) string {
+// minute resolution). The name is a normal stamp, so retention purges it like any other. After a live-drive retry
+// the first attempt's folder is avoided too (#54).
+func (b *backupRun) repairVersionsDir(p *passRow, syncDir string) string {
 	v, ok := b.tgt.(target.Versioned)
 	if !ok || syncDir == "" {
 		return syncDir
 	}
-	now := b.r.now()
-	d := v.VersionsDir(fy, now)
-	if d == syncDir {
-		d = v.VersionsDir(fy, now.Add(time.Minute))
+	taken := []string{syncDir}
+	if p.live != nil {
+		taken = append(taken, v.VersionsDir(p.row.FY, p.live.syncStarted))
 	}
-	return d
+	return ownVersionsDir(v, p.row.FY, b.r.now(), taken...)
+}
+
+// ownVersionsDir is the `_versions` folder of an attempt that starts at at and must not share any of taken, the
+// earlier attempts' folders of the same night: the stamp has minute resolution, so a taken one moves one minute on
+// until it is free.
+func ownVersionsDir(v target.Versioned, fy string, at time.Time, taken ...string) string {
+	for {
+		d := v.VersionsDir(fy, at)
+		if !slices.Contains(taken, d) {
+			return d
+		}
+		at = at.Add(time.Minute)
+	}
 }
 
 // repair copies the listed paths again from the same snapshot (--ignore-times; on the NAS the bad copy goes to
@@ -305,7 +319,7 @@ func (b *backupRun) repair(ctx context.Context, p *passRow, readSrc, remote, bac
 		sr.end(flowtrace.Fail, "repair_list_write", map[string]any{"err": err.Error()})
 		return false, recheck, false
 	}
-	bd := b.repairVersionsDir(row.FY, backupDir)
+	bd := b.repairVersionsDir(p, backupDir)
 	if b.kind == rclone.KindGCS {
 		bd = ""
 	}

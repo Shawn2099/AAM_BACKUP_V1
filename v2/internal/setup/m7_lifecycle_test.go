@@ -42,6 +42,13 @@ type lifecycleFakeWin struct {
 	recovery []winsys.RecoveryAction
 	running  bool  // QueryService reports Running (an SCM restart fired mid-swap)
 	lpErr    error // scripted EnableLongPaths error (P245)
+	// started is set by a successful StartService and cleared by a successful StopService: a started service
+	// reports Running (#58 start check). crashStarts makes the first crashStarts starts end STOPPED at once
+	// (a new exe that crashes at boot); starts counts the successful starts.
+	started     bool
+	crashStarts int
+	starts      int
+	queries     int
 }
 
 func (f *lifecycleFakeWin) IsElevated() bool { return f.elevated }
@@ -73,10 +80,11 @@ func (f *lifecycleFakeWin) SetRecovery(_ string, a []winsys.RecoveryAction, _ ti
 func (f *lifecycleFakeWin) RegisterTask(winsys.TaskSpec) error { return nil }
 
 func (f *lifecycleFakeWin) QueryService(name string) (winsys.ServiceInfo, error) {
+	f.queries++
 	if f.queryErr != nil {
 		return winsys.ServiceInfo{}, f.queryErr
 	}
-	if f.running {
+	if f.running || (f.started && f.starts > f.crashStarts) {
 		return winsys.ServiceInfo{State: winsys.StateRunning}, nil
 	}
 	return winsys.ServiceInfo{State: winsys.StateStopped}, nil
@@ -84,11 +92,18 @@ func (f *lifecycleFakeWin) QueryService(name string) (winsys.ServiceInfo, error)
 
 func (f *lifecycleFakeWin) StopService(name string, wait time.Duration) error {
 	f.ops = append(f.ops, "stop_service")
+	if f.stopErr == nil {
+		f.started = false
+	}
 	return f.stopErr
 }
 
 func (f *lifecycleFakeWin) StartService(name string) error {
 	f.ops = append(f.ops, "start_service")
+	if f.startErr == nil {
+		f.started = true
+		f.starts++
+	}
 	return f.startErr
 }
 

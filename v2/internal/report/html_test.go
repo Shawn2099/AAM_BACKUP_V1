@@ -117,17 +117,17 @@ func TestRPT015_SubjectExactStrings(t *testing.T) {
 		{
 			name: "weekly PROTECTED has no prefix",
 			m:    Model{Kind: KindWeekly, Period: weekly, FirmName: htmlTestFirm, Badge: BadgeProtected},
-			want: "[AAM REPORT] Test Firm - Weekly backup report 2026-11-17..2026-11-23",
+			want: "[AAM REPORT] Test Firm - Weekly backup report 2026-11-16..2026-11-22",
 		},
 		{
 			name: "weekly ATTENTION NEEDED gets the ATTENTION prefix",
 			m:    Model{Kind: KindWeekly, Period: weekly, FirmName: htmlTestFirm, Badge: BadgeAttentionNeeded},
-			want: "[AAM REPORT] Test Firm - ATTENTION: Weekly backup report 2026-11-17..2026-11-23",
+			want: "[AAM REPORT] Test Firm - ATTENTION: Weekly backup report 2026-11-16..2026-11-22",
 		},
 		{
 			name: "weekly AT RISK gets the ATTENTION prefix",
 			m:    Model{Kind: KindWeekly, Period: weekly, FirmName: htmlTestFirm, Badge: BadgeAtRisk},
-			want: "[AAM REPORT] Test Firm - ATTENTION: Weekly backup report 2026-11-17..2026-11-23",
+			want: "[AAM REPORT] Test Firm - ATTENTION: Weekly backup report 2026-11-16..2026-11-22",
 		},
 		{
 			name: "monthly PROTECTED has no prefix",

@@ -356,6 +356,8 @@ func resultOf(f schedule.ClockFacts, v schedule.ClockVerdict, step schedule.Cloc
 	case m.State == schedule.InternetMeasured && v.Note == schedule.NoteInternetOff:
 		r.Kind = clockcheck.KindOff
 		r.Reason = "the clock is more than 5 minutes but at most 1 hour off internet time: backups go on"
+		// Year steps depend only on the date: they run when the offset cannot change the IST date (#39).
+		r.DateSafe = clockcheck.OffsetKeepsDate(f.Now, m.Offset)
 	case m.State == schedule.InternetMeasured:
 		r.Kind = clockcheck.KindOK
 		r.Reason = "server clock agrees with internet time"

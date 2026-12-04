@@ -287,7 +287,30 @@ func checkRootACL(_ context.Context, rs *runState) Check {
 	if err != nil {
 		return warnf("could not read the ACL of Root (%v)", err)
 	}
-	return evalRootACL(parseACL(txt))
+	c := evalRootACL(parseACL(rs.d.Paths.Root, txt))
+	if c.State == Fail {
+		return c
+	}
+	owner, oerr := rs.d.Win.OwnerSID(rs.d.Paths.Root)
+	return evalRootOwner(c, owner, oerr)
+}
+
+// Owner SIDs that may own Root (#55): Local System and the Administrators group.
+const (
+	sidLocalSystem    = "S-1-5-18"
+	sidAdministrators = "S-1-5-32-544"
+)
+
+// evalRootOwner adds the owner of Root to the ACL result c (#55). The owner can change the ACL, so an owner other
+// than SYSTEM or Administrators is a WARN with the repair; an owner that cannot be read is a WARN too.
+func evalRootOwner(c Check, owner string, err error) Check {
+	if err != nil {
+		return warnf("could not read the owner of Root (%v); ACL: %s", err, c.Message)
+	}
+	if o := strings.ToUpper(strings.TrimPrefix(strings.TrimSpace(owner), "*")); o == sidLocalSystem || o == sidAdministrators {
+		return c
+	}
+	return warnf("Root owner %s is not SYSTEM or Administrators: run icacls <Root> /setowner *S-1-5-32-544 /T /C, or upgrade AAM", owner)
 }
 
 // evalRootACL applies s6.2 row 7: no inherited ACEs, SYSTEM (the service) and Administrators full control, and no
@@ -422,7 +445,7 @@ func (rs *runState) folderCreatable(path string) bool {
 	if err != nil {
 		return false
 	}
-	for _, g := range parseACL(txt) {
+	for _, g := range parseACL(path, txt) {
 		if g.write && (isSystemGrant(g) || isBroadGrant(g)) {
 			return true
 		}
@@ -451,7 +474,7 @@ func checkTLSCert(_ context.Context, rs *runState) Check {
 	if aclErr != nil {
 		return warnf("could not read the key ACL (%v)", aclErr)
 	}
-	for _, g := range parseACL(keyTxt) {
+	for _, g := range parseACL(p.TLSKey(), keyTxt) {
 		if g.write && !isSystemGrant(g) && !isAdminGrant(g) {
 			return failf("private key writable by %s: tighten its ACL", g.display)
 		}
@@ -673,14 +696,27 @@ func checkInstalledState(ctx context.Context, rs *runState) Check {
 type aclGrant struct {
 	display   string // principal as printed, path prefix removed
 	lower     string
-	write     bool // M, F or W
-	modify    bool // M or F
-	full      bool // F
+	write     bool // any right that writes, deletes or changes the ACL or owner (aclWriteRights)
+	modify    bool // M, F or GA
+	full      bool // F or GA
 	inherited bool // (I) present: the ACE is inherited
+	deny      bool // (DENY): a deny entry grants nothing
 }
 
-// parseACL reads icacls output. Lines without a ":(" grant are summary or blank lines and are skipped.
-func parseACL(txt string) []aclGrant {
+// aclWriteRights are the icacls rights that let a principal change the folder or file (#50): write data, append,
+// write attributes, delete, change the ACL or the owner, and the generic and combined forms. icacls prints a
+// granular mask as a comma list such as (WD,AD,WEA,WA).
+var aclWriteRights = map[string]bool{
+	"F": true, "M": true, "W": true, "D": true,
+	"WD": true, "AD": true, "WA": true, "WEA": true, "DE": true, "DC": true,
+	"WDAC": true, "WO": true, "MA": true, "GA": true, "GW": true,
+}
+
+// parseACL reads the icacls output for path. Lines without a ":(" grant are summary or blank lines and are
+// skipped. The first line starts with the path as it was passed to icacls; it is removed by its text, because a
+// path with a space ("C:\Program Files") defeats driveRe. Each parenthesised group is split on commas, so a
+// granular mask such as (RX,WD,AD) is read right by right.
+func parseACL(path, txt string) []aclGrant {
 	var out []aclGrant
 	for _, line := range strings.Split(txt, "\n") {
 		line = strings.TrimRight(line, "\r")
@@ -688,23 +724,53 @@ func parseACL(txt string) []aclGrant {
 		if i < 0 {
 			continue
 		}
-		name := strings.TrimSpace(driveRe.ReplaceAllString(line[:i], ""))
+		head := line[:i]
+		if path != "" && len(head) >= len(path) && strings.EqualFold(head[:len(path)], path) {
+			head = head[len(path):]
+		} else {
+			head = driveRe.ReplaceAllString(head, "")
+		}
+		name := strings.TrimSpace(head)
 		if name == "" {
 			continue
 		}
-		rights := line[i+1:]
 		g := aclGrant{display: name, lower: strings.ToLower(name)}
-		g.full = strings.Contains(rights, "(F)")
-		g.modify = g.full || strings.Contains(rights, "(M)")
-		g.write = g.modify || strings.Contains(rights, "(W)")
-		g.inherited = strings.Contains(rights, "(I)")
+		for _, group := range strings.Split(line[i+1:], "(") {
+			group = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(group), ")"))
+			for _, r := range strings.Split(group, ",") {
+				switch r = strings.ToUpper(strings.TrimSpace(r)); {
+				case r == "I":
+					g.inherited = true
+				case r == "DENY":
+					g.deny = true
+				case r == "F" || r == "GA":
+					g.full, g.modify, g.write = true, true, true
+				case r == "M":
+					g.modify, g.write = true, true
+				case aclWriteRights[r]:
+					g.write = true
+				}
+			}
+		}
+		if g.deny {
+			g.full, g.modify, g.write = false, false, false
+		}
 		out = append(out, g)
 	}
 	return out
 }
 
-func isSystemGrant(g aclGrant) bool { return strings.Contains(g.lower, "system") }
-func isAdminGrant(g aclGrant) bool  { return strings.Contains(g.lower, "administrators") }
+// isSystemGrant matches the Local System account by its exact name or SID (#50); a name that only contains
+// "system", such as CORP\SystemOps, is another principal.
+func isSystemGrant(g aclGrant) bool {
+	return g.lower == `nt authority\system` || g.lower == "s-1-5-18" || g.lower == "*s-1-5-18"
+}
+
+// isAdminGrant matches the local Administrators group by its exact name or SID.
+func isAdminGrant(g aclGrant) bool {
+	return g.lower == `builtin\administrators` || g.lower == "s-1-5-32-544" || g.lower == "*s-1-5-32-544"
+}
+
 func isBroadGrant(g aclGrant) bool {
 	return strings.Contains(g.lower, "users") || strings.Contains(g.lower, "everyone")
 }

@@ -42,20 +42,23 @@ func TestR8_GapBeforeThePeriodIsNotProtected(t *testing.T) {
 		}
 	}
 	verified := `{"full_check":{"ran":true,"result":"verified","compared":4}}`
-	for d := 10; d <= 15; d++ {
+	for d := 9; d <= 12; d++ {
 		at := ist(2026, 11, d, 23, 0)
 		insert(at, "SUCCESS", "", verified, at.Add(time.Hour))
 	}
-	// Written by the scheduler on 23 Nov 23:00 (EnqueueOccurrence): first missed night, 7 nights, ended_at now.
-	insert(ist(2026, 11, 16, 23, 0), "MISSED", "gap", `{"missed_count":7}`, ist(2026, 11, 23, 23, 0))
-	insert(ist(2026, 11, 23, 23, 0), "SUCCESS", "", verified, ist(2026, 11, 24, 0, 0))
+	// Written by the scheduler on 20 Nov 23:00 (EnqueueOccurrence): first missed night 13 Nov, 7 nights, ended_at now.
+	insert(ist(2026, 11, 13, 23, 0), "MISSED", "gap", `{"missed_count":7}`, ist(2026, 11, 20, 23, 0))
+	for d := 20; d <= 22; d++ {
+		at := ist(2026, 11, d, 23, 0)
+		insert(at, "SUCCESS", "", verified, at.Add(time.Hour))
+	}
 
 	cfg := runConfig()
 	cfg.Cloud.Schedule = "daily 23:00"
 
-	thisWeek := weeklyPeriodFor(ist(2026, 11, 23, 8, 0)) // report Monday 23 Nov: [17 Nov, 24 Nov)
-	if !thisWeek.Start.Equal(ist(2026, 11, 17, 0, 0)) {
-		t.Fatalf("period = %v, test assumes [17 Nov, 24 Nov)", thisWeek)
+	thisWeek := weeklyPeriodFor(ist(2026, 11, 23, 8, 0)) // report Monday 23 Nov: [16 Nov, 23 Nov)
+	if !thisWeek.Start.Equal(ist(2026, 11, 16, 0, 0)) {
+		t.Fatalf("period = %v, test assumes [16 Nov, 23 Nov)", thisWeek)
 	}
 	in, rows, err := LoadInput(ctx, env.DB, cfg, thisWeek, "", runNow, runVersion)
 	if err != nil {
@@ -63,54 +66,54 @@ func TestR8_GapBeforeThePeriodIsNotProtected(t *testing.T) {
 	}
 	m := Build(in)
 	sum := m.Targets[0]
-	if sum.NightsTotal != 7 || sum.NightsGood != 1 {
-		t.Fatalf("week of 23 Nov: nights %d good %d, want 7 and 1 (6 missed nights from the gap dated 16 Nov)", sum.NightsTotal, sum.NightsGood)
+	if sum.NightsTotal != 7 || sum.NightsGood != 3 {
+		t.Fatalf("week of 23 Nov: nights %d good %d, want 7 and 3 (4 missed nights from the gap dated 13 Nov)", sum.NightsTotal, sum.NightsGood)
 	}
 	if m.Badge == BadgeProtected {
-		t.Fatalf("week of 23 Nov is PROTECTED with 6 missed nights (R8); reasons %v", m.BadgeReasons)
+		t.Fatalf("week of 23 Nov is PROTECTED with 4 missed nights (R8); reasons %v", m.BadgeReasons)
 	}
-	if !strings.Contains(strings.Join(m.BadgeReasons, "|"), "6 of 7 nights were not good") {
+	if !strings.Contains(strings.Join(m.BadgeReasons, "|"), "4 of 7 nights were not good") {
 		t.Fatalf("reasons = %v, want the 6 missed nights named", m.BadgeReasons)
 	}
 	// The week's gap is shown on its first night inside the week, with its own count; the CSV rows carry it too.
 	var gapDay string
 	for _, d := range m.Timeline {
-		if strings.Contains(d.Cells["cloud"], "6 occurrences") {
+		if strings.Contains(d.Cells["cloud"], "4 occurrences") {
 			gapDay = d.Date
 		}
 	}
-	if gapDay != "2026-11-17" {
-		t.Fatalf("timeline = %+v, want the gap of 6 nights on 2026-11-17", m.Timeline)
+	if gapDay != "2026-11-16" {
+		t.Fatalf("timeline = %+v, want the gap of 4 nights on 2026-11-16", m.Timeline)
 	}
 	foundGap := false
 	for _, r := range rows {
 		if r.Status == "MISSED" {
-			foundGap = r.ScheduledFor.Equal(ist(2026, 11, 17, 23, 0)) && strings.Contains(r.DetailJSON, `"missed_count":6`)
+			foundGap = r.ScheduledFor.Equal(ist(2026, 11, 16, 23, 0)) && strings.Contains(r.DetailJSON, `"missed_count":4`)
 		}
 	}
 	if !foundGap {
-		t.Fatalf("CSV rows %+v, want the gap fitted to the week (17 Nov, 6 nights)", rows)
+		t.Fatalf("CSV rows %+v, want the gap fitted to the week (16 Nov, 4 nights)", rows)
 	}
 
-	// The week before, [10 Nov, 17 Nov): 6 good nights and one missed (16 Nov), not 7 missed.
+	// The week before, [9 Nov, 16 Nov): 4 good nights and 3 missed (13..15 Nov), not 7 missed.
 	lastWeek := weeklyPeriodFor(ist(2026, 11, 16, 8, 0))
 	in, _, err = LoadInput(ctx, env.DB, cfg, lastWeek, "", ist(2026, 11, 17, 9, 0), runVersion)
 	if err != nil {
 		t.Fatalf("LoadInput: %v", err)
 	}
 	m = Build(in)
-	if s := m.Targets[0]; s.NightsTotal != 7 || s.NightsGood != 6 {
-		t.Fatalf("week of 16 Nov: nights %d good %d, want 7 and 6 (only 16 Nov of the gap is its own)", s.NightsTotal, s.NightsGood)
+	if s := m.Targets[0]; s.NightsTotal != 7 || s.NightsGood != 4 {
+		t.Fatalf("week of 16 Nov: nights %d good %d, want 7 and 4 (only 13..15 Nov of the gap are its own)", s.NightsTotal, s.NightsGood)
 	}
 }
 
 // clipGaps without a usable schedule keeps the old behaviour: a gap row dated inside the period is kept as it is,
 // one dated before is dropped.
 func TestR8_ClipGapsWithoutSchedule(t *testing.T) {
-	p := Weekly(ist(2026, 11, 18, 0, 0))
+	p := Weekly(ist(2026, 11, 23, 8, 0)) // [16 Nov, 23 Nov)
 	gap := "gap"
 	in := []store.Run{
-		{ID: 1, Status: "MISSED", StatusReason: &gap, ScheduledFor: ist(2026, 11, 16, 23, 0), DetailJSON: `{"missed_count":7}`},
+		{ID: 1, Status: "MISSED", StatusReason: &gap, ScheduledFor: ist(2026, 11, 14, 23, 0), DetailJSON: `{"missed_count":7}`},
 		{ID: 2, Status: "MISSED", StatusReason: &gap, ScheduledFor: ist(2026, 11, 18, 23, 0), DetailJSON: `{"missed_count":9}`},
 		{ID: 3, Status: "SUCCESS", ScheduledFor: ist(2026, 11, 19, 23, 0)},
 	}

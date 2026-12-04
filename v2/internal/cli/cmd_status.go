@@ -11,6 +11,7 @@ import (
 	"aam/internal/core/schedule"
 	"aam/internal/report"
 	"aam/internal/store"
+	"aam/internal/web"
 )
 
 func cmdStatus(env Env, args []string) int {
@@ -49,6 +50,13 @@ func cmdStatus(env Env, args []string) int {
 
 	uv, _ := db.UserVersion(context.Background())
 	fmt.Fprintf(env.Stdout, "DB schema version: %d\n", uv)
+	if lines, err := web.StatusLines(context.Background(), db, cfg, env.Now()); err != nil {
+		fmt.Fprintf(env.Stdout, "Am I protected? unknown (%v)\n", err)
+	} else {
+		for _, l := range lines {
+			fmt.Fprintln(env.Stdout, l)
+		}
+	}
 	writeDestinations(context.Background(), env, db, cfg)
 	return ExitOK
 }

@@ -34,8 +34,8 @@ func d234RunReport(t *testing.T) (*d234Sender, runner.ForegroundResult, *tempenv
 	cfg := auDispConfig(env)
 	sender := &d234Sender{}
 	d := auDispDeps(env, &cfg, nil, &fakeNotifier{})
-	d.Report = func(ctx context.Context, kind report.Kind, sched time.Time) (string, string) {
-		return report.Run(ctx, report.Deps{
+	d.Report = func(ctx context.Context, kind report.Kind, sched time.Time) (string, string, string) {
+		return report.RunNoted(ctx, report.Deps{
 			Store:      env.DB,
 			Config:     func() *config.Config { return &cfg },
 			Sender:     sender,

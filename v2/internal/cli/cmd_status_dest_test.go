@@ -63,6 +63,8 @@ alerts = ["ops@example.test"]
 	}
 	got := out.String()
 	for _, want := range []string{
+		"Am I protected? No. Action needed.",
+		"cloud | FY26-27 (this year): ",
 		"cloud: enabled (daily 22:00)",
 		"last run: SUCCESS (scheduled), scheduled 2026-12-03 22:00 IST, ended 2026-12-03 23:15 IST",
 		"next due: 2026-12-04 22:00 IST",

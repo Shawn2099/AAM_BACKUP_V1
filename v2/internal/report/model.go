@@ -9,6 +9,7 @@ import (
 
 	"aam/internal/buildinfo"
 	"aam/internal/core/faults"
+	"aam/internal/core/fy"
 	"aam/internal/core/status"
 	"aam/internal/core/verify"
 	"aam/internal/store"
@@ -114,6 +115,9 @@ type TargetSummary struct {
 	LastFinishedCheck *time.Time
 	// CheckOverdue: no finished full check for verify.CheckOverdueAge (P165). Never during the first upload.
 	CheckOverdue bool
+	// EmptyYear is status.EmptyYearText when the newest finished row of the current year found its folder empty
+	// (status.EmptyCurrentYear, #36); "" otherwise.
+	EmptyYear string
 }
 
 // OffTarget is one destination that is turned off (P165).
@@ -195,6 +199,7 @@ var (
 	atRiskIncidentClasses = map[string]bool{
 		"run_failed": true, "blocked": true, "crash_loop": true, "stale": true,
 		"clock": true, "final": true, "audit": true, "yearfolder": true,
+		"serial": true, "snapshot": true, "deletion": true, // 2.1 #45: critical report-only incidents
 	}
 	// ATTENTION rule 6: these classes, or any WARNING incident. copy_only (P43) and retired_changed (P13)
 	// are gone; migration 002 closes their open incidents.
@@ -292,6 +297,7 @@ func Build(in Input) Model {
 			checkSince = ti.BaselineSince
 		}
 		sum.CheckOverdue = !ti.FirstUpload && verify.CheckOverdue(in.GeneratedAt, sum.LastFinishedCheck, checkSince)
+		sum.EmptyYear = emptyCurrentYear(backup, fy.Of(in.GeneratedAt).Name())
 		for _, r := range backup {
 			if isException(r) {
 				tagged = append(tagged, taggedRun{target: ti.Target, run: r})
@@ -445,6 +451,13 @@ func Build(in Input) Model {
 		add("No full check for 14 days or more: "+strings.Join(parts, "; "), false)
 	}
 
+	// Rule 12 (#36): the current year's folder was empty on the newest finished night, as the status page shows.
+	for _, c := range checks {
+		if c.sum.EmptyYear != "" {
+			add(c.sum.Label+": "+c.sum.EmptyYear, false)
+		}
+	}
+
 	switch {
 	case atRisk:
 		m.Badge = BadgeAtRisk
@@ -455,6 +468,25 @@ func Build(in Input) Model {
 	}
 	m.BadgeReasons = reasons
 	return m
+}
+
+// emptyCurrentYear returns status.EmptyYearText(cur) when the newest finished backup row of year cur ended as an
+// empty current-year folder (status.EmptyCurrentYear, #36), "" otherwise.
+func emptyCurrentYear(rows []store.Run, cur string) string {
+	var newest *store.Run
+	for i := range rows {
+		r := &rows[i]
+		if r.FY != cur || !status.IsTerminal(status.Status(r.Status)) {
+			continue
+		}
+		if newest == nil || runBefore(*newest, *r) {
+			newest = r
+		}
+	}
+	if newest == nil || !status.EmptyCurrentYear(status.Status(newest.Status), derefStr(newest.StatusReason)) {
+		return ""
+	}
+	return status.EmptyYearText(cur)
 }
 
 // inPeriod keeps the rows whose scheduled_for is inside the period (half-open).
@@ -624,11 +656,18 @@ func buildNights(rows []store.Run) []nightGroup {
 			}
 		}
 
+		// 2.1 #42: a MISSED row in an occurrence that has other passes is a year that got no time. It is a
+		// gap, so the night is not good, and the label says so.
+		label := rowLabel(latestRun(passes))
+		if len(gaps) > 0 {
+			allOK = false
+			label = rowLabel(latestRun(gaps))
+		}
 		out = append(out, nightGroup{
 			scheduledFor: at,
 			count:        1,
 			good:         allOK && anyGood,
-			label:        rowLabel(latestRun(passes)),
+			label:        label,
 		})
 	}
 	return out

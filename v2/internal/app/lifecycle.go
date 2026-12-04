@@ -287,23 +287,7 @@ func Execute(opts Options, _ []string, r <-chan winsys.ChangeRequest, s chan<- w
 	panicCh := make(chan struct{}, 2)
 
 	var wg sync.WaitGroup
-	guard := func(name string, fn func()) {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			defer func() {
-				if rec := recover(); rec != nil {
-					log.Error("goroutine panic", applog.KeyEvent, applog.EvPanic, "goroutine", name, "panic", rec, "stack", string(debug.Stack()))
-					_ = el.Error(102, fmt.Sprintf("service panic in %s: %v", name, rec))
-					select {
-					case panicCh <- struct{}{}:
-					default:
-					}
-				}
-			}()
-			fn()
-		}()
-	}
+	guard := func(name string, fn func()) { guardGo(&wg, log, el, panicCh, name, fn) }
 
 	guard("sched", func() { a.Sched.Run(schedCtx) })
 	guard("runner", func() { _ = a.Runner.Run(workCtx) })
@@ -398,4 +382,35 @@ func warnUnledgered(ctx context.Context, log *slog.Logger, m *snap.Manager) {
 		ids = append(ids, s.ID+" "+s.Volume+" "+s.CreatedAt.UTC().Format(time.RFC3339))
 	}
 	log.Warn("shadow copies not in the restored database; not deleted", applog.KeyEvent, applog.EvDBRestore, "count", len(un), "snapshots", ids)
+}
+
+// eventErrorLog is the Event Log surface the panic guard writes to.
+type eventErrorLog interface {
+	Error(id int, msg string) error
+}
+
+// guardGo runs fn in a goroutine counted by wg. A panic is logged with its stack (the worker's own stack when the
+// runner raised a *runner.WorkerPanic, #48), written to the Event Log (102) and signalled on panicCh, so the
+// service stops with exit code 8 and leaves evidence.
+func guardGo(wg *sync.WaitGroup, log *slog.Logger, el eventErrorLog, panicCh chan<- struct{}, name string, fn func()) {
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		defer func() {
+			if rec := recover(); rec != nil {
+				stack := debug.Stack()
+				var wp *runner.WorkerPanic
+				if e, ok := rec.(error); ok && errors.As(e, &wp) {
+					stack = wp.Stack
+				}
+				log.Error("goroutine panic", applog.KeyEvent, applog.EvPanic, "goroutine", name, "panic", rec, "stack", string(stack))
+				_ = el.Error(102, fmt.Sprintf("service panic in %s: %v", name, rec))
+				select {
+				case panicCh <- struct{}{}:
+				default:
+				}
+			}
+		}()
+		fn()
+	}()
 }

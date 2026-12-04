@@ -33,6 +33,12 @@ func ACLRootArgv(root string) [][]string {
 	}
 }
 
+// ACLRootOwnerArgv builds the icacls command that makes Administrators the owner of Root and everything in it
+// (#55). An owner can change the ACL, so a folder pre-created by another account must not keep that owner.
+func ACLRootOwnerArgv(root string) []string {
+	return []string{root, "/setowner", sidAdministrators, "/T", "/C"}
+}
+
 // ACLRootRepairArgv builds recursive icacls commands for Root repair.
 func ACLRootRepairArgv(root string) [][]string {
 	return [][]string{

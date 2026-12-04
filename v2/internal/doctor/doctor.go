@@ -80,6 +80,7 @@ type WinOps interface {
 	EventSourceRegistered(name string) (bool, error)
 	DiskFreeBytes(path string) (int64, error)
 	ACLText(path string) (string, error)
+	OwnerSID(path string) (string, error) // SID of the owner of a file or folder (#55)
 	OSVersion() string
 	ComputerNames() (computer, fqdn string, err error)
 	LocalIPv4s() ([]net.IP, error)
