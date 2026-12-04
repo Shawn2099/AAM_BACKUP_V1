@@ -24,7 +24,7 @@ Sources:
 
 A finding is closed only by a test that fails on the old code and passes on the new (`ACCEPTANCE.md` section 4). A "merged" row without such a test says so.
 
-**Totals on 2026-12-04:** 56 new findings. No CRITICAL. 8 HIGH, 22 MEDIUM, 26 LOW (two of the LOW are branch notes). Merged so far: fix-upgrade-path, p211-p212-fixes, fix-store-growth (see each row). The three fix branches `fix-pipeline-r1`, `fix-upgrade-path` and `fix-store-growth` had no commit of their own when this was written, so their rows are "in fix", not "fixed". Later the same day: `fix-pipeline-r1` merged 01e2b12, `p224-p225-offnights` merged 675a988, `p227-restart-notice` merged 9014dba; `fix-restart-p219` fixed in 472337e (merge not yet recorded).
+**Totals on 2026-12-04:** 56 new findings. No CRITICAL. 8 HIGH, 22 MEDIUM, 26 LOW (two of the LOW are branch notes). Merged so far: fix-upgrade-path, p211-p212-fixes, fix-store-growth (see each row). The three fix branches `fix-pipeline-r1`, `fix-upgrade-path` and `fix-store-growth` had no commit of their own when this was written, so their rows are "in fix", not "fixed". Later the same day: `fix-pipeline-r1` merged 01e2b12, `p224-p225-offnights` merged 675a988, `p227-restart-notice` merged 9014dba; `fix-restart-p219` merged 472337e.
 
 **G8.** The gate's condition is unchanged: no open finding rated most serious (old R) or install (old I). Owner rule P220: every HIGH and MEDIUM finding is fixed or waived by the owner by name before release; LOW may stay as notes. Every HIGH is fixed (R2-1 merged c774ad9) or waived (R4-3, P227).
 
@@ -74,15 +74,15 @@ A finding is closed only by a test that fails on the old code and passes on the 
 
 | ID | Sev. | Summary | Area | Checked | Same as | Fix | State |
 |---|---|---|---|---|---|---|---|
-| R3-1 | HIGH | A transient error in `quick_check` (busy database) is treated as corruption and the live database is moved aside | `store/db.go`, `store/backup.go` | PLAUSIBLE (path read; fault not injected) | — | `fix-store-growth` | fixed, pushed 6f04a68 + a63102a |
-| R3-2 | MEDIUM | The flow trace folder is never purged | `flowtrace`, `core/maint/housekeeping.go` | CONFIRMED | — | `fix-store-growth` | fixed, pushed 6f04a68 + a63102a |
-| R3-3 | MEDIUM | The application log has no per-day size cap | `applog/applog.go` | PLAUSIBLE | — | `fix-store-growth` | fixed, pushed 6f04a68 + a63102a |
-| R3-4 | MEDIUM | The `VACUUM INTO` backup is renamed into place without an fsync of the produced file | `store/backup.go` | PLAUSIBLE | — | `fix-store-growth` | fixed, pushed 6f04a68 + a63102a |
-| R3-5 | MEDIUM | A stale `-wal` or `-shm` file is applied to a restored or newly created database | `store/db.go`, `store/backup.go` | PLAUSIBLE | — | `fix-store-growth` | fixed, pushed 6f04a68 + a63102a |
+| R3-1 | HIGH | A transient error in `quick_check` (busy database) is treated as corruption and the live database is moved aside | `store/db.go`, `store/backup.go` | PLAUSIBLE (path read; fault not injected) | — | `fix-store-growth` | fixed, merged c9c0988 |
+| R3-2 | MEDIUM | The flow trace folder is never purged | `flowtrace`, `core/maint/housekeeping.go` | CONFIRMED | — | `fix-store-growth` | fixed, merged c9c0988 |
+| R3-3 | MEDIUM | The application log has no per-day size cap | `applog/applog.go` | PLAUSIBLE | — | `fix-store-growth` | fixed, merged c9c0988 |
+| R3-4 | MEDIUM | The `VACUUM INTO` backup is renamed into place without an fsync of the produced file | `store/backup.go` | PLAUSIBLE | — | `fix-store-growth` | fixed, merged c9c0988 |
+| R3-5 | MEDIUM | A stale `-wal` or `-shm` file is applied to a restored or newly created database | `store/db.go`, `store/backup.go` | PLAUSIBLE | — | `fix-store-growth` | fixed, merged c9c0988 |
 | R3-6 | MEDIUM | Restoring an old database leaks VSS snapshots whose ledger rows are gone | `store/db.go`, `core/snap`, `store/snapshots.go` | PLAUSIBLE | — | `fix-platform-r3low` | fixed, merged 08936d0 (reported in a WARN, never deleted, per P151/P67) |
-| R3-7 | LOW | `skipped_paths` and `snapshots` rows are never purged | `store/retention.go` | CONFIRMED | — | `fix-store-growth` | fixed, pushed 6f04a68 + a63102a |
-| R3-8 | LOW | Support bundle zips and `aam.db.corrupt-*` files are never removed | `paths`, `support/bundle.go`, `store/backup.go` | CONFIRMED | — | `fix-store-growth` | fixed, pushed 6f04a68 + a63102a |
-| R3-9 | LOW | Mail error text is cut at 300 bytes, which can split a UTF-8 character | `mail/retry.go` | CONFIRMED by reading | — | `fix-store-growth` | fixed, pushed 6f04a68 + a63102a |
+| R3-7 | LOW | `skipped_paths` and `snapshots` rows are never purged | `store/retention.go` | CONFIRMED | — | `fix-store-growth` | fixed, merged c9c0988 |
+| R3-8 | LOW | Support bundle zips and `aam.db.corrupt-*` files are never removed | `paths`, `support/bundle.go`, `store/backup.go` | CONFIRMED | — | `fix-store-growth` | fixed, merged c9c0988 |
+| R3-9 | LOW | Mail error text is cut at 300 bytes, which can split a UTF-8 character | `mail/retry.go` | CONFIRMED by reading | — | `fix-store-growth` | fixed, merged c9c0988 |
 | R3-10 | LOW | One unreadable foreign shadow copy makes every snapshot list call fail | `winsys/snapshot_vss.go` | PLAUSIBLE | — | `fix-platform-r3low` | fixed, merged 08936d0 |
 | R3-11 | LOW | `boot_id` is derived from the wall clock and can differ between processes or after a clock step | `winsys/process_windows.go` | PLAUSIBLE | — | `fix-platform-r3low` | fixed, merged 08936d0 |
 | R3-12 | LOW | A config change is recorded before the file is replaced; a crash between the two leaves them disagreeing (accepted by design) | `config/save.go` | CONFIRMED by reading | — | none | note |
@@ -113,11 +113,11 @@ A finding is closed only by a test that fails on the old code and passes on the 
 
 | ID | Sev. | Summary | Area | Checked | Same as | Fix | State |
 |---|---|---|---|---|---|---|---|
-| F-1 | LOW | Stopping an audit run before rclone starts leaves its row RUNNING until the next service start | core/audit/audit.go | CONFIRMED by failing test | — | `fix-audit-stop-running` | fixed, see commit on that branch (abandon on any post-start stop path) |
-| F-2 | LOW | P225 build: a boot between 23:00 and 07:00 after one missed night still mails (needs a real late boot to confirm) | — | — | — | `p224-p225-offnights` | open |
-| F-3 | LOW | P225 build: a late-queued MISSED budget row breaks a time-limit streak | — | — | — | `p224-p225-offnights` | open |
-| F-4 | LOW | P225 build: with the server off most nights, the 7-day SYS-03 reminder repeats | — | — | — | `p224-p225-offnights` | open |
-| F-5 | LOW | P225 build: no catch-up check in the first week after install | — | — | — | `p224-p225-offnights` | open |
+| F-1 | LOW | Stopping an audit run before rclone starts leaves its row RUNNING until the next service start | core/audit/audit.go | CONFIRMED by failing test | — | `fix-audit-stop-running` | fixed, merged dbad99f (abandon on any post-start stop path) |
+| F-2 | LOW | P225 build: a boot between 23:00 and 07:00 after one missed night still mails (needs a real late boot to confirm) | — | — | — | `p224-p225-offnights` | open (check against P229 and STATUS P225 line; see fable plan) |
+| F-3 | LOW | P225 build: a late-queued MISSED budget row breaks a time-limit streak | — | — | — | `p224-p225-offnights` | open (check against P229 and STATUS P225 line; see fable plan) |
+| F-4 | LOW | P225 build: with the server off most nights, the 7-day SYS-03 reminder repeats | — | — | — | `p224-p225-offnights` | open (check against P229 and STATUS P225 line; see fable plan) |
+| F-5 | LOW | P225 build: no catch-up check in the first week after install | — | — | — | `p224-p225-offnights` | open (check against P229 and STATUS P225 line; see fable plan) |
 | F-6 | LOW or unknown | A failed NAS run leaves a QUEUED retry row that blocks a later foreground `aam run` | — | — | — | — | open (reported by the scale agent, 2026-12-04; to triage) |
 | F-7 | unknown | SMB login with a bare local user name fails with WNet 1312; HOST\user works (likely the cause of the earlier unexplained 1312) | — | — | — | — | open (reported by the scale agent, 2026-12-04; to triage) |
 
@@ -146,7 +146,7 @@ States are from `V1_READINESS.md` section 3 (audit at `826fbac`) and from the re
 | B10 | A failed final write leaves a run RUNNING until restart | R1-3, second effect (reading) | `fix-pipeline-r1` | fixed by reading via R1-3, merged 01e2b12 (no own test) |
 | B11 | A running run can be reported as superseded | — | none yet | open |
 | A4 | A lost report or one-off warning is never retried | — | none yet | open (research note `research/2026-12-04_remaining_work.md`: can wait for v1.1; not an owner ruling) |
-| A5 | After an SMTP password change the fallback mail uses the old one | R4-9 | none yet | open |
+| A5 | After an SMTP password change the fallback mail uses the old one | R4-9 | `fix-service-r4` | fixed via R4-9, merged 70ece5e (no own test) |
 | A7 | `last_good_alerts.json` is not access-restricted | — | none yet | open |
 | A10 | `support-bundle --no-filenames` still includes client file names | — | none yet | open |
 | A11 | Unauthenticated requests can probably tie up memory and block login | related: R4-13 | none yet | open |
@@ -175,7 +175,7 @@ States are from `V1_READINESS.md` section 3 (audit at `826fbac`) and from the re
 |---|---|---|
 | `fix-pipeline-r1` | R1-1 to R1-9 | Merged 01e2b12 (R1-15 still open) |
 | `fix-upgrade-path` | R4-1, R4-2, R4-5 | Merged 9012a22 (commit b37bba1), 2026-12-04 |
-| `fix-store-growth` | R3-1 to R3-9 | Pushed 6f04a68 + a63102a (rebased, tree equal to merge c9c0988); R3-6 not done |
+| `fix-store-growth` | R3-1 to R3-9 | Merged c9c0988 (was pushed 6f04a68 + a63102a, rebased); R3-6 not done |
 | `p211-p212-fixes` | P211 to P215 (decisions, not review findings). R1-15, R4-16 and R2-9 are checked against it | Merged 4e8d92d, 2026-12-04 |
 | `fix-clock-r2` | R2-1, R2-2, R2-3, R2-6, R2-11 (clock) | Merged c774ad9 |
 | `fix-platform-r3low` | R3-6, R3-10, R3-11 | Merged 08936d0 |
@@ -189,7 +189,7 @@ States are from `V1_READINESS.md` section 3 (audit at `826fbac`) and from the re
 
 ## 4. Release checks (gate G7), run 2026-12-04
 
-Reported by the release-check agent on 2026-12-04. **G7 is partly done.** Done: the `x/crypto` bump and the licence file regeneration (merged 40cb0e0). Open: the tagged tests. The tagged vet (livebox and sim) passes at each merge.
+Reported by the release-check agent on 2026-12-04. **G7 is partly done.** Done: the `x/crypto` bump and the licence file regeneration (merged 40cb0e0). Open: the `testseams` and `integration` tagged tests. The sim and livebox tagged tests were run and pass at d2112b3 (2026-12-04). The tagged vet (livebox and sim) passes at each merge.
 
 | ID | Sev. | Check | Result | Action | Blocks G7 | State |
 |---|---|---|---|---|---|---|
@@ -197,7 +197,7 @@ Reported by the release-check agent on 2026-12-04. **G7 is partly done.** Done: 
 | G7-2 | — | Release build ignores lab settings | PASS. The release windows/amd64 binary has no `testseams`, lab, sim or livebox code, and 0 hits for `AAM_HOME`, `AAM_TOOL_RCLONE`, `AAM_LAB_FILE` and `--lab-file` | none | no | done |
 | G7-2a | LOW | `internal/paths/root_other.go:19` reads `AAM_HOME` in non-Windows builds without a build tag | Not in the release (Windows only) | optional | no | note |
 | G7-3 | — | Licences file | PASS. All 27 release modules are listed with matching versions. The file is dated 2026-12-02 | Regenerate `dist\THIRD_PARTY_LICENSES.txt` with `tools/build.ps1` after the `x/crypto` bump | yes (after the bump) | done: regenerated after the bump, merged 40cb0e0 |
-| G7-4 | — | `go vet ./...` and `go test ./...` | PASS, 42 packages. Untagged only: the `livebox`, `testseams` and `integration` tags were not run | Run the tagged vet (and the tagged tests where they can run) | yes (tagged vet) | partly done: livebox and sim vet pass at each merge; tagged tests not run |
+| G7-4 | — | `go vet ./...` and `go test ./...` | PASS, 42 packages. Untagged only: the `livebox`, `testseams` and `integration` tags were not run at the time (livebox and sim were run later at d2112b3, see State) | Run the tagged vet (and the tagged tests where they can run) | yes (tagged vet) | partly done: livebox and sim vet pass at each merge; the sim and livebox tagged tests were run and pass at d2112b3 (2026-12-04) |
 
 All of these are rerun on the final build (`PLAN.md` section 0, step 7).
 

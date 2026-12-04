@@ -13,7 +13,7 @@ Nothing was tested against a real NAS, cloud bucket or installed service. The si
 
 Branch `aam-rclone-go` is at `85870eb` (`git rev-parse --short HEAD`). All gates pass at `d2112b3`: `tools/ci.ps1` (vet, livebox vet, 43 packages, govulncheck 0), `go test -tags sim ./internal/sim/... ./cmd/aamsim/...` and `go test -tags livebox ./internal/livebox/`. Commit `85870eb` came after `d2112b3` and is not covered by that gate run.
 
-Fix and harness branches merged today, newest first (a selection: about 40 merges are dated 2026-12-04; `git log --merges --since=2026-12-04` lists them all):
+Fix and harness branches merged today, newest first (a selection: 52 merges (42 on the first-parent line) are dated 2026-12-04; `git log --merges --since='2026-12-04 00:00'` lists them all):
 
 - `d2112b3` sim-honesty-f1-f8
 - `3623446` fix-clock-pb
@@ -41,7 +41,7 @@ Every branch that the sections below call "not merged" is merged, except `scale-
 
 **L20 stage 1** (lab days 1 to 14) ended at 11:27 box time. DONE. It ran before the harness fixes, so it is being rerun from day 1 as lane L20b (fresh folders, NAS folder `aam_sim_L20b`), commit `85870eb`. The stage 1 evidence is kept in `C:\aam_sim\L20` and `\\DESKTOP-N7II2M6\aam_nas\aam_sim_L20` (and `_evidence`).
 
-**Scale test (P210)** runs on the box with local stand-ins only. The first NAS copy of 434,000 files (25.1 GB) took 89.7 min (about 95 files/s). Its quick check hashes at about 40 files/s on one HDD. Cloud steps start on 2026-12-05 from 08:00. Status: `E:\aam_scale\launcher\status.txt`. Guide: `docs/experiments/SCALE_README.md` (branch `scale-test`).
+**Scale test (P210)** runs on the box with local stand-ins only. The first NAS copy of 434,000 files (25.1 GB) took 89.7 min (about 95 files/s). Its quick check hashes at about 40 files/s on one HDD. Cloud steps start on 2026-12-05 from 08:00. Status: `E:\aam_scale\launcher\status.txt` (the smoke run's is `E:\aam_scale\smoke\launcher\status.txt`). Guide: `docs/experiments/SCALE_README.md` (branch `scale-test`).
 
 **14-night real test:** night 1 is 2026-12-04 23:00. Morning check on 2026-12-05.
 
@@ -70,7 +70,7 @@ This section is the newest and wins over everything below. Branch `aam-rclone-go
 | What | State | Where to read |
 |---|---|---|
 | Real 14-night test (gate G4) on the trial box | Installed 07:40 with the release installer in silent mode. First backup SUCCESS to the NAS share and the bucket, 278 files each. First scheduled night: 2026-12-04 23:00. Nights run to about 2026-12-18. One upgrade around night 7 (P216) | `experiments/2026-12-04_trial_14night_deploy.md` (also the morning check and where the logs are) |
-| Release checks (gate G7) | **Partly done.** `govulncheck`: 0 vulnerabilities in called code (GO-2026-5932 is in `golang.org/x/crypto` v0.58.0, symbol not called). Release binary has no lab or test code and ignores the lab settings: pass. Licences: all 27 release modules listed: pass. `go vet` and `go test`: pass, 42 packages, untagged only. Open: bump `x/crypto` after the fix branches merge, regenerate the licences file after it, run the tagged vet | `reviews/FINDINGS_TRACKER.md` section 4 |
+| Release checks (gate G7) | **Partly done.** `govulncheck`: 0 vulnerabilities in called code (GO-2026-5932 is in `golang.org/x/crypto` v0.58.0, symbol not called). Release binary has no lab or test code and ignores the lab settings: pass. Licences: all 27 release modules listed: pass. `go vet` and `go test`: pass, 42 packages, untagged only. Bump of `x/crypto` done in `40cb0e0` (since done; was "bump after the fix branches merge"). Open: regenerate the licences file after it, run the tagged vet | `reviews/FINDINGS_TRACKER.md` section 4 |
 
 Details of the 14-night install:
 
@@ -100,24 +100,24 @@ Lesson: the L00e raw results were purged before they were copied, so no per-step
 
 | ID | Finding | State |
 |---|---|---|
-| R1-1 | A source holding only excluded files (an Office lock file) passes the empty-source guard; the sync empties the destination | in fix, `fix-pipeline-r1` |
-| R1-2 | The stall watchdog kills rclone while it hashes one very large file | in fix, `fix-pipeline-r1` |
-| R1-3 | The worker spins for ever when the database cannot be written | in fix, `fix-pipeline-r1` |
-| R3-1 | A busy database is treated as corrupt and moved aside | in fix, `fix-store-growth` |
-| R4-1, R4-2 (and R4-5, MEDIUM) | Upgrade path: a failed upgrade leaves the service stopped; upgrade and rollback refuse a stopped service; a second upgrade destroys the good `.prev` | in fix, `fix-upgrade-path` |
-| R2-1 | The clock-ahead safety net is not wired (old R3) | held until P215 merges |
-| R4-3 | Destination settings need a restart to take effect (old R7) | later |
+| R1-1 | A source holding only excluded files (an Office lock file) passes the empty-source guard; the sync empties the destination | merged `01e2b12` (`fix-pipeline-r1`) |
+| R1-2 | The stall watchdog kills rclone while it hashes one very large file | merged `01e2b12` (`fix-pipeline-r1`) |
+| R1-3 | The worker spins for ever when the database cannot be written | merged `01e2b12` (`fix-pipeline-r1`) |
+| R3-1 | A busy database is treated as corrupt and moved aside | merged `c9c0988` (`fix-store-growth`) |
+| R4-1, R4-2 (and R4-5, MEDIUM) | Upgrade path: a failed upgrade leaves the service stopped; upgrade and rollback refuse a stopped service; a second upgrade destroys the good `.prev` | merged `9012a22` (`fix-upgrade-path`) |
+| R2-1 | The clock-ahead safety net is not wired (old R3) | merged `c774ad9` (`fix-clock-r2`) |
+| R4-3 | Destination settings need a restart to take effect (old R7) | waived (P227) |
 
-### In flight (branches, not merged)
+### In flight (branches; the state column is the latest)
 
 | Branch | Work | State |
 |---|---|---|
-| `l20-two-year` | The combined two-year lane L20 (P204, gate G3). Plan: a 14-day stage first, then extend to 731 lab days. Runs detached with an overseer. It holds at 22:30 until the real 23:00 runs end, so it never competes with the 14-night test. Evidence is copied to `\\DESKTOP-N7II2M6\aam_nas\aam_sim_L20_evidence` and never cleaned up. Its notes will be in `experiments/L20_README.md`, to be written by that branch (not written yet) | harness commits on the branch; no lane result recorded |
+| `l20-two-year` | The combined two-year lane L20 (P204, gate G3). Plan: a 14-day stage first, then extend to 731 lab days. Runs detached with an overseer. It holds at 22:30 until the real 23:00 runs end, so it never competes with the 14-night test. Evidence is copied to `\\DESKTOP-N7II2M6\aam_nas\aam_sim_L20_evidence` and never cleaned up. Its notes are in `experiments/L20_README.md` (written, since done) | merged `91a08dd`; stage-1 rerun as lane L20b running on the box, see `L20_README.md` |
 | `p211-p212-fixes` | P211 to P215: stale AAM Backup services removed at install, small mail and status fixes, default year mode, whole-year restore, budget from the actual start | merged into `aam-rclone-go` 2026-12-04 |
-| `fix-pipeline-r1` | R1-1 to R1-9 | opened, no commit yet |
+| `fix-pipeline-r1` | R1-1 to R1-9 | merged `01e2b12` (since done: was "opened, no commit yet") |
 | `fix-upgrade-path` | R4-1, R4-2, R4-5 | merged `9012a22` |
-| `fix-store-growth` | R3-1 to R3-9 | opened, no commit yet |
-| (not opened) | R2-1 to R2-5, clock and year fixes | held until P215 merges |
+| `fix-store-growth` | R3-1 to R3-9 | merged `c9c0988` (since done: was "opened, no commit yet") |
+| `fix-clock-r2` | R2-1 to R2-5, clock and year fixes | merged `c774ad9` (since done: was "held until P215 merges") |
 
 ### Next
 
@@ -344,4 +344,4 @@ No record found that these passed:
 - A two-week unattended run.
 - A real April rollover (simulated only).
 
-`internal/rclone/locked_proof_windows_test.go` fails on purpose when `AAM_TEST_RCLONE` is set (see `archive/LOCKED_FILES_PROOF.md`).
+`internal/rclone/locked_proof_windows_test.go` passes when `AAM_TEST_RCLONE` is set (it passes since `64af425`; see `archive/LOCKED_FILES_PROOF.md`).
