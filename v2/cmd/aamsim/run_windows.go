@@ -82,6 +82,18 @@ func (c *controller) keepEvents(lastDay int) {
 	}
 }
 
+// loadEvents puts the fired events and event errors kept in the state (keepEvents) back, at a resume.
+func (c *controller) loadEvents() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for d, v := range c.state.Fired {
+		c.fired[d] = append(c.fired[d], v...)
+	}
+	for d, v := range c.state.EventErrors {
+		c.notes[d] = append(c.notes[d], v...)
+	}
+}
+
 type item struct {
 	at    time.Time // nominal lab time (the lab day, the journal, the real-speed point)
 	apply time.Time // lab time the item is run: at, or a little earlier for a scenario state change (H7)
@@ -224,12 +236,7 @@ func (c *controller) run(resume bool) (err error) {
 		if err := json.Unmarshal(b, &c.state); err != nil {
 			return fmt.Errorf("state: %w", err)
 		}
-		for d, v := range c.state.Fired {
-			c.fired[d] = append(c.fired[d], v...)
-		}
-		for d, v := range c.state.EventErrors {
-			c.notes[d] = append(c.notes[d], v...)
-		}
+		c.loadEvents()
 	} else if resume {
 		return fmt.Errorf("--resume: no state at %s", c.statePath())
 	}
