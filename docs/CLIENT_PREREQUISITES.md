@@ -177,11 +177,11 @@ After the first Saturday and Sunday: the weekly full check ran (NAS on Saturday 
 
 The wizard, upgrade, rollback and uninstall. Removal of old services (P211). The hand first upload and adopt. Any restore. NAS wake and shutdown. Alert, resolved and report mails through Gmail. Watchdog behaviour. A real server restart. Deletions, renames, the weekly full check and repair against the real bucket. The exact Google roles. A domain controller. The client's scale. Long paths disabled. Antivirus on the unsigned build. A server with PowerShell locked down. The dashboard actions (settings save, Run now, decisions, report download).
 
-## 5. Open questions for the owner
+## 5. Owner answers (P228, 2026-12-04)
 
-1. **Nights on.** If the server is off after office hours on most nights (P223), almost no backup runs: nothing runs in the daytime (P73) and the only signal is the missed-nights mail every 7 days (P226). What do we ask of the client: the server on every night, or on certain nights each week? Or is the schedule moved to hours when the server is on?
-2. **NAS wake and shutdown at the first install.** They are not proven on real hardware (P162, proof 5). On install day, do we switch them on unproven, or start with the NAS's own timers (P90) or an always-on NAS until they are proven?
-3. **Outside heartbeat (P100).** It is the only thing that notices a server that is switched off. Do we set one up for this client? With a server that is off most nights it would alarm often.
-4. **Google admin access.** We set the bucket at install (P206), which needs an admin login to the client's project. Does the client lend that login for the day, or grant our own Google account a role on the project?
+1. **Nights on.** Ask the client to leave the server on at night. It may be off at weekends; missed nights are caught up the next night and mailed per P225/P226.
+2. **NAS wake and shutdown.** Used from the first install. They are not yet proven on real hardware, so proof 5 (wake, backup, shutdown on a real NAS) must be shown before install day.
+3. **Outside heartbeat (P100).** Not for v1.
+4. **Google admin access.** The client grants our Google account the Storage Admin role on their project for the set-up; it can be removed afterwards.
 
 Waiting on the client's survey, not on the owner: which drive holds the data, the time source, existing shadow copies and where shadow storage can go, the antivirus product.
