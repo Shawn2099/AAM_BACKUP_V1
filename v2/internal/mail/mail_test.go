@@ -277,8 +277,9 @@ func TestMAIL016_019_020_PreChecksAndDisplayName(t *testing.T) {
 	if r := Send(context.Background(), Settings{Host: "h", Port: 0, Sender: "a@b.c"}, "p", Mail{To: []string{"x@y.z"}, Subject: "s", Text: "t"}); r.Outcome != FAILED_PERM || r.Attempts != 0 {
 		t.Fatalf("port 0: %+v", r)
 	}
-	if r := Send(context.Background(), Settings{Host: "h", Port: 465, Sender: "a@b.c"}, "p", Mail{To: []string{"x@y.z"}, Subject: "s", Text: "t"}); r.Outcome != FAILED_PERM || r.Attempts != 0 || !strings.Contains(r.Err, "587") {
-		t.Fatalf("port 465: %+v", r)
+	// 2.1 B11: port 465 passes the pre-checks (it was refused with "use 587" in 2.0.3); see TestM1_ImplicitTLS465.
+	if got := validateSettings(Settings{Host: "h", Port: 465, Sender: "a@b.c"}, "p"); got != "" {
+		t.Fatalf("port 465 refused: %q", got)
 	}
 	if r := Send(context.Background(), Settings{Host: "h", Port: 587, Sender: "a@b.c"}, "p", Mail{To: []string{"x@y.z"}, Subject: "s"}); r.Outcome != FAILED_PERM || r.Attempts != 0 {
 		t.Fatalf("empty body: %+v", r)

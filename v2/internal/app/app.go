@@ -136,6 +136,7 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 		Config:   a.Config,
 		Secrets:  secFn,
 		Send:     mailSend,
+		HTTP:     notify.NewHealthcheckClient(cfg.Network.Proxy),
 		EventLog: el,
 		Protect:  winsys.Protect,
 		Paths:    p,
@@ -143,7 +144,7 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 		Log:      log,
 	})
 
-	a.Tool = rclone.NewTool(p.RcloneExe(), nowFn, StopGrace, log)
+	a.Tool = rclone.NewTool(p.RcloneExe(), nowFn, StopGrace, log).WithProxy(cfg.Network.Proxy)
 
 	cloudTarget := seams.cloud
 	if cloudTarget == nil {
@@ -176,7 +177,7 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 	// clock checker. Maintenance rows run through maintJob (runner Deps.Maint).
 	clk := seams.clock
 	if clk == nil {
-		clk = ClockChecker(nowFn)
+		clk = ClockChecker(nowFn, cfg.Network.Proxy)
 	}
 	// One clock watcher (P188) for the scheduler, the runner and maintenance: one episode, one mail. It only
 	// reads the time. Mono is this process's running time; Go's monotonic clock does not follow Windows time

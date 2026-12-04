@@ -2,12 +2,15 @@ package doctor
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"aam/internal/mail"
+	"aam/internal/notify"
 	"aam/internal/store"
 )
 
@@ -137,4 +140,30 @@ func TestDOC050_HealthcheckURL(t *testing.T) {
 		f.httpErr = errBoom
 		wantImplemented(t, f.run(false), "healthcheck_url", Fail)
 	})
+}
+
+// #49 through the real probe: a full run with notify.HealthcheckProbe wired as Deps.HTTP sends no request to the
+// ping URL (a HEAD there counts as a success ping on healthchecks-style services), and the row passes.
+func TestM1_DoctorDoesNotHitSuccessURL(t *testing.T) {
+	var requests atomic.Int64
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { requests.Add(1) }))
+	defer srv.Close()
+	roots := srv.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs
+
+	f := newFixture(t)
+	f.cfg.Notifications.HealthcheckURL = srv.URL + "/ping-token"
+	d := f.deps()
+	d.HTTP = notify.HealthcheckProbeTrusting("", roots)
+	var row Check
+	for _, c := range Run(context.Background(), d, false) {
+		if c.ID == "healthcheck_url" {
+			row = c
+		}
+	}
+	if row.State != Pass {
+		t.Fatalf("healthcheck_url = %s %q, want PASS", row.State, row.Message)
+	}
+	if requests.Load() != 0 {
+		t.Fatalf("a full doctor run sent %d requests to the ping URL, want 0", requests.Load())
+	}
 }

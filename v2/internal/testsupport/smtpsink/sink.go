@@ -44,6 +44,7 @@ type Options struct {
 	AuthUser    string
 	AuthPass    string
 	STARTTLS    bool
+	ImplicitTLS bool // TLS from the first byte, as on port 465 (2.1 B11); STARTTLS is then not offered
 	Cert        *tls.Certificate
 }
 
@@ -318,11 +319,14 @@ func (s *Sink) acceptLoop() {
 
 func (s *Sink) serveConn(conn net.Conn) {
 	rw := conn
+	if s.opts.ImplicitTLS {
+		rw = tls.Server(conn, s.tlsCfg)
+	}
 	tp := textproto.NewConn(rw)
 	_ = tp.PrintfLine("220 127.0.0.1 ESMTP smtpsink")
 
 	var (
-		isTLS    bool
+		isTLS    = s.opts.ImplicitTLS
 		authed   bool
 		authUser string
 		from     string

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"net/url"
 	"time"
 
 	"aam/internal/core/fy"
@@ -106,10 +107,14 @@ type Checker struct {
 	URLFallback string
 }
 
-// New returns a Checker with the Google URLs and a default client (timeout ClockCheckTimeout).
-func New() *Checker {
+// New returns a Checker with the Google URLs and a default client (timeout ClockCheckTimeout), direct.
+func New() *Checker { return NewWithProxy("") }
+
+// NewWithProxy is New through the proxy of config network.proxy (an http://host:port URL, already validated; empty
+// means direct, whatever the machine's proxy variables say; 2.1 B12).
+func NewWithProxy(proxy string) *Checker {
 	return &Checker{
-		Client:      defaultClient(),
+		Client:      defaultClient(proxy),
 		URL:         defaultClockURL,
 		URLFallback: clockCheckURLFallback,
 	}
@@ -129,10 +134,16 @@ func NewWithServer(url string, roots *x509.CertPool, now func() time.Time) *Chec
 	}
 }
 
-func defaultClient() *http.Client {
+func defaultClient(proxy string) *http.Client {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.Proxy = nil
+	if u, err := url.Parse(proxy); err == nil && proxy != "" {
+		tr.Proxy = http.ProxyURL(u)
+	}
 	return &http.Client{
 		Timeout:       clockCheckTimeout,
 		CheckRedirect: noRedirect,
+		Transport:     tr,
 	}
 }
 
@@ -157,7 +168,7 @@ func (c *Checker) Measure(ctx context.Context, now time.Time) Measurement {
 
 	base := c.Client
 	if base == nil {
-		base = defaultClient()
+		base = defaultClient("")
 	}
 	// Shallow copy: the caller's client is never mutated.
 	client := *base

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -134,5 +135,52 @@ func TestRCL081_097_ToolRunLifecycle(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(rdOK, "commands.jsonl")); err != nil {
 		t.Fatalf("commands.jsonl missing: %v", err)
+	}
+}
+
+// 2.1 B12: ChildEnv never passes the machine's proxy variables on; the configured proxy (ProxyEnv) is the only one.
+func TestM1_ChildEnvProxy(t *testing.T) {
+	parent := []string{"http_proxy=http://machine:1", "HTTPS_PROXY=http://machine:1", "No_Proxy=x", "ALL_PROXY=y", "PATH=p"}
+	cases := []struct {
+		name  string
+		proxy string
+		want  []string
+	}{
+		{"none", "", []string{"PATH=p"}},
+		{"set", "http://proxy.example.test:3128", []string{"PATH=p", "HTTPS_PROXY=http://proxy.example.test:3128", "HTTP_PROXY=http://proxy.example.test:3128"}},
+	}
+	for _, c := range cases {
+		if got := rclone.ChildEnv(parent, rclone.ProxyEnv(c.proxy)); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: ChildEnv = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// The proxy reaches the environment of the child process only, and the service's own environment is untouched.
+func TestM1_RunSetsProxyInChildOnly(t *testing.T) {
+	t.Setenv("HTTPS_PROXY", "http://machine:1")
+	cmdExe := os.Getenv("ComSpec")
+	if cmdExe == "" {
+		t.Skip("needs cmd.exe")
+	}
+	for _, proxy := range []string{"", "http://proxy.example.test:3128"} {
+		dir := t.TempDir()
+		tool := rclone.NewTool(cmdExe, nil, time.Second, nil).WithProxy(proxy)
+		res, err := tool.Run(context.Background(), rclone.Request{Step: "version", Args: []string{"/c", "set"}, RunDir: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, _ := os.ReadFile(res.StdoutPath)
+		text := strings.ToUpper(string(out))
+		if proxy == "" {
+			if strings.Contains(text, "HTTPS_PROXY=") || strings.Contains(text, "HTTP_PROXY=") {
+				t.Errorf("no proxy set, the child still sees one:\n%s", out)
+			}
+		} else if !strings.Contains(text, "HTTPS_PROXY="+strings.ToUpper(proxy)+"\r\n") || !strings.Contains(text, "HTTP_PROXY="+strings.ToUpper(proxy)+"\r\n") {
+			t.Errorf("proxy %q missing in the child environment:\n%s", proxy, out)
+		}
+		if os.Getenv("HTTPS_PROXY") != "http://machine:1" {
+			t.Error("the service's own environment changed")
+		}
 	}
 }
