@@ -9,6 +9,44 @@ As of 2026-12-03, branch `aam-rclone-go`. The code was reviewed at commit `6c73b
 
 Nothing was tested against a real NAS, cloud bucket or installed service. The simulator and test helpers were not reviewed. The race detector could not run.
 
+## Update, 2026-12-04 afternoon (newest; wins over everything below)
+
+Branch `aam-rclone-go` is at `85870eb` (`git rev-parse --short HEAD`). All gates pass at `d2112b3`: `tools/ci.ps1` (vet, livebox vet, 43 packages, govulncheck 0), `go test -tags sim ./internal/sim/... ./cmd/aamsim/...` and `go test -tags livebox ./internal/livebox/`. Commit `85870eb` came after `d2112b3` and is not covered by that gate run.
+
+Merged today (`git log --merges --since=2026-12-04`, newest first):
+
+- `d2112b3` sim-honesty-f1-f8
+- `3623446` fix-clock-pb
+- `8d15e2b` sim-h1-h3-points
+- `64af425` proof-p70-skipped
+- `07b52e3` sim-h2-mono
+- `1e60534` sim-h4-h6
+- `2a72b62` fix-judge-openfiles
+- `dbad99f` fix-audit-stop-running
+- `c069ec2` fix-judge-renames
+- `675a988` p224-p225-offnights
+- `9014dba` p227-restart-notice
+- `472337e` fix-restart-p219
+- `91a08dd` l20-two-year
+- `01e2b12` fix-pipeline-r1
+- `70ece5e` fix-service-r4
+- `08936d0` fix-platform-r3low
+- `c774ad9` fix-clock-r2
+- `40cb0e0` g7-crypto-bump
+- `c9c0988` fix-store-growth
+- `4e8d92d` p211-p212-fixes
+- `9012a22` fix-upgrade-path
+
+Every branch that the sections below call "not merged" is merged, except `scale-test` (running, P210) and `sim-skip-inert-windows` (parked).
+
+**L20 stage 1** (lab days 1 to 14) ended at 11:27 box time. DONE. It ran before the harness fixes, so it is being rerun from day 1 as lane L20b (fresh folders, NAS folder `aam_sim_L20b`), commit `85870eb`. The stage 1 evidence is kept in `C:\aam_sim\L20` and `\\DESKTOP-N7II2M6\aam_nas\aam_sim_L20` (and `_evidence`).
+
+**Scale test (P210)** runs on the box with local stand-ins only. The first NAS copy of 434,000 files (25.1 GB) took 89.7 min (about 95 files/s). Its quick check hashes at about 40 files/s on one HDD. Cloud steps start on 2026-12-05 from 08:00. Status: `E:\aam_scale\launcher\status.txt`. Guide: `docs/experiments/SCALE_README.md` (branch `scale-test`).
+
+**14-night real test:** night 1 is 2026-12-04 23:00. Morning check on 2026-12-05.
+
+**Next:** see "Next steps" in `docs/HANDOFF_2026-12-04.md`.
+
 ## Update, 2026-12-04 (P224, P225, P226 built; branch `p224-p225-offnights`, not merged)
 
 P224: a missed or record-less weekly check night is caught up on the next night the backup runs (`verify.FullCheckDue`, new `FirstRow` input; `FullCheckRecord` history from the runner; a read error skips the catch-up). P225, P226 a and c: the morning check counts nights not attempted from due times and rows (`watchdog.OffNights`); one off night with the server really off sends no mail, 2 or more send one AAM-SYS-03 listing them, now critical (7-day reminder); notify no longer counts a late-queued MISSED budget row as a limited night. P73 proved by `TestP73BootAt0900AfterOffNightRunsNothingInTheDaytime` (no code change). The L20 calendar (unmerged branch) needs the rows listed in `reviews/2026-12-04_offnights_design_review.md`.

@@ -118,6 +118,8 @@ A finding is closed only by a test that fails on the old code and passes on the 
 | F-3 | LOW | P225 build: a late-queued MISSED budget row breaks a time-limit streak | — | — | — | `p224-p225-offnights` | open |
 | F-4 | LOW | P225 build: with the server off most nights, the 7-day SYS-03 reminder repeats | — | — | — | `p224-p225-offnights` | open |
 | F-5 | LOW | P225 build: no catch-up check in the first week after install | — | — | — | `p224-p225-offnights` | open |
+| F-6 | LOW or unknown | A failed NAS run leaves a QUEUED retry row that blocks a later foreground `aam run` | — | — | — | — | open (reported by the scale agent, 2026-12-04; to triage) |
+| F-7 | unknown | SMB login with a bare local user name fails with WNet 1312; HOST\user works (likely the cause of the earlier unexplained 1312) | — | — | — | — | open (reported by the scale agent, 2026-12-04; to triage) |
 
 ## 2. Older findings (`STATUS.md` section 3, review of 2026-12-03)
 
@@ -136,12 +138,12 @@ States are from `V1_READINESS.md` section 3 (audit at `826fbac`) and from the re
 | I4 | Upgrade does not wait for a running backup or run the follow-up check | — | none yet | open (fake-based tests only) |
 | B2 | File names in error text select the cloud fault code | R1-10 | none yet | open |
 | B4 | A source or year folder that is a junction is reported unreadable | — | none yet | open (a junction source passed in EXP-VSS case 6b; no test) |
-| B5 | Unreadable subfolders can give a successful "nothing to back up" | R1-7 (reading) | `fix-pipeline-r1` | in fix |
-| B6 | Guard inputs read as "fine" when a database read fails | R1-8 (reading, same area) | `fix-pipeline-r1` | in fix |
+| B5 | Unreadable subfolders can give a successful "nothing to back up" | R1-7 (reading) | `fix-pipeline-r1` | fixed by reading via R1-7, merged 01e2b12 (no own test) |
+| B6 | Guard inputs read as "fine" when a database read fails | R1-8 (reading, same area) | `fix-pipeline-r1` | fixed by reading via R1-8, merged 01e2b12 (no own test) |
 | B7 | Stopping the service during early phases records a crash | R4-14 names the area | none yet | open |
-| B8 | The worker retries with no delay when a run cannot be started | R1-3 (reading) | `fix-pipeline-r1` | in fix |
+| B8 | The worker retries with no delay when a run cannot be started | R1-3 (reading) | `fix-pipeline-r1` | fixed by reading via R1-3, merged 01e2b12 (no own test) |
 | B9 | A failed `copied.txt` write still allows SUCCESS | — | none yet | open |
-| B10 | A failed final write leaves a run RUNNING until restart | R1-3, second effect (reading) | `fix-pipeline-r1` | in fix |
+| B10 | A failed final write leaves a run RUNNING until restart | R1-3, second effect (reading) | `fix-pipeline-r1` | fixed by reading via R1-3, merged 01e2b12 (no own test) |
 | B11 | A running run can be reported as superseded | — | none yet | open |
 | A4 | A lost report or one-off warning is never retried | — | none yet | open (research note `research/2026-12-04_remaining_work.md`: can wait for v1.1; not an owner ruling) |
 | A5 | After an SMTP password change the fallback mail uses the old one | R4-9 | none yet | open |
@@ -182,6 +184,8 @@ States are from `V1_READINESS.md` section 3 (audit at `826fbac`) and from the re
 | `fix-restart-p219` | R4-14, P219-1, cut cap (P226 d) | Merged 472337e |
 | `p224-p225-offnights` | P224 (missed check night caught up the next night); P225 and P226 a, c (off-night mail rule, AAM-SYS-03 critical) | Merged 675a988 |
 | `p227-restart-notice` | R4-3 and R4-8 waived per P227; restart notice on the dashboard and installer | Merged 9014dba |
+| `fix-clock-pb` | PB1, PB2, no-last-good floor, CLK-03 wording, review C1–C3 (`docs/reviews/2026-12-04_fix_clock_pb_review.md`; limits in P233) | Merged 3623446 |
+| `sim-honesty-f1-f8` | Harness audit F1, F3, F4, F5, F7, F8 (`docs/reviews/2026-12-04_harness_honesty_audit.md`) | Merged d2112b3 |
 
 ## 4. Release checks (gate G7), run 2026-12-04
 
