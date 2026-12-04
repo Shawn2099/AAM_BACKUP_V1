@@ -69,9 +69,13 @@ type Observation struct {
 // Seen is the program's own evidence of having seen a time.
 type Seen struct {
 	// Heartbeat is the lab time of the newest heartbeat the program's scheduler tick wrote (zero: none).
-	// A point's window closes only when a heartbeat at or after the point exists: the tick that wrote it
-	// saw the point.
 	Heartbeat time.Time
+	// TickDone is the lab time of the newest heartbeat that a newer one has followed (Ticks): the tick that
+	// wrote it saw its time and has returned, so whatever it queued is in the database. A point's window closes
+	// only when TickDone is at or after the point. The newest heartbeat alone is not enough: the tick writes it
+	// first and queues its jobs after, so a skip on it can land inside that tick's work (L20b day 5: the
+	// maintenance clock check took its time before a 2 h skip and asked internet time after it).
+	TickDone time.Time
 	// ServerOff: the scenario has the server off. Nothing can see a point, so no passed point holds the clock.
 	ServerOff bool
 	// MaxOpen bounds the wait for a passed point (0: DefaultMaxOpen).
@@ -79,13 +83,34 @@ type Seen struct {
 }
 
 // Waiting reports whether the passed point p (p.At <= labNow) still holds real speed: the server is on, no
-// heartbeat at or after p exists yet, and p is less than MaxOpen ago.
+// tick that saw p has returned yet (TickDone), and p is less than MaxOpen ago.
 func (s *Seen) Waiting(p Point, labNow time.Time) bool {
 	maxOpen := s.MaxOpen
 	if maxOpen <= 0 {
 		maxOpen = DefaultMaxOpen
 	}
-	return !s.ServerOff && s.Heartbeat.Before(p.At) && labNow.Sub(p.At) < maxOpen
+	return !s.ServerOff && s.TickDone.Before(p.At) && labNow.Sub(p.At) < maxOpen
+}
+
+// Ticks follows the program's heartbeats as the harness reads them, to tell when a tick has returned. The
+// scheduler ticks one at a time and writes the heartbeat first (core/sched Tick step 1), so a newer heartbeat
+// proves that the tick which wrote the previous one has finished. A heartbeat the harness misses only makes
+// Done later, never earlier.
+type Ticks struct {
+	Last time.Time // lab time of the newest heartbeat seen
+	Done time.Time // lab time of the newest heartbeat a newer one has followed
+}
+
+// See records the heartbeat hb (lab time) read now and reports whether it is new.
+func (t *Ticks) See(hb time.Time) bool {
+	if hb.IsZero() || !hb.After(t.Last) {
+		return false
+	}
+	if !t.Last.IsZero() {
+		t.Done = t.Last
+	}
+	t.Last = hb
+	return true
 }
 
 // Decision is what to do now.
@@ -108,7 +133,7 @@ func Decide(labNow, realNow, until time.Time, points []Point, obs Observation, n
 // a minute of real time, to see a due point; it is "working" by its trace after that).
 //
 // With obs.Seen set (product lanes) the window after a point is observed, not fixed: it stays open until the
-// program has written a heartbeat at or after the point (Seen.Waiting); after is not used. A row that is
+// program tick that saw the point has returned (Seen.Waiting); after is not used. A row that is
 // RUNNING or runnable keeps the clock at real speed through Working.
 func DecideLA(labNow, realNow, until time.Time, points []Point, obs Observation, lead, after, quiet time.Duration) Decision {
 	near := lead
@@ -126,7 +151,7 @@ func DecideLA(labNow, realNow, until time.Time, points []Point, obs Observation,
 			if obs.Seen.Waiting(p, labNow) {
 				return Decision{Reason: fmt.Sprintf("waiting for the program to see %s at %s", p.What, buildinfo.TS(p.At))}
 			}
-			if !obs.Seen.ServerOff && obs.Seen.Heartbeat.Before(p.At) && cut == "" {
+			if !obs.Seen.ServerOff && obs.Seen.TickDone.Before(p.At) && cut == "" {
 				cut = fmt.Sprintf("%s at %s", p.What, buildinfo.TS(p.At))
 			}
 			continue
@@ -446,7 +471,7 @@ func (c *Controller) SleepUntil(t time.Time) {
 		d := DecideLA(now, c.env.RealNow(), t, pts, obs, c.Near, after, c.Quiet)
 		if d.Cut != "" && d.Cut != c.lastCut {
 			c.lastCut = d.Cut
-			c.logf("window of %s closed after %v without a heartbeat from the program (server on)", d.Cut, obs.Seen.MaxOpen)
+			c.logf("window of %s closed after %v without a finished program tick after it (server on)", d.Cut, obs.Seen.MaxOpen)
 		}
 		if d.Skip {
 			to := d.To
