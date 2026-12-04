@@ -177,6 +177,15 @@ func WholeDriveRow(run store.Run, cfg *config.Config) bool {
 	return run.Job == "backup" && run.FY == "" && cfg != nil && cfg.Source.Mode == fy.ModeWholeDrive
 }
 
+// wholeDriveRunOrAudit is WholeDriveRow for a backup row or a weekly_audit row: both have no year in whole-drive
+// mode, so their mails name the source folder (#88).
+func wholeDriveRunOrAudit(run store.Run, cfg *config.Config) bool {
+	if run.Job == "weekly_audit" {
+		run.Job = "backup"
+	}
+	return WholeDriveRow(run, cfg)
+}
+
 // FactsYearText is the {fy} text of a run-facts mail: the year, or "the source folder" for a whole-drive row
 // (#37), which has none. The incident key keeps the row's FY ("").
 func FactsYearText(fyName string, wholeDrive bool) string {

@@ -557,7 +557,7 @@ func TestN1_ReportMailFailureIncident(t *testing.T) {
 	}
 }
 
-// #88: in whole-drive mode the rows have no year, so the {fy} of AAM-DEL-01, AAM-RUN-01 and the run-failure mails
+// #88: in whole-drive mode the rows have no year, so the {fy} of AAM-DEL-01, AAM-RUN-01, the run-failure and audit mails
 // says "the source folder" (the rule N1 used for AAM-LCK-01 and AAM-NAM-01), never the fallback "the financial
 // year". A year row in year-folder mode keeps its year.
 func TestWholeDriveMailsNameTheSourceFolder(t *testing.T) {
@@ -578,6 +578,7 @@ func TestWholeDriveMailsNameTheSourceFolder(t *testing.T) {
 		{"RUN-01 whole drive", "whole_drive", "", faults.CodeRUN01, timeLimit, nil, TimeLimitMailNights, "the source folder"},
 		{"run failure whole drive", "whole_drive", "", faults.CodeTOOL02, n1Failed(faults.CodeTOOL02), nil, 1, "the source folder"},
 		{"run failure year folder", "fy", rfFY, faults.CodeTOOL02, n1Failed(faults.CodeTOOL02), nil, 1, rfFY},
+		{"AUD-01 whole drive", "whole_drive", "", faults.CodeAUD01, store.Terminal{Status: "AUDIT_FAILED", FaultCode: n1Ptr(faults.CodeAUD01)}, nil, 1, "the source folder"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -585,7 +586,11 @@ func TestWholeDriveMailsNameTheSourceFolder(t *testing.T) {
 			g.Cfg.Source.Mode = c.mode
 			for i := 0; i < c.nights; i++ {
 				at := rfNight0.AddDate(0, 0, i)
-				row := n1Row(t, g, "backup", "cloud", c.fy, at, at.Add(30*time.Minute), c.term, c.detail)
+				job := "backup"
+				if c.code == faults.CodeAUD01 {
+					job = "weekly_audit"
+				}
+				row := n1Row(t, g, job, "cloud", c.fy, at, at.Add(30*time.Minute), c.term, c.detail)
 				if err := g.N.OnRunEnd(context.Background(), row, RunEndInfo{}); err != nil {
 					t.Fatal(err)
 				}
