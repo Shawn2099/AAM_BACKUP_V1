@@ -233,7 +233,8 @@ func TestCLK020_SkewedClockSkipsFYActions(t *testing.T) {
 
 // CLK-020 (forward-suspect sub-case): an offline clock that is more than ClockForwardOfflineLimit (8 d)
 // ahead of the newest run start is ForwardSuspect. Maintenance skips FY folders and the deadline step
-// (both gates false), ends SUCCESS (27 s6.2: skip both, end SUCCESS, log WARN), and raises nothing.
+// (both gates false), ends SUCCESS (27 s6.2: skip both, end SUCCESS, log WARN), and raises nothing. The retention purge is skipped too
+// (R2-3: it needs a clock confirmed by internet time).
 func TestCLK020_ForwardSuspectSkipsFYActions(t *testing.T) {
 	now := time.Date(2026, 5, 1, 6, 0, 0, 0, ist)
 	r := fygNewRig(t, now, offlineChecker(t))
@@ -250,8 +251,8 @@ func TestCLK020_ForwardSuspectSkipsFYActions(t *testing.T) {
 	if res.Status != "SUCCESS" || res.Fault != "" {
 		t.Errorf("status %q fault %q, want SUCCESS with no fault", res.Status, res.Fault)
 	}
-	if got := fygStepNames(res); !reflect.DeepEqual(got, []string{"clock", "db_backup", "retention"}) {
-		t.Errorf("executed steps %v, want [clock db_backup retention]: fy_folders and fy_deadline skipped)", got)
+	if got := fygStepNames(res); !reflect.DeepEqual(got, []string{"clock", "db_backup"}) {
+		t.Errorf("executed steps %v, want [clock db_backup]: retention (R2-3: needs a confirmed clock), fy_folders and fy_deadline skipped", got)
 	}
 	if got := fygFolders(t, r.src); len(got) != 0 {
 		t.Errorf("folders %v created on a forward-suspect clock, want none (fyOK false)", got)

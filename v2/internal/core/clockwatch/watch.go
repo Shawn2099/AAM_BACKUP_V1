@@ -65,6 +65,11 @@ type Watcher struct {
 	haveFull     bool
 	lastFullWall time.Time
 	lastFullMono time.Duration
+
+	// jumpUnconfirmed: the last full check saw a clock jump that internet time could not confirm. The quiet
+	// tick then stores no last good time (R2-2): the re-based drift would otherwise let it save the jumped time
+	// one tick later. Cleared by a check that measured internet time.
+	jumpUnconfirmed bool
 }
 
 // New returns a Watcher.
@@ -139,6 +144,9 @@ func (w *Watcher) Tick(ctx context.Context) (paused bool) {
 		return w.full(ctx, now, time.Time{}, clockcheck.ForBackup).Step.Pause
 	}
 	w.rebase(now)
+	if w.jumpUnconfirmed {
+		return false
+	}
 	if st.LastGood.IsZero() || now.Sub(st.LastGood) >= lastGoodEvery {
 		st.LastGood = now
 		if err := w.save(ctx, st, nil, now); err != nil {
@@ -166,6 +174,14 @@ func (w *Watcher) full(ctx context.Context, now, lastStarted time.Time, p clockc
 	f := schedule.ClockFacts{Now: now, LastGood: st.LastGood, Drift: w.drift(now), Internet: m.State, InternetOffset: m.Offset}
 	v := schedule.DecideClock(f)
 	step := schedule.NextClockStep(st.Episode, f, v)
+	if v.Note == schedule.NoteJumpUnconfirmed {
+		w.jumpUnconfirmed = true
+	} else if m.State == schedule.InternetMeasured {
+		w.jumpUnconfirmed = false
+	}
+	if w.jumpUnconfirmed {
+		step.SaveLastGood = false // a run-start or maintenance check must not store the jumped time either
+	}
 	w.rebase(now)
 	w.haveFull, w.lastFullWall = true, now
 	if w.d.Mono != nil {
@@ -262,7 +278,11 @@ func (w *Watcher) load(ctx context.Context) (stored, error) {
 		return st, err
 	}
 	if err := json.Unmarshal([]byte(raw), &st); err != nil {
-		return stored{}, err
+		// A stored value that does not parse can never be repaired by reading it again, and would pause every
+		// backup for ever (R2-6). Start from the zero state (no episode, no last good time); the next save
+		// replaces the bad value. A real read failure above still fails closed.
+		w.d.Log.Warn("clock state corrupt: reset to the zero state", applog.KeyEvent, applog.EvClock, "err", err.Error())
+		return stored{}, nil
 	}
 	return st, nil
 }
