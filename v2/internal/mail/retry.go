@@ -9,6 +9,7 @@ import (
 	"net/textproto"
 	"strings"
 	"syscall"
+	"unicode/utf8"
 )
 
 type errKind int
@@ -105,7 +106,11 @@ func sanitizeErr(err error, password string) string {
 		s = strings.ReplaceAll(s, password, "<redacted>")
 	}
 	if len(s) > 300 {
-		s = s[:300]
+		cut := 300
+		for cut > 0 && !utf8.RuneStart(s[cut]) {
+			cut--
+		}
+		s = s[:cut]
 	}
 	return s
 }

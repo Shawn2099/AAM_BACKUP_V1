@@ -12,10 +12,10 @@ import (
 
 var (
 	reDayDir  = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})$`)
-	reLogFile = regexp.MustCompile(`^(?:aam|watchdog)-(\d{4}-\d{2}-\d{2})\.jsonl$`)
+	reLogFile = regexp.MustCompile(`^(?:(?:aam|watchdog)-)?(\d{4}-\d{2}-\d{2})\.jsonl$`)
 )
 
-// PurgeOlderThan removes dated run_logs folders or dated aam/watchdog log files older than age.
+// PurgeOlderThan removes dated run_logs folders or dated aam/watchdog log files and bare dated flow-trace files (YYYY-MM-DD.jsonl) older than age.
 // Age must be a positive whole number of days (24h multiples). Missing dir returns nil, nil.
 func PurgeOlderThan(dir string, age time.Duration, now time.Time) ([]string, error) {
 	if age <= 0 || age%(24*time.Hour) != 0 {
