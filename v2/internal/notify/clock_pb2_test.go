@@ -212,6 +212,18 @@ func TestPB2ResolvedAfterForwardJumpSentOnce(t *testing.T) {
 	if got := len(rig.Sink.Mails()); got != 2 {
 		t.Fatalf("3 hours of flushes: %d mails, want 2 (RESOLVED once)", got)
 	}
+	// Past closed_at: the sent RESOLVED mail must stay the end of it, also in the hour before closed_at is
+	// reached (review C3: 63 mails without the fix).
+	inc := ntfIncident(t, rig.Env, key)
+	if inc == nil || inc.ClosedAt == nil {
+		t.Fatalf("incident not closed: %+v", inc)
+	}
+	ntfSetClock(rig, inc.ClosedAt.Add(-2*time.Hour))
+	pb2SetClockState(t, rig, schedule.ClockState{LastGood: rig.Env.Clock.Now().Add(-time.Minute)})
+	pb2FlushEveryMinute(t, rig, 4*time.Hour)
+	if got := len(rig.Sink.Mails()); got != 2 {
+		t.Fatalf("flushes up to and past closed_at: %d mails, want 2", got)
+	}
 }
 
 // Existing loop at head (review s4 "hidden breakage"): an incident closed with its RESOLVED mail unsent, then
@@ -291,5 +303,53 @@ func TestPB2BackwardClockNoReminderLoop(t *testing.T) {
 	}
 	if inc := ntfIncident(t, rig.Env, key); inc == nil || inc.Sends != 1 {
 		t.Fatalf("the critical incident with true stamps = %+v, want 1 send (no reminder under the wrong clock)", inc)
+	}
+}
+
+// C1: the clock alert's own 7-day reminder goes out during its open episode; failed sends are tried at most
+// once per MailResendAfter; another critical alert gets no reminder.
+func TestPB2ClockReminderDuringEpisode(t *testing.T) {
+	var fail atomic.Bool
+	rig := newNTFRig(t, ntfRigOpts{alerts: []string{"ops@example.test"}, failSend: &fail})
+	ctx := context.Background()
+	other := notify.IncidentKey("service", "", "", faults.CodeSVC01, "")
+	clk := notify.IncidentKey("clock", "", "", faults.CodeCLK03, "")
+
+	ntfSetClock(rig, pb2True)
+	if err := rig.N.Raise(ctx, notify.Event{Code: faults.CodeSVC01}); err != nil {
+		t.Fatal(err)
+	}
+	back := pb2True.AddDate(0, 0, -2)
+	ntfSetClock(rig, back)
+	st := schedule.ClockState{LastGood: pb2True,
+		Episode: schedule.ClockEpisode{Open: true, Since: back, Reason: schedule.ReasonBehindLastGood, Mailed: true}}
+	pb2SetClockState(t, rig, st)
+	if err := rig.N.Raise(ctx, notify.Event{Code: faults.CodeCLK03, Vars: map[string]string{"skew": "far off"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(rig.Sink.Mails()); got != 2 {
+		t.Fatalf("first mails: %d, want 2", got)
+	}
+	// The clock keeps running behind; 7 days later the clock alert reminds once, the other alert not.
+	ntfSetClock(rig, back.AddDate(0, 0, 7).Add(time.Minute))
+	ntfMustFlush(t, rig)
+	pb2FlushEveryMinute(t, rig, 10*time.Minute)
+	if got := ntfIncident(t, rig.Env, clk).Sends; got != 2 {
+		t.Fatalf("clock alert sends after 7 days = %d, want 2 (one reminder)", got)
+	}
+	if got := ntfIncident(t, rig.Env, other).Sends; got != 1 {
+		t.Fatalf("other alert sends = %d, want 1 (no reminder during the episode)", got)
+	}
+
+	// Another 7 days with failing sends: at most one attempt per 30 minutes.
+	ntfSetClock(rig, rig.Env.Clock.Now().AddDate(0, 0, 7))
+	fail.Store(true)
+	before := pb2Attempts(t, rig, clk)
+	pb2FlushEveryMinute(t, rig, 60*time.Minute)
+	if got := pb2Attempts(t, rig, clk) - before; got < 1 || got > 2 {
+		t.Fatalf("failing reminder attempts in an hour = %d, want 1 or 2", got)
+	}
+	if got := pb2Attempts(t, rig, other); got != 1 {
+		t.Fatalf("other alert attempts = %d, want 1", got)
 	}
 }

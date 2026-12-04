@@ -1137,7 +1137,7 @@ func (n *Notifier) releaseDueHolds(ctx context.Context, now time.Time, tolerate 
 // banner stays set and the rest of the round is skipped (spec 14 s6.11, s6.12 step 4, s10).
 //
 // The clock (PB2, P231): while a clock episode is open, Flush sends first mails only (the clock mail must go
-// out); reminders and RESOLVED retries wait, because their stamps were written under another clock. Otherwise,
+// out, and so does the clock alert's own 7-day reminder); other reminders and RESOLVED retries wait, because their stamps were written under another clock. Otherwise,
 // when the clock is trusted (clockView), a stamp dated more than schedule.FutureTolerance ahead never holds a
 // mail back: it was written while the clock was ahead, and the next attempt writes a true one (TIME-5).
 func (n *Notifier) Flush(ctx context.Context) error {
@@ -1189,7 +1189,7 @@ func (n *Notifier) Flush(ctx context.Context) error {
 			}
 			continue
 		}
-		if inc.LastSentAt != nil && !episodeOpen {
+		if inc.LastSentAt != nil && (!episodeOpen || inc.Class == "clock") {
 			if nextAt, ok := NextRepeatAt(inc.Class, inc.Kind, inc.Critical, *inc.FirstMailedAt, *inc.LastSentAt, inc.Sends); ok {
 				// A last mail dated in the future (clock was ahead) does not put the reminder off (PB2).
 				if !now.Before(nextAt) || schedule.IgnoreFutureStamp(*inc.LastSentAt, now, tolerate) {
@@ -1249,7 +1249,7 @@ func (n *Notifier) flushResolved(ctx context.Context, now time.Time, tolerate bo
 			if err != nil || last == nil || inc.ClosedAt == nil {
 				return false
 			}
-			if closedFuture && last.Kind == "RESOLVED" && last.Outcome == string(mail.SENT) {
+			if last.Kind == "RESOLVED" && last.Outcome == string(mail.SENT) {
 				return true // sent after the close; the query cannot see it because closed_at is in the future
 			}
 			if schedule.IgnoreFutureStamp(last.CreatedAt, now, tolerate) {
