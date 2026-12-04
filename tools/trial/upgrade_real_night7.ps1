@@ -26,7 +26,9 @@ param(
     [switch]$Rollback,
     [switch]$Confirm,
     [switch]$Worker,
-    [switch]$AnyTime   # owner override (2026-12-04, trial box): skip the 10:00-12:30 daytime window; the 22:30-06:00 refusal stays
+    [switch]$AnyTime,  # owner override (2026-12-04, trial box): skip the 10:00-12:30 daytime window; the 22:30-06:00 refusal stays
+    [switch]$AllowNightWindow,  # owner override (2026-12-05, trial box, 2.0.3 upgrade): skip the 22:30-06:00 refusal when the night's runs are done
+    [switch]$ReplacePrev        # an earlier upgrade left aam.exe.prev; this upgrade replaces it (copy it to evidence first)
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'upgrade_common.ps1')
@@ -208,7 +210,7 @@ function Invoke-PreChecks {
     Check $g '-NewAamSha256 given' ($NewAamSha256 -match '^[0-9A-Fa-f]{64}$') $NewAamSha256
     $cur = Get-UpgHash $AamExe
     Check $g 'installed aam.exe is not already build B' ($cur -ne 'absent' -and $cur -ne $NewAamSha256.ToUpperInvariant()) $cur
-    Check $g 'no aam.exe.prev yet (build A would overwrite it)' (-not (Test-Path ($AamExe + '.prev'))) ''
+    Check $g 'no aam.exe.prev yet (build A would overwrite it), or -ReplacePrev' ([bool]$ReplacePrev -or -not (Test-Path ($AamExe + '.prev'))) ''
     $free = (Get-PSDrive C).Free
     Check $g '2 GB free on C:' ($free -gt 2GB) ('{0:N1} GB' -f ($free / 1GB))
     Check $g 'python for the read-only database copy' (Test-Path -LiteralPath $Python) $Python
@@ -419,7 +421,7 @@ if (-not $Worker) {
         "(dry-run notes in $EvidenceDir)"
         exit 0
     }
-    if (Test-UpgNightWindow (Get-Date)) { 'Refused: inside the night window 22:30-06:00.'; exit 1 }
+    if ((Test-UpgNightWindow (Get-Date)) -and -not $AllowNightWindow) { 'Refused: inside the night window 22:30-06:00 (owner override: -AllowNightWindow).'; exit 1 }
     New-Item -ItemType Directory -Force $EvidenceDir | Out-Null
     $wargs = @('-Python', $Python, '-EvidenceDir', $EvidenceDir, '-Confirm', '-Worker')
     if ($Installer) { $wargs += @('-Installer', $Installer) }
@@ -429,6 +431,7 @@ if (-not $Worker) {
     if ($AcceptOpenIncidents) { $wargs += '-AcceptOpenIncidents' }
     if ($PostRun) { $wargs += '-PostRun' }
     if ($AnyTime) { $wargs += '-AnyTime' }
+    if ($ReplacePrev) { $wargs += '-ReplacePrev' }
     if ($Rollback) { $wargs += '-Rollback' }
     $console = Join-Path $EvidenceDir 'worker_console.log'
     $procId = Start-UpgDetached -ScriptPath $PSCommandPath -ScriptArgs $wargs -WorkDir $EvidenceDir -ConsoleLog $console
