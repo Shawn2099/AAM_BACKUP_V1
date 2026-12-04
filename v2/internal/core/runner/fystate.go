@@ -13,15 +13,30 @@ import (
 	"aam/internal/store"
 )
 
-// fyRowShapeMismatch reports whether row cannot run under source.mode: in fy mode every backup row
-// names its FY (spec 07 s5.1 T10, RUN-290). A row that fails this check is FAILED AAM-SYS-13 before
-// any rclone call.
-func (r *Runner) fyRowShapeMismatch(row store.Run) bool {
+// Row shape mismatches (fyRowShapeMismatch): the trace reason of the row's end.
+const (
+	shapeFYMissing  = "fy_missing"      // fy mode, the row names no year
+	shapeLeftoverFY = "layout_leftover" // whole-folder mode, the row names a year (#44)
+)
+
+// fyRowShapeMismatch reports why row cannot run under source.mode, "" when it can: in fy mode every backup row
+// names its FY (spec 07 s5.1 T10, RUN-290); in whole-folder mode no row does (#44: a year row queued before a
+// switch to whole-folder mode would sync the whole source into the year folder). A row that fails this check is
+// FAILED AAM-SYS-13 before any rclone call.
+func (r *Runner) fyRowShapeMismatch(row store.Run) string {
 	if r.d.Config == nil {
-		return false
+		return ""
 	}
 	cfg := r.d.Config()
-	return cfg != nil && cfg.Source.Mode == fy.ModeFY && row.FY == ""
+	switch {
+	case cfg == nil:
+		return ""
+	case cfg.Source.Mode == fy.ModeFY && row.FY == "":
+		return shapeFYMissing
+	case cfg.Source.Mode != fy.ModeFY && row.FY != "":
+		return shapeLeftoverFY
+	}
+	return ""
 }
 
 // prevFYResult is what retirePrevFYInTx did to the previous FY: the FY retired by the row

@@ -110,7 +110,8 @@ func TestPauseRecheckAt(t *testing.T) {
 		{nil, now.Add(ClockRecheck)},
 		{at(7 * time.Hour), now.Add(ClockRecheck)},
 		{at(2 * time.Minute), now.Add(2 * time.Minute)},
-		{at(-time.Minute), now},
+		{at(-time.Minute), now.Add(ClockRecheck)}, // #41: past the deadline, still paused: wait for the next check
+		{at(0), now.Add(ClockRecheck)},
 	}
 	for _, c := range cases {
 		if got := PauseRecheckAt(now, c.deadline); !got.Equal(c.want) {

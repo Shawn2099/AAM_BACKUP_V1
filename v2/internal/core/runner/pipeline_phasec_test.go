@@ -267,13 +267,15 @@ func TestPipe_ClockCannotCheckRuns(t *testing.T) {
 	g.wantNoSnapshotLeft()
 }
 
-// A wrong clock pauses with the critical clock incident (P29); a run still paused at its deadline ends MISSED.
+// A wrong clock pauses with the critical clock incident (P29); a run still paused at its deadline keeps waiting
+// while the clock is wrong, and ends MISSED once the clock passes the gate (#41).
 func TestPipe_WrongClockPausesUntilDeadline(t *testing.T) {
 	nas := nasTarget()
 	woke := false
 	nas.prepare = func(context.Context) error { woke = true; return nil }
+	chk := fcChecker(t, bdT0.Add(48*time.Hour))
 	g := newPipeRig(t, pipeOpts{years: []string{"FY25-26", "FY26-27"}, targets: []target.Target{nas}, realNotify: true,
-		clock: fcChecker(t, bdT0.Add(48*time.Hour))})
+		clock: chk})
 	deadline := bdT0.Add(3 * time.Minute)
 	rows := g.occurrence("nas", &deadline)
 	g.run(context.Background(), rows[0])
@@ -295,10 +297,26 @@ func TestPipe_WrongClockPausesUntilDeadline(t *testing.T) {
 	if p := clockPause(t, g); p == nil || !p.Paused || p.Kind != "SKEWED" || p.Reason != "clock_wrong" {
 		t.Fatalf("clock_pause = %+v", p)
 	}
+	// #41: at the deadline the clock is still wrong, so the budget is not judged: the rows wait for the next
+	// check (not at once, so the worker does not spin) and the open clock incident is the alert.
 	g.env.Clock.Set(deadline)
 	g.run(context.Background(), g.row(rows[0].ID))
 	for _, r := range rows {
+		got := g.row(r.ID)
+		if got.Status != "QUEUED" || got.NotBefore == nil || !got.NotBefore.Equal(deadline.Add(guard.ClockRecheck)) {
+			t.Fatalf("row %d at the deadline on a wrong clock = %s not_before %v, want QUEUED until %v",
+				r.ID, got.Status, got.NotBefore, deadline.Add(guard.ClockRecheck))
+		}
+	}
+	// The clock is put right: the gate lets the run go, and the rows past their deadline end MISSED.
+	g.env.Clock.Set(deadline.Add(guard.ClockRecheck))
+	*chk = *fcChecker(t, g.env.Clock.Now())
+	g.run(context.Background(), g.row(rows[0].ID))
+	for _, r := range rows {
 		g.wantStatus(r.ID, "MISSED", "budget", faults.CodeRUN03)
+	}
+	if woke {
+		t.Fatal("the destination was woken for rows already past their deadline")
 	}
 	checkTrace(t, g.traceRecs())
 }

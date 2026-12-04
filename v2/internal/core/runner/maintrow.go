@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"time"
 
 	"aam/internal/applog"
@@ -37,7 +38,7 @@ func (r *Runner) executeMaintenanceRow(ctx context.Context, row store.Run, now t
 			RunDir:    rdir.Path,
 		})
 	}); err != nil {
-		r.d.Log.Error("mark running failed", applog.KeyEvent, applog.EvRunStart, applog.KeyRunID, row.ID, "err", err.Error())
+		r.markRunningFailed(ctx, row, rdir.Path, err)
 		return
 	}
 
@@ -100,7 +101,7 @@ func (r *Runner) executeReportRow(ctx context.Context, row store.Run, now time.T
 		}
 		return tx.SetPhase(ctx, row.ID, "run")
 	}); err != nil {
-		r.d.Log.Error("mark running failed", applog.KeyEvent, applog.EvRunStart, applog.KeyRunID, row.ID, "err", err.Error())
+		r.markRunningFailed(ctx, row, rdir.Path, err)
 		return
 	}
 
@@ -128,4 +129,13 @@ func (r *Runner) executeReportRow(ctx context.Context, row store.Run, now time.T
 		term.FaultCode = ptrStr(fault)
 	}
 	_ = r.finishTerminal(ctx, row, term, false)
+}
+
+// markRunningFailed handles a light row whose RUNNING state could not be written: the row stays QUEUED, its new,
+// empty run folder goes, and the worker waits a tick before it picks the row again, so a store that cannot be
+// written neither spins the worker nor leaves a folder per attempt (#40, as startRow does for backups).
+func (r *Runner) markRunningFailed(ctx context.Context, row store.Run, dir string, err error) {
+	r.d.Log.Error("mark running failed", applog.KeyEvent, applog.EvRunStart, applog.KeyRunID, row.ID, "err", err.Error())
+	_ = os.Remove(dir)
+	_ = r.d.Sleep(ctx, TickInterval)
 }

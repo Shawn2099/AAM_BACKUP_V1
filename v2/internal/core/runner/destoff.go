@@ -99,6 +99,9 @@ func (r *Runner) skipOffTarget(ctx context.Context, row store.Run) bool {
 		sp.end(flowtrace.Fail, "dest_off_not_recorded", nil)
 		r.d.Log.Error("queued run of a switched-off destination not ended", applog.KeyEvent, applog.EvRunEnd,
 			applog.KeyRunID, row.ID, applog.KeyTarget, row.Target, "err", werr.Error())
+		// The rows stay QUEUED: wait a tick before the worker picks them again, so a store that cannot be
+		// written does not make it spin (#40).
+		_ = r.d.Sleep(ctx, TickInterval)
 		return true
 	}
 	sp.end(flowtrace.Skip, status.ReasonDestOff, map[string]any{"ended": ended})

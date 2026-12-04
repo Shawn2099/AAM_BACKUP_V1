@@ -3,7 +3,9 @@ package runner
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -191,21 +193,58 @@ func (r *Runner) Wake() {
 	}
 }
 
-// Run starts the heavy and light workers and blocks until ctx is cancelled and both stop cleanly.
+// WorkerPanic is a panic in one of the runner's worker goroutines, raised again by Run in the caller's goroutine
+// (#48): Value is what the worker panicked with, Stack the worker's stack at the panic.
+type WorkerPanic struct {
+	Worker string // "heavy" or "light"
+	Value  any
+	Stack  []byte
+}
+
+func (p *WorkerPanic) Error() string {
+	return fmt.Sprintf("runner %s worker panic: %v", p.Worker, p.Value)
+}
+
+// Run starts the heavy and light workers and blocks until ctx is cancelled and both stop cleanly. A panic in a
+// worker (maintenance, reports, audit and notify calls all run inside them) stops the other worker, and Run then
+// panics with a *WorkerPanic in the caller's goroutine, where the service's panic guard logs it (#48).
 func (r *Runner) Run(ctx context.Context) error {
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var (
+		wg    sync.WaitGroup
+		mu    sync.Mutex
+		first *WorkerPanic
+	)
+	worker := func(name string, fn func()) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() {
+				if rec := recover(); rec != nil {
+					mu.Lock()
+					if first == nil {
+						first = &WorkerPanic{Worker: name, Value: rec, Stack: debug.Stack()}
+					}
+					mu.Unlock()
+					cancel()
+				}
+			}()
+			fn()
+		}()
+	}
+	worker("heavy", func() {
 		// P151, ARCHITECTURE s5: at service start, delete the recorded leftover snapshots before the first run.
 		r.StartupSnapshotCleanup(ctx)
 		r.workerLoop(ctx, heavyJobs, r.heavyWake, false)
-	}()
-	go func() {
-		defer wg.Done()
+	})
+	worker("light", func() {
 		r.workerLoop(ctx, lightJobs, r.lightWake, true)
-	}()
+	})
 	wg.Wait()
+	if first != nil {
+		panic(first)
+	}
 	return nil
 }
 

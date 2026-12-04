@@ -18,6 +18,7 @@ import (
 	"aam/internal/core/maint"
 	"aam/internal/core/runner"
 	"aam/internal/core/status"
+	"aam/internal/core/target"
 	"aam/internal/store"
 	"aam/internal/testsupport/tempenv"
 )
@@ -38,7 +39,9 @@ func newD238Rig(t *testing.T) *d238Rig {
 	rep := &auDispReport{status: "SUCCESS"}
 	mt := &fakeMaint{res: maint.Result{Status: maint.StatusSuccess}}
 	logs := &bytes.Buffer{}
-	d := auDispDeps(env, &cfg, nil, &fakeNotifier{})
+	// The cloud target exists: since #41 a backup row's budget is judged after the clock gate, and a row whose
+	// target is not configured fails before it (AAM-SYS-13) whatever its deadline.
+	d := auDispDeps(env, &cfg, map[string]target.Target{"cloud": realStubTarget{name: "cloud"}}, &fakeNotifier{})
 	d.Report = rep.run
 	d.Maint = mt
 	d.Log = slog.New(slog.NewTextHandler(logs, nil))

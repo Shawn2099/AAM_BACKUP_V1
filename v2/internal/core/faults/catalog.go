@@ -116,6 +116,15 @@ var catalog = []Fault{
 		Steps: []string{"If the {target} was turned off on purpose: open the dashboard and approve closing these problems.", "If not, turn its schedule back on in Settings, or call support."},
 		Vars:  []string{"target", "when", "faults"},
 	},
+	{
+		// #19, P260: a destination that holds one source layout blocks backups in the other.
+		Code: CodeDST15, Title: "Source layout changed", Kind: KindAction, Status: "BLOCKED target", Retry: "no", Class: "blocked",
+		Who:   []Who{WhoYou, WhoSupport},
+		What:  "The source layout was changed from year folders to whole folder (or the reverse). {dest} holds the other layout, so nothing was changed.",
+		Risk:  "Nothing was copied or deleted. The backup already at {dest} is kept as it is.",
+		Steps: []string{"If the layout was changed by mistake: set it back, and the next backup runs as before.", "If the change is wanted: point this destination at a new, empty folder or prefix, then approve it on the dashboard. Call support if unsure."},
+		Vars:  []string{"dest"},
+	},
 
 	// NAS
 	{
