@@ -17,8 +17,8 @@ import (
 // runFactsRunEnd turns the facts a finished backup row records in detail_json into incidents (P43/P45 large
 // deletion, P147 changed source volume, P54 without a snapshot, ARCHITECTURE s6 skipped files and A6 one mail
 // per run). The rules are in RunFactsDecide; this gathers the inputs and applies the result. Every part runs even
-// when another fails; the errors are joined.
-func (n *Notifier) runFactsRunEnd(ctx context.Context, run store.Run) error {
+// when another fails; the errors are joined. replay (#57, SweepUnnotified) raises only: no incident is closed.
+func (n *Notifier) runFactsRunEnd(ctx context.Context, run store.Run, replay bool) error {
 	if run.Job != "backup" || run.Target == "" {
 		return nil
 	}
@@ -68,6 +68,9 @@ func (n *Notifier) runFactsRunEnd(ctx context.Context, run store.Run) error {
 	}
 
 	out := RunFactsDecide(in)
+	if replay {
+		out.SerialClose, out.SnapshotClose, out.SkippedClose, out.NamesClose = false, false, false, false
+	}
 	runID := run.ID
 	target := faults.TargetPhrase(run.Target)
 
@@ -80,7 +83,9 @@ func (n *Notifier) runFactsRunEnd(ctx context.Context, run store.Run) error {
 		// One incident per destination, year and night, so a retry on the same night does not mail again.
 		errs = append(errs, n.Raise(ctx, Event{Code: faults.CodeDEL01, Target: run.Target, FY: run.FY, Extra: nightOf(run.ScheduledFor), RunID: &runID, Vars: vars}))
 	}
-	errs = append(errs, n.closeDeletionNotices(ctx, run, deletionKey(run)))
+	if !replay {
+		errs = append(errs, n.closeDeletionNotices(ctx, run, deletionKey(run)))
+	}
 
 	if out.Serial {
 		// One source for every destination: the key has no target or year, and the new serial, so a later night

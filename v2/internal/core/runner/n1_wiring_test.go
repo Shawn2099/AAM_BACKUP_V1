@@ -13,10 +13,13 @@ import (
 	"aam/internal/config"
 	"aam/internal/core/faults"
 	"aam/internal/core/runner"
+	"aam/internal/core/status"
 	"aam/internal/mail"
 	"aam/internal/notify"
+	"aam/internal/report"
 	"aam/internal/secrets"
 	"aam/internal/store"
+	"aam/internal/testsupport/tempenv"
 )
 
 // killedNotifier forwards to the real notifier, but the first OnRunEnd is lost, as when the service is killed
@@ -164,5 +167,61 @@ func TestN1Wiring_WholeDriveLockedFileRaisesLCK01(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("no AAM-LCK-01 mail among %d", len(*g.mails))
+	}
+}
+
+// #56, incident part, through the real runReportRow: a weekly report whose mail failed (AAM-MAIL-02 from the
+// report runner) ends FAILED and the real notifier opens one dashboard incident (class "mail", no alert mail); the
+// next weekly report that is sent closes it. The retry (R1) is not part of this package.
+func TestN1Wiring_ReportMailFailureIncident(t *testing.T) {
+	env := tempenv.New(t, tempenv.Options{})
+	cfg := auDispConfig(env)
+	cfg.Notifications.Alerts = []string{"alerts@example.test"}
+	sends := 0
+	ntf := notify.New(notify.Deps{
+		DB:      env.DB,
+		Config:  func() *config.Config { return &cfg },
+		Secrets: func() (secrets.Secrets, error) { return secrets.Secrets{SMTPPassword: "pw"}, nil },
+		Send: func(context.Context, mail.Settings, string, mail.Mail) mail.Result {
+			sends++
+			return mail.Result{Outcome: mail.SENT, Attempts: 1}
+		},
+		EventLog: nopEventLog{},
+		Paths:    env.Paths,
+		Now:      env.Clock.Now,
+	})
+	d := auDispDeps(env, &cfg, nil, ntf)
+	outcome := [2]string{string(status.Failed), faults.CodeMAIL02}
+	d.Report = func(context.Context, report.Kind, time.Time) (string, string) { return outcome[0], outcome[1] }
+	r, err := runner.New(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fg, err := r.RunForeground(context.Background(), runner.ManualRequest{Job: "weekly_report", Actor: "cli:test"})
+	if err != nil || len(fg.RowIDs) != 1 {
+		t.Fatalf("RunForeground = %+v, %v", fg, err)
+	}
+	row, _ := env.DB.GetRun(context.Background(), fg.RowIDs[0])
+	if row.Status != string(status.Failed) || row.FaultCode == nil || *row.FaultCode != faults.CodeMAIL02 {
+		t.Fatalf("row = %s %v", row.Status, row.FaultCode)
+	}
+	inc, err := env.DB.OpenIncidents(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inc) != 1 || inc[0].Class != "mail" || inc[0].FaultCode != faults.CodeMAIL02 || inc[0].Job != "weekly_report" ||
+		inc[0].LastRunID == nil || *inc[0].LastRunID != row.ID {
+		t.Fatalf("incidents = %+v, want one mail incident of the report row", inc)
+	}
+	if sends != 0 {
+		t.Fatalf("alert mails = %d, want 0 (dashboard incident)", sends)
+	}
+	env.Clock.Advance(time.Hour)
+	outcome = [2]string{string(status.Success), ""}
+	if _, err := r.RunForeground(context.Background(), runner.ManualRequest{Job: "weekly_report", Actor: "cli:test"}); err != nil {
+		t.Fatal(err)
+	}
+	if inc, _ := env.DB.OpenIncidents(context.Background(), nil); len(inc) != 0 {
+		t.Fatalf("incidents after a sent report = %+v", inc)
 	}
 }

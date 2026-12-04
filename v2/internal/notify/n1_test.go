@@ -257,28 +257,84 @@ func TestN1_SweepAfterUpgradeMailsNothingTwice(t *testing.T) {
 func TestN1_ReplayDoesNotCloseNewerIncidents(t *testing.T) {
 	g := newRfRig(t)
 	ctx := context.Background()
-	pass := map[string]any{"verdicts": []map[string]string{{"guard": "TARGET", "verdict": "PASS"}}}
+	// The old row passed the destination guard and saw the recorded source volume: both would close an
+	// incident if it were a live run end.
+	pass := map[string]any{"verdicts": []map[string]string{{"guard": "TARGET", "verdict": "PASS"}},
+		"source_volume": map[string]any{"current": "OLD-0001", "recorded": "OLD-0001", "verdict": guard.SerialSame}}
 	old := n1Row(t, g, "backup", "cloud", "FY25-26", rfNight0, rfNight0.Add(time.Hour), n1Failed(faults.CodeCLD01), pass)
 	blocked := n1Row(t, g, "backup", "cloud", rfFY, rfNight0, rfNight0.Add(2*time.Hour),
 		store.Terminal{Status: "BLOCKED", StatusReason: "target", FaultCode: n1Ptr(faults.CodeDST07)}, nil)
 	if err := g.N.OnRunEnd(ctx, blocked, RunEndInfo{}); err != nil {
 		t.Fatal(err)
 	}
-	if inc := g.openAll(t); len(inc) != 1 || inc[0].Class != "blocked" {
+	// A changed source volume seen since by another row: one incident without destination or year.
+	if err := g.N.Raise(ctx, Event{Code: faults.CodeSRC05, Extra: "NEW-0001", RunID: &blocked.ID, Vars: map[string]string{"source": `D:\Data`}}); err != nil {
+		t.Fatal(err)
+	}
+	if inc := g.openAll(t); len(inc) != 2 {
 		t.Fatalf("incidents = %+v", inc)
 	}
 	g.Env.Clock.Advance(time.Hour)
 	if n := g.sweep(t); n != 1 {
 		t.Fatalf("sweep replayed %d rows, want 1 (the old row)", n)
 	}
-	var classes []string
+	got := map[string]bool{}
 	for _, inc := range g.openAll(t) {
-		classes = append(classes, inc.Class+":"+inc.FaultCode)
+		got[inc.Class+":"+inc.FaultCode] = true
 	}
-	if strings.Join(classes, ",") != "blocked:"+faults.CodeDST07+",run_failed:"+faults.CodeCLD01 && strings.Join(classes, ",") != "run_failed:"+faults.CodeCLD01+",blocked:"+faults.CodeDST07 {
-		t.Fatalf("open incidents = %v; the replay must raise its own and close nothing", classes)
+	for _, want := range []string{"blocked:" + faults.CodeDST07, "serial:" + faults.CodeSRC05, "run_failed:" + faults.CodeCLD01} {
+		if !got[want] {
+			t.Errorf("open incidents %v lack %s: the replay must raise its own and close nothing", got, want)
+		}
 	}
-	_ = old
+	if inc := g.openAll(t); len(inc) != 3 {
+		t.Fatalf("open incidents = %d, want 3", len(inc))
+	}
+	if r, _ := g.Env.DB.GetRun(ctx, old.ID); !strings.Contains(r.DetailJSON, `"notified":true`) {
+		t.Fatalf("replayed row not marked: %s", r.DetailJSON)
+	}
+}
+
+// An incident of another fault that names the row (AAM-FY-04, raised by the runner before the run end) is not
+// the row's own incident: the row is still swept.
+func TestN1_SweepIgnoresOtherIncidentsNamingTheRow(t *testing.T) {
+	g := newRfRig(t)
+	ctx := context.Background()
+	row := n1Row(t, g, "backup", "cloud", rfFY, rfNight0, rfNight0.Add(time.Hour), n1Failed(faults.CodeCLD01), nil)
+	if err := g.N.Raise(ctx, Event{Code: faults.CodeFY04, Target: "cloud", FY: "FY25-26", RunID: &row.ID,
+		Vars: map[string]string{"fy": "FY25-26", "target": "cloud", "deadline": "04-30", "last_good": "-"}}); err != nil {
+		t.Fatal(err)
+	}
+	g.Env.Clock.Advance(time.Hour)
+	if n := g.sweep(t); n != 1 {
+		t.Fatalf("sweep replayed %d rows, want 1", n)
+	}
+	var own int
+	for _, inc := range g.openAll(t) {
+		if inc.FaultCode == faults.CodeCLD01 && inc.LastRunID != nil && *inc.LastRunID == row.ID {
+			own++
+		}
+	}
+	if own != 1 {
+		t.Fatalf("own incidents = %d, want 1", own)
+	}
+}
+
+// A FAILED row without a fault code is raised as AAM-SYS-13; that incident counts as the row's own.
+func TestN1_SweepCountsSYS13AsOwnIncident(t *testing.T) {
+	g := newRfRig(t)
+	ctx := context.Background()
+	row := n1Row(t, g, "backup", "cloud", rfFY, rfNight0, rfNight0.Add(time.Hour), store.Terminal{Status: "FAILED", StatusReason: "fault"}, nil)
+	if err := g.N.OnRunEnd(ctx, row, RunEndInfo{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.Env.DB.ExecWriterForTest(ctx, `UPDATE runs SET detail_json = '{}'`); err != nil {
+		t.Fatal(err)
+	}
+	g.Env.Clock.Advance(time.Hour)
+	if n := g.sweep(t); n != 0 {
+		t.Fatalf("sweep replayed %d rows, want 0", n)
+	}
 }
 
 // ---- #64 -----------------------------------------------------------------------------------------------------

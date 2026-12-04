@@ -211,9 +211,10 @@ func (n *Notifier) OnRunEnd(ctx context.Context, run store.Run, info RunEndInfo)
 	return n.onRunEnd(ctx, run, info, false)
 }
 
-// onRunEnd is OnRunEnd. replay is the sweep of a row whose end may never have been handled (#57): it does not
-// close incidents, because a replayed row is older than the rows that opened or closed them since (an incident
-// without a year, such as the destination guard's, is shared by every year's rows).
+// onRunEnd is OnRunEnd. replay is the sweep of a row whose end may never have been handled (#57): it raises but
+// closes no incident (step 2, step 3 and the closes of the run facts), because a replayed row may be older than
+// the rows that opened those incidents since (an incident without a year or destination, such as the destination
+// guard's, the changed source volume's or the snapshot's, is shared by several rows).
 func (n *Notifier) onRunEnd(ctx context.Context, run store.Run, info RunEndInfo, replay bool) error {
 	if n.d.DB == nil {
 		return nil
@@ -286,7 +287,7 @@ func (n *Notifier) handleRunEnd(ctx context.Context, run store.Run, info RunEndI
 	// 6. The run facts of a backup row: large deletion, changed source volume, without a snapshot, and the
 	// skipped files at 3 nights (one incident listing the paths, A6). Runs after the raise, as in 14 s6.1; a
 	// failure here is logged and never stops the rest of OnRunEnd.
-	if err := n.runFactsRunEnd(ctx, run); err != nil && n.d.Log != nil {
+	if err := n.runFactsRunEnd(ctx, run, replay); err != nil && n.d.Log != nil {
 		n.d.Log.Warn("run facts check failed", "run_id", run.ID, "error", err.Error())
 	}
 
@@ -349,7 +350,7 @@ func (n *Notifier) SweepUnnotified(ctx context.Context, now time.Time) (int, err
 	if n.d.DB == nil {
 		return 0, nil
 	}
-	rows, err := n.d.DB.UnalertedFailures(ctx, now.Add(-SweepWindow))
+	rows, err := n.d.DB.UnalertedFailures(ctx, now.Add(-SweepWindow), faults.CodeSYS13)
 	if err != nil {
 		return 0, err
 	}
