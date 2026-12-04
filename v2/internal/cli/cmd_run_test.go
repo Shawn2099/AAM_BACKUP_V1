@@ -292,6 +292,28 @@ func TestCLI008_RunAlreadyQueued(t *testing.T) {
 	}
 }
 
+// F-6 (scale test F2): with the service stopped, a QUEUED row of the same (job, target) (for example the
+// transport retry a failed foreground run leaves for the service, 07 s6.17) makes RunForeground return ErrBusy.
+// That refusal is by design (no second run beside a queued one); the CLI maps it to the already-queued text and
+// says the service runs the waiting row (07 s6.17 "the cli maps it to already queued"), not a raw runner error.
+func TestF6_RunForegroundBusyIsAlreadyQueued(t *testing.T) {
+	h := newRunHarness(t, "", "stopped")
+	h.ops.fgErr = runner.ErrBusy
+
+	if code := runCLI(t, h.env, "run", "backup", "--target", "cloud"); code != cli.ExitFail {
+		t.Fatalf("exit=%d, want %d", code, cli.ExitFail)
+	}
+	msg := h.out.String() + h.errb.String()
+	for _, want := range []string{"A backup of cloud is already waiting or running. Nothing was run.", "Start the service"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("message = %q, want %q", msg, want)
+		}
+	}
+	if strings.Contains(msg, "Run failed") || strings.Contains(msg, "runner:") {
+		t.Errorf("raw runner error printed: %q", msg)
+	}
+}
+
 // CLI-009 (run row, 22 s6.2 steps 4, 6, 7): service stopped, backup -> AcquireLock, RunForeground (no Enqueue
 // from the CLI), one per-row line, exit 0, lock released. The Sweep-before-Enqueue order inside RunForeground
 // is the runner's test (07 s6.17), not visible here.

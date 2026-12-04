@@ -13,6 +13,19 @@ import (
 	"aam/internal/paths"
 )
 
+// A7: last_good_alerts.json gets the same protection as the other data files. No data file gets its own ACL
+// (secrets.RestrictFile has no production caller; only the TLS key gets winsys.SetKeyACL): secrets.dpapi,
+// config.toml, aam.db and last_good_alerts.json sit directly in Root and inherit its SYSTEM + Administrators
+// ACL (setup.ApplyRootACL, (OI)(CI), inheritance from above removed). This locks that placement.
+func TestA7_LastGoodAlertsInheritsRootACLLikeSecrets(t *testing.T) {
+	p := paths.New(filepath.Join(t.TempDir(), "AAM"), t.TempDir())
+	for _, f := range []string{p.LastGoodAlerts(), p.Secrets(), p.Config(), p.DB()} {
+		if filepath.Dir(f) != p.Root {
+			t.Errorf("%s is not directly in Root %s", f, p.Root)
+		}
+	}
+}
+
 // TestPTH001_RegistryPaths verifies every path method matches 03 s10.1.
 func TestPTH001_RegistryPaths(t *testing.T) {
 	root := filepath.Join("C:", "ProgramData", "AAM")

@@ -163,6 +163,12 @@ func DiskSpace(string) (total, free int64, err error) { return 0, 0, errNotWindo
 // ReadADPaths has no registry off Windows; no paths are set.
 func ReadADPaths() (ADPaths, error) { return ADPaths{}, nil }
 
+// LongPathsEnabled has no registry off Windows; the caller reports the value as unread.
+func LongPathsEnabled() (bool, error) { return false, errNotWindows }
+
+// EnableLongPaths has no registry off Windows.
+func EnableLongPaths() error { return errNotWindows }
+
 // DHCPEnabled has no interface table off Windows; DHCP is reported as not enabled.
 func DHCPEnabled(net.IP) (bool, error) { return false, nil }
 

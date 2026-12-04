@@ -86,6 +86,27 @@ func TestNASConnectRow(t *testing.T) {
 	}
 }
 
+// F-7: nas_connect shows the login as WNet receives it: a bare nas.username qualified with the NAS host.
+func TestF7_NASConnectShowsEffectiveLogin(t *testing.T) {
+	for _, tc := range []struct {
+		user, want string
+		err        error
+		state      State
+	}{
+		{"aambackup", `login nas\aambackup is accepted`, nil, Pass},
+		{`NASBOX\aambackup`, `login NASBOX\aambackup is accepted`, nil, Pass},
+		{"aambackup", `refused the backup login nas\aambackup`, ErrNASRefused, Fail},
+		{"", "login of the service is accepted", nil, Pass},
+	} {
+		cfg := goodNASConfig()
+		cfg.Username = tc.user
+		f, n := nasFixture(t, cfg)
+		n.connectErr = tc.err
+		got := wantRow(t, runNAS(f, n), "nas_connect", tc.state)
+		wantContains(t, got, tc.want)
+	}
+}
+
 func TestNASWriteRow(t *testing.T) {
 	cases := []struct {
 		name string

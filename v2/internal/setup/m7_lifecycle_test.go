@@ -40,9 +40,20 @@ type lifecycleFakeWin struct {
 	startErr error
 	lastSvc  winsys.InstallSpec
 	recovery []winsys.RecoveryAction
+	lpErr    error // scripted EnableLongPaths error (P245)
 }
 
 func (f *lifecycleFakeWin) IsElevated() bool { return f.elevated }
+
+// The long-path methods are overridden so the embedded RealWin never reads or writes the real registry (P245).
+func (f *lifecycleFakeWin) LongPathsEnabled() (bool, error) {
+	f.ops = append(f.ops, "long_paths_read")
+	return false, nil
+}
+func (f *lifecycleFakeWin) EnableLongPaths() error {
+	f.ops = append(f.ops, "long_paths_write")
+	return f.lpErr
+}
 func (f *lifecycleFakeWin) ApplyACL(context.Context, [][]string) error {
 	return nil
 }

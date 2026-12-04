@@ -46,7 +46,9 @@ About 366 GB on the whole drive; the first upload is the current year folder's s
 
 Answers, in page order: firm name; bucket and folder in the bucket (empty folder = bucket root); **source = the drive root that holds the FY folders (client: `D:\`), never a year folder; never choose "whole folder or drive" in the wizard (P241)**; source layout **year folders** (the default, P213); key file; mail account, app password, sender; alert list (**with our support address**) and report list; dashboard admin password (10 or more characters) and optional viewer; NAS path, user (**`NASHOST\user`, never a bare name**: Win32 1312), password, "shut down after backup" (off unless proof 5 passed); NAS wake MAC and broadcast (both or neither; leave both empty until proof 5 has passed, step J). Schedules are not asked: 23:00 is the default (P193).
 
+- [ ] NAS user entered as `NASNAME\user` (the NAS computer name, for example `nas-server\aambackup`), never a bare `aambackup` (Windows error 1312, F-7). A bare name is qualified with the NAS computer name; with an IP in the NAS path a bare name is sent unchanged, so give `NASNAME\user`.
 - [ ] Install report read, every `!!! WARNING` block explained (`%ProgramData%\AAM\install-report-<time>.txt`). A failed check does not stop the install (P197).
+- [ ] Report line `long_paths: done` or `unchanged` (P245: Windows long paths enabled). `warning` means the registry write failed: set `HKLM\SYSTEM\CurrentControlSet\Control\FileSystem\LongPathsEnabled = 1` by hand; backups work without it.
 - [ ] Service `AamBackup` runs as LocalSystem, automatic (delayed); task `\AAM\Watchdog` present.
 - [ ] Answers file gone; key file deleted from the server (`C:\aam_stage\gcs-key.json`); no other copy of secrets.
 - [ ] Long paths (P245, built on branch `fix-install-hygiene`): the installer sets `LongPathsEnabled=1` machine-wide; uninstall does not undo it; a GPO set to Disabled would turn it off. The client is told.
@@ -60,7 +62,7 @@ Answers, in page order: firm name; bucket and folder in the bucket (empty folder
 
 ## F. Doctor
 
-- [ ] `aam doctor` as the service account (SYSTEM one-shot task: run `tools/client/doctor_as_system.ps1` from the install pack; output in `%ProgramData%\AAM\doctor_system_<time>.txt`; the task removes itself): **0 fail.** Expected warnings: no database backup yet; network address if DHCP.
+- [ ] `aam doctor` as the service account (SYSTEM one-shot task: run `tools/client/doctor_as_system.ps1` from the install pack; output in `%ProgramData%\AAM\doctor_system_<time>.txt`; the task removes itself): **0 fail.** Expected warnings: no database backup yet; network address if DHCP. Row `long_paths` PASS; row `nas_connect` names the NAS login as used (`NASNAME\user`).
 
 ## G. Mail test (`RUNBOOK.md` section 4)
 

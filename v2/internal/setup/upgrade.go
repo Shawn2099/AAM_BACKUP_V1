@@ -372,6 +372,10 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) (res Result) {
 	}
 	steps = append(steps, StepResult{Name: "windows_objects", State: "done"})
 
+	// P245: enable Windows long paths. A failed write is a warning only; it never aborts the upgrade (P197).
+	lpStep, lpWarned := EnsureLongPaths(d.Win)
+	steps = append(steps, lpStep)
+
 	// 8. StartService and run quick doctor.
 	if err := d.Win.StartService(winsys.ServiceName); err != nil {
 		return abort("start_service", err, hadAam, hadRclone)
@@ -389,5 +393,5 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) (res Result) {
 		}
 	}
 
-	return Result{Exit: 0, Steps: steps, Report: formatReport(steps)}
+	return Result{Exit: 0, Warned: lpWarned, Steps: steps, Report: formatReport(steps)}
 }

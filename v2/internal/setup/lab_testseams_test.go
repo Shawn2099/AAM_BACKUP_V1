@@ -21,6 +21,8 @@ type labWin struct {
 }
 
 func (*labWin) IsElevated() bool                                { return true }
+func (*labWin) LongPathsEnabled() (bool, error)                 { return false, nil }
+func (*labWin) EnableLongPaths() error                          { panic("a lab install must not write the long-path setting") }
 func (*labWin) DeleteLocalUser(string) error                    { return nil }
 func (*labWin) ApplyACL(context.Context, [][]string) error      { return nil }
 func (*labWin) RegisterEventSource(string) error                { return nil }
@@ -121,5 +123,9 @@ func TestLabSkipsStaleRemoval(t *testing.T) {
 	steps, warned := RemoveStale(&labWin{})
 	if warned || len(steps) != 1 || steps[0].Detail != "skipped (lab)" || steps[0].State != "skipped" {
 		t.Fatalf("steps %+v warned %v", steps, warned)
+	}
+	// P245: a lab build does not change the machine-wide long-path setting (labWin panics on a write).
+	if st, w := EnsureLongPaths(&labWin{}); w || st.State != "skipped" || st.Detail != "skipped (lab)" {
+		t.Fatalf("long paths in a lab: %+v warned %v", st, w)
 	}
 }

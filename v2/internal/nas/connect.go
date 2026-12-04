@@ -57,7 +57,7 @@ func (s *SMB) connect(log *slog.Logger) error {
 			return &target.FaultError{Code: faults.CodeNAS03, Retryable: false, Detail: "no NAS password stored"}
 		}
 		s.setPassword(p)
-		user, pw = s.opts.Username, p
+		user, pw = s.LoginUser(), p
 	} else {
 		s.setPassword("")
 	}

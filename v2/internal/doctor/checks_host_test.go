@@ -163,7 +163,11 @@ type fakeHost struct {
 	ad      winsys.ADPaths
 	adErr   error
 	adCalls int
+	lpOn    bool
+	lpErr   error
 }
+
+func (f *fakeHost) LongPathsEnabled() (bool, error) { return f.lpOn, f.lpErr }
 
 func (f *fakeHost) IsDomainController(context.Context) (bool, error) { return f.isDC, f.dcErr }
 func (f *fakeHost) TimeServiceStatus(context.Context) (winsys.TimeServiceStatus, error) {
@@ -202,8 +206,21 @@ func TestHostRows(t *testing.T) {
 				t.Errorf("%s should be full mode only", r.id)
 			}
 		}
-		if strings.Join(ids, ",") != "time_source,shadow_storage,dc_paths" {
+		if strings.Join(ids, ",") != "time_source,shadow_storage,dc_paths,long_paths" {
 			t.Errorf("ids = %v", ids)
+		}
+	})
+	// P245: long paths on is PASS, off or unreadable is WARN.
+	t.Run("long paths", func(t *testing.T) {
+		for _, tc := range []struct {
+			on   bool
+			err  error
+			want State
+		}{{true, nil, Pass}, {false, nil, Warn}, {false, errors.New("denied"), Warn}} {
+			got := checkLongPaths(ctx, hostState(&fakeHost{lpOn: tc.on, lpErr: tc.err}, `D:\Data`))
+			if got.State != tc.want || len(got.Message) > maxMessageLen {
+				t.Errorf("on=%v err=%v: got %s %q", tc.on, tc.err, got.State, got.Message)
+			}
 		}
 	})
 	t.Run("dc with ntds in source fails", func(t *testing.T) {

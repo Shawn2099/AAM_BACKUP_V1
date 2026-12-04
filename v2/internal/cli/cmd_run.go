@@ -200,6 +200,16 @@ func runForeground(ctx context.Context, env Env, req runner.ManualRequest, heavy
 	case errors.Is(err, context.Canceled):
 		fmt.Fprintln(env.Stdout, "Stopped.")
 		return ExitFail
+	case errors.Is(err, runner.ErrBusy):
+		// F-6 (07 s6.17): a QUEUED row of this (job, target), such as the transport retry a failed run leaves
+		// for the service, is waiting. It is not doubled; the service runs it (or ends it at its deadline).
+		subject := req.Job
+		if req.Target != "" {
+			subject += " of " + req.Target
+		}
+		fmt.Fprintf(env.Stderr, "A %s is already waiting or running. Nothing was run.\n", subject)
+		fmt.Fprintf(env.Stderr, "Start the service (sc start %s) to run the waiting one, or check the runs on the dashboard.\n", winsys.ServiceName)
+		return ExitFail
 	case errors.Is(err, store.ErrReaderVersion):
 		return dbNewer(env, err)
 	case err != nil:
