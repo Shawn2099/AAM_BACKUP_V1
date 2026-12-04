@@ -9,9 +9,79 @@ As of 2026-12-03, branch `aam-rclone-go`. The code was reviewed at commit `6c73b
 
 Nothing was tested against a real NAS, cloud bucket or installed service. The simulator and test helpers were not reviewed. The race detector could not run.
 
+## Update, 2026-12-04 (end of day)
+
+This section is the newest and wins over everything below. Branch `aam-rclone-go` at `3fc1b95`. Open findings are tracked in `reviews/FINDINGS_TRACKER.md`, the remaining work in `PLAN.md` section 0, decisions P199 to P217 in `DECISIONS.md`.
+
+**Version 1 is not releasable yet. No release gate is met.** Feature freeze is in force (P217): only fixes and proofs from now on.
+
+### Running now
+
+| What | State | Where to read |
+|---|---|---|
+| Real 14-night test (gate G4) on the trial box | Installed 07:40 with the release installer in silent mode. First backup SUCCESS to the NAS share and the bucket, 278 files each. First scheduled night: 2026-12-04 23:00. Nights run to about 2026-12-18. One upgrade around night 7 (P216) | `experiments/2026-12-04_trial_14night_deploy.md` (also the morning check and where the logs are) |
+| Release checks (gate G7) | **Partly done.** `govulncheck`: 0 vulnerabilities in called code (GO-2026-5932 is in `golang.org/x/crypto` v0.58.0, symbol not called). Release binary has no lab or test code and ignores the lab settings: pass. Licences: all 27 release modules listed: pass. `go vet` and `go test`: pass, 42 packages, untagged only. Open: bump `x/crypto` after the fix branches merge, regenerate the licences file after it, run the tagged vet | `reviews/FINDINGS_TRACKER.md` section 4 |
+
+Details of the 14-night install:
+
+| Item | Fact |
+|---|---|
+| Installer | `AAMBackupSetup-2.0.0.exe`, SHA-256 `9D76A5531561B90DEA78287FE3957AD6FFCFBAB8C120725FE9ABB6DFD23E4528`. First run of the real installer on any machine |
+| Old install | Moved aside before the install: `C:\ProgramData\AAM_pre_v1_20261204`, `C:\Program Files\AAM Backup_pre_v1_20261204`. The NAS share root was cleared on the owner's request. The old `AamBackup` service registration was still there (Disabled) and the installer rewrote it, so this was not a clean-machine install |
+| Doctor | At install: 28 pass, 3 warn, 1 fail (SMTP password not yet set), 2 skipped (deploy doc). Later the same day, after the Gmail app password was set: 31 pass, 0 fail (reported by the main session, after the deploy doc was written) |
+| Mail | Gmail set; two test mails sent (reported by the main session). No alert or report mail has been due yet |
+| Dashboard | Reachable from the development PC over HTTPS; admin login works |
+| Bucket | Versioning on; lifecycle is `docs/gcs_lifecycle.json` (P205). Set up by us at install time, no program gate (P206) |
+| Owner rule | Never delete logs or evidence on the trial box. Copies go to `C:\aam_trial_evidence` |
+
+### Passed today
+
+| What | Result | Evidence |
+|---|---|---|
+| L00d, 3 lab days, real NAS share | Passed after the P202 fix (partial leftovers after a power cut) | `experiments/2026-12-04_l00c_trialbox.md`; merged `1f3b241` |
+| L00e, 3 lab days, real NAS share, every event | All three days pass. `deny_file` was not exercised (the denied file had not changed), so P70 is still not shown in a lane. Harness fixed (`e821d38`) | same write-up |
+| First silent install on Server 2016 | Exit 0; service, watchdog task, firewall rule, ACLs as expected | deploy doc; merged `ee583d4` |
+| Run-time analysis | The long real time per lab day is the harness (real-speed windows around each event), not the product | `experiments/2026-12-04_run_time_analysis.md` |
+| Code reviews 1 to 4 | No CRITICAL. 8 HIGH, 22 MEDIUM, 26 LOW | `reviews/2026-12-04_prod_review_*.md`, `reviews/FINDINGS_TRACKER.md` |
+
+Lesson: the L00e raw results were purged before they were copied, so no per-step times exist for it. Copy evidence first. The owner's rule now covers it.
+
+### HIGH findings of the reviews
+
+| ID | Finding | State |
+|---|---|---|
+| R1-1 | A source holding only excluded files (an Office lock file) passes the empty-source guard; the sync empties the destination | in fix, `fix-pipeline-r1` |
+| R1-2 | The stall watchdog kills rclone while it hashes one very large file | in fix, `fix-pipeline-r1` |
+| R1-3 | The worker spins for ever when the database cannot be written | in fix, `fix-pipeline-r1` |
+| R3-1 | A busy database is treated as corrupt and moved aside | in fix, `fix-store-growth` |
+| R4-1, R4-2 (and R4-5, MEDIUM) | Upgrade path: a failed upgrade leaves the service stopped; upgrade and rollback refuse a stopped service; a second upgrade destroys the good `.prev` | in fix, `fix-upgrade-path` |
+| R2-1 | The clock-ahead safety net is not wired (old R3) | held until P215 merges |
+| R4-3 | Destination settings need a restart to take effect (old R7) | later |
+
+### In flight (branches, not merged)
+
+| Branch | Work | State |
+|---|---|---|
+| `l20-two-year` | The combined two-year lane L20 (P204, gate G3). Plan: a 14-day stage first, then extend to 731 lab days. Runs detached with an overseer. It holds at 22:30 until the real 23:00 runs end, so it never competes with the 14-night test. Evidence is copied to `\\DESKTOP-N7II2M6\aam_nas\aam_sim_L20_evidence` and never cleaned up. Its notes will be in `experiments/L20_README.md`, written by that branch (not on `aam-rclone-go` yet) | harness commits on the branch; no lane result recorded |
+| `p211-p212-fixes` | P211 to P215: stale AAM Backup services removed at install, small mail and status fixes, default year mode, whole-year restore, budget from the actual start | P211 committed (`0d99237`); the rest in work |
+| `fix-pipeline-r1` | R1-1 to R1-9 | opened, no commit yet |
+| `fix-upgrade-path` | R4-1, R4-2, R4-5 | opened, no commit yet |
+| `fix-store-growth` | R3-1 to R3-9 | opened, no commit yet |
+| (not opened) | R2-1 to R2-5, clock and year fixes | held until P215 merges |
+
+### Next
+
+The ordered list is `PLAN.md` section 0. In short: merge the review fixes; upgrade the 14-night install around night 7 with the build that has P211 to P215 (first upgrade over a running service, G6); run L20 (14-day stage, then two years); scale test (P210); restore and hand-first-upload trials; lanes L00, L01, L02 at full length; release checks; domain-controller test (P209); client prerequisites; client install. Front-end work runs in parallel on the `ui` branch.
+
+### Still not shown
+
+Wizard install, upgrade, rollback and uninstall on a machine. Watchdog behaviour (proof 15). Any restore. The hand first upload and adopt. Scale (the largest run is 278 files). A denied file in a lane (P70). Weekly full check and repair on the real destinations. NAS wake and shutdown. A domain controller. A restart of the server (P143 forbids it on the trial box).
+
 ## Update, 2026-12-04 (later): readiness audit at `826fbac`
 
-This section is newer than everything below, including the other 2026-12-04 update. The full audit, the release gates and the ordered gap list are in `V1_READINESS.md`.
+**Superseded in part by the end-of-day section above.** Stale lines here: the L00d and L00e work is merged (`1f3b241`) and L00e passed; the silent installer has run on the trial box; the product has used the real bucket (prefix `v2trial/`); the old install was moved aside; the versioning gate is replaced by P206; CAP-1 and VER-1 are waived (P207, P208); the `source_mode` default and the restore scope are decided (P213, P214; in fix). The open-findings line is replaced by `reviews/FINDINGS_TRACKER.md`.
+
+When written, this section was newer than everything below, including the other 2026-12-04 update. The full audit, the release gates and the ordered gap list are in `V1_READINESS.md`.
 
 **Suite.** On a fresh worktree at `826fbac` (development PC, Go 1.27.4): `go build ./...`, `go vet ./...`, `go vet -tags livebox ./internal/livebox/ ./internal/app/` and `go test -timeout 12m ./...` all pass (42 packages). The real-rclone tests were skipped there (`rclone.exe` is not in git, `AAM_TEST_RCLONE` not set). `govulncheck` is not installed, so it did not run. The line-end failure of `TestRPT017_WeeklyHTMLGolden` described in section 0 did not occur on this checkout.
 

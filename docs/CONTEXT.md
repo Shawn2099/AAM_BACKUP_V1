@@ -52,6 +52,21 @@ The first idea was no VSS: a locked file is picked up by a later night. Decided 
 - Tool research was written by a small model; only what `research/VERIFIED.md` confirms counts. The raw reports are in `archive/research/`; `research/mcp.md` and `research/code_signing.md` are unverified notes for v2.
 - The build started on 2026-12-03 (P122), with phase A and the watchdog of `PLAN.md`. Progress is in `STATUS.md`.
 
+### Pointers added 2026-12-04
+
+| For | Read |
+|---|---|
+| Current state: what runs, what passed, what is in flight | `STATUS.md`, top section |
+| Order of the remaining work to release | `PLAN.md` section 0 |
+| Owner decisions of 2026-12-04 | `DECISIONS.md` P199 to P217. Key ones: P204 lane set, P205 and P206 bucket policy with no program gate, P207 and P208 waivers, P209 domain controller later, P210 scale test, P211 to P215 last changes, P216 mid-trial upgrade, P217 feature freeze |
+| Every open review finding and its fix branch | `reviews/FINDINGS_TRACKER.md` (the four reviews are beside it) |
+| The real 14-night test: how it was installed, where its logs are, the morning check | `experiments/2026-12-04_trial_14night_deploy.md` |
+| The two-year lane L20 | `experiments/L20_README.md`, written by branch `l20-two-year` (not on `aam-rclone-go` until that branch merges) |
+| Readiness audit and gap list | `V1_READINESS.md` |
+| Questions for the client | `CLIENT_FOLLOWUP_SURVEY.md` |
+
+Changed on the trial box on 2026-12-04, against "Test machines" above: the older AAM install was moved aside (`C:\ProgramData\AAM_pre_v1_20261204`, `C:\Program Files\AAM Backup_pre_v1_20261204`) and the v2 release build is installed for the 14-night test. Lab lanes keep their own names and folders. **Never delete logs or evidence on the trial box** (owner rule, 2026-12-04). The 14-night test is no longer only an idea ("Ideas raised" below): it is agreed (P138, P199) and running.
+
 ## Still to be settled
 
 - The questions in `SCENARIOS.md`, "Owner decisions needed".

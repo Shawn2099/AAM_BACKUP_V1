@@ -20,6 +20,8 @@ A row is accepted only when it is `shown` at **every** level in its "Levels" col
 
 **State cells were updated on 2026-12-04** from the readiness audit (`V1_READINESS.md`), at commit `826fbac`. What `built` means in those cells: the code is on `aam-rclone-go` and the full suite passed on a fresh checkout (42 packages; the real-rclone and `integration` tests were skipped). For most rows the audit names the test files; for CORE-5, TIME-2, TIME-4, FY-9, MAIL-1, MAIL-2 and CFG-1 it names the commit or package only. Cells changed: `—` to `built` in sections 3 and 4; "(rule only)" dropped from FY-11 and CFG-3; proofs 8, 9, 11 and 13. No row is `shown`: the trial-box runs so far are short cuts (L00c 1 lab day, L00d 3 lab days), and what they showed is listed in `V1_READINESS.md` section 2 as "seen". The clock rows and proofs 9 and 11 were reworded to follow P188 and P175.
 
+**Update, 2026-12-04 (end of day).** No row is `shown` and no gate is met. Changed cells carry "2026-12-04" notes: CFG-5, MAIL-1, UI-1 and OPS-1 (first silent install on the trial box, `experiments/2026-12-04_trial_14night_deploy.md`) and section 4 (I1 to I4). Gate states: `V1_READINESS.md` section 4. Every open finding, old and new (56 from the four reviews of 2026-12-04), is tracked in `reviews/FINDINGS_TRACKER.md`; section 4 below keeps the older list.
+
 ## 2. Release gates
 
 Version 1 is deliverable software for **Windows Server 2016 only** (P134, P140). It is released when all of these hold. Accepted by the owner (P138).
@@ -112,21 +114,21 @@ Priority: all rows are Must unless marked.
 | CFG-6 | Destination switched off: no backups, checks or missed mails; one last mail listing open problems, closed only by approval; greyed "Off since <date>"; report lines (P165, P183) | Settings test; L03; sim row 189 | C, L | UI round | built |
 | CFG-7 | Names ending in a dot or space: skipped, one mail per year folder for both destinations, one resolved mail; weekly check skips them; no retirement (P159, P184) | Rule tests; L09; sim row 190 | U, L | B | built |
 | CFG-3 | Night window; gentle stop; nothing in the daytime | Window tests (written); L02, L04; proof 12 | U, L | C | built (defaults and gentle stop; window end not enforced for changed schedules) |
-| CFG-5 | Installer asks, does all setup; editable later | Proof 16; L15; R7 test | T, L | G | built (wizard, upgrade and uninstall never run on a machine) |
+| CFG-5 | Installer asks, does all setup; editable later | Proof 16; L15; R7 test | T, L | G | built (2026-12-04: silent install with `/ANSWERS` run on the trial box; wizard, upgrade and uninstall not run on a machine) |
 | CAP-1 | Warn at 80%; never delete to make room | L13 | L | B | — (waived, P207; fixed 5 GiB minimum only) |
 | AUD-1 | Own logins; audit trail (Should for version 1: UI round) | Audit-trail test for every operator action; logins in `UI.md` | C | UI round | — |
 | CFG-2 | Manual-only destination still reminds (Should) | Rule test | U | later | — |
 | NAS-1 | Wake, back up, check, shut down; optional | L00, L03, L16 (stand-in); proof 5 | L, H | B, H | built |
-| MAIL-1 | Two lists | Mail tests; judge "mail" | C, L | F | built |
+| MAIL-1 | Two lists | Mail tests; judge "mail" | C, L | F | built (2026-12-04: two test mails sent through Gmail on the trial box, reported; no alert or report mail yet) |
 | MAIL-2 | Only critical matters mailed; one fault, one mail, one when resolved, 7-day reminder for a critical fault only (P164) | Judge "mail" exact set, all lanes; L20-A sends reports only | L | F | built |
 | MAIL-3 | Stopped backups noticed within 24 hours | L14; proof 15; morning-check tests | U, T, L | F | built |
 | REP-1 | Weekly and monthly reports, correct content | L20 (128 reports against the judge's record); R8 test | C, L | F | built |
-| UI-1 | Status, settings, run now, verify now, decisions | Operator actor through the dashboard or the command line | L | UI round | built |
-| OPS-1 | EXE install, upgrade, rollback | Proofs 16, 18; I1–I6 tests | T | G | built (tests with fakes only; never run on a machine) |
+| UI-1 | Status, settings, run now, verify now, decisions | Operator actor through the dashboard or the command line | L | UI round | built (2026-12-04: opened from another PC, login and pages only) |
+| OPS-1 | EXE install, upgrade, rollback | Proofs 16, 18; I1–I6 tests | T | G | built (2026-12-04: fresh silent install run on the trial box; upgrade and rollback not run; R4-1, R4-2, R4-5 in fix) |
 
 ## 4. Review findings
 
-Each is closed only by a test that fails on the old code and passes on the new.
+Each is closed only by a test that fails on the old code and passes on the new. Current state of each row, and the 2026-12-04 review findings: `reviews/FINDINGS_TRACKER.md`.
 
 | ID | Finding (short) | Fixed in | Shown by | State |
 |---|---|---|---|---|
@@ -138,7 +140,7 @@ Each is closed only by a test that fails on the old code and passes on the new.
 | R6 | One unlistable folder stops all copying | A (dry run removed), B | C; L10 | — |
 | R7 | Settings need a restart | B, G | C; L15 | — |
 | R8 | Report shows PROTECTED for a week with missed nights | F | C; L20 | — |
-| I1–I4 | Upgrade arguments, no restore on failure, stopped service, running backup | G | Proof 16 | I1 fixed in the script, not run; I2–I4 — |
+| I1–I4 | Upgrade arguments, no restore on failure, stopped service, running backup | G | Proof 16 | I1 built (2026-12-04: fresh silent install run on the trial box; upgrade not run); I2, I3 in fix as R4-1, R4-2 (`fix-upgrade-path`); I4 — |
 | I5 | Upgrade overwrites the account | A | U (written); proof 16 | built |
 | I6 | Unquoted service path; inherited permission | A | U (written); T | built |
 | B1 | NAS restore hang on a bare share | later (restore is out of scope, P20) | — | waived for version 1 |
