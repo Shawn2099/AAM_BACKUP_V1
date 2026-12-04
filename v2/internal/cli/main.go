@@ -172,7 +172,8 @@ func Run(env Env, args []string) int {
 		return cmdVersion(env, rest)
 	}
 
-	if verb != "watchdog" && verb != "restore" && !env.Win.IsElevated() {
+	// check reports a missing administrator right itself (group preinstall), so it is not refused here.
+	if verb != "watchdog" && verb != "restore" && verb != "check" && !env.Win.IsElevated() {
 		fmt.Fprintln(env.Stderr, "This command needs administrator rights. Open the command prompt with 'Run as administrator'.")
 		return ExitNotElevated
 	}
@@ -181,7 +182,8 @@ func Run(env Env, args []string) int {
 	// watchdog opens its own "watchdog" log. restore elevates itself first (spec 23 s6.1), so a standard user's run
 	// does not open the log here: that open would print a WARN before the elevation prompt. The elevated copy opens it.
 	log, closeLog := applog.Discard(), func() {}
-	if (verb != "restore" || env.Win.IsElevated()) && verb != "watchdog" {
+	// check opens none: before an install there is no log folder, and a check writes nothing.
+	if (verb != "restore" || env.Win.IsElevated()) && verb != "watchdog" && verb != "check" {
 		log, closeLog = openVerbLog(env, verbLogConsole(env, verb))
 	}
 	defer func() { closeLog() }()
@@ -222,6 +224,8 @@ func Run(env Env, args []string) int {
 		return cmdRestore(env, rest)
 	case "support-bundle":
 		return cmdSupportBundle(env, rest)
+	case "check":
+		return cmdCheck(env, rest)
 	default:
 		return ExitUsage
 	}
@@ -284,6 +288,7 @@ var verbTable = []verbInfo{
 	{"run", "run or queue a job now (backup, weekly_audit, maintenance, reports)", runUsage},
 	{"doctor", "check the installation and print what needs attention", doctorUsage},
 	{"restore", "restore a whole financial-year folder from the NAS or the cloud", restoreUsage},
+	{"check", "test the mail, NAS, cloud and the computer before or after install (writes nothing)", checkUsage},
 	{"mail-test", "send a test mail to the alert and report lists", mailTestUsage},
 	{"support-bundle", "make a zip of logs and settings (no passwords) for support", supportBundleUsage},
 	{"watchdog", "check the service once (the scheduled task does this every 10 minutes)", "Usage: aam watchdog"},

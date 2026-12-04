@@ -81,6 +81,7 @@ func runInstallProbes(ctx context.Context, d Deps, ans Answers, cfg *config.Conf
 	pd := ProbeDeps{
 		Now:        d.Now,
 		RcloneExe:  d.Paths.RcloneExe(),
+		Proxy:      cfg.Network.Proxy,
 		SaveSecret: func(name, value string) error { _, err := sec.Set(name, []byte(value)); return err },
 		Log:        applog.Discard(),
 	}

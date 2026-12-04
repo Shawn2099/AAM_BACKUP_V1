@@ -230,7 +230,7 @@ func RunGCSProbe(ctx context.Context, d ProbeDeps, g *cloud.GCS, scratch string)
 	env := g.Env()
 	redact := g.RedactValues()
 	root := g.Root()
-	tool := rclone.NewTool(d.RcloneExe, d.Now, probeStopGrace, d.Log)
+	tool := rclone.NewTool(d.RcloneExe, d.Now, probeStopGrace, d.Log).WithProxy(d.Proxy)
 
 	largs, err := rclone.BuildProbe(rclone.KindGCS, root, scratch)
 	if err != nil {
