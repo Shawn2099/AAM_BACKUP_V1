@@ -35,6 +35,13 @@ func TestBuildRepairAndChecks(t *testing.T) {
 	if err != nil || !strings.Contains(strings.Join(c, " "), "recheck.rclone.jsonl") || strings.Contains(strings.Join(c, " "), "--exclude") {
 		t.Fatalf("recheck argv %v %v", c, err)
 	}
+	// A1: each listed file is looked up by itself, never through a (possibly stale) folder listing.
+	for _, k := range []Kind{KindSMB, KindGCS} {
+		q, err := BuildCheckList(k, "s", "r", rd, `C:\rd\copied.txt`, "check", `C:\rd\diff.txt`)
+		if err != nil || !strings.Contains(strings.Join(q, " "), "--files-from-raw C:\\rd\\copied.txt --no-traverse") {
+			t.Fatalf("%s quick check argv lacks --no-traverse: %v %v", k, q, err)
+		}
+	}
 	f, err := BuildFullCheck(KindSMB, "s", "r", rd, `C:\rd\full.txt`, TreeOpts{})
 	if err != nil || !strings.Contains(strings.Join(f, " "), "full_check.rclone.jsonl") || strings.Contains(strings.Join(f, " "), "--one-way") {
 		t.Fatalf("full check argv %v %v", f, err)
