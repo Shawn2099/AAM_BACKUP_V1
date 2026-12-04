@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"strconv"
 
+	"aam/internal/config"
 	"aam/internal/core/faults"
+	"aam/internal/core/fy"
 	"aam/internal/core/schedule"
 	"aam/internal/core/status"
 	"aam/internal/store"
@@ -48,8 +50,12 @@ func (n *Notifier) runFactsRunEnd(ctx context.Context, run store.Run) error {
 		errs = append(errs, err)
 		in.TimeLimitNights = nights
 	}
+	// #37: a whole-drive row has no year (FY ""); its skipped paths and names are recorded under FY "" and
+	// are reported as well. A year-less row in year-folder mode (a gap row) is not.
+	wholeDrive := WholeDriveRow(run, n.cfg())
+	yearText := FactsYearText(run.FY, wholeDrive)
 	var critical []store.SkippedPath
-	if run.FY != "" {
+	if run.FY != "" || wholeDrive {
 		rows, err := n.d.DB.SkippedPaths(ctx, run.Target, run.FY)
 		if err != nil {
 			// Unknown: neither raise nor close on this row.
@@ -112,7 +118,7 @@ func (n *Notifier) runFactsRunEnd(ctx context.Context, run store.Run) error {
 				longest = p.Streak
 			}
 		}
-		vars := map[string]string{"target": target, "fy": run.FY, "count": strconv.Itoa(len(critical)),
+		vars := map[string]string{"target": target, "fy": yearText, "count": strconv.Itoa(len(critical)),
 			"days": strconv.Itoa(longest), "paths": ListLine(paths, listRuneBudget)}
 		errs = append(errs, n.Raise(ctx, Event{Code: faults.CodeLCK01, Target: run.Target, FY: run.FY, RunID: &runID, Vars: vars}))
 	}
@@ -123,15 +129,30 @@ func (n *Notifier) runFactsRunEnd(ctx context.Context, run store.Run) error {
 
 	// P159: one incident per year folder, not per destination: the NAS and the cloud read the same source names,
 	// so the client gets one mail listing them, and one when a good row of the year has none left.
-	if out.Names && run.FY != "" {
-		vars := map[string]string{"fy": run.FY, "count": strconv.Itoa(len(facts.UnsupportedNames)),
+	if out.Names && (run.FY != "" || wholeDrive) {
+		vars := map[string]string{"fy": yearText, "count": strconv.Itoa(len(facts.UnsupportedNames)),
 			"paths": ListLine(facts.UnsupportedNames, listRuneBudget)}
 		errs = append(errs, n.Raise(ctx, Event{Code: faults.CodeNAM01, FY: run.FY, RunID: &runID, Vars: vars}))
 	}
-	if out.NamesClose && run.FY != "" {
+	if out.NamesClose && (run.FY != "" || wholeDrive) {
 		errs = append(errs, n.closeClass(ctx, nil, run.FY, "names", "renamed", runID))
 	}
 	return errors.Join(errs...)
+}
+
+// WholeDriveRow reports whether run is a backup row of whole-drive mode (#37): no year, and the source mode is
+// whole_drive. In year-folder mode a year-less backup row is a gap row, never a pass.
+func WholeDriveRow(run store.Run, cfg *config.Config) bool {
+	return run.Job == "backup" && run.FY == "" && cfg != nil && cfg.Source.Mode == fy.ModeWholeDrive
+}
+
+// FactsYearText is the {fy} text of a run-facts mail: the year, or "the source folder" for a whole-drive row
+// (#37), which has none. The incident key keeps the row's FY ("").
+func FactsYearText(fyName string, wholeDrive bool) string {
+	if fyName == "" && wholeDrive {
+		return "the source folder"
+	}
+	return fyName
 }
 
 // folderLine is the "top_folders" text of a large deletion: "Folder (N files)" items, most files first.
@@ -229,9 +250,14 @@ func deletionKey(run store.Run) string {
 	return IncidentKey("deletion", run.Target, run.FY, faults.CodeDEL01, nightOf(run.ScheduledFor))
 }
 
+// DeletionClosedNote is the close note of a large-deletion notice closed by a later night (P255(3)); with it the
+// notice gets its one RESOLVED mail.
+const DeletionClosedNote = "next_night"
+
 // closeDeletionNotices closes the mailed large-deletion notices of (target, fy) from earlier nights (P164: one
 // mail, no repeats). Tonight's notice stays open until a later night, so a repeated OnRunEnd or a retry on the
-// same night finds it already mailed and sends nothing. Nothing is held; no RESOLVED mail.
+// same night finds it already mailed and sends nothing. Nothing is held. The close sends one RESOLVED mail
+// (P255(3), like every other fault, P164).
 func (n *Notifier) closeDeletionNotices(ctx context.Context, run store.Run, tonight string) error {
 	t := run.Target
 	open, err := n.d.DB.OpenIncidents(ctx, &t)
@@ -243,7 +269,7 @@ func (n *Notifier) closeDeletionNotices(ctx context.Context, run store.Run, toni
 		if inc.Class != "deletion" || inc.FY != run.FY || inc.Key == tonight || inc.Sends < 1 {
 			continue
 		}
-		errs = append(errs, n.closeIncident(ctx, inc, "notice_done", nil))
+		errs = append(errs, n.closeIncident(ctx, inc, DeletionClosedNote, nil))
 	}
 	return errors.Join(errs...)
 }
