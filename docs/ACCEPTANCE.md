@@ -16,7 +16,7 @@ What must be shown before version 1 is released, where it is shown, and its stat
 
 **State:** `—` not started; `built` code written and its own tests pass; `shown` passed at every level listed; `failed`; `waived` accepted by the owner (decision named).
 
-A row is accepted only when it is `shown` at **every** level in its "Levels" column. Nothing is marked `shown` from an agent's report alone: the main session reruns it.
+A row is accepted only when it is `shown` at **every** level in its "Levels" column. Where a "Shown by" cell names a lane from L03 to L18 or a variant L20-A to L20-E, read it through the map in section 6a (P204): the row is shown at level L by the proof the map names for that lane. A lane the map marks "later" is not needed for v1; the row's other levels still are. Nothing is marked `shown` from an agent's report alone: the main session reruns it.
 
 **State cells were updated on 2026-12-04** from the readiness audit (`V1_READINESS.md`), at commit `826fbac`. What `built` means in those cells: the code is on `aam-rclone-go` and the full suite passed on a fresh checkout (42 packages; the real-rclone and `integration` tests were skipped). For most rows the audit names the test files; for CORE-5, TIME-2, TIME-4, FY-9, MAIL-1, MAIL-2 and CFG-1 it names the commit or package only. Cells changed: `—` to `built` in sections 3 and 4; "(rule only)" dropped from FY-11 and CFG-3; proofs 8, 9, 11 and 13. No row is `shown`: the trial-box runs so far are short cuts (L00c 1 lab day, L00d 3 lab days), and what they showed is listed in `V1_READINESS.md` section 2 as "seen". The clock rows and proofs 9 and 11 were reworded to follow P188 and P175.
 
@@ -27,8 +27,8 @@ Version 1 is deliverable software for **Windows Server 2016 only** (P134, P140).
 | Gate | Condition |
 |---|---|
 | G1 | Every Must row in sections 3 to 5 is `shown` or `waived` |
-| G2 | The demo (L00) and lanes L01 to L18 pass on the trial box at 14 lab days |
-| G3 | The two-year lanes (L20 A to E) pass |
+| G2 | L00 (14 lab days, real NAS share), L01 (14 lab days) and L02 (10 lab days) pass on the trial box, by the pass rule of section 6a. If L20 does not carry the L11 events, a short L11 cut passes too (P204) |
+| G3 | The combined two-year lane L20 (731 lab days from 1 December, year mode, real NAS share, bucket stand-in) passes by the same rule, and its write-up shows every "must" line of section 6a played and judged (P204) |
 | G4 | L19: 14 real nights unattended, destinations match every morning, no unexpected mail |
 | G5 | Proofs 5, 6, 7, 14 pass on the real NAS and bucket; proof 9 on a lab clock |
 | G6 | Installer: clean install, uninstall, and an upgrade from one version 1 build to the next over a running service, on Server 2016. Upgrading from builds before version 1 is not required (P148) |
@@ -210,9 +210,69 @@ Every Must scenario has a lane. Scenarios that only hardware can show are marked
 | L18 | SC-07, 53, 54 |
 | H only | SC-33 and SC-36 on real hardware, SC-40 (bucket settings), SC-46 is waived (P89) |
 
+## 6a. The v1 lane set (P204)
+
+Decided on 2026-12-04 (P204). Sections 6 and 7 still say which scenarios and phases belong to which lane number; this section says where each lane is shown for v1.
+
+**Lanes that are run**
+
+| Lane | Scenario file (`v2/internal/sim/scenarios/`) | Lab days | NAS | Gate |
+|---|---|---|---|---|
+| L00 demo | `L00_demo.toml`, with the real share | 14 | real share (P146, P200) | G2 |
+| L01 | `L01_ordinary_fortnight.toml` | 14 | stand-in or real share | G2 |
+| L02 | `L02_three_day_outage.toml` | 10 | stand-in (wake and shutdown are played) | G2 |
+| L11 cut | a new `L11_*.toml`, only if L20 does not carry the L11 events | up to 6 | stand-in allowed | G2 |
+| L20 | one `L20_*.toml` | 731, from 1 December | real share | G3 |
+| L19 | the installed release build, real nights | 14 real nights | real share | G4 |
+
+The short cuts L00c, L00d and L00e are kept as tools for reproducing a fault. They are not gates.
+
+**Pass rule (G2 and G3)**
+
+1. The scenario file is committed, and the lane is run by the harness on the trial box with a lab build of a named commit.
+2. Every lab day has a judge result.
+3. Each day passes, or its failure is ruled in writing in the lane's write-up as a harness, scenario or environment fault; the cause is corrected and that day is run again and passes.
+4. A product fault is never ruled away. It is fixed and the lane is run again from day 1. For L20 the main session may accept a resume from the last clean day, if it records why the days already judged cannot be affected by the fix. A fix to year, clock or keeping-period rules always means day 1.
+5. The result is written up in `docs/experiments/<date>_<lane>.md` with the daily table, and entered in `HARNESS.md` section 10. The main session reads the raw results before a gate is marked met (section 1).
+6. For L20 the write-up has a table: each line of the map below, the lab day or days where it was played, and the judge's result. Every "must" line is played and judged. A "where playable" line that was not played is listed with the reason, and its fallback then applies.
+
+**The map**
+
+"Must" is required inside L20. "Where playable" depends on what the harness can do on the real share and without a settings driver (`sim/scenario/events.go` marks several events "not available").
+
+| Lane | v1 ruling | What must be seen, and where |
+|---|---|---|
+| L01 Ordinary fortnight | Run (G2) | Also the calm stretches of L20, and L19 |
+| L02 Three-day outage | Run (G2) | L20 must also have several power cuts during a run, one 3-day and one 9-day outage, and update restarts inside the window |
+| L03 NAS off for a long time | In L20, must | NAS unreachable 10 nights in a row: cloud good every night, one NAS mail, catch-up. Once across 31 March: the old year is held for the NAS only |
+| L04 Slow server | Split | L20, must: one night stopped by its budget; it continues the next night and both open years progress. Two cores and client size: the scale run (`V1_READINESS.md` gap 6), not a lane |
+| L05 Internet down | In L20, must | Internet down for a weekend (NAS backs up, cloud fails with a named cause, one mail, catch-up); mail server down two days with a critical mail held and then sent once; mail login refused once |
+| L06 Year end | In L20, must | Two New Years. One with the server on: nothing new on 31 December, next-year folder used or created once on 1 January. One with the server off over 31 December and 1 January: the step happens on return (FY-10). Where playable: no internet on 1 January; a next-year folder made early by staff in another style (P182) |
+| L07 April | In L20, must | Two Aprils. One where a destination is clean: final backup from 1 April, full compare, retired. One with an unreadable file all April on one destination: held on 1 May, then "7 more days" and "accept and retire" by the operator. No retired year is backed up or recreated afterwards. This is also the proof P189 asks for before 1 April 2027. The P185 and P186 variants: their tests for v1; in L20 where playable |
+| L08 Deadline week | In L20, must | One deadline week: staff until 01:00, open and locked files, saves during the run; no torn file; late saves arrive the next night. Later: the "staff not slowed" measurement |
+| L09 Mistakes | In L20, must | A deletion above the large-deletion limit: applied, recoverable from `_versions`, one mail per destination; two folders for one year (P192); a year folder renamed for real (P78 stop, resumes when put back); names ending in a dot or space (P159); files outside year folders. Where playable: the small rename; the empty next-year folder deleted |
+| L10 Unreadable things | In L20, must | A denied file; a denied folder; the same file denied 4 nights (critical on the third); recovery when access returns. Where playable: a file held open on the NAS share |
+| L11 Snapshot trouble | In L20 where playable, else its own cut (G2) | VSS disabled one night (runs from the drive and says so); another tool's snapshot survives; snapshot lost mid-run (one retry from the live drive, P175). Needs the source on a lab virtual disk |
+| L12 Clock | In L20, must | Date a month ahead for a day, then corrected; clock behind the last good time; internet time wrong and down, at least once on a 1 January or a 1 April. Nothing purged and no year step while paused; one mail; schedules resume. The domain-controller part is not a lane (P188); `V1_READINESS.md` gap 18 stays open |
+| L13 Disks | L20 where playable; proof 6 | NAS below its minimum free space (AAM-DST-11): the run fails, nothing is lost, it recovers when space is freed. Fallback: proof 6 (G5). The 80% warning follows the CAP-1 ruling (open). Later: program-data volume low, source volume nearly full |
+| L14 Service trouble | Not a lane (real time) | Proof 15 (crash loop, hang, stop by a person, missed-night mail) and proof 16 (upgrade over a running backup) on the trial box. L20 still has service crashes and power cuts |
+| L15 Source switched | Later | The harness cannot drive the settings (`switch_source`, `accept_volume`). SAFE-1 (missing or empty source): L20 where playable, else one manual night on the trial box, kept as a script in `tools/`. SAFE-2 and SC-55: the hand first upload and adopt check (`V1_READINESS.md` gap 5). R7 (settings reach the next run): the dashboard checklist (gap 7) |
+| L16 NAS account and power | Later, with the real NAS (P162; proofs 5, 5b) | Shutdown refused, login clash, always-on NAS. NAS password change: L20 where playable |
+| L17 First upload | Removed | The first upload is by hand (P194, P177). Shown by the hand first upload and adopt check (gap 5) |
+| L18 Damage | In L20, must | Every weekly check judged (about 104 for each destination): none falsely VERIFIED, none silently missed. Same-size damage planted at least twice on each destination: found and recopied. "Verify now" by the operator at least once. Real bucket: proof 14 (G5) |
+| L19 Soak | G4 | — |
+| L20-A Calm | In L20, must | At least two calm stretches of 30 lab days or more; the only mail in them is reports |
+| L20-B Real life | It is the combined lane | The lines above |
+| L20-C Slow server | Later as a lane | See L04 |
+| L20-D Bad clock | In L20 | See L12 |
+| L20-E Whole-drive mode | Later (P161) | — |
+| All long-lane subjects (`HARNESS.md` section 7a) | In L20, must | Years twice, per destination; a file deleted or changed on day N is in `_versions` until day N+90 and gone after, on the real share; about 104 weekly and 24 monthly reports, each sent once and agreeing with the judge's record; the two years' mail is exactly the expected set; database, logs and run folders within their limits; no leftover snapshot, process or connection after any night; recovery after every fault without a person unless the scenario says so; the restore drill (P138) at least once, from NAS main, `_versions` and the bucket stand-in |
+
+Not in any lane: bucket versioning not confirmed (`SIMULATION.md` row 136) is shown by the P203 tests; the real bucket by proofs 7 and 14 (G5).
+
 ### Catalogue coverage
 
-`SIMULATION.md` section 7 lists every situation played, common and rare. Release needs each row run on the trial box with its expectation met, or marked for phase H.
+`SIMULATION.md` section 7 lists every situation played, common and rare. Release needs each row run on the trial box with its expectation met, or marked for phase H. A row that belongs only to a lane marked "later" in section 6a is marked "later (P204)"; the others are filled from the L00, L01, L02 and L20 write-ups.
 
 | Rows planned | Run | Passed | For phase H |
 |---|---|---|---|
@@ -230,6 +290,8 @@ Every Must scenario has a lane. Scenarios that only hardware can show are marked
 | F | L03, L14, L16; proof 15 |
 | G | L15; proofs 16, 18 |
 | H | L08, L17, L19, L20 A to E; hardware proofs 1, 3, 5, 6, 7, 9, 14 |
+
+For v1 the lanes named in this table from L03 to L18 and L20 A to E are run as section 6a says (P204), not one by one.
 
 The demo (L00) is rerun after every phase; its expected-against-actual report is kept each time, so the differences can be seen to shrink.
 

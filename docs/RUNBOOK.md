@@ -36,7 +36,7 @@ Draft 2, 2026-12-03. Checked against official pages and `ARCHITECTURE.md` draft 
 - [ ] Bucket created for this backup only, empty; region chosen with the client.
 - [ ] Public access prevention on; uniform bucket-level access on.
 - [ ] Storage class **Standard**. The program writes Standard (`--gcs-storage-class STANDARD`). Colder classes have minimum storage periods and early-deletion charges.
-- [ ] **Object versioning on** (owner confirms at setup, P68).
+- [ ] **Object versioning on** (owner confirms at setup, P68). Check it in the Cloud Console, or with `gcloud storage buckets describe gs://<bucket>` under an admin login; the program's key cannot read it. Then give the confirmation to the program: the tick box in the installer (answers key `cloud_versioning_confirmed`), or later `aam decide confirm_versioning --target cloud`. Until then cloud backups are BLOCKED with AAM-CLD-08 and one mail (P203; **to be built**). A changed bucket must be confirmed again.
 - [ ] **Lifecycle rule:** action Delete, condition "days since becoming noncurrent" = 90 (`daysSinceNoncurrentTime: 90`). No rule on the number of versions (P34, P74). No age rule that would delete live objects.
 - [ ] Soft delete: on by default with 7 days; noncurrent versions removed by the lifecycle rule are then kept soft-deleted for those 7 days and billed (V32). Keep the default unless the owner chooses otherwise.
 - [ ] Service account with object access to this bucket only (for example Storage Object Admin granted on the bucket). Reading bucket settings needs `storage.buckets.get` in addition, only if the program is ever made to check them **(exact roles to verify with a test bucket, Proof 7)**.

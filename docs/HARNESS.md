@@ -235,6 +235,8 @@ Standard sizes: **demo** (about 500 files of 1 to 5 MB, about 1.5 GB in all, for
 
 Each lane is run on the trial box. "Days" are lab days.
 
+**For v1 (P204):** L00, L01 and L02 are run as lanes. The events of L03, L05 to L10, L12 and L18 are played inside one combined two-year lane L20 on the real NAS share; L11 too if the harness can play it there. The others are shown by another proof or come later. The map and the pass rule are in `ACCEPTANCE.md` section 6a. The table below stays as the description of each lane's events and of what must be seen.
+
 | Lane | Days | What happens | Must show | Covers |
 |---|---|---|---|---|
 | L01 Ordinary fortnight | 14 | Normal staff; files left open; Tally open some nights; a client folder renamed; a folder zipped and deleted | Both destinations match every morning; no mail; open files copied from the snapshot | SC-01, 02, 03, 11, 13 |
@@ -286,7 +288,7 @@ Below the table, every difference is listed with the file or mail concerned, the
 
 Two lengths are standard for every condition set below: **14 lab days** (quick, run after each product phase) and **2 lab years** (run before release and after any change to years, time or retention).
 
-The two-year lane starts on 1 December and runs for 730 lab days, so it crosses two New Years (31 December into 1 January; the next year activates on 1 January, P181) and two Aprils. Each variant is its own lane and they run side by side.
+The two-year lane starts on 1 December and runs for 730 lab days, so it crosses two New Years (31 December into 1 January; the next year activates on 1 January, P181) and two Aprils. Each variant is its own lane and they run side by side. **For v1 (P204) there is one combined lane of 731 lab days** carrying A, B and D; C and E come later.
 
 | Variant | Conditions |
 |---|---|
