@@ -27,6 +27,16 @@ func FirewallName(listen string) (string, int, error) {
 	return winsys.FirewallRule, port, nil
 }
 
+// FirewallWarning is the install report's warning when the dashboard's firewall rule could not be made (B5,
+// P197: the install goes on).
+func FirewallWarning(listen string) string {
+	port := 8443
+	if _, p, err := FirewallName(listen); err == nil {
+		port = p
+	}
+	return fmt.Sprintf("The firewall rule could not be made. Other PCs may not reach the dashboard. Add an inbound rule for TCP %d", port)
+}
+
 // EnsureFirewall creates or replaces the inbound local-subnet firewall rule to match listen port.
 func EnsureFirewall(ctx context.Context, w WinOps, listen string) error {
 	name, port, err := FirewallName(listen)

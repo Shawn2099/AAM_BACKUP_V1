@@ -9,10 +9,10 @@ import (
 )
 
 // The installer wizard (v2/installer/aam.iss) writes the answers file with JAddStr/JAddStrOpt/JAddArr/JAddBool
-// calls that carry the key as a literal. ParseAnswers refuses unknown keys, so every such key must be a JSON tag
+// calls that carry the key as a literal, and JAddInt for a number (smtp_port, 2.1). ParseAnswers refuses unknown keys, so every such key must be a JSON tag
 // of Answers, and the keys a first install needs must be there.
 
-var issKeyRE = regexp.MustCompile(`JAdd(?:Str|StrOpt|Arr|Bool)\(J,\s*'([^']*)'`)
+var issKeyRE = regexp.MustCompile(`JAdd(?:Str|StrOpt|Arr|Bool|Int)\(J,\s*'([^']*)'`)
 
 func answersJSONTags(t *testing.T) map[string]bool {
 	t.Helper()
@@ -52,8 +52,10 @@ func TestInstallerWizardKeysMatchAnswers(t *testing.T) {
 			t.Errorf("aam.iss does not write the answers key %q", k)
 		}
 	}
-	// Schedules and hours stay with the program's defaults (P193); the wizard must not send them.
-	for _, k := range []string{"cloud_schedule", "cloud_max_hours", "nas_schedule", "nas_max_hours", "gcs_key_json"} {
+	// Schedules and hours stay with the program's defaults (P193); the wizard must not send them. Nor the night
+	// window and the time-limit nights: they have good defaults and are set on the dashboard (2.1 plan 4.2).
+	for _, k := range []string{"cloud_schedule", "cloud_max_hours", "nas_schedule", "nas_max_hours", "gcs_key_json",
+		"window_start", "window_end", "time_limit_nights"} {
 		if found[k] {
 			t.Errorf("aam.iss writes %q; the wizard leaves it to the program's default", k)
 		}
@@ -69,6 +71,9 @@ func TestInstallerWizardJSONShape(t *testing.T) {
 		`  "source_path": "E:\\Data\\",` + "\r\n" +
 		`  "cloud_bucket": "example-bucket",` + "\r\n" +
 		`  "gcs_key_file": "D:\\keys\\gcs key.json",` + "\r\n" +
+		`  "proxy": "http://10.0.0.1:8080",` + "\r\n" +
+		`  "smtp_host": "mail.example.com",` + "\r\n" +
+		`  "smtp_port": 465,` + "\r\n" +
 		`  "smtp_username": "sender@example.com",` + "\r\n" +
 		`  "smtp_password": "abcd efgh ijkl mnop",` + "\r\n" +
 		`  "alerts": ["a@example.com", "b@example.com"],` + "\r\n" +
@@ -88,6 +93,9 @@ func TestInstallerWizardJSONShape(t *testing.T) {
 	if a.SourcePath != `E:\Data\` || a.GCSKeyFile != `D:\keys\gcs key.json` || a.NASPath != `\\nas\share\main` ||
 		a.NASUsername != `nas\aambackup` || a.AdminPassword != `pa"ss\word-10` {
 		t.Errorf("escaped values decoded wrongly: %+v", a)
+	}
+	if a.Proxy != "http://10.0.0.1:8080" || a.SMTPHost != "mail.example.com" || a.SMTPPort != 465 {
+		t.Errorf("2.1 keys decoded wrongly: proxy %q host %q port %d", a.Proxy, a.SMTPHost, a.SMTPPort)
 	}
 	if len(a.Alerts) != 2 || a.NASShutdownAfterBackup {
 		t.Errorf("alerts/shutdown decoded wrongly: %v %v", a.Alerts, a.NASShutdownAfterBackup)

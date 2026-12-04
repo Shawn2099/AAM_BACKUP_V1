@@ -17,6 +17,7 @@ import (
 	"aam/internal/lab"
 	"aam/internal/notify"
 	"aam/internal/password"
+	"aam/internal/secrets"
 	"aam/internal/store"
 )
 
@@ -84,16 +85,24 @@ func runInstallProbes(ctx context.Context, d Deps, ans Answers, cfg *config.Conf
 		Log:        applog.Discard(),
 	}
 	in := ProbeInput{
-		NASEnabled:          cfg.NAS != nil,
-		NASPath:             ans.NASPath,
-		NASUser:             ans.NASUsername,
-		NASPassword:         ans.NASPassword,
-		WoLMAC:              ans.NASWakeMAC,
-		ShutdownAfterBackup: ans.NASShutdownAfterBackup,
+		NASEnabled: cfg.NAS != nil,
 		GCS: cloud.New(cloud.Options{
 			Bucket: cfg.Cloud.Bucket, Prefix: cfg.Cloud.Prefix, SourceMode: cfg.Source.Mode, Secrets: sec, Log: pd.Log,
 		}),
 		ScratchDir: d.Paths.RunDir(),
+	}
+	if n := cfg.NAS; n != nil {
+		// The NAS values come from the merged config, not the answers: a re-run's answers may hold only the
+		// keys it changes (B1). The password is the answers' one, else the stored one, so a probe that adopts
+		// the NAS user stores the same password again and never an empty one.
+		in.NASPath, in.NASUser, in.ShutdownAfterBackup = n.Path, n.Username, n.ShutdownAfterBackup
+		if n.WOL.Enabled {
+			in.WoLMAC = n.WOL.MAC
+		}
+		in.NASPassword = ans.NASPassword
+		if in.NASPassword == "" && in.NASUser != "" {
+			in.NASPassword, _ = sec.Get(secrets.NameNASPassword)
+		}
 	}
 	r := run(ctx, pd, in)
 

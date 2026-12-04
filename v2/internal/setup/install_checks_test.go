@@ -174,7 +174,9 @@ func TestAnswersSampleMatchesStruct(t *testing.T) {
 	want := map[string]bool{}
 	rt := reflect.TypeOf(setup.Answers{})
 	for i := 0; i < rt.NumField(); i++ {
-		want[strings.Split(rt.Field(i).Tag.Get("json"), ",")[0]] = true
+		if rt.Field(i).IsExported() {
+			want[strings.Split(rt.Field(i).Tag.Get("json"), ",")[0]] = true
+		}
 	}
 	for k := range keys {
 		if !want[k] {
