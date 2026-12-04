@@ -101,21 +101,37 @@ func TestOffsetFile(t *testing.T) {
 		t.Fatal("missing file read as an offset")
 	}
 	for _, d := range []time.Duration{0, 30 * 24 * time.Hour, -2 * 24 * time.Hour, 1500*time.Millisecond + 0} {
-		if err := WriteOffset(p, d); err != nil {
+		tr := d/2 - 7*time.Hour
+		if err := WriteOffsets(p, d, tr); err != nil {
 			t.Fatal(err)
 		}
 		got, err := ReadOffset(p)
 		if err != nil || got != d.Truncate(time.Second) {
 			t.Fatalf("offset %v: got %v %v", d, got, err)
 		}
+		o, err := ReadOffsets(p)
+		if err != nil || o.Program != d.Truncate(time.Second) || !o.HasTrue || o.True != tr.Truncate(time.Second) {
+			t.Fatalf("offsets %v %v: got %+v %v", d, tr, o, err)
+		}
 	}
-	for _, bad := range []string{"", "1.5", "abc", "99999999999999"} {
-		if _, err := ParseOffset([]byte(bad)); err == nil {
+	// The exact bytes the lab build's reader is pinned to (internal/lab TestLAB005).
+	if err := WriteOffsets(p, 2595600*time.Second, 2592000*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(p); string(b) != "2595600 2592000\n" {
+		t.Fatalf("offset file bytes %q", b)
+	}
+	for _, bad := range []string{"", "1.5", "abc", "99999999999999", "1 2 3", "1 x", "1 99999999999999"} {
+		if _, err := ParseOffsets([]byte(bad)); err == nil {
 			t.Errorf("offset %q accepted", bad)
 		}
 	}
 	if d, err := ParseOffset([]byte(" -60\r\n")); err != nil || d != -time.Minute {
 		t.Fatalf("CRLF offset: %v %v", d, err)
+	}
+	// The older one-number file is still read: program offset only, no true offset.
+	if o, err := ParseOffsets([]byte("2592000\n")); err != nil || o.Program != 30*24*time.Hour || o.HasTrue {
+		t.Fatalf("one-number file: %+v %v", o, err)
 	}
 }
 

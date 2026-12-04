@@ -254,7 +254,7 @@ func (c *controller) run(resume bool) (err error) {
 	tlEnv := timelapse.Env{
 		RealNow:     time.Now,
 		Sleep:       func(d time.Duration) { time.Sleep(min(d, time.Second)) },
-		WriteOffset: func(d time.Duration) error { return labfile.WriteOffset(p.OffsetFile, d) },
+		WriteOffset: func(d, tr time.Duration) error { return labfile.WriteOffsets(p.OffsetFile, d, tr) },
 		Observe:     c.observe,
 		Points:      c.points,
 		Log:         c.logf,

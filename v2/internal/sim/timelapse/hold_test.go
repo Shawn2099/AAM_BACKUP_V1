@@ -65,6 +65,12 @@ func TestHoldFreezesAndContinues(t *testing.T) {
 	if got := end.Add(f.written[len(f.written)-1]); got.Before(lab(9, 0)) {
 		t.Fatalf("program time after the thaw %v is before the freeze", got)
 	}
+	// H2: the lab service's running time is real running time plus the change in the written true offset.
+	// Across the hold (4 real hours, service suspended) it must advance by exactly the lab time, 30 minutes.
+	r0 := time.Date(2025, 6, 1, 12, 0, 0, 0, time.UTC)
+	if mono := f.real.Sub(r0) + (f.trues[len(f.trues)-1] - f.trues[0]); mono != 30*time.Minute {
+		t.Fatalf("running time across the hold %v, want 30m", mono)
+	}
 }
 
 func TestHoldWaitsForIdleAndBacksOut(t *testing.T) {

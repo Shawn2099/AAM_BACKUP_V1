@@ -177,14 +177,19 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 	}
 	// One clock watcher (P188) for the scheduler, the runner and maintenance: one episode, one mail. It only
 	// reads the time. Mono is this process's running time; Go's monotonic clock does not follow Windows time
-	// corrections.
-	monoStart := time.Now()
+	// corrections. A lab service gets lab.MonoFunc() instead (seams.mono, H2): real running time plus the
+	// lab's time-lapse skips, so a skip is not a clock jump and a recheck is due after 5 lab minutes.
+	mono := seams.mono
+	if mono == nil {
+		monoStart := time.Now()
+		mono = func() time.Duration { return time.Since(monoStart) }
+	}
 	clockWatch := clockwatch.New(clockwatch.Deps{
 		Store:   db,
 		Notify:  a.Notify,
 		Measure: clk,
 		Now:     nowFn,
-		Mono:    func() time.Duration { return time.Since(monoStart) },
+		Mono:    mono,
 		Log:     log,
 	})
 	a.ClockWatch = clockWatch

@@ -50,8 +50,10 @@ type Settings struct {
 	mailRoots    *x509.CertPool
 
 	mu       sync.Mutex
-	offset   time.Duration
-	readAt   time.Time // real time of the last read attempt
+	offset   time.Duration // program offset: the date the program sees = real clock + offset
+	trueOff  time.Duration // true lab offset (program offset without the scenario's clock skew); valid when hasTrue
+	hasTrue  bool          // the last good read carried a true offset (two-number file)
+	readAt   time.Time     // real time of the last read attempt
 	everRead bool
 	faultErr error
 	onFault  func(error)
@@ -116,6 +118,51 @@ func NowFunc() func() time.Time {
 	return time.Now
 }
 
+// MonoFunc returns the program's running-time clock (a monotonic reading since the call), the partner of
+// NowFunc. Outside a lab (always, in a release build) it is the plain process clock. In a lab it is the real
+// running time plus the change in the TRUE lab offset since the call (H2, docs/HARNESS.md section 1): a
+// time-lapse skip of N lab hours advances it by N hours, as a machine would have run them, while a scenario
+// clock event (jump, drift, cmos, fix) changes only the program offset, so Now moves and Mono does not,
+// which is how a wrong clock looks on a real machine.
+func MonoFunc() func() time.Duration {
+	if s := Active(); s != nil {
+		return s.MonoFunc()
+	}
+	start := time.Now()
+	return func() time.Duration { return time.Since(start) }
+}
+
+// MonoFunc is the lab running-time clock of s (see the package function MonoFunc). The base true offset is
+// taken at the first good read that carries one, so a file missing at the start cannot make Mono jump by
+// the whole lab offset later. A one-number (older) offset file has no true offset: Mono is then plain real
+// time, the earlier meaning, and every skip looks like a clock jump. Mono never goes backwards: the end of a
+// hold moves the true offset back by the hold's real length (the service was suspended meanwhile), which
+// nets to zero, but whole-second truncation can leave a sub-second step back.
+func (s *Settings) MonoFunc() func() time.Duration {
+	start := time.Now()
+	var mu sync.Mutex
+	var base, last time.Duration
+	var haveBase bool
+	return func() time.Duration {
+		rt := time.Now()
+		_, tr, ok := s.offsets(rt)
+		mu.Lock()
+		defer mu.Unlock()
+		d := rt.Sub(start) // Go's monotonic reading: immune to wall clock steps
+		if ok {
+			if !haveBase {
+				base, haveBase = tr, true
+			}
+			d += tr - base
+		}
+		if d < last {
+			d = last
+		}
+		last = d
+		return d
+	}
+}
+
 // offsetReread bounds how often the offset file is read: at most once per 100 ms of real time, so a busy
 // logger cannot keep the file open and block the harness's rename.
 const offsetReread = 100 * time.Millisecond
@@ -123,37 +170,41 @@ const offsetReread = 100 * time.Millisecond
 // offsetLimit is the largest offset accepted either way (two hundred years, as internal/sim/labfile).
 const offsetLimit = 200 * 365 * 24 * time.Hour
 
-// Now is the lab clock: the real clock plus the offset file's value. A missing or unreadable file is a
-// fault (see SetFaultHandler): before the first good read the offset is 0, as the contract says; after a
-// good read the last good offset is kept, so a read that races the harness's rename cannot throw the
+// Now is the lab clock: the real clock plus the offset file's program offset. A missing or unreadable file
+// is a fault (see SetFaultHandler): before the first good read the offset is 0, as the contract says; after a
+// good read the last good offsets are kept, so a read that races the harness's rename cannot throw the
 // program's date back by months for one call. A failed read is retried twice, 5 ms apart.
 func (s *Settings) Now() time.Time {
 	rt := time.Now()
-	return rt.Add(s.currentOffset(rt))
+	prog, _, _ := s.offsets(rt)
+	return rt.Add(prog)
 }
 
-func (s *Settings) currentOffset(rt time.Time) time.Duration {
+// offsets returns the program offset and, when the file carries one, the true offset, both from the same
+// read of the file and cached together. Two separate reads (or files) would give a false drift whenever a
+// skip landed between them.
+func (s *Settings) offsets(rt time.Time) (prog, trueOff time.Duration, hasTrue bool) {
 	s.mu.Lock()
 	if s.everRead && !s.readAt.IsZero() && !rt.Before(s.readAt) && rt.Sub(s.readAt) < offsetReread {
-		d := s.offset
+		p, t, h := s.offset, s.trueOff, s.hasTrue
 		s.mu.Unlock()
-		return d
+		return p, t, h
 	}
 	s.readAt = rt
-	var d time.Duration
+	var o Offsets
 	var err error
 	for i := 0; i < 3; i++ {
 		if i > 0 {
 			time.Sleep(5 * time.Millisecond)
 		}
-		if d, err = ReadOffset(s.ClockOffsetFile); err == nil {
+		if o, err = ReadOffsets(s.ClockOffsetFile); err == nil {
 			break
 		}
 	}
 	var notify func(error)
 	var report error
 	if err == nil {
-		s.offset, s.everRead = d, true
+		s.offset, s.trueOff, s.hasTrue, s.everRead = o.Program, o.True, o.HasTrue, true
 		if s.faultErr != nil {
 			s.faultErr, notify = nil, s.onFault
 		}
@@ -163,13 +214,13 @@ func (s *Settings) currentOffset(rt time.Time) time.Duration {
 		}
 		s.faultErr = err
 	}
-	out := s.offset
+	p, t, h := s.offset, s.trueOff, s.hasTrue
 	s.mu.Unlock()
 	if notify != nil {
 		// Never called with the lock held, and asynchronously: the handler logs, and the logger reads this clock.
 		go notify(report)
 	}
-	return out
+	return p, t, h
 }
 
 // SetFaultHandler sets the function told about clock offset faults: a non-nil error when the file became
@@ -191,30 +242,62 @@ func (s *Settings) ClockFault() error {
 	return s.faultErr
 }
 
-// ReadOffset reads the clock offset file: one integer, the lab date offset in whole seconds, ASCII decimal
-// with an optional sign and a trailing newline (internal/sim/labfile WriteOffset).
-func ReadOffset(path string) (time.Duration, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return 0, err
-	}
-	return ParseOffset(b)
+// Offsets is the content of the clock offset file.
+type Offsets struct {
+	Program time.Duration // the date the program sees = real clock + Program
+	True    time.Duration // the true lab date = real clock + True (valid when HasTrue)
+	HasTrue bool          // false for the older one-number file
 }
 
-// ParseOffset parses offset file contents.
-func ParseOffset(b []byte) (time.Duration, error) {
-	v := strings.TrimSpace(string(b))
-	if v == "" {
-		return 0, errors.New("lab: empty clock offset file")
-	}
-	n, err := strconv.ParseInt(v, 10, 64)
+// ReadOffset reads the clock offset file and returns the program offset (see ParseOffsets).
+func ReadOffset(path string) (time.Duration, error) {
+	o, err := ReadOffsets(path)
+	return o.Program, err
+}
+
+// ReadOffsets reads the clock offset file (see ParseOffsets).
+func ReadOffsets(path string) (Offsets, error) {
+	b, err := os.ReadFile(path)
 	if err != nil {
-		return 0, fmt.Errorf("lab: clock offset %q is not an integer number of seconds", v)
+		return Offsets{}, err
 	}
-	if n > int64(offsetLimit/time.Second) || n < -int64(offsetLimit/time.Second) {
-		return 0, fmt.Errorf("lab: clock offset %d s is out of range", n)
+	return ParseOffsets(b)
+}
+
+// ParseOffset parses offset file contents and returns the program offset.
+func ParseOffset(b []byte) (time.Duration, error) {
+	o, err := ParseOffsets(b)
+	return o.Program, err
+}
+
+// ParseOffsets parses offset file contents (internal/sim/labfile WriteOffsets): one line of one or two
+// integers in whole seconds, ASCII decimal with an optional sign, separated by a blank, and a trailing
+// newline. The first is the program offset, the second the true lab offset, for example "2595600 2592000\n".
+// The older one-number form ("2592000\n") is still read; it has no true offset.
+func ParseOffsets(b []byte) (Offsets, error) {
+	f := strings.Fields(string(b))
+	if len(f) == 0 {
+		return Offsets{}, errors.New("lab: empty clock offset file")
 	}
-	return time.Duration(n) * time.Second, nil
+	if len(f) > 2 {
+		return Offsets{}, fmt.Errorf("lab: clock offset file %q holds more than two numbers", strings.TrimSpace(string(b)))
+	}
+	var o Offsets
+	for i, v := range f {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			return Offsets{}, fmt.Errorf("lab: clock offset %q is not an integer number of seconds", v)
+		}
+		if n > int64(offsetLimit/time.Second) || n < -int64(offsetLimit/time.Second) {
+			return Offsets{}, fmt.Errorf("lab: clock offset %d s is out of range", n)
+		}
+		if i == 0 {
+			o.Program = time.Duration(n) * time.Second
+		} else {
+			o.True, o.HasTrue = time.Duration(n)*time.Second, true
+		}
+	}
+	return o, nil
 }
 
 // NettimeRoots is the pool the internet time server is checked against (nil when nettime_url is empty).

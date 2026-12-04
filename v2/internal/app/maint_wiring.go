@@ -30,6 +30,9 @@ type composeSeams struct {
 	diskFree func(path string) (int64, error)
 	// snapshots replaces the Windows VSS surface of the snapshot manager (nil = winsys.VSS, the real one).
 	snapshots winsys.Snapshots
+	// mono is the running-time clock of the clock watcher (nil = this process's monotonic clock). A lab
+	// service passes lab.MonoFunc() through Options.Mono, paired with lab.NowFunc() (H2).
+	mono func() time.Duration
 }
 
 // maintSourceFS is the production maint.MaintSourceFS: it creates FY folders with the source package
