@@ -20,7 +20,9 @@ State of the code: branch `aam-rclone-go`, head after `22cf15d`. CI was green at
 2c. **Pilot work in flight (Fri 20:00), plan `PILOT_PLAN.md`, decisions P248-P250:**
    - `fix-pilot-small` (534137a, pushed, go test ./... green): A1 count in mails (CHK-01, AUD-01, RUN-02, SRC-03) and P248 never delete an account (DeleteLocalUser removed).
    - Agents running: `pilot-whole-folder` (T3, Sonnet), `pilot-harness` (T4, Sonnet), `pilot-docs` (T5/T8 + PILOT_PLAN for P250 + wizard rehearsal, Sonnet), `pilot-stale` (T7, Haiku); scale cloud steps started early on the box (Sonnet, branch scale-test).
-   - Then: ONE combined Fable review of all pilot branches (Sat ~10:30), batch merge, CI, build 2.0.1, L01, W1, quick restore check, Sun trial-box upgrade to the pilot build, wizard rehearsal, go/no-go Sun 17:00.
+   - **Fri 20:15: all pilot branches written and pushed:** `fix-pilot-small` 534137a, `pilot-source-change` fc3a932 (P251: dashboard refuses a missing source folder; new path used without restart), `pilot-whole-folder` 17658b1 (tests + lane L53W1, `docs/experiments/LW1_README.md`), `pilot-harness` eb03ed6, `pilot-docs` a7cd82b, `pilot-stale` 42d02fa. Targeted tests passed; full `go vet ./...` + `go test ./...` owed Sat 08:00 per branch. The combined Fable review was started Fri ~20:15 (output: branch `pilot-review`, `docs/reviews/2026-12-04_pilot_combined_review.md`).
+   - Scale: `audit_nas` (weekly NAS check) took 184 min for 434,000 files / 25 GB; cloud steps started 19:53 at BelowNormal, run overnight, expected end Sat ~08:00-10:00; the Sat 08:00 task is disabled (scale-test 2506774).
+   - Then: the combined review's fixes, batch merge, CI, build 2.0.1, L01, W1, quick restore check, Sun trial-box upgrade to the pilot build, wizard rehearsal, go/no-go Sun 17:00.
 3. **Release-readiness triage:** `reviews/2026-12-04_release_readiness_triage.md`.
    - **Owner said yes (17:45)** to all of these; do them next: fix the A1 mail wording ("unknown number of files" when the check counted 2).
    - Add the plan gaps to the 14-night test: watchdog (proof 15), real alert/resolved/report mails, dashboard actions.
