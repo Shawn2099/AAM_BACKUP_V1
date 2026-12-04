@@ -31,7 +31,9 @@ func TestH2OffsetsWriterAndReader(t *testing.T) {
 	s := &labbuild.Settings{ClockOffsetFile: off}
 	monoStart := time.Now()
 	mono := s.MonoFunc()
-	settle := func() { time.Sleep(150 * time.Millisecond) } // past the reader's 100 ms cache
+	// settle waits past the reader's 100 ms cache, then reads once so the file read (and its retry sleeps) does
+	// not fall between the clock samples of the next measurement.
+	settle := func() { time.Sleep(150 * time.Millisecond); _ = s.Now() }
 	near := func(what string, got, want time.Duration) {
 		t.Helper()
 		if got < want-time.Second || got > want+time.Second {
