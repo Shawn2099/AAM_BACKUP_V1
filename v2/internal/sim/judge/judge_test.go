@@ -163,6 +163,59 @@ func TestWrongBackupsFail(t *testing.T) {
 	})
 }
 
+// A staff rename: the product moves the file on the destination (--track-renames), so main holds the
+// content under the new name and `_versions` gets nothing.
+func TestRenamesAreKept(t *testing.T) {
+	rm := func(root, rel string) { _ = os.Remove(filepath.Join(root, filepath.FromSlash(rel))) }
+	t.Run("file rename", func(t *testing.T) {
+		b, dest, vers, led := base(t)
+		b.add(journal.Rec{Op: journal.OpRename, Path: "FY26-27/C/c.pdf", To: "FY26-27/C/c2.pdf"}, 153)
+		rm(dest, "FY26-27/C/c.pdf")
+		put(t, dest, "FY26-27/C/c2.pdf", "c1")
+		expect(t, run2(t, b, dest, vers, led))
+	})
+	t.Run("folder rename", func(t *testing.T) {
+		b, dest, vers, led := base(t)
+		b.add(journal.Rec{Op: journal.OpRename, Path: "FY26-27/C", To: "FY26-27/D", Dir: true}, 153)
+		rm(dest, "FY26-27/C/c.pdf")
+		rm(dest, "FY26-27/C/a.pdf")
+		rm(dest, "FY26-27/C/d.pdf")
+		put(t, dest, "FY26-27/D/c.pdf", "c1")
+		put(t, dest, "FY26-27/D/a.pdf", "a2")
+		put(t, dest, "FY26-27/D/d.pdf", "d1")
+		expect(t, run2(t, b, dest, vers, led))
+	})
+	t.Run("rename chain", func(t *testing.T) {
+		b, dest, vers, led := base(t)
+		b.add(journal.Rec{Op: journal.OpRename, Path: "FY26-27/C/c.pdf", To: "FY26-27/C/c2.pdf"}, 153)
+		b.add(journal.Rec{Op: journal.OpRename, Path: "FY26-27/C/c2.pdf", To: "FY26-27/C/c3.pdf"}, 154)
+		rm(dest, "FY26-27/C/c.pdf")
+		put(t, dest, "FY26-27/C/c3.pdf", "c1")
+		expect(t, run2(t, b, dest, vers, led))
+	})
+	t.Run("renamed then deleted, content in neither main nor _versions", func(t *testing.T) {
+		b, dest, vers, led := base(t)
+		b.add(journal.Rec{Op: journal.OpRename, Path: "FY26-27/C/c.pdf", To: "FY26-27/C/c2.pdf"}, 153)
+		b.add(journal.Rec{Op: journal.OpDelete, Path: "FY26-27/C/c2.pdf"}, 154)
+		rm(dest, "FY26-27/C/c.pdf")
+		expect(t, run2(t, b, dest, vers, led), Deletions, NothingLost)
+	})
+	t.Run("renamed then changed, old content nowhere", func(t *testing.T) {
+		b, dest, vers, led := base(t)
+		b.add(journal.Rec{Op: journal.OpRename, Path: "FY26-27/C/c.pdf", To: "FY26-27/C/c2.pdf"}, 153)
+		b.write("FY26-27/C/c2.pdf", "c9", 154)
+		rm(dest, "FY26-27/C/c.pdf")
+		put(t, dest, "FY26-27/C/c2.pdf", "c9")
+		expect(t, run2(t, b, dest, vers, led), Deletions, NothingLost)
+	})
+	t.Run("plain delete, nothing in _versions", func(t *testing.T) {
+		b, dest, vers, led := base(t)
+		b.add(journal.Rec{Op: journal.OpDelete, Path: "FY26-27/C/c.pdf"}, 153)
+		rm(dest, "FY26-27/C/c.pdf")
+		expect(t, run2(t, b, dest, vers, led), Deletions, NothingLost)
+	})
+}
+
 func TestChangedDuringRunAndSkipped(t *testing.T) {
 	b, dest, vers, led := base(t)
 	// e changes during run 2: either version is right, absent is not (it existed all the time).

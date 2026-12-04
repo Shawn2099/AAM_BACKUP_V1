@@ -347,6 +347,42 @@ func (j *Journal) Known(p, sha string) bool {
 	return false
 }
 
+// RenamedTo returns the names a file that was at path p is at after the renames the journal records up
+// to time t (inclusive): it follows chains of renames, and a folder rename moves the files under it. p
+// itself is not returned, and a failed rename moves nothing. The result is empty if p was never renamed
+// away. Only names are tracked, not whether a file still lives there: callers compare content.
+func (j *Journal) RenamedTo(p string, t time.Time) []string {
+	failed := map[int64]bool{}
+	for _, r := range j.Recs {
+		if r.Op == OpDone && r.Err != "" {
+			failed[r.Ref] = true
+		}
+	}
+	names := []string{p}
+	for _, r := range j.Recs {
+		if r.Op != OpRename || r.T.After(t) || failed[r.Seq] {
+			continue
+		}
+		for i, n := range names {
+			switch {
+			case !r.Dir && n == r.Path:
+				names[i] = r.To
+			case r.Dir && strings.HasPrefix(n, r.Path+"/"):
+				names[i] = r.To + n[len(r.Path):]
+			}
+		}
+	}
+	var out []string
+	seen := map[string]bool{p: true}
+	for _, n := range names {
+		if !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 // Reason says why a path could not be read.
 type Reason struct {
 	Kind string    `json:"kind"` // exclusive, range, deny_read
