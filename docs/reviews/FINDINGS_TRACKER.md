@@ -26,7 +26,7 @@ A finding is closed only by a test that fails on the old code and passes on the 
 
 **Totals on 2026-12-04:** 56 new findings. No CRITICAL. 8 HIGH, 22 MEDIUM, 26 LOW (two of the LOW are branch notes). Merged so far: fix-upgrade-path, p211-p212-fixes, fix-store-growth (see each row). The three fix branches `fix-pipeline-r1`, `fix-upgrade-path` and `fix-store-growth` had no commit of their own when this was written, so their rows are "in fix", not "fixed". Later the same day: `fix-pipeline-r1` merged 01e2b12, `p224-p225-offnights` merged 675a988, `p227-restart-notice` merged 9014dba; `fix-restart-p219` fixed in 472337e (merge not yet recorded).
 
-**G8.** The gate's condition is unchanged: no open finding rated most serious (old R) or install (old I). Owner rule P220: every HIGH and MEDIUM finding is fixed or waived by the owner by name before release; LOW may stay as notes. Every HIGH has a fix branch, except R2-1 (held) and R4-3 (waived, P227).
+**G8.** The gate's condition is unchanged: no open finding rated most serious (old R) or install (old I). Owner rule P220: every HIGH and MEDIUM finding is fixed or waived by the owner by name before release; LOW may stay as notes. Every HIGH is fixed (R2-1 merged c774ad9) or waived (R4-3, P227).
 
 ## 1. Findings of the four reviews (2026-12-04)
 
@@ -127,7 +127,7 @@ States are from `V1_READINESS.md` section 3 (audit at `826fbac`) and from the re
 
 | ID | Summary | New ID | Fix | State |
 |---|---|---|---|---|
-| R3 | After the clock was ahead and is corrected, scheduled jobs stop silently | R2-1 (reading) | with R2-1 | held until P215 merges |
+| R3 | After the clock was ahead and is corrected, scheduled jobs stop silently | R2-1 (reading) | with R2-1 | fixed with R2-1, merged c774ad9 |
 | R6 | One source folder that cannot be listed stops all copying | — | code only: the dry run is gone | open (needs a test, or a "no longer applies" line) |
 | R7 | Changed destination settings need a restart | R4-3 | notice in 9014dba | waived, deferred (P227) |
 | R8 | A report can show PROTECTED for a week with missed nights | — | none yet | open (no named test) |
@@ -179,7 +179,7 @@ States are from `V1_READINESS.md` section 3 (audit at `826fbac`) and from the re
 | `fix-platform-r3low` | R3-6, R3-10, R3-11 | Merged 08936d0 |
 | `fix-service-r4` | R4-4, R4-6, R4-7, R4-9, R4-11, R4-13 | Merged 70ece5e |
 | `g7-crypto-bump` | G7-1, G7-3 (x/crypto bump, licences) | Merged 40cb0e0 |
-| `fix-restart-p219` | R4-14, P219-1, cut cap (P226 d) | Fixed in 472337e; merge not yet recorded |
+| `fix-restart-p219` | R4-14, P219-1, cut cap (P226 d) | Merged 472337e |
 | `p224-p225-offnights` | P224 (missed check night caught up the next night); P225 and P226 a, c (off-night mail rule, AAM-SYS-03 critical) | Merged 675a988 |
 | `p227-restart-notice` | R4-3 and R4-8 waived per P227; restart notice on the dashboard and installer | Merged 9014dba |
 
