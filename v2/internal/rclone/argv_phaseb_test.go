@@ -111,7 +111,7 @@ func TestOfficeTempExcludesAndIgnoreCase(t *testing.T) {
 					excl = append(excl, a[i+1])
 				}
 			}
-			want := []string{"/.AAM_TARGET_MOUNTED", "~$*", "~WRL*.tmp", "Thumbs.db", "desktop.ini"}
+			want := []string{"/.AAM_TARGET_MOUNTED", "/.aam_write_test_*", "/.aam-install-canary-*", "/.aam-install-probe", "~$*", "~WRL*.tmp", "Thumbs.db", "desktop.ini"}
 			if !slices.Equal(excl, want) {
 				t.Errorf("%s/%s: excludes %q, want %q", k, step, excl, want)
 			}

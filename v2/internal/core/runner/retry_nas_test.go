@@ -374,7 +374,7 @@ func TestRUN190_TransportFailureWritesOneRetryRow(t *testing.T) {
 			Stats:       &rclone.Stats{Transfers: 0},
 		},
 	}
-	r, env, _ := nasRetryRunner(t, tool, tgt, src, false)
+	r, env, _ := nasRetryRunner(t, tool, tgt, src, false, nasRetryFYMode(t, src))
 	deadline := env.Clock.Now().Add(10 * time.Hour)
 	row := nasRetryInsert(t, env, "FY26-27", 1, env.Clock.Now(), &deadline)
 
@@ -428,7 +428,7 @@ func TestRUN191_RetryRowFailingOnTransportWritesNoSecond(t *testing.T) {
 			Stats:       &rclone.Stats{Transfers: 0},
 		},
 	}
-	r, env, _ := nasRetryRunner(t, tool, tgt, src, false)
+	r, env, _ := nasRetryRunner(t, tool, tgt, src, false, nasRetryFYMode(t, src))
 	deadline := env.Clock.Now().Add(10 * time.Hour)
 	row := nasRetryInsert(t, env, "FY26-27", 1, env.Clock.Now(), &deadline)
 
@@ -459,7 +459,7 @@ func TestRUN192_NoRetryWithoutBudget(t *testing.T) {
 			Stats:       &rclone.Stats{Transfers: 0},
 		},
 	}
-	r, env, n := nasRetryRunner(t, tool, tgt, src, false)
+	r, env, n := nasRetryRunner(t, tool, tgt, src, false, nasRetryFYMode(t, src))
 	deadline := env.Clock.Now().Add(runner.RetryAfter + nasRetryBudgetMinRemaining)
 	row := nasRetryInsert(t, env, "FY26-27", 1, env.Clock.Now(), &deadline)
 
@@ -508,5 +508,27 @@ func TestRUN161b_NoPurgeWithoutConfirmedClock(t *testing.T) {
 				t.Fatalf("PurgeVersions calls = %d, want 0", tgt.purgeCalls)
 			}
 		})
+	}
+}
+
+// nasRetryFYMode runs the rig in fy mode with the year folders FY26-27 and FY27-28 in src, for tests whose rows
+// name a year (#44: a year row does not run in whole-folder mode).
+func nasRetryFYMode(t *testing.T, src string) func(*tempenv.Env, *runner.Deps) {
+	t.Helper()
+	for _, y := range []string{"FY26-27", "FY27-28"} {
+		if err := os.MkdirAll(filepath.Join(src, y), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(src, y, "doc.txt"), []byte("hi"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return func(_ *tempenv.Env, d *runner.Deps) {
+		base := d.Config
+		d.Config = func() *config.Config {
+			c := *base()
+			c.Source.Mode = "fy"
+			return &c
+		}
 	}
 }

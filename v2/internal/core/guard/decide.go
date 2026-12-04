@@ -25,6 +25,9 @@ type Inputs struct {
 	// SeveralFolders: more than one source folder matches the year (fy.PassPlan.Several). The year stops until
 	// only one is left (P192).
 	SeveralFolders bool
+	// StoredLayout is the source layout the destination was written in (settings source_mode:<target>, #19);
+	// "" = not known yet. The runner reads it; a read error never reaches Decide (the pass fails closed).
+	StoredLayout string
 }
 
 // Fault codes of the year-folder rules (faults.CodeFY05 and CodeFY06; L0 packages do not import each other, a
@@ -80,6 +83,21 @@ func Decide(m Measurement, in Inputs) Result {
 			Phase:    "guards",
 			Adopt:    act,
 			Verdicts: verdicts,
+		}
+	}
+
+	// 2b. Source layout (#19, P260). A destination adopted by this run takes the current layout (the adopt
+	// stores it), so only an earlier adopted destination is checked. Its verdict is recorded only when it blocks,
+	// so the verdict list of every other pass is as before.
+	if tv.Verdict != "ADOPTED" {
+		if lv, ok := LayoutGuard(in.StoredLayout, in.Mode); !ok {
+			return Result{
+				Phase:    "guards",
+				Outcome:  "block",
+				Code:     lv.Code,
+				Reason:   "target",
+				Verdicts: append(verdicts, lv),
+			}
 		}
 	}
 

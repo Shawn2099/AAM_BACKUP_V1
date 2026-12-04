@@ -104,6 +104,7 @@ func (r *Runner) finishTerminalWrite(ctx context.Context, row store.Run, term st
 		// spec 07 s6.8.6 step 4: the previous-FY good-run retirement, in this tx. It never fails the tx.
 		pr := r.retirePrevFYInTx(ctx, tx, row, term)
 		retiredFY, heldPrev = pr.retiredFY, pr.held
+		r.rememberLayoutInTx(ctx, tx, row, term)
 
 		if retry && term.Status == string(status.Failed) {
 			nb := term.EndedAt.Add(RetryAfter)

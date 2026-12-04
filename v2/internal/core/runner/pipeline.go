@@ -302,9 +302,13 @@ func (b *backupRun) startDeadline(ctx context.Context, now time.Time) {
 // (AAM-SYS-05 when the runtime disk is short, else AAM-SYS-13).
 func (b *backupRun) startRow(ctx context.Context, p *passRow, now time.Time) {
 	r := b.r
-	if r.fyRowShapeMismatch(p.row) {
-		// spec 07 s5.1 T10: a fy-mode row without its FY cannot run.
-		b.finishPass(ctx, p, failTerm(faults.CodeSYS13), false, nil, "fy_missing")
+	if why := r.fyRowShapeMismatch(p.row); why != "" {
+		// spec 07 s5.1 T10: a fy-mode row without its FY cannot run; nor can a year row in whole-folder mode (#44).
+		var detail map[string]any
+		if why == shapeLeftoverFY {
+			detail = map[string]any{"layout_mismatch": "left over from the other source layout"}
+		}
+		b.finishPass(ctx, p, failTerm(faults.CodeSYS13), false, detail, why)
 		return
 	}
 	rdir, err := runlog.Create(r.d.Paths.RunLogsDir(), now, p.row.Job, p.row.Target, p.row.FY, p.row.ID)

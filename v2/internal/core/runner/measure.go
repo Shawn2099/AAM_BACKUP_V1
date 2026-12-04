@@ -44,11 +44,12 @@ var G1IgnoreNames = []string{
 	".aam_target_mounted",
 }
 
-// G1Ignore is the G1 walk's ignore list: G1IgnoreNames and every rule of the sync's tree filter (the Office temp
-// names and, in whole-drive mode, the system files), so a source holding only files the sync does not copy is
+// G1Ignore is the G1 walk's ignore list: G1IgnoreNames and every rule of the sync's tree filter (AAM's own test
+// files, the Office temp names and, in whole-drive mode, the system files), so a source holding only files the sync does not copy is
 // empty to the guard (SAFE-1, review R1-1). The rules are the same variables rclone.appendTree uses.
 func G1Ignore(wholeDrive bool) []string {
 	out := append([]string{}, G1IgnoreNames...)
+	out = append(out, rclone.ProbeExcludes...)
 	out = append(out, rclone.OfficeTempExcludes...)
 	if wholeDrive {
 		out = append(out, rclone.WholeDriveExcludes...)
@@ -158,6 +159,10 @@ func (r *Runner) runGuardsAndPlan(ctx context.Context, row store.Run, tgt target
 	var m guard.Measurement
 	curPhase := "prepare"
 	bud := r.budgetOf(row)
+	// The layout the destination was written in (#19). A read error fails the pass: a missing measurement is
+	// never "assume fine".
+	layout, _, layoutErr := r.d.Store.GetSetting(ctx, store.KeySourceMode(row.Target))
+	in.StoredLayout = layout
 
 	failRes := func(st, reason, fault string, retry bool, verdicts []guard.Verdict, cancelDec int64) guardRunResult {
 		if cancelDec > 0 {
@@ -185,6 +190,11 @@ func (r *Runner) runGuardsAndPlan(ctx context.Context, row store.Run, tgt target
 				DetailPatch:  patch,
 			},
 		}
+	}
+
+	if layoutErr != nil {
+		r.d.Log.Error("source layout of the destination unreadable", applog.KeyRunID, row.ID, applog.KeyTarget, row.Target, "err", layoutErr.Error())
+		return failRes(string(status.Failed), "fault", faults.CodeSYS13, false, nil, 0)
 	}
 
 	for {
@@ -530,6 +540,13 @@ func (r *Runner) performAdopt(ctx context.Context, runID int64, targetName strin
 		if err := tx.SetSetting(ctx, store.KeyAdoptedMarkerID(targetName), adoptID); err != nil {
 			return err
 		}
+		// The adopted destination takes the current source layout (#19): this is also the way out of AAM-DST-15,
+		// pointing the destination at a new, empty folder or prefix.
+		if cfg := r.d.Config(); cfg != nil && cfg.Source.Mode != "" {
+			if err := tx.SetSetting(ctx, store.KeySourceMode(targetName), cfg.Source.Mode); err != nil {
+				return err
+			}
+		}
 		if act.SetBaseline {
 			// The baseline is the start of the adopting run, not this moment: the adopt comes after
 			// the NAS wake or the probe, and a later stamp would not count this run as the first
@@ -643,4 +660,25 @@ func newMarkerID(rd io.Reader) (string, error) {
 	b[6] = b[6]&0x0f | 0x40
 	b[8] = b[8]&0x3f | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
+}
+
+// rememberLayoutInTx stores the source layout of target after its first good backup row when none is stored yet
+// (#19): an install upgraded from a version without the layout key gets it on its first good night. It runs in
+// the terminal tx of row; a read or write failure is logged and never fails the tx.
+func (r *Runner) rememberLayoutInTx(ctx context.Context, tx *store.Tx, row store.Run, term store.Terminal) {
+	if row.Target == "" || !status.IsGood(row.Job, status.Status(term.Status)) || r.d.Config == nil {
+		return
+	}
+	cfg := r.d.Config()
+	if cfg == nil || cfg.Source.Mode == "" || r.fyRowShapeMismatch(row) != "" {
+		return
+	}
+	key := store.KeySourceMode(row.Target)
+	_, ok, err := tx.GetSetting(ctx, key)
+	if err == nil && !ok {
+		err = tx.SetSetting(ctx, key, cfg.Source.Mode)
+	}
+	if err != nil {
+		r.d.Log.Warn("source layout not stored", applog.KeyRunID, row.ID, applog.KeyTarget, row.Target, "err", err.Error())
+	}
 }

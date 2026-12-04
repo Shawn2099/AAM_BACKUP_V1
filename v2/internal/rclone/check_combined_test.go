@@ -35,7 +35,7 @@ var c04NetTransfer = []string{"--retries", "1", "--retries-sleep", "5s", "--low-
 
 // c04Tree is TREE with TreeOpts{} (WholeDrive=false): no --modify-window; marker and office temp excludes at
 // any depth; --ignore-case so they match in any letter case.
-var c04Tree = []string{"--skip-links", "--exclude", "/.AAM_TARGET_MOUNTED", "--exclude", "~$*", "--exclude", "~WRL*.tmp", "--exclude", "Thumbs.db", "--exclude", "desktop.ini", "--ignore-case"}
+var c04Tree = []string{"--skip-links", "--exclude", "/.AAM_TARGET_MOUNTED", "--exclude", "/.aam_write_test_*", "--exclude", "/.aam-install-canary-*", "--exclude", "/.aam-install-probe", "--exclude", "~$*", "--exclude", "~WRL*.tmp", "--exclude", "Thumbs.db", "--exclude", "desktop.ini", "--ignore-case"}
 
 // c04CloudX is CLOUDX from 10 s6.1.
 var c04CloudX = []string{"--fast-list", "--checkers", "8"}

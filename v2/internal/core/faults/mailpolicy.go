@@ -32,6 +32,7 @@ var mailPolicy = map[string]MailPolicy{
 	CodeDST12: {true, "P49 backups failing"},
 	CodeDST13: {true, "P49 backups failing"},
 	CodeDST14: {true, "P183, CFG-6: one switch-off mail listing the open problems"},
+	CodeDST15: {true, "P49 backups stopped (P260 source layout block)"},
 
 	// NAS
 	CodeNAS01: {true, "P49 backups failing"},

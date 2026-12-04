@@ -39,7 +39,7 @@ func nasNetTransferFlags() []string {
 // nasTreeFlags is the tree filter with WholeDrive=false: no --modify-window; the marker and the office temp
 // names at any depth; --ignore-case so they match in any letter case.
 func nasTreeFlags() []string {
-	return []string{"--skip-links", "--exclude", "/.AAM_TARGET_MOUNTED", "--exclude", "~$*", "--exclude", "~WRL*.tmp", "--exclude", "Thumbs.db", "--exclude", "desktop.ini", "--ignore-case"}
+	return []string{"--skip-links", "--exclude", "/.AAM_TARGET_MOUNTED", "--exclude", "/.aam_write_test_*", "--exclude", "/.aam-install-canary-*", "--exclude", "/.aam-install-probe", "--exclude", "~$*", "--exclude", "~WRL*.tmp", "--exclude", "Thumbs.db", "--exclude", "desktop.ini", "--ignore-case"}
 }
 
 // nasXFlags is NASX from 10 s6.1 (R3 fix A: --ignore-case-sync, not --ignore-case).
