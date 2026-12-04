@@ -10,7 +10,9 @@ This file lets a session pick the test up cold. Read "State" first.
 
 | When (box time) | What |
 |---|---|
-| 2026-12-04 10:37 | Smoke run `SCALESMK` (400 files) launched to prove the launcher and every verb. |
+| 2026-12-04 10:37 to 10:53 | Smoke run `SCALESMK` (400 files) proved the launcher and every verb. Found: a bare local user name for the NAS login fails with Win32 1312 over the loopback SMB, `HOST\user` works (setup now writes `nas_username` as `<computer>\<user>`); a failed NAS run leaves a QUEUED retry row that blocks later foreground runs. |
+| 2026-12-04 10:53 | Main run `SCALE` launched as SYSTEM (`scale_start.ps1`). Setup and config check OK (NAS and cloud both local). 434,000 files, 25.1 GB generated in 13.4 min. `nas_first` started 11:07. |
+| 2026-12-04 12:55 | The first night's quick check hashes every file at about 37 files/s (one spindle, disk 100% busy, CPU 2%), so it ends about 16:00. Steps reordered (no-change and churn nights first, each audit straight after its backup, a disk calibration step), failed backups now stop the launcher. `stop.request` stops the old launcher after `nas_first`; `scale_chain.ps1` (pid 11208) then starts the new one as SYSTEM, and registered `AamLab_SCALE_launcher_am` to resume at 2026-12-05 08:00. |
 
 Update this table at each launch, stop and finish.
 
@@ -48,8 +50,9 @@ status file and refuses to go on if either is not local.
 
 ## Steps
 
-`setup`, `generate`, `nas_first`, `cloud_first`, `nas_nochange`, `cloud_nochange`, `churn`, `nas_churn`,
-`cloud_churn`, `listing`, `audit_nas`, `audit_cloud`, `collect`. A finished step leaves
+`setup`, `generate`, `nas_first`, `nas_nochange`, `churn` (seed 211), `nas_churn`, `calib` (disk hash calibration),
+`audit_nas`, `cloud_first`, `cloud_nochange`, `churn2` (seed 212), `cloud_churn`, `audit_cloud`, `listing`, `collect`.
+A backup step that does not finish good stops the launcher (no `.done`), so a fault does not burn the later steps. A finished step leaves
 `launcher\steps\<step>.done`; a new launch skips those. Each step has a latest start time (in the launcher);
 a step that cannot start in time is `DEFERRED` and the launcher stops. At 21:50 a still running `aam run` is
 killed by its process id (last resort, recorded, that step is not marked done). Nothing heavy runs after 22:00:
@@ -59,12 +62,16 @@ the real backup starts at 23:00 and L20 holds from 22:30.
 
 - **Stop cleanly:** create `E:\aam_scale\stop.request` with a reason. The launcher stops before the next step
   (the generator also stops within about 2,000 files). A running `aam run` is not interrupted.
-- **Resume:** remove `stop.request`, then start the launcher detached (never Start-Process inside ssh):
+- **Resume:** remove `stop.request`, then start the launcher as SYSTEM through its one-shot task (detached, survives
+  ssh; SYSTEM is the production service's identity, and the ssh key logon has no stored credentials for SMB):
 
 ```powershell
-$cmd = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\aam_labkit_SCALE\scale_launcher.ps1'
-Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd; CurrentDirectory = 'C:\aam_labkit_SCALE' }
+powershell -NoProfile -ExecutionPolicy Bypass -File C:\aam_labkit_SCALE\scale_start.ps1 -Name SCALE
 ```
+
+  To start it after a running launcher stops, and to schedule a morning resume, start `scale_chain.ps1` detached:
+  `Invoke-CimMethod Win32_Process Create` with `powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\aam_labkit_SCALE\scale_chain.ps1 -WaitPid <launcher pid> -MorningAt "yyyy-MM-dd 08:00"`.
+  Scheduled tasks used: `AamLab_SCALE_launcher`, `AamLab_SCALE_launcher_am` (one-shot each), `AamLab_SCALESMK_launcher`.
 
   Only one launcher runs at a time (`launcher.pid`). Check: `Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | ? CommandLine -like '*scale_launcher*'`.
 - **Repeat from scratch** (another day): use a new `-Root`/`-DestRoot`/`-Name`, or move the old launcher folder's

@@ -262,22 +262,42 @@ function StepAam([string[]]$a, $out) { RunTimed $Exe ("--lab-file $LabFile " + (
 function StepGen($out) {
     RunTimed $Python ("-I `"$Kit\scalegen.py`" gen --root `"$Source`" --files $Files --seed $Seed --stop-file `"$StopFile`" --deadline 20:30") $out $false
 }
-function StepChurn($out) {
-    RunTimed $Python ("-I `"$Kit\scalegen.py`" churn --root `"$Source`" --seed $($Seed + 1) --pct 1.0") $out $false
+function StepChurn($out, [int]$seed) {
+    RunTimed $Python ("-I `"$Kit\scalegen.py`" churn --root `"$Source`" --seed $seed --pct 1.0") $out $false
 }
 
-function StepListing($out) {
-    $lists = Join-Path $Launcher 'lists'; New-Item -ItemType Directory -Force $lists | Out-Null
+# Disk calibration (advisor, 2026-12-04): the box has ONE spindle for the snapshot source and both stand-ins, so a
+# hash pass is seek-bound there. Hash fixed subtrees (about 100 client folders, ~20,000 files each) on the source
+# alone, on the NAS folder alone (local path), then a source and a NAS subtree at the same time, so the per-file
+# hash cost can be split into "one disk" and "two readers on one disk". Different subtrees each time, so the
+# cache does not help. rclone md5sum with --checkers 4 (the product's checkers).
+function StepCalib($out) {
     $env:RCLONE_CONFIG = 'NUL'
-    foreach ($t in @(@('source', (Join-Path $Source 'FY26-27')), @('nas_folder', (Join-Path $NasDir 'main\FY26-27')), @('cloud_folder', (Join-Path $CloudRoot 'FY26-27')))) {
-        $lf = Join-Path $lists "$($t[0]).txt"
-        $sw = [Diagnostics.Stopwatch]::StartNew()
-        & cmd.exe /c "`"$Rclone`" lsf -R --files-only --format sp `"$($t[1])`" > `"$lf`" 2> `"$lf.err`""
-        $rc = $LASTEXITCODE; $sw.Stop()
-        $n = 0; foreach ($l in [IO.File]::ReadLines($lf)) { $n++ }
-        Status "  listing $($t[0]) ($($t[1])): $n files in $([math]::Round($sw.Elapsed.TotalSeconds,1)) s (rclone lsf -R, local path, exit $rc)"
+    $clients = @(Get-ChildItem (Join-Path $Source 'FY26-27\Clients') -Directory | Sort-Object Name | Select-Object -ExpandProperty Name)
+    function Sub($from) { $clients[$from..($from + 99)] }
+    function Hash($root, $names, $tag) {
+        $lst = Join-Path $Launcher "calib_$tag.files"
+        [IO.File]::WriteAllLines($lst, ($names | ForEach-Object { "+ /$_/**" }) + '- **')
+        $o = Join-Path $Launcher "calib_$tag.md5"
+        return Start-Process -FilePath $Rclone -ArgumentList "md5sum --checkers 4 --filter-from `"$lst`" `"$root`"" -RedirectStandardOutput $o -RedirectStandardError "$o.err" -PassThru -NoNewWindow
     }
-    Remove-Item Env:\RCLONE_CONFIG
+    function Count($tag) { $n = 0; foreach ($l in [IO.File]::ReadLines((Join-Path $Launcher "calib_$tag.md5"))) { $n++ }; $n }
+    $srcRoot = Join-Path $Source 'FY26-27\Clients'; $nasRoot = Join-Path $NasDir 'main\FY26-27\Clients'
+    # Each case: list of (root, first client index, tag) hashed at the same time.
+    $cases = [ordered]@{
+        source_alone = @(, @($srcRoot, 1000, 'src'))
+        nas_alone    = @(, @($nasRoot, 1100, 'nas'))
+        both         = @(@($srcRoot, 1200, 'src'), @($nasRoot, 1300, 'nas'))
+    }
+    foreach ($k in $cases.Keys) {
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        $ps = @(foreach ($x in $cases[$k]) { $p = Hash $x[0] (Sub $x[1]) "${k}_$($x[2])"; $null = $p.Handle; $p })
+        foreach ($p in $ps) { $p.WaitForExit() }
+        $sw.Stop()
+        $files = 0; foreach ($x in $cases[$k]) { $files += Count "${k}_$($x[2])" }
+        $sec = [math]::Round($sw.Elapsed.TotalSeconds, 1)
+        Status "  calib ${k}: $files files hashed in $sec s = $([math]::Round($files / [math]::Max($sec, 0.1), 1)) files/s (rclone md5sum --checkers 4, $($cases[$k].Count) reader(s) at once)"
+    }    Remove-Item Env:\RCLONE_CONFIG
     return 0
 }
 
@@ -296,21 +316,24 @@ function StepCollect($out) {
 
 # ---------- the steps ----------
 $steps = @(
+    # Order (revised 2026-12-04 12:55 from the measured 37 files/s hash rate on the one-spindle box): the
+    # nights the two speed-ups depend on first; each audit straight after a backup of its destination.
     @{ n = 'setup';          latest = '20:00'; f = { param($o) StepSetup $o } },
     @{ n = 'generate';       latest = '17:00'; f = { param($o) StepGen $o } },
     @{ n = 'nas_first';      latest = '16:30'; f = { param($o) StepAam @('run', 'backup', '--target', 'nas') $o } },
-    @{ n = 'cloud_first';    latest = '18:00'; f = { param($o) StepAam @('run', 'backup', '--target', 'cloud') $o } },
     @{ n = 'nas_nochange';   latest = '20:30'; f = { param($o) StepAam @('run', 'backup', '--target', 'nas') $o } },
-    @{ n = 'cloud_nochange'; latest = '20:45'; f = { param($o) StepAam @('run', 'backup', '--target', 'cloud') $o } },
-    @{ n = 'churn';          latest = '20:45'; f = { param($o) StepChurn $o } },
+    @{ n = 'churn';          latest = '20:45'; f = { param($o) StepChurn $o ($Seed + 1) } },
     @{ n = 'nas_churn';      latest = '20:50'; f = { param($o) StepAam @('run', 'backup', '--target', 'nas') $o } },
+    @{ n = 'calib';          latest = '21:10'; f = { param($o) StepCalib $o } },
+    @{ n = 'audit_nas';      latest = '17:45'; f = { param($o) StepAam @('run', 'weekly_audit', '--target', 'nas') $o } },
+    @{ n = 'cloud_first';    latest = '16:45'; f = { param($o) StepAam @('run', 'backup', '--target', 'cloud') $o } },
+    @{ n = 'cloud_nochange'; latest = '20:45'; f = { param($o) StepAam @('run', 'backup', '--target', 'cloud') $o } },
+    @{ n = 'churn2';         latest = '20:45'; f = { param($o) StepChurn $o ($Seed + 2) } },
     @{ n = 'cloud_churn';    latest = '21:00'; f = { param($o) StepAam @('run', 'backup', '--target', 'cloud') $o } },
+    @{ n = 'audit_cloud';    latest = '17:45'; f = { param($o) StepAam @('run', 'weekly_audit', '--target', 'cloud') $o } },
     @{ n = 'listing';        latest = '21:20'; f = { param($o) StepListing $o } },
-    @{ n = 'audit_nas';      latest = '20:30'; f = { param($o) StepAam @('run', 'weekly_audit', '--target', 'nas') $o } },
-    @{ n = 'audit_cloud';    latest = '21:00'; f = { param($o) StepAam @('run', 'weekly_audit', '--target', 'cloud') $o } },
     @{ n = 'collect';        latest = '21:40'; f = { param($o) StepCollect $o } }
 )
-
 $exitCode = 0
 foreach ($s in $steps) {
     $done = Join-Path $StepsDir "$($s.n).done"
@@ -332,7 +355,8 @@ foreach ($s in $steps) {
     Add-Content -Path $StepsLog -Value ($rec | ConvertTo-Json -Compress) -Encoding UTF8
     if ($code -eq 99) { Status "step $($s.n) was cut at the hard stop; it is NOT marked done"; $exitCode = 3; break }
     if ($s.n -eq 'generate' -and $code -eq 3) { Status "step generate stopped early (stop file or deadline); resume later"; $exitCode = 3; break }
-    if (($s.n -in @('setup', 'generate', 'churn')) -and $code -ne 0) {
+    $isBackup = $s.n -match '_(first|nochange|churn)$'
+    if ((($s.n -in @('setup', 'generate', 'churn', 'churn2', 'calib')) -or $isBackup) -and $code -ne 0) {
         Status "step $($s.n) failed (exit $code): the launcher stops; fix and start it again"
         $exitCode = 1; break
     }
