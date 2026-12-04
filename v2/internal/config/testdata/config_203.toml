@@ -1,0 +1,59 @@
+schema_version = 1
+firm_name = 'Example Associates'
+
+[source]
+mode = 'fy'
+path = 'D:\Office Data'
+
+[fy]
+overlap_activate_on = '01-01'
+old_year_deadline = '04-30'
+
+[cloud]
+bucket = 'example-firm-backup'
+prefix = 'office'
+schedule = 'daily 23:00'
+max_hours = 7
+bwlimit = ''
+
+[nas]
+path = '\\nas01\backup\office'
+username = 'NAS01\backupuser'
+schedule = 'daily 23:00'
+max_hours = 3
+bwlimit = ''
+versions_retention_days = 90
+shutdown_after_backup = true
+
+[nas.wol]
+enabled = true
+mac = '00:11:32:AA:BB:CC'
+broadcast = '192.168.1.255'
+
+[guards]
+max_delete_files = 500
+max_delete_percent = 10.0
+min_delete_floor_files = 20
+
+[rclone]
+no_output_minutes = 45
+
+[jobs]
+weekly_audit = ''
+audit_max_hours = 8
+weekly_report = true
+monthly_report = true
+
+[notifications]
+smtp_host = 'smtp.gmail.com'
+smtp_port = 587
+smtp_username = 'backup.alerts@example.com'
+sender = 'backup.alerts@example.com'
+alerts = ['owner@example.com', 'it@example.com']
+reports = ['owner@example.com']
+healthcheck_url = 'https://hc-ping.com/00000000-0000-0000-0000-000000000000'
+support = ['support@example.net']
+
+[dashboard]
+listen = '0.0.0.0:8443'
+public_url = 'https://backup-server.example.local:8443'

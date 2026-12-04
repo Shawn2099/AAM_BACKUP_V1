@@ -34,6 +34,18 @@ type rawConfig struct {
 	Jobs          *rawJobs          `toml:"jobs"`
 	Notifications *rawNotifications `toml:"notifications"`
 	Dashboard     *rawDashboard     `toml:"dashboard"`
+	Window        *rawWindow        `toml:"window"`
+	Network       *rawNetwork       `toml:"network"`
+}
+
+// rawWindow and rawNetwork are the 2.1 tables; both are optional and absent means the default.
+type rawWindow struct {
+	Start *string `toml:"start"`
+	End   *string `toml:"end"`
+}
+
+type rawNetwork struct {
+	Proxy *string `toml:"proxy"`
 }
 
 type rawSource struct {
@@ -100,6 +112,8 @@ type rawNotifications struct {
 	Reports        *[]string `toml:"reports"`
 	HealthcheckURL *string   `toml:"healthcheck_url"`
 	Support        *[]string `toml:"support"`
+	// TimeLimitNights is a 2.1 key; absent means the default (3).
+	TimeLimitNights *int64 `toml:"time_limit_nights"`
 }
 
 type rawDashboard struct {
@@ -307,6 +321,9 @@ func Load(path string) (*Config, error) {
 		if raw.Notifications.Support != nil {
 			cfg.Notifications.Support = *raw.Notifications.Support
 		}
+		if raw.Notifications.TimeLimitNights != nil {
+			cfg.Notifications.TimeLimitNights = int(*raw.Notifications.TimeLimitNights)
+		}
 	}
 
 	if raw.Dashboard != nil {
@@ -316,6 +333,19 @@ func Load(path string) (*Config, error) {
 		if raw.Dashboard.PublicURL != nil {
 			cfg.Dashboard.PublicURL = *raw.Dashboard.PublicURL
 		}
+	}
+
+	if raw.Window != nil {
+		if raw.Window.Start != nil {
+			cfg.NightWindow.Start = *raw.Window.Start
+		}
+		if raw.Window.End != nil {
+			cfg.NightWindow.End = *raw.Window.End
+		}
+	}
+
+	if raw.Network != nil && raw.Network.Proxy != nil {
+		cfg.Network.Proxy = *raw.Network.Proxy
 	}
 
 	if len(probs) > 0 {
