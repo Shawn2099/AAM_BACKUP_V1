@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"aam/internal/core/faults"
+	"aam/internal/core/status"
 	"aam/internal/store"
 	"aam/internal/testsupport/tempenv"
 )
@@ -194,3 +195,48 @@ func TestR1_80_FutureInstalledAtIsIgnored(t *testing.T) {
 		t.Errorf("InstalledAt = %s, want zero (future value ignored)", in.InstalledAt)
 	}
 }
+
+// #36, report line: the newest finished current-year night that found its folder empty (SUCCESS nothing_to_do) adds
+// the status page's amber text for that destination as an ATTENTION reason. A later night with files clears it; an
+// older year that is empty, or an empty night followed by a good one, does not count.
+func TestR1_36_EmptyCurrentYearReportLine(t *testing.T) {
+	empty := func(id int64, fy string, sched time.Time) store.Run {
+		r := modelRun(id, "scheduled", fy, "SUCCESS", sched)
+		reason := "nothing_to_do"
+		r.StatusReason = &reason
+		return r
+	}
+	n1, n2 := ist(2026, 11, 18, 23, 0), ist(2026, 11, 19, 23, 0)
+	text := modelTargetLabel() + ": " + status.EmptyYearText("FY26-27")
+	cases := []struct {
+		name string
+		rows []store.Run
+		want bool
+	}{
+		{"newest current-year night empty", []store.Run{modelRun(1, "scheduled", "FY26-27", "SUCCESS", n1), empty(2, "FY26-27", n2)}, true},
+		{"empty, then a night with files", []store.Run{empty(1, "FY26-27", n1), modelRun(2, "scheduled", "FY26-27", "SUCCESS", n2)}, false},
+		{"only an older year empty", []store.Run{empty(1, "FY25-26", n1), modelRun(2, "scheduled", "FY26-27", "SUCCESS", n1)}, false},
+		{"whole-drive row (no year) empty", []store.Run{empty(1, "", n1)}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			in := modelHealthy()
+			in.Targets[0].BackupRows = c.rows
+			m := Build(in)
+			got := false
+			for _, r := range m.BadgeReasons {
+				if r == text {
+					got = true
+				}
+			}
+			if got != c.want {
+				t.Fatalf("reason %q present = %v, want %v (reasons %q)", text, got, c.want, m.BadgeReasons)
+			}
+			if c.want && m.Badge != BadgeAttentionNeeded {
+				t.Errorf("badge = %s, want %s", m.Badge, BadgeAttentionNeeded)
+			}
+		})
+	}
+}
+
+func modelTargetLabel() string { return faults.TargetPhrase(modelTarget) }
