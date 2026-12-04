@@ -647,10 +647,7 @@ func (c *controller) nextAt() (time.Time, bool) {
 // points are the real-speed points for the time-lapse: the program's schedule (in its own, possibly
 // skewed, time) and every queued item that is not the harness's own bookkeeping.
 func (c *controller) points(from, to time.Time) []timelapse.Point {
-	var at []string
-	for _, s := range c.sc.Program.Schedules {
-		at = append(at, s.At)
-	}
+	at := c.sc.SchedulesAt(from) // the program's schedule as the operator has set it by then (set_schedule)
 	pts := timelapse.SchedulePoints(from, to, at, "schedule", c.tl.Skew())
 	c.mu.Lock()
 	for _, it := range c.items {
@@ -757,6 +754,9 @@ func (c *controller) actorFor(actor string) func(scenario.Event, bool) error {
 // always-on NAS that is off). The block is per program: the real install on the same box and the
 // harness's own logon (the judge) still reach the share. Everything else needs the stand-in.
 func (c *controller) remoteNASEvent(ev scenario.Event, begin bool) error {
+	if ev.Event == "damage" {
+		return c.remoteNASDamage(ev.ParamInt("count", 2))
+	}
 	if ev.Event != "unreachable" {
 		return fmt.Errorf("this lane's NAS is a real machine; nas %s is not played", ev.Event)
 	}

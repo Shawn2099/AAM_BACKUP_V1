@@ -53,6 +53,7 @@ type Actor struct {
 	hid      int
 	tally    *tallyState
 	special  map[string]bool // paths the staff model does not pick for ordinary work
+	badNames []string        // names ending in a dot or a space made by bad_name, until bad_name_fix
 
 	// calendar
 	hoursStart, hoursEnd, lunchStart, lunchEnd, lateUntil int

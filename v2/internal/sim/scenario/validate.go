@@ -61,6 +61,8 @@ var officeParams = map[string]map[string]string{
 	"late_night":           {"until": "string", "staff": "int"},
 	"copy_last_year":       {"folder": "string"},
 	"lock_file":            {"path": "string", "lock": "string", "hours": "float", "change": "bool", "year": "string"},
+	"bad_name":             {"year": "string", "kind": "string"},
+	"bad_name_fix":         {},
 }
 
 var (

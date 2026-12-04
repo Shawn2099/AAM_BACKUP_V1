@@ -116,6 +116,7 @@ var Catalogue = map[string]map[string]EventSpec{
 		"share_missing":       {Kind: KindState, Params: hours},
 		"file_open":           {Kind: KindState, Params: with(hours, "path", pString)},
 		"always_on":           {Kind: KindPoint, Help: "NAS stays on; the program's wake and shutdown settings decide the rest"},
+		"damage":              {Kind: KindPoint, Params: map[string]string{"count": pInt}, Help: "lab.nas = remote only: same-size damage to files in the lane's NAS main (bytes changed, size and time kept), for the weekly check to find (L18)"},
 		"unreachable":         {Kind: KindState, Params: hours, Help: "lab.nas = remote only: the NAS is off or cut from the network for the lab program (an outbound block of TCP 445/139 for the lane's aam.exe and rclone.exe; the real install and the harness still reach the share)"},
 	},
 	"cloud": {
@@ -125,7 +126,7 @@ var Catalogue = map[string]map[string]EventSpec{
 		"slow":            {Kind: KindState, Params: hours, NotAvailable: "a folder stand-in cannot be slow without a filter driver"},
 		"key_removed":     {Kind: KindState, Params: hours, NotAvailable: keyRemovedNA},
 		"key_restored":    {Kind: KindPoint, NotAvailable: keyRemovedNA},
-		"object_changed":  {Kind: KindPoint, Params: map[string]string{"count": pInt, "path": pString}},
+		"object_changed":  {Kind: KindPoint, Params: map[string]string{"count": pInt, "path": pString, "year": pString}},
 		"object_deleted":  {Kind: KindPoint, Params: map[string]string{"count": pInt, "path": pString}},
 		"marker_removed":  {Kind: KindPoint},
 		"marker_replaced": {Kind: KindPoint},

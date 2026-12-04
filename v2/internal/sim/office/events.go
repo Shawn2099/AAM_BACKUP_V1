@@ -146,6 +146,10 @@ func (a *Actor) officeEvent(e scenario.Event, first, last, day int, t time.Time)
 		}
 		a.at(until, "allow "+p, func(time.Time) error { return a.allow(it) })
 		return nil
+	case "bad_name":
+		return a.badName(e, t)
+	case "bad_name_fix":
+		return a.badNameFix(t)
 	case "tally_overnight":
 		a.forcedTally[dateKey(t)] = e.ParamString("lock", "")
 		if a.tally != nil {

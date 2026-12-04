@@ -63,13 +63,13 @@ type PlannedEvent struct {
 
 // DayInput is what the morning judgment knows about one lab day (day start to the next day start).
 type DayInput struct {
-	Day      int
-	Date     time.Time // lab midnight of the day
-	Workday  bool      // a staff working day (not Sunday, not a holiday)
-	Recs     []journal.Rec
-	Planned  []PlannedEvent
-	Fired    []string // names of the harness's queue items that ran that day
-	OfficeEv []string // office events planned that day (event names)
+	Day                 int
+	Date                time.Time // lab midnight of the day
+	Workday             bool      // a staff working day (not Sunday, not a holiday)
+	Recs                []journal.Rec
+	Planned             []PlannedEvent
+	Fired               []string  // names of the harness's queue items that ran that day
+	OfficeEv            []string  // office events planned that day (event names)
 	MorningAt, JudgedAt time.Time // when the morning judgment was due and when it ran (lab)
 }
 

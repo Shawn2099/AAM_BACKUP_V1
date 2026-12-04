@@ -11,7 +11,7 @@ import (
 func TestMailLabel(t *testing.T) {
 	titles := map[string]string{"NAS not reachable": "AAM-NAS-01"}
 	cases := map[string]string{
-		"[AAM REPORT] AAM Lab L20 - Weekly backup report 2026-W50":            "report:weekly",
+		"[AAM REPORT] AAM Lab L20 - Weekly backup report 2026-W50":             "report:weekly",
 		"[AAM REPORT] AAM Lab L20 - ATTENTION: Monthly backup report Dec 2026": "report:monthly",
 		"[AAM ACTION] AAM Lab L20 - NAS not reachable":                         "AAM-NAS-01",
 		"[AAM CRITICAL] AAM Lab L20 - NAS not reachable":                       "AAM-NAS-01",
