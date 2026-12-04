@@ -173,7 +173,9 @@ func autoRestore(ctx context.Context, root, dbPath string, exists bool, newest i
 		for _, suffix := range []string{"-wal", "-shm"} {
 			src := dbPath + suffix
 			if _, stErr := os.Stat(src); stErr == nil {
-				_ = os.Rename(src, corruptPath+suffix)
+				if err := os.Rename(src, corruptPath+suffix); err != nil {
+					_ = os.Remove(src) // never leave a stale WAL beside the restored file
+				}
 			}
 		}
 	}
