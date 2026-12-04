@@ -24,10 +24,16 @@ Fix batch `fix-batch-203` (not yet merged).
 - Upgrade: a service already running (error 1056) counts as started, and an exe started by the SCM is stopped again after the swap (#14).
 - Source folder that is a file (for example `notepad.exe`) is refused on save from the dashboard, and the config check warns about it (UI-H1).
 - The weekly audit run page is readable again, with a "Safety audit" block and the first 20 differing files (UI-H2).
+- A report for a period before the install shows "Not installed yet" and sends no mail (UI-M1).
+- Logout ends the session on the server, so a copy of the session cookie no longer opens the dashboard (UI-L1).
+- Failed logins are logged with the client address (UI-L2).
+- A form over 1 MiB gets the "too large" page instead of a connection reset (UI-L3).
+- Settings errors list each problem once, under its field name (UI-L6).
 - Test harness no longer pre-creates `_versions` inside the NAS root, which blocked every night (#15).
 
 ### Added
 - Test: the failure classification of a test write is pinned (CLD-01 for network faults, DST-12 for a local write error); no behaviour change.
+- Test: the live-box calendar plans no report mail for a period that ended at the install (UI-M1).
 
 ## [2.0.2] - 2026-12-04
 
