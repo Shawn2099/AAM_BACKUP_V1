@@ -71,3 +71,7 @@ The time-lapse runs at real speed only where the product works: 90 s before a sc
 ## Not covered by L20 (with reason)
 
 See the calendar comment at the end of `tools/harness/l20_calendar.py` and the stage write-up. In short: events the harness cannot play on a real share (NAS disk full AAM-DST-11 with the real disk, NAS file held open, NAS password change, login clash, wake and shutdown: P162 real NAS later), snapshot trouble (L11: needs the source on a lab virtual disk; separate cut), source switched (L15, no settings verb), the restore drill (no operator restore action in the harness yet), slow line (no lab bandwidth key), a real budget-exhausted night with data (replaced by a night that starts at 05:58 so no budget is left).
+
+## Known false NAS failures in stage 1 (2026-12-04)
+
+Stage 1 (days 1–14) runs with an `aamsim` built before c069ec2. Its judge reports NAS `deletions` and `nothing_lost` failures for every file staff renamed (first: day 2, `Pillai + Co/GST/Computation Dec.pdf` renamed to `Form 26AS - final (4).pdf`). The product is right: with `--track-renames` (P174) the file is moved on the NAS under its new name with the same sha256, and `_versions` stays empty. Cloud passes only because it has no `_versions` check. Fixed in the judge by c069ec2 (`Journal.RenamedTo`, `keptByRename`). Before stage 2, rebuild `aamsim.exe` into `C:\aam_labkit_L20` (after `DONE`, with the overseer stopped) and read stage-1 NAS DIFF days whose only offenders are renamed paths as passes.
