@@ -66,7 +66,12 @@ func (r *Runner) Sweep(ctx context.Context, flagPurpose string) (SweepReport, er
 			if err != nil {
 				return err
 			}
-			if cnt >= CrashLoopAbandons {
+			cuts, err := tx.CountAbandonedCuts(ctx, u.Job, u.Target, u.ScheduledFor, u.FY)
+			if err != nil {
+				return err
+			}
+			// P226 d: restarts do not count as crashes, but 4 cuts (crash and reboot together) of one night end its retries.
+			if cnt >= CrashLoopAbandons || cuts >= CutLoopAbandons {
 				rep.CrashLoops = append(rep.CrashLoops, u.ID)
 				items = append(items, sweepItem{abandoned: u, crashLoop: true})
 				continue

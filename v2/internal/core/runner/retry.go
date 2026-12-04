@@ -16,6 +16,8 @@ const (
 	// CrashLoopAbandons is the number of crash-abandoned rows for the same pass that trips AAM-RUN-05. Rows cut by a
 	// restart (reason "reboot", P219), a stop or an upgrade are not counted.
 	CrashLoopAbandons = 2
+	// CutLoopAbandons is the number of "crash" and "reboot" rows together of one pass that also trips AAM-RUN-05 (P226 d).
+	CutLoopAbandons = 4
 	// BudgetMinRemaining is the least budget a retry row may start with (spec 07 s6.4, PROPOSED-ADD
 	// 60 s). A retry whose deadline - not_before is not greater than this is not written (s6.9 rule 3).
 	BudgetMinRemaining = 60 * time.Second

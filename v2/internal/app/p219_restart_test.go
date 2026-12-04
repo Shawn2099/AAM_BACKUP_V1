@@ -336,6 +336,45 @@ func TestP219_TwoCrashesOneBootStillCrashLoop(t *testing.T) {
 	}
 }
 
+// TestP219_RebootCapFour (P226 d): reboots do not count as crashes, but when the "crash" and "reboot" cuts of one
+// night and pass reach 4 together, the night is not retried and AAM-RUN-05 is raised. Three cuts still retry.
+func TestP219_RebootCapFour(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		earlier  int // cuts already recorded (one crash, then reboots) before the one found RUNNING at start
+		wantLoop bool
+	}{{"three cuts retried", 2, false}, {"four cuts stop", 3, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := p219Env(t)
+			schedFor := env.Clock.Now()
+			p219RunningRow(t, env, schedFor, "scheduled", winsys.BootID())
+			p219Abandon(t, env, "crash", schedFor.Add(time.Minute))
+			for i := 1; i < tc.earlier; i++ {
+				p219RunningRow(t, env, schedFor, "retry", p219EarlierBoot(t))
+				p219Abandon(t, env, "reboot", schedFor.Add(time.Duration(i+1)*time.Minute))
+			}
+			last := p219RunningRow(t, env, schedFor, "retry", p219EarlierBoot(t))
+
+			w := p219Start(t, env)
+			p219Stop(t, w, winsys.CmdStop)
+
+			if r := p219Row(t, env, last); p219Reason(r) != "reboot" {
+				t.Fatalf("last row reason = %q, want reboot", p219Reason(r))
+			}
+			if got := p219HasIncident(t, env, faults.CodeRUN05); got != tc.wantLoop {
+				t.Fatalf("AAM-RUN-05 raised = %v, want %v", got, tc.wantLoop)
+			}
+			wantRetries := 1
+			if tc.wantLoop {
+				wantRetries = 0
+			}
+			if q := p219QueuedRetries(t, env, schedFor); len(q) != wantRetries {
+				t.Fatalf("queued retries = %d, want %d", len(q), wantRetries)
+			}
+		})
+	}
+}
+
 // e2eAHasCheck reports whether fakerclone has recorded a "check" call.
 func e2eAHasCheck(t *testing.T, calls string) bool {
 	t.Helper()

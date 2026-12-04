@@ -703,6 +703,17 @@ func countAbandonedQ(ctx context.Context, q querier, job, target string, schedul
 	return cnt, err
 }
 
+// CountAbandonedCuts counts ABANDONED rows with reason "crash" or "reboot" for (job, target, scheduledFor, fy):
+// every cut of the pass by the service dying or Windows restarting (P226 d).
+func (tx *Tx) CountAbandonedCuts(ctx context.Context, job, target string, scheduledFor time.Time, fy string) (int, error) {
+	var cnt int
+	err := tx.tx.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM runs
+		WHERE job = ? AND target = ? AND scheduled_for = ? AND fy = ? AND status = 'ABANDONED' AND status_reason IN ('crash', 'reboot')`,
+		job, target, buildinfo.TS(scheduledFor), fy).Scan(&cnt)
+	return cnt, err
+}
+
 // RowsForOccurrence returns all rows of an occurrence ordered by id.
 func (d *DB) RowsForOccurrence(ctx context.Context, job, target string, scheduledFor time.Time) ([]Run, error) {
 	return rowsForOccurrenceQ(ctx, d.r, job, target, scheduledFor)
