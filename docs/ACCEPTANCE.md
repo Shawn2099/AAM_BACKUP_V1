@@ -100,7 +100,7 @@ Priority: all rows are Must unless marked.
 
 | ID | Requirement (short) | Shown by | Levels | Phase | State |
 |---|---|---|---|---|---|
-| VER-1 | Selectable per destination | Settings tests | C | E | — (no such setting in the code) |
+| VER-1 | Selectable per destination | Settings tests | C | E | — (no such setting; waived, P208) |
 | VER-2 | Check after each backup; full check weekly; self-repair | L18; proofs 14, 17; R4 test | C, L, H | B, E | built |
 | VER-3 | Verify by hand | Operator in L18; "changed since backup" listed apart | L | E | built |
 
@@ -113,7 +113,7 @@ Priority: all rows are Must unless marked.
 | CFG-7 | Names ending in a dot or space: skipped, one mail per year folder for both destinations, one resolved mail; weekly check skips them; no retirement (P159, P184) | Rule tests; L09; sim row 190 | U, L | B | built |
 | CFG-3 | Night window; gentle stop; nothing in the daytime | Window tests (written); L02, L04; proof 12 | U, L | C | built (defaults and gentle stop; window end not enforced for changed schedules) |
 | CFG-5 | Installer asks, does all setup; editable later | Proof 16; L15; R7 test | T, L | G | built (wizard, upgrade and uninstall never run on a machine) |
-| CAP-1 | Warn at 80%; never delete to make room | L13 | L | B | — (no 80% warning in the code; fixed 5 GiB minimum only) |
+| CAP-1 | Warn at 80%; never delete to make room | L13 | L | B | — (waived, P207; fixed 5 GiB minimum only) |
 | AUD-1 | Own logins; audit trail (Should for version 1: UI round) | Audit-trail test for every operator action; logins in `UI.md` | C | UI round | — |
 | CFG-2 | Manual-only destination still reminds (Should) | Rule test | U | later | — |
 | NAS-1 | Wake, back up, check, shut down; optional | L00, L03, L16 (stand-in); proof 5 | L, H | B, H | built |
@@ -254,7 +254,7 @@ The short cuts L00c, L00d and L00e are kept as tools for reproducing a fault. Th
 | L10 Unreadable things | In L20, must | A denied file; a denied folder; the same file denied 4 nights (critical on the third); recovery when access returns. Where playable: a file held open on the NAS share |
 | L11 Snapshot trouble | In L20 where playable, else its own cut (G2) | VSS disabled one night (runs from the drive and says so); another tool's snapshot survives; snapshot lost mid-run (one retry from the live drive, P175). Needs the source on a lab virtual disk |
 | L12 Clock | In L20, must | Date a month ahead for a day, then corrected; clock behind the last good time; internet time wrong and down, at least once on a 1 January or a 1 April. Nothing purged and no year step while paused; one mail; schedules resume. The domain-controller part is not a lane (P188); `V1_READINESS.md` gap 18 stays open |
-| L13 Disks | L20 where playable; proof 6 | NAS below its minimum free space (AAM-DST-11): the run fails, nothing is lost, it recovers when space is freed. Fallback: proof 6 (G5). The 80% warning follows the CAP-1 ruling (open). Later: program-data volume low, source volume nearly full |
+| L13 Disks | L20 where playable; proof 6 | NAS below its minimum free space (AAM-DST-11): the run fails, nothing is lost, it recovers when space is freed. Fallback: proof 6 (G5). The 80% warning is waived (P207). Later: program-data volume low, source volume nearly full |
 | L14 Service trouble | Not a lane (real time) | Proof 15 (crash loop, hang, stop by a person, missed-night mail) and proof 16 (upgrade over a running backup) on the trial box. L20 still has service crashes and power cuts |
 | L15 Source switched | Later | The harness cannot drive the settings (`switch_source`, `accept_volume`). SAFE-1 (missing or empty source): L20 where playable, else one manual night on the trial box, kept as a script in `tools/`. SAFE-2 and SC-55: the hand first upload and adopt check (`V1_READINESS.md` gap 5). R7 (settings reach the next run): the dashboard checklist (gap 7) |
 | L16 NAS account and power | Later, with the real NAS (P162; proofs 5, 5b) | Shutdown refused, login clash, always-on NAS. NAS password change: L20 where playable |
@@ -268,7 +268,7 @@ The short cuts L00c, L00d and L00e are kept as tools for reproducing a fault. Th
 | L20-E Whole-drive mode | Later (P161) | — |
 | All long-lane subjects (`HARNESS.md` section 7a) | In L20, must | Years twice, per destination; a file deleted or changed on day N is in `_versions` until day N+90 and gone after, on the real share; about 104 weekly and 24 monthly reports, each sent once and agreeing with the judge's record; the two years' mail is exactly the expected set; database, logs and run folders within their limits; no leftover snapshot, process or connection after any night; recovery after every fault without a person unless the scenario says so; the restore drill (P138) at least once, from NAS main, `_versions` and the bucket stand-in |
 
-Not in any lane: bucket versioning not confirmed (`SIMULATION.md` row 136) is shown by the P203 tests; the real bucket by proofs 7 and 14 (G5).
+Not in any lane: bucket versioning not confirmed (`SIMULATION.md` row 136) was to be shown by the P203 tests (not built, replaced by P206); the real bucket by proofs 7 and 14 (G5).
 
 ### Catalogue coverage
 
