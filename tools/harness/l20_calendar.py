@@ -34,8 +34,11 @@ def op(date, at, action, params=None, c=""):
     ops.append((date, at, action, params or {}, c))
 
 
-def row(date, mails=None, nas=None, cloud=None, note=""):
-    r = rows.setdefault(date, {"mails": [], "nas": None, "cloud": None, "note": []})
+def row(date, mails=None, nas=None, cloud=None, note="", years=None):
+    # years: the year-state oracle (audit F9) at that morning: {"FY27-28/source": "folder"} = exactly one folder
+    # of that year at the place (source, nas, cloud); {"FY26-27/nas": "retired"} = the product's stored state
+    # (active, held, retired, unset). Several calls for one row merge; words for one key are joined.
+    r = rows.setdefault(date, {"mails": [], "nas": None, "cloud": None, "note": [], "years": {}})
     r["mails"] += mails or []
     if nas:
         r["nas"] = nas
@@ -43,6 +46,8 @@ def row(date, mails=None, nas=None, cloud=None, note=""):
         r["cloud"] = cloud
     if note:
         r["note"].append(note)
+    for k, v in (years or {}).items():
+        r["years"][k] = (r["years"][k] + " " + v) if k in r["years"] else v
 
 
 def span(d0, d1):
@@ -56,14 +61,19 @@ def span(d0, d1):
 row("2026-12-04", note="night 1: first backup of FY26-27 to both destinations (FY25-26 closed, P191); RUN-07 not mailed (P201)")
 row("2026-12-05", note="Saturday: the NAS full check night (P208)")
 row("2026-12-06", note="Sunday: the cloud full check night (P208)")
-ev("2026-12-07", "11:15", "office", "deny_file", {"hours": 20.0, "change": True, "year": "FY26-27"}, "a partner denies read on a changed FY26-27 file (P70)")
-row("2026-12-07", note="night 4: both SKIPPED_FILES naming only the denied file; no mail (LCK-01 needs 3 nights)")
+ev("2026-12-07", "11:15", "office", "deny_file", {"hours": 20.0, "change": True, "year": "FY26-27"},
+   "regression guard (F6): a partner denies read on a changed FY26-27 file; the service reads with SeBackupPrivilege")
+# A4 (Fable plan 2026-12-04): explicit statuses where the note names the outcome (since F4 the default "ok" means
+# every row SUCCESS, so a note alone can hide an expectation).
+row("2026-12-07", nas="ok", cloud="ok", note="night 4: the denied file is still read (SeBackupPrivilege, triage F6): both SUCCESS, the new version copied (judge); no mail")
 ev("2026-12-08", "16:40", "office", "mass_delete", {"files": 40, "year": "FY26-27"}, "whole client folders deleted by mistake, over the limit (SAFE-4)")
 ev("2026-12-08", "21:00", "mail", "down", {"hours": 12.0}, "mail server down over the night")
 row("2026-12-08", note="night 5: deletions applied, in _versions on the NAS (P46); one DEL-01 per destination, held (mail down)")
 row("2026-12-09", mails=["AAM-DEL-01", "AAM-DEL-01"], note="the two held DEL-01 go after 09:00 (SAFE-5), once each")
 ev("2026-12-09", "22:00", "server", "power_cut", {"after_step": "S7a", "edge": "start", "target": "nas", "delay_s": 0.0}, "power cut at the NAS transfer start")
-row("2026-12-09", note="night 6: Windows recovery restarts the service, sweep abandons the cut run, NAS rerun cleans partials (P202) and is good; RUN-04 held and closed without mail")
+# A4: the cut row is closed ABANDONED by the start sweep, then the NAS rerun runs that night ("did not complete",
+# ARCHITECTURE s9 status table); the word must be in one NAS row. Whether the rerun is SUCCESS is judged by the files.
+row("2026-12-09", nas="ABANDONED", note="night 6: Windows recovery restarts the service, sweep abandons the cut run, NAS rerun cleans partials (P202) and is good; RUN-04 held and closed without mail")
 ev("2026-12-10", "20:00", "nas", "unreachable", {"hours": 72.0}, "NAS off/cut for 3 nights")
 row("2026-12-10", mails=["AAM-NAS-01"], nas="AAM-NAS-01", note="NAS fails (NAS-01, one mail); cloud good")
 row("2026-12-11", mails=["~AAM-SYS-03"], nas="AAM-NAS-01", note="morning check names the NAS (one mail, P201); NAS still off: no new mail (P164)")
@@ -74,7 +84,8 @@ row("2026-12-13", mails=["RESOLVED:AAM-NAS-01", "~RESOLVED:AAM-SYS-03"], cloud="
 ev("2026-12-14", "11:00", "office", "bad_name", {"kind": "dot", "year": "FY26-27"}, "a scanner saves a name ending in a dot (P159)")
 ev("2026-12-14", "12:00", "clock", "jump", {"by": "+30d"}, "machine clock a month ahead")
 ev("2026-12-14", "13:00", "clock", "fix", {}, "clock fixed")
-row("2026-12-14", mails=["AAM-CLK-03", "RESOLVED:AAM-CLK-03", "AAM-NAM-01"],
+# A4: the name ending in a dot is skipped, the pass SKIPPED_FILES on both (CFG-7, ARCHITECTURE s5 P159/P184).
+row("2026-12-14", mails=["AAM-CLK-03", "RESOLVED:AAM-CLK-03", "AAM-NAM-01"], nas="SKIPPED_FILES", cloud="SKIPPED_FILES",
     note="clock pause one critical + resolved (P188); night: SKIPPED_FILES, NAM-01 once for the year folder (P184)")
 ev("2026-12-15", "10:00", "office", "bad_name_fix", {}, "the name is fixed")
 ev("2026-12-15", "22:50", "nettime", "wrong", {"by": "+1d", "hours": 0.75}, "internet time a day wrong at the schedule")
@@ -97,21 +108,38 @@ ev("2026-12-29", "11:00", "office", "create_year_folder", {"name": "FY 27-28"}, 
 row("2026-12-31", note="New Year 1, server on: nothing new on 31 December, one year open (P181)")
 ev("2027-01-01", "00:00", "nettime", "down", {"hours": 9.0}, "no internet time on 1 January (trusted offline, P188)")
 row("2027-01-01", note="FY27-28 active from 1 January: the staff's 'FY 27-28' used, no second folder (P182); two passes per destination")
+# Year folders (F9): from 1 January the next year's folder exists exactly once at the source (P181, P182: the staff's
+# 'FY 27-28', no second 'FY27-28'), and from the first working week once at each destination (staff work in it from
+# 1 January; a destination folder appears with its first file).
+for d in span("2027-01-01", "2027-03-31"):
+    row(d, years={"FY27-28/source": "folder"})
+for d in span("2027-01-04", "2027-03-31"):
+    row(d, years={"FY27-28/nas": "folder", "FY27-28/cloud": "folder"})
 ev("2027-01-05", "16:30", "office", "mass_delete", {"files": 40, "year": "FY26-27"}, "deletion mistake #2")
 row("2027-01-05", mails=["AAM-DEL-01", "AAM-DEL-01"])
 ev("2027-01-10", "15:00", "cloud", "object_changed", {"count": 2, "year": "FY26-27"}, "bucket damage #2 before the Sunday check")
 row("2027-01-10", cloud="any")
+ev("2027-01-13", "15:00", "office", "save_file", {"size": "40MB"}, "one larger file, 40 MB, in the current year (F13)")
+row("2027-01-13", note="the 40 MB file copied to both (judge)")
 ev("2027-01-17", "20:00", "mail", "login_refused", {"hours": 40.0}, "mail login refused (L05)")
 row("2027-01-18", mails=["-report:weekly"], note="weekly report held: mail login refused")
 row("2027-01-19", mails=["report:weekly"], note="held weekly report sent once after 12:00")
 ev("2027-01-22", "11:00", "office", "deny_folder", {"hours": 20.0, "year": "FY26-27"}, "a client folder cannot be listed (SC-05)")
 row("2027-01-22", mails=["?"], nas="any", cloud="any", note="denied folder: copy at the destination untouched (judge); mail not fixed by the docs for one night")
-ev("2027-02-01", "10:30", "office", "deny_file", {"hours": 92.0, "change": True, "year": "FY26-27"}, "same file denied 4 nights (L10)")
-row("2027-02-03", mails=["AAM-LCK-01"], note="third night: LCK-01 critical")
-row("2027-02-05", mails=["RESOLVED:AAM-LCK-01"], note="access back: copied, resolved")
 ev("2027-02-09", "22:00", "server", "power_cut", {"after_step": "S6", "edge": "start", "target": "cloud", "delay_s": 0.0}, "power cut #2 at the cloud snapshot step")
 op("2027-02-15", "10:00", "verify_now", {"target": "cloud"}, "operator Verify now (L18)")
 ev("2027-02-19", "16:00", "office", "tally_overnight", {"lock": "exclusive"})
+# F13: a CMOS boot. The server is switched off after the night and boots with the clock reset to 2019 (dead battery);
+# someone fixes the clock the next morning. The clock is behind the last good time, so backups pause with one mail
+# (P188, P164) and nothing is written under the wrong clock (P160).
+ev("2027-02-23", "08:20", "server", "off", {"hours": 0.33}, "server off for a few minutes after the night")
+ev("2027-02-23", "08:30", "clock", "cmos", {"date": "2019-01-01"}, "it boots with the clock reset (CMOS battery)")
+ev("2027-02-24", "10:00", "clock", "fix", {}, "clock fixed a day later")
+row("2027-02-23", mails=["AAM-CLK-03"], nas="none", cloud="none", note="CMOS boot: clock pause, one critical mail; the night does not run")
+# The day after: RESOLVED:AAM-CLK-03 on the fix, then a normal night. Whether the paused night also gives a
+# missed-backup mail at 07:00 is not fixed by the documents: P226(c) mails a night missed with the server on,
+# P188 says the clock pause has one mail (stage-1 triage PB1 reads it as a product bug).
+row("2027-02-24", mails=["?"], note="clock fixed: RESOLVED:AAM-CLK-03; normal night")
 op("2027-03-01", "10:00", "doctor", {}, "aam doctor")
 ev("2027-03-03", "10:00", "server", "off", {"hours": 216.0}, "server off 9 days (L02 9-day outage)")
 ev("2027-03-12", "10:00", "server", "on", {}, "server back")
@@ -125,18 +153,38 @@ for d in span("2027-03-23", "2027-05-02"):
 row("2027-03-23", mails=["AAM-NAS-01"])
 row("2027-03-24", mails=["~AAM-SYS-03"])
 row("2027-04-01", note="1 April: final backup of FY26-27 on the cloud, full compare, retired (P13, P84); NAS cannot")
+# F13: a late file in the old year on 1 April, before the cloud's final backup that night, so the final backup must
+# carry it (FY-6); the NAS gets it with its own final on 4 May. A file saved after the cloud retired the year is not
+# played: retired means no more backups (P13) and the judge has no retired-year rule yet, so it would DIFF every day.
+ev("2027-04-01", "11:00", "office", "save_file", {"year": "FY26-27"}, "a late file saved in the old year (F13)")
 ev("2027-04-12", "22:00", "server", "power_cut", {"after_step": "S7", "edge": "end", "target": "cloud", "delay_s": 0.0}, "power cut #3 after the cloud copy")
 for d in span("2027-05-01", "2027-05-12"):
     row(d, mails=["?"], nas="any", note="")
 row("2027-05-01", note="1 May: FY26-27 held for the NAS only (FY-01 critical); cloud retired")
 row("2027-05-03", note="NAS back 20:00: catch-up, NAS-01 and SYS-03 resolved")
 op("2027-05-04", "10:00", "more_days", {"target": "nas", "fy": "FY26-27"}, "operator: 7 more days for the NAS")
+# Year states (F9), FY26-27 as the previous year from 1 April 2027: the cloud's final backup on the night of 1 April
+# (full compare) retires it (FY-6, P84, P13); the NAS is off until 3 May, so its FY26-27 stays active through April,
+# is held at 05:00 on 2 May (P218, FY-01), and after "7 more days" on 4 May its final backup that night retires it.
+for d in ["2027-04-01", "2027-04-02", "2027-04-15", "2027-04-30"]:
+    row(d, years={"FY26-27/cloud": "retired", "FY26-27/nas": "active"})
+for d in ["2027-05-01", "2027-05-02", "2027-05-03"]:
+    row(d, years={"FY26-27/cloud": "retired", "FY26-27/nas": "held"})
+for d in ["2027-05-04", "2027-05-05", "2027-05-12"]:
+    row(d, years={"FY26-27/cloud": "retired", "FY26-27/nas": "retired"})
 ev("2027-05-12", "16:00", "office", "mass_delete", {"files": 40, "year": "FY 27-28"}, "deletion mistake #3")
 ev("2027-05-12", "21:00", "mail", "down", {"hours": 48.0}, "mail server down two days")
 row("2027-05-14", mails=["AAM-DEL-01", "AAM-DEL-01"], note="held DEL-01 sent once after the mail server is back")
 ev("2027-05-20", "12:00", "clock", "back", {"by": "-2d"}, "clock behind the last good time")
 ev("2027-05-20", "13:00", "clock", "fix", {})
 row("2027-05-20", mails=["AAM-CLK-03", "RESOLVED:AAM-CLK-03"])
+# F13: the server off for a weekend, Friday evening to Monday morning (P228 a). Three nights in a row not run give one
+# AAM-SYS-03 listing them, the next morning (P225, P226 a, MAIL-3); the missed check nights run on Monday (P224).
+# Back at 07:45, clear of the 07:00 watchdog check and the 08:00 weekly report (timer lint), so the report goes as usual.
+ev("2027-05-28", "19:00", "server", "off", {"hours": 60.75}, "server off for the weekend (F13)")
+for d in ["2027-05-28", "2027-05-29", "2027-05-30"]:
+    row(d, nas="none", cloud="none")
+row("2027-05-31", mails=["AAM-SYS-03", "~RESOLVED:AAM-SYS-03"], note="one SYS-03 for the weekend; catch-up with both full checks (P224)")
 ev("2027-06-04", "20:00", "server", "internet_down", {"hours": 59.75}, "internet down for a weekend (L05); back at 07:45 Monday, clear of the 07:00 watchdog check and the 08:00 weekly report (timer lint)")
 for d in ["2027-06-04", "2027-06-05", "2027-06-06"]:
     row(d, cloud="AAM-CLD-01")
@@ -183,6 +231,12 @@ for d in ["2027-12-30", "2027-12-31", "2028-01-01"]:
     row(d, nas="none", cloud="none")
 row("2028-01-01", mails=["-report:monthly"])
 row("2028-01-02", mails=["?"], note="return: FY28-29 step on return (FY-10), catch-up, late monthly report")
+# Year folders (F9): the program makes FY28-29 on return (nobody made it), exactly once at the source from the
+# return; at each destination once staff have saved in it (from the second working week, 10 January).
+for d in span("2028-01-02", "2028-03-31"):
+    row(d, years={"FY28-29/source": "folder"})
+for d in span("2028-01-10", "2028-03-31"):
+    row(d, years={"FY28-29/nas": "folder", "FY28-29/cloud": "folder"})
 ev("2028-01-12", "16:00", "office", "mass_delete", {"files": 40, "year": "FY 27-28"}, "deletion mistake #4")
 row("2028-01-12", mails=["AAM-DEL-01", "AAM-DEL-01"])
 ev("2028-01-17", "22:50", "server", "off", {"hours": 7.13}, "server off until 05:58: the night has no budget left (L04)")
@@ -201,15 +255,13 @@ ev("2028-03-02", "20:00", "server", "internet_down", {"hours": 36.0})
 row("2028-03-02", cloud="AAM-CLD-01")
 row("2028-03-03", mails=["AAM-CLD-01", "~AAM-SYS-03", "RESOLVED:AAM-CLD-01", "~RESOLVED:AAM-SYS-03"], cloud="any")
 ev("2028-03-10", "22:00", "server", "power_cut", {"after_step": "S7a", "edge": "start", "target": "cloud", "delay_s": 0.0}, "power cut #5")
-ev("2028-03-30", "10:00", "office", "deny_file", {"hours": 800.0, "change": True, "year": "FY 27-28"}, "a file unreadable all April (L07 held variant)")
-row("2028-04-01", mails=["AAM-LCK-01", "AAM-CLK-03", "RESOLVED:AAM-CLK-03"])
 ev("2028-04-01", "22:30", "nettime", "wrong", {"by": "+1d", "hours": 1.0}, "internet time wrong on 1 April")
-for d in ["2028-04-08", "2028-04-15", "2028-04-22", "2028-04-29"]:
-    row(d, mails=["~AAM-LCK-01"], note="7-day reminder of a critical fault (P164)")
-for d in span("2028-05-01", "2028-05-04"):
-    row(d, mails=["?"], nas="any", cloud="any")
-op("2028-05-02", "10:00", "accept_retire", {"target": "nas", "fy": "FY27-28"}, "accept and retire")
-op("2028-05-02", "10:05", "accept_retire", {"target": "cloud", "fy": "FY27-28"})
+row("2028-04-01", mails=["AAM-CLK-03", "RESOLVED:AAM-CLK-03"], note="internet time wrong at the schedule: runs wait, then the final backups of FY27-28 run")
+# Year states (F9): FY27-28 is the previous year from 1 April 2028; its final backups (full compare) retire it on
+# both (FY-6, P84, P13). Nothing is held, so no operator decision follows (accept and retire is not played, see
+# the end of this file).
+for d in ["2028-04-02", "2028-04-15", "2028-04-30", "2028-05-01", "2028-05-02", "2028-05-04"]:
+    row(d, years={"FY27-28/nas": "retired", "FY27-28/cloud": "retired"})
 ev("2028-05-20", "15:00", "nas", "damage", {"count": 2}, "NAS damage #3")
 row("2028-05-20", nas="any")
 ev("2028-06-15", "20:00", "nas", "unreachable", {"hours": 528.0}, "NAS off 3 weeks")
@@ -255,7 +307,9 @@ if "--lane" in sys.argv:
         sys.exit(f"--lane {short!r}: expected L20 plus one letter (L20b)")
     for old, new in (('name = "L20_two_year_remote"', f'name = "{short}_two_year_remote"'),
                      ("source_folder = 'aam_sim\\L20\\source'", f"source_folder = 'aam_sim\\{short}\\source'"),
-                     ("\\aam_nas\\aam_sim_L20'", f"\\aam_nas\\aam_sim_{short}'")):
+                     ("\\aam_nas\\aam_sim_L20'", f"\\aam_nas\\aam_sim_{short}'"),
+                     # its own lab index (ports, lab object numbers), so two lanes never share one: L20b 61, L20c 62
+                     ("index = 60\n", f"index = {60 + ord(short[-1]) - ord('a')}\n")):
         if header.count(old) != 1:
             sys.exit(f"--lane: header line {old!r} not found exactly once")
         header = header.replace(old, new)
@@ -300,6 +354,8 @@ for date in sorted(rows):
         w("statuses = " + tparams(st))
     if r["mails"]:
         w("mails = [" + ", ".join('"' + m + '"' for m in r["mails"]) + "]")
+    if r["years"]:
+        w("years = { " + ", ".join(f'"{k}" = "{v}"' for k, v in sorted(r["years"].items())) + " }")
     if r["note"]:
         w("note = " + tv("; ".join(r["note"]).replace("'", "")))
 print("\n".join(out))
@@ -311,6 +367,15 @@ print("\n".join(out))
 #   the harness plays only `unreachable` and `damage` on a real share (remoteNASEvent). P162: real NAS later.
 # - Snapshot trouble (L11: VSS disabled, competing/foreign snapshot, snapshot lost): needs the source on a lab
 #   virtual disk ([lab] source_volume_mb), which a remote-NAS two-year lane does not use; its own cut (G2).
+# - P70 skip is shown by the real-rclone proof (locked_proof_windows_test.go), not in L20, because VSS is
+#   machine-wide on the trial box (the real 14-night install runs its nights there; vss_disabled refuses to run
+#   where the AamBackup service exists). A deny is played only as the regression guard of day 4 (SeBackupPrivilege:
+#   expected SUCCESS, file copied). So L10 (unreadable 4 nights, LCK-01) and the April held-on-both variant are not
+#   played: April 2028 is an ordinary clean final.
+# - Accept and retire (P139, P185 "accept and retire" button, `aam decide retire_folder`): it needs a held year,
+#   and April 2028 now retires by itself. Year 1 plays the other button ("7 more days", 4 May 2027).
+# - A late file in the old year after it is retired (F13): retired means no more backups (P13) and the judge has
+#   no retired-year rule yet. Played instead: a late file on 1 April, before the final backup.
 # - Source switched / empty or missing source (L15, SAFE-1): no settings verb for switch_source/accept_volume;
 #   deleting the whole source would also end the lane. Fallback: the manual SAFE-1 night (ACCEPTANCE 6a).
 # - Restore drill (P138): the harness has no operator restore action yet. Fallback: the RUNBOOK drill by hand.

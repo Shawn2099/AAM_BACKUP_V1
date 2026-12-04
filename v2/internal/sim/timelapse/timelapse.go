@@ -578,5 +578,21 @@ func ProgramToLab(h []HistoryEntry, prog time.Time) (time.Time, bool) {
 		}
 		return real.Add(h[i].TrueOffset), true
 	}
+	// A program time the program never lived because the time-lapse skipped over it (a row's deadline_at 06:00 or
+	// a due time inside a skip): it falls between two entries, after the first one's segment ends and before the
+	// second one's begins. A skip moves the true and the program offsets together, so the program's skew is the
+	// same on both sides and the lab time is still exact: prog minus that skew. Across a clock event the skew
+	// differs and the time stays unexplained. (Before this, every such time made the whole row "not on the lab
+	// timeline", so the F2 lateness check judged nothing on quiet nights.)
+	for i := 0; i+1 < len(h); i++ {
+		skew := h[i].ProgOffset - h[i].TrueOffset
+		if h[i+1].ProgOffset-h[i+1].TrueOffset != skew {
+			continue
+		}
+		edge := h[i+1].Real
+		if !prog.Add(-h[i].ProgOffset).Before(edge.Add(2*time.Second)) && prog.Add(-h[i+1].ProgOffset).Before(edge.Add(-2*time.Second)) {
+			return prog.Add(-skew), true
+		}
+	}
 	return time.Time{}, false
 }

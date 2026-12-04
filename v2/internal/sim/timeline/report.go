@@ -72,6 +72,9 @@ type Target struct {
 	Statuses []string `json:"statuses"` // per pass: "FY26-27 ok", from the trace (S7f ends) or the stand-in
 	Judge    string   `json:"judge"`    // "pass", "fail: ...", "not judged: ..."
 	Files    int      `json:"files"`    // files at the destination
+	// Skipped: on a night expected SKIPPED_FILES, whether the product named every file the journal shows
+	// locked across the run (CompareSkipped, P70): "match" or "diff: ..."; "" when not checked.
+	Skipped string `json:"skipped,omitempty"`
 }
 
 // DayRow is one row of the expected-against-actual table.
@@ -93,6 +96,7 @@ type DayRow struct {
 	MailsExpected []string          `json:"mails_expected,omitempty"` // the mails the day calls for
 	MailVerdict   string            `json:"mail_verdict,omitempty"`   // match, diff: ..., not judged
 	StatusVerdict map[string]string `json:"status_verdict,omitempty"` // per destination
+	Years         string            `json:"years,omitempty"`          // the year-state oracle (CompareYears, F9)
 	Steps         []string          `json:"steps,omitempty"`          // per occurrence: S-step durations (program work)
 	Verdict       string            `json:"verdict,omitempty"`        // DAY OK or DAY DIFF (files, statuses, mails)
 	Health        string            `json:"health,omitempty"`         // the overseer's line

@@ -126,11 +126,13 @@ event = "jump"`, nil},
 // TestL20TimerLint runs the lint over the two-year lane: no event boundary within two minutes of a program
 // timer, except events marked deliberate in tools/harness/l20_calendar.py.
 func TestL20TimerLint(t *testing.T) {
-	s, err := Load(filepath.Join("..", "scenarios", "L20_two_year_remote.toml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range s.TimerClashes(productTimers(s)) {
-		t.Errorf("L20: %s (%s)", c, s.Events[c.Event].At)
+	for _, name := range L20Files {
+		s, err := Load(filepath.Join("..", "scenarios", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range s.TimerClashes(productTimers(s)) {
+			t.Errorf("%s: %s (%s)", name, c, s.Events[c.Event].At)
+		}
 	}
 }

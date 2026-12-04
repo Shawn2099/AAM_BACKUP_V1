@@ -46,7 +46,13 @@ func distinctEvents(s *scenario.Scenario) [][2]string {
 // ledger would refuse anything it records. This is the check that would have caught H6 (internet_down:
 // "outside the lane's lab folders") on day 1 instead of day 13.
 func TestDryPlayL20Events(t *testing.T) {
-	s, err := scenario.Load(filepath.Join("..", "scenarios", "L20_two_year_remote.toml"))
+	for _, name := range []string{"L20_two_year_remote.toml", "L20b_two_year_remote.toml"} {
+		t.Run(name, func(t *testing.T) { dryPlayL20(t, name) })
+	}
+}
+
+func dryPlayL20(t *testing.T, name string) {
+	s, err := scenario.Load(filepath.Join("..", "scenarios", name))
 	if err != nil {
 		t.Fatal(err)
 	}

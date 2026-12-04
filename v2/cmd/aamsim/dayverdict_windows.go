@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -15,6 +16,7 @@ import (
 	"aam/internal/buildinfo"
 	"aam/internal/core/faults"
 	"aam/internal/sim/journal"
+	"aam/internal/sim/labdb"
 	"aam/internal/sim/oversee"
 	"aam/internal/sim/scenario"
 	"aam/internal/sim/timeline"
@@ -112,11 +114,15 @@ func (c *controller) fillVerdict(n int, row *timeline.DayRow, night []trace.Rec,
 	}
 	var scMails []string
 	expStatus := map[string]string{}
+	expYears := map[string]string{}
 	for _, x := range c.sc.Expectations {
 		if f, l, err := c.sc.EventDays(x.Day, x.Days); err == nil && n+1 >= f && n+1 <= l {
 			scMails = append(scMails, x.Mails...)
 			for k, v := range x.Statuses {
 				expStatus[k] = v
+			}
+			for k, v := range x.Years {
+				expYears[k] = v
 			}
 		}
 	}
@@ -130,17 +136,34 @@ func (c *controller) fillVerdict(n int, row *timeline.DayRow, night []trace.Rec,
 		row.MailsExpected = append(row.MailsExpected, "~"+l+" (from the row before)")
 	}
 	if judged {
-		row.MailVerdict, c.state.MailCarry = timeline.CompareMailsLate(exp, late, c.state.MailCarry, row.MailLabels)
+		// Owner, 2026-12-04: only a missing alert mail is a difference; extra, duplicate or late mails are notes.
+		row.MailVerdict, c.state.MailCarry = timeline.JudgeMails(exp, late, c.state.MailCarry, row.MailLabels)
 	} else {
-		row.MailVerdict = "not judged (scenario: ?)"
+		// A "?" row still owes the alerts carried from the row before (P8).
+		row.MailVerdict = timeline.UnjudgedRow(c.state.MailCarry, row.MailLabels)
 		c.state.MailCarry = nil
 	}
+	if n == c.sc.Lane.Days {
+		row.MailVerdict = timeline.LaneEnd(row.MailVerdict, c.state.MailCarry)
+	}
 	row.StatusVerdict = map[string]string{}
-	dayOK := row.MailVerdict == "match" || !judged
+	dayOK := !strings.HasPrefix(row.MailVerdict, "diff")
 	for _, t := range row.Targets {
 		v := timeline.CompareStatus(expStatus[t.Name], t.Statuses)
 		row.StatusVerdict[t.Name] = v
-		if strings.HasPrefix(v, "diff") || strings.HasPrefix(t.Judge, "fail") || strings.HasPrefix(t.Judge, "error") {
+		if strings.HasPrefix(v, "diff") || strings.HasPrefix(t.Judge, "fail") || strings.HasPrefix(t.Judge, "error") ||
+			strings.HasPrefix(t.Skipped, "diff") {
+			dayOK = false
+		}
+	}
+	// The year-state oracle (F9): a failed expectation is DAY DIFF; facts that could not be read, DAY INVALID.
+	if len(expYears) > 0 {
+		v, inv := c.yearOracle(expYears)
+		row.Years = v
+		if inv != "" {
+			row.Invalid = append(row.Invalid, inv)
+		}
+		if strings.HasPrefix(v, "diff") {
 			dayOK = false
 		}
 	}
@@ -185,7 +208,10 @@ func (c *controller) fillVerdict(n int, row *timeline.DayRow, night []trace.Rec,
 
 	// The rest of the overseer's day check.
 	long := c.longStates()
-	h = oversee.Merge(h, oversee.OpenHandles(jrecs, c.tl.Now(), 40*time.Hour, func(r journal.Rec) bool { return long[r.Path] || r.Op == journal.OpDeny }))
+	h = oversee.Merge(h, oversee.OpenHandles(jrecs, c.tl.Now(), 40*time.Hour, func(r journal.Rec) bool {
+		// Denies and the locks of dated office events (lock_file, F6) may last days by design.
+		return long[r.Path] || r.Op == journal.OpDeny || r.Actor == "event"
+	}))
 	sz := oversee.Sizes{Source: dirBytes(c.plan.Source), NAS: dirBytes(c.plan.NASDir), Cloud: dirBytes(c.plan.CloudRoot), NASFree: -1, BoxFree: -1}
 	if ev := c.evidenceDir(); ev != "" {
 		sz.Evidence = dirBytes(ev)
@@ -220,6 +246,76 @@ func (c *controller) fillVerdict(n int, row *timeline.DayRow, night []trace.Rec,
 			_ = os.Remove(filepath.Join(c.plan.Base, "hold.oversee"))
 		}
 	}
+}
+
+// yearOracle is the year-state oracle of the morning (audit F9): it lists the top-level folders of the places
+// the expectation names (source, NAS main, cloud root) itself and reads the product's year states read-only
+// through the store. It returns the verdict (timeline.CompareYears), or invalid when a place could not be
+// listed or the database could not be read: then the day is DAY INVALID, never judged without the facts.
+func (c *controller) yearOracle(exp map[string]string) (verdict, invalid string) {
+	if c.dry {
+		return "not judged (dry run: no product)", ""
+	}
+	places, keys := timeline.YearReads(exp)
+	obs := timeline.YearObs{Folders: map[string][]string{}}
+	for _, pl := range places {
+		dir := map[string]string{"source": c.plan.Source, "nas": c.plan.NASMain, "cloud": c.plan.CloudRoot}[pl]
+		ents, err := os.ReadDir(dir)
+		if err != nil {
+			return "", fmt.Sprintf("year states: the %s folders could not be listed: %v", pl, err)
+		}
+		for _, e := range ents {
+			if e.IsDir() {
+				obs.Folders[pl] = append(obs.Folders[pl], e.Name())
+			}
+		}
+	}
+	if len(keys) > 0 {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		st, err := labdb.ReadYearStates(ctx, c.plan.Home, c.tl.ProgramNow(), keys)
+		if err != nil {
+			return "", "year states: the lab database could not be read: " + err.Error()
+		}
+		obs.States = st
+	}
+	return timeline.CompareYears(exp, obs), ""
+}
+
+// checkSkippedNamed fills t.Skipped on a night expected SKIPPED_FILES (P70, F6): every file the journal shows
+// held under an exclusive or byte-range lock from before the run start (start) to after its end must be named
+// by the product as skipped for this target on this night (night, the lab date). It returns a DAY INVALID line
+// when the product's skipped list could not be read.
+func (c *controller) checkSkippedNamed(t *timeline.Target, j *journal.Journal, night string, start, end time.Time) string {
+	var held []string
+	fys := map[string]bool{}
+	for _, h := range j.Locks() {
+		if (h.Kind == journal.LockExclusive || h.Kind == journal.LockRange) && !start.IsZero() && h.From.Before(start) && (h.To.IsZero() || h.To.After(end)) {
+			held = append(held, h.Path)
+			top, _, _ := strings.Cut(h.Path, "/")
+			if y := scenario.YearStartOf(top); y != 0 {
+				fys[scenario.FYName(y)] = true
+			}
+		}
+	}
+	var named []timeline.Named
+	if len(fys) > 0 {
+		var list []string
+		for fy := range fys {
+			list = append(list, fy)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		sk, err := labdb.ReadSkipped(ctx, c.plan.Home, c.tl.ProgramNow(), list)
+		if err != nil {
+			return "skipped names: the lab database could not be read: " + err.Error()
+		}
+		for _, s := range sk {
+			named = append(named, timeline.Named{Target: s.Target, FY: s.FY, Path: s.Path, LastNight: s.LastNight})
+		}
+	}
+	t.Skipped = timeline.CompareSkipped(t.Name, night, held, named)
+	return ""
 }
 
 // longStates are the paths of the scenario's long office holds (deny or lock events of more than a day),
