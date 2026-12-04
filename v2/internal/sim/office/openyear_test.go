@@ -80,6 +80,32 @@ func TestEventsPickOpenYears(t *testing.T) {
 		}
 	}
 
+	// deny_file with change saves the file first, so the next backup has to read it.
+	for _, d := range f.a.denied {
+		_ = f.a.allow(d)
+	}
+	e := scenario.Event{Day: 1, At: "11:00", Actor: "office", Event: "deny_file", Params: map[string]any{"hours": 1.0, "change": true}}
+	if err := f.a.officeEvent(e, 1, 1, 1, at); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.jw.Sync()
+	var denied string
+	for _, d := range f.a.denied {
+		denied = d.rel
+	}
+	if denied == "" {
+		t.Fatal("deny_file with change denied nothing")
+	}
+	saved := false
+	for _, l := range actionLines(t, f.jpath) {
+		if x := strings.Split(l, "|"); x[0] == "write" && x[1] == denied && x[4] == "save" {
+			saved = true
+		}
+	}
+	if !saved {
+		t.Fatalf("deny_file with change did not save %s before denying it", denied)
+	}
+
 	// Whole mode keeps every year open.
 	w := lane(t)
 	if w.ClosedBefore() != 0 || !w.OpenYear("FY25-26") {

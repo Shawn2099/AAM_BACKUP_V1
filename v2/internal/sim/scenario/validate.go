@@ -52,7 +52,7 @@ var officeParams = map[string]map[string]string{
 	"delete_folder":        {"path": "string"},
 	"create_year_folder":   {"name": "string"},
 	"save_outside_year":    {"files": "int", "folder": "string"},
-	"deny_file":            {"path": "string", "hours": "float"},
+	"deny_file":            {"path": "string", "hours": "float", "change": "bool"},
 	"deny_folder":          {"path": "string", "hours": "float"},
 	"tally_overnight":      {"lock": "string"},
 	"open_overnight":       {"files": "int"},

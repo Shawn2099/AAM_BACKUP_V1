@@ -128,6 +128,13 @@ func (a *Actor) officeEvent(e scenario.Event, first, last, day int, t time.Time)
 		if p == "" || a.busyBelow(p) {
 			return nil
 		}
+		// With change, the file is first saved the ordinary way, so the next backup must read it (L00e: an
+		// unchanged denied file is never read by a sync, so the deny showed nothing).
+		if !dir && e.ParamBool("change", false) {
+			if err := a.overwrite(p, "save"); err != nil {
+				return err
+			}
+		}
 		it, err := a.deny(p, dir)
 		if err != nil || it == nil {
 			return err

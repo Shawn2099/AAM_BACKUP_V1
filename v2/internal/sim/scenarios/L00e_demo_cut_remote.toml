@@ -61,13 +61,14 @@ tally_overnight_share = 0.2
 tally_lock = "exclusive"
 
 # Day 2 (31 December) 11:15: a partner denies read on one FY26-27 file (Everyone, SYSTEM included) for 20
-# hours, so both night-2 runs meet it.
+# hours, so both night-2 runs meet it. With change, it is saved first so the runs must read it (the first L00e run,
+# without change, picked an unchanged file: a sync never read it, so the deny showed nothing).
 [[events]]
 day = 2
 at = "11:15"
 actor = "office"
 event = "deny_file"
-params = { hours = 20.0 }
+params = { hours = 20.0, change = true }
 
 # Day 2 16:40, after night 1's backup: whole client folders of FY26-27 deleted by mistake, at least 34 files
 # (over the limit of 20 for a year of about 65 files, with a margin for names the program does not copy).
