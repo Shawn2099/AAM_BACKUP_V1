@@ -39,6 +39,10 @@ const (
 type Point struct {
 	At   time.Time // lab time
 	What string
+	// Inert: the program does not act at this point; it only meets the changed world at its next own action (a
+	// destination damaged in the afternoon, a mail server going down before the night). A skip stops exactly at
+	// it (lab time is right when the harness applies it) but it gets no real-speed window.
+	Inert bool
 }
 
 // Observation is what the harness saw of the program just now.
@@ -64,7 +68,8 @@ func Decide(labNow, realNow, until time.Time, points []Point, obs Observation, n
 
 // DecideLA is Decide with separate margins: real speed from lead before a point until after after it
 // (L20 speed work, docs/experiments/2026-12-04_run_time_analysis.md: the product needs a scheduler tick, about
-// a minute of real time, to see a due point; it is "working" by its trace after that).
+// a minute of real time, to see a due point; it is "working" by its trace after that). An Inert point gets no
+// window: a skip ends exactly at it and the next decision skips on past it.
 func DecideLA(labNow, realNow, until time.Time, points []Point, obs Observation, lead, after, quiet time.Duration) Decision {
 	near := lead
 	if !until.After(labNow) {
@@ -76,6 +81,12 @@ func DecideLA(labNow, realNow, until time.Time, points []Point, obs Observation,
 	target := until
 	for _, p := range points {
 		d := p.At.Sub(labNow)
+		if p.Inert {
+			if d > 0 && p.At.Before(target) {
+				target = p.At // stop exactly at it, no lead
+			}
+			continue
+		}
 		if d > -after && d <= near {
 			return Decision{Reason: fmt.Sprintf("near %s at %s", p.What, buildinfo.TS(p.At))}
 		}

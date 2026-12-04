@@ -66,7 +66,7 @@ Nobody reboots it on purpose (rule). If it happens: the launcher, aamsim and the
 
 ## Speed
 
-The time-lapse runs at real speed only where the product works: 90 s before a schedule point or event (one scheduler tick plus margin), 60 s after it, and while the product works (a run in progress, the lane's rclone, or a trace record in the last 90 s); the end of a state (mail back, deny lifted) has no window. Values are launcher parameters (`-Near`, `-After`, `-Quiet`). Measured figures per normal and heavy day are in the stage write-ups.
+The time-lapse runs at real speed only where the product works: 90 s before a schedule point or event (one scheduler tick plus margin), 60 s after it, and while the product works (a run in progress, the lane's rclone, or a trace record in the last 90 s); the end of a state (mail back, deny lifted) has no window, and neither has an event the product only meets at its next own action (NAS unreachable or damaged, bucket object changed, mail server down or refusing, internet down, server off: `scenario.NeedsWindow`; it is applied at its exact lab time; `aamsim run --event-windows all` restores the old windows). Staff and office file work never had a window. Values are launcher parameters (`-Near`, `-After`, `-Quiet`). Measured figures per normal and heavy day are in the stage write-ups.
 
 ## Not covered by L20 (with reason)
 

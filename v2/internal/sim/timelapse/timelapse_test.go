@@ -12,7 +12,13 @@ import (
 
 var ist = buildinfo.IST()
 
-func lab(h, m int) time.Time { return time.Date(2026, 12, 22, h, m, 0, 0, ist) }
+func lab(h, m int, s ...int) time.Time {
+	sec := 0
+	if len(s) > 0 {
+		sec = s[0]
+	}
+	return time.Date(2026, 12, 22, h, m, sec, 0, ist)
+}
 
 func TestDecide(t *testing.T) {
 	real := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -188,6 +194,79 @@ func TestProgramToLab(t *testing.T) {
 	p := r0.Add(25*time.Minute + 5*time.Hour + 30*24*time.Hour)
 	if l, ok := ProgramToLab(h, p); !ok || !l.Equal(r0.Add(25*time.Minute+5*time.Hour)) {
 		t.Fatalf("after jump: %v %v", l, ok)
+	}
+}
+
+// Inert points (a destination damaged in the afternoon, a mail server going down before the night) get no
+// real-speed window: a skip stops exactly at them and goes on; kept points keep their lead and after margins.
+func TestDecideInertAndKeptPoints(t *testing.T) {
+	real := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	lead, after := 65*time.Second, 20*time.Second
+	kept := Point{At: lab(23, 0), What: "schedule 23:00"}
+	inert := Point{At: lab(15, 0), What: "nas damage", Inert: true}
+	late := Point{At: lab(22, 59, 30), What: "mail down", Inert: true} // inside the kept point's lead
+	pts := []Point{kept, inert, late}
+	cases := []struct {
+		name   string
+		now    time.Time
+		obs    Observation
+		skip   bool
+		to     time.Time
+		reason string
+	}{
+		{"skip stops exactly at an inert point (no lead)", lab(10, 0), Observation{}, true, lab(15, 0), "idle"},
+		{"at the inert point: skip on to the kept point's lead", lab(15, 0), Observation{}, true, lab(23, 0).Add(-lead), "idle"},
+		{"just before the inert point: no real speed", lab(14, 59), Observation{}, true, lab(15, 0), "idle"},
+		{"just after the inert point: no after margin", lab(15, 0, 10), Observation{}, true, lab(23, 0).Add(-lead), "idle"},
+		{"inside the kept lead: real speed (the inert point there changes nothing)", lab(22, 59), Observation{}, false, time.Time{}, "near schedule"},
+		{"inside the kept after margin: real speed", lab(23, 0, 15), Observation{}, false, time.Time{}, "near schedule"},
+		{"after the kept after margin, quiet: skip to until", lab(23, 0, 30), Observation{}, true, lab(23, 59), "idle"},
+		{"working at an inert point: real speed", lab(15, 0), Observation{RcloneRunning: true}, false, time.Time{}, "working"},
+	}
+	for _, c := range cases {
+		d := DecideLA(c.now, real, lab(23, 59), pts, c.obs, lead, after, DefaultQuiet)
+		if d.Skip != c.skip || (c.skip && !d.To.Equal(c.to)) || !strings.HasPrefix(d.Reason, c.reason) {
+			t.Errorf("%s: got %+v", c.name, d)
+		}
+	}
+	// The same points without the flag: each holds real speed around it (the old behaviour).
+	old := []Point{kept, {At: inert.At, What: inert.What}}
+	for _, now := range []time.Time{lab(14, 59, 30), lab(15, 0, 10)} {
+		if d := DecideLA(now, real, lab(23, 59), old, Observation{}, lead, after, DefaultQuiet); d.Skip {
+			t.Errorf("kept point at 15:00, now %s: got %+v", now.Format("15:04:05"), d)
+		}
+	}
+}
+
+func TestControllerInertPointsCostNoRealTime(t *testing.T) {
+	const lead, after = 65 * time.Second, 20 * time.Second
+	for _, tc := range []struct {
+		name  string
+		inert bool
+		want  time.Duration // real time slept
+	}{
+		{"inert: only the schedule window", true, lead + after},
+		{"kept: one window more", false, 2 * (lead + after)},
+	} {
+		f := &fakeEnv{real: time.Date(2025, 6, 1, 12, 0, 0, 0, time.UTC)}
+		pts := []Point{{At: lab(15, 0), What: "cloud object_changed", Inert: tc.inert}, {At: lab(23, 0), What: "schedule 23:00"}}
+		c, err := New(f.env(pts), lab(9, 0), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Near, c.After, c.Poll = lead, after, time.Second
+		// The harness stops at the event's lab time, applies it, then waits on.
+		c.SleepUntil(lab(15, 0))
+		if !c.Now().Equal(lab(15, 0)) {
+			t.Fatalf("%s: lab now %v, want 15:00 exactly", tc.name, c.Now())
+		}
+		c.SleepUntil(lab(23, 30))
+		if f.sleeps != tc.want {
+			t.Errorf("%s: real time slept %v, want %v", tc.name, f.sleeps, tc.want)
+		}
+		if !c.Now().Equal(lab(23, 30)) {
+			t.Errorf("%s: lab now %v", tc.name, c.Now())
+		}
 	}
 }
 

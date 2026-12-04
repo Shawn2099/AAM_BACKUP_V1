@@ -64,6 +64,9 @@ type item struct {
 	seq  int
 	name string
 	fn   func() error
+	// inert: the program does not act at this item's time (scenario.NeedsWindow); with --event-windows needed
+	// the time-lapse stops exactly at it but gives it no real-speed window.
+	inert bool
 }
 
 type trigger struct {
@@ -88,6 +91,7 @@ type controller struct {
 	near        time.Duration
 	afterMargin time.Duration
 	quiet       time.Duration
+	allWindows  bool // --event-windows all: every event item gets a real-speed window (the behaviour before)
 	logw        io.Writer
 
 	fired        map[int][]string // names of the queue items run, by lab day (the overseer's check)
@@ -140,9 +144,13 @@ func cmdRun(args []string) error {
 	near := fs.Duration("near", timelapse.DefaultNear, "real-speed margin before schedule points and events (lab time); shorter only for quick dry checks")
 	after := fs.Duration("after", 0, "real-speed margin after schedule points and events (lab time; 0: as --near)")
 	quiet := fs.Duration("quiet", timelapse.DefaultQuiet, "the program counts as working this long (real time) after its last trace record")
+	windows := fs.String("event-windows", "needed", `"needed": events the program only meets at its next own action (scenario.NeedsWindow) are applied at their lab time with no real-speed window; "all": every event gets one`)
 	_ = fs.Parse(args)
 	if fs.NArg() != 1 {
 		return errors.New("run needs one scenario file")
+	}
+	if *windows != "needed" && *windows != "all" {
+		return fmt.Errorf(`--event-windows must be "needed" or "all", got %q`, *windows)
 	}
 	if *standin && !*dry {
 		return errors.New("--standin is only for --dry runs")
@@ -155,7 +163,7 @@ func cmdRun(args []string) error {
 	if err != nil {
 		return err
 	}
-	c := &controller{sc: sc, scPath: fs.Arg(0), plan: plan, dry: *dry, standin: *standin, rclone: *rclone, aam: *aam, untilDay: *untilDay, near: *near, afterMargin: *after, quiet: *quiet, notes: map[int][]string{}}
+	c := &controller{sc: sc, scPath: fs.Arg(0), plan: plan, dry: *dry, standin: *standin, rclone: *rclone, aam: *aam, untilDay: *untilDay, near: *near, afterMargin: *after, quiet: *quiet, allWindows: *windows == "all", notes: map[int][]string{}}
 	return c.run(*resume)
 }
 
@@ -619,10 +627,15 @@ func (c *controller) after(at time.Time, name string, fn func()) {
 }
 
 func (c *controller) add(at time.Time, name string, fn func() error) {
+	c.addItem(at, name, false, fn)
+}
+
+// addItem queues fn at lab time at; inert items get no real-speed window (see item.inert).
+func (c *controller) addItem(at time.Time, name string, inert bool, fn func() error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.iseq++
-	c.items = append(c.items, &item{at: at, seq: c.iseq, name: name, fn: fn})
+	c.items = append(c.items, &item{at: at, seq: c.iseq, name: name, fn: fn, inert: inert})
 	sort.SliceStable(c.items, func(i, j int) bool {
 		if !c.items[i].at.Equal(c.items[j].at) {
 			return c.items[i].at.Before(c.items[j].at)
@@ -664,7 +677,7 @@ func (c *controller) points(from, to time.Time) []timelapse.Point {
 			continue
 		}
 		if !it.at.Before(from) && it.at.Before(to) {
-			pts = append(pts, timelapse.Point{At: it.at, What: it.name})
+			pts = append(pts, timelapse.Point{At: it.at, What: it.name, Inert: it.inert && !c.allWindows})
 		}
 	}
 	c.mu.Unlock()
@@ -854,14 +867,16 @@ func (c *controller) scheduleDay(n int, from time.Time) {
 		name := fmt.Sprintf("day %d events[%d] %s %s", n, i, e.Actor, e.Event)
 		sp, _ := scenario.Spec(e.Actor, e.Event)
 		apply := c.actorFor(e.Actor)
+		// Only a note is written for these: nothing for the program to see.
 		if sp.NotAvailable != "" {
-			c.add(fs, name, func() error { c.eventError(name, fmt.Errorf("not available yet: %s", sp.NotAvailable)); return nil })
+			c.addItem(fs, name, true, func() error { c.eventError(name, fmt.Errorf("not available yet: %s", sp.NotAvailable)); return nil })
 			continue
 		}
 		if c.dry && sp.NeedsProduct && !(c.standin && e.Actor == "server") {
-			c.add(fs, name, func() error { c.eventError(name, actors.ErrNeedsProduct); return nil })
+			c.addItem(fs, name, true, func() error { c.eventError(name, actors.ErrNeedsProduct); return nil })
 			continue
 		}
+		need, _ := scenario.NeedsWindow(e.Actor, e.Event)
 		if st := e.ParamString("after_step", ""); st != "" {
 			t := &trigger{ev: e, until: c.sc.DayDate(n + 1).Add(12 * time.Hour), name: name, target: e.ParamString("target", ""),
 				delay: time.Duration(e.ParamFloat("delay_s", 0) * float64(time.Second)), fire: func() error { return apply(e, true) }}
@@ -880,7 +895,7 @@ func (c *controller) scheduleDay(n int, from time.Time) {
 			}
 			fs = from // resumed inside a state event: put the state back, then end it as planned
 		}
-		c.add(fs, name, func() error { return apply(e, true) })
+		c.addItem(fs, name, !need, func() error { return apply(e, true) })
 		if sp.Kind == scenario.KindState {
 			c.add(to, name+" ends", func() error { return apply(e, false) })
 		}
