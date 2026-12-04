@@ -43,6 +43,16 @@ func hasGuardPass(verdicts []Verdict, guard string) bool {
 	return false
 }
 
+// hasGuardBlock reports a BLOCK verdict of guard.
+func hasGuardBlock(verdicts []Verdict, guard string) bool {
+	for _, v := range verdicts {
+		if v.Guard == guard && v.Verdict == "BLOCK" {
+			return true
+		}
+	}
+	return false
+}
+
 // hasGuardNotFailed reports a verdict of guard that is not FAIL (PASS, BLOCK, ADOPTED).
 func hasGuardNotFailed(verdicts []Verdict, guard string) bool {
 	for _, v := range verdicts {
@@ -85,7 +95,8 @@ func ClosesIncident(inc Incident, out Outcome) (closes bool, note string) {
 	case "blocked":
 		switch inc.Guard {
 		case "TARGET":
-			if out.Job == "backup" && sameT && hasGuardPass(out.Verdicts, "TARGET") {
+			// A layout block (AAM-DST-15, #19) records TARGET PASS too, but the pass is still blocked: it closes nothing.
+			if out.Job == "backup" && sameT && hasGuardPass(out.Verdicts, "TARGET") && !hasGuardBlock(out.Verdicts, "LAYOUT") {
 				return true, "guard_passed"
 			}
 		case "G1":

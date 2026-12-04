@@ -3,6 +3,7 @@ package runner_test
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -68,7 +69,7 @@ func TestC3LayoutSwitchBlocksUntilNewPlace(t *testing.T) {
 	if guard.CodeLayoutChanged != faults.CodeDST15 {
 		t.Fatalf("guard code %s != faults %s", guard.CodeLayoutChanged, faults.CodeDST15)
 	}
-	g := newPipeRig(t, pipeOpts{years: []string{"FY26-27"}, targets: []target.Target{nasTarget()}})
+	g := newPipeRig(t, pipeOpts{years: []string{"FY26-27"}, targets: []target.Target{nasTarget()}, realNotify: true})
 	night := bdT0
 	if g.c3Layout("nas") != "" {
 		t.Fatalf("layout stored before any run")
@@ -92,6 +93,23 @@ func TestC3LayoutSwitchBlocksUntilNewPlace(t *testing.T) {
 	}
 	if got := g.c3Layout("nas"); got != "fy" {
 		t.Fatalf("layout after the block = %q, want fy (unchanged)", got)
+	}
+	// A second night, still switched: blocked again. The DST-15 incident stays open: one ACTION mail in all and no
+	// RESOLVED mail (the layout block records TARGET PASS, which must not close it).
+	night = night.Add(24 * time.Hour)
+	rows = g.c3Night("nas", night)
+	g.wantStatus(rows[0].ID, "BLOCKED", "target", faults.CodeDST15)
+	dst15, _ := faults.Lookup(faults.CodeDST15)
+	action, resolved := 0, 0
+	for _, m := range *g.mails {
+		if strings.Contains(m.Subject, "RESOLVED") {
+			resolved++
+		} else if strings.Contains(m.Subject, dst15.Title) {
+			action++
+		}
+	}
+	if action != 1 || resolved != 0 {
+		t.Fatalf("after two blocked nights: DST-15 mails %d, RESOLVED mails %d, want 1 and 0", action, resolved)
 	}
 
 	// Approving another place that already holds files (another marker, DST-08) does not convert it: still
