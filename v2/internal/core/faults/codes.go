@@ -84,6 +84,8 @@ const (
 	CodeTOOL03 = "AAM-TOOL-03"
 	CodeTOOL04 = "AAM-TOOL-04"
 
+	CodeWEB01 = "AAM-WEB-01"
+
 	CodeMAIL01 = "AAM-MAIL-01"
 	CodeMAIL02 = "AAM-MAIL-02"
 	CodeRPT01  = "AAM-RPT-01"

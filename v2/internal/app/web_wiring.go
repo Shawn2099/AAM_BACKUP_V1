@@ -5,11 +5,14 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"log/slog"
+	"net"
 	"os"
 	"time"
 
 	"aam/internal/applog"
+	"aam/internal/core/faults"
 	"aam/internal/core/sched"
+	"aam/internal/notify"
 	"aam/internal/web"
 	"aam/internal/winsys"
 )
@@ -58,7 +61,8 @@ func (a *App) webDeps() web.ServerDeps {
 // server. ok is false when the dashboard is disabled for this run; the failure is logged here and
 // the service goes on (backups continue). Nothing is retried for a certificate failure.
 func (a *App) dashboardSetup(log *slog.Logger) (srv *web.Server, cert tls.Certificate, ok bool) {
-	cert, err := web.EnsureCert(a.Paths, a.Now(), dashboardNames(), log)
+	cert, notice, err := web.ChooseCert(a.Paths, a.Now(), dashboardNames(), log)
+	web.SetCertNotice(notice) // a bad supplied certificate: the built-in one serves and the banner says why (B13)
 	if err != nil {
 		log.Error("tls_cert", "reason", "generate_failed", "err", err.Error())
 		log.Error("dashboard disabled", "reason", "tls_cert")
@@ -87,12 +91,55 @@ func dashboardNames() web.CertNames {
 	return web.CertNames{Computer: computer, FQDN: fqdn, IPv4: ips}
 }
 
+// listenFailuresBeforeIncident is how many failed listens in a row raise AAM-WEB-01 (B5).
+const listenFailuresBeforeIncident = 3
+
+// listenSettle is how long Serve must run without returning for the listen to count as working. A failed listen
+// returns at once.
+var listenSettle = time.Second
+
+// dashAlerts is the part of notify the dashboard loop needs: the AAM-WEB-01 incident.
+type dashAlerts interface {
+	RaiseAndMail(ctx context.Context, ev notify.Event) error
+	CloseKey(ctx context.Context, key, note string) error
+}
+
+// dashEventLog writes the Event Log line of the incident (nil in tests that do not care).
+type dashEventLog interface {
+	Error(id int, msg string) error
+}
+
+// eventIDDashboardDown is the Event Log id of "the dashboard cannot start".
+const eventIDDashboardDown = 103
+
+// webPortKey is the incident key of AAM-WEB-01.
+var webPortKey = notify.IncidentKey("service", "", "", faults.CodeWEB01, "")
+
 // serveDashboard runs Serve until ctx is done. A Serve error before that (port in use, listen
-// failure) is logged and retried every retry interval until the stop (26 s6.2 step 8). The service
-// keeps running; the sched and runner goroutines do not depend on this one.
-func serveDashboard(ctx context.Context, srv *web.Server, cert tls.Certificate, log *slog.Logger, retry time.Duration) {
+// failure) is logged and retried every retry interval until the stop (26 s6.2 step 8). After
+// listenFailuresBeforeIncident failures in a row it raises AAM-WEB-01 once and writes the Event Log; the incident
+// closes when the listen works. The service keeps running; the sched and runner goroutines do not depend on this one.
+func serveDashboard(ctx context.Context, srv *web.Server, cert tls.Certificate, log *slog.Logger, retry time.Duration, ntf dashAlerts, el dashEventLog, port func() string) {
+	failures := 0
+	raised := false
 	for {
-		err := srv.Serve(ctx, cert)
+		done := make(chan error, 1)
+		go func() { done <- srv.Serve(ctx, cert) }()
+		settle := time.NewTimer(listenSettle)
+		var err error
+		select {
+		case err = <-done:
+			settle.Stop()
+		case <-settle.C:
+			// Listening. Close the incident, then wait for the stop.
+			if raised && ntf != nil {
+				if cerr := ntf.CloseKey(context.Background(), webPortKey, "listen_ok"); cerr != nil {
+					log.Warn("closing the dashboard port incident failed", "err", cerr.Error())
+				}
+			}
+			failures, raised = 0, false
+			err = <-done
+		}
 		if ctx.Err() != nil {
 			if err != nil {
 				log.Warn("dashboard shutdown", "err", err.Error())
@@ -100,6 +147,22 @@ func serveDashboard(ctx context.Context, srv *web.Server, cert tls.Certificate, 
 			return
 		}
 		log.Error("dashboard listen failed", "err", errString(err), "retry_in", retry.String())
+		failures++
+		if failures >= listenFailuresBeforeIncident && !raised {
+			p := port()
+			if el != nil {
+				_ = el.Error(eventIDDashboardDown, "The dashboard cannot start: port "+p+" is used by another program.")
+			}
+			if ntf != nil {
+				if rerr := ntf.RaiseAndMail(ctx, notify.Event{Code: faults.CodeWEB01, Vars: map[string]string{"port": p}}); rerr != nil {
+					log.Warn("raising the dashboard port incident failed", "err", rerr.Error())
+				} else {
+					raised = true
+				}
+			} else {
+				raised = true
+			}
+		}
 		t := time.NewTimer(retry)
 		select {
 		case <-ctx.Done():
@@ -108,6 +171,23 @@ func serveDashboard(ctx context.Context, srv *web.Server, cert tls.Certificate, 
 		case <-t.C:
 		}
 	}
+}
+
+// dashAlerts returns the notifier for the dashboard incident, or a nil interface when there is none.
+func (a *App) dashAlerts() dashAlerts {
+	if a.Notify == nil {
+		return nil
+	}
+	return a.Notify
+}
+
+// dashboardPort is the port of dashboard.listen, for the AAM-WEB-01 text.
+func (a *App) dashboardPort() string {
+	listen := a.Config().Dashboard.Listen
+	if _, port, err := net.SplitHostPort(listen); err == nil && port != "" {
+		return port
+	}
+	return listen
 }
 
 // errString returns err's text, or "" for nil.
