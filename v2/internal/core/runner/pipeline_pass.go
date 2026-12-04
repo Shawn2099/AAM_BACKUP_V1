@@ -429,8 +429,13 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 	s7 := b.tr.start("S7", row.ID, row.FY, share)
 	defer s7.endIfOpen(flowtrace.Fail, "aborted")
 	if p.live == nil {
-		// The copy starts: the year's destination folder name is fixed now (P117).
-		r.rememberYearFolder(ctx, row, p.yf)
+		// The copy starts: the year's destination folder name is fixed now (P117). A failed write ends the pass
+		// before the copy and before sync_started_at is set (R1-12).
+		if err := r.rememberYearFolder(ctx, row, p.yf); err != nil {
+			s7.end(flowtrace.Fail, "year_name", map[string]any{"err": err.Error()})
+			b.recordPass(ctx, p, failTerm(faults.CodeSYS13), false, detail, nil)
+			return
+		}
 		_ = r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.StartTransfer(ctx, row.ID, syncStarted) })
 		_ = r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.SetMode(ctx, row.ID, transferModeSync, nil) })
 	}
