@@ -159,13 +159,18 @@ func New(o Options) (*SMB, error) {
 // qualified with the host of nas.path ("NASHOST\aambackup"): the NAS user is a local account on the NAS
 // (CLIENT_PREREQUISITES), and WNetAddConnection2 with a bare name resolves it against this machine's logon
 // session and failed with 1312, while HOST\user connected. A name with a host or domain part, an empty name
-// (service identity) and an unparsable path are returned unchanged. config.toml is never rewritten.
+// (service identity) and an unparsable path are returned unchanged. An IP host is not a login domain, so with
+// an IP in nas.path a bare name is also returned unchanged (lab lanes use IP paths with bare users, a proven
+// form); give NASNAME\user there. config.toml is never rewritten.
 func LoginUser(path, user string) string {
 	if user == "" || strings.ContainsAny(user, `\@`) {
 		return user
 	}
 	u, err := parseUNC(path)
 	if err != nil {
+		return user
+	}
+	if net.ParseIP(u.Host) != nil {
 		return user
 	}
 	return u.Host + `\` + user
