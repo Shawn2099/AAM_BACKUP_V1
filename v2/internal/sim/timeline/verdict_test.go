@@ -26,6 +26,29 @@ func TestMailLabel(t *testing.T) {
 	}
 }
 
+// A fault with TitleDest (AAM-DEL-01) has the destination at the end of its subject title (P212); the title
+// map built by aamsim lists those forms, and the label is the code.
+func TestMailLabelTitleDest(t *testing.T) {
+	base := "Many files were deleted from the backup"
+	titles := map[string]string{
+		base:                      "AAM-DEL-01",
+		base + " (NAS)":           "AAM-DEL-01",
+		base + " (cloud)":         "AAM-DEL-01",
+		base + " (NAS and cloud)": "AAM-DEL-01",
+	}
+	cases := map[string]string{
+		"[AAM CRITICAL] x - " + base + " (NAS)":           "AAM-DEL-01",
+		"[AAM CRITICAL] x - " + base + " (cloud)":         "AAM-DEL-01",
+		"[AAM CRITICAL] x - " + base + " (NAS and cloud)": "AAM-DEL-01",
+		"[AAM RESOLVED] x - " + base + " (NAS)":           "RESOLVED:AAM-DEL-01",
+	}
+	for s, want := range cases {
+		if got := MailLabel(s, titles); got != want {
+			t.Errorf("%q: got %q want %q", s, got, want)
+		}
+	}
+}
+
 func TestExpectedAndCompareMails(t *testing.T) {
 	mon := time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC) // a Monday and the 1st
 	due := ReportsDue(mon)

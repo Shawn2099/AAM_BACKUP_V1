@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"aam/cmd/aamsim/internal/win"
@@ -217,10 +218,13 @@ func cmdEvidence(args []string) error {
 			return fmt.Errorf("%s is not set", labfile.RemoteNASPasswordEnv)
 		}
 		w := win.WNetUser{User: p.NASUser, Password: pw}
-		if err := w.Connect(p.NASShareRoot); err != nil {
+		ours, err := logonEvidenceShare(w.Connect, p.NASShareRoot)
+		if err != nil {
 			return fmt.Errorf("share logon: %w", err)
 		}
-		defer func() { _ = w.Disconnect(p.NASShareRoot) }()
+		if ours {
+			defer func() { _ = w.Disconnect(p.NASShareRoot) }()
+		}
 	}
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		return err
@@ -228,6 +232,22 @@ func cmdEvidence(args []string) error {
 	n, bytes, err := copyEvidence(evidenceSources(p), dst)
 	fmt.Printf("evidence: %d files copied (%d KB) to %s\n", n, bytes>>10, dst)
 	return err
+}
+
+// logonEvidenceShare opens the share session for the evidence copy. Win32 1219 (multiple connections to a
+// server under different credentials) and 85 (local name already in use) mean this logon session already holds a
+// connection to that host: it is used and the copy is tried, as tools/trial/trial_lib.ps1 Connect-Share does. ours
+// is false then, so the connection that was not made here is not dropped afterwards. The cause of the earlier
+// 1219 failures stays not proven (docs/PILOT_PLAN.md F9). Any other error is returned.
+func logonEvidenceShare(connect func(string) error, root string) (ours bool, err error) {
+	err = connect(root)
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, syscall.Errno(1219)), errors.Is(err, syscall.Errno(85)):
+		return false, nil
+	}
+	return false, err
 }
 
 type manifestEntry struct {

@@ -11,7 +11,7 @@ All scripts are in `tools\trial\`: `trial_lib.ps1` (shared), `trial_restore.ps1`
 1. `aam restore` from the NAS, SHA-256 of every file against the live source. Exit evidence: 0 differences.
 2. `aam restore` from the cloud stand-in, same comparison.
 3. By hand, the old copies of three files from NAS `_versions` (rclone `copyto`), each compared with the hash recorded before the change.
-4. Optional `-RealCloud`: a second, cloud-only lab install on the real bucket under the prefix `aam_lab_trial_restore<suffix>/`: backup, change, backup, `aam restore`, hash compare, and an older object generation fetched through the GCS JSON API and compared with the original hash. Without `-RealCloud` this last step is **SKIPPED**, never reported as a pass (the stand-in folder keeps no old versions, and rclone 1.76 cannot list noncurrent versions).
+4. Optional `-RealCloud`: a second, cloud-only lab install on the real bucket under the prefix `aam-v2-test-restore<suffix>/` (tests use only `aam-v2-test*` prefixes): backup, change, backup, `aam restore`, hash compare, and an older object generation fetched through the GCS JSON API and compared with the original hash. Without `-RealCloud` this last step is **SKIPPED**, never reported as a pass (the stand-in folder keeps no old versions, and rclone 1.76 cannot list noncurrent versions).
 
 **B, hand first upload, then adopt (P194, P196).** Seeds a lab source, uploads `FY26-27` by hand with rclone (the RUNBOOK section 6 commands) to a lab NAS folder and a lab cloud folder, checks both copies with `rclone check`, installs the lab instance, then:
 
