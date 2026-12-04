@@ -12,7 +12,7 @@ State of the code: branch `aam-rclone-go`, head after `22cf15d`. CI was green at
    - The whole-folder or drive option **stays** (intended feature). No change.
    - The 14-night trial already runs all production features (NAS, GCS, real mail, watchdog task, reports, weekly check).
    - The restore trial and the clean-install, Defender and DC tests go **last**, after all dev work.
-2b. **Pilot release proposal (waiting for the owner's yes):** pilot install at the client around 2026-12-06/07; final v1 after the 14 nights (~2026-12-18), shipped as an upgrade.
+2b. **Pilot release: APPROVED (P249), install Mon 2026-12-07.** Plan: `docs/PILOT_PLAN.md` (Fable, in progress). Original proposal: pilot install at the client around 2026-12-06/07; final v1 after the 14 nights (~2026-12-18), shipped as an upgrade.
    - Day 1: A1 mail fix, remove the account delete, full CI, Fable review. Rebuild the kit from head, run L01, and a short whole-folder lane if the client uses that mode (P241 said it was untested).
    - Suggested: one quick restore of a few files before the client relies on it, even though the full restore trial is last (P248).
    - Install day: run doctor at the client (`nas_connect`) as the NAS probe. Tell the client the first cloud copy may take days (cloud timing comes from tomorrow's scale steps).
