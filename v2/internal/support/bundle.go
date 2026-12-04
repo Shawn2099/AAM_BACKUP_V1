@@ -204,7 +204,15 @@ func writeContent(ctx context.Context, w *bundleWriter, e Env, now time.Time, db
 			if runs == nil {
 				runs = []store.Run{}
 			}
-			w.addJSON("runs_recent.json", runs)
+			// A10: a row's detail_json names skipped files, unsupported names and deletion folders.
+			names := false
+			for i := range runs {
+				names = names || runs[i].DetailJSON != ""
+				if w.noFileNames && runs[i].DetailJSON != "" {
+					runs[i].DetailJSON = ""
+				}
+			}
+			w.addDetailJSON("runs_recent.json", runs, names)
 		}
 		incidents, iErr := db.OpenIncidents(ctx, nil)
 		if iErr != nil {
@@ -213,7 +221,15 @@ func writeContent(ctx context.Context, w *bundleWriter, e Env, now time.Time, db
 			if incidents == nil {
 				incidents = []store.Incident{}
 			}
-			w.addJSON("incidents_open.json", incidents)
+			// A10: an incident's detail holds its mail vars, among them the locked or unsupported paths.
+			names := false
+			for i := range incidents {
+				names = names || incidents[i].DetailJSON != ""
+				if w.noFileNames && incidents[i].DetailJSON != "" {
+					incidents[i].DetailJSON = ""
+				}
+			}
+			w.addDetailJSON("incidents_open.json", incidents, names)
 		}
 	} else {
 		w.note("runs_recent.json, incidents_open.json: not included, no database")
@@ -282,6 +298,20 @@ func (w *bundleWriter) addJSON(name string, v any) {
 		return
 	}
 	w.add(name, append(js, '\n'), false)
+}
+
+// addDetailJSON adds a database listing whose rows carry detail_json (A10). With NoFileNames the caller has
+// emptied every detail and the drop is listed in the manifest; otherwise a non-empty detail counts as names.
+func (w *bundleWriter) addDetailJSON(name string, v any, hadDetail bool) {
+	js, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		w.note(name + ": not written: " + err.Error())
+		return
+	}
+	if w.noFileNames && hadDetail {
+		w.events = append(w.events, name+": detail_json left out: file names")
+	}
+	w.add(name, append(js, '\n'), hadDetail && !w.noFileNames)
 }
 
 // zipEntry writes already scrubbed bytes as one Deflate entry and records its size.
@@ -701,10 +731,13 @@ func (w *bundleWriter) addRunFile(name, abs string) {
 
 func isClientNameFile(base string) bool {
 	switch base {
-	case "copied.txt", "locked.txt", "diff.txt", "commands.jsonl":
+	case "copied.txt", "locked.txt", "diff.txt", "commands.jsonl",
+		// A10: path lists the runner and the audit also write (exclude list, full check diffs, repair list).
+		"exclude.txt", "full_diff.txt", "recheck_diff.txt", "repair.txt":
 		return true
 	}
-	return strings.HasSuffix(base, ".rclone.jsonl")
+	// A10: a step's .stdout (rclone lsf/check listings) and .stderr (errors naming files) hold names too.
+	return strings.HasSuffix(base, ".rclone.jsonl") || strings.HasSuffix(base, ".stdout") || strings.HasSuffix(base, ".stderr")
 }
 
 // splitCopied drops the run.jsonl lines whose event is "copied" and reports how many it dropped.
