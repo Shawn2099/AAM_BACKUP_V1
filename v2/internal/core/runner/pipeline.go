@@ -174,30 +174,12 @@ func (b *backupRun) run(ctx context.Context) {
 	b.cfg = r.d.Config()
 
 	// S1: run picked, its years put in this night's order. No row is started before the clock gate, so a run
-	// paused by the clock leaves its rows QUEUED.
+	// paused by the clock leaves its rows QUEUED. Nothing is stored and no row is ended before the gate either
+	// (#41): a deadline or a "budget gone" counted on a clock not yet checked would be wrong (P231).
 	s1 := b.tr.start("S1", b.rows[0].row.ID, "", nil)
 	defer s1.endIfOpen(flowtrace.Fail, "aborted")
 	now := r.now()
 	b.orderRows()
-	b.startDeadline(ctx, now)
-	var gone []*passRow
-	for _, p := range b.rows {
-		if p.row.DeadlineAt != nil && headBudgetGone(p.row, now) {
-			gone = append(gone, p)
-		}
-	}
-	if len(gone) == len(b.rows) {
-		// Every row is past its budget (a run paused by the clock until its deadline ends here, MISSED). S1 ends
-		// first, so the trace shows the run stopped before the per-row records.
-		s1.end(flowtrace.Skip, "no_pass_to_run", b.s1Data(now))
-		for _, p := range gone {
-			b.finishPass(ctx, p, budgetMissedTerminal(now), false, nil, "budget")
-		}
-		return
-	}
-	for _, p := range gone {
-		b.finishPass(ctx, p, budgetMissedTerminal(now), false, nil, "budget")
-	}
 	tgt, ok := r.d.Targets[b.rows[0].row.Target]
 	if !ok || b.cfg == nil {
 		s1.end(flowtrace.Fail, "target_not_configured", nil)
@@ -207,7 +189,8 @@ func (b *backupRun) run(ctx context.Context) {
 	b.tgt, b.kind = tgt, rcloneKind(tgt.Kind())
 	s1.end(flowtrace.OK, "", b.s1Data(now))
 
-	// S2: clock. The run pauses only when the clock verdict pauses (P166, P171).
+	// S2: clock. The run pauses only when the clock verdict pauses (P166, P171). After the gate the deadlines
+	// are counted and rows past their budget end MISSED (budgetStep).
 	if !b.clockStep(ctx) {
 		return
 	}
@@ -215,7 +198,6 @@ func (b *backupRun) run(ctx context.Context) {
 	// The first row starts now (its folder holds the run-level logs); every other row starts with its own pass,
 	// so a row that never ran keeps started_at NULL and, after a power cut, stays QUEUED for the next start.
 	now = r.now()
-	b.startDeadline(ctx, now) // the clock gate may have held the run: count from the real start
 	for p := b.firstLive(); p != nil && !p.started; p = b.firstLive() {
 		b.startRow(ctx, p, now)
 	}
@@ -255,9 +237,32 @@ func (b *backupRun) run(ctx context.Context) {
 	}
 }
 
+// budgetStep runs after the clock gate let the run go (#41): it counts the deadlines from the real start
+// (startDeadline) and returns the rows already past their budget, with the time it judged them at. Nothing here
+// runs on a clock the gate has not passed.
+func (b *backupRun) budgetStep(ctx context.Context) ([]*passRow, time.Time) {
+	now := b.r.now()
+	b.startDeadline(ctx, now)
+	var gone []*passRow
+	for _, p := range b.live() {
+		if p.row.DeadlineAt != nil && headBudgetGone(p.row, now) {
+			gone = append(gone, p)
+		}
+	}
+	return gone, now
+}
+
+// endGone ends the given rows MISSED/budget.
+func (b *backupRun) endGone(ctx context.Context, gone []*passRow) {
+	for _, p := range gone {
+		b.finishPass(ctx, p, budgetMissedTerminal(b.r.now()), false, nil, "budget")
+	}
+}
+
 // startDeadline counts the run's time budget from its actual start (P215): the deadline of every pass that has
 // not started is min(start + budget, the 06:00 stop that follows its scheduled time), in the rows and the store.
-// A manual run counts the stop from its start. Rows without a budget keep none.
+// A manual run is not cut at the 06:00 stop (P255 (2), #66): its deadline is start + budget. Rows without a budget
+// keep none. It is called only after the clock gate let the run go (#41).
 func (b *backupRun) startDeadline(ctx context.Context, now time.Time) {
 	for _, p := range b.rows {
 		// A row with not_before (a retry, or a run held by the clock) keeps the deadline of its occurrence.
@@ -276,11 +281,12 @@ func (b *backupRun) startDeadline(ctx context.Context, now time.Time) {
 		if budget <= 0 {
 			continue
 		}
-		ref := p.row.ScheduledFor
+		var dl time.Time
 		if p.row.Trigger == "manual" {
-			ref = now
+			dl = now.Add(budget)
+		} else {
+			dl = schedule.RunDeadline(schedule.DefaultWindow(), p.row.ScheduledFor, now, budget)
 		}
-		dl := schedule.RunDeadline(schedule.DefaultWindow(), ref, now, budget)
 		if p.row.DeadlineAt.Equal(dl) {
 			continue
 		}
@@ -396,7 +402,9 @@ func (b *backupRun) clockStep(ctx context.Context) bool {
 	defer s2.endIfOpen(flowtrace.Fail, "aborted")
 	if r.d.ClockWatch == nil {
 		s2.end(flowtrace.Skip, "clock_not_wired", nil)
-		return true
+		gone, _ := b.budgetStep(ctx)
+		b.endGone(ctx, gone)
+		return b.firstLive() != nil
 	}
 	now := r.now()
 	var clk clockcheck.Result
@@ -440,6 +448,17 @@ func (b *backupRun) clockStep(ctx context.Context) bool {
 		}
 	}
 	if gate.Run {
+		gone, at := b.budgetStep(ctx)
+		if len(gone) > 0 && len(gone) == len(b.live()) {
+			// Every row is past its budget (a run paused by the clock until after its deadline ends here, MISSED,
+			// now that the clock passed the gate). S2 ends first, so the trace shows the run stopped before the
+			// per-row records.
+			data["deadline_passed_at"] = at
+			s2.end(flowtrace.Skip, "no_pass_to_run", data)
+			b.endGone(ctx, gone)
+			return false
+		}
+		b.endGone(ctx, gone)
 		s2.end(flowtrace.OK, "", data)
 		return true
 	}

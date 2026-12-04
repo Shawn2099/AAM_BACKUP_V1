@@ -2,6 +2,7 @@ package sched_test
 
 import (
 	"context"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"aam/internal/core/runner"
 	"aam/internal/core/sched"
 	"aam/internal/core/status"
+	"aam/internal/core/target"
 	"aam/internal/store"
 	"aam/internal/testsupport/diskfree"
 	"aam/internal/testsupport/tempenv"
@@ -61,8 +63,11 @@ func TestP73BootAt0900AfterOffNightRunsNothingInTheDaytime(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Both destinations exist: since #41 a row's budget is judged after the clock gate, and a row whose
+	// destination is not configured fails before it (AAM-SYS-13) whatever its deadline.
 	r, err := runner.New(runner.Deps{DiskFree: diskfree.Fake, Store: env.DB, Paths: env.Paths, Now: env.Clock.Now,
-		Log: applog.Discard(), Config: func() *config.Config { return &cfg }})
+		Log: applog.Discard(), Config: func() *config.Config { return &cfg },
+		Targets: map[string]target.Target{"cloud": p73Target{"cloud"}, "nas": p73Target{"nas"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,3 +127,21 @@ func TestP73BootAt0900AfterOffNightRunsNothingInTheDaytime(t *testing.T) {
 		}
 	}
 }
+
+// p73Target is a destination the runner never reaches here: the rows end before any target call.
+type p73Target struct{ name string }
+
+func (s p73Target) Name() string              { return s.name }
+func (s p73Target) Kind() string              { return s.name }
+func (s p73Target) Root() string              { return "" }
+func (s p73Target) Remote(target.Pass) string { return "" }
+func (s p73Target) Env() []string             { return nil }
+func (s p73Target) Prepare(context.Context, *slog.Logger, target.PrepareOptions) error {
+	return nil
+}
+func (s p73Target) FreeBytes(context.Context) (int64, error)          { return -1, nil }
+func (s p73Target) DestIsLocal(context.Context, string) (bool, error) { return false, nil }
+func (s p73Target) Finish(context.Context, target.FinishInput) (target.FinishResult, error) {
+	return target.FinishResult{}, nil
+}
+func (s p73Target) RedactValues() []string { return nil }
