@@ -386,9 +386,9 @@ var catalog = []Fault{
 	{
 		Code: CodeNAM01, Title: "Some file or folder names cannot be backed up", Kind: KindAction, Status: "(SKIPPED_FILES)", Retry: "no", Class: "names",
 		Who:   []Who{WhoYou},
-		What:  "{count} files or folders in {fy} have a name that ends in a dot or a space. Windows programs cannot copy such names, so they are left out of every backup: {paths}",
-		Risk:  "These files or folders are not in the backup. All other files are backed up and old copies are cleaned up as normal.",
-		Steps: []string{"Rename each one so that the name does not end in a dot or a space (for example remove the dot or space at the end).", "The next backup copies them; you get one more mail when none are left."},
+		What:  "{count} files or folders in {fy} have a name that cannot be copied (it ends in a dot or a space, or is a reserved Windows name such as NUL), so they are left out of the backup on at least one destination: {paths}",
+		Risk:  "These files or folders are not in the backup on at least one destination. All other files are backed up and old copies are cleaned up as normal.",
+		Steps: []string{"Rename each one: remove the dot or space at the end of the name, or give a reserved name such as NUL another name.", "The next backup copies them; you get one more mail when none are left."},
 		Vars:  []string{"count", "fy", "paths"},
 	},
 
