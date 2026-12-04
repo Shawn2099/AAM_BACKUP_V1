@@ -43,17 +43,82 @@ type saveGuards struct {
 }
 
 type saveConfig struct {
-	SchemaVersion int           `toml:"schema_version"`
-	FirmName      string        `toml:"firm_name"`
-	Source        Source        `toml:"source"`
-	FY            FYConfig      `toml:"fy"`
-	Cloud         Cloud         `toml:"cloud"`
-	NAS           *NAS          `toml:"nas,omitempty"`
-	Guards        saveGuards    `toml:"guards"`
-	Rclone        Rclone        `toml:"rclone"`
-	Jobs          Jobs          `toml:"jobs"`
-	Notifications Notifications `toml:"notifications"`
-	Dashboard     Dashboard     `toml:"dashboard"`
+	SchemaVersion int               `toml:"schema_version"`
+	FirmName      string            `toml:"firm_name"`
+	Source        Source            `toml:"source"`
+	FY            FYConfig          `toml:"fy"`
+	Cloud         Cloud             `toml:"cloud"`
+	NAS           *NAS              `toml:"nas,omitempty"`
+	Guards        saveGuards        `toml:"guards"`
+	Rclone        Rclone            `toml:"rclone"`
+	Jobs          Jobs              `toml:"jobs"`
+	Notifications saveNotifications `toml:"notifications"`
+	Dashboard     Dashboard         `toml:"dashboard"`
+	Window        *saveWindow       `toml:"window,omitempty"`
+	Network       *saveNetwork      `toml:"network,omitempty"`
+}
+
+// saveNotifications is Notifications as written to the file: the 2.0.3 keys in their 2.0.3 order, then
+// the 2.1 key, written only when it is not the default. 2.0.3 refuses unknown keys, so a 2.1 save of a
+// config that uses no 2.1 setting must give the bytes 2.0.3 wrote (rollback, plan section 3).
+type saveNotifications struct {
+	SMTPHost        string   `toml:"smtp_host"`
+	SMTPPort        int      `toml:"smtp_port"`
+	SMTPUsername    string   `toml:"smtp_username"`
+	Sender          string   `toml:"sender"`
+	Alerts          []string `toml:"alerts"`
+	Reports         []string `toml:"reports"`
+	HealthcheckURL  string   `toml:"healthcheck_url"`
+	Support         []string `toml:"support,omitempty"`
+	TimeLimitNights *int     `toml:"time_limit_nights,omitempty"`
+}
+
+// saveWindow and saveNetwork are the 2.1 tables. A table is written only when one of its keys is not the
+// default, and then only the keys that are not the default.
+type saveWindow struct {
+	Start *string `toml:"start,omitempty"`
+	End   *string `toml:"end,omitempty"`
+}
+
+type saveNetwork struct {
+	Proxy *string `toml:"proxy,omitempty"`
+}
+
+// nonDefault returns &v when v differs from def, else nil (an omitted key).
+func nonDefault[T comparable](v, def T) *T {
+	if v == def {
+		return nil
+	}
+	return &v
+}
+
+func saveNotificationsOf(n Notifications) saveNotifications {
+	return saveNotifications{
+		SMTPHost:        n.SMTPHost,
+		SMTPPort:        n.SMTPPort,
+		SMTPUsername:    n.SMTPUsername,
+		Sender:          n.Sender,
+		Alerts:          n.Alerts,
+		Reports:         n.Reports,
+		HealthcheckURL:  n.HealthcheckURL,
+		Support:         n.Support,
+		TimeLimitNights: nonDefault(n.TimeLimitNights, DefaultTimeLimitNights),
+	}
+}
+
+func saveWindowOf(w WindowConfig) *saveWindow {
+	sw := saveWindow{Start: nonDefault(w.Start, DefaultWindowStart), End: nonDefault(w.End, DefaultWindowEnd)}
+	if sw.Start == nil && sw.End == nil {
+		return nil
+	}
+	return &sw
+}
+
+func saveNetworkOf(n Network) *saveNetwork {
+	if n.Proxy == "" {
+		return nil
+	}
+	return &saveNetwork{Proxy: &n.Proxy}
 }
 
 func marshalConfig(cfg *Config) ([]byte, error) {
@@ -71,8 +136,10 @@ func marshalConfig(cfg *Config) ([]byte, error) {
 		},
 		Rclone:        cfg.Rclone,
 		Jobs:          cfg.Jobs,
-		Notifications: cfg.Notifications,
+		Notifications: saveNotificationsOf(cfg.Notifications),
 		Dashboard:     cfg.Dashboard,
+		Window:        saveWindowOf(cfg.NightWindow),
+		Network:       saveNetworkOf(cfg.Network),
 	}
 	return toml.Marshal(sc)
 }

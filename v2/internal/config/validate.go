@@ -151,11 +151,18 @@ func Validate(c *Config, env Env) []Problem {
 	if !validHostOrIP(c.Notifications.SMTPHost) {
 		addErr("notifications.smtp_host", "format", "notifications.smtp_host must be a valid hostname or IP")
 	}
-	if c.Notifications.SMTPPort < 1 || c.Notifications.SMTPPort > 65535 || c.Notifications.SMTPPort == 465 {
-		addErr("notifications.smtp_port", "bound", "notifications.smtp_port must be between 1 and 65535 (not 465)")
+	// 2.1, B11: any SMTP server. Port 465 is TLS from the first byte, any other port mandatory STARTTLS.
+	if c.Notifications.SMTPPort < 1 || c.Notifications.SMTPPort > 65535 {
+		addErr("notifications.smtp_port", "bound", "notifications.smtp_port must be between 1 and 65535")
 	}
-	if !validPlainEmail(c.Notifications.SMTPUsername) {
-		addErr("notifications.smtp_username", "format", "notifications.smtp_username must be a plain email address")
+	// The login name need not be an address, except on Gmail, which sends only as the logged-in account.
+	gmail := isGmailHost(c.Notifications.SMTPHost)
+	if gmail {
+		if !validPlainEmail(c.Notifications.SMTPUsername) {
+			addErr("notifications.smtp_username", "format", "notifications.smtp_username must be a plain email address (Gmail logs in with the address)")
+		}
+	} else if !validSMTPLogin(c.Notifications.SMTPUsername) {
+		addErr("notifications.smtp_username", "format", "notifications.smtp_username must be 1 to 254 characters, without spaces at either end or control characters")
 	}
 	if !validPlainEmail(c.Notifications.Sender) {
 		addErr("notifications.sender", "format", "notifications.sender must be a plain email address")
@@ -192,8 +199,23 @@ func Validate(c *Config, env Env) []Problem {
 		addErr("dashboard.public_url", "format", "dashboard.public_url must be empty or an https:// URL without path, query, or fragment")
 	}
 
+	// 2.1 keys (plan section 3)
+	if !validWindowTime(c.NightWindow.Start, 18*60, 23*60+30) {
+		addErr("window.start", "bound", "window.start must be a time HH:MM from 18:00 to 23:30")
+	}
+	if !validWindowTime(c.NightWindow.End, 3*60, 7*60) {
+		addErr("window.end", "bound", "window.end must be a time HH:MM from 03:00 to 07:00")
+	}
+	if c.Notifications.TimeLimitNights < 1 || c.Notifications.TimeLimitNights > 14 {
+		addErr("notifications.time_limit_nights", "bound", "notifications.time_limit_nights must be between 1 and 14")
+	}
+	if !validProxy(c.Network.Proxy) {
+		addErr("network.proxy", "format", "network.proxy must be empty or http://host:port, without user, password, path or query")
+	}
+
 	// Cross-field rules
-	if validPlainEmail(c.Notifications.SMTPUsername) && validPlainEmail(c.Notifications.Sender) {
+	// Gmail sends only as the logged-in account (2.0.3 rule, kept for smtp.gmail.com only in 2.1, B11).
+	if gmail && validPlainEmail(c.Notifications.SMTPUsername) && validPlainEmail(c.Notifications.Sender) {
 		if !strings.EqualFold(strings.TrimSpace(c.Notifications.Sender), strings.TrimSpace(c.Notifications.SMTPUsername)) {
 			addErr("notifications.sender", "cross", "Gmail sends only as the logged-in account: sender must equal smtp_username")
 		}
@@ -232,6 +254,20 @@ func Validate(c *Config, env Env) []Problem {
 	}
 	if c.NAS != nil && c.NAS.ShutdownAfterBackup && !c.NAS.WOL.Enabled {
 		addWarn("nas.shutdown_after_backup", "wol_shutdown", "the NAS is shut down only when this program woke it; with Wake-on-LAN off it is never shut down")
+	}
+
+	// A backup schedule that starts outside the night window (2.1, B7). The run is not refused: it starts when
+	// due, but its time budget ends with the window, so it may get little or no time.
+	if validWindowTime(c.NightWindow.Start, 18*60, 23*60+30) && validWindowTime(c.NightWindow.End, 3*60, 7*60) {
+		warnOutside := func(key, spec string) {
+			if startsOutsideWindow(spec, c.Window()) {
+				addWarn(key, "outside_window", key+" starts outside the night window ("+c.NightWindow.Start+" to "+c.NightWindow.End+"); the backup gets time only until the window ends")
+			}
+		}
+		warnOutside("cloud.schedule", c.Cloud.Schedule)
+		if c.NAS != nil {
+			warnOutside("nas.schedule", c.NAS.Schedule)
+		}
 	}
 
 	// Heavy-job schedule overlap warnings (06 s6.6)
@@ -391,6 +427,67 @@ func validPlainEmail(s string) bool {
 	return strings.Contains(trimmed[at+1:], ".")
 }
 
+// isGmailHost reports whether host is Gmail's SMTP server, where the 2.0.3 address rules stay (2.1, B11).
+func isGmailHost(host string) bool {
+	return strings.EqualFold(strings.TrimSpace(host), "smtp.gmail.com")
+}
+
+// validSMTPLogin is the login name rule for a server other than Gmail: any name, 1 to 254 characters, no
+// control characters, no spaces at either end.
+func validSMTPLogin(u string) bool {
+	return u != "" && len(u) <= 254 && strings.TrimSpace(u) == u && !hasControlChar(u)
+}
+
+// validWindowTime reports whether s is "HH:MM" and lies in [lo, hi] minutes of the day.
+func validWindowTime(s string, lo, hi int) bool {
+	h, m, ok := parseHHMM(s)
+	if !ok {
+		return false
+	}
+	t := h*60 + m
+	return t >= lo && t <= hi
+}
+
+// startsOutsideWindow reports whether a scheduled spec starts outside w. "manual", "off" and a spec that
+// does not parse (an error elsewhere) are not warned about.
+func startsOutsideWindow(spec string, w schedule.NightWindow) bool {
+	if schedule.DestModeOf(spec) != schedule.ModeScheduled {
+		return false
+	}
+	sp, err := schedule.Parse(spec)
+	if err != nil {
+		return false
+	}
+	t := sp.Hour*60 + sp.Minute
+	s, e := w.StartHour*60+w.StartMin, w.EndHour*60+w.EndMin
+	if s > e { // crosses midnight, as every valid window does
+		return t < s && t >= e
+	}
+	return t < s || t >= e
+}
+
+// validProxy is the network.proxy rule (2.1, B12): empty, or http://host:port with a port 1..65535 and no
+// user, password, path (not even "/"), query or fragment.
+func validProxy(raw string) bool {
+	if raw == "" {
+		return true
+	}
+	if strings.TrimSpace(raw) != raw || hasControlChar(raw) {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "http" || u.User != nil || u.Path != "" || u.RawPath != "" || u.Opaque != "" ||
+		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(raw, "#") {
+		return false
+	}
+	host, portStr := u.Hostname(), u.Port()
+	if host == "" || !validHostOrIP(host) {
+		return false
+	}
+	port, err := strconv.Atoi(portStr)
+	return err == nil && port >= 1 && port <= 65535 && strconv.Itoa(port) == portStr
+}
+
 func validHostOrIP(h string) bool {
 	if h == "" {
 		return false
@@ -475,4 +572,50 @@ func isLocalHost(host string, env Env) bool {
 		}
 	}
 	return false
+}
+
+// NotFor203 lists the settings of cfg that AAM 2.0.3 would refuse (2.1 plan section 3, rollback). 2.0.3
+// refuses unknown keys and validates more strictly, so a rollback to it is safe only when this list is
+// empty. Each entry is a key name. The checks are, in this order:
+//   - a 2.1 key that is not its default (Save writes exactly these: window.start, window.end,
+//     notifications.time_limit_nights, network.proxy);
+//   - notifications.smtp_port 465 (2.0.3 refused it);
+//   - notifications.smtp_username that is not a plain email address;
+//   - notifications.sender that differs from smtp_username (2.0.3 required them equal on every server).
+//
+// A 2.1 config that passes Validate and gives an empty list loads and validates in 2.0.3 (the golden
+// testdata/config_203.toml test and TestNotFor203Invariant).
+//
+// A config.toml edited by hand can hold a 2.1 key with its default value; Save drops it, but the file
+// itself is not looked at here.
+func NotFor203(cfg *Config) []string {
+	if cfg == nil {
+		return nil
+	}
+	var out []string
+	if cfg.NightWindow.Start != DefaultWindowStart {
+		out = append(out, "window.start")
+	}
+	if cfg.NightWindow.End != DefaultWindowEnd {
+		out = append(out, "window.end")
+	}
+	if cfg.Notifications.TimeLimitNights != DefaultTimeLimitNights {
+		out = append(out, "notifications.time_limit_nights")
+	}
+	if cfg.Network.Proxy != "" {
+		out = append(out, "network.proxy")
+	}
+	n := cfg.Notifications
+	if n.SMTPPort == 465 {
+		out = append(out, "notifications.smtp_port")
+	}
+	if !validPlainEmail(n.SMTPUsername) {
+		out = append(out, "notifications.smtp_username")
+	}
+	// 2.0.3 required the sender to equal the user on every server. When the user is not an address both are
+	// listed: the sender has to be set back together with it.
+	if !strings.EqualFold(strings.TrimSpace(n.Sender), strings.TrimSpace(n.SMTPUsername)) {
+		out = append(out, "notifications.sender")
+	}
+	return out
 }
