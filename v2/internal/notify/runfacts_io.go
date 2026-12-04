@@ -67,6 +67,12 @@ func (n *Notifier) runFactsRunEnd(ctx context.Context, run store.Run, replay boo
 		}
 	}
 
+	if in.Good && in.UnsupportedNames == 0 && !replay && (run.FY != "" || wholeDrive) {
+		other, err := n.otherDestNames(ctx, run)
+		errs = append(errs, err)
+		in.OtherDestNames = other
+	}
+
 	out := RunFactsDecide(in)
 	if replay {
 		out.SerialClose, out.SnapshotClose, out.SkippedClose, out.NamesClose = false, false, false, false
@@ -143,6 +149,26 @@ func (n *Notifier) runFactsRunEnd(ctx context.Context, run store.Run, replay boo
 		errs = append(errs, n.closeClass(ctx, nil, run.FY, "names", "renamed", runID))
 	}
 	return errors.Join(errs...)
+}
+
+// otherDestNames reports whether the newest good row of run's year on another destination that runs (P165) skipped
+// bad names (#62: AAM-NAM-01 is one incident per year for both destinations, so it closes only when every
+// destination's newest good row is clean). A read error counts as true: an unknown state closes nothing.
+func (n *Notifier) otherDestNames(ctx context.Context, run store.Run) (bool, error) {
+	cfg := n.cfg()
+	for _, t := range []string{"cloud", "nas"} {
+		if t == run.Target || !cfg.DestRuns(t) {
+			continue
+		}
+		last, err := n.d.DB.LastGoodForFY(ctx, t, run.FY)
+		if err != nil {
+			return true, err
+		}
+		if last != nil && len(parseRunFacts(last.DetailJSON).UnsupportedNames) > 0 {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // WholeDriveRow reports whether run is a backup row of whole-drive mode (#37): no year, and the source mode is
