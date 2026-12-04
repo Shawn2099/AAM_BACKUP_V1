@@ -27,6 +27,21 @@ type fakeWin struct {
 	reset      time.Duration
 	onNonCrash bool
 	deleted    []string
+
+	// P245 long paths: the fake registry value, a scripted write error, and the writes made.
+	longPaths    bool
+	longPathsErr error
+	lpWrites     int
+}
+
+func (f *fakeWin) LongPathsEnabled() (bool, error) { return f.longPaths, nil }
+func (f *fakeWin) EnableLongPaths() error {
+	f.lpWrites++
+	if f.longPathsErr != nil {
+		return f.longPathsErr
+	}
+	f.longPaths = true
+	return nil
 }
 
 func (f *fakeWin) IsElevated() bool { return f.elevated }

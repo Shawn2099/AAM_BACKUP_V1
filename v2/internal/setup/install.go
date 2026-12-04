@@ -36,6 +36,9 @@ type WinOps interface {
 	DeleteTask(name string) error
 	QueryFirewall(ruleName string) (winsys.FirewallRuleInfo, error)
 	RunSystemTool(ctx context.Context, name string, args []string, limit time.Duration) winsys.ToolResult
+	// LongPathsEnabled and EnableLongPaths read and set the Windows long-path setting (P245).
+	LongPathsEnabled() (bool, error)
+	EnableLongPaths() error
 }
 
 // RealWin implements WinOps using package winsys.
@@ -68,6 +71,8 @@ func (RealWin) QueryFirewall(n string) (winsys.FirewallRuleInfo, error) {
 func (RealWin) RunSystemTool(ctx context.Context, n string, a []string, l time.Duration) winsys.ToolResult {
 	return winsys.RunSystemTool(ctx, n, a, l)
 }
+func (RealWin) LongPathsEnabled() (bool, error) { return winsys.LongPathsEnabled() }
+func (RealWin) EnableLongPaths() error          { return winsys.EnableLongPaths() }
 
 // Deps holds dependencies for Install / Uninstall.
 type Deps struct {
@@ -285,6 +290,11 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 	staleSteps, staleWarned := RemoveStale(d.Win)
 	steps = append(steps, staleSteps...)
 	warned = warned || staleWarned
+
+	// P245: enable Windows long paths. A failed write is a warning only (P197).
+	lpStep, lpWarned := EnsureLongPaths(d.Win)
+	steps = append(steps, lpStep)
+	warned = warned || lpWarned
 
 	// 6. Start service if not running.
 	svcInfo, err := d.Win.QueryService(winsys.ServiceName)

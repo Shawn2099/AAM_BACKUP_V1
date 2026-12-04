@@ -20,6 +20,7 @@ type HostProbe interface {
 	ShadowStorage(ctx context.Context, volume string) ([]winsys.ShadowStorageInfo, error)
 	DiskSpace(path string) (total, free int64, err error)
 	ADPaths() (winsys.ADPaths, error)
+	LongPathsEnabled() (bool, error)
 }
 
 // Shadow storage thresholds (P175): a warning when the storage shares the source drive and that drive is
@@ -34,7 +35,27 @@ func hostRows() []checkRow {
 		{id: "time_source", fullOnly: true, fn: checkTimeSource},
 		{id: "shadow_storage", elevated: true, needsCfg: true, fullOnly: true, fn: checkShadowStorage},
 		{id: "dc_paths", needsCfg: true, fullOnly: true, fn: checkDCPaths},
+		{id: "long_paths", fullOnly: true, fn: checkLongPaths},
 	}
+}
+
+// ---- long_paths (P245) ----
+
+// checkLongPaths reports the Windows long-path setting. Off is a WARNING only: the product and rclone handle
+// long paths without it (experiments/2026-12-04_long_paths.md); install sets it.
+func checkLongPaths(_ context.Context, rs *runState) Check {
+	h := rs.d.Host
+	if h == nil {
+		return skipf("host probe not wired")
+	}
+	on, err := h.LongPathsEnabled()
+	if err != nil {
+		return warnf("could not read the Windows long-path setting")
+	}
+	if !on {
+		return warnf("Windows long paths are off (LongPathsEnabled): run aam install again as administrator to enable them")
+	}
+	return passf("Windows long paths enabled")
 }
 
 // ---- time_source ----

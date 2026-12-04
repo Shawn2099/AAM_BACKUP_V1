@@ -426,3 +426,5 @@ func (liveHostProbe) ShadowStorage(ctx context.Context, volume string) ([]winsys
 func (liveHostProbe) DiskSpace(path string) (int64, int64, error) { return winsys.DiskSpace(path) }
 
 func (liveHostProbe) ADPaths() (winsys.ADPaths, error) { return winsys.ReadADPaths() }
+
+func (liveHostProbe) LongPathsEnabled() (bool, error) { return winsys.LongPathsEnabled() }
