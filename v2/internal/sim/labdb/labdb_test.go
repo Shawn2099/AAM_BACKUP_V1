@@ -59,7 +59,8 @@ func TestReadTimers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = db.Close()
+	// The program keeps its database open (WAL) while the harness reads: the writer stays open to the end.
+	defer db.Close()
 
 	s, err := Read(ctx, home, now)
 	if err != nil {
@@ -97,6 +98,20 @@ func TestReadTimers(t *testing.T) {
 	}
 	if s.Runnable == 0 {
 		t.Fatal("the retry is runnable at its not_before")
+	}
+
+	// Past the 06:00 deadline with the row still QUEUED, the deadline stays a timer: the program closes the row
+	// at its first tick after it, and the observed window must hold until then.
+	s2, err := Read(ctx, home, deadline.Add(time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, tm := range s2.Timers {
+		found = found || (strings.Contains(tm.What, "deadline") && tm.At.Equal(deadline))
+	}
+	if !found {
+		t.Fatalf("passed deadline of a QUEUED row dropped: %+v", s2.Timers)
 	}
 
 	// The timers become lab points (program clock true here): the retry's point is at 23:31.

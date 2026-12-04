@@ -87,7 +87,9 @@ func read(ctx context.Context, db *store.DB, now time.Time) (Snapshot, error) {
 		if r.NotBefore != nil && r.NotBefore.After(now) {
 			s.Timers = append(s.Timers, timelapse.Timer{At: *r.NotBefore, What: what + " not_before"})
 		}
-		if r.DeadlineAt != nil && r.DeadlineAt.After(now) {
+		// A passed deadline stays a timer while the row is still QUEUED: the program closes the row at its first
+		// tick after the deadline, and the observed window holds until that tick (a retry due after 06:00).
+		if r.DeadlineAt != nil {
 			s.Timers = append(s.Timers, timelapse.Timer{At: *r.DeadlineAt, What: what + " deadline"})
 		}
 	}

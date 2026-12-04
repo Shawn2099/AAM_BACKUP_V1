@@ -45,7 +45,7 @@ func TestLate(t *testing.T) {
 	cases[2].rows[0].Due, cases[2].rows[0].Started = at(9, 5, 0).Add(24*time.Hour), at(9, 5, 0).Add(24*time.Hour+18*time.Hour)
 	cases[2].want = "row 3 maintenance  started"
 	for _, c := range cases {
-		late, nc := Late(c.rows, c.down, from, to, now)
+		late, nc := Late(c.rows, c.down, nil, from, to, now)
 		switch {
 		case c.want == "" && len(late) != 0:
 			t.Errorf("%s: false fault %v", c.name, late)
@@ -55,6 +55,24 @@ func TestLate(t *testing.T) {
 		if c.nc != (len(nc) > 0) {
 			t.Errorf("%s: not checked %v", c.name, nc)
 		}
+	}
+}
+
+// TestLateClockEpisode: L20 puts "nettime wrong" across the schedule (22:50 for 45 minutes). The program pauses
+// its backups by its own rule (P188) and queues the night when the pause ends, about 35 minutes after the due
+// time. Without the excuse that would read as harness lateness; with it the rows are "not checked".
+func TestLateClockEpisode(t *testing.T) {
+	ist := buildinfo.IST()
+	at := func(d, h, m int) time.Time { return time.Date(2026, 12, d, h, m, 0, 0, ist) }
+	rows := []RowTiming{{ID: 1, Job: "backup", Target: "nas", Heavy: true, OK: true, Status: "SUCCESS", Due: at(15, 23, 0), Started: at(15, 23, 36), Ended: at(15, 23, 40), Deadline: at(16, 6, 0)}}
+	from, to, now := at(15, 7, 30), at(16, 7, 20), at(16, 7, 30)
+	if late, _ := Late(rows, nil, nil, from, to, now); len(late) != 1 {
+		t.Fatalf("without the excuse the row is late: %v", late)
+	}
+	ex := []Down{{From: at(15, 22, 50), To: at(15, 23, 35).Add(5*time.Minute + LateTolerance), Why: "nettime wrong"}}
+	late, nc := Late(rows, nil, ex, from, to, now)
+	if len(late) != 0 || len(nc) != 1 || !strings.Contains(nc[0], "nettime wrong") {
+		t.Fatalf("late %v, not checked %v", late, nc)
 	}
 }
 

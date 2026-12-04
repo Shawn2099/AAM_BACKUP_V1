@@ -21,8 +21,9 @@ import (
 // every such lateness, so a harness timing fault can never pass as product behaviour.
 
 // LateTolerance is how late (lab time) a row may start after it could start, or end after its deadline: one
-// scheduler tick (sched.TickInterval) and a margin for a slow tick and the harness's poll.
-const LateTolerance = sched.TickInterval + 2*time.Minute
+// scheduler tick (sched.TickInterval) and a margin: stage 1 shows legitimate gaps of 2 to 2.5 minutes between
+// rows (a mail retry or a NAS connect retry between two passes), and the harness's own poll adds seconds.
+const LateTolerance = sched.TickInterval + 4*time.Minute
 
 // RowTiming is one job row's times in lab time (converted by the caller from the program's times; ok false
 // when a time could not be put on the lab timeline, for example across a clock event).
@@ -56,8 +57,10 @@ type Down struct {
 //   - never started and ended (MISSED) more than LateTolerance after its deadline_at, or still QUEUED at now
 //     that long after it: the deadline's tick was skipped.
 //
-// Rows that could not be put on the lab timeline are reported as not checked, never as late.
-func Late(rows []RowTiming, down []Down, from, to, now time.Time) (late, notChecked []string) {
+// Rows that could not be put on the lab timeline, and rows due inside an excused interval (the scenario makes
+// the clock or internet time wrong: the program pauses by its own rule, P188), are reported as not checked,
+// never as late.
+func Late(rows []RowTiming, down, excused []Down, from, to, now time.Time) (late, notChecked []string) {
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
 	for _, r := range rows {
 		if !r.OK {
@@ -67,6 +70,16 @@ func Late(rows []RowTiming, down []Down, from, to, now time.Time) (late, notChec
 			continue
 		}
 		if r.Due.Before(from) || !r.Due.Before(to) {
+			continue
+		}
+		ex := ""
+		for _, d := range excused {
+			if !r.Due.Before(d.From) && r.Due.Before(d.To) {
+				ex = d.Why
+			}
+		}
+		if ex != "" {
+			notChecked = append(notChecked, fmt.Sprintf("row %d %s %s: due inside %s", r.ID, r.Job, r.Target, ex))
 			continue
 		}
 		could := r.Due

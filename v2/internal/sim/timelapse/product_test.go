@@ -76,6 +76,19 @@ func TestJobPoints(t *testing.T) {
 			}
 		}
 	}
+	// The startup grace: a service process started at lab 23:01 is in grace (sched.StartupGrace, lab wall time)
+	// until 23:04; the point holds real speed until a tick after it (heartbeat at or after 23:04).
+	g := GracePoint(lab(23, 1), 3*time.Minute)
+	if !g.At.Equal(lab(23, 4)) || !strings.Contains(g.What, "startup grace") {
+		t.Fatalf("grace point %+v", g)
+	}
+	seen := &Seen{Heartbeat: labs(23, 3, 30)}
+	if !seen.Waiting(g, labs(23, 4, 20)) {
+		t.Fatal("a heartbeat during the grace must not close the grace point")
+	}
+	if (&Seen{Heartbeat: labs(23, 4, 30)}).Waiting(g, labs(23, 4, 40)) {
+		t.Fatal("the first tick after the grace closes it")
+	}
 	if _, errs := JobPoints([]Job{{"bad", "every full moon"}}, lab(0, 0), lab(1, 0), 0); len(errs) != 1 {
 		t.Fatal("an unreadable spec must be reported")
 	}

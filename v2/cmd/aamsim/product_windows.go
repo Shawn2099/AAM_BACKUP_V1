@@ -12,6 +12,7 @@ import (
 	"aam/cmd/aamsim/internal/win"
 	"aam/internal/buildinfo"
 	"aam/internal/config"
+	"aam/internal/core/guard"
 	"aam/internal/core/sched"
 	"aam/internal/paths"
 	"aam/internal/setup"
@@ -106,16 +107,17 @@ func (c *controller) serverEvent(ev scenario.Event, begin bool) error {
 
 // lapseWatchdogTask switches the lab watchdog task's real-time trigger off in a time-lapse lane (its 10 real
 // minutes are random lab times there); the harness runs the passes itself (H3). Called after every install,
-// which registers the task again with its trigger. The boot trigger and the task stay.
-func (c *controller) lapseWatchdogTask() {
+// which registers the task again with its trigger. The boot trigger and the task stay. A failure fails the
+// install: the task's real-time passes beside the harness's would bring back H3 silently.
+func (c *controller) lapseWatchdogTask() error {
 	if c.dry || c.sc.Lane.Time == "real" {
-		return
+		return nil
 	}
 	if err := win.LabTaskTimeTrigger(c.plan.TaskName, c.plan.TaskName, false, filepath.Join(c.plan.Base, "tasks")); err != nil {
-		c.logf("watchdog task: time trigger NOT switched off: %v (its own passes run at real-time cadence)", err)
-		return
+		return fmt.Errorf("watchdog task: time trigger not switched off (the lane would run real-time passes): %w", err)
 	}
 	c.logf("watchdog task: real-time trigger off; the harness runs the passes at lab cadence (after each schedule point, at %02d:00, every %v at real speed)", watchdog.MorningHour, setup.WatchdogEvery)
+	return nil
 }
 
 // observeLapse is the time-lapse's observation in a product lane: observe plus the program's database, its
@@ -360,6 +362,16 @@ func (c *controller) timingCheck() []string {
 	if !w.downFrom.IsZero() {
 		down = append(down, labdb.Down{From: w.downFrom, To: now, Why: "down now"})
 	}
+	// From the scenario as well, so a resume (which starts a new list) loses nothing: the server's off spans,
+	// each followed by the startup grace; and the clock and internet-time spans, in which the program pauses
+	// by its own rule (P188) until a clock recheck after the span.
+	for _, sp := range c.sc.ServerOffSpans() {
+		down = append(down, labdb.Down{From: sp.From, To: sp.To.Add(sched.StartupGrace), Why: sp.What})
+	}
+	var excused []labdb.Down
+	for _, sp := range c.sc.ClockSpans() {
+		excused = append(excused, labdb.Down{From: sp.From, To: sp.To.Add(guard.ClockRecheck + labdb.LateTolerance), Why: sp.What})
+	}
 	from := w.lateFrom
 	if from.IsZero() {
 		from = now.Add(-24 * time.Hour)
@@ -371,7 +383,7 @@ func (c *controller) timingCheck() []string {
 	if err != nil {
 		return []string{"harness timing not checked: lab database not readable: " + err.Error()}
 	}
-	late, nc := labdb.Late(rows, down, from, to, now)
+	late, nc := labdb.Late(rows, down, excused, from, to, now)
 	for _, l := range nc {
 		c.logf("harness timing: %s", l)
 	}
