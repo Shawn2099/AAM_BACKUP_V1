@@ -16,6 +16,10 @@
 //     ("clock jump +30d", "drift +3m/day", "cmos 2019-01-01") changes only the skew, so the program's
 //     date and internet time disagree, which is how a wrong clock is made (section 4).
 //
+// Both go into the one offset file (labfile.WriteOffsets), written together by one rename. The lab build's
+// clock follows the program offset, and its running time (lab.MonoFunc) follows the changes of the true
+// offset, so a skip advances both while a clock event moves only the date (H2).
+//
 // In a real-time lane the controller does nothing: both offsets stay zero and nothing is skipped.
 package timelapse
 
@@ -130,9 +134,11 @@ func SchedulePoints(from, to time.Time, hhmm []string, what string, skew time.Du
 
 // Env is the controller's link to the world; tests give fakes.
 type Env struct {
-	RealNow     func() time.Time
-	Sleep       func(time.Duration)
-	WriteOffset func(time.Duration) error // writes the program offset (the offset file)
+	RealNow func() time.Time
+	Sleep   func(time.Duration)
+	// WriteOffset writes the offset file: the program offset and the true offset, together in one file
+	// (labfile.WriteOffsets). The lab build's Now follows the first, its running time (Mono) the second.
+	WriteOffset func(prog, trueOff time.Duration) error
 	Observe     func() Observation
 	Points      func(from, to time.Time) []Point // lab-time points in [from, to)
 	Log         func(format string, args ...any)
@@ -160,19 +166,20 @@ type HistoryEntry struct {
 
 // Controller moves the lab date. It implements the harness's clock (Now, SleepUntil).
 type Controller struct {
-	mu         sync.Mutex
-	env        Env
-	realTime   bool
-	trueOffset time.Duration
-	skew       time.Duration
-	drift      time.Duration // program clock gain per lab day
-	driftFrom  time.Time     // lab time the drift started
-	history    []HistoryEntry
-	written    time.Duration
-	hasWritten bool
-	Near       time.Duration
-	Quiet      time.Duration
-	Poll       time.Duration
+	mu          sync.Mutex
+	env         Env
+	realTime    bool
+	trueOffset  time.Duration
+	skew        time.Duration
+	drift       time.Duration // program clock gain per lab day
+	driftFrom   time.Time     // lab time the drift started
+	history     []HistoryEntry
+	written     time.Duration // program offset last written
+	writtenTrue time.Duration // true offset last written
+	hasWritten  bool
+	Near        time.Duration
+	Quiet       time.Duration
+	Poll        time.Duration
 	// MaxSkip caps one skip (0: none). A cap keeps the program's scheduler ticks plausible.
 	MaxSkip time.Duration
 	Skipped time.Duration // total lab time skipped
@@ -276,13 +283,14 @@ func (c *Controller) write(why string) error {
 
 func (c *Controller) writeLocked(why string) error {
 	po := c.progOffsetLocked().Truncate(time.Second)
-	if c.hasWritten && po == c.written && why != "start" && why != "resume" {
+	to := c.trueOffset.Truncate(time.Second)
+	if c.hasWritten && po == c.written && to == c.writtenTrue && why != "start" && why != "resume" {
 		return nil
 	}
-	if err := c.env.WriteOffset(po); err != nil {
+	if err := c.env.WriteOffset(po, to); err != nil {
 		return err
 	}
-	c.written, c.hasWritten = po, true
+	c.written, c.writtenTrue, c.hasWritten = po, to, true
 	c.history = append(c.history, HistoryEntry{Real: c.env.RealNow(), TrueOffset: c.trueOffset, ProgOffset: po, Why: why})
 	return nil
 }
