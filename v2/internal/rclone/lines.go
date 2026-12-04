@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"aam/internal/core/target"
@@ -24,8 +25,11 @@ type Summary struct {
 	FinalErrorCount     int
 	FinalNonLockedCount int
 	LockedPaths         []string
-	NonJSONLines        int
-	CopiedCount         int64
+	// SourceDuplicates are the objects of "Duplicate object found in source" lines (U1), distinct; "" when a
+	// line named none. Each such line also counts as a non-locked error line.
+	SourceDuplicates []string
+	NonJSONLines     int
+	CopiedCount      int64
 }
 
 type segment struct {
@@ -34,11 +38,14 @@ type segment struct {
 	nonLocked   int
 	lockedPaths []string
 	lockedSeen  map[string]bool
+	dups        []string
+	dupSeen     map[string]bool
 }
 
 func newSegment() segment {
 	return segment{
 		lockedSeen: make(map[string]bool),
+		dupSeen:    make(map[string]bool),
 	}
 }
 
@@ -88,7 +95,12 @@ func (s *Scanner) Feed(l LogLine) {
 		return
 	}
 
-	if l.Level == "error" || l.Level == "critical" {
+	dup := IsSourceDuplicateLine(l)
+	if dup && !s.cur.dupSeen[l.Object] {
+		s.cur.dupSeen[l.Object] = true
+		s.cur.dups = append(s.cur.dups, l.Object)
+	}
+	if l.Level == "error" || l.Level == "critical" || dup {
 		s.cur.errCount++
 		if len(s.cur.errors) < FinalErrorsKept {
 			s.cur.errors = append(s.cur.errors, l)
@@ -122,6 +134,7 @@ func (s *Scanner) Finish() (Summary, *Stats) {
 		FinalErrorCount:     seg.errCount,
 		FinalNonLockedCount: seg.nonLocked,
 		LockedPaths:         seg.lockedPaths,
+		SourceDuplicates:    seg.dups,
 		NonJSONLines:        s.nonJSON,
 		CopiedCount:         s.copied,
 	}, s.lastStat
@@ -144,6 +157,34 @@ func mergeSegments(a, b segment) segment {
 			out.lockedSeen[low] = true
 			out.lockedPaths = append(out.lockedPaths, p)
 		}
+	}
+	for _, d := range append(append([]string{}, a.dups...), b.dups...) {
+		if !out.dupSeen[d] {
+			out.dupSeen[d] = true
+			out.dups = append(out.dups, d)
+		}
+	}
+	return out
+}
+
+// msgDuplicateInSource is rclone's march NOTICE when two source names fold to the same name (v1.76.0 march.go:
+// "Duplicate object found in source - ignoring"). One of the two is then neither copied nor checked.
+const msgDuplicateInSource = "Duplicate object found in source"
+
+// IsSourceDuplicateLine reports an rclone line saying a source object was dropped as a duplicate (U1). rclone
+// logs it at NOTICE level and still exits 0, so the run rules treat it as an error line at any level: a pass or
+// a check that met it cannot end clean. The usual cause is two names that differ only by Unicode normalisation
+// (NFC "café" and NFD "cafe" + U+0301): they look identical, and only one reaches the destination.
+func IsSourceDuplicateLine(l LogLine) bool {
+	return strings.Contains(l.Msg, msgDuplicateInSource)
+}
+
+// QuoteNames returns names quoted with every non-ASCII rune escaped, for logs: the two twins of a duplicate look
+// the same when printed, the escaped forms do not ("caf\u00e9" and "cafe\u0301").
+func QuoteNames(names []string) []string {
+	out := make([]string, len(names))
+	for i, n := range names {
+		out[i] = strconv.QuoteToASCII(n)
 	}
 	return out
 }

@@ -46,6 +46,8 @@ type runFacts struct {
 	WithoutSnapshot *bool `json:"without_snapshot"`
 	// UnsupportedNames are the skipped paths whose name ends in a dot or a space (P159).
 	UnsupportedNames []string `json:"unsupported_names"`
+	// SourceDuplicates are the names rclone left out as a duplicate of another source name (U1).
+	SourceDuplicates []string `json:"source_duplicates"`
 }
 
 func parseRunFacts(detail string) runFacts {
@@ -69,6 +71,8 @@ type RunFactsIn struct {
 	TimeLimitNights int
 	// UnsupportedNames is the number of paths this row skipped because their name ends in a dot or a space (P159).
 	UnsupportedNames int
+	// SourceDuplicates is the number of names this row left out as duplicates of another source name (U1).
+	SourceDuplicates int
 }
 
 // RunFactsOut is what OnRunEnd does for the row.
@@ -83,6 +87,8 @@ type RunFactsOut struct {
 	TimeLimit     bool // raise AAM-RUN-01 (warning, one mail for the streak; closed by a good row, P190, P164)
 	Names         bool // raise AAM-NAM-01 (one incident per year folder listing the names, P159, P164)
 	NamesClose    bool // a good row with no such name: close AAM-NAM-01 (one RESOLVED mail)
+	Dups          bool // raise AAM-NAM-02 (one incident per year folder listing the names, U1)
+	DupsClose     bool // a good row: no duplicate was left out; close AAM-NAM-02 (one RESOLVED mail)
 }
 
 // RunFactsDecide is the pure rule table for the run facts. Below the thresholds nothing is mailed: the dashboard
@@ -110,6 +116,9 @@ func RunFactsDecide(in RunFactsIn) RunFactsOut {
 	// P159: mailed from the first night (renaming is the fix, waiting does not help); not critical.
 	out.Names = in.UnsupportedNames > 0
 	out.NamesClose = in.Good && in.UnsupportedNames == 0
+	// U1: a file left out without an error; mailed from the first night, renaming is the fix.
+	out.Dups = in.SourceDuplicates > 0
+	out.DupsClose = in.Good && in.SourceDuplicates == 0
 	return out
 }
 

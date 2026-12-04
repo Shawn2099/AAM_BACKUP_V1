@@ -493,6 +493,8 @@ func (j *Job) runRow(ctx context.Context, rw RowWriter, t target.Target, cfg *co
 		RefStart:       refStart,
 		Now:            now,
 		OneWay:         oneWay,
+		// U1: a source name rclone dropped as a duplicate was not compared; the audit cannot be VERIFIED.
+		SourceDuplicates: len(res.Summary.SourceDuplicates),
 	})
 	if err := rw.SetPhase(ctx, row.ID, "post"); err != nil {
 		return "", false, fmt.Errorf("set phase row %d: %w", row.ID, err)
@@ -518,6 +520,12 @@ func (j *Job) runRow(ctx context.Context, rw RowWriter, t target.Target, cfg *co
 		detail["transport"] = map[string]any{"fault": transportFault}
 	}
 	detail["audit"] = auditSec
+	if len(res.Summary.SourceDuplicates) > 0 {
+		// U1: names rclone left out of the comparison; the audit is not VERIFIED.
+		auditSec["source_duplicates"] = res.Summary.SourceDuplicates
+		j.d.Log.Error("audit: two files have names that look identical; one was not compared (U1)",
+			"run_id", row.ID, "paths", rclone.QuoteNames(res.Summary.SourceDuplicates))
+	}
 
 	j.d.Log.Info("phase", "run_id", row.ID, "target", row.Target, "verdict", v.Status,
 		"differences", v.Differences, "pending", v.Pending, "one_way", oneWay, "note", v.Note)

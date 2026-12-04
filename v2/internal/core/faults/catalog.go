@@ -383,6 +383,17 @@ var catalog = []Fault{
 		Vars:  []string{"count", "fy", "paths"},
 	},
 
+	// Two names that differ only by Unicode normalisation (U1): rclone keeps one and leaves the other out, with
+	// a notice only. The pass ends PARTIAL; one mail per year folder, one more when a good backup has none (P164).
+	{
+		Code: CodeNAM02, Title: "Two files have names that look identical", Kind: KindAction, Status: "PARTIAL errors", Retry: "no", Class: "dupnames",
+		Who:   []Who{WhoYou},
+		What:  "{count} files in {fy} have a name that looks exactly like the name of another file in the same folder (the same letters, stored in two different ways, for example an accent typed on another computer). The backup program sees them as one name, so only one file of each pair is backed up: {paths}",
+		Risk:  "One file of each pair is not in the backup. All other files are backed up.",
+		Steps: []string{"Rename one file of each pair (for example add 2 to the end of the name).", "The next backup copies both; you get one more mail when none are left."},
+		Vars:  []string{"count", "fy", "paths"},
+	},
+
 	// Runs
 	{
 		Code: CodeRUN01, Title: "Backup reached its time limit", Kind: KindWarning, Status: "PARTIAL time_limit", Retry: "no", Class: "run_failed",

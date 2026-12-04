@@ -29,6 +29,7 @@ func (n *Notifier) runFactsRunEnd(ctx context.Context, run store.Run) error {
 		WithoutSnapshot:  facts.WithoutSnapshot,
 		Good:             status.IsGood(run.Job, status.Status(run.Status)),
 		UnsupportedNames: len(facts.UnsupportedNames),
+		SourceDuplicates: len(facts.SourceDuplicates),
 	}
 	if facts.Deletions != nil && facts.Deletions.OverLimit != nil {
 		in.OverLimit = *facts.Deletions.OverLimit
@@ -130,6 +131,15 @@ func (n *Notifier) runFactsRunEnd(ctx context.Context, run store.Run) error {
 	}
 	if out.NamesClose && run.FY != "" {
 		errs = append(errs, n.closeClass(ctx, nil, run.FY, "names", "renamed", runID))
+	}
+	// U1: like AAM-NAM-01, one incident per year folder: the NAS and the cloud read the same source names.
+	if out.Dups && run.FY != "" {
+		vars := map[string]string{"fy": run.FY, "count": strconv.Itoa(len(facts.SourceDuplicates)),
+			"paths": ListLine(facts.SourceDuplicates, listRuneBudget)}
+		errs = append(errs, n.Raise(ctx, Event{Code: faults.CodeNAM02, FY: run.FY, RunID: &runID, Vars: vars}))
+	}
+	if out.DupsClose && run.FY != "" {
+		errs = append(errs, n.closeClass(ctx, nil, run.FY, "dupnames", "renamed", runID))
 	}
 	return errors.Join(errs...)
 }

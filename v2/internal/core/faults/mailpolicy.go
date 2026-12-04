@@ -75,6 +75,7 @@ var mailPolicy = map[string]MailPolicy{
 	// Files and names
 	CodeLCK01: {true, "P49 files uncopied for several days"},
 	CodeNAM01: {true, "P159, P184: one mail per year folder"},
+	CodeNAM02: {true, "U1: a file silently left out; one mail per year folder"},
 
 	// Runs
 	CodeRUN01: {true, "P190, P201: mailed only after 3 nights in a row without a full night (time limit or no time left)"},

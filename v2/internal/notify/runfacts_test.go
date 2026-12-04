@@ -34,7 +34,7 @@ func TestRunFactsDecide(t *testing.T) {
 		want RunFactsOut
 	}{
 		{"nothing recorded", RunFactsIn{}, RunFactsOut{}},
-		{"nothing recorded, good row", RunFactsIn{Good: true}, RunFactsOut{SkippedClose: true, NamesClose: true}},
+		{"nothing recorded, good row", RunFactsIn{Good: true}, RunFactsOut{SkippedClose: true, NamesClose: true, DupsClose: true}},
 		{"over limit", RunFactsIn{OverLimit: true}, RunFactsOut{Deletion: true}},
 		{"serial changed", RunFactsIn{SerialVerdict: guard.SerialChanged}, RunFactsOut{Serial: true}},
 		{"serial same", RunFactsIn{SerialVerdict: guard.SerialSame}, RunFactsOut{SerialClose: true}},
@@ -45,10 +45,11 @@ func TestRunFactsDecide(t *testing.T) {
 		{"no snapshot night 3", RunFactsIn{WithoutSnapshot: bp(true), SnapshotNights: 3}, RunFactsOut{Snapshot: true}},
 		{"no snapshot night 9", RunFactsIn{WithoutSnapshot: bp(true), SnapshotNights: 9}, RunFactsOut{Snapshot: true}},
 		{"snapshot made", RunFactsIn{WithoutSnapshot: bp(false)}, RunFactsOut{SnapshotClose: true}},
-		{"skipped at threshold", RunFactsIn{SkippedCritical: 2, Good: true}, RunFactsOut{Skipped: true, NamesClose: true}},
-		{"unsupported names, good row", RunFactsIn{UnsupportedNames: 2, Good: true}, RunFactsOut{SkippedClose: true, Names: true}},
+		{"skipped at threshold", RunFactsIn{SkippedCritical: 2, Good: true}, RunFactsOut{Skipped: true, NamesClose: true, DupsClose: true}},
+		{"unsupported names, good row", RunFactsIn{UnsupportedNames: 2, Good: true}, RunFactsOut{SkippedClose: true, Names: true, DupsClose: true}},
 		{"unsupported names, bad row", RunFactsIn{UnsupportedNames: 1}, RunFactsOut{Names: true}},
 		{"skipped at threshold, bad row", RunFactsIn{SkippedCritical: 1}, RunFactsOut{Skipped: true}},
+		{"source duplicates, bad row (U1)", RunFactsIn{SourceDuplicates: 1}, RunFactsOut{Dups: true}},
 	}
 	for _, c := range cases {
 		if got := RunFactsDecide(c.in); got != c.want {
@@ -247,7 +248,9 @@ func (g *rfRig) rfEnd(t *testing.T, target string, night int, st string, detail 
 		}
 	}
 	if err := g.Env.DB.Write(ctx, func(tx *store.Tx) error {
-		return tx.Finish(ctx, id, store.Terminal{Status: st, EndedAt: at.Add(30 * time.Minute), DetailPatch: "{}"})
+		// st may carry a reason: "PARTIAL/errors".
+		s, reason, _ := strings.Cut(st, "/")
+		return tx.Finish(ctx, id, store.Terminal{Status: s, StatusReason: reason, EndedAt: at.Add(30 * time.Minute), DetailPatch: "{}"})
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -172,7 +172,11 @@ func (b *backupRun) quickCheck(ctx context.Context, p *passRow, copied []string,
 		locked[verify.NormPath(c.Path)] = true
 	}
 	v := verify.DecideDaily(verify.DailyInput{Exit: res.Exit, Killed: res.Killed, SpawnErr: res.SpawnErr != nil, DiffParsed: parsed,
-		Entries: entries, SourceTimes: srcTimes, Locked: locked, SyncStartedAt: syncStarted, Now: r.now(), Listed: copied, Vanished: vanished})
+		Entries: entries, SourceTimes: srcTimes, Locked: locked, SyncStartedAt: syncStarted, Now: r.now(), Listed: copied, Vanished: vanished,
+		SourceDuplicates: len(res.Summary.SourceDuplicates)})
+	if len(res.Summary.SourceDuplicates) > 0 {
+		data["source_duplicates"] = rclone.QuoteNames(res.Summary.SourceDuplicates)
+	}
 	data["differences"] = v.DiffTotal
 	data["failing"] = v.Failing
 	if v.ExcusedVanished > 0 || v.Uncompared > 0 {
@@ -242,7 +246,7 @@ func (b *backupRun) fullCheck(ctx context.Context, p *passRow, readSrc, remote, 
 	sc.end(flowtrace.OK, "", d)
 
 	in := verify.FullCheckInput{Check: cr}
-	if cr.Ran && cr.DiffParsed && cr.Killed == "" && !cr.SpawnErr && (cr.Exit == 0 || cr.Exit == 1) {
+	if cr.Ran && cr.DiffParsed && cr.Killed == "" && !cr.SpawnErr && (cr.Exit == 0 || cr.Exit == 1) && cr.SourceDuplicates == 0 {
 		in.Repair = verify.DecideRepair(verify.RepairInput{Compared: same + different, Repairable: missing + different,
 			ClockConfirmed: b.clockKind == "OK", MarkerOK: b.markerOK, SourceReadable: errs == 0})
 		out.RepairReason = in.Repair.Reason
@@ -270,7 +274,12 @@ func (b *backupRun) fullCheck(ctx context.Context, p *passRow, readSrc, remote, 
 // (review R1-2), and each step has its own wall limit.
 func (b *backupRun) runCheck(ctx context.Context, p *passRow, step string, args []string, lim time.Duration, diff string) verify.CheckRun {
 	res, err := b.r.d.Tool.Run(ctx, rclone.Request{Step: step, Args: args, Env: b.tgt.Env(), RunDir: p.dir.Path, Limit: lim, Redact: b.tgt.RedactValues()})
-	cr := verify.CheckRun{Ran: true, Exit: res.Exit, Killed: res.Killed, SpawnErr: err != nil || res.SpawnErr != nil}
+	cr := verify.CheckRun{Ran: true, Exit: res.Exit, Killed: res.Killed, SpawnErr: err != nil || res.SpawnErr != nil,
+		SourceDuplicates: len(res.Summary.SourceDuplicates)}
+	if len(res.Summary.SourceDuplicates) > 0 {
+		b.log.Error("rclone dropped source names that differ only by Unicode normalisation; not compared (U1)",
+			"step", step, "paths", rclone.QuoteNames(res.Summary.SourceDuplicates))
+	}
 	if !cr.SpawnErr && res.Killed == "" {
 		cr.Entries, cr.DiffParsed = readCombined(diff)
 	}

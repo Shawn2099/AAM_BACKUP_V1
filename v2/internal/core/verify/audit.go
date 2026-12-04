@@ -35,6 +35,9 @@ type AuditInput struct {
 	RefStart       *time.Time          // started_at of the newest good backup row of (target, fy); nil = none
 	Now            time.Time
 	OneWay         bool
+	// SourceDuplicates is the number of "Duplicate object found in source" lines in the check's log (U1): rclone
+	// dropped a source name that folds to another one, so that file was not compared. Not zero: never a pass.
+	SourceDuplicates int
 }
 
 // AuditVerdict is the outcome of DecideAudit (13 s3.1).
@@ -58,6 +61,9 @@ func DecideAudit(in AuditInput) AuditVerdict {
 	}
 	if in.Killed != "" {
 		return AuditVerdict{Status: auditIncomplete, Fault: auditFaultIncomplete, Note: "killed:" + in.Killed}
+	}
+	if in.SourceDuplicates > 0 {
+		return AuditVerdict{Status: auditIncomplete, Fault: auditFaultIncomplete, Note: "source_duplicates"}
 	}
 
 	hasNonEq := false

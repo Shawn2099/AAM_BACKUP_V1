@@ -55,6 +55,7 @@ const (
 	CodeLCK01 = "AAM-LCK-01"
 
 	CodeNAM01 = "AAM-NAM-01"
+	CodeNAM02 = "AAM-NAM-02" // two source names that look identical: rclone backs up only one (U1)
 
 	CodeRUN01 = "AAM-RUN-01"
 	CodeRUN02 = "AAM-RUN-02"

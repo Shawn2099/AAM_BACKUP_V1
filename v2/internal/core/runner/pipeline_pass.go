@@ -535,6 +535,13 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 	st, reason := storedPassOutcome(out)
 	fault := out.Fault
 	detail["pass"] = map[string]any{"row": out.Row, "reason": out.Reason, "rerun_refused": out.RerunRefused}
+	if dups := sourceDuplicates(first, second); len(dups) > 0 {
+		// U1: rclone kept one of two source names that look the same and left the other out without an error.
+		// Never silent: the run log names both forms escaped, and notify mails AAM-NAM-02 from this list.
+		detail["source_duplicates"] = dups
+		b.log.Error("two files have names that look identical; only one was backed up, rename one (U1)",
+			"target", row.Target, "fy", row.FY, "paths", rclone.QuoteNames(dups))
+	}
 	detail["exit_code"] = first.res.Exit
 
 	// Evidence of both attempts: copied files, deletions.
@@ -1099,6 +1106,26 @@ func dedupeFold(paths []string) []string {
 			seen[k] = true
 			out = append(out, p)
 		}
+	}
+	return out
+}
+
+// sourceDuplicates is the distinct objects of the "Duplicate object found in source" lines of the pass's
+// attempts (U1), in log order.
+func sourceDuplicates(first attempt, second *attempt) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(ev rclone.Evidence) {
+		for _, d := range ev.SourceDuplicates {
+			if !seen[d] {
+				seen[d] = true
+				out = append(out, d)
+			}
+		}
+	}
+	add(first.ev)
+	if second != nil {
+		add(second.ev)
 	}
 	return out
 }

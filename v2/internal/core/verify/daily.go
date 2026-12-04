@@ -41,6 +41,9 @@ type DailyInput struct {
 	// Vanished holds the listed files (NormPath) found missing at the source after the check: deleted or moved
 	// since the copy, so changed during the run (excused, like AF-12).
 	Vanished map[string]bool
+	// SourceDuplicates is the number of "Duplicate object found in source" lines in the check's log (U1): rclone
+	// dropped a source name that folds to another one, so that file was not compared. Not zero: never a pass.
+	SourceDuplicates int
 }
 
 // DailyVerdict is the outcome of DecideDaily.
@@ -99,7 +102,7 @@ func DailyPrecheck(kind string, copiedCount int, transfers *int64) (run bool, sk
 
 // DecideDaily evaluates the daily post-transfer check verdict (13 s6.3).
 func DecideDaily(in DailyInput) DailyVerdict {
-	if in.SpawnErr || in.Killed != "" {
+	if in.SpawnErr || in.Killed != "" || in.SourceDuplicates > 0 {
 		return DailyVerdict{Pass: false, Reason: "could_not_check", Fault: "AAM-CHK-02"}
 	}
 

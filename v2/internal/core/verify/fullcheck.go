@@ -94,6 +94,9 @@ type CheckRun struct {
 	SpawnErr   bool
 	DiffParsed bool
 	Entries    []Entry
+	// SourceDuplicates is the number of "Duplicate object found in source" lines in the check's log (U1): rclone
+	// dropped a source name that folds to another one, so that file was not compared. Not zero: never a pass.
+	SourceDuplicates int
 }
 
 // FullCheckInput is the whole full check of one pass.
@@ -156,7 +159,7 @@ func DecideFullCheck(in FullCheckInput) FullCheckVerdict {
 	if c.Killed != "" {
 		return FullCheckVerdict{Result: FullIncomplete}
 	}
-	if !c.DiffParsed || (c.Exit != 0 && c.Exit != 1) {
+	if !c.DiffParsed || (c.Exit != 0 && c.Exit != 1) || c.SourceDuplicates > 0 {
 		return FullCheckVerdict{Result: FullCouldNotCheck}
 	}
 	same, missing, different, extra, errs := CountEntries(c.Entries)
@@ -181,7 +184,7 @@ func DecideFullCheck(in FullCheckInput) FullCheckVerdict {
 	v.Remaining = diffs
 	if in.Repair.Allowed && in.Repaired && in.Recheck.Ran {
 		r := in.Recheck
-		if r.SpawnErr || r.Killed != "" || !r.DiffParsed || (r.Exit != 0 && r.Exit != 1) {
+		if r.SpawnErr || r.Killed != "" || !r.DiffParsed || (r.Exit != 0 && r.Exit != 1) || r.SourceDuplicates > 0 {
 			v.Result = FullDifferences
 			v.CheckFails = true
 			return v

@@ -67,6 +67,9 @@ type Evidence struct {
 	CloudDeleted []string // distinct objects with msg exactly "Deleted"
 	Renames      []Rename
 	RemovedDirs  []string
+	// SourceDuplicates are the objects of "Duplicate object found in source" lines (U1), distinct; "" when a
+	// line named none. Each line is also kept in Errors, so the attempt is never clean.
+	SourceDuplicates []string
 
 	Stats *Stats // the last stats object in the log (periodic or final); nil when none was seen
 
@@ -94,7 +97,7 @@ func (ev Evidence) ErrorLineCount() int {
 }
 
 type evSets struct {
-	err, comp, root, gen, fat, copied, nas, cloud, dirs map[string]bool
+	err, comp, root, gen, fat, copied, nas, cloud, dirs, dup map[string]bool
 }
 
 // ParseRunEvidence reads one attempt's rclone JSON log. It never panics: non-JSON lines and a torn last line
@@ -104,7 +107,7 @@ func ParseRunEvidence(log io.Reader) (Evidence, error) {
 	seen := evSets{
 		err: map[string]bool{}, comp: map[string]bool{}, root: map[string]bool{}, gen: map[string]bool{},
 		fat: map[string]bool{}, copied: map[string]bool{}, nas: map[string]bool{}, cloud: map[string]bool{},
-		dirs: map[string]bool{},
+		dirs: map[string]bool{}, dup: map[string]bool{},
 	}
 	br := bufio.NewReaderSize(log, 64*1024)
 	var readErr error
@@ -168,6 +171,15 @@ func (ev *Evidence) addLine(raw []byte, complete bool, s evSets) {
 	if attemptMarkerRe.MatchString(l.Msg) {
 		ev.Attempts++
 		ev.addGeneric(l, s)
+		return
+	}
+	if IsSourceDuplicateLine(l) {
+		// A NOTICE at exit 0, yet one source file was neither copied nor checked (U1): an error line.
+		if !s.dup[l.Object] {
+			s.dup[l.Object] = true
+			ev.SourceDuplicates = append(ev.SourceDuplicates, l.Object)
+		}
+		ev.addErrorLine(l, s)
 		return
 	}
 	switch l.Level {

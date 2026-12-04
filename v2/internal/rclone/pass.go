@@ -41,6 +41,7 @@ type PassOutcome struct {
 //	killed (stall, wall, deadline)                                           FAILED  AAM-TOOL-02, retry
 //	exit 10 (time limit)                                                     PARTIAL time_limit (first_upload: quiet)
 //	exit 0, stats present, zero errors                                       SUCCESS
+//	exit 0, clean but for "Duplicate object found in source" lines (U1)      PARTIAL errors AAM-RUN-02
 //	exit 0 otherwise                                                         FAILED  unproven AAM-TOOL-04
 //	exit 3, source root error, snapshot gone                                 FAILED  AAM-SRC-01, no rerun
 //	exit 7                                                                   FAILED  (fatal transport code or AAM-TOOL-04)
@@ -58,6 +59,12 @@ func ClassifyPass(in PassInput) PassOutcome {
 	}
 	first := in.First
 	if first.Exit == 0 {
+		if duplicatesOnly(first) {
+			// U1: rclone copied and deleted everything else but left out one of two names that look the same.
+			// Some files are not in the backup: PARTIAL, as for a run with errors. The names go to the run log
+			// and to AAM-NAM-02 (detail.source_duplicates).
+			return PassOutcome{Status: status.Partial, Reason: "errors", Fault: "AAM-RUN-02", Row: "P-duplicates"}
+		}
 		return classifyExitZero(first, "unproven", "AAM-TOOL-04", status.Failed, "P-exit0")
 	}
 	if first.Exit == 3 || first.Evidence.HasSourceRootError() || in.Rerun.Failed(ReasonRootError) || in.Rerun.Failed(ReasonSnapshotGone) {
@@ -128,6 +135,22 @@ func cleanRun(a AttemptResult) bool {
 	ev := a.Evidence
 	return a.Exit == 0 && ev.Stats != nil && ev.Stats.Errors == 0 && !ev.Stats.FatalError &&
 		ev.ErrorLineCount() == 0 && len(ev.Generic) == 0
+}
+
+// duplicatesOnly is true for exit 0 with a stats object, stats.errors 0, and no error line of any kind except
+// "Duplicate object found in source" lines, of which there is at least one (U1).
+func duplicatesOnly(a AttemptResult) bool {
+	ev := a.Evidence
+	if a.Exit != 0 || ev.Stats == nil || ev.Stats.Errors != 0 || ev.Stats.FatalError || len(ev.SourceDuplicates) == 0 ||
+		len(ev.Companions) > 0 || len(ev.RootErrors) > 0 || len(ev.Fatal) > 0 || len(ev.Generic) > 0 {
+		return false
+	}
+	for _, e := range ev.Errors {
+		if !IsSourceDuplicateLine(LogLine{Msg: e.Msg}) {
+			return false
+		}
+	}
+	return true
 }
 
 func classifyExitZero(a AttemptResult, badReason, badFault string, badStatus status.Status, badRow string) PassOutcome {
