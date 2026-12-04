@@ -8,6 +8,16 @@ import "strings"
 // v1.76.0 cannot open it: the copy fails with `Failed to copy: failed to open source object: ...` and a folder
 // with `error reading source directory: ...`, the run exits 1 and rclone applies no deletions that night. The
 // program skips such names with the exclude rerun, lists them in one mail and does not count them as locked files.
+//
+// Two more classes are bad names in the same way (2.1, #61 and #62):
+//   - A name holding a lone UTF-16 surrogate. NTFS allows it; rclone turns the name into UTF-8 with the three bytes
+//     of the surrogate each replaced by U+FFFD, so the name it then opens does not exist. The log names the object
+//     in that form, for a file (`Failed to copy: failed to open source object: ...`) and for a folder
+//     (`error reading source directory: directory not found`).
+//   - A bare reserved device name (NUL, CON, PRN, AUX, COM1-COM9, LPT1-LPT9, any case, no extension). NTFS stores
+//     it through a \\?\ path and the cloud takes it, but a Windows file share refuses the final rename of the
+//     partial file: `partial file rename failed: CreateFile \\?\UNC\...\NUL: Access is denied.`, a destination
+//     line that rclone/skiperrors.go turns into a candidate. With an extension (`CON.txt`) it copies everywhere.
 
 // Source-read message prefixes of rclone v1.76.0 that name such a path in the log's object field. Only the prefix
 // is matched: the Windows error text after it depends on the system language.
@@ -16,14 +26,42 @@ const (
 	oddMsgReadSrcDir = "error reading source directory"
 )
 
+// loneSurrogate is a lone UTF-16 surrogate in the form rclone logs it: its three UTF-8 bytes, each replaced by
+// U+FFFD. One U+FFFD alone is a legal character in a name and does not match.
+const loneSurrogate = "\uFFFD\uFFFD\uFFFD"
+
 // UnsupportedName reports whether a '/'-separated path relative to the sync root has a segment (file or folder
-// name) ending in a dot or a space. "." and ".." segments are not names and never match.
+// name) that rclone cannot read at the source: it ends in a dot or a space, or holds a lone surrogate as rclone
+// logs it. "." and ".." segments are not names and never match.
+//
+// A reserved device name is not matched here: rclone reads NUL at the source, and a locked file under a folder
+// named Aux must still be probed and counted as locked. Only the NAS's rename refusal makes a device name a bad
+// name (ReservedDeviceName, used by rclone/skiperrors.go).
 func UnsupportedName(path string) bool {
 	for _, seg := range strings.Split(path, "/") {
 		if seg == "" || seg == "." || seg == ".." {
 			continue
 		}
 		if last := seg[len(seg)-1]; last == '.' || last == ' ' {
+			return true
+		}
+		if strings.Contains(seg, loneSurrogate) {
+			return true
+		}
+	}
+	return false
+}
+
+// ReservedDeviceName reports whether one name (not a path) is a bare Windows device name: NUL, CON, PRN, AUX,
+// COM1-COM9 or LPT1-LPT9, in any case, with nothing before or after it. "CON.txt" and "NUL2" are not.
+func ReservedDeviceName(name string) bool {
+	switch strings.ToUpper(name) {
+	case "NUL", "CON", "PRN", "AUX":
+		return true
+	}
+	if len(name) == 4 && name[3] >= '1' && name[3] <= '9' {
+		switch strings.ToUpper(name[:3]) {
+		case "COM", "LPT":
 			return true
 		}
 	}
