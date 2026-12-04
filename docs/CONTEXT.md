@@ -57,6 +57,7 @@ The first idea was no VSS: a locked file is picked up by a later night. Decided 
 
 | For | Read |
 |---|---|
+| The live pick-up page: what runs now, next steps, rules (read first) | `PROGRESS.md` |
 | Current state: what runs, what passed, what is in flight | `STATUS.md`, top section |
 | Order of the remaining work to release | `PLAN.md` section 0 |
 | Owner decisions of 2026-12-04 | `DECISIONS.md` P199 to P217. Key ones: P204 lane set, P205 and P206 bucket policy with no program gate, P207 and P208 waivers, P209 domain controller later, P210 scale test, P211 to P215 last changes, P216 mid-trial upgrade, P217 feature freeze |

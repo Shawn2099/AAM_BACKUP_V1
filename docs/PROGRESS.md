@@ -1,10 +1,95 @@
-# Build progress and hand-over (updated 2026-12-03, late)
+# Progress: the live pick-up page
 
-> **Superseded.** This file is no longer the resume point. The current state is the top section of `docs/STATUS.md` and section 0 of `docs/PLAN.md`. The content below is kept as history.
+Last updated 2026-12-04 15:55 (box time) by the docs agent (Claude, for the main session). A new session reads this page first, then `CONTEXT.md`.
+
+State of the code: branch `aam-rclone-go`, head `600998f`, CI green there (`tools/ci.ps1`, sim-tagged tests, livebox vet). Version 1 is not releasable yet: no release gate is met (`V1_READINESS.md`). Feature freeze is in force (P217).
+
+## Right now
+
+| What | Where | Status file | Ends | How to stop |
+|---|---|---|---|---|
+| L20b, stage-1 rerun of the two-year lane, lab days 1 to 14. Kit `lab-85870eb`, so it does NOT have today's three fixes | Trial box `innoviztawinserver2016`, detached since 14:15 | `C:\aam_sim\L20b\launcher\L20b_two_year_remote_status.txt` | About 19:30 box time (night 5 has mail down 12 h, so it is slow by design). Holds 22:30 to 03:00 | Write `C:\aam_sim\L20b\stop.request` (see `experiments/L20_README.md`, "Pause, resume, stop"). Never `cleanup --purge` |
+| Scale test P210, branch `scale-test` (`bea6a42`, pushed, not merged) | Trial box, `E:\aam_scale` | `E:\aam_scale\launcher\status.txt` | Hard stop 21:50 tonight. Resumes 2026-12-05 08:00 by task `AamLab_SCALE_launcher_am` | Write `E:\aam_scale\stop.request`; `Disable-ScheduledTask AamLab_SCALE_launcher_am` to cancel tomorrow's start (scale-test branch `experiments/SCALE_README.md`) |
+| Branch `g8-r6-r8-i4`: findings R6, R8, I4 and the flaky `TestH2OffsetsWriterAndReader` | Dev PC | The agent's report | 21:45 at the latest | Not by hand; the coordinator merges it after the gates |
+| Build of the stage-2 kit for lane L20c, and `experiments/2026-12-04_client_shape.md` | Dev PC | The agent's report | 21:45 at the latest | Not by hand |
+| 14-night real test (gate G4), service `AamBackup` | Trial box | Morning check list in `experiments/2026-12-04_trial_14night_deploy.md` | Night 1 is tonight, 2026-12-04 23:00. Nights run to about 2026-12-18 | Do not stop or restart it in the night window |
+
+L20b so far (status file, read 15:50): day 1 DAY DIFF (finding A1, fixed since); days 2 and 3 DAY DIFF only on RESOLVED mails (extra mails; under the owner's rule these are notes now, but L20b runs the older judge); day 4 DAY INVALID (clock seam, fixed since; false AAM-CLK-03). The periodic evidence copy at 15:45 failed with Win32 1219 (two user names to the dev PC share); the copies at 14:45 and 15:15 worked. Not yet looked into.
+
+## Just finished (merged and pushed on `aam-rclone-go` after the handoff, all with a Fable review)
+
+| Commit | What |
+|---|---|
+| `a8d26bb` | `l20-stage2-prep`: year-state oracle (F9); lateness judged across time-lapse skips; explicit statuses in the calendar; only a MISSING alert mail makes a day DIFF (extra, duplicate or late mails are notes: owner rule "keep it simple, duplicate mails are fine, core backup first"); sim checks in CI; no `vss_disabled` in L20 and it refuses where `AamBackup` exists. Accept-and-retire is not played in L20: `TestFY405_AcceptAndRetire` and `TestCLI024M4_RetireFolderHeldRealRunner` cover it |
+| `32f3050` (with `0895933`, `02f12ce`) | `fix-a1-open-grown`: the quick check looks up each copied file (`--no-traverse`). A file held open and grown in a VSS snapshot no longer fails AAM-CHK-01; before, a year's final backup could have been held. Write-up `experiments/2026-12-04_a1_open_grown_file.md`; ARCHITECTURE updated (`8a54294`) |
+| `f36138a` (with `b5b4d0f`, `600998f`) | `clock-seam-fix`: a schedule point's real-speed window closes only after a tick that saw the point has returned. The time-lapse no longer skips inside the 05:00 tick (the false CLK-03 of L20b day 4) |
+
+Earlier today (before the handoff): fix-clock-pb `3623446`, sim-honesty-f1-f8 `d2112b3`, and the list in `STATUS.md`, top section.
+
+## Next steps (the owner's order)
+
+| # | Step | Who | Exit evidence |
+|---|---|---|---|
+| 1 | Morning check of real night 1 (2026-12-05) | Main session or an agent, read-only | The deploy doc's checklist ticked in `experiments/2026-12-04_trial_14night_deploy.md`; both destinations SUCCESS |
+| 2 | Triage L20b on files and statuses (not on mails alone); judge what was a product fault and what a stale expectation | Opus agent, Fable review | A triage note under `reviews/`, tracker rows updated |
+| 3 | Scale test write-up `experiments/2026-12-05_scale_test.md` (still a skeleton). Findings so far: F1 (Win32 1312 with a bare user name; `HOST\user` works), F2 (a QUEUED retry row blocks a foreground run) | Agent, after the cloud steps finish | Write-up with timings from `E:\aam_scale\evidence\collect\timings.md`; branch merged after review |
+| 4 | New kit, then L01 canary, then stage 2 as new lane L20c from day 1 (14 days, then extend to 731) | Agent builds the kit; main session approves each extension | Kit on the box; L01 passes; L20c day table judged |
+| 5 | Restore trials and hand first upload, then adopt (`aam decide adopt_target`) | Agent | Write-up in `experiments/`; gaps 5 and 14 of `V1_READINESS.md` closed |
+| 6 | Night-7 upgrade of the 14-night install, about Thu 2026-12-10, 10:00 to 13:00 (P216) | Main session, with the owner's rules for the box | Upgrade log; nights before and after both count (G4, G6) |
+| 7 | L02 and L00 (by the pass rule of `ACCEPTANCE.md` 6a) | Agent | Passed lanes recorded |
+| 8 | After night 14: clean install on the trial box, Defender scan, then the domain-controller test (P237, P238, P209) | Main session | Install and scan write-ups; DC test write-up |
+| 9 | Final build, release checks (G7), client install with proof 5 (NAS wake and shutdown) last (P235) | Main session | `RUNBOOK.md` followed; gates met |
+
+Findings R6, R8, I4 and the G8 line are being changed on `g8-r6-r8-i4`; do not edit those rows elsewhere.
+
+## Open questions for the owner
+
+Only one, low priority: was P201 (the morning check is per open year; mail detail) the owner's own decision? DECISIONS.md marks it "derived, not asked".
+
+## Rules
+
+- v1 feature freeze: fixes and proofs only (P217).
+- Core first, keep it simple (P230 and the owner's rule of 2026-12-04: duplicate mails are fine, the core backup comes first).
+- Long runs are detached, with a status file, a stop file and resume. Never delete evidence or logs (owner rule); copy evidence first.
+- The trial box is quiet from 22:30 to 03:00 (the real 23:00 night, with the dev PC as the NAS). No Go builds or tests on the dev PC from 21:45 to 00:30. Keep the dev PC `C:` above the 5 GiB floor.
+- Box restarts are allowed when a step needs them, never in the night window (P238). The 14 nights restart only for a fix in the nightly path (P239).
+- The client report is local only; nothing from `docs/client server evidance/` is committed (P236).
+- A Fable review comes before merging fixes that tests found (P230 to P232). Root causes, not patches.
+- Docs agents in the main checkout commit only; the coordinator pushes after the gates.
+
+## Where to look
+
+| For | Read |
+|---|---|
+| Background, working agreements, test machines | `CONTEXT.md` |
+| Owner decisions (P1 to P240) | `DECISIONS.md` |
+| Detail of the current state, merge lists | `STATUS.md`, top sections |
+| Order of the remaining work | `PLAN.md` section 0 |
+| Fable plan of 2026-12-04, pending items | `reviews/2026-12-04_fable_plan.md` |
+| Open findings | `reviews/FINDINGS_TRACKER.md` |
+| Gates, lane set, pass rule | `ACCEPTANCE.md` sections 2 and 6a; `V1_READINESS.md` |
+| Two-year lane: paths, pause, resume | `experiments/L20_README.md` |
+| Scale test | `experiments/SCALE_README.md` (on branch `scale-test`) |
+| 14-night test, morning check | `experiments/2026-12-04_trial_14night_deploy.md` |
+| Simulator | `HARNESS.md` |
+| Earlier handoff (history) | `HANDOFF_2026-12-04.md` |
+| Box paths | Lane L20b `C:\aam_sim\L20b`, kit `C:\aam_labkit_L20b`; stage-1 evidence `C:\aam_sim\L20` and `\\DESKTOP-N7II2M6\aam_nas\aam_sim_L20_evidence`; scale `E:\aam_scale`; real install evidence `C:\aam_trial_evidence` |
+
+## How to update this page
+
+Every session that changes state updates the top sections ("Right now", "Just finished", "Next steps") and the "Last updated" line in the same commit. Move finished items from "Right now" to "Just finished", and drop old "Just finished" rows into `STATUS.md`. Keep the top on about one screen.
+
+## Older notes (history)
+
+The text below is the former content of this file (a hand-over of 2026-12-03). It is history, not the resume point.
+
+### Build progress and hand-over (updated 2026-12-03, late)
+
+> History only (written 2026-12-03). The live state is the top of this page.
 
 This file is the place to resume from if the session ends. Branch `aam-rclone-go`, all commits pushed. Target: Windows Server 2016 only for version 1. Decisions are in `DECISIONS.md` (through P157), the design in `ARCHITECTURE.md` (draft 7 marks), the plan in `PLAN.md`, the simulation in `SIMULATION.md` and `HARNESS.md`, UI work deferred to `UI.md` (rows 1 to 42).
 
-## Latest state (2026-12-03, second session). This section overrides the older sections below
+#### Latest state (2026-12-03, second session). This section overrides the older sections below
 
 Pushed on `aam-rclone-go` (verified: build, vet, livebox vet, full `go test -timeout 8m ./...`, 41 packages):
 
@@ -32,7 +117,7 @@ Running or next, in order:
 7. Wording and settings standardisation discussion with the owner (P180).
 8. Once, `go test ./...` hung in `internal/rclone` (process idle 9 minutes, passed alone in 2 s and in the next full run). Watch for a flaky test; always run with `-timeout`.
 
-## Working rules (owner)
+#### Working rules (owner)
 
 - The main session plans, orchestrates and verifies. Opus and Sonnet agents build; Sonnet and Haiku agents run experiments. Tasks are split small (15 to 45 minutes), four or five agents at a time, at most two on the trial box.
 - Each piece is verified by the main session (`go build ./...`, `go vet ./...`, tests of the touched packages, real-rclone suite where relevant), then committed by file name and pushed.
@@ -41,7 +126,7 @@ Running or next, in order:
 - The SMTP password and the GCS key never go into the repo, documents or chat (P150). `docs/experiments/2026-12-03_existing_install_survey.md` stays uncommitted.
 - Only snapshots the program recorded are ever deleted (P151).
 
-## Done and pushed (newest first)
+#### Done and pushed (newest first)
 
 | Commit | Piece |
 |---|---|
@@ -60,7 +145,7 @@ Running or next, in order:
 
 All four agents below were told to wrap up at 20:45 on 2026-12-03 because the session limit was near: leave the tree building, clean the trial box, report. Check the trial box for leftovers before new work (`aam_lab_*` and `aam_piperoot_exp` tasks, `E:am_lab`, `C:am_lab`, `aam_sim` folders, shadow copies).
 
-## In progress when this was written (work is uncommitted in the tree)
+#### In progress when this was written (work is uncommitted in the tree)
 
 | Task | Files it owns | State |
 |---|---|---|
@@ -71,7 +156,7 @@ All four agents below were told to wrap up at 20:45 on 2026-12-03 because the se
 
 To resume after a break: run `git status`, build and test from `v2/`. If the tree builds and tests pass, the uncommitted work of a finished agent can be reviewed and committed by the file groups above. If a group does not build, finish or revert that group only.
 
-## Next, in order
+#### Next, in order
 
 1. Verify and commit the four tasks above.
 2. Install hook in the harness for the real lab build (after H2), then the demo lane L00 on the trial box: 500 files of 1 to 5 MB, 14 lab days, 4 staff, expected against actual report.
@@ -80,7 +165,7 @@ To resume after a break: run `git status`, build and test from `v2/`. If the tre
 5. Lanes by group on the trial box (demo, outages, NAS off, clock faults, two-year variants), then the soak and release gates G1 to G8 in `ACCEPTANCE.md`.
 6. Decide rclone flags from the experiments (`--check-first`, `--max-backlog`, track-renames) and write them into `ARCHITECTURE.md`.
 
-## Known open points
+#### Known open points
 
 - Snapshot lost mid-run ends FAILED with reason `snapshot_lost` and no rerun (seen on the trial box).
 - `min_reader_version` was not raised for migration 004; an older binary in a rollback would wipe mail claims.
@@ -93,7 +178,7 @@ To resume after a break: run `git status`, build and test from `v2/`. If the tre
 - Build-lead choices the owner may overrule: P152 to P157; 3 nights without a snapshot before a critical mail; 5 minute recheck during a clock pause; "Verify now" refused on an unconfirmed clock; support list as config key `notifications.support`.
 - From the client for final acceptance: the real NAS for wake and shutdown, server facts through the survey, a Tally installation or sample data.
 
-## Harness install hook: not built, what it needs (from reading the code, 2026-12-03)
+#### Harness install hook: not built, what it needs (from reading the code, 2026-12-03)
 
 No file was changed and nothing was done on the trial box for this task.
 
@@ -108,7 +193,7 @@ Built 2026-12-03 (branch of the install-hook agent, not yet run on the trial box
 
 - Fixed on branch `harness-unblock` (2026-12-04, not merged): (1) `config.DefaultEnv` drops 192.0.2.x from the local addresses only in a lab build with `nas_local_ok` (`config/config.go`, `dropLabNASAddrs`); a release build still refuses it (test). (2) The judge, the `versions_unwritable` event and the NAS folder setup use `labfile.Plan.VersionsFor(mode)`: inside `nas.path` in year mode, share root in whole mode. (3) Answers keys `cloud_max_hours` and `nas_retention_days` (zero keeps config's defaults; NAS defaults now read from `config.DefaultNAS`); the lab install sets them from the lane's budgets (or window end) and `retention_days`. Config has no window or check-day keys: a run ends at start plus max hours, and check nights are fixed (NAS Saturday, cloud Sunday), so a scenario's `window` and `check_days` are not installed.
 
-## State at the end of the session (2026-12-03, about 21:00). This section overrides "In progress" above
+#### State at the end of the session (2026-12-03, about 21:00). This section overrides "In progress" above
 
 The working tree is clean; everything is committed and pushed. Only `docs/experiments/2026-12-03_existing_install_survey.md` is left uncommitted on purpose.
 
@@ -122,7 +207,7 @@ Not started: AAM-CHK-01 must close only on a clean check (`core/faults/catalog.g
 
 First thing next session: check the trial box for leftovers of the flag experiments (`aam_lab_*` scheduled tasks, `E:\aam_lab`, `C:\aam_lab`, rclone processes) and remove them; confirm `AamBackup` is running.
 
-## Flag experiments: final summary from the agent (cut short)
+#### Flag experiments: final summary from the agent (cut short)
 
 Valid results (timings indicative only, another job ran on the box):
 
@@ -135,7 +220,7 @@ Valid results (timings indicative only, another job ran on the box):
 
 Not run: E2, E1 variants b to d (so nothing on removing `--check-first` or on `--max-backlog`), E6, E10, E11/E13, E14, E4b. E8, E12, E15 need the real bucket.
 
-## Owner decisions at the end of the session (P158 to P166): work they create
+#### Owner decisions at the end of the session (P158 to P166): work they create
 
 First tasks next session, before the stopped ones where they overlap:
 
@@ -146,7 +231,7 @@ First tasks next session, before the stopped ones where they overlap:
 5. Tally-style open files (P158): accepted; the report should say the backup holds data as of the last save. Test with real Tally data when the owner provides it.
 6. Bucket experiments E8, E12, E15 with the key from the Python deployment, small data (P163). Whole-drive mode waits (P161). Real NAS last (P162).
 
-## Client server survey (P167)
+#### Client server survey (P167)
 
 Files in `docs/client server evidance/` are NOT committed (client host name, users, addresses). Year-folder mode stays first: the client will move to top-level FY folders. To plan: D: has only about 52 GB free (snapshot storage); domain controller (time sync care); 434,000 files, 2 cores; Tally, Winman, Access data; the one-time move of old data into year folders (large deletion notice, re-copy or `--track-renames`).
 

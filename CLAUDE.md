@@ -63,7 +63,7 @@ Rules that follow from this design:
 
 ## Documents
 
-- **Read `docs/CONTEXT.md` first**: client background, working agreements, test machines and open questions. Then `docs/DECISIONS.md`, `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/STATUS.md`.
+- **Read `docs/PROGRESS.md` first** (the live pick-up page: what runs now, next steps, rules), **then `docs/CONTEXT.md`**: client background, working agreements, test machines and open questions. Then `docs/DECISIONS.md`, `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/STATUS.md`.
 - When the owner decides or explains something new, write it into these documents in the same session.
 - All earlier documents were archived on 2026-12-03 as stale: `docs/archive/`. They are source material only, **not binding**.
 - The owner's newest decisions win. The code is the record of current behaviour, not of intended behaviour.
