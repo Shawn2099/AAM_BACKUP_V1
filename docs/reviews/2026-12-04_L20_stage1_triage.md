@@ -50,3 +50,27 @@ The run was read only. The kit was product `lab-750f94f`, built 08:54 and missin
 
 - Whether `~AAM-SYS-03` belongs in row 7 (the `day=8` expectation) rather than row 8. Do not edit expectations before the rerun.
 - Maintenance rows started after their `deadline_at` (time-lapse; not classified).
+
+## F6: `deny_file` had no effect on day 4 (root cause, proven 2026-12-04)
+
+The lab service runs as LocalSystem. `aam.exe` enables `SeBackupPrivilege` (`app/lifecycle.go:131`), and the `rclone.exe` it starts inherits that token and reads with backup semantics. So an ACL deny, even for Everyone, does not stop the read.
+
+**Proof on the box:** same file, same `icacls /deny *S-1-1-0:(R)`. `rclone cat` is denied with the privilege off and reads with it on. Run 11's logs show the real `sync` from the snapshot copied the denied file (size and hash match the journal save).
+
+**Classification:**
+- Correct product behaviour: a file a user denies is still backed up.
+- Harness bug: `deny_file` and `deny_folder` do not model an unreadable file for this product. The cloud stand-in's "unreachable" and "read-only" modes use the same deny and probably fail for reads in the same way.
+
+**P70 is still reachable:**
+- through a lock with no snapshot (`vss_disabled`, or the live-drive retry after a lost snapshot);
+- through a damaged file;
+- through an EFS-encrypted file (not probed).
+
+A real-rclone end-to-end proof that such a run ends SKIPPED_FILES is still open (`locked_proof_windows_test.go` predates the skip rerun).
+
+**Fix, before stage 2:**
+1. Replace L20's `deny_file` rows with `vss_disabled` plus an exclusive or byte-range lock across the run.
+2. Keep `deny_file` only as a regression guard: expect SUCCESS and the file copied.
+3. Add an event-effect probe that reads with the privilege on.
+4. Add a judge rule for skipped files.
+5. Revisit the LCK-01 and held-year rows.
