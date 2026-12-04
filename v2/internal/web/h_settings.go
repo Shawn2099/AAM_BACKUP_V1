@@ -543,6 +543,14 @@ func settingsSaveHandler(d ServerDeps) http.Handler {
 
 		// Step 3: config.Validate of the new config. Any error-level Problem answers 422.
 		all := append(parseErrs, config.Validate(next, config.DefaultEnv())...)
+		// P251: a source folder chosen in the dashboard must exist now. Validate only warns (the folder may be on
+		// a drive that is not mounted at service start), but a save of a changed path that is not there is a typo.
+		if cfg.Source.Path != next.Source.Path {
+			if ok, err := config.DefaultEnv().PathExists(next.Source.Path); err == nil && !ok {
+				all = append(all, config.Problem{Key: "source.path", Severity: config.SevError,
+					Msg: "Source folder: this folder does not exist. Check the path or create the folder first."})
+			}
+		}
 		ps := collectProblems(all)
 		if ps.errorCount > 0 {
 			renderSettings(w, d, http.StatusUnprocessableEntity, cfg, settingsView{
