@@ -55,6 +55,8 @@ type laneState struct {
 	Chunks   int           `json:"chunks"`
 	Holds    int           `json:"holds"`
 	HeldReal time.Duration `json:"held_real"`
+	// MailCarry: "~" mail labels expected in the last judged row that did not come; the next row expects them.
+	MailCarry []string `json:"mail_carry,omitempty"`
 }
 
 type item struct {
@@ -85,6 +87,7 @@ type controller struct {
 	untilDay    int
 	near        time.Duration
 	afterMargin time.Duration
+	quiet       time.Duration
 	logw        io.Writer
 
 	fired        map[int][]string // names of the queue items run, by lab day (the overseer's check)
@@ -136,6 +139,7 @@ func cmdRun(args []string) error {
 	untilDay := fs.Int("until-day", 0, "stop after judging this lab day (0: the whole lane)")
 	near := fs.Duration("near", timelapse.DefaultNear, "real-speed margin before schedule points and events (lab time); shorter only for quick dry checks")
 	after := fs.Duration("after", 0, "real-speed margin after schedule points and events (lab time; 0: as --near)")
+	quiet := fs.Duration("quiet", timelapse.DefaultQuiet, "the program counts as working this long (real time) after its last trace record")
 	_ = fs.Parse(args)
 	if fs.NArg() != 1 {
 		return errors.New("run needs one scenario file")
@@ -151,7 +155,7 @@ func cmdRun(args []string) error {
 	if err != nil {
 		return err
 	}
-	c := &controller{sc: sc, scPath: fs.Arg(0), plan: plan, dry: *dry, standin: *standin, rclone: *rclone, aam: *aam, untilDay: *untilDay, near: *near, afterMargin: *after, notes: map[int][]string{}}
+	c := &controller{sc: sc, scPath: fs.Arg(0), plan: plan, dry: *dry, standin: *standin, rclone: *rclone, aam: *aam, untilDay: *untilDay, near: *near, afterMargin: *after, quiet: *quiet, notes: map[int][]string{}}
 	return c.run(*resume)
 }
 
@@ -287,6 +291,9 @@ func (c *controller) run(resume bool) (err error) {
 	c.tl.MaxSkip = 6 * time.Hour
 	c.tl.Near = c.near
 	c.tl.After = c.afterMargin
+	if c.quiet > 0 {
+		c.tl.Quiet = c.quiet
+	}
 	c.tl.MaxHold = 5 * time.Hour
 	c.chunkStart = time.Now()
 	c.state.Chunks++

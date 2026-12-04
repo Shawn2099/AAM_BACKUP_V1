@@ -46,3 +46,27 @@ func TestBadNameAndFix(t *testing.T) {
 		t.Fatal("the bad name is still there")
 	}
 }
+
+// A year folder renamed away for real (P78) is put back by a second rename_year_folder event.
+func TestRenameYearFolderBack(t *testing.T) {
+	s := lane(t)
+	f := newFixture(t, s)
+	if err := f.a.Seed(); err != nil {
+		t.Fatal(err)
+	}
+	now := dayStart(s).Add(11 * time.Hour)
+	y := f.a.years[len(f.a.years)-1]
+	ren := func(from, to string) {
+		if err := f.a.officeEvent(scenario.Event{Actor: "office", Event: "rename_year_folder", Params: map[string]any{"from": from, "to": to}}, 1, 1, 1, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ren(y, y+" old")
+	if _, err := os.Stat(filepath.Join(f.root.Dir(), y+" old")); err != nil {
+		t.Fatalf("not renamed away: %v (busy %v)", err, f.a.busy)
+	}
+	ren(y+" old", y)
+	if _, err := os.Stat(filepath.Join(f.root.Dir(), y)); err != nil {
+		t.Fatalf("not put back: %v (busy %v)", err, f.a.busy)
+	}
+}

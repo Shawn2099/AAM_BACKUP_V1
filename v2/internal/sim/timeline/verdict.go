@@ -208,7 +208,8 @@ func CompareStatus(expected string, statuses []string) string {
 		if len(f) >= 2 && strings.HasPrefix(f[0], "FY") {
 			passes++
 		}
-		if len(f) < 2 || f[1] != "ok" {
+		// A pass with nothing to copy is a good pass: the product's trace gives it "skip nothing_to_do".
+		if len(f) < 2 || (f[1] != "ok" && !(f[1] == "skip" && len(f) >= 3 && f[2] == "nothing_to_do")) {
 			allOK = false
 		}
 	}
@@ -240,4 +241,66 @@ func CompareStatus(expected string, statuses []string) string {
 		}
 	}
 	return fmt.Sprintf("diff: expected %q in %v", expected, statuses)
+}
+
+// CompareMailsLate is CompareMails with labels that may come late. A scenario entry "~X" expects X in this row
+// or in the next one: the product sends some mails at its next own action (a watchdog pass, a retry after a
+// mail outage), which in a time-lapse can fall either side of the morning judgment. late are this row's "~"
+// labels; carried are the ones the previous row did not see. A carried label that is not here either is
+// missing; a late label that is not here is returned in carry for the next row.
+func CompareMailsLate(expected, late, carried, actual []string) (verdict string, carry []string) {
+	left := map[string]int{}
+	for _, a := range actual {
+		left[a]++
+	}
+	take := func(l string) bool {
+		if left[l] > 0 {
+			left[l]--
+			return true
+		}
+		return false
+	}
+	var missing []string
+	for _, e := range expected {
+		if !take(e) {
+			missing = append(missing, e)
+		}
+	}
+	for _, e := range carried {
+		if !take(e) {
+			missing = append(missing, e+" (late from the row before)")
+		}
+	}
+	for _, e := range late {
+		if !take(e) {
+			carry = append(carry, e)
+		}
+	}
+	var extra []string
+	for k, n := range left {
+		for ; n > 0; n-- {
+			extra = append(extra, k)
+		}
+	}
+	if len(missing) == 0 && len(extra) == 0 {
+		if len(carry) > 0 {
+			return fmt.Sprintf("match (expected in the next row: %v)", carry), carry
+		}
+		return "match", nil
+	}
+	sort.Strings(missing)
+	sort.Strings(extra)
+	return fmt.Sprintf("diff: missing %v extra %v", missing, extra), carry
+}
+
+// SplitLate separates "~X" entries (X may come in this row or the next) from the plain labels.
+func SplitLate(labels []string) (plain, late []string) {
+	for _, l := range labels {
+		if strings.HasPrefix(l, "~") {
+			late = append(late, l[1:])
+		} else {
+			plain = append(plain, l)
+		}
+	}
+	return plain, late
 }

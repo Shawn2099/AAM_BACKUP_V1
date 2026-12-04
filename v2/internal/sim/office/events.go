@@ -63,8 +63,27 @@ func (a *Actor) officeEvent(e scenario.Event, first, last, day int, t time.Time)
 		return nil
 	case "rename_year_folder":
 		from, to := e.ParamString("from", ""), e.ParamString("to", "")
-		if from == "" || to == "" || !a.isYear(from) || a.busyBelow(from) {
-			a.logf("rename_year_folder: %q not renamed (missing or in use)", from)
+		// from is a year folder, or a folder at the root that was one (a year renamed away is put back).
+		if from == "" || to == "" || !(a.isYear(from) || a.isRootDir(from)) {
+			a.logf("rename_year_folder: %q not renamed (missing)", from)
+			return nil
+		}
+		if a.busyBelow(from) {
+			// A person whose rename is refused (a file is open) tries again a little later.
+			n := e.ParamInt("_tries", 0)
+			if n >= 16 {
+				a.logf("rename_year_folder: %q not renamed (in use for 8 hours)", from)
+				return nil
+			}
+			a.logf("rename_year_folder: %q in use, tried again in 30 min", from)
+			e2 := e
+			e2.Params = map[string]any{"_tries": int64(n + 1)}
+			for k, v := range e.Params {
+				if k != "_tries" {
+					e2.Params[k] = v
+				}
+			}
+			a.at(t.Add(30*time.Minute), "rename_year_folder again", func(tt time.Time) error { return a.officeEvent(e2, first, last, day, tt) })
 			return nil
 		}
 		a.Stats.Mistakes++
@@ -286,4 +305,17 @@ func (a *Actor) zipAndDelete(year, folder string, t time.Time) error {
 	}
 	a.Stats.Mistakes++
 	return a.remove(c, true)
+}
+
+// isRootDir reports a folder directly at the source root.
+func (a *Actor) isRootDir(name string) bool {
+	if strings.Contains(name, "/") {
+		return false
+	}
+	p, err := a.abs(name)
+	if err != nil {
+		return false
+	}
+	fi, err := os.Stat(p)
+	return err == nil && fi.IsDir()
 }

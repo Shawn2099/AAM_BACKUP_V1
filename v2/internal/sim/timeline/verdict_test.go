@@ -48,7 +48,7 @@ func TestExpectedAndCompareMails(t *testing.T) {
 }
 
 func TestCompareStatus(t *testing.T) {
-	ok := []string{"FY26-27 ok ", "FY27-28 ok nothing_to_do"}
+	ok := []string{"FY26-27 ok ", "FY27-28 skip nothing_to_do"}
 	bad := []string{"S5 fail AAM-NAS-01", "FY26-27 fail fault"}
 	cases := []struct {
 		exp  string
@@ -57,11 +57,31 @@ func TestCompareStatus(t *testing.T) {
 	}{
 		{"", ok, "match"}, {"ok", nil, "diff: expected ok passes, none ran"}, {"ok", bad, "diff"},
 		{"none", nil, "match"}, {"none", ok, "diff"}, {"fail", bad, "match"}, {"fail", ok, "diff"},
-		{"AAM-NAS-01", bad, "match"}, {"any", bad, "not judged"},
+		{"AAM-NAS-01", bad, "match"}, {"ok", []string{"FY26-27 skip budget"}, "diff"}, {"any", bad, "not judged"},
 	}
 	for _, c := range cases {
 		if got := CompareStatus(c.exp, c.st); !strings.HasPrefix(got, c.want) {
 			t.Errorf("%q %v: %q", c.exp, c.st, got)
 		}
+	}
+}
+
+func TestCompareMailsLate(t *testing.T) {
+	v, carry := CompareMailsLate([]string{"AAM-NAS-01"}, []string{"AAM-SYS-03"}, nil, []string{"AAM-NAS-01"})
+	if !strings.HasPrefix(v, "match") || len(carry) != 1 {
+		t.Fatal(v, carry)
+	}
+	if v, carry := CompareMailsLate(nil, nil, carry, []string{"AAM-SYS-03"}); v != "match" || carry != nil {
+		t.Fatal(v, carry)
+	}
+	if v, _ := CompareMailsLate(nil, nil, []string{"AAM-SYS-03"}, nil); !strings.HasPrefix(v, "diff: missing [AAM-SYS-03 (late") {
+		t.Fatal(v)
+	}
+	if v, carry := CompareMailsLate(nil, []string{"X"}, nil, []string{"X", "Y"}); v != "diff: missing [] extra [Y]" || carry != nil {
+		t.Fatal(v, carry)
+	}
+	p, l := SplitLate([]string{"A", "~B"})
+	if len(p) != 1 || len(l) != 1 || l[0] != "B" {
+		t.Fatal(p, l)
 	}
 }

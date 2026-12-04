@@ -2,11 +2,11 @@
 # Runs a long lane on the trial box in chunks of lab days, fully detached, and keeps going on its own:
 #   - each chunk is one `aamsim run --until-day N [--resume]`; chunk ends are fixed lab days (-ChunkEnds) inside
 #     calm stretches, so no multi-day office state crosses a chunk boundary;
-#   - the PAUSE: from -HoldFrom (22:10) box time it creates <lane>\hold.request; the running aamsim freezes the lab
+#   - the PAUSE: from -HoldFrom (22:30) box time it creates <lane>\hold.request; the running aamsim freezes the lab
 #     clock at its next idle moment (lab service suspended, watchdog task off) and the lane is still until the
-#     real AamBackup install on the box has finished its night (no rclone.exe under the AamBackup service for
-#     -IdleMin minutes after one was seen, or none seen by 23:45), capped at -HoldCap (03:00); then the request
-#     is removed and the lab clock continues from where it stopped;
+#     real AamBackup install on the box has finished its night (it starts at -RealAt 23:00; done = no real
+#     rclone.exe for -IdleMin minutes after one was seen, or none seen -NoRunGraceMin minutes after -RealAt),
+#     capped at -HoldCap (03:00); then the request is removed and the lab clock continues from where it stopped;
 #   - a failed chunk is logged and retried (cleanup without purge, then --resume); judge differences never stop it;
 #   - the overseer loop (`aamsim oversee`) runs beside it; a stop.request (overseer or a person) stops it cleanly;
 #   - evidence is copied to <lane folder>_evidence on the share every -EvidenceMin minutes outside the hold
@@ -25,12 +25,17 @@ param(
     [string]$NasSecretKey = 'nas_password',
     [string]$ChunkEnds = '',          # "3,10,40,..." lab days a chunk ends on (after its morning judgment)
     [int]$ChunkDays = 30,             # when -ChunkEnds runs out
-    [int]$ToDay = 0,                  # stop after this lab day (0: the lane's last day)
-    [string]$Near = '90s',
-    [string]$After = '150s',
-    [string]$HoldFrom = '22:10',
-    [string]$HoldCap = '03:00',
-    [int]$IdleMin = 10,
+    [Alias('UntilDay', 'Days')]
+    [int]$ToDay = 0,                  # stop after this lab day (0: the lane's last day); run again with a larger
+                                      # value to extend the same lane (--resume continues from the last judged day)
+    [string]$Near = '90s',            # real-speed lead before a schedule point or event (lab time)
+    [string]$After = '60s',           # real-speed margin after a point (lab time); working time is extra
+    [string]$Quiet = '90s',           # real speed goes on this long after the product's last trace record
+    [string]$HoldFrom = '22:30',      # box time the hold is requested (the real install runs at -RealAt)
+    [string]$RealAt = '23:00',        # the real install's nightly start
+    [string]$HoldCap = '03:00',       # the hold ends here at the latest
+    [int]$IdleMin = 10,               # minutes with no real rclone after one was seen = the real night is done
+    [int]$NoRunGraceMin = 45,         # no real rclone seen this long after -RealAt = no real night
     [string]$RealService = 'AamBackup',
     [int]$EvidenceMin = 30,
     [switch]$NoHold                   # tests only
@@ -50,7 +55,7 @@ $stopReq = Join-Path $base 'stop.request'
 function Status($m) { "$((Get-Date).ToString('yyyy-MM-dd HH:mm:ss')) $m" | Add-Content $status }
 "$PID" | Set-Content (Join-Path $LogDir 'launcher.pid')
 Remove-Item (Join-Path $LogDir 'DONE') -ErrorAction SilentlyContinue
-Status "launcher pid ${PID}: lane $name, days to $ToDay, kit $Kit, near $Near after $After, hold from $HoldFrom (cap $HoldCap) for service $RealService"
+Status "launcher pid ${PID}: lane $name, days to $ToDay, kit $Kit, near $Near after $After quiet $Quiet, hold from $HoldFrom (real night $RealAt, cap $HoldCap) for service $RealService"
 
 if ($NasSecretDpapi) {
     try {
@@ -69,49 +74,63 @@ if ($NasSecretDpapi) {
 }
 
 # ---------- the hold (pause for the real install's night) ----------
-$script:holdNight = ''      # the date (yyyy-MM-dd of the evening) whose hold is done
+$script:holdNight = ''      # the key of the window whose hold is done
 $script:holdSince = $null
 $script:runSeen = $false
 $script:idleSince = $null
 function TimeOf($hhmm) { [TimeSpan]::Parse($hhmm) }
+# InSpan: t in [a, b) on a 24-hour circle (the span may wrap midnight).
+function InSpan($t, $a, $b) { if ($a -le $b) { return ($t -ge $a -and $t -lt $b) } else { return ($t -ge $a -or $t -lt $b) } }
+# RealRclone: rclone.exe processes that are not the lane's own (the lab programs run from the lab root and the
+# kit): the real install's night. Matched by parent (the real service) or by any path outside the lab folders.
+function RealRclone($svcPid) {
+    @(Get-CimInstance Win32_Process -Filter "Name='rclone.exe'" -ErrorAction SilentlyContinue | Where-Object {
+        $exe = [string]$_.ExecutablePath
+        ($svcPid -and $_.ParentProcessId -eq $svcPid) -or ($exe -and -not $exe.StartsWith($LabRoot, 'OrdinalIgnoreCase') -and -not $exe.StartsWith($Kit, 'OrdinalIgnoreCase'))
+    })
+}
 function HoldTick {
     if ($NoHold) { return }
     $now = Get-Date
     $t = $now.TimeOfDay
-    $evening = if ($t -lt (TimeOf '12:00')) { $now.Date.AddDays(-1) } else { $now.Date }
-    $key = $evening.ToString('yyyy-MM-dd')
-    $inWindow = ($t -ge (TimeOf $HoldFrom)) -or ($t -lt (TimeOf $HoldCap))
+    $from = TimeOf $HoldFrom; $cap = TimeOf $HoldCap; $real = TimeOf $RealAt
+    $inWindow = InSpan $t $from $cap
+    # The window's key: the date on which it opened.
+    $key = if ($t -ge $from) { $now.Date.ToString('yyyy-MM-dd') } else { $now.Date.AddDays(-1).ToString('yyyy-MM-dd') }
     if (-not (Test-Path $holdReq)) {
         if ($inWindow -and $script:holdNight -ne $key) {
             "requested $($now.ToString('s'))" | Set-Content $holdReq
             $script:holdSince = $now; $script:runSeen = $false; $script:idleSince = $null
-            Status "HOLD requested for the night of $key (the lane freezes at its next idle moment)"
+            Status "HOLD requested for the window of $key (the lane freezes at its next idle moment)"
         }
         return
     }
     if ($script:holdSince -eq $null) { $script:holdSince = $now }   # a request left by an earlier launcher
     $frozen = Test-Path (Join-Path $base 'hold.state')
     $release = ''
+    $sinceReal = ($t - $real).TotalMinutes; if ($sinceReal -lt -720) { $sinceReal += 1440 } elseif ($sinceReal -gt 720) { $sinceReal -= 1440 }
     if (-not $inWindow) {
         $release = "the cap $HoldCap was reached (logged: the real install may still run)"
-    } elseif ($t -ge (TimeOf '23:00') -or $t -lt (TimeOf '12:00')) {
+    } elseif ($sinceReal -ge 0) {
         $svc = Get-CimInstance Win32_Service -Filter "Name='$RealService'" -ErrorAction SilentlyContinue
-        if ($svc -eq $null -or $svc.State -ne 'Running' -or $svc.ProcessId -eq 0) {
-            if ($t -ge (TimeOf '23:05') -or $t -lt (TimeOf '12:00')) { $release = "the real service $RealService is not running" }
-        } else {
-            $kids = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($svc.ProcessId)" -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq 'rclone.exe' })
-            if ($kids.Count -gt 0) { $script:runSeen = $true; $script:idleSince = $null }
-            elseif ($script:idleSince -eq $null) { $script:idleSince = $now }
-            $idle = if ($script:idleSince) { ($now - $script:idleSince).TotalMinutes } else { 0 }
-            if ($script:runSeen -and $idle -ge $IdleMin) { $release = "the real install's night is done (no rclone for $IdleMin min after its run)" }
-            elseif (-not $script:runSeen -and $idle -ge $IdleMin -and ($t -ge (TimeOf '23:45') -or $t -lt (TimeOf '12:00'))) { $release = "no real run seen by 23:45" }
+        $svcPid = if ($svc) { [int]$svc.ProcessId } else { 0 }
+        $kids = RealRclone $svcPid
+        if ($kids.Count -gt 0) {
+            if (-not $script:runSeen) { Status "HOLD: the real install's rclone seen (pid $($kids[0].ProcessId), $($kids[0].ExecutablePath))" }
+            $script:runSeen = $true; $script:idleSince = $null
+        } elseif ($script:idleSince -eq $null) { $script:idleSince = $now }
+        $idle = if ($script:idleSince) { ($now - $script:idleSince).TotalMinutes } else { 0 }
+        if ($script:runSeen -and $idle -ge $IdleMin) { $release = "the real install's night is done (no rclone for $IdleMin min after its run)" }
+        elseif (-not $script:runSeen -and $sinceReal -ge $NoRunGraceMin) {
+            $st = if ($svc) { $svc.State } else { 'absent' }
+            $release = "no real rclone seen in $NoRunGraceMin min after $RealAt (service $RealService $st)"
         }
     }
     if ($release) {
         Remove-Item $holdReq -Force
         $script:holdNight = $key
         $len = [int]($now - $script:holdSince).TotalMinutes
-        Status "HOLD released for the night of ${key}: $release; requested $len min ago; lane frozen at release: $frozen"
+        Status "HOLD released for the window of ${key}: $release; requested $len min ago; lane frozen at release: $frozen"
     }
 }
 
@@ -135,9 +154,14 @@ function LastDay {
 
 # ---------- the overseer loop beside ----------
 $ov = Join-Path $LogDir 'oversee.out'
-$ovp = Start-Process -FilePath "$Kit\aamsim.exe" -ArgumentList @('oversee', $sc) -WorkingDirectory $Kit -PassThru -WindowStyle Hidden `
-    -RedirectStandardOutput $ov -RedirectStandardError "$ov.err"
-Status "overseer pid $($ovp.Id) started"
+$have = @(Get-CimInstance Win32_Process -Filter "Name='aamsim.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*oversee*' -and $_.CommandLine -like "*$Scenario*" })
+if ($have.Count -gt 0) {
+    Status "overseer already running (pid $($have[0].ProcessId)); not started again"
+} else {
+    $ovp = Start-Process -FilePath "$Kit\aamsim.exe" -ArgumentList @('oversee', $sc) -WorkingDirectory $Kit -PassThru -WindowStyle Hidden `
+        -RedirectStandardOutput $ov -RedirectStandardError "$ov.err"
+    Status "overseer pid $($ovp.Id) started"
+}
 
 $ends = @()
 if ($ChunkEnds) { $ends = $ChunkEnds.Split(',') | ForEach-Object { [int]$_.Trim() } | Sort-Object }
@@ -155,7 +179,7 @@ while ($true) {
     if (-not $to) { $to = $from + $ChunkDays - 1 }
     if ($to -gt $ToDay) { $to = $ToDay }
     $out = Join-Path $LogDir ("run_day{0:D3}-{1:D3}.out" -f $from, $to)
-    $a = @('run', '--aam', "$Kit\aam.exe", '--rclone', "$Kit\rclone.exe", '--until-day', "$to", '--near', $Near, '--after', $After)
+    $a = @('run', '--aam', "$Kit\aam.exe", '--rclone', "$Kit\rclone.exe", '--until-day', "$to", '--near', $Near, '--after', $After, '--quiet', $Quiet)
     if (Test-Path (Join-Path $base 'state.json')) { $a += '--resume' }
     $a += $sc
     Status "chunk days $from..$to start: aamsim $($a -join ' ')"

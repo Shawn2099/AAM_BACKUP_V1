@@ -120,12 +120,20 @@ func (c *controller) fillVerdict(n int, row *timeline.DayRow, night []trace.Rec,
 			}
 		}
 	}
-	exp, judged := timeline.ExpectedMails(timeline.ReportsDue(c.sc.DayDate(n)), scMails)
+	plain, late := timeline.SplitLate(scMails)
+	exp, judged := timeline.ExpectedMails(timeline.ReportsDue(c.sc.DayDate(n)), plain)
 	row.MailsExpected = exp
+	for _, l := range late {
+		row.MailsExpected = append(row.MailsExpected, "~"+l)
+	}
+	for _, l := range c.state.MailCarry {
+		row.MailsExpected = append(row.MailsExpected, "~"+l+" (from the row before)")
+	}
 	if judged {
-		row.MailVerdict = timeline.CompareMails(exp, row.MailLabels)
+		row.MailVerdict, c.state.MailCarry = timeline.CompareMailsLate(exp, late, c.state.MailCarry, row.MailLabels)
 	} else {
 		row.MailVerdict = "not judged (scenario: ?)"
+		c.state.MailCarry = nil
 	}
 	row.StatusVerdict = map[string]string{}
 	dayOK := row.MailVerdict == "match" || !judged
