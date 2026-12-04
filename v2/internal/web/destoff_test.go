@@ -118,10 +118,10 @@ func TestSkippedDestOffRowIsNoFailure(t *testing.T) {
 	plain.StatusReason = nil
 
 	sc := scope{target: "cloud", fy: "FY26-27"}
-	if res := evalRow(now, sc, []store.Run{good, skipped}, false, false, 24*time.Hour, 6*time.Hour); res.colour != ColourGreen {
+	if res := evalRow(now, sc, []store.Run{good, skipped}, false, false, 24*time.Hour, 6*time.Hour, rowOpts{}); res.colour != ColourGreen {
 		t.Fatalf("hero with a dest_off row = %s %q, want green", res.colour, res.text)
 	}
-	if res := evalRow(now, sc, []store.Run{good, plain}, false, false, 24*time.Hour, 6*time.Hour); res.colour != ColourRed {
+	if res := evalRow(now, sc, []store.Run{good, plain}, false, false, 24*time.Hour, 6*time.Hour, rowOpts{}); res.colour != ColourRed {
 		t.Fatalf("control: hero with a plain MISSED row = %s, want red", res.colour)
 	}
 

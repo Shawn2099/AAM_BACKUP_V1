@@ -6,6 +6,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -19,6 +20,7 @@ import (
 	"aam/internal/core/faults"
 	"aam/internal/core/fy"
 	"aam/internal/core/maint"
+	"aam/internal/core/sched"
 	"aam/internal/core/status"
 	"aam/internal/report"
 	"aam/internal/store"
@@ -139,7 +141,11 @@ func heroGroups(rows []HeroRow) []heroGroup {
 		if !ok {
 			i = len(out)
 			index[row.Target] = i
-			out = append(out, heroGroup{Label: capFirst(faults.TargetPhrase(row.Target)), Off: row.Kind == "off"})
+			label := capFirst(faults.TargetPhrase(row.Target))
+			if row.Kind == "problem" {
+				label = "Open problems"
+			}
+			out = append(out, heroGroup{Label: label, Off: row.Kind == "off"})
 		}
 		out[i].Rows = append(out[i].Rows, row)
 	}
@@ -213,30 +219,13 @@ func statusPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now ti
 	if err != nil {
 		return statusPage{}, err
 	}
-	settings, incs, runs := snap.Settings, snap.Incidents, snap.Runs
-	fcfg, err := maint.FYConfig(cfg)
+	settings, runs := snap.Settings, snap.Runs
+
+	hero, err := heroFor(cfg, now, snap)
 	if err != nil {
 		return statusPage{}, err
 	}
-
 	targets := targetNames(cfg)
-	heroTargets := make([]HeroTarget, 0, len(targets))
-	for _, t := range targets {
-		ht := HeroTarget{Name: t, SourcePath: cfg.Source.Path}
-		ht.OffSince, ht.Off = snap.OffTargets[t]
-		if t == "nas" && cfg.NAS != nil {
-			ht.Schedule, ht.MaxHours = cfg.NAS.Schedule, cfg.NAS.MaxHours
-		} else if t == "cloud" {
-			ht.Schedule, ht.MaxHours = cfg.Cloud.Schedule, cfg.Cloud.MaxHours
-		}
-		heroTargets = append(heroTargets, ht)
-	}
-
-	hero := buildHeroFY(heroFYInput{
-		HeroInput:   HeroInput{Now: now, Targets: heroTargets, Settings: settings, Runs: runs, Incidents: incs},
-		FY:          fcfg,
-		InstalledAt: parseInstalledAt(settings[store.KeyInstalledAt]),
-	})
 	prompts := BuildPrompts(snap)
 	strip := BuildStrip(StripInput{Now: now, Targets: targets, Runs: runs})
 
@@ -268,6 +257,55 @@ func statusPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now ti
 		page.Strip = append(page.Strip, stripView{Label: capFirst(faults.TargetPhrase(row.Target)), Boxes: row.Boxes})
 	}
 	return page, nil
+}
+
+// heroFor builds the hero from the loaded snapshot. The status page and `aam status` both call it, so the two
+// always give the same answer.
+func heroFor(cfg *config.Config, now time.Time, snap PromptInput) (heroFYResult, error) {
+	fcfg, err := maint.FYConfig(cfg)
+	if err != nil {
+		return heroFYResult{}, err
+	}
+	targets := targetNames(cfg)
+	heroTargets := make([]HeroTarget, 0, len(targets))
+	for _, t := range targets {
+		ht := HeroTarget{Name: t, SourcePath: cfg.Source.Path}
+		ht.OffSince, ht.Off = snap.OffTargets[t]
+		if t == "nas" && cfg.NAS != nil {
+			ht.Schedule, ht.MaxHours = cfg.NAS.Schedule, cfg.NAS.MaxHours
+		} else if t == "cloud" {
+			ht.Schedule, ht.MaxHours = cfg.Cloud.Schedule, cfg.Cloud.MaxHours
+		}
+		heroTargets = append(heroTargets, ht)
+	}
+	return buildHeroFY(heroFYInput{
+		HeroInput:   HeroInput{Now: now, Targets: heroTargets, Settings: snap.Settings, Runs: snap.Runs, Incidents: snap.Incidents},
+		FY:          fcfg,
+		InstalledAt: parseInstalledAt(snap.Settings[store.KeyInstalledAt]),
+	}), nil
+}
+
+// StatusLines is the read-only text of the status page hero for `aam status`: the answer, then one line per
+// row. It reads the same snapshot and uses the same view as the dashboard, but writes nothing.
+func StatusLines(ctx context.Context, db *store.DB, cfg *config.Config, now time.Time) ([]string, error) {
+	d := ServerDeps{Store: db, Jobs: sched.Jobs}
+	snap, err := promptSnapshot(ctx, d, cfg, now)
+	if err != nil {
+		return nil, err
+	}
+	hero, err := heroFor(cfg, now, snap)
+	if err != nil {
+		return nil, err
+	}
+	lines := []string{"Am I protected? " + hero.Overall}
+	for _, row := range hero.Rows {
+		who := row.Target
+		if who == "" {
+			who = "-"
+		}
+		lines = append(lines, fmt.Sprintf("  %s | %s: %s (%s)", who, row.Label, row.Text, row.Colour))
+	}
+	return lines, nil
 }
 
 // promptViews converts the prompts to the template form. The scope line is "<target> <fy>".

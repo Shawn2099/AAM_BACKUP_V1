@@ -181,6 +181,18 @@ func ReasonAllowed(s Status, reason string) bool {
 	return reason == ""
 }
 
+// EmptyCurrentYear reports whether a pass that ended with s and reason found the current year's folder empty at
+// both ends. The pass counts as a good run, but it protects nothing, so the status page and the weekly report
+// show it amber (#36). It is no incident and sends no mail.
+func EmptyCurrentYear(s Status, reason string) bool {
+	return s == Success && reason == "nothing_to_do"
+}
+
+// EmptyYearText is the line shown for an empty current-year folder (#36).
+func EmptyYearText(year string) string {
+	return "Nothing to back up yet: the folder " + year + " is empty. Check that the source folder is the right one."
+}
+
 // Label returns the human-readable label for status s, reason, and lockedCount.
 func Label(s Status, reason string, lockedCount int) string {
 	switch s {
