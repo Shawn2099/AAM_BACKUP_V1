@@ -22,8 +22,10 @@ ops = []      # (date, at, action, params, comment)
 rows = {}     # date -> dict(mails=[...], nas=..., cloud=..., note=...)
 
 
-def ev(date, at, actor, event, params=None, c=""):
-    events.append((date, at, actor, event, params or {}, c))
+def ev(date, at, actor, event, params=None, c="", deliberate=False):
+    # deliberate: the event's start or end is meant to lie within 2 minutes of a program timer (the timer lint,
+    # scenario.TimerClashes, does not report it); the expectation must not depend on which comes first.
+    events.append((date, at, actor, event, params or {}, c, deliberate))
 
 
 def op(date, at, action, params=None, c=""):
@@ -133,17 +135,17 @@ row("2027-05-14", mails=["AAM-DEL-01", "AAM-DEL-01"], note="held DEL-01 sent onc
 ev("2027-05-20", "12:00", "clock", "back", {"by": "-2d"}, "clock behind the last good time")
 ev("2027-05-20", "13:00", "clock", "fix", {})
 row("2027-05-20", mails=["AAM-CLK-03", "RESOLVED:AAM-CLK-03"])
-ev("2027-06-04", "20:00", "server", "internet_down", {"hours": 60.0}, "internet down for a weekend (L05)")
+ev("2027-06-04", "20:00", "server", "internet_down", {"hours": 59.75}, "internet down for a weekend (L05); back at 07:45 Monday, clear of the 07:00 watchdog check and the 08:00 weekly report (timer lint)")
 for d in ["2027-06-04", "2027-06-05", "2027-06-06"]:
     row(d, cloud="AAM-CLD-01")
-row("2027-06-07", mails=["AAM-CLD-01", "AAM-SYS-03", "RESOLVED:AAM-CLD-01", "~RESOLVED:AAM-SYS-03"], note="held mails after 08:00; catch-up")
+row("2027-06-07", mails=["AAM-CLD-01", "AAM-SYS-03", "RESOLVED:AAM-CLD-01", "~RESOLVED:AAM-SYS-03"], note="held mails after 07:45; catch-up")
 op("2027-06-21", "10:00", "set_schedule", {"target": "nas", "schedule": "manual"}, "NAS manual only (P165)")
 for d in span("2027-06-21", "2027-07-04"):
     row(d, nas="none")
 op("2027-06-28", "10:30", "run_now", {"target": "nas"}, "operator Run now while manual")
 row("2027-06-28", nas="ok")
 op("2027-07-05", "10:00", "set_schedule", {"target": "nas", "schedule": "daily 23:00"}, "NAS daily again")
-ev("2027-07-14", "23:01", "server", "update_restart", {"pause_min": 3.0}, "update restart inside the window")
+ev("2027-07-14", "23:01", "server", "update_restart", {"pause_min": 3.0}, "update restart inside the window", deliberate=True)
 op("2027-08-02", "10:00", "set_budget", {"target": "nas", "hours": 2}, "settings change: budget")
 op("2027-08-16", "10:00", "set_budget", {"target": "nas", "hours": 7}, "settings change back")
 ev("2027-08-30", "11:00", "office", "rename_year_folder", {"from": "FY 27-28", "to": "FY 27-28 old"}, "year folder renamed for real (P78)")
@@ -182,7 +184,7 @@ row("2028-01-02", mails=["?"], note="return: FY28-29 step on return (FY-10), cat
 ev("2028-01-12", "16:00", "office", "mass_delete", {"files": 40, "year": "FY 27-28"}, "deletion mistake #4")
 row("2028-01-12", mails=["AAM-DEL-01", "AAM-DEL-01"])
 ev("2028-01-17", "22:50", "server", "off", {"hours": 7.13}, "server off until 05:58: the night has no budget left (L04)")
-ev("2028-01-18", "05:58", "server", "on", {})
+ev("2028-01-18", "05:58", "server", "on", {}, deliberate=True)
 row("2028-01-17", nas="budget", cloud="budget", note="MISSED budget for both open years; no mail (P201); counts as progress")
 ev("2028-02-07", "11:00", "office", "bad_name", {"kind": "space", "year": "FY 27-28"})
 row("2028-02-07", mails=["AAM-NAM-01"])
@@ -214,7 +216,7 @@ for d in span("2028-06-15", "2028-07-06"):
 row("2028-06-15", mails=["AAM-NAS-01"])
 row("2028-06-16", mails=["~AAM-SYS-03"])
 row("2028-07-07", mails=["RESOLVED:AAM-NAS-01", "~RESOLVED:AAM-SYS-03"])
-ev("2028-09-18", "23:02", "server", "update_restart", {"pause_min": 3.0})
+ev("2028-09-18", "23:02", "server", "update_restart", {"pause_min": 3.0}, deliberate=True)
 ev("2028-09-20", "09:00", "clock", "drift", {"per_day": "+3m"}, "slow drift, under an hour: nothing wrong")
 ev("2028-10-08", "09:00", "clock", "fix", {})
 ev("2028-10-10", "22:00", "server", "internet_down", {"hours": 10.0})
@@ -242,7 +244,7 @@ def tparams(p):
 out = []
 w = out.append
 w(open(__file__.replace("l20_calendar.py", "l20_header.toml"), encoding="utf-8").read().rstrip() + "\n")
-for (date, at, actor, event, params, c) in sorted(events, key=lambda e: (e[0], e[1])):
+for (date, at, actor, event, params, c, deliberate) in sorted(events, key=lambda e: (e[0], e[1])):
     w("")
     if c:
         w(f"# {date}: {c}")
@@ -253,6 +255,8 @@ for (date, at, actor, event, params, c) in sorted(events, key=lambda e: (e[0], e
     w(f'event = "{event}"')
     if params:
         w(f"params = {tparams(params)}")
+    if deliberate:
+        w("deliberate = true")
 for (date, at, action, params, c) in sorted(ops, key=lambda e: (e[0], e[1])):
     w("")
     if c:

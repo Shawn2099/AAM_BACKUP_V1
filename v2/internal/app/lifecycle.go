@@ -35,8 +35,11 @@ const serviceAccepts = winsys.AcceptStop | winsys.AcceptShutdown | winsys.Accept
 
 // Options configures RunLifecycle for testing or production.
 type Options struct {
-	Paths    paths.Paths
-	Now      func() time.Time
+	Paths paths.Paths
+	Now   func() time.Time
+	// Mono is the machine's running time, the partner of Now (lab.MonoFunc). Nil: the process's own
+	// monotonic clock.
+	Mono     func() time.Duration
 	EventLog interface {
 		Info(id int, msg string) error
 		Warning(id int, msg string) error
@@ -193,7 +196,11 @@ func Execute(opts Options, _ []string, r <-chan winsys.ChangeRequest, s chan<- w
 		log.Info("database migrations applied", applog.KeyEvent, applog.EvMigration, "applied", rep.Applied, "pre_backup", rep.PreMigration)
 	}
 
-	a, err := compose(opts.Paths, cfg, sec, log, db, nowFn, el, executeSeams)
+	seams := executeSeams
+	if opts.Mono != nil {
+		seams.mono = opts.Mono
+	}
+	a, err := compose(opts.Paths, cfg, sec, log, db, nowFn, el, seams)
 	if err != nil {
 		log.Error("app composition failed", applog.KeyEvent, applog.EvStartupStep, "step", 5, "err", err.Error())
 		sendStatus(winsys.Status{State: winsys.StateStopped, ExitCode: 1, ServiceSpecific: true})

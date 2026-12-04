@@ -129,6 +129,10 @@ type Event struct {
 	Actor  string         `toml:"actor"`
 	Event  string         `toml:"event"`
 	Params map[string]any `toml:"params"`
+	// Deliberate marks an event whose start or end is meant to lie close to a program timer (an update restart
+	// one minute into the window, a server that comes on two minutes before the 06:00 stop). The timer lint
+	// (TimerClashes) does not report it. The scenario's expectations must not depend on which comes first.
+	Deliberate bool `toml:"deliberate"`
 }
 
 // Operator is the person at the dashboard.

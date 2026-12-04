@@ -164,40 +164,82 @@ func WriteAtomic(path string, b []byte) error {
 
 // ---------- the clock offset file ----------
 
-// The offset file holds one integer: the lab date offset in whole seconds (lab date = real clock + offset),
-// as ASCII decimal with an optional sign and a trailing newline, for example "2592000\n". The harness
-// replaces it atomically; a reader reads the whole file on every use.
+// The offset file holds one line of two integers in whole seconds, ASCII decimal with an optional sign,
+// separated by one blank, and a trailing newline, for example "2595600 2592000\n":
+//
+//   - the program offset: the date the program sees = real clock + program offset (true offset + the
+//     scenario's clock skew);
+//   - the true offset: the true lab date = real clock + true offset. The lab build's running-time clock
+//     (lab.MonoFunc) follows its changes, so a time-lapse skip is not a clock jump while a clock event is
+//     (H2, docs/HARNESS.md section 1).
+//
+// Both are in one file, written by one rename and read in one read, so a reader never pairs a program
+// offset with a true offset from another write. The older one-number form ("2592000\n", program offset
+// only) is still read; a lab build then counts running time in real time (every skip looks like a clock
+// jump). The harness replaces the file atomically; a reader reads the whole file on every use.
 
-// WriteOffset writes the offset file atomically. The offset is truncated to whole seconds.
-func WriteOffset(path string, d time.Duration) error {
-	return WriteAtomic(path, []byte(strconv.FormatInt(int64(d/time.Second), 10)+"\n"))
+// WriteOffsets writes the offset file atomically. Both offsets are truncated to whole seconds.
+func WriteOffsets(path string, prog, trueOff time.Duration) error {
+	line := strconv.FormatInt(int64(prog/time.Second), 10) + " " + strconv.FormatInt(int64(trueOff/time.Second), 10) + "\n"
+	return WriteAtomic(path, []byte(line))
 }
 
-// ReadOffset reads the offset file. It returns an error for a missing, empty or malformed file (the lab
-// build then uses offset 0 and logs a fault; the harness treats it as an error).
+// Offsets is the content of the offset file.
+type Offsets struct {
+	Program time.Duration
+	True    time.Duration // valid when HasTrue
+	HasTrue bool          // false for the older one-number file
+}
+
+// ReadOffset reads the offset file and returns the program offset. It returns an error for a missing,
+// empty or malformed file (the lab build then uses offset 0 and logs a fault; the harness treats it as an
+// error).
 func ReadOffset(path string) (time.Duration, error) {
+	o, err := ReadOffsets(path)
+	return o.Program, err
+}
+
+// ReadOffsets reads both offsets of the offset file.
+func ReadOffsets(path string) (Offsets, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return 0, err
+		return Offsets{}, err
 	}
-	return ParseOffset(b)
+	return ParseOffsets(b)
 }
 
-// ParseOffset parses offset file contents.
+// ParseOffset parses offset file contents and returns the program offset.
 func ParseOffset(b []byte) (time.Duration, error) {
-	s := strings.TrimSpace(string(b))
-	if s == "" {
-		return 0, errors.New("labfile: empty offset file")
+	o, err := ParseOffsets(b)
+	return o.Program, err
+}
+
+// ParseOffsets parses offset file contents: one or two integers (see above).
+func ParseOffsets(b []byte) (Offsets, error) {
+	f := strings.Fields(string(b))
+	if len(f) == 0 {
+		return Offsets{}, errors.New("labfile: empty offset file")
 	}
-	n, err := strconv.ParseInt(s, 10, 64)
-	if err != nil {
-		return 0, fmt.Errorf("labfile: offset %q is not an integer number of seconds", s)
+	if len(f) > 2 {
+		return Offsets{}, fmt.Errorf("labfile: offset file %q holds more than two numbers", strings.TrimSpace(string(b)))
 	}
 	const limit = 200 * 365 * 24 * 3600 // two hundred years either way
-	if n > limit || n < -limit {
-		return 0, fmt.Errorf("labfile: offset %d s is out of range", n)
+	var o Offsets
+	for i, s := range f {
+		n, err := strconv.ParseInt(s, 10, 64)
+		if err != nil {
+			return Offsets{}, fmt.Errorf("labfile: offset %q is not an integer number of seconds", s)
+		}
+		if n > limit || n < -limit {
+			return Offsets{}, fmt.Errorf("labfile: offset %d s is out of range", n)
+		}
+		if i == 0 {
+			o.Program = time.Duration(n) * time.Second
+		} else {
+			o.True, o.HasTrue = time.Duration(n)*time.Second, true
+		}
 	}
-	return time.Duration(n) * time.Second, nil
+	return o, nil
 }
 
 // ---------- reading back (for tests and for `aamsim cleanup`, which must work after a crash) ----------

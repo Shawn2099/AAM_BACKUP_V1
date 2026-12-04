@@ -33,7 +33,7 @@ From the repo root:
 - Golden files: `-update` rewrites them (refused when `CI=1`). Only packages that import `testsupport/goldens` or define the flag accept it.
 - Tests needing real things are gated and otherwise skip or are not compiled: build tag `integration` (network, GCS, NAS; `AAM_INT_*` / `AAM_TEST_*` variables, listed at the top of each test file), or `AAM_TEST_RCLONE=<path to rclone.exe>`.
 - Build tag `testseams` enables the `AAM_HOME` and `AAM_TOOL_RCLONE` overrides on Windows. Release builds must ignore them.
-- `internal/rclone/locked_proof_windows_test.go` currently fails on purpose when `AAM_TEST_RCLONE` is set (see `docs/archive/LOCKED_FILES_PROOF.md`).
+- `internal/rclone/locked_proof_windows_test.go` (gated by `AAM_TEST_RCLONE`) is the real-rclone proof of P70: an exclusively opened or byte-range-locked source file is skipped and named, deletions and other files go on, and the pass ends SKIPPED_FILES. It passes. It runs the product's own pass pieces, skip rerun included, on the live drive. ACL deny is not tested (F6). Older findings: `docs/archive/LOCKED_FILES_PROOF.md`.
 
 ### Live-box simulator
 

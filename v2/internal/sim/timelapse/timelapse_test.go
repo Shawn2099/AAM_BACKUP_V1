@@ -60,17 +60,21 @@ func TestSchedulePointsWithSkew(t *testing.T) {
 // fakeEnv is a fake real clock: Sleep advances it.
 type fakeEnv struct {
 	real    time.Time
-	written []time.Duration
+	written []time.Duration // program offsets written
+	trues   []time.Duration // true offsets written with them
 	obs     Observation
 	sleeps  time.Duration
 }
 
 func (f *fakeEnv) env(points []Point) Env {
 	return Env{
-		RealNow:     func() time.Time { return f.real },
-		Sleep:       func(d time.Duration) { f.real = f.real.Add(d); f.sleeps += d },
-		WriteOffset: func(d time.Duration) error { f.written = append(f.written, d); return nil },
-		Observe:     func() Observation { return f.obs },
+		RealNow: func() time.Time { return f.real },
+		Sleep:   func(d time.Duration) { f.real = f.real.Add(d); f.sleeps += d },
+		WriteOffset: func(d, tr time.Duration) error {
+			f.written, f.trues = append(f.written, d), append(f.trues, tr)
+			return nil
+		},
+		Observe: func() Observation { return f.obs },
 		Points: func(a, b time.Time) []Point {
 			var out []Point
 			for _, p := range points {
@@ -153,6 +157,38 @@ func TestClockEvents(t *testing.T) {
 	tr, sk, _, _ := c.Offsets()
 	if last != (tr + sk).Truncate(time.Second) {
 		t.Fatalf("file %v != true+skew %v", last, tr+sk)
+	}
+}
+
+// TestOffsetFileCarriesTrueOffset (H2): every write carries the true offset with the program offset. A skip
+// moves both by the same amount; a clock event (jump, cmos, drift) and a fix move only the program offset.
+func TestOffsetFileCarriesTrueOffset(t *testing.T) {
+	f := &fakeEnv{real: time.Date(2025, 6, 1, 12, 0, 0, 0, time.UTC)}
+	c, _ := New(f.env(nil), lab(9, 0), false)
+	last := func() (prog, tr time.Duration) { return f.written[len(f.written)-1], f.trues[len(f.trues)-1] }
+	p0, t0 := last()
+	if p0 != t0 {
+		t.Fatalf("start: program %v true %v", p0, t0)
+	}
+	c.SleepUntil(lab(19, 0))
+	p1, t1 := last()
+	if t1-t0 != 10*time.Hour || p1-p0 != 10*time.Hour {
+		t.Fatalf("skip of 10 h moved program %v true %v", p1-p0, t1-t0)
+	}
+	for _, j := range []time.Duration{30 * 24 * time.Hour, -2 * 24 * time.Hour} {
+		_ = c.Jump(j)
+		p, tr := last()
+		if tr != t1 || p != t1+j {
+			t.Fatalf("jump %v: program %v true %v (true before %v)", j, p, tr, t1)
+		}
+		_ = c.Fix()
+		if p, tr = last(); tr != t1 || p != t1 {
+			t.Fatalf("fix after %v: program %v true %v", j, p, tr)
+		}
+	}
+	_ = c.SetProgramDate(time.Date(2019, 1, 1, 0, 0, 0, 0, ist))
+	if _, tr := last(); tr != t1 {
+		t.Fatalf("cmos moved the true offset: %v", tr)
 	}
 }
 

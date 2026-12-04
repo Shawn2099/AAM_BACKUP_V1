@@ -87,14 +87,51 @@ func (p Plan) NASMainUNC() string {
 	return p.NASUNC() + `\main`
 }
 
-// PurgeRoots are the folders `cleanup --purge` removes: the lane's harness folder, the source's parent and
-// the NAS folder's parent; for a remote NAS the lane's own folder on the share, never its parent (the share).
+// PurgeRoots are the folders `cleanup --purge` removes, and the roots the ledger allows paths under (the
+// harness folder, the source's parent, the NAS folder's parent; for a remote NAS the lane's own folder on the
+// share, never its parent, the share). Every entry is the lane's own folder, named for the lane (PurgeAllowed).
+// New roots are appended, never inserted: tests and callers index the first three.
+//
+// A remote-NAS lane also keeps its cloud stand-in on the destination drive, under <Dest>\<short>\cloud
+// (a stand-in lane has it inside the NAS folder's parent, which is the same <Dest>\<short>). That folder is
+// the fourth root: without it the ledger refused every cloud event of a remote lane (internet_down, H6).
 func (p Plan) PurgeRoots() []string {
 	nas := filepath.Dir(p.NASDir)
 	if p.NASRemote {
 		nas = p.NASDir
 	}
-	return []string{p.Base, filepath.Dir(p.Source), nas}
+	roots := []string{p.Base, filepath.Dir(p.Source), nas}
+	if cloudLane := filepath.Dir(p.CloudRoot); !strings.EqualFold(filepath.Clean(cloudLane), filepath.Clean(nas)) {
+		roots = append(roots, cloudLane)
+	}
+	return roots
+}
+
+// PurgeAllowed reports whether d is one of the plan's purge roots and really is the lane's own folder: the
+// harness base folder, the remote lane folder on the share, or a folder named for the lane itself. A drive
+// root, a share root, `aam_sim` itself or another lane's folder is never allowed, whatever the plan says.
+func (p Plan) PurgeAllowed(d string) bool {
+	cd := filepath.Clean(d)
+	if strings.Contains(d, "..") || cd == "" || cd == "." || filepath.Dir(cd) == cd {
+		return false
+	}
+	listed := false
+	for _, r := range p.PurgeRoots() {
+		if strings.EqualFold(filepath.Clean(r), cd) {
+			listed = true
+		}
+	}
+	if !listed {
+		return false
+	}
+	switch {
+	case strings.EqualFold(cd, filepath.Clean(p.Base)):
+		return true
+	case p.NASRemote && strings.EqualFold(cd, filepath.Clean(p.NASDir)):
+		// \host\shaream_sim...: UseRemoteNAS checked the name; the share root has no folder part.
+		return strings.HasPrefix(strings.ToLower(filepath.Base(cd)), "aam_sim") && !strings.EqualFold(cd, filepath.Clean(p.NASShareRoot))
+	}
+	return strings.EqualFold(filepath.Base(cd), p.Short)
 }
 
 var shortRe = regexp.MustCompile(`^(L[0-9]{2}[A-Za-z0-9]*)`)

@@ -98,6 +98,10 @@ type DayRow struct {
 	Health        string            `json:"health,omitempty"`         // the overseer's line
 	RealMin       float64           `json:"real_min,omitempty"`       // real minutes this lab day took
 	Boundary      string            `json:"boundary,omitempty"`       // chunk start, retry, holds in the day
+	// Timing is the harness-timing check (audit F2): job rows that started late or were closed past their
+	// deadline because the time-lapse skipped a product timer. Any line makes the day DAY INVALID: it says
+	// nothing about the product.
+	Timing []string `json:"timing,omitempty"`
 }
 
 // Difference is one line below the table.

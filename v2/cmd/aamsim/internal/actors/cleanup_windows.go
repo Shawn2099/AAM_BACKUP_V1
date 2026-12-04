@@ -15,6 +15,7 @@ import (
 	"aam/cmd/aamsim/internal/win"
 	"aam/internal/sim/labfile"
 	"aam/internal/sim/ledger"
+	"aam/internal/sim/rehearse"
 )
 
 // LedgerPath is the lane's cleanup ledger.
@@ -22,12 +23,7 @@ func LedgerPath(p labfile.Plan) string { return filepath.Join(p.Base, "ledger.js
 
 // GuardFor returns the ledger guard of a plan.
 func GuardFor(p labfile.Plan) ledger.Guard {
-	return ledger.Guard{
-		Prefix:     p.Prefix,
-		Roots:      p.PurgeRoots(),
-		LabService: p.ServiceName,
-		LabTask:    p.TaskName,
-	}
+	return rehearse.GuardFor(p) // one definition: the dry play (internal/sim/rehearse) checks the same guard
 }
 
 // Cleanup undoes every outstanding ledger entry of the lane, newest first. It needs only the plan, so it
@@ -92,7 +88,7 @@ func Cleanup(p labfile.Plan, purge bool, log func(string, ...any)) ([]string, er
 	if purge {
 		for _, d := range p.PurgeRoots() {
 			// A remote NAS lane folder (\\host\share\aam_sim...) was checked by labfile.UseRemoteNAS.
-			if !strings.Contains(strings.ToLower(d), `\aam_sim\`) && !(p.NASRemote && d == p.NASDir) {
+			if !p.PurgeAllowed(d) || (!strings.Contains(strings.ToLower(d), `\aam_sim\`) && !(p.NASRemote && d == p.NASDir)) {
 				lines = append(lines, "purge refused for "+d)
 				continue
 			}

@@ -175,3 +175,61 @@ func (s *Scenario) Window(e Event, n int) (from, to time.Time, ok bool) {
 
 // JudgeAtDuration is JudgeAt as a duration after midnight.
 func (s *Scenario) JudgeAtDuration() time.Duration { return time.Duration(s.JudgeAt()) * time.Minute }
+
+// destDownEvents are the state events that take a destination away from the lab program, by target.
+var destDownEvents = map[string]map[string]map[string]bool{
+	"nas":   {"nas": {"unreachable": true, "share_missing": true, "no_wake": true}},
+	"cloud": {"cloud": {"unreachable": true, "key_removed": true}, "server": {"internet_down": true}},
+}
+
+// RunSpan is the span of the night's run of a target: from its scheduled start on lab day n to the end of
+// the program's night window (06:00 when none is set) the next morning.
+func (s *Scenario) RunSpan(target string, n int) (from, to time.Time) {
+	startMin, endMin := 23*60, 6*60
+	for _, sc := range s.Program.Schedules {
+		if sc.Target == target {
+			if m, err := ParseHHMM(sc.At); err == nil {
+				startMin = m
+			}
+			break
+		}
+	}
+	if m, err := ParseHHMM(s.Program.Window.End); err == nil && s.Program.Window.End != "" {
+		endMin = m
+	}
+	return s.DayDate(n).Add(time.Duration(startMin) * time.Minute), s.DayDate(n + 1).Add(time.Duration(endMin) * time.Minute)
+}
+
+// DestDown reports whether a scenario event keeps the target's destination away from the program during the
+// night's run of lab day n (RunSpan). The judge uses it to tell a run that was expected not to copy from one
+// that failed with the destination up (docs/reviews/2026-12-04_stage1_fixplan_review.md, H4; P230).
+func (s *Scenario) DestDown(target string, n int) bool {
+	from, to := s.RunSpan(target, n)
+	for _, e := range s.Events {
+		if !destDownEvents[target][e.Actor][e.Event] {
+			continue
+		}
+		first, last, err := s.EventDays(e.Day, e.Days)
+		if err != nil {
+			continue
+		}
+		for d := first; d <= last; d++ {
+			if wf, wt, ok := s.Window(e, d); ok && wf.Before(to) && from.Before(wt) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// IsCheckNight reports whether the weekly check falls on the date (Program.CheckDays are weekday names).
+func (s *Scenario) IsCheckNight(date time.Time) bool {
+	wd := strings.ToLower(date.Weekday().String())
+	for _, d := range s.Program.CheckDays {
+		d = strings.ToLower(strings.TrimSpace(d))
+		if len(d) >= 3 && strings.HasPrefix(wd, d[:3]) {
+			return true
+		}
+	}
+	return false
+}
