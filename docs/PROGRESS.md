@@ -1,28 +1,35 @@
 # Progress: the live pick-up page
 
-Last updated 2026-12-04 16:08 (box time) by the docs agent (Claude, for the main session). A new session reads this page first, then `CONTEXT.md`.
+Last updated 2026-12-04 17:08 (box time) by the docs agent (Claude, for the main session). A new session reads this page first, then `CONTEXT.md`.
 
-State of the code: branch `aam-rclone-go`, head `600998f`, CI green there (`tools/ci.ps1`, sim-tagged tests, livebox vet). Version 1 is not releasable yet: no release gate is met (`V1_READINESS.md`). Feature freeze is in force (P217).
+State of the code: branch `aam-rclone-go`, head `370b323`, CI green there (`tools/ci.ps1`, sim-tagged tests, livebox vet). Version 1 is not releasable yet: no release gate is met (`V1_READINESS.md`). Feature freeze is in force (P217).
 
 ## Right now
 
 | What | Where | Status file | Ends | How to stop |
 |---|---|---|---|---|
-| L20b, stage-1 rerun of the two-year lane, lab days 1 to 14. Kit `lab-85870eb`, so it does NOT have today's three fixes | Trial box `innoviztawinserver2016`, detached since 14:15 | `C:\aam_sim\L20b\launcher\L20b_two_year_remote_status.txt` | About 19:30 box time (night 5 has mail down 12 h, so it is slow by design). Holds 22:30 to 03:00 | Write `C:\aam_sim\L20b\stop.request` (see `experiments/L20_README.md`, "Pause, resume, stop"). Never `cleanup --purge` |
-| Scale test P210, branch `scale-test` (`bea6a42`, pushed, not merged) | Trial box, `E:\aam_scale` | `E:\aam_scale\launcher\status.txt` | Hard stop 21:50 tonight. Resumes 2026-12-05 08:00 by task `AamLab_SCALE_launcher_am` | Write `E:\aam_scale\stop.request`; `Disable-ScheduledTask AamLab_SCALE_launcher_am` to cancel tomorrow's start (scale-test branch `experiments/SCALE_README.md`) |
-| Branch `g8-r6-r8-i4`: findings R6, R8, I4 and the flaky `TestH2OffsetsWriterAndReader` | Dev PC | The agent's report | 21:45 at the latest | Not by hand; the coordinator merges it after the gates |
-| Build of the stage-2 kit for lane L20c, and `experiments/2026-12-04_client_shape.md` | Dev PC | The agent's report | 21:45 at the latest | Not by hand |
+| L20b, stage-1 rerun of the two-year lane, lab days 1 to 14. Kit `lab-85870eb`, so it does NOT have the afternoon fixes | Trial box `innoviztawinserver2016`, detached since 14:15 | `C:\aam_sim\L20b\launcher\L20b_two_year_remote_status.txt` | Still in lab night 5 at 17:07 (mail down 12 h by design; the scale audit shares the disk). Day 14 expected about 19:30 to 20:30. Holds 22:30 to 03:00 | Write `C:\aam_sim\L20b\stop.request` (see `experiments/L20_README.md`, "Pause, resume, stop"). Never `cleanup --purge` |
+| Scale test P210, branch `scale-test` (`bea6a42`, pushed, not merged). Weekly NAS audit running since 16:48 | Trial box, `E:\aam_scale` | `E:\aam_scale\launcher\status.txt` | Hard stop 21:50 tonight. Cloud steps from 2026-12-05 08:00 by task `AamLab_SCALE_launcher_am` | Write `E:\aam_scale\stop.request`; `Disable-ScheduledTask AamLab_SCALE_launcher_am` to cancel tomorrow's start (scale-test branch `experiments/SCALE_README.md`) |
+| Branch `fix-install-hygiene`: P245 long paths in the installer and doctor, NAS user `HOST\user` (F1), queued-retry block (F2), A10, A11, A7 | Dev PC | The agent's report | Still being built | Not by hand; the coordinator merges it after the gates |
 | 14-night real test (gate G4), service `AamBackup` | Trial box | Morning check list in `experiments/2026-12-04_trial_14night_deploy.md` | Night 1 is tonight, 2026-12-04 23:00. Nights run to about 2026-12-18 | Do not stop or restart it in the night window |
 
-L20b so far (status file, read 15:50): day 1 DAY DIFF (finding A1, fixed since); days 2 and 3 DAY DIFF only on RESOLVED mails (extra mails; under the owner's rule these are notes now, but L20b runs the older judge); day 4 DAY INVALID (clock seam, fixed since; false AAM-CLK-03). The periodic evidence copy at 15:45 failed with Win32 1219 (two user names to the dev PC share); the copies at 14:45 and 15:15 worked. Not yet looked into.
+L20b so far (status file, read 15:50): day 1 DAY DIFF (finding A1, fixed since); days 2 and 3 DAY DIFF only on RESOLVED mails (extra mails; under the owner's rule these are notes now, but L20b runs the older judge); day 4 DAY INVALID (clock seam, fixed since; false AAM-CLK-03). The periodic evidence copies at 15:45 and 16:15 failed with Win32 1219 (two user names to the dev PC share); the copies at 14:45, 15:15 and from 16:45 on worked.
 
-## Just finished (merged and pushed on `aam-rclone-go` after the handoff, all with a Fable review)
+## Just finished (merged and pushed on `aam-rclone-go` this afternoon, with their hashes)
 
 | Commit | What |
 |---|---|
-| `a8d26bb` | `l20-stage2-prep`: year-state oracle (F9); lateness judged across time-lapse skips; explicit statuses in the calendar; only a MISSING alert mail makes a day DIFF (extra, duplicate or late mails are notes: owner rule "keep it simple, duplicate mails are fine, core backup first"); sim checks in CI; no `vss_disabled` in L20 and it refuses where `AamBackup` exists. Accept-and-retire is not played in L20: `TestFY405_AcceptAndRetire` and `TestCLI024M4_RetireFolderHeldRealRunner` cover it |
-| `32f3050` (with `0895933`, `02f12ce`) | `fix-a1-open-grown`: the quick check looks up each copied file (`--no-traverse`). A file held open and grown in a VSS snapshot no longer fails AAM-CHK-01; before, a year's final backup could have been held. Write-up `experiments/2026-12-04_a1_open_grown_file.md`; ARCHITECTURE updated (`8a54294`) |
-| `f36138a` (with `b5b4d0f`, `600998f`) | `clock-seam-fix`: a schedule point's real-speed window closes only after a tick that saw the point has returned. The time-lapse no longer skips inside the 05:00 tick (the false CLK-03 of L20b day 4) |
+| `cf782d0` (`5820e8f`) | `proof-real-bucket`: INT-CLD-006 real-bucket core path passes (sync, deletions, tracked rename, quick check, full check, repair, clean recheck; proofs 7, 14, 17). Test and docs only |
+| `f2c57da` (`c61c7d6`, `4fdce15`) | `proof-long-paths`: paths of 259 to 400 characters pass end to end (Server 2016 mode included). Test and docs only |
+| `4e4c867` | `client-install-pack`: survey pre-filled from the client report (figures only), year-folders guide, install-day checklist, prerequisites in line with P234 to P240 |
+| `21119f9`, `11fab33`, `2f5baf5` | Owner decisions P241 to P243 (year folders required, program data out of scope, FY concept only), P244 (upgrade does not wait for a running backup), P245 (installer enables Windows long paths; doctor reports it) |
+| `abd8384` (`55ded6f`, `2b4131c`, `ce739d4`) | `g8-r6-r8-i4`: R6 no longer applies (test), R8 fixed, I4 upgrade runs the quick doctor (wait waived, P244), flaky H2 test fixed. G8 has no HIGH or MEDIUM open |
+| `98ac6af` (`198c900`, `74ceb09`) | `trial-restore-adopt`: detached scripts for the restore trial and the hand-first-upload and adopt trial. Written, not run (`TRIAL_RESTORE_ADOPT_README.md`) |
+| `666589c` (`d783212`) | `g7-release-checks`: CI and govulncheck pass; release build has no lab code (0 hits); testseams tests pass. G7 checks pass on the dev PC |
+| `f82aec1` (`76712d1`, `648b2b6`, `f9e7445`) | `install-docs-fixes`: install path corrected after the Fable read; build stamps commit and date into `aam version` |
+| `7ca32e2` (`0b7214b`) | `fix-lab005-flake`: LAB005 and the tick-done test no longer count real time between two clock samples (test only) |
+| `71966a5` (`38fc085`, `f91aaac`) | `upgrade-night7`: UPG-1 fixed (a failed upgrade keeps the last good `aam.exe.prev`); night-7 rehearsal and real upgrade scripts with go/no-go and rollback (`NIGHT7_UPGRADE_README.md`) |
+| `370b323` (`7ba3e72`, `d59082b`) | `fix-core-lows`: R1-12 fixed (a failed year-name write stops the pass before copying; a stop there ends ABANDONED); B9, R1-14 pinned by tests (already fixed); B4 source junction copied, year-folder junction fails closed |
 
 Earlier today (before the handoff): fix-clock-pb `3623446`, sim-honesty-f1-f8 `d2112b3`, and the list in `STATUS.md`, top section.
 
@@ -30,21 +37,26 @@ Earlier today (before the handoff): fix-clock-pb `3623446`, sim-honesty-f1-f8 `d
 
 | # | Step | Who | Exit evidence |
 |---|---|---|---|
+| a | After `fix-install-hygiene` merges: on a domain controller, do not delete the `AamBackupSvc` domain account (report it instead); remove the wizard's "whole folder or drive" option (P241) | Agent, Fable review | Both fixes merged, with tests |
+| b | Triage L20b tonight, on files and statuses (not on mails alone) | Main session or an agent, read-only first | Row 2 below |
+| c | Scale results and the P210 speed-up decision (being read now) | Main session | Decision written into `DECISIONS.md`; scale write-up (row 3) |
 | 1 | Morning check of real night 1 (2026-12-05) | Main session or an agent, read-only | The deploy doc's checklist ticked in `experiments/2026-12-04_trial_14night_deploy.md`; both destinations SUCCESS |
 | 2 | Triage L20b on files and statuses (not on mails alone); judge what was a product fault and what a stale expectation | Opus agent, Fable review | A triage note under `reviews/`, tracker rows updated |
 | 3 | Scale test write-up `experiments/2026-12-05_scale_test.md` (still a skeleton). Findings so far: F1 (Win32 1312 with a bare user name; `HOST\user` works), F2 (a QUEUED retry row blocks a foreground run) | Agent, after the cloud steps finish | Write-up with timings from `E:\aam_scale\evidence\collect\timings.md`; branch merged after review |
-| 4 | New kit, then L01 canary, then stage 2 as new lane L20c from day 1 (14 days, then extend to 731) | Agent builds the kit; main session approves each extension | Kit on the box; L01 passes; L20c day table judged |
+| 4 | New kit, rebuilt from the current head (the kit `lab-600998f` at the scratchpad is older), then L01 canary, then stage 2 as new lane L20c from day 1 (14 days, then extend to 731) | Agent builds the kit; main session approves each extension | Kit on the box; L01 passes; L20c day table judged |
 | 5 | Restore trials and hand first upload, then adopt (`aam decide adopt_target`) | Agent | Write-up in `experiments/`; gaps 5 and 14 of `V1_READINESS.md` closed |
 | 6 | Night-7 upgrade of the 14-night install, about Thu 2026-12-10, 10:00 to 13:00 (P216) | Main session, with the owner's rules for the box | Upgrade log; nights before and after both count (G4, G6) |
 | 7 | L02 and L00 (by the pass rule of `ACCEPTANCE.md` 6a) | Agent | Passed lanes recorded |
 | 8 | After night 14: clean install on the trial box, Defender scan, then the domain-controller test (P237, P238, P209) | Main session | Install and scan write-ups; DC test write-up |
 | 9 | Final build, release checks (G7), client install with proof 5 (NAS wake and shutdown) last (P235) | Main session | `RUNBOOK.md` followed; gates met |
 
-Findings R6, R8, I4 and the G8 line are being changed on `g8-r6-r8-i4`; do not edit those rows elsewhere.
+Findings R6, R8, I4 and G8 are merged (`abd8384`, tracker updated in `ce739d4`).
 
 ## Open questions for the owner
 
 For the client (survey, before install): their report (June 2026) shows no top-level year folders on D: (year-style names sit 2 or more levels down, 79% of files under them) and about 366 GB, 15 times the scale test's bytes (`experiments/2026-12-04_client_shape.md`). Year mode needs `FY…` folders at the source root: the move to year folders (P173) must be done before install (P241). Confirm with the client.
+
+For the owner: first upload = the current year folder only; older years go to a separate one-time Archive upload (as written in RUNBOOK section 6). Confirm.
 
 For the owner, low priority: was P201 (the morning check is per open year; mail detail) the owner's own decision? DECISIONS.md marks it "derived, not asked".
 
@@ -58,6 +70,7 @@ For the owner, low priority: was P201 (the morning check is per open year; mail 
 - The client report is local only; nothing from `docs/client server evidance/` is committed (P236).
 - A Fable review comes before merging fixes that tests found (P230 to P232). Root causes, not patches.
 - Docs agents in the main checkout commit only; the coordinator pushes after the gates.
+- Edit UTF-8 docs with an editor or Python, never PowerShell 5.1 `Get-Content`/`Set-Content` (it corrupts non-ASCII).
 
 ## Where to look
 
