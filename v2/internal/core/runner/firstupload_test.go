@@ -2,6 +2,7 @@ package runner_test
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"testing"
@@ -269,5 +270,13 @@ func TestRUN243_ForegroundLeavesTransportRetryRow(t *testing.T) {
 	}
 	if retries[0].Status != string(status.Queued) {
 		t.Errorf("transport retry row status=%s, want QUEUED", retries[0].Status)
+	}
+	// F-6 (scale test F2): the next foreground run of the same (job, target) is refused while that retry waits
+	// for the service (07 s6.17: no second run beside a queued one); nothing is written.
+	if _, err := r.RunForeground(ctx, runner.ManualRequest{Job: "backup", Target: "nas", Actor: "cli:test"}); !errors.Is(err, runner.ErrBusy) {
+		t.Errorf("second RunForeground err = %v, want ErrBusy", err)
+	}
+	if again := nasRetryTransportRows(t, env); len(again) != 1 || again[0].Status != string(status.Queued) {
+		t.Errorf("retry rows after the refused run = %+v, want the one QUEUED row", again)
 	}
 }
