@@ -126,21 +126,6 @@ row("2027-01-18", mails=["-report:weekly"], note="weekly report held: mail login
 row("2027-01-19", mails=["report:weekly"], note="held weekly report sent once after 12:00")
 ev("2027-01-22", "11:00", "office", "deny_folder", {"hours": 20.0, "year": "FY26-27"}, "a client folder cannot be listed (SC-05)")
 row("2027-01-22", mails=["?"], nas="any", cloud="any", note="denied folder: copy at the destination untouched (judge); mail not fixed by the docs for one night")
-# L10, unreadable 4 nights (F6): a deny cannot make a file unreadable to the service (SeBackupPrivilege), so a
-# program holds a changed FY26-27 file under an exclusive lock across 4 runs while VSS is off (no snapshot to
-# read it from): skipped and named, everything else goes on (P70, CORE-11). Chunk ends must not fall in 1-5 Feb
-# (the lock lives in aamsim; a resumed chunk does not take it again).
-ev("2027-02-01", "10:25", "server", "vss_disabled", {"hours": 92.0}, "VSS off 4 nights (given back to the machine during the L20 hold)")
-ev("2027-02-01", "10:30", "office", "lock_file", {"lock": "exclusive", "hours": 92.0, "change": True, "year": "FY26-27"}, "same file locked 4 nights (L10)")
-for d in span("2027-02-01", "2027-02-04"):
-    row(d, nas="SKIPPED_FILES", cloud="SKIPPED_FILES", note="no snapshot: the locked file skipped and named by both (P70)")
-for d in span("2027-02-02", "2027-02-05"):
-    # From the second night without a snapshot the mails are not fixed by the documents: AAM-SNP-01 comes after
-    # "several nights in a row" (ARCHITECTURE s5, no number in the PRD or DECISIONS), on top of AAM-LCK-01 at the
-    # third night (one mail per destination run, ARCHITECTURE [d6]) and its RESOLVED mail on the first good night.
-    row(d, mails=["?"])
-row("2027-02-03", note="third night: LCK-01 critical, per destination")
-row("2027-02-05", note="lock and VSS back: copied, resolved")
 ev("2027-02-09", "22:00", "server", "power_cut", {"after_step": "S6", "edge": "start", "target": "cloud", "delay_s": 0.0}, "power cut #2 at the cloud snapshot step")
 op("2027-02-15", "10:00", "verify_now", {"target": "cloud"}, "operator Verify now (L18)")
 ev("2027-02-19", "16:00", "office", "tally_overnight", {"lock": "exclusive"})
@@ -270,30 +255,13 @@ ev("2028-03-02", "20:00", "server", "internet_down", {"hours": 36.0})
 row("2028-03-02", cloud="AAM-CLD-01")
 row("2028-03-03", mails=["AAM-CLD-01", "~AAM-SYS-03", "RESOLVED:AAM-CLD-01", "~RESOLVED:AAM-SYS-03"], cloud="any")
 ev("2028-03-10", "22:00", "server", "power_cut", {"after_step": "S7a", "edge": "start", "target": "cloud", "delay_s": 0.0}, "power cut #5")
-# L07 held variant (F6): a file unreadable all April, so the final backup of FY27-28 is never clean and the year is
-# held on both on 2 May (P83, FY-6, P218). Unreadable = an exclusive lock with VSS off (a deny is read through
-# SeBackupPrivilege). 800 hours span more than one default chunk (30 days): run with -ChunkEnds outside
-# 30 March-2 May, or the resumed chunk runs without the lock (the lock lives in aamsim).
-ev("2028-03-30", "09:55", "server", "vss_disabled", {"hours": 800.0}, "VSS off all April (given back to the machine during the L20 hold)")
-ev("2028-03-30", "10:00", "office", "lock_file", {"lock": "exclusive", "hours": 800.0, "change": True, "year": "FY 27-28"}, "a file locked all April (L07 held variant)")
-for d in span("2028-03-30", "2028-04-30"):
-    row(d, nas="SKIPPED_FILES", cloud="SKIPPED_FILES")
-for d in span("2028-03-31", "2028-04-30"):
-    # Not fixed by the documents: when the first AAM-SNP-01 goes ("several nights in a row" without a snapshot,
-    # ARCHITECTURE s5) and so the days of its 7-day reminders (P164), on top of AAM-LCK-01 per destination at the
-    # third night (ARCHITECTURE [d6]) with its reminders, and AAM-CLK-03 on 1 April.
-    row(d, mails=["?"])
-# Year states (F9): FY27-28 is the previous year from 1 April 2028; never clean in April, so active on both until
-# the hold at 05:00 on 2 May (P218: the night of 1 May still runs), then accept and retire on 2 May (P185 buttons).
-for d in ["2028-04-01", "2028-04-15", "2028-04-30"]:
-    row(d, years={"FY27-28/nas": "active", "FY27-28/cloud": "active"})
-row("2028-05-01", years={"FY27-28/nas": "held", "FY27-28/cloud": "held"}, note="held on both at 05:00 on 2 May (FY-01)")
-for d in ["2028-05-02", "2028-05-04"]:
-    row(d, years={"FY27-28/nas": "retired", "FY27-28/cloud": "retired"})
-row("2028-04-01", note="LCK-01 per destination (third night), CLK-03 and its RESOLVED (internet time wrong), SNP-01 (?)")
 ev("2028-04-01", "22:30", "nettime", "wrong", {"by": "+1d", "hours": 1.0}, "internet time wrong on 1 April")
-for d in ["2028-04-08", "2028-04-15", "2028-04-22", "2028-04-29"]:
-    row(d, note="7-day reminders of the critical faults (P164)")
+row("2028-04-01", mails=["AAM-CLK-03", "RESOLVED:AAM-CLK-03"], note="internet time wrong at the schedule: runs wait, then the final backups of FY27-28 run")
+# Year states (F9): FY27-28 is the previous year from 1 April 2028; its final backups (full compare) retire it on
+# both (FY-6, P84, P13). The accept-and-retire decisions of 2 May then find it retired already (allowed from any
+# state, 05 s6.9).
+for d in ["2028-04-02", "2028-04-15", "2028-04-30", "2028-05-01", "2028-05-02", "2028-05-04"]:
+    row(d, years={"FY27-28/nas": "retired", "FY27-28/cloud": "retired"})
 for d in span("2028-05-01", "2028-05-04"):
     row(d, mails=["?"], nas="any", cloud="any")
 op("2028-05-02", "10:00", "accept_retire", {"target": "nas", "fy": "FY27-28"}, "accept and retire")
@@ -401,15 +369,15 @@ print("\n".join(out))
 #   not allowed (the 14-night trial writes there too). Fallback: proof 6. (disk_fill is stand-in only.)
 # - NAS file held open, NAS password change, login clash, refuse shutdown, wake (L10 "where playable", L16):
 #   the harness plays only `unreachable` and `damage` on a real share (remoteNASEvent). P162: real NAS later.
-# - Snapshot trouble (L11: competing/foreign snapshot, snapshot lost): needs the source on a lab virtual disk
-#   ([lab] source_volume_mb), which a remote-NAS two-year lane does not use; its own cut (G2). VSS disabled is
-#   played (machine-wide, given back during the L20 hold) together with the unreadable-file locks (F6).
-# - An unreadable file by ACL deny (P70): the service reads with SeBackupPrivilege, so a deny is played only as
-#   the regression guard of day 4 (expected SUCCESS, file copied). Unreadable = an exclusive lock with VSS off.
+# - Snapshot trouble (L11: VSS disabled, competing/foreign snapshot, snapshot lost): needs the source on a lab
+#   virtual disk ([lab] source_volume_mb), which a remote-NAS two-year lane does not use; its own cut (G2).
+# - P70 skip is shown by the real-rclone proof (locked_proof_windows_test.go), not in L20, because VSS is
+#   machine-wide on the trial box (the real 14-night install runs its nights there; vss_disabled refuses to run
+#   where the AamBackup service exists). A deny is played only as the regression guard of day 4 (SeBackupPrivilege:
+#   expected SUCCESS, file copied). So L10 (unreadable 4 nights, LCK-01) and the April held-on-both variant are not
+#   played: April 2028 is an ordinary clean final.
 # - A late file in the old year after it is retired (F13): retired means no more backups (P13) and the judge has
 #   no retired-year rule yet. Played instead: a late file on 1 April, before the final backup.
-# - Mails of nights without a snapshot (Feb 2027, April 2028): "?" (AAM-SNP-01 after "several" nights, no number
-#   in the PRD or DECISIONS); the statuses, the skipped names and the year states are judged.
 # - Source switched / empty or missing source (L15, SAFE-1): no settings verb for switch_source/accept_volume;
 #   deleting the whole source would also end the lane. Fallback: the manual SAFE-1 night (ACCEPTANCE 6a).
 # - Restore drill (P138): the harness has no operator restore action yet. Fallback: the RUNBOOK drill by hand.

@@ -89,50 +89,33 @@ func checkL20Calendar(t *testing.T, name string) {
 	}
 }
 
-// F6 (triage 2026-12-04): a deny cannot make a file unreadable to the service, so the only deny_file is the
-// day-4 regression guard expecting SUCCESS; every lock_file lies inside a vss_disabled span (without VSS off the
-// snapshot reads the locked file) and its nights expect SKIPPED_FILES on both destinations.
+// F6 (triage 2026-12-04; main session decision): a deny cannot make a file unreadable to the service, so the only
+// deny_file is the day-4 regression guard expecting SUCCESS. VSS is machine-wide and the trial box runs the real
+// install's nights, so no L20 calendar turns VSS off or locks a file to make it skipped (P70 is shown by
+// locked_proof_windows_test.go).
 func checkL20F6(t *testing.T, s *Scenario) {
-	var vss [][2]time.Time
-	for _, e := range s.Events {
-		if e.Actor == "server" && e.Event == "vss_disabled" {
-			from, to, _ := s.Window(e, e.Day)
-			vss = append(vss, [2]time.Time{from, to})
-		}
-	}
-	locks := 0
+	guards := 0
 	for _, e := range s.Events {
 		switch {
+		case e.Actor == "server" && e.Event == "vss_disabled", e.Actor == "office" && e.Event == "lock_file":
+			t.Errorf("day %d: %s %s in an L20 calendar (VSS is machine-wide on the trial box)", e.Day, e.Actor, e.Event)
 		case e.Actor == "office" && e.Event == "deny_file":
+			guards++
 			if e.Day != 4 {
 				t.Errorf("day %d: deny_file outside the day-4 regression guard", e.Day)
 			}
 			if st := s.expectedOn(e.Day + 1); (st["nas"] != "" && st["nas"] != "ok") || (st["cloud"] != "" && st["cloud"] != "ok") {
 				t.Errorf("day %d: the deny_file guard must expect SUCCESS (ok), got %v", e.Day, st)
 			}
-		case e.Actor == "office" && e.Event == "lock_file":
-			locks++
-			from, _, _ := s.Window(e, e.Day)
-			to := from.Add(time.Duration(e.ParamFloat("hours", 0) * float64(time.Hour)))
-			inside := false
-			for _, v := range vss {
-				inside = inside || (!v[0].After(from) && !v[1].Before(to.Add(-10*time.Minute)))
-			}
-			if !inside {
-				t.Errorf("day %d: lock_file %v..%v is not inside a vss_disabled span %v", e.Day, from, to, vss)
-			}
-			if st := s.expectedOn(e.Day + 1); st["nas"] != "SKIPPED_FILES" || st["cloud"] != "SKIPPED_FILES" {
-				t.Errorf("day %d: the first locked night must expect SKIPPED_FILES on both, got %v", e.Day, st)
-			}
 		}
 	}
-	if locks < 2 || len(vss) < 2 {
-		t.Errorf("want the two F6 lock nights (Feb 2027, April 2028): locks %d, vss_disabled %d", locks, len(vss))
+	if guards != 1 {
+		t.Errorf("want the one deny_file regression guard, got %d", guards)
 	}
 }
 
 // F9: the year-state oracle has expectations at New Year 2027 and 2028 (the next folder once at the source)
-// and in April and May 2027 (the cloud retired on 1 April, the NAS held on 2 May).
+// and in April and May 2027 (the cloud retired on 1 April, the NAS held on 2 May), and 2028 (retired on both).
 func checkL20Years(t *testing.T, s *Scenario) {
 	day := func(d string) int {
 		dd, _ := time.ParseInLocation("2006-01-02", d, s.DayDate(1).Location())
@@ -146,7 +129,7 @@ func checkL20Years(t *testing.T, s *Scenario) {
 		"2027-05-01": {"FY26-27/nas", "held"},
 		"2027-05-04": {"FY26-27/nas", "retired"},
 		"2028-01-02": {"FY28-29/source", "folder"},
-		"2028-05-01": {"FY27-28/cloud", "held"},
+		"2028-05-01": {"FY27-28/cloud", "retired"},
 	}
 	for d, kv := range want {
 		got := ""

@@ -438,9 +438,19 @@ func (s *Server) shadowStorage(ev scenario.Event, begin bool) error {
 	})
 }
 
+// RealInstallService is the real AAM Backup service. VSS is machine-wide: where it exists (the trial box runs the
+// real 14-night install), the lab never turns VSS off (main session, 2026-12-04).
+const RealInstallService = "AamBackup"
+
 func (s *Server) vssDisabled(begin bool) error {
 	if !s.e.Admin {
 		return ErrNeedsAdmin
+	}
+	if begin {
+		if err := RefuseVSSWithRealInstall(win.ServiceState); err != nil {
+			s.e.Note("server", "vss_disabled refused: "+err.Error())
+			return err // an event error: the day is DAY INVALID
+		}
 	}
 	if !begin {
 		es, err := ledger.Read(s.e.Ledger.Path())
@@ -473,7 +483,7 @@ func (s *Server) vssDisabled(begin bool) error {
 
 // DisableVSS sets the VSS start type to disabled, stops the service and checks both took effect (the event's
 // effect probe: a VSS that can still make a snapshot makes the event an error, so the day is DAY INVALID, never
-// a false product difference). Used by the event and again when a hold ends (hold_windows.go).
+// a false product difference).
 func DisableVSS() error {
 	if err := win.SetVSSStartType("disabled"); err != nil {
 		return err
@@ -487,18 +497,17 @@ func DisableVSS() error {
 	return nil
 }
 
-// OutstandingVSS returns the start type VSS had before a vss_disabled event that is still on ("" when none).
-func OutstandingVSS(ledgerPath string) (string, error) {
-	es, err := ledger.Read(ledgerPath)
+// RefuseVSSWithRealInstall refuses vss_disabled on a machine where the real install's service exists (state is
+// win.ServiceState: "" when the service does not exist). A state that cannot be read is a refusal too.
+func RefuseVSSWithRealInstall(state func(string) (string, uint32, error)) error {
+	st, _, err := state(RealInstallService)
 	if err != nil {
-		return "", err
+		return fmt.Errorf("service %s could not be queried (%v): VSS is machine-wide, not touched", RealInstallService, err)
 	}
-	for _, x := range ledger.Outstanding(es) {
-		if x.Kind == ledger.KindStartType {
-			return x.Params["was"], nil
-		}
+	if st != "" {
+		return fmt.Errorf("service %s exists on this machine (%s): VSS is machine-wide, the real install's snapshots must not be taken away", RealInstallService, st)
 	}
-	return "", nil
+	return nil
 }
 
 func (s *Server) snapshot(kind string) error {

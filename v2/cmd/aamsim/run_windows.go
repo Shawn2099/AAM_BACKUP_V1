@@ -130,7 +130,6 @@ type controller struct {
 	fired        map[int][]string // names of the queue items run, by lab day (the overseer's check)
 	holdPID      uint32           // the lab service process suspended by the current hold (0: none)
 	holdTaskOff  bool             // the current hold disabled the watchdog task
-	holdVSS      bool             // the current hold gave VSS back to the machine (a vss_disabled event is on)
 	chunkStart   time.Time
 	dayRealStart time.Time
 
