@@ -19,7 +19,7 @@ This section is newer than everything below, including the other 2026-12-04 upda
 
 | Older statement | State now | Evidence |
 |---|---|---|
-| "Nothing was tested against a real NAS ... or installed service" | The real composed service (lab build) ran on the trial box with real rclone and real snapshots: L00c (stand-in NAS, 1 day) and L00d (real SMB share `aam_nas`, 3 lab days). The cloud was a local stand-in folder. | `experiments/2026-12-04_l00c_trialbox.md`; the L00d write-up is on branch `l00e-rerun` (`02880c5`), not merged |
+| "Nothing was tested against a real NAS ... or installed service" | The real composed service (lab build) ran on the trial box with real rclone and real snapshots: L00c (stand-in NAS, 1 day) and L00d (real SMB share `aam_nas`, 3 lab days, 21 to 39 judged files). The cloud was a local stand-in folder. | `experiments/2026-12-04_l00c_trialbox.md`; the L00d write-up is on branch `l00e-rerun` (`02880c5`), not merged |
 | Clock verdict "not wired" | Wired: one read-only rule on every server (P188) | `cf88be1`, `c9b15bf`; seen in L00d (AAM-CLK-03 and RESOLVED) |
 | "Whether P185 and P186 are in the code is not recorded" | Both built | `3ca1c1b`, `core/fy/finalcheck_test.go`, `core/runner/final_fullcheck_test.go` |
 | Section 0: year handling, weekly check and repair, mail and reports "not started" | Built and merged; not proven on the trial box | `V1_READINESS.md` section 2 |
@@ -48,7 +48,8 @@ This section is newer than everything below, including the other 2026-12-04 upda
 - An answers file without `source_mode` installs whole-drive mode (`setup/answers.go`), the unproven mode.
 - The uninstaller keeps `%ProgramData%\AAM`; the installer ships a Restore shortcut although restore is out of scope (P20, B1).
 - Scenario files exist only for L00, L00c, L00d, L01 and L02.
-- Largest data ever run: about 2 GB.
+- Largest data ever run: tens of files per destination in the write-ups (the plan allows about 2 GB, P200). The trial box has long paths enabled; the first client has them disabled.
+- The old install on the trial box has the same service name, task and `C:\ProgramData\AAM\config.toml` as a v2 release build, so the v2 installer would treat the box as an upgrade (`V1_READINESS.md` section 7, item 18).
 
 ## Update, 2026-12-04: decisions P164 to P186 and how they reach the documents
 

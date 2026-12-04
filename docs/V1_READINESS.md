@@ -9,9 +9,9 @@ Audited: branch `aam-rclone-go` at `826fbac`. Sources: `DECISIONS.md` (P1 to P20
 | Question | Answer |
 |---|---|
 | Is v1 releasable today? | **No.** No release gate (G1 to G8) is met. |
-| What is strong | The nightly core in year mode. It ran as the real composed service on Server 2016, with real rclone, real snapshots and a real SMB share, for two 3-day cuts. |
+| What is strong | The nightly core in year mode. It ran as the real composed service on Server 2016, with real rclone, real snapshots and a real SMB share, in two short cuts: L00c for 1 lab day (stand-in NAS) and L00d for 3 lab days (real share). |
 | What is weakest | Everything a new client meets first: the installer, upgrade and uninstall were never run on a machine. The real bucket was never used by the product. The dashboard was never opened on the box. The watchdog never ran on the box. |
-| Largest size ever run | About 2 GB and a few hundred files. The first client has about 434,000 files on 2 cores (P167). |
+| Largest size ever run | The write-ups record 21 to 67 judged files per destination. The plan allows up to about 2 GB (P200). The first client has about 434,000 files on 2 cores (P167). |
 | Accepted rows in `ACCEPTANCE.md` | 0 `shown`. See the rule below. |
 
 ## 1. How evidence is labelled
@@ -21,7 +21,7 @@ Audited: branch `aam-rclone-go` at `826fbac`. Sources: `DECISIONS.md` (P1 to P20
 | Label | Meaning |
 |---|---|
 | built | Code is on `aam-rclone-go` and a named test passes. Fakes may be used. |
-| seen | Observed once on the trial box in a 3-day cut (L00c or L00d). Not an accepted `shown`: the cuts are 3 days, not 14, and each had judge failures on some day. |
+| seen | Observed once on the trial box in a short cut (L00c, 1 lab day; L00d, 3 lab days). Not an accepted `shown`: the cuts are not 14 days, and each had judge failures on some day. |
 | claimed | Reported for L00e (running now). No write-up exists yet. Not counted. |
 | gap | Not built, or built and never run where it matters. |
 
@@ -130,7 +130,7 @@ A finding is closed only by a test that fails on the old code. "Code" below mean
 
 | ID | State now | Evidence |
 |---|---|---|
-| R1, R2 | Code fixed; not shown | `cli/cmd_watchdog.go` wires the Windows interface and the secrets; `watchdog.Run` refuses without them. Never run on the box. |
+| R1, R2 | built; not shown | `cli/cmd_watchdog.go` wires the Windows interface and the secrets; `watchdog.Run` refuses without them. Never run on the box. |
 | R3 | Partly | See TIME-5. |
 | R4 | built | `TestR4_AuditNothingCompared`, `bf2e652`. |
 | R5 | built | `TestYearRules_R5_NonSuccessNeverRetires`. |
@@ -142,10 +142,10 @@ A finding is closed only by a test that fails on the old code. "Code" below mean
 | I5, I6 | built | As in `ACCEPTANCE.md`. |
 | B1 | waived | P20. But see section 7, item 8. |
 | B3 | Code | `rclone/argv.go` excludes `$RECYCLE.BIN` with `--ignore-case`. |
-| B12 | built | `winsys/systool_windows_test.go` (tools by full system path). |
+| B12 | built (test file found by search, not read) | `winsys/systool_windows_test.go`; `winsys/parse.go` `systemToolPath` (tools by full system path). |
 | B2, B4 to B11 | Not evidenced | No test found by name. B4: a junction source passed in EXP-VSS case 6b. |
 | A1, A2 | built | `core/runner/sweep_a1_test.go`, `notify/c1_test.go` `TestA2_FailedCriticalReminderCooldown`. A1 also seen (EXP-L00d). |
-| A3 | built | `store/incident_claim_test.go` (claim before send, P155). |
+| A3 | built (test file found by search, not read) | `store/incident_claim_test.go` (claim before send, P155). |
 | A6 | built | One mail per run (`ed203bf`, `notify/runfacts_test.go`). |
 | A8 | built | `04d6328`. |
 | A4, A5, A7, A10, A11 | Not evidenced | A4 can wait for v1.1 (`research/2026-12-04_remaining_work.md`). |
@@ -188,7 +188,7 @@ Several rows in `STATUS.md` section 2 are fixed in code and stale: Local System 
 | G7 | **Not met** | See the run below. `govulncheck` is not installed on the development PC, so it never ran. Release build ignoring lab settings: built (`lab/lab_release_test.go`, `017eb64`). |
 | G8 | **Not met** | `STATUS.md` still lists R1 to R8 and I1 to I6. Most are fixed in code but none is closed by the rule in section 3. |
 
-Suite run for this audit, 2026-12-04, development PC, fresh worktree at `826fbac`, Go 1.27.4:
+Suite run for this audit, 2026-12-04, development PC, fresh worktree at `826fbac`, Go 1.27.4. Rows in section 2 that cite `realrclone_*` tests (CORE-6, SAFE-3, SAFE-6) rest on tests that were **skipped** in this run:
 
 | Step | Result |
 |---|---|
@@ -213,7 +213,7 @@ Suite run for this audit, 2026-12-04, development PC, fresh worktree at `826fbac
 | 3 | Locked-down servers | PowerShell blocked by policy (AppLocker, Constrained Language) or a non-English Windows would hit the snapshot and tool-output paths. | **No.** Unknown. |
 | 4 | Root certificates | Go uses the Windows root store for Google and Gmail. An unpatched server can fail TLS; `aam doctor` should name it. | No (RUNBOOK: to verify). |
 | 5 | Antivirus | Unsigned `aam.exe` and `rclone.exe` (P108). | No (proof 18). |
-| 6 | Installer wizard | `AAMBackupSetup-<version>.exe` (Inno Setup 6, admin, x64). | **No. Never built into an EXE and run.** |
+| 6 | Installer wizard | `AAMBackupSetup-<version>.exe` (Inno Setup 6, admin, x64). | **No. Never run on a machine.** (`STATUS.md`: the script compiles.) |
 | 7 | Silent install with `/ANSWERS` | Same. | **No.** |
 | 8 | Answers file | `aam install --answers`; the file is zeroed and deleted. | Yes, by the lab installer only (EXP-L00c). |
 | 9 | Secrets | DPAPI machine scope; `set-secret`, `set-password`. | Yes (lab). A BOM and flag-order bug were found and fixed (`f12c1ce`, `b2c24dc`). |
@@ -234,9 +234,9 @@ Suite run for this audit, 2026-12-04, development PC, fresh worktree at `826fbac
 | 24 | Upgrade | Staged files; `install --upgrade`; `.prev` kept; `aam rollback`. | **No.** |
 | 25 | Uninstall | `aam uninstall --keep-data` from the Inno uninstaller: removes task, service, firewall rule. **Leaves** `%ProgramData%\AAM` (config, database, secrets, certificate, logs). No documented way to purge from the Start menu. | **No.** |
 | 26 | Restore | Manual (RUNBOOK section 8). The installer adds a "Restore AAM Backup" shortcut. | **No restore of any kind was tried**, by hand or by the program. |
-| 27 | Scale | 434,000 files, 41,000 folders, 2 cores, about 52 GB free on the data drive (P167). | **No.** Largest run about 2 GB. |
-| 28 | Long paths | The client has long paths disabled. A path over 260 characters was copied in EXP-VSS case 5; the box's long-path setting was not recorded. | Partly. |
-| 29 | Old AAM on the same machine | A release build uses service `AamBackup`, event source `AamBackup`, firewall rule `AAM Backup Dashboard`, task `\AAM\Watchdog` and data folder `%ProgramData%\AAM`. The old install on the trial box uses the same names and the same folder (`C:\Program Files\AAM Backup`, `C:\ProgramData\AAM`; `experiments/2026-12-04_old_aam_disabled.md`). **The installer would find the old `config.toml` and go into upgrade mode from a build before v1, which is not supported (P148).** | **No.** Only lab builds (lab names, own folder) ran beside it. |
+| 27 | Scale | 434,000 files, 41,000 folders, 2 cores, about 52 GB free on the data drive (P167). | **No.** Runs so far: 21 to 67 files per destination. |
+| 28 | Long paths | The client has long paths disabled (P167). A path over 260 characters was copied in EXP-VSS case 5, but the trial box has `LongPathsEnabled = 1` (read on 2026-12-04). | **Not with long paths disabled.** |
+| 29 | Old AAM on the same machine | A release build uses service `AamBackup`, event source `AamBackup`, firewall rule `AAM Backup Dashboard`, task `\AAM\Watchdog` and data folder `%ProgramData%\AAM`. The old install on the trial box uses the same names and the same folder (`C:\Program Files\AAM Backup`, `C:\ProgramData\AAM`; `experiments/2026-12-04_old_aam_disabled.md`). `C:\ProgramData\AAM\config.toml` exists there (read-only check, 2026-12-04). **The installer would find the old `config.toml` and go into upgrade mode from a build before v1, which is not supported (P148).** | **No.** Only lab builds (lab names, own folder) ran beside it. |
 | 30 | Pen drive copy of secrets | Manual (P75). | — |
 
 ## 6. The gap list
@@ -245,12 +245,12 @@ Ordered by risk to a real client delivery. Size: S under half a day, M about a d
 
 | # | Gap | What to do | How | Size | Blocks v1 |
 |---|---|---|---|---|---|
-| 1 | Installer never run | Build `AAMBackupSetup` and run on the trial box: wizard first install, silent install with `/ANSWERS`, a failed cloud check (P197), re-run with new answers. Check service, recovery, task, firewall rule, ACLs, install report. **First** settle the old install on the box: it has the same service name and the same `%ProgramData%\AAM`, so setup would treat it as an upgrade (section 5, item 29; section 7, item 18). Copy its folder aside (it holds the test secrets, P145), then uninstall or move it. | Manual on the box, release build, in `aam_lab` paths where possible; write the steps as a script kept in `tools/` | M | **Yes** (G6) |
+| 1 | Installer never run | Build `AAMBackupSetup` and run on the trial box: wizard first install, silent install with `/ANSWERS`, a failed cloud check (P197), re-run with new answers. Check service, recovery, task, firewall rule, ACLs, install report. **First** settle the old install on the box: it has the same service name and the same `%ProgramData%\AAM`, so setup would treat it as an upgrade (section 5, item 29; section 7, item 18). Copy its folder aside (it holds the test secrets, P145), then uninstall or move it. G6 says "clean install": the trial box is not a clean machine and cannot be restarted (P143), so a clean Server 2016 VM is the better place for this item if one can be had. | Manual on the box, release build, in `aam_lab` paths where possible; write the steps as a script kept in `tools/` | M | **Yes** (G6) |
 | 2 | Upgrade, rollback and uninstall never run | Upgrade build A to build B over a running service and over a running backup; failed upgrade restores `.prev`; `aam rollback`; uninstall with keep-data, then reinstall over kept data; uninstall with purge. Close I1 to I4 with tests that fail on the old code. | Manual on the box + component tests in `setup` | M | **Yes** (G6, proof 16) |
 | 3 | Real bucket never used by the product | One small lane or component run with the real key and a lab prefix (P145, P163): install probe, test write, sync, deletions, renames, quick check, full check with one object's bytes changed (proof 14), self-repair (proof 17), `aam doctor` cloud rows. Then check in the console that a deleted and a changed file have noncurrent versions, and download one (proof 7, less the 90-day wait). | `integration` tests (`cloud/gcs_integration_test.go`) + one aamsim cut with a real-bucket option, small data | M | **Yes** (G5) |
 | 4 | Bucket versioning is not enforced (P121) | With versioning off, a cloud sync deletes for good. Either build the P121 gate (a cloud run is blocked until someone confirms versioning, one dashboard prompt) or get an owner ruling that the RUNBOOK step and the doctor warning are enough. | Decision, then unit + component | S | **Yes** (decision) |
 | 5 | Hand first upload and adopt never run | Write the exact rclone commands in RUNBOOK (NAS and bucket, exact folder names, P196). On the box: upload by hand, install, first run stops at the marker check, `aam decide adopt_target`, next run copies nothing. Also the wrong-name case (year copied again). | Manual on the box + one aamsim cut that starts from pre-filled destinations | M | **Yes** |
-| 6 | Scale never tried | One run at client shape: about 400,000 small files in 40,000 folders, 2 cores (affinity), real SMB if the NAS disk allows, else local. Measure: snapshot time, guard walk, rclone listing memory, nightly no-change run time, full-check time (proof 10), database and log growth. | aamsim lane with a generated tree, or a plain component run on the box | L | **Yes** |
+| 6 | Scale never tried | One run at client shape: about 400,000 small files in 40,000 folders, 2 cores (affinity), long paths disabled as at the client, with some paths over 260 characters, real SMB if the NAS disk allows, else local. Measure: snapshot time, guard walk, rclone listing memory, nightly no-change run time, full-check time (proof 10), database and log growth. | aamsim lane with a generated tree, or a plain component run on the box | L | **Yes** |
 | 7 | Dashboard never used on the box | From another PC over HTTPS: certificate warning, login, status, settings save reaching the next run (R7), Run now, Verify now, each decision, report download, restart. Lockout and memory under bad logins (A11). | Manual with a checklist + the operator actor of the harness | M | **Yes** (UI-1) |
 | 8 | Watchdog and morning check never run on the box | Proof 15 with the lab service: crash 4 times (three restarts then none), stop by a person, hang (two stale readings, one kill), long rclone run not killed, missed night mail after 07:00, one mail each. | L14 (needs writing) or manual on the box | M | **Yes** (MAIL-3, P8) |
 | 9 | Real mail never sent by the product | `aam mail-test`, one alert, one resolved, one weekly report through Gmail with the test app password (P199). Check both lists and the spam folder. Wrong password gives "mail not sending" on the dashboard. | Manual on the box | S | **Yes** |
@@ -266,7 +266,7 @@ Ordered by risk to a real client delivery. Size: S under half a day, M about a d
 | 19 | CAP-1: no 80% warning | Build a NAS "80% full" warning (dashboard and report; mail per C1 rules) or waive. | Unit + component | S | *waiver?* |
 | 20 | Answers default mode | `setup/answers.go` defaults `source_mode` to `whole_drive` when the key is absent. Year mode is the proven mode (P161). Make the key required, or default to `fy`. | Unit | S | **Yes** (small, cheap) |
 | 21 | Findings without a closing test | R3, R6, R7, R8, I2 to I4, B2, B4 to B11, A5, A7, A10, A11: for each, either a test that fails on the old code, or a line "not reproduced / no longer applies" with the reason. Then rewrite `STATUS.md` sections 2 and 3. | Unit and component | M | **Yes** (G8) |
-| 22 | G7 hygiene | Install `govulncheck` and run it. Run the suite with `AAM_TEST_RCLONE` set. Fix `go.mod` (direct imports marked indirect). Fresh-clone line-end failure if it still occurs. Regenerate the licences file. | Local | S | **Yes** (G7) |
+| 22 | G7 hygiene | Install `govulncheck` and run it. Run the suite with `AAM_TEST_RCLONE` set (not on the development PC while it is the NAS of a running lane). `rclone/locked_proof_windows_test.go` fails on purpose with that variable set, so retire or gate that test first, or the real-rclone suite cannot be green. Fix `go.mod` (direct imports marked indirect). Fresh-clone line-end failure if it still occurs. Regenerate the licences file. | Local | S | **Yes** (G7) |
 | 23 | Budget and window | With changed schedules or hours a run can cross 06:00; the budget counts from the scheduled time (CORE-8 says actual start). Either clamp to the window end or state the current rule in the PRD. One box run that hits the budget (gentle stop, next night continues). | Decision + unit + one aamsim night | S | **Yes** (decision); the run is in item 6 |
 | 24 | Antivirus on the unsigned build | Defender scan after install on a clean Server 2016 (proof 18). | Manual, with item 1 | S | **Yes** |
 | 25 | Locked-down or non-English server | Check that snapshot and tool calls do not depend on English output or an open PowerShell policy. Add a doctor row "PowerShell usable as SYSTEM". | Code read + unit; manual if a language pack is at hand | S | No; do the code read before v1 |

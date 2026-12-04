@@ -18,7 +18,7 @@ What must be shown before version 1 is released, where it is shown, and its stat
 
 A row is accepted only when it is `shown` at **every** level in its "Levels" column. Nothing is marked `shown` from an agent's report alone: the main session reruns it.
 
-**State cells were updated on 2026-12-04** from the readiness audit (`V1_READINESS.md`), at commit `826fbac`. Only `—` to `built` was changed, where a test on `aam-rclone-go` is named in that audit. No row is `shown`: the trial-box runs so far are 3-day cuts (L00c, L00d), and what they showed is listed in `V1_READINESS.md` section 2 as "seen". The clock rows and proof 9 were reworded to follow P188.
+**State cells were updated on 2026-12-04** from the readiness audit (`V1_READINESS.md`), at commit `826fbac`. What `built` means in those cells: the code is on `aam-rclone-go` and the full suite passed on a fresh checkout (42 packages; the real-rclone and `integration` tests were skipped). For most rows the audit names the test files; for CORE-5, TIME-2, TIME-4, FY-9, MAIL-1, MAIL-2 and CFG-1 it names the commit or package only. Cells changed: `—` to `built` in sections 3 and 4; "(rule only)" dropped from FY-11 and CFG-3; proofs 8, 9, 11 and 13. No row is `shown`: the trial-box runs so far are short cuts (L00c 1 lab day, L00d 3 lab days), and what they showed is listed in `V1_READINESS.md` section 2 as "seen". The clock rows and proofs 9 and 11 were reworded to follow P188 and P175.
 
 ## 2. Release gates
 
