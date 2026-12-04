@@ -371,6 +371,7 @@ type fakeRW struct {
 	headAlwaysOK   bool // true: HeadCheck never refuses, so only the driver's step e can refuse
 	forwardSuspect bool // true: PrepareOutcome.FYActionsAllowed = false (ForwardSuspect clock)
 	onPhase        func(id int64, phase string)
+	phaseCtxErr    bool // true: SetPhase fails with ctx.Err() once the context is cancelled (a real store write does)
 	prepare        func(row store.Run, tg target.Target) (PrepareOutcome, error)
 }
 
@@ -422,10 +423,13 @@ func (w *fakeRW) Prepare(ctx context.Context, row store.Run, tg target.Target) (
 	return PrepareOutcome{OK: true, FYActionsAllowed: !w.forwardSuspect}, nil
 }
 
-func (w *fakeRW) SetPhase(_ context.Context, id int64, phase string) error {
+func (w *fakeRW) SetPhase(ctx context.Context, id int64, phase string) error {
 	w.record(rwEvent{Kind: "phase", ID: id, Phase: phase})
 	if w.onPhase != nil {
 		w.onPhase(id, phase)
+	}
+	if w.phaseCtxErr {
+		return ctx.Err()
 	}
 	return nil
 }
@@ -1064,4 +1068,45 @@ func TestINTVER001_RealRcloneDestOnlyFile(t *testing.T) {
 	if audit["differences"] != float64(1) || audit["one_way"] != false {
 		t.Fatalf("detail.audit = %v, want differences 1, one_way false", audit)
 	}
+}
+
+// F-1: a stop that lands after the row started but before rclone starts must end the row ABANDONED, like a
+// stop during the check. Before the fix the row stayed RUNNING until the next service start.
+func TestF1_StopBeforeRcloneAbandons(t *testing.T) {
+	t.Run("phase write fails on the cancelled context", func(t *testing.T) {
+		fx := newFixture(t, fixtureOpt{stopGrace: 0})
+		row1 := fx.addAuditRow("cloud", auditFY, 1, fx.deadline(6*time.Hour))
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		fx.rw.phaseCtxErr = true
+		fx.rw.onPhase = func(id int64, phase string) {
+			if id == row1.ID && phase == "check" {
+				cancel()
+			}
+		}
+		_ = fx.runCtx(ctx, row1)
+		if n := len(fx.eventsOf("abandon", row1.ID)); n != 1 {
+			t.Fatalf("Abandon(row1) calls = %d, want 1", n)
+		}
+		if n := len(fx.eventsOf("finish", 0)); n != 0 {
+			t.Fatalf("Finish calls = %d, want 0 on stop", n)
+		}
+	})
+	t.Run("prepare reports a fault because the stop cut it", func(t *testing.T) {
+		fx := newFixture(t, fixtureOpt{stopGrace: 0})
+		row1 := fx.addAuditRow("cloud", auditFY, 1, fx.deadline(6*time.Hour))
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		fx.rw.prepare = func(store.Run, target.Target) (PrepareOutcome, error) {
+			cancel()
+			return PrepareOutcome{OK: false, Fault: "AAM-SYS-13"}, nil
+		}
+		_ = fx.runCtx(ctx, row1)
+		if n := len(fx.eventsOf("abandon", row1.ID)); n != 1 {
+			t.Fatalf("Abandon(row1) calls = %d, want 1", n)
+		}
+		if n := len(fx.eventsOf("finish", 0)); n != 0 {
+			t.Fatalf("Finish calls = %d, want 0 on stop", n)
+		}
+	})
 }
