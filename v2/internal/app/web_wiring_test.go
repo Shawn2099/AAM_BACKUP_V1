@@ -597,7 +597,7 @@ func TestAPP_NotSetUpDashboardAnswers503(t *testing.T) {
 // 127.0.0.1:8443). The test logs in over TLS with the service's own certificate from paths.Resolve.
 func TestINTAPP002_RestartViaFailureActions(t *testing.T) {
 	if os.Getenv("AAM_INT_SCM") != "1" {
-		t.Skip("VM only: set AAM_INT_SCM=1 on a VM with AamBackupSvc installed, plus AAM_INT_ADMIN_PASSWORD")
+		t.Skip("VM only: set AAM_INT_SCM=1 on a VM with the AamBackup service (winsys.ServiceName) installed, plus AAM_INT_ADMIN_PASSWORD")
 	}
 	pw := os.Getenv("AAM_INT_ADMIN_PASSWORD")
 	if pw == "" {
@@ -640,14 +640,14 @@ func TestINTAPP002_RestartViaFailureActions(t *testing.T) {
 		}
 		time.Sleep(2 * time.Second)
 	}
-	t.Fatalf("AamBackupSvc not Running with a new PID within 2 minutes of the restart request")
+	t.Fatalf("%s not Running with a new PID within 2 minutes of the restart request", winsys.ServiceName)
 }
 
 // wwSCState reads the service state name (RUNNING, STOPPED, ...) and PID from sc.exe (VM only).
 // The lines look like "        STATE              : 4  RUNNING" and "        PID                : 1234".
 func wwSCState(t *testing.T) (state, pid string) {
 	t.Helper()
-	out, err := exec.Command("sc.exe", "queryex", "AamBackupSvc").CombinedOutput()
+	out, err := exec.Command("sc.exe", "queryex", winsys.ServiceName).CombinedOutput()
 	if err != nil {
 		t.Fatalf("sc.exe queryex: %v: %s", err, out)
 	}

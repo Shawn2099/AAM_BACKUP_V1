@@ -44,6 +44,13 @@ func (h *svcHandler) Execute(args []string, r <-chan svc.ChangeRequest, changes 
 	go func() {
 		defer close(done)
 		for s := range st {
+			// A Stopped status is not forwarded. svc.Status has no exit-code fields, so x/sys would report
+			// SERVICE_STOPPED with exit code 0 at once, and the SCM would see a clean stop: its recovery
+			// actions (restart after a non-zero exit: dashboard Restart code 9, panic code 8) would never run. x/sys
+			// reports the final SERVICE_STOPPED itself, with the (svcSpecific, code) this Execute returns.
+			if s.State == StateStopped {
+				continue
+			}
 			changes <- toSvcStatus(s)
 		}
 	}()
