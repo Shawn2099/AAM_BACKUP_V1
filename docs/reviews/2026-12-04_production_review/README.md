@@ -13,11 +13,39 @@ This review checked the 2.0.3 candidate before the pilot (Mon 2026-12-07) and th
 | [data.md](data.md) | Opus | store, notify, report, mail, runlog, applog, config, secrets, clockcheck |
 | [surface.md](surface.md) | Opus | web, cli, app, watchdog, doctor, cmd/aam |
 | [lifecycle.md](lifecycle.md) | Sonnet | setup, restore, support, buildinfo, password, build scripts |
-| `fable_e2e.md` | Fable (lead) | End-to-end flows, and verification of every HIGH/MEDIUM above (added when finished) |
+| [fable_e2e.md](fable_e2e.md) | Fable (lead) | End-to-end flows, and verification of every HIGH/MEDIUM above |
 | [user_scenarios.md](user_scenarios.md) | Sonnet | Real-user tests on the real trial install (2.0.2), including weird file names |
 | [l53w1_day2_diff.md](l53w1_day2_diff.md) | Sonnet | Lane L53W1 day-2 DIFF root cause |
 
-No area reviewer found a BLOCKER. Status below is "open" until the Fable verification and the fix batch update it.
+No reviewer found a BLOCKER. The Fable lead CONFIRMED every HIGH and MEDIUM from the area reviews. The fix batch will update the statuses below.
+
+## Fable verdict
+
+**GO for the Monday pilot in FY mode**, on three conditions:
+1. Fix U1, or make it fail closed.
+2. Run the E2E-01 install-night control.
+3. Run the install-day checks.
+
+**NO-GO for offering whole-folder mode** to any client until SURF-01, E2E-02 and E2E-04 are fixed.
+
+### Before the pilot
+1. **U1 (NFC/NFD twins).** Add `--no-unicode-normalization` to the sync commands AND the check commands, then prove it on the trial box against the NAS and the real bucket.
+   - Reproduced with rclone v1.76.0: the sync exits 0 with one NOTICE "Duplicate object found in source - ignoring", and `rclone check` reports everything equal.
+   - Fallback: treat that NOTICE as an error line.
+2. **E2E-01 install-night control (no code).**
+   - Files copied, or files at the destination, are above zero for the current year on both destinations.
+   - The destination folder is the client's own year folder.
+   - `source.path` is the folder that holds the year folders.
+3. **Install-day checks (no code).**
+   - The clock is within 5 minutes of internet time (CORE-2/E2E-05).
+   - `C:\ProgramData\AAM` is owned by SYSTEM or Administrators (IO-3).
+   - After the upgrade, the service stays RUNNING and `aam doctor` is clean (LIFE-001).
+   - The client is told in writing what is not backed up: alternate data streams, junctions and links, names ending in a dot or space, look-alike year folders.
+
+### Order for the v1 final (~18 Dec)
+E2E-05/CORE-2 → E2E-03 + DATA-01 (both before 1 Jan) → E2E-01 code fix → CORE-1 → E2E-06/CORE-3 + SURF-03 → U2, U3, IO-1 → IO-2 → DATA-02, DATA-03, E2E-07, E2E-08 → LIFE-001, LIFE-002, LIFE-004, IO-3 → whole-folder set (SURF-01, E2E-02, E2E-04, E2E-10, #19) → notes and small items (E2E-09, E2E-11..13, CORE-8, SURF-02, SURF-04, U4, U5).
+
+Fable did not review commits `573e1d7..f5c161a`; the 2.0.3 PR review covers them.
 
 ## Every finding
 
@@ -26,15 +54,33 @@ Severity is the reviewer's own. Verification: V = verified (traced fully or prov
 ### Real install (user scenarios, 2.0.2)
 | ID | Sev | Finding | Status |
 |---|---|---|---|
-| U1 | HIGH | NFC/NFD twin names (`café` twice): only the NFD file reached NAS and cloud. The NFC file is silently missing, with no report or mail. | open |
-| U2 | MED | Lone-surrogate names are classed as locked files, not bad names. The run is PARTIAL with no mail, and rclone refuses all deletions that run. | open |
-| U3 | LOW | A source file named `NUL` fails on the NAS (access denied) but is copied to the cloud. Reserved names are not in the bad-name classifier. | open |
-| U4 | MED | AAM-DEL-01 never closes after the files return and clean runs follow; no RESOLVED mail (P164). | open |
-| U5 | ? | Weird-name nights ended PARTIAL (AAM-RUN-02) with no mail. Is that intended? | to check |
+| U1 | HIGH | NFC/NFD twin names (`café` twice): only the NFD file reached NAS and cloud. The NFC file is silently missing, with no report or mail. | CONFIRMED, reproduced; pre-pilot |
+| U2 | MED | Lone-surrogate names are classed as locked files, not bad names. The run is PARTIAL, and rclone refuses all deletions that run. The morning check does mail AAM-SYS-03. | CONFIRMED |
+| U3 | LOW-MED | A source file named `NUL` fails on the NAS (access denied) but is copied to the cloud. Reserved names are not in the bad-name classifier. | CONFIRMED |
+| U4 | - | AAM-DEL-01 never closes after the files return and clean runs follow; no RESOLVED mail. | REJECTED: `closeDeletionNotices` closes the notice on the first row of a later night, with no mail by design. A RESOLVED mail would be a new owner decision. |
+| U5 | - | Weird-name nights ended PARTIAL (AAM-RUN-02) with no mail. | Intended: RUN-02 is dashboard-only; the 07:00 morning check mails SYS-03. Weak point: the mail does not name the files. |
 | U6 | DOC | Alternate data streams are not backed up; junctions and symlinks are not followed (`--skip-links`). Undocumented. | open |
 | U7 | DOC | The report PDF exists only as a mail attachment; there is no reports folder. RUNBOOK should say so. | open |
 | U8 | LOW | `aam help` gave "Unknown command" | fixed in 2.0.3 (#7) |
 | U9 | LOW | Source file count 284 vs 283 before the weird-names run is unexplained. | to check |
+
+### End to end (`fable_e2e.md`)
+| ID | Sev | Proof | Finding |
+|---|---|---|---|
+| E2E-01 | HIGH | test | When no folder matches the current year, the program creates an empty one; the pass ends SUCCESS nothing_to_do and every surface shows green "Protected". |
+| E2E-02 | HIGH (whole-folder) | reading | AAM-LCK-01 and AAM-NAM-01 can never be raised in whole-folder mode (`run.FY != ""` at `notify/runfacts_io.go:52`, `:126`). |
+| E2E-03 | MED | test | The report counts a night as good when one open year ended MISSED budget (`report/model.go:569-577`). |
+| E2E-04 | MED | test | A queued or retry row carrying a year, run after a switch to whole-folder mode, syncs the whole source into `<root>\FYxx-yy` (beyond #19). |
+| E2E-05 | MED | reading | Same as CORE-2: a clock 5-59 min off breaks next-year activation, retirement and the hold. |
+| E2E-06 | MED | reading | Same as CORE-3: maintenance and report rows spin when their state cannot be written. |
+| E2E-07 | MED | reading | Incidents with no destination (SRC-05, FY-03, SYS-03) are not shown on the status page. The serial, snapshot and deletion classes do not move the report badge. |
+| E2E-08 | MED | reading | The morning check counts any RUNNING row, and last night's QUEUED rows, as progress with no age limit. |
+| E2E-09..13 | LOW | reading | A deadline edit is ignored after 1 April; a whole-folder→FY switch opens last year; schedule-change edges; a "could not check" full check leaves no trace; the hidden whole-drive row colours the overall answer. |
+
+Fable CONFIRMED: SURF-01, CORE-1/2/3, IO-1/2/3, DATA-01/02/03, LIFE-001/002/004 and SURF-02/03/04. Notes:
+- IO-3 has small exposure on a domain controller.
+- LIFE-004 is decided behaviour (P197); the real gap is the missing config_changes row.
+- SURF-04 has no effect in v1 (no outside heartbeat).
 
 ### Core (`core.md`)
 | ID | Sev | V | Finding |
@@ -116,6 +162,6 @@ SURF-08 IP logging is fixed (UI-L2), and SURF-09 too (UI-L1), in `29d6bec` and `
 Each report lists its SUSPECT items separately. They do not count until verified.
 
 ## Decisions needed from the owner
-- IO-2: should the live retry use a new `_versions` stamp (changes P175)?
-- CORE-8: should a manual Run now be cut off at 06:00?
-- U5: should a PARTIAL night from bad names send a mail?
+- IO-2: should the live retry use its own `_versions` stamp? Fable: yes. It is a bug fix inside P175, because "recoverable for 90 days" outranks "one folder per night"; it can go in the v1 final.
+- CORE-8: should a manual Run now be cut off at 06:00? Fable: a manual run should be limited only by its budget (P86). LOW, after the pilot.
+- U4: should a RESOLVED mail be sent when a deletion notice closes? This would be new behaviour.
