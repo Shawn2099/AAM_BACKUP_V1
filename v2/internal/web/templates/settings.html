@@ -1,19 +1,37 @@
 {{define "body"}}
 <h1>Settings</h1>
 {{if .Notice}}<p class="done" role="status">{{.Notice}}{{if .NoticeRestart}} <a href="#restart">Go to Restart</a>{{end}}</p>
-{{end}}{{range .Errors}}<p class="error" role="alert">{{.}}</p>
+{{if .NoticeRestart}}<form method="post" action="/settings/restart" class="inline-restart">
+<button type="submit">Restart the service now</button>
+</form>
+{{end}}{{end}}{{range .Errors}}<p class="error" role="alert">{{.}}</p>
 {{end}}{{range .Warnings}}<p class="note">{{.}}</p>
 {{end}}<div class="settings-page">
+<p class="muted">Each control only offers values that work. Nothing is saved unless every field is correct. A field that says it needs a restart takes effect only after you save and then restart the service (Restart, at the end of this page).</p>
 <form method="post" action="/settings">
 {{range .Groups}}<section id="g-{{.ID}}" aria-labelledby="g-{{.ID}}-title">
 <h2 id="g-{{.ID}}-title">{{.Title}}</h2>
 {{if .Note}}<p class="muted">{{.Note}}</p>
 {{end}}{{range .Fields}}<div class="field">
 {{if eq .Kind "check"}}<label class="check" for="f-{{.Key}}"><input id="f-{{.Key}}" type="checkbox" name="{{.Key}}" value="on"{{if .Checked}} checked{{end}}> {{.Label}}</label>
+{{else if eq .Kind "schedule"}}<span class="label" id="f-{{.Key}}-label">{{.Label}}</span>
+<div class="sched" role="group" aria-labelledby="f-{{.Key}}-label">
+<div><label for="f-{{.Key}}-kind">How often</label>
+<select id="f-{{.Key}}-kind" name="{{.Key}}.kind">{{if .Sched.NoKind}}<option value="" selected>Choose...</option>{{end}}{{range .Sched.Kinds}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+<div><label for="f-{{.Key}}-day">Day (weekly or monthly)</label>
+<select id="f-{{.Key}}-day" name="{{.Key}}.day"><option value=""{{if .Sched.NoDay}} selected{{end}}>Not used</option><optgroup label="Day of the week">{{range .Sched.Weekdays}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</optgroup><optgroup label="Day of the month">{{range .Sched.MonthDays}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</optgroup></select></div>
+<div><label for="f-{{.Key}}-time">Time</label>
+<input id="f-{{.Key}}-time" type="time" name="{{.Key}}.time" value="{{.Sched.Time}}"></div>
+</div>
 {{else}}<label for="f-{{.Key}}">{{.Label}}</label>
 {{if eq .Kind "lines"}}<textarea id="f-{{.Key}}" name="{{.Key}}" rows="3">{{.Value}}</textarea>
+{{else if eq .Kind "select"}}<select id="f-{{.Key}}" name="{{.Key}}">{{range .Options}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+{{else if eq .Kind "number"}}<input id="f-{{.Key}}" type="number" name="{{.Key}}" value="{{.Value}}" min="{{.Min}}" max="{{.Max}}" step="1" inputmode="numeric">
+{{else if eq .Kind "time"}}<input id="f-{{.Key}}" type="time" name="{{.Key}}" value="{{.Value}}"{{if .Min}} min="{{.Min}}"{{end}}{{if .Max}} max="{{.Max}}"{{end}}{{if .Step}} step="{{.Step}}"{{end}}>
+{{else if eq .Kind "date"}}<input id="f-{{.Key}}" type="date" name="{{.Key}}" value="{{.Value}}" min="{{.Min}}" max="{{.Max}}">
 {{else}}<input id="f-{{.Key}}" type="text" name="{{.Key}}" value="{{.Value}}">
 {{end}}{{end}}{{if .Hint}}<p class="hint">{{.Hint}}</p>
+{{end}}{{range .Warnings}}<p class="note">{{.}}</p>
 {{end}}{{range .Problems}}<p class="error" role="alert">{{.}}</p>
 {{end}}</div>
 {{end}}</section>
