@@ -15,6 +15,7 @@ rclone_local.conf
 !v2/**/testdata/**/*.json
 # The answers sample holds placeholders only (no secret).
 !docs/answers.sample.json
+!docs/gcs_lifecycle.json
 
 # Worker-agent runs: claims, full logs and reports stay local
 agent_runs/

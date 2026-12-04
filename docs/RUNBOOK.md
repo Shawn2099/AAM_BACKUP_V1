@@ -35,11 +35,11 @@ Draft 2, 2026-12-03. Checked against official pages and `ARCHITECTURE.md` draft 
 - [ ] Billing active on the client's account, with a budget alert.
 - [ ] Bucket created for this backup only, empty; region chosen with the client.
 - [ ] Public access prevention on; uniform bucket-level access on.
-- [ ] Storage class **Standard**. The program writes Standard (`--gcs-storage-class STANDARD`). Colder classes have minimum storage periods and early-deletion charges.
+- [ ] Default storage class **Standard**. The program uploads Standard (`--gcs-storage-class STANDARD`); the lifecycle (P205) later moves old versions to Coldline and year-old objects (closed years, never changed) to Archive.
 - [ ] **Object versioning on** (owner confirms at setup, P68). Check it in the Cloud Console, or with `gcloud storage buckets describe gs://<bucket>` under an admin login; the program's key cannot read it. Then give the confirmation to the program: the tick box in the installer (answers key `cloud_versioning_confirmed`), or later `aam decide confirm_versioning --target cloud`. Until then cloud backups are BLOCKED with AAM-CLD-08 and one mail (P203; **to be built**). A changed bucket must be confirmed again.
 - [ ] Apply the standard lifecycle: `gcloud storage buckets update gs://<bucket> --versioning --lifecycle-file=docs/gcs_lifecycle.json` (P205), then check with `gcloud storage buckets describe gs://<bucket> --format="default(lifecycle_config,versioning_enabled,soft_delete_policy)"`; soft delete off.
-- [ ] **Lifecycle rule:** action Delete, condition "days since becoming noncurrent" = 90 (`daysSinceNoncurrentTime: 90`). No rule on the number of versions (P34, P74). No age rule that would delete live objects.
-- [ ] Soft delete: on by default with 7 days; noncurrent versions removed by the lifecycle rule are then kept soft-deleted for those 7 days and billed (V32). Keep the default unless the owner chooses otherwise.
+- [ ] **Lifecycle rules (P205, replaces the earlier single 90-day rule of P34/P74):** old versions to Coldline after 1 day; delete a version once 2 newer exist (current plus 2 previous); delete any old version 92 days after it stopped being current; any object 365 days old to Archive; abort unfinished uploads after 7 days. No rule deletes live objects.
+- [ ] Soft delete **off** (P205), so deleted versions are not billed for an extra 7 days.
 - [ ] Service account with object access to this bucket only (for example Storage Object Admin granted on the bucket). Reading bucket settings needs `storage.buckets.get` in addition, only if the program is ever made to check them **(exact roles to verify with a test bucket, Proof 7)**.
 - [ ] Key file created and entered in the program. Some newer Google organisations block key creation by policy (V33) **(to verify on the client's project)**.
 
