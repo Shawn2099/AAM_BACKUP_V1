@@ -93,6 +93,9 @@ type fakeWin struct {
 	acl    map[string]string // path -> icacls text; missing path uses goodACLText
 	aclErr error
 
+	owner    map[string]string // path -> owner SID; missing path is Administrators (S-1-5-32-544)
+	ownerErr error
+
 	osVersion string
 	computer  string
 	fqdn      string
@@ -231,6 +234,17 @@ func (w *fakeWin) ACLText(path string) (string, error) {
 		return txt, nil
 	}
 	return goodACLText, nil
+}
+
+func (w *fakeWin) OwnerSID(path string) (string, error) {
+	w.hit("OwnerSID")
+	if w.ownerErr != nil {
+		return "", w.ownerErr
+	}
+	if sid, ok := w.owner[path]; ok {
+		return sid, nil
+	}
+	return "S-1-5-32-544", nil
 }
 
 func (w *fakeWin) OSVersion() string {
