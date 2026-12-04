@@ -55,7 +55,7 @@ Ranking by real-world value:
 
 ### H2. Lab Mono is real time: proven, the seam is right
 
-- **[code]** `app.go:187`. **[evidence]** `clock doubted drift_s 2595510`; the fix at lab 13:00 was real 11:13:36, the next full check real 11:18:22: 4 min 46 s later, inside the 5-minute recheck, and by then inside the "nettime wrong" event.
+- **[code]** `app.go:187`. **[evidence]** `clock doubted drift_s 2595510`; the episode opened at real 11:12:22 and the fix came at real 11:13:36. The 5-minute recheck counts from the last full check, so the next one was due at real 11:17:22 or later; it ran at 11:18:22, more than a lab day on, inside the "nettime wrong" event.
 - "Lab Mono follows the true lab offset" is the right seam: Mono then means "time the machine has been running", which is what it means in production.
 - The product knows only the program offset (true + skew). The true offset must reach it. Put both values in **one** offset file, read in one read and cached together (the existing 100 ms cache). Two files would give a false drift whenever a skip lands between two reads. A file with one number keeps today's meaning.
 - Residual: `drift()` takes `now` from the caller and reads Mono later. A skip between the two gives one false "clock doubted". With internet time up it costs one check. With internet time down it sets `jumpUnconfirmed` and no last good time is saved until the next measured check. Accept it and log it; it is rare.
@@ -88,7 +88,7 @@ Ranking by real-world value:
 
 ### H5. Power cut at a trace step: the cause is proven, the proposed fix is not enough
 
-- **[evidence]** The cut fired on `S7a start`; row 17 ended `ABANDONED/crash` 68 s after start. Whether a partial file existed is not recorded.
+- **[evidence]** The cut fired on `S7a start` at lab 23:00:48, 8 s after the row started. (Row 17's `ended_at` 23:01:48 is the restart sweep, not the cut.) Whether a partial file existed is not recorded.
 - **[code]** `S7a start` is written before `runSync` starts rclone. A synchronous hook there kills before rclone writes anything, so again no partial file.
 - Two needs, two tools:
   - Cut exactly at a step (S3, S6, S7 end, S9): a blocking gate in the lab build is fine, behind `lab.Active()`.
@@ -157,8 +157,22 @@ In stage 1 `missed_due` healed only because a later morning check also found a m
 
 ### Hidden breakage
 
-- While the clock is **behind**, every true stamp looks future. Effects of the tolerance then **[not run]**: each open critical incident may get one early reminder (its `last_sent_at` is then rewritten, so only one); a failed attempt is retried once and the new row becomes the newest (`ORDER BY id`), so no loop. That is within "at most one duplicate" (P230, P231). The tests must show there is no burst.
-- `HeldExpired` with tolerance releases a hold early while the clock is behind: one early mail for a run failure that its retry might have cleared. Acceptable.
+- **The tolerance must not apply while the clock is behind**, when every true stamp looks future. Traced in the code:
+  - First mail: safe. A new attempt becomes the newest row (`ORDER BY id`), so the 30-minute cooldown holds.
+  - Reminder: **not safe.** A sent reminder rewrites `last_sent_at` (`sendIncident`), so a successful send happens once. A failed one does not: `reminderCoolingDown` ignores an attempt that is not after `last_sent_at`, and an attempt stamped with the old date never is. The result would be one failed attempt per minute for each open critical incident, for the whole pause. With a dead battery every send fails (B1), so this is exactly the case P231 forbids.
+  - So: apply the tolerance only while no clock episode is open. `notify` reads `clock_state` from the store, the same fact PB1 gives the watchdog. While an episode is open, `Flush` sends first mails only (the clock mail must go out) and leaves reminders and RESOLVED retries alone.
+- **An existing loop of the same kind, at head, without any fix [code, not run]:** `flushResolved` treats an attempt as cooling only when it is not before `closed_at`. If an incident closed with its RESOLVED mail unsent and the clock then goes back, every attempt is stamped before `closed_at`, and the RESOLVED mail is retried every minute while it fails. Narrow, but the "first mails only while an episode is open" rule above closes it too. Add a test.
+- The no-last-good hole (section 5) lets the clock be behind with no episode open. Close it in the same change, or the gate has a gap.
+- `HeldExpired` with tolerance, clock not behind: a hold dated too far ahead is released. One mail, possibly early. Acceptable.
+- Other stamps a wrong clock can leave, checked for this review:
+
+| Stamp | Finding |
+|---|---|
+| `settings.clock_last` (`at` was in the future in the evidence) | Safe [code]. Two readers use only `result`; the 10-minute reuse (`guard.ReuseConfirmed`) refuses an `at` after now and needs an OK result, which only internet time gives. |
+| `last_good_alerts.json` `written_at` | Safe [code]. Only `doctor` reads it, for a warning. |
+| `incidents.sending_until` | Safe [code], see above. |
+| `snapshots` times, `decisions.expires_at`, `fy_retired_at`, `baseline_since`, `skipped_paths` nights | Not checked. They are written only inside runs or by a person, and runs pause in an episode; an offline forward jump can still stamp them. Check before PB2 is closed. |
+| Purges (logs, DB backups, old rows, NAS versions) | Safe [code]: they need a clock confirmed by internet time (R2-3, `guard.PurgeAllowed`). |
 - Tests: one table test per site with a stamp 30 days ahead and one 2 days ahead of a backward clock; a composed test "offline +30 d, a mail attempt fails, clock corrected: the mail goes out within one resend period"; the watchdog `missed_due` case.
 
 ## 5. The backward clock (dead CMOS battery), P231
@@ -189,7 +203,7 @@ Three things do **not** meet "nothing written with the wrong date" **[code]**:
 **B1. "Exactly one AAM-CLK-03 mail" can be zero mails.**
 
 - `mail/send.go` builds its `tls.Config` without a time, so the mail server's certificate is checked at the system date **[code]**. At a date years back, a current certificate is "not yet valid" and every send fails.
-- The watchdog's direct mail uses the same send.
+- The watchdog's direct mail uses the same send (`watchdog/fallback.go` calls `mail.SendWith`, also without a time) **[code]**.
 - When the clock is corrected the incident closes. An incident that was never mailed sends no RESOLVED mail **[code]** `closeIncident`.
 - So with the clock years back, nobody is mailed, the morning check is quiet, and backups stay paused until someone looks at the dashboard or the Event Log.
 - For a small backward step (the L20 "back −2d") the mail goes out normally.
@@ -208,6 +222,7 @@ A second, smaller gap: **no last good time, no internet, clock back.** With `clo
 
 - **Verified in our own research** (`research/VERIFIED.md` row 30, RUNBOOK): a stand-alone server corrects at most 15 hours by itself; a larger error is rejected and logged. A CMOS reset is years. **So Windows Time will not fix it, on any day.** A domain member would be corrected; the client's domain status is in the client survey, not known here.
 - A one-time `w32tm /resync` has the same 15-hour limit as far as our research says **[assumption, not tested on the box]**. So "P188 or a one-time resync" does not decide the CMOS case. Only a person, or the program setting the date itself, fixes it; the second is new behaviour and risky.
+- **Is the AAM-CLK-03 mail clear enough for IT?** Yes **[code]** `faults/catalog.go`: the subject is "Backups paused: the server clock is wrong"; it is addressed to IT; the steps say to use "Sync now" and, "if Windows does not correct it, set the date and time by hand", and that backups restart by themselves. One wording gap: for a date years out, "Sync now" will not work, so the hand step should come first when the skew is more than 15 hours. Text only. The mail's weakness is not its wording but that it may never be sent (B1).
 - So the real question is not resync but **who is told**. See the owner question in section 9.
 
 ### (4) Tests that exist and tests to add
@@ -242,7 +257,7 @@ A second, smaller gap: **no last good time, no internet, clock back.** With `clo
    - H6 + the dry-play test; H7 lint; H4 (judge) — independent of the above.
 2. **Product, in parallel with step 1** (different packages):
    - PB1 gate (`watchdog`).
-   - PB2 read-side tolerance (`schedule` helper, `notify`, `store.HeldExpired`, `sched/destoff`, watchdog `missed_due`). After PB1, since it uses the same fact.
+   - PB2 read-side tolerance (`schedule` helper, `notify`, `store.HeldExpired`, `sched/destoff`, watchdog `missed_due`), applied only while no clock episode is open, with "first mails only" in `Flush` during an episode, and the no-last-good floor. After PB1, since it uses the same fact.
    - Backward tests of section 5 (4), items 1 and 2. They may fail on B1; that is the proof.
    - B1 fix after the owner's answer.
 3. `tools/ci.ps1`; livebox vet and tests; the existing L00, L01, L02 lanes once (they share the harness).
@@ -257,7 +272,7 @@ The real 14-night install: PB1 and PB2 touch the watchdog and notify. They reach
 
 **The dead-battery case can pause backups with no mail (B1), and Windows will not correct that clock by itself.** Which of these do we do for v1?
 
-- **(a) Check the mail server's certificate at the last known good time while a clock episode is open**, so the one AAM-CLK-03 mail can go out. Small (one field in the mail settings, set only during an episode). It can still fail if the certificate was issued after the last good time (a long power-off).
+- **(a) Check the mail server's certificate at the last known good time while a clock episode is open**, so the one AAM-CLK-03 mail can go out. Small (one field in the mail settings, set only during an episode). It works for both episode reasons (behind last good, and certificate date), because the last good time is stored in either case. It cannot work when no last good time is stored, and it can still fail if the certificate was issued after the last good time (a long power-off). Certificate checking stays on; only the date used for it changes.
 - **(b) No product change; cover it at install:** new CMOS battery, RUNBOOK step, and tell the client "if the server's date is wrong after a power cut, backups wait until it is set". Zero risk, but it relies on people.
 - **(c) Both.** Recommended.
 
