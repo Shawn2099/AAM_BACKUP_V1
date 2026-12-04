@@ -12,6 +12,7 @@ import (
 
 	"aam/internal/core/runner"
 	"aam/internal/core/status"
+	"aam/internal/nas"
 	"aam/internal/store"
 )
 
@@ -85,13 +86,19 @@ func checkNASConnect(ctx context.Context, rs *runState) Check {
 		return skipf("NAS probe not wired")
 	}
 	err := rs.nasConnectMemo(ctx)
+	// F-7: the row names the login as WNet receives it (a bare nas.username is qualified with the NAS host).
+	cfg, _ := rs.configUsable()
+	login := nas.LoginUser(cfg.NAS.Path, cfg.NAS.Username)
+	if login == "" {
+		login = "of the service"
+	}
 	switch {
 	case err == nil:
-		return passf("NAS reachable on port 445 and the backup login is accepted")
+		return passf("NAS reachable on port 445 and the backup login %s is accepted", login)
 	case errors.Is(err, ErrNASOff):
 		return warnf("NAS did not answer on port 445: switch the NAS on and run aam doctor again")
 	case errors.Is(err, ErrNASRefused):
-		return failf("NAS refused the backup login: check nas.username and run aam set-secret nas_password")
+		return failf("NAS refused the backup login %s: check nas.username and run aam set-secret nas_password", login)
 	}
 	return failf("cannot connect to the NAS: check nas.path, the network and the NAS user")
 }

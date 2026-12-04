@@ -210,8 +210,10 @@ func TestAPPM3_05_PasswordFromSecretsStoreReadFresh(t *testing.T) {
 	if wnet.adds != 1 || wnet.password != m3Pw1 {
 		t.Fatalf("WNet adds=%d password=%q, want 1 and the stored password", wnet.adds, wnet.password)
 	}
-	if wnet.user != "svc-aam" || !wnet.explicit {
-		t.Fatalf("WNet user=%q explicit=%v, want svc-aam and true", wnet.user, wnet.explicit)
+	// F-7 (scale test F1): a bare name reaches WNet qualified with the NAS host of nas.path; a bare name gave
+	// WNet 1312 ("a specified logon session does not exist").
+	if wnet.user != `nas-test.invalid\svc-aam` || !wnet.explicit {
+		t.Fatalf(`WNet user=%q explicit=%v, want nas-test.invalid\svc-aam and true`, wnet.user, wnet.explicit)
 	}
 
 	if _, err := env.Secrets.Set("nas_password", []byte(m3Pw2)); err != nil {

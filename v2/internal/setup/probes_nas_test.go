@@ -219,7 +219,8 @@ func TestSET071_NASNeedsOwnUser(t *testing.T) {
 	if len(wnet) < 2 {
 		t.Fatalf("WNet calls = %d, want the identity attempt and an explicit retry", len(wnet))
 	}
-	if got, want := wnet[len(wnet)-1].Args, []string{testShare, "nas-user", "true"}; !equalStrings(got, want) {
+	// F-7: the bare name is qualified with the NAS host for WNet; the stored nas.username stays as given.
+	if got, want := wnet[len(wnet)-1].Args, []string{testShare, `nas.test\nas-user`, "true"}; !equalStrings(got, want) {
 		t.Errorf("explicit WNet call = %v, want %v", got, want)
 	}
 	if r.NASUsername != "nas-user" {
