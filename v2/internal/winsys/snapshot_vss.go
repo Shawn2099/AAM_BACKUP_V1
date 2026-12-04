@@ -387,13 +387,17 @@ func parseList(ctx context.Context, res ToolResult) ([]SnapshotInfo, error) {
 	}
 	items := make([]SnapshotInfo, 0, len(out.Items))
 	for _, it := range out.Items {
+		// R3-10: an entry that does not parse (for example another program's
+		// shadow copy from an unusual provider) is skipped, not fatal. Only IDs
+		// this program recorded are ever acted on, and nothing here touches
+		// the skipped entry.
 		id, err := NormalizeShadowID(it.ID)
 		if err != nil {
-			return nil, fmt.Errorf("%w: list: %w", ErrSnapQuery, err)
+			continue
 		}
 		created, err := parseCIMTime(it.Created)
 		if err != nil {
-			return nil, fmt.Errorf("%w: list: install date %q: %v", ErrSnapQuery, it.Created, err)
+			continue
 		}
 		items = append(items, SnapshotInfo{ID: id, Volume: it.Volume, DevicePath: it.Device, CreatedAt: created})
 	}
