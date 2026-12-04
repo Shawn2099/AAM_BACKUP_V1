@@ -165,3 +165,53 @@ Each report lists its SUSPECT items separately. They do not count until verified
 - IO-2: should the live retry use its own `_versions` stamp? Fable: yes. It is a bug fix inside P175, because "recoverable for 90 days" outranks "one folder per night"; it can go in the v1 final.
 - CORE-8: should a manual Run now be cut off at 06:00? Fable: a manual run should be limited only by its budget (P86). LOW, after the pilot.
 - U4: should a RESOLVED mail be sent when a deletion notice closes? This would be new behaviour.
+
+## GitHub issues
+
+Filed 2026-12-05 in Shawn2099/AAM_BACKUP_V1. HIGH and MEDIUM findings have one issue each (same defects merged); LOW findings are grouped by area as checklists.
+
+| Finding | Issue |
+|---|---|
+| E2E-01 | #36 |
+| E2E-02 | #37 |
+| SURF-01 | #38 |
+| CORE-2 = E2E-05 | #39 |
+| CORE-3 = E2E-06 | #40 |
+| CORE-1 | #41 |
+| E2E-03 | #42 |
+| DATA-01 | #43 |
+| E2E-04 | #44 (also noted on #19) |
+| E2E-07 | #45 |
+| E2E-08 | #46 |
+| SURF-02 | #47 |
+| SURF-03 | #48 |
+| SURF-04 | #49 |
+| SURF-10 | #50 |
+| SURF-14 | #51 |
+| SURF-15 + E2E-13 | #52 |
+| IO-1 | #53 |
+| IO-2 (needs decision) | #54 |
+| IO-3 | #55 |
+| DATA-02 | #56 |
+| DATA-03 | #57 |
+| LIFE-001 | #58 |
+| LIFE-002 | #59 |
+| LIFE-004 | #60 |
+| U2 | #61 |
+| U3 | #62 |
+| U1 (parked, later) | #63 |
+| U4 (needs decision) | #64 |
+| U5 (weak point) | #65 |
+| CORE-8 (needs decision) | #66 |
+| Pilot install-day checks | #67 |
+| CORE-4, CORE-5, CORE-6, CORE-7 | #68 |
+| IO-4, IO-5, IO-7, IO-8 | #69 |
+| DATA-04, DATA-05, DATA-06 | #70 |
+| SURF-05, 06, 07, 11, 12, 13, 16 | #71 |
+| LIFE-003, LIFE-005 to LIFE-011 | #72 |
+| E2E-09, E2E-10, E2E-11, E2E-12 | #73 |
+| U6, U7, U9 | #74 |
+| IO-6 | existing #33 (comment added) |
+| H-L53W1 | existing #30 (comment added) |
+| E2E-04, E2E-10, E2E-02, SURF-01 | existing #19 (comment added) |
+| SURF-08, SURF-09, U8 | already fixed (UI-L2, UI-L1, #7); no issue |
