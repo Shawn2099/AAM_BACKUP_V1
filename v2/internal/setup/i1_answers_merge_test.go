@@ -484,3 +484,99 @@ func TestI1_OneKeyOnFirstInstallRefused(t *testing.T) {
 		t.Errorf("config.toml written: %v", err)
 	}
 }
+
+// TestI1_OneKeyRerunOnNASInstall: a one-key re-run probes the NAS with the merged config and the stored
+// password, and keeps both dashboard logins.
+func TestI1_OneKeyRerunOnNASInstall(t *testing.T) {
+	f := newInstallFixture(t)
+	a := nasAnswers(f.src)
+	a.ViewerPassword = testViewerPW
+	b, _ := jsonOf(a)
+	if res := f.installRaw(t, nil, b); res.Exit != 0 {
+		t.Fatalf("first install exit %d:\n%s", res.Exit, res.Report)
+	}
+	ctx := context.Background()
+	db := openTool(t, f.p)
+	admin, _, _ := db.GetSetting(ctx, store.KeyAdminHash)
+	viewer, _, _ := db.GetSetting(ctx, store.KeyViewerHash)
+	if admin == "" || viewer == "" {
+		t.Fatal("first install stored no logins")
+	}
+
+	var got setup.ProbeInput
+	capture := func(_ context.Context, _ setup.ProbeDeps, in setup.ProbeInput) setup.ProbeReport {
+		got = in
+		return setup.ProbeReport{Report: "cloud probe ok\n"}
+	}
+	ans := filepath.Join(f.base, "answers.json")
+	if err := os.WriteFile(ans, []byte(`{"cloud_schedule":"daily 23:30"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res := setup.Install(ctx, setup.Deps{Win: f.fw, Paths: f.p, Secrets: f.sec, Probes: capture, Now: fixedNow},
+		setup.Options{AnswersPath: ans, Quiet: true})
+	if res.Exit != 0 {
+		t.Fatalf("re-run exit %d:\n%s", res.Exit, res.Report)
+	}
+	if !got.NASEnabled || got.NASPath != a.NASPath || got.NASUser != a.NASUsername || got.NASPassword != a.NASPassword ||
+		got.WoLMAC != a.NASWakeMAC || !got.ShutdownAfterBackup {
+		t.Errorf("probe input %+v, want the installed NAS", got)
+	}
+	if v, _, _ := db.GetSetting(ctx, store.KeyAdminHash); v != admin {
+		t.Error("admin login changed")
+	}
+	if v, _, _ := db.GetSetting(ctx, store.KeyViewerHash); v != viewer {
+		t.Error("viewer login changed")
+	}
+	if c := f.loadCfg(t); c.NAS == nil || c.NAS.Schedule != a.NASSchedule || c.Cloud.Schedule != "daily 23:30" {
+		t.Errorf("config after the re-run: %+v", c)
+	}
+}
+
+// TestI1_NewKeysThroughInstall: the 2.1 keys of an answers file reach config.toml (K1 rules: port 465, a
+// sender other than the user on a non-Gmail server, proxy, night window, time-limit nights).
+func TestI1_NewKeysThroughInstall(t *testing.T) {
+	f := newInstallFixture(t)
+	f.firstInstall(t)
+	res := f.installRaw(t, nil, `{"smtp_host":"mail.example.test","smtp_port":465,"smtp_username":"login-name",`+
+		`"sender":"backup@example.test","proxy":"http://10.0.0.1:8080","window_start":"22:00","window_end":"07:00","time_limit_nights":5}`)
+	if res.Exit != 0 {
+		t.Fatalf("exit %d:\n%s", res.Exit, res.Report)
+	}
+	c := f.loadCfg(t)
+	n := c.Notifications
+	if n.SMTPHost != "mail.example.test" || n.SMTPPort != 465 || n.SMTPUsername != "login-name" || n.Sender != "backup@example.test" ||
+		n.TimeLimitNights != 5 || c.Network.Proxy != "http://10.0.0.1:8080" || c.NightWindow != (config.WindowConfig{Start: "22:00", End: "07:00"}) {
+		t.Fatalf("config: %+v %+v %+v", n, c.Network, c.NightWindow)
+	}
+	// Back to the defaults: Save drops the 2.1 keys, so 2.0.3 could load the file again.
+	if res := f.installRaw(t, nil, `{"proxy":"","window_start":"23:00","window_end":"06:00","time_limit_nights":3}`); res.Exit != 0 {
+		t.Fatalf("exit %d:\n%s", res.Exit, res.Report)
+	}
+	body, _ := os.ReadFile(f.p.Config())
+	for _, s := range []string{"[window]", "[network]", "time_limit_nights"} {
+		if strings.Contains(string(body), s) {
+			t.Errorf("default value written: %q", s)
+		}
+	}
+}
+
+// TestI1_ModeSwitchAfter203Upgrade: an install upgraded from 2.0.3 has an adopted marker but no stored layout
+// until its first good night; the switch is still refused there.
+func TestI1_ModeSwitchAfter203Upgrade(t *testing.T) {
+	f := newInstallFixture(t) // whole_drive
+	f.firstInstall(t)
+	ctx := context.Background()
+	db, _, err := store.Open(ctx, store.OpenOptions{Mode: store.ModeTool, Root: f.p.Root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Write(ctx, func(tx *store.Tx) error { return tx.SetSetting(ctx, store.KeyAdoptedMarkerID("cloud"), "marker-1") }); err != nil {
+		t.Fatal(err)
+	}
+	_ = db.Close()
+	res := f.installRaw(t, nil, `{"source_mode":"fy"}`)
+	if res.Exit != 1 || !strings.Contains(res.Report, "source_mode: failed (The source layout was changed") ||
+		!strings.Contains(res.Report, `Put source_mode back to "whole_drive"`) {
+		t.Fatalf("exit %d:\n%s", res.Exit, res.Report)
+	}
+}

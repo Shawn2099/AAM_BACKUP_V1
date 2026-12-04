@@ -394,7 +394,7 @@ func checkModeSwitch(ctx context.Context, root string, oldCfg, newCfg *config.Co
 	if oldCfg.NAS != nil && newCfg.NAS != nil {
 		dests = append(dests, dest{"nas", DestLayout{
 			Where: "the NAS folder " + oldCfg.NAS.Path,
-			Moved: !strings.EqualFold(oldCfg.NAS.Path, newCfg.NAS.Path),
+			Moved: !strings.EqualFold(strings.TrimRight(oldCfg.NAS.Path, `\`), strings.TrimRight(newCfg.NAS.Path, `\`)),
 		}})
 	}
 	list := make([]DestLayout, 0, len(dests))
