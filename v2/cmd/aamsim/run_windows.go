@@ -1058,9 +1058,13 @@ func (c *controller) morning(n int) error {
 		judged[s.Target] = true
 		t := timeline.Target{Name: s.Target}
 		var start, end time.Time
+		syncStarted := false
 		for _, r := range night {
 			if r.Target != s.Target || !strings.HasPrefix(r.Occ, s.Target+"@") {
 				continue
+			}
+			if r.Step == "S7a" && r.Edge == trace.Start {
+				syncStarted = true
 			}
 			lt := toLab(r.TS)
 			if start.IsZero() || lt.Before(start) {
@@ -1089,35 +1093,10 @@ func (c *controller) morning(n int) error {
 		case start.IsZero():
 			t.Judge = "not judged: no run seen in the trace"
 		default:
-			res, nl, jerr := judge.Judge(judge.Options{Journal: j, Dest: dest, Versions: versions, Start: start, End: end,
-				Mode: mode, RetentionDays: c.sc.Program.RetentionDays, Ledger: c.judgeLedger(s.Target),
-				ClosedBefore: closedBefore})
-			if jerr != nil {
-				t.Judge = "error: " + jerr.Error()
+			if !c.judgeNight(n, &t, nightJudgment{J: j, Dest: dest, Versions: versions, Start: start, End: end, Mode: mode,
+				ClosedBefore: closedBefore, SyncStarted: syncStarted}) {
 				allPass = false
-				break
 			}
-			t.Files = res.DestFiles
-			if res.Pass {
-				t.Judge = "pass"
-			} else {
-				allPass = false
-				var bad []string
-				for _, ch := range res.Checks {
-					if ch.Status == judge.Fail {
-						bad = append(bad, fmt.Sprintf("%s (%d)", ch.Name, ch.Failed))
-						for i, o := range ch.Offenders {
-							if i >= 5 {
-								break
-							}
-							c.report.Differences = append(c.report.Differences, timeline.Difference{Day: n, T: end, What: fmt.Sprintf("%s %s: %s", s.Target, ch.Name, o.Problem), Ref: o.Path})
-						}
-					}
-				}
-				t.Judge = "fail: " + strings.Join(bad, ", ")
-			}
-			_ = res.WriteJSON(filepath.Join(p.Results, fmt.Sprintf("judge-day%02d-%s.json", n, s.Target)))
-			_ = nl.Save(c.judgeLedgerPath(s.Target))
 		}
 		row.Targets = append(row.Targets, t)
 	}
@@ -1127,7 +1106,7 @@ func (c *controller) morning(n int) error {
 	defer c.writeDayTable()
 	judgedAny := false
 	for _, t := range row.Targets {
-		judgedAny = judgedAny || t.Judge == "pass" || strings.HasPrefix(t.Judge, "fail")
+		judgedAny = judgedAny || strings.HasPrefix(t.Judge, "pass") || strings.HasPrefix(t.Judge, "fail")
 	}
 	switch {
 	case !allPass:
