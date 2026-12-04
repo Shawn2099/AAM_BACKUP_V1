@@ -1,6 +1,57 @@
 # Progress: the live pick-up page
 
-Last updated 2026-12-04 17:40 by the main session (session ended on the usage limit). A new session reads this page first, then `CONTEXT.md`.
+Last updated 2026-12-05 01:50 by the main session. A new session reads the section "2026-12-05 01:50: pick up here" first, then `CONTEXT.md`. Older sections below are history.
+
+## 2026-12-05 01:50: pick up here
+
+**Releases and branches**
+- **2.0.3 is released.** Tag `v2.0.3` (2288a39), GitHub pre-release. This is the build for the Mon 2026-12-07 pilot. PR #76 is merged.
+  - Installer `AAMBackupSetup-2.0.3.exe`, SHA-256 CE4829B0...711D8F23.
+  - `aam.exe`, SHA-256 83C506C1...7A6B9C5.
+- **Branch `2.1` is the v1 final.** Its scope is fixed in `docs/plans/2.1_SCOPE.md` (P259). A Fable plan is being written to `docs/plans/2.1_PLAN.md` on branch `plan-2.1`. **Nothing is built until the owner approves the plan.**
+- **GitHub:**
+  - Every review finding is an issue (#36 to #80), in milestone `2.1`.
+  - #79 is the config and install work.
+  - #63 is U1 (parked).
+  - The survey look-alike name scan is PR #77, not merged yet.
+- **Decisions this session:** P255 to P259 in `DECISIONS.md`.
+
+**Trial box `innoviztawinserver2016`** (`ssh innoviztawinserver2016`)
+- **Real install** (14-night test, gate G4): service `AamBackup`, now **2.0.3**.
+  - Upgraded 2026-12-05 01:00. The upgrade, rollback, re-upgrade and restart guard passed. Evidence: `C:\aam_trial_evidence\upgrade_203_20261205_0100\`.
+  - Schedules: cloud 21:45, NAS 21:46. Tonight (2026-12-05) is the first real night on 2.0.3.
+  - Morning check: `experiments/2026-12-04_trial_14night_deploy.md`.
+  - The 24 h Windows recovery counter is used up for 2026-12-05, so a restart comes back after 15 min (P252).
+- **Lanes on the 2.0.3 lab kit** (`lab-71d05fc`, branch `lanes-203`). They run detached: started by WMI, each with a watchdog task `AamLabWatchdog_<lane>`. No agent watches them.
+
+| Lane | Status file | Expected end | Stop |
+|---|---|---|---|
+| L00 demo, 14 days | `C:\aam_sim\L00\launcher\L00_demo_status.txt` | 2026-12-05, about 06:00 to 09:00 | `C:\aam_sim\L00\stop.request` |
+| L02 three-day outage, 10 days | `C:\aam_sim\L02\launcher\L02_three_day_outage_status.txt` | about 04:30 to 06:00 | `C:\aam_sim\L02\stop.request` |
+| L03 spring rollover, 35 days. First run ever: check for judge faults before product faults | `C:\aam_sim\L03\launcher\L03_spring_rollover_status.txt` | about 10:00 to 14:00 | `C:\aam_sim\L03\stop.request` |
+| L01b, the clean L01 rerun. Starts by itself when L02 ends | `C:\aam_sim\L01b\launcher\L01b_ordinary_fortnight_status.txt`; waiter log `C:\Users\Public\wait_l01b.log` | about 4 h after start | `C:\aam_sim\L01b\stop.request` |
+
+  - Kits: `C:\aam_labkit_203_<lane>`.
+  - Launcher: `C:\Users\Public\launch203.ps1 -Lanes <lane>`. Repo copy: `tools/livebox_go/launch203.ps1` on branch `lanes-203`.
+  - Lanes hold from 22:30 for the real night.
+  - Never `cleanup --purge`.
+  - L00 uses the local NAS stand-in, not the real share, because of the 2 GB cap. The owner has not been asked yet.
+- **Scale test:** under `E:\aam_scale`, status `E:\aam_scale\launcher\status.txt`, task `AamLab_SCALE_launcher`. The cloud step is running. Judge it on Saturday.
+- **Finished runs:**
+  - L20b ended at 00:02 (1 OK, 11 DIFF, 2 INVALID). Not judged yet.
+  - The old L01 was stopped after 6 days. Its evidence is kept in `C:\aam_sim\L01`.
+- **Other evidence:**
+  - UI flow test: `C:\aam_trial_evidence\ui_flow_20261204_2222\`.
+  - User scenarios: `C:\aam_trial_evidence\user_scenarios_20261204_2255\`.
+
+**Next**
+1. The owner reviews the 2.1 plan, then the build starts.
+2. Morning: check the night, then judge the lanes and the scale test.
+3. Pilot prep:
+   - #67 (install-day checks);
+   - merge PR #77;
+   - run the survey scan.
+4. Later: the L53W1 judge fix and rerun.
 
 State of the code: branch `aam-rclone-go`, head after `22cf15d`. CI was green at `370b323`; the later commits are docs only. Release checks (G7) pass. No HIGH or MEDIUM finding is open (G8). Open gates: G1 to G6 (lanes, the 14 nights, installs). Feature freeze is in force (P217).
 
