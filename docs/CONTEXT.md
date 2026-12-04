@@ -9,6 +9,7 @@ Background and working agreements, so they need not be repeated. Requirements ar
 - January to March, both the current and the next FY folder are in use. After 1 April staff do not use the old year's folder (P111).
 - The source drive is `E:` on a Windows Server 2016 machine, which is also a file share used from staff PCs. The client stays on Server 2016 (P101), although its extended support ends 13 January 2027 (Microsoft's listed end).
 - Use is mostly in the daytime; at night about nine times out of ten nobody is working. Tally being open at midnight is unlikely.
+- The client server is **restarted often and is not always on**, so its uptime may be short (owner, 2026-12-04, P219). The program must be correct after any restart or long off period: missed nights, a run cut by a restart, catch-up, the watchdog, and boot-time values that come from uptime.
 - About 200 GB per year; about 10 GB changes per day; under about 1 GB would change during a backup run (owner's estimates, not measured).
 - The NAS is a second Windows server on the same network, normally switched off.
 - Firm staff receive the mails and call us. We support by remote desktop. The client owns the bucket and the mail account.
