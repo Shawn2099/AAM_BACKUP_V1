@@ -18,6 +18,8 @@ What must be shown before version 1 is released, where it is shown, and its stat
 
 A row is accepted only when it is `shown` at **every** level in its "Levels" column. Nothing is marked `shown` from an agent's report alone: the main session reruns it.
 
+**State cells were updated on 2026-12-04** from the readiness audit (`V1_READINESS.md`), at commit `826fbac`. What `built` means in those cells: the code is on `aam-rclone-go` and the full suite passed on a fresh checkout (42 packages; the real-rclone and `integration` tests were skipped). For most rows the audit names the test files; for CORE-5, TIME-2, TIME-4, FY-9, MAIL-1, MAIL-2 and CFG-1 it names the commit or package only. Cells changed: `—` to `built` in sections 3 and 4; "(rule only)" dropped from FY-11 and CFG-3; proofs 8, 9, 11 and 13. No row is `shown`: the trial-box runs so far are short cuts (L00c 1 lab day, L00d 3 lab days), and what they showed is listed in `V1_READINESS.md` section 2 as "seen". The clock rows and proofs 9 and 11 were reworded to follow P188 and P175.
+
 ## 2. Release gates
 
 Version 1 is deliverable software for **Windows Server 2016 only** (P134, P140). It is released when all of these hold. Accepted by the owner (P138).
@@ -41,86 +43,86 @@ Priority: all rows are Must unless marked.
 
 | ID | Requirement (short) | Shown by | Levels | Phase | State |
 |---|---|---|---|---|---|
-| CORE-1 | One source, any drive or folder, switchable | Suites on two drives and a sub-folder; L15 | C, T, L | B, G | — |
-| CORE-2 | Whole mode backs up everything | L20-E; excludes test (system folders, any case, B3) | C, L | B | — |
-| CORE-3 | Year mode backs up only year folders | L00, L01; files outside year folders never at a destination | C, L | B, D | — |
-| CORE-4 | Two destinations, clean start, marker | Marker write and adopt tests; first run in L00 | C, L | B | — |
-| CORE-5 | Each destination mirrors the source | Judge "main copy" every morning, all lanes; proof 13 | C, L | B | — |
-| CORE-6 | Changed and deleted files recoverable 90 days | NAS: judge "nothing lost", purge on day 90 in L20. Cloud: proof 7 | C, L, H | B, H | — |
-| CORE-7 | Year copies never removed | L07, L20: retired year's copy unchanged to the end | L | D | — |
-| CORE-8 | Destinations independent; one at a time; budget from start | L03 (NAS off, cloud good); L04 (budgets); scheduler tests | U, C, L | C | — |
-| CORE-9 | Runs without a user; catch-up after absence | L02; scheduler tests | U, L | C | — |
-| CORE-10 | Never reported good unless it was | Judge "honest status", all lanes; R4, B5, B9 tests | C, L | B, E | — |
-| CORE-11 | Snapshot, fallback to drive, skip unreadable, lock and temp files excluded | Proofs 4, 11; L00, L10, L11 | C, T, L | B | — |
-| CORE-12 | Judges only what it backed up | L06 (install dates), SC-26 tests | U, L | D | — |
+| CORE-1 | One source, any drive or folder, switchable | Suites on two drives and a sub-folder; L15 | C, T, L | B, G | built |
+| CORE-2 | Whole mode backs up everything | L20-E; excludes test (system folders, any case, B3) | C, L | B | built in parts (never run as the service; later, P161) |
+| CORE-3 | Year mode backs up only year folders | L00, L01; files outside year folders never at a destination | C, L | B, D | built |
+| CORE-4 | Two destinations, clean start, marker | Marker write and adopt tests; first run in L00 | C, L | B | built |
+| CORE-5 | Each destination mirrors the source | Judge "main copy" every morning, all lanes; proof 13 | C, L | B | built |
+| CORE-6 | Changed and deleted files recoverable 90 days | NAS: judge "nothing lost", purge on day 90 in L20. Cloud: proof 7 | C, L, H | B, H | built (NAS); cloud — |
+| CORE-7 | Year copies never removed | L07, L20: retired year's copy unchanged to the end | L | D | built |
+| CORE-8 | Destinations independent; one at a time; budget from start | L03 (NAS off, cloud good); L04 (budgets); scheduler tests | U, C, L | C | built |
+| CORE-9 | Runs without a user; catch-up after absence | L02; scheduler tests | U, L | C | built |
+| CORE-10 | Never reported good unless it was | Judge "honest status", all lanes; R4, B5, B9 tests | C, L | B, E | built |
+| CORE-11 | Snapshot, fallback to drive, skip unreadable, lock and temp files excluded | Proofs 4, 11; L00, L10, L11 | C, T, L | B | built |
+| CORE-12 | Judges only what it backed up | L06 (install dates), SC-26 tests | U, L | D | built |
 
 ### Financial years
 
 | ID | Requirement (short) | Shown by | Levels | Phase | State |
 |---|---|---|---|---|---|
-| FY-1 | Open current year; next year from 1 January (P181) | Rule tests; L06 | U, L | D | — |
-| FY-2 | Use or create next-year folder on 1 January, in the current folder's style (P182); nothing new on 31 December (P181) | L06 variants (31 December night and 1 January) | L | D | — |
+| FY-1 | Open current year; next year from 1 January (P181) | Rule tests; L06 | U, L | D | built |
+| FY-2 | Use or create next-year folder on 1 January, in the current folder's style (P182); nothing new on 31 December (P181) | L06 variants (31 December night and 1 January) | L | D | built |
 | FY-3 | Names tolerant of case and spacing; first destination name kept (P117) | Name tests; runner tests (fake rclone); L09 | U, L | D | built |
 | FY-4 | Two folders for one year: the year stops with one mail, resumes when one is left (P192); look-alikes not shown (P136) | Name tests; runner tests (fake rclone); L09 | U, L | D | built |
-| FY-5 | Final backup from 1 April, retried daily to 30 April | L07 | U, L | D | — |
-| FY-6 | Final counts only if started on or after 1 April, nothing skipped, check passed | Rule tests; L07; R5 test | U, L | A, D | — |
-| FY-7 | Retire on success, per destination | L07 | L | D | — |
-| FY-8 | After 30 April: held; "7 more days" or "accept"; an empty old year at its final backup is held with a mail, not retired (P185) | L07 with the operator; sim rows 187, 188 | U, L | D | — |
-| FY-12 | Final full compare that cannot finish one night: that night SUCCESS, no failure mail, compare again next night; no clean compare by 06:00 on 1 May: held (P84, P186) | L07; sim row 187 | U, L | D | — |
-| FY-9 | Installed in April: current year only | Rule tests | U | D | — |
-| FY-10 | Missed year steps (1 January, 1 April) happen on return | L06 (off over New Year), L20-B | L | D | — |
-| FY-11 | Both open years every run; neither starved | Time-sharing tests (written); L04 | U, L | C | built (rule only) |
+| FY-5 | Final backup from 1 April, retried daily to 30 April | L07 | U, L | D | built |
+| FY-6 | Final counts only if started on or after 1 April, nothing skipped, check passed | Rule tests; L07; R5 test | U, L | A, D | built |
+| FY-7 | Retire on success, per destination | L07 | L | D | built |
+| FY-8 | After 30 April: held; "7 more days" or "accept"; an empty old year at its final backup is held with a mail, not retired (P185) | L07 with the operator; sim rows 187, 188 | U, L | D | built |
+| FY-12 | Final full compare that cannot finish one night: that night SUCCESS, no failure mail, compare again next night; no clean compare by 06:00 on 1 May: held (P84, P186) | L07; sim row 187 | U, L | D | built |
+| FY-9 | Installed in April: current year only | Rule tests | U | D | built |
+| FY-10 | Missed year steps (1 January, 1 April) happen on return | L06 (off over New Year), L20-B | L | D | built |
+| FY-11 | Both open years every run; neither starved | Time-sharing tests (written); L04 | U, L | C | built |
 
 ### Time
 
 | ID | Requirement (short) | Shown by | Levels | Phase | State |
 |---|---|---|---|---|---|
-| TIME-1 | Windows clock trusted; saved last known good time; running-time jump check; internet comparison with 5 minute tolerance (P166) | Clock tests; every lane | C, L | C | — |
-| TIME-2 | In doubt: Windows Time started if needed and a sync tried (not on a domain controller); right afterwards: carry on, no mail. Behind the last good time, or still wrong after the sync: pause, critical mail (P166) | L12; certificate-date case | C, L | C | — |
-| TIME-3 | Resumes by itself; catches up | L12 | L | C | — |
-| TIME-4 | Offline with nothing wrong: the backup runs (P166); the scheduler queues nothing while the clock is judged wrong (P160); folder still created | L05, L06 (no internet on 1 January) | C, L | C | — |
-| TIME-6 | Domain controller: no change of the time, no `w32tm /resync`, Windows Time service not started; one mail over 5 minutes off; pause only when behind the last good time or over 1 hour off (P171) | L12 with a lab domain-controller role; sim rows 185, 186 | C, L | C | — |
-| TIME-5 | Records from a wrong clock never stop later backups | R3 test; L12; L20-D | U, L | C | — |
+| TIME-1 | Windows clock trusted; saved last known good time; running-time jump check; comparison with internet time when reachable (P166, P188) | Clock tests; every lane | C, L | C | built |
+| TIME-2 | Every server alike (P188): the program never changes the time (no Windows Time start, no `w32tm /resync`). Behind the last good time, or more than 1 hour off internet time: pause, one critical mail. No separate 5-minute mail | L12; certificate-date case | C, L | C | built |
+| TIME-3 | Resumes by itself; catches up | L12 | L | C | built |
+| TIME-4 | Offline with nothing wrong: the backup runs (P166); the scheduler queues nothing while the clock is judged wrong (P160); folder still created | L05, L06 (no internet on 1 January) | C, L | C | built |
+| TIME-6 | Domain controller: the same rule as TIME-2 (P188 replaces the 5-minute mail of P171); detection kept for reporting | L12 with a lab domain-controller role; sim rows 185, 186 | C, L | C | built |
+| TIME-5 | Records from a wrong clock never stop later backups | R3 test; L12; L20-D | U, L | C | built in part (clock-ahead rules not wired) |
 
 ### Safety
 
 | ID | Requirement (short) | Shown by | Levels | Phase | State |
 |---|---|---|---|---|---|
-| SAFE-1 | Missing or empty source never empties a destination | Guard tests on the real walk; L15; wrong volume (P119) | C, L | B | — |
-| SAFE-2 | Unknown destination not written until accepted | Marker tests; L15 | C, L | B | — |
-| SAFE-3 | Deletions applied in the same run | L00 day 4; L09 | C, L | A, B | — |
-| SAFE-4 | Large deletion: one critical mail, retried until sent; no daily repeat (P164); a reminder every 7 days only while a critical fault stays open | L09; proof 8 | C, L | B | — |
-| SAFE-5 | That mail retried until sent | L05 (mail down), A2–A4 tests | C, L | F | — |
-| SAFE-6 | NAS file leaves main only into `_versions` | Judge "nothing lost", all lanes; proof 6 | C, L, H | B | — |
-| SAFE-7 | Unreadable file or folder stops nothing else | Proof 4; L10 | C, L | B | — |
+| SAFE-1 | Missing or empty source never empties a destination | Guard tests on the real walk; L15; wrong volume (P119) | C, L | B | built |
+| SAFE-2 | Unknown destination not written until accepted | Marker tests; L15 | C, L | B | built |
+| SAFE-3 | Deletions applied in the same run | L00 day 4; L09 | C, L | A, B | built |
+| SAFE-4 | Large deletion: one critical mail, retried until sent; no daily repeat (P164); a reminder every 7 days only while a critical fault stays open | L09; proof 8 | C, L | B | built |
+| SAFE-5 | That mail retried until sent | L05 (mail down), A2–A4 tests | C, L | F | built |
+| SAFE-6 | NAS file leaves main only into `_versions` | Judge "nothing lost", all lanes; proof 6 | C, L, H | B | built |
+| SAFE-7 | Unreadable file or folder stops nothing else | Proof 4; L10 | C, L | B | built |
 
 ### Verification
 
 | ID | Requirement (short) | Shown by | Levels | Phase | State |
 |---|---|---|---|---|---|
-| VER-1 | Selectable per destination | Settings tests | C | E | — |
-| VER-2 | Check after each backup; full check weekly; self-repair | L18; proofs 14, 17; R4 test | C, L, H | B, E | — |
-| VER-3 | Verify by hand | Operator in L18; "changed since backup" listed apart | L | E | — |
+| VER-1 | Selectable per destination | Settings tests | C | E | — (no such setting in the code) |
+| VER-2 | Check after each backup; full check weekly; self-repair | L18; proofs 14, 17; R4 test | C, L, H | B, E | built |
+| VER-3 | Verify by hand | Operator in L18; "changed since backup" listed apart | L | E | built |
 
 ### Add-ons
 
 | ID | Requirement (short) | Shown by | Levels | Phase | State |
 |---|---|---|---|---|---|
-| CFG-1 | Schedules per destination, daily to monthly; manual only and off (Should) | Schedule tests; manual-only test | U, C | C, later | — |
-| CFG-6 | Destination switched off: no backups, checks or missed mails; one last mail listing open problems, closed only by approval; greyed "Off since <date>"; report lines (P165, P183) | Settings test; L03; sim row 189 | C, L | UI round | — |
-| CFG-7 | Names ending in a dot or space: skipped, one mail per year folder for both destinations, one resolved mail; weekly check skips them; no retirement (P159, P184) | Rule tests; L09; sim row 190 | U, L | B | — |
-| CFG-3 | Night window; gentle stop; nothing in the daytime | Window tests (written); L02, L04; proof 12 | U, L | C | built (rule only) |
-| CFG-5 | Installer asks, does all setup; editable later | Proof 16; L15; R7 test | T, L | G | — |
-| CAP-1 | Warn at 80%; never delete to make room | L13 | L | B | — |
+| CFG-1 | Schedules per destination, daily to monthly; manual only and off (Should) | Schedule tests; manual-only test | U, C | C, later | built |
+| CFG-6 | Destination switched off: no backups, checks or missed mails; one last mail listing open problems, closed only by approval; greyed "Off since <date>"; report lines (P165, P183) | Settings test; L03; sim row 189 | C, L | UI round | built |
+| CFG-7 | Names ending in a dot or space: skipped, one mail per year folder for both destinations, one resolved mail; weekly check skips them; no retirement (P159, P184) | Rule tests; L09; sim row 190 | U, L | B | built |
+| CFG-3 | Night window; gentle stop; nothing in the daytime | Window tests (written); L02, L04; proof 12 | U, L | C | built (defaults and gentle stop; window end not enforced for changed schedules) |
+| CFG-5 | Installer asks, does all setup; editable later | Proof 16; L15; R7 test | T, L | G | built (wizard, upgrade and uninstall never run on a machine) |
+| CAP-1 | Warn at 80%; never delete to make room | L13 | L | B | — (no 80% warning in the code; fixed 5 GiB minimum only) |
 | AUD-1 | Own logins; audit trail (Should for version 1: UI round) | Audit-trail test for every operator action; logins in `UI.md` | C | UI round | — |
 | CFG-2 | Manual-only destination still reminds (Should) | Rule test | U | later | — |
-| NAS-1 | Wake, back up, check, shut down; optional | L00, L03, L16 (stand-in); proof 5 | L, H | B, H | — |
-| MAIL-1 | Two lists | Mail tests; judge "mail" | C, L | F | — |
-| MAIL-2 | Only critical matters mailed; one fault, one mail, one when resolved, 7-day reminder for a critical fault only (P164) | Judge "mail" exact set, all lanes; L20-A sends reports only | L | F | — |
-| MAIL-3 | Stopped backups noticed within 24 hours | L14; proof 15; morning-check tests | U, T, L | F | — |
-| REP-1 | Weekly and monthly reports, correct content | L20 (128 reports against the judge's record); R8 test | C, L | F | — |
-| UI-1 | Status, settings, run now, verify now, decisions | Operator actor through the dashboard or the command line | L | UI round | — |
-| OPS-1 | EXE install, upgrade, rollback | Proofs 16, 18; I1–I6 tests | T | G | — |
+| NAS-1 | Wake, back up, check, shut down; optional | L00, L03, L16 (stand-in); proof 5 | L, H | B, H | built |
+| MAIL-1 | Two lists | Mail tests; judge "mail" | C, L | F | built |
+| MAIL-2 | Only critical matters mailed; one fault, one mail, one when resolved, 7-day reminder for a critical fault only (P164) | Judge "mail" exact set, all lanes; L20-A sends reports only | L | F | built |
+| MAIL-3 | Stopped backups noticed within 24 hours | L14; proof 15; morning-check tests | U, T, L | F | built |
+| REP-1 | Weekly and monthly reports, correct content | L20 (128 reports against the judge's record); R8 test | C, L | F | built |
+| UI-1 | Status, settings, run now, verify now, decisions | Operator actor through the dashboard or the command line | L | UI round | built |
+| OPS-1 | EXE install, upgrade, rollback | Proofs 16, 18; I1–I6 tests | T | G | built (tests with fakes only; never run on a machine) |
 
 ## 4. Review findings
 
@@ -128,15 +130,15 @@ Each is closed only by a test that fails on the old code and passes on the new.
 
 | ID | Finding (short) | Fixed in | Shown by | State |
 |---|---|---|---|---|
-| R1 | Watchdog cannot restart or kill | F | Proof 15; L14 | — |
-| R2 | Watchdog cannot mail | F | Proof 15; L14 | — |
+| R1 | Watchdog cannot restart or kill | F | Proof 15; L14 | built |
+| R2 | Watchdog cannot mail | F | Proof 15; L14 | built |
 | R3 | Schedules stop after a clock that was ahead | C | U; L12 | — |
-| R4 | False VERIFIED | E | C; L18 | — |
-| R5 | Year retired with locked files | A, D | U; L07 | — |
+| R4 | False VERIFIED | E | C; L18 | built |
+| R5 | Year retired with locked files | A, D | U; L07 | built |
 | R6 | One unlistable folder stops all copying | A (dry run removed), B | C; L10 | — |
 | R7 | Settings need a restart | B, G | C; L15 | — |
 | R8 | Report shows PROTECTED for a week with missed nights | F | C; L20 | — |
-| I1–I4 | Upgrade arguments, no restore on failure, stopped service, running backup | G | Proof 16 | — |
+| I1–I4 | Upgrade arguments, no restore on failure, stopped service, running backup | G | Proof 16 | I1 fixed in the script, not run; I2–I4 — |
 | I5 | Upgrade overwrites the account | A | U (written); proof 16 | built |
 | I6 | Unquoted service path; inherited permission | A | U (written); T | built |
 | B1 | NAS restore hang on a bare share | later (restore is out of scope, P20) | — | waived for version 1 |
@@ -150,12 +152,12 @@ Each is closed only by a test that fails on the old code and passes on the new.
 | B9 | Failed `copied.txt` still SUCCESS | B | C | — |
 | B10 | Failed final write leaves RUNNING | B | C | — |
 | B11 | Running run reported as superseded | C | C | — |
-| B12 | System tools started by bare name; stray `rclone.conf` | B | C, T | — |
-| A1–A4 | Crash alerts repeated; reminders every minute; duplicate mail; lost one-off mail | F | C; L05, L14 | — |
+| B12 | System tools started by bare name; stray `rclone.conf` | B | C, T | built |
+| A1–A4 | Crash alerts repeated; reminders every minute; duplicate mail; lost one-off mail | F | C; L05, L14 | A1, A2, A3 built; A4 — |
 | A5 | Fallback mail uses the old password | F | C | — |
-| A6 | One mail per locked file | B, F | C; L10 | — |
+| A6 | One mail per locked file | B, F | C; L10 | built |
 | A7 | Last-good alert file not restricted | F | C | — |
-| A8 | Doctor cannot read the heartbeat | F | C | — |
+| A8 | Doctor cannot read the heartbeat | F | C | built |
 | A9, A12 | Status page wording; report styling | UI round (`UI.md` 21, 22) | — | deferred (P129) |
 | A10 | Support bundle leaks file names | G | C | — |
 | A11 | Unauthenticated requests can tie up memory | G | C | — |
@@ -171,12 +173,12 @@ Each is closed only by a test that fails on the old code and passes on the new.
 | 5, 5b | NAS wake, connect, shutdown as Local System | H | Real NAS, two servers | H | — |
 | 6 | Full NAS disk | L13 (virtual disk), H | Real NAS | B, H | — |
 | 7 | Bucket versions 90 days | H | Real bucket | H | — |
-| 8 | Deletion count from the log, with a cut-off night | C (local run in progress) | — | 0 | — |
-| 9 | Clock rules (P166 sync on non-domain-controller servers; P171 no sync on a domain controller) | L12 (lab date), H | A machine whose clock may be moved | C, H | — |
+| 8 | Deletion count from the log, with a cut-off night | C (local run in progress) | — | 0 | built (local folders, and a real bucket log: `rclone/deletions_gcs_real_test.go`); SMB — |
+| 9 | Clock rules (P188: one read-only rule on every server, no sync) | L12 (lab date), H | A machine whose clock may be moved | C, H | — (clock ahead and internet time wrong seen in the L00d cut; behind-last-good and a domain controller not run) |
 | 10 | Weekly check time at full size | T | 200 GB of lab data | E | — |
-| 11 | Lost snapshot through the product | T; L11 | Trial box | B | — |
+| 11 | Lost snapshot through the product (P175: one retry from the live drive) | T; L11 | Trial box | B | built (`core/runner/pipeline_snaplost_test.go`); not run on the trial box since P175 |
 | 12 | Gentle stop | Done as experiment A12; L04 | — | C | accepted (P97) |
-| 13 | Same-size change within 2 s | C (local run in progress); L18 | — | 0 | — |
+| 13 | Same-size change within 2 s | C (local run in progress); L18 | — | 0 | built (local; `--modify-window` removed); L18 — |
 | 14 | Cloud check compares contents | L18 (stand-in), H | Real bucket | E, H | — |
 | 15 | Watchdog and recovery | T; L14 | Trial box, lab service | F | — |
 | 16 | Upgrade over a running install | T | Trial box, lab service | G | — |

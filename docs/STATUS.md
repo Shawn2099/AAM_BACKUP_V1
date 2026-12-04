@@ -9,6 +9,48 @@ As of 2026-12-03, branch `aam-rclone-go`. The code was reviewed at commit `6c73b
 
 Nothing was tested against a real NAS, cloud bucket or installed service. The simulator and test helpers were not reviewed. The race detector could not run.
 
+## Update, 2026-12-04 (later): readiness audit at `826fbac`
+
+This section is newer than everything below, including the other 2026-12-04 update. The full audit, the release gates and the ordered gap list are in `V1_READINESS.md`.
+
+**Suite.** On a fresh worktree at `826fbac` (development PC, Go 1.27.4): `go build ./...`, `go vet ./...`, `go vet -tags livebox ./internal/livebox/ ./internal/app/` and `go test -timeout 12m ./...` all pass (42 packages). The real-rclone tests were skipped there (`rclone.exe` is not in git, `AAM_TEST_RCLONE` not set). `govulncheck` is not installed, so it did not run. The line-end failure of `TestRPT017_WeeklyHTMLGolden` described in section 0 did not occur on this checkout.
+
+**Now true, against the older text below:**
+
+| Older statement | State now | Evidence |
+|---|---|---|
+| "Nothing was tested against a real NAS ... or installed service" | The real composed service (lab build) ran on the trial box with real rclone and real snapshots: L00c (stand-in NAS, 1 day) and L00d (real SMB share `aam_nas`, 3 lab days, 21 to 39 judged files). The cloud was a local stand-in folder. | `experiments/2026-12-04_l00c_trialbox.md`; the L00d write-up is on branch `l00e-rerun` (`02880c5`), not merged |
+| Clock verdict "not wired" | Wired: one read-only rule on every server (P188) | `cf88be1`, `c9b15bf`; seen in L00d (AAM-CLK-03 and RESOLVED) |
+| "Whether P185 and P186 are in the code is not recorded" | Both built | `3ca1c1b`, `core/fy/finalcheck_test.go`, `core/runner/final_fullcheck_test.go` |
+| Section 0: year handling, weekly check and repair, mail and reports "not started" | Built and merged; not proven on the trial box | `V1_READINESS.md` section 2 |
+| Section 0: demo lane L00 "not started" | Only 3-day cuts ran (L00c, L00d; L00e running). L00 at 14 days has not run | as above |
+| Section 0: installer "built, not run" | Still true. Merged (`0b51b83`). Never run on a machine | `RUNBOOK.md` section 6 |
+| Section 1: watchdog "built but not working" (R1, R2) | Rewritten and wired to the Windows interface and the secrets. Never run on the trial box | `94dcdf4`, `a4f4dce`, `cli/cmd_watchdog.go` |
+| Section 1: "manual-only or off per target: missing" | Built (values provisional, P180) | `da4bcda`, `0d36e31` |
+| Section 2: no VSS; limited service account | Snapshots used; service runs as Local System | `a4f4dce`, `8488aff` |
+| Section 2: service recovery repeats for ever | Fourth action is "none" | `setup/service.go` |
+| Section 2: warnings mailed (C1) | Merged | `80ed7aa` |
+| Section 2: large deletions held | Applied and mailed (P43, P164) | `ed203bf`, `12094fa` |
+| Section 2: cloud daily check sizes only; `--modify-window 2s` | Both gone: the copied files are compared by hash; no `--modify-window` | `rclone/argv.go` |
+| Section 2: fixes "on branch" (`mail-c1`, `fy-resolution`, `installer-wizard`) | All merged | `80ed7aa`, `71c1a12`, `0b51b83` |
+| R4, R5, A1, A2, A8 | Fixed, each with a named test | `V1_READINESS.md` section 3 |
+| Section 4: "NAS backup end to end against a real remote NAS" not proven; error 1312 | Connect and backup as Local System to a real remote share worked; 1312 not seen. Wake and shutdown still unproven | L00c probe, L00d |
+
+**Found on the trial box and fixed:** rclone partial files left on the NAS after a kill broke the next sync (P202, `3fdbabf`, `experiments/2026-12-04_partial_leftovers.md`); `set-secret` with a byte-order mark (`f12c1ce`); flags after positional arguments (`b2c24dc`); harness-only: a fresh loopback address refuses SMB logins until warmed (`8cdc24d`).
+
+**Still open findings (G8).** R3 (clock-ahead rules not wired; only the "queue nothing while wrong" rule protects), R6, R7, R8, I2 to I4, B2, B4 to B11, A4, A5, A7, A10, A11 have no closing test on record. Several are probably fixed by the rewrites; none is closed by the rule "a test that fails on the old code". See gap 21 in `V1_READINESS.md`.
+
+**New gaps found by this audit (not in the tables below):**
+
+- No release gate (G1 to G8) is met.
+- The product has never used the real bucket. Nothing blocks a cloud run when bucket versioning is off, although P121 says so.
+- No 80% NAS warning (CAP-1) and no verification setting (VER-1) exist in the code.
+- An answers file without `source_mode` installs whole-drive mode (`setup/answers.go`), the unproven mode.
+- The uninstaller keeps `%ProgramData%\AAM`; the installer ships a Restore shortcut although restore is out of scope (P20, B1).
+- Scenario files exist only for L00, L00c, L00d, L01 and L02.
+- Largest data ever run: tens of files per destination in the write-ups (the plan allows about 2 GB, P200). The trial box has long paths enabled; the first client has them disabled.
+- The old install on the trial box has the same service name, task and `C:\ProgramData\AAM\config.toml` as a v2 release build, so the v2 installer would treat the box as an upgrade (`V1_READINESS.md` section 7, item 18).
+
 ## Update, 2026-12-04: decisions P164 to P186 and how they reach the documents
 
 Sections 0 to 4 below were written on 2026-12-03 and describe the code as reviewed then. Where a later decision changes the wanted behaviour, the decision wins (`DECISIONS.md`); the current build state is in `PROGRESS.md` and `git log`. Points that matter when reading the tables below:
