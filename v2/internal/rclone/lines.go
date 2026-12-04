@@ -167,6 +167,9 @@ type RootListing struct {
 	Others        int
 }
 
+// markerPartialRe is rclone's partial file of the marker copy: <name>.<8 hex>.partial (default --partial-suffix).
+var markerPartialRe = regexp.MustCompile(`^` + regexp.QuoteMeta(target.MarkerName) + `\.[0-9a-fA-F]{8}\.partial$`)
+
 // ParseLsjsonRoot parses the JSON array from rclone lsjson.
 func ParseLsjsonRoot(stdout []byte) (RootListing, error) {
 	var items []struct {
@@ -180,6 +183,10 @@ func ParseLsjsonRoot(stdout []byte) (RootListing, error) {
 	for _, it := range items {
 		if it.Name == target.MarkerName && !it.IsDir {
 			out.MarkerPresent = true
+		} else if !it.IsDir && markerPartialRe.MatchString(it.Name) {
+			// A marker write cut off by a power cut leaves rclone's partial file. It is our own leftover, not
+			// content: counting it would block the root as "not empty, no marker" (AAM-DST-10, review R1-14).
+			continue
 		} else {
 			out.Others++
 		}
