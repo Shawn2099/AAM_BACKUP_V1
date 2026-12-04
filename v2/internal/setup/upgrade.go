@@ -23,6 +23,9 @@ type UpgradeOptions struct {
 	Quiet         bool
 	StopWait      time.Duration // defaults to 5m30s (StopGrace + 30s)
 	BusyPoll      time.Duration // defaults to 30s
+	// Busy is not wired in v1 (P244: the upgrade does not wait for a running backup) and must not be
+	// wired as it is: the wait has no time limit and a busy-check error counts as busy, so a quiet
+	// install could loop for ever.
 	Busy          func(ctx context.Context) (bool, error)
 	PromptUpgrade func(until string) (wait bool) // true = wait until idle; false = install now
 	DoctorQuick   func(ctx context.Context) (string, error)
