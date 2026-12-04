@@ -153,10 +153,13 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 	}
 	steps = append(steps, StepResult{Name: "elevation", State: "done"})
 
-	// 1. Read answers if provided.
+	// 1. Read answers if provided, and merge them into the existing config.toml (B1). Everything that can
+	// refuse the answers runs here, before anything is created or written.
 	var (
 		hasAnswers bool
 		ans        Answers
+		oldCfg     *config.Config // the existing config.toml; nil on a first install
+		cfg        *config.Config
 	)
 	if o.AnswersPath != "" {
 		var err error
@@ -165,11 +168,44 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 			return fail("answers", err, 1)
 		}
 		hasAnswers = true
-		// P198: a first install needs the admin password, or the dashboard has no login. Refused before
-		// anything is created.
-		if _, serr := os.Stat(d.Paths.Config()); os.IsNotExist(serr) && ans.AdminPassword == "" {
-			return fail("answers", ErrAdminPasswordRequired, ExitAnswersRequired)
+		base, first, err := LoadBase(d.Paths.Config())
+		if err != nil {
+			return fail("config", err, 1) // never the defaults over an existing file (B1, #60)
 		}
+		if first {
+			// P198: a first install needs the admin password, or the dashboard has no login.
+			if ans.AdminPassword == "" {
+				return fail("answers", ErrAdminPasswordRequired, ExitAnswersRequired)
+			}
+			if err := ans.CheckFirstInstall(); err != nil {
+				return fail("answers", err, 1)
+			}
+		} else {
+			oldCfg = &base
+		}
+		c, err := ans.Apply(base)
+		if err != nil {
+			return fail("answers", err, 1)
+		}
+		if s := lab.Active(); s != nil {
+			// A lab dashboard listens on the lab port only (lab key dashboard_port); the source may not be a
+			// production folder.
+			c.Dashboard.Listen = s.Listen(c.Dashboard.Listen)
+			if err := lab.CheckPath("source.path", c.Source.Path); err != nil {
+				return fail("answers", err, 1)
+			}
+		}
+		// The merged settings are checked now, so a bad value stops before the secrets are written (Save
+		// checks them again).
+		if probs := configErrors(&c); len(probs) > 0 {
+			return fail("config", &config.Invalid{Problems: probs}, 1)
+		}
+		if oldCfg != nil && c.Source.Mode != oldCfg.Source.Mode {
+			if err := checkModeSwitch(ctx, d.Paths.Root, oldCfg, &c); err != nil {
+				return fail("source_mode", err, 1)
+			}
+		}
+		cfg = &c
 		steps = append(steps, StepResult{Name: "answers", State: "done"})
 	} else {
 		// A first install has nothing to re-run from: say so instead of failing on the missing config.toml.
@@ -186,25 +222,17 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 	if err := d.Paths.EnsureDirs(); err != nil {
 		return fail("dirs", err, 1)
 	}
-	if err := ApplyRootACL(ctx, d.Win, d.Paths.Root); err != nil {
+	// #55: the owner of the data folder is reset after the grants; a failed owner step is a warning (P197).
+	ownerStep, ownerWarned, err := applyRootACL(ctx, d.Win, d.Paths.Root)
+	if err != nil {
 		return fail("acl_root", err, 1)
 	}
-	steps = append(steps, StepResult{Name: "acl", State: "done"})
+	steps = append(steps, StepResult{Name: "acl", State: "done"}, ownerStep)
+	warned = warned || ownerWarned
 
 	// 4. Secrets, probes, then config, DB and the dashboard passwords. The probes run on the stored secrets.
 	// A failed check never stops the install (P197): it is reported and raised on the dashboard.
-	var cfg *config.Config
 	if hasAnswers {
-		c := ans.ToConfig()
-		if s := lab.Active(); s != nil {
-			// A lab dashboard listens on the lab port only (lab key dashboard_port); the source may not be a
-			// production folder.
-			c.Dashboard.Listen = s.Listen(c.Dashboard.Listen)
-			if err := lab.CheckPath("source.path", c.Source.Path); err != nil {
-				return fail("answers", err, 1)
-			}
-		}
-		cfg = &c
 		if d.Secrets != nil {
 			if _, err := os.Stat(d.Paths.Secrets()); os.IsNotExist(err) {
 				if err := d.Secrets.Create(); err != nil {
@@ -220,29 +248,45 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 		step, out, cloudFault, probesRan := runInstallProbes(ctx, d, ans, cfg)
 		probeOut = out
 		steps = append(steps, step)
-		warned = cloudFault != ""
+		warned = warned || cloudFault != ""
 
-		// P197: with an answers file config.toml is always rewritten from the answers (a first install writes
-		// it, a re-run replaces it), so a wrong bucket is corrected by running install again. The old file
-		// is the diff base: an unchanged config is not rewritten, and Save keeps one .bak.
-		var old *config.Config
-		if _, err := os.Stat(d.Paths.Config()); err == nil {
-			old, _ = config.Load(d.Paths.Config())
+		// B1: config.toml is the existing file with the answers merged in (a first install writes it from the
+		// defaults), so a wrong bucket is corrected by running install again with that one key, and the
+		// dashboard's settings stay. The old file is the diff base: an unchanged config is not rewritten, and
+		// Save keeps one .bak. A re-run records the change in config_changes (actor setup, #60), like a
+		// dashboard save; a first install records none (D-151: the install floor is installed_at).
+		var (
+			changes []config.Change
+			db      *store.DB
+			rec     config.Recorder
+		)
+		if oldCfg != nil {
+			changes = config.Diff(oldCfg, cfg)
+			settingsChanged = len(changes) > 0
+			if settingsChanged {
+				if db, _, err = store.Open(ctx, store.OpenOptions{Mode: store.ModeCreate, Root: d.Paths.Root, Now: d.Now}); err != nil {
+					return fail("store", err, 1)
+				}
+				rec = setupRecorder{db: db}
+			}
 		}
-		if old != nil && len(config.Diff(old, cfg)) > 0 {
-			settingsChanged = true
-		}
-		// The database is opened below, so no config_changes row is written here (rec nil; the install
-		// floor is installed_at). See D-151.
-		if err := config.Save(ctx, d.Paths.Config(), old, cfg, "setup", nil, d.Now()); err != nil {
+		if err := config.Save(ctx, d.Paths.Config(), oldCfg, cfg, "setup", rec, d.Now()); err != nil {
+			if db != nil {
+				_ = db.Close()
+			}
 			return fail("config", err, 1)
 		}
+		steps = append(steps, changeSteps(changes)...)
 		if err := ApplyParentACL(ctx, d.Win, cfg.Source.Path); err != nil {
+			if db != nil {
+				_ = db.Close()
+			}
 			return fail("acl_source_parent", err, 1)
 		}
-		db, _, err := store.Open(ctx, store.OpenOptions{Mode: store.ModeCreate, Root: d.Paths.Root, Now: d.Now})
-		if err != nil {
-			return fail("store", err, 1)
+		if db == nil {
+			if db, _, err = store.Open(ctx, store.OpenOptions{Mode: store.ModeCreate, Root: d.Paths.Root, Now: d.Now}); err != nil {
+				return fail("store", err, 1)
+			}
 		}
 		seedInstallTargets(ctx, db, cfg, d.Now())
 		if probesRan {
@@ -276,8 +320,10 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 	if err := d.Win.RegisterEventSource(winsys.EventSource); err != nil {
 		return fail("event_source", err, 1)
 	}
+	// B5, P197: a failed firewall rule is a warning; the dashboard still works on this server.
 	if err := EnsureFirewall(ctx, d.Win, cfg.Dashboard.Listen); err != nil {
-		return fail("firewall", err, 1)
+		steps = append(steps, StepResult{Name: "firewall", State: "warning", Detail: FirewallWarning(cfg.Dashboard.Listen) + ": " + err.Error()})
+		warned = true
 	}
 	// P211: say what an existing service was before it is reconfigured.
 	steps = append(steps, ReportTakeover(d.Win)...)
@@ -315,6 +361,95 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 	}
 
 	return Result{Exit: 0, Warned: warned, Steps: steps, Report: formatReport(steps) + probeOut}
+}
+
+// configErrors returns the error-severity problems of cfg, as config.Save checks them.
+func configErrors(cfg *config.Config) []config.Problem {
+	var errs []config.Problem
+	for _, p := range config.Validate(cfg, config.DefaultEnv()) {
+		if p.Severity == config.SevError {
+			errs = append(errs, p)
+		}
+	}
+	return errs
+}
+
+// checkModeSwitch reads what the database knows of each destination that stays configured and applies
+// ModeSwitchRefusal (#19). A database that cannot be read refuses the change: the layout cannot be proven.
+func checkModeSwitch(ctx context.Context, root string, oldCfg, newCfg *config.Config) error {
+	db, _, err := store.Open(ctx, store.OpenOptions{Mode: store.ModeReadOnly, Root: root})
+	if err != nil {
+		return fmt.Errorf("source_mode changes from %q to %q, and the database cannot be read to check what the destinations hold (%v), so nothing was changed",
+			oldCfg.Source.Mode, newCfg.Source.Mode, err)
+	}
+	defer func() { _ = db.Close() }()
+	type dest struct {
+		target string
+		d      DestLayout
+	}
+	dests := []dest{{"cloud", DestLayout{
+		Where: "the cloud bucket " + strings.TrimSuffix(oldCfg.Cloud.Bucket+"/"+oldCfg.Cloud.Prefix, "/"),
+		Moved: oldCfg.Cloud.Bucket != newCfg.Cloud.Bucket || oldCfg.Cloud.Prefix != newCfg.Cloud.Prefix,
+	}}}
+	if oldCfg.NAS != nil && newCfg.NAS != nil {
+		dests = append(dests, dest{"nas", DestLayout{
+			Where: "the NAS folder " + oldCfg.NAS.Path,
+			Moved: !strings.EqualFold(oldCfg.NAS.Path, newCfg.NAS.Path),
+		}})
+	}
+	list := make([]DestLayout, 0, len(dests))
+	for _, x := range dests {
+		stored, _, err := db.GetSetting(ctx, store.KeySourceMode(x.target))
+		if err != nil {
+			return fmt.Errorf("source_mode changes, and the stored layout of %s cannot be read (%v), so nothing was changed", x.d.Where, err)
+		}
+		id, _, err := db.GetSetting(ctx, store.KeyAdoptedMarkerID(x.target))
+		if err != nil {
+			return fmt.Errorf("source_mode changes, and the backup marker of %s cannot be read (%v), so nothing was changed", x.d.Where, err)
+		}
+		x.d.Stored, x.d.Adopted = stored, id != ""
+		list = append(list, x.d)
+	}
+	return ModeSwitchRefusal(oldCfg.Source.Mode, newCfg.Source.Mode, list)
+}
+
+// setupRecorder writes the config_changes row of an answers re-run (#60), as the dashboard's settingsRecorder
+// does for a settings save.
+type setupRecorder struct{ db *store.DB }
+
+func (r setupRecorder) RecordConfigChange(ctx context.Context, rc config.ConfigChangeRecord) error {
+	changes := make([]store.Change, 0, len(rc.Diff))
+	for _, c := range rc.Diff {
+		changes = append(changes, store.Change{Key: c.Key, OldValue: c.Old, NewValue: c.New})
+	}
+	jobs := make([]store.JobTarget, 0, len(rc.ScheduleJobs))
+	for _, jt := range rc.ScheduleJobs {
+		jobs = append(jobs, store.JobTarget{Job: jt.Job, Target: jt.Target})
+	}
+	return r.db.RecordConfigChange(ctx, store.ConfigChangeRecord{
+		At: rc.At, Actor: rc.Actor, Changes: changes, ScheduleJobs: jobs, ClearDBRestored: rc.ClearDBRestored,
+	})
+}
+
+// changeSteps lists each changed key of a re-run in the report, with its old and new value (B1). The
+// healthcheck URL carries its check's secret token and is never printed (doctor row 35 does the same).
+func changeSteps(changes []config.Change) []StepResult {
+	out := make([]StepResult, 0, len(changes))
+	for _, c := range changes {
+		o, n := c.Old, c.New
+		if c.Key == "notifications.healthcheck_url" {
+			o, n = setOrEmpty(o), setOrEmpty(n)
+		}
+		out = append(out, StepResult{Name: "setting", State: "changed", Detail: fmt.Sprintf("%s: \"%s\" -> \"%s\"", c.Key, o, n)})
+	}
+	return out
+}
+
+func setOrEmpty(v string) string {
+	if v == "" {
+		return "(empty)"
+	}
+	return "(set)"
 }
 
 func seedInstallTargets(ctx context.Context, db *store.DB, cfg *config.Config, now time.Time) {
