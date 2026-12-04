@@ -30,6 +30,8 @@ type WinOps interface {
 	StopService(name string, wait time.Duration) error
 	DeleteService(name string) error
 	QueryService(name string) (winsys.ServiceInfo, error)
+	QueryServiceConfig(name string) (winsys.ServiceConfig, error)
+	QueryTask(name string) (winsys.TaskInfo, error)
 	RegisterTask(spec winsys.TaskSpec) error
 	DeleteTask(name string) error
 	QueryFirewall(ruleName string) (winsys.FirewallRuleInfo, error)
@@ -54,8 +56,12 @@ func (RealWin) DeleteService(n string) error                { return winsys.Dele
 func (RealWin) QueryService(n string) (winsys.ServiceInfo, error) {
 	return winsys.QueryService(n)
 }
-func (RealWin) RegisterTask(sp winsys.TaskSpec) error { return winsys.RegisterTask(sp) }
-func (RealWin) DeleteTask(n string) error             { return winsys.DeleteTask(n) }
+func (RealWin) QueryServiceConfig(n string) (winsys.ServiceConfig, error) {
+	return winsys.QueryServiceConfig(n)
+}
+func (RealWin) QueryTask(n string) (winsys.TaskInfo, error) { return winsys.QueryTask(n) }
+func (RealWin) RegisterTask(sp winsys.TaskSpec) error       { return winsys.RegisterTask(sp) }
+func (RealWin) DeleteTask(n string) error                   { return winsys.DeleteTask(n) }
 func (RealWin) QueryFirewall(n string) (winsys.FirewallRuleInfo, error) {
 	return winsys.QueryFirewall(n)
 }
@@ -255,6 +261,8 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 	if err := EnsureFirewall(ctx, d.Win, cfg.Dashboard.Listen); err != nil {
 		return fail("firewall", err, 1)
 	}
+	// P211: say what an existing service was before it is reconfigured.
+	steps = append(steps, ReportTakeover(d.Win)...)
 	if err := EnsureService(d.Win, d.Paths.AamExe()); err != nil {
 		return fail("service", err, 1)
 	}
@@ -262,6 +270,11 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 		return fail("task", err, 1)
 	}
 	steps = append(steps, StepResult{Name: "windows_objects", State: "done"})
+
+	// P211: remove stale services, tasks and the legacy account of older installs. Warnings only.
+	staleSteps, staleWarned := RemoveStale(d.Win)
+	steps = append(steps, staleSteps...)
+	warned = warned || staleWarned
 
 	// 6. Start service if not running.
 	svcInfo, err := d.Win.QueryService(winsys.ServiceName)
