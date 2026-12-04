@@ -65,6 +65,7 @@ The first idea was no VSS: a locked file is picked up by a later night. Decided 
 | The two-year lane L20 | `experiments/L20_README.md`, to be written by branch `l20-two-year` (not written yet on 2026-12-04) |
 | Readiness audit and gap list | `V1_READINESS.md` |
 | Questions for the client | `CLIENT_FOLLOWUP_SURVEY.md` |
+| What the client must provide, the install-day checklist and the handover | `CLIENT_PREREQUISITES.md` |
 
 Changed on the trial box on 2026-12-04, against "Test machines" above: the older AAM install was moved aside (`C:\ProgramData\AAM_pre_v1_20261204`, `C:\Program Files\AAM Backup_pre_v1_20261204`) and the v2 release build is installed for the 14-night test. Lab lanes keep their own names and folders. **Never delete logs or evidence on the trial box** (owner rule, 2026-12-04). The 14-night test is no longer only an idea ("Ideas raised" below): it is agreed (P138, P199) and running.
 
