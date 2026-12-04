@@ -1,8 +1,11 @@
 package watchdog
 
 import (
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -390,6 +393,8 @@ func TestEvaluateDest(t *testing.T) {
 	failed := string(status.Failed)
 	runningSt := string(status.Running)
 
+	dl := func(t time.Time) *time.Time { return &t }
+	queuedSt := string(status.Queued)
 	cases := []struct {
 		name      string
 		d         DestInput
@@ -398,6 +403,12 @@ func TestEvaluateDest(t *testing.T) {
 		missed    bool
 		wantDue   time.Time
 	}{
+		// #46: a RUNNING or QUEUED row is progress only while its deadline (plus grace) is not over.
+		{name: "RUNNING from two nights ago, deadline long past (#46)", d: DestInput{Name: "cloud", Schedule: daily, DeadlineGrace: 30 * time.Minute, Rows: []RunRow{{Status: runningSt, StartedAt: due.Add(-48 * time.Hour), DeadlineAt: dl(due.Add(-40 * time.Hour))}}}, alive: true, missed: true, wantDue: due},
+		{name: "QUEUED last night, 06:00 deadline over at 07:05 (#46)", d: DestInput{Name: "cloud", Schedule: daily, DeadlineGrace: 30 * time.Minute, Rows: []RunRow{{Status: queuedSt, ScheduledFor: due, DeadlineAt: dl(ist(2026, 12, 3, 6, 0))}}}, alive: true, missed: true, wantDue: due},
+		{name: "RUNNING inside its budget (#46)", d: DestInput{Name: "cloud", Schedule: daily, DeadlineGrace: 30 * time.Minute, Rows: []RunRow{{Status: runningSt, StartedAt: due, DeadlineAt: dl(ist(2026, 12, 3, 8, 0))}}}, alive: true, wantDue: due},
+		{name: "RUNNING past the deadline but inside the grace (#46)", d: DestInput{Name: "cloud", Schedule: daily, DeadlineGrace: 30 * time.Minute, Rows: []RunRow{{Status: runningSt, StartedAt: due, DeadlineAt: dl(ist(2026, 12, 3, 6, 50))}}}, alive: true, wantDue: due},
+		{name: "QUEUED inside its budget (#46)", d: DestInput{Name: "cloud", Schedule: daily, DeadlineGrace: 30 * time.Minute, Rows: []RunRow{{Status: queuedSt, ScheduledFor: due, DeadlineAt: dl(ist(2026, 12, 3, 9, 0))}}}, alive: true, wantDue: due},
 		{name: "good run since due", d: DestInput{Name: "cloud", Schedule: daily, Rows: []RunRow{{Status: good(), StartedAt: due}}}, wantDue: due},
 		{name: "no rows: missed", d: DestInput{Name: "cloud", Schedule: daily}, missed: true, wantDue: due},
 		{name: "only a failed run: missed", d: DestInput{Name: "cloud", Schedule: daily, Rows: []RunRow{{Status: failed, StartedAt: due.Add(time.Minute)}}}, missed: true, wantDue: due},
@@ -499,5 +510,17 @@ func TestMissedVarsAndRecord(t *testing.T) {
 	// NAS removed from the settings: it no longer holds the alert open.
 	if left := StillMissed(rec, rows, map[string]bool{"cloud": true}); len(left) != 0 {
 		t.Fatalf("still missed after NAS removed = %v", left)
+	}
+}
+
+// The raw Win32 code is still recognised, wrapped or not.
+func TestIsAlreadyRunning(t *testing.T) {
+	for _, e := range []error{winsys.ErrAlreadyRunning, fmt.Errorf("x: %w", winsys.ErrAlreadyRunning), fmt.Errorf("start: %w", syscall.Errno(1056))} {
+		if !isAlreadyRunning(e) {
+			t.Errorf("%v not recognised", e)
+		}
+	}
+	if isAlreadyRunning(errors.New("boom")) || isAlreadyRunning(syscall.Errno(5)) {
+		t.Error("other errors must not match")
 	}
 }

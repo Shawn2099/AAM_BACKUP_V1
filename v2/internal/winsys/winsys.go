@@ -43,6 +43,8 @@ var (
 	ErrDPAPI = errors.New("winsys: DPAPI error")
 	// ErrNotInstalled is returned when querying/configuring/starting/stopping a missing service.
 	ErrNotInstalled = errors.New("winsys: service not installed")
+	// ErrAlreadyRunning: StartService found the service already running (ERROR_SERVICE_ALREADY_RUNNING, 1056).
+	ErrAlreadyRunning = errors.New("winsys: service already running")
 	// ErrRightNotAllowed is returned for privileges/rights outside the allow-list.
 	ErrRightNotAllowed = errors.New("winsys: privilege or right not allowed")
 	// ErrNotFound is returned by SendARP when the address is not on this subnet or does not answer.

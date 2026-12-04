@@ -18,6 +18,7 @@ import (
 	"aam/internal/buildinfo"
 	"aam/internal/config"
 	"aam/internal/core/faults"
+	"aam/internal/core/runner"
 	"aam/internal/core/sched"
 	"aam/internal/mail"
 	"aam/internal/notify"
@@ -239,10 +240,11 @@ func (p *pass) run() {
 	started, startFailed, killed := false, false, false
 	if plan.Start {
 		if err := p.d.Win.StartService(p.d.ServiceName); err != nil && isAlreadyRunning(err) {
-			// Windows recovery or delayed auto-start won the race between the read and the start: not a failure.
-			// The attempt still counts as the day's start (the state is already written).
+			// Windows recovery or delayed auto-start won the race between the read and the start: not a failure,
+			// and not a start by the watchdog either (#80 L2): no "started the service" event. The attempt still
+			// counts as the day's start (the state is already written).
 			started = true
-			p.info("service was already starting or running", "err", err.Error())
+			p.info("service was already running")
 		} else if err != nil {
 			p.addAlert(AlertStartFailed)
 			startFailed = true
@@ -346,6 +348,9 @@ func (p *pass) run() {
 const errServiceAlreadyRunning = 1056
 
 func isAlreadyRunning(err error) bool {
+	if errors.Is(err, winsys.ErrAlreadyRunning) {
+		return true
+	}
 	code, ok := winsys.ErrnoOf(err)
 	return ok && code == errServiceAlreadyRunning
 }
@@ -501,6 +506,7 @@ func (p *pass) morningCheck(db *store.DB, cfg *config.Config, serviceAlive bool)
 				return nil, err
 			}
 			dest.Rows = toRunRows(rows)
+			dest.DeadlineGrace = runner.HardKillGrace
 			// The floor is the tick's own: the later of the install time and the schedule's last change.
 			if t, err := db.GetTime(p.ctx, store.KeyScheduleChangedAt("backup", dest.Name)); err != nil {
 				return nil, err
@@ -523,6 +529,7 @@ func toRunRows(rows []store.Run) []RunRow {
 		if r.StartedAt != nil {
 			rr.StartedAt = *r.StartedAt
 		}
+		rr.DeadlineAt = r.DeadlineAt
 		out = append(out, rr)
 	}
 	return out
