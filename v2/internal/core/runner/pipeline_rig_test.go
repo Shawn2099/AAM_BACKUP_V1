@@ -269,7 +269,9 @@ type pipeOpts struct {
 	notify     runner.Notifier
 	snapshots  runner.Snapshotter // overrides the fake manager
 	tool       runner.RcloneRunner
-	realNotify bool // the real notify.Notifier over the run's store (mail sends are counted, never made)
+	realNotify bool            // the real notify.Notifier over the run's store (mail sends are counted, never made)
+	flag       func() string   // runner.Deps.FlagPurpose (maintenance.flag purpose)
+	source     runner.SourceFS // overrides the device-mapped source view
 }
 
 type pipeRig struct {
@@ -372,6 +374,10 @@ func newPipeRig(t *testing.T, o pipeOpts) *pipeRig {
 		Source:       deviceFS{mount: mount},
 		Trace:        flowtrace.New(traceDir, "boot1", env.Clock.Now, nil),
 		ProbeSource:  o.probe,
+		FlagPurpose:  o.flag,
+	}
+	if o.source != nil {
+		d.Source = o.source
 	}
 	switch {
 	case o.snapshots != nil:
