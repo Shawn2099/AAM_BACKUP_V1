@@ -39,6 +39,10 @@ const HTTPMaxBodyBytes = 1 << 20
 // bodyReadTimeout bounds the read of a request body in limitBody (A11). A var only for tests.
 var bodyReadTimeout = 30 * time.Second
 
+// bodyDrainBytes is how much of an oversize body limitBody still reads and drops so that the 413 page reaches
+// the client (UI-L3). Beyond it the connection is closed as before.
+const bodyDrainBytes = 16 << 20
+
 // Server settings of 17 s6.3.
 const (
 	HTTPReadHeaderTimeout = 10 * time.Second
@@ -406,10 +410,16 @@ func limitBody(next http.Handler) http.Handler {
 		rc := http.NewResponseController(w)
 		_ = rc.SetReadDeadline(time.Now().Add(bodyReadTimeout))
 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, HTTPMaxBodyBytes))
+		var tooBig *http.MaxBytesError
+		if err != nil && errors.As(err, &tooBig) {
+			// UI-L3: read (and drop) the rest of the body, up to bodyDrainBytes, before answering. Closing the
+			// connection with the upload still arriving resets it, and the client never sees the 413 page.
+			// A bigger body still gets the reset; the read deadline above bounds the time spent.
+			_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, bodyDrainBytes))
+		}
 		_ = rc.SetReadDeadline(time.Time{})
 		if err != nil {
-			var tooBig *http.MaxBytesError
-			if errors.As(err, &tooBig) {
+			if tooBig != nil {
 				writeMessage(w, message{
 					Code:  http.StatusRequestEntityTooLarge,
 					Title: "The form is too large",
