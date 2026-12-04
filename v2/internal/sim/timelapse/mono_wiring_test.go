@@ -38,11 +38,12 @@ func TestH2OffsetsWriterAndReader(t *testing.T) {
 		}
 	}
 	m0, n0 := mono(), s.Now()
-	near("program date at start", n0.Sub(start), 0)
+	// New truncates the offset to whole seconds, so compare with the controller's program date, not start.
+	near("program date at start", n0.Sub(c.ProgramNow()), 0)
 
 	// Skip 10 lab hours.
 	c.SleepUntil(start.Add(10 * time.Hour))
-	if c.Skipped < 10*time.Hour-time.Second {
+	if c.Skipped < 10*time.Hour-2*time.Second { // less the truncation residue of New and the real time spent
 		t.Fatalf("the controller did not skip: %v", c.Skipped)
 	}
 	settle()
