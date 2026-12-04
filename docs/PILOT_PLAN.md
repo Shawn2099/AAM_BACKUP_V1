@@ -27,12 +27,12 @@ the main checkout commit only.
 | F3 | **L20b "one day behind" is not an off-by-one.** `day = N+1` in the scenario means "the morning of day N+1", which judges the row of lab day N. That mapping is by design and right | `cmd/aamsim/run_windows.go:1110`; `results/day-06.json` (`expected` = note of day 7, mails expected `AAM-DEL-01` x2, the right ones) | No change to the mapping |
 | F4 | L20b day 6 status DIFF: the kit's scenario (`85870eb`) had no `statuses = { nas = 'ABANDONED' }` for that row. Head has it since `72fb50a`. The product did what the note says (cut run ABANDONED, rerun SUCCESS) | `git show 85870eb:...L20b_two_year_remote.toml`; day table row 6 | Harness, already fixed at head |
 | F5 | L20b day 6 mail DIFF: `timeline.MailLabel` looks the mail title up in the catalogue, but AAM-DEL-01 has `TitleDest` (P212), so its subject ends in " (NAS)" or " (cloud)" and the lookup fails | `internal/sim/timeline/verdict.go:40-43`; `core/faults/faults.go:280`; `catalog.go:238` | Harness fix H1 |
-| F6 | L20b days 7 and 9 mail DIFF: AAM-SYS-03 (morning check) was sent at 07:00:30, before the 07:30 judgment, so it is in the row of the failed night. The calendar puts `~AAM-SYS-03` one row later, and `~` only allows "this row or the next" | `results/observed.jsonl` line 33; `tools/harness/l20_calendar.py:78-79` | Harness fix H2 (calendar). Product is right (one mail, P201) |
+| F6 | L20b days 7 and 9 mail DIFF: AAM-SYS-03 (morning check) was sent at 07:00:30, before the 07:30 judgment, so it is in the row of the failed night. The calendar puts `~AAM-SYS-03` one row later, and `~` only allows "this row or the next" | `results/observed.jsonl` line 33; `tools/harness/l20_calendar.py:78-79` | Harness fix H2 (calendar). Product is right: a failed night is named by the next 07:00 morning check, one mail (P49, P201; P225 covers only nights the server was off) |
 | F7 | L20b day 8 DAY DIFF with every cell "match": the kit's judge needed the mail verdict to be exactly `match`; "match (expected in the next row)" failed it. Head changed this in `5d4028f` (not in the kit) | `git show 85870eb:v2/cmd/aamsim/dayverdict_windows.go:139` | Harness, already fixed at head |
 | F8 | Days 1 to 5: known (A1, extra RESOLVED mails under the old judge, clock seam; all fixed at head). Day 10: DAY OK | status file | Nothing new |
 | F9 | **Evidence copy Win32 1219** (15:45, 16:15): raised by `aamsim evidence` at its own share logon, in the launcher's logon session. The product did not run that call. The real service and the lab service both run as Local System and both use the same user string for the share (`HOST\user`), so they cannot clash with each other. Which other connection held the host under another name in those 30 minutes is **not proven** | `cmd/aamsim/oversee_windows.go:219-222`; box `config.toml` (user line) and lab service accounts read 19:25 | Harness only. No evidence lost (the next copies caught up). Fix H3, low priority |
 | F10 | Status page faults seen on the trial box at install ("Whole drive ... Protected" in year mode; "retired, backup kept" for a year never copied) are fixed at head | `internal/web/view.go:134-143, 225-233` | The trial box still shows them until the night-7 upgrade; the pilot build does not |
-| F11 | **L20b verdict: harness only, no product fault found in days 1 to 10.** Days 11 to 14 are still running | above | Triage note T6 confirms on the files after DONE |
+| F11 | **L20b verdict: no new product fault in days 1 to 10.** Day 1 was the known product fault A1 (open-grown file), fixed at head (`32f3050`); every other difference is the harness or an old expectation. Days 11 to 14 are still running | above | Triage note T6 confirms on the files after DONE |
 | F12 | The restore trial's real-bucket prefix is `aam_lab_trial_restore...`, which breaks the rule "tests use only `aam-v2-test*` prefixes" | `tools/trial/trial_restore.ps1:31` | Script fix H4 |
 | F13 | No scenario uses `mode = "whole"`; the simulator and the judge both support it | `internal/sim/scenario/validate.go:109`, `sim/judge/judge.go:391`, `sim/labinstall/labinstall.go:131-137` | Lane W1 |
 
@@ -53,9 +53,10 @@ the main checkout commit only.
 
 ### T2. P248: never delete an account (Opus, branch `pilot-p248-account`)
 
-- **Fix.** `setup/legacy.go`: remove the `DeleteLocalUser` branch. When a service found used the legacy account,
-  keep the existing "kept" line with the text "left in place; accounts are never deleted (P248)"; otherwise print
-  nothing (no new Windows query). `setup/uninstall.go`: remove the delete from the purge. Then remove
+- **Fix.** `setup/legacy.go`: remove the `DeleteLocalUser` branch. Replace `legacyInUse` by "seen": when any
+  service configuration read in this step (stale services, or the main service before it was reconfigured) names the
+  legacy account, add one line `legacy_service_account`, state "kept", text "left in place; accounts are never
+  deleted (P248)". Otherwise print nothing (no new Windows query). `setup/uninstall.go`: remove the delete from the purge. Then remove
   `DeleteLocalUser` from the `Win` interface, `RealWin`, the fakes and `winsys` (`user_windows.go`,
   `fakes_other.go`) if nothing else calls it, so no path can delete an account.
 - **Tests.** `setup_test.go`: `TestUninstallPurgeRemovesLegacyAccount` becomes `TestUninstallPurgeKeepsAccounts`
@@ -81,11 +82,12 @@ the main checkout commit only.
   `mode = "whole"`, 4 lab days starting on a Friday (so the Saturday NAS check, the Sunday cloud check and the
   Monday weekly report fall inside), about 90 small files, real NAS share folder `aam_sim_LW1`, the local bucket
   stand-in, an unused lab index.
-  - Day 1: first copy to both.
-  - Day 2: staff changes; `mass_delete` over the limit after night 1 (AAM-DEL-01 once per destination; deleted
-    files in `_versions` on the NAS).
-  - Day 3: `power_cut` at the NAS transfer start (ABANDONED, rerun good, partials cleaned).
-  - Day 4: a normal day; weekly report.
+  - Day 1 (Fri): first copy to both; `mass_delete` is planned for Saturday afternoon, after night 1.
+  - Day 2 (Sat, a workday): staff changes; `mass_delete` over the limit (AAM-DEL-01 once per destination; deleted
+    files in `_versions` on the NAS); `power_cut` at that night's NAS transfer start (ABANDONED, rerun good,
+    partials cleaned); the NAS full check follows the rerun or is caught up (P224).
+  - Day 3 (Sun): no staff; cloud full check.
+  - Day 4 (Mon): a normal day; weekly report.
   - First step: `aamsim validate`, then a local dry run on the dev PC. `mass_delete` and the data seed take a
     `year` today; if whole mode needs a harness change there, it is a harness change only.
 - **Accept.** All four days DAY OK (or each difference explained as a harness expectation), judge `match` on both
@@ -114,8 +116,8 @@ the main checkout commit only.
 - E: replace "never choose whole folder or drive (P241)" with "the client starts in year-folder mode (P249); the
   whole-folder option stays in the wizard (P248)". Remove "built on branch `fix-install-hygiene`".
 - E and F: keep the `long_paths` lines (report line and doctor row).
-- M: **tell the client the first cloud upload may take days**; nights during it show "first upload not finished"
-  and send no alert for that.
+- M: **tell the client the first cloud upload may take days**; the nights during it are shown as first upload
+  still running and send no alert for that (take the exact dashboard words from the pilot build).
 - D: follows the owner's answer to question 1 (section 7).
 
 `CLIENT_FOLLOWUP_SURVEY.md`: item 13, client-NAS probe (model, SMB version, login as `NASNAME\user`, is it on at
@@ -153,18 +155,20 @@ touches it.
 No dev-PC Go builds or tests 21:45 to 00:30. Box quiet 22:30 to 06:00. Every box run is detached (`scp` a `.ps1`,
 run with `-File`), with a status file and a stop file.
 
-### Tonight, Fri 12-04
+### Tonight, Fri 12-04 (in this order; the dev PC is the NAS of L20b and of the real night)
 
-| Time | Track | What | Owner |
+One build or test job at a time on the dev PC, and `C:` stays above 6 GiB free: parallel builds pushed the share
+under the L20 floor this morning.
+
+| Order | Track | What | Owner |
 |---|---|---|---|
-| 19:45-20:45 | Gate | Baseline `tools/ci.ps1` on head `4e477fc` (owed since the `a577d2f` merge). One run, nothing in parallel, dev PC `C:` above 6 GiB | Main session |
-| 19:45-21:30 | T1, T2 | Start both product fixes; package tests end before 21:45 | Opus x2 |
-| 19:45-21:30 | T3, T4 | Start: gap table, new tests, W1 scenario with `aamsim validate`; H1, H2, H4 | Sonnet x2 |
-| 19:45-21:30 | T5, T7 | Document edits (no builds) | Sonnet, Haiku |
+| 1, now | Gate | Baseline `tools/ci.ps1` on head `4e477fc` (owed since the `a577d2f` merge), alone | Main session |
+| 1, now | T1 to T5, T7 | Agents read and write only (code, tests, scenario, documents). No `go build`, no `go test` while the CI runs | Opus x2, Sonnet x2, Haiku |
+| 2 | T1 to T4 | Package tests, one agent at a time, only if they end before 21:45; otherwise Saturday from 08:00 | Opus, Sonnet |
 | about 19:45 | Box | Scale weekly NAS audit ends; read `E:\aam_scale\launcher\status.txt` | Haiku, read-only |
-| 19:30-20:30 | Box | L20b reaches DONE (day 14); read the status file | Haiku, read-only |
-| 20:30-21:30 | T6 | L20b triage note | Sonnet |
-| 21:30 | Box | **Move the scale cloud steps to Sunday:** `Disable-ScheduledTask AamLab_SCALE_launcher_am` (Saturday is for the pilot lanes; the cloud steps use a local stand-in, so they give no uplink figure the pilot needs) | Main session |
+| 20:00-21:00 | Box | L20b reaches DONE (day 14; it was at day 10 at 19:19); read the status file | Haiku, read-only |
+| after DONE | T6 | L20b triage note (may slip to Saturday morning) | Sonnet |
+| before 21:40 | Box | **Proposed change to running work: put off the scale cloud steps** (`Disable-ScheduledTask AamLab_SCALE_launcher_am`), to Tue 12-08 08:00. Saturday and Sunday are then free for the pilot gates. The steps use a local bucket stand-in, give no uplink figure, and P247 is already decided. If the coordinator keeps the Saturday 08:00 start, the lanes below wait for it and move to Sunday | Main session decides |
 | 21:45 | Rule | All dev-PC builds and tests stopped. Check: no `aamsim.exe`, no scale `aam.exe`; `AamLab_*` services stopped or held | Main session |
 | 23:00 | Real | Night 1 of the 14 nights. Nobody works on the box | none |
 
@@ -173,13 +177,13 @@ run with `-File`), with a status file and a stop file.
 | Time | Track | What | Owner |
 |---|---|---|---|
 | 07:00-07:30 | Real | Night-1 morning check (deploy doc list), evidence snapshot | Haiku reads, main session signs |
-| 08:00-11:00 | T1 to T4 | Finish; each branch: its package tests, then `go vet ./...` and `go test ./...` once, one branch at a time | Opus, Sonnet |
-| 11:00-12:30 | Review | **The one combined Fable review**: T1, T2, T3 (tests and scenario), T4, against sections 2 and 3 | Fable |
-| 12:30-13:30 | Gate | Batch merge; `tools/ci.ps1` green on head; `tools/build.ps1` (release `aam.exe`), release installer (`-Installer -Version 2.0.1`, SHA-256 recorded), lab kit from the same commit (`tools/harness/build_labkit.ps1`) | Main session |
-| 13:30-14:00 | Box | Kit to a new folder on the box (`C:\aam_labkit_PILOT`), hashes equal | Sonnet |
-| 14:00-15:00 | Lane | **W1** whole-folder lane (4 lab days), detached | Sonnet launches, main session judges |
-| 15:00-19:00 | Lane | **L01** ordinary fortnight (14 lab days) with the pilot kit, detached. Pass: every day DAY OK or a harness cause proven | Sonnet launches, main session judges |
-| 19:00-21:00 | Buffer | A lane fix, if needed, then the short second review (only then) | Sonnet or Opus, Fable |
+| 08:00-10:30 | T1 to T4 | Finish; each branch: its package tests, then `go vet ./...` and `go test ./...` once, one branch at a time | Opus, Sonnet |
+| 10:30-12:00 | Review | **The one combined Fable review**: T1, T2, T3 (tests and scenario), T4, against sections 2 and 3 | Fable |
+| 12:00-14:00 | Gate | Batch merge; `tools/ci.ps1` green on head; `tools/build.ps1` (release `aam.exe`), release installer (`-Installer -Version 2.0.1`, SHA-256 recorded), lab kit from the same commit (`tools/harness/build_labkit.ps1`) | Main session |
+| 14:00-14:30 | Box | Kit to a new folder on the box (`C:\aam_labkit_PILOT`), hashes equal | Sonnet |
+| 14:30-19:00 | Lane | **L01** ordinary fortnight (14 lab days) with the pilot kit, detached: the hard gate goes first. Pass: every day DAY OK or a harness cause proven | Sonnet launches, main session judges |
+| 19:00-20:30 | Lane | **W1** whole-folder lane (4 lab days), detached; if L01 runs long, W1 moves to Sunday 12:00 | Sonnet launches, main session judges |
+| 20:30-21:30 | Buffer | A lane fix, if needed, then the short second review (only then) | Sonnet or Opus, Fable |
 | 22:30 | Rule | Box quiet; lanes ended or held by their own hold | Main session |
 
 ### Sun 12-06
@@ -187,9 +191,9 @@ run with `-File`), with a status file and a stop file.
 | Time | Track | What | Owner |
 |---|---|---|---|
 | 07:00-07:30 | Real | Night-2 morning check | Haiku, main session |
-| 08:30-10:00 | Gate | **Quick restore check** on the trial box: trial A (`tools/trial/trial_restore.ps1`) with the lab build of the pilot commit (a release exe refuses the lab file): `aam restore` of the year folder from the lab NAS folder and from the cloud, hashes compared; a few files fetched by hand from NAS `_versions`. With `-RealCloud`: real bucket, prefix `aam-v2-test-restore...` only. No other `AamLab_*` service running | Sonnet runs, main session judges |
+| 08:30-10:00 | Gate | **Quick restore check** on the trial box: trial A (`tools/trial/trial_restore.ps1`) with the lab build of the pilot commit (a release exe refuses the lab file): `aam restore` of the year folder from the lab NAS folder and from the cloud, hashes compared; a few files fetched by hand from NAS `_versions`. **`-RealCloud` is required** (the gate is a restore from the real bucket): prefix `aam-v2-test-restore...` only, key from memory, never printed. No other `AamLab_*` service running | Sonnet runs, main session judges |
 | 10:00-12:00 | Gate (if question 1 = hand upload) | Trial B, hand upload then adopt (`trial_adopt.ps1`), on lab paths | Sonnet |
-| 12:00-21:40 | Box | Scale cloud steps (`scale_start.ps1` by hand); hard stop 21:50 as built. Write-up after | Sonnet |
+| 12:00-16:00 | Buffer | W1 or a lane rerun, if Saturday ran long | Sonnet |
 | 14:00-16:00 | Docs | Install pack assembled (checklist printed, hashes, `gcs_lifecycle.json`, doctor script, answers or wizard values); T8 texts in | Sonnet, Haiku |
 | 17:00 | Go/no-go | Section 5 gates read with the owner | Main session, owner |
 
@@ -204,7 +208,7 @@ run with `-File`), with a status file and a stop file.
 
 After the pilot: Tue or Wed, night-7 rehearsal; **Thu 12-10 the night-7 upgrade of the trial box to the pilot
 commit** (build B = the pilot build, so the trial runs the client's binary), then `aam install` once more for the
-long-paths value, then T8. L20c from Tue 12-08 (section 6).
+long-paths value, then T8. L20c and the scale cloud steps from Tue 12-08, not at the same hours (section 6).
 
 ## 5. Pilot gates, in order
 
@@ -214,7 +218,7 @@ long-paths value, then T8. L20c from Tue 12-08 (section 6).
 4. `tools/ci.ps1` green on the merged head; release build clean; installer hash recorded.
 5. W1 run and judged (a whole-mode fault does not block; see T3).
 6. L01 passed with the pilot kit.
-7. Quick restore check passed (NAS and cloud).
+7. Quick restore check passed (NAS, and the real bucket under `aam-v2-test-restore...`).
 8. Trial B passed, if the first upload is by hand (question 1).
 9. Real nights 1 to 3 on the trial box: both destinations SUCCESS, or the cause understood.
 10. Checklist and survey updated (T5); the client confirmed the FY folders exist.
@@ -238,7 +242,7 @@ Deferred, not blockers:
 - **L20c after the pilot.** Its 14 days end in December and cannot reach the 1 January or 1 April rollover; L01
   with the pilot kit covers the ordinary nights. It needs H1 and H2 first. Start Tue 12-08, 14 days, then extend.
 - H3 (evidence copy 1219), if it does not fit Saturday.
-- Scale write-up and merge of `scale-test`; cloud steps on Sunday.
+- Scale cloud steps (proposed: Tue 12-08 08:00), write-up and merge of `scale-test`.
 - LOW findings accepted for v1 (triage section 3); F-6 owner question; ACL-deny locked files (F6).
 - Clean install, Defender scan, domain-controller test, full restore trial: last (P248).
 - Proof 5 at the client: just before final go-live (P235).
