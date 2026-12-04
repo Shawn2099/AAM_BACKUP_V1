@@ -3,6 +3,7 @@ package web
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -47,6 +48,44 @@ func TestA11_StalledBodyIsCutOff(t *testing.T) {
 	}
 	if !strings.Contains(line, "400") {
 		t.Errorf("response = %q, want 400 (the request could not be read)", line)
+	}
+}
+
+// The production server is ServeTLS, which offers HTTP/2. The body deadline must hold there too: a stalled
+// HTTP/2 request body (a pipe that never closes) is answered within the deadline.
+func TestA11_StalledBodyIsCutOffOverHTTP2(t *testing.T) {
+	prev := bodyReadTimeout
+	bodyReadTimeout = 300 * time.Millisecond
+	t.Cleanup(func() { bodyReadTimeout = prev })
+
+	e := newProductionLoginEnv(t)
+	ts := httptest.NewUnstartedServer(e.srv.Handler())
+	ts.EnableHTTP2 = true
+	ts.StartTLS()
+	defer ts.Close()
+
+	pr, pw := io.Pipe()
+	defer func() { _ = pw.Close() }()
+	go func() { _, _ = pw.Write([]byte("password=x")) }() // then nothing more, never closed
+	req, err := http.NewRequest(http.MethodPost, ts.URL+"/login", pr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Host = srvHost
+	req.ContentLength = HTTPMaxBodyBytes - 1
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	c := ts.Client()
+	c.Timeout = 5 * time.Second
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatalf("a stalled HTTP/2 body was not cut off: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.ProtoMajor != 2 {
+		t.Fatalf("proto = %s, want HTTP/2", resp.Proto)
+	}
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400", resp.StatusCode)
 	}
 }
 

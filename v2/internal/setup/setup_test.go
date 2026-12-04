@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -148,6 +149,13 @@ func TestSET_InstallAndUninstall(t *testing.T) {
 	res2 := setup.Install(context.Background(), setup.Deps{Win: fw, Paths: p, Secrets: sec, Probes: okProbes}, setup.Options{})
 	if res2.Exit != 0 {
 		t.Fatalf("Idempotent re-run failed: %+v", res2)
+	}
+	// P245: the re-run without answers (what RUNBOOK and doctor advise after an old-binary upgrade) also sets
+	// long paths when they are off.
+	fw.longPaths, fw.lpWrites = false, 0
+	res3 := setup.Install(context.Background(), setup.Deps{Win: fw, Paths: p, Secrets: sec, Probes: okProbes}, setup.Options{})
+	if res3.Exit != 0 || fw.lpWrites != 1 || !strings.Contains(res3.Report, "long_paths: done") {
+		t.Fatalf("re-run without answers: exit %d, writes %d, report:\n%s", res3.Exit, fw.lpWrites, res3.Report)
 	}
 
 	// Install removes the legacy account if present (P211); only the uninstall step is judged below.
