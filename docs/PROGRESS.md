@@ -64,7 +64,7 @@ For the owner, low priority: was P201 (the morning check is per open year; mail 
 | For | Read |
 |---|---|
 | Background, working agreements, test machines | `CONTEXT.md` |
-| Owner decisions (P1 to P240) | `DECISIONS.md` |
+| Owner decisions (P1 to P245) | `DECISIONS.md` |
 | Detail of the current state, merge lists | `STATUS.md`, top sections |
 | Order of the remaining work | `PLAN.md` section 0 |
 | Fable plan of 2026-12-04, pending items | `reviews/2026-12-04_fable_plan.md` |

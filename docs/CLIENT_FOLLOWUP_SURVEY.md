@@ -74,7 +74,7 @@ Replace `<DATA_ROOT>` with the drive or folder where the business data is kept (
    - Send back: the output. Tell us which drive letter holds the business data.
 
 8. **Long paths setting.**
-   - Why: Long file paths can make copies fail. We need to know if long paths are enabled (P167).
+   - Why: Long file paths can make copies fail. We need to know if long paths are enabled (P167). The installer will set `LongPathsEnabled=1` (P245, built on branch fix-install-hygiene, not merged yet). It is machine-wide, uninstall does not set it back, and a group policy set to Disabled would turn it off again. We tell the client.
    - Command:
      ```powershell
      Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name LongPathsEnabled
@@ -108,6 +108,11 @@ Replace `<DATA_ROOT>` with the drive or folder where the business data is kept (
       ```
     - Send back: the list of top-level folder names. Then confirm in one line: "The data has been moved into the year-folder layout: yes or no." If it is not yet done, tell us the expected date.
 
+12. **Upload speed at the server.**
+    - Why: The first upload of the data is big. The time it takes depends on the office link (P173). We plan the night and the office hours from this number.
+    - Command: run a speed test at the server (for example speedtest.net in a browser on the server, or the client's own tool), at a quiet time.
+    - Send back: the upload speed in Mbit/s (not download), and the time of the test. How long the 366 GB takes: about 81 hours at 10 Mbit/s, 16 hours at 50, 8 hours at 100 (the whole drive; only the current year's folder is the first upload).
+
 ## Pre-filled from the client report (June 2026)
 
 Source: the client's own discovery report and D: listing, kept locally only (P236). Only generic facts and figures are written here, never names or addresses. The report was made in June 2026, so it is six months old: anything that can change (free space, updates, the move to year folders) must be asked again.
@@ -125,10 +130,11 @@ Source: the client's own discovery report and D: listing, kept locally only (P23
 | 9 Antivirus | Not in the report. | Product name and exclusion lists. Still fully open. |
 | 10 Outbound connections | Internet works, DNS works, no system proxy. The Google storage host is reachable. Mail ports 587, 465 and 25 are open. | Nothing, unless the client has since changed the firewall. Re-run to be sure (two lines). |
 | 11 Year-folder move | D: has 13 top-level folders and none is a year folder. Year-style names sit two or more levels down, and about 79% of the 433,719 files are under such a path. | **Has the move to top-level year folders (P173) happened?** Install waits for it. See `CLIENT_YEAR_FOLDERS_GUIDE.md`. Expected date. |
+| 12 Upload speed | Not in the report. | Measured upload speed in Mbit/s at the server. |
 
 Also from the report, useful for install day: Windows Server 2016 Datacenter, build 14393; no restart pending; PowerShell execution policy RemoteSigned; User Account Control on; Windows updates set to automatic (so an update restart at night is possible: ask the client to set restarts outside 23:00 to 06:00, P60); the last start was at about 01:30 at night (ask why: an update restart or a power-off); a SQL Server database engine is installed; Wake-on-LAN is on for the four network adapters of this server. That last fact is about the backup server, not the NAS: the NAS's own Wake-on-LAN is still unknown (proof 5).
 
-Still fully open and not in the report: the NAS (which machine, its address, its Wake-on-LAN and shutdown settings), the Google project and bucket, the Gmail account, the people on the mail lists, the antivirus, the office upload speed, how often the server is switched off.
+Still fully open and not in the report: the NAS (which machine, its address, its Wake-on-LAN and shutdown settings), the Google project and bucket, the Gmail account, the people on the mail lists, the antivirus, how often the server is switched off.
 
 ## Closing note
 
