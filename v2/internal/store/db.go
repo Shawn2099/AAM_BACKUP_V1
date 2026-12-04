@@ -111,6 +111,9 @@ func OpenWithMigrations(ctx context.Context, opts OpenOptions, migFS fs.FS) (*DB
 	}
 
 	var rep OpenReport
+	if !exists && (opts.Mode == ModeService || opts.Mode == ModeCreate) {
+		moveAsideStaleWAL(opts.Root, dbPath, opts.Now())
+	}
 	if !exists && opts.Mode == ModeService {
 		rf, cm, rErr := autoRestore(ctx, opts.Root, dbPath, false, newest, opts.Now())
 		if rErr != nil {
@@ -128,6 +131,9 @@ func OpenWithMigrations(ctx context.Context, opts OpenOptions, migFS fs.FS) (*DB
 		}
 		if err := quickCheck(ctx, rPool); err != nil {
 			_ = rPool.Close()
+			if !errors.Is(err, errCorrupt) {
+				return nil, OpenReport{}, err
+			}
 			return nil, OpenReport{}, ErrCorruptNoBackup
 		}
 		db := &DB{r: rPool, path: dbPath, root: opts.Root, newest: newest, readOnly: true, now: opts.Now}
@@ -150,6 +156,9 @@ func OpenWithMigrations(ctx context.Context, opts OpenOptions, migFS fs.FS) (*DB
 	if exists {
 		if err := quickCheck(ctx, wPool); err != nil {
 			cleanup()
+			if !errors.Is(err, errCorrupt) {
+				return nil, OpenReport{}, err
+			}
 			if opts.Mode != ModeService || rep.RestoredFrom != "" {
 				return nil, OpenReport{}, ErrCorruptNoBackup
 			}
@@ -248,15 +257,51 @@ func openPool(dbPath string, writer bool, readOnly bool) (*sql.DB, error) {
 	return pool, nil
 }
 
+// errCorrupt marks a database that answered quick_check with something other than "ok", or failed with
+// SQLITE_CORRUPT / SQLITE_NOTADB. Any other quick_check failure (busy, locked, I/O, cancel) is not corruption.
+var errCorrupt = errors.New("store: database is corrupt")
+
+// quickCheckRun and quickCheckBackoff are seams for tests.
+var (
+	quickCheckRun = func(ctx context.Context, pool *sql.DB) (string, error) {
+		var res string
+		err := pool.QueryRowContext(ctx, "PRAGMA quick_check").Scan(&res)
+		return res, err
+	}
+	quickCheckBackoff = []time.Duration{500 * time.Millisecond, 2 * time.Second, 5 * time.Second}
+)
+
+func isCorruptErr(err error) bool {
+	m := strings.ToLower(err.Error())
+	return strings.Contains(m, "malformed") || strings.Contains(m, "not a database") ||
+		strings.Contains(m, "(11)") || strings.Contains(m, "(26)")
+}
+
+// quickCheck returns errCorrupt (wrapped) only for real corruption. Transient errors are retried with a
+// bounded backoff and then returned as plain errors, so the caller never restores a backup over a good file.
 func quickCheck(ctx context.Context, pool *sql.DB) error {
-	var res string
-	if err := pool.QueryRowContext(ctx, "PRAGMA quick_check").Scan(&res); err != nil {
-		return err
+	var err error
+	for attempt := 0; ; attempt++ {
+		var res string
+		res, err = quickCheckRun(ctx, pool)
+		if err == nil {
+			if !strings.EqualFold(res, "ok") {
+				return fmt.Errorf("%w: quick_check: %s", errCorrupt, res)
+			}
+			return nil
+		}
+		if isCorruptErr(err) {
+			return fmt.Errorf("%w: %v", errCorrupt, err)
+		}
+		if attempt >= len(quickCheckBackoff) || ctx.Err() != nil {
+			return fmt.Errorf("store: quick_check: %w", err)
+		}
+		select {
+		case <-time.After(quickCheckBackoff[attempt]):
+		case <-ctx.Done():
+			return fmt.Errorf("store: quick_check: %w", err)
+		}
 	}
-	if !strings.EqualFold(res, "ok") {
-		return fmt.Errorf("quick_check: %s", res)
-	}
-	return nil
 }
 
 // Close closes both database pools.

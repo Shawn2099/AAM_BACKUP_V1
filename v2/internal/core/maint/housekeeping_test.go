@@ -64,7 +64,7 @@ func TestMaintRetention(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		wantRows, wantDirs := 1, 2
+		wantRows, wantDirs := 1, 3 // run_logs, logs, trace
 		if tc.kept {
 			wantRows, wantDirs = 2, 0
 		}
