@@ -184,6 +184,16 @@ before the pilot (`pilot-source-change`).
 
 ## 4. Schedule
 
+**Status (Fri 2026-12-04 21:00)**
+
+DONE Fri:
+- all pilot branches written, merged, and reviewed in one combined Fable review (no BLOCKER); its fix-ups merged; CI green
+- build 2.0.1 from `1ec326d`; installer SHA-256 `CB0868BF5F17436C554D4DAA000C73403396BF4F09B98533BC7C1103606D273F`
+- lanes L01 and L53W1 launched on the box with the pilot lab build (L53W1 day 1 OK; L01 resumed 20:58 after the harness cap fix `3eb5ebe`)
+- first-upload no-mail test added (`30f4457`)
+- archive locations in the checklist (`4623816`)
+- Saturday upgrade staged on the box
+
 No dev-PC Go builds or tests 21:45 to 00:30. Box quiet 22:30 to 06:00. Every box run is detached (`scp` a `.ps1`,
 run with `-File`), with a status file and a stop file.
 
@@ -208,27 +218,23 @@ under the L20 floor this morning.
 
 | Time | Track | What | Owner |
 |---|---|---|---|
-| 07:00-07:30 | Real | Night-1 morning check (deploy doc list), evidence snapshot | Haiku reads, main session signs |
-| 08:00-10:30 | T1 to T4 | Finish; each branch: its package tests, then `go vet ./...` and `go test ./...` once, one branch at a time | Opus, Sonnet |
-| 10:30-12:00 | Review | **The one combined Fable review**: T1, T2, T3 (tests and scenario), T4, against sections 2 and 3 | Fable |
-| 12:00-14:00 | Gate | Batch merge; `tools/ci.ps1` green on head; `tools/build.ps1` (release `aam.exe`), release installer (`-Installer -Version 2.0.1`, SHA-256 recorded), lab kit from the same commit (`tools/harness/build_labkit.ps1`) | Main session |
-| 14:00-14:30 | Box | Kit to a new folder on the box (`C:\aam_labkit_PILOT`), hashes equal | Sonnet |
-| 14:30-19:00 | Lane | **L01** ordinary fortnight (14 lab days) with the pilot kit, detached: the hard gate goes first. Pass: every day DAY OK or a harness cause proven | Sonnet launches, main session judges |
-| 19:00-20:30 | Lane | **W1** whole-folder lane (4 lab days), detached; if L01 runs long, W1 moves to Sunday 12:00 | Sonnet launches, main session judges |
-| 20:30-21:30 | Buffer | A lane fix, if needed, then the short second review (only then) | Sonnet or Opus, Fable |
+| 07:00 | Real | Night-1 morning check (deploy doc list), evidence snapshot | Haiku reads, main session signs |
+| 07:30-09:00 | Gate | Upgrade rehearsal on the lab instance (`upgrade_rehearsal.ps1`, kits A = lab-45bbd4d and B = lab-1ec326d, staged in `C:\aam_upg7_kits`), as `NIGHT7_UPGRADE_README.md` section 4. Must pass before the real upgrade | Sonnet runs, main session judges |
+| 08:00-10:00 | Scale | Scale write-up `experiments/2026-12-05_scale_test.md` when the cloud steps end (about 08:00-10:00); timings from `E:\aam_scale\evidence\collect\timings.md` | Agent, main session |
+| 10:00-12:30 | Real | **Trial box upgrade to 2.0.1** with `upgrade_real_night7.ps1` (P250; moved from Sunday by the owner). Pilot installer `C:\v2trial_stage\AAMBackupSetup-2.0.1.exe`: dry run must say GO, then `-Confirm`, then post-checks. Pause L01 first if still running. Rollback ready until 13:00 | Main session |
+| after 13:00 | Lanes | Judge L01 and L53W1 (both on the pilot lab build) | Main session |
+| after 13:00 | Gate | **Quick restore check**: trial A (`tools/trial/trial_restore.ps1`) with the lab build of the pilot commit (a release exe refuses the lab file), `-RealCloud` with prefix `aam-v2-test-restore...` only, key from memory, never printed; `aam restore` of the year folder from the lab NAS folder and from the cloud, hashes compared. No other `AamLab_*` service running | Sonnet runs, main session judges |
 | 22:30 | Rule | Box quiet; lanes ended or held by their own hold | Main session |
 
 ### Sun 12-06
 
 | Time | Track | What | Owner |
 |---|---|---|---|
-| 07:00-07:30 | Real | Night-2 morning check (both nights SUCCESS: a GO item of the upgrade) | Haiku, main session |
-| 07:30-09:00 | Gate | Upgrade rehearsal on the lab instance (`upgrade_rehearsal.ps1`, about 45 min), as `NIGHT7_UPGRADE_README.md` section 4. It must pass before the real upgrade | Sonnet runs, main session judges |
-| 09:00-10:30 | Gate | **Quick restore check** on the trial box: trial A (`tools/trial/trial_restore.ps1`) with the lab build of the pilot commit (a release exe refuses the lab file): `aam restore` of the year folder from the lab NAS folder and from the cloud, hashes compared; a few files fetched by hand from NAS `_versions`. **`-RealCloud` is required**: prefix `aam-v2-test-restore...` only, key from memory, never printed. No other `AamLab_*` service running | Sonnet runs, main session judges |
-| 10:30-12:30 | Real | **Trial box upgrade to the exact pilot build** (P250): dry run must say GO, then `-Confirm`, post-checks (`NIGHT7_UPGRADE_README.md` section 5; the script's start window is 10:00 to 12:30). Installer is the pilot installer; record its SHA-256 and `aam version`. Rollback ready until 13:00 | Main session |
-| 14:00-16:00 | Docs | Install pack assembled (checklist printed, hashes, `gcs_lifecycle.json`, doctor script, the wizard values sheet); T8 texts in | Sonnet, Haiku |
+| 07:00-07:30 | Real | Night-2 morning check: the first real night on 2.0.1 (Sat 23:00); both destinations SUCCESS, `app_version` is the pilot's, post-upgrade checks | Haiku, main session |
+| Morning to 14:00 | Buffer | Spare time for any Sat item that slipped | Main session |
+| 14:00-16:00 | Docs | Install pack assembled (checklist printed, hashes, `gcs_lifecycle.json`, doctor script, the wizard values sheet); T8 texts in. Needs the owner's client values: firm name; NAS path and `NASNAME\user`; bucket and key file; alert and report emails; SMTP account; dashboard password | Sonnet, Haiku; owner gives the values |
 | 17:00 | Go/no-go | Section 5 gates read with the owner | Main session, owner |
-| 23:00 | Real | Night 3, the first real night on the pilot build | none |
+| 23:00 | Real | Night 3, on the pilot build | none |
 
 ### Mon 12-07, install day
 
@@ -245,16 +251,16 @@ item 11 says how to decide). L20c from Tue 12-08 (section 6). The scale cloud st
 
 ## 5. Pilot gates, in order
 
-1. Baseline `tools/ci.ps1` green on `4e477fc`.
+1. Baseline `tools/ci.ps1` green on `4e477fc`. **Done Fri.**
 2. T1 and T2 built with their tests (T2 is a hard gate: F2).
-3. The one combined Fable review passed.
-4. `tools/ci.ps1` green on the merged head; release build clean; installer hash recorded.
+3. The one combined Fable review passed. **Done Fri** (no BLOCKER).
+4. `tools/ci.ps1` green on the merged head; release build clean; installer hash recorded. **Done Fri** (build 2.0.1 from `1ec326d`).
 5. W1 run and judged (a whole-mode fault does not block; see T3).
 6. L01 passed with the pilot kit.
 7. Quick restore check passed (NAS, and the real bucket under `aam-v2-test-restore...`).
-8. **The Sunday upgrade of the trial box ran through the setup exe** (the wizard's upgrade path, no pages, settings kept) with the pilot installer. The fresh wizard rehearsal is after the pilot (P251).
-9. **Trial box upgraded to the pilot build on Sun 12-06**; post-checks passed; night 3 (Sun 23:00) SUCCESS on
-   both destinations on the pilot build, or the cause understood. Nights 1 and 2 SUCCESS before the upgrade.
+8. **The Saturday upgrade of the trial box ran through the setup exe** (the wizard's upgrade path, no pages, settings kept) with the pilot installer. The fresh wizard rehearsal is after the pilot (P251).
+9. **Trial box upgraded to the pilot build on Sat 12-05**; post-checks passed; nights 2 (Sat 23:00) and 3 (Sun 23:00) SUCCESS on
+   both destinations on the pilot build, or the cause understood. Night 1 (Fri 23:00) SUCCESS before the upgrade.
 10. Checklist and survey updated (T5); the client confirmed the FY folders exist.
 
 (Trial B, hand upload then adopt, is not a gate: P250.)
