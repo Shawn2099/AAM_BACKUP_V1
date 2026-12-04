@@ -58,6 +58,8 @@ import (
 )
 
 // goCanUseLongPaths is the os package's switch: true means "the process is long-path aware, add no \\?\".
+// If a later Go refuses this link, the runner test binary will not link: drop lpGoPrefixMode and the
+// go_prefix_mode runs (or put them behind a build tag).
 //
 //go:linkname goCanUseLongPaths internal/syscall/windows.CanUseLongPaths
 var goCanUseLongPaths bool
