@@ -531,7 +531,7 @@ func TestR1_RestartingPageHasNoSideEffect(t *testing.T) {
 }
 
 // TestR1_RestartGuardJustStarted (R1, fix-batch-203): a restart POST while the service has run under 2 minutes
-// answers 409 "Restarted just now; nothing to do." and restarts nothing; from 2 minutes on it restarts. A negative
+// answers 409 "The service started less than 2 minutes ago. If you saved a setting since then, wait 2 minutes and press Restart again." and restarts nothing; from 2 minutes on it restarts. A negative
 // uptime (clock trouble) does not block.
 func TestR1_RestartGuardJustStarted(t *testing.T) {
 	cases := []struct {
@@ -553,7 +553,7 @@ func TestR1_RestartGuardJustStarted(t *testing.T) {
 			rec := hdDo(t, pe.hdE, hdAdmin, http.MethodPost, "/settings/restart", hdFormHdr, "")
 			if c.blocked {
 				shWantCode(t, rec, http.StatusConflict)
-				hstWantContains(t, rec.Body.String(), "Restarted just now; nothing to do.")
+				hstWantContains(t, rec.Body.String(), "The service started less than 2 minutes ago. If you saved a setting since then, wait 2 minutes and press Restart again.")
 				if n := pgDrainRestarts(pe, 150*time.Millisecond); n != 0 {
 					t.Errorf("Restart called %d times within 2 minutes of the start, want 0", n)
 				}

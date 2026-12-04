@@ -40,6 +40,9 @@ func parseRevoked(raw string) (revokedSessions, bool) {
 	if err := json.Unmarshal([]byte(raw), &out); err != nil {
 		return revokedSessions{}, false
 	}
+	if out == nil { // a stored JSON null: treat as empty, so updateRevoked never writes into a nil map
+		out = revokedSessions{}
+	}
 	return out, true
 }
 

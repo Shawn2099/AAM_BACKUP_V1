@@ -19,7 +19,7 @@ Fix batch `fix-batch-203` (not yet merged).
 - Restore: quitting exits 0 ("Cancelled") (CLI-M3, #9).
 - Restore: RUNBOOK restore destination wording now matches the code (CLI-M4, #10).
 - Restore: a relative path gets the right message and a request for a full path (CLI-L8, #13).
-- CLI: `doctor`, `mail-test`, `restore` and `support-bundle` no longer print JSON log lines to the console; no false "no database backup" warning on a young install; TLS handshake errors are rate-limited in the log (CLI-L3, CLI-L4, CLI-L9, #11).
+- CLI: `doctor`, `mail-test`, `restore`, `status` and `support-bundle` no longer print JSON log lines to the console; no false "no database backup" warning on a young install; TLS handshake errors are rate-limited in the log (CLI-L3, CLI-L4, CLI-L9, #11).
 - `mail-test`, `watchdog` and `support-bundle` messages are clearer (CLI-L5, CLI-L6, CLI-L7, #12).
 - Upgrade: a service already running (error 1056) counts as started, and an exe started by the SCM is stopped again after the swap (#14).
 - Source folder that is a file (for example `notepad.exe`) is refused on save from the dashboard, and the config check warns about it (UI-H1).

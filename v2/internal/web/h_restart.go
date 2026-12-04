@@ -46,7 +46,7 @@ func restartHandler(d ServerDeps) http.Handler {
 				writeMessage(w, message{
 					Code:     http.StatusConflict,
 					Title:    "The restart was not started",
-					Lines:    []string{"Restarted just now; nothing to do."},
+					Lines:    []string{"The service started less than 2 minutes ago. If you saved a setting since then, wait 2 minutes and press Restart again."},
 					LinkHref: "/status",
 					LinkText: "Go to the status page",
 				})
