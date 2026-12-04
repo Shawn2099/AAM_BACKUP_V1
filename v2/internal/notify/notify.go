@@ -198,6 +198,13 @@ func HeldUntil(followup store.Run) time.Time {
 	return base.Add(FollowupGrace)
 }
 
+// HeldFutureLimit is the latest held_until that can be true at now (PB2). A hold is made up to
+// RetryAfter + FollowupGrace ahead (HeldUntil of a retry queued RetryAfter after the run end), so the usual
+// schedule.FutureTolerance is added to that, not to now: a fresh hold is never released early.
+func HeldFutureLimit(now time.Time) time.Time {
+	return schedule.FutureLimit(now.Add(RetryAfter + FollowupGrace))
+}
+
 // OnRunEnd handles Event Log, incident closing, follow-up release, and raising for a terminal run row.
 func (n *Notifier) OnRunEnd(ctx context.Context, run store.Run, info RunEndInfo) error {
 	if n.d.DB == nil {
@@ -1095,7 +1102,7 @@ func (n *Notifier) releaseDueHolds(ctx context.Context, now time.Time, tolerate 
 		return nil, err
 	}
 	if tolerate {
-		future, err := n.d.DB.HeldAfter(ctx, schedule.FutureLimit(now))
+		future, err := n.d.DB.HeldAfter(ctx, HeldFutureLimit(now))
 		if err != nil {
 			return nil, err
 		}

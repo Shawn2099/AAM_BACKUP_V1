@@ -135,6 +135,54 @@ func TestPB2HeldUntilFutureReleased(t *testing.T) {
 	}
 }
 
+// A legitimate hold is up to RetryAfter + FollowupGrace (2 h 30 min) ahead when it is made: under a right clock
+// the PB2 tolerance must not release it early. Flushes during the hold send nothing; the hold ends as before.
+func TestPB2FreshHoldNotReleasedEarly(t *testing.T) {
+	rig := newNTFRig(t, ntfRigOpts{alerts: []string{"ops@example.test"}})
+	ntfSetClock(rig, pb2True)
+	pb2SetClockState(t, rig, schedule.ClockState{LastGood: pb2True.Add(-time.Minute)})
+	run := ntfRun(t, rig.Env, "FAILED", ntfCode(faults.CodeCLD01), ntfReason("fault"))
+	fu := ntfRetryRow(t, rig.Env, "transport", pb2True.Add(notify.RetryAfter))
+	ntfMustOnRunEnd(t, rig, run, notify.RunEndInfo{Followup: &fu})
+	key := notify.IncidentKey("run_failed", "cloud", "FY26-27", faults.CodeCLD01, "")
+	if inc := ntfIncident(t, rig.Env, key); inc == nil || inc.HeldUntil == nil {
+		t.Fatalf("incident not held: %+v", inc)
+	}
+	for i := 0; i < 5; i++ {
+		rig.Env.Clock.Advance(time.Minute)
+		if _, err := rig.N.ReleaseDueHolds(context.Background(), rig.Env.Clock.Now()); err != nil {
+			t.Fatal(err)
+		}
+		ntfMustFlush(t, rig)
+	}
+	if got := len(rig.Sink.Mails()); got != 0 {
+		t.Fatalf("a fresh hold was released early: %d mails", got)
+	}
+	if inc := ntfIncident(t, rig.Env, key); inc == nil || inc.HeldUntil == nil {
+		t.Fatalf("hold cleared early: %+v", inc)
+	}
+}
+
+// The hold limit: the longest legitimate hold is inside it, a hold written 30 days ahead is beyond it.
+func TestPB2HeldFutureLimit(t *testing.T) {
+	now := pb2True
+	longest := notify.HeldUntil(store.Run{EnqueuedAt: now, NotBefore: func() *time.Time { t := now.Add(notify.RetryAfter); return &t }()})
+	for name, tc := range map[string]struct {
+		held   time.Time
+		beyond bool
+	}{
+		"longest legitimate hold":      {held: longest, beyond: false},
+		"legitimate hold + 1 h":        {held: longest.Add(schedule.FutureTolerance), beyond: false},
+		"just beyond":                  {held: longest.Add(schedule.FutureTolerance + time.Second), beyond: true},
+		"written 30 days ahead":        {held: now.AddDate(0, 0, 30), beyond: true},
+		"follow-up without not_before": {held: notify.HeldUntil(store.Run{EnqueuedAt: now}), beyond: false},
+	} {
+		if got := tc.held.After(notify.HeldFutureLimit(now)); got != tc.beyond {
+			t.Errorf("%s: beyond limit = %v, want %v", name, got, tc.beyond)
+		}
+	}
+}
+
 // An incident closed under a clock 30 days ahead whose RESOLVED mail failed then: after the correction the
 // RESOLVED mail goes once and is not repeated (closed_at is in the future, so the "sent after the close" check
 // cannot use it).
