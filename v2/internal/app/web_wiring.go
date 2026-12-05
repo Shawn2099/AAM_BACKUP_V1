@@ -10,9 +10,11 @@ import (
 	"time"
 
 	"aam/internal/applog"
+	"aam/internal/clockcheck"
 	"aam/internal/core/faults"
 	"aam/internal/core/sched"
 	"aam/internal/notify"
+	"aam/internal/setup"
 	"aam/internal/web"
 	"aam/internal/winsys"
 )
@@ -51,10 +53,53 @@ func (a *App) webDeps() web.ServerDeps {
 				a.Log.Warn("WriteLastGood failed after secret save", applog.KeyEvent, applog.EvConfigSaved, "err", err.Error())
 			}
 		},
-		Now:  a.Now,
-		Log:  a.Log,
-		Rand: rand.Reader,
+		CheckNow:     func(ctx context.Context) []setup.CheckResult { return a.dashboardChecks(ctx, dashCheckNowGroups) },
+		SendTestMail: func(ctx context.Context) []setup.CheckResult { return a.dashboardChecks(ctx, dashTestMailGroups) },
+		Now:          a.Now,
+		Log:          a.Log,
+		Rand:         rand.Reader,
 	}
+}
+
+// The groups the dashboard may run (2.1 U2). The wake-up, wake-polling and shutdown groups are never in these lists.
+var (
+	dashCheckNowGroups = []string{setup.GroupNAS, setup.GroupGCS}
+	dashTestMailGroups = []string{setup.GroupMail}
+)
+
+// dashCheckLimit is the time one group of the dashboard's checks may take.
+var dashCheckLimit = 20 * time.Second
+
+// dashboardChecks runs groups for the dashboard buttons (2.1 U2): the input is the live config and the stored
+// secrets, each group has its own limit, and nothing is saved (setup.RunChecks writes no config, secret or row).
+func (a *App) dashboardChecks(ctx context.Context, groups []string) []setup.CheckResult {
+	cfg := a.Config()
+	if cfg == nil {
+		return []setup.CheckResult{{ID: "config", State: setup.CheckFail, Message: "The settings could not be read."}}
+	}
+	var stored func(string) (string, error)
+	if a.Secrets != nil {
+		stored = a.Secrets.Get
+	}
+	in := setup.CheckInputFromConfig(*cfg, stored)
+	proxy := cfg.Network.Proxy
+	deps := setup.CheckDeps{
+		Probe: setup.ProbeDeps{RcloneExe: a.Paths.RcloneExe(), Proxy: proxy, Now: a.Now},
+		Clock: func(ctx context.Context) clockcheck.Result {
+			return ClockChecker(a.Now, proxy).Check(ctx, a.Now(), time.Time{}, clockcheck.ForBackup)
+		},
+		SendMail: MailSend(),
+	}
+	if a.Log != nil {
+		deps.Probe.Log = a.Log
+	}
+	var out []setup.CheckResult
+	for _, g := range groups {
+		gctx, cancel := context.WithTimeout(ctx, dashCheckLimit)
+		out = append(out, setup.RunChecks(gctx, deps, []string{g}, in)...)
+		cancel()
+	}
+	return out
 }
 
 // dashboardSetup is the dashboard part of 26 s6.2 step 8: the certificate (web.EnsureCert) and the

@@ -31,6 +31,7 @@
 {{else if eq .Kind "date"}}<input id="f-{{.Key}}" type="date" name="{{.Key}}" value="{{.Value}}" min="{{.Min}}" max="{{.Max}}">
 {{else}}<input id="f-{{.Key}}" type="text" name="{{.Key}}" value="{{.Value}}">
 {{end}}{{end}}{{if .Hint}}<p class="hint">{{.Hint}}</p>
+{{end}}{{if eq .Key "source.path"}}<p class="hint"><a href="/settings/folder">Browse for a folder</a> (unsaved changes on this page are lost)</p>
 {{end}}{{range .Warnings}}<p class="note">{{.}}</p>
 {{end}}{{range .Problems}}<p class="error" role="alert">{{.}}</p>
 {{end}}</div>
@@ -90,6 +91,16 @@
 <input type="hidden" name="which" value="viewer">
 <input type="hidden" name="clear" value="true">
 <button type="submit">Clear the viewer password</button>
+</form>
+</section>
+<section id="checks" aria-labelledby="checks-title">
+<h2 id="checks-title">Check the connections</h2>
+<p class="muted">Tests the office NAS and the Google Cloud bucket with the saved settings (each test takes up to 20 seconds), or sends one test mail. Nothing is changed or saved.</p>
+<form method="post" action="/settings/check" class="stack">
+<button type="submit">Check now</button>
+</form>
+<form method="post" action="/settings/testmail" class="stack">
+<button type="submit">Send test mail</button>
 </form>
 </section>
 <section id="restart" aria-labelledby="restart-title">

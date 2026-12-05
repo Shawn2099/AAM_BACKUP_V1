@@ -44,6 +44,9 @@ func routeTable(d ServerDeps) []route {
 		{Pattern: "POST /settings/secret", Access: accessAdminFresh, Handler: settingsSecretHandler(d)},     // M5-C12
 		{Pattern: "POST /settings/password", Access: accessAdminFresh, Handler: settingsPasswordHandler(d)}, // M5-C12
 		{Pattern: "POST /settings/restart", Access: accessAdminFresh, Handler: restartHandler(d)},           // M5-C13
+		{Pattern: "GET /settings/folder", Access: accessAdminFresh, Handler: folderPageHandler(d)},          // U2: folders only
+		{Pattern: "POST /settings/check", Access: accessAdminFresh, Handler: checkNowHandler(d)},            // U2
+		{Pattern: "POST /settings/testmail", Access: accessAdminFresh, Handler: testMailHandler(d)},         // U2
 		{Pattern: "GET /settings/restarting", Access: accessViewer, Handler: restartingHandler(d)},          // R1: text only
 		{Pattern: "GET /restore", Access: accessViewer, Handler: restoreHandler(d)},                         // M5-C13
 		{Pattern: "GET /reports", Access: accessViewer, Handler: reportsHandler(d)},                         // M5-C13
