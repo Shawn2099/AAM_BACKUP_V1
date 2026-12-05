@@ -98,6 +98,7 @@ type userRow struct {
 }
 
 type usersPage struct {
+	Field string
 	layoutData
 	Rows   []userRow
 	Token  string
@@ -108,6 +109,8 @@ type usersPage struct {
 
 // userActionPage is the page of one change of one user: a form or a confirm question.
 type userActionPage struct {
+	Field string
+	Typed string // the name in the rename box: what the Admin typed, else the name now
 	layoutData
 	ID      int64
 	Action  string // rename, reset or remove
@@ -155,7 +158,7 @@ func (h *usersHandlers) render(w http.ResponseWriter, r *http.Request, status in
 		writeMessage(w, programErrorMessage())
 		return
 	}
-	page := usersPage{layoutData: layoutFor(r.Context(), "Users"), Token: token, Notice: notice, Error: errText, Name: name}
+	page := usersPage{layoutData: layoutFor(r.Context(), "Users"), Token: token, Notice: notice, Error: errText, Name: name, Field: fieldOf(errText, "password")}
 	for _, u := range list {
 		row := userRow{ID: u.ID, Name: u.Name, Role: "User", LastLogin: "Never", Admin: u.Role == store.RoleAdmin}
 		if row.Admin {
@@ -205,10 +208,10 @@ func (h *usersHandlers) newPasswordHash(r *http.Request, name string) (hash, rea
 		return "", msgMismatch, nil
 	}
 	if err := password.CheckNew(pw); err != nil {
-		return "", err.Error(), nil
+		return "", passwordWords(err), nil
 	}
 	if err := password.CheckNotName(pw, name); err != nil {
-		return "", err.Error(), nil
+		return "", passwordWords(err), nil
 	}
 	var rnd io.Reader = rand.Reader
 	if h.d.Rand != nil {
@@ -230,7 +233,7 @@ func (h *usersHandlers) add() http.Handler {
 		typed := r.PostForm.Get("name")
 		name, err := password.CheckUserName(typed)
 		if err != nil {
-			h.render(w, r, http.StatusUnprocessableEntity, "", err.Error(), typed)
+			h.render(w, r, http.StatusUnprocessableEntity, "", passwordWords(err), typed)
 			return
 		}
 		hash, reason, err := h.newPasswordHash(r, name)
@@ -297,7 +300,7 @@ func (h *usersHandlers) renderAction(w http.ResponseWriter, r *http.Request, sta
 	}
 	a := userActions[action]
 	body, err := renderPage("useraction", userActionPage{layoutData: layoutFor(r.Context(), "Users"), ID: u.ID, Action: action,
-		Heading: a.heading, Button: a.button, Target: u.Name, Token: token, Error: errText})
+		Heading: a.heading, Button: a.button, Target: u.Name, Token: token, Error: errText, Field: fieldOf(errText, "password"), Typed: typedName(r, u.Name)})
 	if err != nil {
 		logOf(h.d).Error("render", "page", "useraction", "err", err.Error())
 		writeMessage(w, programErrorMessage())
@@ -338,7 +341,7 @@ func (h *usersHandlers) actionPost() http.Handler {
 		switch action {
 		case "rename":
 			if name, err = password.CheckUserName(r.PostForm.Get("name")); err != nil {
-				reason, err = err.Error(), nil
+				reason, err = passwordWords(err), nil
 			}
 		case "reset":
 			hash, reason, err = h.newPasswordHash(r, u.Name)
@@ -385,4 +388,11 @@ func (f *userForms) used(token string, user int64) bool {
 	defer f.mu.Unlock()
 	t := f.tokens[token]
 	return t != nil && t.user == user && t.used
+}
+
+func typedName(r *http.Request, now string) string {
+	if v := r.PostFormValue("name"); v != "" {
+		return v
+	}
+	return now
 }

@@ -9,10 +9,13 @@
 <form method="post" action="/account/password" class="auth-form">
 <label for="current">Current Password</label>
 <input id="current" type="password" name="current" autocomplete="current-password" required>
+{{if eq .Field "current"}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 <label for="new">New Password</label>
 <input id="new" type="password" name="new" autocomplete="new-password" required>
+{{if eq .Field "new"}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 <label for="confirm">Type The New Password Again</label>
 <input id="confirm" type="password" name="confirm" autocomplete="new-password" required>
+{{if eq .Field "confirm"}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 <button type="submit">Change Password</button>
 </form>
 <p class="muted">After the change, you log in again.</p>

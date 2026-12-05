@@ -712,7 +712,7 @@ func TestSET717_PasswordRefused(t *testing.T) {
 		{"wrong current", "not the password", shViewerPW, shViewerPW, "The current password is wrong."},
 		{"no current", "", shViewerPW, shViewerPW, "Type your current password."},
 		{"mismatch", shAdminPW, shViewerPW, shViewerPW + "x", "The two new passwords are not the same."},
-		{"too short", shAdminPW, short, short, wantShort.Error()},
+		{"too short", shAdminPW, short, short, passwordWords(wantShort)},
 		{"the same password", shAdminPW, shAdminPW, shAdminPW, "The new password must be different from the current password."},
 	}
 	for _, tc := range cases {

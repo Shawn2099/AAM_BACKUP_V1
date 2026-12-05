@@ -78,7 +78,7 @@ func TestP281_UsersPage(t *testing.T) {
 		p281Want(t, p281Do(t, e, http.MethodPost, "/users/add", f), http.StatusUnprocessableEntity, name)
 	}
 	short := url.Values{"token": {p281Token(t, e, "/users")}, "name": {"Ravi"}, "password": {"short"}, "confirm": {"short"}}
-	p281Want(t, p281Do(t, e, http.MethodPost, "/users/add", short), http.StatusUnprocessableEntity, html.EscapeString(password.CheckNew("short").Error()))
+	p281Want(t, p281Do(t, e, http.MethodPost, "/users/add", short), http.StatusUnprocessableEntity, html.EscapeString(passwordWords(password.CheckNew("short"))))
 	if _, ok := p281User(t, e, "Ravi"); ok {
 		t.Error("a refused form added a user")
 	}

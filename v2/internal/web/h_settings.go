@@ -858,7 +858,7 @@ func settingsSaveHandler(d ServerDeps) http.Handler {
 			log.Error("config_save_failed", "actor", actorString(r), "err", err.Error())
 			renderSettings(w, d, http.StatusInternalServerError, cfg, settingsView{
 				vals:     vals,
-				errors:   []string{"AAM Backup could not save the settings file: " + err.Error()},
+				errors:   []string{"AAM Backup could not save the settings file. Nothing changed. Try again. If it fails again, call support."},
 				warnings: ps.warnings, fieldWarn: ps.fieldWarn,
 			})
 			return
@@ -1025,6 +1025,23 @@ func settingsPageWords(msg string) string {
 	return msg
 }
 
+// settingsSummary is the errors at the top of the page. When a field is wrong, the first line names every wrong
+// field, so that a person sees it without a search (also a field in Advanced Settings, which then opens).
+func settingsSummary(v settingsView) []string {
+	var names []string
+	for _, g := range settingGroupTable {
+		for _, f := range g.Fields {
+			if len(v.problems[f.Key]) > 0 {
+				names = append(names, g.Title+": "+f.Label)
+			}
+		}
+	}
+	if len(names) == 0 {
+		return v.errors
+	}
+	return append([]string{"AAM Backup saved nothing. Correct these fields. " + strings.Join(names, ". ") + "."}, v.errors...)
+}
+
 // renderSettings writes the settings page with status. The secret states come from the secrets file; an
 // unreadable file is the AAM-SYS-14 gate case and answers the program-error page.
 func renderSettings(w http.ResponseWriter, d ServerDeps, status int, cfg *config.Config, v settingsView) {
@@ -1038,7 +1055,7 @@ func renderSettings(w http.ResponseWriter, d ServerDeps, status int, cfg *config
 		layoutData:    layoutOfWriter(w, "Settings"),
 		Notice:        v.notice,
 		NoticeRestart: strings.Contains(v.notice, "Restart section below"),
-		Errors:        v.errors,
+		Errors:        settingsSummary(v),
 		Warnings:      v.warnings,
 		NASShown:      cfg.NAS != nil,
 		SMTPSet:       smtp,

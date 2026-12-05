@@ -216,10 +216,14 @@ func (s *Server) wrapRole(a access, next http.Handler) http.Handler {
 		}
 		if a == accessAdmin || a == accessAdminFresh {
 			if claims.Role != roleAdmin {
+				line := "An Admin is needed to open this page."
+				if !isGetLike(r) {
+					line = "An Admin is needed to do this. AAM Backup did not change anything."
+				}
 				writeMessage(w, message{
 					Code:     http.StatusForbidden,
 					Title:    "An Admin Is Needed",
-					Lines:    []string{"An Admin is needed to open this page."},
+					Lines:    []string{line},
 					LinkHref: "/status",
 					LinkText: "Back To Dashboard",
 				})

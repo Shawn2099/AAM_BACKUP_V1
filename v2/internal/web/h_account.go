@@ -17,11 +17,12 @@ type accountPage struct {
 	MustChange bool
 	Notice     string
 	Error      string
+	Field      string // the input that Error is about
 }
 
 func renderAccount(w http.ResponseWriter, r *http.Request, status int, notice, errText string) {
 	c, _ := claimsOf(r.Context())
-	page := accountPage{layoutData: layoutFor(r.Context(), "Account"), MustChange: c.MustChange, Notice: notice, Error: errText}
+	page := accountPage{layoutData: layoutFor(r.Context(), "Account"), MustChange: c.MustChange, Notice: notice, Error: errText, Field: fieldOf(errText, "new")}
 	if c.MustChange {
 		page.Nav = nil
 	}
@@ -93,9 +94,9 @@ func accountPasswordHandler(d ServerDeps, g *loginGate) http.Handler {
 			reason = "The new password must be different from the current password."
 		default:
 			if err := password.CheckNew(newPW); err != nil {
-				reason = err.Error()
+				reason = passwordWords(err)
 			} else if err := password.CheckNotName(newPW, u.Name); err != nil {
-				reason = err.Error()
+				reason = passwordWords(err)
 			}
 		}
 		if reason != "" {

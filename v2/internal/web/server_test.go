@@ -353,6 +353,10 @@ func srvCheckCell(t *testing.T, rec *httptest.ResponseRecorder, want srvCell, me
 	if want.reauth {
 		srvCheckReauth(t, rec.Header().Get("Location"), method, path)
 	}
+	// A refused action says that nothing changed; a refused page says that it did not open.
+	if want == srvForbidden && method != http.MethodGet {
+		want.body = "An Admin is needed to do this. AAM Backup did not change anything."
+	}
 	if want.body != "" && !strings.Contains(body, want.body) {
 		t.Errorf("body does not contain %q: %q", want.body, body)
 	}

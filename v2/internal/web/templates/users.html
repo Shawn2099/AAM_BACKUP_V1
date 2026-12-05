@@ -31,10 +31,13 @@
 <input type="hidden" name="token" value="{{.Token}}">
 <label for="name">Name</label>
 <input id="name" type="text" name="name" value="{{.Name}}" maxlength="64" autocomplete="off" required>
+{{if eq .Field "name"}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 <label for="password">First Password</label>
 <input id="password" type="password" name="password" autocomplete="new-password" required>
+{{if eq .Field "password"}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 <label for="confirm">Type The Password Again</label>
 <input id="confirm" type="password" name="confirm" autocomplete="new-password" required>
+{{if eq .Field "confirm"}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 <button type="submit">Add User</button>
 </form>
 </section>

@@ -8,11 +8,14 @@
 {{end}}<form method="post" action="/users/{{.ID}}/{{.Action}}" class="auth-form">
 <input type="hidden" name="token" value="{{.Token}}">
 {{if eq .Action "rename"}}<label for="name">New Name</label>
-<input id="name" type="text" name="name" value="{{.Target}}" maxlength="64" autocomplete="off" required>
+<input id="name" type="text" name="name" value="{{.Typed}}" maxlength="64" autocomplete="off" required>
+{{if eq .Field "name"}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 {{else if eq .Action "reset"}}<label for="password">New Password</label>
 <input id="password" type="password" name="password" autocomplete="new-password" required>
+{{if eq .Field "password"}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 <label for="confirm">Type The Password Again</label>
 <input id="confirm" type="password" name="confirm" autocomplete="new-password" required>
+{{if eq .Field "confirm"}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 {{end}}<button type="submit">{{.Button}}</button>
 <a class="btn-link" href="/users">Cancel</a>
 </form>
