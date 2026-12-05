@@ -124,8 +124,8 @@ func ClosesIncident(inc Incident, out Outcome) (closes bool, note string) {
 		// source root (G1 FAIL) does not close it.
 		if out.Job == "backup" && sameFY && (good || hasGuardNotFailed(out.Verdicts, "G1")) {
 			if out.WholeFolder {
-				// The year-folder problem does not apply in whole-folder mode. The note is shown in the closing
-				// email, so it must not say that the folder was found.
+				// The year-folder problem does not apply in whole-folder mode. The note is stored as the incident's
+				// close note, so it must not say that the folder was found.
 				return true, "AAM Backup now backs up the whole folder, so this year-folder problem no longer applies."
 			}
 			return true, "folder_found"

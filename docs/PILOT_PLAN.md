@@ -105,7 +105,7 @@ the main checkout commit only.
 
 | # | Fix | Files | Accept |
 |---|---|---|---|
-| H1 | Mail labels know the `TitleDest` titles: build the title map with the destination forms (" (NAS)", " (cloud)", " (NAS and cloud)") of every `TitleDest` fault | `cmd/aamsim/dayverdict_windows.go` (`faultTitles`), `internal/sim/timeline/verdict_test.go` | Test: "[AAM CRITICAL] x - Many files were deleted from the backup (NAS)" gives `AAM-DEL-01` |
+| H1 | Mail labels know the `TitleDest` titles: build the title map with the destination forms (" (NAS)", " (cloud)", " (NAS and cloud)") of every `TitleDest` fault | `cmd/aamsim/dayverdict_windows.go` (`faultTitles`), `internal/sim/timeline/verdict_test.go` | Test: "[AAM Backup CRITICAL] x - Many files were deleted from the backup (NAS)" gives `AAM-DEL-01` |
 | H2 | Calendar: a morning-check AAM-SYS-03 belongs to the row of the failed night (07:00 is before the 07:30 judgment). Move it for 2026-12-11 and review the other `~AAM-SYS-03` rows (calendar lines 154, 203, 208, 256, 271) by the same rule. Edit `l20_calendar.py`, regenerate the TOML, never edit the TOML | `tools/harness/l20_calendar.py`, regenerated `L20_two_year_remote.toml`; new `L20c_two_year_remote.toml` | Generated file validates; rows 7 to 9 match the L20b evidence |
 | H3 | `aamsim evidence`: on Win32 1219 use the connection that already exists and try the copy, as `tools/trial/trial_lib.ps1:325` does. The cause of the two failures stays "not proven" in the triage note | `cmd/aamsim/oversee_windows.go` | Unit test of the error branch; may slip to after the pilot |
 | H4 | Restore trial: real-bucket prefix `aam-v2-test-restore<suffix>` | `tools/trial/trial_restore.ps1`, `TRIAL_RESTORE_ADOPT_README.md` | `trial_selftest.ps1` passes |

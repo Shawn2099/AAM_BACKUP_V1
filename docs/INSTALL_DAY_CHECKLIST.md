@@ -97,8 +97,8 @@ Schedules are not asked: 23:00 is the default (P193).
 
 ## G. Mail test (`RUNBOOK.md` section 4)
 
-- [ ] **Send test email** (`aam mail-test`): arrives on both lists, not in spam. Alert, resolved and report emails through Gmail: *not yet shown*.
-- [ ] **Subject tag:** emails carry a tag in square brackets at the start of the subject, `[AAM Backup ...]` as specified for 2.1. **Check on install day** the exact tag: the code today builds `[AAM <type>] <firm> - <title>` (`v2/internal/notify/compose.go`), so the tag may read `[AAM ...]`.
+- [ ] **Send test email** (`aam mail-test`; the button of that name is on the dashboard under Settings, section "Check the connections", and on the installer page "Email recipients"): arrives on both lists, not in spam. Alert, resolved and report emails through Gmail: *not yet shown*.
+- [ ] **Subject tag:** every email subject starts with one of `[AAM Backup CRITICAL]`, `[AAM Backup ACTION]`, `[AAM Backup WARNING]`, `[AAM Backup INFO]`, `[AAM Backup RESOLVED]` or `[AAM Backup REPORT]`, then the firm name (P277: the program is "AAM Backup" in user text; bare "AAM" is only in fault codes and names). Check the tag on the first mail received.
 
 ## H. Dashboard login from another PC
 
