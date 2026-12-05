@@ -68,8 +68,8 @@ const UnknownCode = CodeSYS13
 
 var varFallbacks = map[string]string{
 	"target":        "backup",
-	"source":        "the backup source folder",
-	"dest":          "the backup location",
+	"source":        "the source folder",
+	"dest":          "the destination",
 	"fy":            "the financial year",
 	"count":         "an unknown number of",
 	"allowance":     "the set number of",
@@ -79,16 +79,16 @@ var varFallbacks = map[string]string{
 	"gb":            "all files",
 	"last_good":     "the last good backup",
 	"deadline":      "the deadline",
-	"retired_at":    "it stopped being backed up",
+	"retired_at":    "when it stopped",
 	"hours":         "the set number of",
 	"path":          "a file",
 	"paths":         "(the list is on the dashboard)",
 	"days":          "several",
 	"nas_host":      "the NAS",
-	"missed":        "One or more",
+	"missed":        "one or more",
 	"skew":          "not right",
 	"version":       "a different version",
-	"when":          "last night",
+	"when":          "an earlier time",
 	"period":        "this period",
 	"dashboard_url": "the dashboard",
 	"faults":        "(the list is on the dashboard)",
@@ -334,9 +334,9 @@ func titleDestination(target string) string {
 func TargetPhrase(target string) string {
 	switch target {
 	case "cloud":
-		return "online backup (Google Cloud)"
+		return "cloud backup"
 	case "nas":
-		return "office NAS backup"
+		return "NAS backup"
 	default:
 		return "backup"
 	}

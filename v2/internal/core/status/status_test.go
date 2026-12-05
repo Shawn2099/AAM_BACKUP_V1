@@ -213,23 +213,23 @@ func TestSTA010_LabelTable(t *testing.T) {
 		{status.Success, "", "Completed"},
 		{status.Success, "no_changes", "No changes"},
 		{status.Success, "nothing_to_do", "Nothing to back up yet"},
-		{status.Success, "not_installed", "No report: this period ended before AAM was installed"},
+		{status.Success, "not_installed", "No report. This period ended before AAM was installed"},
 		{status.Success, "unexpected", "Completed"},
 		{status.Partial, "time_limit", "Partly done (time limit)"},
 		{status.Partial, "first_upload", "Partly done (first upload)"},
-		{status.Partial, "errors", "Partly done (some files failed)"},
+		{status.Partial, "errors", "Partly done (AAM could not copy some files)"},
 		{status.Partial, "other", "Partly done"},
-		{status.Blocked, "g1", "Safety stop: decision needed"},
+		{status.Blocked, "g1", "Stopped for safety: you must decide"},
 		{status.Failed, "fault", "Failed"},
-		{status.CheckFailed, "differences", "Copied, daily check failed"},
+		{status.CheckFailed, "differences", "Copied. The daily check failed"},
 		{status.Missed, "gap", "Did not run"},
 		{status.Missed, "dest_off", "Did not run (destination turned off)"},
-		{status.Abandoned, "crash", "Interrupted"},
+		{status.Abandoned, "crash", "Stopped before the end"},
 		{status.Retired, "accepted", "FY retired, backup kept"},
 		{status.Verified, "", "Verified"},
-		{status.PendingBackup, "", "Verified, newer files wait for tonight"},
-		{status.AuditIncomplete, "", "Audit could not finish"},
-		{status.AuditFailed, "", "Audit found differences"},
+		{status.PendingBackup, "", "Verified. Newer files wait for the next backup"},
+		{status.AuditIncomplete, "", "Weekly check did not finish"},
+		{status.AuditFailed, "", "Weekly check found differences"},
 	}
 	for _, tc := range cases {
 		if got := status.Label(tc.s, tc.reason, 0); got != tc.want {
@@ -244,12 +244,12 @@ func TestSTA011_SkippedFilesPlural(t *testing.T) {
 		n    int
 		want string
 	}{
-		{-1, "Completed except skipped files"},
-		{0, "Completed except skipped files"},
-		{1, "Completed except 1 skipped file"},
-		{2, "Completed except 2 skipped files"},
-		{200, "Completed except 200 skipped files"},
-		{1234, "Completed except 1234 skipped files"},
+		{-1, "Completed. AAM skipped some files"},
+		{0, "Completed. AAM skipped some files"},
+		{1, "Completed. AAM skipped 1 file"},
+		{2, "Completed. AAM skipped 2 files"},
+		{200, "Completed. AAM skipped 200 files"},
+		{1234, "Completed. AAM skipped 1234 files"},
 	}
 	for _, tc := range cases {
 		if got := status.Label(status.SkippedFiles, "", tc.n); got != tc.want {
@@ -299,15 +299,15 @@ func TestSTA014_TriggerLabel(t *testing.T) {
 		want            string
 	}{
 		{"scheduled", "", false, "Scheduled"},
-		{"scheduled", "anything", true, "Scheduled (catch-up)"},
+		{"scheduled", "anything", true, "Scheduled (late)"},
 		{"manual", "", false, "Manual"},
 		{"manual", "", true, "Manual"},
-		{"retry", "transport", false, "Retry after a network error"},
-		{"retry", "after_crash", false, "Re-run after an interruption"},
-		{"retry", "upgrade", false, "Re-run after an upgrade"},
+		{"retry", "transport", false, "Try again after a network error"},
+		{"retry", "after_crash", false, "Try again after a stop"},
+		{"retry", "upgrade", false, "Try again after an upgrade"},
 		{"retry", "first_upload", false, "First upload continues"},
-		{"retry", "mail", false, "Retry after the report mail failed"},
-		{"retry", "other", false, "Retry"},
+		{"retry", "mail", false, "Try again after the report email failed"},
+		{"retry", "other", false, "Try again"},
 		{"custom", "", false, "custom"},
 	}
 	for _, tc := range cases {
