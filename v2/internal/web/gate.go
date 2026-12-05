@@ -215,8 +215,8 @@ func (s *Server) wrapRole(a access, next http.Handler) http.Handler {
 			if claims.Role != roleAdmin {
 				writeMessage(w, message{
 					Code:     http.StatusForbidden,
-					Title:    "You need the admin password",
-					Lines:    []string{"Only a user with the admin password can make this change."},
+					Title:    "You need the Admin password",
+					Lines:    []string{"Only an Admin can make this change."},
 					LinkHref: "/login?next=" + url.QueryEscape(nextFor(r)),
 					LinkText: "Log In With The Admin Password",
 				})

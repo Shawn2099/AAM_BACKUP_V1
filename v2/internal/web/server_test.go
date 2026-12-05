@@ -271,7 +271,7 @@ var (
 	srvReached   = srvCell{reached: true}
 	srvAllReach  = [4]srvCell{srvReached, srvReached, srvReached, srvReached}
 	srvLoginPOST = srvRedirect("/login?next=/status")
-	srvForbidden = srvCell{code: http.StatusForbidden, body: "You need the admin password"}
+	srvForbidden = srvCell{code: http.StatusForbidden, body: "You need the Admin password"}
 	srvReauth    = srvCell{code: http.StatusSeeOther, reauth: true}
 )
 

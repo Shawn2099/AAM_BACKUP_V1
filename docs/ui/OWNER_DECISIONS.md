@@ -23,6 +23,13 @@
 13. **Dashboard accepted** (2026-12-05) as the overall design. Owner: "lets fix this as the overal now polish it
     and mkae it better, if possible a bit more attractive and better, pleasing". Polish only: same layout and
     elements, no redesign, nothing cartoonish, a professional CA firm.
+14. **Roles, names and casing** (2026-12-05). Owner: "yes polish htem aswell, also i need run backup and ohters
+    also for viewers, and name them as users, also i found issues with names and make everything uniform either
+    caps or 1st letters caps, no need for the in main server, etc". Applied: the roles show as "Admin" and "User";
+    a User can press "Run Backup Now" and "Verify Now"; names, headings, menu, buttons, labels, table headers and
+    status chips use Title Case; no ALL CAPS; names are "Main Server", "NAS", "Cloud"; filler words are removed.
+    Still Admin only (the owner can change this): Settings, passwords and keys, restart, test email, Check Now,
+    and every decision on a problem card.
 
 ## Open
 - JavaScript and direct use of Stitch code (asked by the owner; answer given, decision open).

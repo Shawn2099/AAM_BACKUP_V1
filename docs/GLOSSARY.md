@@ -25,6 +25,16 @@ Everything must be easy for them. No jargon without a plain explanation.
 14. Words to avoid -> use: ensure -> make sure; initiate -> start; utilize -> use; abort/terminate/kill -> stop; refused -> did not accept; prior -> before; via -> through; sufficient -> enough; unable to -> cannot / could not; elevated/elevation -> administrator rights; probe/canary -> check/test; configuration -> settings; credentials -> user name and password; may (possibility) -> can; should (instruction) -> must, or state the fact.
 15. Technical words allowed only for the IT person and only with a plain reason next to them: rclone, SMB, TLS, SMTP, port, prefix, bucket, marker, Wake-on-LAN. Example: "AAM Backup could not connect to the email server (SMTP port 587)."
 
+## Names and casing (owner 2026-12-05, P280)
+- Names, headings, menu items, buttons, labels, table headers and status chips: **Title Case**, for example
+  "Run Backup Now", "Verify Now", "Backup History". No ALL CAPS.
+- Full sentences, also a hero or problem title that is a sentence, stay in sentence case. A sentence that names a
+  button or page spells it exactly as on the page.
+- As a name or heading: **Main Server**, **NAS**, **Cloud** (no "The"). In a sentence: "the main server",
+  "the NAS", "the cloud".
+- Roles: **Admin** and **User**. Never "viewer" or "view only" in text that people see.
+- Buttons are now "Run Backup Now", "Verify Now" and "Check Now" (this replaces the spelling in the rules above).
+
 ## STE sentence rules
 - Steps: max 20 words, one instruction per sentence, imperative ("Turn on the NAS."). Descriptive: max 25 words.
 - Active voice with a subject: "AAM Backup could not copy 3 files." not "3 files could not be copied."

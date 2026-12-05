@@ -446,7 +446,7 @@ func TestINT_WEB001_ViewerPasswordGetsViewerRole(t *testing.T) {
 	if adm.Code != http.StatusForbidden {
 		t.Errorf("GET /settings with viewer session: status %d, want 403", adm.Code)
 	}
-	if !strings.Contains(adm.Body, "You need the admin password") {
+	if !strings.Contains(adm.Body, "You need the Admin password") {
 		t.Errorf("GET /settings with viewer session: body lacks the admin notice")
 	}
 }
