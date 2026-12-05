@@ -374,7 +374,7 @@ func TestN1_DeletionClosedBeforeUpgradeNotMailedLate(t *testing.T) {
 	if err := g.N.Flush(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := g.mails("[AAM RESOLVED]", title(faults.CodeDEL01)); got != 0 {
+	if got := g.mails("[AAM Backup RESOLVED]", title(faults.CodeDEL01)); got != 0 {
 		t.Fatalf("RESOLVED mails for a 2.0.3 close = %d, want 0", got)
 	}
 }

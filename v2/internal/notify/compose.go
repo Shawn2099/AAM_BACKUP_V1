@@ -105,7 +105,7 @@ func Subject(firmName, kind string, critical bool, title string) string {
 	if kind == "ACTION" && critical {
 		tag = "CRITICAL"
 	}
-	return fmt.Sprintf("[AAM %s] %s - %s", tag, firmName, title)
+	return fmt.Sprintf("[AAM Backup %s] %s - %s", tag, firmName, title)
 }
 
 // DashboardURL resolves the base dashboard URL without trailing slash.

@@ -29,7 +29,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou},
 		What:  "{source} has no files, but the {target} has {count} files of {fy}. AAM Backup stopped the backup. This prevents an empty or disconnected folder from removing your backup.",
 		Risk:  "No. AAM Backup did not delete anything from the backup. Your files of {fy} are still in the {target}.",
-		Steps: []string{"Look in {source} on the main server for your files. If a drive is not connected, connect it. If someone moved the files by mistake, move them back. The next backup then continues by itself.", `Press "Retire this folder (keep the backup)" on the dashboard only if someone emptied or moved this folder on purpose. If you are not sure, call support.`},
+		Steps: []string{"Look in {source} on the main server for your files. If a drive is not connected, connect it. If someone moved the files by mistake, move them back. The next backup then continues by itself.", `Press "Stop backing up this folder (keep the backup)" on the dashboard only if someone emptied or moved this folder on purpose. If you are not sure, call support.`},
 		Vars:  []string{"source", "target", "count", "fy"},
 	},
 	{
@@ -64,7 +64,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou, WhoSupport},
 		What:  "{dest} has a different backup marker (a small file that shows which backup belongs here). It can be a different NAS, disk or cloud bucket. AAM Backup stopped. This prevents AAM Backup from writing your files to the wrong place.",
 		Risk:  "AAM Backup did not copy or delete anything. Your last good backup ({last_good}) is in the first destination.",
-		Steps: []string{`If you or support replaced the NAS, disk or bucket on purpose, press "Use this as the backup target" on the dashboard.`, "If you did not, or you are not sure, do not press it. Call support."},
+		Steps: []string{`If you or support replaced the NAS, disk or bucket on purpose, press "Use this destination" on the dashboard.`, "If you did not, or you are not sure, do not press it. Call support."},
 		Vars:  []string{"dest", "last_good"},
 	},
 	{
@@ -72,7 +72,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou},
 		What:  "{dest} is empty, but the main server saved to a different destination before. This is normal after someone sets up a new NAS, disk or bucket. It is a problem if someone changed the destination by mistake.",
 		Risk:  "AAM Backup did not copy or delete anything. Your older backup is still in the first destination.",
-		Steps: []string{`If you expect this new destination, press "Use this as the backup target" on the dashboard. AAM Backup then starts the first full backup by itself. It can take several nights.`, "If you do not expect a new destination, do not press it. Call support."},
+		Steps: []string{`If you expect this new destination, press "Use this destination" on the dashboard. AAM Backup then starts the first full backup by itself. It can take several nights.`, "If you do not expect a new destination, do not press it. Call support."},
 		Vars:  []string{"dest"},
 	},
 	{
@@ -80,7 +80,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoSupport},
 		What:  "{dest} has files, but it does not have the backup marker file. It can be a different disk or folder. AAM Backup stopped. This prevents AAM Backup from overwriting or deleting the files.",
 		Risk:  "AAM Backup did not copy or delete anything, there or in any other place.",
-		Steps: []string{`Do not press "Use this as the backup target" unless support tells you to.`, phraseFwd},
+		Steps: []string{`Do not press "Use this destination" unless support tells you to.`, phraseFwd},
 		Vars:  []string{"dest"},
 	},
 	{
@@ -114,7 +114,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou, WhoSupport},
 		What:  "Someone turned off the {target} on {when}. These problems are still open: {faults}. This is the last email about them while the {target} is off.",
 		Risk:  "AAM Backup does not run the {target} while it is turned off. AAM Backup keeps the backup that is there.",
-		Steps: []string{`If someone turned off the {target} on purpose, press "Approve closing these problems" on the dashboard.`, "If not, turn on the schedule again in Settings. Or call support."},
+		Steps: []string{`If someone turned off the {target} on purpose, press "Close these problems" on the dashboard.`, "If not, turn on the schedule again in Settings. Or call support."},
 		Vars:  []string{"target", "when", "faults"},
 	},
 	{
@@ -311,7 +311,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou, WhoSupport},
 		What:  "The last {target} of {fy} did not succeed after 1 April. The deadline {deadline} is past. AAM Backup stopped the backup of {fy} until you decide.",
 		Risk:  "Changes that you made to {fy} files after {last_good} are not in this backup. AAM Backup backs up everything else as usual.",
-		Steps: []string{`Open the dashboard. Fix the problem that the dashboard shows. Then press "Try 7 more days" to try again. Or press "Accept and retire" if the missing changes are not important.`, "If you are not sure, call support before you press a button."},
+		Steps: []string{`Open the dashboard. Fix the problem that the dashboard shows. Then press "Try for 7 more days" to try again. Or press "Accept and stop backing up this folder" if the missing changes are not important.`, "If you are not sure, call support before you press a button."},
 		Vars:  []string{"fy", "target", "deadline", "last_good"},
 	},
 	{
@@ -321,7 +321,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou, WhoSupport},
 		What:  "The final {target} of {fy} found that the {fy} folder is empty in the source and in the backup. An empty old year is not usual, so AAM Backup does not close it by itself. AAM Backup stopped the backup of {fy} until you decide.",
 		Risk:  "If someone moved or deleted {fy} files by mistake, the backup does not have them. AAM Backup backs up everything else as usual.",
-		Steps: []string{`Find out if the {fy} folder must be empty. Open the dashboard. If the files must be there, move them back first. Then press "Try 7 more days". If the year is empty on purpose, press "Accept and retire".`, "If you are not sure, call support before you press a button."},
+		Steps: []string{`Find out if the {fy} folder must be empty. Open the dashboard. If the files must be there, move them back first. Then press "Try for 7 more days". If the year is empty on purpose, press "Accept and stop backing up this folder".`, "If you are not sure, call support before you press a button."},
 		Vars:  []string{"fy", "target", "deadline", "last_good"},
 	},
 	{

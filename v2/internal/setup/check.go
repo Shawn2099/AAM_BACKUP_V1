@@ -307,7 +307,11 @@ func checkPort(d CheckDeps, in CheckInput) CheckResult {
 	if in.Upgrade {
 		return chk("port", CheckNotTested, "", "This is an upgrade. AAM Backup itself uses port %d", port)
 	}
-	ok, _ := d.ListenFree(port) // the system error text is for programmers: the person gets the plain sentence
+	ok, listenErr := d.ListenFree(port)
+	if listenErr != nil {
+		// The system error text is for programmers: it goes to the log, and the person gets the plain sentence.
+		d.Probe.Log.Warn("dashboard port check failed", "port", port, "err", listenErr.Error())
+	}
 	if !ok {
 		return chk("port", CheckFail, "Go back to Dashboard logins. Choose another port, or stop the program that uses this port.",
 			"Port %d is used by another program", port)
@@ -485,7 +489,7 @@ func checkNAS(ctx context.Context, d CheckDeps, in CheckInput) CheckResult {
 		msg, fix := nasFault(err, host, n.Path)
 		if ProbeFaultCode(err) == faults.CodeNAS01 && n.WOL.Enabled {
 			// A Wake-on-LAN NAS sleeps in the day. "Check now" connects without waking it, so this is no failure.
-			return chk("nas", CheckWarn, "This is normal when the NAS is asleep. The next backup turns on the NAS (Wake-on-LAN).",
+			return chk("nas", CheckWarn, "This is normal when the NAS is asleep. The next backup turns on the NAS (Wake-on-LAN). If the NAS name is wrong, correct it.",
 				"AAM Backup did not find the NAS %s. The NAS can be asleep.", host)
 		}
 		return chk("nas", CheckFail, fix, "%s", msg)

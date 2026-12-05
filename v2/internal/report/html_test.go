@@ -102,7 +102,7 @@ var htmlForbiddenRE = regexp.MustCompile(`(?i)<script|<img|<iframe|<object|<embe
 // htmlHrefRE captures the value of every href attribute.
 var htmlHrefRE = regexp.MustCompile(`(?i)href\s*=\s*"([^"]*)"`)
 
-// RPT-015: the subject is "[AAM REPORT] <firm> - Weekly backup report <from>..<to>" or
+// RPT-015: the subject is "[AAM Backup REPORT] <firm> - Weekly backup report <from>..<to>" or
 // "... - Monthly backup report <Mon YYYY>", with "ATTENTION: " before "Weekly" or "Monthly" when the
 // badge is not PROTECTED (spec 16 s6.6, 03 s7.1). The monthly prefix is EC-RPT-1 (open errata):
 // s6.6 applies it to monthly too, and 03 s7.1 says only "before Weekly".
@@ -117,27 +117,27 @@ func TestRPT015_SubjectExactStrings(t *testing.T) {
 		{
 			name: "weekly PROTECTED has no prefix",
 			m:    Model{Kind: KindWeekly, Period: weekly, FirmName: htmlTestFirm, Badge: BadgeProtected},
-			want: "[AAM REPORT] Test Firm - Weekly backup report 2026-11-16..2026-11-22",
+			want: "[AAM Backup REPORT] Test Firm - Weekly backup report 2026-11-16..2026-11-22",
 		},
 		{
 			name: "weekly ATTENTION NEEDED gets the ATTENTION prefix",
 			m:    Model{Kind: KindWeekly, Period: weekly, FirmName: htmlTestFirm, Badge: BadgeAttentionNeeded},
-			want: "[AAM REPORT] Test Firm - ATTENTION: Weekly backup report 2026-11-16..2026-11-22",
+			want: "[AAM Backup REPORT] Test Firm - ATTENTION: Weekly backup report 2026-11-16..2026-11-22",
 		},
 		{
 			name: "weekly AT RISK gets the ATTENTION prefix",
 			m:    Model{Kind: KindWeekly, Period: weekly, FirmName: htmlTestFirm, Badge: BadgeAtRisk},
-			want: "[AAM REPORT] Test Firm - ATTENTION: Weekly backup report 2026-11-16..2026-11-22",
+			want: "[AAM Backup REPORT] Test Firm - ATTENTION: Weekly backup report 2026-11-16..2026-11-22",
 		},
 		{
 			name: "monthly PROTECTED has no prefix",
 			m:    Model{Kind: KindMonthly, Period: monthly, FirmName: htmlTestFirm, Badge: BadgeProtected},
-			want: "[AAM REPORT] Test Firm - Monthly backup report Nov 2026",
+			want: "[AAM Backup REPORT] Test Firm - Monthly backup report Nov 2026",
 		},
 		{
 			name: "monthly ATTENTION NEEDED gets the prefix (16 s6.6; EC-RPT-1 open)",
 			m:    Model{Kind: KindMonthly, Period: monthly, FirmName: htmlTestFirm, Badge: BadgeAttentionNeeded},
-			want: "[AAM REPORT] Test Firm - ATTENTION: Monthly backup report Nov 2026",
+			want: "[AAM Backup REPORT] Test Firm - ATTENTION: Monthly backup report Nov 2026",
 		},
 	}
 	for _, c := range cases {

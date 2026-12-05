@@ -331,7 +331,7 @@ func runPageOf(run store.Run, nav []navItem) runPage {
 		ID:          run.ID,
 		StatusLabel: runLabel(run, d),
 		Cat:         "cat-" + string(status.Category(status.Status(run.Status))),
-		Summary:     capFirst(jobWord(run.Job)) + " for " + destName(run.Target) + queuedFY(run.FY),
+		Summary:     capFirst(jobFor(run.Job, run.Target)) + queuedFY(run.FY),
 		Catchup:     run.StartedAt != nil && status.IsCatchup(run.Trigger, run.ScheduledFor, *run.StartedAt),
 		Unreadable:  !readable,
 		Columns:     runColumns(run),

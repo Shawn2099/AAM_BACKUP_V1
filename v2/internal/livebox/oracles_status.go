@@ -30,7 +30,7 @@ const (
 	// statStripDays is the number of boxes in one strip (BuildStrip, stripDays).
 	statStripDays = 30
 	// statErrorTitle and statErrorCode mark the program-error pages (gate.go gateBroken).
-	statErrorTitle = "The backup database cannot be read"
+	statErrorTitle = "AAM Backup cannot read the backup database"
 	statErrorCode  = "AAM-SYS-"
 )
 

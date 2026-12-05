@@ -30,7 +30,7 @@
   #define DistDir AddBackslash(SourcePath) + "..\..\dist"
 #endif
 #define RcloneExe AddBackslash(SourcePath) + "..\third_party\rclone\v1.76.0\rclone.exe"
-#define MyAppPublisher "AAM"
+#define MyAppPublisher "Innovizta Technologies"
 #define MyAppExeName "aam.exe"
 ; Minimum dashboard password length (password.PasswordMinLength).
 #define MinPasswordLength 10
@@ -1487,7 +1487,7 @@ var
 begin
   if (not NasShutdownBox.Checked) or (not WakeShutTick.Checked) then
   begin
-    MsgBox('Tick "Shut the NAS down after its backup" on the NAS page. Tick "Shut the NAS down now to test this" ' +
+    MsgBox('Tick "Shut the NAS down after its backup" on the NAS page. Tick "Shut down the NAS now to do this test. Make sure that no one uses it." ' +
       'below. Without both ticks, setup does not shut down the NAS.', mbError, MB_OK);
     Exit;
   end;
@@ -1671,7 +1671,7 @@ begin
   TestBtn[SlotShut].OnClick := @TestShutClick;
   SkipBtn[SlotShut].OnClick := @SkipShutClick;
   TestBtn[SlotShut].Enabled := False;
-  ResLabel[SlotShut].Caption := 'Not tested. To do this test, tick "Shut the NAS down after its backup" on the NAS page and tick the box above. ' +
+  ResLabel[SlotShut].Caption := 'Not tested. To do this test, tick "Shut the NAS down after its backup" on the NAS page. Tick "Shut down the NAS now to do this test. Make sure that no one uses it." above. ' +
     'Or skip the test.';
 end;
 

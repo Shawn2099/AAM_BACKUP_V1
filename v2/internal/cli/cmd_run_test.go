@@ -309,7 +309,7 @@ func TestF6_RunForegroundBusyIsAlreadyQueued(t *testing.T) {
 			t.Errorf("message = %q, want %q", msg, want)
 		}
 	}
-	if strings.Contains(msg, "Run failed") || strings.Contains(msg, "runner:") {
+	if strings.Contains(msg, "runner:") || strings.Contains(msg, runner.ErrBusy.Error()) {
 		t.Errorf("raw runner error printed: %q", msg)
 	}
 }

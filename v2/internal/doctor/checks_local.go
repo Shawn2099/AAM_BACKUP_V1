@@ -310,7 +310,7 @@ func evalRootOwner(c Check, owner string, err error) Check {
 	if o := strings.ToUpper(strings.TrimPrefix(strings.TrimSpace(owner), "*")); o == sidLocalSystem || o == sidAdministrators {
 		return c
 	}
-	return warnf("The owner of the data folder is %s, not SYSTEM or Administrators. Run icacls <Root> /setowner *S-1-5-32-544 /T /C, or upgrade AAM Backup.", owner)
+	return warnf("The data folder owner is %s, not SYSTEM or Administrators. Run icacls <Root> /setowner *S-1-5-32-544 /T /C, or upgrade.", owner)
 }
 
 // evalRootACL applies s6.2 row 7: no inherited ACEs, SYSTEM (the service) and Administrators full control, and no

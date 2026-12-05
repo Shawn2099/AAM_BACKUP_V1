@@ -231,7 +231,7 @@ func decisionRequest(ctx context.Context, db *store.DB, cfg *config.Config, f de
 				return req, err
 			}
 			if g1 && f.FromRunID == 0 {
-				return req, fmt.Errorf("%w: retire of this folder needs the G1 row the prompt showed", runner.ErrBadRequest)
+				return req, fmt.Errorf("%w: stopping the backup of this folder needs the G1 row the prompt showed", runner.ErrBadRequest)
 			}
 		}
 

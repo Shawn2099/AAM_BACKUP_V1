@@ -130,7 +130,7 @@ func TestE2E163_LateReportCoversPreviousWeek(t *testing.T) {
 		t.Fatalf("Run = (%q, %q), want (SUCCESS, \"\")", st, fault)
 	}
 	m := runOneMail(t, s)
-	if want := "[AAM REPORT] Firm - Weekly backup report 2026-11-16..2026-11-22"; m.Subject != want {
+	if want := "[AAM Backup REPORT] Firm - Weekly backup report 2026-11-16..2026-11-22"; m.Subject != want {
 		t.Errorf("subject = %q, want %q", m.Subject, want)
 	}
 	if a := m.Attachments[0]; a.Name != "aam-weekly-2026-11-23.csv" {

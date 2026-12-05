@@ -80,7 +80,7 @@ func Rollback(ctx context.Context, d Deps, opts RollbackOptions) (res Result) {
 	steps = append(steps, StepResult{Name: "stop_service", State: "done"})
 
 	if err := swapPrevBinary(aamExe, aamPrev); err != nil {
-		return fail("swap_aam", fmt.Errorf("%w. Setup did not roll back, and the Windows service is stopped. To start the current version, run 'sc start %s'. "+
+		return fail("swap_aam", fmt.Errorf("%w. AAM Backup did not roll back, and the Windows service is stopped. To start the current version, run 'sc start %s'. "+
 			"Or fix the cause and run 'aam rollback' again.", err, winsys.ServiceName), 1)
 	}
 	rcloneExe := d.Paths.RcloneExe()

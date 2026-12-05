@@ -88,7 +88,7 @@ var varFallbacks = map[string]string{
 	"missed":        "one or more",
 	"skew":          "not right",
 	"version":       "a different version",
-	"when":          "an earlier time",
+	"when":          "an earlier date",
 	"period":        "this period",
 	"dashboard_url": "the dashboard",
 	"faults":        "(the list is on the dashboard)",

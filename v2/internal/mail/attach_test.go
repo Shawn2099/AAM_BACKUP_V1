@@ -123,7 +123,7 @@ func TestMAIL013_CSVAttachmentRoundTrip(t *testing.T) {
 	}
 	res := SendWith(context.Background(), sinkSettings(s), "app-pass", Mail{
 		To:      []string{"reports@example.test"},
-		Subject: "[AAM REPORT] Firm - Weekly backup report 2026-11-23..2026-11-30",
+		Subject: "[AAM Backup REPORT] Firm - Weekly backup report 2026-11-23..2026-11-30",
 		Text:    "Weekly backup report attached.",
 		HTML:    "<p>Weekly backup report attached.</p>",
 		Attachments: []Attachment{

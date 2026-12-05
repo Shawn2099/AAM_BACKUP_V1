@@ -132,7 +132,7 @@ func TestTickSwitchOffReportsOpenFaultsOnce(t *testing.T) {
 	if !strings.Contains(m.Subject, "The destination is turned off and has open problems") {
 		t.Errorf("subject = %q", m.Subject)
 	}
-	for _, want := range []string{"AAM-CLD-03", "AAM-SNP-01", "Approve closing", faultsDate(offAt)} {
+	for _, want := range []string{"AAM-CLD-03", "AAM-SNP-01", "Close these problems", faultsDate(offAt)} {
 		if !strings.Contains(m.Text, want) {
 			t.Errorf("mail text lacks %q:\n%s", want, m.Text)
 		}

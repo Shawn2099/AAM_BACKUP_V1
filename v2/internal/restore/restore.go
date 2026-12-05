@@ -401,7 +401,7 @@ func (s *session) useCloud() error {
 	}
 	s.tgt = g
 	s.kind = rclone.KindGCS
-	s.label = "Google Cloud"
+	s.label = "the cloud"
 	s.env = g.Env()
 	s.redact = g.RedactValues()
 	return nil
@@ -442,7 +442,7 @@ func (s *session) useNAS() error {
 	s.nasMu.Unlock()
 	s.tgt = n
 	s.kind = rclone.KindSMB
-	s.label = "Office NAS"
+	s.label = "the NAS"
 	s.env = nil
 	s.redact = n.RedactValues()
 	return nil

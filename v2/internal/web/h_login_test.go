@@ -320,7 +320,7 @@ func TestWEB701_GetLoginPage(t *testing.T) {
 		srvCheckHeaders(t, rec, "/login")
 		body := rec.Body.String()
 		checkLoginPage(t, body, "/status")
-		if strings.Contains(body, "Enter the admin password again") {
+		if strings.Contains(body, "Type the admin password again to confirm this change.") {
 			t.Error("reauth line shown without reauth=1")
 		}
 		if h.verifies != 0 || len(h.sleeps) != 0 {

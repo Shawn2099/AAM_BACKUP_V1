@@ -48,7 +48,7 @@ const (
 	rpmWeeklyID   = "2026-11-23" // report Monday, 16 s6.1
 	rpmMonthlyID  = "2026-11"    // 16 s6.1
 	rpmMarker     = "AAM-RPM-BODY-MARK"
-	rpmSubject    = "[AAM REPORT] Firm - Weekly backup report 2026-11-23..2026-11-30"
+	rpmSubject    = "[AAM Backup REPORT] Firm - Weekly backup report 2026-11-23..2026-11-30"
 	rpmWeeklyName = "aam-weekly-2026-11-23.csv"
 )
 

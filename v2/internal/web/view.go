@@ -778,7 +778,7 @@ func BuildProgress(runs []store.Run, now time.Time) []ProgressRow {
 		case status.Queued:
 			queued := r.EnqueuedAt.In(ist).Format("2 Jan 15:04")
 			out = append(out, ProgressRow{
-				Heading: "Waiting: " + joinParts(jobWord(r.Job), "for", destName(r.Target)) + queuedFY(r.FY) + " (queued " + queued + ")",
+				Heading: "Waiting: " + jobFor(r.Job, r.Target) + queuedFY(r.FY) + " (queued " + queued + ")",
 			})
 		}
 	}

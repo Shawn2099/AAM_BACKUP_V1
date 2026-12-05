@@ -89,7 +89,7 @@ func TestShadowVerdict(t *testing.T) {
 		absent string
 	}{
 		{"on source, plenty free", onD, 400 * gb, 200 * gb, nil, Pass, "limit 40 GB", ""},
-		{"on source, under 20 percent", onD, 400 * gb, 52 * gb, nil, Warn, "move it to a different drive", ""},
+		{"on source, under 20 percent", onD, 400 * gb, 52 * gb, nil, Warn, "move it and set a size limit", ""},
 		{"on source, under 50 GB", onD, 100 * gb, 40 * gb, nil, Warn, "size limit", ""},
 		{"on source, exactly 20 percent and 50 GB", onD, 250 * gb, 50 * gb, nil, Pass, "", ""},
 		{"on source, unbounded ok", unb, 400 * gb, 300 * gb, nil, Pass, "no size limit", ""},

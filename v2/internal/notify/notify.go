@@ -1486,7 +1486,7 @@ func (n *Notifier) SendTest(ctx context.Context, samples bool) ([]TestMail, erro
 	}
 
 	if samples {
-		// One sample per kind (03 s7.1): ACTION, its CRITICAL form (ACTION with critical=true, subject [AAM CRITICAL]),
+		// One sample per kind (03 s7.1): ACTION, its CRITICAL form (ACTION with critical=true, subject [AAM Backup CRITICAL]),
 		// WARNING, RESOLVED and INFO. Each goes to the alerts list only.
 		vars := map[string]string{"target": "cloud", "fy": "FY26-27"}
 		samplesOf := []struct {

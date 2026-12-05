@@ -14,6 +14,14 @@ func destName(target string) string {
 	return target
 }
 
+// jobFor is "backup for the NAS" or, for a job without a destination, only "weekly report".
+func jobFor(job, target string) string {
+	if target == "" {
+		return jobWord(job)
+	}
+	return jobWord(job) + " for " + destName(target)
+}
+
 // destHeading is destName for the start of a line: "The cloud" or "The NAS".
 func destHeading(target string) string { return capFirst(destName(target)) }
 
@@ -35,6 +43,10 @@ func jobWord(job string) string {
 		return "backup"
 	case "weekly_audit":
 		return "weekly check"
+	case "weekly_report":
+		return "weekly report"
+	case "monthly_report":
+		return "monthly report"
 	}
 	return job
 }

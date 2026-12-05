@@ -290,7 +290,7 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) (res Result) {
 		}
 		if len(problems) == 0 {
 			steps = append(steps, StepResult{Name: "rollback", State: "done",
-				Detail: "Setup installed the previous version again and started AAM Backup. Setup did not upgrade anything"})
+				Detail: "Setup restored the earlier program files and started AAM Backup. Setup did not upgrade anything"})
 			if checkOld {
 				line := NewVersionNotRunning
 				if !restoreAam && !restoreRclone {

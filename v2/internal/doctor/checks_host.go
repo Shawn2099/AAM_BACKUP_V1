@@ -150,7 +150,7 @@ func shadowVerdict(vol winsys.VolumeInfo, assoc []winsys.ShadowStorageInfo, spac
 	pct := free * 100 / total
 	detail := fmt.Sprintf("shadow storage of %s is on %s (%s), %s free (%d%%)", src, storeLabel, limit, humanBytes(uint64(free)), pct)
 	if onSource && (pct < shadowMinFreePercent || free < shadowMinFreeBytes) {
-		return warnf("Shadow storage of %s is on %s with %s free (%d%%). Ask an administrator to move it to a different drive and set a size limit.",
+		return warnf("Shadow storage of %s is on %s with %s free (%d%%). Ask an administrator to move it and set a size limit.",
 			src, src, humanBytes(uint64(free)), pct)
 	}
 	return passf("%s", detail)

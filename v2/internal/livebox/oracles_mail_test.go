@@ -16,9 +16,9 @@ import (
 // and incidents are written through the store methods the notifier uses (InsertNotification, PutIncident).
 
 const (
-	orrSubjReport    = "[AAM REPORT] Firm - Weekly backup report 2027-W14"
-	orrSubjRun07     = "[AAM INFO] Firm - The first full backup is complete"
-	orrSubjDelAction = "[AAM ACTION] Firm - The source folder is empty but the backup has files"
+	orrSubjReport    = "[AAM Backup REPORT] Firm - Weekly backup report 2027-W14"
+	orrSubjRun07     = "[AAM Backup INFO] Firm - The first full backup is complete"
+	orrSubjDelAction = "[AAM Backup ACTION] Firm - The source folder is empty but the backup has files"
 )
 
 // orrMailDB inserts notifications and incidents into a fresh store.

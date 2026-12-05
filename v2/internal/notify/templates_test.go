@@ -33,7 +33,7 @@ func TestNTF007_WarningAndInfoBodies(t *testing.T) {
 	if len(mails) != 1 {
 		t.Fatalf("got %d mails, want 1 (RUN-07 is not mailed, P201)", len(mails))
 	}
-	if !strings.HasPrefix(mails[0].Subject, "[AAM WARNING] Firm - ") {
+	if !strings.HasPrefix(mails[0].Subject, "[AAM Backup WARNING] Firm - ") {
 		t.Errorf("WARNING subject = %q", mails[0].Subject)
 	}
 	for _, m := range mails {
@@ -195,7 +195,7 @@ func TestNTF050_MissingFaultCodeOnFailedRow(t *testing.T) {
 	ntfMustOnRunEnd(t, rig, run, notify.RunEndInfo{})
 
 	mails := rig.Sink.Mails()
-	if len(mails) != 1 || !strings.HasPrefix(mails[0].Subject, "[AAM ACTION] Firm - ") {
+	if len(mails) != 1 || !strings.HasPrefix(mails[0].Subject, "[AAM Backup ACTION] Firm - ") {
 		t.Fatalf("mails = %v, want one ACTION mail for AAM-SYS-13", mailSubjects(mails))
 	}
 	if inc := ntfIncident(t, rig.Env, key); inc == nil || inc.FirstMailedAt == nil {
