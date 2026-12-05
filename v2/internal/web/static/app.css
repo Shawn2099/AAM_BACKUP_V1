@@ -554,3 +554,15 @@ input[type="text"], input[type="password"], textarea, select { min-height: 44px;
 .icon { width: 1.1em; height: 1.1em; flex: none; vertical-align: -0.15em; }
 .table-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
 table.runs th, table.runs td, table.history th, table.history td { padding: 0.7rem 0.8rem; }
+
+/* problems */
+.problem { border-left: 6px solid var(--line); overflow-wrap: anywhere; }
+.problem.bad { border-left-color: var(--error); }
+.problem.warn { border-left-color: var(--warn-fg); }
+.problem.run { border-left-color: var(--run); }
+.problem h3 { margin: 0; font-size: 1.15rem; }
+.problem h4 { margin: 0.9rem 0 0.2rem; font-size: 1rem; }
+.problem ol { margin: 0.25rem 0; padding-left: 1.4rem; }
+.problem .actions { margin-top: 1rem; }
+.problem-none { display: flex; align-items: center; gap: 0.75rem; }
+.problem-none .icon { width: 2rem; height: 2rem; color: var(--ok); }

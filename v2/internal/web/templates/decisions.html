@@ -1,28 +1,42 @@
 {{define "body"}}
-<h1>Decisions</h1>
+<h1>Problems</h1>
 <section aria-labelledby="open-title">
-<h2 id="open-title">Waiting for your decision</h2>
-{{range .Prompts}}<article class="prompt">
-<h3>{{.Heading}}</h3>
+<h2 id="open-title" class="sr-only">Open problems</h2>
+{{range .Problems}}<article class="prompt problem {{.Chip}}">
+<div class="page-head">
+<h3>{{.Title}}</h3>
+<span class="status-chip {{.Chip}}">{{.ChipText}}</span>
+</div>
 {{if .Scope}}<p class="muted">{{.Scope}}</p>
+{{end}}{{if or .What .Lines}}<h4>What happened</h4>
+{{if .What}}<p>{{.What}}</p>
 {{end}}{{range .Lines}}<p>{{.}}</p>
-{{end}}{{if .Steps}}<ol>
+{{end}}{{end}}{{if .Risk}}<h4>Is data at risk?</h4>
+<p>{{.Risk}}</p>
+{{end}}{{if .Steps}}<h4>What to do</h4>
+<ol>
 {{range .Steps}}<li>{{.}}</li>
 {{end}}</ol>
-{{end}}{{range .Buttons}}<form method="post" action="/decisions" class="inline">
-<input type="hidden" name="kind" value="{{.Kind}}">
-<input type="hidden" name="target" value="{{.Target}}">
-<input type="hidden" name="fy" value="{{.FY}}">
-<input type="hidden" name="from_run_id" value="{{.FromRunID}}">
-<input type="hidden" name="run_now" value="{{.RunNow}}">
-<button type="submit">{{.Text}}</button>
+{{end}}{{if .Buttons}}<div class="actions">
+{{range $i, $b := .Buttons}}<form method="post" action="/decisions">
+<input type="hidden" name="kind" value="{{$b.Kind}}">
+<input type="hidden" name="target" value="{{$b.Target}}">
+<input type="hidden" name="fy" value="{{$b.FY}}">
+<input type="hidden" name="from_run_id" value="{{$b.FromRunID}}">
+<input type="hidden" name="run_now" value="{{$b.RunNow}}">
+<button type="submit"{{if $i}} class="btn-secondary"{{end}}>{{$b.Text}}</button>
 </form>
-{{end}}{{if and .Buttons (not $.Admin)}}<p class="muted">(Log in with the admin password to press this button.)</p>
+{{end}}</div>
+{{if not $.Admin}}<p class="muted">(Log in with the admin password to press this button.)</p>
+{{end}}{{end}}{{if .FaultCode}}<p class="muted">Fault code {{.FaultCode}}</p>
 {{end}}</article>
-{{else}}<p class="muted">No decision is waiting.</p>
+{{else}}<div class="card problem-none">
+<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.500l3 3 5-6"/></svg>
+<p>No problem is open.</p>
+</div>
 {{end}}</section>
 <section aria-labelledby="history-title">
-<h2 id="history-title">Last 30 days</h2>
+<h2 id="history-title">Your decisions in the last 30 days</h2>
 {{if .History}}<div class="table-wrap">
 <table class="history">
 <thead>
