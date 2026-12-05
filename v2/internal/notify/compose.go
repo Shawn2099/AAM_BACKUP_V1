@@ -21,11 +21,18 @@ import (
 var templatesFS embed.FS
 
 var (
-	actionTmpl   = template.Must(template.ParseFS(templatesFS, "templates/action.tmpl"))
-	warningTmpl  = template.Must(template.ParseFS(templatesFS, "templates/warning.tmpl"))
-	infoTmpl     = template.Must(template.ParseFS(templatesFS, "templates/info.tmpl"))
-	resolvedTmpl = template.Must(template.ParseFS(templatesFS, "templates/resolved.tmpl"))
+	actionTmpl   = parseAlertTemplate("action.tmpl")
+	warningTmpl  = parseAlertTemplate("warning.tmpl")
+	infoTmpl     = parseAlertTemplate("info.tmpl")
+	resolvedTmpl = parseAlertTemplate("resolved.tmpl")
 )
+
+// parseAlertTemplate parses one kind file with the shared layout.tmpl. All styles are inline (mail HTML).
+func parseAlertTemplate(kindFile string) *template.Template {
+	return template.Must(template.New(kindFile).
+		Funcs(template.FuncMap{"inc": func(i int) int { return i + 1 }}).
+		ParseFS(templatesFS, "templates/layout.tmpl", "templates/"+kindFile))
+}
 
 // URLEnv abstracts host/network lookups for DashboardURL.
 type URLEnv struct {
@@ -183,7 +190,8 @@ type alertTemplateData struct {
 	Title         string
 	What          string
 	Risk          string
-	Steps         string
+	StepList      []string // one numbered row per step in the HTML
+	Code          string   // fault code, HTML footer only
 	Reminder      string
 	RunRef        string
 	Link          string
@@ -222,7 +230,8 @@ func composeAlertMail(cfg *config.Config, env URLEnv, audience, kind string, cri
 		Title:         rendered.Title,
 		What:          rendered.What,
 		Risk:          rendered.Risk,
-		Steps:         steps,
+		StepList:      rendered.Steps,
+		Code:          code,
 		Reminder:      reminder,
 		RunRef:        runRef,
 		Link:          link,
