@@ -127,7 +127,7 @@ func TestDOC052_NotElevated(t *testing.T) {
 		"event_source", "secrets", "database", "log_folders",
 	} {
 		c := wantRow(t, cs, id, Skipped)
-		wantContains(t, c, "elevation")
+		wantContains(t, c, "administrator rights")
 	}
 }
 
@@ -138,7 +138,7 @@ func TestDOC053_PanicInCheck(t *testing.T) {
 	cs := f.run(true)
 
 	c := wantRow(t, cs, "watchdog_task", Fail)
-	wantContains(t, c, "internal error")
+	wantContains(t, c, "inside AAM")
 	if got := c24aOnly(cs); len(got) != len(c24aIDs) {
 		t.Fatalf("rows after panic = %d, want %d (every check of the mode is returned)", len(got), len(c24aIDs))
 	}
@@ -181,7 +181,7 @@ func TestDOC055_TotalDeadline(t *testing.T) {
 	}
 	limited := 0
 	for _, c := range got {
-		if c.State == Skipped && strings.Contains(c.Message, "total time limit") {
+		if c.State == Skipped && strings.Contains(c.Message, "time limit for all checks") {
 			limited++
 		}
 	}

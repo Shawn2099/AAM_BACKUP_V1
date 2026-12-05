@@ -32,15 +32,15 @@ func TestI2_GCSAccessPredictsTargetGuard(t *testing.T) {
 		want   State
 		expect string
 	}{
-		{"T5 empty, first run: silent adopt", ListResult{Empty: true}, "", true, Pass, "new target"},
+		{"T5 empty, first run: silent adopt", ListResult{Empty: true}, "", true, Pass, "new cloud destination"},
 		{"T5b empty, no flag, nothing adopted", ListResult{Empty: true}, "", false, Warn, "AAM-DST-09"},
 		{"T6 empty prefix, id adopted", ListResult{Empty: true}, "marker-a", false, Warn, "used it before"},
 		{"T6 empty prefix, id adopted, first run flag too", ListResult{Empty: true}, "marker-a", true, Warn, "AAM-DST-09"},
 		{"T7 data, no marker, id adopted", ListResult{}, "marker-a", false, Warn, "AAM-DST-10"},
 		{"T7 data, no marker, nothing adopted", ListResult{}, "", true, Warn, "AAM-DST-10"},
 		{"T8 marker, nothing adopted: adopt", ListResult{MarkerPresent: true, MarkerID: "marker-a"}, "", false, Pass, "no adopted id"},
-		{"T9 marker differs", ListResult{MarkerPresent: true, MarkerID: "marker-b"}, "marker-a", false, Warn, "differs"},
-		{"T10 marker matches", ListResult{MarkerPresent: true, MarkerID: "marker-a"}, "marker-a", false, Pass, "matches"},
+		{"T9 marker differs", ListResult{MarkerPresent: true, MarkerID: "marker-b"}, "marker-a", false, Warn, "not the same"},
+		{"T10 marker matches", ListResult{MarkerPresent: true, MarkerID: "marker-a"}, "marker-a", false, Pass, "same as the adopted id"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

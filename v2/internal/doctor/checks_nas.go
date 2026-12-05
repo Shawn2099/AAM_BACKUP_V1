@@ -83,7 +83,7 @@ func checkNASConnect(ctx context.Context, rs *runState) Check {
 		return skipf(nasNotConfigured)
 	}
 	if rs.d.NAS == nil {
-		return skipf("NAS probe not wired")
+		return skipf("the NAS check is not connected")
 	}
 	err := rs.nasConnectMemo(ctx)
 	// F-7: the row names the login as WNet receives it (a bare nas.username is qualified with the NAS host).
@@ -94,13 +94,13 @@ func checkNASConnect(ctx context.Context, rs *runState) Check {
 	}
 	switch {
 	case err == nil:
-		return passf("NAS reachable on port 445 and the backup login %s is accepted", login)
+		return passf("AAM can connect to the NAS (port 445) and the NAS accepts the backup login %s", login)
 	case errors.Is(err, ErrNASOff):
-		return warnf("NAS did not answer on port 445: switch the NAS on and run aam doctor again")
+		return warnf("The NAS did not answer on port 445. Turn on the NAS. Then run aam doctor again.")
 	case errors.Is(err, ErrNASRefused):
-		return failf("NAS refused the backup login %s: check nas.username and run aam set-secret nas_password", login)
+		return failf("The NAS does not accept the backup login %s. Check nas.username. Then run aam set-secret nas_password.", login)
 	}
-	return failf("cannot connect to the NAS: check nas.path, the network and the NAS user")
+	return failf("AAM cannot connect to the NAS. Check nas.path, the network and the NAS user.")
 }
 
 // checkNASWrite: a small temp file created and deleted under nas.path (never backup data).
@@ -109,21 +109,21 @@ func checkNASWrite(ctx context.Context, rs *runState) Check {
 		return skipf(nasNotConfigured)
 	}
 	if rs.d.NAS == nil {
-		return skipf("NAS probe not wired")
+		return skipf("the NAS check is not connected")
 	}
 	if err := rs.nasConnectMemo(ctx); err != nil {
-		return skipf("needs nas_connect")
+		return skipf("needs the check nas_connect first")
 	}
 	res, err := rs.d.NAS.WriteProbe(ctx)
 	switch {
 	case errors.Is(err, ErrNASRefused):
-		return failf("NAS refused a test file under nas.path: give the backup user write rights on the share")
+		return failf("The NAS did not accept a test file in nas.path. Give the backup user write rights on the share.")
 	case err != nil:
-		return failf("test file under nas.path could not be written: check that the folder exists and the share has room")
+		return failf("AAM could not write a test file in nas.path. Make sure that the folder exists and the share has enough free space.")
 	case res.Leftover != "":
-		return warnf("test file %s was written but not deleted: remove it from the NAS folder by hand", res.Leftover)
+		return warnf("AAM wrote the test file %s but could not delete it. Delete it manually in the NAS folder.", res.Leftover)
 	}
-	return passf("a test file can be written and deleted under nas.path")
+	return passf("AAM can write and delete a test file in nas.path")
 }
 
 // checkNASWoL is report only: nothing is woken.
@@ -137,11 +137,11 @@ func checkNASWoL(_ context.Context, rs *runState) Check {
 	case !w.Enabled:
 		return Check{State: Info, Message: "wake-on-LAN is off: the NAS must be switched on at backup time, or turn it on in Settings"}
 	case strings.TrimSpace(w.MAC) == "":
-		return warnf("wake-on-LAN is on but the NAS MAC address is empty: enter the MAC in Settings, or the NAS cannot be woken")
+		return warnf("Wake-on-LAN is on, but the NAS MAC address is empty. Type the MAC address in Settings. Without it, AAM cannot wake the NAS.")
 	case strings.TrimSpace(w.Broadcast) == "":
-		return warnf("wake-on-LAN is on but no broadcast address is set: enter it in Settings, or the NAS cannot be woken")
+		return warnf("Wake-on-LAN is on, but the broadcast address is empty. Type it in Settings. Without it, AAM cannot wake the NAS.")
 	}
-	return passf("wake-on-LAN is on for MAC %s, broadcast %s (not tested: doctor never wakes the NAS)", w.MAC, w.Broadcast)
+	return passf("Wake-on-LAN is on for MAC %s, broadcast %s (not tested: aam doctor does not wake the NAS)", w.MAC, w.Broadcast)
 }
 
 // checkNASShutdown is report only: nothing is shut down.
@@ -154,9 +154,9 @@ func checkNASShutdown(_ context.Context, rs *runState) Check {
 	case !cfg.NAS.ShutdownAfterBackup:
 		return Check{State: Info, Message: "shutdown after backup is off: the NAS stays on, or use its own timer"}
 	case !cfg.NAS.WOL.Enabled:
-		return warnf("shutdown after backup is on but wake-on-LAN is off: a NAS that is shut down cannot be woken, turn wake-on-LAN on or shutdown off")
+		return warnf("Shutdown after backup is on, but Wake-on-LAN is off. AAM cannot wake a NAS that is shut down. Turn on Wake-on-LAN, or turn off shutdown.")
 	}
-	return passf("shutdown after backup is on; the program shuts the NAS down only when it woke it (not tested here)")
+	return passf("Shutdown after backup is on. AAM shuts down the NAS only when AAM woke it (not tested here)")
 }
 
 // ---- first_upload ----
@@ -211,17 +211,17 @@ func checkFirstUpload(ctx context.Context, rs *runState) Check {
 		names = append(names, "nas")
 	}
 	if len(names) == 0 {
-		return skipf("no destination configured")
+		return skipf("no destination is set")
 	}
 	db, err := rs.openDB(ctx)
 	if err != nil {
-		return skipf("cannot read the database")
+		return skipf("AAM cannot read the database")
 	}
 	var blocked, pending, accepted []string
 	for _, n := range names {
 		st, err := rs.destinationState(ctx, db, n)
 		if err != nil {
-			return skipf("cannot read the backup history from the database")
+			return skipf("AAM cannot read the backup history from the database")
 		}
 		switch st {
 		case destBlocked:
@@ -233,7 +233,7 @@ func checkFirstUpload(ctx context.Context, rs *runState) Check {
 		}
 	}
 	if len(blocked)+len(pending)+len(accepted) == 0 {
-		return passf("a good backup exists on every destination (%s)", strings.Join(names, ", "))
+		return passf("a good backup is on every destination (%s)", strings.Join(names, ", "))
 	}
 	var parts []string
 	for _, n := range blocked {
@@ -246,15 +246,15 @@ func checkFirstUpload(ctx context.Context, rs *runState) Check {
 		}
 		who := strings.Join(pending, " and ")
 		if len(pending) == 1 {
-			parts = append(parts, who+" has no good backup: upload by hand, run a backup, then "+cmd)
+			parts = append(parts, who+" has no good backup: upload manually, run a backup, then "+cmd)
 		} else {
-			parts = append(parts, who+" have no good backup: upload by hand, run a backup, then "+cmd)
+			parts = append(parts, who+" have no good backup: upload manually, run a backup, then "+cmd)
 		}
 	}
 	if len(accepted) > 0 {
-		parts = append(parts, strings.Join(accepted, " and ")+" accepted, waiting for the first good run")
+		parts = append(parts, strings.Join(accepted, " and ")+" accepted, waiting for the first good backup")
 	}
-	return warnf("%s", strings.Join(parts, "; "))
+	return warnf("%s", strings.Join(parts, ". "))
 }
 
 func adoptCmd(target string) string { return "aam decide adopt_target --target " + target }

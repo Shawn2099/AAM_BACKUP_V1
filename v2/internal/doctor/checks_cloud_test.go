@@ -140,7 +140,7 @@ func TestDOC035_GCSAccess(t *testing.T) {
 		f.cloud.list = ListResult{Empty: true}
 		seedFirstRun(f)
 		c := wantImplemented(t, f.run(false), "gcs_access", Pass)
-		wantContains(t, c, "absent (new target)")
+		wantContains(t, c, "no marker (a new cloud destination)")
 	})
 }
 
@@ -176,7 +176,7 @@ func TestDOC036_GCSBucketSettings(t *testing.T) {
 		f := newFixture(t)
 		f.cloud.settingsErr = ErrSettingsDenied
 		c := wantImplemented(t, f.run(false), "gcs_bucket_settings", Skipped)
-		wantContains(t, c, "cannot verify with this key")
+		wantContains(t, c, "cannot check this with this key")
 	})
 }
 
