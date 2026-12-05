@@ -15,6 +15,7 @@ import (
 	"aam/internal/buildinfo"
 	"aam/internal/config"
 	"aam/internal/core/faults"
+	"aam/internal/core/fy"
 	"aam/internal/core/schedule"
 	"aam/internal/core/status"
 	"aam/internal/core/verify"
@@ -566,12 +567,22 @@ func (n *Notifier) raiseForRun(ctx context.Context, run store.Run, info RunEndIn
 	ev := Event{
 		Code:   code,
 		Target: run.Target,
-		FY:     run.FY,
+		FY:     incidentFY(run.FY, n.cfg()),
 		Guard:  guard,
 		RunID:  &run.ID,
 		Vars:   vars,
 	}
 	return ignoreNotSent(n.raiseWithFollowup(ctx, ev, run.Job, run.Status, stringOrEmpty(run.StatusReason), info.Followup))
+}
+
+// incidentFY is the year a run's incident is keyed by: the row's year, or none in whole-folder mode (#96). That mode
+// has no year rows, and a good whole-folder row (no year) closes only incidents with no year: a year row left over
+// from before the switch (#44, FAILED AAM-SYS-13) would otherwise leave an incident that never closes.
+func incidentFY(rowFY string, cfg *config.Config) string {
+	if cfg != nil && cfg.Source.Mode == fy.ModeWholeDrive {
+		return ""
+	}
+	return rowFY
 }
 
 func faultCodeForRun(run store.Run, info RunEndInfo) (code string, guard string, shouldRaise bool) {
