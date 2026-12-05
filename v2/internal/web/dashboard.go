@@ -58,6 +58,7 @@ type destFacts struct {
 	Manual     bool
 	Worst      Colour
 	CurrentRed bool   // the row that receives new files (this year, or the whole folder) was tried and is red
+	GetsNew    bool   // the row that receives new files is not red and has a good backup
 	HasGood    bool   // at least one good backup
 	Tried      bool   // at least one finished backup row
 	Untried    bool   // a folder that no backup has tried yet; its row does not make the destination "Failed"
@@ -87,8 +88,13 @@ func destFactsOf(t string, cfg *config.Config, now time.Time, hero Hero, runs []
 			continue
 		}
 		f.Worst = worseColour(f.Worst, r.Colour)
+		current := r.Kind == "whole_drive" || r.FY == cur
+		if current && r.Colour != ColourRed &&
+			latestGood(scope{target: t, fy: r.FY, anyFY: r.Kind != "fy"}, runs) != nil {
+			f.GetsNew = true
+		}
 		// A year that no backup has tried yet (1 April) is not a failure to copy.
-		if r.Colour == ColourRed && (r.Kind == "whole_drive" || r.FY == cur) &&
+		if r.Colour == ColourRed && current &&
 			newestTerminal(scope{target: t, fy: r.FY, anyFY: r.Kind != "fy"}, runs) != nil {
 			f.CurrentRed = true
 		}
@@ -156,7 +162,7 @@ func headlineFor(overall string, dests []destFacts, paused, steps bool) headline
 		do = subDoSteps
 	}
 	on, withGood := 0, 0
-	allCurrentRed, backupRuns, checkRuns := true, false, false
+	anyCurrentRed, getsNew, backupRuns, checkRuns := false, false, false, false
 	for _, d := range dests {
 		backupRuns = backupRuns || d.Backup == string(status.Running)
 		checkRuns = checkRuns || d.Audit == string(status.Running)
@@ -165,7 +171,8 @@ func headlineFor(overall string, dests []destFacts, paused, steps bool) headline
 		}
 		if !d.Off {
 			on++
-			allCurrentRed = allCurrentRed && d.CurrentRed
+			anyCurrentRed = anyCurrentRed || d.CurrentRed
+			getsNew = getsNew || d.GetsNew
 		}
 	}
 
@@ -182,7 +189,7 @@ func headlineFor(overall string, dests []destFacts, paused, steps bool) headline
 			return headline{headNothing, do, "bad"}
 		}
 		return headline{headNothing, subLook, "warn"}
-	case overall == overallRed && allCurrentRed:
+	case overall == overallRed && anyCurrentRed && !getsNew:
 		return headline{headNoCopy, "The backup that you have stays safe. " + do, "bad"}
 	case overall == overallRed || overall == overallAmber:
 		// Red with a destination that still gets new files is "needs attention" (SCENARIOS.md section 3).

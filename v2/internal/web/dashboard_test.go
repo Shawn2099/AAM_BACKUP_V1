@@ -331,7 +331,7 @@ func TestDashboardFontSizes(t *testing.T) {
 }
 
 func TestHeadlineFor(t *testing.T) {
-	good := destFacts{HasGood: true}
+	good := destFacts{HasGood: true, GetsNew: true}
 	off := destFacts{Off: true}
 	red := destFacts{HasGood: true, CurrentRed: true}
 	cases := []struct {
@@ -347,6 +347,8 @@ func TestHeadlineFor(t *testing.T) {
 		{overallRed, []destFacts{red, red}, false, headNoCopy},
 		{overallRed, []destFacts{off, red}, false, headNoCopy},
 		{overallAmber, []destFacts{good, good}, false, headAttention},
+		// The other destination has not tried the new year, so no destination gets the new files.
+		{overallRed, []destFacts{{HasGood: true, Untried: true}, red}, false, headNoCopy},
 		{overallAllGreen, []destFacts{good, good}, true, headPaused},
 		{overallRed, []destFacts{{CurrentRed: true}}, false, headNothing},
 		{overallFirstUpload, []destFacts{good}, false, headFirstOpen},
