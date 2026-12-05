@@ -3,8 +3,8 @@ package store
 // Dashboard users (table users, migration 006): exactly one Admin and any number of named Users. Every change
 // writes its audit row in the same transaction.
 //
-// The dashboard of this release still signs people in with the settings admin_hash and viewer_hash, so those
-// are kept in step here: admin_hash always holds the Admin's hash, and viewer_hash follows the user whose
+// The dashboard signs people in with this table (P282). The settings admin_hash and viewer_hash of older
+// programs are still kept in step here, so that a rollback works: admin_hash always holds the Admin's hash, and viewer_hash follows the user whose
 // hash it holds.
 
 import (

@@ -31,5 +31,14 @@
     Still Admin only (the owner can change this): Settings, passwords and keys, restart, test email, Check Now,
     and every decision on a problem card.
 
+## 2026-12-06
+
+15. **Accounts and rights.** Owner: "1 admin who has all previlages, he can reate users, reset paswds, etc, see
+    audit logs, users can be 1 or more as admin creates, they dont have settings and audit logs(action who approved
+    what)"; "users dont have settings, audit, restore, rest all is there". So a User can approve decisions (replaces
+    the Admin only rule of item 14).
+16. **Reports.** Owner: "no daily report only weekly and monthly as reports". The dashboard emails and downloads
+    both (replaces the part of item 12 that left out email of a report).
+
 ## Open
 - JavaScript and direct use of Stitch code (asked by the owner; answer given, decision open).

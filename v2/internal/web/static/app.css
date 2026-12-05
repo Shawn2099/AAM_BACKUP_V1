@@ -540,6 +540,7 @@ table.backups td:nth-child(3) { white-space: nowrap; }
 .history-filter { margin: 0 0 0.75rem; flex-wrap: wrap; }
 .page-head .history-filter { margin: 0; }
 .add-user { margin-top: 1rem; }
+.auth-form .btn-link { margin-top: 0.5rem; }
 .pager { margin-top: 0.75rem; }
 table.users td.who-cell { font-weight: 600; overflow-wrap: anywhere; }
 table.audit td.when { white-space: nowrap; }
