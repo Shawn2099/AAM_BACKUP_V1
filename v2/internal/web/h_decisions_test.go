@@ -92,16 +92,19 @@ type hdE struct {
 
 // hdEnv builds the server with routeTable(d) at clock now. The install date is old (attOldInstall),
 // both targets have a baseline (as hstEnv does), and the server is set up.
-func hdEnv(t *testing.T, configTOML string, now time.Time) *hdE {
+func hdEnv(t *testing.T, configTOML string, now time.Time, opts ...hdOpt) *hdE {
 	t.Helper()
-	e := hdEnvNoUsers(t, configTOML, now)
+	e := hdEnvNoUsers(t, configTOML, now, opts...)
 	seedUser(t, e.env.DB, "Admin", roleAdmin, srvAdminHash)
 	seedUser(t, e.env.DB, "User", roleViewer, srvUserHash)
 	return e
 }
 
 // hdEnvNoUsers is hdEnv without any dashboard user: the server is not set up.
-func hdEnvNoUsers(t *testing.T, configTOML string, now time.Time) *hdE {
+// hdOpt changes the parts of a test server before it is built.
+type hdOpt func(env *tempenv.Env, n *notify.Deps, r *runner.Deps, d *ServerDeps)
+
+func hdEnvNoUsers(t *testing.T, configTOML string, now time.Time, opts ...hdOpt) *hdE {
 	t.Helper()
 	env := tempenv.New(t, tempenv.Options{Now: now, ConfigTOML: configTOML})
 	if err := env.Secrets.Create(); err != nil {
@@ -114,7 +117,7 @@ func hdEnvNoUsers(t *testing.T, configTOML string, now time.Time) *hdE {
 	logger, logs := tlsLogger()
 	clock := func() time.Time { return now }
 	cfg := func() *config.Config { return env.Config }
-	nt := notify.New(notify.Deps{
+	nd := notify.Deps{
 		DB:      env.DB,
 		Config:  cfg,
 		Secrets: func() (secrets.Secrets, error) { return secrets.Secrets{}, nil },
@@ -122,17 +125,26 @@ func hdEnvNoUsers(t *testing.T, configTOML string, now time.Time) *hdE {
 		Paths:   env.Paths,
 		Now:     clock,
 		Log:     logger,
-	})
-	rn, err := runner.New(runner.Deps{
+	}
+	rd := runner.Deps{
 		DiskFree: diskfree.Fake,
 		Store:    env.DB,
 		Targets:  map[string]target.Target{"cloud": nil, "nas": nil},
-		Notify:   nt,
 		Config:   cfg,
 		Paths:    env.Paths,
 		Now:      clock,
 		Log:      logger,
-	})
+	}
+	var early ServerDeps
+	for _, o := range opts {
+		o(env, &nd, &rd, &early)
+	}
+	nt := notify.New(nd)
+	rd.Notify = nt
+	if rd.Report != nil {
+		rd.Report = reportRunner(env.DB, cfg, nt, clock)
+	}
+	rn, err := runner.New(rd)
 	if err != nil {
 		t.Fatalf("runner.New: %v", err)
 	}
@@ -148,6 +160,9 @@ func hdEnvNoUsers(t *testing.T, configTOML string, now time.Time) *hdE {
 		Now:     clock,
 		Log:     logger,
 		Rand:    rand.Reader,
+	}
+	for _, o := range opts {
+		o(env, &notify.Deps{}, &runner.Deps{}, &d)
 	}
 	srv, err := newServer(d, routeTable(d))
 	if err != nil {
