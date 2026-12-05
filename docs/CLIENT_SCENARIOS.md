@@ -72,6 +72,7 @@ and everything was pointed at correctly on install day (day one).
   - An audit trail of everything.
   - The admin can see which user did what.
   - The audit trail is included in the weekly report or the monthly report, if possible.
+- Planned for release 2.1.1 (P276), not in 2.1.
 
 ## What exists today
 
