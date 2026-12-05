@@ -30,7 +30,7 @@ func TestClosesIncidentWholeFolderIgnoresIncidentYear(t *testing.T) {
 		{"audit year incident, clean whole-folder check", Incident{Class: "audit", Target: "nas", FY: "FY26-27"},
 			whole(Outcome{Job: "backup", Target: "nas", Status: Success, FullCheckClean: true}), true, "check_ok"},
 		{"audit year incident, whole-folder row without a check", Incident{Class: "audit", Target: "nas", FY: "FY26-27"}, whole(good), false, ""},
-		{"year-folder incident, good whole-folder row", Incident{Class: "yearfolder", FY: "FY26-27"}, whole(good), true, "folder_found"},
+		{"year-folder incident, good whole-folder row", Incident{Class: "yearfolder", FY: "FY26-27"}, whole(good), true, "AAM Backup now backs up the whole folder, so this year-folder problem no longer applies."},
 	} {
 		closes, note := ClosesIncident(tc.inc, tc.out)
 		if closes != tc.close || note != tc.note {
