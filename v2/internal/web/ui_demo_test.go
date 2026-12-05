@@ -60,8 +60,7 @@ func TestUIDemoServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	admin, viewer := intWebPHCs(t)
-	attSet(t, env, "admin_hash", admin)
-	attSet(t, env, "viewer_hash", viewer)
+	demoPeople(t, env.DB, now, admin, viewer)
 	for _, tg := range targetNames(env.Config) {
 		attBaseline(t, env, tg, now)
 	}
@@ -70,6 +69,8 @@ func TestUIDemoServer(t *testing.T) {
 
 	cfg := *env.Config
 	cfg.Dashboard.Listen = addr
+	// A folder name like a real one, for display only: the demo reads and writes nothing there.
+	cfg.Source.Path = `D:\Accounts`
 	if cfg.NAS != nil && state.nas != "" {
 		nas := *cfg.NAS
 		nas.Schedule = state.nas
@@ -106,11 +107,41 @@ func TestUIDemoServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fmt.Printf("\nOpen https://%s  (state %s)\nadmin password:  %s\nviewer password: %s\nPress Ctrl+C to stop.\n\n",
+	fmt.Printf("\nOpen https://%s  (state %s)\nlog in as Admin:         %s\nlog in as User or Priya: %s\nPress Ctrl+C to stop.\n\n",
 		addr, name, intWebAdminPW, intWebViewerPW)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	if err := srv.Serve(ctx, cert); err != nil && ctx.Err() == nil {
 		t.Fatal(err)
+	}
+}
+
+// demoPeople seeds the Admin, two Users and some actions for the Audit Trail.
+func demoPeople(t *testing.T, db *store.DB, now time.Time, adminHash, userHash string) {
+	t.Helper()
+	admin := seedUser(t, db, "Admin", roleAdmin, adminHash)
+	user := seedUser(t, db, "User", roleViewer, userHash)
+	priya := seedUser(t, db, "Priya", roleViewer, userHash)
+	for _, a := range []struct {
+		who            store.User
+		ago            time.Duration
+		action, target string
+		detail         map[string]any
+	}{
+		{admin, 9 * 24 * time.Hour, auditSettings, "", map[string]any{"keys": []string{"cloud.schedule"}}},
+		{priya, 50 * time.Hour, auditLogin, "", nil},
+		{priya, 49 * time.Hour, auditRunBackup, "nas", nil},
+		{user, 26 * time.Hour, auditLoginFail, "", nil},
+		{user, 25 * time.Hour, auditDecision, "nas", map[string]any{"kind": "extend_final", "fy": "FY25-26"}},
+		{admin, 5 * time.Hour, auditSecret, "smtp_password", nil},
+		{priya, 3 * time.Hour, auditRunVerify, "cloud", nil},
+		{priya, 2 * time.Hour, auditReportEm, "weekly", nil},
+		{admin, time.Hour, auditLogin, "", nil},
+	} {
+		ev := store.Actor{Kind: store.ActorWeb, ID: a.who.ID, Name: a.who.Name, Role: a.who.Role}.Event(a.action, a.target, a.detail)
+		ev.At = now.Add(-a.ago)
+		if err := db.AppendAudit(context.Background(), ev); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

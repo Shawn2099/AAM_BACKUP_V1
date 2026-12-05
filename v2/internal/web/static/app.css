@@ -550,4 +550,8 @@ table.audit td.when { white-space: nowrap; }
   table.users tr:last-child, table.audit tr:last-child { border-bottom: 0; }
   table.runs.users td, table.runs.audit td { padding: 0.15rem 0; border: 0; overflow-wrap: anywhere; }
   table.audit td.when { font-weight: 600; }
+  table.users td:nth-child(2)::before, table.audit td:nth-child(3)::before { content: "Role: "; color: var(--muted); }
+  table.users td:nth-child(3)::before { content: "Last Login: "; color: var(--muted); }
+  table.audit td:nth-child(2)::before { content: "Person: "; color: var(--muted); }
+  table.audit td:nth-child(3):empty { display: none; }
 }
