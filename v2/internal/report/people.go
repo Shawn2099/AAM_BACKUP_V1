@@ -73,7 +73,7 @@ func DescribeAction(e store.AuditEvent) string {
 		return "Added the user " + e.Target
 	case store.ActionUserPassword:
 		if strings.EqualFold(e.Target, e.ActorName) {
-			return "Changed the own password"
+			return "Changed own password"
 		}
 		return "Set a new password for " + e.Target
 	case store.ActionUserRename:
