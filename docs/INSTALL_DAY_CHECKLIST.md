@@ -1,4 +1,4 @@
-# Install day checklist (one page)
+# Install day checklist (one page, AAM Backup 2.1)
 
 For the owner and the staff doing the install by remote desktop. Do the steps in order and tick each one. Detail is in `RUNBOOK.md` (linked, not repeated); what the client must provide is in `CLIENT_PREREQUISITES.md`. **This is the pilot install (P249, Mon 2026-12-07); final version 1 follows the 14 nights as an upgrade. Do not start before the pilot gates are read with the owner (`PILOT_PLAN.md` section 5).** Record the pilot build's commit and the installer's SHA-256 here before the day: commit `________`, SHA-256 `________`. Items marked *not yet shown* have not run on a real machine.
 
@@ -6,13 +6,13 @@ For the owner and the staff doing the install by remote desktop. Do the steps in
 
 ## A. Before the day
 
-- [ ] **Access.** Administrator login by remote desktop; an elevated PowerShell opens. The server is on and stays on for the night (P228). Long copies and installs: **disconnect the remote desktop session, never sign out** (signing out ends the copy), or run the copy as a one-shot SYSTEM scheduled task.
+- [ ] **Access.** Administrator login by remote desktop; a PowerShell window run as administrator opens. The server is on and stays on for the night (P228). Long copies and installs: **disconnect the remote desktop session, never sign out** (signing out ends the copy), or run the copy as a one-shot SYSTEM scheduled task.
 - [ ] **The top-level FY folders exist at the source root** (the client moved the data, P249), in one naming style, and the current year's folder holds the live work. Date of the move, who did it, and that Tally was opened after it are written here: `________`. If not: **stop, no install.**
-- [ ] **Client NAS probe.** Before install: `Test-NetConnection <nas> -Port 445`, then `net use \\<nas>\<share> /user:NASNAME\user` from an elevated prompt, then `net use \\<nas>\<share> /delete`. After install: `aam doctor` row `nas_connect` is the probe of the client's NAS, with the login named as `NASNAME\user`. If the probe fails: stop.
+- [ ] **Client NAS test.** Before install: `Test-NetConnection <nas> -Port 445`, then `net use \\<nas>\<share> /user:NASNAME\user` from a PowerShell window run as administrator, then `net use \\<nas>\<share> /delete`. After install: `aam doctor` row `nas_connect` is the test of the client's NAS, with the login named as `NASNAME\user`. If the test fails: stop.
 - [ ] **Both the wizard values and the fallback answers file are ready:** the wizard values (step E table) filled in on paper, **and** a filled silent-install answers file (from `docs/answers.sample.json`; format: `RUNBOOK.md` section 6, "Answers file") kept **on the pen drive only**, never in the repo and never on the server until it is needed. `aam install` zeroes and deletes the file when it reads it, so the master copy stays on the pen drive. The fresh wizard rehearsal is after the pilot (P251).
 - [ ] **Survey answered**, all 13 items (`CLIENT_FOLLOWUP_SURVEY.md`, with its "pre-filled from the client report" table). Nothing open that blocks install: time source (item 1), shadow storage (4, 6, 7), antivirus (9).
 - [ ] **Year folders in the agreed layout** (`CLIENT_YEAR_FOLDERS_GUIDE.md`; survey item 11 shows the top-level list). Year folders sit in the drive root, one per year, one naming style. Old years in one `Archive` folder.
-- [ ] **Old AAM install moved aside:** `%ProgramData%\AAM` and `C:\Program Files\AAM Backup` renamed `*_pre_v1_<date>` if they exist (`CLIENT_PREREQUISITES.md`, "An older AAM Backup install").
+- [ ] **Old AAM Backup install moved aside:** `%ProgramData%\AAM` and `C:\Program Files\AAM Backup` renamed `*_pre_v1_<date>` if they exist (`CLIENT_PREREQUISITES.md`, "An older AAM Backup install").
 - [ ] **Proof 5 not yet needed;** it is step J (P235).
 - [ ] **Install pack on the server** (all in a folder only Administrators and SYSTEM can open, for example `C:\aam_stage\`): the setup exe and its SHA-256 (matches the build's; unblocked, `RUNBOOK.md` section 6); the standalone pinned `rclone.exe` v1.76.0 (SHA-256 `ACD80683E23151E93BBE0D6FFA74D26E542EC510332F630BEECB9944F8D1A623`); `gcs_lifecycle.json` (from `docs/`); the wizard values on paper (the answers file stays on the pen drive until the fallback needs it); the doctor script `tools/client/doctor_as_system.ps1`; this checklist.
 - [ ] **Release record:** the setup exe's SHA-256 and the commit are written down; after install `aam version` shows that commit (the build stamps it).
@@ -25,7 +25,7 @@ For the owner and the staff doing the install by remote desktop. Do the steps in
 - [ ] Place shadow storage for the data drive on **another drive**, with a size cap (P175): `vssadmin add shadowstorage /for=D: /on=E: /maxsize=<N>GB` (data drive and target drive as the client's report shows; replace `<N>`). **If `vssadmin list shadowstorage` already shows an association for `D:`, stop and ask the owner; never delete or shrink it.** The cap figure is the owner's call. Confirm `E:` does not hold the AD database (survey item 6). The cap: about 1 GB per GB overwritten during a run, at least 300 MB. Record the cap chosen.
 - [ ] VSS service not Disabled; time zone India; update restarts not inside the night window (23:00 to 06:00 unless changed, P60, P261).
 - [ ] **Clock check (P271, issue #67).** The server clock is within 1 minute of true time: `w32tm /stripchart /computer:time.windows.com /samples:3 /dataonly`, or the `aam doctor` clock row. **Repeat it in late December (by about 2026-12-28), before the 1 January FY folder step:** a clock 5 to 60 minutes off disturbs next-year folder creation and the deadline hold (#39).
-- [ ] **`aam check` (I2 #105):** from an elevated prompt, `aam check --answers <file>` (or the wizard's check page). Read every line: FAIL means fix it before install, WARN means read it. Exit 0 only means the checks ran. Exit codes: `RUNBOOK.md` section 6, "Check before you install".
+- [ ] **`aam check` (I2 #105):** from a PowerShell window run as administrator, `aam check --answers <file>` (or the wizard's check page). Read every line: FAIL means fix it before install, WARN means read it. Exit 0 only means the checks ran. Exit codes: `RUNBOOK.md` section 6, "Check before you install".
 
 ## C. Bucket (`RUNBOOK.md` section 3; P205, P206)
 
@@ -80,7 +80,7 @@ Schedules are not asked: 23:00 is the default (P193).
 - [ ] Install report read, every `!!! WARNING` block explained (`%ProgramData%\AAM\install-report-<time>.txt`). A failed check does not stop the install (P197).
 - [ ] Report line `long_paths: done` or `unchanged` (P245: Windows long paths enabled). `warning` means the registry write failed: set `HKLM\SYSTEM\CurrentControlSet\Control\FileSystem\LongPathsEnabled = 1` by hand; backups work without it.
 - [ ] Service `AamBackup` runs as LocalSystem, automatic (delayed); task `\AAM\Watchdog` present.
-- [ ] **Failure path (wizard fails after writing `config.toml`):** running the setup exe again only upgrades, shows no pages and refuses `/ANSWERS`. Then copy the answers file from the pen drive and run `aam.exe install --answers <file> --quiet --report <file>` directly from an elevated prompt (from 2.1 it merges the answers into `config.toml` and replaces the secrets the answers give, P197, P267: settings it does not name keep their values, including dashboard edits; send only the keys to change, because a key given empty clears `cloud_prefix`, `healthcheck_url`, `public_url`, `proxy`, the `nas_*` text keys and the NAS shutdown flag). If no `config.toml` was written, `AAMBackupSetup-<version>.exe /VERYSILENT /SUPPRESSMSGBOXES /ANSWERS=<file>` also works. File format: `RUNBOOK.md` section 6, "Answers file".
+- [ ] **Failure path (wizard fails after writing `config.toml`):** running the setup exe again only upgrades, shows no pages and refuses `/ANSWERS`. Then copy the answers file from the pen drive and run `aam.exe install --answers <file> --quiet --report <file>` directly from a PowerShell window run as administrator (from 2.1 it merges the answers into `config.toml` and replaces the secrets the answers give, P197, P267: settings it does not name keep their values, including dashboard edits; send only the keys to change, because a key given empty clears `cloud_prefix`, `healthcheck_url`, `public_url`, `proxy`, the `nas_*` text keys and the NAS shutdown flag). If no `config.toml` was written, `AAMBackupSetup-<version>.exe /VERYSILENT /SUPPRESSMSGBOXES /ANSWERS=<file>` also works. File format: `RUNBOOK.md` section 6, "Answers file".
 - [ ] Answers file gone (also the fallback copy); key file deleted from the server (`C:\aam_stage\gcs-key.json`); no other copy of secrets.
 - [ ] Long paths (P245): the installer sets `LongPathsEnabled=1` machine-wide; uninstall does not undo it; a GPO set to Disabled would turn it off. The client is told.
 
@@ -97,7 +97,8 @@ Schedules are not asked: 23:00 is the default (P193).
 
 ## G. Mail test (`RUNBOOK.md` section 4)
 
-- [ ] `aam mail-test`: arrives on both lists, not in spam. Alert, resolved and report mails through Gmail: *not yet shown*.
+- [ ] **Send test email** (`aam mail-test`): arrives on both lists, not in spam. Alert, resolved and report emails through Gmail: *not yet shown*.
+- [ ] **Subject tag:** emails carry a tag in square brackets at the start of the subject, `[AAM Backup ...]` as specified for 2.1. **Check on install day** the exact tag: the code today builds `[AAM <type>] <firm> - <title>` (`v2/internal/notify/compose.go`), so the tag may read `[AAM ...]`.
 
 ## H. Dashboard login from another PC
 
@@ -111,7 +112,7 @@ Schedules are not asked: 23:00 is the default (P193).
 
 ## J. Proof 5: NAS wake and shutdown (P228b, P235: last, just before go-live)
 
-- [ ] On the real NAS: Wake-on-LAN from full shutdown, login as the program's service account (no error 1312), backup, then remote shutdown after the backup. NAS off again afterwards. Fallback (BIOS wake timer, scheduled shutdown) set. *Not yet shown on any real hardware.* If it fails, go live with the NAS left on and the shutdown setting off, and tell the owner.
+- [ ] **Wake-on-LAN proof on the client's NAS (the first real NAS).** On that NAS: Wake-on-LAN from full shutdown, login as the program's service account (no error 1312), backup, then remote shutdown after the backup. NAS off again afterwards. Fallback (BIOS wake timer, scheduled shutdown) set. *Not yet shown on any real hardware; this install is its first real NAS.* If it fails, go live with the NAS left on and the shutdown setting off, and tell the owner.
 - [ ] **Switch on after the proof:** Settings: NAS MAC, broadcast and shutdown after backup on; then Settings, Restart (they take effect after a restart, P227); one run; the NAS is off afterwards.
 
 ## K. Go-live and first night
@@ -122,24 +123,28 @@ Schedules are not asked: 23:00 is the default (P193).
 ## L. The morning check (`CLIENT_PREREQUISITES.md`, "The next morning")
 
 - [ ] `AamBackup` Running; heartbeat under 2 minutes old; watchdog last result 0.
-- [ ] Dashboard Status: all current. Runs page: NAS and cloud runs from about 23:00, both done before 06:00. Both destinations SUCCESS.
-- [ ] No alert mail, no open problem.
+- [ ] Dashboard Status: all current. Runs page: NAS and cloud runs from about 23:00, both done before 06:00. Both destinations (NAS and cloud) show SUCCESS.
+- [ ] No alert email, no open problem.
 - [ ] A file changed yesterday is on the NAS and in the bucket; a deleted one is under `_versions\<year>\<run time>` on the NAS.
 - [ ] NAS off again, if the program wakes and shuts it down.
 - [ ] `aam doctor` as SYSTEM: no FAIL. `aam status` shows each destination's last run.
 - [ ] After the first weekend: the weekly check ran (NAS Saturday, cloud Sunday). After the first Monday: the weekly report arrived.
+- [ ] Dashboard button **Verify now** runs a check at any time in the daytime (P86); show the client where it is.
 
 ## M. Handover (`CLIENT_PREREQUISITES.md` section 3)
 
 - [ ] Staff told: save everything inside the year folders; never rename, move or delete a year folder, never make a second one; names must not end in a dot or space; close Tally at night; leave the server on at night; do not touch the NAS or the bucket.
+- [ ] **Client told: keep the main server's clock right.** An old server's clock battery (CMOS) can fail, and the clock can then jump backwards. The owner recommends a newer server; the old server is still possible. Check the clock (step B).
+- [ ] **Client told: turning off the main server for maintenance is fine.** Missed nights are caught up when the server starts again, and shown on the dashboard. **Check on install day** that the dashboard shows the caught-up nights.
+- [ ] **Client told: only the admin login can change settings.** Personal user accounts come in 2.1.1 (P276).
 - [ ] **Client told in plain words that the first cloud copy may take days** (the nights during it show "Not yet: the first upload is still running" with bytes done, and send no alert or mail for that; real failures still alert), and that the old archive was uploaded by hand and is not changed by the program (P250).
-- [ ] Client told what the mails mean (no mail = a good night), whom to call (us, for every critical mail, every restore, and before moving anything large), and that Server 2016 support ends 13 January 2027.
+- [ ] Client told what the emails mean (no email = a good night), whom to call (us, for every critical email, every restore, and before moving anything large), and that Server 2016 support ends 13 January 2027.
 - [ ] Tell the client in writing that program data outside the year folders (Tally, Access, SQL) is not backed up (P242).
 - [ ] Tell the client in writing: the live Tally company must always be inside the current year's folder. At the year split, put the new company in the new FY folder. Tally data in last year's folder is not backed up after 1 April (P253, P275).
-- [ ] We know what we watch: alert mails, weekly report, missed nights, NAS free space, bucket billing and settings, mail app password.
+- [ ] We know what we watch: alert emails, weekly report, missed nights, NAS free space, bucket billing and settings, email app password.
 
 ## N. Keys (`RUNBOOK.md` section 5)
 
-- [ ] Cloud key, NAS login, mail app password and admin login on a pen drive kept off the server. The saved copies cannot be read on another machine.
+- [ ] Cloud key, NAS login, email app password and admin login on a pen drive kept off the server. The saved copies cannot be read on another machine.
 
 Result: first night SUCCESS on both destinations, signed by the owner. Anything that fails goes to the owner the same day; do not try to repair it on the client's server.
