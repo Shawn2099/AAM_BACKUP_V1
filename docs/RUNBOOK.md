@@ -68,7 +68,7 @@ The NAS keeping period is changed in the program's settings; the cloud period on
 
 ### Building the installer
 
-From the repo root: `.\tools\build.ps1 -Installer [-Version 2.0.0]`. It builds `dist\aam.exe` and `dist\THIRD_PARTY_LICENSES.txt`, then runs Inno Setup 6 (`ISCC.exe`, looked for in `%LOCALAPPDATA%\Programs\Inno Setup 6`, `Program Files (x86)\Inno Setup 6`, `Program Files\Inno Setup 6`, then PATH; the build stops if it is missing) on `v2\installer\aam.iss`, and prints the SHA-256 of `dist\AAMBackupSetup-<version>.exe`. The installer bundles the pinned `v2\third_party\rclone\v1.76.0\rclone.exe` (not in git; the build stops without it). Record the SHA-256 for the copy check above.
+From the repo root: `.\tools\build.ps1 -Installer -Version <version>` (`-Version` is required). It builds `dist\aam.exe` and `dist\THIRD_PARTY_LICENSES.txt`, then runs Inno Setup 6 (`ISCC.exe`, looked for in `%LOCALAPPDATA%\Programs\Inno Setup 6`, `Program Files (x86)\Inno Setup 6`, `Program Files\Inno Setup 6`, then PATH; the build stops if it is missing) on `v2\installer\aam.iss`, and prints the SHA-256 of `dist\AAMBackupSetup-<version>.exe`. The installer bundles the pinned `v2\third_party\rclone\v1.76.0\rclone.exe` (not in git; the build stops without it). Record the SHA-256 for the copy check above.
 
 ### Wizard (`AAMBackupSetup-<version>.exe`, run as administrator)
 
