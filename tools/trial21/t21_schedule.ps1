@@ -4,8 +4,8 @@
 # a daytime window; a run outside the window is only a warning).
 # Actions (each needs -Confirm; without it the plan is printed and nothing changes):
 #   Set     -NasMinutes 5 -CloudMinutes 10 : copy config.toml to config.toml.orig (refuses if one exists), write
-#           "daily HH:MM" = now + N minutes (box local time, IST) into the two lines. No restart here: the
-#           service reads schedules live; if a test needs a restart, restart it yourself when nothing runs.
+#           "daily HH:MM" = now + N minutes (box local time, IST) into the two lines. No restart here. The
+#           service reads config.toml only at start (app/lifecycle.go), so RESTART it yourself when nothing runs.
 #   Restore : copy config.toml.orig back, compare sha256 with the saved hash, delete the .orig only after the match,
 #           then print `aam status` (expect the normal next due times: cloud 21:45, NAS 21:46 on the trial box).
 # PowerShell 5.1 safe, ASCII only.

@@ -13,7 +13,7 @@ Owner rule 2026-12-05: "change the schedule to a preferable time, very close by,
 1. Check that nothing runs (`aam status`: no RUNNING or QUEUED row).
 2. Back up `C:\ProgramData\AAM\config.toml` to `config.toml.orig`. Save its sha256.
 3. Change only the two schedule lines: `[nas] schedule` and `[cloud] schedule`, to `daily HH:MM` = now + 5 min (NAS) and now + 10 min (cloud). Use IST box time.
-4. Restart the service with nothing running. (Schedules are read live, but the restart makes the tick start clean.)
+4. Restart the service with nothing running. This is required: the service reads config.toml only at start (v2/internal/app/lifecycle.go).
 5. Run the test. Collect evidence.
 6. Copy `config.toml.orig` back. Verify the sha256. Restart the service.
 7. Run `aam status`. The next due times must be the normal ones: cloud 21:45, NAS 21:46 on the trial box.
