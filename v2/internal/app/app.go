@@ -120,6 +120,15 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 	}
 	a.cfg.Store(cfg)
 
+	// P281: a program from before named accounts writes only the settings hashes. Copy them to the users first.
+	if db != nil {
+		if changed, err := db.ReconcileSharedLogins(context.Background()); err != nil {
+			log.Error("user reconcile failed", applog.KeyEvent, applog.EvStartupStep, "step", 5, "err", err.Error())
+		} else if changed {
+			log.Info("users updated from the old logins", applog.KeyEvent, applog.EvStartupStep, "step", 5)
+		}
+	}
+
 	secFn := func() (secrets.Secrets, error) {
 		if s == nil {
 			return secrets.Secrets{}, secrets.ErrNotFound

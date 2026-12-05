@@ -31,7 +31,7 @@ const (
 	// P198: the checks run as the person installing, which is not the identity the service runs as.
 	probesIdentity = "NOTE: These checks ran as the administrator who started the install. They did not run as AAM Backup (Local System). " +
 		"`aam doctor` checks as AAM Backup.\n"
-	noAdminPassword = "No dashboard admin password is set. Run `aam set-password admin`."
+	noAdminPassword = "No dashboard Admin password is set. Run `aam set-password admin`."
 )
 
 // cloudFaultClasses names what the admin has to fix for each cloud check fault code (P197).
