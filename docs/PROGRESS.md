@@ -1,5 +1,11 @@
 # Progress: the live pick-up page
 
+## 2026-12-06: UI 2.1.1, errors, forms, limits (branch `ui-2.1.1-design`, not pushed)
+
+- Done: failure screens filled and fitted to the role (P283), form errors next to the field, cooldowns for Check Now and Send Test Email, one restart per press, route test per role and an end-to-end button test, report status page shows the requested run (P284), `go vet -tags testseams` passes.
+- Next: browser click test with `docs/ui/ANTIGRAVITY_UI_CHECK_PROMPT.md` (restart the demo on port 8477 first, it runs old code).
+- Open: AAM-SRC-05 has no button to clear the notice (the step says send it to support).
+
 ## Session end, 2026-12-05 16:40 IST: pick up here (check about 17:40)
 
 The owner paused the session for about an hour. Two things to check when you come back, judged from real evidence only (disk, logs, DB rows, mails), never from simulator verdicts.
