@@ -1,5 +1,12 @@
 # Progress: the live pick-up page
 
+## 2.1 status (X1)
+
+- Wave 1 is merged into 2.1 (PR #93).
+- Wave 2 PRs are open into `2.1-w2`: #87 (K1), #91 (U1), #94 (M1), #95 (T1), #103 (I1), #104 (Z1), #105 (I2), #106 (K2), #107 (U2), #108 (Z2), #109 (LB).
+- The X1 documents (DECISIONS P261 to P271, PRD, ARCHITECTURE, RUNBOOK, UI, install checklist) are on branch `x1-docs`. They describe wave 2 as built in those PRs: the code is not on this branch until they merge. The wizard (Z1, Z2) has only been compiled, never run.
+- Still stale in code, not documents: `nasInstallerNote` in `web/h_settings.go` (says to run the installer again to change the backup mode).
+
 Last updated 2026-12-04 17:40 by the main session (session ended on the usage limit). A new session reads this page first, then `CONTEXT.md`.
 
 State of the code: branch `aam-rclone-go`, head after `22cf15d`. CI was green at `370b323`; the later commits are docs only. Release checks (G7) pass. No HIGH or MEDIUM finding is open (G8). Open gates: G1 to G6 (lanes, the 14 nights, installs). Feature freeze is in force (P217).
