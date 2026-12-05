@@ -1,5 +1,25 @@
 # Progress: the live pick-up page
 
+## Session end, 2026-12-05 16:40 IST: pick up here (check about 17:40)
+
+The owner paused the session for about an hour. Two things to check when you come back, judged from real evidence only (disk, logs, DB rows, mails), never from simulator verdicts.
+
+**1. 2.1 trial tests D1 to D2 on the trial box (rc2, commit `b7fce4ef`)**
+- A background agent from the main session runs them (plan: `docs/TRIAL_2_1_PLAN.md`). At 16:40 it was on T6 (a file deleted, moved or changed on the NAS; the next backup must heal it). Done before that: NAS prepare (15:17), T2 wrong Gmail app password, break, observe and restore (15:20 to 16:00), new near schedule (16:02). The 16:08 cloud run ended SUCCESS, 0 open problems.
+- Still to run: T6, the T3 retest (port in use: check it really blocked the port), T8b real cloud block (**write down the fault code and the email text**: the simulator gave CLD-04, maybe an artefact), the T2 rerun.
+- Evidence: `ssh innoviztawinserver2016`, folder `C:am_trial_evidence	21_*` (newest first); `aam.exe status`; app log and DB on the box; NAS side `C:\AAM_NAS2trial` on the dev PC; the test mailbox.
+- **Hard rule: by 20:30 the normal schedule is back (cloud 21:45, NAS 21:46)**, with `tools/trial21/t21_schedule.ps1 -Action Restore`, then a service restart while nothing runs (config is read only at start). If the agent's session was closed, the agent is gone: check `aam.exe status` "next due" and restore it yourself. Tonight's real night is the final confirmation.
+- Then: if a real fault shows (for example a wrong cloud outage code or mail), fix the cause, build rc3, re-test on the box. If not, rc2 is the 2.1 release candidate. Tomorrow: morning check, merge `2.1-w2` into `2.1`, final 2.1.0 build, Fable final verification.
+
+**2. Scenario lanes on the dev PC (queue `C:\AAMLivebox\queue_20261205_151151`, finished 15:29)**
+- Six lanes: s1_normal, s236_faults, s5_nasloss (with tamper), s7_fychange, s9_whole, s8_oddnames. `queue.log` says "ERROR / did not run (exit 1)" for all: wrong label (fixed in PR #134). Exit 1 = the simulator checks said FAIL; the lanes ran 2 to 4 minutes each.
+- Evidence per lane: `C:\AAMLivebox\q1_<lane>\<lane>\ev\` (`snapshots.jsonl`, `manifests\<day>\*.csv`, `diff.txt`, `timings.jsonl`, `summary.json`), S5 tamper log in the queue folder. Earlier reading: source = NAS = cloud by sha256 except the expected file edited after its year closed. Confirm per lane and list any real product fault.
+
+**Other state**
+- UI/UX design: `docs/UI_DESIGN_PROMPT.md` on branch `ui` (PR #137). The owner starts a separate design session with it. Keep `ui` synced by merging `2.1-w2` into `ui` (not a fast-forward any more).
+- 2.1.1 scope: section "Release 2.1.1 (planned)" below and P279.
+
+
 ## 2.1 status (X1)
 
 - Wave 1 is merged into 2.1 (PR #93).
