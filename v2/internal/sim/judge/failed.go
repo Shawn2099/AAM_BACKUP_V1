@@ -154,7 +154,7 @@ func JudgeFailedRun(o Options, maySyncStarted bool) (*Result, *Ledger, error) {
 			switch {
 			case inMain && f.err == nil && f.sha == e.SHA256:
 				continue
-			case inVersions(e.Path, e.SHA256), keptByRename(e.Path, e.SHA256, e.LastSeen):
+			case inVersions(e.Path, e.SHA256), keptByRename(e.Path, e.SHA256, e.renameFrom()):
 				continue
 			case current && maySyncStarted && o.Versions == "":
 				// A copy that started may legitimately have replaced the file with a newer source version or

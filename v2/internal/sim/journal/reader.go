@@ -353,7 +353,8 @@ func (j *Journal) Known(p, sha string) bool {
 // was never renamed away. Only names are tracked, not whether a file still lives there: callers compare
 // content.
 //
-// from must be when the content was last seen at p (the ledger's last_seen), not the start of the
+// from must be when the content was last seen at p: the start of the run whose snapshot held it (the
+// ledger's seen_from; its last_seen, the run's end, only when that is missing), not the start of the
 // journal. A Word-style save renames the old file away and writes the new content at p; following p from
 // the start would follow the old file and miss the later rename of the new content. Starting at the
 // time the content was last seen is by path and time, so it needs no content record for each rename.
