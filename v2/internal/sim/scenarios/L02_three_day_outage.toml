@@ -46,24 +46,30 @@ at = "02:10"
 actor = "server"
 event = "power_cut"
 
+# The server is then off for three days, from 02:30 on day 4 (after Windows recovery has restarted the cut
+# service, so the `off` stops a running service) to 10:00 on day 7, 79.5 hours. The end of the state is the
+# "server on" (service started, watchdog task enabled); there is no separate `on` event, which would find
+# the service already running. The states of the earlier file (a window of days 4..6 from 00:00, and an
+# explicit `on`) overlapped the power cut and the `on`.
 [[events]]
-days = "4..6"
+day = 4
+at = "02:30"
 actor = "server"
 event = "off"
-
-[[events]]
-day = 7
-at = "10:00"
-actor = "server"
-event = "on"
+params = { hours = 79.5 }
 
 [operator]
 reaction_delay = "next_working_morning"
 
+# An expectation of day N+1 is the morning judgment of the row of lab day N (night N).
+# Nights 4, 5 and 6 (days 5 to 7): the server is off, nothing runs and nothing runs in the daytime (P73,
+# P223). The scheduler records only the latest due occurrence and catches it up in the next window (P73,
+# P223, P225), so a night with no row and a MISSED row are both "none"; the product need not write one MISSED
+# row per missed night.
 [[expectations]]
-days = "4..7"
-statuses = { nas = "MISSED", cloud = "MISSED" }
-note = "server off: nothing runs, and nothing runs in the daytime on day 7"
+days = "5..7"
+statuses = { nas = "none", cloud = "none" }
+note = "server off: nothing runs (P73, P223); missed nights have no run, they are caught up at the next window (P225)"
 
 [[expectations]]
 day = 8

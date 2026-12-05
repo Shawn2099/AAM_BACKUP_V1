@@ -135,6 +135,7 @@ note = "night 1: first backup of FY26-27 to both destinations (FY25-26 is closed
 
 [[expectations]]
 day = 3
+statuses = { nas = "ABANDONED" }
 note = "night 2: NAS transfer killed at its start by the power cut; the service is back within about a minute (Windows recovery), the startup sweep abandons the cut run and deletes its snapshot, and the NAS rerun cleans rclone's partial leftovers (P202) and ends SKIPPED_FILES naming only the denied file (P70), with the deletions applied, in _versions (P46), counted over SMB (ARCHITECTURE s9) and over the limit; the cloud run the same; one large-deletion mail per destination (AAM-DEL-01, count and folders, SAFE-4, P164), held while the mail server is down and sent after (SAFE-5); the interrupted-backup fault (AAM-RUN-04) is held while the rerun runs and closed without a mail when the rerun is good; no FY27-28 yet"
 
 # Night 3 (1 January, judged on the morning after the lane's last day; expectations are per lab day, so it

@@ -1,0 +1,142 @@
+# L03 Spring rollover: the April financial-year change on a local lane (box-local NAS and bucket stand-ins,
+# like L01; docs/experiments/L03_README.md). 35 lab days, Monday 29 March to Sunday 2 May 2027.
+#
+# Office: staff work in FY26-27 until 31 March (20% of the work goes to the already open FY27-28 folder, as from
+# 1 January, P181/P243) and only in FY27-28 from 1 April (the office actor follows the date). FY27-28 exists from
+# day 1 (created in January in real life) with a few files. Late files are saved into FY26-27 on 31 March and
+# on 1 April before the night (the last night the old year is still backed up).
+#
+# What the product does (DECISIONS P11, P13, P84, P181, P218, P243, P246; v2/internal/core/fy):
+#  - 29-31 March (current FY26-27, next FY27-28 active since 1 January): two passes per destination per night,
+#    FY26-27 then FY27-28. The previous year FY25-26 is retired by the install floor (the lane installs inside
+#    FY26-27), so it gets no pass; it is not in the source anyway (closed year).
+#  - Night of 1 April (23:00 IST is already FY27-28): FY27-28 is the current year and FY26-27 the previous
+#    year, first seen by the program that night with state active (firstUse: installed before 1 April 2027).
+#    Two passes per destination: FY27-28, then the final backup of FY26-27 with full comparison. A clean
+#    final retires FY26-27 on the spot, on each destination (OnGoodRun, P84, P13), no mail (P218).
+#  - 2 April onwards: ONE pass per destination (FY27-28). No "next year" pass until 1 January 2028.
+#  - The deadline fy.old_year_deadline 04-30 only matters for a year still ACTIVE: it is checked at the daily
+#    05:00 maintenance and holds the year (AAM-FY-01 mail) when the final backup was not clean by 06:00 on 1 May
+#    (P84, P218). Here the final is clean on 1 April, so 30 April and 1 May change nothing: no pass, no mail.
+#  - Retired means no more backups; the product watches retired years for nothing (P13). An edit in FY26-27
+#    after 1 April is silently never backed up. The harness judge has no retired-year rule yet (see the end of
+#    tools/harness/l20_calendar.py): such an edit would make every later night a DAY DIFF on "main copy".
+#    So no FY26-27 edit is played after the 1 April night. See the questions in docs/experiments/L03_README.md.
+#
+# Mails: only the product's reports (weekly on Mondays, monthly on 1 April and 1 May, added by the judge).
+# Statuses: "ok" = every row of the night SUCCESS (the harness accepts only ok/none/fail/any/status words, so the
+# pass COUNT is not judged; what shows it is the years states: FY26-27 retired on both after the night of 1 April).
+# The last judged morning is day 35 (row of 1 May); the night of Sunday 2 May is played but not judged.
+
+[lane]
+name = "L03_spring_rollover"
+seed = 303
+start = "2027-03-29"   # a Monday; 1 April is lab day 4, 30 April day 33, 1 May day 34
+days = 35
+time = "lapse"
+
+[machine]
+source_drive = "E:"
+source_folder = "aam_lab\\L03\\source"   # informational: the harness places the source at <src-root>\<lane>\source
+
+[program]
+mode = "year"
+schedules = [
+  { target = "nas", at = "21:30" },
+  { target = "cloud", at = "23:30" },
+]
+window = { start = "21:00", end = "04:00" }
+budgets_min = { nas = 180, cloud = 180 }
+retention_days = 90
+check_days = ["sun"]
+wake = true
+shutdown = true
+
+[data]
+# Small data. FY25-26 is not seeded: it is a closed year for this lane (the lane starts inside FY26-27).
+size = "custom"
+files_total = 200
+min_file_size = "24KB"
+max_file_size = "256KB"
+clients_per_year = 8
+years = ["FY26-27", "FY27-28"]
+name_styles = ["malayalam", "special", "long", "case"]
+tally = true
+
+[staff]
+count = 4
+hours = { start = "09:30", end = "18:30" }
+lunch = { start = "13:00", end = "14:00" }
+work_days = ["mon", "tue", "wed", "thu", "fri", "sat"]
+holidays = ["2027-04-14"]
+actions_per_hour = 1.0
+open_overnight_share = 0.1
+tally_overnight_share = 0.15
+tally_lock = "exclusive"
+
+# 31 March: last day of FY26-27, files land in the old year.
+[[events]]
+day = 3
+at = "16:30"
+actor = "office"
+event = "save_file"
+params = { year = "FY26-27", files = 3 }
+
+# 1 April: a late file in the old year before the night (the final backup must carry it) ...
+[[events]]
+day = 4
+at = "11:00"
+actor = "office"
+event = "save_file"
+params = { year = "FY26-27", files = 2 }
+
+# ... and the first new work of FY27-28.
+[[events]]
+day = 4
+at = "14:00"
+actor = "office"
+event = "save_file"
+params = { year = "FY27-28", files = 3 }
+
+[lab]
+index = 70
+nas = "stand_in"
+nas_boot_s = 40
+judge_at = "07:30"
+
+[operator]
+reaction_delay = "next_working_morning"
+
+# Expectations are written per ROW: the row of lab day N holds night N and the mails from morning N (07:30) to
+# morning N+1; the TOML "day" is N+1 (the morning after).
+
+# row of lab day 1 (2027-03-29, Mon): first backup of both folders. The Monday weekly report of a lane that
+# starts that morning is not fixed by the documents, so mails are not judged for this row.
+[[expectations]]
+day = 2
+mails = ["?"]
+years = { "FY27-28/source" = "folder", "FY27-28/nas" = "folder", "FY27-28/cloud" = "folder" }
+note = "night 1: first backup of FY26-27 and FY27-28 to both destinations (two passes); mail not judged"
+
+# rows of lab days 2-3 (30 and 31 March): two passes, normal nights.
+[[expectations]]
+days = "3..4"
+statuses = { nas = "ok", cloud = "ok" }
+years = { "FY27-28/source" = "folder", "FY27-28/nas" = "folder", "FY27-28/cloud" = "folder" }
+note = "30-31 March: FY26-27 and FY27-28 passes, both SUCCESS; no mail"
+
+# row of lab day 4 (2027-04-01, Thu): FY27-28 current, FY26-27 final backup with full compare, retired.
+[[expectations]]
+day = 5
+statuses = { nas = "ok", cloud = "ok" }
+years = { "FY27-28/source" = "folder", "FY27-28/nas" = "folder", "FY27-28/cloud" = "folder", "FY26-27/nas" = "retired", "FY26-27/cloud" = "retired" }
+note = "1 April: final backup of FY26-27 (with the late files) and the FY27-28 pass; FY26-27 retired on both, no mail (P218); monthly report only"
+
+# rows of lab days 5-34 (2 April to 1 May): one pass (FY27-28), FY26-27 stays retired. Mondays carry the weekly
+# report and 1 May the monthly one (added by the judge). 30 April is the old deadline and 1 May the day after
+# it: the year is already retired, so the 05:00 maintenance holds nothing and mails nothing.
+[[expectations]]
+days = "6..35"
+statuses = { nas = "ok", cloud = "ok" }
+years = { "FY27-28/source" = "folder", "FY27-28/nas" = "folder", "FY27-28/cloud" = "folder", "FY26-27/nas" = "retired", "FY26-27/cloud" = "retired" }
+note = "2 April to 1 May: one pass per destination (FY27-28), FY26-27 retired, Sunday check nights as usual; no mail but the reports"

@@ -98,9 +98,10 @@ note = "the denied file is named as skipped each night; everything else copied"
 
 [[expectations]]
 day = 10
-note = "power cut on night 9: the interrupted run is caught up the next night; at most one mail"
+statuses = { nas = "ABANDONED" }
+note = "power cut on night 9 (the NAS transfer start): the cut run is abandoned by the startup sweep (the NAS rows carry ABANDONED), the watchdog restarts the service and the NAS rerun is good the same night; at most one mail"
 
 [[expectations]]
 days = "12..13"
-statuses = { cloud = "SUCCESS" }
-note = "NAS did not wake: one NAS mail, not two; cloud good"
+statuses = { nas = "AAM-NAS-02", cloud = "SUCCESS" }
+note = "NAS did not wake (AAM-NAS-02 after the 15 minute wait): one NAS mail, not two; cloud good"
