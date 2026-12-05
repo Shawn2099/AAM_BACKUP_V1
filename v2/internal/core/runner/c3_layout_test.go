@@ -2,6 +2,7 @@ package runner_test
 
 import (
 	"context"
+	"database/sql"
 	"slices"
 	"strings"
 	"testing"
@@ -237,4 +238,31 @@ func hasExclude(args []string, rule string) bool {
 		}
 	}
 	return false
+}
+
+// #101(d), through the real backup run: the destination's stored layout (#19) cannot be read. A missing measurement
+// is never "assume fine": the pass fails closed (FAILED AAM-SYS-13) before any rclone call and does not write a
+// layout over the one it could not read.
+func TestC3LayoutUnreadableFailsClosed(t *testing.T) {
+	for _, mode := range []string{"fy", "whole_drive"} {
+		t.Run(mode, func(t *testing.T) {
+			g := newPipeRig(t, pipeOpts{mode: mode, years: []string{"FY26-27"}, targets: []target.Target{nasTarget()}})
+			key := store.KeySourceMode("nas")
+			unreadableSetting(t, g.env.Paths.DB(), key)
+			rows := g.c3Night("nas", bdT0)
+			g.wantStatus(rows[0].ID, "FAILED", "fault", faults.CodeSYS13)
+			if steps := g.c3StepsSince(0); len(steps) != 0 {
+				t.Fatalf("rclone steps %v with the layout unreadable, want none", steps)
+			}
+			raw, err := sql.Open("sqlite", "file:"+g.env.Paths.DB())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer raw.Close()
+			var v string
+			if err := raw.QueryRow(`SELECT value FROM settings_real WHERE "key" = ?`, key).Scan(&v); err != nil || v != "0" {
+				t.Fatalf("stored layout = %q (%v), want the unreadable value left as it was", v, err)
+			}
+		})
+	}
 }
