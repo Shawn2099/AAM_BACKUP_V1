@@ -81,13 +81,13 @@ func SnapTopOf(rel string) string {
 // (joined); the other files are still returned.
 func ScanPlace(p SnapPlace) ([]SnapFile, error) {
 	if _, err := os.Stat(p.Root); err != nil {
-		return nil, err
+		return nil, err // nil slice: root unreadable
 	}
 	skip := map[string]bool{}
 	for _, s := range p.SkipTop {
 		skip[strings.ToLower(s)] = true
 	}
-	var out []SnapFile
+	out := []SnapFile{} // non-nil: an empty place is readable, not missing
 	var errs []error
 	werr := filepath.WalkDir(p.Root, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
@@ -243,7 +243,7 @@ func WriteDaySnapshot(evDir, day string, now time.Time, src SnapPlace, others []
 			}
 		}
 		line.Places[p.Name] = info
-		if files != nil {
+		if files != nil { // nil only when the root itself cannot be read
 			if werr := snapWriteCSV(filepath.Join(dayDir, p.Name+".csv"), files); werr != nil {
 				errs = append(errs, werr)
 			}

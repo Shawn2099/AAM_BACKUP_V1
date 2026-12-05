@@ -378,6 +378,10 @@ func (l *lbLane) drain(limit time.Time) error {
 	clk := l.env.Clock
 	// A worker is still mailing and shutting the NAS down after its row turns terminal, so the clock
 	// only moves once spy calls and mails have been quiet for a while.
+	// When nothing at all happened since this drain began (no row ever busy, no new spy call or mail), there
+	// is no worker to wait for, so the quiet period is skipped. Wall time only; what the product does is the same.
+	n0 := len(l.env.Spies.Calls()) + len(l.env.Sinks.mails())
+	everBusy := false
 	quietSince, seen := time.Now(), -1
 	for {
 		rows, err := l.env.DB.ListRuns(l.ctx, store.RunFilter{Limit: 200})
@@ -405,10 +409,14 @@ func (l *lbLane) drain(limit time.Time) error {
 				}
 			}
 		}
-		if n := len(l.env.Spies.Calls()) + len(l.env.Sinks.mails()); busy || n != seen {
+		n := len(l.env.Spies.Calls()) + len(l.env.Sinks.mails())
+		if busy || n != seen {
 			seen, quietSince = n, time.Now()
 		}
-		if !busy && time.Since(quietSince) >= 750*time.Millisecond {
+		if busy || n != n0 {
+			everBusy = true
+		}
+		if !busy && (time.Since(quietSince) >= 750*time.Millisecond || !everBusy) {
 			if nextNB != nil && nextNB.Before(limit) {
 				clk.Set(*nextNB)
 				l.tick()
@@ -1104,7 +1112,7 @@ func TestLiveboxLane(t *testing.T) {
 		if t.Failed() {
 			exit = "failed"
 		}
-		_ = ev.WriteSummary(map[string]any{
+		sum := map[string]any{
 			"lane": conf.Lane, "stamp": conf.Stamp, "start": conf.Start.String(), "days_requested": conf.Days,
 			"days_done": l.st.LastDay, "reason": reason, "dev": conf.Dev, "finished": time.Now().Format(time.RFC3339),
 			"started": laneStart.Format(time.RFC3339), "exit": exit, "wall_seconds_total": time.Since(laneStart).Seconds(),
@@ -1112,13 +1120,16 @@ func TestLiveboxLane(t *testing.T) {
 			"sum_snapshot_seconds": l.tot.Snapshot, "sum_other_seconds": l.tot.Other,
 			"sum_drain_quiet_wait_seconds": l.tot.Quiet, "sum_drain_busy_wait_seconds": l.tot.Busy,
 			"days_done_total": l.st.DaysDone,
-		})
+		}
+		_ = ev.WriteSummary(sum)
 		code, err := livebox.WriteReport(env.EvDir, "")
 		if err != nil {
 			t.Errorf("report: %v", err)
 			return
 		}
 		if code != livebox.ExitPass {
+			sum["exit"] = fmt.Sprintf("failed (report exit code %d)", code)
+			_ = ev.WriteSummary(sum)
 			t.Errorf("lane finished with FAIL checks (report exit code %d): see %s", code, filepath.Join(env.EvDir, livebox.ReportFile))
 		}
 	}

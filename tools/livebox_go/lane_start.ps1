@@ -40,4 +40,8 @@ if ($r.ReturnValue -ne 0) { throw "Win32_Process.Create failed, code $($r.Return
 Set-Content -Path $pidf -Value $r.ProcessId
 "started '$Name' pid $($r.ProcessId)"
 "process output : $out (errors: $err, exit code when done: $exitf)"
-"lane evidence  : $LaneRoot\<stamp>\<lane>\ev  (run.json, days.jsonl, snapshots.jsonl, manifests\, timings.jsonl, summary.json)"
+$lane = ""; $stamp = ""; $root = $LaneRoot
+if ($RunArgs -match '-lb\.lane[ =]+(\S+)') { $lane = $Matches[1] }
+if ($RunArgs -match '-lb\.stamp[ =]+(\S+)') { $stamp = $Matches[1] }
+if ($RunArgs -match '-lb\.root[ =]+(\S+)') { $root = $Matches[1] }
+"lane evidence  : $root\$stamp\$lane\ev  (run.json, days.jsonl, snapshots.jsonl, manifests\, timings.jsonl, summary.json)"

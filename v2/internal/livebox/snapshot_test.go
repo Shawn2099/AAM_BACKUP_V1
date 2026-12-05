@@ -126,3 +126,30 @@ func TestSnapDiffCap(t *testing.T) {
 		t.Errorf("lines %d", n)
 	}
 }
+
+func TestSnapshotEmptyTarget(t *testing.T) {
+	d := t.TempDir()
+	src, nas, ev := filepath.Join(d, "src"), filepath.Join(d, "nas"), filepath.Join(d, "ev")
+	for _, r := range []string{src, nas, ev} {
+		if err := os.MkdirAll(r, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	snapPut(t, src, "FY1/a.txt", "a")
+	snapPut(t, src, "FY1/b.txt", "b")
+	if err := WriteDaySnapshot(ev, "2027-01-01", time.Now(), SnapPlace{Name: "src", Root: src}, []SnapPlace{{Name: "nas", Root: nas}}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(ev, EvManifests, "2027-01-01", "nas.csv"))
+	if err != nil || string(b) != "relpath,size,mtime_utc,sha256\n" {
+		t.Fatalf("empty place must give a header-only csv: %q %v", b, err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(ev, EvSnapshots))
+	var line SnapLine
+	if err := json.Unmarshal(raw, &line); err != nil {
+		t.Fatal(err)
+	}
+	if line.Diff["missing_on_nas"] != 2 {
+		t.Errorf("diff %+v", line.Diff)
+	}
+}

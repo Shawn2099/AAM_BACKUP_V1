@@ -59,7 +59,7 @@ function Write-Csv([string]$name, $map) {
 
 function Get-Info($map) {
     $info = @{ files = 0; bytes = [int64]0; folders = @{} }
-    if ($null -eq $map) { return $info }
+    if ($null -eq $map) { $info.status = "skipped_or_unreadable"; return $info }
     foreach ($k in $map.Keys) {
         $t = Get-Top $k
         $info.files++
