@@ -34,6 +34,7 @@ and everything was pointed at correctly on install day (day one).
 - How often: "a possibility" (no estimate).
 - Owner expects: not stated for the case itself.
 - Open question (owner): "Will the weekly audit catch it and self-heal it?" The owner says this is a doubt.
+- Answer (code, 2.1-w2): every NAS backup is a full `rclone sync` (v2/internal/rclone/argv.go:317). It compares the whole folder with the NAS each time, so a file deleted or moved on the NAS is copied again in the next backup, not only on the weekly check night. A file that someone changed on the NAS is replaced with the main server's copy, and the NAS copy goes to the old versions folder (`--backup-dir`, argv.go:327). The weekly check also repairs differences it finds (pipeline_check.go:250-258). Not yet proven on a real NAS: a real "delete files on the NAS" test is in the 2.1 trial-box plan.
 
 **S6. NAS offline for a long time.**
 - What happens: the NAS is offline for more than some period of time.
