@@ -301,6 +301,66 @@ func TestLBORA02RowsFullCheckPassFail(t *testing.T) {
 	})
 }
 
+// A new FY folder is empty on its first night: the pass ends nothing_to_do (no check step, no record), and the
+// first backup with content catches the check up the next night (P224, check_missed). Seen in lane l15rc2 on
+// 2027-03-20/21. Only that exact history is accepted; anything else still FAILs.
+func TestLBORA02And04FirstFillOfNewFYFolder(t *testing.T) {
+	sat := orrIST(2027, time.March, 20, 0, 0) // NAS check night (Saturday)
+	sun := sat.Add(24 * time.Hour)            // idle night, the folder is filled for the first time
+	ok := []string{"SUCCESS"}
+	satPlan := []PlannedPass{{Job: "backup", Target: "nas", FY: "FY27-28", Order: 2, Allowed: ok, FullCheck: true}}
+	sunPlan := []PlannedPass{{Job: "backup", Target: "nas", FY: "FY27-28", Order: 2, Allowed: ok}}
+	empty := orrRow{Job: "backup", Target: "nas", FY: "FY27-28", Order: 2, At: sat.Add(21*time.Hour + time.Minute), Status: "SUCCESS", Reason: "nothing_to_do"}
+	const catchUp = `{"full_check_due":"check_missed","full_check":{"ran":true,"result":"verified","compared":13}}`
+	fill := func(detail string, files int64) orrRow {
+		return orrRow{Job: "backup", Target: "nas", FY: "FY27-28", Order: 2, At: sun.Add(21*time.Hour + time.Minute), Status: "SUCCESS", Files: orrI(files), Detail: detail}
+	}
+	check := func(t *testing.T, id string, day PlannedDay, rows ...orrRow) Check {
+		db := orrOpen(t)
+		orrInsertAll(t, db, rows)
+		return orrFind(t, orrRowsChecks(t, db, day, orrAfter), id)
+	}
+	satDay := PlannedDay{Date: sat, Passes: satPlan}
+	sunDay := PlannedDay{Date: sun, Idle: true, Passes: sunPlan}
+
+	t.Run("nothing_to_do on the check night owes no check", func(t *testing.T) {
+		orrWant(t, check(t, "GO-ROWS-02", satDay, empty), Pass)
+	})
+	t.Run("a check night row with content and no check still fails", func(t *testing.T) {
+		row := empty
+		row.Reason = ""
+		orrWant(t, check(t, "GO-ROWS-02", satDay, row), Fail)
+	})
+	t.Run("first fill catches the check up", func(t *testing.T) {
+		orrWant(t, check(t, "GO-ROWS-02", sunDay, empty, fill(catchUp, 13)), Pass)
+	})
+	t.Run("first fill on an idle night is not churn", func(t *testing.T) {
+		orrWant(t, check(t, "GO-ROWS-04", sunDay, empty, fill(catchUp, 13)), Pass)
+	})
+	t.Run("a check without the check_missed reason still fails", func(t *testing.T) {
+		c := check(t, "GO-ROWS-02", sunDay, empty, fill(`{"full_check":{"ran":true,"result":"verified"}}`, 13))
+		orrWant(t, c, Fail)
+		orrHasEvidence(t, c, "not a check night")
+	})
+	t.Run("a catch-up with an earlier row that had content still fails", func(t *testing.T) {
+		earlier := fill("", 5)
+		earlier.At = sat.Add(2*time.Hour + time.Minute)
+		c := check(t, "GO-ROWS-02", sunDay, earlier, empty, fill(catchUp, 13))
+		orrWant(t, c, Fail)
+	})
+	t.Run("transfer on an idle night after a row with content still fails", func(t *testing.T) {
+		earlier := empty
+		earlier.Reason = ""
+		earlier.Files = orrI(5)
+		c := check(t, "GO-ROWS-04", sunDay, earlier, fill("", 13))
+		orrWant(t, c, Fail)
+		orrHasEvidence(t, c, "transferred 13 files on an idle night")
+	})
+	t.Run("transfer on an idle night with no earlier row still fails", func(t *testing.T) {
+		orrWant(t, check(t, "GO-ROWS-04", sunDay, fill("", 13)), Fail)
+	})
+}
+
 // ---- LB-ORA-03 GO-ROWS-03: nothing QUEUED (due) or RUNNING after the drain ----
 
 func TestLBORA03NoRowsLeftBehind(t *testing.T) {

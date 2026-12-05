@@ -262,7 +262,7 @@ To resume after a break: run `git status`, build and test from `v2/`. If the tre
 - AAM-SVC-01 text only roughly fits a service stuck while starting.
 - Third heartbeat reader in `web/h_health.go`.
 - Stopping the runner just after an audit row ends can lose its incident.
-- Trace gaps: S0 (scheduler) and W1 to W4 (watchdog) are not written; trace files have no retention.
+- Trace gaps: S0 (scheduler) and W1 to W4 (watchdog) are not written. Trace files are purged after 90 days with the run logs (core/maint/housekeeping.go purgeOld, TraceDir).
 - Whole-drive mode: a test-write file whose delete failed sits inside the synced tree.
 - Harness: login clash on the NAS could not be produced (error 1312); operator actor never run against a real dashboard.
 - Build-lead choices the owner may overrule: P152 to P157; 3 nights without a snapshot before a critical mail; 5 minute recheck during a clock pause; "Verify now" refused on an unconfirmed clock; support list as config key `notifications.support`.
