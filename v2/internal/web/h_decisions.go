@@ -1,21 +1,25 @@
 package web
 
-// GET /decisions and POST /decisions (17 s6.9, s6.9.1). The page shows the open prompts of s6.7.3 and the
-// decisions of the last 30 days. The POST parses the form, applies the web-only rules of s6.9 step 2 and
+// GET /decisions and POST /decisions (17 s6.9, s6.9.1). The page ("Problems") shows one card per open problem,
+// with the prompts of s6.7.3 on their cards, and the decisions of the last 30 days. The POST parses the form, applies the web-only rules of s6.9 step 2 and
 // the incident and state checks of D-115..D-117, previews with PrepareDecision, then applies through
 // runner.ApplyDecision. Every precondition of a decision is still checked by the runner.
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
+	"aam/internal/buildinfo"
 	"aam/internal/config"
+	"aam/internal/core/faults"
 	"aam/internal/core/fy"
 	"aam/internal/core/runner"
 	"aam/internal/store"
@@ -36,9 +40,24 @@ type decisionApplier interface {
 // decisionsPage is the data of decisions.html.
 type decisionsPage struct {
 	layoutData
-	Admin   bool // admin session: the buttons need no password hint
-	Prompts []promptView
-	History []decisionRow
+	Admin    bool // admin session: the buttons need no password hint
+	Problems []problemCard
+	History  []decisionRow
+}
+
+// problemCard is one card of the Problems page: an open incident, or a prompt that has no incident of its
+// own (P5 held year, P8 switched-off destination). An empty field is not shown.
+type problemCard struct {
+	Title     string
+	Scope     string // destination, FY folder and first day, as far as known
+	Chip      string // the status-chip class: "warn", "bad" or "run"
+	ChipText  string
+	What      string
+	Lines     []string // the numbers and notes of the prompt
+	Risk      string
+	Steps     []string
+	Buttons   []buttonView
+	FaultCode string
 }
 
 // decisionRow is one line of the decision history (kind, target, fy, created_by, created_at, state).
@@ -98,7 +117,7 @@ func decisionsPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now
 	page := decisionsPage{
 		layoutData: layoutData{Title: "Problems", Nav: navFor(role)},
 		Admin:      role == roleAdmin,
-		Prompts:    promptViews(BuildPrompts(snap)),
+		Problems:   problemCards(snap),
 	}
 	for _, h := range hist {
 		page.History = append(page.History, decisionRow{
@@ -111,6 +130,96 @@ func decisionsPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now
 		})
 	}
 	return page, nil
+}
+
+// problemCards builds the cards in the order of BuildPrompts: the open incidents as the store returns them,
+// then the held years (P5), then the switched-off destinations (P8). An incident without a prompt gets a card
+// when the status hero counts it as a problem (the same kinds and classes); one of a switched-off destination
+// is only listed in the P8 card.
+func problemCards(in PromptInput) []problemCard {
+	prev := fy.Of(in.Now).Prev()
+	var out []problemCard
+	for _, inc := range in.Incidents {
+		prompts := incidentPrompts(in, inc, prev)
+		if len(prompts) == 0 {
+			_, off := in.OffTargets[inc.Target]
+			if off || (inc.Kind != "ACTION" && inc.Kind != "WARNING" && inc.Class != "mail") {
+				continue
+			}
+			out = append(out, incidentCard(in, inc, nil))
+			continue
+		}
+		for i := range prompts {
+			out = append(out, incidentCard(in, inc, &prompts[i]))
+		}
+	}
+	for _, p := range append(heldPrompts(in, prev), offPrompts(in)...) {
+		v := promptViews([]Prompt{p})[0]
+		out = append(out, problemCard{
+			Title: v.Heading, Scope: problemScope(p.Target, p.FY, time.Time{}),
+			Chip: "bad", ChipText: "Needs your action",
+			Lines: v.Lines, Steps: v.Steps, Buttons: v.Buttons,
+		})
+	}
+	return out
+}
+
+// incidentCard is the card of one open incident. The texts are the fault catalogue's, with the variables the
+// incident stored (the ones its email used). With a prompt, the title, lines, steps and buttons are the
+// prompt's, so such a card never asks to press a button that it does not have.
+func incidentCard(in PromptInput, inc store.Incident, p *Prompt) problemCard {
+	c := problemCard{
+		Title: incidentTitle(inc), Scope: problemScope(inc.Target, inc.FY, inc.OpenedAt),
+		Chip: "warn", ChipText: "Needs attention", FaultCode: inc.FaultCode,
+	}
+	if inc.Kind == "ACTION" {
+		c.Chip, c.ChipText = "bad", "Needs your action"
+	}
+	if f, ok := faults.Lookup(inc.FaultCode); ok {
+		r := faults.Render(inc.FaultCode, incidentVars(in, inc))
+		c.Title, c.What, c.Risk, c.Steps = f.Title, capFirst(r.What), capFirst(r.Risk), r.Steps
+	}
+	if p != nil {
+		v := promptViews([]Prompt{*p})[0]
+		c.Title, c.Lines, c.Steps, c.Buttons = v.Heading, v.Lines, v.Steps, v.Buttons
+		if p.Code == "P2b" {
+			c.Chip, c.ChipText = "run", "Approved"
+		}
+	}
+	return c
+}
+
+// incidentVars is the stored variables of an incident (its detail_json; values that are not text are left
+// out), with the destination, source folder and FY filled in when the incident did not store them.
+func incidentVars(in PromptInput, inc store.Incident) map[string]string {
+	vars := map[string]string{"source": in.SourcePaths[inc.Target], "fy": inc.FY}
+	if inc.Target != "" {
+		vars["target"] = faults.TargetPhrase(inc.Target)
+	}
+	var stored map[string]any
+	if json.Unmarshal([]byte(inc.DetailJSON), &stored) == nil {
+		for k, v := range stored {
+			if s, ok := v.(string); ok && s != "" {
+				vars[k] = s
+			}
+		}
+	}
+	return vars
+}
+
+// problemScope is "The NAS · FY26-27 · Since 1 Dec 2026"; a part that is not known is left out.
+func problemScope(target, fyName string, since time.Time) string {
+	var parts []string
+	if target != "" {
+		parts = append(parts, destHeading(target))
+	}
+	if fyName != "" {
+		parts = append(parts, fyName)
+	}
+	if !since.IsZero() {
+		parts = append(parts, "Since "+since.In(buildinfo.IST()).Format("2 Jan 2006"))
+	}
+	return strings.Join(parts, " · ")
 }
 
 // promptSnapshot reads what the open prompts are built from (17 s6.7.3): the settings, the open incidents,
