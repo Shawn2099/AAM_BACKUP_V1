@@ -154,7 +154,7 @@ func (r *cbRig) runs() []store.Run {
 
 func (r *cbRig) clockMails() (first, resolved int) {
 	for _, m := range r.sink.Mails() {
-		if strings.Contains(m.Subject, "server clock is wrong") {
+		if strings.Contains(m.Subject, "the clock of the main server is wrong") {
 			if strings.Contains(m.Subject, "RESOLVED") || strings.Contains(m.Subject, "Resolved") {
 				resolved++
 			} else {
@@ -402,7 +402,7 @@ func TestForwardJumpThenFixMailNotHeldBack(t *testing.T) {
 		t.Fatalf("send attempts after the correction = %d, want 1", got)
 	}
 	for _, m := range sink.Mails() {
-		if strings.Contains(m.Subject, "server clock is wrong") {
+		if strings.Contains(m.Subject, "the clock of the main server is wrong") {
 			t.Fatalf("clock mail for a trusted offline jump: %q", m.Subject)
 		}
 	}

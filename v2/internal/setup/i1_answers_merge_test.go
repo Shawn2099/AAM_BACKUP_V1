@@ -424,7 +424,7 @@ func TestI1_ModeSwitchRefusalTable(t *testing.T) {
 		if (err != nil) != tc.refused {
 			t.Errorf("%s: err = %v, refused want %v", tc.name, err, tc.refused)
 		}
-		if err != nil && (!strings.Contains(err.Error(), "The cloud bucket b holds the other layout, so nothing was changed") ||
+		if err != nil && (!strings.Contains(err.Error(), "The cloud bucket b has the other layout. AAM did not change anything.") ||
 			!strings.Contains(err.Error(), faults.CodeDST15)) {
 			t.Errorf("%s: message %q", tc.name, err)
 		}
@@ -457,7 +457,7 @@ func TestI1_ModeSwitchRefusedThroughInstall(t *testing.T) {
 	before, _ := os.ReadFile(f.p.Config())
 
 	res := f.installRaw(t, nil, `{"source_mode":"fy"}`)
-	if res.Exit != 1 || !strings.Contains(res.Report, "source_mode: failed (The source layout was changed from year folders to whole folder (or the reverse). The cloud bucket aam-test holds the other layout, so nothing was changed.") {
+	if res.Exit != 1 || !strings.Contains(res.Report, "source_mode: failed (Someone changed the source layout from year folders to the whole folder (or the reverse). The cloud bucket aam-test has the other layout. AAM did not change anything.") {
 		t.Fatalf("exit %d, report:\n%s", res.Exit, res.Report)
 	}
 	if after, _ := os.ReadFile(f.p.Config()); string(after) != string(before) {
@@ -575,7 +575,7 @@ func TestI1_ModeSwitchAfter203Upgrade(t *testing.T) {
 	}
 	_ = db.Close()
 	res := f.installRaw(t, nil, `{"source_mode":"fy"}`)
-	if res.Exit != 1 || !strings.Contains(res.Report, "source_mode: failed (The source layout was changed") ||
+	if res.Exit != 1 || !strings.Contains(res.Report, "source_mode: failed (Someone changed the source layout") ||
 		!strings.Contains(res.Report, `Put source_mode back to "whole_drive"`) {
 		t.Fatalf("exit %d:\n%s", res.Exit, res.Report)
 	}

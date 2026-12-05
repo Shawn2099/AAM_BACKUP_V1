@@ -64,7 +64,7 @@ func TestV1_HeroTable(t *testing.T) {
 			name: "36 empty current year is amber", mode: fy.ModeFY, schedule: "daily 18:00",
 			runs:        []store.Run{v1Run(1, "cloud", vwFY, ok, "nothing_to_do", good20)},
 			wantOverall: overallAmber, wantRows: []string{vwFYLabel + "|amber"},
-			wantText: "Nothing to back up yet: the folder FY26-27 is empty",
+			wantText: "Nothing to back up yet. The folder FY26-27 is empty",
 		},
 		{
 			name: "36 a normal good year stays green", mode: fy.ModeFY, schedule: "daily 18:00",
@@ -171,7 +171,7 @@ func TestV1_StatusHandlerFYMode(t *testing.T) {
 	hstAddRun(t, e.env, hstRun{FY: "FY27-28", Status: string(status.Success), Started: srvNow.Add(-20 * time.Hour)})
 
 	body := hstGet(t, e, "/status").Body.String()
-	hstWantContains(t, body, "Yes, but something needs attention.", "Nothing to back up yet: the folder FY26-27 is empty")
+	hstWantContains(t, body, "Yes, but something needs attention.", "Nothing to back up yet. The folder FY26-27 is empty")
 	hstWantAbsent(t, body, "No. Action needed.", "Yes. All backups are current.")
 
 	attIncident(t, e.env, attInc("source", "ACTION", faults.CodeDST10, "", "", ""))

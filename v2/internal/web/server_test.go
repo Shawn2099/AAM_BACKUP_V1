@@ -693,7 +693,7 @@ func TestWEB229_HandlerPanic(t *testing.T) {
 	if rec.Code != http.StatusInternalServerError {
 		t.Errorf("status = %d, want 500", rec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), "Unexpected program error (AAM-SYS-13)") {
+	if !strings.Contains(rec.Body.String(), "AAM had an unexpected error (AAM-SYS-13)") {
 		t.Errorf("body lacks the AAM-SYS-13 page: %q", rec.Body.String())
 	}
 	logs := e.logs.String()

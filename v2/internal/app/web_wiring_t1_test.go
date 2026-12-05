@@ -90,7 +90,7 @@ func TestT1_PortInUseRaisesWEB01ThenClosesWhenFree(t *testing.T) {
 		t.Fatalf("no incident mail arrived")
 	}
 	body := sink.Mails()[0].Subject + " " + sink.Mails()[0].Body
-	if !strings.Contains(body, "port "+strings.Split(busy.Addr().String(), ":")[1]) || !strings.Contains(body, "another program") {
+	if !strings.Contains(body, "port "+strings.Split(busy.Addr().String(), ":")[1]) || !strings.Contains(body, "program uses port") {
 		t.Errorf("mail does not give the plain message with the port:\n%s", body)
 	}
 
