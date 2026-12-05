@@ -88,7 +88,7 @@ The upgrade and rollback do not need a schedule move. Every other test uses the 
 | D1 12:45 | **T3 port busy**: Block, Observe +1 and +10 min, Release (30 min) | none (manual NAS run inside) | t03 |
 | D1 13:30 | **T2 wrong Gmail password**: Break, set NAS +5 (a scheduled run that ends while the mail is broken), Observe +10, +30, Restore | NAS +5 | t02, t21_schedule |
 | D1 14:00 to 15:30 | **T6 NAS delete, move, change**: Prepare, Damage, then NAS run by schedule +5 (self-heal on the next backup); weekly check by "Verify now" | NAS +5 | t06 |
-| D1 15:45 | **T10 watchdog restart**: stop the service, wait up to 10 min for `\AAM\Watchdog` | none | by hand |
+| D1 15:45 | **T10 watchdog restart**: stop the service, wait up to 17 min for `\AAM\Watchdog` | none | by hand |
 | D1 16:30 | Evening gate | none | t00 |
 | **D2** 08:00 | Morning gate | none | t00 |
 | D2 08:15 | **T8 + T5 combined, ONE run**: Generate `set1` (6 GB); cloud +10 (NAS pushed out); timed upload; kill the service mid-upload; restart; the rerun finishes (about 2 h on a slow uplink) | cloud +10, NAS +240 | t08, t05 |
@@ -245,8 +245,8 @@ Each card: purpose, preconditions, steps, observe, PASS, undo, window, evidence.
 
 - **Purpose:** `\AAM\Watchdog` restarts a stopped service (every 10 minutes). Not tested yet: on 2026-12-05 the service was restarted by hand before the task ran.
 - **Preconditions:** service Running; no RUNNING or QUEUED row; no schedule slot within 20 minutes (check `aam status`); daytime; the watchdog task is Ready (`Get-ScheduledTask \AAM\Watchdog`).
-- **Steps:** note the task's last run time and next run time. `Stop-Service AamBackup`. Do **not** start it. Wait up to 10 minutes plus 1 minute. Poll `Get-Service AamBackup` every 30 s. Copy the Event Log (`AamBackup` provider) and the watchdog log.
-- **PASS:** the service is Running again without any manual action in 11 minutes; the Event Log shows the stop and the start; no run row is lost; `aam status` is normal after the 3-minute grace. If it is still stopped after 12 minutes, start it by hand and record a FAIL with the task's last result.
+- **Steps:** note the task's last run time and next run time. `Stop-Service AamBackup`. Do **not** start it. Wait up to 17 minutes. The watchdog acts on a STOPPED service only after 16 minutes (`v2/internal/watchdog/decide.go`, `StoppedGrace` 16 min). Poll `Get-Service AamBackup` every 30 s. Copy the Event Log (`AamBackup` provider) and the watchdog log.
+- **PASS:** the service is Running again without any manual action within 17 minutes; the Event Log shows the stop and the start; no run row is lost; `aam status` is normal after the 3-minute grace. If it is still stopped after 17 minutes, start it by hand and record a FAIL with the task's last result.
 - **Undo:** none (the watchdog is the undo). **Evidence:** a folder `C:\aam_trial_evidence\t21_watchdog_<time>` with the polling log, the task info and the Event Log.
 
 ### T11. Baseline scheduled run (2.1)

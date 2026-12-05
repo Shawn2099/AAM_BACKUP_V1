@@ -98,6 +98,9 @@ Owner's 2.1.1 list (2026-12-05). 2.1 already did the WORDING (ASD-STE100 rewrite
 6. Consistent names for settings keys, form fields and CLI flags (user text is already consistent in 2.1); rename with a migration so old config files still load. Last, because it is the riskiest and the client does not see it.
 7. Alert when the Gmail app password stops working (today only the dashboard and event log show it).
 8. #23: an "off" value for early next-year folder activation.
+9. Leftover year row after a mode switch sends AAM-SYS-13 "unexpected error" (`v2/internal/core/runner/pipeline.go:303-312`). Give it its own plain reason, not mailed.
+10. A night missed because the server was off gets the AAM-RUN-03 "time limit" title (`v2/internal/notify/notify.go:618-622`, faultCodeForRun). Use AAM-RUN-06 or a "server was off" code when `!schedule.QueuedInTime`. Mind P201 and P225 (night counting).
+11. `aam status` shows "next due <tomorrow>" during the 3-minute startup grace when a catch-up is pending. The wording is misleading; say that a catch-up is pending.
 
 Order: 2, 3, 4, 5, 6 (by what the client sees most). Start after the client has used 2.1 for 1-2 weeks.
 

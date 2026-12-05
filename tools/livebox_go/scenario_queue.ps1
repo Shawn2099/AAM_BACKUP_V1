@@ -264,7 +264,9 @@ foreach ($ln in $lanes) {
     $wall = [int]($t1 - $t0).TotalSeconds
     $verdict = "ok"
     if ($code -eq 3) { $verdict = "FAIL checks (exit 3, see REPORT.md)" }
-    elseif ($code -ne 0) { $verdict = "ERROR / did not run (exit $code)" }
+    elseif ($code -eq 1) { $verdict = "ran; simulator checks reported FAIL (judge from evidence)" }
+    elseif ($code -eq -999 -or -not (Test-Path (Join-Path $evPath "summary.json"))) { $verdict = "ERROR / did not run (exit $code)" }
+    elseif ($code -ne 0) { $verdict = "ERROR (exit $code, see the out and err files)" }
     Write-QLog ("LANE END   $($ln.Name) exit=$code wall=${wall}s verdict=$verdict ev=$evPath")
     Close-IdleSmb "after lane"
     $results += ("{0,-12} {1,-52} start={2} end={3} wall={4}s exit={5} {6}`r`n             ev={7}" -f $ln.Name, $ln.Title, $t0.ToString("HH:mm:ss"), $t1.ToString("HH:mm:ss"), $wall, $code, $verdict, $evPath)
