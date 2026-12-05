@@ -20,7 +20,8 @@ func winName(before, after string) []uint16 {
 
 // #97: the weekly check skips what the nightly pass skips. A lone surrogate (os.ReadDir gives its WTF-8 bytes) is
 // listed in the form rclone logs and filters it, each bad byte as U+FFFD (#61). A file with a bare device name such
-// as NUL is listed on a NAS only (#62); a folder named so, and CON.txt, are not bad names.
+// as NUL is listed on a NAS only (#62); a folder named so, and CON.txt, are not bad names. A valid name with three
+// U+FFFD is not a bad name (P273).
 func TestOddNamesSurrogateAndDeviceNames(t *testing.T) {
 	root := t.TempDir()
 	long := func(p string) string { return `\\?\` + p }
@@ -35,10 +36,16 @@ func TestOddNamesSurrogateAndDeviceNames(t *testing.T) {
 		}
 		syscall.CloseHandle(h)
 	}
-	if err := os.Mkdir(long(filepath.Join(root, "Aux")), 0o755); err != nil {
-		t.Fatal(err)
+	// A valid name holding three U+FFFD characters is not a lone surrogate (P273): the nightly pass copies it, so it is
+	// not listed, and a folder named so is entered (its own bad name inside is listed).
+	const fffd3 = "���"
+	for _, d := range []string{"Aux", "f" + fffd3 + "g"} {
+		if err := os.Mkdir(long(filepath.Join(root, d)), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
-	for _, f := range []string{"one �.txt", "NUL", filepath.Join("Aux", "in.txt"), "CON.txt"} {
+	for _, f := range []string{"one �.txt", "NUL", filepath.Join("Aux", "in.txt"), "CON.txt", "x" + fffd3 + "y.txt",
+		filepath.Join("f"+fffd3+"g", "in.")} {
 		if err := os.WriteFile(long(filepath.Join(root, f)), []byte("x"), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -48,8 +55,8 @@ func TestOddNamesSurrogateAndDeviceNames(t *testing.T) {
 		nas  bool
 		want []OddName
 	}{
-		{true, []OddName{{"NUL", false}, {"a" + logged + "b.txt", false}, {"d" + logged + "r", true}}},
-		{false, []OddName{{"a" + logged + "b.txt", false}, {"d" + logged + "r", true}}},
+		{true, []OddName{{"NUL", false}, {"a" + logged + "b.txt", false}, {"d" + logged + "r", true}, {"f" + fffd3 + "g/in.", false}}},
+		{false, []OddName{{"a" + logged + "b.txt", false}, {"d" + logged + "r", true}, {"f" + fffd3 + "g/in.", false}}},
 	} {
 		got, err := OddNames(context.Background(), root, c.nas)
 		if err != nil {

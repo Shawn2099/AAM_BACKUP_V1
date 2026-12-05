@@ -45,7 +45,7 @@ func UnsupportedName(path string) bool {
 		if seg == "" || seg == "." || seg == ".." {
 			continue
 		}
-		if last := seg[len(seg)-1]; last == '.' || last == ' ' {
+		if finalDotOrSpace(seg) {
 			return true
 		}
 		if strings.Contains(seg, loneSurrogate) {
@@ -53,6 +53,12 @@ func UnsupportedName(path string) bool {
 		}
 	}
 	return false
+}
+
+// finalDotOrSpace reports whether one name ends in a dot or a space.
+func finalDotOrSpace(name string) bool {
+	last := name[len(name)-1]
+	return last == '.' || last == ' '
 }
 
 // ReservedDeviceName reports whether one name (not a path) is a bare Windows device name: NUL, CON, PRN, AUX,
@@ -105,12 +111,17 @@ func LoggedName(name string) string {
 	return b.String()
 }
 
-// SkippedSourceName reports whether one source entry, by its own name as os.ReadDir gives it, is a bad name that the
-// nightly pass skips, so the weekly check must skip it too (#97): a name UnsupportedName matches in its logged form
-// (a final dot or space, a lone surrogate), or on a NAS (nas true) a file with a bare device name (#62). A folder
-// with a device name is not one (see UnsupportedName).
+// SkippedSourceName reports whether one source entry, by its own raw name as os.ReadDir gives it, is a bad name that
+// the nightly pass skips, so the weekly check may skip it too (#97, P273). The decision is made on the raw name, never
+// on its logged form: a name that is not valid UTF-8 (a lone surrogate, which os.ReadDir gives as WTF-8 bytes) or a
+// name ending in a dot or a space. A valid name that merely holds U+FFFD characters is copied by the nightly pass and
+// must be checked, even though its logged form looks like a lone surrogate. On a NAS (nas true) a file with a bare
+// device name is one too (#62). A folder with a device name is not one (see UnsupportedName).
 func SkippedSourceName(name string, folder, nas bool) bool {
-	if UnsupportedName(LoggedName(name)) {
+	if name == "" || name == "." || name == ".." {
+		return false
+	}
+	if !utf8.ValidString(name) || finalDotOrSpace(name) {
 		return true
 	}
 	return nas && !folder && ReservedDeviceName(name)

@@ -115,6 +115,13 @@ func TestSkippedSourceName(t *testing.T) {
 		{"d" + sur + "r", true, true, true, "d���r"},
 		{"two" + sur + sur, false, false, true, "two" + strings.Repeat("�", 6)},
 		{"one �.txt", false, true, false, "one �.txt"}, // a legal character
+		// A valid name that holds three U+FFFD characters is copied by the nightly pass (rclone v1.76.0 opens it), so
+		// the weekly check must compare it: only a raw name that is not valid UTF-8 is a lone surrogate.
+		{"x���y.txt", false, false, false, "x���y.txt"},
+		{"x���y.txt", false, true, false, "x���y.txt"},
+		{"d���r", true, true, false, "d���r"},
+		{"���", false, false, false, "���"},
+		{"x���.", false, false, true, "x���."}, // still a final dot
 		{"trailing dot.", false, false, true, "trailing dot."},
 		{"dir space ", true, false, true, "dir space "},
 		{"NUL", false, true, true, "NUL"},

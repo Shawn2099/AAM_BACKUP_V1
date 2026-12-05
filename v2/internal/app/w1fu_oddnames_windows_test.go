@@ -74,4 +74,29 @@ func TestW1FU_97_AuditExcludeSkipsLoneSurrogateWithRealRclone(t *testing.T) {
 	if exit := check("--exclude-from", ex); exit != 0 {
 		t.Fatalf("check with the exclude list %q: exit %d, want 0", list, exit)
 	}
+
+	// P273: a valid name that holds three U+FFFD characters is copied by the nightly pass, so the weekly check must
+	// compare it. Missing at the destination, it is a difference even with the exclude list.
+	fffd := filepath.Join(src, "x���y.txt")
+	if err := os.WriteFile(fffd, []byte("data"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if odd, err = auditOddNames(context.Background(), src, true); err != nil || len(odd) != 2 {
+		t.Fatalf("auditOddNames with the U+FFFD name = %+v (%v), want only the file and the folder", odd, err)
+	}
+	if list, err = rclone.BuildExcludeList(odd); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ex, list, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if exit := check("--exclude-from", ex); exit == 0 {
+		t.Fatalf("check with the exclude list %q and the U+FFFD name missing at the destination: exit 0, want a difference", list)
+	}
+	if err := os.WriteFile(filepath.Join(dst, filepath.Base(fffd)), []byte("data"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if exit := check("--exclude-from", ex); exit != 0 {
+		t.Fatalf("check with the exclude list %q and the U+FFFD name copied: exit %d, want 0", list, exit)
+	}
 }
