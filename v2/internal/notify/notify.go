@@ -386,7 +386,7 @@ func (n *Notifier) closeMatchingForRun(ctx context.Context, run store.Run, info 
 	if err != nil {
 		return err
 	}
-	if targetPtr != nil && run.Job == "backup" && run.FY != "" {
+	if targetPtr != nil && run.Job == "backup" && (run.FY != "" || WholeDriveRow(run, n.cfg())) {
 		// The year-folder incidents have no target (one per year for every destination, P192): a pass of either
 		// destination may close them.
 		all, err := n.d.DB.OpenIncidents(ctx, nil)
@@ -425,6 +425,8 @@ func (n *Notifier) closeMatchingForRun(ctx context.Context, run store.Run, info 
 		Status:   status.Status(run.Status),
 		Mode:     mode,
 		Verdicts: verdicts,
+		// #114: a whole-folder row has no year; an incident keyed by a year before the switch must still close.
+		WholeFolder: WholeDriveRow(run, n.cfg()),
 	}
 	// A backup pass on a check night carries the weekly full check in detail.full_check (P118, P120); a clean
 	// one closes the audit incident of its destination and year.
@@ -438,7 +440,7 @@ func (n *Notifier) closeMatchingForRun(ctx context.Context, run store.Run, info 
 			continue
 		}
 		isTargetGuard := inc.Class == "blocked" && inc.Guard != nil && *inc.Guard == "TARGET"
-		if inc.FY != "" && inc.FY != run.FY && !isTargetGuard {
+		if inc.FY != "" && !status.SameYear(inc.FY, run.FY, out.WholeFolder) && !isTargetGuard {
 			continue
 		}
 		// weekly_audit rows ("Verify now") close audit incidents per occurrence (AuditEnd); a backup row closes
@@ -496,7 +498,7 @@ func (n *Notifier) releaseFollowups(ctx context.Context, run store.Run, info Run
 		all, err := n.d.DB.OpenIncidents(ctx, targetPtr)
 		if err == nil {
 			for _, inc := range all {
-				if inc.HeldUntil == nil || inc.FY != run.FY {
+				if inc.HeldUntil == nil || !status.SameYear(inc.FY, run.FY, WholeDriveRow(run, n.cfg())) {
 					continue
 				}
 				_ = n.d.DB.Write(ctx, func(tx *store.Tx) error {
