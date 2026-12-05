@@ -59,6 +59,13 @@ func TestSettingsBoundaryValues(t *testing.T) {
 			if c.bad != "" && !strings.Contains(body, html.EscapeString(c.bad)) && !strings.Contains(c.key, "window") {
 				t.Errorf("the typed value %q is gone", c.bad)
 			}
+			// An error inside a closed fold-out would be out of sight: its fold-out is open.
+			if c.key == "cloud.max_hours" {
+				i := strings.Index(body, `name="cloud.max_hours"`)
+				if d := strings.LastIndex(body[:i], "<details"); d < 0 || !strings.HasPrefix(body[d:], "<details open>") {
+					t.Error("the Advanced Settings with the error are closed")
+				}
+			}
 			if c.good == "" {
 				return
 			}

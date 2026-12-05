@@ -5,6 +5,7 @@ package web
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -160,9 +161,13 @@ func TestEveryButtonAsAdminAndUser(t *testing.T) {
 			w.do(t, p.sess, get, "/reports", nil, http.StatusOK, "Reports")
 			w.do(t, p.sess, get, "/runs", nil, http.StatusOK, "Backup History")
 
-			// Account: a wrong current password, then Log Out.
+			// Account: a wrong current password, then Log Out, which ends the cookie.
 			w.do(t, p.sess, post, "/account/password", url.Values{"current": {"x"}, "new": {"y"}, "confirm": {"y"}},
 				http.StatusUnprocessableEntity, "The current password is wrong.")
+			cookie := hdCookie(w.hdE, p.sess)
+			w.withCookie(t, cookie, post, "/logout", http.StatusSeeOther, "/login")
+			w.audited(t, auditLogout, p.name)
+			w.withCookie(t, cookie, get, "/status", http.StatusSeeOther, "/login")
 		})
 	}
 
@@ -218,6 +223,48 @@ func TestEveryButtonAsAdminAndUser(t *testing.T) {
 		}
 	})
 
+	t.Run("users, reset cookie, password, folder", func(t *testing.T) {
+		w := e2eNew(t)
+		token := func(path string) string {
+			m := p281TokenRe.FindStringSubmatch(w.do(t, hdAdmin, get, path, nil, http.StatusOK, "token"))
+			if m == nil {
+				t.Fatalf("%s: no form token", path)
+			}
+			return m[1]
+		}
+		const pw = "button test words 41"
+		w.do(t, hdAdmin, post, "/users/add", url.Values{"token": {token("/users")}, "name": {"Meera"},
+			"password": {pw}, "confirm": {pw}}, http.StatusSeeOther, "/users?done=added")
+		w.do(t, hdAdmin, get, "/users?done=added", nil, http.StatusOK, `class="done"`)
+		w.audited(t, store.ActionUserCreate, "Admin")
+		u, err := w.env.DB.UserByNameKey(context.Background(), "User")
+		if err != nil {
+			t.Fatal(err)
+		}
+		base := "/users/" + hdID(u.ID)
+		old := hdCookie(w.hdE, hdViewer)
+		w.do(t, hdAdmin, post, base+"/reset", url.Values{"token": {token(base + "/reset")}, "password": {pw}, "confirm": {pw}},
+			http.StatusSeeOther, "/users?done=reset")
+		w.audited(t, store.ActionUserPassword, "Admin")
+		w.withCookie(t, old, get, "/status", http.StatusSeeOther, "why=ended")
+		w.do(t, hdAdmin, post, base+"/rename", url.Values{"token": {token(base + "/rename")}, "name": {"Anil"}},
+			http.StatusSeeOther, "/users?done=renamed")
+		w.audited(t, store.ActionUserRename, "Admin")
+		if _, err := w.env.DB.UserByNameKey(context.Background(), "Anil"); err != nil {
+			t.Errorf("the renamed user is not stored: %v", err)
+		}
+
+		w.do(t, hdAdmin, get, "/settings?use_source="+url.QueryEscape(t.TempDir()), nil, http.StatusOK, "Source Folder")
+
+		_, userHash := intWebPHCs(t)
+		seedUser(t, w.env.DB, "Ravi", roleViewer, userHash)
+		ravi := userCookie(w.env.DB, w.key, "Ravi", w.now)
+		w.withCookie(t, ravi, post, "/account/password", http.StatusSeeOther, "/login?done=password_changed",
+			url.Values{"current": {intWebViewerPW}, "new": {pw}, "confirm": {pw}})
+		w.audited(t, store.ActionUserPassword, "Ravi")
+		w.withCookie(t, ravi, get, "/status", http.StatusSeeOther, "/login")
+	})
+
 	t.Run("Admin only", func(t *testing.T) {
 		w := e2eNew(t)
 		for _, path := range []string{"/settings", "/settings/secret", "/settings/restart", "/settings/check",
@@ -250,4 +297,25 @@ func TestEveryButtonAsAdminAndUser(t *testing.T) {
 		w.audited(t, auditRestart, "Admin")
 		w.do(t, hdAdmin, post, "/settings/restart", nil, http.StatusSeeOther, restartingPath)
 	})
+}
+
+// withCookie sends a request with exactly this session cookie and wants the status and the target of the redirect.
+func (w *e2eWorld) withCookie(t *testing.T, c *http.Cookie, method, path string, code int, want string, form ...url.Values) {
+	t.Helper()
+	var body io.Reader
+	if len(form) > 0 {
+		body = strings.NewReader(form[0].Encode())
+	}
+	req := httptest.NewRequest(method, "https://"+srvHost+path, body)
+	req.AddCookie(c)
+	if method == http.MethodPost {
+		for k, v := range hdFormHdr {
+			req.Header.Set(k, v)
+		}
+	}
+	rec := httptest.NewRecorder()
+	w.srv.Handler().ServeHTTP(rec, req)
+	if loc := rec.Header().Get("Location"); rec.Code != code || !strings.Contains(loc, want) {
+		t.Errorf("%s %s with the cookie: %d %q, want %d %q", method, path, rec.Code, loc, code, want)
+	}
 }

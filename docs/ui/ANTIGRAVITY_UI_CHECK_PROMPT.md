@@ -25,9 +25,9 @@ Never write a password value into your report or a screenshot. 10 wrong logins i
 The backup runner in the demo is a fake. Check the answer of the page, not an effect:
 - **Run Backup Now** and **Verify Now** show the success message. No run starts and no row appears in Backup History.
   A second press is not refused with "already waiting or running".
-- **Email Weekly Report** and **Email Monthly Report** go to the status page. No email is sent, the page does not
-  change to Waiting or Sent, and the 10 minute limit does not start.
-- **Approve** on a decision page cannot apply the decision. It shows a program error page. Test the confirm page and
+- **Email Weekly Report** and **Email Monthly Report** go to the status page. No email is sent, the page keeps saying
+  "AAM Backup did not send this report yet.", and the 10 minute limit does not start.
+- **Approve** on a decision page cannot apply the decision. It shows "AAM Backup had an unexpected error (AAM-SYS-13)". Test the confirm page and
   its texts, not the result.
 - **Check Now** and **Send Test Email** show made-up results. Their waiting times (30 s and 60 s) do work.
 - **Restart** does nothing. The program keeps running.
@@ -41,7 +41,8 @@ Do every item as Admin, then as User, then the Dashboard and Account once as Pri
 - Dashboard: Run Backup Now and Verify Now for each target, every link, every card button, the four report buttons.
   There is no daily report.
 - Backup History: each filter, several details, and `/runs/999999`.
-- Problems: every decision button to its confirm page, then Approve, and the way back.
+- Problems: every decision button to its confirm page, then Approve, and the way back. The default state has no
+  decision. Ask the person who runs the demo to restart it with `-State d18_new_destination` for this part.
 - Reports: the list, each download, both report email status pages.
 - My Account: change the password with a wrong current password, a short one and two different new ones.
 - Admin only: Settings (every field, "Advanced settings", save good and bad values), Change Folder, the two secret

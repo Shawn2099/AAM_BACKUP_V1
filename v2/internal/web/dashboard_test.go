@@ -195,7 +195,7 @@ func dsStates() []dsState {
 				d.good(1, 1, y, "cloud")
 				d.run("nas", "FY26-27", "FAILED", "fault", "AAM-DST-11", d.at(1, 20), `{"free_bytes":2147483648}`)
 				d.incident("AAM-DST-11", "nas", "FY26-27", "",
-					`{"free":"2.0 GiB","needed":"5.0 GiB","fy":"FY26-27","last_good":"16 Nov"}`)
+					`{"free":"2.0 GiB","needed":"5.0 GiB","fy":"FY26-27"}`)
 			}},
 		{name: "d20_check_differences", headline: headAttention, seed: func(d dsEnv) {
 			d.good(3, 2, y, both...)
