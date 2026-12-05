@@ -38,7 +38,7 @@ const supportBundleUsage = "Usage: aam support-bundle [--out DIR] [--no-filename
 func cmdSupportBundle(env Env, args []string) int {
 	fs := flag.NewFlagSet("support-bundle", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	outDir := fs.String("out", "", "folder for the zip (default Root\\support)")
+	outDir := fs.String("out", "", "folder for the zip file (default: Root\\support)")
 	noNames := fs.Bool("no-filenames", false, "do not put the names of client files and folders in the bundle")
 	if err := parseFlags(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
