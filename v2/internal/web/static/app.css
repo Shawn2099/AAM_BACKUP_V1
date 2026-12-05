@@ -554,3 +554,24 @@ input[type="text"], input[type="password"], textarea, select { min-height: 44px;
 .icon { width: 1.1em; height: 1.1em; flex: none; vertical-align: -0.15em; }
 .table-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
 table.runs th, table.runs td, table.history th, table.history td { padding: 0.7rem 0.8rem; }
+
+/* other pages */
+.rp-list { list-style: none; margin: 0; padding: 0; }
+.rp-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.6rem 0; border-top: 1px solid var(--line); }
+.rp-label { font-weight: 600; }
+.rp-link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 4.5rem; padding: 0 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--fg); font-weight: 600; text-decoration: none; }
+.rs-page { align-items: start; }
+.rs-page p, .rs-page li { overflow-wrap: anywhere; }
+.rs-page code, .msg-command code { font-family: ui-monospace, Consolas, monospace; font-size: 1rem; overflow-wrap: anywhere; }
+.rs-path, .msg-command code { display: block; margin-top: 0.35rem; padding: 0.6rem 0.8rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
+.rs-page ol { padding-left: 1.5rem; }
+.rs-page li { margin-bottom: 0.5rem; }
+.rs-warn { display: flex; gap: 0.6rem; align-items: center; padding: 0.5rem 0.8rem; border: 1px solid var(--error-line); border-radius: 8px; background: var(--error-bg); color: var(--error); font-weight: 600; }
+.auth-card, .msg-card { max-width: 32rem; margin: 2rem auto; padding: 2rem; overflow-wrap: anywhere; }
+.auth-card h1, .msg-card h1 { margin-top: 0; }
+.auth-form input[type="password"] { max-width: none; }
+.auth-form button { width: 100%; margin-top: 1rem; }
+.msg-icon { width: 3.5rem; height: 3.5rem; padding: 0.8rem; margin-bottom: 1rem; border-radius: 12px; background: var(--run-bg); color: var(--run); }
+.msg-icon-warn { background: var(--error-bg); color: var(--error); }
+.msg-card .msg-icon { display: block; }
+.msg-action a { display: flex; align-items: center; justify-content: center; min-height: 44px; margin-top: 1.25rem; padding: 0.5rem 1rem; border-radius: 8px; background: var(--accent); color: var(--accent-fg); font-weight: 600; text-align: center; text-decoration: none; }
