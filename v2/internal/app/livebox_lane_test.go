@@ -785,15 +785,15 @@ func (l *lbLane) retention() {
 	if fi, err := os.Stat(l.env.Paths.DB()); err == nil {
 		dbSize = fi.Size()
 	}
-	c := livebox.Check{ID: "GO-RET-01", Verdict: livebox.Pass, Expected: "run_logs older than 90 days are purged (the product does not run that step)",
+	c := livebox.Check{ID: "GO-RET-01", Verdict: livebox.Pass, Expected: "run_logs older than 90 days are purged by the 05:00 maintenance (runlog.PurgeOlderThan keeps a folder that is exactly 90 days old and removes it the next day)",
 		Observed: map[string]any{"oldest_run_logs_day": oldest, "run_log_days": len(entries), "db_bytes": dbSize}}
 	if oldest != "" {
-		if t, err := time.ParseInLocation("2006-01-02", oldest, lbIST()); err == nil && l.env.Clock.Now().Sub(t) > 90*24*time.Hour {
+		if livebox.RunLogsPastRetention(oldest, l.env.Clock.Now(), 90) {
 			if l.st.RetKnown {
 				c.Verdict = livebox.Known
 			} else {
 				c.Verdict = livebox.Finding
-				c.Evidence = []string{"run_logs of " + oldest + " is older than 90 days and is still there: maint.Run does not call the purge steps"}
+				c.Evidence = []string{"run_logs of " + oldest + " is 91 or more days old and is still there after the maintenance run: the purge step did not remove it"}
 				l.st.RetKnown = true
 			}
 		}

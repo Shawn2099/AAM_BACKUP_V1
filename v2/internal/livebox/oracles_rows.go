@@ -193,6 +193,15 @@ func matchFullChecks(day string, passes []PlannedPass, runs []store.Run) (violat
 		}
 		rec, ok := verify.ParseFullCheckRecord(r.ScheduledFor, r.DetailJSON)
 		switch {
+		case want && !ok && nothingToDo(r):
+			// The year was empty at both ends: the pass ends at the guard (core/runner/measure.go, nothing_to_do),
+			// before the check step, so it owes and records no check. Not a missing check (first fill of a new FY folder).
+			observed = append(observed, k+" nothing_to_do, no full_check owed")
+		case !want && ok && rec.Ran && containsString(HealthyFullCheck, rec.Result) && fullCheckDueReason(r.DetailJSON) == verify.DueMissedNight && onlyEmptyBefore(runs, r):
+			// P224: the earlier nothing_to_do row of this destination and year left the check night without a
+			// record (FullCheckDue: a row on the check night itself counts), so the first backup with content
+			// catches the check up. Only when every earlier row of the pair ended nothing_to_do.
+			observed = append(observed, fmt.Sprintf("%s full_check ran=%v %s (check_missed catch-up after nothing_to_do)", k, rec.Ran, rec.Result))
 		case !want && ok:
 			observed = append(observed, fmt.Sprintf("%s full_check ran=%v %s", k, rec.Ran, rec.Result))
 			violations = append(violations, fmt.Sprintf("%s: backup row %d %s has a full_check (ran=%v result=%q why=%q) on a night that is not a check night",
@@ -210,6 +219,37 @@ func matchFullChecks(day string, passes []PlannedPass, runs []store.Run) (violat
 		}
 	}
 	return violations, expected, observed
+}
+
+// nothingToDo reports whether the row ended with status_reason nothing_to_do.
+func nothingToDo(r store.Run) bool { return r.StatusReason != nil && *r.StatusReason == "nothing_to_do" }
+
+// fullCheckDueReason reads detail.full_check_due (why the runner decided a check was due), "" when absent.
+func fullCheckDueReason(detailJSON string) string {
+	var d struct {
+		Due string `json:"full_check_due"`
+	}
+	if detailJSON == "" || json.Unmarshal([]byte(detailJSON), &d) != nil {
+		return ""
+	}
+	return d.Due
+}
+
+// onlyEmptyBefore reports whether r is the first backup with content of its destination and year: it has at
+// least one earlier backup row (lower id) of the same target and FY, and every one ended nothing_to_do (the year
+// folder was empty at both ends, for example a new FY folder the user has not filled yet).
+func onlyEmptyBefore(runs []store.Run, r store.Run) bool {
+	n := 0
+	for _, e := range runs {
+		if e.Job != "backup" || e.Target != r.Target || e.FY != r.FY || e.ID >= r.ID {
+			continue
+		}
+		if !nothingToDo(e) {
+			return false
+		}
+		n++
+	}
+	return n > 0
 }
 
 func containsString(list []string, s string) bool {
@@ -264,7 +304,9 @@ func RowsChecks(ctx context.Context, db *store.DB, day PlannedDay, now time.Time
 			switch {
 			case r.Status != "SUCCESS":
 				idleViol = append(idleViol, fmt.Sprintf("row %d %s status %s on an idle night", r.ID, r.Target, r.Status))
-			case r.FilesTransferred == nil || *r.FilesTransferred != 0:
+			case r.FilesTransferred == nil || (*r.FilesTransferred != 0 && !onlyEmptyBefore(runs, r)):
+				// onlyEmptyBefore: the first fill of a new FY folder (every earlier row nothing_to_do) is real
+				// content to copy, not churn, even when the night itself is idle.
 				idleViol = append(idleViol, fmt.Sprintf("row %d %s transferred %s files on an idle night",
 					r.ID, r.Target, fmtInt64Ptr(r.FilesTransferred)))
 			}
