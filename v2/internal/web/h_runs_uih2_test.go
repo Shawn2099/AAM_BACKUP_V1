@@ -69,9 +69,17 @@ func TestUIH2_AuditRunDetailReadable(t *testing.T) {
 		return body
 	}
 
+	// A run that a User started names the User, never the Admin.
+	reason = ""
+	byUser := addAudit(status.Verified, "", `{"actor":"web:viewer","exit_code":0}`, "")
+	t.Run("started_by_user", func(t *testing.T) {
+		body := get(byUser)
+		hstWantContains(t, body, "Started By", ">User<")
+		hstWantAbsent(t, body, ">Admin</dd>", "web:viewer")
+	})
 	t.Run("trial_row_with_files", func(t *testing.T) {
 		body := get(trial)
-		hstWantContains(t, body, "Weekly Check", "AUDIT_FAILED", "Files that are different", ">8<", ">7<",
+		hstWantContains(t, body, "Weekly Check", "AUDIT_FAILED", "Files That Are Different", ">8<", ">7<",
 			"Folder\\new 01.xlsx (missing in the backup)", "Folder\\new 20.xlsx (missing in the backup)",
 			"and 6 more", "Full list: "+filepath.Join(dir, "diff.txt"), "Stopped By Force", ">Admin<")
 		hstWantAbsent(t, body, "new 21.xlsx", "same 01.doc", "old only in backup.txt")

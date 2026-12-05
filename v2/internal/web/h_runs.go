@@ -571,7 +571,7 @@ func otherRows(dj runJSON) []kv {
 		rows = append(rows, kv{"Stopped By Force", v})
 	}
 	if dj.ExitCode != nil {
-		rows = append(rows, kv{"Exit code", strconv.FormatInt(*dj.ExitCode, 10)})
+		rows = append(rows, kv{"Exit Code", strconv.FormatInt(*dj.ExitCode, 10)})
 	}
 	if dj.Shutdown != nil {
 		rows = append(rows, kv{"Turn-Off Requested", yesNo(dj.Shutdown.Requested)})
@@ -581,7 +581,7 @@ func otherRows(dj runJSON) []kv {
 			faults.FormatBytes(dj.FirstUpload.BytesTotal)})
 	}
 	if dj.MissedCount != nil {
-		rows = append(rows, kv{"Missed backups", strconv.FormatInt(*dj.MissedCount, 10)})
+		rows = append(rows, kv{"Missed Backups", strconv.FormatInt(*dj.MissedCount, 10)})
 	}
 	if dj.Actor != "" {
 		rows = append(rows, kv{"Started By", actorName(dj.Actor)})
@@ -607,8 +607,8 @@ func auditRows(a auditJSON, runDir string) (rows []kv, files []string, more int,
 	}
 	rows = append(rows,
 		kv{"Result", orText(a.Verdict)},
-		kv{"Files that are different", strconv.FormatInt(a.Differences, 10)},
-		kv{"Of these, changed after the last backup", strconv.FormatInt(a.Pending, 10)},
+		kv{"Files That Are Different", strconv.FormatInt(a.Differences, 10)},
+		kv{"Of These, Changed After The Last Backup", strconv.FormatInt(a.Pending, 10)},
 		kv{"Compared Both Ways", yesNo(!a.OneWay)},
 	)
 	if a.Note != "" {
