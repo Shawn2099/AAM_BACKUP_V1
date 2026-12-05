@@ -211,3 +211,22 @@ func TestV1_StatusHandlerWholeDriveEmptySource(t *testing.T) {
 	hstWantContains(t, body, "Yes, but something needs attention.", "Nothing to back up yet: the source folder is empty")
 	hstWantAbsent(t, body, "Yes. All backups are current.", "the folder  is empty")
 }
+
+// #99, through the real handler: an open report-mail incident (#56: class mail, kind NONE, no destination, as the
+// notifier stores it) is an amber "Open problem" row, not hidden.
+func TestV1_StatusHandlerReportMailIncident(t *testing.T) {
+	cfg, _ := hstConfig(t, "fy", false)
+	e := hstEnv(t, cfg, srvNow.Add(-48*time.Hour))
+	hstAddRun(t, e.env, hstRun{Status: string(status.Success), Started: srvNow.Add(-20 * time.Hour)})
+	hstAddRun(t, e.env, hstRun{FY: "FY27-28", Status: string(status.Success), Started: srvNow.Add(-20 * time.Hour)})
+	body := hstGet(t, e, "/status").Body.String()
+	hstWantContains(t, body, "Yes. All backups are current.")
+
+	inc := attInc("mail", string(faults.KindNone), faults.CodeMAIL02, "", "", "")
+	inc.Job = "weekly_report"
+	attIncident(t, e.env, inc)
+	body = hstGet(t, e, "/status").Body.String()
+	f, _ := faults.Lookup(faults.CodeMAIL02)
+	hstWantContains(t, body, "Yes, but something needs attention.", "Open problem", f.Title)
+	hstWantAbsent(t, body, "Yes. All backups are current.", "No. Action needed.")
+}

@@ -171,10 +171,13 @@ func buildHeroFY(in heroFYInput) heroFYResult {
 			continue
 		}
 		var c Colour
-		switch inc.Kind {
-		case "ACTION":
+		switch {
+		case inc.Kind == "ACTION":
 			c = ColourRed
-		case "WARNING":
+		case inc.Kind == "WARNING":
+			c = ColourAmber
+		case inc.Class == "mail":
+			// A report that could not be mailed (#56) is a dashboard-only incident (kind NONE): amber (#99).
 			c = ColourAmber
 		default:
 			continue

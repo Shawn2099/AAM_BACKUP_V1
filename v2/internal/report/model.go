@@ -208,6 +208,7 @@ var (
 	// are gone; migration 002 closes their open incidents.
 	attentionIncidentClasses = map[string]bool{
 		"locked": true, "shutdown": true, "names": true,
+		"mail": true, // #99: a report that could not be mailed (#56), a dashboard-only incident of kind NONE
 	}
 	// Open decisions listed for the owner (16 s6.4).
 	decisionClasses = map[string]bool{
