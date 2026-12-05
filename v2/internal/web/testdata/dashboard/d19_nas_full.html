@@ -1,27 +1,3 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="refresh" content="30">
-<title>Dashboard - AAM Backup</title>
-<link rel="stylesheet" href="/static/app.css">
-</head>
-<body>
-<header class="top">
-<span class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 4.500-3.500 7.500-8 9-4.500-1.500-8-4.500-8-9V6z"/></svg>AAM Backup</span>
-<nav aria-label="Main">
-<a href="/status" aria-current="page">Dashboard</a>
-<a href="/runs">Backup history</a>
-<a href="/decisions">Problems</a>
-<a href="/restore">Restore</a>
-<a href="/reports">Reports</a>
-<a href="/settings">Settings</a>
-</nav>
-<form method="post" action="/logout" class="logout">
-<button type="submit">Log out</button>
-</form>
-</header>
 <main>
 
 
@@ -39,6 +15,8 @@
 <article class="card dash-problem dash-tone-bad">
 <h3>NAS is full</h3>
 <p class="muted">The NAS · FY26-27 · Since 17 Nov</p>
+<p><strong>What happened:</strong> The NAS has 2.0 GiB of free space, but the next backup of FY26-27 needs about 40.0 GiB. AAM Backup did not start. This prevents the NAS from becoming full.</p>
+<p><strong>Is data at risk?</strong> Your backup on the NAS is safe. The NAS does not yet have the changes that you made after 16 Nov.</p>
 <ol>
 <li>Make more free space on the NAS, or add a disk. Do not delete the backup folders (the FY folders and _versions). AAM Backup removes old versions in _versions by itself when they are old enough.</li>
 <li>Then press Run backup now on the dashboard. If you are not sure what to delete, call support.</li>
@@ -179,5 +157,3 @@
 <footer class="muted">AAM Backup test · Last updated 09:30:00 IST</footer>
 
 </main>
-</body>
-</html>

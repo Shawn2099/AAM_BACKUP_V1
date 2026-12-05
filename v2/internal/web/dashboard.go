@@ -60,6 +60,7 @@ type destFacts struct {
 	CurrentRed bool   // the row that receives new files (this year, or the whole folder) was tried and is red
 	HasGood    bool   // at least one good backup
 	Tried      bool   // at least one finished backup row
+	Untried    bool   // a folder that no backup has tried yet; its row does not make the destination "Failed"
 	Backup     string // "RUNNING", "QUEUED" or ""
 	Audit      string
 }
@@ -79,6 +80,10 @@ func destFactsOf(t string, cfg *config.Config, now time.Time, hero Hero, runs []
 		}
 		if r.Kind == "off" {
 			f.Off, f.Worst = true, ColourOff
+			continue
+		}
+		if untried(r, runs) {
+			f.Untried = true
 			continue
 		}
 		f.Worst = worseColour(f.Worst, r.Colour)
@@ -108,6 +113,12 @@ func destFactsOf(t string, cfg *config.Config, now time.Time, hero Hero, runs []
 		}
 	}
 	return f
+}
+
+// untried reports a "Not backed up yet" row with no finished backup in its scope (a new year on 1 April).
+func untried(r HeroRow, runs []store.Run) bool {
+	sc := scope{target: r.Target, fy: r.FY, anyFY: r.Kind != "fy"}
+	return r.Text == "Not backed up yet" && latestGood(sc, runs) == nil && newestTerminal(sc, runs) == nil
 }
 
 // headline is the answer at the top of the page.
@@ -396,7 +407,7 @@ var wireRank = map[string]int{"none": 0, "manual": 1, "ok": 2, "run": 3, "warn":
 
 func wireClass(f destFacts, c Colour) string {
 	switch {
-	case f.Off || f.notYet():
+	case f.Off || f.notYet() || (f.Untried && c == ColourGreen):
 		return "none"
 	case f.Backup == string(status.Running):
 		return "run"
@@ -441,7 +452,7 @@ func destCardOf(cfg *config.Config, now time.Time, f destFacts, hero Hero, runs 
 		c.Chip = chip{"run", "run", "Waits"}
 	case f.Audit == string(status.Running):
 		c.Chip = chip{"run", "run", "Check runs now"}
-	case f.notYet():
+	case f.notYet() || (f.Untried && f.Worst == ColourGreen):
 		c.Chip = notYetChip
 	}
 	for _, r := range hero.Rows {
@@ -537,7 +548,7 @@ func buildMap(cfg *config.Config, now time.Time, facts []destFacts, hero Hero, r
 				continue
 			}
 			for _, f := range facts {
-				if f.Target != r.Target {
+				if f.Target != r.Target || untried(r, runs) {
 					continue
 				}
 				if c := wireClass(f, r.Colour); wireRank[c] > wireRank[class] {

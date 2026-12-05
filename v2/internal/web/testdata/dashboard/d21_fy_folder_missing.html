@@ -1,27 +1,3 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="refresh" content="30">
-<title>Dashboard - AAM Backup</title>
-<link rel="stylesheet" href="/static/app.css">
-</head>
-<body>
-<header class="top">
-<span class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 4.500-3.500 7.500-8 9-4.500-1.500-8-4.500-8-9V6z"/></svg>AAM Backup</span>
-<nav aria-label="Main">
-<a href="/status" aria-current="page">Dashboard</a>
-<a href="/runs">Backup history</a>
-<a href="/decisions">Problems</a>
-<a href="/restore">Restore</a>
-<a href="/reports">Reports</a>
-<a href="/settings">Settings</a>
-</nav>
-<form method="post" action="/logout" class="logout">
-<button type="submit">Log out</button>
-</form>
-</header>
 <main>
 
 
@@ -37,22 +13,24 @@
 <section class="dash-actions" aria-labelledby="decisions-title">
 <h2 id="decisions-title">Needs your action</h2>
 <article class="card dash-problem dash-tone-bad">
-<h3>The final backup of the previous financial year did not succeed</h3>
+<h3>Financial-year folder missing or renamed</h3>
 <p class="muted">The NAS · FY27-28 · Since 31 Mar</p>
+<p><strong>Is data at risk?</strong> Your backup of FY27-28 is safe. AAM Backup did not copy or delete anything. Files that you save in FY27-28 are not backed up until the folder is back.</p>
 <ol>
-<li>Open the dashboard. Fix the problem that the dashboard shows. Then press &#34;Try for 7 more days&#34; to try again. Or press &#34;Accept and stop backing up this folder&#34; if the missing changes are not important.</li>
-<li>If you are not sure, call support before you press a button.</li>
+<li>Find out what happened to as it was on the main server. If someone renamed it, give it its first name. A small change in capital letters or spaces is not a problem. If someone moved or deleted it, get it back.</li>
+<li>The next backup continues by itself, and you get one more email. AAM Backup never makes this folder again by itself. If you are not sure, call support.</li>
 </ol>
-<p class="muted">Fault code AAM-FY-01</p>
+<p class="muted">Fault code AAM-FY-05</p>
 </article>
 <article class="card dash-problem dash-tone-bad">
-<h3>The final backup of the previous financial year did not succeed</h3>
+<h3>Financial-year folder missing or renamed</h3>
 <p class="muted">The cloud · FY27-28 · Since 31 Mar</p>
+<p><strong>Is data at risk?</strong> Your backup of FY27-28 is safe. AAM Backup did not copy or delete anything. Files that you save in FY27-28 are not backed up until the folder is back.</p>
 <ol>
-<li>Open the dashboard. Fix the problem that the dashboard shows. Then press &#34;Try for 7 more days&#34; to try again. Or press &#34;Accept and stop backing up this folder&#34; if the missing changes are not important.</li>
-<li>If you are not sure, call support before you press a button.</li>
+<li>Find out what happened to as it was on the main server. If someone renamed it, give it its first name. A small change in capital letters or spaces is not a problem. If someone moved or deleted it, get it back.</li>
+<li>The next backup continues by itself, and you get one more email. AAM Backup never makes this folder again by itself. If you are not sure, call support.</li>
 </ol>
-<p class="muted">Fault code AAM-FY-01</p>
+<p class="muted">Fault code AAM-FY-05</p>
 </article>
 </section>
 <section class="dash-map" aria-label="Where your files go">
@@ -73,7 +51,7 @@
 </div>
 <div class="dash-wires dash-fan">
 <svg class="dash-n2" viewBox="0 0 60 172" preserveAspectRatio="none" fill="none" aria-hidden="true">
-<path class="dash-wire bad" d="M0 40 C32 40 28 86 60 86" vector-effect="non-scaling-stroke"/>
+<path class="dash-wire none" d="M0 40 C32 40 28 86 60 86" vector-effect="non-scaling-stroke"/>
 <path class="dash-wire bad" d="M0 132 C32 132 28 86 60 86" vector-effect="non-scaling-stroke"/>
 </svg>
 </div>
@@ -191,5 +169,3 @@
 <footer class="muted">AAM Backup test · Last updated 09:30:00 IST</footer>
 
 </main>
-</body>
-</html>

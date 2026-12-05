@@ -1,27 +1,3 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="refresh" content="30">
-<title>Dashboard - AAM Backup</title>
-<link rel="stylesheet" href="/static/app.css">
-</head>
-<body>
-<header class="top">
-<span class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 4.500-3.500 7.500-8 9-4.500-1.500-8-4.500-8-9V6z"/></svg>AAM Backup</span>
-<nav aria-label="Main">
-<a href="/status" aria-current="page">Dashboard</a>
-<a href="/runs">Backup history</a>
-<a href="/decisions">Problems</a>
-<a href="/restore">Restore</a>
-<a href="/reports">Reports</a>
-<a href="/settings">Settings</a>
-</nav>
-<form method="post" action="/logout" class="logout">
-<button type="submit">Log out</button>
-</form>
-</header>
 <main>
 
 
@@ -39,6 +15,7 @@
 <article class="card dash-problem dash-tone-bad">
 <h3>Many files were deleted from the backup (NAS)</h3>
 <p class="muted">The NAS · FY26-27 · Since 17 Nov</p>
+<p><strong>What happened:</strong> The NAS backup of FY26-27 removed 1,250 files from the backup. This is more than the limit of 500. Someone deleted, moved or renamed the files on the main server. Folders with the most deletions: Invoices (900), Scans (350)</p>
 <p><strong>Is data at risk?</strong> No, not yet. AAM Backup keeps the removed files for 90 days in the old versions of the backup. You can restore them.</p>
 <ol>
 <li>Ask your staff if they deleted or moved these files on purpose. If they did, do nothing.</li>
@@ -180,5 +157,3 @@
 <footer class="muted">AAM Backup test · Last updated 09:30:00 IST</footer>
 
 </main>
-</body>
-</html>

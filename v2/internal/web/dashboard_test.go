@@ -80,7 +80,8 @@ type dsState struct {
 	name     string
 	now      time.Time
 	mode     string // "" is fy
-	nas      string // NAS schedule override ("off")
+	nas      string // NAS schedule override ("off", "manual")
+	noNAS    bool
 	headline string
 	want     []string
 	seed     func(d dsEnv)
@@ -125,11 +126,11 @@ func dsStates() []dsState {
 			}
 			d.good(1, 1, y, both...)
 		}},
-		{name: "d06_clock", headline: headPaused, seed: func(d dsEnv) {
+		{name: "d06_clock", headline: headPaused, want: []string{"The clock of the main server is wrong"}, seed: func(d dsEnv) {
 			allGood(d)
 			attSet(d.t, d.env, store.KeyClockPause,
 				`{"paused":true,"since":"2026-11-18T02:00:00Z","kind":"SKEWED","last_check":"2026-11-18T03:00:00Z"}`)
-			attSet(d.t, d.env, store.KeyClockState, "SKEWED")
+			attSet(d.t, d.env, store.KeyClockLast, `{"result":"SKEWED","skew_s":7200}`)
 		}},
 		{name: "d07_first_april", now: dsApril, headline: headAttention, want: []string{"FY26-27"}, seed: allGood},
 		{name: "d08_old_year_held", now: dsApril, want: []string{"Try for 7 more days", "Accept and stop backing up this folder"},
@@ -155,6 +156,10 @@ func dsStates() []dsState {
 		}},
 		{name: "d11_nas_off", nas: "off", headline: headSafeOne, want: []string{`<div class="group off">`, `dash-wire none`},
 			seed: allGood},
+		{name: "x1_no_nas", noNAS: true, headline: headSafeOne, want: []string{"The NAS is not set up."},
+			seed: func(d dsEnv) { d.good(3, 1, y, "cloud") }},
+		{name: "x2_nas_manual", nas: "manual", headline: headSafeTwo,
+			want: []string{"Manual only", "Not planned", "dash-wire manual"}, seed: allGood},
 		{name: "d12_whole_folder", mode: "whole_drive", headline: headSafeTwo, want: []string{"The whole folder", "dash-n1"},
 			seed: func(d dsEnv) { d.good(3, 1, []string{""}, both...) }},
 		{name: "d13_files_skipped", headline: headAttention, seed: func(d dsEnv) {
@@ -185,7 +190,13 @@ func dsStates() []dsState {
 			attIncident(d.t, d.env, inc)
 		}},
 		{name: "d19_nas_full", headline: headAttention, want: []string{"AAM-DST-11"},
-			seed: failed("AAM-DST-11", "FAILED", "fault", "")},
+			seed: func(d dsEnv) {
+				d.good(3, 2, y, both...)
+				d.good(1, 1, y, "cloud")
+				d.run("nas", "FY26-27", "FAILED", "fault", "AAM-DST-11", d.at(1, 20), "")
+				d.incident("AAM-DST-11", "nas", "FY26-27", "",
+					`{"free":"2.0 GiB","needed":"40.0 GiB","fy":"FY26-27","last_good":"16 Nov"}`)
+			}},
 		{name: "d20_check_differences", headline: headAttention, seed: func(d dsEnv) {
 			d.good(3, 2, y, both...)
 			d.good(1, 1, y, "cloud")
@@ -194,8 +205,8 @@ func dsStates() []dsState {
 		{name: "d21_fy_folder_missing", now: dsApril, headline: headNoCopy, seed: func(d dsEnv) {
 			d.good(3, 2, []string{"FY27-28"}, both...)
 			for _, tg := range both {
-				d.run(tg, "FY27-28", "FAILED", "fault", "AAM-FY-01", d.at(1, 20), "")
-				d.incident("AAM-FY-01", tg, "FY27-28", "", "")
+				d.run(tg, "FY27-28", "FAILED", "fault", "AAM-FY-05", d.at(1, 20), "")
+				d.incident("AAM-FY-05", tg, "FY27-28", "", "")
 			}
 		}},
 		{name: "d22_partial", headline: headAttention, seed: func(d dsEnv) {
@@ -205,11 +216,12 @@ func dsStates() []dsState {
 		}},
 		{name: "d23_overdue", headline: headNoCopy, want: []string{"Not backed up for"},
 			seed: func(d dsEnv) { d.good(10, 8, y, both...) }},
-		{name: "d24_program_problem", headline: headAttention, want: []string{"AAM-SYS-03"},
-			seed: failed("AAM-SYS-03", "FAILED", "fault", "")},
+		{name: "d24_program_problem", headline: headAttention, want: []string{"AAM-SYS-05"},
+			seed: failed("AAM-SYS-05", "FAILED", "fault", "")},
 		{name: "d26_many_deleted", headline: headAttention, seed: func(d dsEnv) {
 			allGood(d)
-			d.incident("AAM-DEL-01", "nas", "FY26-27", "", "")
+			d.incident("AAM-DEL-01", "nas", "FY26-27", "",
+				`{"count":"1,250","allowance":"500","top_folders":"Invoices (900), Scans (350)","fy":"FY26-27"}`)
 		}},
 	}
 }
@@ -240,9 +252,9 @@ func TestDashboardStates(t *testing.T) {
 			if now.IsZero() {
 				now = dsNov
 			}
-			toml, _ := hstConfig(t, mode, true)
+			toml, _ := hstConfig(t, mode, !s.noNAS)
 			env := tempenv.New(t, tempenv.Options{Now: now, ConfigTOML: toml})
-			for _, tg := range []string{"cloud", "nas"} {
+			for _, tg := range targetNames(env.Config) {
 				attBaseline(t, env, tg, now)
 			}
 			installed := now.Add(-30 * 24 * time.Hour)
@@ -255,12 +267,14 @@ func TestDashboardStates(t *testing.T) {
 			// Fixed paths, so the page does not depend on the temp folder.
 			cfg := *env.Config
 			cfg.Source.Path = `D:\Accounts`
-			nas := *cfg.NAS
-			nas.Path = `\\NAS\backup`
-			if s.nas != "" {
-				nas.Schedule = s.nas
+			if cfg.NAS != nil {
+				nas := *cfg.NAS
+				nas.Path = `\\NAS\backup`
+				if s.nas != "" {
+					nas.Schedule = s.nas
+				}
+				cfg.NAS = &nas
 			}
-			cfg.NAS = &nas
 
 			page, err := statusPageFor(context.Background(), ServerDeps{Store: env.DB, Jobs: sched.Jobs}, &cfg, now,
 				slog.New(slog.NewTextHandler(io.Discard, nil)), roleAdmin, "")
@@ -283,7 +297,13 @@ func TestDashboardStates(t *testing.T) {
 			if m := dsInline.FindString(html); m != "" {
 				t.Errorf("page has %q: the content security policy forbids it", m)
 			}
-			goldens.Compare(t, "dashboard/"+s.name+".html", body)
+			// Only the page's own part: layout.html is shared with the other pages.
+			_, inner, ok := strings.Cut(html, "<main")
+			inner, _, ok2 := strings.Cut(inner, "</main>")
+			if !ok || !ok2 {
+				t.Fatal("page has no main element")
+			}
+			goldens.Compare(t, "dashboard/"+s.name+".html", []byte("<main"+inner+"</main>\n"))
 		})
 	}
 }
