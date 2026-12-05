@@ -4,11 +4,11 @@
 # and the occurrence must be re-run and end SUCCESS. A crash counts as one of the 3 SCM recovery restarts in 24 h
 # (recovery restarts at 60 s, 5 min, 15 min); do not repeat the Process mode more than twice a day.
 # Preconditions: 2.1 installed; test data present (t08 Generate set1, 6 GB) so the cloud run lasts several minutes;
-#   time 10:00-16:00; the last 24 h had no other kill/restart if you use -Mode Process.
-# Actions: Kill (-Mode Process|Service) then Observe. Both need -Confirm. Undo: nothing to undo; if the service does
+#   time 08:00-16:00; the last 24 h had no other kill/restart if you use -Mode Process.
+# -RateSeconds N (T8 combined): measure the uplink for N s during the same upload, then kill. Actions: Kill (-Mode Process|Service) then Observe. Both need -Confirm. Undo: nothing to undo; if the service does
 #   not come back by itself in 20 minutes, the script starts it and records that (that is a finding).
 param([Parameter(Mandatory)][ValidateSet('Kill', 'Observe')][string]$Action,
-      [ValidateSet('Process', 'Service')][string]$Mode = 'Process', [string]$Target = 'cloud', [int]$AfterSeconds = 90, [switch]$Confirm)
+      [ValidateSet('Process', 'Service')][string]$Mode = 'Process', [string]$Target = 'cloud', [int]$AfterSeconds = 90, [int]$RateSeconds = 0, [switch]$Confirm)
 . (Join-Path $PSScriptRoot 't21_lib.ps1')
 Assert-T21Elevated
 Assert-T21NotQuiet
@@ -25,7 +25,15 @@ switch ($Action) {
     $end = (Get-Date).AddMinutes(6); $seen = $false
     while ((Get-Date) -lt $end -and -not $seen) { Start-Sleep 5; if (Get-Process rclone -ErrorAction SilentlyContinue) { $seen = $true } }
     if (-not $seen) { throw 'rclone never started. Nothing killed. Check the test data and the run queue.' }
-    Start-Sleep $AfterSeconds
+    if ($RateSeconds -gt 0) {
+        # Combined with the cloud timing (T8): measure the uplink for $RateSeconds, then kill in the same upload.
+        $nics = Get-NetAdapterStatistics | Where-Object { $_.SentBytes -gt 0 }
+        $s0 = ($nics | Measure-Object SentBytes -Sum).Sum; $t0 = Get-Date
+        Start-Sleep $RateSeconds
+        $s1 = (Get-NetAdapterStatistics | Where-Object { $_.SentBytes -gt 0 } | Measure-Object SentBytes -Sum).Sum
+        $sec = ((Get-Date) - $t0).TotalSeconds; $mib = (($s1 - $s0) / 1MB) / $sec
+        Write-T21Log (("uplink rate over {0:N0} s (all adapters, includes other traffic): {1:N2} MiB/s = {2:N1} Mbit/s = {3:N1} GB/h" -f $sec, $mib, ($mib * 8.39), ($mib * 3600 / 1024)))
+    } else { Start-Sleep $AfterSeconds }
     Save-T21Snapshot -Label 'before_kill' | Out-Null
     Write-T21Log "rclone alive: $((Get-Process rclone -ErrorAction SilentlyContinue | Measure-Object).Count) process(es); killing at $((Get-Date).ToString('s'))"
     if ($Mode -eq 'Process') {

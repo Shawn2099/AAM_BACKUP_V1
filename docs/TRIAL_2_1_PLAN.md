@@ -23,34 +23,41 @@ Start only after 2.1 is built, its installer SHA-256 and `dist\aam.exe` SHA-256 
 
 ## Order and day-by-day schedule (box time)
 
-Install timing: nightly NAS 23:00, cloud after, both stop 06:00. The box is quiet 22:30 to 03:00. D1 is the day 2.1 is installed.
+Revised on the owner's request for speed: three days, and a same-day manual run ("Run backup now", `aam run backup --target ...`) wherever a night is not the thing under test. Only two things need a real night: the baseline (night 1) and the off-night (night 2). Nightly NAS 23:00, cloud after, both stop 06:00; the box is quiet 22:30 to 03:00. D1 is the day 2.1 is ready.
 
 | When | Test | Scripts |
 |---|---|---|
 | **D1** 07:00 | Morning check of the last 2.0.3 night | t00 |
-| D1 10:00 | **T1 upgrade 2.0.3 to 2.1** (window 10:00 to 12:30 start), post-checks | t00, t01, t01c |
+| D1 10:00 | **T1 upgrade 2.0.3 to 2.1** (start window 10:00 to 12:30), post-checks | t00, t01, t01c |
 | D1 11:00 | **T1b rollback to 2.0.3** (issue #27), post-checks on the 2.0.3 hash | t01b, t01c |
-| D1 12:15 | Upgrade again to 2.1 (`-ReplacePrev`), post-checks. 2.1 is now installed for the nights | t01, t01c |
-| D1 13:30 to 16:00 | **T2 wrong Gmail app password**: Break, Observe at +10 and +30 min, Restore, wait 10 min | t02 |
-| D1 17:30 | Evening gate (mail must work again). Night 1 runs on 2.1 untouched | t00 |
-| **D2** 07:00 | Day gate: **night 1 on 2.1 must be SUCCESS both**. This is the baseline night | t00 |
-| D2 10:00 | **T3 dashboard port busy**: Block, Observe at +1 and +10 min, Release | t03 |
-| D2 11:15 | **T6 NAS files deleted, moved, changed**: Prepare, Damage, Observe, Cleanup | t06 |
-| D2 13:00 | **T8 cloud timing**: Generate `set2` (5 GB), timed Run | t08 |
-| D2 14:30 | **T5 kill mid backup** (Process mode) on `set1` (6 GB): Kill, Observe at +5, +35, +60 min | t08 Generate, t05 |
-| D2 16:00 | **T8b cloud blocked mid-run** on `set3` (2 GB), Unblock, recovery run | t08, t08b |
-| D2 17:00 | Cleanup of all test data and Propagate (nas, cloud) before 18:00. Evening gate. Night 2 runs on 2.1 | t08, t00 |
-| **D3** 07:00 | Day gate: night 2 SUCCESS both (it carried the cleanup deletions and the earlier faults) | t00 |
-| D3 10:00 | **T7b wrong clock at boot** (owner OK): Set (reboot), Observe, Fix by 10:30 | t07b, t00 |
-| D3 11:00 | **T4 small full disk**: Create, Repoint, Run, Fill, Run, Free, Run, Restore, Destroy (done by 15:30) | t04 |
-| D3 15:30 | If D2 overran: T5 Service mode on `set4`, or the T7b skew mode (`-Mode Skew -Minutes 20`) | t05, t07b |
-| D3 17:30 | **T7a off night** (owner OK): Stop between 17:00 and 22:00. Box left alone, service and watchdog down | t07a |
-| **D4** 07:00 | T7a Start; Observe at +10 and +60 min. No backup may start in daytime, no mail for one night | t07a |
-| D4 night | Night 4: catch-up proof (backups run again normally) | none |
-| **D5** 07:00 | Day gate: night 4 SUCCESS both; weekly check caught up if due. Evidence archive | t00 |
-| After D5, only with the owner's OK | **T9 uninstall (LAST)** (issue #26) | t09 |
+| D1 12:15 | Upgrade again (`-ReplacePrev`), post-checks. 2.1 stays for the nights | t01, t01c |
+| D1 12:45 | **T3 port busy**: Block, Observe +1 and +10 min, Release (about 30 min) | t03 |
+| D1 13:45 | **T2 wrong Gmail password**: Break, Observe at +10 and +30 min | t02 |
+| D1 14:00 to 15:30 | **T6 NAS delete/move/change, proved the same day** with manual NAS runs (inside the T2 waiting time, see overlap) | t06 |
+| D1 15:30 | T2 Restore, then 10 min wait; `aam mail-test` | t02 |
+| D1 16:30 | Evening gate (mail works, no leftovers). **Night 1 = clean 2.1 baseline**, untouched | t00 |
+| **D2** 07:00 | Night-1 gate: SUCCESS on both targets, else stop | t00 |
+| D2 08:00 | **T8 + T5 combined, ONE run**: Generate `set1` (6 GB); timed cloud upload; record its rate; kill the service during the same upload; restart; the rerun finishes the upload (about 2 h on a slow uplink) | t08 Generate, t05 |
+| D2 10:30 | **T8b cloud blocked** mid-run on `set3` (2 GB), Unblock, recovery run (about 1 h) | t08, t08b |
+| D2 11:30 | Cleanup of the test data and Propagate (manual nas and cloud runs), about 30 min | t08 |
+| D2 12:15 | **T7b wrong-clock boot** (owner OK): Set (reboot), Observe, Fix. Set must start 10:00 to 14:00; box normal again by 13:00 | t07b, t00 |
+| D2 13:30 | **T4 small full disk**, all actions, done and restored by 17:00 | t04 |
+| D2 17:00 | Evening gate; evidence copy | t00 |
+| D2 17:30 | **T7a off-night** (owner OK): Stop between 17:00 and 22:00. Night 2 is the off-night (service and watchdog down) | t07a |
+| **D3** 07:00 | T7a Start. Observe at +10 and +60 min: MISSED rows, no daytime backup, no mail | t07a |
+| D3 08:00 | **Catch-up check, same day:** manual NAS and cloud runs must end SUCCESS (recovery after a missed night); evidence archive of night 1 and the off-night | t00 |
+| D3 after the archive | **T9 uninstall (LAST)**, only with the owner's OK | t09 |
 
-Why this order: the upgrade comes first (everything else tests the 2.1 build). Rollback is tested while no 2.1-only setting has been changed (the rollback refuses otherwise, P268), then 2.1 goes back on before the first night. Mail is broken and repaired on D1 so the later tests can rely on mail. Night 1 and night 2 are untouched or fully repaired, so two nights are real 2.1 baselines. The disruptive tests (clock reboot, disk repoint, off-night) come last, and the off-night is the final test before uninstall because it costs one night. Uninstall ends the trial. If D2 overruns, move T8b and T5 to D3 afternoon; never move anything into the evening.
+What this does not show: the scheduled catch-up after the off-night happens at 23:00 of D3, after the trial ends if T9 runs the same day. D3's manual runs prove the recovery path only. If the owner wants the real catch-up night, delay T9 to D4 07:00 (one extra night, no extra work).
+
+### What can overlap
+
+- **Overlap allowed:** the T2 waiting time (+10 and +30 min after Break) with T6 (manual NAS runs; no service restart; a mail failure does not touch the NAS pass).
+- **Back to back, no overlap:** T1, T1b and the re-upgrade (each stops the service). T3 stops and restarts the service, so do it before T2 Break, not during it. T2 Restore (file copy) restarts the service: do it when no T6 run is active.
+- **Never overlap:** T5, T8 and T8b with each other (one cloud run at a time); T7b (reboot) with anything; T4 (repoints the NAS) with T6 or Propagate.
+- **Manual runs, not nights:** T6, T4, T8, T8b, T5, Propagate and the D3 catch-up check.
+
+Why this order: upgrade first (everything tests the 2.1 build); rollback while no 2.1-only setting is changed (P268 refusal), then 2.1 back before night 1; quick D1 tests while the baseline night approaches; D2 starts only after a clean night 1. The cloud tests come before the clock reboot and the disk repoint, which restart or repoint the box. The off-night is last before the uninstall because it costs a night. If D2 overruns, move T4 to D3 after the T7a Start step; never run a test in the evening.
 
 ## Test cards
 
@@ -94,7 +101,7 @@ Each card: purpose, preconditions, steps, observe, PASS, undo, window, evidence.
 ### T4. Small full disk
 
 - **Purpose:** the real full-destination guard (AAM-DST-11 under 5 GiB free) and recovery, without touching `C:` or the real NAS. A full source or program-data volume stays UNIT-only (it would need the system or data drive).
-- **Preconditions:** non-system host drive with 14 GB free (default `E:\aam_t21\disk`); last night clean; no RUNNING row; 11:00 to 15:30; the owner knows the NAS destination is repointed to a local test share meanwhile.
+- **Preconditions:** non-system host drive with 14 GB free (default `E:\aam_t21\disk`); last night clean; no RUNNING row; start 13:30, restored by 17:00; the owner knows the NAS destination is repointed to a local test share meanwhile.
 - **Steps:** `t04_small_disk.ps1` actions in order, each `-Confirm`: `Create` (8 GB expandable VHDX as `V:`, local user `t21nas`, share `t21_small`); `Repoint` (saves `config.toml` and `secrets.dpapi`, changes `[nas]` path and username only, sets the NAS password by standard input, restarts the service); `Run` (expect SUCCESS); `Fill` (leaves about 3 GB free); `Run` (expect AAM-DST-11); `Free`; `Run` (expect SUCCESS); `Restore`; `Destroy`.
 - **Observe:** the fault code, the one mail, that the cloud pass the same night is unaffected, that nothing was deleted, that the third run recovers without any other action. If the first run is BLOCKED by a target-identity code (new destination, old marker record), note it and use `aam decide adopt_target --target nas`.
 - **PASS:** refusal under the floor, recovery after space returns, original NAS and config restored (hash compare in the log), one final manual run to the original NAS is SUCCESS.
@@ -103,8 +110,9 @@ Each card: purpose, preconditions, steps, observe, PASS, undo, window, evidence.
 ### T5. Stop AAM Backup during a running backup (issue #28)
 
 - **Purpose:** crash and stop with a real transfer in flight: the row ends ABANDONED, partial files are handled, the occurrence is re-run and ends SUCCESS.
-- **Preconditions:** test data present (T8 `Generate -Set set1`, 6 files of 1 GB); 10:00 to 16:00; no other kill in the last 24 h for Process mode (SCM recovery allows 3 restarts a day).
-- **Steps:** `t05_kill_mid_backup.ps1 -Action Kill -Mode Process -Confirm` (starts a cloud run, waits for `rclone.exe`, 90 s, kills the service process); `-Action Observe` at +5, +35, +60 min. Later, once, `-Mode Service` (Stop-Service) on `set4`.
+- **Combined with T8 (owner, speed):** one cloud upload gives the rate and the kill. `t08_cloud_timing.ps1 -Action Generate -Set set1 -Files 6 -FileMB 1024 -Confirm`, then `t05_kill_mid_backup.ps1 -Action Kill -Mode Process -RateSeconds 300 -Confirm`: it starts the cloud run, waits for `rclone.exe`, measures the uplink rate for 300 s (network adapter bytes sent, logged as MiB/s and GB/h), then kills the service process in the same upload. The rerun after the restart finishes the upload; its end time gives the total.
+- **Preconditions:** `set1` present (6 files of 1 GB); 08:00 to 16:00; no other kill in the last 24 h for Process mode (SCM recovery allows 3 restarts a day).
+- **Steps:** as above; `-Action Observe` at +5, +35, +60 min. Optional if time allows: `-Mode Service` (Stop-Service) once.
 - **Observe:** SCM recovery restarts the service in about 60 s (Event Log 7031); the killed row is ABANDONED (reason crash or stop), not left RUNNING; a new row for the same occurrence is queued (restart retry about 30 min, P219) and ends SUCCESS; no `.partial` leftovers at the destination; at most one mail.
 - **PASS:** as above, and the cloud copy matches (`rclone check` or the next audit).
 - **Undo:** none needed (if the service does not return in 20 min the script starts it and logs a FINDING). **Evidence:** `t21_kill_*`.
@@ -120,7 +128,7 @@ Each card: purpose, preconditions, steps, observe, PASS, undo, window, evidence.
 ### T7a. One planned off night (owner OK)
 
 - **Purpose:** row 2: MISSED recorded, nothing runs in daytime after the restart, one off night sends no mail, the next night catches up.
-- **Preconditions:** `-OwnerApproved`; last night SUCCESS; no RUNNING row; Stop between 17:00 and 22:00; Start next day 06:30 to 08:00.
+- **Preconditions:** `-OwnerApproved`; last night SUCCESS; no RUNNING row; Stop between 17:00 and 22:00; Start next day 06:30 to 08:00 (D3 07:00).
 - **Steps:** `t07a_off_night.ps1 -Action Stop -Confirm -OwnerApproved` (snapshot, watchdog task disabled so it does not restart the service, SYSTEM safety task at 08:30 that re-enables the watchdog and starts the service, `Stop-Service`); leave the box alone; `-Action Start -Confirm` at about 07:00; `-Action Observe` at +10 and +60 min and after the next night.
 - **Observe:** MISSED rows for both targets; no backup starting in daytime; no mail (2+ nights would give one AAM-SYS-03 mail); the next night SUCCESS.
 - **Undo:** the Start action (the safety task covers a forgotten one). **Evidence:** `t21_offnight_*`.
@@ -138,7 +146,7 @@ Each card: purpose, preconditions, steps, observe, PASS, undo, window, evidence.
 
 - **Purpose:** the first real GCS timing (row 12), to size a budget-stop night. Bucket and prefix are the trial's own (from `config.toml`), never the client's.
 - **Preconditions:** free space on the source drive (size + 2 GB) and on the NAS destination (size + 10 GB); cloud SUCCESS last night; 09:00 to 16:00.
-- **Steps:** `t08_cloud_timing.ps1 -Action Generate -Set set2 -Files 5 -FileMB 1024 -Confirm`; `-Action Run -Set set2 -Confirm` (use `t21_detached.ps1`); read the log line GB per hour. If the uplink is slow (over 2 h), generate a smaller set.
+- **Steps (combined with T5, see T5):** the rate comes from the `-RateSeconds` window of `t05 Kill`. The stand-alone `t08 -Action Run -Set <set>` timing stays available. If the uplink is slow, generate a smaller set.
 - **PASS:** run SUCCESS; GB per hour recorded; the estimate for a client night is written in the evidence: GB per hour times the cloud budget, and 366 GB divided by that.
 - **Undo:** `Cleanup` then `Propagate` the same day before 18:00. **Evidence:** `t21_cloud_*`.
 
@@ -153,7 +161,7 @@ Each card: purpose, preconditions, steps, observe, PASS, undo, window, evidence.
 ### T9. Uninstall (issue #26): LAST, owner OK needed
 
 - **Purpose:** uninstall removes only AAM Backup items and keeps data (`--keep-data`); the service account is kept (P248).
-- **Preconditions:** all other tests done, evidence copied off the box, last night SUCCESS, no RUNNING row, 10:00 to 14:00, **the owner's written OK**. It ends the trial (nightly backups stop until 2.1 is installed again). No purge variant is offered.
+- **Preconditions:** all other tests done, evidence copied off the box, the D3 catch-up manual runs SUCCESS, no RUNNING row, 10:00 to 14:00, **the owner's written OK**. It ends the trial (nightly backups stop until 2.1 is installed again). No purge variant is offered.
 - **Steps:** `t09_uninstall.ps1 -OwnerOk UNINSTALL-TRIAL-INSTALL -Confirm` (inventory before, `aam uninstall --keep-data`, inventory after and diff; `-ViaInno` runs the Inno uninstaller instead); later `-Action Verify`.
 - **PASS:** service, watchdog task, dashboard firewall rule, program folder gone; every other inventory line unchanged; `AamBackupSvc` (if present), `C:\ProgramData\AAM`, the source folder, the evidence folder and the lab services still there.
 - **Undo:** reinstall with the installer (data folder kept). **Evidence:** `t21_uninstall_*`, `t21_inventory_before_uninstall.txt`.
