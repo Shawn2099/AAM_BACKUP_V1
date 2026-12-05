@@ -639,9 +639,10 @@ func NightsLookBack(spec string, now time.Time) time.Time {
 // before the floor (the later of installedAt and d.Floor). A night counts as attempted when a row of that night
 // started in [due, next due), when its row is RUNNING or QUEUED while the service is alive, or when it is a
 // MISSED budget row that was queued in time (the night ran out of time, P201: AAM-RUN-03 handles it). It is not
-// attempted when it has no row, only a gap row, or only a MISSED budget row queued after the night's stop (a
-// service that started late, P223). "The server was off" and "the service was not running" cannot be told apart
-// in the rows; they are treated alike (the watchdog starts a stopped service, so only a server that is off
+// attempted when it has no row, only a gap row, or only a MISSED budget or QUEUED row queued after the night's stop
+// (a service that started late, P223; a QUEUED row is judged like the MISSED budget row it becomes, #112). A QUEUED
+// row queued in time stays an attempt even past its deadline, as its MISSED budget form does. "The server was off"
+// and "the service was not running" cannot be told apart in the rows; they are treated alike (the watchdog starts a stopped service, so only a server that is off
 // stays without a run). A row of any other kind in the night (FAILED, PARTIAL, a retry) is an attempt.
 func OffNights(d DestInput, now, installedAt time.Time, serviceAlive bool) []time.Time {
 	dues := dueTimes(d.Schedule, now, OffNightsWalk)
@@ -672,7 +673,10 @@ func OffNights(d DestInput, now, installedAt time.Time, serviceAlive bool) []tim
 			case !inNight:
 			case st == status.Retired:
 			case st == status.Missed && r.Reason == "gap":
-			case st == status.Missed && r.Reason == "budget" && !r.EnqueuedAt.IsZero() && !schedule.QueuedInTime(w, due, r.EnqueuedAt):
+			case (st == status.Queued || st == status.Missed && r.Reason == "budget") && !r.EnqueuedAt.IsZero() && !schedule.QueuedInTime(w, due, r.EnqueuedAt):
+				// Queued after the night's stop: a night not run (P225). A QUEUED row is judged like the MISSED budget
+				// row the runner turns it into (#112): the real service does not wake the runner when it queues, so the
+				// morning check may see either form, and the answer must not depend on which.
 			case (st == status.Running || st == status.Queued) && !serviceAlive:
 			default:
 				attempted = true

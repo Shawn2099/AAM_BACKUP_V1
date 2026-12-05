@@ -207,12 +207,21 @@ func TestRunMorningCheckQueuedBehindAnotherJob(t *testing.T) {
 	cloudDue := time.Date(2026, 12, 3, 3, 0, 0, 0, buildinfo.IST())
 	insertRun(t, r.env.DB, "nas", nasDue, nasDue, string(status.Running))
 	ctx := context.Background()
-	if err := r.env.DB.Write(ctx, func(tx *store.Tx) error {
+	// The tick queues the cloud row at its due time (enqueued_at 03:00, in time for the night, P225); r.env.DB's
+	// clock (10:00) would date it after the 06:00 stop, a service that started late.
+	r.now = cloudDue
+	db, err := r.db(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Write(ctx, func(tx *store.Tx) error {
 		_, err := tx.InsertRun(ctx, store.NewRun{Job: "backup", Target: "cloud", FY: "FY26-27", PassOrder: 1, Trigger: "scheduled", ScheduledFor: cloudDue, Status: string(status.Queued)})
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
+	_ = db.Close()
+	r.now = time.Date(2026, 12, 3, 7, 0, 0, 0, buildinfo.IST())
 	if err := sched.WriteHeartbeat(r.env.Paths, r.now.Add(-time.Minute), 999, "b1"); err != nil {
 		t.Fatal(err)
 	}
