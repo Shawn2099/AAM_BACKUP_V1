@@ -202,3 +202,78 @@ func pemDER(t *testing.T, certPEM []byte) []byte {
 	}
 	return blk.Bytes
 }
+
+// TestT1_WEB01ClosesAfterServiceRestart: the incident was raised by an earlier process (so the new serveDashboard
+// starts with no memory of it); a successful listen closes it and sends RESOLVED.
+func TestT1_WEB01ClosesAfterServiceRestart(t *testing.T) {
+	env := c20cEnv(t)
+	sink := c20cSink(t)
+	a := e2eACompose(t, env, sink, &c20cTarget{})
+	log := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	old := listenSettle
+	listenSettle = 300 * time.Millisecond
+	defer func() { listenSettle = old }()
+	ctx := t.Context()
+
+	// Process 1: the port is busy, the incident is raised and mailed.
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	cfg := *a.Config()
+	cfg.Dashboard.Listen = busy.Addr().String()
+	a.SetConfig(&cfg)
+	srv, cert, ok := a.dashboardSetup(log)
+	if !ok {
+		t.Fatal("dashboardSetup failed")
+	}
+	stop1, cancel1 := context.WithCancel(ctx)
+	done1 := make(chan struct{})
+	go func() {
+		defer close(done1)
+		serveDashboard(stop1, srv, cert, log, 20*time.Millisecond, a.dashAlerts(), nil, a.dashboardPort)
+	}()
+	waitFor(t, "the incident is raised", func() bool {
+		inc, _ := a.DB.GetIncident(ctx, webPortKey)
+		return inc != nil && inc.ClosedAt == nil
+	})
+	if !sink.Wait(10*time.Second, 1) {
+		t.Fatalf("no incident mail arrived")
+	}
+	waitFor(t, "the first mail is recorded", func() bool {
+		inc, _ := a.DB.GetIncident(ctx, webPortKey)
+		return inc != nil && inc.FirstMailedAt != nil
+	})
+	cancel1()
+	<-done1
+
+	// The admin frees the port and restarts the service: a new serveDashboard (raised == false) listens fine.
+	free, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg2 := *a.Config()
+	cfg2.Dashboard.Listen = free.Addr().String()
+	free.Close()
+	a.SetConfig(&cfg2)
+	srv2, cert2, ok := a.dashboardSetup(log)
+	if !ok {
+		t.Fatal("dashboardSetup 2 failed")
+	}
+	stop2, cancel2 := context.WithCancel(ctx)
+	done2 := make(chan struct{})
+	go func() {
+		defer close(done2)
+		serveDashboard(stop2, srv2, cert2, log, 20*time.Millisecond, a.dashAlerts(), nil, a.dashboardPort)
+	}()
+	defer func() { cancel2(); <-done2 }()
+	waitFor(t, "the incident closes after the restart", func() bool {
+		inc, _ := a.DB.GetIncident(ctx, webPortKey)
+		return inc != nil && inc.ClosedAt != nil
+	})
+	if !sink.Wait(10*time.Second, 2) {
+		inc, _ := a.DB.GetIncident(ctx, webPortKey)
+		t.Errorf("no RESOLVED mail; mails = %d; inc=%+v", len(sink.Mails()), *inc)
+	}
+}

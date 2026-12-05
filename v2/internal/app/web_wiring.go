@@ -131,8 +131,9 @@ func serveDashboard(ctx context.Context, srv *web.Server, cert tls.Certificate, 
 		case err = <-done:
 			settle.Stop()
 		case <-settle.C:
-			// Listening. Close the incident, then wait for the stop.
-			if raised && ntf != nil {
+			// Listening. Close the incident (also one raised by an earlier process: CloseKey does nothing when none is
+			// open), then wait for the stop.
+			if ntf != nil {
 				if cerr := ntf.CloseKey(context.Background(), webPortKey, "listen_ok"); cerr != nil {
 					log.Warn("closing the dashboard port incident failed", "err", cerr.Error())
 				}
