@@ -68,6 +68,15 @@ func countWaits(t *testing.T) *int {
 	return &n
 }
 
+// rep returns n copies of state st.
+func rep(st winsys.State, n int) []winsys.State {
+	out := make([]winsys.State, n)
+	for i := range out {
+		out[i] = st
+	}
+	return out
+}
+
 // #58: the pure polling rule. RUNNING three checks in a row, 5 s apart, within 60 s.
 func TestS1_CheckStaysRunning(t *testing.T) {
 	R, S, P := winsys.StateRunning, winsys.StateStopped, winsys.StateStartPending
@@ -82,7 +91,12 @@ func TestS1_CheckStaysRunning(t *testing.T) {
 		{"start pending then running", []winsys.State{P, P, P, R}, true, 5, ""},
 		{"running, crash, recovered by the SCM", []winsys.State{R, R, S, S, R}, true, 6, ""},
 		{"crashes after starting", []winsys.State{R, S}, false, 12, "STOPPED"},
-		{"never leaves start pending", []winsys.State{P}, false, 12, "START_PENDING"},
+		{"never leaves start pending", []winsys.State{P}, false, 36, "START_PENDING"},
+		// #100: a service held in START_PENDING (backup.lock held, retried once per 60 s tick) may take up to
+		// 180 s; a STOPPED service still fails at 60 s.
+		{"start pending past 60 s then running", append(rep(P, 20), R, R, R), true, 22, ""},
+		{"start pending to 60 s then stopped", append(rep(P, 12), S), false, 12, "STOPPED"},
+		{"start pending past 60 s then stopped", append(rep(P, 20), S), false, 20, "STOPPED"},
 		{"running only on the last two checks", []winsys.State{S, S, S, S, S, S, S, S, S, S, S, R}, false, 12, "STOPPED"},
 		{"running on the last three checks", []winsys.State{S, S, S, S, S, S, S, S, S, S, R}, true, 12, ""},
 	}

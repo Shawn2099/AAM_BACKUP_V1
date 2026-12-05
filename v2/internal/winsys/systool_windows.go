@@ -33,6 +33,33 @@ func RunPowerShell(ctx context.Context, script string, env []string, limit time.
 	return runTool(ctx, "powershell", PowerShellArgs(script), env, limit)
 }
 
+// RunProgramVersion runs "<exe> version" for an AAM program file (an older aam.exe kept as aam.exe.prev) and
+// returns its standard output. It is bounded by limit, hidden, and its children die with it. Only the version
+// verb is ever passed.
+func RunProgramVersion(ctx context.Context, exe string, limit time.Duration) (string, error) {
+	if limit <= 0 {
+		limit = 15 * time.Second
+	}
+	runCtx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	cmd := exec.CommandContext(runCtx, exe, "version")
+	cmd.SysProcAttr = HideWindowAttr()
+	cmd.WaitDelay = toolWaitDelay
+	var stdout bytes.Buffer
+	cmd.Stdout = &stdout
+	if err := cmd.Start(); err != nil {
+		return "", err
+	}
+	if job, jerr := NewKillOnCloseJob(); jerr == nil {
+		_ = job.Assign(cmd.Process)
+		defer job.Close()
+	}
+	if err := cmd.Wait(); err != nil {
+		return "", err
+	}
+	return stdout.String(), nil
+}
+
 func runTool(ctx context.Context, name string, args, env []string, limit time.Duration) ToolResult {
 	if !AllowedTool(name) {
 		return ToolResult{Exit: -1, SpawnErr: fmt.Errorf("winsys: tool %q not in allow-list", name)}

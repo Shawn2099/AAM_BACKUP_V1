@@ -86,6 +86,11 @@ func RunSystemTool(context.Context, string, []string, time.Duration) ToolResult 
 	return ToolResult{Exit: -1, SpawnErr: fmt.Errorf("winsys: RunSystemTool only supported on Windows")}
 }
 
+// RunProgramVersion returns an error on non-Windows.
+func RunProgramVersion(context.Context, string, time.Duration) (string, error) {
+	return "", fmt.Errorf("winsys: RunProgramVersion only supported on Windows")
+}
+
 func BootTime() (time.Time, error)    { return time.Now().Round(time.Second), nil }
 func BootID() string                  { return formatBootID(time.Now().Round(time.Minute)) }
 func IsElevated() bool                { return os.Geteuid() == 0 }
