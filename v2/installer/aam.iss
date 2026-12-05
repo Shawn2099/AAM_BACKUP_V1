@@ -2253,10 +2253,10 @@ begin
   begin
     // S1: after an automatic rollback the old files are back in place, so the .prev copies are not the story.
     Head := 'aam.exe install --upgrade ended with exit code ' + IntToStr(RC) + '. Read the report below. ';
-    if Pos('The previous version was put back and is running', String(Output)) > 0 then
+    if Pos('Setup installed the previous version again', String(Output)) > 0 then
       Head := Head + 'The new version did not stay running, so the previous version was put back; it is running. ' +
         'Fix the cause named in the report and run this setup again.'
-    else if Pos('Nothing was swapped', String(Output)) > 0 then
+    else if Pos('Setup did not swap any file', String(Output)) > 0 then
       Head := Head + 'The program files were not changed and the service was started again. ' +
         'Fix the cause named in the report and run this setup again.'
     else

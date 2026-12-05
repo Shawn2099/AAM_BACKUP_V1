@@ -93,14 +93,14 @@ const ExitAnswersRequired = 2
 
 // RestartNeededNote is the install report line of a re-run that changed settings while the service kept
 // running (P227). The installer does not restart the service.
-const RestartNeededNote = "The service kept running with the old settings. New settings take effect after a restart: use Settings → Restart on the dashboard."
+const RestartNeededNote = "AAM still uses the old settings. The new settings start after a restart. To restart, use Settings, then Restart on the dashboard."
 
 // ErrAnswersRequired is the error of a first install (no config.toml) started without --answers.
-var ErrAnswersRequired = errors.New("an answers file is required for a first install (no config.toml yet): aam install --answers <file>")
+var ErrAnswersRequired = errors.New("A first install needs an answers file (there is no config.toml yet). Run: aam install --answers <file>")
 
 // ErrAdminPasswordRequired is the error of a first install whose answers have no admin_password (P198): without
 // it the dashboard has no login to fix anything with. A re-run keeps the stored one.
-var ErrAdminPasswordRequired = errors.New("admin_password is required in the answers file on a first install (no config.toml yet); it is optional on a re-run")
+var ErrAdminPasswordRequired = errors.New("A first install needs admin_password in the answers file. A second run does not need it.")
 
 // Options configures Install.
 type Options struct {
@@ -149,7 +149,7 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 
 	// 0. Elevation check.
 	if !d.Win.IsElevated() {
-		return fail("elevation", fmt.Errorf("administrator rights required"), 3)
+		return fail("elevation", fmt.Errorf("this command needs administrator rights"), 3)
 	}
 	steps = append(steps, StepResult{Name: "elevation", State: "done"})
 
@@ -379,7 +379,7 @@ func configErrors(cfg *config.Config) []config.Problem {
 func checkModeSwitch(ctx context.Context, root string, oldCfg, newCfg *config.Config) error {
 	db, _, err := store.Open(ctx, store.OpenOptions{Mode: store.ModeReadOnly, Root: root})
 	if err != nil {
-		return fmt.Errorf("source_mode changes from %q to %q, and the database cannot be read to check what the destinations hold (%v), so nothing was changed",
+		return fmt.Errorf("The answers change source_mode from %q to %q. AAM cannot read the database to check what the destinations (NAS and cloud) hold (%v). Setup changed nothing.",
 			oldCfg.Source.Mode, newCfg.Source.Mode, err)
 	}
 	defer func() { _ = db.Close() }()
@@ -401,11 +401,11 @@ func checkModeSwitch(ctx context.Context, root string, oldCfg, newCfg *config.Co
 	for _, x := range dests {
 		stored, _, err := db.GetSetting(ctx, store.KeySourceMode(x.target))
 		if err != nil {
-			return fmt.Errorf("source_mode changes, and the stored layout of %s cannot be read (%v), so nothing was changed", x.d.Where, err)
+			return fmt.Errorf("The answers change source_mode. AAM cannot read the stored layout of %s (%v). Setup changed nothing.", x.d.Where, err)
 		}
 		id, _, err := db.GetSetting(ctx, store.KeyAdoptedMarkerID(x.target))
 		if err != nil {
-			return fmt.Errorf("source_mode changes, and the backup marker of %s cannot be read (%v), so nothing was changed", x.d.Where, err)
+			return fmt.Errorf("The answers change source_mode. AAM cannot read the backup marker of %s (%v). Setup changed nothing.", x.d.Where, err)
 		}
 		x.d.Stored, x.d.Adopted = stored, id != ""
 		list = append(list, x.d)

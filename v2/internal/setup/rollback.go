@@ -43,14 +43,14 @@ func Rollback(ctx context.Context, d Deps, opts RollbackOptions) (res Result) {
 	}
 
 	if !d.Win.IsElevated() {
-		return fail("elevation", fmt.Errorf("administrator rights required"), 3)
+		return fail("elevation", fmt.Errorf("this command needs administrator rights"), 3)
 	}
 	steps = append(steps, StepResult{Name: "elevation", State: "done"})
 
 	aamExe := d.Paths.AamExe()
 	aamPrev := aamExe + ".prev"
 	if _, err := os.Stat(aamPrev); err != nil {
-		return fail("precheck", fmt.Errorf("nothing to roll back to (%s missing)", aamPrev), 1)
+		return fail("precheck", fmt.Errorf("There is no previous version to install again (%s is missing)", aamPrev), 1)
 	}
 
 	// 2.1 plan section 3 (rollback): the previous version (2.0.3) refuses unknown keys and some values. Checked
@@ -80,15 +80,15 @@ func Rollback(ctx context.Context, d Deps, opts RollbackOptions) (res Result) {
 	steps = append(steps, StepResult{Name: "stop_service", State: "done"})
 
 	if err := swapPrevBinary(aamExe, aamPrev); err != nil {
-		return fail("swap_aam", fmt.Errorf("%w. Nothing was rolled back and the service is stopped: start it with "+
-			"'sc start %s' (the current version), or fix the cause and run 'aam rollback' again", err, winsys.ServiceName), 1)
+		return fail("swap_aam", fmt.Errorf("%w. Setup did not roll back, and the Windows service is stopped. To start the current version, run 'sc start %s'. "+
+			"Or fix the cause and run 'aam rollback' again.", err, winsys.ServiceName), 1)
 	}
 	rcloneExe := d.Paths.RcloneExe()
 	rclonePrev := rcloneExe + ".prev"
 	if _, err := os.Stat(rclonePrev); err == nil {
 		if err := swapPrevBinary(rcloneExe, rclonePrev); err != nil {
-			return fail("swap_rclone", fmt.Errorf("%w. aam.exe is already the previous version (the newer one is %s); "+
-				"the service is stopped: start it with 'sc start %s'", err, aamExe+".new-discard", winsys.ServiceName), 1)
+			return fail("swap_rclone", fmt.Errorf("%w. aam.exe is already the previous version (the newer one is %s). "+
+				"The Windows service is stopped. To start it, run 'sc start %s'.", err, aamExe+".new-discard", winsys.ServiceName), 1)
 		}
 	}
 	steps = append(steps, StepResult{Name: "swap_binaries", State: "done"})
@@ -109,7 +109,7 @@ func Rollback(ctx context.Context, d Deps, opts RollbackOptions) (res Result) {
 	}
 
 	if err := startFresh(d.Win, opts.StopWait); err != nil {
-		return fail("start_service", fmt.Errorf("%w; if the old binary refused the DB, restore aam.pre-<NNN>.db per docs/runbooks/upgrade-rollback.md", err), 1)
+		return fail("start_service", fmt.Errorf("%w. If the old program does not accept the database, restore aam.pre-<NNN>.db (see docs/runbooks/upgrade-rollback.md).", err), 1)
 	}
 	steps = append(steps, StepResult{Name: "start_service", State: "done"})
 	return Result{Exit: 0, Steps: steps, Report: formatReport(steps)}
@@ -117,13 +117,13 @@ func Rollback(ctx context.Context, d Deps, opts RollbackOptions) (res Result) {
 
 // reset203 tells, for each key config.NotFor203 can name, how to set it back so that 2.0.3 accepts the file.
 var reset203 = map[string]string{
-	"window.start":                    "set Settings, Night window, start back to 23:00",
-	"window.end":                      "set Settings, Night window, end back to 06:00",
-	"notifications.time_limit_nights": "set Settings, Mail, Time-limit nights before a mail back to 3",
+	"window.start":                    "In Settings, set Night window, start to 23:00 (the old value)",
+	"window.end":                      "In Settings, set Night window, end to 06:00 (the old value)",
+	"notifications.time_limit_nights": "In Settings, Email, set Time-limit nights before an email to 3 (the old value)",
 	"network.proxy":                   "clear Settings, Network, Proxy",
-	"notifications.smtp_port":         "set Settings, Mail, SMTP port to 587 (the previous version cannot use 465)",
-	"notifications.smtp_username":     "set Settings, Mail, SMTP user name to the full email address of the mail account",
-	"notifications.sender":            "set Settings, Mail, Sender address to the same address as the SMTP user name",
+	"notifications.smtp_port":         "In Settings, Email, set SMTP port to 587 (the previous version cannot use 465)",
+	"notifications.smtp_username":     "In Settings, Email, set SMTP user name to the full email address of the email account",
+	"notifications.sender":            "In Settings, Email, set Sender address to the same address as the SMTP user name",
 }
 
 // configFor203 makes sure config.toml can be read by the previous version (2.0.3) before a rollback. A setting
@@ -138,27 +138,27 @@ func configFor203(ctx context.Context, cfgPath string, now time.Time) (StepResul
 		return StepResult{}, nil
 	}
 	if err != nil {
-		return StepResult{}, fmt.Errorf("config.toml cannot be read (%v); the previous version would not start with it either. "+
-			"Fix config.toml (or copy config.toml.bak over it), then run 'aam rollback' again. Nothing was changed", err)
+		return StepResult{}, fmt.Errorf("AAM cannot read config.toml (%v). The previous version cannot start with it. "+
+			"Fix config.toml, or copy config.toml.bak over it. Then run 'aam rollback' again. Setup changed nothing.", err)
 	}
 	if keys := config.NotFor203(cfg); len(keys) > 0 {
 		lines := make([]string, 0, len(keys))
 		for _, k := range keys {
 			how, ok := reset203[k]
 			if !ok {
-				how = "set it back to the value it had before the upgrade"
+				how = "set it to the value from before the upgrade"
 			}
 			lines = append(lines, fmt.Sprintf("%s: %s (or remove %s from config.toml)", k, how, k))
 		}
-		return StepResult{}, fmt.Errorf("these settings are newer than the previous version and it would refuse them: %s. "+
-			"Set them back on the dashboard, then run 'aam rollback' again. Nothing was changed", strings.Join(lines, "; "))
+		return StepResult{}, fmt.Errorf("The previous version does not know these settings: %s. "+
+			"Set them to the old values on the dashboard. Then run 'aam rollback' again. Setup changed nothing.", strings.Join(lines, "; "))
 	}
 	// Save into a side file first and compare: a file already in the 2.0.3 shape is not rewritten.
 	side := cfgPath + ".rollback-check"
 	_ = os.Remove(side)
 	defer func() { _ = os.Remove(side) }()
 	if err := config.Save(ctx, side, nil, cfg, "setup", nil, now); err != nil {
-		return StepResult{}, fmt.Errorf("config.toml could not be checked for the previous version (%v). Nothing was changed", err)
+		return StepResult{}, fmt.Errorf("AAM could not check config.toml for the previous version (%v). Setup changed nothing.", err)
 	}
 	want, err := os.ReadFile(side)
 	if err != nil {
@@ -172,10 +172,10 @@ func configFor203(ctx context.Context, cfgPath string, now time.Time) (StepResul
 		return StepResult{Name: "config_203", State: "unchanged"}, nil
 	}
 	if err := config.Save(ctx, cfgPath, nil, cfg, "setup", nil, now); err != nil {
-		return StepResult{}, fmt.Errorf("config.toml could not be saved in the previous version's form (%v). Nothing was changed", err)
+		return StepResult{}, fmt.Errorf("AAM could not save config.toml in the form of the previous version (%v). Setup changed nothing.", err)
 	}
 	return StepResult{Name: "config_203", State: "done",
-		Detail: "config.toml saved again without settings at their default (same meaning; the old file is config.toml.bak)"}, nil
+		Detail: "AAM saved config.toml again without the settings that have their default value (same meaning). The old file is config.toml.bak"}, nil
 }
 
 // renameFile renames a file (a variable so tests can make a rename fail).

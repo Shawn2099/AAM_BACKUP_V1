@@ -249,8 +249,8 @@ func TestSET072_NASRefusesNoUser(t *testing.T) {
 	if !r.NeedsNASUser {
 		t.Error("NeedsNASUser = false, want true")
 	}
-	if !strings.Contains(r.Report, "provide a NAS user") {
-		t.Errorf("report lacks %q: %q", "provide a NAS user", r.Report)
+	if !strings.Contains(r.Report, "Give a NAS user") {
+		t.Errorf("report lacks %q: %q", "Give a NAS user", r.Report)
 	}
 	if _, ok := f.saved["nas_password"]; ok {
 		t.Error("nas_password stored without a NAS user")
@@ -288,7 +288,7 @@ func TestSET074_ARPFailsWoLOff(t *testing.T) {
 	if r.WoLMAC != "" {
 		t.Errorf("WoLMAC = %q, want empty", r.WoLMAC)
 	}
-	if !strings.Contains(r.Report, "Wake-on-LAN is off until you set the MAC in Settings") {
+	if !strings.Contains(r.Report, "Wake-on-LAN is off. To turn it on, type the MAC address in Settings") {
 		t.Errorf("report lacks the Wake-on-LAN line: %q", r.Report)
 	}
 	if r.Exit != 0 {
@@ -367,7 +367,7 @@ func TestSET077_NonWindowsNASStaysOn(t *testing.T) {
 	if r.ShutdownAfterBackup {
 		t.Error("ShutdownAfterBackup = true, want false for a NAS that refuses /a")
 	}
-	if !strings.Contains(r.Report, "this NAS cannot be shut down remotely; it will stay on") {
+	if !strings.Contains(r.Report, "This NAS cannot be shut down remotely. It stays on") {
 		t.Errorf("report lacks the stay-on text: %q", r.Report)
 	}
 }

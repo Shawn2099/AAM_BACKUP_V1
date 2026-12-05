@@ -31,7 +31,7 @@ func EnsureService(w WinOps, exePath string) error {
 	sp := winsys.InstallSpec{
 		Name:        winsys.ServiceName,
 		DisplayName: "AAM Backup Service",
-		Description: "Automated unattended cloud and NAS backup service.",
+		Description: "AAM Backup copies files to the NAS and to the cloud without a person.",
 		BinaryPath:  exePath,
 		Account:     winsys.ServiceAccount,
 		Delayed:     true,
