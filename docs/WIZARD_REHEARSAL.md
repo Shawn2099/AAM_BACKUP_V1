@@ -78,3 +78,25 @@ After the last page: read the report; `long_paths` line; `aam doctor` as SYSTEM 
 - The second run of the exe upgraded without pages and kept the settings.
 - A one-page list of unclear screens and wording problems, handed to the owner.
 - Until this rehearsal has run, the fallback at the client is the silent install with an answers file (it has run on a real machine; `INSTALL_DAY_CHECKLIST.md` step E, failure path); the owner decides.
+
+## 6. 2.1 rehearsal (plan 5.4, wizard of package Z2): scenarios and expected results
+
+Run only in a throwaway VM (a clean Windows Server 2016 is the first choice). Never on the dev PC or the trial box, and never with the real install present: setup would upgrade it and show no pages. `tools\wizard_rehearsal\prepare_rehearsal.ps1 -Installer <exe> -Hash <sha256>` checks that the machine is fit, verifies the hash, stages a small two-year source and a NAS stand-in folder, and writes the sheet to fill in. It never starts the installer.
+
+The wizard calls `aam.exe check` from its temp folder (the program and rclone are unpacked there before anything is installed). Pages in order: Firm and cloud, Source, Source layout, Cloud key (Test cloud), Internet, Mail server, Mail account, Mail recipients (Send trial mail), Dashboard logins, Dashboard port, NAS (Test NAS), NAS wake-up (Test wake-up, Test shutdown), Checks before install, then the install and the report.
+
+| # | Scenario | Expected |
+|---|---|---|
+| A | First install, every test button with good values | check page: 8 rows (Administrator rights, Windows version, Free disk space, Dashboard port, Source folder, Clock, Long paths, Volume Shadow Copy service), no FAIL. Each test says Passed in plain words. Wake-up: NAS off first; the wait shows a progress bar; Cancel stops only the wait. Shutdown: the button stays off until the NAS-page box and the wake-page box are both ticked; a warning with Yes/No (default No) comes first. The report page and `install-report-<time>.txt` hold the same text: Checks before install, Install, What to do next |
+| B | Press Skip on all five tests | each shows Skipped; the report says `NOT TESTED (skipped)`; What to do next has one line for each |
+| C | Wrong NAS password | Test NAS says Failed with the plain message (login refused); Next still works; the report says `FAILED, continued: ...` |
+| D | Wrong bucket | Test cloud says Failed (bucket not found); the report says `FAILED, continued: ...` |
+| E | Port 8443 held by another program | the check page shows FAIL on Dashboard port with what to do; Next is refused; after freeing the port, Check again passes and Next works |
+| F | Edit a tested value (NAS path) after its test | the result turns to "The values changed after the last test"; the report says `NOT TESTED (the values changed after the test)` |
+| G | Upgrade from the 2.0.3 setup | only the check page shows (preinstall group, `--upgrade`: port row not tested); no other page; settings kept |
+| H | Uninstall with `--keep-data`, run the exe again | Earlier-settings page, then the check page; service back; history there |
+| I | `/VERYSILENT /ANSWERS=<file>` | no page; the report says the checks were not run; service runs |
+| J | While the check page shows | `aam.exe` and `rclone.exe` sit together in setup's temp folder; both are gone after setup ends |
+| K | Look at Key, Recipients, NAS and Wake-up pages at 100% and 150% scaling | no button or result line is cut off (the wizard grows taller if needed) |
+
+What the rehearsal must settle that no test here can: that `ExtractTemporaryFile` finds the two `dontcopy` files by name although `aam.exe` and `rclone.exe` are also listed for `{app}` and the staging folder; that Cancel works during the wait (the loop relies on `SetProgress` to let the wizard handle its messages); and the final window sizes.

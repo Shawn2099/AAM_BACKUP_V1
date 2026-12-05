@@ -61,8 +61,10 @@ Source: "{#DistDir}\THIRD_PARTY_LICENSES.txt"; DestDir: "{app}"; Flags: ignoreve
 Source: "{#DistDir}\aam.exe"; DestDir: "{tmp}\aam-newbin"; Flags: ignoreversion; Check: IsUpgrade
 Source: "{#RcloneExe}"; DestDir: "{tmp}\aam-newbin"; Flags: ignoreversion; Check: IsUpgrade
 Source: "{#DistDir}\THIRD_PARTY_LICENSES.txt"; DestDir: "{tmp}\aam-newbin"; Flags: ignoreversion skipifsourcedoesntexist; Check: IsUpgrade
-; Z2: the two `dontcopy` lines that give the check page aam.exe and rclone.exe before anything is installed
-; (ExtractTemporaryFile) go here.
+; The check page and the test buttons run `aam.exe check` before anything is installed. These two lines are only
+; extracted (ExtractTemporaryFile) into {tmp}, side by side, because `aam check` finds rclone.exe next to aam.exe.
+Source: "{#DistDir}\aam.exe"; Flags: dontcopy
+Source: "{#RcloneExe}"; Flags: dontcopy
 
 [Icons]
 Name: "{group}\Restore AAM Backup"; Filename: "{app}\{#MyAppExeName}"; Parameters: "restore"
@@ -72,6 +74,10 @@ Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 Filename: "{app}\{#MyAppExeName}"; Parameters: "uninstall --keep-data"; Flags: runhidden waituntilterminated; RunOnceId: "AamUninstall"
 
 [Code]
+// Windows' own millisecond clock, for the 3-minute waits of the NAS tests (a system call, nothing is shipped).
+function GetTickCount(): Cardinal;
+external 'GetTickCount@kernel32.dll stdcall';
+
 var
   UpgradeMode: Boolean;     // config.toml exists and the program is installed (mode 2, upgrade)
   KeptMode: Boolean;        // config.toml exists and the program is gone (mode 3, reinstall on kept data)
@@ -96,6 +102,32 @@ var
   NasShutdownBox: TNewCheckBox;
   WakePage: TInputQueryWizardPage;
   ReportPage: TOutputMsgMemoWizardPage;
+
+  // Z2: the check page, the test buttons and what they found (they go into the install report).
+  CheckPage: TWizardPage;
+  CheckMemo: TNewMemo;
+  CheckSummary: TNewStaticText;
+  CheckAgainBtn: TNewButton;
+  CheckFailCount: Integer;  // FAIL rows of the last run of the check page; Next is blocked while it is above 0
+  PreText: String;          // the rows of the last run, as they go into the report
+  PreWarnFixes: String;     // "label: fix" lines of the WARN rows, one per line
+  PreReason: String;        // why the checks could not run ('' when they ran)
+  PreRan: Boolean;
+  ToolsReady: Boolean;      // aam.exe and rclone.exe are extracted into {tmp}
+  WaitPage: TOutputProgressWizardPage;
+  WaitActive: Boolean;
+  WaitCancelled: Boolean;
+  GrowBy: Integer;          // how much taller the wizard must be for the test buttons
+  ResLabel: array[0..4] of TNewStaticText;
+  TestBtn: array[0..4] of TNewButton;
+  SkipBtn: array[0..4] of TNewButton;
+  WakeShutTick: TNewCheckBox;
+  // The result of each test: NONE (not run), PASS, WARN, FAIL, NOTT (the check said not tested), SKIP, CANCEL,
+  // STALE (the entered values changed after the test). RPrint is the fingerprint of the values that were tested.
+  RState: array[0..4] of String;
+  RMsg: array[0..4] of String;
+  RFix: array[0..4] of String;
+  RPrint: array[0..4] of String;
 
 // ---------------------------------------------------------------- JSON
 // The output is pure ASCII: anything outside 0x20..0x7E is written as \uXXXX (one per UTF-16 unit), so the
@@ -842,6 +874,922 @@ begin
   ProviderChanged(nil);
 end;
 
+// ---------------------------------------------------------------- Z2: check page and test buttons
+// Everything here runs `aam.exe check` (2.1 plan 4.1) from {tmp}, before anything is installed. The answers the
+// wizard has collected so far go to the same ACL-protected folder as the install's answers file and are deleted
+// right after the call. Their content is never logged.
+
+const
+  SlotCloud = 0;
+  SlotMail = 1;
+  SlotNas = 2;
+  SlotWake = 3;
+  SlotShut = 4;
+  GrpPreinstall = 'preinstall';
+  GrpMail = 'mail';
+  GrpNas = 'nas';
+  GrpWolSend = 'wol-send';
+  GrpNasReach = 'nas-reach';
+  GrpNasShutdown = 'nas-shutdown';
+  GrpGcs = 'gcs';
+  WaitLimitMs = 180000;
+  WaitStepMs = 5000;
+
+// Defined further down (the checks on Next and the answers file); the button handlers below need them.
+function CheckRecipPage(): String; forward;
+function CheckNasPage(): String; forward;
+function CheckWakePage(): String; forward;
+function WriteAnswersFile(var FileName: String; var Err: String): Boolean; forward;
+procedure DeleteAnswersDir(); forward;
+
+function IsFirstInstallWizard(): Boolean;
+begin
+  Result := (not UpgradeMode) and (not KeptMode) and (AnswersParam = '');
+end;
+
+function PadRight(const S: String; N: Integer): String;
+begin
+  Result := S;
+  while Length(Result) < N do Result := Result + ' ';
+end;
+
+// Sentence makes sure a message ends with a full stop.
+function Sentence(const S: String): String;
+var
+  L: String;
+begin
+  Result := Trim(S);
+  if Result = '' then Exit;
+  L := Copy(Result, Length(Result), 1);
+  if (L <> '.') and (L <> '!') and (L <> '?') then Result := Result + '.';
+end;
+
+function JoinText(const A, B: String): String;
+begin
+  if A = '' then Result := B
+  else if B = '' then Result := A
+  else Result := A + ' ' + B;
+end;
+
+function NasServer(): String;
+var
+  R: String;
+  P: Integer;
+begin
+  R := Copy(NasPath(), 3, Length(NasPath()));
+  P := Pos('\', R);
+  if P > 0 then R := Copy(R, 1, P - 1);
+  Result := R;
+end;
+
+// CheckLabel names a preinstall row in plain words (the ids are those of v2/internal/setup/check.go).
+function CheckLabel(const Id: String): String;
+begin
+  Result := Id;
+  if Id = 'admin' then Result := 'Administrator rights'
+  else if Id = 'windows' then Result := 'Windows version'
+  else if Id = 'disk' then Result := 'Free disk space'
+  else if Id = 'port' then Result := 'Dashboard port'
+  else if Id = 'source' then Result := 'Source folder'
+  else if Id = 'clock' then Result := 'Clock'
+  else if Id = 'longpaths' then Result := 'Long paths'
+  else if Id = 'vss' then Result := 'Volume Shadow Copy service';
+end;
+
+function StateWord(const State: String): String;
+begin
+  Result := State;
+  if State = 'NOT_TESTED' then Result := 'NOT TESTED';
+end;
+
+// TakeLine cuts the first line off S (without its line break).
+function TakeLine(var S: String; var Line: String): Boolean;
+var
+  P: Integer;
+begin
+  Result := S <> '';
+  if not Result then Exit;
+  P := Pos(#10, S);
+  if P = 0 then
+  begin
+    Line := S;
+    S := '';
+  end else
+  begin
+    Line := Copy(S, 1, P - 1);
+    S := Copy(S, P + 1, Length(S));
+  end;
+  if (Line <> '') and (Copy(Line, Length(Line), 1) = #13) then Line := Copy(Line, 1, Length(Line) - 1);
+end;
+
+// ParseCheckLine splits "id<TAB>STATE<TAB>message<TAB>fix" (always three tabs).
+function ParseCheckLine(const Line: String; var Id, State, Msg, Fix: String): Boolean;
+var
+  R: String;
+  P: Integer;
+begin
+  Result := False;
+  R := Line;
+  P := Pos(#9, R);
+  if P = 0 then Exit;
+  Id := Copy(R, 1, P - 1);
+  R := Copy(R, P + 1, Length(R));
+  P := Pos(#9, R);
+  if P = 0 then Exit;
+  State := Copy(R, 1, P - 1);
+  R := Copy(R, P + 1, Length(R));
+  P := Pos(#9, R);
+  if P = 0 then Exit;
+  Msg := Trim(Copy(R, 1, P - 1));
+  Fix := Trim(Copy(R, P + 1, Length(R)));
+  Result := True;
+end;
+
+function ParseFirstLine(const Lines: String; var Id, State, Msg, Fix: String): Boolean;
+var
+  S, L: String;
+begin
+  Result := False;
+  S := Lines;
+  while TakeLine(S, L) do
+    if ParseCheckLine(L, Id, State, Msg, Fix) then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
+function EnsureCheckTools(var Err: String): Boolean;
+begin
+  Result := True;
+  if ToolsReady then Exit;
+  try
+    ExtractTemporaryFile('aam.exe');
+    ExtractTemporaryFile('rclone.exe');
+    ToolsReady := FileExists(ExpandConstant('{tmp}\aam.exe')) and FileExists(ExpandConstant('{tmp}\rclone.exe'));
+    if not ToolsReady then Err := 'the check program could not be unpacked';
+  except
+    Err := GetExceptionMessage;
+  end;
+  Result := ToolsReady;
+end;
+
+// RunAam runs `aam check --only <Group> <Extra>` (with --answers when AnsFile is not empty). It returns True when
+// the checks ran (exit 0), with their output in Lines; otherwise Reason says why they could not run.
+function RunAam(const AnsFile, Group, Extra: String; var Lines, Reason: String): Boolean;
+var
+  Args, OutF, ErrF, ErrText: String;
+  Data: AnsiString;
+  RC: Integer;
+begin
+  Result := False;
+  Lines := '';
+  Reason := '';
+  if not EnsureCheckTools(Reason) then
+  begin
+    Reason := 'the check program could not be unpacked (' + Reason + ')';
+    Exit;
+  end;
+  OutF := ExpandConstant('{tmp}\aam-check-out.txt');
+  ErrF := ExpandConstant('{tmp}\aam-check-err.txt');
+  DeleteFile(OutF);
+  DeleteFile(ErrF);
+  Args := 'check';
+  if AnsFile <> '' then Args := Args + ' --answers "' + AnsFile + '"';
+  Args := Args + ' --only ' + Group;
+  if Extra <> '' then Args := Args + ' ' + Extra;
+  if not Exec(ExpandConstant('{cmd}'),
+      '/C ""' + ExpandConstant('{tmp}\aam.exe') + '" ' + Args + ' > "' + OutF + '" 2> "' + ErrF + '""',
+      '', SW_HIDE, ewWaitUntilTerminated, RC) then
+  begin
+    Reason := 'the check program could not be started (' + SysErrorMessage(RC) + ')';
+    Exit;
+  end;
+  if RC = 0 then
+  begin
+    if LoadStringFromFile(OutF, Data) then Lines := String(Data);
+    Result := True;
+  end else
+  begin
+    ErrText := '';
+    if LoadStringFromFile(ErrF, Data) then ErrText := String(Data);
+    if TakeLine(ErrText, Reason) then Reason := Trim(Reason) else Reason := '';
+    if Reason = '' then Reason := 'the check program stopped with exit code ' + IntToStr(RC);
+    if Length(Reason) > 300 then Reason := Copy(Reason, 1, 300);
+  end;
+  DeleteFile(OutF);
+  DeleteFile(ErrF);
+end;
+
+// ---- the check page (preinstall group)
+
+function CheckRowText(const Id, State, Msg: String): String;
+begin
+  Result := PadRight(CheckLabel(Id), 28) + StateWord(State);
+  if Msg <> '' then Result := Result + '  ' + Msg;
+end;
+
+procedure RunCheckPage();
+var
+  AnsFile, Err, Lines, Reason, S, L, Id, State, Msg, Fix, Extra, MemoText: String;
+  Ran: Boolean;
+  Warns: Integer;
+begin
+  CheckFailCount := 0;
+  Warns := 0;
+  PreText := '';
+  PreWarnFixes := '';
+  PreReason := '';
+  PreRan := False;
+  CheckMemo.Text := '';
+  CheckSummary.Font.Color := clWindowText;
+  CheckSummary.Caption := 'Checking this server. This takes a few seconds...';
+  CheckAgainBtn.Enabled := False;
+  WizardForm.NextButton.Enabled := False;
+  CheckSummary.Repaint;
+  try
+    Extra := '';
+    if UpgradeMode then Extra := '--upgrade';
+    if IsFirstInstallWizard() then
+    begin
+      // The answers file carries the source folder and the dashboard port to the checks.
+      if WriteAnswersFile(AnsFile, Err) then
+      begin
+        try
+          Ran := RunAam(AnsFile, GrpPreinstall, Extra, Lines, Reason);
+        finally
+          DeleteAnswersDir();
+        end;
+      end else
+      begin
+        Ran := False;
+        Reason := Err;
+      end;
+    end else
+      Ran := RunAam('', GrpPreinstall, Extra, Lines, Reason);
+
+    if not Ran then
+    begin
+      PreReason := Reason;
+      CheckSummary.Font.Color := clMaroon;
+      CheckSummary.Caption := 'The checks could not run (' + Reason + '). You can press Check again, or press Next: ' +
+        'setup checks again while it installs.';
+      Exit;
+    end;
+    PreRan := True;
+    MemoText := '';
+    S := Lines;
+    while TakeLine(S, L) do
+      if ParseCheckLine(L, Id, State, Msg, Fix) then
+      begin
+        MemoText := MemoText + CheckRowText(Id, State, Msg) + #13#10;
+        PreText := PreText + '  ' + CheckRowText(Id, State, Msg) + #13#10;
+        if State = 'FAIL' then CheckFailCount := CheckFailCount + 1;
+        if State = 'WARN' then
+        begin
+          Warns := Warns + 1;
+          if Fix <> '' then PreWarnFixes := PreWarnFixes + CheckLabel(Id) + ': ' + Fix + #13#10;
+        end;
+        if (Fix <> '') and (State <> 'PASS') then MemoText := MemoText + '    What to do: ' + Fix + #13#10;
+      end;
+    CheckMemo.Text := MemoText;
+    if CheckFailCount > 0 then
+    begin
+      CheckSummary.Font.Color := clMaroon;
+      CheckSummary.Caption := IntToStr(CheckFailCount) + ' problem(s) must be fixed before setup can go on. Read ' +
+        '"What to do" under each FAIL, fix it, then press Check again.';
+    end
+    else if Warns > 0 then
+      CheckSummary.Caption := 'Nothing blocks the install. ' + IntToStr(Warns) + ' warning(s) can be read and ' +
+        'passed by; each says what to do. Press Next to go on.'
+    else
+      CheckSummary.Caption := 'All checks passed. Press Next to go on.';
+  finally
+    CheckAgainBtn.Enabled := True;
+    WizardForm.NextButton.Enabled := True;
+  end;
+end;
+
+procedure CheckAgainClick(Sender: TObject);
+begin
+  RunCheckPage();
+end;
+
+// ---- the test buttons
+
+function PrintOf(Slot: Integer): String;
+begin
+  Result := '';
+  if Slot = SlotCloud then
+    Result := CloudBucket() + '|' + CloudPrefix() + '|' + KeyFile() + '|' + ProxyText()
+  else if Slot = SlotMail then
+    Result := SmtpHost() + '|' + SmtpPortText() + '|' + SmtpUser() + '|' + SmtpPassword() + '|' + Sender() + '|' +
+      Alerts() + '|' + ProxyText()
+  else if Slot = SlotNas then
+    Result := NasPath() + '|' + NasUser() + '|' + NasPassword()
+  else if Slot = SlotWake then
+    Result := NasPath() + '|' + WakeMAC() + '|' + WakeBroadcast()
+  else if Slot = SlotShut then
+    Result := NasPath() + '|' + NasUser() + '|' + NasPassword();
+end;
+
+function ResultText(Slot: Integer): String;
+var
+  St: String;
+begin
+  St := RState[Slot];
+  Result := '';
+  if St = 'PASS' then Result := 'Passed. ' + Sentence(RMsg[Slot])
+  else if St = 'WARN' then Result := 'Warning. ' + JoinText(Sentence(RMsg[Slot]), RFix[Slot])
+  else if St = 'FAIL' then Result := 'Failed. ' + JoinText(Sentence(RMsg[Slot]), RFix[Slot])
+  else if St = 'NOTT' then Result := 'Not tested. ' + JoinText(Sentence(RMsg[Slot]), RFix[Slot])
+  else if St = 'SKIP' then Result := 'Skipped. The install report will say "not tested".'
+  else if St = 'CANCEL' then Result := 'Stopped. The install report will say "not tested".'
+  else if St = 'STALE' then Result := 'The values changed after the last test. Test again, or skip.';
+end;
+
+procedure SetResult(Slot: Integer; const State, Msg, Fix: String);
+begin
+  RState[Slot] := State;
+  RMsg[Slot] := Msg;
+  RFix[Slot] := Fix;
+  RPrint[Slot] := PrintOf(Slot);
+  ResLabel[Slot].Caption := ResultText(Slot);
+  if State = 'PASS' then ResLabel[Slot].Font.Color := clGreen
+  else if (State = 'FAIL') or (State = 'WARN') then ResLabel[Slot].Font.Color := clMaroon
+  else ResLabel[Slot].Font.Color := clWindowText;
+  ResLabel[Slot].Repaint;
+end;
+
+// RefreshSlots turns a result into STALE when the values it tested were edited afterwards, so the report never
+// shows a PASS for values that were not tested.
+procedure RefreshSlots();
+var
+  I: Integer;
+begin
+  for I := 0 to 4 do
+    if (RState[I] <> 'NONE') and (RState[I] <> 'STALE') and (RPrint[I] <> PrintOf(I)) then
+    begin
+      RState[I] := 'STALE';
+      ResLabel[I].Caption := ResultText(I);
+      ResLabel[I].Font.Color := clWindowText;
+    end;
+end;
+
+procedure SetSlotBusy(Slot: Integer; Busy: Boolean);
+begin
+  TestBtn[Slot].Enabled := not Busy;
+  SkipBtn[Slot].Enabled := not Busy;
+  WizardForm.NextButton.Enabled := not Busy;
+  WizardForm.BackButton.Enabled := not Busy;
+end;
+
+procedure UpdateShutButtons();
+begin
+  if WakeShutTick = nil then Exit;
+  WakeShutTick.Enabled := NasShutdownBox.Checked;
+  if not NasShutdownBox.Checked then WakeShutTick.Checked := False;
+  TestBtn[SlotShut].Enabled := NasShutdownBox.Checked and WakeShutTick.Checked;
+end;
+
+procedure WakeShutTickClick(Sender: TObject);
+begin
+  UpdateShutButtons();
+end;
+
+// WaitForNas asks `nas-reach` every 5 seconds for up to 3 minutes on a progress page with a Cancel button.
+// WantUp: wait until the NAS answers; otherwise until it stops answering. Returns 1 reached, 0 time ran out,
+// -1 cancelled, -2 the check could not run (Reason says why). Secs is the time taken.
+function WaitForNas(const AnsFile, Title: String; WantUp: Boolean; var Secs: Integer; var Reason: String): Integer;
+var
+  Start, T: Cardinal;
+  Lines, Id, State, Msg, Fix: String;
+  Answers: Boolean;
+begin
+  Result := 0;
+  Secs := 0;
+  WaitActive := True;
+  WaitCancelled := False;
+  WaitPage.SetText(Title, 'Asking the NAS every 5 seconds, for up to 3 minutes. Press Cancel to stop waiting.');
+  WaitPage.SetProgress(0, WaitLimitMs div 1000);
+  WaitPage.Show;
+  try
+    Start := GetTickCount;
+    while True do
+    begin
+      T := GetTickCount;
+      while ((GetTickCount - T) < WaitStepMs) and (not WaitCancelled) do
+      begin
+        Sleep(100);
+        // SetProgress also lets the wizard handle its messages, so the Cancel button works during the wait.
+        WaitPage.SetProgress(Integer((GetTickCount - Start) div 1000), WaitLimitMs div 1000);
+      end;
+      if WaitCancelled then
+      begin
+        Result := -1;
+        Break;
+      end;
+      if not RunAam(AnsFile, GrpNasReach, '', Lines, Reason) then
+      begin
+        Result := -2;
+        Break;
+      end;
+      Secs := (GetTickCount - Start) div 1000;
+      if not ParseFirstLine(Lines, Id, State, Msg, Fix) then
+      begin
+        Reason := 'the check gave no answer';
+        Result := -2;
+        Break;
+      end;
+      Answers := State = 'PASS';
+      if Answers = WantUp then
+      begin
+        Result := 1;
+        Break;
+      end;
+      if (GetTickCount - Start) >= WaitLimitMs then
+      begin
+        Result := 0;
+        Break;
+      end;
+      WaitPage.SetProgress(Secs, WaitLimitMs div 1000);
+    end;
+  finally
+    WaitPage.Hide;
+    WaitActive := False;
+  end;
+end;
+
+// RunOneTest runs one group with the answers so far and records its first line in the slot.
+procedure RunOneTest(Slot: Integer; const Group, Extra: String);
+var
+  AnsFile, Err, Lines, Reason, Id, State, Msg, Fix: String;
+  Ran: Boolean;
+begin
+  ResLabel[Slot].Font.Color := clWindowText;
+  ResLabel[Slot].Caption := 'Testing. Please wait...';
+  ResLabel[Slot].Repaint;
+  SetSlotBusy(Slot, True);
+  try
+    if not WriteAnswersFile(AnsFile, Err) then
+    begin
+      SetResult(Slot, 'NOTT', 'The test could not start: ' + Err + '.', 'You can skip it; nothing is lost.');
+      Exit;
+    end;
+    try
+      Ran := RunAam(AnsFile, Group, Extra, Lines, Reason);
+    finally
+      DeleteAnswersDir();
+    end;
+    if not Ran then
+      SetResult(Slot, 'NOTT', 'The test could not run: ' + Reason + '.', 'You can skip it; the install checks again.')
+    else if not ParseFirstLine(Lines, Id, State, Msg, Fix) then
+      SetResult(Slot, 'NOTT', 'The test gave no answer.', 'You can skip it.')
+    else if State = 'PASS' then SetResult(Slot, 'PASS', Msg, Fix)
+    else if State = 'WARN' then SetResult(Slot, 'WARN', Msg, Fix)
+    else if State = 'FAIL' then SetResult(Slot, 'FAIL', Msg, Fix)
+    else SetResult(Slot, 'NOTT', Msg, Fix);
+  finally
+    SetSlotBusy(Slot, False);
+    UpdateShutButtons();
+  end;
+end;
+
+procedure SkipTest(Slot: Integer);
+begin
+  SetResult(Slot, 'SKIP', '', '');
+end;
+
+procedure TestCloudClick(Sender: TObject);
+var
+  Msg: String;
+begin
+  Msg := KeyProblem(KeyFile());
+  if Msg <> '' then
+  begin
+    MsgBox(Msg, mbError, MB_OK);
+    Exit;
+  end;
+  RunOneTest(SlotCloud, GrpGcs, '');
+end;
+
+procedure SkipCloudClick(Sender: TObject);
+begin
+  SkipTest(SlotCloud);
+end;
+
+procedure TestMailClick(Sender: TObject);
+var
+  Msg: String;
+begin
+  Msg := CheckRecipPage();
+  if Msg <> '' then
+  begin
+    MsgBox(Msg, mbError, MB_OK);
+    Exit;
+  end;
+  RunOneTest(SlotMail, GrpMail, '');
+end;
+
+procedure SkipMailClick(Sender: TObject);
+begin
+  SkipTest(SlotMail);
+end;
+
+procedure TestNasClick(Sender: TObject);
+var
+  Msg: String;
+begin
+  if NasPath() = '' then
+    Msg := 'Enter the NAS path first, or press Skip.'
+  else
+    Msg := CheckNasPage();
+  if Msg <> '' then
+  begin
+    MsgBox(Msg, mbError, MB_OK);
+    Exit;
+  end;
+  RunOneTest(SlotNas, GrpNas, '');
+end;
+
+procedure SkipNasClick(Sender: TObject);
+begin
+  SkipTest(SlotNas);
+end;
+
+procedure TestWakeClick(Sender: TObject);
+var
+  AnsFile, Err, Lines, Reason, Id, State, Msg, Fix: String;
+  Ran: Boolean;
+  Secs, W: Integer;
+begin
+  Msg := CheckWakePage();
+  if (Msg = '') and ((WakeMAC() = '') or (WakeBroadcast() = '')) then
+    Msg := 'Enter the MAC address and the broadcast address first, or press Skip.';
+  if Msg <> '' then
+  begin
+    MsgBox(Msg, mbError, MB_OK);
+    Exit;
+  end;
+  ResLabel[SlotWake].Font.Color := clWindowText;
+  ResLabel[SlotWake].Caption := 'Sending the wake-up packet. Please wait...';
+  ResLabel[SlotWake].Repaint;
+  SetSlotBusy(SlotWake, True);
+  try
+    if not WriteAnswersFile(AnsFile, Err) then
+    begin
+      SetResult(SlotWake, 'NOTT', 'The test could not start: ' + Err + '.', 'You can skip it.');
+      Exit;
+    end;
+    try
+      Ran := RunAam(AnsFile, GrpWolSend, '', Lines, Reason);
+      if not Ran then
+        SetResult(SlotWake, 'NOTT', 'The test could not run: ' + Reason + '.', 'You can skip it.')
+      else if not ParseFirstLine(Lines, Id, State, Msg, Fix) then
+        SetResult(SlotWake, 'NOTT', 'The test gave no answer.', 'You can skip it.')
+      else if State = 'WARN' then SetResult(SlotWake, 'WARN', Msg, Fix)
+      else if State = 'FAIL' then SetResult(SlotWake, 'FAIL', Msg, Fix)
+      else if State <> 'PASS' then SetResult(SlotWake, 'NOTT', Msg, Fix)
+      else
+      begin
+        // Packet sent: wait for the NAS to answer on port 445.
+        W := WaitForNas(AnsFile, 'Waiting for the NAS to wake up', True, Secs, Reason);
+        if W = 1 then
+          SetResult(SlotWake, 'PASS', 'The NAS woke up after ' + IntToStr(Secs) + ' seconds.', '')
+        else if W = 0 then
+          SetResult(SlotWake, 'FAIL', 'The NAS did not answer within 3 minutes.',
+            'The NAS did not wake. Check that Wake-on-LAN is on in the NAS''s BIOS and network card, that the MAC address ' +
+            'is right, and that it is on the same network.')
+        else if W = -1 then
+          SetResult(SlotWake, 'CANCEL', '', '')
+        else
+          SetResult(SlotWake, 'NOTT', 'The wait could not run: ' + Reason + '.', 'You can skip it.');
+      end;
+    finally
+      DeleteAnswersDir();
+    end;
+  finally
+    SetSlotBusy(SlotWake, False);
+    UpdateShutButtons();
+  end;
+end;
+
+procedure SkipWakeClick(Sender: TObject);
+begin
+  SkipTest(SlotWake);
+end;
+
+procedure TestShutClick(Sender: TObject);
+var
+  AnsFile, Err, Lines, Reason, Id, State, Msg, Fix: String;
+  Ran: Boolean;
+  Secs, W: Integer;
+begin
+  if (not NasShutdownBox.Checked) or (not WakeShutTick.Checked) then
+  begin
+    MsgBox('Tick "Shut the NAS down after its backup" on the NAS page and "Shut the NAS down now to test this" ' +
+      'below. Without both ticks nothing is shut down.', mbError, MB_OK);
+    Exit;
+  end;
+  Msg := CheckNasPage();
+  if Msg <> '' then
+  begin
+    MsgBox(Msg, mbError, MB_OK);
+    Exit;
+  end;
+  if MsgBox('WARNING: this really SHUTS DOWN the NAS "' + NasServer() + '" now.' + #13#10 + #13#10 +
+      'Everything on it stops until someone switches it on again. Nobody may be using it.' + #13#10 + #13#10 +
+      'Shut the NAS down now?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) <> IDYES then Exit;
+  ResLabel[SlotShut].Font.Color := clWindowText;
+  ResLabel[SlotShut].Caption := 'Sending the shutdown. Please wait...';
+  ResLabel[SlotShut].Repaint;
+  SetSlotBusy(SlotShut, True);
+  try
+    if not WriteAnswersFile(AnsFile, Err) then
+    begin
+      SetResult(SlotShut, 'NOTT', 'The test could not start: ' + Err + '. No shutdown was sent.', 'You can skip it.');
+      Exit;
+    end;
+    try
+      Ran := RunAam(AnsFile, GrpNasShutdown, '--i-know-it-shuts-down', Lines, Reason);
+      if not Ran then
+        SetResult(SlotShut, 'NOTT', 'The test could not run: ' + Reason + '.', 'You can skip it.')
+      else if not ParseFirstLine(Lines, Id, State, Msg, Fix) then
+        SetResult(SlotShut, 'NOTT', 'The test gave no answer.', 'You can skip it.')
+      else if State = 'FAIL' then SetResult(SlotShut, 'FAIL', Msg, Fix)
+      else if State <> 'PASS' then SetResult(SlotShut, 'NOTT', Msg, Fix)
+      else
+      begin
+        // The NAS took the command: wait for port 445 to stop answering.
+        W := WaitForNas(AnsFile, 'Waiting for the NAS to switch off', False, Secs, Reason);
+        if W = 1 then
+          SetResult(SlotShut, 'PASS', 'The NAS switched off after ' + IntToStr(Secs) + ' seconds. NAS is off after the ' +
+            'shutdown test: not checked again.', '')
+        else if W = 0 then
+          SetResult(SlotShut, 'FAIL', 'The NAS accepted the shutdown but still answered after 3 minutes.',
+            'Shutdown after backup may not work here. Untick it on the NAS page, or ask the NAS maker how to shut it down from another PC.')
+        else if W = -1 then
+          SetResult(SlotShut, 'CANCEL', '', '')
+        else
+          SetResult(SlotShut, 'NOTT', 'The wait could not run: ' + Reason + '.', 'Check by hand whether the NAS is off.');
+      end;
+    finally
+      DeleteAnswersDir();
+    end;
+  finally
+    SetSlotBusy(SlotShut, False);
+    UpdateShutButtons();
+  end;
+end;
+
+procedure SkipShutClick(Sender: TObject);
+begin
+  WakeShutTick.Checked := False;
+  SkipTest(SlotShut);
+end;
+
+// ---- building the controls
+
+procedure NoteBottom(Page: TWizardPage; Bottom: Integer);
+var
+  D: Integer;
+begin
+  D := Bottom + ScaleY(6) - Page.SurfaceHeight;
+  if D > GrowBy then GrowBy := D;
+end;
+
+// AddTestRow puts "Test" and "Skip" buttons and a result line on a page, starting at Top. It returns the bottom.
+function AddTestRow(Page: TWizardPage; Slot, Top: Integer; const TestCaption: String): Integer;
+begin
+  TestBtn[Slot] := TNewButton.Create(Page);
+  TestBtn[Slot].Parent := Page.Surface;
+  TestBtn[Slot].Caption := TestCaption;
+  TestBtn[Slot].Left := 0;
+  TestBtn[Slot].Top := Top;
+  TestBtn[Slot].Width := ScaleX(130);
+  TestBtn[Slot].Height := ScaleY(25);
+  SkipBtn[Slot] := TNewButton.Create(Page);
+  SkipBtn[Slot].Parent := Page.Surface;
+  SkipBtn[Slot].Caption := 'Skip this test';
+  SkipBtn[Slot].Left := TestBtn[Slot].Width + ScaleX(8);
+  SkipBtn[Slot].Top := Top;
+  SkipBtn[Slot].Width := ScaleX(110);
+  SkipBtn[Slot].Height := ScaleY(25);
+  ResLabel[Slot] := TNewStaticText.Create(Page);
+  ResLabel[Slot].Parent := Page.Surface;
+  ResLabel[Slot].AutoSize := False;
+  ResLabel[Slot].WordWrap := True;
+  ResLabel[Slot].Left := 0;
+  ResLabel[Slot].Top := Top + ScaleY(25) + ScaleY(4);
+  ResLabel[Slot].Width := Page.SurfaceWidth;
+  ResLabel[Slot].Height := ScaleY(48);
+  ResLabel[Slot].Caption := 'Not tested yet. You can test now or skip; the report records which.';
+  RState[Slot] := 'NONE';
+  Result := ResLabel[Slot].Top + ResLabel[Slot].Height;
+  NoteBottom(Page, Result);
+end;
+
+procedure CreateCheckPage(AfterID: Integer);
+begin
+  CheckPage := CreateCustomPage(AfterID, 'Checks before install',
+    'Setup looks at this server before it copies anything.');
+  CheckSummary := TNewStaticText.Create(CheckPage);
+  CheckSummary.Parent := CheckPage.Surface;
+  CheckSummary.AutoSize := False;
+  CheckSummary.WordWrap := True;
+  CheckSummary.Left := 0;
+  CheckSummary.Top := 0;
+  CheckSummary.Width := CheckPage.SurfaceWidth;
+  CheckSummary.Height := ScaleY(34);
+  CheckSummary.Caption := '';
+  CheckMemo := TNewMemo.Create(CheckPage);
+  CheckMemo.Parent := CheckPage.Surface;
+  CheckMemo.Left := 0;
+  CheckMemo.Top := ScaleY(38);
+  CheckMemo.Width := CheckPage.SurfaceWidth;
+  CheckMemo.Height := CheckPage.SurfaceHeight - ScaleY(38) - ScaleY(34);
+  CheckMemo.Anchors := [akLeft, akTop, akRight, akBottom];
+  CheckMemo.ReadOnly := True;
+  CheckMemo.ScrollBars := ssVertical;
+  CheckMemo.WordWrap := True;
+  CheckMemo.Font.Name := 'Consolas';
+  CheckAgainBtn := TNewButton.Create(CheckPage);
+  CheckAgainBtn.Parent := CheckPage.Surface;
+  CheckAgainBtn.Caption := 'Check again';
+  CheckAgainBtn.Width := ScaleX(110);
+  CheckAgainBtn.Height := ScaleY(25);
+  CheckAgainBtn.Left := 0;
+  CheckAgainBtn.Top := CheckPage.SurfaceHeight - ScaleY(28);
+  CheckAgainBtn.Anchors := [akLeft, akBottom];
+  CheckAgainBtn.OnClick := @CheckAgainClick;
+end;
+
+procedure CreateTestControls();
+var
+  B: Integer;
+  W: TNewStaticText;
+begin
+  // Cloud: below the key file edit.
+  B := AddTestRow(KeyPage, SlotCloud, KeyPage.Edits[0].Top + KeyPage.Edits[0].Height + ScaleY(20), 'Test cloud');
+  TestBtn[SlotCloud].OnClick := @TestCloudClick;
+  SkipBtn[SlotCloud].OnClick := @SkipCloudClick;
+
+  // Mail: below the two address edits.
+  B := AddTestRow(RecipPage, SlotMail, RecipPage.Edits[1].Top + RecipPage.Edits[1].Height + ScaleY(20), 'Send trial mail');
+  TestBtn[SlotMail].OnClick := @TestMailClick;
+  SkipBtn[SlotMail].OnClick := @SkipMailClick;
+
+  // NAS: below the shutdown box.
+  B := AddTestRow(NasPage, SlotNas, NasShutdownBox.Top + NasShutdownBox.Height + ScaleY(10), 'Test NAS');
+  TestBtn[SlotNas].OnClick := @TestNasClick;
+  SkipBtn[SlotNas].OnClick := @SkipNasClick;
+
+  // Wake-up and shutdown: below the two edits.
+  B := AddTestRow(WakePage, SlotWake, WakePage.Edits[1].Top + WakePage.Edits[1].Height + ScaleY(14), 'Test wake-up');
+  TestBtn[SlotWake].OnClick := @TestWakeClick;
+  SkipBtn[SlotWake].OnClick := @SkipWakeClick;
+  W := TNewStaticText.Create(WakePage);
+  W.Parent := WakePage.Surface;
+  W.AutoSize := False;
+  W.WordWrap := True;
+  W.Left := 0;
+  W.Top := B + ScaleY(6);
+  W.Width := WakePage.SurfaceWidth;
+  W.Height := ScaleY(30);
+  W.Font.Color := clMaroon;
+  W.Caption := 'The shutdown test really switches the NAS off. It is only for people who use "Shut the NAS down after ' +
+    'its backup". It never runs unless you tick the box.';
+  WakeShutTick := TNewCheckBox.Create(WakePage);
+  WakeShutTick.Parent := WakePage.Surface;
+  WakeShutTick.Left := 0;
+  WakeShutTick.Top := W.Top + W.Height + ScaleY(2);
+  WakeShutTick.Width := WakePage.SurfaceWidth;
+  WakeShutTick.Caption := 'Shut the NAS down now to test this. Nobody may be using it.';
+  WakeShutTick.Checked := False;
+  WakeShutTick.OnClick := @WakeShutTickClick;
+  B := AddTestRow(WakePage, SlotShut, WakeShutTick.Top + WakeShutTick.Height + ScaleY(6), 'Test shutdown');
+  TestBtn[SlotShut].OnClick := @TestShutClick;
+  SkipBtn[SlotShut].OnClick := @SkipShutClick;
+  TestBtn[SlotShut].Enabled := False;
+  ResLabel[SlotShut].Caption := 'Not tested. Tick "Shut the NAS down after its backup" on the NAS page and the box above to ' +
+    'enable this test, or skip it.';
+end;
+
+// ---- the report parts
+
+function SlotLabel(Slot: Integer): String;
+begin
+  Result := '';
+  if Slot = SlotCloud then Result := 'Cloud key, bucket, write'
+  else if Slot = SlotMail then Result := 'Mail trial'
+  else if Slot = SlotNas then Result := 'NAS login and write'
+  else if Slot = SlotWake then Result := 'Wake-on-LAN'
+  else if Slot = SlotShut then Result := 'NAS shutdown';
+end;
+
+// SlotNotApplicable: the item was never asked for (no NAS, no wake-up address, shutdown not chosen), so it needs
+// no line in "What to do next".
+function SlotNotApplicable(Slot: Integer): Boolean;
+begin
+  Result := False;
+  if RState[Slot] <> 'NONE' then Exit;
+  if (Slot <> SlotCloud) and (Slot <> SlotMail) and (NasPath() = '') then Result := True
+  else if (Slot = SlotWake) and (WakeMAC() = '') then Result := True
+  else if (Slot = SlotShut) and (not NasShutdownBox.Checked) then Result := True;
+end;
+
+function SlotReportText(Slot: Integer): String;
+var
+  St: String;
+begin
+  St := RState[Slot];
+  Result := 'NOT TESTED (not run)';
+  if St = 'PASS' then Result := JoinText('PASS ', RMsg[Slot])
+  else if St = 'WARN' then Result := JoinText('WARN ', RMsg[Slot])
+  else if St = 'FAIL' then Result := 'FAILED, continued: ' + RMsg[Slot]
+  else if St = 'NOTT' then Result := 'NOT TESTED (' + RMsg[Slot] + ')'
+  else if St = 'SKIP' then Result := 'NOT TESTED (skipped)'
+  else if St = 'CANCEL' then Result := 'NOT TESTED (stopped while waiting)'
+  else if St = 'STALE' then Result := 'NOT TESTED (the values changed after the test)'
+  else if (Slot <> SlotCloud) and (Slot <> SlotMail) and (NasPath() = '') then Result := 'NOT TESTED (no NAS chosen)'
+  else if (Slot = SlotWake) and (WakeMAC() = '') then Result := 'NOT TESTED (not set)'
+  else if (Slot = SlotShut) and (not NasShutdownBox.Checked) then Result := 'NOT TESTED (not chosen)';
+end;
+
+// ChecksReportBlock is "Checks before install": the preinstall rows and, after a first wizard install, one line
+// for each test button. Empty when no checks were offered (an answers file was given).
+function ChecksReportBlock(): String;
+var
+  Order: array[0..4] of Integer;
+  I: Integer;
+begin
+  Result := '';
+  if AnswersParam <> '' then Exit;
+  if PreRan then Result := PreText
+  else if PreReason <> '' then Result := '  The checks could not run: ' + PreReason + #13#10
+  else if WizardSilent() then Result := '  Not run (silent setup).' + #13#10
+  else Result := '  Not run.' + #13#10;
+  if not IsFirstInstallWizard() then Exit;
+  RefreshSlots();
+  Order[0] := SlotMail;
+  Order[1] := SlotNas;
+  Order[2] := SlotWake;
+  Order[3] := SlotShut;
+  Order[4] := SlotCloud;
+  for I := 0 to 4 do
+    Result := Result + '  ' + PadRight(SlotLabel(Order[I]), 28) + SlotReportText(Order[I]) + #13#10;
+end;
+
+function SlotNextStep(Slot: Integer): String;
+begin
+  Result := '';
+  if Slot = SlotCloud then Result := 'On the dashboard, Settings, press Check now next to the cloud settings.'
+  else if Slot = SlotMail then Result := 'On the dashboard, Settings, press Send test mail.'
+  else if Slot = SlotNas then Result := 'On the dashboard, Settings, press Check now next to the NAS settings.'
+  else if Slot = SlotWake then Result := 'The first nightly backup proves the wake-up. Look at Status the next morning.'
+  else if Slot = SlotShut then Result := 'The first nightly backup proves the shutdown. Look at Status the next morning.';
+end;
+
+procedure AddStep(var Text: String; var N: Integer; const Line: String);
+begin
+  N := N + 1;
+  Text := Text + '  ' + IntToStr(N) + '. ' + Line + #13#10;
+end;
+
+// NextStepsBlock is "What to do next": the same text goes into the report page and the saved file. One numbered
+// line for each item that is not PASS, between opening the dashboard and the first run.
+function NextStepsBlock(Good: Boolean): String;
+var
+  N, Slot: Integer;
+  S, L, Port, Line: String;
+begin
+  Result := '';
+  N := 0;
+  Port := '8443';
+  if IsFirstInstallWizard() and (ParsePortText(DashPortText()) > 0) then Port := DashPortText();
+  if not Good then
+    AddStep(Result, N, 'Read the install report above and fix what it names. Then run this setup again.');
+  Line := 'Open https://' + GetComputerNameString() + ':' + Port + '/ and log in as admin.';
+  if not IsFirstInstallWizard() then Line := Line + ' (The port is the one set earlier.)';
+  AddStep(Result, N, Line);
+  S := PreWarnFixes;
+  while TakeLine(S, L) do AddStep(Result, N, L);
+  if (PreReason <> '') and (AnswersParam = '') then
+    AddStep(Result, N, 'The checks before the install could not run (' + PreReason + '). On the dashboard, run Check now.');
+  if IsFirstInstallWizard() then
+  begin
+    RefreshSlots();
+    for Slot := 0 to 4 do
+      if (RState[Slot] <> 'PASS') and (not SlotNotApplicable(Slot)) then
+      begin
+        L := SlotLabel(Slot) + ': ' + SlotReportText(Slot) + '.';
+        if (RState[Slot] = 'FAIL') or (RState[Slot] = 'WARN') then L := L + ' ' + RFix[Slot];
+        AddStep(Result, N, JoinText(L, SlotNextStep(Slot)));
+      end;
+  end;
+  AddStep(Result, N, 'On Status, press Run now and watch the first backup.');
+end;
+
 procedure InitializeWizard();
 begin
   FirmPage := CreateInputQueryPage(wpWelcome, 'Firm and cloud',
@@ -875,7 +1823,6 @@ begin
     'The Google Cloud service-account key file.',
     'Select the key file (JSON). The installer reads it and stores the key encrypted; the file itself is left where it is.');
   KeyPage.Add('Key file:', 'Key files (*.json)|*.json|All files|*.*', '.json');
-  // Z2: the "Test cloud" button and its result line go on KeyPage.Surface, below the key file edit.
 
   ProxyPage := CreateInputQueryPage(KeyPage.ID, 'Internet',
     'Does this server reach the internet through a proxy? (optional)',
@@ -896,7 +1843,6 @@ begin
     'Separate addresses with commas.');
   RecipPage.Add('Alerts go to:', False);
   RecipPage.Add('Reports go to (optional):', False);
-  // Z2: the "Send trial mail" button and its result line go on RecipPage.Surface, below the two edits.
 
   DashPage := CreateInputQueryPage(RecipPage.ID, 'Dashboard logins',
     'Passwords for the dashboard.',
@@ -925,30 +1871,35 @@ begin
   NasShutdownBox.Width := NasPage.SurfaceWidth;
   NasShutdownBox.Caption := 'Shut the NAS down after its backup';
   NasShutdownBox.Checked := False;
-  // Z2: the "Test NAS" button and its result line go on NasPage.Surface, below NasShutdownBox.
 
   WakePage := CreateInputQueryPage(NasPage.ID, 'NAS wake-up (optional)',
     'Wake the NAS before its backup (Wake-on-LAN).',
     'Leave both empty if the NAS is always on.');
   WakePage.Add('NAS network card MAC address (for example 00:11:22:33:44:55):', False);
   WakePage.Add('Broadcast address (for example 192.168.1.255):', False);
-  // Z2: the "Test wake-up" and "Test shutdown" buttons (with their tick box) go on WakePage.Surface.
 
-  // Z2: the pre-install check page is created here: CheckPage := CreateCustomPage(WakePage.ID, ...). It is the
-  // last page before the files are copied. Add it to IsWizardPage (first-install pages) and, in upgrade and
-  // reinstall-on-kept-data modes, show it with the preinstall group only (ShouldSkipPage lets it through).
+  // The pre-install check page is the last page before the files are copied. First install: the whole preinstall
+  // group with the answers so far. Upgrade and reinstall on kept data: the preinstall group only (ShouldSkipPage
+  // lets it through).
+  CreateCheckPage(WakePage.ID);
+  CreateTestControls();
+  WaitPage := CreateOutputProgressPage('Waiting for the NAS', 'Asking the NAS every 5 seconds.');
 
   ReportPage := CreateOutputMsgMemoPage(wpInstalling, 'Install report',
     'Result of the AAM Backup setup.',
     'The report is also saved in ' + ExpandConstant('{commonappdata}') + '\AAM.', '');
   ReportPage.RichEditViewer.Font.Name := 'Consolas';
+
+  // The test buttons may need more room than the pages have: make the whole wizard taller (once, for every page).
+  if GrowBy > 0 then WizardForm.Height := WizardForm.Height + GrowBy;
 end;
 
 function IsWizardPage(PageID: Integer): Boolean;
 begin
   Result := (PageID = FirmPage.ID) or (PageID = SourcePage.ID) or (PageID = ModePage.ID) or
     (PageID = KeyPage.ID) or (PageID = ProxyPage.ID) or (PageID = MailSrvPage.ID) or (PageID = MailPage.ID) or
-    (PageID = RecipPage.ID) or (PageID = DashPage.ID) or (PageID = PortPage.ID) or (PageID = NasPage.ID) or (PageID = WakePage.ID);
+    (PageID = RecipPage.ID) or (PageID = DashPage.ID) or (PageID = PortPage.ID) or (PageID = NasPage.ID) or (PageID = WakePage.ID) or
+    (PageID = CheckPage.ID);
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
@@ -958,6 +1909,8 @@ begin
     Result := not KeptMode
   else if (PageID = wpSelectDir) and KeptMode then
     Result := True  // B2: one page only; the files go to the default folder
+  else if PageID = CheckPage.ID then
+    Result := AnswersParam <> ''  // first install, upgrade and reinstall all show it (preinstall group); an answers file skips it
   else if IsWizardPage(PageID) and (UpgradeMode or KeptMode or (AnswersParam <> '')) then
     Result := True
   else if (PageID = WakePage.ID) and (NasPath() = '') then
@@ -1157,7 +2110,12 @@ begin
   else if CurPageID = PortPage.ID then Msg := CheckPortPage()
   else if CurPageID = NasPage.ID then Msg := CheckNasPage()
   else if CurPageID = WakePage.ID then Msg := CheckWakePage();
-  // Z2: the check page's Next (blocked while a FAIL row exists) is handled here, before the files are copied.
+  if CurPageID = CheckPage.ID then
+  begin
+    if CheckFailCount > 0 then
+      Msg := IntToStr(CheckFailCount) + ' check(s) on this page failed, so setup cannot go on yet. Read "What to do" ' +
+        'under each FAIL, fix it, then press Check again.';
+  end;
   if Msg <> '' then Result := Fail(Msg)
   else if not MailPortConfirmed(CurPageID) then Result := False
   else if not GmailPasswordConfirmed(CurPageID) then Result := False;
@@ -1212,9 +2170,8 @@ end;
 
 // ---------------------------------------------------------------- run aam.exe install
 
-// Z2: the final report is assembled in RunAamInstall below: Head + Output. Z2 puts the "Checks before install"
-// block in front of it and the "What to do next" block after it (plan 4.6), and writes the same text to the saved
-// install-report file (Kept is a copy of aam.exe's own report today).
+// The final report (plan 4.6) is assembled in RunAamInstall below: the head line, "Checks before install", "Install"
+// (aam.exe's own report) and "What to do next". The same text is shown here and saved as the install-report file.
 procedure ShowReport(const Text: String);
 begin
   ReportPage.RichEditViewer.Lines.Text := Text;
@@ -1226,6 +2183,7 @@ var
   Output: AnsiString;
   RC: Integer;
   Ran: Boolean;
+  Full, OutText: String;
 begin
   Exe := ExpandConstant('{app}\{#MyAppExeName}');
   TmpReport := ExpandConstant('{tmp}\aam-report.txt');
@@ -1267,14 +2225,14 @@ begin
     DeleteAnswersDir();
   end;
 
+  // The saved report is written after the text is complete (below), so it holds the same text as the page.
   Kept := '';
-  if FileExists(TmpReport) and ForceDirectories(ExpandConstant('{commonappdata}\AAM')) then
+  if ForceDirectories(ExpandConstant('{commonappdata}\AAM')) then
   begin
     if UpgradeMode then
       Kept := ExpandConstant('{commonappdata}\AAM\upgrade-report-') + GetDateTimeString('yyyymmdd-hhnnss', #0, #0) + '.txt'
     else
       Kept := ExpandConstant('{commonappdata}\AAM\install-report-') + GetDateTimeString('yyyymmdd-hhnnss', #0, #0) + '.txt';
-    if not FileCopy(TmpReport, Kept, False) then Kept := '';
   end;
 
   Output := '';
@@ -1317,7 +2275,32 @@ begin
   if Kept <> '' then Head := Head + #13#10 + 'Report saved: ' + Kept;
   Log(Head);
   Log('aam.exe install exit code: ' + IntToStr(RC));
-  ShowReport(Head + #13#10 + #13#10 + Output);
+  OutText := String(Output);
+  if (OutText <> '') and (Copy(OutText, Length(OutText), 1) <> #10) then OutText := OutText + #13#10;
+  Full := Head + #13#10 + #13#10;
+  if ChecksReportBlock() <> '' then Full := Full + 'Checks before install' + #13#10 + ChecksReportBlock() + #13#10;
+  Full := Full + 'Install' + #13#10 + OutText + #13#10 + 'What to do next' + #13#10 + NextStepsBlock(Ran and (RC = 0));
+  if (Kept <> '') and (not SaveStringToFile(Kept, Full, False)) then
+    Log('WARNING: could not save the install report ' + Kept);
+  ShowReport(Full);
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = CheckPage.ID then RunCheckPage()
+  else if CurPageID = WakePage.ID then UpdateShutButtons();
+  if IsFirstInstallWizard() then RefreshSlots();
+end;
+
+// While the wizard waits for the NAS, Cancel stops the wait and not the setup.
+procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
+begin
+  if WaitActive then
+  begin
+    WaitCancelled := True;
+    Cancel := False;
+    Confirm := False;
+  end;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
