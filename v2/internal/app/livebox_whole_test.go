@@ -260,6 +260,9 @@ func (l *lbLane) wholeMailPlan(sc lbWholeScn, pd *livebox.PlannedDay) {
 		add("ACTION", faults.CodeNAM01, 1)
 	case l.dayIdx == 3 && sc.lock:
 		add("ACTION", faults.CodeLCK01, 2)
+		// the leftover year row of day 2 raised AAM-SYS-13 with no year (incidentFY, #96 in whole-folder mode); the
+		// first good whole-folder row after it closes that incident with one RESOLVED mail
+		add("RESOLVED", faults.CodeSYS13, 1)
 	case sc.leftover:
 		add("ACTION", faults.CodeSYS13, 1)
 		// the names are gone again: the incident closes with one RESOLVED mail, whatever the lock did to the row
