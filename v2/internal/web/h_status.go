@@ -39,14 +39,19 @@ type statusPage struct {
 	Done       string
 	Banners    []Banner
 	Hero       Hero
-	Groups     []heroGroup // the hero rows, one group per target
-	HeroClass  string      // colour class of the hero: "green", "amber" or "red"
+	Head       headline
+	Other      []HeroRow // open problems that belong to no destination row
+	HeroClass  string    // colour class of the hero: "green", "amber" or "red"
 	Retired    []string
 	Prompts    []promptView
+	Problems   []problemView // open problems without a prompt, worst first
+	More       int           // problems left out; the page links to /decisions
 	Progress   []ProgressRow
 	BackupRuns []runNowView // "Run backup now" per target (17 s6.10); empty when every target is busy or has no backup row
 	AuditRuns  []runNowView // "Verify now" per target (17 s6.10); empty when every target is busy or has no audit row
-	Strip      []stripView
+	Map        mapView
+	Week       weekView
+	Recent     []recentView
 	Version    string
 	Updated    string // "13:30:00 IST"
 }
@@ -123,34 +128,6 @@ func hasEnabledJob(d ServerDeps, cfg *config.Config, job, target string) bool {
 	return false
 }
 
-// heroGroup is the hero rows of one target under the target's name. The row labels of 17 s6.7.1 carry no
-// target, so the group heading is what tells the cloud and NAS rows apart.
-type heroGroup struct {
-	Label string
-	Off   bool // the target is switched off: the group is shown grey (P183)
-	Rows  []HeroRow
-}
-
-// heroGroups groups the hero rows by target, in the order the rows come (job-table order).
-func heroGroups(rows []HeroRow) []heroGroup {
-	var out []heroGroup
-	index := make(map[string]int)
-	for _, row := range rows {
-		i, ok := index[row.Target]
-		if !ok {
-			i = len(out)
-			index[row.Target] = i
-			label := destHeading(row.Target)
-			if row.Kind == "problem" {
-				label = "Open problems"
-			}
-			out = append(out, heroGroup{Label: label, Off: row.Kind == "off"})
-		}
-		out[i].Rows = append(out[i].Rows, row)
-	}
-	return out
-}
-
 // uniqueLines drops repeated lines, keeping the first of each. The retired-FY lines of 17 s6.7.1 carry no
 // target, so the same line for two targets shows once.
 func uniqueLines(lines []string) []string {
@@ -163,12 +140,6 @@ func uniqueLines(lines []string) []string {
 		}
 	}
 	return out
-}
-
-// stripView is one target line of the 30-night strip.
-type stripView struct {
-	Label string
-	Boxes []StripBox
 }
 
 // fyNote is one Problems entry of fy.EffectivePrev, with the target and FY it belongs to.
@@ -224,9 +195,18 @@ func statusPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now ti
 	if err != nil {
 		return statusPage{}, err
 	}
-	targets := targetNames(cfg)
 	prompts := BuildPrompts(snap)
-	strip := BuildStrip(StripInput{Now: now, Targets: targets, Runs: runs})
+	var facts []destFacts
+	for _, t := range dashTargets(targetNames(cfg)) {
+		facts = append(facts, destFactsOf(t, cfg, now, hero.Hero, runs))
+	}
+	problems, more := buildProblems(snap, prompts)
+	var other []HeroRow
+	for _, row := range hero.Rows {
+		if row.Target == "" {
+			other = append(other, row)
+		}
+	}
 
 	worst := ColourGreen
 	for _, row := range hero.Rows {
@@ -242,19 +222,23 @@ func statusPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now ti
 		Done:       DoneMessage(done),
 		Banners:    BuildBanners(BannerInput{Settings: settings, CertNotice: CertNotice()}, log),
 		Hero:       hero.Hero,
-		Groups:     heroGroups(hero.Rows),
+		Head: headlineFor(hero.Overall, facts, clockPaused(settings[store.KeyClockPause]),
+			len(prompts)+len(problems) > 0),
+		Other:      other,
 		HeroClass:  string(worst),
 		Retired:    uniqueLines(hero.RetiredLines),
 		Prompts:    promptViews(prompts),
+		Problems:   problems,
+		More:       more,
 		Progress:   BuildProgress(runs, now),
 		BackupRuns: backupRunNow(d, cfg, runs),
 		AuditRuns:  auditRunNow(d, cfg, runs),
+		Week:       buildWeek(cfg, now, facts, runs),
+		Recent:     buildRecent(runs),
 		Version:    buildinfo.Version,
 		Updated:    now.In(buildinfo.IST()).Format("15:04:05") + " IST",
 	}
-	for _, row := range strip {
-		page.Strip = append(page.Strip, stripView{Label: destHeading(row.Target), Boxes: row.Boxes})
-	}
+	page.Map = buildMap(cfg, now, facts, hero.Hero, runs, page.BackupRuns, page.AuditRuns)
 	return page, nil
 }
 
