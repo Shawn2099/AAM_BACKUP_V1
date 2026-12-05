@@ -38,12 +38,12 @@ func triggerHandler(d ServerDeps) http.Handler {
 			return
 		}
 		if err := r.ParseForm(); err != nil {
-			writeTriggerRefused(w, "The form could not be read. Reload the status page and try again.")
+			writeTriggerRefused(w, "AAM could not read the form. Reload the status page. Then try again.")
 			return
 		}
 		target := r.PostForm.Get("target")
 		if !triggerAllowed(d, cfg, job, target) {
-			writeTriggerRefused(w, "The form does not match a backup target of this server. Reload the status page and try again.")
+			writeTriggerRefused(w, "The form does not match a destination of this server. Reload the status page. Then try again.")
 			return
 		}
 		_, err := d.Runner.Enqueue(r.Context(), runner.ManualRequest{Job: job, Target: target, Actor: triggerActor})
@@ -51,8 +51,8 @@ func triggerHandler(d ServerDeps) http.Handler {
 		case errors.Is(err, runner.ErrBusy):
 			writeMessage(w, message{
 				Code:     http.StatusConflict,
-				Title:    "The run was not started",
-				Lines:    []string{triggerBusyLine(job, target), "It was not started again."},
+				Title:    "AAM did not start the run",
+				Lines:    []string{triggerBusyLine(job, target), "AAM did not start it again."},
 				LinkHref: "/status",
 				LinkText: "Back to the status page",
 			})
@@ -80,38 +80,15 @@ func triggerAllowed(d ServerDeps, cfg *config.Config, job, target string) bool {
 func writeTriggerRefused(w http.ResponseWriter, line string) {
 	writeMessage(w, message{
 		Code:     http.StatusBadRequest,
-		Title:    "The run was not accepted",
+		Title:    "AAM did not accept the run",
 		Lines:    []string{line},
 		LinkHref: "/status",
 		LinkText: "Back to the status page",
 	})
 }
 
-// triggerBusyLine is the first sentence of the 409 page: "A <job label> of <target label> is already
+// triggerBusyLine is the first sentence of the 409 page: "A <job> for <destination> is already
 // waiting or running." (17 s6.10 step 4).
 func triggerBusyLine(job, target string) string {
-	return fmt.Sprintf("A %s of %s is already waiting or running.", jobDisplayName(job), targetDisplayName(target))
-}
-
-// jobDisplayName is the display name of a job key (03 s7.0 naming contract). Only the jobs a run-now
-// button can start have a name; any other key is shown as it is.
-func jobDisplayName(job string) string {
-	switch job {
-	case "backup":
-		return "Backup"
-	case "weekly_audit":
-		return "Weekly Safety Audit"
-	}
-	return job
-}
-
-// targetDisplayName is the display name of a target key (03 s7.0 naming contract).
-func targetDisplayName(target string) string {
-	switch target {
-	case "cloud":
-		return "Cloud Backup"
-	case "nas":
-		return "Office NAS Backup"
-	}
-	return target
+	return fmt.Sprintf("A %s for %s is already waiting or running.", jobWord(job), destName(target))
 }

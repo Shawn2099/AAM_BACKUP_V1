@@ -428,7 +428,7 @@ func TestAPP017b_RestartRightAfterStartRefused(t *testing.T) {
 	}
 
 	restart := wwPost(t, client, base+"/settings/restart", url.Values{}, session)
-	if restart.code != http.StatusConflict || !strings.Contains(restart.body, "The service started less than 2 minutes ago. If you saved a setting since then, wait 2 minutes and press Restart again.") {
+	if restart.code != http.StatusConflict || !strings.Contains(restart.body, "AAM started less than 2 minutes ago. If you saved a setting since then, wait 2 minutes.") {
 		t.Fatalf("POST /settings/restart right after the start: status %d, want 409 \"Restarted just now\" (body %q)",
 			restart.code, restart.body)
 	}
@@ -624,7 +624,7 @@ func TestAPP_NotSetUpDashboardAnswers503(t *testing.T) {
 	}
 	body, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusServiceUnavailable || !strings.Contains(strings.ToLower(string(body)), "not set up") {
+	if resp.StatusCode != http.StatusServiceUnavailable || !strings.Contains(strings.ToLower(string(body)), "no admin password yet") {
 		t.Errorf("GET /status before set-password: status %d, want 503 with the not-set-up notice", resp.StatusCode)
 	}
 	if exit := svc.stop(); exit.svc || exit.code != 0 {

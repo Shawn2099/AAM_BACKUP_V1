@@ -177,12 +177,12 @@ func TestV1_StatusHandlerFYMode(t *testing.T) {
 	hstAddRun(t, e.env, hstRun{FY: "FY27-28", Status: string(status.Success), Started: srvNow.Add(-20 * time.Hour)})
 
 	body := hstGet(t, e, "/status").Body.String()
-	hstWantContains(t, body, "Yes, but something needs attention.", "Nothing to back up yet. The folder FY26-27 is empty")
-	hstWantAbsent(t, body, "No. Action needed.", "Yes. All backups are current.")
+	hstWantContains(t, body, "Yes, but something needs your attention. Read the rows below.", "Nothing to back up yet. The folder FY26-27 is empty")
+	hstWantAbsent(t, body, "No. You must do something. Read the rows below.", "Yes. All backups are up to date.")
 
 	attIncident(t, e.env, attInc("source", "ACTION", faults.CodeDST10, "", "", ""))
 	body = hstGet(t, e, "/status").Body.String()
-	hstWantContains(t, body, "No. Action needed.", "Open problem")
+	hstWantContains(t, body, "No. You must do something. Read the rows below.", "Open problem")
 }
 
 // Whole-drive mode through the real handler: a good night reads green, with one row and no year row (#38).
@@ -195,8 +195,8 @@ func TestV1_StatusHandlerWholeDriveMode(t *testing.T) {
 	rec := hstGet(t, e, "/status")
 	hstWantCode(t, rec, "/status", http.StatusOK)
 	body := rec.Body.String()
-	hstWantContains(t, body, "Yes. All backups are current.", "Whole drive (")
-	hstWantAbsent(t, body, "No. Action needed.", "(this year)", "Not backed up yet")
+	hstWantContains(t, body, "Yes. All backups are up to date.", "Whole drive (")
+	hstWantAbsent(t, body, "No. You must do something. Read the rows below.", "(this year)", "Not backed up yet")
 }
 
 // #98, whole-drive mode through the real handler: an empty source with an empty destination (SUCCESS nothing_to_do,

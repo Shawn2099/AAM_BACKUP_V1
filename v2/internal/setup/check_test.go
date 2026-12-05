@@ -228,14 +228,14 @@ func TestI2_MailTable(t *testing.T) {
 		want   setup.CheckState
 		text   string
 	}{
-		{"sent", func(*chkRig) {}, setup.CheckPass, "SENT to 2 address"},
-		{"no mail server", func(r *chkRig) { r.in.Cfg.Notifications.SMTPHost = "" }, setup.CheckNotTested, "No mail server"},
-		{"no password", func(r *chkRig) { r.in.Secrets.SMTPPassword = "" }, setup.CheckNotTested, "No mail password"},
-		{"no recipient", func(r *chkRig) { r.in.Cfg.Notifications.Alerts = nil }, setup.CheckNotTested, "No alert address"},
-		{"login refused", func(r *chkRig) { r.in.Secrets.SMTPPassword = "wrong" }, setup.CheckFail, "refused the login"},
+		{"sent", func(*chkRig) {}, setup.CheckPass, "SENT to 2 email addresses"},
+		{"no mail server", func(r *chkRig) { r.in.Cfg.Notifications.SMTPHost = "" }, setup.CheckNotTested, "No email server"},
+		{"no password", func(r *chkRig) { r.in.Secrets.SMTPPassword = "" }, setup.CheckNotTested, "No email password"},
+		{"no recipient", func(r *chkRig) { r.in.Cfg.Notifications.Alerts = nil }, setup.CheckNotTested, "No alert email address"},
+		{"login refused", func(r *chkRig) { r.in.Secrets.SMTPPassword = "wrong" }, setup.CheckFail, "did not accept the login"},
 		{"host not found", func(r *chkRig) {
 			r.mailEr = mail.Result{Outcome: mail.FAILED_TEMP, Err: "dial tcp: lookup smtp.example.test: no such host"}
-		}, setup.CheckFail, "smtp.example.test was not found"},
+		}, setup.CheckFail, "did not find the email server smtp.example.test"},
 		{"port blocked", func(r *chkRig) {
 			r.mailEr = mail.Result{Outcome: mail.FAILED_TEMP, Err: "dial tcp 1.2.3.4:587: i/o timeout"}
 		}, setup.CheckFail, "No answer from smtp.example.test on port 587"},
@@ -244,7 +244,7 @@ func TestI2_MailTable(t *testing.T) {
 		}, setup.CheckFail, "secure connection"},
 		{"sender refused", func(r *chkRig) {
 			r.mailEr = mail.Result{Outcome: mail.FAILED_PERM, SMTPCode: 553, Err: "5.7.1 sender not owned by user"}
-		}, setup.CheckFail, "send as"},
+		}, setup.CheckFail, "send email as"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -278,20 +278,30 @@ func TestI2_NASTable(t *testing.T) {
 		{"login and write", func(*chkRig) {}, setup.CheckPass, "Test file written and removed"},
 		{"no NAS", func(r *chkRig) { r.in.Cfg.NAS = nil }, setup.CheckNotTested, "No NAS"},
 		{"no password", func(r *chkRig) { r.in.Secrets.NASPassword = "" }, setup.CheckNotTested, "No NAS password"},
-		{"wrong password", func(r *chkRig) { r.fw.ScriptAdd(testShare, 1326) }, setup.CheckFail, "refused the user name or password"},
+		{"wrong password", func(r *chkRig) { r.fw.ScriptAdd(testShare, 1326) }, setup.CheckFail, "did not accept the user name or password"},
 		{"login clash", func(r *chkRig) { r.fw.ScriptAdd(testShare, 1219, 1219) }, setup.CheckFail, "already connected"},
-		{"server not found", func(r *chkRig) { r.fw.ScriptDial(testNASDial, false) }, setup.CheckFail, "was not found on the network"},
+		{"server not found", func(r *chkRig) {
+			r.in.Cfg.NAS.WOL.Enabled = false
+			r.fw.ScriptDial(testNASDial, false)
+		}, setup.CheckFail, "did not find the NAS"},
+		// "Check now" connects without waking the NAS: a Wake-on-LAN NAS that sleeps in the day is no failure.
+		{"server asleep, wake-up on", func(r *chkRig) { r.fw.ScriptDial(testNASDial, false) }, setup.CheckWarn, "The NAS can be asleep"},
+		// The dashboard has no Windows user to name: no "tested as" sentence, and no WARN for it.
+		{"no NAS user, no Windows user", func(r *chkRig) {
+			r.in.Cfg.NAS.Username = ""
+			r.d.WindowsUser = ""
+		}, setup.CheckPass, "Test file written and removed"},
 		{"share missing", func(r *chkRig) { r.fw.ScriptAdd(testShare, 67) }, setup.CheckFail, "no share named aam"},
 		{"no write right", func(r *chkRig) {
 			r.d.Probe.FS = &recordingFS{inner: r.d.Probe.FS, createErr: fs.ErrPermission}
-		}, setup.CheckFail, "may not write"},
+		}, setup.CheckFail, "cannot write"},
 		{"path is this server", func(r *chkRig) {
 			r.d.Probe.LocalCIDRs = func() ([]string, error) { return []string{testNASIP + "/24"}, nil }
-		}, setup.CheckFail, "on this server"},
-		{"no NAS user", func(r *chkRig) { r.in.Cfg.NAS.Username = "" }, setup.CheckWarn, `Tested as PC\admin`},
+		}, setup.CheckFail, "on the main server"},
+		{"no NAS user", func(r *chkRig) { r.in.Cfg.NAS.Username = "" }, setup.CheckWarn, `AAM tested the NAS as PC\admin`},
 		{"test file left", func(r *chkRig) {
 			r.d.Probe.FS = &recordingFS{inner: r.d.Probe.FS, removeErr: errors.New("busy")}
-		}, setup.CheckWarn, "could not be removed"},
+		}, setup.CheckWarn, "could not delete the test file"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -351,7 +361,7 @@ func TestI2_ShutdownOnlyWhenAsked(t *testing.T) {
 		if n := r.shutdownCalls(); n != 0 {
 			t.Fatalf("%d shutdown calls without the opt-in", n)
 		}
-		if got := lineOf(t, rows, "nas_shutdown"); got.State != setup.CheckNotTested || !strings.Contains(got.Message, "Not chosen") {
+		if got := lineOf(t, rows, "nas_shutdown"); got.State != setup.CheckNotTested || !strings.Contains(got.Message, "You did not choose this test") {
 			t.Errorf("nas_shutdown = %s %q", got.State, got.Message)
 		}
 	})
@@ -400,7 +410,7 @@ func TestI2_ShutdownOnlyWhenAsked(t *testing.T) {
 		r := newChkRig(t)
 		r.in.AllowShutdown = true // unscripted shutdown answers exit 5
 		got := lineOf(t, r.run(setup.GroupNASShutdown), "nas_shutdown")
-		if got.State != setup.CheckFail || !strings.Contains(got.Message, "refused the shutdown") {
+		if got.State != setup.CheckFail || !strings.Contains(got.Message, "did not accept the turn-off command") {
 			t.Errorf("state %s %q", got.State, got.Message)
 		}
 	})
@@ -419,7 +429,7 @@ func TestI2_GCS(t *testing.T) {
 	}
 	t.Run("ok", func(t *testing.T) {
 		got, _ := run(t, okGCSRules(), nil)
-		if got.State != setup.CheckPass || !strings.Contains(got.Message, "Test object written and removed") {
+		if got.State != setup.CheckPass || !strings.Contains(got.Message, "wrote and deleted a test file") {
 			t.Errorf("gcs = %s %q", got.State, got.Message)
 		}
 	})
@@ -441,7 +451,7 @@ func TestI2_GCS(t *testing.T) {
 	})
 	t.Run("bucket not found", func(t *testing.T) {
 		got, _ := run(t, []testsupport.Rule{{Cmd: "lsjson", Exit: 1, Stderr: "googleapi: Error 404: The specified bucket does not exist., notFound"}}, nil)
-		if got.State != setup.CheckFail || !strings.Contains(got.Message, "aam-test-bucket was not found") {
+		if got.State != setup.CheckFail || !strings.Contains(got.Message, "did not find the bucket aam-test-bucket") {
 			t.Errorf("gcs = %s %q", got.State, got.Message)
 		}
 	})
@@ -450,7 +460,7 @@ func TestI2_GCS(t *testing.T) {
 			{Cmd: "lsjson", Exit: 0, Stdout: "[]"},
 			{Cmd: "copyto", Exit: 1, Stderr: "googleapi: Error 403: Caller does not have storage.objects.create access"},
 		}, nil)
-		if got.State != setup.CheckFail || !strings.Contains(got.Message, "may not write") {
+		if got.State != setup.CheckFail || !strings.Contains(got.Message, "cannot write") {
 			t.Errorf("gcs = %s %q", got.State, got.Message)
 		}
 	})
@@ -465,7 +475,7 @@ func TestI2_GCS(t *testing.T) {
 	})
 	t.Run("rclone missing", func(t *testing.T) {
 		got, _ := run(t, okGCSRules(), func(r *chkRig) { r.d.Probe.RcloneExe = filepath.Join(r.base, "no-rclone.exe") })
-		if got.State != setup.CheckFail || !strings.Contains(got.Message, "could not be started") {
+		if got.State != setup.CheckFail || !strings.Contains(got.Message, "could not start the copy program") {
 			t.Errorf("gcs = %s %q", got.State, got.Message)
 		}
 	})
@@ -625,5 +635,21 @@ func TestI2_CheckInputFromAnswers(t *testing.T) {
 	}
 	if _, err := setup.CheckInputFromAnswers([]byte(`{"smtp_pasword":"x"}`), filepath.Join(dir, "config.toml"), nil); err == nil {
 		t.Error("an unknown key was accepted")
+	}
+}
+
+// The port line says in plain words that another program uses the port. The Go listen error is for
+// programmers and must not reach the person.
+func TestI2_PortUsedHasNoGoError(t *testing.T) {
+	r := newChkRig(t)
+	r.d.ListenFree = func(int) (bool, error) {
+		return false, errors.New("listen tcp :8443: bind: Only one usage of each socket address is normally permitted.")
+	}
+	got := lineOf(t, r.run(setup.GroupPreinstall), "port")
+	if got.State != setup.CheckFail || !strings.Contains(got.Message, "is used by another program") {
+		t.Fatalf("port = %s %q", got.State, got.Message)
+	}
+	if strings.Contains(got.Message, "listen tcp") || strings.Contains(got.Message, "bind") || strings.Contains(got.Message, "socket") {
+		t.Errorf("the Go listen error reached the person: %q", got.Message)
 	}
 }

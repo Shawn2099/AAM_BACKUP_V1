@@ -43,11 +43,11 @@ func TestStatusShowsOffDestinationAndClosePrompt(t *testing.T) {
 	for _, want := range []string{
 		`<div class="group off">`,
 		`<li class="row off">`,
-		"Off since " + since.In(srvNow.Location()).Format("2 Jan 2006") + ": no backups and no checks",
-		"is turned off: close its open problems?",
+		"Off since " + since.In(srvNow.Location()).Format("2 Jan 2006") + ": AAM makes no backups and no checks",
+		"is turned off. Close its open problems?",
 		"AAM-NAS-01 NAS not reachable",
 		`value="close_off_faults"`,
-		"Approve closing these problems",
+		"Close these problems",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("status page lacks %q", want)
@@ -62,7 +62,7 @@ func TestStatusShowsOffDestinationAndClosePrompt(t *testing.T) {
 func TestStatusOffDestinationWithoutDate(t *testing.T) {
 	e, _ := destOffEnv(t, time.Time{})
 	body := hdDo(t, e, hdViewer, http.MethodGet, "/status", nil, "").Body.String()
-	if !strings.Contains(body, "Off: no backups and no checks") {
+	if !strings.Contains(body, "Off: AAM makes no backups and no checks") {
 		t.Fatal("status page lacks the undated off row")
 	}
 }
@@ -93,7 +93,7 @@ func TestDecisionCloseOffFaultsFromDashboard(t *testing.T) {
 		t.Fatalf("decisions = %+v %v", hist, err)
 	}
 	body := hdDo(t, e, hdViewer, http.MethodGet, "/status?done="+runner.KindCloseOffFaults, nil, "").Body.String()
-	if strings.Contains(body, "Approve closing these problems") {
+	if strings.Contains(body, "Close these problems") {
 		t.Fatal("the prompt is still shown after approval")
 	}
 	if !strings.Contains(body, DoneMessage(runner.KindCloseOffFaults)) {

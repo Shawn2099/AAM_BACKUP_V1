@@ -107,7 +107,7 @@ func TestI2_CheckBeforeInstallWritesNothing(t *testing.T) {
 	if got, err := os.ReadFile(r.answers); err != nil || !bytes.Equal(got, before) {
 		t.Errorf("the answers file was changed or removed (%v)", err)
 	}
-	if !strings.Contains(r.out.String(), "admin\tFAIL\tNot running as administrator\tClose setup and start it with Run as administrator.\n") {
+	if !strings.Contains(r.out.String(), "admin\tFAIL\tSetup does not run with administrator rights\tClose the setup. Start it again with Run as administrator.\n") {
 		t.Errorf("no FAIL line for the missing right:\n%s", r.out.String())
 	}
 }
@@ -120,13 +120,13 @@ func TestI2_CheckOutputTable(t *testing.T) {
 	}
 	src := filepath.Join(r.base, "Data")
 	want := strings.Join([]string{
-		"admin\tPASS\tRunning with administrator rights\t",
+		"admin\tPASS\tAAM Backup runs with administrator rights\t",
 		"windows\tPASS\tWindows 11 10.0.26300\t",
 		"disk\tPASS\t51200 MB free on C:\t",
 		"port\tPASS\tPort 8443 is free\t",
 		"source\tPASS\tThe folder " + src + " exists\t",
 		"clock\tPASS\tThe clock agrees with internet time\t",
-		"longpaths\tPASS\tLong paths are enabled\t",
+		"longpaths\tPASS\tLong paths are turned on\t",
 		"vss\tPASS\tThe Volume Shadow Copy service is present\t",
 	}, "\n") + "\n"
 	if r.out.String() != want {

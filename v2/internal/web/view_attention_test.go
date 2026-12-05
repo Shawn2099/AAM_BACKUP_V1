@@ -282,7 +282,7 @@ func TestWEB409_HeldPreviousFY(t *testing.T) {
 	res := attHeroFY(t, env, vwNow, attCfg(t), attOldInstall)
 	row := vwFYRow(t, res.Hero, "cloud", attFY25)
 	vwWantRow(t, row, "FY25-26 (last year)", ColourRed,
-		"Final backup of FY25-26 never succeeded: decision needed", "")
+		"The final backup of FY25-26 never worked. You must decide what to do.", "")
 }
 
 // WEB-412: fy mode, 31 Dec 2026 with the overlap on 31 Dec. Rows are current, previous, next, in that
@@ -336,7 +336,7 @@ func TestWEB413_RetiredPreviousFY(t *testing.T) {
 	if fyRows != 1 {
 		t.Errorf("fy rows = %d, want 1 (current FY only; next FY is not active)", fyRows)
 	}
-	want := []string{"FY25-26: retired on 3 Aug 2026, backup kept."}
+	want := []string{"FY25-26: AAM stopped the backup of this folder on 3 Aug 2026. The backup is kept."}
 	if !reflect.DeepEqual(res.RetiredLines, want) {
 		t.Errorf("retired lines = %q, want %q", res.RetiredLines, want)
 	}
@@ -350,7 +350,7 @@ func TestWEB413_RetiredNeverBackedUp(t *testing.T) {
 	attSet(t, env, store.KeyFYRetiredAt("cloud", attFY25), "2026-08-03T10:00:00+05:30")
 
 	res := attHeroFY(t, env, vwNow, attCfg(t), attOldInstall)
-	want := []string{"FY25-26: not backed up by the program (old years are archived by hand)."}
+	want := []string{"FY25-26: AAM does not back up this folder. Someone copies old years by hand."}
 	if !reflect.DeepEqual(res.RetiredLines, want) {
 		t.Errorf("retired lines = %q, want %q", res.RetiredLines, want)
 	}
@@ -375,10 +375,10 @@ func TestHeroYearModeHasNoWholeDriveRow(t *testing.T) {
 // must count in the overall answer too.
 func TestWEB414_OverallAnswer(t *testing.T) {
 	const (
-		allGreen  = "Yes. All backups are current."
-		firstUp   = "Not yet: the first upload is still running."
-		amberOnly = "Yes, but something needs attention."
-		anyRed    = "No. Action needed."
+		allGreen  = "Yes. All backups are up to date."
+		firstUp   = "Not yet. AAM is still making the first copy of your files."
+		amberOnly = "Yes, but something needs your attention. Read the rows below."
+		anyRed    = "No. You must do something. Read the rows below."
 	)
 	t.Run("all green", func(t *testing.T) {
 		env := vwSetup(t, vwNow)
@@ -456,7 +456,7 @@ func TestWEB422_AdoptAndTargetPrompts(t *testing.T) {
 			attIncident(t, env, attInc("blocked", "ACTION", code, "cloud", "", "TARGET"))
 			p := attPrompt(t, BuildPrompts(attPromptIn(t, env, vwNow)), "P2", "cloud", "")
 			attWantButtons(t, p.Buttons,
-				Button{Text: "Use this as the backup target", Kind: "adopt_target", Target: "cloud", FY: "", FromRunID: id})
+				Button{Text: "Use this destination", Kind: "adopt_target", Target: "cloud", FY: "", FromRunID: id})
 		})
 	}
 	t.Run("open adopt_target shows text only (P2b)", func(t *testing.T) {
@@ -469,7 +469,7 @@ func TestWEB422_AdoptAndTargetPrompts(t *testing.T) {
 		})
 		p := attPrompt(t, BuildPrompts(attPromptIn(t, env, vwNow)), "P2b", "cloud", "")
 		attNoButtons(t, p)
-		if !strings.Contains(attText(p), "Will be used as the backup target at the next backup.") {
+		if !strings.Contains(attText(p), "AAM uses this destination in the next backup.") {
 			t.Errorf("P2b lines = %q", p.Lines)
 		}
 	})
@@ -493,7 +493,7 @@ func TestWEB423_RetireFolderPrompts(t *testing.T) {
 		attIncident(t, env, attInc("blocked", "ACTION", faults.CodeSRC03, "cloud", attFY25, "G1"))
 		p := attPrompt(t, BuildPrompts(attPromptIn(t, env, vwNow)), "P4", "cloud", attFY25)
 		attWantButtons(t, p.Buttons,
-			Button{Text: "Retire this folder (keep the backup)", Kind: "retire_folder", Target: "cloud", FY: attFY25, FromRunID: id})
+			Button{Text: "Stop backing up this folder (keep the backup)", Kind: "retire_folder", Target: "cloud", FY: attFY25, FromRunID: id})
 	})
 	t.Run("current FY G1 is steps only (P4b)", func(t *testing.T) {
 		env := vwSetup(t, vwNow)
@@ -515,7 +515,7 @@ func TestWEB423_RetireFolderPrompts(t *testing.T) {
 	})
 }
 
-// WEB-424: P5, previous FY held -> "Try 7 more days" (extend_final) and "Accept and retire" (retire_folder).
+// WEB-424: P5, previous FY held -> "Try for 7 more days" (extend_final) and "Accept and stop backing up this folder" (retire_folder).
 func TestWEB424_HeldPrompt(t *testing.T) {
 	env := vwSetup(t, vwNow)
 	attAddRun(t, env, attRun{vwRun: vwRun{Status: "SUCCESS", FY: vwFY, Started: vwNow.Add(-20 * time.Hour)}})
@@ -526,8 +526,8 @@ func TestWEB424_HeldPrompt(t *testing.T) {
 
 	p := attPrompt(t, BuildPrompts(attPromptIn(t, env, vwNow)), "P5", "cloud", attFY25)
 	attWantButtons(t, p.Buttons,
-		Button{Text: "Try 7 more days", Kind: "extend_final", Target: "cloud", FY: attFY25},
-		Button{Text: "Accept and retire", Kind: "retire_folder", Target: "cloud", FY: attFY25},
+		Button{Text: "Try for 7 more days", Kind: "extend_final", Target: "cloud", FY: attFY25},
+		Button{Text: "Accept and stop backing up this folder", Kind: "retire_folder", Target: "cloud", FY: attFY25},
 	)
 	if !strings.Contains(attText(p), "2026-11-27") {
 		t.Errorf("P5 lines lack the deadline; lines=%q", p.Lines)
@@ -552,11 +552,11 @@ func TestWEB426_ButtonTexts(t *testing.T) {
 	attIncident(t, env, attInc("retired_changed", "WARNING", "AAM-FY-02", "nas", attFY25, "")) // an old incident (P13)
 
 	want := []string{
-		"Use this as the backup target",
-		"Retire this folder (keep the backup)",
-		"Try 7 more days",
-		"Accept and retire",
-		"Back up this FY for 7 more days",
+		"Use this destination",
+		"Stop backing up this folder (keep the backup)",
+		"Try for 7 more days",
+		"Accept and stop backing up this folder",
+		"Back up this FY folder for 7 more days",
 	}
 	got := map[string]int{}
 	for _, p := range BuildPrompts(attPromptIn(t, env, vwNow)) {
@@ -601,9 +601,9 @@ func attPromptIn(t *testing.T, env *tempenv.Env, now time.Time) PromptInput {
 // WEB-427: mail, clock and restore banners, each on its own, the garbage cases, and the order.
 func TestWEB427_Banners(t *testing.T) {
 	const (
-		mailText = "Mail is not working: Gmail rejected the app password. Create a new app password and paste it in Settings."
-		mailSkew = "The server clock is wrong by about 3700 s. Backups and year changes are stopped until it is fixed."
-		restored = "The backup history was restored from aam.pre-003.db at startup. A few recent entries may be missing. Saving Settings once hides this message."
+		mailText = "Email does not work. Gmail did not accept the app password. Make a new app password. Type it in the settings."
+		mailSkew = "The clock of the main server is wrong by about 3700 s. AAM does not run backups or year changes until you correct the clock."
+		restored = "AAM restored the backup history from aam.pre-003.db when it started. A few recent entries can be missing. Save the settings once to hide this message."
 	)
 	const since = "2026-11-27T10:00:00+05:30"
 	mail01 := `{"code":"AAM-MAIL-01","since":"` + since + `"}`
@@ -629,8 +629,8 @@ func TestWEB427_Banners(t *testing.T) {
 			t.Fatalf("banners = %+v, want one red MAIL-02 banner", got)
 		}
 		txt := got[0].Text
-		if !strings.HasPrefix(txt, "Mail could not be sent since ") ||
-			!strings.HasSuffix(txt, ". Check the internet connection; the next good mail clears this.") {
+		if !strings.HasPrefix(txt, "AAM could not send email since ") ||
+			!strings.HasSuffix(txt, ". Check the internet connection. This message goes away after AAM sends an email.") {
 			t.Errorf("MAIL-02 text = %q", txt)
 		}
 	})
@@ -691,8 +691,8 @@ func TestWEB428_ProgressPercent(t *testing.T) {
 		if len(rows) != 1 {
 			t.Fatalf("progress rows = %d, want 1", len(rows))
 		}
-		if rows[0].Heading != "cloud FY26-27: Copying" {
-			t.Errorf("heading = %q, want %q", rows[0].Heading, "cloud FY26-27: Copying")
+		if rows[0].Heading != "Cloud FY26-27: Copying files" {
+			t.Errorf("heading = %q, want %q", rows[0].Heading, "Cloud FY26-27: Copying files")
 		}
 		if !strings.Contains(rows[0].Detail, "(25%)") {
 			t.Errorf("detail = %q, want a 25%% figure", rows[0].Detail)
@@ -716,10 +716,10 @@ func TestWEB428_ProgressPercent(t *testing.T) {
 // WEB-430: each known done value shows its line; an unknown value shows nothing.
 func TestWEB430_DoneMessages(t *testing.T) {
 	known := []struct{ done, want string }{
-		{"adopt_target", "Saved: this is now the backup target. The next backup uses it."},
-		{"retire_folder", "Saved: the folder is retired; its backup is kept."},
-		{"extend_final", "Saved: this year is backed up for 7 more days."},
-		{"run_now", "Run started."},
+		{"adopt_target", "Saved. AAM uses this destination in the next backup."},
+		{"retire_folder", "Saved. AAM no longer backs up this folder. The backup is kept."},
+		{"extend_final", "Saved. AAM backs up this year for 7 more days."},
+		{"run_now", "AAM started the run."},
 	}
 	for _, c := range known {
 		if got := DoneMessage(c.done); got != c.want {

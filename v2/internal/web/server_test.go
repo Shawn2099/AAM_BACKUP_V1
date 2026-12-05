@@ -270,7 +270,7 @@ var (
 	srvReached   = srvCell{reached: true}
 	srvAllReach  = [4]srvCell{srvReached, srvReached, srvReached, srvReached}
 	srvLoginPOST = srvRedirect("/login?next=/status")
-	srvForbidden = srvCell{code: http.StatusForbidden, body: "This needs the admin password"}
+	srvForbidden = srvCell{code: http.StatusForbidden, body: "You need the admin password"}
 	srvReauth    = srvCell{code: http.StatusSeeOther, reauth: true}
 )
 
@@ -576,13 +576,13 @@ func TestWEB223_BrokenSessionKey(t *testing.T) {
 	srvGateSweep(t, e, http.StatusInternalServerError, "AAM-SYS-14")
 }
 
-// Settings read fails (database closed): "The backup database cannot be read" on the same routes.
+// Settings read fails (database closed): "AAM cannot read the backup database" on the same routes.
 func TestWEB223_BrokenSettingsDB(t *testing.T) {
 	e := newSrvEnv(t, srvProbeRoutes()).ready(t)
 	if err := e.env.DB.Close(); err != nil {
 		t.Fatalf("close db: %v", err)
 	}
-	srvGateSweep(t, e, http.StatusInternalServerError, "The backup database cannot be read")
+	srvGateSweep(t, e, http.StatusInternalServerError, "AAM cannot read the backup database")
 }
 
 // ---- WEB-224/225: CrossOriginProtection (17 s6.3 step 4) ------------------
