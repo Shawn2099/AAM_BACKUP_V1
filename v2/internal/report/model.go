@@ -49,6 +49,8 @@ type Input struct {
 	// WholeFolder is true in whole-folder mode (source.mode whole_drive): the backup rows have no year, and the
 	// empty-source line reads the newest row with no year instead of the current year's (#98).
 	WholeFolder bool
+	// Audit are the audit rows of the period, for "Who Did What" (P281).
+	Audit []store.AuditEvent
 }
 
 // OffTargetInput is one destination that is turned off (P165). Since is when the service first saw it off
@@ -103,6 +105,9 @@ type Model struct {
 	NotInstalled bool
 	// DashboardURL is copied from Input (16 s3); the renderers read it, Build does not use it.
 	DashboardURL string
+	// People are the actions of people in the period (P281); PeopleMore is the number of those not listed.
+	People     []PersonAction
+	PeopleMore int
 }
 
 // TargetSummary is one target's part of the model (16 s3).
@@ -265,6 +270,8 @@ func Build(in Input) Model {
 	for _, o := range in.OffTargets {
 		m.OffTargets = append(m.OffTargets, OffTarget{Target: o.Target, Label: faults.TargetPhrase(o.Target), Since: o.Since})
 	}
+
+	m.People, m.PeopleMore = peopleActions(in.Audit, in.Period)
 
 	noBackups := true
 	var checks []targetCheck

@@ -56,7 +56,13 @@
 <table role="presentation" width="100%" cellpadding="8" cellspacing="0" style="border-collapse:collapse;font-size:15px;border:1px solid #c5c9d3;">
 <tr style="background:#eef1f6;text-align:left;vertical-align:top;"><th>Date</th><th>Destination</th><th>Status</th><th>Problem</th></tr>
 {{range .Exceptions}}<tr style="border-top:1px solid #d9dce3;vertical-align:top;"><td>{{.Date}}</td><td>{{targetName .Target}}</td><td>{{.StatusLabel}}</td><td>{{.Title}}{{with .Code}} ({{.}}){{end}}</td></tr>
-{{end}}</table>{{end}}
+{{end}}</table>{{end}}{{- if .People}}
+
+<h2 style="font-size:20px;margin:28px 0 12px 0;">Who Did What</h2>
+<table role="presentation" width="100%" cellpadding="8" cellspacing="0" style="border-collapse:collapse;font-size:15px;border:1px solid #c5c9d3;">
+<tr style="background:#eef1f6;text-align:left;vertical-align:top;"><th>Date And Time</th><th>Person</th><th>Action</th></tr>
+{{range .People}}<tr style="border-top:1px solid #d9dce3;vertical-align:top;"><td>{{htmlTime .At}}</td><td>{{.Who}}</td><td>{{.What}}</td></tr>
+{{end}}</table>{{if .PeopleMore}}<p style="margin:8px 0 0 0;">and {{.PeopleMore}} more</p>{{end}}{{end}}
 
 <h2 style="font-size:20px;margin:28px 0 12px 0;">Timeline</h2>
 <table role="presentation" width="100%" cellpadding="8" cellspacing="0" style="border-collapse:collapse;font-size:15px;border:1px solid #c5c9d3;">

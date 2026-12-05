@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"aam/internal/store"
 )
@@ -122,4 +123,34 @@ func DescribeAction(e store.AuditEvent) string {
 		return "Restarted AAM Backup"
 	}
 	return e.Action
+}
+
+// peopleShown is the most rows of the "Who Did What" section of a report.
+const peopleShown = 10
+
+// PersonAction is one row of "Who Did What".
+type PersonAction struct {
+	At   time.Time
+	Who  string
+	What string
+}
+
+// peopleActions are the actions of people in the period, oldest first, without logins and logouts: at most
+// peopleShown rows, and the number of the others.
+func peopleActions(events []store.AuditEvent, p Period) (rows []PersonAction, more int) {
+	for _, e := range events {
+		switch e.Action {
+		case "login", "login.fail", "logout":
+			continue
+		}
+		if e.ActorKind == store.ActorSystem || e.At.Before(p.Start) || !e.At.Before(p.End) {
+			continue
+		}
+		if len(rows) == peopleShown {
+			more++
+			continue
+		}
+		rows = append(rows, PersonAction{At: e.At, Who: PersonName(e), What: DescribeAction(e)})
+	}
+	return rows, more
 }

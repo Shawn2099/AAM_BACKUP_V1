@@ -181,6 +181,9 @@ func LoadInput(ctx context.Context, db *store.DB, cfg *config.Config, p Period, 
 	if err != nil {
 		return Input{}, nil, err
 	}
+	if in.Audit, err = db.AuditForPeriod(ctx, p.Start, p.End); err != nil {
+		return Input{}, nil, err
+	}
 	// 2.1 #80 L1: an installed_at after now (a clock that was ahead at install) would turn every period into "not
 	// installed yet", so it is ignored, as if unknown.
 	if installed != nil && !installed.After(now) {

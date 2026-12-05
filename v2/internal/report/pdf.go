@@ -163,6 +163,16 @@ func RenderPDF(m Model) ([]byte, error) {
 			ex.StatusLabel, ex.Code, ex.Title), props.Text{Size: 8}))
 	}
 
+	if len(m.People) > 0 {
+		p2.Add(pdfGap(), pdfHeading("Who Did What"))
+		for _, a := range m.People {
+			p2.Add(pdfLine(fmt.Sprintf("%s  %s: %s", htmlTime(a.At), a.Who, a.What), props.Text{Size: 8}))
+		}
+		if m.PeopleMore > 0 {
+			p2.Add(pdfLine(fmt.Sprintf("and %d more", m.PeopleMore), props.Text{Size: 8}))
+		}
+	}
+
 	p2.Add(pdfGap(), pdfHeading("Timeline"))
 	switch {
 	case len(m.Timeline) == 0:
