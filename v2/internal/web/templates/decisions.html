@@ -17,7 +17,7 @@
 <ol>
 {{range .Steps}}<li>{{.}}</li>
 {{end}}</ol>
-{{end}}{{if .Buttons}}<div class="actions">
+{{end}}{{if .Buttons}}{{if $.Admin}}<div class="actions">
 {{range $i, $b := .Buttons}}<form method="post" action="/decisions">
 <input type="hidden" name="kind" value="{{$b.Kind}}">
 <input type="hidden" name="target" value="{{$b.Target}}">
@@ -27,7 +27,7 @@
 <button type="submit"{{if $i}} class="btn-secondary"{{end}}>{{$b.Text}}</button>
 </form>
 {{end}}</div>
-{{if not $.Admin}}<p class="muted">(Log in with the admin password to press this button.)</p>
+{{else}}<p class="muted view-note">Only an Admin can make this decision. <a href="/login?next=/decisions">Log in with the Admin password</a>.</p>
 {{end}}{{end}}{{if .FaultCode}}<p class="muted">Fault code {{.FaultCode}}</p>
 {{end}}</article>
 {{else}}<div class="card problem-none">

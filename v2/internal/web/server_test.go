@@ -66,7 +66,7 @@ func srvSpecRoutes() []route {
 		{Pattern: "GET /runs/{id}", Access: accessViewer},
 		{Pattern: "GET /decisions", Access: accessViewer},
 		{Pattern: "POST /decisions", Access: accessAdminFresh},
-		{Pattern: "POST /trigger/{job}", Access: accessAdminFresh},
+		{Pattern: "POST /trigger/{job}", Access: accessViewer},
 		{Pattern: "GET /settings", Access: accessAdminFresh},
 		{Pattern: "POST /settings", Access: accessAdminFresh},
 		{Pattern: "POST /settings/secret", Access: accessAdminFresh},
@@ -463,7 +463,7 @@ func TestWEB210_PostDecisions(t *testing.T) {
 // WEB-211 fresh: the handler answers 303 (deferred to M5-C11). Stale: no Enqueue call.
 func TestWEB211_PostTriggerBackup(t *testing.T) {
 	e := srvRunRow(t, srvRow{pattern: "POST /trigger/{job}", cells: [4]srvCell{
-		srvLoginPOST, srvForbidden, srvReauth, srvReached,
+		srvLoginPOST, srvReached, srvReached, srvReached,
 	}})
 	if e.runner.calls != 0 {
 		t.Errorf("Enqueue called %d times, want 0 (no run for a blocked request)", e.runner.calls)

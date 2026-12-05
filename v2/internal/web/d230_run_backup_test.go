@@ -144,27 +144,21 @@ func TestD230_HiddenWhileBackupBusy(t *testing.T) {
 	}
 }
 
-// TestD230_AdminNoteOnlyForNonAdmin: the "(Log in with the admin password to press these buttons.)" note sits in the Run now section for a
-// viewer session and is absent from that section for an admin session.
-func TestD230_AdminNoteOnlyForNonAdmin(t *testing.T) {
+// TestD230_UserHasTheRunButtons: a User sees the same Run Backup Now forms as an Admin (owner 2026-12-05),
+// with no admin-password note and no form that makes a decision.
+func TestD230_UserHasTheRunButtons(t *testing.T) {
 	cfg, _ := hstConfig(t, "fy", true)
 	e := htEnv(t, cfg, srvNow)
 
 	viewer := d230Status(t, e, hdViewer)
-	sec := d230Section(viewer)
-	if sec == "" {
-		t.Fatal("viewer: Run now section missing")
+	got := d230Forms(t, viewer)
+	if strings.Join(got, ",") != "nas,cloud" {
+		t.Errorf("user: backup button targets = %v, want [nas cloud]", got)
 	}
-	if !strings.Contains(sec, "(Log in with the admin password to press these buttons.)") {
-		t.Errorf("viewer: Run now section lacks the admin-password note")
-	}
-	if !strings.Contains(sec, "Run backup now") {
-		t.Errorf("viewer: Run now section lacks the backup buttons")
-	}
-
-	admin := d230Status(t, e, hdAdmin)
-	if strings.Contains(d230Section(admin), "(Log in with the admin password to press these buttons.)") {
-		t.Errorf("admin: Run now section shows the admin-password note")
+	for _, page := range []string{viewer, d230Status(t, e, hdAdmin)} {
+		if strings.Contains(page, "admin password") || strings.Contains(page, `action="/decisions"`) {
+			t.Errorf("page has an admin-password note or a decision form")
+		}
 	}
 }
 

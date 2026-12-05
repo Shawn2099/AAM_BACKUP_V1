@@ -35,7 +35,11 @@ func destOffEnv(t *testing.T, offSince time.Time) (*hdE, store.Incident) {
 func TestStatusShowsOffDestinationAndClosePrompt(t *testing.T) {
 	since := time.Date(2026, 12, 2, 9, 30, 0, 0, srvNow.Location())
 	e, inc := destOffEnv(t, since)
-	rec := hdDo(t, e, hdViewer, http.MethodGet, "/status", nil, "")
+	user := hdDo(t, e, hdViewer, http.MethodGet, "/status", nil, "").Body.String()
+	if !strings.Contains(user, "Only an Admin can make this decision.") || strings.Contains(user, `value="close_off_faults"`) {
+		t.Error("a User must see the prompt with the Admin note and without the decision form")
+	}
+	rec := hdDo(t, e, hdAdmin, http.MethodGet, "/status", nil, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /status = %d", rec.Code)
 	}

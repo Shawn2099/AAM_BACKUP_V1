@@ -13,10 +13,8 @@ import (
 	"aam/internal/core/runner"
 )
 
-// triggerActor is the actor of every run the dashboard starts by hand (17 s6.10 step 3).
-const triggerActor = "web:admin"
-
-// triggerHandler is POST /trigger/{job} (17 s6.10, admin-fresh; the gate is applied by routeTable).
+// triggerHandler is POST /trigger/{job} (17 s6.10). Any logged-in role, Admin or User, can use
+// it (owner 2026-12-05); the gate is applied by routeTable.
 // On success it answers 303 to the status page with done=run_now (weekly_audit: done=verify_now).
 func triggerHandler(d ServerDeps) http.Handler {
 	log := logOf(d)
@@ -46,6 +44,8 @@ func triggerHandler(d ServerDeps) http.Handler {
 			writeTriggerRefused(w, "The form does not match a destination of this server. Reload the status page. Then try again.")
 			return
 		}
+		// The actor says which role started the run, so the history never names an Admin for a User's run.
+		triggerActor := "web:" + roleOf(r.Context())
 		_, err := d.Runner.Enqueue(r.Context(), runner.ManualRequest{Job: job, Target: target, Actor: triggerActor})
 		switch {
 		case errors.Is(err, runner.ErrBusy):

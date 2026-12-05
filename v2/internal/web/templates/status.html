@@ -8,7 +8,7 @@
 {{end}}{{define "body"}}
 {{if .Done}}<p class="done" role="status">{{.Done}}</p>
 {{end}}{{range .Banners}}<div class="banner {{.Colour}}" role="status">
-<p>{{.Text}}{{if .Link}} <a href="{{.Link}}">Open Settings</a>{{end}}</p>
+<p>{{.Text}}{{if and .Link $.Admin}} <a href="{{.Link}}">Open Settings</a>{{end}}</p>
 </div>
 {{end}}
 <section class="hero {{.HeroClass}}" aria-labelledby="hero-title">
@@ -35,7 +35,7 @@
 {{end}}{{if .Steps}}<ol class="dash-steps">
 {{range .Numbered}}<li><strong aria-hidden="true">Step {{.N}}:</strong> {{.Text}}</li>
 {{end}}</ol>
-{{end}}{{if .Buttons}}<div class="dash-act-foot">
+{{end}}{{if .Buttons}}{{if $.Admin}}<div class="dash-act-foot">
 {{range .Buttons}}<form method="post" action="/decisions" class="inline">
 <input type="hidden" name="kind" value="{{.Kind}}">
 <input type="hidden" name="target" value="{{.Target}}">
@@ -45,7 +45,7 @@
 <button type="submit">{{.Text}}</button>
 </form>
 {{end}}</div>
-{{if not $.Admin}}<p class="muted">(Log in with the admin password to press this button.)</p>
+{{else}}<p class="dash-act-foot view-note"><span>Only an Admin can make this decision. <a href="/login?next=/status">Log in with the Admin password</a>.</span></p>
 {{end}}{{end}}</article>
 {{end}}{{range .Problems}}<article class="card dash-problem dash-tone-{{.Tone}}">
 <div class="dash-act-head"><p class="dash-eyebrow" aria-hidden="true">Needs your action</p>{{if .Scope}}<p class="dash-scope">{{.Scope}}</p>{{end}}</div>
@@ -76,7 +76,7 @@
 {{end}}</div>
 <div class="dash-mid">
 <ul class="dash-folders {{.Map.FanClass}}">
-{{range .Map.Sources}}<li class="wire-{{.Wire}}"><div><span class="dash-folder"><strong>{{.Name}}</strong>{{if .Note}}<span>{{.Note}}</span>{{end}}</span>{{if .Count}}<span class="dash-count"><span>{{.Count}}</span><span>in the last backup</span></span>{{end}}</div></li>
+{{range .Map.Sources}}<li class="wire-{{.Wire}}"><div>{{template "dash-svg" "folder"}}<span class="dash-folder"><strong>{{.Name}}</strong>{{if .Note}}<span>{{.Note}}</span>{{end}}</span>{{if .Count}}<span class="dash-count"><span>{{.Count}}</span><span>in the last backup</span></span>{{end}}</div></li>
 {{end}}</ul>
 <svg class="dash-fan {{.Map.FanClass}}" viewBox="0 0 100 100" preserveAspectRatio="none" fill="none" aria-hidden="true">
 {{range .Map.Fan}}<path class="dash-wire {{.Class}}" d="{{.D}}" vector-effect="non-scaling-stroke"/>
@@ -140,7 +140,6 @@
 {{range .Other}}<li class="row {{.Colour}}"><span class="row-label">{{.Label}}</span>: <span class="row-text">{{.Text}}</span></li>
 {{end}}</ul>
 </div>
-{{end}}{{if and (or .BackupRuns .AuditRuns) (not .Admin)}}<p class="muted dash-wide">(Log in with the admin password to press these buttons.)</p>
 {{end}}</section>
 <section class="card" aria-labelledby="week-title">
 <div class="page-head">

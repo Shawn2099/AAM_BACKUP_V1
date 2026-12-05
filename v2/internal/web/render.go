@@ -58,6 +58,14 @@ type layoutData struct {
 	Refresh string // meta refresh seconds; "" for none (F39)
 }
 
+// RoleName is the role in the top bar: "Admin" when the menu has Settings, else "User".
+func (l layoutData) RoleName() string {
+	if len(l.Nav) > 0 && l.Nav[len(l.Nav)-1].Href == "/settings" {
+		return "Admin"
+	}
+	return "User"
+}
+
 // navItem is one link of the layout nav (17 s7): label and href.
 type navItem struct {
 	Label string

@@ -208,8 +208,12 @@ func htWantNoRun(t *testing.T, e *htE, job string) {
 // htRunRows checks the rows of the one successful Enqueue call against the passes the real runner
 // returned (D-124): one row per pass, all QUEUED, trigger manual, actor web:admin, FY and pass order
 // as the pass says, and no other row of job/target. It returns the passes.
-func htRunRows(t *testing.T, e *htE, job, target string) []runner.PassSpec {
+func htRunRows(t *testing.T, e *htE, job, target string, actor ...string) []runner.PassSpec {
 	t.Helper()
+	wantActor := "web:admin"
+	if len(actor) > 0 {
+		wantActor = actor[0]
+	}
 	if len(e.rn.results) != 1 {
 		t.Fatalf("the runner answered %d times, want 1", len(e.rn.results))
 	}
@@ -239,8 +243,8 @@ func htRunRows(t *testing.T, e *htE, job, target string) []runner.PassSpec {
 		if r.Status != "QUEUED" || r.Trigger != "manual" {
 			t.Errorf("row %d status %q trigger %q, want QUEUED manual", id, r.Status, r.Trigger)
 		}
-		if got := htActor(t, r); got != "web:admin" {
-			t.Errorf("row %d actor %q, want web:admin", id, got)
+		if got := htActor(t, r); got != wantActor {
+			t.Errorf("row %d actor %q, want %s", id, got, wantActor)
 		}
 		gotPasses[fmt.Sprintf("%s/%d", r.FY, r.PassOrder)]++
 	}
@@ -354,25 +358,31 @@ func TestWEB601_TriggerBackupOK(t *testing.T) {
 	})
 }
 
-// WEB-601 admin-only (sub-case of the row; WEB-211 covers the same matrix on the probe table):
-// none -> 303 login, viewer -> 403, admin-stale -> 303 reauth. Nothing is enqueued in any case.
-func TestWEB601_TriggerAdminOnly(t *testing.T) {
-	cells := []struct {
-		name string
-		sess hdSess
-		want srvCell
+// WEB-601 roles (owner 2026-12-05): no session -> 303 login and nothing is enqueued. A User and an Admin with an
+// old login both start the run, and the actor names the role that did it.
+func TestWEB601_TriggerRoles(t *testing.T) {
+	t.Run("none", func(t *testing.T) {
+		cfg, _ := hstConfig(t, "fy", false)
+		e := htEnv(t, cfg, srvNow)
+		rec := htPost(t, e, hdNone, "/trigger/backup", url.Values{"target": {"cloud"}})
+		srvCheckCell(t, rec, srvLoginPOST, http.MethodPost, "/trigger/backup")
+		htWantNoRun(t, e, "backup")
+	})
+	for _, c := range []struct {
+		name  string
+		sess  hdSess
+		actor string
 	}{
-		{"none", hdNone, srvLoginPOST},
-		{"viewer", hdViewer, srvForbidden},
-		{"admin-stale", hdStale, srvReauth},
-	}
-	for _, c := range cells {
+		{"user", hdViewer, "web:viewer"},
+		{"admin-stale", hdStale, "web:admin"},
+	} {
 		t.Run(c.name, func(t *testing.T) {
 			cfg, _ := hstConfig(t, "fy", false)
 			e := htEnv(t, cfg, srvNow)
 			rec := htPost(t, e, c.sess, "/trigger/backup", url.Values{"target": {"cloud"}})
-			srvCheckCell(t, rec, c.want, http.MethodPost, "/trigger/backup")
-			htWantNoRun(t, e, "backup")
+			hdWantDone(t, rec, "run_now")
+			htWantCall(t, e, runner.ManualRequest{Job: "backup", Target: "cloud", Actor: c.actor})
+			htRunRows(t, e, "backup", "cloud", c.actor)
 		})
 	}
 }
@@ -389,17 +399,19 @@ func TestWEB601_TriggerCrossOrigin(t *testing.T) {
 		{"origin-evil", map[string]string{"Origin": "https://evil.example", "Content-Type": form}},
 	}
 	for _, v := range variants {
-		t.Run(v.name, func(t *testing.T) {
-			cfg, _ := hstConfig(t, "fy", false)
-			e := htEnv(t, cfg, srvNow)
-			rec := hdDo(t, e.hdE, hdAdmin, http.MethodPost, "/trigger/backup", v.hdr,
-				url.Values{"target": {"cloud"}}.Encode())
-			srvCheckCell(t, rec, srvCell{code: http.StatusForbidden}, http.MethodPost, "/trigger/backup")
-			if got := rec.Header().Get("Set-Cookie"); got != "" {
-				t.Errorf("Set-Cookie %q on a rejected request", got)
-			}
-			htWantNoRun(t, e, "backup")
-		})
+		for _, sess := range []hdSess{hdAdmin, hdViewer} {
+			t.Run(v.name, func(t *testing.T) {
+				cfg, _ := hstConfig(t, "fy", false)
+				e := htEnv(t, cfg, srvNow)
+				rec := hdDo(t, e.hdE, sess, http.MethodPost, "/trigger/backup", v.hdr,
+					url.Values{"target": {"cloud"}}.Encode())
+				srvCheckCell(t, rec, srvCell{code: http.StatusForbidden}, http.MethodPost, "/trigger/backup")
+				if got := rec.Header().Get("Set-Cookie"); got != "" {
+					t.Errorf("Set-Cookie %q on a rejected request", got)
+				}
+				htWantNoRun(t, e, "backup")
+			})
+		}
 	}
 }
 

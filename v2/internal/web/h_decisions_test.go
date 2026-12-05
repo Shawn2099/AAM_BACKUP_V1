@@ -735,7 +735,7 @@ func TestWEB529_StoreConflict(t *testing.T) {
 // ---- GET /decisions and the gate (no WEB ID; the page and the POST rules of s6.9) ----
 
 // TestDecisionsPageGET: GET /decisions for a viewer and an admin. The open P2 prompt with its button,
-// the admin hint for a viewer, the history of the last 30 days, and no refresh tag.
+// the Admin-only note (and no button) for a User, the history of the last 30 days, and no refresh tag.
 func TestDecisionsPageGET(t *testing.T) {
 	cfg, _ := hstConfig(t, "fy", false)
 	e := hdEnv(t, cfg, srvNow)
@@ -746,15 +746,16 @@ func TestDecisionsPageGET(t *testing.T) {
 	})
 	viewer := hdDo(t, e, hdViewer, http.MethodGet, "/decisions", nil, "")
 	hstWantCode(t, viewer, "/decisions", http.StatusOK)
-	hstWantContains(t, viewer.Body.String(), "Use this destination", "(Log in with the admin password to press this button.)", "extend_final", "web:admin", "USED")
-	hstWantAbsent(t, viewer.Body.String(), "Allow cleanup")
+	hstWantContains(t, viewer.Body.String(), "Only an Admin can make this decision.", "extend_final", "web:admin", "USED", `<span class="role-badge">User</span>`)
+	hstWantAbsent(t, viewer.Body.String(), "Allow cleanup", `action="/decisions"`, "<button type=\"submit\">Use this destination")
 	if hstRefreshRe.MatchString(viewer.Body.String()) {
 		t.Errorf("decisions page has a refresh tag, want none (no refresh)")
 	}
 	admin := hdDo(t, e, hdAdmin, http.MethodGet, "/decisions", nil, "")
 	hstWantCode(t, admin, "/decisions", http.StatusOK)
 	hstWantContains(t, admin.Body.String(), "Use this destination", `action="/decisions"`)
-	hstWantAbsent(t, admin.Body.String(), "(Log in with the admin password to press this button.)")
+	hstWantContains(t, admin.Body.String(), `<span class="role-badge">Admin</span>`)
+	hstWantAbsent(t, admin.Body.String(), "Only an Admin can")
 }
 
 // TestDecisionsGateRoles: the POST is admin-fresh (a viewer 403, a stale admin re-auth, no session
