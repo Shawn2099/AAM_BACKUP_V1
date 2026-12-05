@@ -88,11 +88,18 @@ Earlier today (before the handoff): fix-clock-pb `3623446`, sim-honesty-f1-f8 `d
 
 Scope set by the owner on 2026-12-05 (P276). Not in 2.1; 2.1 is waves 1 and 2, the wording pass and fixes only.
 
-- New dashboard UI/UX (P276 item 1).
-- Personal user accounts made by the admin (P276 item 2).
-- Audit trail of which user did what, shown to the admin and in the weekly and monthly reports (P276 item 3).
-- Report content and structure optimisation (P276 item 4).
-- Email content and structure optimisation (P276 item 5).
+Owner's 2.1.1 list (2026-12-05). 2.1 already did the WORDING (ASD-STE100 rewrite, one word list); 2.1.1 is mostly STRUCTURE and DESIGN.
+
+1. Design step first, before code: mock-ups of the dashboard home, one sample email and one sample report, based on `docs/CLIENT_SCENARIOS.md` and the client's first 1-2 weeks on 2.1; owner approves, then build.
+2. Email content and structure: shorter, most important line first, one layout for all emails, fewer emails per problem. (Wording done in 2.1.)
+3. Dashboard simplification and UI/UX: fewer pages, one clear "Am I protected?" view, advanced settings hidden; new design. (Wording done in 2.1.)
+4. Report format and content: one-page summary, a section per destination (NAS and cloud), the who-did-what record. (Wording done in 2.1.)
+5. User accounts made by the admin, plus an audit trail of who did what, shown to the admin and in weekly/monthly reports.
+6. Consistent names for settings keys, form fields and CLI flags (user text is already consistent in 2.1); rename with a migration so old config files still load. Last, because it is the riskiest and the client does not see it.
+7. Alert when the Gmail app password stops working (today only the dashboard and event log show it).
+8. #23: an "off" value for early next-year folder activation.
+
+Order: 2, 3, 4, 5, 6 (by what the client sees most). Start after the client has used 2.1 for 1-2 weeks.
 
 ## Next steps (the owner's order)
 

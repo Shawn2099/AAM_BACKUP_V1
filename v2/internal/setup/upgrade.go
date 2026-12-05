@@ -455,12 +455,17 @@ const (
 )
 
 // The start check of an upgrade (#58): the service must report RUNNING on startCheckRuns checks in a row,
-// startCheckEvery apart, within startCheckLimit of the start. A service that crashes after starting, or never
-// leaves START_PENDING, fails it.
+// startCheckEvery apart, within startCheckLimit of the start. A service that crashes after starting fails it.
+// A service in START_PENDING gets startCheckPendingLimit (180 s) instead of startCheckLimit (60 s). A service that
+// never leaves START_PENDING fails at that longer limit.
 const (
 	startCheckRuns  = 3
 	startCheckEvery = 5 * time.Second
 	startCheckLimit = 60 * time.Second
+	// A service still START_PENDING at startCheckLimit is not failed yet: at start-up it waits for backup.lock
+	// (held by a running backup) and tries again once per 60 s tick (#100). It gets until this limit; STOPPED or
+	// any other state still fails at startCheckLimit.
+	startCheckPendingLimit = 180 * time.Second
 )
 
 // startCheckSleep waits between two checks (a variable so tests do not wait).
@@ -477,12 +482,19 @@ var startCheckSleep = func(ctx context.Context, d time.Duration) error {
 
 // checkStaysRunning polls the service state after a start (#58). It returns nil once the service was RUNNING on
 // startCheckRuns checks in a row, and an error naming the last state seen when that does not happen within
-// startCheckLimit.
+// startCheckLimit (startCheckPendingLimit, 180 s, when the service was START_PENDING).
 func checkStaysRunning(ctx context.Context, w WinOps) error {
 	streak := 0
 	last := ""
+	afterPending := false
 	for waited := time.Duration(0); ; waited += startCheckEvery {
 		info, err := w.QueryService(winsys.ServiceName)
+		switch {
+		case err != nil || (info.State != winsys.StateRunning && info.State != winsys.StateStartPending):
+			afterPending = false
+		case info.State == winsys.StateStartPending:
+			afterPending = true // RUNNING keeps it: a start that left START_PENDING late still needs its streak
+		}
 		switch {
 		case err != nil:
 			streak, last = 0, "state not readable: "+err.Error()
@@ -494,12 +506,16 @@ func checkStaysRunning(ctx context.Context, w WinOps) error {
 		default:
 			streak, last = 0, stateName(info.State)
 		}
-		if waited >= startCheckLimit {
+		limit := startCheckLimit
+		if afterPending {
+			limit = startCheckPendingLimit
+		}
+		if waited >= limit {
 			if last == "" {
 				last = "RUNNING on fewer checks than needed"
 			}
 			return fmt.Errorf("The Windows service did not run on %d checks one after the other (%s between checks) in %s. The last state was: %s",
-				startCheckRuns, startCheckEvery, startCheckLimit, last)
+				startCheckRuns, startCheckEvery, limit, last)
 		}
 		if err := startCheckSleep(ctx, startCheckEvery); err != nil {
 			return err

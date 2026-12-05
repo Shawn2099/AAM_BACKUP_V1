@@ -222,3 +222,54 @@ func TestParseSize(t *testing.T) {
 		t.Error("ParseSize(lots) accepted")
 	}
 }
+
+// L02: the three-day outage is ONE off state that starts after the 02:10 power cut and ends at 10:00 on day 7;
+// there is no explicit `on` and nothing acts on a stopped service (lane triage 2026-12-05: the old window of
+// days 4..6 from 00:00 made the power cut and the `on` fail). Every night has the expectation its events imply.
+func TestL02OutageWindows(t *testing.T) {
+	s, err := Load(filepath.Join("..", "scenarios", "L02_three_day_outage.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	spans := s.ServerOffSpans()
+	if len(spans) != 1 {
+		t.Fatalf("off spans = %v, want one", spans)
+	}
+	if !spans[0].From.Equal(s.DayDate(4).Add(2*time.Hour+30*time.Minute)) || !spans[0].To.Equal(s.DayDate(7).Add(10*time.Hour)) {
+		t.Errorf("off span %v..%v: want day 4 02:30 to day 7 10:00", spans[0].From, spans[0].To)
+	}
+	cuts := 0
+	for _, e := range s.Events {
+		if e.Actor == "server" && e.Event == "on" {
+			t.Errorf("explicit `server on` found: the off state's end is the on")
+		}
+		if e.Actor == "server" && e.Event == "power_cut" {
+			cuts++
+			// A timed cut hits no running backup (runs end in minutes); the cut must wait for the NAS transfer.
+			if e.Day != 3 || e.ParamString("after_step", "") != "S7a" || e.ParamString("target", "") != "nas" {
+				t.Errorf("power_cut %+v: want day 3 triggered by the start of the NAS transfer (S7a)", e)
+			}
+		}
+	}
+	if cuts != 1 {
+		t.Errorf("power cuts = %d, want 1", cuts)
+	}
+	for _, x := range s.Expectations {
+		if x.Day == 4 && (x.Statuses["nas"] != "ABANDONED" || x.Statuses["cloud"] != "SUCCESS") {
+			t.Errorf("day 4 statuses = %v, want nas ABANDONED, cloud SUCCESS", x.Statuses)
+		}
+	}
+	for day := 4; day <= 7; day++ {
+		got := map[string]string{}
+		for _, x := range s.Expectations {
+			if f, l, err := s.EventDays(x.Day, x.Days); err == nil && day >= f && day <= l {
+				for k, v := range x.Statuses {
+					got[k] = v
+				}
+			}
+		}
+		if got["nas"] == "" || got["cloud"] == "" {
+			t.Errorf("day %d: expected statuses %v, want both targets named", day, got)
+		}
+	}
+}

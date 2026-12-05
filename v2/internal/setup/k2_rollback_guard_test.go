@@ -2,6 +2,7 @@ package setup
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -228,5 +229,52 @@ func TestK2_RollbackPassesWithThe203Golden(t *testing.T) {
 	}
 	if got := readStr(t, p.Config()); got != string(golden) {
 		t.Errorf("config.toml was rewritten:\n%s", got)
+	}
+}
+
+// #111: the guard looks at the version of aam.exe.prev. A previous version that is 2.1 or newer reads every 2.1
+// setting, so the rollback goes on with the file as it is. 2.0.3, an unknown version and a probe that fails
+// keep the guard.
+func TestK2_RollbackGuardFollowsPrevVersion(t *testing.T) {
+	body := testMinimalConfig + "\n[window]\nstart = \"22:00\"\n\n[network]\nproxy = \"http://proxy.example.test:3128\"\n"
+	cases := []struct {
+		name   string
+		banner string
+		err    error
+		wantOK bool
+	}{
+		{"2.1.1 previous", "aam 2.1.1 (commit abc, built x) (expected rclone v1.76.0)\n", nil, true},
+		{"2.0.3 previous", "aam 2.0.3 (commit abc, built x)\n", nil, false},
+		{"dev build previous", "aam 0.0.0-dev (commit unknown, built )\n", nil, false},
+		{"garbage", "hello", nil, false},
+		{"probe fails", "", errors.New("not an executable"), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p, fw := k2RollbackFixture(t, body)
+			var probed string
+			res := Rollback(context.Background(), Deps{Paths: p, Win: fw, Now: time.Now}, RollbackOptions{
+				PrevVersion: func(_ context.Context, path string) (string, error) { probed = path; return tc.banner, tc.err },
+			})
+			if probed != p.AamExePrev() {
+				t.Errorf("probed %q, want %q", probed, p.AamExePrev())
+			}
+			if tc.wantOK {
+				if res.Exit != 0 || !strings.Contains(res.Report, "config_203: skipped") {
+					t.Fatalf("exit %d, want 0 with the guard skipped:\n%s", res.Exit, res.Report)
+				}
+				if got := readStr(t, p.Config()); got != body {
+					t.Errorf("config.toml was changed:\n%s", got)
+				}
+				if got := readStr(t, p.AamExe()); got != "prev-aam" {
+					t.Errorf("aam.exe = %q, want prev-aam", got)
+				}
+				return
+			}
+			if res.Exit == 0 || !strings.Contains(res.Report, "window.start") {
+				t.Fatalf("exit %d, want the guard to refuse:\n%s", res.Exit, res.Report)
+			}
+			wantUntouched(t, p, fw, body)
+		})
 	}
 }

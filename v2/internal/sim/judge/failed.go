@@ -114,8 +114,8 @@ func JudgeFailedRun(o Options, maySyncStarted bool) (*Result, *Ledger, error) {
 		}
 		return false
 	}
-	keptByRename := func(p, sha string) bool {
-		for _, to := range j.RenamedTo(p, o.End) {
+	keptByRename := func(p, sha string, seen time.Time) bool {
+		for _, to := range j.RenamedTo(p, seen, o.End) {
 			if f, ok := dest.lookup(to); ok && f.sha == sha {
 				return true
 			}
@@ -154,7 +154,7 @@ func JudgeFailedRun(o Options, maySyncStarted bool) (*Result, *Ledger, error) {
 			switch {
 			case inMain && f.err == nil && f.sha == e.SHA256:
 				continue
-			case inVersions(e.Path, e.SHA256), keptByRename(e.Path, e.SHA256):
+			case inVersions(e.Path, e.SHA256), keptByRename(e.Path, e.SHA256, e.renameFrom()):
 				continue
 			case current && maySyncStarted && o.Versions == "":
 				// A copy that started may legitimately have replaced the file with a newer source version or

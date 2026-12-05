@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"aam/internal/buildinfo"
 	"aam/internal/config"
 	"aam/internal/winsys"
 )
@@ -18,6 +19,9 @@ import (
 type RollbackOptions struct {
 	StopWait    time.Duration
 	CurrentUser func() string
+	// PrevVersion returns the version of the program file at path (default: run "<path> version"). An error
+	// means the version is unknown, and the 2.0.3 guard then applies (#111).
+	PrevVersion func(ctx context.Context, path string) (string, error)
 }
 
 // Rollback restores the previous binaries (.prev) and, if schema_version changed, config.toml.bak (20 s6.11, F-ROLLBACK).
@@ -55,12 +59,19 @@ func Rollback(ctx context.Context, d Deps, opts RollbackOptions) (res Result) {
 
 	// 2.1 plan section 3 (rollback): the previous version (2.0.3) refuses unknown keys and some values. Checked
 	// before anything is touched, so a refusal leaves the running service as it is.
-	cfgStep, err := configFor203(ctx, d.Paths.Config(), d.Now())
-	if err != nil {
-		return fail("config_203", err, 1)
-	}
-	if cfgStep.Name != "" {
-		steps = append(steps, cfgStep)
+	// The guard is for a previous version that refuses 2.1 settings. When aam.exe.prev is 2.1 or newer it
+	// accepts them, and the guard is skipped (#111). An unknown version keeps the guard (the safe side).
+	if prevAcceptsConfig(ctx, aamPrev, opts.PrevVersion) {
+		steps = append(steps, StepResult{Name: "config_203", State: "skipped",
+			Detail: "the previous version is 2.1 or newer and reads config.toml as it is"})
+	} else {
+		cfgStep, err := configFor203(ctx, d.Paths.Config(), d.Now())
+		if err != nil {
+			return fail("config_203", err, 1)
+		}
+		if cfgStep.Name != "" {
+			steps = append(steps, cfgStep)
+		}
 	}
 
 	if err := writeMaintenanceFlag(d.Paths.MaintenanceFlag(), "rollback", by, d.Now()); err != nil {
@@ -113,6 +124,22 @@ func Rollback(ctx context.Context, d Deps, opts RollbackOptions) (res Result) {
 	}
 	steps = append(steps, StepResult{Name: "start_service", State: "done"})
 	return Result{Exit: 0, Steps: steps, Report: formatReport(steps)}
+}
+
+// prevAcceptsConfig tells whether the program file at prevExe is version 2.1 or newer, which reads every 2.1
+// setting. Any failure to find the version gives false.
+func prevAcceptsConfig(ctx context.Context, prevExe string, probe func(context.Context, string) (string, error)) bool {
+	if probe == nil {
+		probe = func(ctx context.Context, p string) (string, error) {
+			return winsys.RunProgramVersion(ctx, p, 15*time.Second)
+		}
+	}
+	out, err := probe(ctx, prevExe)
+	if err != nil {
+		return false
+	}
+	v, ok := buildinfo.ParseBanner(out)
+	return ok && buildinfo.AtLeast(v, 2, 1)
 }
 
 // reset203 tells, for each key config.NotFor203 can name, how to set it back so that 2.0.3 accepts the file.

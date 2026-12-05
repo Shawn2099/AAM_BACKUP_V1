@@ -39,31 +39,55 @@ actions_per_hour = 4.0
 open_overnight_share = 0.1
 tally_overnight_share = 0.1
 
-# Night 3's NAS run: 02:10 on the morning of lab day 4.
+# Night 3 (lab day 3): power cut as soon as the NAS transfer starts, armed at 21:00 (as on L00's cut night). A
+# timed cut at 02:10 hit no running backup: the runs end in minutes (the sweep abandons only RUNNING rows).
 [[events]]
-day = 4
-at = "02:10"
+day = 3
+at = "21:00"
 actor = "server"
 event = "power_cut"
+params = { after_step = "S7a", edge = "start", target = "nas", delay_s = 0.0 }
 
+# The server is then off for three days, from 02:30 on day 4 (long after Windows recovery restarted the cut
+# service and the NAS rerun ended, so the `off` stops a running service) to 10:00 on day 7, 79.5 hours. The end of the state is the
+# "server on" (service started, watchdog task enabled); there is no separate `on` event, which would find
+# the service already running. The states of the earlier file (a window of days 4..6 from 00:00, and an
+# explicit `on`) overlapped the power cut and the `on`.
 [[events]]
-days = "4..6"
+day = 4
+at = "02:30"
 actor = "server"
 event = "off"
-
-[[events]]
-day = 7
-at = "10:00"
-actor = "server"
-event = "on"
+params = { hours = 79.5 }
 
 [operator]
 reaction_delay = "next_working_morning"
 
+# An expectation of day N+1 is the morning judgment of the row of lab day N (night N).
+#
+# Night 3 (day 4): the power cut kills the NAS run at its start; the restarted service's startup sweep abandons
+# it (the NAS rows carry ABANDONED), the rerun is good and so is the cloud run, as on L00's cut night.
+#
+# Nights 4 to 6 (days 5 to 7): the server is off and nothing runs, also not in the daytime (P73, P223). When
+# it returns at 10:00 on day 7 the scheduler enqueues only the latest due occurrence (night 6) and writes ONE
+# gap MISSED row for the nights before it (core/sched/tick.go: ScheduledFor = the first missed night,
+# MissedCount = how many; the dashboard shows missed nights, P225). So night 4 carries that MISSED row, night 5
+# has no row, and night 6 has the latest occurrence, which is past its time limit at 10:00 (MISSED or no row:
+# "none" takes both). The next window then runs a normal backup (day 8).
 [[expectations]]
-days = "4..7"
+day = 4
+statuses = { nas = "ABANDONED", cloud = "SUCCESS" }
+note = "night 3: power cut at the start of the NAS transfer; the cut run is abandoned at the service restart, the NAS rerun and the cloud run are good (the server goes off at 02:30)"
+
+[[expectations]]
+day = 5
 statuses = { nas = "MISSED", cloud = "MISSED" }
-note = "server off: nothing runs, and nothing runs in the daytime on day 7"
+note = "night 4: server off; the one gap MISSED row of the outage is dated to this night (P225)"
+
+[[expectations]]
+days = "6..7"
+statuses = { nas = "none", cloud = "none" }
+note = "nights 5 and 6: server off, nothing runs (P73, P223); no run row"
 
 [[expectations]]
 day = 8

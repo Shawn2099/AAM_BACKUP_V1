@@ -180,11 +180,8 @@ func ReadTimings(ctx context.Context, home string, now time.Time, toLab func(tim
 	return out, nil
 }
 
-// NightStatuses are the backup rows of target due in [from, to) (lab time), oldest first, in the form the day
-// verdict compares with (audit F4, timeline.CompareStatus): "<fy> <STATUS> <fault or -> <reason or ->". These
-// are the product's own run rows read through the store, not trace words, so SUCCESS, SKIPPED_FILES, FAILED
-// and MISSED are told apart. A row still QUEUED or RUNNING at the morning gives that status, never a success.
-func NightStatuses(rows []RowTiming, target string, from, to time.Time) []string {
+// NightRows are the target's backup rows due in [from, to), in row order.
+func NightRows(rows []RowTiming, target string, from, to time.Time) []RowTiming {
 	var sel []RowTiming
 	for _, r := range rows {
 		if r.Job == "backup" && r.Target == target && !r.Due.IsZero() && !r.Due.Before(from) && r.Due.Before(to) {
@@ -192,6 +189,15 @@ func NightStatuses(rows []RowTiming, target string, from, to time.Time) []string
 		}
 	}
 	sort.Slice(sel, func(i, j int) bool { return sel[i].ID < sel[j].ID })
+	return sel
+}
+
+// NightStatuses are the backup rows of target due in [from, to) (lab time), oldest first, in the form the day
+// verdict compares with (audit F4, timeline.CompareStatus): "<fy> <STATUS> <fault or -> <reason or ->". These
+// are the product's own run rows read through the store, not trace words, so SUCCESS, SKIPPED_FILES, FAILED
+// and MISSED are told apart. A row still QUEUED or RUNNING at the morning gives that status, never a success.
+func NightStatuses(rows []RowTiming, target string, from, to time.Time) []string {
+	sel := NightRows(rows, target, from, to)
 	dash := func(s string) string {
 		if s == "" {
 			return "-"

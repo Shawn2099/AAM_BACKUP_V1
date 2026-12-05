@@ -28,10 +28,22 @@ type Outcome struct {
 	Status   Status
 	Mode     string
 	Verdicts []Verdict
+	// WholeFolder is true when the row is a pass of whole-folder mode (source mode whole_drive): it has no year,
+	// and it speaks for the whole source folder. An incident keyed by a year, opened before the owner switched to
+	// the mode, is then closed by it as one with no year (#114). The caller decides the mode; this package stays
+	// free of config (L0).
+	WholeFolder bool
 	// FullCheckClean is true when the row is a backup pass whose detail.full_check records a check that ran to
 	// the end with no difference left (verify.FullCheckRecord.Clean: verified, repaired or nothing to compare).
 	// The caller parses the detail; this package stays free of JSON (L0).
 	FullCheckClean bool
+}
+
+// SameYear reports whether an incident of year incFY and a row of year rowFY are about the same year. In
+// whole-folder mode (#114) the row has no year and covers the whole source folder, so the incident's year does not
+// matter: an incident opened in year-folder mode, before the switch, closes like one with no year.
+func SameYear(incFY, rowFY string, wholeFolder bool) bool {
+	return wholeFolder || incFY == rowFY
 }
 
 func hasGuardPass(verdicts []Verdict, guard string) bool {
@@ -67,7 +79,7 @@ func hasGuardNotFailed(verdicts []Verdict, guard string) bool {
 func ClosesIncident(inc Incident, out Outcome) (closes bool, note string) {
 	good := IsGood(out.Job, out.Status)
 	sameT := inc.Target == out.Target
-	sameFY := inc.FY == out.FY
+	sameFY := SameYear(inc.FY, out.FY, out.WholeFolder)
 
 	switch inc.Class {
 	case "run_failed":
@@ -111,6 +123,11 @@ func ClosesIncident(inc Incident, out Outcome) (closes bool, note string) {
 		// the folder (exactly one matching folder; PASS, or BLOCK for an empty one), or the row is good. A missing
 		// source root (G1 FAIL) does not close it.
 		if out.Job == "backup" && sameFY && (good || hasGuardNotFailed(out.Verdicts, "G1")) {
+			if out.WholeFolder {
+				// The year-folder problem does not apply in whole-folder mode. The note is shown in the closing
+				// email, so it must not say that the folder was found.
+				return true, "AAM Backup now backs up the whole folder, so this year-folder problem no longer applies."
+			}
 			return true, "folder_found"
 		}
 		return false, ""

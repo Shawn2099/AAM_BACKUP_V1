@@ -208,6 +208,16 @@ func TestRenamesAreKept(t *testing.T) {
 		put(t, dest, "FY26-27/C/c2.pdf", "c9")
 		expect(t, run2(t, b, dest, vers, led), Deletions, NothingLost)
 	})
+	t.Run("renamed at the source during the run that last saw it", func(t *testing.T) {
+		// The ledger holds c.pdf as seen by run 1 (100..110), taken from the snapshot at its start. The
+		// source rename at minute 105 came after the snapshot but before the run's end (LastSeen): it must
+		// still be followed, or the content at the new name looks lost.
+		b, dest, vers, led := base(t)
+		b.add(journal.Rec{Op: journal.OpRename, Path: "FY26-27/C/c.pdf", To: "FY26-27/C/c2.pdf"}, 105)
+		rm(dest, "FY26-27/C/c.pdf")
+		put(t, dest, "FY26-27/C/c2.pdf", "c1")
+		expect(t, run2(t, b, dest, vers, led))
+	})
 	t.Run("plain delete, nothing in _versions", func(t *testing.T) {
 		b, dest, vers, led := base(t)
 		b.add(journal.Rec{Op: journal.OpDelete, Path: "FY26-27/C/c.pdf"}, 153)
