@@ -20,12 +20,12 @@ import (
 //go:embed templates/*.html.tmpl
 var templatesFS embed.FS
 
-// badgeStyles are the inline styles of the badge colours: green, amber and red (16 s6.7).
+// badgeStyles are the inline styles of the verdict box: green, amber, red and grey (16 s6.7).
 var badgeStyles = map[Badge]template.CSS{
-	BadgeProtected:       "background:#d4edda;color:#155724;",
-	BadgeAttentionNeeded: "background:#fff3cd;color:#664d03;",
-	BadgeAtRisk:          "background:#f8d7da;color:#842029;",
-	BadgeNotInstalled:    "background:#e2e3e5;color:#41464b;",
+	BadgeProtected:       "background:#dcfce7;color:#14532d;border:1px solid #86d9a4;",
+	BadgeAttentionNeeded: "background:#fef3c7;color:#663c00;border:1px solid #f0c75e;",
+	BadgeAtRisk:          "background:#fde2e2;color:#8a1c1c;border:1px solid #f0a0a0;",
+	BadgeNotInstalled:    "background:#eef0f4;color:#3d434d;border:1px solid #c5c9d3;",
 }
 
 // htmlFuncs are the helpers the templates call. They only format values; nothing here reads I/O.
@@ -34,9 +34,13 @@ var htmlFuncs = template.FuncMap{
 	"htmlTimePtr": htmlTimePtr,
 	"targetName":  faults.TargetPhrase,
 	"badgeStyle":  badgeStyle,
-	"bytesText":   bytesText,
+	"sizeText":    sizeText,
 	"statusLink":  statusLink,
 	"serverName":  serverName,
+	"reportTitle": reportTitle,
+	"verdict":     verdict,
+	"notGood":     notGood,
+	"offLine":     offLine,
 }
 
 // kindTemplates holds one parsed template set per report kind.
@@ -61,7 +65,7 @@ func RenderHTML(m Model) (string, error) {
 		return "", fmt.Errorf("RenderHTML: unknown report kind %q", m.Kind)
 	}
 	var buf bytes.Buffer
-	if err := t.ExecuteTemplate(&buf, "report", m); err != nil {
+	if err := t.ExecuteTemplate(&buf, "report", nasFirst(m)); err != nil {
 		return "", fmt.Errorf("RenderHTML: %w", err)
 	}
 	return buf.String(), nil
@@ -99,14 +103,6 @@ func htmlTimePtr(t *time.Time) string {
 // badgeStyle is the inline style of a badge; an unknown badge gets no colour.
 func badgeStyle(b Badge) template.CSS {
 	return badgeStyles[b]
-}
-
-// bytesText is the size of a data-protected figure, or "" when the bytes are not known (16 s6.3).
-func bytesText(p *int64) string {
-	if p == nil {
-		return ""
-	}
-	return fmt.Sprintf("%d bytes", *p)
 }
 
 // statusLink is the dashboard status page address, or "" when no usable dashboard address is set.
