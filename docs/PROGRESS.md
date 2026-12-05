@@ -134,6 +134,7 @@ For the owner, low priority: was P201 (the morning check is per open year; mail 
 | For | Read |
 |---|---|
 | Background, working agreements, test machines | `CONTEXT.md` |
+| Client usage scenarios (owner's words, 2.1) | `CLIENT_SCENARIOS.md` |
 | Owner decisions (P1 to P245) | `DECISIONS.md` |
 | Detail of the current state, merge lists | `STATUS.md`, top sections |
 | Order of the remaining work | `PLAN.md` section 0 |
