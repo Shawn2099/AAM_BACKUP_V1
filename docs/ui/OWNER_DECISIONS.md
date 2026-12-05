@@ -14,6 +14,8 @@
 10. **Legibility:** every screen must be easy to read without strain and look good on any screen size.
     Working sizes: normal text 17px, nothing below 15px, buttons at least 44px high, strong contrast;
     check at 390, 768, 1280 and 1920 wide.
+11. **Map wires:** no criss-cross. Each wire starts at the height of its FY folder name; keep the alignment clean.
+    Design answer (waits for owner approval): the folder wires join into one, then split to the NAS and the cloud.
 
 ## Open
 - JavaScript and direct use of Stitch code (asked by the owner; answer given, decision open).

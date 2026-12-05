@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>v2.1.1 Dashboard - two FY folders</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            canvas: '#f6f7f9',
+            surface: '#ffffff',
+            'surface-dim': '#f8fafc',
+            ink: '#102033',
+            'ink-muted': '#47596e',
+            'ink-soft': '#52647a',
+            navy: '#1b314b',
+            'navy-hover': '#122236',
+            ok: '#0d6e45',
+            'ok-bg': '#e5f6ee',
+            'ok-line': '#a3dec2',
+            next: '#1d4ed8',
+            'next-bg': '#eff6ff',
+            'next-line': '#bfdbfe',
+            border: '#dfe5ed',
+          },
+          fontFamily: {
+            display: ['"Inter"', 'system-ui', 'sans-serif'],
+            body: ['"Inter"', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    body {
+      font-family: "Inter", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+
+    .map { display: grid; gap: 1.25rem; }
+    .map-src, .map-dst { display: flex; flex-direction: column; gap: 1.25rem; }
+    .map-wires { display: none; }
+    @media (min-width: 1024px) {
+      .map { grid-template-columns: 340px 160px minmax(0, 1fr); gap: 0; height: 460px; }
+      .map-src { display: block; position: relative; }
+      .map-src > .src-head { position: absolute; left: 24px; right: 24px; top: 28px; }
+      .map-src > .src-row { position: absolute; left: 24px; right: 24px; height: 64px; }
+      .map-src > .row-1 { top: 158px; }
+      .map-src > .row-2 { top: 238px; }
+      .map-src > .src-foot { position: absolute; left: 24px; right: 24px; bottom: 24px; }
+      .map-wires { display: block; position: relative; margin-left: -24px; width: 184px; }
+      .map-dst > article { height: 220px; justify-content: space-between; }
+    }
+  </style>
+</head>
+<body class="bg-canvas text-ink">
+  <div class="min-h-screen flex flex-col">
+    <!-- Top Bar -->
+    <header class="bg-surface border-b border-border sticky top-0 z-30">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+        <a href="#top" class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-lg bg-navy text-white flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[20px]">shield_lock</span>
+          </div>
+          <span class="font-bold text-base tracking-tight text-ink whitespace-nowrap">AAM Backup</span>
+        </a>
+
+        <nav class="flex flex-wrap items-center gap-1" aria-label="Main navigation">
+          <a href="#top" aria-current="page" class="px-3 py-1.5 rounded-full bg-surface-dim border border-border text-ink text-[17px] font-semibold whitespace-nowrap">Dashboard</a>
+          <a href="#history" class="px-3 py-1.5 rounded-full text-ink-muted hover:text-ink text-[17px] font-medium transition-colors whitespace-nowrap">Backup history</a>
+          <a href="#problems" class="px-3 py-1.5 rounded-full text-ink-muted hover:text-ink text-[17px] font-medium transition-colors whitespace-nowrap">Problems</a>
+          <a href="#restore" class="px-3 py-1.5 rounded-full text-ink-muted hover:text-ink text-[17px] font-medium transition-colors whitespace-nowrap">Restore</a>
+          <a href="#reports" class="px-3 py-1.5 rounded-full text-ink-muted hover:text-ink text-[17px] font-medium transition-colors whitespace-nowrap">Reports</a>
+          <a href="#settings" class="px-3 py-1.5 rounded-full text-ink-muted hover:text-ink text-[17px] font-medium transition-colors whitespace-nowrap">Settings</a>
+        </nav>
+
+        <a href="#logout" class="text-[17px] font-medium text-ink-muted hover:text-ink whitespace-nowrap">Log out</a>
+      </div>
+    </header>
+
+    <main id="top" class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-10 flex flex-col gap-8">
+      <!-- Headline with large green check -->
+      <section class="flex items-center gap-4 sm:gap-5">
+        <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-ok-bg border border-ok-line text-ok flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-[34px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+        </div>
+        <div>
+          <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-ink">Your files are safe in 2 places</h1>
+          <p class="text-[17px] sm:text-base text-ink-muted mt-1">You do not need to do anything.</p>
+        </div>
+      </section>
+
+      <!-- Visual Map: Source Card (2 FY rows) -> 4 Clean Wires -> Two Destination Cards -->
+      <section class="bg-surface border border-border rounded-2xl p-5 sm:p-8 shadow-sm">
+        <div class="map">
+          <div class="map-src bg-navy text-white rounded-2xl p-6 lg:p-0 shadow-md">
+            <div class="src-head">
+              <div class="flex items-center justify-between mb-3">
+                <span class="material-symbols-outlined text-[32px]">folder</span>
+                <span class="px-3 py-1 rounded-full bg-white/15 text-[15px] font-semibold">D:\</span>
+              </div>
+              <h2 class="text-[22px] font-bold">The main server</h2>
+            </div>
+            <div class="src-row row-1 bg-white/10 rounded-xl px-4 py-3 flex items-center justify-between gap-3"><span class="text-[19px] font-bold whitespace-nowrap">FY26-27</span><span class="text-[15px] text-right tabular-nums">14,820 files<br>in the last backup</span></div>
+            <div class="src-row row-2 bg-white/10 rounded-xl px-4 py-3 flex items-center justify-between gap-3"><span class="text-[19px] font-bold whitespace-nowrap">FY27-28</span><span class="text-[15px] text-right tabular-nums">120 files<br>in the last backup</span></div>
+            <p class="src-foot text-[15px] pt-3 border-t border-white/20">AAM Backup copies only FY folders.</p>
+          </div>
+          <div class="map-wires">
+            <svg width="184" height="460" viewBox="0 0 184 460" fill="none" aria-hidden="true">
+              <g stroke="#0d6e45" stroke-width="3" stroke-linecap="round">
+                <path d="M 6 190 H 36 C 66 190, 58 230, 88 230"/>
+                <path d="M 6 270 H 36 C 66 270, 58 230, 88 230"/>
+                <path d="M 88 230 C 136 230, 120 110, 174 110"/>
+                <path d="M 88 230 C 136 230, 120 350, 174 350"/>
+              </g>
+              <g fill="#0d6e45"><polygon points="170,103 184,110 170,117"/><polygon points="170,343 184,350 170,357"/></g>
+              <g fill="#0d6e45" stroke="#ffffff" stroke-width="2"><circle cx="6" cy="190" r="6"/><circle cx="6" cy="270" r="6"/><circle cx="88" cy="230" r="7"/></g>
+            </svg>
+            <span class="absolute right-3 inline-flex items-center gap-1 px-3 py-1 rounded-full bg-ok-bg border border-ok-line text-ok text-[15px] font-semibold tabular-nums" style="top:52px"><span class="material-symbols-outlined text-[18px]">check</span>21:45</span>
+            <span class="absolute right-3 inline-flex items-center gap-1 px-3 py-1 rounded-full bg-ok-bg border border-ok-line text-ok text-[15px] font-semibold tabular-nums" style="top:376px"><span class="material-symbols-outlined text-[18px]">check</span>21:46</span>
+          </div>
+          <!-- Two Destination Cards -->
+          <div class="map-dst">
+            <!-- Upper Card: The NAS -->
+            <article class="bg-surface-dim border border-border rounded-2xl p-5 sm:p-6 flex flex-col gap-4">
+              <div class="flex items-start justify-between gap-4">
+                <div class="flex items-center gap-3.5">
+                  <div class="w-11 h-11 rounded-xl bg-surface border border-border text-navy flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-[22px]">dns</span>
+                  </div>
+                  <div>
+                    <h3 class="text-[21px] font-bold text-ink">The NAS</h3>
+                    <p class="text-[15px] text-ink-muted">In the office</p>
+                  </div>
+                </div>
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-ok-bg border border-ok-line text-ok text-[15px] font-semibold shrink-0">
+                  <span class="material-symbols-outlined text-[14px]">check</span>
+                  Safe
+                </span>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[15px] text-ink-muted">
+                <p>Last good backup: <strong class="text-ink font-semibold tabular-nums">Last night, 21:52</strong></p>
+                <p>Next backup: <strong class="text-ink font-semibold tabular-nums">14 Jan, 21:45</strong></p>
+              </div>
+
+              <div class="flex items-center justify-between gap-3 pt-3 border-t border-border flex-wrap">
+                <details class="text-[15px] text-ink-muted">
+                  <summary class="py-2.5 cursor-pointer font-medium text-navy hover:underline">More details</summary>
+                  <div class="mt-2 space-y-1 leading-relaxed">
+                    <p>Last weekly check: 9 Jan. All files are the same.</p>
+                    <p>Next weekly check: 16 Jan.</p>
+                  </div>
+                </details>
+                <div class="flex items-center gap-2 ml-auto">
+                  <button type="button" class="min-h-[44px] px-3 py-1.5 rounded-lg border border-border bg-surface hover:bg-canvas text-[15px] font-semibold text-ink transition-colors">Verify now</button>
+                  <button type="button" class="min-h-[44px] px-3 py-1.5 rounded-lg bg-navy hover:bg-navy-hover text-white text-[15px] font-semibold transition-colors">Run backup now</button>
+                </div>
+              </div>
+            </article>
+
+            <!-- Lower Card: The cloud -->
+            <article class="bg-surface-dim border border-border rounded-2xl p-5 sm:p-6 flex flex-col gap-4">
+              <div class="flex items-start justify-between gap-4">
+                <div class="flex items-center gap-3.5">
+                  <div class="w-11 h-11 rounded-xl bg-surface border border-border text-navy flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-[22px]">cloud_upload</span>
+                  </div>
+                  <div>
+                    <h3 class="text-[21px] font-bold text-ink">The cloud</h3>
+                    <p class="text-[15px] text-ink-muted">Away from the office</p>
+                  </div>
+                </div>
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-ok-bg border border-ok-line text-ok text-[15px] font-semibold shrink-0">
+                  <span class="material-symbols-outlined text-[14px]">check</span>
+                  Safe
+                </span>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[15px] text-ink-muted">
+                <p>Last good backup: <strong class="text-ink font-semibold tabular-nums">Last night, 22:04</strong></p>
+                <p>Next backup: <strong class="text-ink font-semibold tabular-nums">14 Jan, 21:46</strong></p>
+              </div>
+
+              <div class="flex items-center justify-between gap-3 pt-3 border-t border-border flex-wrap">
+                <details class="text-[15px] text-ink-muted">
+                  <summary class="py-2.5 cursor-pointer font-medium text-navy hover:underline">More details</summary>
+                  <div class="mt-2 space-y-1 leading-relaxed">
+                    <p>Last weekly check: 10 Jan. All files are the same.</p>
+                    <p>Next weekly check: 17 Jan.</p>
+                  </div>
+                </details>
+                <div class="flex items-center gap-2 ml-auto">
+                  <button type="button" class="min-h-[44px] px-3 py-1.5 rounded-lg border border-border bg-surface hover:bg-canvas text-[15px] font-semibold text-ink transition-colors">Verify now</button>
+                  <button type="button" class="min-h-[44px] px-3 py-1.5 rounded-lg bg-navy hover:bg-navy-hover text-white text-[15px] font-semibold transition-colors">Run backup now</button>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- This week table: Mon 11 Jan to Sun 17 Jan -->
+      <section class="bg-surface border border-border rounded-2xl px-2 py-4 sm:p-6 shadow-sm">
+        <h2 class="text-lg font-bold text-ink mb-4">This week</h2>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-border text-[15px] font-semibold text-ink-soft">
+                <th class="py-2.5 sm:pr-4 sm:w-36"></th>
+                <th class="py-2.5 px-0.5 sm:px-2 text-center">Mo<span class="hidden sm:inline">n</span><span class="hidden sm:block font-normal text-[15px] tabular-nums">11 Jan</span></th>
+                <th class="py-2.5 px-0.5 sm:px-2 text-center">Tu<span class="hidden sm:inline">e</span><span class="hidden sm:block font-normal text-[15px] tabular-nums">12 Jan</span></th>
+                <th class="py-2.5 px-0.5 sm:px-2 text-center">We<span class="hidden sm:inline">d</span><span class="hidden sm:block font-normal text-[15px] tabular-nums">13 Jan</span></th>
+                <th class="py-2.5 px-0.5 sm:px-2 text-center">Th<span class="hidden sm:inline">u</span><span class="hidden sm:block font-normal text-[15px] tabular-nums">14 Jan</span></th>
+                <th class="py-2.5 px-0.5 sm:px-2 text-center">Fr<span class="hidden sm:inline">i</span><span class="hidden sm:block font-normal text-[15px] tabular-nums">15 Jan</span></th>
+                <th class="py-2.5 px-0.5 sm:px-2 text-center">Sa<span class="hidden sm:inline">t</span><span class="hidden sm:block font-normal text-[15px] tabular-nums">16 Jan</span></th>
+                <th class="py-2.5 px-0.5 sm:px-2 text-center">Su<span class="hidden sm:inline">n</span><span class="hidden sm:block font-normal text-[15px] tabular-nums">17 Jan</span></th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-border text-[17px]">
+              <tr>
+                <td class="py-4 pr-1 sm:pr-4 font-bold text-ink whitespace-nowrap">The NAS</td>
+                <td class="py-4 px-0.5 sm:px-2 text-center"><span class="inline-flex items-center gap-1 px-1 sm:px-2.5 py-1 rounded-full bg-ok-bg border border-ok-line text-ok text-[15px] font-semibold whitespace-nowrap"><span class="material-symbols-outlined text-[14px]">check</span><span class="sr-only sm:not-sr-only">Safe</span></span></td>
+                <td class="py-4 px-0.5 sm:px-2 text-center"><span class="inline-flex items-center gap-1 px-1 sm:px-2.5 py-1 rounded-full bg-ok-bg border border-ok-line text-ok text-[15px] font-semibold whitespace-nowrap"><span class="material-symbols-outlined text-[14px]">check</span><span class="sr-only sm:not-sr-only">Safe</span></span></td>
+                <td class="py-4 px-0.5 sm:px-2 text-center"><span class="inline-flex items-center gap-1 px-1 sm:px-2.5 py-1 rounded-full bg-ok-bg border border-ok-line text-ok text-[15px] font-semibold whitespace-nowrap"><span class="material-symbols-outlined text-[14px]">check</span><span class="sr-only sm:not-sr-only">Safe</span></span></td>
+                <td class="py-4 px-0.5 sm:px-2 text-center"><span class="inline-flex items-center px-1 sm:px-2.5 py-1 rounded-full bg-next-bg border border-next-line text-next text-[15px] font-semibold whitespace-nowrap">Next</span></td>
+                <td class="py-4 px-0.5 sm:px-2 text-center text-ink-soft font-medium">—</td>
+                <td class="py-4 px-0.5 sm:px-2 text-center text-ink-soft font-medium">—</td>
+                <td class="py-4 px-0.5 sm:px-2 text-center text-ink-soft font-medium">—</td>
+              </tr>
+              <tr>
+                <td class="py-4 pr-1 sm:pr-4 font-bold text-ink whitespace-nowrap">The cloud</td>
+                <td class="py-4 px-0.5 sm:px-2 text-center"><span class="inline-flex items-center gap-1 px-1 sm:px-2.5 py-1 rounded-full bg-ok-bg border border-ok-line text-ok text-[15px] font-semibold whitespace-nowrap"><span class="material-symbols-outlined text-[14px]">check</span><span class="sr-only sm:not-sr-only">Safe</span></span></td>
+                <td class="py-4 px-0.5 sm:px-2 text-center"><span class="inline-flex items-center gap-1 px-1 sm:px-2.5 py-1 rounded-full bg-ok-bg border border-ok-line text-ok text-[15px] font-semibold whitespace-nowrap"><span class="material-symbols-outlined text-[14px]">check</span><span class="sr-only sm:not-sr-only">Safe</span></span></td>
+                <td class="py-4 px-0.5 sm:px-2 text-center"><span class="inline-flex items-center gap-1 px-1 sm:px-2.5 py-1 rounded-full bg-ok-bg border border-ok-line text-ok text-[15px] font-semibold whitespace-nowrap"><span class="material-symbols-outlined text-[14px]">check</span><span class="sr-only sm:not-sr-only">Safe</span></span></td>
+                <td class="py-4 px-0.5 sm:px-2 text-center"><span class="inline-flex items-center px-1 sm:px-2.5 py-1 rounded-full bg-next-bg border border-next-line text-next text-[15px] font-semibold whitespace-nowrap">Next</span></td>
+                <td class="py-4 px-0.5 sm:px-2 text-center text-ink-soft font-medium">—</td>
+                <td class="py-4 px-0.5 sm:px-2 text-center text-ink-soft font-medium">—</td>
+                <td class="py-4 px-0.5 sm:px-2 text-center text-ink-soft font-medium">—</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Recent backups & Reports -->
+      <section class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        <div id="history" class="lg:col-span-2 bg-surface border border-border rounded-2xl p-5 sm:p-6 shadow-sm">
+          <div class="flex items-center justify-between gap-4 mb-4">
+            <h2 class="text-[21px] font-bold text-ink">Recent backups</h2>
+            <a href="#history" class="text-[15px] font-semibold text-navy hover:underline whitespace-nowrap">See all backups</a>
+          </div>
+          <div class="divide-y divide-border">
+            <div class="py-3.5 flex items-center gap-3">
+              <span class="material-symbols-outlined text-ok text-[20px] shrink-0" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+              <p class="text-[17px] text-ink">The cloud: backup completed, 42 files copied, <span class="tabular-nums">Last night, 22:04</span></p>
+            </div>
+            <div class="py-3.5 flex items-center gap-3">
+              <span class="material-symbols-outlined text-ok text-[20px] shrink-0" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+              <p class="text-[17px] text-ink">The NAS: backup completed, 42 files copied, <span class="tabular-nums">Last night, 21:52</span></p>
+            </div>
+          </div>
+        </div>
+
+        <aside id="reports" class="bg-surface border border-border rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col gap-3">
+          <h2 class="text-[21px] font-bold text-ink">Reports</h2>
+          <div class="grid grid-cols-1 gap-2">
+            <button type="button" class="min-h-[44px] w-full px-3.5 py-2 rounded-xl border border-border hover:bg-surface-dim text-[15px] font-semibold text-ink text-left flex items-center justify-between transition-colors">
+              <span>Download weekly report</span>
+              <span class="material-symbols-outlined text-[16px] text-ink-muted">download</span>
+            </button>
+            <button type="button" class="min-h-[44px] w-full px-3.5 py-2 rounded-xl border border-border hover:bg-surface-dim text-[15px] font-semibold text-ink text-left flex items-center justify-between transition-colors">
+              <span>Download monthly report</span>
+              <span class="material-symbols-outlined text-[16px] text-ink-muted">download</span>
+            </button>
+            <button type="button" class="min-h-[44px] w-full px-3.5 py-2 rounded-xl border border-border hover:bg-surface-dim text-[15px] font-semibold text-ink text-left flex items-center justify-between transition-colors">
+              <span>Send report now</span>
+              <span class="material-symbols-outlined text-[16px] text-ink-muted">mail</span>
+            </button>
+          </div>
+        </aside>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
