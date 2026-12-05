@@ -214,6 +214,8 @@ func Run(env Env, args []string) int {
 		return cmdSetSecret(env, rest)
 	case "set-password":
 		return cmdSetPassword(env, rest)
+	case "users":
+		return cmdUsers(env, rest)
 	case "mail-test":
 		return cmdMailTest(env, rest)
 	case "decide":
@@ -240,6 +242,7 @@ var fileOnlyLogVerbs = map[string]bool{
 	"restore":        true,
 	"support-bundle": true,
 	"status":         true,
+	"users":          true,
 }
 
 // verbLogConsole is the console copy of the verb's app log: Stderr, or nil for the verbs of fileOnlyLogVerbs.
@@ -293,7 +296,8 @@ var verbTable = []verbInfo{
 	{"support-bundle", "make a zip file of logs and settings for support (it has no passwords)", supportBundleUsage},
 	{"watchdog", "check AAM Backup one time (the scheduled task does this every 10 minutes)", "Usage: aam watchdog"},
 	{"set-secret", "save the email password, the NAS password or the cloud key", setSecretUsage},
-	{"set-password", "set the dashboard Admin or User password", setPasswordHelp},
+	{"set-password", "set the Admin password of the dashboard", setPasswordHelp},
+	{"users", "show the Admin and the Users (name, role, last login)", usersUsage},
 	{"install", "install, run setup again, or upgrade AAM Backup", installUsage},
 	{"uninstall", "remove AAM Backup from the main server (the data stays, unless you use --purge)", "Usage: aam uninstall [--keep-data | --purge [--yes]]"},
 	{"rollback", "support only: install the previous version again after an upgrade", "Usage: aam rollback"},

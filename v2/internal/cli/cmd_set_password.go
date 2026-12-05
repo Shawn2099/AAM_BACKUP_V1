@@ -1,11 +1,12 @@
 package cli
 
-// `aam set-password admin|viewer [--clear]` (22 s6.6). It sets the admin or the viewer dashboard password, or
-// clears the viewer password. It is the same rule set as the dashboard handler (web/h_password.go): the two
-// entries must match, the password must pass password.CheckNew, and it must differ from the other role's
-// password. Every change changes the session fingerprint (03 s10.9), so the running service needs no restart.
-// No password and no hash is printed or logged. The store is opened in ModeTool, so the verb never creates
-// aam.db and never reads config.toml.
+// `aam set-password admin [--name <name>]` (22 s6.6, P281). It sets the Admin's password: it makes the Admin
+// when there is none, and --name gives or changes the Admin's name. The two entries must match, the password
+// must pass password.CheckNew, must not be the name and must differ from the old User login (settings
+// viewer_hash: the dashboard takes the role from the hash that matches). settings admin_hash is written too, so
+// the session fingerprint changes (03 s10.9) and the running service needs no restart. A User's password is not
+// set here: the Admin does that on the Users page. No password and no hash is printed or logged. The store is
+// opened in ModeTool, so the verb never creates aam.db and never reads config.toml.
 
 import (
 	"bufio"
@@ -24,40 +25,59 @@ import (
 )
 
 const (
-	setPasswordUsage = "usage: aam set-password admin|viewer [--clear]"
-	setPasswordHelp  = "Usage: aam set-password admin|viewer [--clear]\n" +
-		"  Sets the admin or the viewer dashboard password. Type the password two times at the prompt.\n" +
-		"  --clear  removes the User password. You cannot clear the Admin password.\n" +
+	setPasswordUsage = "usage: aam set-password admin [--name <name>]"
+	setPasswordHelp  = "Usage: aam set-password admin [--name <name>]\n" +
+		"  Sets the password of the Admin. Type the password two times at the prompt.\n" +
+		"  --name  gives the Admin this name. A new Admin without --name has the name \"Admin\".\n" +
+		"  The Admin makes and resets users on the Users page.\n" +
 		"  This command needs administrator rights. Sessions end when a password changes."
+
+	noUserPasswordText = "There is no User password. The Admin makes and resets users on the Users page."
+	startServiceText   = "Start the AAM Backup service once, then run this command again."
 )
 
 // setPasswordArgs is the parsed command line of set-password.
 type setPasswordArgs struct {
-	role    string
-	clear   bool
+	name    string // --name, trimmed and checked; empty when not given
+	viewer  bool   // the removed viewer role was asked for
 	help    bool
 	problem string // empty when the arguments are valid
 }
 
 // parseSetPasswordArgs reads the role and the flags in any order. The Go flag package stops at the first
-// positional argument, so `viewer --clear` is parsed here by hand. A password given in argv is a positional
+// positional argument, so `admin --name x` is parsed here by hand. A password given in argv is a positional
 // argument too: it is refused without being echoed.
 func parseSetPasswordArgs(args []string) setPasswordArgs {
 	var out setPasswordArgs
 	var positional []string
-	for _, a := range args {
-		switch a {
-		case "-h", "-help", "--help":
+	var name string
+	clearFlag, nameGiven := false, false
+	problem := func(s string) {
+		if out.problem == "" {
+			out.problem = s
+		}
+	}
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "-h" || a == "-help" || a == "--help":
 			out.help = true
-		case "--clear", "-clear":
-			out.clear = true
-		default:
-			if strings.HasPrefix(a, "-") && len(a) > 1 {
-				if out.problem == "" {
-					out.problem = "unknown flag (the only flag is --clear)"
-				}
-				continue
+		case a == "--clear" || a == "-clear":
+			clearFlag = true
+		case a == "--name" || a == "-name":
+			nameGiven = true
+			if i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+				i++
+				name = args[i]
+			} else {
+				problem("--name needs a name after it")
 			}
+		case strings.HasPrefix(a, "--name=") || strings.HasPrefix(a, "-name="):
+			nameGiven = true
+			name = a[strings.Index(a, "=")+1:]
+		case strings.HasPrefix(a, "-") && len(a) > 1:
+			problem("unknown flag (the only flag is --name)")
+		default:
 			positional = append(positional, a)
 		}
 	}
@@ -66,26 +86,25 @@ func parseSetPasswordArgs(args []string) setPasswordArgs {
 	}
 	switch {
 	case len(positional) == 0:
-		out.problem = "give the role: admin or viewer"
+		problem("give the role: admin")
+	case positional[0] == "viewer" && len(positional) == 1:
+		out.viewer = true
+		return out
 	case len(positional) > 1:
-		out.problem = "give only the role. Type the password at the prompt, not on the command line"
-	case positional[0] != "admin" && positional[0] != "viewer":
-		out.problem = "the role must be admin or viewer"
-	default:
-		out.role = positional[0]
+		problem("give only the role. Type the password at the prompt, not on the command line")
+	case positional[0] != "admin":
+		problem("the role must be admin")
+	case clearFlag:
+		problem("you cannot clear the Admin password")
 	}
-	if out.problem == "" && out.clear && out.role == "admin" {
-		out.problem = "you cannot clear the Admin password. You can clear only the User password"
+	if nameGiven && out.problem == "" {
+		checked, err := password.CheckUserName(name)
+		if err != nil {
+			problem(err.Error())
+		}
+		out.name = checked
 	}
 	return out
-}
-
-// setPasswordKeys maps the role to its settings key and the key of the other role.
-func setPasswordKeys(role string) (key, other string) {
-	if role == "admin" {
-		return store.KeyAdminHash, store.KeyViewerHash
-	}
-	return store.KeyViewerHash, store.KeyAdminHash
 }
 
 func cmdSetPassword(env Env, args []string) int {
@@ -94,19 +113,19 @@ func cmdSetPassword(env Env, args []string) int {
 		fmt.Fprintln(env.Stdout, setPasswordHelp)
 		return ExitOK
 	}
+	if pa.viewer {
+		fmt.Fprintln(env.Stderr, noUserPasswordText)
+		return ExitUsage
+	}
 	if pa.problem != "" {
 		fmt.Fprintf(env.Stderr, "%s\n%s\n", setPasswordUsage, pa.problem)
 		return ExitUsage
 	}
 
 	ctx := context.Background()
-	db, _, err := store.Open(ctx, store.OpenOptions{Mode: store.ModeTool, Root: env.Paths.Root, Now: env.Now})
-	if err != nil {
-		if errors.Is(err, store.ErrReaderVersion) {
-			return dbNewer(env, err)
-		}
-		fmt.Fprintf(env.Stderr, "AAM Backup cannot open the database: %v\n", err)
-		return ExitFail
+	db, code := openUsersDB(ctx, env)
+	if db == nil {
+		return code
 	}
 	defer func() { _ = db.Close() }()
 
@@ -114,43 +133,49 @@ func cmdSetPassword(env Env, args []string) int {
 	if log == nil {
 		log = applog.Discard()
 	}
-	actor := "cli:" + env.Win.CurrentUser()
-	key, other := setPasswordKeys(pa.role)
-
-	// Step 2: clearing the viewer password stores an empty hash. No prompt is read.
-	if pa.clear {
-		if err := db.SetSetting(ctx, key, ""); err != nil {
-			log.Error("password_save_failed", applog.KeyEvent, "password_save_failed", "which", pa.role, "actor", actor, "err", err.Error())
-			fmt.Fprintf(env.Stderr, "set-password did not work: %v\n", err)
-			return ExitFail
-		}
-		log.Info("password set", applog.KeyEvent, applog.EvPasswordSet, "which", pa.role, "actor", actor)
-		fmt.Fprintln(env.Stdout, "User password removed.")
-		return ExitOK
+	actor := store.Actor{Kind: store.ActorCLI, Name: env.Win.CurrentUser()}
+	failed := func(err error) int {
+		log.Error("password_save_failed", applog.KeyEvent, "password_save_failed", "which", "admin",
+			"actor", "cli:"+actor.Name, "err", err.Error())
+		fmt.Fprintf(env.Stderr, "set-password did not work: %v\n", err)
+		return ExitFail
 	}
 
-	// Step 3: the two entries must match, pass CheckNew and differ from the other role's password.
+	// The name the password belongs to: --name, else the Admin's, else the name of a new Admin.
+	name := pa.name
+	if name == "" {
+		admin, err := db.ActiveAdmin(ctx)
+		switch {
+		case err == nil:
+			name = admin.Name
+		case errors.Is(err, store.ErrNotFound):
+			name = store.DefaultAdminName
+		default:
+			return failed(err)
+		}
+	}
+
 	newPW, err := readNewPassword(env)
 	if err != nil {
 		fmt.Fprintf(env.Stderr, "set-password: %v\n", err)
 		return ExitFail
 	}
-	if err := password.CheckNew(newPW); err != nil {
+	err = password.CheckNew(newPW)
+	if err == nil {
+		err = password.CheckNotName(newPW, name)
+	}
+	if err != nil {
 		fmt.Fprintf(env.Stderr, "set-password: AAM Backup does not accept the password: %v\n", err)
 		return ExitFail
 	}
-	otherHash, _, err := db.GetSetting(ctx, other)
+	viewerHash, _, err := db.GetSetting(ctx, store.KeyViewerHash)
 	if err != nil {
-		log.Error("password_save_failed", applog.KeyEvent, "password_save_failed", "which", pa.role, "actor", actor, "err", err.Error())
-		fmt.Fprintf(env.Stderr, "set-password did not work: %v\n", err)
-		return ExitFail
+		return failed(err)
 	}
-	if otherHash != "" {
-		same, err := password.Verify(otherHash, newPW)
+	if viewerHash != "" {
+		same, err := password.Verify(viewerHash, newPW)
 		if err != nil {
-			log.Error("password_save_failed", applog.KeyEvent, "password_save_failed", "which", pa.role, "actor", actor, "err", err.Error())
-			fmt.Fprintf(env.Stderr, "set-password did not work: %v\n", err)
-			return ExitFail
+			return failed(err)
 		}
 		if same {
 			fmt.Fprintln(env.Stderr, "set-password: the Admin password and the User password must not be the same")
@@ -159,20 +184,43 @@ func cmdSetPassword(env Env, args []string) int {
 	}
 	h, err := password.Hash(newPW, rand.Reader)
 	if err != nil {
-		log.Error("password_save_failed", applog.KeyEvent, "password_save_failed", "which", pa.role, "actor", actor, "err", err.Error())
-		fmt.Fprintf(env.Stderr, "set-password did not work: %v\n", err)
+		return failed(err)
+	}
+	var admin store.User
+	err = db.Write(ctx, func(tx *store.Tx) error {
+		var err error
+		admin, err = tx.SaveAdmin(ctx, pa.name, h, actor)
+		return err
+	})
+	if errors.Is(err, store.ErrNameTaken) {
+		fmt.Fprintln(env.Stderr, "set-password: a user has this name. Use a different name.")
 		return ExitFail
 	}
-	if err := db.SetSetting(ctx, key, h); err != nil {
-		log.Error("password_save_failed", applog.KeyEvent, "password_save_failed", "which", pa.role, "actor", actor, "err", err.Error())
-		fmt.Fprintf(env.Stderr, "set-password did not work: %v\n", err)
-		return ExitFail
+	if err != nil {
+		return failed(err)
 	}
 
-	// Step 4: no restart is needed. The stored hash changed, so the session fingerprint changed too.
-	log.Info("password set", applog.KeyEvent, applog.EvPasswordSet, "which", pa.role, "actor", actor)
-	fmt.Fprintln(env.Stdout, "Password saved.")
+	// No restart is needed. The stored hash changed, so the session fingerprint changed too.
+	log.Info("password set", applog.KeyEvent, applog.EvPasswordSet, "which", "admin", "actor", "cli:"+actor.Name)
+	fmt.Fprintf(env.Stdout, "Password saved.\nThe name of the Admin is %s.\n", admin.Name)
 	return ExitOK
+}
+
+// openUsersDB opens the database for the verbs that read or change users. On failure it prints why and returns
+// a nil database with the exit code.
+func openUsersDB(ctx context.Context, env Env) (*store.DB, int) {
+	db, _, err := store.Open(ctx, store.OpenOptions{Mode: store.ModeTool, Root: env.Paths.Root, Now: env.Now})
+	switch {
+	case err == nil:
+		return db, ExitOK
+	case errors.Is(err, store.ErrReaderVersion):
+		return nil, dbNewer(env, err)
+	case errors.Is(err, store.ErrNotMigrated):
+		fmt.Fprintln(env.Stderr, startServiceText)
+	default:
+		fmt.Fprintf(env.Stderr, "AAM Backup cannot open the database: %v\n", err)
+	}
+	return nil, ExitFail
 }
 
 // readNewPassword asks for the new password and its repeat. On the console the input is hidden (winsys.ReadHidden);
