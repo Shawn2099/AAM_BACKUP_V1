@@ -70,3 +70,22 @@ The dashboard is not redesigned during the core build: something else is planned
 | 46 | Names ending in a dot or a space (P159, P184): list per year folder, mailed once for NAS and cloud together, with a "resolved" notice when fixed | run detail `detail.unsupported_names`, incident AAM-NAM-01 | P159, P184 |
 | 47 | Old year held because its folder is empty at the final backup (P185): say so plainly and offer the existing "7 more days" and "accept and retire" buttons. An unfinished final full comparison (P186) is not a failure: show "comparison will run again tonight" and no failure colour | year state, final-compare result | P185, P186 |
 | 48 | Status page: a short list for open dashboard-only faults that have no destination or no year, so they do not show on a destination's year row (AAM-FY-03 next year's folder not found, AAM-NAS-06 NAS not confirmed off; later perhaps AAM-CLK-02). Today such an incident is only in the weekly and monthly reports. Each line: plain words, since when, no mail. For later, after v1 | open incidents with an empty `target` or `fy` and a dashboard-only code (`faults.Mailed` false) | P201, C1 |
+
+## 2.1 dashboard changes (wave 2)
+
+Recorded from the wave 2 pull requests (U1 #91, U2 #107, T1 #95, K1 #87). The CSP is unchanged and the pages use no JavaScript: every control is a plain HTML form or link.
+
+| Change | What it does | PR |
+|---|---|---|
+| Guided settings page | Field kinds: number (min and max), pick list, time (30-minute steps), calendar date, schedule (how often, day, time, composed into the stored text such as `daily 23:00`), check box, lines, text. A plain hint under every field; an error under the field in its own words; nothing half-saved (one bad field gives HTTP 422 and the file, the running settings and the change log are untouched). | U1 #91 |
+| New fields | Night window start (18:00 to 23:30) and end (03:00 to 07:00), time-limit nights (1 to 14), proxy (`network.proxy`, a restart key; the restart notice carries a Restart button), SMTP port as a 587 or 465 pick list (an odd saved port stays visible). The `outside_window` warning shows next to the schedule field. | U1 #91, K1 #87 |
+| Dead controls removed | `guards.*` and `jobs.weekly_audit` are no longer on the page; posted values are ignored and the file keeps its value. | U1 #91 |
+| Folder browser | `GET /settings/folder[?p=X:\path]` lists drives, then folders only (no files; skips `$*` and System Volume Information; sorted; 1000 cap). Only `X:\...` paths are accepted; UNC, device, relative, `..` and bad characters give 400. "Use this folder" only prefills `source.path` with a "not saved yet" notice; the normal Save and its checks decide. | U2 #107 |
+| Check now | `POST /settings/check` runs the nas and gcs checks and shows a result table. Nothing is saved. | U2 #107 |
+| Send test mail | `POST /settings/testmail` runs the mail check. | U2 #107 |
+| Supplied certificate banner | An amber banner on the status page when a supplied certificate is not used: "The supplied certificate is not used: <reason>. The built-in certificate is used instead." | T1 #95 |
+| Restore page | Names the derived restore folder (`%SystemDrive%\Restored`). | T1 #95 |
+
+Admin-only routes (a viewer gets 403; no login or a stale login is redirected to the login page): `/settings`, `/settings/folder`, `/settings/check`, `/settings/testmail`, `/settings/restart`. The buttons are POSTs behind the existing cross-origin protection, one check at a time (409 while another runs), 20 seconds per group and 45 seconds per press. Wake-up, NAS reach and shutdown checks cannot be started from the web.
+
+Not done: the Browse link drops unsaved edits on the settings page (U2 #107).
