@@ -299,8 +299,8 @@ func TestBackwardClockBootYearsBack(t *testing.T) {
 			}
 			// The runner ends what waited: the night queued after its stop, and the paused "Backup now" whose
 			// deadline has passed, both MISSED budget. The service's runner never stops, so it runs here until no
-			// backup row waits, not for a fixed time: a QUEUED night left over is "attempted" for the watchdog
-			// while the service is alive (watchdog.OffNights), and the morning mail would not list the nights.
+			// backup row waits, not for a fixed time. (The morning list does not depend on it: a night still QUEUED
+			// after its stop is "not run" for the watchdog, as its MISSED budget form is; watchdog.OffNights, #112.)
 			if !c20cRunUntil(t, r.a, 30*time.Second, func() bool { return cbNoBackupWaits(r.runs()) }) {
 				for _, row := range r.runs() {
 					t.Logf("row %d %s %s sched=%s status=%s", row.ID, row.Job, row.Target, row.ScheduledFor, row.Status)
