@@ -27,6 +27,7 @@ type Tool struct {
 	logger    *slog.Logger
 	tailPoll  time.Duration
 	outputCap int64
+	proxy     string
 }
 
 // NewTool constructs a Tool.
@@ -46,6 +47,16 @@ func NewTool(exe string, now func() time.Time, stopGrace time.Duration, log *slo
 		outputCap: OutputCap,
 	}
 }
+
+// WithProxy sets the proxy rclone runs through (config network.proxy, 2.1 B12): empty or an http://host:port URL.
+// It reaches only the environment of the rclone child process (ProxyEnv), never the service's own.
+func (t *Tool) WithProxy(proxy string) *Tool {
+	t.proxy = proxy
+	return t
+}
+
+// Proxy returns the proxy set with WithProxy ("" = none).
+func (t *Tool) Proxy() string { return t.proxy }
 
 // StopGrace returns the stop grace the Tool was built with: how long a stopping rclone run may take before it is killed.
 func (t *Tool) StopGrace() time.Duration { return t.stopGrace }
@@ -118,7 +129,19 @@ func (c *capWriter) Write(p []byte) (int, error) {
 	return origLen, nil
 }
 
-// ChildEnv filters parent RCLONE_* variables and merges add on top deterministically.
+// proxyVars are the proxy variables of the machine that ChildEnv never passes on, so that the proxy of an rclone run
+// is the configured one or none, and never depends on the machine's variables (2.1 B12).
+var proxyVars = map[string]bool{"HTTP_PROXY": true, "HTTPS_PROXY": true, "ALL_PROXY": true, "NO_PROXY": true}
+
+// ProxyEnv returns the proxy variables for an rclone child: both set to proxy, or none when proxy is empty.
+func ProxyEnv(proxy string) []string {
+	if proxy == "" {
+		return nil
+	}
+	return []string{"HTTPS_PROXY=" + proxy, "HTTP_PROXY=" + proxy}
+}
+
+// ChildEnv filters parent RCLONE_* and proxy variables and merges add on top deterministically.
 func ChildEnv(parent, add []string) []string {
 	addNames := make(map[string]bool, len(add))
 	for _, e := range add {
@@ -138,7 +161,7 @@ func ChildEnv(parent, add []string) []string {
 			continue
 		}
 		upperName := strings.ToUpper(e[:idx])
-		if strings.HasPrefix(upperName, "RCLONE_") || addNames[upperName] {
+		if strings.HasPrefix(upperName, "RCLONE_") || proxyVars[upperName] || addNames[upperName] {
 			continue
 		}
 		out = append(out, e)
@@ -230,7 +253,7 @@ func (t *Tool) Run(ctx context.Context, req Request) (Result, error) {
 	errCap := &capWriter{w: stderrFile, limit: t.outputCap}
 	cmd := exec.Command(t.exe, req.Args...)
 	cmd.Dir = req.RunDir
-	cmd.Env = ChildEnv(os.Environ(), req.Env)
+	cmd.Env = ChildEnv(os.Environ(), append(append([]string(nil), req.Env...), ProxyEnv(t.proxy)...))
 	cmd.Stdout = outCap
 	cmd.Stderr = errCap
 	cmd.SysProcAttr = winsys.HideWindowAttr()

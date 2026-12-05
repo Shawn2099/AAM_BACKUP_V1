@@ -94,11 +94,11 @@ func CloudTarget(o cloud.Options) (target.Target, error) {
 
 // ClockChecker is the internet time checker: Google (clockcheck.New), or in a lab with nettime_url set the
 // lab time server, checked against nettime_ca at the program's clock now.
-func ClockChecker(now func() time.Time) *clockcheck.Checker {
+func ClockChecker(now func() time.Time, proxy string) *clockcheck.Checker {
 	if s := lab.Active(); s != nil && s.NettimeURL != "" {
 		return clockcheck.NewWithServer(s.NettimeURL, s.NettimeRoots(), now)
 	}
-	return clockcheck.New()
+	return clockcheck.NewWithProxy(proxy)
 }
 
 // MailSend is the notifier's send function: mail.Send, or in a lab with mail_ca set mail.Send checking the

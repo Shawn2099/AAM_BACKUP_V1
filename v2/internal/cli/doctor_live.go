@@ -98,6 +98,7 @@ func (o liveDoctorOps) checks(ctx context.Context, quick bool) []doctor.Check {
 		Log:           log,
 	}
 	if cfg != nil {
+		d.HTTP = notify.HealthcheckProbe(cfg.Network.Proxy)
 		d.Cloud = newLiveCloudProbe(cfg, sec, o.paths)
 		if cfg.NAS != nil {
 			d.NAS = newLiveNASProbe(cfg, sec, log)
@@ -134,7 +135,11 @@ func (o liveDoctorOps) clock(ctx context.Context) clockcheck.Result {
 			}
 		}
 	}
-	return app.ClockChecker(o.now).Check(ctx, o.now(), last, clockcheck.ForFY)
+	proxy := ""
+	if cfg, _, err := config.LoadAndValidate(o.paths.Config(), config.DefaultEnv()); err == nil && cfg != nil {
+		proxy = cfg.Network.Proxy
+	}
+	return app.ClockChecker(o.now, proxy).Check(ctx, o.now(), last, clockcheck.ForFY)
 }
 
 // mailSettingsOf maps the notification settings to the SMTP settings of mail.Probe.

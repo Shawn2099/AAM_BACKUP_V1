@@ -161,7 +161,7 @@ func SendWith(ctx context.Context, s Settings, password string, m Mail, o Option
 	}
 }
 
-// Probe performs a single-attempt connect + mandatory STARTTLS + AUTH + QUIT without sending mail.
+// Probe performs a single-attempt connect + TLS (implicit on 465, mandatory STARTTLS otherwise) + AUTH + QUIT without sending mail.
 func Probe(ctx context.Context, s Settings, password string, o Options) ProbeResult {
 	if errText := validateSettings(s, password); errText != "" {
 		return ProbeResult{OK: false, Stage: "validate", Err: errText}
@@ -224,9 +224,6 @@ func validateSettings(s Settings, password string) string {
 	if s.Host == "" {
 		return "smtp_host is empty"
 	}
-	if s.Port == 465 {
-		return "port 465 (implicit TLS) is not supported; use 587 with STARTTLS"
-	}
 	if s.Port < 1 || s.Port > 65535 {
 		return fmt.Sprintf("invalid smtp_port %d", s.Port)
 	}
@@ -282,8 +279,7 @@ func newClient(s Settings, password string, timeout time.Duration) (*gomail.Clie
 		MinVersion: tls.VersionTLS12,
 		RootCAs:    s.RootCAs,
 	}
-	return gomail.NewClient(
-		s.Host,
+	opts := []gomail.Option{
 		gomail.WithPort(s.Port),
 		gomail.WithTLSPolicy(gomail.TLSMandatory),
 		gomail.WithTLSConfig(tlsCfg),
@@ -291,8 +287,19 @@ func newClient(s Settings, password string, timeout time.Duration) (*gomail.Clie
 		gomail.WithUsername(s.Username),
 		gomail.WithPassword(password),
 		gomail.WithTimeout(timeout),
-	)
+	}
+	if implicitTLS(s.Port) {
+		opts = append(opts, gomail.WithSSL())
+	}
+	return gomail.NewClient(s.Host, opts...)
 }
+
+// implicitTLS reports whether the port speaks TLS from the first byte (465, 2.1 B11). Every other port is mandatory
+// STARTTLS. There is no plain connection on either.
+func implicitTLS(port int) bool { return port == implicitTLSPort }
+
+// implicitTLSPort is 465; a test points it at its loopback sink, which cannot bind 465.
+var implicitTLSPort = 465
 
 func backoffDuration(backoff []time.Duration, idx int) time.Duration {
 	if len(backoff) == 0 {

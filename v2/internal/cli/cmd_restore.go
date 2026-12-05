@@ -119,7 +119,7 @@ func restoreVerb(env Env, args []string) int {
 		Paths:   env.Paths,
 		Config:  cfg,
 		Secrets: secrets.Open(env.Paths.Secrets(), winsys.DPAPI{}),
-		Tool:    rclone.NewTool(env.Paths.RcloneExe(), env.Now, restoreStopGrace, log),
+		Tool:    rclone.NewTool(env.Paths.RcloneExe(), env.Now, restoreStopGrace, log).WithProxy(cfg.Network.Proxy),
 		Now:     env.Now,
 		Log:     log,
 		Win:     restore.NewWinOps(),
