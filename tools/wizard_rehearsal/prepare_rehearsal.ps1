@@ -20,7 +20,8 @@ if ($env:COMPUTERNAME -match "innoviztawinserver2016") { $refuse += "this is the
 if (Test-Path "C:\AAMBackup") { $refuse += "C:\AAMBackup exists (production)" }
 if (Test-Path (Join-Path $env:ProgramData "AAM\config.toml")) { $refuse += "an AAM install is already here (config.toml)" }
 if (Get-Service -Name AamBackup -ErrorAction SilentlyContinue) { $refuse += "the AamBackup service exists" }
-if (Test-Path "C:\Users\malliath") { $refuse += "this looks like the dev PC" }
+# Dev PC marker: AAM_DEV_PC=1 in the environment, or this script runs from a git checkout.
+if (($env:AAM_DEV_PC -eq "1") -or (Test-Path (Join-Path $PSScriptRoot "..\..\.git"))) { $refuse += "this looks like the dev PC" }
 if ($refuse) { throw "Not a rehearsal machine: $($refuse -join '; '). Use a clean VM." }
 
 if (-not (Test-Path $Installer)) { throw "Installer not found: $Installer" }
