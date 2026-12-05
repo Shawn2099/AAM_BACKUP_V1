@@ -8,7 +8,7 @@ State: **missing** (not there), **partly** (data or logic exists, not shown or n
 | # | Need | Screens | Today | State |
 |---|---|---|---|---|
 | C1 | Choose any combination of weekdays for each destination | S1, wire labels, scoreboard | `core/schedule/spec.go`: daily, one weekday, or one day of the month | missing |
-| C1a | Weekly check when its night is not a chosen day | S1, destination cards | `core/verify/fullcheck.go` `IsCheckNight`: fixed NAS Saturday, cloud Sunday | missing, **owner to decide the rule** |
+| C1a | Weekly check when its night is not a chosen day | S1, destination cards | `core/verify/fullcheck.go` `IsCheckNight`: fixed NAS Saturday, cloud Sunday | missing. Rule decided: run with the next ticked day's backup |
 | C1b | "Next backup", missed-backup and overdue alarm (AAM-SYS-03) follow the chosen days | D screens, E1 | `core/schedule/due.go`, watchdog | check each |
 | C1c | Setup wizard, `aam` command line, old settings files and rollback accept the new schedule text | none | `config`, `setup` | missing |
 | C2 | Personal accounts (name, password, role) replace the two shared logins | L1, U1 | `web/auth.go` roles `admin` and `viewer` | missing |

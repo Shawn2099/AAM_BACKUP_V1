@@ -9,7 +9,7 @@
 5. **Email (Gmail) is down:** the dashboard shows that it is down and shows the alerts that wait.
 6. **Missing items:** write down everything that is missing or that the code needs (`CODE_NEEDS.md`).
 7. **Look:** simple and elegant, easy to see and to understand.
+8. **Weekly check day not ticked:** the weekly check runs with the backup of the next ticked day (NAS from Saturday, cloud from Sunday).
 
 ## Open
-- Weekly check night when the chosen days leave out Saturday (NAS) or Sunday (cloud).
 - JavaScript and direct use of Stitch code (asked by the owner; answer given, decision open).
