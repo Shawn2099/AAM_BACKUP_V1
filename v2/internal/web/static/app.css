@@ -566,3 +566,43 @@ table.runs th, table.runs td, table.history th, table.history td { padding: 0.7r
 .problem .actions { margin-top: 1rem; }
 .problem-none { display: flex; align-items: center; gap: 0.75rem; }
 .problem-none .icon { width: 2rem; height: 2rem; color: var(--ok); }
+
+/* settings */
+.settings-page { counter-reset: setting-card; }
+.settings-page form > section > h2 { counter-increment: setting-card; padding-bottom: 0.6rem; border-bottom: 1px solid var(--line); }
+.settings-page form > section > h2::before { content: counter(setting-card) ". "; }
+.settings-page .grid-2 { align-items: start; column-gap: 1.25rem; row-gap: 0.5rem; }
+.settings-page .field { min-width: 0; }
+.settings-page .field:has(.sched), .settings-page .field:has(#f-source\.path) { grid-column: 1 / -1; }
+.settings-page .field input[type="text"], .settings-page .field textarea, .settings-page .field select { max-width: 100%; }
+.settings-page .sched select { max-width: 20rem; }
+.settings-page .sched label { font-size: max(15px, 0.9rem); }
+input[type="number"], input[type="time"], input[type="date"], input[type="file"] { min-height: 44px; border-radius: 8px; }
+input[type="number"], input[type="time"], input[type="date"] { background: var(--surface); }
+input[type="file"] { display: block; width: 100%; padding: 0.4rem 0; }
+.field label.check { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; }
+.field label.check input { width: 1.2rem; height: 1.2rem; margin: 0; flex: none; }
+.settings-page details { margin-top: 1rem; }
+.settings-page summary { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; padding: 0 0.9rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); font-weight: 600; cursor: pointer; }
+.settings-page summary::before { content: "+"; width: 1ch; }
+.settings-page details[open] > summary::before { content: "\2212"; }
+.settings-page .hint a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.settings-page .field .error { margin: 0.35rem 0 0; padding: 0.4rem 0.7rem; background: var(--error-bg); border: 1px solid var(--error-line); border-radius: 8px; }
+.settings-page .field:has(.error) input, .settings-page .field:has(.error) select, .settings-page .field:has(.error) textarea { border-color: var(--error); }
+.settings-page > .error { padding: 0.6rem 0.9rem; background: var(--error-bg); border: 1px solid var(--error-line); border-radius: 8px; }
+.settings-page > .done { padding: 0.6rem 0.9rem; background: var(--ok-bg); border: 1px solid var(--ok-line); border-radius: 8px; }
+.restart-needed { margin: 0 0 1rem; padding: 0.75rem 1rem; background: var(--warn-bg); color: var(--warn-fg); border: 1px solid var(--warn-line); border-radius: 14px; }
+.restart-needed a { color: inherit; }
+.restart-needed .inline-restart { margin: 0; }
+.save-bar { justify-content: flex-end; margin: 0 0 1.5rem; }
+.settings-page .secrets { margin-bottom: 1rem; }
+.settings-page .secrets > section { margin: 0; min-width: 0; }
+.folder-page, .check-page { max-width: 62rem; margin-left: auto; margin-right: auto; }
+.btn-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--fg); font-weight: 600; text-decoration: none; }
+.here code { display: inline-block; padding: 0.2rem 0.6rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); font-size: 1rem; overflow-wrap: anywhere; }
+.folder-list { margin: 1rem 0 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 8px; }
+.folder-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0 0.9rem; }
+.folder-list li + li { border-top: 1px solid var(--line); }
+.folder-list a { display: flex; flex: 1; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
+.check-page .table-wrap { margin: 1rem 0; }
+.check-page table.runs { font-size: 1rem; }

@@ -1,4 +1,5 @@
 {{define "body"}}
+<div class="card check-page">
 <h1>{{.Heading}}</h1>
 <p class="muted">This is the result of the test. AAM Backup did not save or change any setting.</p>
 {{if .Rows}}<div class="table-wrap">
@@ -9,7 +10,7 @@
 <tbody>
 {{range .Rows}}<tr>
 <td>{{.ID}}</td>
-<td>{{.State}}</td>
+<td><span class="status-chip{{if eq .State "PASS"}} ok{{else if eq .State "WARN"}} warn{{else if eq .State "FAIL"}} bad{{end}}">{{.State}}</span></td>
 <td>{{.Message}}</td>
 <td>{{.Fix}}</td>
 </tr>
@@ -17,5 +18,6 @@
 </table>
 </div>
 {{else}}<p>The test gave no result.</p>
-{{end}}<p><a href="/settings">Back to the settings</a></p>
+{{end}}<p class="actions"><a class="btn-link" href="/settings">Back to the settings</a></p>
+</div>
 {{end}}

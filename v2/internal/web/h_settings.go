@@ -18,7 +18,9 @@ import (
 
 	"aam/internal/buildinfo"
 	"aam/internal/config"
+	"aam/internal/core/fy"
 	"aam/internal/core/schedule"
+	"aam/internal/core/verify"
 	"aam/internal/secrets"
 	"aam/internal/store"
 )
@@ -613,12 +615,61 @@ type settingScheduleView struct {
 	Time      string
 }
 
+// settingsAdvancedKeys are the keys the page shows inside the closed "Advanced settings" fold-out of their
+// section (2.1.1, S1). It changes the layout only: a field in a closed fold-out is posted like any other.
+var settingsAdvancedKeys = map[string]bool{
+	"fy.overlap_activate_on": true, "fy.old_year_deadline": true,
+	"cloud.max_hours": true, "cloud.bwlimit": true,
+	"nas.max_hours": true, "nas.bwlimit": true, "nas.versions_retention_days": true,
+	"nas.wol.enabled": true, "nas.wol.mac": true, "nas.wol.broadcast": true, "nas.shutdown_after_backup": true,
+	"notifications.time_limit_nights": true, "notifications.healthcheck_url": true,
+	"network.proxy": true, "dashboard.listen": true, "dashboard.public_url": true,
+}
+
 // settingsGroupView is one section of the page.
 type settingsGroupView struct {
-	ID     string
-	Title  string
-	Note   string
-	Fields []settingsFieldView
+	ID       string
+	Title    string
+	Note     string
+	Facts    []kv // read-only facts of the section
+	Fields   []settingsFieldView
+	Advanced []settingsFieldView // inside the fold-out
+	Open     bool                // the fold-out holds a field with a problem or a warning
+}
+
+// settingsFacts are the read-only facts of the section id: the source mode, and the night of the weekly check
+// for each destination that has a timed schedule.
+func settingsFacts(id string, c *config.Config, now time.Time) []kv {
+	switch id {
+	case "source":
+		switch c.Source.Mode {
+		case fy.ModeFY:
+			return []kv{{Label: "Source mode (read only)", Value: "Financial-year folders"}}
+		case fy.ModeWholeDrive:
+			return []kv{{Label: "Source mode (read only)", Value: "The whole drive"}}
+		}
+	case "jobs":
+		var nights []string
+		add := func(target, name, text string) {
+			if m := schedule.DestModeOf(text); m == schedule.ModeOff || m == schedule.ModeManual {
+				return
+			}
+			for i := 0; i < 7; i++ {
+				if at := now.AddDate(0, 0, i); verify.IsCheckNight(target, at) {
+					nights = append(nights, name+": "+verify.NightWeekday(at).String()+" night")
+					return
+				}
+			}
+		}
+		if c.NAS != nil {
+			add("nas", "NAS", c.NAS.Schedule)
+		}
+		add("cloud", "Cloud", c.Cloud.Schedule)
+		if len(nights) > 0 {
+			return []kv{{Label: "Weekly check nights (read only)", Value: strings.Join(nights, " · ")}}
+		}
+	}
+	return nil
 }
 
 // settingsPage is the data of settings.html.
@@ -1002,7 +1053,7 @@ func renderSettings(w http.ResponseWriter, d ServerDeps, status int, cfg *config
 	}
 	now = now.In(buildinfo.IST())
 	for _, g := range settingGroupTable {
-		gv := settingsGroupView{ID: g.ID, Title: g.Title, Note: g.Note}
+		gv := settingsGroupView{ID: g.ID, Title: g.Title, Note: g.Note, Facts: settingsFacts(g.ID, cfg, now)}
 		for _, f := range g.Fields {
 			if !f.visible(cfg) {
 				continue
@@ -1024,9 +1075,14 @@ func renderSettings(w http.ResponseWriter, d ServerDeps, status int, cfg *config
 			default:
 				fv.Value = val
 			}
+			if settingsAdvancedKeys[f.Key] {
+				gv.Advanced = append(gv.Advanced, fv)
+				gv.Open = gv.Open || len(fv.Problems) > 0 || len(fv.Warnings) > 0
+				continue
+			}
 			gv.Fields = append(gv.Fields, fv)
 		}
-		if len(gv.Fields) == 0 && gv.Note == "" {
+		if len(gv.Fields) == 0 && len(gv.Advanced) == 0 && gv.Note == "" {
 			continue
 		}
 		page.Groups = append(page.Groups, gv)
