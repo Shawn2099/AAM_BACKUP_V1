@@ -91,7 +91,7 @@ func TestUpgradeLateFailureRollsBackAndStartsOldService(t *testing.T) {
 	if _, err := os.Stat(p.MaintenanceFlag()); !os.IsNotExist(err) {
 		t.Errorf("maintenance.flag still present (err=%v)", err)
 	}
-	if !strings.Contains(res.Report, "previous version is back") {
+	if !strings.Contains(res.Report, "restored the earlier program files") {
 		t.Errorf("report does not say the rollback happened:\n%s", res.Report)
 	}
 }

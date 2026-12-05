@@ -408,8 +408,8 @@ func TestWEB601_TriggerCrossOrigin(t *testing.T) {
 // The sub-cases: an ErrBusy wrapped by the Enqueuer (errors.Is), and a non-busy error, which is 500
 // (17 s6.10 step 4, D-121).
 func TestWEB602_TriggerBusy(t *testing.T) {
-	const busy = "A Backup of Cloud Backup is already waiting or running."
-	const notStarted = "It was not started again."
+	const busy = "A backup for the cloud is already waiting or running."
+	const notStarted = "AAM Backup did not start it again."
 
 	t.Run("real runner, a row is already queued", func(t *testing.T) {
 		cfg, _ := hstConfig(t, "fy", false)

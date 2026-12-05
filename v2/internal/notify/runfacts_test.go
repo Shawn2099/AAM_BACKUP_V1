@@ -300,7 +300,7 @@ func TestRunFacts_LargeDeletionNotice(t *testing.T) {
 		"includes_renames": true, "stats_known": true, "consistent": true, "limit": int64(500), "dest_files_before": int64(9000), "over_limit": true}
 	row := g.rfEnd(t, "cloud", 0, "SUCCESS", rfDetail(false, guard.SerialSame, dels, nil))
 	tl := title(faults.CodeDEL01)
-	if got := g.mails("[AAM CRITICAL]", tl); got != 1 {
+	if got := g.mails("[AAM Backup CRITICAL]", tl); got != 1 {
 		t.Fatalf("mails after the run = %d, want 1", got)
 	}
 	m := g.Sink.Mails()[len(g.Sink.Mails())-1]
@@ -334,7 +334,7 @@ func TestRunFacts_LargeDeletionNotice(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := g.mails("[AAM CRITICAL]", tl); got != 1 {
+	if got := g.mails("[AAM Backup CRITICAL]", tl); got != 1 {
 		t.Fatalf("mails after the same night and Flush rounds = %d, want 1", got)
 	}
 	g.rfEnd(t, "cloud", 9, "SUCCESS", rfDetail(false, guard.SerialSame, nil, nil))
@@ -342,7 +342,7 @@ func TestRunFacts_LargeDeletionNotice(t *testing.T) {
 		t.Fatalf("notice still open on a later night: %+v", inc)
 	}
 	// P255(3), #64: the close sends one RESOLVED mail (it was none before 2.1), and only one.
-	if got := g.mails("[AAM RESOLVED]", tl); got != 1 {
+	if got := g.mails("[AAM Backup RESOLVED]", tl); got != 1 {
 		t.Fatalf("RESOLVED mails after close = %d, want 1 (P255)", got)
 	}
 	if got := g.mails("", tl); got != 2 {
@@ -352,7 +352,7 @@ func TestRunFacts_LargeDeletionNotice(t *testing.T) {
 	if err := g.N.Flush(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := g.mails("[AAM RESOLVED]", tl); got != 1 {
+	if got := g.mails("[AAM Backup RESOLVED]", tl); got != 1 {
 		t.Fatalf("RESOLVED mails after another night and a Flush = %d, want 1", got)
 	}
 }
@@ -365,7 +365,7 @@ func TestRunFacts_LargeDeletionEachNight(t *testing.T) {
 		"stats_known": true, "consistent": true, "limit": int64(500), "dest_files_before": int64(9000), "over_limit": true}
 	g.rfEnd(t, "nas", 0, "SUCCESS", rfDetail(false, guard.SerialSame, dels, nil))
 	g.rfEnd(t, "nas", 1, "SUCCESS", rfDetail(false, guard.SerialSame, dels, nil))
-	if got := g.mails("[AAM CRITICAL]", title(faults.CodeDEL01)); got != 2 {
+	if got := g.mails("[AAM Backup CRITICAL]", title(faults.CodeDEL01)); got != 2 {
 		t.Fatalf("mails = %d, want 2 (one per night)", got)
 	}
 	if inc := g.open(t, "deletion"); len(inc) != 1 {
@@ -381,7 +381,7 @@ func TestRunFacts_SerialChangedOncePerChange(t *testing.T) {
 	g.rfEnd(t, "nas", 0, "SUCCESS", rfDetail(false, guard.SerialChanged, nil, nil))
 	g.rfEnd(t, "cloud", 0, "SUCCESS", rfDetail(false, guard.SerialChanged, nil, nil))
 	g.rfEnd(t, "nas", 1, "SUCCESS", rfDetail(false, guard.SerialChanged, nil, nil))
-	if got := g.mails("[AAM CRITICAL]", tl); got != 1 {
+	if got := g.mails("[AAM Backup CRITICAL]", tl); got != 1 {
 		t.Fatalf("mails = %d, want 1", got)
 	}
 	inc := g.open(t, "serial")
@@ -411,14 +411,14 @@ func TestRunFacts_WithoutSnapshotCriticalAfterThreeNights(t *testing.T) {
 		t.Fatalf("after 2 nights: %d mails, incidents %+v", n, g.open(t, "snapshot"))
 	}
 	g.rfEnd(t, "nas", 3, "SUCCESS", rfDetail(true, guard.SerialSame, nil, nil))
-	if got := g.mails("[AAM CRITICAL]", tl); got != 1 {
+	if got := g.mails("[AAM Backup CRITICAL]", tl); got != 1 {
 		t.Fatalf("mails after night 3 = %d, want 1", got)
 	}
 	if !strings.Contains(g.Sink.Mails()[0].Body, "3 nights") {
 		t.Errorf("mail lacks the night count")
 	}
 	g.rfEnd(t, "nas", 4, "SUCCESS", rfDetail(true, guard.SerialSame, nil, nil))
-	if got := g.mails("[AAM CRITICAL]", tl); got != 1 {
+	if got := g.mails("[AAM Backup CRITICAL]", tl); got != 1 {
 		t.Fatalf("mails after night 4 = %d, want 1", got)
 	}
 	// The other destination has its own count.
@@ -430,7 +430,7 @@ func TestRunFacts_WithoutSnapshotCriticalAfterThreeNights(t *testing.T) {
 	if inc := g.open(t, "snapshot"); len(inc) != 0 {
 		t.Fatalf("still open: %+v", inc)
 	}
-	if got := g.mails("[AAM RESOLVED]", tl); got != 1 {
+	if got := g.mails("[AAM Backup RESOLVED]", tl); got != 1 {
 		t.Fatalf("resolved mails = %d, want 1", got)
 	}
 }
@@ -452,8 +452,8 @@ func TestRunFacts_SkippedThreeNightsOneMailPerRun(t *testing.T) {
 	// Night 3: one more path joins (streak 1) and must not be listed.
 	night3 := append(append([]string{}, paths...), "New/fresh.docx")
 	row := g.rfEnd(t, "cloud", 2, "SKIPPED_FILES", rfDetail(false, guard.SerialSame, nil, night3))
-	if got := len(g.Sink.Mails()); got != 1 || g.mails("[AAM CRITICAL]", tl) != 1 {
-		t.Fatalf("mails after night 3 = %d (critical %d), want exactly 1", got, g.mails("[AAM CRITICAL]", tl))
+	if got := len(g.Sink.Mails()); got != 1 || g.mails("[AAM Backup CRITICAL]", tl) != 1 {
+		t.Fatalf("mails after night 3 = %d (critical %d), want exactly 1", got, g.mails("[AAM Backup CRITICAL]", tl))
 	}
 	inc := g.open(t, "locked")
 	if len(inc) != 1 || inc[0].LastRunID == nil || *inc[0].LastRunID != row.ID || inc[0].FY != rfFY {
@@ -475,7 +475,7 @@ func TestRunFacts_SkippedThreeNightsOneMailPerRun(t *testing.T) {
 	if inc := g.open(t, "locked"); len(inc) != 0 {
 		t.Fatalf("still open: %+v", inc)
 	}
-	if got := g.mails("[AAM RESOLVED]", tl); got != 1 {
+	if got := g.mails("[AAM Backup RESOLVED]", tl); got != 1 {
 		t.Fatalf("resolved mails = %d, want 1", got)
 	}
 }
@@ -509,8 +509,8 @@ func TestRunFacts_UnsupportedNamesOneMail(t *testing.T) {
 		g.rfEnd(t, "nas", night, "SKIPPED_FILES", odd())
 		g.rfEnd(t, "cloud", night, "SKIPPED_FILES", odd())
 	}
-	if got := len(g.Sink.Mails()); got != 1 || g.mails("[AAM ACTION]", tl) != 1 {
-		t.Fatalf("mails after 4 nights on both destinations = %d (action %d), want exactly 1", got, g.mails("[AAM ACTION]", tl))
+	if got := len(g.Sink.Mails()); got != 1 || g.mails("[AAM Backup ACTION]", tl) != 1 {
+		t.Fatalf("mails after 4 nights on both destinations = %d (action %d), want exactly 1", got, g.mails("[AAM Backup ACTION]", tl))
 	}
 	inc := g.open(t, "names")
 	if len(inc) != 1 || inc[0].FY != rfFY || inc[0].Critical {
@@ -530,7 +530,7 @@ func TestRunFacts_UnsupportedNamesOneMail(t *testing.T) {
 	if inc := g.open(t, "names"); len(inc) != 0 {
 		t.Fatalf("still open: %+v", inc)
 	}
-	if got := g.mails("[AAM RESOLVED]", tl); got != 1 {
+	if got := g.mails("[AAM Backup RESOLVED]", tl); got != 1 {
 		t.Fatalf("resolved mails = %d, want 1", got)
 	}
 }
@@ -552,7 +552,7 @@ func TestL1_62_NamesOnOneDestinationDoNotFlap(t *testing.T) {
 	for night := 0; night < 3; night++ {
 		g.rfEnd(t, "nas", night, "SKIPPED_FILES", nul())
 		g.rfEnd(t, "cloud", night, "SUCCESS", rfDetail(false, guard.SerialSame, nil, nil))
-		if a, r := g.mails("[AAM ACTION]", tl), g.mails("[AAM RESOLVED]", tl); a != 1 || r != 0 {
+		if a, r := g.mails("[AAM Backup ACTION]", tl), g.mails("[AAM Backup RESOLVED]", tl); a != 1 || r != 0 {
 			t.Fatalf("night %d: action mails %d, resolved mails %d, want 1 and 0", night+1, a, r)
 		}
 		if inc := g.open(t, "names"); len(inc) != 1 {
@@ -565,7 +565,7 @@ func TestL1_62_NamesOnOneDestinationDoNotFlap(t *testing.T) {
 		t.Fatalf("still open after both destinations are clean: %+v", inc)
 	}
 	g.rfEnd(t, "cloud", 3, "SUCCESS", rfDetail(false, guard.SerialSame, nil, nil))
-	if a, r := g.mails("[AAM ACTION]", tl), g.mails("[AAM RESOLVED]", tl); a != 1 || r != 1 {
+	if a, r := g.mails("[AAM Backup ACTION]", tl), g.mails("[AAM Backup RESOLVED]", tl); a != 1 || r != 1 {
 		t.Fatalf("after the rename: action %d, resolved %d, want 1 and 1", a, r)
 	}
 }

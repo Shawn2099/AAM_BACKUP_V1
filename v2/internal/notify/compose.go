@@ -105,7 +105,7 @@ func Subject(firmName, kind string, critical bool, title string) string {
 	if kind == "ACTION" && critical {
 		tag = "CRITICAL"
 	}
-	return fmt.Sprintf("[AAM %s] %s - %s", tag, firmName, title)
+	return fmt.Sprintf("[AAM Backup %s] %s - %s", tag, firmName, title)
 }
 
 // DashboardURL resolves the base dashboard URL without trailing slash.
@@ -244,7 +244,7 @@ func composeAlertMail(cfg *config.Config, env URLEnv, audience, kind string, cri
 	var textParts []string
 	textParts = append(textParts, fmt.Sprintf("%s — %s: %s", cfg.FirmName, kindLabel, rendered.Title))
 	textParts = append(textParts, "What happened: "+rendered.What)
-	textParts = append(textParts, "Is data at risk: "+rendered.Risk)
+	textParts = append(textParts, "Is your data at risk? "+rendered.Risk)
 	textParts = append(textParts, "Steps:\n"+steps)
 	if reminder != "" {
 		textParts = append(textParts, reminder)
@@ -256,7 +256,7 @@ func composeAlertMail(cfg *config.Config, env URLEnv, audience, kind string, cri
 		textParts = append(textParts, "Run: "+runRef)
 	}
 	textParts = append(textParts, "Dashboard: "+link)
-	textParts = append(textParts, "If you do not get Monday's weekly report, call us.")
+	textParts = append(textParts, "If you do not get the weekly report on Monday, call us.")
 
 	return mail.Mail{
 		To:         RecipientsFor(cfg, audience, code),

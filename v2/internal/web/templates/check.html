@@ -1,6 +1,6 @@
 {{define "body"}}
 <h1>{{.Heading}}</h1>
-<p class="muted">The result of the test. Nothing was saved or changed in the settings.</p>
+<p class="muted">This is the result of the test. AAM Backup did not save or change any setting.</p>
 {{if .Rows}}<div class="table-wrap">
 <table class="runs">
 <thead>
@@ -16,6 +16,6 @@
 {{end}}</tbody>
 </table>
 </div>
-{{else}}<p>The test returned no lines.</p>
+{{else}}<p>The test gave no result.</p>
 {{end}}<p><a href="/settings">Back to the settings</a></p>
 {{end}}

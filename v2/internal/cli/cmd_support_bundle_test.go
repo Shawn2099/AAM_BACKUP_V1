@@ -37,7 +37,7 @@ import (
 const sbWrittenPrefix = "Support bundle written: "
 
 // sbNamesWarning is the warning printed on every run that includes client file names (24 s6 step 3.9).
-const sbNamesWarning = "This bundle can contain the names of client files and folders, and it contains the e-mail addresses from the settings. Send it only to support."
+const sbNamesWarning = "Send this bundle only to support. It can contain the names of client files and folders. It contains the email addresses from the settings."
 
 // sbWin is a WinOps fake: elevation is settable and Event Log ids are recorded.
 type sbWin struct {
@@ -270,7 +270,7 @@ func TestCLI_SupportBundleNoFilenamesFlagSetsOption(t *testing.T) {
 		t.Errorf("Options.NoFileNames = false with --no-filenames, want true")
 	}
 	// L7 (CLI flow findings 2026-12-04): config.toml is still in the bundle, so the addresses are named.
-	if !strings.Contains(rig.out.String(), "e-mail addresses from the settings") {
+	if !strings.Contains(rig.out.String(), "email addresses from the settings") {
 		t.Errorf("--no-filenames run does not warn about the e-mail addresses; stdout=%q", rig.out.String())
 	}
 	if strings.Contains(rig.out.String(), "names of client files") {

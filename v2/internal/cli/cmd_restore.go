@@ -74,7 +74,7 @@ func restoreVerb(env Env, args []string) int {
 		return ExitUsage
 	}
 	if flags.NArg() != 0 {
-		fmt.Fprintln(env.Stderr, "unexpected positional arguments")
+		fmt.Fprintln(env.Stderr, "AAM Backup did not expect these arguments")
 		return ExitUsage
 	}
 
@@ -101,7 +101,7 @@ func restoreVerb(env Env, args []string) int {
 		}
 		msg := printConfigProblems(env.Stderr, err)
 		_ = env.Win.EventLog(190, "ERROR", msg)
-		fmt.Fprintf(env.Stderr, "config invalid: %s\n", msg)
+		fmt.Fprintf(env.Stderr, "AAM Backup cannot use the settings: %s\n", msg)
 		return ExitConfig
 	}
 

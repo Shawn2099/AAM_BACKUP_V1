@@ -30,7 +30,7 @@ package web
 //   - A POST /settings with no changed key answers 303 /settings?done=nochange. A saved change answers
 //     303 /settings?done=saved, or /settings?done=restart_needed when a changed key has Restart.
 //   - A validation error answers 422 with the submitted value in the input and the Problem text.
-//   - A failed config write answers 500 with "Could not save the settings file". Save failure is made
+//   - A failed config write answers 500 with "AAM could not save the settings file". Save failure is made
 //     real: a directory sits at config.toml.tmp, so config.Save cannot write it.
 //   - POST /settings/secret answers 200 with the spec text on success (the test also accepts 303). A
 //     failed validation answers 422, an unknown or session_key name answers 400.
@@ -447,7 +447,7 @@ func TestSET701_SettingsGET(t *testing.T) {
 		t.Errorf("refresh tags %v, want none", got)
 	}
 	// The NAS table is shown read-only with the installer note (17 s6.11).
-	if !strings.Contains(body, "To add or remove the office NAS backup or change the backup mode, run the installer again.") {
+	if !strings.Contains(body, "To add or remove the NAS backup, or to change the backup mode, run the AAM Backup installer again.") {
 		t.Errorf("the installer note for the NAS table is missing")
 	}
 }
@@ -556,6 +556,10 @@ func TestSET707b_CustomSMTPPortKept(t *testing.T) {
 	cfg, _ := hstConfig(t, "fy", false)
 	cfg = strings.Replace(cfg, "smtp_port = 587", "smtp_port = 2525", 1)
 	e := shEnv(t, cfg, srvNow, nil)
+	page := hdDo(t, e.hdE, hdAdmin, http.MethodGet, "/settings", nil, "").Body.String()
+	if !regexp.MustCompile(`<option value="2525"[^>]*selected`).MatchString(page) {
+		t.Errorf("GET /settings has no selected 2525 option for notifications.smtp_port")
+	}
 	rec := shSave(t, e, shWith(shForm(e.cur), "firm_name", "Renamed Firm"))
 	shWantLoc(t, rec, "/settings?done=saved")
 	got := shLoad(t, e)
@@ -615,7 +619,7 @@ func TestSET711_SaveFailure(t *testing.T) {
 	}
 	rec := shSave(t, e, shWith(shForm(e.cur), "cloud.max_hours", "7"))
 	shWantCode(t, rec, http.StatusInternalServerError)
-	if !strings.Contains(rec.Body.String(), "Could not save the settings file") {
+	if !strings.Contains(rec.Body.String(), "AAM Backup could not save the settings file") {
 		t.Errorf("500 page lacks the save message")
 	}
 	if e.sets != 0 {
@@ -697,7 +701,7 @@ func TestSET717_PasswordRefused(t *testing.T) {
 		e := shEnv(t, cfg, srvNow, nil)
 		rec := shPassword(t, e, url.Values{"which": {"admin"}, "new": {shAdminPW}, "confirm": {shAdminPW + "x"}})
 		shWantCode(t, rec, http.StatusUnprocessableEntity)
-		if !strings.Contains(rec.Body.String(), "The two passwords differ.") {
+		if !strings.Contains(rec.Body.String(), "The two passwords are not the same.") {
 			t.Errorf("mismatch text missing")
 		}
 		if h, _ := shSetting(t, e, store.KeyAdminHash); h != srvAdminHash {
@@ -727,7 +731,7 @@ func TestSET717_PasswordRefused(t *testing.T) {
 		}
 		rec := shPassword(t, e, url.Values{"which": {"admin"}, "new": {shViewerPW}, "confirm": {shViewerPW}})
 		shWantCode(t, rec, http.StatusUnprocessableEntity)
-		if !strings.Contains(rec.Body.String(), "The admin and viewer passwords must be different.") {
+		if !strings.Contains(rec.Body.String(), "The admin password and the viewer password must be different.") {
 			t.Errorf("equal-to-viewer text missing")
 		}
 		if h, _ := shSetting(t, e, store.KeyAdminHash); h != srvAdminHash {
@@ -742,7 +746,7 @@ func TestSET717_PasswordRefused(t *testing.T) {
 		rec := shDo(t, e, c, http.MethodPost, "/settings/password",
 			url.Values{"which": {"viewer"}, "new": {shAdminPW}, "confirm": {shAdminPW}})
 		shWantCode(t, rec, http.StatusUnprocessableEntity)
-		if !strings.Contains(rec.Body.String(), "The admin and viewer passwords must be different.") {
+		if !strings.Contains(rec.Body.String(), "The admin password and the viewer password must be different.") {
 			t.Errorf("equal-to-admin text missing")
 		}
 		if h, _ := shSetting(t, e, store.KeyViewerHash); h != "" {
@@ -789,7 +793,7 @@ func TestWEB801_SecretSMTPPassword(t *testing.T) {
 	if rec.Code != http.StatusOK && rec.Code != http.StatusSeeOther {
 		t.Fatalf("answer = %d, want 200 or 303; body starts %.200q", rec.Code, rec.Body.String())
 	}
-	if rec.Code == http.StatusOK && !strings.Contains(rec.Body.String(), "Saved. The next mail uses it") {
+	if rec.Code == http.StatusOK && !strings.Contains(rec.Body.String(), "AAM Backup saved the password. The next email uses it") {
 		t.Errorf("200 answer lacks the H14 saved text")
 	}
 	got, err := e.env.Secrets.Get(secrets.NameSMTPPassword)
@@ -856,8 +860,8 @@ func TestWEB803_SecretGCSKey(t *testing.T) {
 		if rec.Code != http.StatusOK && rec.Code != http.StatusSeeOther {
 			t.Fatalf("answer = %d, want 200 or 303; body starts %.200q", rec.Code, rec.Body.String())
 		}
-		if rec.Code == http.StatusOK && !strings.Contains(rec.Body.String(), "Saved key for "+shGCSEmail) {
-			t.Errorf("200 answer lacks %q", "Saved key for "+shGCSEmail)
+		if rec.Code == http.StatusOK && !strings.Contains(rec.Body.String(), "AAM Backup saved the key for "+shGCSEmail) {
+			t.Errorf("200 answer lacks %q", "AAM Backup saved the key for "+shGCSEmail)
 		}
 		got, err := e.env.Secrets.Get(secrets.NameGCSKeyJSON)
 		if err != nil || !strings.Contains(got, shGCSEmail) {
@@ -1062,7 +1066,7 @@ func TestWEB863_RunIDInvalid(t *testing.T) {
 	}
 }
 
-// WEB-864 (spec row WEB-864): a detail_json that does not parse shows "details unreadable" and the
+// WEB-864 (spec row WEB-864): a detail_json that does not parse shows "AAM could not read the details of this run." and the
 // rest of the page (the run's status) still renders.
 func TestWEB864_DetailUnreadable(t *testing.T) {
 	cfg, _ := hstConfig(t, "fy", true)
@@ -1072,8 +1076,8 @@ func TestWEB864_DetailUnreadable(t *testing.T) {
 	rec := hstGet(t, e.srvEnv, "/runs/"+strconv.FormatInt(id, 10))
 	hstWantCode(t, rec, "/runs/id", http.StatusOK)
 	body := rec.Body.String()
-	if !strings.Contains(body, "details unreadable") {
-		t.Errorf("page lacks %q", "details unreadable")
+	if !strings.Contains(body, "AAM Backup could not read the details of this run.") {
+		t.Errorf("page lacks %q", "AAM Backup could not read the details of this run.")
 	}
 	if !strings.Contains(body, `href="/status"`) {
 		t.Errorf("the rest of the page (the navigation) is missing")

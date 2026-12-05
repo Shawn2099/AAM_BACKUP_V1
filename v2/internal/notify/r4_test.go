@@ -38,7 +38,7 @@ func TestR4_6_FailedResolvedMailIsRetriedByFlush(t *testing.T) {
 	n := r4Notifier(env, func(_ context.Context, _ mail.Settings, _ string, m mail.Mail) mail.Result {
 		mu.Lock()
 		defer mu.Unlock()
-		resolved := strings.HasPrefix(m.Subject, "[AAM RESOLVED]")
+		resolved := strings.HasPrefix(m.Subject, "[AAM Backup RESOLVED]")
 		if resolved && failResolved {
 			return mail.Result{Outcome: mail.FAILED_TEMP, Err: "refused"}
 		}

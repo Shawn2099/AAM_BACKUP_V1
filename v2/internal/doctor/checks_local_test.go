@@ -400,7 +400,7 @@ func TestDOC033_ClockOnlineFull(t *testing.T) {
 		f := newFixture(t)
 		f.clock = clockcheck.Result{Kind: clockcheck.KindUnverified, Source: "offline", Plausible: true, Reason: "google unreachable"}
 		c := wantRow(t, f.run(false), "clock", Skipped)
-		wantContains(t, c, "offline")
+		wantContains(t, c, "Offline")
 	})
 }
 

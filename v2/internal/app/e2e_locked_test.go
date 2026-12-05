@@ -149,7 +149,7 @@ func TestE2E_144a_ThreeNightsSkippedOneCriticalThenFileCopied(t *testing.T) {
 	if n := len(sink.Mails()); n != 1 {
 		t.Fatalf("after 3 skipped nights total mails = %d, want exactly 1", n)
 	}
-	if n := e2eDMailCount(sink, "[AAM CRITICAL] "); n != 1 {
+	if n := e2eDMailCount(sink, "[AAM Backup CRITICAL] "); n != 1 {
 		t.Fatalf("CRITICAL mails naming the path = %d, want 1", n)
 	}
 
@@ -169,10 +169,10 @@ func TestE2E_144a_ThreeNightsSkippedOneCriticalThenFileCopied(t *testing.T) {
 	if inc.CloseNote == nil || *inc.CloseNote != "file_copied" {
 		t.Errorf("close note = %v, want file_copied", inc.CloseNote)
 	}
-	if n := e2eDMailCount(sink, "[AAM RESOLVED] "); n != 1 {
+	if n := e2eDMailCount(sink, "[AAM Backup RESOLVED] "); n != 1 {
 		t.Errorf("RESOLVED mails naming the path = %d, want 1", n)
 	}
-	if n := e2eDMailCount(sink, "[AAM CRITICAL] "); n != 1 {
+	if n := e2eDMailCount(sink, "[AAM Backup CRITICAL] "); n != 1 {
 		t.Errorf("CRITICAL mails after close = %d, want still 1", n)
 	}
 }
@@ -199,7 +199,7 @@ func TestE2E_144b_BaselineRuleGone(t *testing.T) {
 		t.Fatalf("after two skipped nights since the baseline mails = %d, want 0", n)
 	}
 	e2eDEnd(t, a, e2eDNight(t, env, night(0), e2eDLockedPath))
-	if n := e2eDMailCount(sink, "[AAM CRITICAL] "); n != 1 || len(sink.Mails()) != 1 {
+	if n := e2eDMailCount(sink, "[AAM Backup CRITICAL] "); n != 1 || len(sink.Mails()) != 1 {
 		t.Fatalf("mails after the third night = %d (naming the path %d), want exactly 1", len(sink.Mails()), n)
 	}
 	inc, err := env.DB.GetIncident(ctx, e2eDIncidentKey())

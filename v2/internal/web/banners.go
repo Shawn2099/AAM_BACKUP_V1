@@ -38,12 +38,12 @@ func BuildBanners(in BannerInput, log *slog.Logger) []Banner {
 	if file := in.Settings[store.KeyDBRestoredFrom]; file != "" {
 		out = append(out, Banner{
 			Colour: ColourAmber,
-			Text: "The backup history was restored from " + file + " at startup. A few recent entries may be " +
-				"missing. Saving Settings once hides this message.",
+			Text: "AAM Backup restored the backup history from " + file + " when it started. A few recent entries can be " +
+				"missing. Save the settings once to hide this message.",
 		})
 	}
 	if in.CertNotice != "" {
-		out = append(out, Banner{Colour: ColourAmber, Text: in.CertNotice + " The built-in certificate is used instead."})
+		out = append(out, Banner{Colour: ColourAmber, Text: in.CertNotice + " AAM Backup uses the built-in certificate instead."})
 	}
 	return out
 }
@@ -65,15 +65,15 @@ func mailBanner(raw string, log *slog.Logger) (Banner, bool) {
 	case "AAM-MAIL-01":
 		return Banner{
 			Colour: ColourRed,
-			Text: "Mail is not working: Gmail rejected the app password. Create a new app password and paste it " +
-				"in Settings.",
+			Text: "Email does not work. Gmail did not accept the app password. Make a new app password. " +
+				"Type it in the settings.",
 			Link: "/settings#mail",
 		}, true
 	case "AAM-MAIL-02":
 		return Banner{
 			Colour: ColourRed,
-			Text: "Mail could not be sent since " + humanTime(v.Since) + ". Check the internet connection; the " +
-				"next good mail clears this.",
+			Text: "AAM Backup could not send email since " + humanTime(v.Since) + ". Check the internet connection. " +
+				"This message goes away after AAM Backup sends an email.",
 		}, true
 	}
 	warnBanner(log, store.KeyMailBanner, "unknown code "+v.Code)
@@ -101,19 +101,19 @@ func clockBanner(raw string, log *slog.Logger) (Banner, bool) {
 			// Behind the last known good time, or a certificate-date error: no measured offset.
 			return Banner{
 				Colour: ColourRed,
-				Text:   "The server clock is wrong. Backups and year changes are stopped until it is fixed.",
+				Text:   "The clock of the main server is wrong. AAM Backup does not run backups or year changes until you correct the clock.",
 			}, true
 		}
 		return Banner{
 			Colour: ColourRed,
-			Text: fmt.Sprintf("The server clock is wrong by about %d s. Backups and year changes are stopped until "+
-				"it is fixed.", v.SkewS),
+			Text: fmt.Sprintf("The clock of the main server is wrong by about %d s. AAM Backup does not run backups or year changes "+
+				"until you correct the clock.", v.SkewS),
 		}, true
 	case "OFF":
 		return Banner{
 			Colour: ColourAmber,
-			Text: fmt.Sprintf("The server clock is off internet time by about %d s. Backups go on; year changes wait "+
-				"until it is corrected.", v.SkewS),
+			Text: fmt.Sprintf("The clock of the main server is different from internet time by about %d s. AAM Backup still runs backups. "+
+				"Year changes wait until you correct the clock.", v.SkewS),
 		}, true
 	case "OK", "UNVERIFIED":
 		return Banner{}, false

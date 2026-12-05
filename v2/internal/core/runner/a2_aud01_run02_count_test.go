@@ -65,7 +65,7 @@ func TestS4_RunErrorsCountReachesIncident(t *testing.T) {
 		t.Fatalf("incident detail: %v", err)
 	}
 	what := faults.Render(faults.CodeRUN02, vars).What
-	if strings.Contains(what, "unknown number") || !strings.Contains(what, "2 files could not be copied") {
+	if strings.Contains(what, "unknown number") || !strings.Contains(what, "AAM Backup could not copy 2 files") {
 		t.Fatalf("incident text does not name 2 files: %q (vars %v)", what, vars)
 	}
 }
@@ -159,7 +159,7 @@ func TestS4_AuditDifferencesCountReachesMail(t *testing.T) {
 	}
 	g.run(ctx, row)
 	g.wantStatus(ids[0], "AUDIT_FAILED", "*", faults.CodeAUD01)
-	body := mailWithText(t, g, "Weekly safety audit found differences")
+	body := mailWithText(t, g, "The weekly check found differences")
 	if strings.Contains(body, "unknown number") || !strings.Contains(body, "2 files") {
 		t.Fatalf("mail does not name 2 files:\n%s", body)
 	}

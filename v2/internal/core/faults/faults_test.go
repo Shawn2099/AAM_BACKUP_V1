@@ -19,89 +19,89 @@ var expectedFaults = []struct {
 	// Source (4)
 	{"AAM-SRC-01", "Source folder not found", KindAction, false, "run_failed"},
 	{"AAM-SRC-02", "Source folder cannot be read", KindAction, false, "run_failed"},
-	{"AAM-SRC-03", "Source looks empty but the backup has files", KindAction, false, "blocked"},
+	{"AAM-SRC-03", "The source folder is empty but the backup has files", KindAction, false, "blocked"},
 	{"AAM-SRC-04", "Financial-year folder could not be created", KindAction, false, "run_failed"},
-	{"AAM-SRC-05", "The source drive has changed", KindAction, true, "serial"},
+	{"AAM-SRC-05", "The source drive is different", KindAction, true, "serial"},
 	// Target (8)
-	{"AAM-DST-07", "Backup target is this server", KindAction, false, "blocked"},
-	{"AAM-DST-08", "Backup target is a different disk or bucket", KindAction, false, "blocked"},
-	{"AAM-DST-09", "New empty backup target", KindAction, false, "blocked"},
-	{"AAM-DST-10", "Backup target has files but no backup marker", KindAction, false, "blocked"},
+	{"AAM-DST-07", "The destination is the main server", KindAction, false, "blocked"},
+	{"AAM-DST-08", "The destination is a different disk or cloud bucket", KindAction, false, "blocked"},
+	{"AAM-DST-09", "New empty destination", KindAction, false, "blocked"},
+	{"AAM-DST-10", "The destination has files but no backup marker", KindAction, false, "blocked"},
 	{"AAM-DST-11", "NAS is full", KindAction, false, "run_failed"},
-	{"AAM-DST-12", "Backup target could not be checked", KindAction, false, "run_failed"},
-	{"AAM-DST-13", "Backup marker file is unreadable", KindAction, false, "run_failed"},
-	{"AAM-DST-14", "Backup destination turned off with open problems", KindWarning, false, ""},
-	{"AAM-DST-15", "Source layout changed", KindAction, false, "blocked"},
+	{"AAM-DST-12", "The destination cannot be checked", KindAction, false, "run_failed"},
+	{"AAM-DST-13", "AAM Backup cannot read the backup marker file", KindAction, false, "run_failed"},
+	{"AAM-DST-14", "The destination is turned off and has open problems", KindWarning, false, ""},
+	{"AAM-DST-15", "The source layout is different", KindAction, false, "blocked"},
 	// NAS (7)
 	{"AAM-NAS-01", "NAS not reachable", KindAction, false, "run_failed"},
-	{"AAM-NAS-02", "NAS did not wake up", KindAction, false, "run_failed"},
-	{"AAM-NAS-03", "NAS refused the login", KindAction, false, "run_failed"},
+	{"AAM-NAS-02", "The NAS did not start", KindAction, false, "run_failed"},
+	{"AAM-NAS-03", "The NAS did not accept the login", KindAction, false, "run_failed"},
 	{"AAM-NAS-04", "NAS connection conflict (error 1219)", KindAction, false, "run_failed"},
-	{"AAM-NAS-05", "NAS free space could not be measured", KindAction, false, "run_failed"},
-	{"AAM-NAS-06", "NAS was not confirmed switched off", KindWarning, false, "shutdown"},
-	{"AAM-NAS-07", "Network or share error on the NAS", KindAction, false, "run_failed"},
+	{"AAM-NAS-05", "AAM Backup cannot measure the free space on the NAS", KindAction, false, "run_failed"},
+	{"AAM-NAS-06", "The NAS did not confirm that it turned off", KindWarning, false, "shutdown"},
+	{"AAM-NAS-07", "Network error on the NAS", KindAction, false, "run_failed"},
 	// Cloud (7)
 	{"AAM-CLD-01", "Cannot reach Google Cloud", KindAction, false, "run_failed"},
-	{"AAM-CLD-02", "Secure connection to Google blocked (firewall/antivirus)", KindAction, false, "run_failed"},
-	{"AAM-CLD-03", "Google Cloud refused the login", KindAction, false, "run_failed"},
+	{"AAM-CLD-02", "A firewall or antivirus blocks the secure connection to Google", KindAction, false, "run_failed"},
+	{"AAM-CLD-03", "Google Cloud did not accept the login", KindAction, false, "run_failed"},
 	{"AAM-CLD-04", "Cloud key missing or invalid", KindAction, false, "run_failed"},
-	{"AAM-CLD-05", "Not allowed to save in the bucket", KindAction, false, "run_failed"},
-	{"AAM-CLD-06", "Bucket not found", KindAction, false, "run_failed"},
+	{"AAM-CLD-05", "AAM Backup is not allowed to write in the cloud bucket", KindAction, false, "run_failed"},
+	{"AAM-CLD-06", "Cloud bucket not found", KindAction, false, "run_failed"},
 	{"AAM-CLD-07", "Google Cloud account or quota problem", KindAction, false, "run_failed"},
 	// Deletions (1)
 	{"AAM-DEL-01", "Many files were deleted from the backup", KindAction, true, "deletion"},
 	// Snapshot (1)
-	{"AAM-SNP-01", "Backups are running without a snapshot", KindAction, true, "snapshot"},
+	{"AAM-SNP-01", "Backups run without a snapshot", KindAction, true, "snapshot"},
 	// Checks (2)
 	{"AAM-CHK-01", "Daily check found differences after the copy", KindAction, false, "run_failed"},
-	{"AAM-CHK-02", "Daily check could not run", KindAction, false, "run_failed"},
+	{"AAM-CHK-02", "The daily check did not run", KindAction, false, "run_failed"},
 	// Clock (2)
-	{"AAM-CLK-02", "Backups paused: the server clock could not be checked", KindInfo, false, "clock"},
-	{"AAM-CLK-03", "Backups paused: the server clock is wrong", KindAction, true, "clock"}, // critical (P49, P188)
+	{"AAM-CLK-02", "Backups are paused: AAM Backup cannot check the clock of the main server", KindInfo, false, "clock"},
+	{"AAM-CLK-03", "Backups are paused: the clock of the main server is wrong", KindAction, true, "clock"}, // critical (P49, P188)
 	// FY (5; FY-02 is the removed retired_changed)
-	{"AAM-FY-01", "Final backup of the previous financial year never succeeded", KindAction, true, "final"},
-	{"AAM-FY-04", "Previous financial-year folder is empty at its final backup", KindAction, true, "final"},
-	{"AAM-FY-03", "Next financial-year folder could not be created", KindWarning, false, "system"},
+	{"AAM-FY-01", "The final backup of the previous financial year did not succeed", KindAction, true, "final"},
+	{"AAM-FY-04", "The folder of the previous financial year is empty at its final backup", KindAction, true, "final"},
+	{"AAM-FY-03", "AAM Backup could not make the next financial-year folder", KindWarning, false, "system"},
 	{"AAM-FY-05", "Financial-year folder missing or renamed", KindAction, true, "yearfolder"},
 	{"AAM-FY-06", "Two folders for one financial year", KindAction, true, "yearfolder"},
 	// Audit (2)
-	{"AAM-AUD-01", "Weekly safety audit found differences", KindAction, false, "audit"},
-	{"AAM-AUD-02", "Weekly safety audit could not finish", KindWarning, false, "audit"},
+	{"AAM-AUD-01", "The weekly check found differences", KindAction, false, "audit"},
+	{"AAM-AUD-02", "The weekly check did not finish", KindWarning, false, "audit"},
 	// Locked (1)
-	{"AAM-LCK-01", "Files have not been backed up for 3 nights or more", KindAction, true, "locked"},
+	{"AAM-LCK-01", "AAM Backup did not back up some files for 3 or more nights", KindAction, true, "locked"},
 	{"AAM-NAM-01", "Some file or folder names cannot be backed up", KindAction, false, "names"},
 	// Runs (7)
 	{"AAM-RUN-01", "Backup reached its time limit", KindWarning, false, "run_failed"},
 	{"AAM-RUN-02", "Some files could not be copied", KindWarning, false, "run_failed"},
-	{"AAM-RUN-03", "A financial year was skipped: no time left in the backup window", KindWarning, false, "run_failed"},
-	{"AAM-RUN-04", "Backup was interrupted", KindAction, false, "run_failed"},
-	{"AAM-RUN-05", "Backup was interrupted twice and was stopped", KindAction, true, "crash_loop"},
+	{"AAM-RUN-03", "AAM Backup skipped a financial year because of the time limit", KindWarning, false, "run_failed"},
+	{"AAM-RUN-04", "The backup stopped before the end", KindAction, false, "run_failed"},
+	{"AAM-RUN-05", "The backup stopped before the end two times. AAM Backup did not start it again", KindAction, true, "crash_loop"},
 	{"AAM-RUN-06", "Scheduled backup did not run", KindWarning, false, "run_failed"},
-	{"AAM-RUN-07", "Initial backup complete: nightly protection active", KindInfo, false, ""},
+	{"AAM-RUN-07", "The first full backup is complete", KindInfo, false, ""},
 	// System (6)
 	{"AAM-SYS-03", "Backup overdue", KindAction, true, "stale"}, // P226 a: critical (was false)
-	{"AAM-SYS-05", "Server disk almost full", KindAction, false, "run_failed"},
-	{"AAM-SYS-10", "Backup database was restored from last night's copy", KindWarning, false, ""},
-	{"AAM-SYS-11", "Backup database is damaged and could not be restored", KindAction, true, "system"},
-	{"AAM-SYS-12", "Settings file is invalid: backups stopped", KindAction, true, "system"},
-	{"AAM-SYS-13", "Unexpected program error", KindAction, false, "run_failed"},
-	{"AAM-SYS-14", "Stored passwords cannot be read", KindAction, false, "run_failed"},
+	{"AAM-SYS-05", "The disk of the main server is almost full", KindAction, false, "run_failed"},
+	{"AAM-SYS-10", "AAM Backup restored its records from an earlier copy", KindWarning, false, ""},
+	{"AAM-SYS-11", "The AAM Backup records are damaged and AAM Backup could not restore them", KindAction, true, "system"},
+	{"AAM-SYS-12", "The settings file is not valid: backups stopped", KindAction, true, "system"},
+	{"AAM-SYS-13", "AAM Backup had an unexpected error", KindAction, false, "run_failed"},
+	{"AAM-SYS-14", "AAM Backup cannot read the stored passwords", KindAction, false, "run_failed"},
 	{"AAM-SYS-15", "Watchdog cannot save its notes: no automatic restarts", KindAction, false, "service"},
 	// Service (4)
-	{"AAM-SVC-01", "Backup service stopped and could not be restarted", KindAction, true, "service"},
-	{"AAM-SVC-02", "Backup service hung while stopping and was killed", KindWarning, false, "service"},
-	{"AAM-SVC-03", "Automatic restart paused (already restarted in the last 24 hours)", KindAction, true, "service"},
-	{"AAM-SVC-04", "Backup service stopped responding and was restarted", KindWarning, false, "service"},
+	{"AAM-SVC-01", "AAM Backup stopped and could not be started again", KindAction, true, "service"},
+	{"AAM-SVC-02", "AAM Backup did not stop correctly and the watchdog ended it by force", KindWarning, false, "service"},
+	{"AAM-SVC-03", "Automatic restart paused (AAM Backup already restarted in the last 24 hours)", KindAction, true, "service"},
+	{"AAM-SVC-04", "AAM Backup stopped responding and the watchdog restarted it", KindWarning, false, "service"},
 	// Dashboard (1)
 	{"AAM-WEB-01", "The dashboard cannot start: its port is in use", KindAction, false, "service"},
 	// Tool (4)
-	{"AAM-TOOL-01", "Backup tool version mismatch", KindAction, false, "run_failed"},
-	{"AAM-TOOL-02", "Backup tool stopped making progress and was stopped", KindAction, false, "run_failed"},
-	{"AAM-TOOL-03", "Backup tool missing or cannot start", KindAction, false, "run_failed"},
-	{"AAM-TOOL-04", "Backup tool result could not be trusted", KindAction, false, "run_failed"},
+	{"AAM-TOOL-01", "The copy tool has a wrong version", KindAction, false, "run_failed"},
+	{"AAM-TOOL-02", "The copy tool made no progress and AAM Backup stopped it", KindAction, false, "run_failed"},
+	{"AAM-TOOL-03", "The copy tool is missing or cannot start", KindAction, false, "run_failed"},
+	{"AAM-TOOL-04", "AAM Backup cannot trust the result of the copy tool", KindAction, false, "run_failed"},
 	// Mail and reports (3)
-	{"AAM-MAIL-01", "Gmail rejected the app password", KindNone, false, "mail"},
-	{"AAM-MAIL-02", "Mail could not be sent", KindNone, false, "mail"},
+	{"AAM-MAIL-01", "Gmail did not accept the app password", KindNone, false, "mail"},
+	{"AAM-MAIL-02", "AAM Backup could not send an email", KindNone, false, "mail"},
 	{"AAM-RPT-01", "No backups recorded in this period", KindNone, false, ""},
 }
 
@@ -146,8 +146,8 @@ func TestFLT006_LookupUnknown(t *testing.T) {
 
 func TestFLT012_TargetPhrase(t *testing.T) {
 	cases := map[string]string{
-		"cloud": "online backup (Google Cloud)",
-		"nas":   "office NAS backup",
+		"cloud": "cloud backup",
+		"nas":   "NAS backup",
 		"":      "backup",
 		"CLOUD": "backup",
 	}
@@ -208,11 +208,11 @@ func TestFLT015_FormatDateAndDateTime(t *testing.T) {
 
 func TestFLT017_WhoWords(t *testing.T) {
 	r := Render(CodeSRC01, nil) // Who: you, support
-	if len(r.Who) != 2 || r.Who[0] != "You" || r.Who[1] != "Support (AAM)" {
+	if len(r.Who) != 2 || r.Who[0] != "You" || r.Who[1] != "Support (AAM Backup)" {
 		t.Fatalf("FLT-017 SRC-01 Who = %v", r.Who)
 	}
 	r2 := Render(CodeSRC02, nil) // Who: support, it
-	if len(r2.Who) != 2 || r2.Who[0] != "Support (AAM)" || r2.Who[1] != "Your IT person" {
+	if len(r2.Who) != 2 || r2.Who[0] != "Support (AAM Backup)" || r2.Who[1] != "Your IT person" {
 		t.Fatalf("FLT-017 SRC-02 Who = %v", r2.Who)
 	}
 	r3 := Render(CodeRUN07, nil) // Who: nobody
@@ -304,7 +304,7 @@ func TestRenderTargetList(t *testing.T) {
 	if len(r.Missing) != 0 {
 		t.Fatalf("missing = %v", r.Missing)
 	}
-	if !strings.Contains(r.What, "online backup (Google Cloud) and office NAS backup") {
+	if !strings.Contains(r.What, "cloud backup and NAS backup") {
 		t.Fatalf("what = %q", r.What)
 	}
 	// An unknown name anywhere in the list falls back to the plain word, as a single unknown target does.
@@ -360,7 +360,7 @@ func TestDeletionTitleNamesDestination(t *testing.T) {
 			t.Errorf("target %q: title %q, want %q", c.target, got, c.want)
 		}
 	}
-	if got := Render(CodeDEL01, map[string]string{"target": TargetPhrase("nas"), "fy": "FY26-27"}).What; !strings.Contains(got, "office NAS backup of FY26-27") {
+	if got := Render(CodeDEL01, map[string]string{"target": TargetPhrase("nas"), "fy": "FY26-27"}).What; !strings.Contains(got, "NAS backup of FY26-27") {
 		t.Errorf("body lost the destination: %q", got)
 	}
 }

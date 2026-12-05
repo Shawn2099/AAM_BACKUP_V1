@@ -77,7 +77,7 @@ func TestNTF030_FinalClosedByDecisionNoResolved(t *testing.T) {
 
 	ntfMustFlush(t, rig)
 	subjects := mailSubjects(rig.Sink.Mails())
-	if n := fyM4CountSubjectPrefix(subjects, "[AAM RESOLVED] "); n != 0 {
+	if n := fyM4CountSubjectPrefix(subjects, "[AAM Backup RESOLVED] "); n != 0 {
 		t.Errorf("RESOLVED mails = %d, want 0 for a decision close (E-07); subjects=%v", n, subjects)
 	}
 	if len(subjects) != 2 {
@@ -115,7 +115,7 @@ func TestNTF031_FinalClosedByGoodRunRetiredFYResolved(t *testing.T) {
 	}
 
 	subjects := mailSubjects(rig.Sink.Mails())
-	if n := fyM4CountSubjectPrefix(subjects, "[AAM RESOLVED] Firm - "); n != 1 {
+	if n := fyM4CountSubjectPrefix(subjects, "[AAM Backup RESOLVED] Firm - "); n != 1 {
 		t.Errorf("RESOLVED mails = %d, want exactly 1; subjects=%v", n, subjects)
 	}
 

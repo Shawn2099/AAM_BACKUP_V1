@@ -28,7 +28,7 @@ var (
 	readFolder = os.ReadDir
 )
 
-var errFolderPath = errors.New("the folder must be a full path on a drive of this PC, such as D:\\Data")
+var errFolderPath = errors.New("the folder must be a full path on a drive of the main server, such as D:\\Data")
 
 // cleanFolderPath checks a path the browser was asked for and returns it in the form "X:\a\b" (no trailing
 // backslash except for a drive root). UNC and device paths, relative paths, "..", a bare drive letter and
@@ -93,7 +93,7 @@ func folderPageHandler(d ServerDeps) http.Handler {
 			drives, err := listDrives()
 			if err != nil {
 				log.Warn("folder_drives", "err", err.Error())
-				page.Problem = "The drives of this PC could not be listed."
+				page.Problem = "AAM Backup could not list the drives of the main server."
 			}
 			for _, dr := range drives {
 				page.Drives = append(page.Drives, folderDrive{Root: dr.Root, Kind: dr.Kind, Href: folderHref(dr.Root)})
@@ -101,7 +101,7 @@ func folderPageHandler(d ServerDeps) http.Handler {
 		} else {
 			clean, err := cleanFolderPath(raw)
 			if err != nil {
-				writeMessage(w, message{Code: http.StatusBadRequest, Title: "Folder refused",
+				writeMessage(w, message{Code: http.StatusBadRequest, Title: "AAM Backup did not accept the folder",
 					Lines: []string{"That folder cannot be browsed: " + err.Error() + "."}, LinkHref: "/settings/folder", LinkText: "Back to the drives"})
 				return
 			}
@@ -113,7 +113,7 @@ func folderPageHandler(d ServerDeps) http.Handler {
 			entries, err := readFolder(clean)
 			if err != nil {
 				log.Info("folder_read", "err", err.Error())
-				page.Problem = "This folder cannot be opened. It may not exist, or the service has no access to it."
+				page.Problem = "AAM Backup cannot open this folder. The folder can be missing, or AAM Backup has no access to it."
 				status = http.StatusOK
 			}
 			for _, e := range entries {
@@ -146,10 +146,10 @@ func folderPageHandler(d ServerDeps) http.Handler {
 func chosenFolder(raw string) (path, problem string) {
 	clean, err := cleanFolderPath(raw)
 	if err != nil {
-		return "", "The folder was not used: " + err.Error() + "."
+		return "", "AAM Backup did not use the folder: " + err.Error() + "."
 	}
 	if st, err := os.Stat(clean); err != nil || !st.IsDir() {
-		return "", "The folder was not used: " + clean + " does not exist now."
+		return "", "AAM Backup did not use the folder: " + clean + " does not exist now."
 	}
 	return clean, ""
 }

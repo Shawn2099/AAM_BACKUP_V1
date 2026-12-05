@@ -191,7 +191,7 @@ func spAssertNoSecret(t *testing.T, root, pw string, outputs ...string) {
 // usage tests need this check to fail until the verb exists.
 func spNotUnknown(t *testing.T, r spResult) {
 	t.Helper()
-	if strings.Contains(r.stderr, "Unknown command") {
+	if strings.Contains(r.stderr, "does not know the command") {
 		t.Errorf("set-password is not a known verb: stderr=%q", r.stderr)
 	}
 }

@@ -92,12 +92,12 @@ type Hero struct {
 
 // Overall answers above the hero rows (17 s6.7.1).
 const (
-	overallAllGreen      = "Yes. All backups are current."
-	overallFirstUpload   = "Not yet: the first upload is still running."
-	overallAmber         = "Yes, but something needs attention."
-	overallRed           = "No. Action needed."
-	firstUploadStartText = "First upload starting"
-	overallAllOff        = "No. Every backup destination is turned off."
+	overallAllGreen      = "Yes. All backups are up to date."
+	overallFirstUpload   = "Not yet. AAM Backup is still making the first copy of your files."
+	overallAmber         = "Yes, but something needs your attention. Read the rows below."
+	overallRed           = "No. You must do something. Read the rows below."
+	firstUploadStartText = "AAM Backup starts the first copy soon"
+	overallAllOff        = "No. All destinations (NAS and cloud) are turned off."
 )
 
 // BuildHero derives the hero with the current FY row only. Callers that have the fy config use
@@ -122,7 +122,7 @@ func buildHeroFY(in heroFYInput) heroFYResult {
 			offTargets[t.Name] = true
 			out.Rows = append(out.Rows, HeroRow{
 				Target: t.Name, Kind: "off", Label: "Whole drive (" + t.SourcePath + ")",
-				Colour: ColourOff, Text: OffSinceText(t.OffSince) + ": no backups and no checks",
+				Colour: ColourOff, Text: OffSinceText(t.OffSince) + ": AAM Backup makes no backups and no checks",
 			})
 			continue
 		}
@@ -202,10 +202,10 @@ func incidentTitle(inc store.Incident) string {
 		title = f.Title
 	}
 	if title == "" {
-		title = "see the incident list"
+		title = "see the Runs page"
 	}
 	if inc.Target != "" {
-		title += " (" + faults.TargetPhrase(inc.Target) + ")"
+		title += " (" + destName(inc.Target) + ")"
 	}
 	return title
 }
@@ -265,7 +265,7 @@ func heroFYLines(in heroFYInput, target string) ([]fyLine, []string) {
 		if backedUpByProgram(in.Runs, target, prev.Name()) {
 			retired = append(retired, retiredLine(prev.Name(), e.RetiredAt))
 		} else {
-			retired = append(retired, prev.Name()+": not backed up by the program (old years are archived by hand).")
+			retired = append(retired, prev.Name()+": AAM Backup does not back up this folder. Someone copies old years by hand.")
 		}
 	}
 	if fy.NextActive(in.FY, in.Now) {
@@ -290,9 +290,9 @@ func backedUpByProgram(runs []store.Run, target, year string) bool {
 // date rather than inventing one.
 func retiredLine(name string, at time.Time) string {
 	if at.IsZero() {
-		return name + ": retired, backup kept."
+		return name + ": AAM Backup no longer backs up this folder. The backup is kept."
 	}
-	return name + ": retired on " + at.In(buildinfo.IST()).Format("2 Jan 2006") + ", backup kept."
+	return name + ": AAM Backup stopped the backup of this folder on " + at.In(buildinfo.IST()).Format("2 Jan 2006") + ". The backup is kept."
 }
 
 // rowResult is one evaluated hero row before the rows are assembled.
@@ -322,9 +322,9 @@ func evalRow(now time.Time, sc scope, runs []store.Run, firstUpload, held bool, 
 	if good != nil {
 		age := now.Sub(*good.StartedAt)
 		if opt.manual {
-			res.dataAge = fmt.Sprintf("Data age %s (manual destination)", ageText(age))
+			res.dataAge = fmt.Sprintf("Last backup %s ago (this destination runs only when you press Run backup now)", ageText(age))
 		} else {
-			res.dataAge = fmt.Sprintf("Data age %s (target: every %s)", ageText(age), ageText(period))
+			res.dataAge = fmt.Sprintf("Last backup %s ago (a backup runs every %s)", ageText(age), ageText(period))
 		}
 	}
 
@@ -337,7 +337,7 @@ func evalRow(now time.Time, sc scope, runs []store.Run, firstUpload, held bool, 
 	}
 	// Rule 2: the previous FY is held; its final backup never succeeded.
 	if held {
-		res.colour, res.text = ColourRed, "Final backup of "+sc.fy+" never succeeded: decision needed"
+		res.colour, res.text = ColourRed, "The final backup of "+sc.fy+" never worked. You must decide what to do."
 		return res
 	}
 	// Rule 3: no good row for this (target, fy).
@@ -376,7 +376,7 @@ func evalRow(now time.Time, sc scope, runs []store.Run, firstUpload, held bool, 
 		}
 	}
 	if opt.manual && age > manualOldAfter {
-		res.colour, res.text = ColourAmber, "Last copy is "+ageText(age)+" old: run it now"
+		res.colour, res.text = ColourAmber, "The last copy is "+ageText(age)+" old. Press Run backup now."
 		return res
 	}
 	// Rule 7.
@@ -436,7 +436,7 @@ func firstUploadText(sc scope, runs []store.Run) string {
 	if !ok {
 		return firstUploadStartText
 	}
-	return "First upload in progress: " + faults.FormatBytes(left) + " left"
+	return "AAM Backup is making the first copy. " + faults.FormatBytes(left) + " is left."
 }
 
 func firstUploadLeft(sc scope, runs []store.Run) (int64, bool) {
@@ -770,7 +770,7 @@ func BuildProgress(runs []store.Run, now time.Time) []ProgressRow {
 		switch status.Status(r.Status) {
 		case status.Running:
 			d := parseDetail(r.DetailJSON)
-			row := ProgressRow{Running: true, Heading: joinParts(r.Target, r.FY) + ": " + phaseLabel(r.Phase)}
+			row := ProgressRow{Running: true, Heading: joinParts(destShort(r.Target), r.FY) + ": " + phaseLabel(r.Phase)}
 			if d.Progress != nil {
 				row.Detail = progressText(*d.Progress, now)
 			}
@@ -778,11 +778,19 @@ func BuildProgress(runs []store.Run, now time.Time) []ProgressRow {
 		case status.Queued:
 			queued := r.EnqueuedAt.In(ist).Format("2 Jan 15:04")
 			out = append(out, ProgressRow{
-				Heading: "Waiting: " + joinParts(r.Job, r.Target, r.FY) + " (queued " + queued + ")",
+				Heading: "Waiting: " + jobFor(r.Job, r.Target) + queuedFY(r.FY) + " (queued " + queued + ")",
 			})
 		}
 	}
 	return out
+}
+
+// queuedFY is ", FY26-27" for a queued row, or nothing when it has no FY.
+func queuedFY(fyName string) string {
+	if fyName == "" {
+		return ""
+	}
+	return ", " + fyName
 }
 
 // phaseLabel maps a run phase to its label (17 s6.7.4). An unknown or empty phase reads "Running".
@@ -791,17 +799,17 @@ func phaseLabel(phase string) string {
 	case "prepare":
 		return "Preparing"
 	case "guards":
-		return "Safety checks"
+		return "Checking before the copy"
 	case "plan":
-		return "Counting changes"
+		return "Finding the changes"
 	case "transfer":
-		return "Copying"
+		return "Copying files"
 	case "verify":
 		return "Checking the copy"
 	case "post":
 		return "Finishing"
 	case "check":
-		return "Auditing"
+		return "Weekly check"
 	}
 	return "Running"
 }

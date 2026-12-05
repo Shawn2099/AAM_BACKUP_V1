@@ -23,26 +23,26 @@ import (
 
 // Report lines of the install checks. They name no credential.
 const (
-	probesHeader   = "Install checks (advisory: a failed check never stops the install, P197):\n"
-	probesAsAnswer = "NOTE config.toml is written as answered; the NAS check results above are not applied to it. " +
-		"Fix a NAS problem in the dashboard Settings or run `aam doctor`. A detected value (for example the NAS MAC " +
-		"in a Wake-on-LAN line) is printed for you to enter in the dashboard Settings; it is never written to config.\n"
+	probesHeader   = "Install checks (for information only. A failed check does not stop the install. P197):\n"
+	probesAsAnswer = "NOTE: Setup wrote config.toml with your answers. It did not use the NAS check results above. " +
+		"To fix a NAS problem, use the dashboard Settings or run `aam doctor`. If a check finds a value (for example the NAS MAC " +
+		"address), setup prints it. Type it in the dashboard Settings. Setup does not write it to config.toml.\n"
 	// P198: the checks run as the person installing, which is not the identity the service runs as.
-	probesIdentity = "NOTE these checks ran as the administrator running install, not as the service (Local System); " +
-		"`aam doctor` is the check as the service.\n"
-	noAdminPassword = "no dashboard admin password is set; run `aam set-password admin`"
+	probesIdentity = "NOTE: These checks ran as the administrator who started the install. They did not run as AAM Backup (Local System). " +
+		"`aam doctor` checks as AAM Backup.\n"
+	noAdminPassword = "No dashboard admin password is set. Run `aam set-password admin`."
 )
 
 // cloudFaultClasses names what the admin has to fix for each cloud check fault code (P197).
 var cloudFaultClasses = map[string]string{
-	faults.CodeCLD01:  "network (Google Cloud cannot be reached)",
-	faults.CodeCLD02:  "network/TLS (secure connection blocked by a firewall or antivirus)",
-	faults.CodeCLD03:  "key (Google Cloud refused the login)",
-	faults.CodeCLD04:  "key (missing or invalid)",
-	faults.CodeCLD05:  "bucket permission (the key may not write to the bucket)",
-	faults.CodeCLD06:  "bucket (not found)",
+	faults.CodeCLD01:  "network (AAM Backup cannot connect to Google Cloud)",
+	faults.CodeCLD02:  "network/TLS (a firewall or an antivirus program blocks the secure connection)",
+	faults.CodeCLD03:  "key (Google Cloud does not accept the login)",
+	faults.CodeCLD04:  "key (missing or not valid)",
+	faults.CodeCLD05:  "bucket permission (the key can lack the right to write in the bucket)",
+	faults.CodeCLD06:  "bucket (does not exist)",
 	faults.CodeCLD07:  "Google Cloud account or quota",
-	faults.CodeTOOL03: "rclone missing (the backup tool cannot start)",
+	faults.CodeTOOL03: "rclone is missing (the backup tool cannot start)",
 }
 
 // cloudFaultClass is the fault class of code, for the install report.
@@ -56,8 +56,8 @@ func cloudFaultClass(code string) string {
 // cloudWarning is the prominent block of the report for a failed cloud check.
 func cloudWarning(code string) string {
 	return "\n!!! WARNING: the Google Cloud check FAILED (" + code + ": " + cloudFaultClass(code) + ").\n" +
-		"!!! The install went on: config.toml, database, service and task are in place, but nothing is backed up to the cloud until this is fixed.\n" +
-		"!!! Fix: correct the key or bucket in an answers file and run `aam install --answers <file>` again, or fix it in the dashboard (the fault is shown there).\n\n"
+		"!!! The install continued. Setup made config.toml, the database, the Windows service and the task. AAM Backup does not copy files to the cloud until you fix this.\n" +
+		"!!! To fix it, correct the key or the bucket in an answers file and run `aam install --answers <file>` again. Or fix it in the dashboard (it shows the problem).\n\n"
 }
 
 // runInstallProbes runs the NAS and cloud probes on the answers and the stored secrets. cloudFault is the
@@ -120,7 +120,7 @@ func runInstallProbes(ctx context.Context, d Deps, ans Answers, cfg *config.Conf
 		return StepResult{Name: "probes", State: "warning", Detail: "cloud check FAILED " + r.GCS.Fault + ": " + cloudFaultClass(r.GCS.Fault)},
 			sb.String(), r.GCS.Fault, true
 	}
-	detail := fmt.Sprintf("cloud ok, %d warning(s)", strings.Count("\n"+lines, "\nWARN "))
+	detail := fmt.Sprintf("cloud ok, %d warnings", strings.Count("\n"+lines, "\nWARN "))
 	return StepResult{Name: "probes", State: "done", Detail: detail}, sb.String(), "", true
 }
 
@@ -201,7 +201,7 @@ func setDashboardPasswords(ctx context.Context, db *store.DB, ans Answers) (Step
 				return err
 			}
 			if same {
-				return errors.New("the admin and viewer passwords must be different")
+				return errors.New("the admin password and the viewer password must not be the same")
 			}
 		}
 		h, err := password.Hash(pw, rand.Reader)

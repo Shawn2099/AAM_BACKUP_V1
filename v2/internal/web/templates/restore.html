@@ -1,17 +1,17 @@
 {{define "body"}}
 <h1>Restore</h1>
-<p class="muted">Plain instructions. Nothing on this page changes a file.</p>
+<p class="muted">These are instructions. This page does not change any file.</p>
 {{if .HasNAS}}<section id="nas-restore" aria-labelledby="nas-restore-title">
-<h2 id="nas-restore-title">Office NAS copies</h2>
-{{if .FYMode}}{{range .Mirrors}}<p>Mirror of {{.FY}}: <code>{{.Path}}</code></p>
-{{end}}{{else}}<p>Mirror: <code>{{.MirrorPath}}</code></p>
-{{end}}<p>Older copies: <code>{{.OlderCopies}}</code></p>
-<p>Each folder <code>&lt;YYYY-MM-DD_HHmm&gt;_&lt;FY&gt;</code> (or <code>&lt;YYYY-MM-DD_HHmm&gt;</code> in whole-drive mode) holds the files that the backup at that time replaced or deleted, as they were before. It is not a full copy. Folders older than {{.RetentionDays}} days are removed.</p>
-<p>How to restore: open File Explorer on any office PC, paste the path into the address bar, and copy the files you need into a new folder. Do not copy over the live files before checking them.</p>
+<h2 id="nas-restore-title">Restore from the NAS</h2>
+{{if .FYMode}}{{range .Mirrors}}<p>The backup of {{.FY}} is in this folder: <code>{{.Path}}</code></p>
+{{end}}{{else}}<p>The backup is in this folder: <code>{{.MirrorPath}}</code></p>
+{{end}}<p>The old versions are in this folder: <code>{{.OlderCopies}}</code></p>
+<p>Each folder <code>&lt;YYYY-MM-DD_HHmm&gt;_&lt;FY&gt;</code> (or <code>&lt;YYYY-MM-DD_HHmm&gt;</code> in whole-drive mode) holds the old versions of the files that the backup at that time changed or deleted. It is not a full copy. AAM Backup removes the folders that are older than {{.RetentionDays}} days.</p>
+<p>How to restore: Open File Explorer on any office computer. Paste the path in the address bar. Copy the files that you need into a new folder. Do not copy over the live files before you check them.</p>
 </section>
 {{end}}<section id="cloud-restore" aria-labelledby="cloud-restore-title">
 <h2 id="cloud-restore-title">Restore from cloud</h2>
-<p>On the server, open Start &gt; AAM Backup &gt; Restore from cloud. Answer the numbered questions (destination, financial year). The whole year folder, with the latest copy of its files, is copied into a new folder under <code>{{.CloudRoot}}</code> and nothing is overwritten.</p>
-<p>A single file or an older version of a file is restored by support, from the NAS versions folder or from the old versions in the Google Cloud bucket (runbook <code>gcs-noncurrent-restore.md</code>): please call us.</p>
+<p>On the main server, open Start &gt; AAM Backup &gt; Restore from cloud. Answer the numbered questions (the destination and the financial year). This copies back one whole financial-year folder with the latest copy of its files into a new folder under <code>{{.CloudRoot}}</code>. AAM Backup does not overwrite any file.</p>
+<p>To restore one file or an older version of a file, call support. Support finds it in the old versions on the NAS or in the cloud (runbook <code>gcs-noncurrent-restore.md</code>).</p>
 </section>
 {{end}}

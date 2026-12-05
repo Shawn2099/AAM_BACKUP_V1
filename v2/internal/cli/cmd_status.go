@@ -29,7 +29,7 @@ func cmdStatus(env Env, args []string) int {
 
 	cfg, _, err := config.LoadAndValidate(env.Paths.Config(), config.DefaultEnv())
 	if err != nil {
-		fmt.Fprintf(env.Stderr, "config error: %v\n", err)
+		fmt.Fprintf(env.Stderr, "AAM Backup cannot use the settings: %v\n", err)
 		return ExitConfig
 	}
 
@@ -40,10 +40,10 @@ func cmdStatus(env Env, args []string) int {
 	})
 	if err != nil {
 		if errors.Is(err, store.ErrReaderVersion) {
-			fmt.Fprintln(env.Stderr, "The database needs a newer version of AAM Backup. Run the installer of the newer version.")
+			fmt.Fprintln(env.Stderr, "The database needs a newer version of AAM Backup. Use the installer of the newer version.")
 			return ExitDBNewer
 		}
-		fmt.Fprintf(env.Stderr, "store error: %v\n", err)
+		fmt.Fprintf(env.Stderr, "AAM Backup cannot open the database: %v\n", err)
 		return ExitFail
 	}
 	defer db.Close()
@@ -74,7 +74,7 @@ func writeDestinations(ctx context.Context, env Env, db *store.DB, cfg *config.C
 		next := "none"
 		switch schedule.DestModeOf(spec) {
 		case schedule.ModeManual:
-			state, next = "manual", "none (manual: Run now only)"
+			state, next = "manual", "none (manual: use Run backup now)"
 		case schedule.ModeOff:
 			state, next = "off", "none (off)"
 		default:

@@ -20,8 +20,8 @@ func cleanSecretText(s string) string {
 
 func cmdSetSecret(env Env, args []string) int {
 	fs := newVerbFlags(env, "set-secret")
-	filePath := fs.String("file", "", "read secret value from file")
-	rotate := fs.Bool("rotate-session-key", false, "replace the dashboard session key (signs everyone out after a restart)")
+	filePath := fs.String("file", "", "read the secret value from a file")
+	rotate := fs.Bool("rotate-session-key", false, "make a new dashboard session key (after a restart, all users log in again)")
 	if err := parseFlags(fs, args); err != nil {
 		return ExitUsage
 	}
@@ -43,7 +43,7 @@ func cmdSetSecret(env Env, args []string) int {
 	if *filePath != "" {
 		b, err := os.ReadFile(*filePath)
 		if err != nil {
-			fmt.Fprintf(env.Stderr, "read file: %v\n", err)
+			fmt.Fprintf(env.Stderr, "AAM Backup could not read the file: %v\n", err)
 			return ExitFail
 		}
 		val = []byte(cleanSecretText(string(b)))
@@ -58,7 +58,7 @@ func cmdSetSecret(env Env, args []string) int {
 			raw, err = winsys.ReadHidden("Enter secret value: ", os.Stdin, env.Stderr)
 		}
 		if err != nil {
-			fmt.Fprintf(env.Stderr, "read secret: %v\n", err)
+			fmt.Fprintf(env.Stderr, "AAM Backup could not read the secret: %v\n", err)
 			return ExitFail
 		}
 		val = []byte(raw)
@@ -67,13 +67,13 @@ func cmdSetSecret(env Env, args []string) int {
 	st := secrets.Open(env.Paths.Secrets(), winsys.DPAPI{})
 	if _, err := os.Stat(env.Paths.Secrets()); os.IsNotExist(err) {
 		if err := st.Create(); err != nil {
-			fmt.Fprintf(env.Stderr, "create secrets.dpapi: %v\n", err)
+			fmt.Fprintf(env.Stderr, "AAM Backup could not create secrets.dpapi: %v\n", err)
 			return ExitFail
 		}
 	}
 	warnings, err := st.Set(name, val)
 	if err != nil {
-		fmt.Fprintf(env.Stderr, "set-secret failed: %v\n", err)
+		fmt.Fprintf(env.Stderr, "set-secret did not work: %v\n", err)
 		return ExitFail
 	}
 	for _, w := range warnings {
@@ -99,7 +99,7 @@ func refreshLastGood(env Env, st *secrets.Store) {
 		err = n.WriteLastGood(cfg)
 	}
 	if err != nil {
-		fmt.Fprintf(env.Stderr, "WARN: last_good_alerts.json not refreshed (the watchdog's fallback mail may use the old password): %v\n", err)
+		fmt.Fprintf(env.Stderr, "WARN: AAM Backup did not update last_good_alerts.json. The watchdog can use the old password in its fallback email: %v\n", err)
 	}
 }
 
@@ -109,15 +109,15 @@ func rotateSessionKey(env Env) int {
 	st := secrets.Open(env.Paths.Secrets(), winsys.DPAPI{})
 	if _, err := os.Stat(env.Paths.Secrets()); os.IsNotExist(err) {
 		if err := st.Create(); err != nil {
-			fmt.Fprintf(env.Stderr, "create secrets.dpapi: %v\n", err)
+			fmt.Fprintf(env.Stderr, "AAM Backup could not create secrets.dpapi: %v\n", err)
 			return ExitFail
 		}
 	}
 	if err := st.RotateSessionKey(); err != nil {
-		fmt.Fprintf(env.Stderr, "set-secret failed: %v\n", err)
+		fmt.Fprintf(env.Stderr, "set-secret did not work: %v\n", err)
 		return ExitFail
 	}
-	fmt.Fprintln(env.Stdout, "New session key saved. The running service keeps the old key until it is restarted; "+
-		"after the restart everyone must sign in to the dashboard again.")
+	fmt.Fprintln(env.Stdout, "New session key saved. AAM Backup uses the old key until you restart it. "+
+		"After the restart, all users must log in to the dashboard again.")
 	return ExitOK
 }

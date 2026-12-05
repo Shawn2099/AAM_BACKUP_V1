@@ -113,7 +113,7 @@ func LoadBase(path string) (base config.Config, first bool, err error) {
 	case errors.Is(lerr, config.ErrNotFound):
 		return config.Default(), true, nil
 	default:
-		return config.Config{}, false, fmt.Errorf("%w: %v. Fix it or copy config.toml.bak over it, then run again", ErrConfigUnreadable, lerr)
+		return config.Config{}, false, fmt.Errorf("%w: %v. Fix it, or copy config.toml.bak over it. Then run again.", ErrConfigUnreadable, lerr)
 	}
 }
 
@@ -168,7 +168,7 @@ func (a Answers) validateShape() error {
 // stops the install before anything is written. No error text contains a secret value.
 func (a Answers) validateSecrets() error {
 	if a.GCSKeyJSON != "" && a.GCSKeyFile != "" {
-		return errors.New("setup: answers set both gcs_key_json and gcs_key_file; give only one")
+		return errors.New("setup: the answers have both gcs_key_json and gcs_key_file. Give only one.")
 	}
 	if a.GCSKeyFile != "" && !filepath.IsAbs(a.GCSKeyFile) {
 		return fmt.Errorf("setup: gcs_key_file %q must be an absolute path", a.GCSKeyFile)
@@ -190,15 +190,15 @@ func (a Answers) validateSecrets() error {
 	}
 	if a.AdminPassword != "" {
 		if err := password.CheckNew(a.AdminPassword); err != nil {
-			return fmt.Errorf("setup: admin_password is not accepted: %w", err)
+			return fmt.Errorf("setup: AAM Backup does not accept admin_password: %w", err)
 		}
 	}
 	if a.ViewerPassword != "" {
 		if err := password.CheckNew(a.ViewerPassword); err != nil {
-			return fmt.Errorf("setup: viewer_password is not accepted: %w", err)
+			return fmt.Errorf("setup: AAM Backup does not accept viewer_password: %w", err)
 		}
 		if a.ViewerPassword == a.AdminPassword {
-			return errors.New("setup: admin_password and viewer_password must be different")
+			return errors.New("setup: admin_password and viewer_password must not be the same")
 		}
 	}
 	return nil
@@ -395,7 +395,7 @@ func (a Answers) applyNAS(cfg *config.Config) error {
 		// Empty nas_* values clear nothing here; a value would be lost, so it is refused.
 		if a.NASUsername != "" || a.NASPassword != "" || a.NASSchedule != "" || a.NASMaxHours != 0 || a.NASRetentionDays != 0 ||
 			a.NASWakeMAC != "" || a.NASWakeBroadcast != "" || a.NASShutdownAfterBackup {
-			return errors.New("setup: answers set nas_* fields but there is no NAS (nas_path)")
+			return errors.New("setup: the answers have nas_ fields but no NAS (nas_path)")
 		}
 		return nil
 	}
@@ -426,17 +426,17 @@ func (a Answers) applyNAS(cfg *config.Config) error {
 		}
 		switch {
 		case mac == "" && a.NASWakeBroadcast != "":
-			return errors.New("setup: nas_wake_mac and nas_wake_broadcast go together")
+			return errors.New("setup: give both nas_wake_mac and nas_wake_broadcast, or neither")
 		case mac == "": // wake-up is on only with a MAC; an empty one switches it off
 			n.WOL = config.WOL{}
 		case bc == "":
-			return errors.New("setup: nas_wake_mac and nas_wake_broadcast go together")
+			return errors.New("setup: give both nas_wake_mac and nas_wake_broadcast, or neither")
 		default:
 			n.WOL = config.WOL{Enabled: true, MAC: mac, Broadcast: bc}
 		}
 	}
 	if a.NASPassword != "" && n.Username == "" {
-		return errors.New("setup: nas_password without nas_username")
+		return errors.New("setup: nas_password needs nas_username")
 	}
 	return nil
 }
@@ -468,7 +468,7 @@ func ModeSwitchRefusal(oldMode, newMode string, dests []DestLayout) error {
 		}
 		if _, ok := guard.LayoutGuard(layout, newMode); !ok {
 			f, _ := faults.Lookup(faults.CodeDST15)
-			return fmt.Errorf("%s Put source_mode back to %q, or point %s at a new, empty folder or prefix in the same answers file (%s)",
+			return fmt.Errorf("%s Set source_mode to %q again. Or use a new, empty folder or prefix for %s in the same answers file (%s).",
 				strings.ReplaceAll(f.What, "{dest}", capitalize(d.Where)), layout, d.Where, faults.CodeDST15)
 		}
 	}

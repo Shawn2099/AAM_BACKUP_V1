@@ -60,10 +60,10 @@ func liveCheckDeps(env Env, proxy string) setup.CheckDeps {
 func cmdCheck(env Env, args []string) int {
 	fs := flag.NewFlagSet("check", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	answers := fs.String("answers", "", "the wizard's answers file")
+	answers := fs.String("answers", "", "the wizard answers file")
 	only := fs.String("only", "", "the groups to run, separated by commas")
-	upgrade := fs.Bool("upgrade", false, "the upgrade form of preinstall")
-	shut := fs.Bool("i-know-it-shuts-down", false, "let nas-shutdown really switch the NAS off")
+	upgrade := fs.Bool("upgrade", false, "use the upgrade form of preinstall")
+	shut := fs.Bool("i-know-it-shuts-down", false, "let nas-shutdown shut down the NAS")
 	if err := parseFlags(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			fmt.Fprintln(env.Stdout, checkUsage)
@@ -73,7 +73,7 @@ func cmdCheck(env Env, args []string) int {
 		return ExitUsage
 	}
 	if fs.NArg() > 0 {
-		fmt.Fprintf(env.Stderr, "unexpected argument %q\n%s\n", fs.Arg(0), checkUsage)
+		fmt.Fprintf(env.Stderr, "AAM Backup did not expect the argument %q\n%s\n", fs.Arg(0), checkUsage)
 		return ExitUsage
 	}
 	groups := setup.DefaultCheckGroups
@@ -82,7 +82,7 @@ func cmdCheck(env Env, args []string) int {
 		for _, g := range strings.Split(*only, ",") {
 			g = strings.TrimSpace(g)
 			if !knownCheckGroup(g) {
-				fmt.Fprintf(env.Stderr, "unknown check group %q\n%s\n", g, checkUsage)
+				fmt.Fprintf(env.Stderr, "AAM Backup does not know the check group %q\n%s\n", g, checkUsage)
 				return ExitUsage
 			}
 			groups = append(groups, g)
@@ -94,7 +94,7 @@ func cmdCheck(env Env, args []string) int {
 	if *answers != "" {
 		raw, err := os.ReadFile(*answers)
 		if err != nil {
-			fmt.Fprintf(env.Stderr, "check: cannot read the answers file: %v\n", err)
+			fmt.Fprintf(env.Stderr, "check: AAM Backup cannot read the answers file: %v\n", err)
 			return ExitFail
 		}
 		if in, err = setup.CheckInputFromAnswers(raw, env.Paths.Config(), stored); err != nil {
@@ -104,7 +104,7 @@ func cmdCheck(env Env, args []string) int {
 	} else {
 		cfg, err := config.Load(env.Paths.Config())
 		if err != nil {
-			fmt.Fprintf(env.Stderr, "check: no answers file and the installed config cannot be read: %v\n", err)
+			fmt.Fprintf(env.Stderr, "check: there is no answers file, and AAM Backup cannot read the installed settings: %v\n", err)
 			return ExitFail
 		}
 		in = setup.CheckInputFromConfig(*cfg, stored)

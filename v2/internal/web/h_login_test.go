@@ -320,7 +320,7 @@ func TestWEB701_GetLoginPage(t *testing.T) {
 		srvCheckHeaders(t, rec, "/login")
 		body := rec.Body.String()
 		checkLoginPage(t, body, "/status")
-		if strings.Contains(body, "Enter the admin password again") {
+		if strings.Contains(body, "Type the admin password again to confirm this change.") {
 			t.Error("reauth line shown without reauth=1")
 		}
 		if h.verifies != 0 || len(h.sleeps) != 0 {
@@ -370,7 +370,7 @@ func TestWEB701_GetLoginPage(t *testing.T) {
 			t.Fatalf("status = %d, want 200", rec.Code)
 		}
 		body := rec.Body.String()
-		if !strings.Contains(body, "Enter the admin password again to confirm this change.") {
+		if !strings.Contains(body, "Type the admin password again to confirm this change.") {
 			t.Error("reauth=1: confirm line missing")
 		}
 		checkLoginPage(t, body, "/settings")
@@ -547,8 +547,8 @@ func TestWEB703_PostLoginFailure(t *testing.T) {
 			t.Fatalf("status = %d, want 400", rec.Code)
 		}
 		body := rec.Body.String()
-		if !strings.Contains(body, "Enter the password.") {
-			t.Error(`body lacks "Enter the password."`)
+		if !strings.Contains(body, "Type the password.") {
+			t.Error(`body lacks "Type the password."`)
 		}
 		checkLoginPage(t, body, "/runs/5")
 		if h.verifies != 0 || len(h.sleeps) != 0 {
@@ -565,8 +565,8 @@ func TestWEB703_PostLoginFailure(t *testing.T) {
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("status = %d, want 400", rec.Code)
 		}
-		if !strings.Contains(rec.Body.String(), "Enter the password.") {
-			t.Error(`body lacks "Enter the password."`)
+		if !strings.Contains(rec.Body.String(), "Type the password.") {
+			t.Error(`body lacks "Type the password."`)
 		}
 		if h.verifies != 0 || len(h.sleeps) != 0 {
 			t.Errorf("verifies = %d, sleeps = %d; want 0, 0", h.verifies, len(h.sleeps))

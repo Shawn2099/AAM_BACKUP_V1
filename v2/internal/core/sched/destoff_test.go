@@ -129,10 +129,10 @@ func TestTickSwitchOffReportsOpenFaultsOnce(t *testing.T) {
 		t.Fatalf("switch-off: %d mails, want 1", len(g.mails))
 	}
 	m := g.mails[0]
-	if !strings.Contains(m.Subject, "Backup destination turned off with open problems") {
+	if !strings.Contains(m.Subject, "The destination is turned off and has open problems") {
 		t.Errorf("subject = %q", m.Subject)
 	}
-	for _, want := range []string{"AAM-CLD-03", "AAM-SNP-01", "approve closing", faultsDate(offAt)} {
+	for _, want := range []string{"AAM-CLD-03", "AAM-SNP-01", "Close these problems", faultsDate(offAt)} {
 		if !strings.Contains(m.Text, want) {
 			t.Errorf("mail text lacks %q:\n%s", want, m.Text)
 		}
@@ -168,7 +168,7 @@ func TestTickSwitchOffReportsOpenFaultsOnce(t *testing.T) {
 	if err := g.n.Flush(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(g.mails) != 2 || !strings.Contains(g.mails[1].Subject, "Backups are running without a snapshot") {
+	if len(g.mails) != 2 || !strings.Contains(g.mails[1].Subject, "Backups run without a snapshot") {
 		t.Fatalf("destination on again: %d mails, want the critical reminder as the second", len(g.mails))
 	}
 }

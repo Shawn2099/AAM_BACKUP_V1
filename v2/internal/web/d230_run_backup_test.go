@@ -87,10 +87,10 @@ func TestD230_RunBackupNowPerTarget(t *testing.T) {
 	if sec == "" {
 		t.Fatal("Run now section missing")
 	}
-	if !strings.Contains(sec, "Run safety audit now") {
+	if !strings.Contains(sec, "Verify now") {
 		t.Errorf("Run now section lacks the audit buttons next to the backup buttons")
 	}
-	if strings.Index(sec, "Run backup now") > strings.Index(sec, "Run safety audit now") {
+	if strings.Index(sec, "Run backup now") > strings.Index(sec, "Verify now") {
 		t.Errorf("backup buttons are not listed before the audit buttons")
 	}
 }
@@ -144,7 +144,7 @@ func TestD230_HiddenWhileBackupBusy(t *testing.T) {
 	}
 }
 
-// TestD230_AdminNoteOnlyForNonAdmin: the "(admin password needed)" note sits in the Run now section for a
+// TestD230_AdminNoteOnlyForNonAdmin: the "(Log in with the admin password to press these buttons.)" note sits in the Run now section for a
 // viewer session and is absent from that section for an admin session.
 func TestD230_AdminNoteOnlyForNonAdmin(t *testing.T) {
 	cfg, _ := hstConfig(t, "fy", true)
@@ -155,7 +155,7 @@ func TestD230_AdminNoteOnlyForNonAdmin(t *testing.T) {
 	if sec == "" {
 		t.Fatal("viewer: Run now section missing")
 	}
-	if !strings.Contains(sec, "(admin password needed)") {
+	if !strings.Contains(sec, "(Log in with the admin password to press these buttons.)") {
 		t.Errorf("viewer: Run now section lacks the admin-password note")
 	}
 	if !strings.Contains(sec, "Run backup now") {
@@ -163,7 +163,7 @@ func TestD230_AdminNoteOnlyForNonAdmin(t *testing.T) {
 	}
 
 	admin := d230Status(t, e, hdAdmin)
-	if strings.Contains(d230Section(admin), "(admin password needed)") {
+	if strings.Contains(d230Section(admin), "(Log in with the admin password to press these buttons.)") {
 		t.Errorf("admin: Run now section shows the admin-password note")
 	}
 }
@@ -187,7 +187,7 @@ func TestD230_SectionHiddenWithoutButtons(t *testing.T) {
 	if strings.Contains(sec, "Run backup now") {
 		t.Errorf("Run now section shows a backup button with no backup button allowed: %q", sec)
 	}
-	if !strings.Contains(body, "Run safety audit now") && sec != "" {
+	if !strings.Contains(body, "Verify now") && sec != "" {
 		t.Errorf("Run now section rendered without any button: %q", sec)
 	}
 }

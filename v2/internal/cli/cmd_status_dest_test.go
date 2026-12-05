@@ -63,7 +63,7 @@ alerts = ["ops@example.test"]
 	}
 	got := out.String()
 	for _, want := range []string{
-		"Am I protected? No. Action needed.",
+		"Am I protected? No. You must do something. Read the rows below.",
 		"cloud | FY26-27 (this year): ",
 		"cloud: enabled (daily 22:00)",
 		"last run: SUCCESS (scheduled), scheduled 2026-12-03 22:00 IST, ended 2026-12-03 23:15 IST",
@@ -71,7 +71,7 @@ alerts = ["ops@example.test"]
 		"open incidents: 2",
 		"nas: manual",
 		"last run: none yet",
-		"next due: none (manual: Run now only)",
+		"next due: none (manual: use Run backup now)",
 		"open incidents: 0",
 	} {
 		if !strings.Contains(got, want) {

@@ -4,7 +4,7 @@ inputs, checks the machine is fit, and writes the walk-through sheet (results-<t
 
   .\prepare_rehearsal.ps1 -Installer C:\aam_stage\AAMBackupSetup-2.1.0.exe -Hash <sha256> [-StageDir C:\aam_stage]
 
-Refuses to run on the dev PC, the trial box or any machine that already has an AAM install (it would turn the first
+Refuses to run on the dev PC (AAM_DEV_PC=1, a git checkout, or the C:\Users\malliath profile), the trial box or any machine that already has an AAM Backup install (it would turn the first
 install into an upgrade and show no pages). Values are placeholders; no secret is written anywhere.
 Scenario list and expected results: docs/WIZARD_REHEARSAL.md, section 6.
 #>
@@ -18,9 +18,10 @@ $ErrorActionPreference = "Stop"
 $refuse = @()
 if ($env:COMPUTERNAME -match "innoviztawinserver2016") { $refuse += "this is the trial box" }
 if (Test-Path "C:\AAMBackup") { $refuse += "C:\AAMBackup exists (production)" }
-if (Test-Path (Join-Path $env:ProgramData "AAM\config.toml")) { $refuse += "an AAM install is already here (config.toml)" }
+if (Test-Path (Join-Path $env:ProgramData "AAM\config.toml")) { $refuse += "an AAM Backup install is already here (config.toml)" }
 if (Get-Service -Name AamBackup -ErrorAction SilentlyContinue) { $refuse += "the AamBackup service exists" }
-if (Test-Path "C:\Users\malliath") { $refuse += "this looks like the dev PC" }
+# Dev PC marker: AAM_DEV_PC=1 in the environment, this script runs from a git checkout, or the user profile is C:\Users\malliath.
+if (($env:AAM_DEV_PC -eq "1") -or (Test-Path (Join-Path $PSScriptRoot "..\..\.git")) -or ($env:USERPROFILE -like "C:\Users\malliath*")) { $refuse += "this looks like the dev PC" }
 if ($refuse) { throw "Not a rehearsal machine: $($refuse -join '; '). Use a clean VM." }
 
 if (-not (Test-Path $Installer)) { throw "Installer not found: $Installer" }

@@ -16,17 +16,17 @@ import (
 
 func cmdInstall(env Env, args []string) int {
 	fs := newVerbFlags(env, "install")
-	answersPath := fs.String("answers", "", "path to setup answers JSON")
-	quiet := fs.Bool("quiet", false, "non-interactive")
-	reportPath := fs.String("report", "", "write installation report to file")
-	upgrade := fs.Bool("upgrade", false, "upgrade existing installation in place")
-	newBin := fs.String("new-bin", "", "directory containing new binaries for --upgrade")
-	binDir := fs.String("bin-dir", "", "installed program folder, for --upgrade run by the new aam.exe from --new-bin")
+	answersPath := fs.String("answers", "", "path to the setup answers file (JSON)")
+	quiet := fs.Bool("quiet", false, "do not ask questions")
+	reportPath := fs.String("report", "", "save the install report in this file")
+	upgrade := fs.Bool("upgrade", false, "upgrade the installed program")
+	newBin := fs.String("new-bin", "", "folder that has the new program files for --upgrade")
+	binDir := fs.String("bin-dir", "", "installed program folder. Use it with --upgrade when the new aam.exe from --new-bin does the upgrade")
 	if err := parseFlags(fs, args); err != nil {
 		return ExitUsage
 	}
 	if fs.NArg() != 0 {
-		fmt.Fprintln(env.Stderr, "unexpected positional arguments")
+		fmt.Fprintln(env.Stderr, "AAM Backup did not expect these arguments")
 		return ExitUsage
 	}
 
@@ -58,7 +58,7 @@ func cmdInstall(env Env, args []string) int {
 		_, _ = fmt.Fprint(env.Stdout, res.Report)
 		if *reportPath != "" {
 			if err := os.WriteFile(*reportPath, []byte(res.Report), 0o600); err != nil {
-				_, _ = fmt.Fprintf(env.Stderr, "WARN: write report: %v\n", err)
+				_, _ = fmt.Fprintf(env.Stderr, "WARN: AAM Backup could not save the report: %v\n", err)
 			}
 		}
 	}
@@ -72,7 +72,7 @@ func cmdInstall(env Env, args []string) int {
 	if res.Exit == ExitOK {
 		if res.Warned {
 			// P197: installed, but a check failed; exit stays 0 (no "installed with warnings" code exists).
-			_, _ = fmt.Fprintln(env.Stdout, "Done, WITH WARNINGS: see the warning above.")
+			_, _ = fmt.Fprintln(env.Stdout, "Done, WITH WARNINGS. Read the warning above.")
 		} else {
 			_, _ = fmt.Fprintln(env.Stdout, "Done.")
 		}
@@ -99,7 +99,7 @@ func upgradeEnv(env Env, upgrade bool, binDir, newBin string) (Env, error) {
 		return env, fmt.Errorf("--bin-dir %s does not hold the installed aam.exe: %v", binDir, err)
 	}
 	if newBin != "" && strings.EqualFold(filepath.Clean(binDir), filepath.Clean(newBin)) {
-		return env, fmt.Errorf("--bin-dir must be the installed program folder, not the --new-bin folder")
+		return env, fmt.Errorf("--bin-dir must be the installed program folder. It cannot be the --new-bin folder.")
 	}
 	if lab.Active() != nil {
 		if err := labBinDirCheck(binDir, os.Getenv("ProgramFiles")); err != nil {

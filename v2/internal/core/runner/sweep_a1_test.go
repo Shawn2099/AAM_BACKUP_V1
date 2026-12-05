@@ -244,7 +244,7 @@ func TestA1_RestartMailsAbandonedRunNotYetAlerted(t *testing.T) {
 	if _, err := rig.r.Sweep(ctx, ""); err != nil {
 		t.Fatal(err)
 	}
-	if len(*rig.mails) != 1 || !strings.Contains((*rig.mails)[0], "Backup was interrupted") {
+	if len(*rig.mails) != 1 || !strings.Contains((*rig.mails)[0], "The backup stopped before the end") {
 		t.Fatalf("restart mails = %v, want the one interrupted-backup alert", *rig.mails)
 	}
 	// A second restart does not mail it again.

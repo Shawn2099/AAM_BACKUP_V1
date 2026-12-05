@@ -105,13 +105,13 @@ func (s *Server) loadGate(w http.ResponseWriter, r *http.Request) (gateState, bo
 // writeNotSetUp is the not-set-up answer of 17 s5.2: notsetup.html with status 503. If that page cannot be
 // rendered, the shared message page carries the same title and sentence.
 func writeNotSetUp(w http.ResponseWriter) {
-	const title = "AAM is not set up yet"
+	const title = "AAM Backup has no admin password yet"
 	body, err := renderPage("notsetup", layoutData{Title: title})
 	if err != nil {
 		writeMessage(w, message{
 			Code:  http.StatusServiceUnavailable,
 			Title: title,
-			Lines: []string{"On the server, run `aam set-password admin` to create the admin password."},
+			Lines: []string{"On the main server, type this command to create the admin password: aam set-password admin"},
 		})
 		return
 	}
@@ -141,14 +141,14 @@ func (s *Server) gateBroken(w http.ResponseWriter, state string, err error) {
 		writeMessage(w, message{
 			Code:  http.StatusInternalServerError,
 			Title: faultTitle(faults.CodeSYS14) + " (" + faults.CodeSYS14 + ")",
-			Lines: []string{"Run `aam doctor` on the server."},
+			Lines: []string{"On the main server, run the command aam doctor."},
 		})
 		return
 	}
 	writeMessage(w, message{
 		Code:  http.StatusInternalServerError,
-		Title: "The backup database cannot be read",
-		Lines: []string{"Run `aam doctor` on the server."},
+		Title: "AAM Backup cannot read the backup database",
+		Lines: []string{"On the main server, run the command aam doctor."},
 	})
 }
 
@@ -204,8 +204,8 @@ func (s *Server) wrapRole(a access, next http.Handler) http.Handler {
 			if claims.Role != roleAdmin {
 				writeMessage(w, message{
 					Code:     http.StatusForbidden,
-					Title:    "This needs the admin password",
-					Lines:    []string{"Only the admin password can make this change."},
+					Title:    "You need the admin password",
+					Lines:    []string{"Only a user with the admin password can make this change."},
 					LinkHref: "/login?next=" + url.QueryEscape(nextFor(r)),
 					LinkText: "Log in with the admin password",
 				})

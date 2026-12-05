@@ -32,7 +32,7 @@ func TestR4_6_TwoProcessesRetryResolvedOnce(t *testing.T) {
 			Secrets: func() (secrets.Secrets, error) { return secrets.Secrets{SMTPPassword: "x"}, nil },
 			Now:     env.Clock.Now,
 			Send: func(_ context.Context, _ mail.Settings, _ string, m mail.Mail) mail.Result {
-				if strings.HasPrefix(m.Subject, "[AAM RESOLVED]") {
+				if strings.HasPrefix(m.Subject, "[AAM Backup RESOLVED]") {
 					if failFirst.Load() {
 						return mail.Result{Outcome: mail.FAILED_TEMP, Err: "refused"}
 					}

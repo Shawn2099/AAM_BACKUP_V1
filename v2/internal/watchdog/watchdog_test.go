@@ -245,7 +245,7 @@ func TestRunStartAlreadyRunningIsNoFailure(t *testing.T) {
 		t.Fatalf("starts = %d, want 1 attempt", r.win.starts)
 	}
 	for _, m := range r.win.eventMsgs {
-		if strings.Contains(m, "started the stopped service") {
+		if strings.Contains(m, "started AAM Backup, which was stopped") {
 			t.Fatalf("watchdog claimed a start it did not make: %q", m)
 		}
 	}

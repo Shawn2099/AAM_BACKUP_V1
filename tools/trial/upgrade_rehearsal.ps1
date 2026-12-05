@@ -487,7 +487,7 @@ try {
     $prevBefore = Get-UpgHash ($Aam + '.prev')
     $u = Upgrade 'S6' $StageBroken -ByInstalled
     Check 'S6' 'failed upgrade exits non-zero' $(if ($u.Exit -ne 0) { 'PASS' } else { 'FAIL' }) "exit $($u.Exit) in $($u.Seconds) s"
-    Check 'S6' 'report says the previous version is back' $(if ($u.Out -match 'previous version is back') { 'PASS' } else { 'FAIL' }) ''
+    Check 'S6' 'report says the earlier program files are back' $(if ($u.Out -match 'Setup restored the earlier program files') { 'PASS' } else { 'FAIL' }) ''
     Check-Healthy 'S6' $u.End $HashB ''
     Check-Kept 'S6' $CfgHash $SecHash
     $prevAfter = Get-UpgHash ($Aam + '.prev')
@@ -508,7 +508,7 @@ try {
         Check-Healthy 'S7' $t $HashA ''
         $null = Run-Backup 'S7' $AppA
     } else {
-        Check 'S7' 'rollback refused: nothing to roll back to (consequence of UPG-1)' $(if ($r.Exit -ne 0 -and $r.Out -match 'nothing to roll back to') { 'NOTE' } else { 'FAIL' }) "exit $($r.Exit): $($r.Out)"
+        Check 'S7' 'rollback refused: nothing to roll back to (consequence of UPG-1)' $(if ($r.Exit -ne 0 -and $r.Out -match 'no previous version to install again') { 'NOTE' } else { 'FAIL' }) "exit $($r.Exit): $($r.Out)"
         Check-Healthy 'S7' $t $HashB ''
     }
     Assert-RealUnchanged 'S7'
