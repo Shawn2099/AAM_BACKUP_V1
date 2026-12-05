@@ -253,7 +253,7 @@ func TestU2_ButtonsHaveALimitAndOneAtATime(t *testing.T) {
 		ctxSeen <- ctx.Err()
 		return nil
 	}
-	h := checkHandler(ServerDeps{Config: func() *config.Config { return e.env.Config }}, "x", "X", run)
+	h := checkHandler(ServerDeps{Config: func() *config.Config { return e.env.Config }}, "x", "X", 0, run)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/settings/check", nil))
 	if err := <-ctxSeen; err == nil {

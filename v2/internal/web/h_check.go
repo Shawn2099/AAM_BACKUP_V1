@@ -8,6 +8,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"sync"
 	"time"
@@ -22,6 +23,12 @@ var checkLimit = 45 * time.Second
 // checkBusy lets one check run at a time, so a double click does not start two tests against the NAS and cloud.
 var checkBusy sync.Mutex
 
+// The least time between two presses of one test button: each press writes a test file or sends an email.
+const (
+	checkNowCooldown = 30 * time.Second
+	testMailCooldown = time.Minute
+)
+
 type checkRow struct {
 	ID, State, Message, Fix string
 }
@@ -33,15 +40,18 @@ type checkPage struct {
 }
 
 func checkNowHandler(d ServerDeps) http.Handler {
-	return checkHandler(d, "check_now", "Check Now", d.CheckNow)
+	return checkHandler(d, "check_now", "Check Now", checkNowCooldown, d.CheckNow)
 }
 
 func testMailHandler(d ServerDeps) http.Handler {
-	return checkHandler(d, "test_mail", "Send Test Email", d.SendTestMail)
+	return checkHandler(d, "test_mail", "Send Test Email", testMailCooldown, d.SendTestMail)
 }
 
-func checkHandler(d ServerDeps, event, heading string, run func(context.Context) []setup.CheckResult) http.Handler {
+func checkHandler(d ServerDeps, event, heading string, cooldown time.Duration,
+	run func(context.Context) []setup.CheckResult) http.Handler {
 	log := logOf(d)
+	now := clockOf(d)
+	var ended time.Time // end of the last check of this button; read and written only under checkBusy
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if run == nil || configOf(d) == nil {
 			writeMessage(w, programErrorMessage())
@@ -53,6 +63,13 @@ func checkHandler(d ServerDeps, event, heading string, run func(context.Context)
 			return
 		}
 		defer checkBusy.Unlock()
+		if wait := cooldown - now().Sub(ended); !ended.IsZero() && wait > 0 && wait <= cooldown {
+			writeMessage(w, message{Code: http.StatusTooManyRequests, Title: "Wait before you press " + heading + " again",
+				Lines:    []string{fmt.Sprintf("You pressed it a short time ago. Wait %d seconds. Then try again.", int((wait+time.Second-1)/time.Second))},
+				LinkHref: "/settings", LinkText: "Back To Settings"})
+			return
+		}
+		defer func() { ended = now() }()
 		ctx, cancel := context.WithTimeout(r.Context(), checkLimit)
 		defer cancel()
 		results := run(ctx)
