@@ -1,5 +1,7 @@
 # 2.1 trial-box test plan (near-schedule method)
 
+Evidence snapshots: run `tools\evidence\snapshot.ps1 -Src <source> -Nas <nas folder> [-Cloud <folder>] -Out <test evidence folder>efore` before and `...fter` after each trial test. It writes file lists (path, size, time, sha256), counts and a plain diff. Read-only, no verdicts.
+
 Written 2026-12-05, rewritten the same day for the near-schedule method (branch `trial21-near-schedule`). **The 2.1 tests here have not run.** The scripts in `tools/trial21/` were checked with the PowerShell parser, and the pure helpers (the delete guards, the quiet-window test) were run on the development PC. Everything that touches the service, the NAS, the bucket or the clock is unproven until the first run on the box. Evidence map: `aam_ste_audit\common_failures_2.1.md` (rows 2, 3, 7, 9, 13, 15, 16, 17).
 
 Start only after 2.1 is built, its installer SHA-256 and `dist\aam.exe` SHA-256 are recorded, and the owner says go.

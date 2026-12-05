@@ -28,6 +28,7 @@ import (
 
 	"aam/internal/core/fy"
 	"aam/internal/livebox"
+	"aam/internal/nas"
 	"aam/internal/store"
 	"aam/internal/watchdog"
 	"aam/internal/winsys"
@@ -61,6 +62,12 @@ type lbMailRow struct {
 	MessageID string   `json:"message_id"`
 }
 
+// lbTotals are the wall-clock sums over the whole lane process, for summary.json.
+type lbTotals struct {
+	Days                                    int
+	Day, Runs, Snapshot, Other, Quiet, Busy float64
+}
+
 type lbLane struct {
 	t    *testing.T
 	ctx  context.Context
@@ -86,6 +93,11 @@ type lbLane struct {
 	lastProcs      []livebox.LiveProcess
 	selfProcs      int
 	inject         []time.Time
+
+	// timing of the day (wall clock), see timings.jsonl
+	tmDrain, tmQuiet, tmBusy, tmSnap time.Duration
+	rowWall                          map[int64]*[2]time.Time // run id -> first seen RUNNING, first seen ended
+	tot                              lbTotals
 
 	faults map[string]string // YYYY-MM-DD -> fault name
 	flt    *lbFault          // the fault active today
@@ -359,11 +371,17 @@ func (l *lbLane) tick() {
 // drain waits until no row is RUNNING or due-QUEUED. A retry whose not_before lies before limit is reached by
 // moving the clock there. It fails after the real-time cap.
 func (l *lbLane) drain(limit time.Time) error {
+	t0 := time.Now()
+	defer func() { l.tmDrain += time.Since(t0) }()
 	deadline := time.Now().Add(l.conf.DrainCap)
 	lastWake := time.Now()
 	clk := l.env.Clock
 	// A worker is still mailing and shutting the NAS down after its row turns terminal, so the clock
 	// only moves once spy calls and mails have been quiet for a while.
+	// When nothing at all happened since this drain began (no row ever busy, no new spy call or mail), there
+	// is no worker to wait for, so the quiet period is skipped. Wall time only; what the product does is the same.
+	n0 := len(l.env.Spies.Calls()) + len(l.env.Sinks.mails())
+	everBusy := false
 	quietSince, seen := time.Now(), -1
 	for {
 		rows, err := l.env.DB.ListRuns(l.ctx, store.RunFilter{Limit: 200})
@@ -374,6 +392,11 @@ func (l *lbLane) drain(limit time.Time) error {
 		busy := false
 		var nextNB *time.Time
 		for _, r := range rows {
+			if w := l.rowWall[r.ID]; r.Status == "RUNNING" && w == nil {
+				l.rowWall[r.ID] = &[2]time.Time{time.Now(), {}}
+			} else if w != nil && w[1].IsZero() && r.EndedAt != nil {
+				w[1] = time.Now()
+			}
 			switch r.Status {
 			case "RUNNING":
 				busy = true
@@ -386,10 +409,14 @@ func (l *lbLane) drain(limit time.Time) error {
 				}
 			}
 		}
-		if n := len(l.env.Spies.Calls()) + len(l.env.Sinks.mails()); busy || n != seen {
+		n := len(l.env.Spies.Calls()) + len(l.env.Sinks.mails())
+		if busy || n != seen {
 			seen, quietSince = n, time.Now()
 		}
-		if !busy && time.Since(quietSince) >= 750*time.Millisecond {
+		if busy || n != n0 {
+			everBusy = true
+		}
+		if !busy && (time.Since(quietSince) >= 750*time.Millisecond || !everBusy) {
 			if nextNB != nil && nextNB.Before(limit) {
 				clk.Set(*nextNB)
 				l.tick()
@@ -404,7 +431,13 @@ func (l *lbLane) drain(limit time.Time) error {
 			l.env.App.Runner.Wake()
 			lastWake = time.Now()
 		}
+		ts := time.Now()
 		time.Sleep(25 * time.Millisecond)
+		if busy {
+			l.tmBusy += time.Since(ts)
+		} else {
+			l.tmQuiet += time.Since(ts)
+		}
 	}
 }
 
@@ -882,7 +915,37 @@ func (l *lbLane) runDay() error {
 	return l.endOfDay()
 }
 
+// writeDaySnapshot writes the plain fact files of the day (file lists of src, NAS and cloud stand-in, and
+// counts). It gives no verdict and never fails the lane: a problem goes to snapshot_errors.log.
+func (l *lbLane) writeDaySnapshot() {
+	ts := time.Now()
+	defer func() { l.tmSnap += time.Since(ts) }()
+	e := l.env
+	mode := nas.ModeFY
+	if l.conf.Mode == "whole_drive" {
+		mode = nas.ModeWholeDrive
+	}
+	others := []livebox.SnapPlace{
+		{Name: "nas", Root: e.NASDir, SkipTop: []string{"_versions"}},
+		{Name: "cloud", Root: e.BucketDir},
+	}
+	if vr := nas.VersionsRoot(e.NASDir, mode); vr != "" {
+		if _, err := os.Stat(vr); err == nil {
+			others = append(others, livebox.SnapPlace{Name: "nas_versions", Root: vr})
+		}
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			livebox.LogSnapshotError(e.EvDir, l.dayKey, fmt.Errorf("panic: %v", r))
+		}
+	}()
+	if err := livebox.WriteDaySnapshot(e.EvDir, l.dayKey, time.Now(), livebox.SnapPlace{Name: "src", Root: e.SrcDir}, others); err != nil {
+		livebox.LogSnapshotError(e.EvDir, l.dayKey, err)
+	}
+}
+
 func (l *lbLane) writeDayEvidence(realStart time.Time) error {
+	l.writeDaySnapshot()
 	fails := 0
 	for _, c := range l.checks {
 		if c.Verdict == livebox.Fail {
@@ -910,13 +973,50 @@ func (l *lbLane) writeDayEvidence(realStart time.Time) error {
 	if err := l.ev.WriteState(l.st); err != nil {
 		return err
 	}
+	l.writeTimings(realStart)
 	return l.ev.AppendDay(livebox.DayRecord{
 		Day: l.dayKey, RealSeconds: time.Since(realStart).Seconds(), Events: l.events, Fails: fails, Checks: len(l.checks),
 	})
 }
 
+// writeTimings writes the wall-clock facts of the day: one "day" row with the split and one "run" row per run
+// of the day. Problems are logged, never fatal.
+func (l *lbLane) writeTimings(realStart time.Time) {
+	day := time.Since(realStart).Seconds()
+	runs, snap := l.tmDrain.Seconds(), l.tmSnap.Seconds()
+	other := day - runs - snap
+	rows := []any{map[string]any{
+		"kind": "day", "day": l.dayKey, "wall_seconds": day, "runs_seconds": runs, "snapshot_seconds": snap,
+		"other_seconds": other, "drain_quiet_wait_seconds": l.tmQuiet.Seconds(), "drain_busy_wait_seconds": l.tmBusy.Seconds(),
+	}}
+	if rs, err := l.rowsOfDay(); err == nil {
+		for _, r := range rs {
+			row := map[string]any{"kind": "run", "day": l.dayKey, "id": r.ID, "job": r.Job, "target": r.Target, "fy": r.FY, "status": r.Status}
+			if r.StartedAt != nil && r.EndedAt != nil {
+				row["sim_seconds"] = r.EndedAt.Sub(*r.StartedAt).Seconds()
+			}
+			if w := l.rowWall[r.ID]; w != nil && !w[1].IsZero() {
+				row["real_seconds"] = w[1].Sub(w[0]).Seconds() // seen by a 25 ms poll: accurate to about that
+			}
+			rows = append(rows, row)
+		}
+	}
+	if err := l.ev.AppendTimings(rows...); err != nil {
+		livebox.LogSnapshotError(l.env.EvDir, l.dayKey, fmt.Errorf("timings: %w", err))
+	}
+	l.tot.Days++
+	l.tot.Day += day
+	l.tot.Runs += runs
+	l.tot.Snapshot += snap
+	l.tot.Other += other
+	l.tot.Quiet += l.tmQuiet.Seconds()
+	l.tot.Busy += l.tmBusy.Seconds()
+}
+
 func (l *lbLane) resetDay() {
 	l.checks, l.events, l.nasOccs, l.nasCalls, l.spyRows = nil, 0, nil, nil, nil
+	l.tmDrain, l.tmQuiet, l.tmBusy, l.tmSnap = 0, 0, 0, 0
+	l.rowWall = map[int64]*[2]time.Time{}
 }
 
 func TestLiveboxLane(t *testing.T) {
@@ -1000,17 +1100,36 @@ func TestLiveboxLane(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	laneStart := time.Now()
+	exe, _ := os.Executable()
+	_ = ev.WriteRun(map[string]any{
+		"lane": conf.Lane, "stamp": conf.Stamp, "started": laneStart.Format(time.RFC3339), "binary": exe, "pid": os.Getpid(),
+		"built_from": livebox.BuiltFrom, "built_dirty": livebox.BuiltDirty, "args": os.Args[1:], "resume": conf.Resume,
+		"mode": conf.Mode, "start_day": conf.Start.String(), "days_requested": conf.Days, "dev": conf.Dev, "evidence": env.EvDir,
+	})
 	finish := func(reason string) {
-		_ = ev.WriteSummary(map[string]any{
+		exit := "ok"
+		if t.Failed() {
+			exit = "failed"
+		}
+		sum := map[string]any{
 			"lane": conf.Lane, "stamp": conf.Stamp, "start": conf.Start.String(), "days_requested": conf.Days,
 			"days_done": l.st.LastDay, "reason": reason, "dev": conf.Dev, "finished": time.Now().Format(time.RFC3339),
-		})
+			"started": laneStart.Format(time.RFC3339), "exit": exit, "wall_seconds_total": time.Since(laneStart).Seconds(),
+			"days_run_this_process": l.tot.Days, "sum_day_wall_seconds": l.tot.Day, "sum_runs_seconds": l.tot.Runs,
+			"sum_snapshot_seconds": l.tot.Snapshot, "sum_other_seconds": l.tot.Other,
+			"sum_drain_quiet_wait_seconds": l.tot.Quiet, "sum_drain_busy_wait_seconds": l.tot.Busy,
+			"days_done_total": l.st.DaysDone,
+		}
+		_ = ev.WriteSummary(sum)
 		code, err := livebox.WriteReport(env.EvDir, "")
 		if err != nil {
 			t.Errorf("report: %v", err)
 			return
 		}
 		if code != livebox.ExitPass {
+			sum["exit"] = fmt.Sprintf("failed (report exit code %d)", code)
+			_ = ev.WriteSummary(sum)
 			t.Errorf("lane finished with FAIL checks (report exit code %d): see %s", code, filepath.Join(env.EvDir, livebox.ReportFile))
 		}
 	}

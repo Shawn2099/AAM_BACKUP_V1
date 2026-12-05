@@ -23,6 +23,8 @@ const (
 	EvMails   = "mails.jsonl"
 	EvSpies   = "spies.jsonl"
 	EvSummary = "summary.json"
+	EvTimings = "timings.jsonl"
+	EvRun     = "run.json"
 	EvState   = "state.json"
 	EvStatus  = "status"
 )
@@ -161,6 +163,16 @@ func (e *Evidence) WriteStatus(day, name string, body []byte) (string, error) {
 		return "", err
 	}
 	return rel, nil
+}
+
+// AppendTimings appends one JSON row per line to timings.jsonl.
+func (e *Evidence) AppendTimings(rows ...any) error {
+	return e.appendRows(EvTimings, rows)
+}
+
+// WriteRun replaces run.json (how and when the lane process started), indented JSON.
+func (e *Evidence) WriteRun(v any) error {
+	return e.writeJSONAtomic(EvRun, v)
 }
 
 // WriteSummary replaces summary.json with v, indented JSON.
