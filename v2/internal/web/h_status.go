@@ -237,7 +237,7 @@ func statusPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now ti
 	}
 
 	page := statusPage{
-		layoutData: layoutData{Title: "Status", Nav: navFor(role), Refresh: statusRefresh},
+		layoutData: layoutData{Title: "Dashboard", Nav: navFor(role), Refresh: statusRefresh},
 		Admin:      role == roleAdmin,
 		Done:       DoneMessage(done),
 		Banners:    BuildBanners(BannerInput{Settings: settings, CertNotice: CertNotice()}, log),

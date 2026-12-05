@@ -68,9 +68,9 @@ type navItem struct {
 // read-only pages, an admin also gets Settings (17 s6.7, s7). The slice is new on every call.
 func navFor(role string) []navItem {
 	var viewer = []navItem{
-		{"Status", "/status"},
-		{"Runs", "/runs"},
-		{"Decisions", "/decisions"},
+		{"Dashboard", "/status"},
+		{"Backup history", "/runs"},
+		{"Problems", "/decisions"},
 		{"Restore", "/restore"},
 		{"Reports", "/reports"},
 	}

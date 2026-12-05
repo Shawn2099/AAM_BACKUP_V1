@@ -784,9 +784,9 @@ func TestWEB706_StaticCSSAndNav(t *testing.T) {
 
 	t.Run("layout nav by role", func(t *testing.T) {
 		viewerNav := []navItem{
-			{"Status", "/status"},
-			{"Runs", "/runs"},
-			{"Decisions", "/decisions"},
+			{"Dashboard", "/status"},
+			{"Backup history", "/runs"},
+			{"Problems", "/decisions"},
 			{"Restore", "/restore"},
 			{"Reports", "/reports"},
 		}

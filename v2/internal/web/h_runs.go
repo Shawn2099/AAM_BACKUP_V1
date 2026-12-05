@@ -96,7 +96,7 @@ func runsHandler(d ServerDeps) http.Handler {
 			return
 		}
 
-		page := runsPage{layoutData: layoutData{Title: "Runs", Nav: navFor(roleOf(ctx))}}
+		page := runsPage{layoutData: layoutData{Title: "Backup history", Nav: navFor(roleOf(ctx))}}
 		page.Filters = append(page.Filters, runsFilter{Label: "All destinations", Href: "/runs"})
 		for _, n := range names {
 			page.Filters = append(page.Filters, runsFilter{Label: destShort(n), Href: targetFilterHref(n)})
@@ -327,7 +327,7 @@ func runPageOf(run store.Run, nav []navItem) runPage {
 	dj, readable := parseRunJSON(run.DetailJSON)
 
 	page := runPage{
-		layoutData:  layoutData{Title: "Run " + strconv.FormatInt(run.ID, 10), Nav: nav, Refresh: refresh},
+		layoutData:  layoutData{Title: "Backup " + strconv.FormatInt(run.ID, 10), Nav: nav, Refresh: refresh},
 		ID:          run.ID,
 		StatusLabel: runLabel(run, d),
 		Cat:         "cat-" + string(status.Category(status.Status(run.Status))),

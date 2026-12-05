@@ -96,7 +96,7 @@ func decisionsPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now
 		return decisionsPage{}, err
 	}
 	page := decisionsPage{
-		layoutData: layoutData{Title: "Decisions", Nav: navFor(role)},
+		layoutData: layoutData{Title: "Problems", Nav: navFor(role)},
 		Admin:      role == roleAdmin,
 		Prompts:    promptViews(BuildPrompts(snap)),
 	}

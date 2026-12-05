@@ -9,9 +9,9 @@
 </head>
 <body>
 <header class="top">
-<span class="brand">AAM Backup</span>
+<span class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 4.500-3.500 7.500-8 9-4.500-1.500-8-4.500-8-9V6z"/></svg>AAM Backup</span>
 {{if .Nav}}<nav aria-label="Main">
-{{range .Nav}}<a href="{{.Href}}">{{.Label}}</a>
+{{range .Nav}}<a href="{{.Href}}"{{if eq .Label $.Title}} aria-current="page"{{end}}>{{.Label}}</a>
 {{end}}</nav>
 <form method="post" action="/logout" class="logout">
 <button type="submit">Log out</button>
