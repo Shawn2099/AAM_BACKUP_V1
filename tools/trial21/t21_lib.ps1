@@ -249,3 +249,36 @@ function Invoke-T21AutoDetach {
     [void](Start-T21Detached -Path $Invocation.MyCommand.Path -ArgText ($argText + ' -Detached'))
     return $true
 }
+
+# ------------------------------------------------------------------ run / upgrade verdict helpers ----------------
+# True only when aam status shows a RUNNING row AND an rclone.exe of THIS install (under the AAM program folder) exists:
+# not any rclone on the box.
+function Test-T21Transferring {
+    $r = Invoke-T21Aam @('status')
+    if ($r.Exit -ne 0) { return $false }
+    if ($r.Out -notmatch '(?m)^\s*last run:\s*RUNNING\b') { return $false }
+    $mine = @(Get-Process rclone -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path -like ($script:T21.Bin + '\*') })
+    return ($mine.Count -gt 0)
+}
+function Wait-T21Transferring {
+    param([int]$Minutes = 6)
+    $end = (Get-Date).AddMinutes($Minutes)
+    while ((Get-Date) -lt $end) { if (Test-T21Transferring) { return $true }; Start-Sleep 5 }
+    return $false
+}
+
+# upgrade_real_night7.ps1 ALWAYS exits 0 (NO-GO, ERROR, a dead worker, a 60-minute follow limit). The verdict is the
+# last text of its status.txt: success only when it says "DONE ...: all checks PASS" and has no NO-GO / ERROR / FAIL.
+function Get-T21UpgradeVerdict {
+    param([Parameter(Mandatory)][string]$StatusFile, [int]$WaitMinutes = 25)
+    $end = (Get-Date).AddMinutes($WaitMinutes); $txt = ''
+    while ((Get-Date) -lt $end) {
+        if (Test-Path -LiteralPath $StatusFile) {
+            $txt = Get-Content -LiteralPath $StatusFile -Raw
+            if ($txt -match 'DONE|NO-GO|ERROR|stop\.request') { break }
+        }
+        Start-Sleep 15
+    }
+    $ok = ($txt -match 'DONE [^\r\n]*all checks PASS') -and ($txt -notmatch 'NO-GO|ERROR|FAIL')
+    return @{ Ok = $ok; Text = $txt }
+}

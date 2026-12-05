@@ -106,10 +106,10 @@ switch ($Action) {
     if ($st) { Set-W32Start $st.w32Mode $st.w32Delayed } else { Write-T21Log 'No state file: w32time start type left as it is.' }
     Start-Service w32time -ErrorAction SilentlyContinue
     $w = Invoke-T21Native -Exe 'w32tm' -ArgList @('/resync', '/force'); Write-T21Log "w32tm resync exit $($w.Exit): $($w.Out)"
-    $off = [math]::Round(((Get-Date).ToUniversalTime() - (Get-NtpUtc)).TotalSeconds, 1)
+    try { $off = [math]::Round(((Get-Date).ToUniversalTime() - (Get-NtpUtc)).TotalSeconds, 1) } catch { $off = $null; Write-T21Log "NTP check failed ($($_.Exception.Message)): offset unknown; check the clock against your phone" }
     Write-T21Log "clock now $(Get-Date -Format s); offset to NTP $off s (must be under 2)"
     if ((Get-T21Svc) -ne 'Running') { Start-T21Svc }
-    if ([math]::Abs($off) -lt 5 -and (Test-Path $stateF)) { Move-Item $stateF ($stateF + '.fixed_' + (Get-Date -Format 'yyyyMMdd_HHmmss')) }
+    if ($null -ne $off -and [math]::Abs($off) -lt 5 -and (Test-Path $stateF)) { Move-Item $stateF ($stateF + '.fixed_' + (Get-Date -Format 'yyyyMMdd_HHmmss')) }
     Start-Sleep 120
     $d = Save-T21Snapshot -Label 'clock_fixed' -Doctor
     $yr = (Get-Date).Year

@@ -16,8 +16,8 @@ $res['maintenance.flag absent'] = -not (Test-Path (Join-Path $T21.Root 'run\main
 $res['aam.exe.prev present'] = (Test-Path ($T21.Aam + '.prev'))
 $res['upgrade report present'] = [bool](Get-ChildItem (Join-Path $T21.Root 'upgrade-report-*.txt') -ErrorAction SilentlyContinue)
 $d = Save-T21Snapshot -Label $Label -Doctor
-$st = Get-Content (Join-Path $d 'aam_status.txt') -Raw
-$res['aam status no config error'] = ($st -notmatch 'config error|store error')
+$stat = Invoke-T21Aam @('status')   # exit code, not wording: the text differs between 2.0.3, 2.1.0-rc1 and the final 2.1
+$res['aam status exits 0'] = ($stat.Exit -eq 0)
 $res['dashboard accepts'] = ((Get-Content (Join-Path $d 'dashboard.txt') -Raw) -match 'accepts')
 $cut = (Get-Date).AddHours(-2)
 $errs = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = $T21.Source; Level = 2; StartTime = $cut } -ErrorAction SilentlyContinue)

@@ -23,9 +23,7 @@ switch ($Action) {
         'Run -Action Observe 5, 35 and 60 minutes later.') $Confirm)) { return }
     if (Test-T21RunActive) { throw 'A run is already active or queued.' }
     if (-not (Start-T21Run $Target)) { throw 'aam refused the run (see log).' }
-    $end = (Get-Date).AddMinutes(6); $seen = $false
-    while ((Get-Date) -lt $end -and -not $seen) { Start-Sleep 5; if (Get-Process rclone -ErrorAction SilentlyContinue) { $seen = $true } }
-    if (-not $seen) { throw 'rclone never started. Nothing killed. Check the test data and the run queue.' }
+    if (-not (Wait-T21Transferring 6)) { throw 'No RUNNING row with an AAM rclone.exe appeared. Nothing killed. Check the test data and the run queue.' }
     if ($RateSeconds -gt 0) {
         # Combined with the cloud timing (T8): measure the uplink for $RateSeconds, then kill in the same upload.
         $nics = Get-NetAdapterStatistics | Where-Object { $_.SentBytes -gt 0 }
@@ -36,7 +34,7 @@ switch ($Action) {
         Write-T21Log (("uplink rate over {0:N0} s (all adapters, includes other traffic): {1:N2} MiB/s = {2:N1} Mbit/s = {3:N1} GB/h" -f $sec, $mib, ($mib * 8.39), ($mib * 3600 / 1024)))
     } else { Start-Sleep $AfterSeconds }
     Save-T21Snapshot -Label 'before_kill' | Out-Null
-    Write-T21Log "rclone alive: $((Get-Process rclone -ErrorAction SilentlyContinue | Measure-Object).Count) process(es); killing at $((Get-Date).ToString('s'))"
+    Write-T21Log "AAM rclone alive: $(@(Get-Process rclone -ErrorAction SilentlyContinue | Where-Object { $_.Path -like ($T21.Bin + '\*') }).Count) process(es); killing at $((Get-Date).ToString('s'))"
     if ($Mode -eq 'Process') {
         $procId = (Get-CimInstance Win32_Service -Filter "Name='$($T21.Service)'").ProcessId
         if (-not $procId) { throw 'Service process not found.' }

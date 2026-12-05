@@ -49,11 +49,13 @@ if (-not (Test-Path $before)) { throw 'No inventory taken before the uninstall.'
 Get-Inventory | Set-Content (Join-Path $global:T21Ev 'inventory_after.txt')
 $d = Compare-Object (Get-Content $before) (Get-Content (Join-Path $global:T21Ev 'inventory_after.txt'))
 $d | ForEach-Object { Write-T21Log ("{0} {1}" -f $_.SideIndicator, $_.InputObject) }
-$bad = @($d | Where-Object { $_.SideIndicator -eq '<=' -and $_.InputObject -notmatch 'AamBackup|AAM Backup|\\AAM\\|AAM Dashboard|AAM Backup dashboard|AamBackup' })
+# Only these exact items may disappear: service AamBackup, the tasks under \AAM\, the program folder, the dashboard firewall rule, the event source flag.
+$expected = @('^service\|AamBackup\|', '^task\|\\AAM\\', '^dir\|C:\\Program Files\\AAM Backup$', '^fw\|AAM Backup Dashboard', '^eventsource\|AamBackup\|True$')
+$bad = @($d | Where-Object { $item = $_; $item.SideIndicator -eq '<=' -and -not (@($expected | Where-Object { $item.InputObject -match $_ }).Count -gt 0) })
 Write-T21Log "items removed that are NOT AAM Backup items: $($bad.Count) (must be 0)"
 $bad | ForEach-Object { Write-T21Log "  UNEXPECTED: $($_.InputObject)" }
-foreach ($keep in 'user|AamBackupSvc', 'dir|E:\v2trial_source', 'dir|C:\aam_trial_evidence', 'dir|C:\ProgramData\AAM') {
+foreach ($keep in 'user|AamBackupSvc', 'dir|E:\v2trial_source', 'dir|C:\aam_trial_evidence', 'dir|C:\ProgramData\AAM', 'dir|C:\AAMBackup') {
     $was = (Get-Content $before) -contains $keep; $is = (Get-Content (Join-Path $global:T21Ev 'inventory_after.txt')) -contains $keep
-    if ($was) { Write-T21Log ("kept {0}: {1}" -f $keep, $is) }
+    if ($was) { Write-T21Log ("kept {0}: {1}{2}" -f $keep, $is, $(if (-not $is) { '  <-- UNEXPECTED: removed' } else { '' })) }
 }
 Write-Host 'PASS: service, watchdog task, dashboard firewall rule and program folder are gone; every other line is unchanged; AamBackupSvc (if it existed), C:\ProgramData\AAM (data), the source folder and the evidence folder are still there.'

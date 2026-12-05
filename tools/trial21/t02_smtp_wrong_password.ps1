@@ -18,7 +18,7 @@ param([Parameter(Mandatory)][ValidateSet('Break', 'Observe', 'Restore')][string]
       [switch]$Retype, [switch]$RestartIfStuck, [switch]$Confirm, [switch]$Detached, [switch]$Foreground)
 . (Join-Path $PSScriptRoot 't21_lib.ps1')
 Assert-T21Elevated
-Assert-T21NotQuiet
+if ($Action -eq 'Break') { Assert-T21NotQuiet }   # the undo (Restore) and Observe are allowed in the quiet window
 if (Invoke-T21AutoDetach $MyInvocation $PSBoundParameters ($Confirm.IsPresent -and -not $Retype.IsPresent)) { return }
 $sec = Join-Path $T21.Root 'secrets.dpapi'
 New-T21Evidence -Test "smtp_$($Action.ToLower())" | Out-Null
@@ -34,6 +34,8 @@ switch ($Action) {
     if (Test-T21RunActive) { throw 'A run is active or queued. Wait.' }
     $bk = Get-T21Backup 'smtp'
     if (@(Get-Pending $bk).Count -gt 0) { throw "An unconsumed saved copy exists in $bk. Run -Action Restore first (a second Break would save the broken store)." }
+    $other = Join-Path (Join-Path $T21.Root 'trial21_backup') 'disk'
+    if (Test-Path $other) { if (@(Get-ChildItem $other -Filter 'config.toml.disk_*' | Where-Object { $_.Extension -ne '.consumed' }).Count -gt 0) { throw 'The small-disk test (t04) has an unconsumed saved config/secrets copy: run t04 Restore first. Two tests must not hold copies of the store at once.' } }
     $target = Join-Path $bk ("secrets.dpapi.{0}" -f (Get-Date -Format 'yyyyMMdd_HHmmss'))
     Copy-Item -LiteralPath $sec -Destination $target
     Write-T21Log "secrets store saved to $target"
@@ -76,8 +78,14 @@ switch ($Action) {
     Start-Sleep 600
     Save-T21Snapshot -Label 'restored_t10min' -Doctor | Out-Null
     if ($RestartIfStuck) {
-        Stop-T21Svc; Start-T21Svc
-        Save-T21Snapshot -Label 'after_restart' | Out-Null
+        $m2 = Invoke-T21Aam @('mail-test'); Write-T21Log "mail-test after 10 min: exit $($m2.Exit)"
+        if ($m2.Exit -eq 0) { Write-T21Log 'mail works again without a restart: no restart needed (self-healed).' }
+        elseif (Test-T21RunActive) { Write-T21Log 'mail still fails but a run is active or queued: NOT restarting now. Restart by hand when it ends.' }
+        else {
+            try { Stop-T21Svc } finally { Start-T21Svc }
+            Write-T21Log 'mail still failed: service restarted (a finding: the password change needed a restart).'
+            Save-T21Snapshot -Label 'after_restart' | Out-Null
+        }
     }
     Write-Host 'PASS: mail-test succeeds; outbox empty; the mail incident closed (resolved mail received); dashboard banner gone.'
   }

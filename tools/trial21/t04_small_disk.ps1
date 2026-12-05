@@ -20,7 +20,7 @@ param([Parameter(Mandatory)][ValidateSet('Create', 'Repoint', 'Run', 'Fill', 'Fr
       [string]$Letter = 'V', [string]$HostDir = '', [switch]$Confirm, [switch]$Detached, [switch]$Foreground)
 . (Join-Path $PSScriptRoot 't21_lib.ps1')
 Assert-T21Elevated
-Assert-T21NotQuiet
+if ($Action -notin 'Restore', 'Destroy', 'Free') { Assert-T21NotQuiet }   # undo actions are allowed in the quiet window
 if (-not $HostDir) { $HostDir = Join-Path $T21.TestRoot 'disk' }
 $HostDir = Assert-T21NotProd $HostDir
 if ($HostDir -match '^(?i)C:') { throw 'Refused: the host folder must not be on the system drive.' }
@@ -57,6 +57,8 @@ switch ($Action) {
     $st = Get-State; if (-not $st) { throw 'Run -Action Create first.' }
     $bk = Get-T21Backup 'disk'
     if (@(Get-Pending $bk).Count -gt 0) { throw "An unconsumed saved copy exists in $bk (already repointed?). Run -Action Restore first." }
+    $other = Join-Path (Join-Path $T21.Root 'trial21_backup') 'smtp'
+    if (Test-Path $other) { if (@(Get-ChildItem $other -Filter 'secrets.dpapi.*' | Where-Object { $_.Extension -ne '.consumed' }).Count -gt 0) { throw 'The SMTP test (t02) has an unconsumed saved store: run t02 Restore first. Two tests must not hold copies of the store at once.' } }
     if (Test-T21RunActive) { throw 'A run is active or queued.' }
     $sp = ConvertTo-SecureString $st.pwProtected          # decrypt BEFORE touching the service or the config
     $cfgP = Join-Path $T21.Root 'config.toml'; $secP = Join-Path $T21.Root 'secrets.dpapi'
@@ -67,12 +69,13 @@ switch ($Action) {
     $st | Add-Member -NotePropertyName backupStamp -NotePropertyValue $stamp -Force
     Save-State $st
     $newPath = '\\' + $env:COMPUTERNAME + '\' + $st.share + '\box'
-    $t = Get-Content $cfgP -Raw
+    $utf8 = New-Object Text.UTF8Encoding($false)
+    $t = [IO.File]::ReadAllText($cfgP, $utf8)
     $t = [regex]::Replace($t, "(?ms)(^\[nas\]\s*.*?^path\s*=\s*)('[^']*'|`"[^`"]*`")", { param($m) $m.Groups[1].Value + "'" + $newPath + "'" })
     $t = [regex]::Replace($t, "(?ms)(^\[nas\]\s*.*?^username\s*=\s*)('[^']*'|`"[^`"]*`")", { param($m) $m.Groups[1].Value + "'" + $env:COMPUTERNAME + '\' + $st.user + "'" })
     try {
         Stop-T21Svc
-        [IO.File]::WriteAllText($cfgP, $t, (New-Object Text.UTF8Encoding($false)))
+        [IO.File]::WriteAllText($cfgP, $t, $utf8)
         Invoke-T21SetSecret -Name 'nas_password' -Value $sp
     } finally { Start-T21Svc }
     Write-T21Log "service $(Get-T21Svc); NAS now $newPath"

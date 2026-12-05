@@ -27,6 +27,9 @@ $cfgBefore = Get-T21Hash (Join-Path $T21.Root 'config.toml')
 Save-T21Snapshot -Label 'before_rollback' | Out-Null
 if ($UseUpgradeScript) {
     $r = Invoke-T21Native -Exe 'powershell.exe' -ArgList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $UseUpgradeScript 'upgrade_real_night7.ps1'), '-Rollback', '-EvidenceDir', $global:T21Ev, '-Confirm')
+    $v = Get-T21UpgradeVerdict -StatusFile (Join-Path $global:T21Ev 'status.txt') -WaitMinutes 15
+    Write-T21Log ('rollback status: ' + ($v.Text -replace '\r?\n', ' | '))
+    if (-not $v.Ok) { Write-T21Log 'ROLLBACK NOT CONFIRMED by the upgrade script status (the hash check below decides).' }
 } else {
     $r = Invoke-T21Aam @('rollback')
 }

@@ -10,12 +10,12 @@ Nothing on the trial box runs in the ssh session itself. Every acting script (ev
 
 ```powershell
 # start (returns at once, prints the log path)
-powershell -NoProfile -ExecutionPolicy Bypass -File C:2trial	rial21	05_kill_mid_backup.ps1 -Action Kill -Mode Process -RateSeconds 300 -Confirm
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\v2trial\trial21\t05_kill_mid_backup.ps1" -Action Kill -Mode Process -RateSeconds 300 -Confirm
 # check: newest run, is it running, DONE ok or FAILED, last 40 lines
-powershell -NoProfile -ExecutionPolicy Bypass -File C:2trial	rial21	21_status.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File C:2trial	rial21	21_status.ps1 -List
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\v2trial\trial21\t21_status.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\v2trial\trial21\t21_status.ps1" -List
 # read the log (live)
-Get-Content C:aam_trial_evidence	21_detached_<script>_<time>.log -Wait -Tail 30
+Get-Content "C:\aam_trial_evidence\t21_detached_<script>_<time>.log" -Wait -Tail 30
 ```
 
 The log's first line is `T21-START <time> pid <pid> ...`; the last line is `T21-DONE ok` or `T21-DONE FAILED: <error>`. No `DONE` line and no process means it was killed or the box restarted (expected after `t07b Set`). Wait for `DONE` before starting the next step. `t21_detached.ps1 -Script <name> -ScriptArgs "<args>"` starts any script detached by hand. `-Foreground` forces a foreground run.
@@ -198,3 +198,6 @@ Copy `C:\aam_trial_evidence\t21_*` (not `trial21_backup`) to the development PC.
 - The server-disk-full and program-data-volume-low cases are not played (they would need `C:` or the data drive).
 - The upgrade script must come from `aam-rclone-go` (`1a5258bc` or later); `t01` refuses the older copy.
 - The clock test changes the real clock. Windows Time on a non-domain machine will not step an error over 15 hours by itself; the script sets the time by hand.
+- Wording independence: the scripts use exit codes and run-row states, not message text, so they work on 2.0.3, 2.1.0-rc1 and the final 2.1 wording (PR #124). `upgrade_real_night7.ps1` always exits 0, so `t01` takes its verdict from the upgrade `status.txt` (success only with `DONE ... all checks PASS` and no NO-GO, ERROR or FAIL) and the dry run from its GO line.
+- Restarts inside tests happen only when needed (t02 `-RestartIfStuck` only if mail still fails after 10 minutes; t03 Release only if the dashboard did not return) and never while a run is active or queued. The undo actions (t02 Restore, t03 Release, t04 Free/Restore/Destroy, t07b Fix) are allowed inside the quiet window; starting a test is not.
+- "Transfer in flight" means a RUNNING row in `aam status` plus an `rclone.exe` under the AAM program folder, not any rclone on the box. A t02 and a t04 saved copy cannot exist at the same time (each refuses to start while the other's is unconsumed).

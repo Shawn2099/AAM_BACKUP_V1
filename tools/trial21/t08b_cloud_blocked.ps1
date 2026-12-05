@@ -51,9 +51,7 @@ switch ($Action) {
     if (Test-T21RunActive) { throw 'A run is active or queued.' }
     if ($MidRun) {
         if (-not (Start-T21Run 'cloud')) { throw 'aam refused the run (see log).' }
-        $end = (Get-Date).AddMinutes(6); $seen = $false
-        while ((Get-Date) -lt $end -and -not $seen) { Start-Sleep 5; if (Get-Process rclone -ErrorAction SilentlyContinue) { $seen = $true } }
-        if (-not $seen) { throw 'rclone never started.' }
+        if (-not (Wait-T21Transferring 6)) { throw 'No RUNNING row with an AAM rclone.exe appeared.' }
         Start-Sleep 45
         if (-not (Get-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue)) { Add-Block }
     } else {

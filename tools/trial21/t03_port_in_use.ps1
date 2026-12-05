@@ -14,7 +14,7 @@
 param([Parameter(Mandatory)][ValidateSet('Block', 'Observe', 'Release')][string]$Action, [switch]$Confirm, [switch]$Detached, [switch]$Foreground)
 . (Join-Path $PSScriptRoot 't21_lib.ps1')
 Assert-T21Elevated
-Assert-T21NotQuiet
+if ($Action -eq 'Block') { Assert-T21NotQuiet }   # Observe and the undo (Release) are allowed in the quiet window
 if (Invoke-T21AutoDetach $MyInvocation $PSBoundParameters $Confirm.IsPresent) { return }
 $state = Join-Path $T21.EvRoot 't21_port_state.txt'
 $cfg = Get-T21Cfg
@@ -60,7 +60,11 @@ switch ($Action) {
         try { $c = New-Object Net.Sockets.TcpClient; $c.Connect('127.0.0.1', $port); $c.Close(); $back = $true } catch { }
     }
     Write-T21Log "dashboard back by itself within 5 min: $back"
-    if (-not $back) { Stop-T21Svc; Start-T21Svc; Write-T21Log 'service restarted to recover the dashboard' }
+    if (-not $back) {
+        if (Test-T21RunActive) { Write-T21Log 'dashboard not back and a run is active or queued: waiting for it to end before any restart.'; [void](Wait-T21RunEnd -AppearSeconds 5 -MaxMinutes 60) }
+        if (Test-T21RunActive) { Write-T21Log 'run still active: NOT restarting. Restart by hand later.' }
+        else { try { Stop-T21Svc } finally { Start-T21Svc }; Write-T21Log 'service restarted to recover the dashboard (a finding: it did not recover alone)' }
+    }
     Save-T21Snapshot -Label 'released' -Doctor | Out-Null
     Write-Host 'PASS: dashboard answers on the port; AAM-WEB-01 incident closed (resolved mail if one was sent); backups never stopped.'
   }

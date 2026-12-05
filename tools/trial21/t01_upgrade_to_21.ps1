@@ -29,9 +29,18 @@ if ($MorningCheckDone) { $a += '-MorningCheckDone' }
 if ($ReplacePrev) { $a += '-ReplacePrev' }
 if ($Confirm) { $a += '-Confirm' }
 Write-T21Log ("calling upgrade_real_night7.ps1 " + $(if ($Confirm) { 'WITH -Confirm' } else { '(dry run, read-only go/no-go)' }))
+$startedAt = Get-Date
 Push-Location $UpgradeDir
 try { $r = Invoke-T21Native -Exe 'powershell.exe' -ArgList $a } finally { Pop-Location }
 $r.Out | Set-Content (Join-Path $global:T21Ev 'upgrade_script_output.txt'); $r.Out
-Write-T21Log "upgrade script exit code: $($r.Exit)"
+Write-T21Log "upgrade script exit code: $($r.Exit) (it always exits 0: the verdict is in its output / status file)"
+if (-not $Confirm) {
+    if ($r.Out -match 'NO-GO' -or $r.Out -notmatch 'GO on the read-only pre-checks') { throw 'DRY RUN SAYS NO-GO (or no GO line). Do not run with -Confirm. See upgrade_script_output.txt.' }
+    Write-T21Log 'dry run: GO'; return
+}
+$dir = Get-ChildItem 'C:\aam_trial_evidence' -Directory -Filter 'night7_upgrade_*' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $startedAt.AddMinutes(-1) } | Sort-Object LastWriteTime | Select-Object -Last 1
+if (-not $dir) { throw 'No night7_upgrade_* evidence folder was created: the upgrade did not start.' }
+$v = Get-T21UpgradeVerdict -StatusFile (Join-Path $dir.FullName 'status.txt')
+Write-T21Log ('upgrade status: ' + ($v.Text -replace '\r?\n', ' | '))
+if (-not $v.Ok) { throw 'UPGRADE NOT CONFIRMED (no DONE with all checks PASS, or NO-GO/ERROR/FAIL). Roll back if the service changed: t01b_rollback_to_203.ps1 -Confirm.' }
 Write-Host "Next: t01c_post_checks.ps1 -ExpectSha256 $NewAamSha256. If any check FAILS: t01b_rollback_to_203.ps1 -Confirm."
-if ($r.Exit -ne 0) { throw "upgrade script exit $($r.Exit)" }
