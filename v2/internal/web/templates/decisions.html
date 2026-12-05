@@ -1,6 +1,9 @@
 {{define "body"}}
 <div class="card page-head">
+<div>
 <h1>Problems</h1>
+<p class="muted">Problems that are open now, and your decisions.</p>
+</div>
 </div>
 <section aria-labelledby="open-title">
 <h2 id="open-title" class="sr-only">Open Problems</h2>
@@ -36,6 +39,7 @@
 {{end}}{{end}}{{if .FaultCode}}<p class="muted">Fault Code {{.FaultCode}}</p>
 {{end}}</article>
 {{else}}<div class="card problem-none">
+<span class="none-tile"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></span>
 <p>No problem is listed here. The <a href="/status">dashboard</a> shows the state of your backups.</p>
 </div>
 {{end}}</section>

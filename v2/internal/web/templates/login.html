@@ -1,5 +1,6 @@
 {{define "body"}}
 <div class="card auth-card">
+<div class="auth-mark"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 4.500-3.500 7.500-8 9-4.500-1.500-8-4.500-8-9V6zM8.500 12l2.500 2.500 4.500-5"/></svg></div>
 <h1>Log In</h1>
 {{if .Notice}}<p role="status">{{.Notice}}</p>
 {{end}}{{if .Reauth}}<p>Type the Admin password again to confirm this change.</p>

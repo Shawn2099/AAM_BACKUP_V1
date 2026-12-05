@@ -515,3 +515,18 @@ table.backups td:nth-child(3) { white-space: nowrap; }
 .p-box p { margin: 0; }
 .rs-head { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; }
 .rs-head h2 { margin: 0; }
+
+/* login mark, folder rows, empty Problems, restore steps */
+.auth-mark { display: grid; place-items: center; width: 48px; height: 48px; margin: 0 0 12px; border-radius: 12px; background: var(--navy); color: #fff; }
+.auth-mark .icon { width: 28px; height: 28px; }
+.folder-list li { display: flex; align-items: center; justify-content: flex-start; gap: 10px; }
+.folder-list .icon { flex: none; color: var(--muted); }
+.drive-kind { margin-left: auto; color: var(--muted); text-transform: capitalize; }
+.problem-none { display: flex; align-items: center; gap: 14px; }
+.problem-none p { margin: 0; }
+.none-tile { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 2px solid currentColor; border-radius: 12px; color: var(--ok); }
+.rs-page ol { padding: 0; list-style: none; counter-reset: step; }
+.rs-page ol li { position: relative; min-height: 28px; margin: 0 0 10px; padding-left: 40px; counter-increment: step; }
+.rs-page ol li::before { content: counter(step); position: absolute; top: -2px; left: 0; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--navy); color: #fff; font-weight: 600; }
+.rs-info { padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.dash-source .dash-source-foot .dash-retired { margin: 0 0 12px; }

@@ -72,8 +72,7 @@
 <div class="dash-source-top">
 <p class="dash-source-line"><span class="dash-path">{{template "dash-svg" "folder"}}<span>{{range $i, $p := .Map.PathParts}}{{if $i}}<wbr>{{end}}{{$p}}{{end}}</span></span></p>
 <h2>Main Server</h2>
-{{range .Retired}}<p class="dash-retired">{{.}}</p>
-{{end}}</div>
+</div>
 <div class="dash-mid">
 <ul class="dash-folders {{.Map.FanClass}}">
 {{range .Map.Sources}}<li class="wire-{{.Wire}}"><div>{{template "dash-svg" "folder"}}<span class="dash-folder"><strong>{{.Name}}</strong>{{if .Note}}<span>{{.Note}}</span>{{end}}</span>{{if .Count}}<span class="dash-count"><span>{{.Count}}</span><span>In The Last Backup</span></span>{{end}}</div></li>
@@ -82,7 +81,8 @@
 {{range .Map.Fan}}<path class="dash-wire {{.Class}}" d="{{.D}}" vector-effect="non-scaling-stroke"/>
 {{end}}</svg>
 </div>
-<div class="dash-source-foot">{{if .Map.ModeNote}}<p>{{template "dash-svg" "info"}}<span>{{.Map.ModeNote}}</span></p>{{end}}</div>
+<div class="dash-source-foot">{{range .Retired}}<p class="dash-retired">{{.}}</p>
+{{end}}{{if .Map.ModeNote}}<p>{{template "dash-svg" "info"}}<span>{{.Map.ModeNote}}</span></p>{{end}}</div>
 </div>
 <div class="dash-wires" aria-hidden="true">
 <svg class="dash-split" viewBox="0 0 100 100" preserveAspectRatio="none" fill="none">

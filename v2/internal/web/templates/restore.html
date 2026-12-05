@@ -11,7 +11,7 @@
 {{if .FYMode}}{{range .Mirrors}}<p>The backup of {{.FY}} is in this folder: <code class="rs-path">{{.Path}}</code></p>
 {{end}}{{else}}<p>The backup is in this folder: <code class="rs-path">{{.MirrorPath}}</code></p>
 {{end}}<p>The old versions are in this folder: <code class="rs-path">{{.OlderCopies}}</code></p>
-<p>Each folder <code>&lt;YYYY-MM-DD_HHmm&gt;_&lt;FY&gt;</code> (or <code>&lt;YYYY-MM-DD_HHmm&gt;</code> in whole-drive mode) holds the old versions of the files that the backup at that time changed or deleted. It is not a full copy. AAM Backup removes the folders that are older than {{.RetentionDays}} days.</p>
+<p class="rs-info">Each folder <code>&lt;YYYY-MM-DD_HHmm&gt;_&lt;FY&gt;</code> (or <code>&lt;YYYY-MM-DD_HHmm&gt;</code> in whole-drive mode) holds the old versions of the files that the backup at that time changed or deleted. It is not a full copy. AAM Backup removes the folders that are older than {{.RetentionDays}} days.</p>
 <h3>How To Restore</h3>
 <ol>
 <li>Open File Explorer on any office computer. Paste the path in the address bar.</li>
