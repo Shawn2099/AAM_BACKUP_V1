@@ -347,11 +347,17 @@ func (j *Journal) Known(p, sha string) bool {
 	return false
 }
 
-// RenamedTo returns the names a file that was at path p is at after the renames the journal records up
-// to time t (inclusive): it follows chains of renames, and a folder rename moves the files under it. p
-// itself is not returned, and a failed rename moves nothing. The result is empty if p was never renamed
-// away. Only names are tracked, not whether a file still lives there: callers compare content.
-func (j *Journal) RenamedTo(p string, t time.Time) []string {
+// RenamedTo returns the names the content that sat at path p at time from is at after the renames the
+// journal records in (from, t]: it follows chains of renames, and a folder rename moves the files under
+// it. p itself is not returned, and a failed rename moves nothing. The result is empty if that content
+// was never renamed away. Only names are tracked, not whether a file still lives there: callers compare
+// content.
+//
+// from must be when the content was last seen at p (the ledger's last_seen), not the start of the
+// journal. A Word-style save renames the old file away and writes the new content at p; following p from
+// the start would follow the old file and miss the later rename of the new content. Starting at the
+// time the content was last seen is by path and time, so it needs no content record for each rename.
+func (j *Journal) RenamedTo(p string, from, t time.Time) []string {
 	failed := map[int64]bool{}
 	for _, r := range j.Recs {
 		if r.Op == OpDone && r.Err != "" {
@@ -360,7 +366,7 @@ func (j *Journal) RenamedTo(p string, t time.Time) []string {
 	}
 	names := []string{p}
 	for _, r := range j.Recs {
-		if r.Op != OpRename || r.T.After(t) || failed[r.Seq] {
+		if r.Op != OpRename || !r.T.After(from) || r.T.After(t) || failed[r.Seq] {
 			continue
 		}
 		for i, n := range names {
