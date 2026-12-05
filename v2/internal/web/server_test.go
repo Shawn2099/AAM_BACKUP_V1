@@ -56,6 +56,7 @@ func srvSpecRoutes() []route {
 	return []route{
 		{Pattern: "GET /health", Access: accessPublic},
 		{Pattern: "GET /static/app.css", Access: accessPublic},
+		{Pattern: "GET /static/favicon.svg", Access: accessPublic},
 		{Pattern: "GET /{$}", Access: accessViewer},
 		{Pattern: "GET /login", Access: accessPublic},
 		{Pattern: "POST /login", Access: accessPublic},
@@ -374,13 +375,14 @@ func srvRunRow(t *testing.T, row srvRow) *srvEnv {
 	return e
 }
 
-// srvGateSweep asserts every spec route under every session: /health and /static/app.css are reached,
+// srvGateSweep asserts every spec route under every session: /health and the static files are reached,
 // every other route answers code (and body, when set).
 func srvGateSweep(t *testing.T, e *srvEnv, code int, body string) {
 	t.Helper()
 	for _, r := range srvSpecRoutes() {
 		method, path := srvConcrete(r.Pattern)
-		exempt := r.Pattern == "GET /health" || r.Pattern == "GET /static/app.css"
+		exempt := r.Pattern == "GET /health" || r.Pattern == "GET /static/app.css" ||
+			r.Pattern == "GET /static/favicon.svg"
 		for _, s := range srvAllSess {
 			want := srvCell{code: code, body: body}
 			if exempt {
@@ -405,6 +407,10 @@ func TestWEB201_GetHealth(t *testing.T) {
 
 func TestWEB202_GetStaticCSS(t *testing.T) {
 	srvRunRow(t, srvRow{pattern: "GET /static/app.css", cells: srvAllReach})
+}
+
+func TestWEB202_GetFavicon(t *testing.T) {
+	srvRunRow(t, srvRow{pattern: "GET /static/favicon.svg", cells: srvAllReach})
 }
 
 func TestWEB203_GetRoot(t *testing.T) {

@@ -296,6 +296,8 @@ func DoneMessage(done string) string {
 		return "Saved. The open problems of the turned-off destination are closed."
 	case "run_now":
 		return "AAM Backup started the run."
+	case "verify_now":
+		return "AAM Backup started the weekly check."
 	}
 	return ""
 }

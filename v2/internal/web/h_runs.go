@@ -146,6 +146,8 @@ func runsHandler(d ServerDeps) http.Handler {
 			page.Filters = append(page.Filters, runsFilter{Label: destHeading(n), Href: targetFilterHref(n),
 				Current: filter != nil && *filter == n})
 		}
+		// The store lists by id. A missed backup is written later than its time, so order by the time shown.
+		slices.SortStableFunc(runs, func(a, b store.Run) int { return shownTime(b).Compare(shownTime(a)) })
 		for _, run := range runs {
 			page.Rows = append(page.Rows, runRowOf(run))
 		}
@@ -159,14 +161,19 @@ func runsHandler(d ServerDeps) http.Handler {
 	})
 }
 
+// shownTime is the time a backup is listed under: its start, or its planned time if it did not start.
+func shownTime(r store.Run) time.Time {
+	if r.StartedAt != nil {
+		return *r.StartedAt
+	}
+	return r.ScheduledFor
+}
+
 // runRowOf builds one runs-list line. The problem column is the catalogue title (a code the catalogue does
 // not know is shown as it is stored) or, without a fault, the number of skipped files.
 func runRowOf(r store.Run) runRow {
 	d := parseDetail(r.DetailJSON)
-	when := r.ScheduledFor
-	if r.StartedAt != nil {
-		when = *r.StartedAt
-	}
+	when := shownTime(r)
 	row := runRow{
 		ID:     r.ID,
 		When:   formatIST(when),

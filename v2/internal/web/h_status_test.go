@@ -505,6 +505,21 @@ func hstFirstN(ids []int64, n int) []int64 {
 	return ids[:n]
 }
 
+// A missed backup is written later than its planned time, so its id is higher than that of a later
+// backup. The list is ordered by the time shown, not by id.
+func TestWEB709_RunsListOrderByShownTime(t *testing.T) {
+	cfg, _ := hstConfig(t, "fy", true)
+	e := hstEnv(t, cfg, srvNow.Add(-48*time.Hour))
+	newer := hstAddRun(t, e.env, hstRun{Status: string(status.Success), Started: srvNow.Add(-time.Hour)})
+	older := hstAddRun(t, e.env, hstRun{Status: string(status.Success), Started: srvNow.Add(-3 * time.Hour)})
+
+	rec := hstGet(t, e, "/runs")
+	hstWantCode(t, rec, "/runs", http.StatusOK)
+	if got, want := hstRunLinks(rec.Body.String()), []int64{newer, older}; !reflect.DeepEqual(got, want) {
+		t.Errorf("runs list ids = %v, want %v (newest time first)", got, want)
+	}
+}
+
 // ---- WEB-710: runs list target filter ---------------------------------------
 
 // WEB-710: the target filter of GET /runs takes ” (all) or an enabled target and nothing else

@@ -375,8 +375,10 @@ type destCard struct {
 	LastGood string
 	Next     string
 	Check    string
-	Backup   bool // show "Run backup now"
-	Verify   bool // show "Verify now"
+	Backup   bool   // show "Run backup now"
+	Verify   bool   // show "Verify now"
+	Wire     string // state of the line into the card
+	Planned  string // text on that line: "Next 20:00", "Manual only" or ""
 }
 
 // wire is one SVG path; Class is its state ("ok", "warn", "bad", "run", "none", "manual").
@@ -385,30 +387,15 @@ type wire struct {
 	Class string
 }
 
-// wireLabel is the chip on a branch. Pos is a CSS class name for its height.
-type wireLabel struct {
-	Pos  string
-	Chip chip
-	Time string
-}
-
 type mapView struct {
-	Path      string
+	PathParts []string // the source path, cut after each backslash so that it wraps there
 	ModeNote  string
 	Sources   []sourceRow
-	FanHeight int
 	FanClass  string
-	Fan       []wire
-	Split     []wire
-	Labels    []wireLabel
+	Fan       []wire // one line from each folder to the junction
+	Split     []wire // one line from the junction to each destination
 	Dests     []destCard
 }
-
-// Heights of the source rows in the fan drawing; app.css gives the rows the same size.
-const (
-	fanRow = 80
-	fanGap = 12
-)
 
 var wireRank = map[string]int{"none": 0, "manual": 1, "ok": 2, "run": 3, "warn": 4, "bad": 5}
 
@@ -505,7 +492,7 @@ func destCardOf(cfg *config.Config, now time.Time, f destFacts, hero Hero, runs 
 
 func buildMap(cfg *config.Config, now time.Time, facts []destFacts, hero Hero, runs []store.Run,
 	backup, audit []runNowView) mapView {
-	m := mapView{Path: cfg.Source.Path}
+	m := mapView{PathParts: strings.SplitAfter(cfg.Source.Path, `\`)}
 	switch cfg.Source.Mode {
 	case fy.ModeWholeDrive:
 		m.ModeNote = "AAM Backup copies the whole folder."
@@ -545,9 +532,7 @@ func buildMap(cfg *config.Config, now time.Time, facts []destFacts, hero Hero, r
 	}
 
 	n := len(keys)
-	m.FanHeight = n*fanRow + (n-1)*fanGap
 	m.FanClass = "dash-n" + strconv.Itoa(min(n, 3))
-	mid := strconv.Itoa(m.FanHeight / 2)
 	for i, k := range keys {
 		class := "none"
 		for _, r := range hero.Rows {
@@ -563,8 +548,8 @@ func buildMap(cfg *config.Config, now time.Time, facts []destFacts, hero Hero, r
 				}
 			}
 		}
-		y := strconv.Itoa(fanRow/2 + i*(fanRow+fanGap))
-		m.Fan = append(m.Fan, wire{D: "M0 " + y + " C32 " + y + " 28 " + mid + " 60 " + mid, Class: class})
+		x := strconv.Itoa((2*i + 1) * 50 / n) // the middle of the folder's column
+		m.Fan = append(m.Fan, wire{D: "M" + x + " 0 C" + x + " 28 50 12 50 40", Class: class})
 	}
 
 	has := func(list []runNowView, t string) bool {
@@ -582,31 +567,26 @@ func buildMap(cfg *config.Config, now time.Time, facts []destFacts, hero Hero, r
 			Chip: chip{"", "off", "Not set up"}}}, m.Dests...)
 	}
 
-	// One branch per set-up destination; the drawing is 400 high and stretched to the height of the cards.
-	for i, c := range m.Dests {
+	// One line per destination card, to the middle of its column.
+	for i := range m.Dests {
+		c := &m.Dests[i]
+		x := strconv.Itoa((2*i + 1) * 50 / len(m.Dests))
 		if c.Missing {
-			continue
-		}
-		f := byTarget[c.Target]
-		y, pos := 200, "dash-mid"
-		if len(m.Dests) == 2 {
-			y, pos = 100+i*200, []string{"dash-top", "dash-bottom"}[i]
-		}
-		class := wireClass(f, f.Worst)
-		m.Split = append(m.Split, wire{D: "M0 200 C55 200 35 " + strconv.Itoa(y) + " 100 " + strconv.Itoa(y), Class: class})
-		label := wireLabel{Pos: pos, Chip: c.Chip}
-		switch {
-		case f.Off:
-		case f.Manual:
-			if class == "manual" {
-				label.Chip = chip{"run", "", "Manual only"}
-			}
-		default:
-			if next := nextBackup(cfg, f.Target, now); !next.IsZero() {
-				label.Time = next.In(buildinfo.IST()).Format("15:04")
+			c.Wire = "none"
+		} else {
+			f := byTarget[c.Target]
+			c.Wire = wireClass(f, f.Worst)
+			switch {
+			case f.Off:
+			case f.Manual:
+				c.Planned = "Manual only"
+			default:
+				if next := nextBackup(cfg, f.Target, now); !next.IsZero() {
+					c.Planned = "Next " + next.In(buildinfo.IST()).Format("15:04")
+				}
 			}
 		}
-		m.Labels = append(m.Labels, label)
+		m.Split = append(m.Split, wire{D: "M50 0 C50 28 " + x + " 12 " + x + " 40", Class: c.Wire})
 	}
 	return m
 }

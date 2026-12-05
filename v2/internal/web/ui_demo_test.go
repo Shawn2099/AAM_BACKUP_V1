@@ -17,6 +17,7 @@ import (
 
 	"aam/internal/config"
 	"aam/internal/core/sched"
+	"aam/internal/setup"
 	"aam/internal/store"
 	"aam/internal/testsupport/tempenv"
 )
@@ -88,9 +89,19 @@ func TestUIDemoServer(t *testing.T) {
 		Runner:    &srvRunner{},
 		Jobs:      sched.Jobs,
 		Restart:   func() error { return nil },
-		Now:       time.Now,
-		Log:       logger,
-		Rand:      rand.Reader,
+		// Made-up results, so that the two test buttons show their result page.
+		CheckNow: func(context.Context) []setup.CheckResult {
+			return []setup.CheckResult{
+				{ID: "NAS folder", State: "PASS", Message: "AAM Backup can read and write the NAS folder."},
+				{ID: "Cloud bucket", State: "WARN", Message: "The demo does not contact the cloud.", Fix: "No action."},
+			}
+		},
+		SendTestMail: func(context.Context) []setup.CheckResult {
+			return []setup.CheckResult{{ID: "Email", State: "PASS", Message: "Demo: no email was sent."}}
+		},
+		Now:  time.Now,
+		Log:  logger,
+		Rand: rand.Reader,
 	})
 	if err != nil {
 		t.Fatal(err)

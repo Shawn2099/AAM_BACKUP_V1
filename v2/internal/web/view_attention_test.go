@@ -720,6 +720,7 @@ func TestWEB430_DoneMessages(t *testing.T) {
 		{"retire_folder", "Saved. AAM Backup no longer backs up this folder. The backup is kept."},
 		{"extend_final", "Saved. AAM Backup backs up this year for 7 more days."},
 		{"run_now", "AAM Backup started the run."},
+		{"verify_now", "AAM Backup started the weekly check."},
 	}
 	for _, c := range known {
 		if got := DoneMessage(c.done); got != c.want {

@@ -17,7 +17,7 @@ import (
 //go:embed templates/*.html
 var templateFS embed.FS
 
-//go:embed static/app.css
+//go:embed static/app.css static/favicon.svg
 var staticFS embed.FS
 
 // pageFiles maps each page name to its body template file.
@@ -118,6 +118,9 @@ type messageData struct {
 // writeMessage writes m with its status code through the shared layout. If the template cannot be
 // rendered, the status code and the title still go out as plain text.
 func writeMessage(w http.ResponseWriter, m message) {
+	if m.LinkHref == "" {
+		m.LinkHref, m.LinkText = "/status", "Back to the dashboard"
+	}
 	body, err := renderPage("message", messageData{
 		layoutData: layoutData{Title: m.Title},
 		Lines:      m.Lines,

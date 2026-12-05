@@ -43,7 +43,7 @@ func gateFrom(ctx context.Context) (gateState, bool) {
 // gateExempt reports whether a path skips the setup gate (17 s5.2). Only the path is checked, so a
 // wrong method on /health still gets the mux's 405.
 func gateExempt(path string) bool {
-	return path == "/health" || path == staticCSSPath
+	return path == "/health" || path == staticCSSPath || path == "/static/favicon.svg"
 }
 
 // setupGate is step 5: not set up -> 503, broken settings or session key -> 500, else the state is

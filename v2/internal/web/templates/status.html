@@ -54,34 +54,25 @@
 </section>
 {{end}}<section class="dash-map" aria-label="Where your files go">
 {{if or .BackupRuns .AuditRuns}}<div class="sr-only"><h2 id="run-title">Destinations</h2></div>
-{{end}}<div class="dash-grid">
-<div class="dash-source">
-<div class="dash-source-head">
-<p class="dash-path">{{.Map.Path}}</p>
+{{end}}<div class="dash-source">
 <h2>The main server</h2>
-</div>
-<ul class="dash-folders">
+<p class="dash-path">{{range $i, $p := .Map.PathParts}}{{if $i}}<wbr>{{end}}{{$p}}{{end}}{{if .Map.ModeNote}} · {{.Map.ModeNote}}{{end}}</p>
+{{range .Retired}}<p class="dash-retired">{{.}}</p>
+{{end}}<ul class="dash-folders {{.Map.FanClass}}">
 {{range .Map.Sources}}<li><strong>{{.Name}}</strong>{{if .Note}}<span>{{.Note}}</span>{{end}}</li>
 {{end}}</ul>
-<div class="dash-source-foot">
-{{if .Map.ModeNote}}<p>{{.Map.ModeNote}}</p>
-{{end}}{{range .Retired}}<p class="dash-retired">{{.}}</p>
-{{end}}</div>
-</div>
-<div class="dash-wires dash-fan">
-<svg class="{{.Map.FanClass}}" viewBox="0 0 60 {{.Map.FanHeight}}" preserveAspectRatio="none" fill="none" aria-hidden="true">
+<svg class="dash-fan {{.Map.FanClass}}" viewBox="0 0 100 40" preserveAspectRatio="none" fill="none" aria-hidden="true">
 {{range .Map.Fan}}<path class="dash-wire {{.Class}}" d="{{.D}}" vector-effect="non-scaling-stroke"/>
 {{end}}</svg>
-</div>
-<div class="dash-wires dash-split">
-<svg viewBox="0 0 100 400" preserveAspectRatio="none" fill="none" aria-hidden="true">
+<span class="dash-junction" aria-hidden="true"></span>
+<svg class="dash-split" viewBox="0 0 100 40" preserveAspectRatio="none" fill="none" aria-hidden="true">
 {{range .Map.Split}}<path class="dash-wire {{.Class}}" d="{{.D}}" vector-effect="non-scaling-stroke"/>
-{{end}}<path class="dash-junction" d="M0 200h0" vector-effect="non-scaling-stroke"/>
-</svg>
-{{range .Map.Labels}}<p class="dash-label {{.Pos}}">{{template "dash-chip" .Chip}}{{if .Time}}<span>{{.Time}}</span>{{end}}</p>
-{{end}}</div>
-<div class="dash-dests">
-{{range .Map.Dests}}<article class="card dash-dest{{if .Off}} dash-off{{end}}">
+{{end}}</svg>
+</div>
+<div class="dash-dests{{if eq (len .Map.Dests) 1}} dash-one{{end}}">
+{{range .Map.Dests}}<div class="dash-col">
+<p class="dash-drop {{.Wire}}">{{if .Planned}}<span>{{.Planned}}</span>{{else}}<span class="sr-only">No planned time</span>{{end}}</p>
+<article class="card dash-dest{{if .Off}} dash-off{{end}}">
 <div class="group{{if .Off}} off{{end}}">
 <div class="page-head">
 <h3 class="group-title">{{.Name}}</h3>
@@ -89,7 +80,7 @@
 </div>
 {{if .Missing}}<p class="muted">The NAS is not set up. AAM Backup does not copy files to a NAS.</p>
 {{else}}<ul class="rows">
-{{range .Rows}}<li class="row {{.Colour}}"><span class="row-label">{{.Label}}</span>: <span class="row-text">{{.Text}}</span>{{if .DataAge}} <span class="muted">{{.DataAge}}</span>{{end}} {{template "dash-chip" .Chip}}</li>
+{{$many := gt (len .Rows) 1}}{{range .Rows}}<li class="row {{.Colour}}"><span class="row-label">{{.Label}}</span>: <span class="row-text">{{.Text}}</span>{{if .DataAge}}<span class="row-age">{{.DataAge}}</span>{{end}}{{if $many}} {{template "dash-chip" .Chip}}{{end}}</li>
 {{end}}</ul>
 <p class="dash-facts">{{if .LastGood}}<span>Last good backup: <strong>{{.LastGood}}</strong></span>{{end}}{{if .Next}}<span>Next backup: <strong>{{.Next}}</strong></span>{{end}}{{if .Check}}<span>Last weekly check: {{.Check}}</span>{{end}}</p>
 {{end}}{{if or .Backup .Verify}}<div class="actions">
@@ -104,8 +95,8 @@
 {{end}}</div>
 {{end}}</div>
 </article>
-{{end}}</div>
 </div>
+{{end}}</div>
 {{if .Other}}<div class="card group">
 <h2 class="group-title">Open problems</h2>
 <ul class="rows">
@@ -131,7 +122,6 @@
 {{end}}</tbody>
 </table>
 </section>
-<div class="dash-bottom-grid">
 <section class="card" aria-labelledby="recent-title">
 <div class="page-head">
 <h2 id="recent-title">Last backups</h2>
@@ -142,10 +132,5 @@
 {{end}}</ul>
 {{else}}<p class="muted">No backups yet.</p>
 {{end}}</section>
-<section class="card" aria-labelledby="reports-title">
-<h2 id="reports-title">Reports</h2>
-<p><a href="/reports">See the weekly and monthly reports</a></p>
-</section>
-</div>
 <footer class="muted">AAM Backup {{.Version}} · Last updated {{.Updated}}</footer>
 {{end}}

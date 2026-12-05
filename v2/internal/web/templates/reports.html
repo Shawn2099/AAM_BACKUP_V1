@@ -9,14 +9,14 @@
 <section id="weekly" class="card" aria-labelledby="weekly-title">
 <h2 id="weekly-title">Weekly</h2>
 {{if .Weekly}}<ul class="rp-list">
-{{range .Weekly}}<li><span class="rp-label">{{.Label}}</span> <span class="actions"><a class="rp-link" href="/reports/weekly/{{.ID}}.html" aria-label="Open the report: {{.Label}}">Open</a> <a class="rp-link" href="/reports/weekly/{{.ID}}.csv" aria-label="CSV file: {{.Label}}">CSV</a></span></li>
+{{range .Weekly}}<li><span class="rp-label">{{.Label}}</span> <span class="actions"><a class="rp-link" href="/reports/weekly/{{.ID}}.html" target="_blank" rel="noopener" aria-label="Open the report: {{.Label}}">Open</a> <a class="rp-link" href="/reports/weekly/{{.ID}}.csv" aria-label="CSV file: {{.Label}}">CSV</a></span></li>
 {{end}}</ul>
 {{else}}<p class="muted">No weekly period has ended yet.</p>
 {{end}}</section>
 <section id="monthly" class="card" aria-labelledby="monthly-title">
 <h2 id="monthly-title">Monthly</h2>
 {{if .Monthly}}<ul class="rp-list">
-{{range .Monthly}}<li><span class="rp-label">{{.Label}}</span> <span class="actions"><a class="rp-link" href="/reports/monthly/{{.ID}}.html" aria-label="Open the report: {{.Label}}">Open</a> <a class="rp-link" href="/reports/monthly/{{.ID}}.csv" aria-label="CSV file: {{.Label}}">CSV</a></span></li>
+{{range .Monthly}}<li><span class="rp-label">{{.Label}}</span> <span class="actions"><a class="rp-link" href="/reports/monthly/{{.ID}}.html" target="_blank" rel="noopener" aria-label="Open the report: {{.Label}}">Open</a> <a class="rp-link" href="/reports/monthly/{{.ID}}.csv" aria-label="CSV file: {{.Label}}">CSV</a></span></li>
 {{end}}</ul>
 {{else}}<p class="muted">No monthly period has ended yet.</p>
 {{end}}</section>

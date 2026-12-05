@@ -452,7 +452,7 @@ var settingGroupTable = []settingGroup{
 			func(c *config.Config, v string) { c.NightWindow.End = v }),
 	}},
 	{ID: "jobs", Title: "Weekly check and reports", Fields: []settingField{
-		intField("jobs.audit_max_hours", "Weekly check: time limit (hours)", "The time limit of the weekly check. "+hintHours, 1, 23,
+		intField("jobs.audit_max_hours", "Weekly check: time limit (hours)", "Use a whole number of hours from 1 to 23. AAM Backup stops the weekly check when this time ends.", 1, 23,
 			func(c *config.Config) int { return c.Jobs.AuditMaxHours },
 			func(c *config.Config, v int) { c.Jobs.AuditMaxHours = v }),
 		hint(checkField("jobs.weekly_report", "Send the weekly report",

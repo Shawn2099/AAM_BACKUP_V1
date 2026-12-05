@@ -26,35 +26,25 @@
 </section>
 <section class="dash-map" aria-label="Where your files go">
 <div class="sr-only"><h2 id="run-title">Destinations</h2></div>
-<div class="dash-grid">
 <div class="dash-source">
-<div class="dash-source-head">
-<p class="dash-path">D:\Accounts</p>
 <h2>The main server</h2>
-</div>
-<ul class="dash-folders">
+<p class="dash-path">D:\<wbr>Accounts · AAM Backup copies only FY folders.</p>
+<p class="dash-retired">FY25-26: AAM Backup does not back up this folder. Someone copies old years by hand.</p>
+<ul class="dash-folders dash-n1">
 <li><strong>FY26-27</strong><span>This year</span></li>
 </ul>
-<div class="dash-source-foot">
-<p>AAM Backup copies only FY folders.</p>
-<p class="dash-retired">FY25-26: AAM Backup does not back up this folder. Someone copies old years by hand.</p>
-</div>
-</div>
-<div class="dash-wires dash-fan">
-<svg class="dash-n1" viewBox="0 0 60 80" preserveAspectRatio="none" fill="none" aria-hidden="true">
-<path class="dash-wire bad" d="M0 40 C32 40 28 40 60 40" vector-effect="non-scaling-stroke"/>
+<svg class="dash-fan dash-n1" viewBox="0 0 100 40" preserveAspectRatio="none" fill="none" aria-hidden="true">
+<path class="dash-wire bad" d="M50 0 C50 28 50 12 50 40" vector-effect="non-scaling-stroke"/>
 </svg>
-</div>
-<div class="dash-wires dash-split">
-<svg viewBox="0 0 100 400" preserveAspectRatio="none" fill="none" aria-hidden="true">
-<path class="dash-wire bad" d="M0 200 C55 200 35 100 100 100" vector-effect="non-scaling-stroke"/>
-<path class="dash-wire ok" d="M0 200 C55 200 35 300 100 300" vector-effect="non-scaling-stroke"/>
-<path class="dash-junction" d="M0 200h0" vector-effect="non-scaling-stroke"/>
+<span class="dash-junction" aria-hidden="true"></span>
+<svg class="dash-split" viewBox="0 0 100 40" preserveAspectRatio="none" fill="none" aria-hidden="true">
+<path class="dash-wire bad" d="M50 0 C50 28 25 12 25 40" vector-effect="non-scaling-stroke"/>
+<path class="dash-wire ok" d="M50 0 C50 28 75 12 75 40" vector-effect="non-scaling-stroke"/>
 </svg>
-<p class="dash-label dash-top"><span class="status-chip bad"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Failed</span><span>20:00</span></p>
-<p class="dash-label dash-bottom"><span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span><span>18:00</span></p>
 </div>
 <div class="dash-dests">
+<div class="dash-col">
+<p class="dash-drop bad"><span>Next 20:00</span></p>
 <article class="card dash-dest">
 <div class="group">
 <div class="page-head">
@@ -62,7 +52,7 @@
 <span class="status-chip bad"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Failed</span>
 </div>
 <ul class="rows">
-<li class="row red"><span class="row-label">FY26-27 (this year)</span>: <span class="row-text">Protected</span> <span class="muted">Last backup 13 h ago (a backup runs every 24 h)</span> <span class="status-chip bad"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Failed</span></li>
+<li class="row red"><span class="row-label">FY26-27 (this year)</span>: <span class="row-text">Protected</span><span class="row-age">Last backup 13 h ago (a backup runs every 24 h)</span></li>
 </ul>
 <p class="dash-facts"><span>Last good backup: <strong>17 Nov, 20:00</strong></span><span>Next backup: <strong>18 Nov, 20:00</strong></span></p>
 <div class="actions">
@@ -77,6 +67,9 @@
 </div>
 </div>
 </article>
+</div>
+<div class="dash-col">
+<p class="dash-drop ok"><span>Next 18:00</span></p>
 <article class="card dash-dest">
 <div class="group">
 <div class="page-head">
@@ -84,7 +77,7 @@
 <span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span>
 </div>
 <ul class="rows">
-<li class="row green"><span class="row-label">FY26-27 (this year)</span>: <span class="row-text">Protected</span> <span class="muted">Last backup 15 h ago (a backup runs every 24 h)</span> <span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span></li>
+<li class="row green"><span class="row-label">FY26-27 (this year)</span>: <span class="row-text">Protected</span><span class="row-age">Last backup 15 h ago (a backup runs every 24 h)</span></li>
 </ul>
 <p class="dash-facts"><span>Last good backup: <strong>17 Nov, 18:00</strong></span><span>Next backup: <strong>18 Nov, 18:00</strong></span></p>
 <div class="actions">
@@ -135,7 +128,6 @@
 </tbody>
 </table>
 </section>
-<div class="dash-bottom-grid">
 <section class="card" aria-labelledby="recent-title">
 <div class="page-head">
 <h2 id="recent-title">Last backups</h2>
@@ -149,11 +141,6 @@
 <li><span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span> <a href="/runs/1">The NAS · FY26-27: Completed</a> <span class="muted">15 Nov, 20:00</span></li>
 </ul>
 </section>
-<section class="card" aria-labelledby="reports-title">
-<h2 id="reports-title">Reports</h2>
-<p><a href="/reports">See the weekly and monthly reports</a></p>
-</section>
-</div>
 <footer class="muted">AAM Backup test · Last updated 09:30:00 IST</footer>
 
 </main>

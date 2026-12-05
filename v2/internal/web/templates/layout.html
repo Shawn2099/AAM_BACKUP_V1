@@ -6,12 +6,13 @@
 {{if .Refresh}}<meta http-equiv="refresh" content="{{.Refresh}}">
 {{end}}<title>{{.Title}} - AAM Backup</title>
 <link rel="stylesheet" href="/static/app.css">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 </head>
 <body>
 <header class="top">
 <span class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 4.500-3.500 7.500-8 9-4.500-1.500-8-4.500-8-9V6z"/></svg>AAM Backup</span>
 {{if .Nav}}<nav aria-label="Main">
-{{range .Nav}}<a href="{{.Href}}"{{if or (eq .Label $.Title) (and (eq .Href "/runs") (ge (len $.Title) 7) (eq (slice $.Title 0 7) "Backup "))}} aria-current="page"{{end}}>{{.Label}}</a>
+{{range .Nav}}<a href="{{.Href}}"{{if or (eq .Label $.Title) (and (eq .Href "/runs") (ge (len $.Title) 7) (eq (slice $.Title 0 7) "Backup ")) (and (eq .Href "/settings") (eq $.Title "Choose a folder"))}} aria-current="page"{{end}}>{{.Label}}</a>
 {{end}}</nav>
 <form method="post" action="/logout" class="logout">
 <button type="submit">Log out</button>

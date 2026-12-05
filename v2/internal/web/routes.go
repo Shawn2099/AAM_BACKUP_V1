@@ -25,6 +25,7 @@ func routeTable(d ServerDeps) []route {
 	return []route{
 		{Pattern: "GET /health", Access: accessPublic, Handler: healthHandler(d)},
 		{Pattern: "GET /static/app.css", Access: accessPublic, Handler: staticCSSHandler()},
+		{Pattern: "GET /static/favicon.svg", Access: accessPublic, Handler: faviconHandler()},
 
 		// GET /{$}: the root only. A plain "GET /" would also catch unknown paths.
 		{Pattern: "GET /{$}", Access: accessViewer, Handler: http.HandlerFunc(rootRedirect)},
