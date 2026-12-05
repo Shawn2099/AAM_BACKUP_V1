@@ -102,9 +102,11 @@ Owner's 2.1.1 list (2026-12-05). 2.1 already did the WORDING (ASD-STE100 rewrite
 10. A night missed because the server was off gets the AAM-RUN-03 "time limit" title (`v2/internal/notify/notify.go:618-622`, faultCodeForRun). Use AAM-RUN-06 or a "server was off" code when `!schedule.QueuedInTime`. Mind P201 and P225 (night counting).
 11. `aam status` shows "next due <tomorrow>" during the 3-minute startup grace when a catch-up is pending. The wording is misleading; say that a catch-up is pending.
 12. Email review of the 2026-12-05 scenario runs: two mails with the same subject per event (one per year folder): put the year in the subject or merge per destination.
-13. A NAS repaired by the next backup (files deleted, moved or changed on the NAS) sends nothing; the weekly report could say "N files repaired on the NAS".
-14. "The NAS did not start" mail shows the NAS IP address (jargon); the AAM-CLD-04 cloud-key mail names a support command (aam set-secret).
+13. A NAS repaired by the next backup (files deleted, moved or changed on the NAS) sends nothing. The weekly report gives the total count of files the NAS backup had to copy or fix, with their locations (folder paths) if possible. It does not need to tell a repair from a staff change.
+14. "The NAS did not start" mail: drop the NAS IP address. The AAM-CLD-04 cloud-key mail names a support command (aam set-secret); move that command to a support note.
 15. Check on the trial box which mail a real cloud outage sends: in the simulator a removed bucket folder gave AAM-CLD-04 "Cloud key missing or invalid" (likely a simulator artefact; see also #33).
+
+Owner 2026-12-05: all items above are in scope for 2.1.1, together with the UI/UX layout and content work (see P279).
 
 Order: 2, 3, 4, 5, 6 (by what the client sees most). Start after the client has used 2.1 for 1-2 weeks.
 
