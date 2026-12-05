@@ -28,6 +28,11 @@ State: **missing** (not there), **partly** (data or logic exists, not shown or n
 | C14 | Settings shows source mode and weekly check nights | S1 | not on the page | missing |
 | C15 | Files in the last backup per FY folder on the source card | D screens | stored per backup, not on the status page | partly |
 | C16 | PROGRESS 2.1.1 items 8 ("off" for early next-year folder), 9, 10, 11 | S1, H2, D5, E1 | see `docs/PROGRESS.md` | missing |
+| C17 | Fault texts that say "run details" and "latest runs" must say "Backup history" | cards, E1 | `core/faults/catalog.go` AUD-01, SYS-03 | missing |
+| C21 | DST-15 says "year folders"; the glossary says "FY folders" | D18, E1 | `core/faults/catalog.go` DST-15 | missing |
+| C18 | First backup progress as size copied of total | D10 | not checked | check |
+| C19 | Dashboard states with their own headline (source, destination, FY folder, overdue, stopped) | D17 to D26 | one status page; not checked per state | check |
+| C20 | Confirm step ("Press this button?") before each decision | P1, D8 | buttons post at once (`decisions.html`) | missing |
 
 ## Look and page technology
 

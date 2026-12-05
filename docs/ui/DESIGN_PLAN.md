@@ -20,7 +20,7 @@ Kept from the Visual Map: colours, rounded cards, navy source card, wires, headl
 
 ### Map rules
 - Source card: "The main server", the source folder path, then one row per FY folder (name and state). A closed FY folder is grey, "Closed, kept safe", with no wire.
-- January to March: 2 open FY folders × 2 destinations = 4 wires. Each wire ends at its destination card. Each destination card also lists each FY folder with icon and word.
+- January to March: 2 open FY folders. Their wires join at one junction, then one branch goes to each destination card (owner, 2026-12-05; replaces 4 separate wires). Each destination card also lists each FY folder with icon and word.
 - Wire states: green "Safe", amber "Needs attention", red "Failed", grey dashed "Off" or "Not backed up yet". Each wire label has a word and the schedule time. A manual-only destination has a blue dashed wire, "Manual only".
 - Phone: wires are hidden. The destination cards carry the same words per FY folder.
 - Scoreboard: one row per destination. A day shows the **worst** result of its FY folders. Each day is a link to the backup history (no click scripts). Cell words: Safe, Attention, Failed, Off, Not planned, Next.
@@ -28,12 +28,14 @@ Kept from the Visual Map: colours, rounded cards, navy source card, wires, headl
 
 ## 2. Screens and states
 
+**Now 44 screens:** `SCENARIOS.md` is the current screen list (D17 to D26 and L3 added, not yet approved). The words are in `SCREEN_SPECS.md`.
+
 Each row is one Stitch screen. Existing screens stay.
 
 | # | Screen | What it shows |
 |---|---|---|
 | D1 | Dashboard: all good | 1 FY folder. **Base design, approve first** |
-| D2 | Dashboard: January to March | 2 FY folders, 4 wires |
+| D2 | Dashboard: January to March | 2 FY folders, joined wires |
 | D3 | Dashboard: NAS did not start, 4 nights | "Needs your action" |
 | D4 | Dashboard: cloud failed, then solved | amber note, "Solved" line |
 | D5 | Dashboard: main server was off | missed night, backup caught up |
