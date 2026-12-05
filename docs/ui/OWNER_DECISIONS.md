@@ -20,6 +20,9 @@
 12. **Real dashboard:** the owner rejected the redesigns made in code: "i like the stitch one better so use that
     and refine on it". The product dashboard follows the Stitch screens. Features that the app does not have
     (for example email of a report) are left out.
+13. **Dashboard accepted** (2026-12-05) as the overall design. Owner: "lets fix this as the overal now polish it
+    and mkae it better, if possible a bit more attractive and better, pleasing". Polish only: same layout and
+    elements, no redesign, nothing cartoonish, a professional CA firm.
 
 ## Open
 - JavaScript and direct use of Stitch code (asked by the owner; answer given, decision open).

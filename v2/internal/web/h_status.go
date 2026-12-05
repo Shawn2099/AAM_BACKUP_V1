@@ -307,13 +307,13 @@ func StatusLines(ctx context.Context, db *store.DB, cfg *config.Config, now time
 	return lines, nil
 }
 
-// promptViews converts the prompts to the template form. The scope line is "<target> <fy>".
+// promptViews converts the prompts to the template form. The scope line is "The NAS · FY26-27".
 func promptViews(prompts []Prompt) []promptView {
 	out := make([]promptView, 0, len(prompts))
 	for _, p := range prompts {
 		pv := promptView{
 			Heading: p.Heading,
-			Scope:   joinParts(p.Target, p.FY),
+			Scope:   problemScope(p.Target, p.FY, time.Time{}),
 			Lines:   p.Lines,
 			Steps:   p.Steps,
 		}

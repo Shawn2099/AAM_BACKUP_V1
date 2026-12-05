@@ -266,7 +266,7 @@ func heldPrompts(in PromptInput, prev fy.FY) []Prompt {
 			Heading: "The final backup of " + name + " never worked",
 		}
 		if dl := in.Settings[store.KeyFinalDeadline(target, name)]; dl != "" {
-			p.Lines = append(p.Lines, "Deadline for the final backup: "+dl)
+			p.Lines = append(p.Lines, "Deadline for the final backup: "+humanDate(dl))
 		}
 		if last := newestRun(in.Runs, func(r store.Run) bool {
 			return r.Job == "backup" && r.Target == target && r.FY == name
@@ -280,6 +280,15 @@ func heldPrompts(in PromptInput, prev fy.FY) []Prompt {
 		out = append(out, p)
 	}
 	return out
+}
+
+// humanDate shows a stored date (YYYY-MM-DD) as "30 Apr 2027". A value that does not parse stays as it is.
+func humanDate(raw string) string {
+	d, err := fy.ParseDate(raw)
+	if err != nil {
+		return raw
+	}
+	return d.Start().Format("2 Jan 2006")
 }
 
 // DoneMessage is the one-line confirmation for a known done value on /status (17 s6.7.3). The values

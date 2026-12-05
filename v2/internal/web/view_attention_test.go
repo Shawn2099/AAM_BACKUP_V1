@@ -529,7 +529,7 @@ func TestWEB424_HeldPrompt(t *testing.T) {
 		Button{Text: "Try for 7 more days", Kind: "extend_final", Target: "cloud", FY: attFY25},
 		Button{Text: "Accept and stop backing up this folder", Kind: "retire_folder", Target: "cloud", FY: attFY25},
 	)
-	if !strings.Contains(attText(p), "2026-11-27") {
+	if !strings.Contains(attText(p), "27 Nov 2026") {
 		t.Errorf("P5 lines lack the deadline; lines=%q", p.Lines)
 	}
 }

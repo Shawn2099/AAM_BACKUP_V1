@@ -122,7 +122,7 @@ func decisionsPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now
 	for _, h := range hist {
 		page.History = append(page.History, decisionRow{
 			Kind:      h.Kind,
-			Target:    h.Target,
+			Target:    destHeading(h.Target),
 			FY:        orDash(h.FY),
 			CreatedBy: h.CreatedBy,
 			CreatedAt: formatIST(h.CreatedAt),
