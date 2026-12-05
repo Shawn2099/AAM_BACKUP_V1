@@ -139,6 +139,7 @@ type ReportMail struct {
 
 // ReportResult carries the SMTP outcome of SendReport.
 type ReportResult struct {
+	Recipients   int // the number of addresses the email was for
 	Outcome      string
 	SMTPCode     int
 	AuthRejected bool
@@ -1198,6 +1199,7 @@ func (n *Notifier) SendReport(ctx context.Context, r ReportMail) (ReportResult, 
 		return ReportResult{Outcome: string(mail.FAILED_PERM), Err: "nil config"}, nil
 	}
 	to := Recipients(cfg, "reports")
+	recipients := len(to)
 	if len(to) == 0 {
 		return ReportResult{Outcome: string(mail.NO_RECIPIENTS)}, nil
 	}
@@ -1220,6 +1222,7 @@ func (n *Notifier) SendReport(ctx context.Context, r ReportMail) (ReportResult, 
 	n.recordMailResult(ctx, nil, "REPORT", "reports", r.Subject, &r.RunID, res)
 	n.updateBannerFromResult(ctx, res)
 	return ReportResult{
+		Recipients:   recipients,
 		Outcome:      string(res.Outcome),
 		SMTPCode:     res.SMTPCode,
 		AuthRejected: res.AuthRejected,

@@ -185,6 +185,9 @@ func TestEveryButtonAsAdminAndUser(t *testing.T) {
 			t.Fatalf("report run %s, %d emails sent; want SUCCESS and 1", st, sent)
 		}
 		w.do(t, hdViewer, get, "/report-email/weekly", nil, http.StatusOK, "Sent to ")
+		if got := w.runs(t, "weekly_report")[0].DetailJSON; !strings.Contains(got, `"report_recipients"`) {
+			t.Errorf("the run does not record its recipients: %s", got)
+		}
 		w.do(t, hdViewer, post, "/report-email/weekly", nil, http.StatusConflict, "less than 10 minutes ago")
 	})
 

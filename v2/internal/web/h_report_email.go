@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"aam/internal/config"
 	"aam/internal/core/faults"
 	"aam/internal/core/runner"
 	"aam/internal/core/status"
@@ -92,7 +91,7 @@ func reportEmailPostHandler(d ServerDeps) http.Handler {
 				return
 			}
 		}
-		_, err = d.Runner.Enqueue(r.Context(), runner.ManualRequest{Job: job, Actor: actorString(r)})
+		made, err := d.Runner.Enqueue(r.Context(), runner.ManualRequest{Job: job, Actor: actorString(r)})
 		switch {
 		case errors.Is(err, runner.ErrBusy):
 			writeReportMailRefused(w, http.StatusConflict, kind, busy)
@@ -102,13 +101,49 @@ func reportEmailPostHandler(d ServerDeps) http.Handler {
 		default:
 			log.Info("enqueue", "job", job, "actor", actorString(r))
 			audit(r.Context(), d.Store, log, actorOf(r), auditReportEm, kind, nil)
-			redirect(w, "/report-email/"+kind, http.StatusSeeOther)
+			to := "/report-email/" + kind
+			if len(made) > 0 && len(made[0].RowIDs) > 0 {
+				to += "?run=" + strconv.FormatInt(made[0].RowIDs[0], 10)
+			}
+			redirect(w, to, http.StatusSeeOther)
 		}
 	})
 }
 
+// requestedRun is the run that ?run= names (the one the person asked for), or the run that replaced it after a
+// failed try. Without a usable number it is the newest run of the job.
+func requestedRun(r *http.Request, db *store.DB, job string) (*store.Run, error) {
+	id, ok := parseRunID(r.URL.Query().Get("run"))
+	if !ok {
+		return latestRun(r, db, job)
+	}
+	var found *store.Run
+	for range 10 {
+		run, err := db.GetRun(r.Context(), id)
+		if errors.Is(err, store.ErrNotFound) || (err == nil && run.Job != job) {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		found = &run
+		var d struct {
+			Next int64 `json:"superseded_by"`
+		}
+		_ = json.Unmarshal([]byte(run.DetailJSON), &d)
+		if d.Next == 0 {
+			break
+		}
+		id = d.Next
+	}
+	if found == nil {
+		return latestRun(r, db, job)
+	}
+	return found, nil
+}
+
 // reportMailState is the words for the newest run of a report job.
-func reportMailState(run store.Run, cfg *config.Config) (state, line string) {
+func reportMailState(run store.Run) (state, line string) {
 	reason := ""
 	if run.StatusReason != nil {
 		reason = *run.StatusReason
@@ -125,7 +160,14 @@ func reportMailState(run store.Run, cfg *config.Config) (state, line string) {
 		if reason == report.NoteNotInstalled {
 			return "Not Sent", "AAM Backup was not installed in the period of the report."
 		}
-		n := len(notify.Recipients(cfg, "reports"))
+		var d struct {
+			N int `json:"report_recipients"`
+		}
+		_ = json.Unmarshal([]byte(run.DetailJSON), &d)
+		n := d.N
+		if n <= 0 {
+			return "Sent", "AAM Backup sent the report."
+		}
 		if n == 1 {
 			return "Sent", "Sent to 1 address."
 		}
@@ -155,7 +197,7 @@ func reportEmailPageHandler(d ServerDeps) http.Handler {
 			writeMessage(w, programErrorMessage())
 			return
 		}
-		run, err := latestRun(r, d.Store, job)
+		run, err := requestedRun(r, d.Store, job)
 		if err != nil {
 			log.Error("report_email", "kind", kind, "err", err.Error())
 			writeMessage(w, programErrorMessage())
@@ -167,7 +209,7 @@ func reportEmailPageHandler(d ServerDeps) http.Handler {
 		}
 		page := reportMailPage{layoutData: layoutFor(r.Context(), "Reports"), Heading: heading}
 		if run != nil {
-			page.State, page.Line = reportMailState(*run, cfg)
+			page.State, page.Line = reportMailState(*run)
 			page.When = formatIST(run.EnqueuedAt)
 			page.By = actorName(runActor(run.DetailJSON))
 			if page.State == "Waiting" || page.State == "Sending" {

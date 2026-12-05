@@ -28,13 +28,16 @@ func TestP281_ReportEmail(t *testing.T) {
 	hstWantContains(t, page(), "AAM Backup did not send this report yet.")
 
 	rec := post("weekly")
-	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/report-email/weekly" {
+	if rec.Code != http.StatusSeeOther || !strings.HasPrefix(rec.Header().Get("Location"), "/report-email/weekly?run=") {
 		t.Fatalf("POST: %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 	job := "weekly_report"
 	runs, err := e.env.DB.ListRuns(context.Background(), store.RunFilter{Job: &job})
 	if err != nil || len(runs) != 1 || runs[0].Trigger != "manual" || runActor(runs[0].DetailJSON) != "web:User" {
 		t.Fatalf("runs = %+v %v", runs, err)
+	}
+	if got := rec.Header().Get("Location"); got != "/report-email/weekly?run="+hdID(runs[0].ID) {
+		t.Errorf("POST goes to %q, not to the run that was asked for", got)
 	}
 	hstWantContains(t, page(), "Email Weekly Report", ">Waiting<", "by User", `http-equiv="refresh"`)
 	rec = post("weekly")
@@ -72,9 +75,6 @@ func TestP281_ReportEmailCooldown(t *testing.T) {
 }
 
 func TestP281_ReportMailState(t *testing.T) {
-	cfg, _ := hstConfig(t, "fy", false)
-	e := hdEnv(t, cfg, srvNow)
-	c := e.env.Config
 	fault, note := faults.CodeMAIL02, report.NoteNotInstalled
 	for _, tc := range []struct {
 		run         store.Run
@@ -83,12 +83,13 @@ func TestP281_ReportMailState(t *testing.T) {
 		{store.Run{Status: "QUEUED"}, "Waiting", "soon"},
 		{store.Run{Status: "QUEUED", Trigger: "retry"}, "Waiting", "tries again"},
 		{store.Run{Status: "RUNNING"}, "Sending", "now"},
-		{store.Run{Status: "SUCCESS"}, "Sent", "Sent to 1 address."},
+		{store.Run{Status: "SUCCESS", DetailJSON: `{"report_recipients":1}`}, "Sent", "Sent to 1 address."},
+		{store.Run{Status: "SUCCESS"}, "Sent", "AAM Backup sent the report."},
 		{store.Run{Status: "SUCCESS", StatusReason: &note}, "Not Sent", "not installed"},
 		{store.Run{Status: "FAILED", FaultCode: &fault}, "Not Sent", fault},
 		{store.Run{Status: "ABANDONED"}, "Not Sent", "stopped"},
 	} {
-		state, line := reportMailState(tc.run, c)
+		state, line := reportMailState(tc.run)
 		if state != tc.state || !strings.Contains(line, tc.line) {
 			t.Errorf("%s: %q %q, want %q with %q", tc.run.Status, state, line, tc.state, tc.line)
 		}
@@ -120,4 +121,15 @@ func p281EndedReport(t *testing.T, e *hdE, age int) {
 	e.env.Clock.Set(srvNow.Add(-time.Duration(age) * time.Minute))
 	defer e.env.Clock.Set(srvNow)
 	attAddRun(t, e.env, attRun{vwRun: vwRun{Job: "weekly_report", Status: "SUCCESS", Started: srvNow, Sched: srvNow}})
+}
+
+// The status page tells about the run that was asked for, also when a newer scheduled report ran after it.
+func TestP281_ReportStatusShowsTheRequestedRun(t *testing.T) {
+	cfg, _ := hstConfig(t, "fy", false)
+	e := hdEnv(t, cfg, srvNow)
+	rec := hdDo(t, e, hdViewer, http.MethodPost, "/report-email/weekly", hdFormHdr, "")
+	asked := rec.Header().Get("Location")
+	p281EndedReport(t, e, 1)
+	body := hdDo(t, e, hdViewer, http.MethodGet, asked, nil, "").Body.String()
+	hstWantContains(t, body, "Waiting")
 }

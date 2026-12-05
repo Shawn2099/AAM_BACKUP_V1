@@ -124,7 +124,7 @@ func TestLabWiring_NamesPathsConfigTargets(t *testing.T) {
 		t.Fatalf("CloudTarget = %T root %q kind %q; want the bucket stand-in", ct, ct.Root(), ct.Kind())
 	}
 
-	clk := ClockChecker(s.Now)
+	clk := ClockChecker(s.Now, "")
 	if clk.URL != s.NettimeURL || clk.URLFallback != "" {
 		t.Fatalf("ClockChecker: URL %q fallback %q", clk.URL, clk.URLFallback)
 	}
