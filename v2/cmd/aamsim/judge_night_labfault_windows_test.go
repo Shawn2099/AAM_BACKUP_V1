@@ -3,11 +3,14 @@
 package main
 
 import (
+	"io"
+	"os"
 	"testing"
 	"time"
 
 	"aam/internal/sim/journal"
 	"aam/internal/sim/labdb"
+	"aam/internal/sim/labfile"
 	"aam/internal/sim/naswarm"
 )
 
@@ -62,7 +65,38 @@ func TestLabStreak(t *testing.T) {
 	if s.decide(5) {
 		t.Fatal("a third in a row must stay a difference")
 	}
+	s.good() // a NAS night that ended well
 	if !s.decide(7) {
-		t.Fatal("a lab night after a gap is lab again")
+		t.Fatal("a lab night after a good night is lab again")
 	}
+	// A NAS that runs every second night (nights 8 and 10 have no NAS run and never call decide): a lab
+	// fault on night 9 and again on night 11 with no good NAS night between is a regression, not the cold
+	// address.
+	if s.decide(9) {
+		t.Fatal("night 9 follows night 7 with no good NAS night between: a difference")
+	}
+	if s.decide(11) {
+		t.Fatal("night 11: still no good NAS night: a difference")
+	}
+}
+
+func TestLabStreakMemoryFiles(t *testing.T) {
+	c := &controller{plan: labfile.Plan{Results: t.TempDir()}, logw: io.Discard}
+	if s := c.loadLabStreak("nas"); s.Active {
+		t.Fatal("a missing file is a fresh memory")
+	}
+	if err := os.WriteFile(c.labStreakPath("nas"), []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := c.loadLabStreak("nas")
+	if !s.Active || s.decide(5) {
+		t.Fatal("an unreadable memory must be taken as a lab night already seen: the candidate is a difference")
+	}
+	// A good NAS night after a saved candidate clears it; a good night with nothing saved changes nothing.
+	c.saveLabStreak("nas", labStreak{Day: 3, Lab: true, Active: true})
+	c.labNightGood("nas")
+	if s := c.loadLabStreak("nas"); s.Active {
+		t.Fatal("a good NAS night must break the streak")
+	}
+	c.labNightGood("cloud")
 }

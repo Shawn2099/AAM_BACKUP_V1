@@ -4,7 +4,9 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -84,12 +86,15 @@ func labColdLogin(target string, rows []labdb.RowTiming, recs []journal.Rec) boo
 	return refused > 0
 }
 
-// labStreak is the memory of the lab-fault nights of a lane's NAS: a lab fault on two nights in a row is not
-// taken as the cold address (it comes at every second power-on at most); it is a difference, so a credential
-// or product regression cannot hide as INVALID every night.
+// labStreak is the memory of the lab-fault nights of a lane's NAS: a lab fault again before any NAS night
+// ended well is not taken as the cold address (the address is cold at most every second power-on, and a good
+// night comes between); it is a difference, so a credential or product regression cannot hide as INVALID every
+// night. Only a NAS night that ran and ended SUCCESS breaks the streak: nights on which the NAS does not run
+// (a schedule every second night, a server off) do not count either way.
 type labStreak struct {
-	Day int  `json:"day"` // the last night with a lab-fault candidate
-	Lab bool `json:"lab"` // ... and whether it was taken as lab
+	Day    int  `json:"day"`    // the last night with a lab-fault candidate
+	Lab    bool `json:"lab"`    // ... and whether it was taken as lab
+	Active bool `json:"active"` // a candidate was seen and no NAS night has ended well since
 }
 
 // decide says whether night n's candidate is taken as lab, and updates the memory. The same night asked again
@@ -98,13 +103,41 @@ func (s *labStreak) decide(n int) bool {
 	if s.Day == n {
 		return s.Lab
 	}
-	lab := s.Day != n-1
-	s.Day, s.Lab = n, lab
+	lab := !s.Active
+	s.Day, s.Lab, s.Active = n, lab, true
 	return lab
 }
 
+// good records a NAS night that ran and ended SUCCESS.
+func (s *labStreak) good() { s.Active = false }
+
 func (c *controller) labStreakPath(target string) string {
 	return filepath.Join(c.plan.Results, "labfault-"+target+".json")
+}
+
+// loadLabStreak reads the memory. A missing file is a fresh one. A file that cannot be read or parsed is
+// taken as "a lab night already happened" (the next candidate is a difference): never a reset to lab.
+func (c *controller) loadLabStreak(target string) labStreak {
+	b, err := os.ReadFile(c.labStreakPath(target))
+	if errors.Is(err, fs.ErrNotExist) {
+		return labStreak{}
+	}
+	var s labStreak
+	if err == nil {
+		err = json.Unmarshal(b, &s)
+	}
+	if err != nil {
+		c.logf("lab fault memory %s: %v (taken as a lab night already seen)", target, err)
+		return labStreak{Active: true}
+	}
+	return s
+}
+
+func (c *controller) saveLabStreak(target string, s labStreak) {
+	b, _ := json.Marshal(s)
+	if err := os.WriteFile(c.labStreakPath(target), b, 0o644); err != nil {
+		c.logf("lab fault memory %s: not saved: %v", target, err)
+	}
 }
 
 // labFaultNight asks labColdLogin and the streak rule about night n.
@@ -112,15 +145,23 @@ func (c *controller) labFaultNight(n int, target string, in nightJudgment) bool 
 	if !labColdLogin(target, in.Rows, in.J.Recs) {
 		return false
 	}
-	var s labStreak
-	if b, err := os.ReadFile(c.labStreakPath(target)); err == nil {
-		_ = json.Unmarshal(b, &s)
-	}
+	s := c.loadLabStreak(target)
 	lab := s.decide(n)
-	if b, err := json.Marshal(s); err == nil {
-		_ = os.WriteFile(c.labStreakPath(target), b, 0o644)
-	}
+	c.saveLabStreak(target, s)
 	return lab
+}
+
+// labNightGood records that the target's night ran and ended well.
+func (c *controller) labNightGood(target string) {
+	if target != "nas" {
+		return
+	}
+	s := c.loadLabStreak(target)
+	if !s.Active {
+		return
+	}
+	s.good()
+	c.saveLabStreak(target, s)
 }
 
 func (c *controller) judgeGapPath(target string) string {
@@ -165,6 +206,9 @@ func (c *controller) judgeNight(n int, t *timeline.Target, in nightJudgment) boo
 	// still checked for nothing lost, but the day's expectation need not name it, it does not count towards
 	// the gap, and the day is invalid evidence rather than a difference.
 	labFault := failed && !in.NoRun && c.labFaultNight(n, target, in)
+	if !failed && !in.NoRun {
+		c.labNightGood(target)
+	}
 	var (
 		res     *judge.Result
 		nl      *judge.Ledger

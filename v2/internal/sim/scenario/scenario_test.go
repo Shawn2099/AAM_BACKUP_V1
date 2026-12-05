@@ -235,13 +235,28 @@ func TestL02OutageWindows(t *testing.T) {
 	if len(spans) != 1 {
 		t.Fatalf("off spans = %v, want one", spans)
 	}
-	cut := s.DayDate(4).Add(2*time.Hour + 10*time.Minute)
-	if !spans[0].From.After(cut) || !spans[0].To.Equal(s.DayDate(7).Add(10*time.Hour)) {
-		t.Errorf("off span %v..%v: must start after the power cut at %v and end day 7 10:00", spans[0].From, spans[0].To, cut)
+	if !spans[0].From.Equal(s.DayDate(4).Add(2*time.Hour+30*time.Minute)) || !spans[0].To.Equal(s.DayDate(7).Add(10*time.Hour)) {
+		t.Errorf("off span %v..%v: want day 4 02:30 to day 7 10:00", spans[0].From, spans[0].To)
 	}
+	cuts := 0
 	for _, e := range s.Events {
 		if e.Actor == "server" && e.Event == "on" {
 			t.Errorf("explicit `server on` found: the off state's end is the on")
+		}
+		if e.Actor == "server" && e.Event == "power_cut" {
+			cuts++
+			// A timed cut hits no running backup (runs end in minutes); the cut must wait for the NAS transfer.
+			if e.Day != 3 || e.ParamString("after_step", "") != "S7a" || e.ParamString("target", "") != "nas" {
+				t.Errorf("power_cut %+v: want day 3 triggered by the start of the NAS transfer (S7a)", e)
+			}
+		}
+	}
+	if cuts != 1 {
+		t.Errorf("power cuts = %d, want 1", cuts)
+	}
+	for _, x := range s.Expectations {
+		if x.Day == 4 && (x.Statuses["nas"] != "ABANDONED" || x.Statuses["cloud"] != "SUCCESS") {
+			t.Errorf("day 4 statuses = %v, want nas ABANDONED, cloud SUCCESS", x.Statuses)
 		}
 	}
 	for day := 4; day <= 7; day++ {

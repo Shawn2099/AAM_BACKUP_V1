@@ -15,3 +15,5 @@ Open questions (not decided by the documents; the lane plays the behaviour of th
 
 1. An FY26-27 edit after the night of 1 April is never backed up (retired, P13, no mail). The harness judge has no retired-year rule, so such an edit is not played. A judge rule is needed to test it.
 2. The 30 April deadline (P84, P218) is not reached in this lane because the final backup is clean on 1 April. A variant with the old year's final failing (NAS unreachable from 1 April) would exercise the hold on 2 May.
+
+Known, accepted (owner 2026-12-05): a Tally session held overnight from 31 March when 1 April is not a working day, or a `tally_overnight` event on 1 April, can lock old-year files over the final backup. No current lane hits it.
