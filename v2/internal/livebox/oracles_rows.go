@@ -278,6 +278,11 @@ func RowsChecks(ctx context.Context, db *store.DB, day PlannedDay, now time.Time
 	var r5Exp, r5Obs, r5Viol []string
 	for _, job := range []string{"maintenance", "weekly_report", "monthly_report"} {
 		v, e, o := matchPassRows(job, dk, filterPasses(day.Passes, job), runs)
+		if isReportJobName(job) {
+			// 2.1 #56 (issue #102, GO-ROWS-05): a report whose mail failed has up to 6 retry rows. The chain is
+			// judged here; GO-ROWS-06 records it.
+			v, e, o = matchReportRows(job, dk, filterPasses(day.Passes, job), runs, now)
+		}
 		r5Viol = append(r5Viol, v...)
 		r5Exp = append(r5Exp, e...)
 		r5Obs = append(r5Obs, o...)
@@ -301,6 +306,7 @@ func RowsChecks(ctx context.Context, db *store.DB, day PlannedDay, now time.Time
 		c5.Evidence = []string{fmt.Sprintf("%s: maintenance detail_json has no clock key", dk)}
 	}
 	out = append(out, c5)
+	out = append(out, CheckReportRetryChain(dk, runs, now))
 	return out, nil
 }
 

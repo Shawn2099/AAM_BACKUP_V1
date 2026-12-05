@@ -32,6 +32,9 @@ type MailRules struct {
 	ReportRcpts   []string    // config reports recipients (M5)
 	InjectionDays []time.Time // scenario days with injected problems (M2)
 	Outages       []Window    // outages whose catch-up window is checked by M4; none in S14 or A2R
+	// IgnoreCodes are incident fault codes whose mails are left out of every rule: the dev PC has no shadow copy
+	// service, so it raises AAM-SNP-01 on the third night, which is the environment and not the product (-lb.dev).
+	IgnoreCodes []string
 }
 
 // m3ProblemLimit is the M3 limit: at most this many ACTION and WARNING mails per sim day.
@@ -112,6 +115,11 @@ func MailChecks(ctx context.Context, db *store.DB, day PlannedDay, rules MailRul
 	var sent []store.Notification
 	for _, n := range all {
 		if n.Outcome == "SENT" {
+			if n.IncidentKey != nil && len(rules.IgnoreCodes) > 0 {
+				if inc, ierr := cache.incident(*n.IncidentKey); ierr == nil && inc != nil && containsString(rules.IgnoreCodes, inc.FaultCode) {
+					continue
+				}
+			}
 			sent = append(sent, n)
 		}
 	}

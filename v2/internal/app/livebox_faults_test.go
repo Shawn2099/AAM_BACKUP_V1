@@ -425,7 +425,7 @@ func (l *lbLane) recoveryJudge() error {
 		return err
 	}
 	for _, inc := range open {
-		if inc.Kind == "ACTION" {
+		if inc.Kind == "ACTION" && !containsLbCode(l.ignoreCodes(), inc.FaultCode) {
 			bad = append(bad, "still open: "+inc.Key)
 		}
 	}

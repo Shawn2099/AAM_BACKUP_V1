@@ -71,6 +71,7 @@ var (
 	lbRcloneSrc = flag.String("lb.rclone-src", "", "path of the pinned rclone.exe to copy into the lane (default: v2\\third_party\\rclone\\v1.76.0)")
 	lbInject    = flag.String("lb.inject", "", "guard events, comma separated YYYY-MM-DD=kind (mass_delete, shrink, wipe), applied to the configured FY folder")
 	lbDrainMin  = flag.Int("lb.drain-minutes", 10, "real-time cap of one drain; longer is a harness FAIL")
+	lbMode      = flag.String("lb.mode", "fy", "source.mode of the lane: fy (year folders, the S14 lane) or whole_drive (the whole-drive lane, six days)")
 	lbSinkHours = flag.Int("lb.sink-rotate-hours", 12, "real hours after which the SMTP sink is replaced")
 )
 
@@ -158,7 +159,7 @@ func (s *lbSinks) mails() []smtpsink.Mail {
 
 // lbConf is the parsed flag set.
 type lbConf struct {
-	Lane, Stamp, Root, ExpCommit, ProdRootsRaw, NASHost, Seed, RcloneSrc string
+	Lane, Stamp, Root, ExpCommit, ProdRootsRaw, NASHost, Seed, RcloneSrc, Mode string
 	Start                                                                fy.Date
 	Days, Retention, LargeMB, Scale                                      int
 	Dev, Resume                                                          bool
@@ -173,7 +174,7 @@ var lbLaneRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,16}$`)
 func lbParseFlags() (lbConf, error) {
 	c := lbConf{
 		Lane: *lbLaneFlag, Stamp: *lbStamp, Root: *lbRoot, ExpCommit: *lbExpCommit, ProdRootsRaw: *lbProdRoots,
-		NASHost: *lbNASHost, Seed: *lbSeed, RcloneSrc: *lbRcloneSrc,
+		NASHost: *lbNASHost, Seed: *lbSeed, RcloneSrc: *lbRcloneSrc, Mode: *lbMode,
 		Days: *lbDays, Retention: *lbRetention, LargeMB: *lbLargeMB, Scale: *lbScale,
 		Dev: *lbDev, Resume: *lbResume,
 		DrainCap:  time.Duration(*lbDrainMin) * time.Minute,
@@ -190,6 +191,9 @@ func lbParseFlags() (lbConf, error) {
 	c.Start = d
 	if c.Days < 1 {
 		return c, errors.New("-lb.days must be >= 1")
+	}
+	if c.Mode != "fy" && c.Mode != "whole_drive" {
+		return c, fmt.Errorf("-lb.mode %q must be fy or whole_drive", c.Mode)
 	}
 	if c.Retention < 7 || c.Retention > 3650 {
 		return c, errors.New("-lb.retention-days must be 7..3650 (nas.versions_retention_days)")
@@ -329,7 +333,7 @@ func lbConfigTOML(c lbConf, e *lbEnv) string {
 firm_name = "Livebox Lane"
 
 [source]
-mode = "fy"
+mode = %q
 path = %s
 
 [fy]
@@ -383,7 +387,7 @@ healthcheck_url = ""
 [dashboard]
 listen = "127.0.0.1:8443"
 public_url = "https://livebox.invalid:8443/"
-`, q(e.SrcDir), lbBucketName, q(e.NASPath), lbNASUser, c.Retention, lbWoLMAC, lbWoLBroadcast,
+`, c.Mode, q(e.SrcDir), lbBucketName, q(e.NASPath), lbNASUser, c.Retention, lbWoLMAC, lbWoLBroadcast,
 		lbSMTPUser, lbSMTPUser, lbSMTPUser, lbReportsAddr)
 }
 

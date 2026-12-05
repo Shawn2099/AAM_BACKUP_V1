@@ -585,3 +585,23 @@ func TestLBSAF18_PrefixSiblingIsNotUnder(t *testing.T) {
 	c.SandboxPaths["evidence"] = saftLane + `2\evidence`
 	saftWant(t, c, "S-GO-2", SafetyRefuse)
 }
+
+// S-GO-4 in the whole-drive lane (2.1 LB): the seeded Client_### folders pass, anything else still refuses, and a
+// year-mode lane gets no such allowance.
+func TestLBSAF04_S4WholeDriveLeaves(t *testing.T) {
+	c := saftBaseline(t)
+	c.WholeDrive = true
+	c.FYLeaves = []string{"Client_000", "Client_011", "Large", "Late", "FY26-27"}
+	saftWant(t, c, "S-GO-4", SafetyOK)
+
+	saftCases(t, "S-GO-4", SafetyRefuse, []struct {
+		name string
+		mut  func(*SafetyContext)
+	}{
+		{"year mode gets no Client_ allowance", func(c *SafetyContext) { c.WholeDrive = false; c.FYLeaves = []string{"Client_000"} }},
+		{"a folder that is neither", func(c *SafetyContext) { c.FYLeaves = []string{"Client_000", "Documents"} }},
+		{"a year before the start", func(c *SafetyContext) { c.FYLeaves = []string{"FY25-26"} }},
+		{"Client_ with the wrong digits", func(c *SafetyContext) { c.FYLeaves = []string{"Client_1"} }},
+		{"a folder named like a client but not one", func(c *SafetyContext) { c.FYLeaves = []string{"Clientele"} }},
+	})
+}

@@ -16,6 +16,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -48,6 +49,9 @@ type lbState struct {
 	RetKnown bool                 `json:"ret_known"`
 	LastReal string               `json:"last_real_update"`
 	Seeded   map[string]bool      `json:"seeded"`
+	// NASNotGood: the last nas backup occurrence did not have all passes good, so AAM left the NAS on (GO-SPY-01
+	// awake rule of the whole-drive lane). Kept here so it carries over a resume.
+	NASNotGood bool `json:"nas_not_good,omitempty"`
 }
 
 type lbMailRow struct {
@@ -85,6 +89,8 @@ type lbLane struct {
 
 	faults map[string]string // YYYY-MM-DD -> fault name
 	flt    *lbFault          // the fault active today
+
+	wholeSnap map[string]livebox.TreeSnapshot // whole-drive lane: the mirrors before the blocked nights
 }
 
 func (l *lbLane) add(cs ...livebox.Check) {
@@ -217,6 +223,7 @@ func (l *lbLane) safetyContext(now time.Time) livebox.SafetyContext {
 		ProgramDataAAM:        `C:\ProgramData\AAM`,
 		FirstFY:               fy.Of(e.Conf.Start.Start().Add(12 * time.Hour)).Name(),
 		FYLeaves:              leaves,
+		WholeDrive:            e.Conf.Mode == "whole_drive",
 		AppConfigPath:         e.Paths.Config(),
 		LaneConfigPath:        e.Paths.Config(),
 		RcloneExePath:         e.LaneRclone,
@@ -421,7 +428,15 @@ func (l *lbLane) instant(evs []livebox.Event, limit time.Time) error {
 	}
 	wake, shut := 0, 0
 	prevUDP := false
+	foundAwake, probed := false, false
+	nasAddr := net.JoinHostPort(e.BoxIP, "445")
 	for _, c := range calls {
+		// The first probe of the NAS before any magic packet tells whether the occurrence found it awake.
+		if !probed && c.Surface == "SendUDP" {
+			probed = true
+		} else if !probed && c.Surface == "Dial" && c.Name == nasAddr {
+			probed, foundAwake = true, strings.HasPrefix(c.Result, "awake:")
+		}
 		l.spyRows = append(l.spyRows, map[string]any{"day": l.dayKey, "at": c.At.Format(time.RFC3339), "surface": c.Surface, "name": c.Name, "args": c.Args, "result": c.Result})
 		switch {
 		case c.Surface == "SendUDP" && strings.HasPrefix(c.Result, "magic packet"):
@@ -459,10 +474,14 @@ func (l *lbLane) instant(evs []livebox.Event, limit time.Time) error {
 		}
 		occ := livebox.NASOccurrence{
 			Job: ev.Job, Target: "nas", Day: l.dayKey, ShutdownAfterBackup: e.Cfg.NAS.ShutdownAfterBackup,
-			WokeByUs: wake > 0, WakeCalls: wake, ShutdownCalls: shut,
+			WokeByUs: wake > 0, WakeCalls: wake, ShutdownCalls: shut, FoundAwake: foundAwake,
 		}
 		for _, r := range rows {
 			occ.PassStatuses = append(occ.PassStatuses, r.Status)
+		}
+		if ev.Job == livebox.JobBackup {
+			occ.AfterNotGood = l.st.NASNotGood
+			l.st.NASNotGood = !livebox.AllPassesGood(ev.Job, occ.PassStatuses)
 		}
 		l.nasOccs = append(l.nasOccs, occ)
 	}
@@ -505,17 +524,15 @@ func (l *lbLane) probe(ev livebox.Event) {
 	if _, werr := l.ev.WriteStatus(l.dayKey, name, []byte(body)); werr != nil {
 		l.harnessFail("write status snapshot: %v", werr)
 	}
-	rows := 0
-	for _, tgt := range []string{livebox.TargetCloud, livebox.TargetNAS} {
-		rows += 1 + l.passCount[tgt] // the whole-drive row and one row per FY pass
-	}
+	// Year mode shows one row per year pass of a target and no whole-drive row (P212, #38).
+	rows := livebox.ExpectedHeroRows(false, 2, l.passCount)
 	now := e.Clock.Now()
 	l.add(livebox.CheckStatusFetch(code, body))
 	// On Day 0 at 09:00, nas has not had its first 21:01 backup yet; on Dec 31, maintenance creates the next FY
 	// at 06:00 after cloud's 02:01 backup, so the hero is not green until the next day's cloud backup.
 	isDec31 := l.day.Date.M == time.December && l.day.Date.D == 31
 	if !(l.dayIdx == 0 && name == "0900") && !isDec31 {
-		l.add(livebox.CheckStatusPage(code, body, rows, 2))
+		l.statusVerdict(code, body, rows, 2)
 	}
 
 	// Watchdog inputs as the product's overdue rule reads them.
@@ -569,6 +586,7 @@ func (l *lbLane) endOfDay() error {
 	ctx := l.ctx
 	now := e.Clock.Now()
 	planned := lbPlanned(l.day)
+	l.injectMails(&planned)
 
 	// Rows, metrics, FY.
 	cs, err := livebox.RowsChecks(ctx, e.DB, planned, now)
@@ -596,11 +614,14 @@ func (l *lbLane) endOfDay() error {
 		bare := strings.Trim(id, "<>")
 		sink = append(sink, livebox.SinkMail{MessageID: id, RcptTo: m.To}, livebox.SinkMail{MessageID: bare, RcptTo: m.To})
 	}
-	rules := livebox.MailRules{AlertRcpts: e.Cfg.Notifications.Alerts, ReportRcpts: e.Cfg.Notifications.Reports, InjectionDays: l.inject}
+	rules := livebox.MailRules{AlertRcpts: e.Cfg.Notifications.Alerts, ReportRcpts: e.Cfg.Notifications.Reports, InjectionDays: l.inject, IgnoreCodes: l.ignoreCodes()}
 	if cs, err = livebox.MailChecks(ctx, e.DB, planned, rules, sink); err != nil {
 		return fmt.Errorf("MailChecks: %w", err)
 	}
 	l.add(cs...)
+	if err := l.deletionResolvedCheck(); err != nil {
+		return err
+	}
 
 	// Trees.
 	if err := l.treeChecks(); err != nil {
@@ -609,7 +630,7 @@ func (l *lbLane) endOfDay() error {
 
 	// Spies, logs, lock, orphans.
 	l.add(
-		livebox.CheckNASOccurrences("GO-SPY-01", livebox.JobBackup, l.nasOccs),
+		l.spyCheck01(),
 		livebox.CheckNASOccurrences("GO-SPY-03", livebox.JobWeeklyAudit, l.nasOccs),
 		livebox.CheckWakePerPass(l.nasOccs),
 		livebox.CheckNASCallScope(l.nasCalls),
@@ -928,6 +949,7 @@ func TestLiveboxLane(t *testing.T) {
 		t: t, ctx: ctx, env: env, conf: conf, ev: ev, cal: cal,
 		st:         lbState{Frozen: map[string]*lbFrozen{}, Seeded: map[string]bool{}},
 		passCount:  map[string]int{},
+		wholeSnap:  map[string]livebox.TreeSnapshot{},
 		everActive: map[string]map[string]bool{livebox.TargetCloud: {}, livebox.TargetNAS: {}},
 	}
 	for k := range conf.Inject {
@@ -964,10 +986,13 @@ func TestLiveboxLane(t *testing.T) {
 		l.st.DaysDone = 0 // the first day of this process prints the passing safety rules again
 		t.Logf("resume after %s: continuing at day index %d of %d", last, startIdx, len(cal))
 	} else {
-		// A fresh lane: the user's first FY folder, seeded.
-		first := fy.Of(conf.Start.Start().Add(12 * time.Hour)).Name()
-		if _, err := livebox.SeedTree(filepath.Join(env.SrcDir, first), conf.Seed+":"+first, conf.Scale, time.Time{}); err != nil {
-			t.Fatalf("seed %s: %v", first, err)
+		// A fresh lane: the user's first FY folder, seeded; in whole-drive mode the source folder itself.
+		seedRoot, seedKey := filepath.Join(env.SrcDir, fy.Of(conf.Start.Start().Add(12*time.Hour)).Name()), fy.Of(conf.Start.Start().Add(12*time.Hour)).Name()
+		if conf.Mode == "whole_drive" {
+			seedRoot, seedKey = env.SrcDir, "whole"
+		}
+		if _, err := livebox.SeedTree(seedRoot, conf.Seed+":"+seedKey, conf.Scale, time.Time{}); err != nil {
+			t.Fatalf("seed %s: %v", seedKey, err)
 		}
 	}
 	l.versionsBefore = l.versionsNow()
@@ -994,7 +1019,11 @@ func TestLiveboxLane(t *testing.T) {
 		l.day, l.dayIdx, l.dayKey = cal[i], i, cal[i].Date.String()
 		l.resetDay()
 		realStart := time.Now()
-		runErr := l.runDay()
+		runDay := l.runDay
+		if conf.Mode == "whole_drive" {
+			runDay = l.runWholeDay
+		}
+		runErr := runDay()
 		if runErr != nil {
 			l.harnessFail("%v", runErr)
 			// Record the failing day's checks (not a day record: a resume repeats the day).
