@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 	"unicode"
@@ -44,9 +45,13 @@ type statusPage struct {
 	HeroClass  string    // colour class of the hero: "green", "amber" or "red"
 	Retired    []string
 	Prompts    []promptView
-	Problems   []problemView // open problems without a prompt, worst first
-	More       int           // problems left out; the page links to /decisions
-	Progress   []ProgressRow
+	Problems   []problemView  // open problems without a prompt, worst first
+	More       int            // problems left out; the page links to /decisions
+	Progress   []progressView // running and waiting jobs that no destination card shows
+	Today      string         // "Sat 5 Dec 2026", IST
+	CheckLine  string         // last weekly check per destination
+	Weekly     *report.Period // newest completed report periods, or nil
+	Monthly    *report.Period
 	BackupRuns []runNowView // "Run backup now" per target (17 s6.10); empty when every target is busy or has no backup row
 	AuditRuns  []runNowView // "Verify now" per target (17 s6.10); empty when every target is busy or has no audit row
 	Map        mapView
@@ -230,7 +235,7 @@ func statusPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now ti
 		Prompts:    promptViews(prompts),
 		Problems:   problems,
 		More:       more,
-		Progress:   BuildProgress(runs, now),
+		Today:      now.In(buildinfo.IST()).Format("Mon 2 Jan 2006"),
 		BackupRuns: backupRunNow(d, cfg, runs),
 		AuditRuns:  auditRunNow(d, cfg, runs),
 		Week:       buildWeek(cfg, now, facts, runs),
@@ -239,6 +244,17 @@ func statusPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now ti
 		Updated:    now.In(buildinfo.IST()).Format("15:04:05") + " IST",
 	}
 	page.Map = buildMap(cfg, now, facts, hero.Hero, runs, page.BackupRuns, page.AuditRuns)
+	page.CheckLine = checkLine(page.Map.Dests)
+	page.Progress = progressOf(now, runs, func(r store.Run) bool {
+		return !slices.ContainsFunc(page.Map.Dests, func(c destCard) bool { return c.Target == r.Target && !c.Missing })
+	})
+	weekly, monthly := completedReportPeriods(now, parseInstalledAt(settings[store.KeyInstalledAt]))
+	if len(weekly) > 0 {
+		page.Weekly = &weekly[0]
+	}
+	if len(monthly) > 0 {
+		page.Monthly = &monthly[0]
+	}
 	return page, nil
 }
 

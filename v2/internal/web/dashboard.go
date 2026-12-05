@@ -354,8 +354,10 @@ func dotted(parts ...string) string {
 
 // sourceRow is one folder line of the navy source card.
 type sourceRow struct {
-	Name string
-	Note string
+	Name  string
+	Note  string
+	Count string // "14,820 files · 182 GB" of the newest good backup of the folder, or ""
+	Wire  string // class of the line that leaves the folder
 }
 
 // destRow is one hero row on a destination card.
@@ -378,7 +380,17 @@ type destCard struct {
 	Backup   bool   // show "Run backup now"
 	Verify   bool   // show "Verify now"
 	Wire     string // state of the line into the card
-	Planned  string // text on that line: "Next 20:00", "Manual only" or ""
+	Pill     string // word on a line that is not plainly good, or ""
+	Place    string // "In the office" or "Away from the office"
+	OffText  string // "Off since ..." of a destination that is turned off
+	ShowRows bool   // a folder row needs attention: the rows show on the card, else under "More details"
+	Progress []progressView
+}
+
+// progressView is a running or waiting job. Max is 0 when no size is known.
+type progressView struct {
+	ProgressRow
+	Value, Max int64
 }
 
 // wire is one SVG path; Class is its state ("ok", "warn", "bad", "run", "none", "manual").
@@ -397,7 +409,8 @@ type mapView struct {
 	Dests     []destCard
 }
 
-var wireRank = map[string]int{"none": 0, "manual": 1, "ok": 2, "run": 3, "warn": 4, "bad": 5}
+// trunkRank orders the line classes for the line that a folder shares between the destinations.
+var trunkRank = map[string]int{"run": 5, "ok": 4, "manual": 3, "warn": 2, "bad": 1}
 
 func wireClass(f destFacts, c Colour) string {
 	switch {
@@ -459,7 +472,18 @@ func destCardOf(cfg *config.Config, now time.Time, f destFacts, hero Hero, runs 
 			row.Chip = notYetChip
 		}
 		c.Rows = append(c.Rows, row)
+		switch r.Colour {
+		case ColourOff:
+			c.OffText, _, _ = strings.Cut(r.Text, ":")
+		case ColourAmber, ColourRed:
+			c.ShowRows = true
+		}
 	}
+	c.Place = "Away from the office"
+	if f.Target == "nas" {
+		c.Place = "In the office"
+	}
+	c.Progress = progressOf(now, runs, func(r store.Run) bool { return r.Target == f.Target })
 	if g := latestGood(scope{target: f.Target, anyFY: true}, runs); g != nil && g.StartedAt != nil {
 		c.LastGood = shortTime(*g.StartedAt)
 	}
@@ -488,6 +512,70 @@ func destCardOf(cfg *config.Config, now time.Time, f destFacts, hero Hero, runs 
 		c.Check = when.In(buildinfo.IST()).Format("2 Jan") + ". " + runLabel(*check, parseDetail(check.DetailJSON))
 	}
 	return c
+}
+
+// progressOf is BuildProgress over the runs that keep selects, one row at a time, with the sizes for the bar.
+func progressOf(now time.Time, runs []store.Run, keep func(store.Run) bool) []progressView {
+	list := slices.Clone(runs)
+	sort.SliceStable(list, func(i, j int) bool { return list[i].ID < list[j].ID })
+	var out []progressView
+	for _, r := range list {
+		if !keep(r) {
+			continue
+		}
+		for _, row := range BuildProgress([]store.Run{r}, now) {
+			v := progressView{ProgressRow: row}
+			d := parseDetail(r.DetailJSON)
+			switch {
+			case !row.Running:
+			case d.FirstUpload != nil && d.FirstUpload.BytesTotal > 0:
+				v.Value, v.Max = d.FirstUpload.BytesDone, d.FirstUpload.BytesTotal
+			case d.Progress != nil && d.Progress.TotalBytes > 0:
+				v.Value, v.Max = d.Progress.Bytes, d.Progress.TotalBytes
+			}
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// folderCount is the size of a folder in its newest good backup, with the file rule of the reports (16 s6.3).
+// A value that no run stored is left out.
+func folderCount(sc scope, targets []destFacts, runs []store.Run) string {
+	var best *store.Run
+	for _, f := range targets {
+		sc.target = f.Target
+		g := latestGood(sc, runs)
+		if g != nil && g.StartedAt != nil && (best == nil || g.StartedAt.After(*best.StartedAt)) {
+			best = g
+		}
+	}
+	if best == nil || best.DestFiles == nil {
+		return ""
+	}
+	n := *best.DestFiles
+	if best.FilesTransferred != nil {
+		n += *best.FilesTransferred
+	}
+	if best.FilesDeleted != nil {
+		n -= *best.FilesDeleted
+	}
+	if n <= 0 {
+		return ""
+	}
+	text := faults.FormatCount(n) + " files"
+	if n == 1 {
+		text = "1 file"
+	}
+	var d struct {
+		DestSize *struct {
+			Bytes *int64 `json:"bytes"`
+		} `json:"dest_size"`
+	}
+	if json.Unmarshal([]byte(best.DetailJSON), &d) == nil && d.DestSize != nil && d.DestSize.Bytes != nil {
+		text += " · " + faults.FormatBytes(*d.DestSize.Bytes)
+	}
+	return text
 }
 
 func buildMap(cfg *config.Config, now time.Time, facts []destFacts, hero Hero, runs []store.Run,
@@ -528,6 +616,7 @@ func buildMap(cfg *config.Config, now time.Time, facts []destFacts, hero Hero, r
 		if k.kind != "fy" {
 			row = sourceRow{Name: "The whole folder"}
 		}
+		row.Count = folderCount(scope{fy: k.fy, anyFY: k.kind != "fy"}, facts, runs)
 		m.Sources = append(m.Sources, row)
 	}
 
@@ -543,13 +632,15 @@ func buildMap(cfg *config.Config, now time.Time, facts []destFacts, hero Hero, r
 				if f.Target != r.Target || untried(r, runs) {
 					continue
 				}
-				if c := wireClass(f, r.Colour); wireRank[c] > wireRank[class] {
+				// The shared line stays good when one destination gets the folder: a problem colours its own branch.
+				if c := wireClass(f, r.Colour); trunkRank[c] > trunkRank[class] {
 					class = c
 				}
 			}
 		}
-		x := strconv.Itoa((2*i + 1) * 50 / n) // the middle of the folder's column
-		m.Fan = append(m.Fan, wire{D: "M" + x + " 0 C" + x + " 28 50 12 50 40", Class: class})
+		y := strconv.Itoa((2*i + 1) * 50 / n) // the middle of the folder's row
+		m.Sources[i].Wire = class
+		m.Fan = append(m.Fan, wire{D: "M0 " + y + " C60 " + y + " 55 50 100 50", Class: class})
 	}
 
 	has := func(list []runNowView, t string) bool {
@@ -567,26 +658,24 @@ func buildMap(cfg *config.Config, now time.Time, facts []destFacts, hero Hero, r
 			Chip: chip{"", "off", "Not set up"}}}, m.Dests...)
 	}
 
-	// One line per destination card, to the middle of its column.
+	// One line per destination card, to the middle of its row.
 	for i := range m.Dests {
 		c := &m.Dests[i]
-		x := strconv.Itoa((2*i + 1) * 50 / len(m.Dests))
+		y := strconv.Itoa((2*i + 1) * 50 / len(m.Dests))
 		if c.Missing {
 			c.Wire = "none"
 		} else {
 			f := byTarget[c.Target]
 			c.Wire = wireClass(f, f.Worst)
-			switch {
-			case f.Off:
-			case f.Manual:
-				c.Planned = "Manual only"
-			default:
-				if next := nextBackup(cfg, f.Target, now); !next.IsZero() {
-					c.Planned = "Next " + next.In(buildinfo.IST()).Format("15:04")
-				}
-			}
 		}
-		m.Split = append(m.Split, wire{D: "M50 0 C50 28 " + x + " 12 " + x + " 40", Class: c.Wire})
+		switch c.Wire {
+		case "ok":
+		case "manual":
+			c.Pill = "Manual only"
+		default:
+			c.Pill = c.Chip.Word
+		}
+		m.Split = append(m.Split, wire{D: "M0 50 C35 50 38 " + y + " 100 " + y, Class: c.Wire})
 	}
 	return m
 }
@@ -594,9 +683,11 @@ func buildMap(cfg *config.Config, now time.Time, facts []destFacts, hero Hero, r
 // ---- This week --------------------------------------------------------------
 
 type weekDay struct {
-	Short string // "Mon"
-	Date  string // "11 Jan"
-	Today bool
+	Short  string // "Mon"
+	Date   string // "11 Jan"
+	Num    int    // day of the month
+	Today  bool
+	Future bool
 }
 
 type weekCell struct {
@@ -644,7 +735,8 @@ func buildWeek(cfg *config.Config, now time.Time, facts []destFacts, runs []stor
 	for i := range 7 {
 		d := monday.AddDate(0, 0, i)
 		days = append(days, d)
-		w.Days = append(w.Days, weekDay{Short: d.Format("Mon"), Date: d.Format("2 Jan"), Today: d.Equal(today)})
+		w.Days = append(w.Days, weekDay{Short: d.Format("Mon"), Date: d.Format("2 Jan"), Num: d.Day(),
+			Today: d.Equal(today), Future: d.After(today)})
 	}
 	w.Range = monday.Format("2 Jan") + " to " + days[6].Format("2 Jan 2006")
 	day := func(t time.Time) string { return t.In(ist).Format("2006-01-02") }
@@ -710,10 +802,11 @@ func planned(s schedule.Spec, d time.Time) bool {
 	return !last.Before(d)
 }
 
-// ---- last backups -----------------------------------------------------------
+// ---- last backups, weekly check, step boxes ---------------------------------
 
 type recentView struct {
 	Href string
+	Who  string // "The cloud · FY26-27"
 	Text string
 	When string
 	Chip chip
@@ -721,7 +814,7 @@ type recentView struct {
 
 const recentShown = 5
 
-// buildRecent lists the newest finished backups.
+// buildRecent lists the newest finished backup of each destination and folder, newest first.
 func buildRecent(runs []store.Run) []recentView {
 	var list []store.Run
 	for _, r := range runs {
@@ -731,26 +824,68 @@ func buildRecent(runs []store.Run) []recentView {
 	}
 	sort.SliceStable(list, func(i, j int) bool { return list[i].StartedAt.After(*list[j].StartedAt) })
 	var out []recentView
-	for _, r := range list[:min(len(list), recentShown)] {
-		text := destHeading(r.Target)
-		if r.FY != "" {
-			text += " · " + r.FY
+	seen := map[[2]string]bool{}
+	for _, r := range list {
+		k := [2]string{r.Target, r.FY}
+		if seen[k] || len(out) == recentShown {
+			continue
 		}
-		text += ": " + runLabel(r, parseDetail(r.DetailJSON))
+		seen[k] = true
+		who := destHeading(r.Target)
+		if r.FY != "" {
+			who += " · " + r.FY
+		}
+		text := runLabel(r, parseDetail(r.DetailJSON))
 		if r.FilesTransferred != nil && *r.FilesTransferred > 0 {
 			noun := " files copied"
 			if *r.FilesTransferred == 1 {
 				noun = " file copied"
 			}
-			text += ". " + faults.FormatCount(*r.FilesTransferred) + noun
+			text += " · " + faults.FormatCount(*r.FilesTransferred) + noun
 			if r.BytesTransferred != nil {
 				text += " (" + faults.FormatBytes(*r.BytesTransferred) + ")"
 			}
 		}
+		if r.EndedAt != nil {
+			if d := r.EndedAt.Sub(*r.StartedAt); d >= time.Minute {
+				text += " · Took " + ageText(d)
+			}
+		}
 		c, _ := weekResult(status.Status(r.Status))
 		out = append(out, recentView{
-			Href: "/runs/" + strconv.FormatInt(r.ID, 10), Text: text, When: shortTime(*r.StartedAt), Chip: c,
+			Href: "/runs/" + strconv.FormatInt(r.ID, 10), Who: who, Text: text, When: shortTime(*r.StartedAt), Chip: c,
 		})
 	}
 	return out
 }
+
+// checkLine is the last weekly check of every destination that has one, or "".
+func checkLine(cards []destCard) string {
+	var parts []string
+	for _, c := range cards {
+		if c.Check != "" {
+			parts = append(parts, c.Name+": "+c.Check)
+		}
+	}
+	return strings.Join(parts, " · ")
+}
+
+// numberedStep is one step box of an action card.
+type numberedStep struct {
+	N    int
+	Text string
+}
+
+func numbered(steps []string) []numberedStep {
+	var out []numberedStep
+	for i, s := range steps {
+		out = append(out, numberedStep{i + 1, s})
+	}
+	return out
+}
+
+// Numbered gives the template the step numbers.
+func (p problemView) Numbered() []numberedStep { return numbered(p.Steps) }
+
+// Numbered gives the template the step numbers.
+func (p promptView) Numbered() []numberedStep { return numbered(p.Steps) }

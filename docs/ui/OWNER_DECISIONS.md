@@ -17,5 +17,9 @@
 11. **Map wires:** no criss-cross. Each wire starts at the height of its FY folder name; keep the alignment clean.
     Design answer (waits for owner approval): the folder wires join into one, then split to the NAS and the cloud.
 
+12. **Real dashboard:** the owner rejected the redesigns made in code: "i like the stitch one better so use that
+    and refine on it". The product dashboard follows the Stitch screens. Features that the app does not have
+    (for example email of a report) are left out.
+
 ## Open
 - JavaScript and direct use of Stitch code (asked by the owner; answer given, decision open).
