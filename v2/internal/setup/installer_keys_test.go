@@ -46,7 +46,7 @@ func TestInstallerWizardKeysMatchAnswers(t *testing.T) {
 	}
 	for _, k := range []string{
 		"firm_name", "source_mode", "source_path", "cloud_bucket", "gcs_key_file",
-		"smtp_username", "smtp_password", "alerts", "admin_password",
+		"proxy", "smtp_host", "smtp_port", "smtp_username", "smtp_password", "alerts", "admin_password",
 	} {
 		if !found[k] {
 			t.Errorf("aam.iss does not write the answers key %q", k)
