@@ -65,13 +65,13 @@ func TestUIH2_AuditRunDetailReadable(t *testing.T) {
 		rec := hstGet(t, e, path)
 		hstWantCode(t, rec, path, http.StatusOK)
 		body := rec.Body.String()
-		hstWantAbsent(t, body, "AAM Backup could not read the details of this run.")
+		hstWantAbsent(t, body, "AAM Backup could not read the details of this backup.")
 		return body
 	}
 
 	t.Run("trial_row_with_files", func(t *testing.T) {
 		body := get(trial)
-		hstWantContains(t, body, "Weekly check", "AUDIT_FAILED", "Files that differ", ">8<", ">7<",
+		hstWantContains(t, body, "Weekly check", "AUDIT_FAILED", "Files that are different", ">8<", ">7<",
 			"Folder\\new 01.xlsx (missing in the backup)", "Folder\\new 20.xlsx (missing in the backup)",
 			"and 6 more", "Full list: "+filepath.Join(dir, "diff.txt"), "Stopped by force", "web:admin")
 		hstWantAbsent(t, body, "new 21.xlsx", "same 01.doc", "old only in backup.txt")

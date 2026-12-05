@@ -1076,8 +1076,8 @@ func TestWEB864_DetailUnreadable(t *testing.T) {
 	rec := hstGet(t, e.srvEnv, "/runs/"+strconv.FormatInt(id, 10))
 	hstWantCode(t, rec, "/runs/id", http.StatusOK)
 	body := rec.Body.String()
-	if !strings.Contains(body, "AAM Backup could not read the details of this run.") {
-		t.Errorf("page lacks %q", "AAM Backup could not read the details of this run.")
+	if !strings.Contains(body, "AAM Backup could not read the details of this backup.") {
+		t.Errorf("page lacks %q", "AAM Backup could not read the details of this backup.")
 	}
 	if !strings.Contains(body, `href="/status"`) {
 		t.Errorf("the rest of the page (the navigation) is missing")
