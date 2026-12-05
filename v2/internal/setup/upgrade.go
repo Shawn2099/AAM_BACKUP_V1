@@ -461,6 +461,10 @@ const (
 	startCheckRuns  = 3
 	startCheckEvery = 5 * time.Second
 	startCheckLimit = 60 * time.Second
+	// A service still START_PENDING at startCheckLimit is not failed yet: at start-up it waits for backup.lock
+	// (held by a running backup) and tries again once per 60 s tick (#100). It gets until this limit; STOPPED or
+	// any other state still fails at startCheckLimit.
+	startCheckPendingLimit = 180 * time.Second
 )
 
 // startCheckSleep waits between two checks (a variable so tests do not wait).
@@ -481,8 +485,15 @@ var startCheckSleep = func(ctx context.Context, d time.Duration) error {
 func checkStaysRunning(ctx context.Context, w WinOps) error {
 	streak := 0
 	last := ""
+	afterPending := false
 	for waited := time.Duration(0); ; waited += startCheckEvery {
 		info, err := w.QueryService(winsys.ServiceName)
+		switch {
+		case err != nil || (info.State != winsys.StateRunning && info.State != winsys.StateStartPending):
+			afterPending = false
+		case info.State == winsys.StateStartPending:
+			afterPending = true // RUNNING keeps it: a start that left START_PENDING late still needs its streak
+		}
 		switch {
 		case err != nil:
 			streak, last = 0, "state not readable: "+err.Error()
@@ -494,12 +505,16 @@ func checkStaysRunning(ctx context.Context, w WinOps) error {
 		default:
 			streak, last = 0, stateName(info.State)
 		}
-		if waited >= startCheckLimit {
+		limit := startCheckLimit
+		if afterPending {
+			limit = startCheckPendingLimit
+		}
+		if waited >= limit {
 			if last == "" {
 				last = "RUNNING on fewer checks than needed"
 			}
 			return fmt.Errorf("the service was not running on %d checks in a row (%s apart) within %s; last state seen: %s",
-				startCheckRuns, startCheckEvery, startCheckLimit, last)
+				startCheckRuns, startCheckEvery, limit, last)
 		}
 		if err := startCheckSleep(ctx, startCheckEvery); err != nil {
 			return err
