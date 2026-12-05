@@ -941,6 +941,19 @@ type problemSet struct {
 	errorCount int
 }
 
+// plainProblem rewords the config messages that carry an error of Windows or the notation of programmers.
+func plainProblem(p config.Problem) string {
+	switch {
+	case p.Code == "path_missing" && p.Key == "source.path" && strings.Contains(p.Msg, "check failed"):
+		return "source.path: AAM Backup cannot open this folder now. Make sure that its drive is on."
+	case p.Code == "outside_window":
+		return strings.Replace(p.Msg, "; the backup", ". The backup", 1)
+	case p.Code == "format" && p.Key == "nas.path":
+		return `nas.path must be a network folder such as \\nas\backups. Do not use ".." and do not end with a backslash.`
+	}
+	return p.Msg
+}
+
 // collectProblems splits ps. A Problem with a key of the table is shown next to that field. Each problem is
 // listed once and in the page's words (UI-L6): a config key in a message becomes the field label (next to the
 // field) or "<section> > <label>" (at the top of the page); a warning about a field that already shows an
@@ -956,6 +969,7 @@ func collectProblems(ps []config.Problem) problemSet {
 	}
 	seen := map[string]bool{}
 	for _, p := range ps {
+		p.Msg = plainProblem(p)
 		if p.Severity == config.SevWarning {
 			if errKeys[p.Key] {
 				continue

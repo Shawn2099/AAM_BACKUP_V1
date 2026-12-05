@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"aam/internal/config"
 	"aam/internal/password"
 )
 
@@ -81,5 +82,23 @@ func TestPasswordWordsAreSentences(t *testing.T) {
 		if formsRaw.MatchString(got) || !strings.HasSuffix(got, ".") && !strings.HasSuffix(got, "'") {
 			t.Errorf("%v: %q", err, got)
 		}
+	}
+}
+
+// A Settings warning shows no error text of Windows and no semicolon.
+func TestSettingsWarningsArePlain(t *testing.T) {
+	ps := collectProblems([]config.Problem{
+		{Key: "source.path", Code: "path_missing", Severity: config.SevWarning,
+			Msg: "source.path check failed: CreateFile D:\\Accounts: The device is not ready."},
+		{Key: "cloud.schedule", Code: "outside_window", Severity: config.SevWarning,
+			Msg: "cloud.schedule starts outside the night window (23:00 to 06:00); the backup gets time only until the window ends"},
+	})
+	all := strings.Join(ps.warnings, " ")
+	for _, w := range ps.fieldWarn {
+		all += " " + strings.Join(w, " ")
+	}
+	if !strings.Contains(all, "cannot open this folder now") || !strings.Contains(all, ". The backup gets time") ||
+		strings.Contains(all, "CreateFile") || strings.Contains(all, ";") {
+		t.Errorf("warnings = %q", all)
 	}
 }

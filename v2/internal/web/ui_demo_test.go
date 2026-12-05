@@ -76,6 +76,12 @@ func TestUIDemoServer(t *testing.T) {
 		nas.Schedule = state.nas
 		cfg.NAS = &nas
 	}
+	// A temporary folder is no network path, so every Settings save would be refused.
+	if cfg.NAS != nil {
+		nas := *cfg.NAS
+		nas.Path = `\\nas\backups`
+		cfg.NAS = &nas
+	}
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	cert, err := EnsureCert(env.Paths, now, intWebNames(), logger)
 	if err != nil {
