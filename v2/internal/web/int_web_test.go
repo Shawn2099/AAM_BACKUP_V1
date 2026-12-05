@@ -581,7 +581,7 @@ func TestINT_WEB002_CrossSiteFormsAreRefused(t *testing.T) {
 	if r.Code != http.StatusForbidden {
 		t.Errorf("cross-site POST /login: status %d, want 403", r.Code)
 	}
-	if !strings.Contains(r.Body, "AAM did not accept the request") {
+	if !strings.Contains(r.Body, "AAM Backup did not accept the request") {
 		t.Errorf("cross-site POST /login: body lacks the refusal title")
 	}
 	if got := intWebSetCookie(r); got != "" {

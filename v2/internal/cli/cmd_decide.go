@@ -81,11 +81,11 @@ func cmdDecide(env Env, args []string) int {
 		return ExitUsage
 	}
 	if _, _, err := config.LoadAndValidate(env.Paths.Config(), config.DefaultEnv()); err != nil {
-		fmt.Fprintf(env.Stderr, "AAM cannot use the settings: %v\n", err)
+		fmt.Fprintf(env.Stderr, "AAM Backup cannot use the settings: %v\n", err)
 		return ExitConfig
 	}
 	if env.Decide == nil {
-		fmt.Fprintln(env.Stderr, "This version of AAM cannot do decisions from the command line.")
+		fmt.Fprintln(env.Stderr, "This version of AAM Backup cannot do decisions from the command line.")
 		return ExitFail
 	}
 
@@ -106,7 +106,7 @@ func cmdDecide(env Env, args []string) int {
 	if !*yes {
 		fmt.Fprintf(env.Stdout, "Type %s to confirm: ", word)
 		if !readConfirmation(env.Stdin, word) {
-			fmt.Fprintln(env.Stdout, "Not confirmed. AAM changed nothing.")
+			fmt.Fprintln(env.Stdout, "Not confirmed. AAM Backup changed nothing.")
 			return ExitFail
 		}
 	}

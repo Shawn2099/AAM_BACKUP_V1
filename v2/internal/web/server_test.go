@@ -582,7 +582,7 @@ func TestWEB223_BrokenSettingsDB(t *testing.T) {
 	if err := e.env.DB.Close(); err != nil {
 		t.Fatalf("close db: %v", err)
 	}
-	srvGateSweep(t, e, http.StatusInternalServerError, "AAM cannot read the backup database")
+	srvGateSweep(t, e, http.StatusInternalServerError, "AAM Backup cannot read the backup database")
 }
 
 // ---- WEB-224/225: CrossOriginProtection (17 s6.3 step 4) ------------------
@@ -693,7 +693,7 @@ func TestWEB229_HandlerPanic(t *testing.T) {
 	if rec.Code != http.StatusInternalServerError {
 		t.Errorf("status = %d, want 500", rec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), "AAM had an unexpected error (AAM-SYS-13)") {
+	if !strings.Contains(rec.Body.String(), "AAM Backup had an unexpected error (AAM-SYS-13)") {
 		t.Errorf("body lacks the AAM-SYS-13 page: %q", rec.Body.String())
 	}
 	logs := e.logs.String()

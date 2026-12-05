@@ -308,7 +308,7 @@ func TestWEB405_FirstUploadNumbers(t *testing.T) {
 	vwAddRun(t, env, vwRun{Status: "FAILED", Reason: "fault", Fault: "AAM-SRC-02", Started: now.Add(-2 * time.Hour)})
 
 	h := vwHero(t, env, now, vwTargets())
-	vwWantRow(t, vwFYRow(t, h, "cloud", vwFY), vwFYLabel, ColourAmber, "AAM is making the first copy. 62.4 GiB is left.", "")
+	vwWantRow(t, vwFYRow(t, h, "cloud", vwFY), vwFYLabel, ColourAmber, "AAM Backup is making the first copy. 62.4 GiB is left.", "")
 }
 
 // WEB-406: no terminal first-upload numbers; a RUNNING row's progress gives 10 GiB total, 4 GiB done -> "6.0 GiB left".
@@ -320,7 +320,7 @@ func TestWEB406_FirstUploadFromProgress(t *testing.T) {
 	vwAddRun(t, env, vwRun{Status: "RUNNING", Started: now.Add(-10 * time.Minute), Detail: patch})
 
 	h := vwHero(t, env, now, vwTargets())
-	vwWantRow(t, vwFYRow(t, h, "cloud", vwFY), vwFYLabel, ColourAmber, "AAM is making the first copy. 6.0 GiB is left.", "")
+	vwWantRow(t, vwFYRow(t, h, "cloud", vwFY), vwFYLabel, ColourAmber, "AAM Backup is making the first copy. 6.0 GiB is left.", "")
 }
 
 // WEB-407: first upload with no numbers anywhere.
@@ -329,7 +329,7 @@ func TestWEB407_FirstUploadNoNumbers(t *testing.T) {
 	env := vwSetup(t, now)
 
 	h := vwHero(t, env, now, vwTargets())
-	vwWantRow(t, vwFYRow(t, h, "cloud", vwFY), vwFYLabel, ColourAmber, "AAM starts the first copy soon", "")
+	vwWantRow(t, vwFYRow(t, h, "cloud", vwFY), vwFYLabel, ColourAmber, "AAM Backup starts the first copy soon", "")
 }
 
 // WEB-408: a good row started 1 s before baseline_since does not count, so the target is in first-upload state.
@@ -343,7 +343,7 @@ func TestWEB408_BaselineBoundary(t *testing.T) {
 		vwBaseline(t, env, baseline)
 		vwAddRun(t, env, vwRun{Status: "SUCCESS", Started: baseline.Add(-time.Second)})
 		h := vwHero(t, env, now, vwTargets())
-		vwWantRow(t, vwFYRow(t, h, "cloud", vwFY), vwFYLabel, ColourAmber, "AAM starts the first copy soon", "")
+		vwWantRow(t, vwFYRow(t, h, "cloud", vwFY), vwFYLabel, ColourAmber, "AAM Backup starts the first copy soon", "")
 	})
 
 	t.Run("exactly_at_baseline_counts", func(t *testing.T) {

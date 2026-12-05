@@ -55,19 +55,19 @@ const (
 	modeWholeDrive      = "whole_drive"  // source.mode
 	wholeYearNotice     = "This copies back one whole financial-year folder with the latest copy of its files. To restore one file or an older version of a file, call support."
 	mismatchMessage     = "The copy program (rclone) is the wrong version (AAM-TOOL-01)."
-	nasOffMessage       = "The NAS is off, or AAM cannot connect to it. Turn on the NAS, or restore from the cloud."
+	nasOffMessage       = "The NAS is off, or AAM Backup cannot connect to it. Turn on the NAS, or restore from the cloud."
 	liveDataMessage     = "Do not restore into the live data folder. Live files can be lost."
 	notDriveMessage     = "Type a folder on the main server, for example D:\\Restore\\Jan. Do not use a network path."
 	fullPathMessage     = "Type a full path, for example D:\\Restore."
-	cancelledMessage    = "Cancelled. AAM restored nothing."
+	cancelledMessage    = "Cancelled. AAM Backup restored nothing."
 	notEmptyMessage     = "That folder is not empty. Choose an empty folder or a new one."
-	protectMessage      = "AAM could not protect the restore folder."
-	createMessage       = "AAM could not make the restore folder."
-	noFYMessage         = "AAM did not find a financial-year folder in the backup."
-	nothingMessage      = "AAM restored nothing."
-	noPermsNotice       = "AAM did not change the access rights of this folder."
+	protectMessage      = "AAM Backup could not protect the restore folder."
+	createMessage       = "AAM Backup could not make the restore folder."
+	noFYMessage         = "AAM Backup did not find a financial-year folder in the backup."
+	nothingMessage      = "AAM Backup restored nothing."
+	noPermsNotice       = "AAM Backup did not change the access rights of this folder."
 	elevateMessage      = "Restore needs administrator rights. Press Enter and allow the Windows prompt."
-	elevateFailMessage  = "You did not allow the administrator prompt, or it did not start. AAM restored nothing."
+	elevateFailMessage  = "You did not allow the administrator prompt, or it did not start. AAM Backup restored nothing."
 )
 
 // WinOps is the winsys subset restore uses (spec 23 s3; names from spec 21 s3).
@@ -196,7 +196,7 @@ func Run(ctx context.Context, e Env) int {
 		e.RestoreRoot = DefaultRoot()
 	}
 	if e.Win == nil {
-		fmt.Fprintln(e.Out, "AAM is not set up correctly for a restore.")
+		fmt.Fprintln(e.Out, "AAM Backup is not set up correctly for a restore.")
 		return exitFail
 	}
 	in := e.In
@@ -210,7 +210,7 @@ func Run(ctx context.Context, e Env) int {
 		return s.elevate()
 	}
 	if e.Tool == nil || e.Config == nil {
-		fmt.Fprintln(e.Out, "AAM is not set up correctly for a restore.")
+		fmt.Fprintln(e.Out, "AAM Backup is not set up correctly for a restore.")
 		return exitFail
 	}
 	now := e.Now().In(buildinfo.IST())
@@ -538,7 +538,7 @@ func (s *session) checkDest(dest string) (string, bool, error) {
 	if s.cfg.Source.Path != "" {
 		in, err := within(dest, s.cfg.Source.Path, true)
 		if err != nil {
-			return "AAM could not check that folder. Choose a different folder.", false, nil
+			return "AAM Backup could not check that folder. Choose a different folder.", false, nil
 		}
 		if in {
 			return liveDataMessage, false, nil
@@ -547,7 +547,7 @@ func (s *session) checkDest(dest string) (string, bool, error) {
 	if s.cfg.NAS != nil {
 		in, err := insideNASShare(dest, s.cfg.NAS.Path)
 		if err != nil {
-			return "AAM could not check that folder. Choose a different folder.", false, nil
+			return "AAM Backup could not check that folder. Choose a different folder.", false, nil
 		}
 		if in {
 			return liveDataMessage, false, nil
@@ -558,7 +558,7 @@ func (s *session) checkDest(dest string) (string, bool, error) {
 		return "", false, nil
 	}
 	if err != nil {
-		return "AAM could not check that folder. Choose a different folder.", false, nil
+		return "AAM Backup could not check that folder. Choose a different folder.", false, nil
 	}
 	if fi.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
 		return "That folder is a link to another place. Choose a different folder.", false, nil
@@ -568,7 +568,7 @@ func (s *session) checkDest(dest string) (string, bool, error) {
 	}
 	entries, err := os.ReadDir(dest)
 	if err != nil {
-		return "AAM could not read that folder. Choose a different folder.", false, nil
+		return "AAM Backup could not read that folder. Choose a different folder.", false, nil
 	}
 	if len(entries) > 0 {
 		return notEmptyMessage, false, nil
@@ -580,24 +580,24 @@ func (s *session) checkDest(dest string) (string, bool, error) {
 func (s *session) measure(src string) (rclone.SizeOut, error) {
 	args, err := rclone.BuildSize(s.kind, src, s.logDir, s.treeOpts())
 	if err != nil {
-		fmt.Fprintln(s.out, "AAM could not measure the size of the backup.")
+		fmt.Fprintln(s.out, "AAM Backup could not measure the size of the backup.")
 		return rclone.SizeOut{}, errAbort
 	}
 	res, err := s.e.Tool.Run(s.ctx, rclone.Request{
 		Step: stepSize, Args: args, Env: s.env, RunDir: s.logDir, Limit: rclone.StepLimitSize, Redact: s.redact,
 	})
 	if err != nil || res.SpawnErr != nil || res.Killed != "" || res.Exit != 0 {
-		s.printRcloneError("AAM could not measure the size of the backup.", res)
+		s.printRcloneError("AAM Backup could not measure the size of the backup.", res)
 		return rclone.SizeOut{}, errAbort
 	}
 	raw, err := rclone.ReadStdout(res, 1<<20)
 	if err != nil {
-		fmt.Fprintln(s.out, "AAM could not measure the size of the backup.")
+		fmt.Fprintln(s.out, "AAM Backup could not measure the size of the backup.")
 		return rclone.SizeOut{}, errAbort
 	}
 	out, err := rclone.ParseSizeJSON(raw)
 	if err != nil {
-		fmt.Fprintln(s.out, "AAM could not measure the size of the backup.")
+		fmt.Fprintln(s.out, "AAM Backup could not measure the size of the backup.")
 		return rclone.SizeOut{}, errAbort
 	}
 	return out, nil
@@ -608,12 +608,12 @@ func (s *session) checkFreeSpace(dest string, bytes int64) error {
 	probe := existingAncestor(dest)
 	free, err := s.e.Win.DiskFreeBytes(probe)
 	if err != nil {
-		fmt.Fprintf(s.out, "AAM could not measure the free space on %s.\n", volumeLabel(dest))
+		fmt.Fprintf(s.out, "AAM Backup could not measure the free space on %s.\n", volumeLabel(dest))
 		return errAbort
 	}
 	need := bytes + minFreeRuntimeBytes
 	if free < need {
-		fmt.Fprintf(s.out, "There is not enough free space on %s. AAM needs %s. Free space: %s.\n", volumeLabel(dest), gib(need), gib(free))
+		fmt.Fprintf(s.out, "There is not enough free space on %s. AAM Backup needs %s. Free space: %s.\n", volumeLabel(dest), gib(need), gib(free))
 		return errAbort
 	}
 	return nil
@@ -632,7 +632,7 @@ func (s *session) confirm(size rclone.SizeOut, dest string) error {
 func (s *session) copy(dest, copyLog string, size rclone.SizeOut) error {
 	args, err := rclone.BuildRestore(s.kind, s.base, s.folder, dest, copyLog, s.treeOpts())
 	if err != nil {
-		fmt.Fprintln(s.out, "AAM could not start the copy.")
+		fmt.Fprintln(s.out, "AAM Backup could not start the copy.")
 		return errAbort
 	}
 	s.copied = true
@@ -651,7 +651,7 @@ func (s *session) copy(dest, copyLog string, size rclone.SizeOut) error {
 		return errAbort
 	}
 	if s.ctx.Err() != nil || res.Killed == "stop" {
-		fmt.Fprintf(s.out, "AAM stopped. The files that AAM copied are in %s.\n", dest)
+		fmt.Fprintf(s.out, "AAM Backup stopped. The files that AAM Backup copied are in %s.\n", dest)
 		return errAbort
 	}
 	if res.SpawnErr != nil {
@@ -674,7 +674,7 @@ func (s *session) copy(dest, copyLog string, size rclone.SizeOut) error {
 		fmt.Fprintf(s.out, "  %s: %s\n", l.Object, l.Msg)
 		shown++
 	}
-	fmt.Fprintf(s.out, "AAM did not restore some files. Read %s.\n", copyLog)
+	fmt.Fprintf(s.out, "AAM Backup did not restore some files. Read %s.\n", copyLog)
 	return errAbort
 }
 
@@ -682,31 +682,31 @@ func (s *session) copy(dest, copyLog string, size rclone.SizeOut) error {
 func (s *session) listDirs(remote string) ([]entry, error) {
 	args, err := rclone.BuildRestoreList(s.kind, remote, s.logDir)
 	if err != nil {
-		fmt.Fprintln(s.out, "AAM could not list the backup.")
+		fmt.Fprintln(s.out, "AAM Backup could not list the backup.")
 		return nil, errAbort
 	}
 	res, err := s.e.Tool.Run(s.ctx, rclone.Request{
 		Step: stepRestoreList, Args: args, Env: s.env, RunDir: s.logDir, Limit: rclone.StepLimitProbe, Redact: s.redact,
 	})
 	if err != nil || res.SpawnErr != nil || res.Killed != "" {
-		fmt.Fprintln(s.out, "The copy program (rclone) did not answer. AAM restored nothing.")
+		fmt.Fprintln(s.out, "The copy program (rclone) did not answer. AAM Backup restored nothing.")
 		return nil, errAbort
 	}
 	if res.Exit == 3 {
 		return nil, errNotFound
 	}
 	if res.Exit != 0 {
-		s.printRcloneError("AAM could not list the backup.", res)
+		s.printRcloneError("AAM Backup could not list the backup.", res)
 		return nil, errAbort
 	}
 	raw, err := rclone.ReadStdout(res, 16<<20)
 	if err != nil {
-		fmt.Fprintln(s.out, "AAM could not list the backup.")
+		fmt.Fprintln(s.out, "AAM Backup could not list the backup.")
 		return nil, errAbort
 	}
 	var items []entry
 	if err := json.Unmarshal(raw, &items); err != nil {
-		fmt.Fprintln(s.out, "AAM could not read the list of the backup.")
+		fmt.Fprintln(s.out, "AAM Backup could not read the list of the backup.")
 		return nil, errAbort
 	}
 	dirs := items[:0]
@@ -760,7 +760,7 @@ func (s *session) printFault(err error) {
 		case faults.CodeNAS01:
 			fmt.Fprintln(s.out, nasOffMessage)
 		case faults.CodeSYS14:
-			fmt.Fprintf(s.out, "AAM cannot read the saved passwords (%s).\n", fe.Code)
+			fmt.Fprintf(s.out, "AAM Backup cannot read the saved passwords (%s).\n", fe.Code)
 		default:
 			fmt.Fprintf(s.out, "The destination (NAS or cloud) is not ready (%s): %s\n", fe.Code, fe.Detail)
 		}

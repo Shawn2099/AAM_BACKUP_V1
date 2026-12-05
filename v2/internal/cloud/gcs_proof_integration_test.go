@@ -284,7 +284,7 @@ func sourceFiles(t *testing.T, root string) []string {
 func content(name string, seed, n int) []byte {
 	var b strings.Builder
 	for i := 0; b.Len() < n; i++ {
-		fmt.Fprintf(&b, "%s|%d|line %04d|AAM real-bucket proof\n", name, seed, i)
+		fmt.Fprintf(&b, "%s|%d|line %04d|AAM Backup real-bucket proof\n", name, seed, i)
 	}
 	return []byte(b.String()[:n])
 }

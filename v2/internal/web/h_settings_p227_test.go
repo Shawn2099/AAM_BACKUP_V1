@@ -29,9 +29,9 @@ func TestP227_SettingsSaveRestartNotice(t *testing.T) {
 		})
 	}
 	for done, want := range map[string]string{
-		"restart_settings": "AAM saved the settings. The change starts to work after a restart. Use the Restart section below.",
-		"saved":            "AAM saved the settings.",
-		"restart_needed":   "AAM saved the settings. The new dashboard address works after you restart AAM.",
+		"restart_settings": "AAM Backup saved the settings. The change starts to work after a restart. Use the Restart section below.",
+		"saved":            "AAM Backup saved the settings.",
+		"restart_needed":   "AAM Backup saved the settings. The new dashboard address works after you restart AAM Backup.",
 	} {
 		cfg, _ := hstConfig(t, "fy", false)
 		e := shEnv(t, cfg, srvNow, nil)

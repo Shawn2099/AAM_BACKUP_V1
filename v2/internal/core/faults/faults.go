@@ -236,7 +236,7 @@ func whoDisplay(w Who) string {
 	case WhoIT:
 		return "Your IT person"
 	case WhoSupport:
-		return "Support (AAM)"
+		return "Support (AAM Backup)"
 	case WhoNobody:
 		return "Nobody: it fixes itself"
 	default:

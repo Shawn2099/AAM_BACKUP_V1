@@ -24,7 +24,7 @@ func loginPageHandler() http.Handler {
 		q := r.URL.Query()
 		notice := ""
 		if q.Get("done") == "password_changed" {
-			notice = "AAM changed the password. Log in again."
+			notice = "AAM Backup changed the password. Log in again."
 		}
 		renderLoginPage(w, http.StatusOK, loginPageData{Next: safeNext(q.Get("next")), Reauth: q.Get("reauth") == "1", Notice: notice})
 	})
@@ -43,7 +43,7 @@ func loginSubmitHandler(d ServerDeps, g *loginGate) http.Handler {
 			return
 		}
 		if err := r.ParseForm(); err != nil {
-			renderLogin(w, http.StatusBadRequest, "/status", false, "AAM could not read the form. Reload the page. Then try again.")
+			renderLogin(w, http.StatusBadRequest, "/status", false, "AAM Backup could not read the form. Reload the page. Then try again.")
 			return
 		}
 		next := r.PostForm.Get("next")

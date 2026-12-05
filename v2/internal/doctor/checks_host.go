@@ -50,7 +50,7 @@ func checkLongPaths(_ context.Context, rs *runState) Check {
 	}
 	on, err := h.LongPathsEnabled()
 	if err != nil {
-		return warnf("AAM could not read the Windows long-path setting")
+		return warnf("AAM Backup could not read the Windows long-path setting")
 	}
 	if !on {
 		return warnf("Windows long paths are off (LongPathsEnabled). To turn them on, run aam install again as administrator.")
@@ -74,7 +74,7 @@ func checkTimeSource(ctx context.Context, rs *runState) Check {
 // role could not be read is treated as one for the advice, and an unreadable status is never OK.
 func timeSourceVerdict(isDC bool, dcErr error, st winsys.TimeServiceStatus, stErr error) Check {
 	if stErr != nil {
-		return warnf("AAM could not read the Windows time status. Make sure that the Windows Time service runs.")
+		return warnf("AAM Backup could not read the Windows time status. Make sure that the Windows Time service runs.")
 	}
 	roleKnown := dcErr == nil
 	if (st.LeapKnown && st.Leap == 3) || st.LocalSource() {
@@ -88,7 +88,7 @@ func timeSourceVerdict(isDC bool, dcErr error, st winsys.TimeServiceStatus, stEr
 	}
 	synced, known := st.Synchronised()
 	if !known {
-		return warnf("AAM could not read all of the time source status. Ask an administrator to check the Windows Time service.")
+		return warnf("AAM Backup could not read all of the time source status. Ask an administrator to check the Windows Time service.")
 	}
 	if !synced {
 		return warnf("The clock of the main server does not use a time source. Ask an administrator to check the Windows Time service.")
@@ -106,14 +106,14 @@ func checkShadowStorage(ctx context.Context, rs *runState) Check {
 	cfg, _ := rs.configUsable()
 	vol, err := h.VolumeOf(cfg.Source.Path)
 	if err != nil {
-		return warnf("AAM could not read the drive of the source folder, so it did not check shadow storage")
+		return warnf("AAM Backup could not read the drive of the source folder, so it did not check shadow storage")
 	}
 	if vol.CannotSnapshot != "" {
 		return Check{State: Info, Message: "source is not on a local NTFS drive: no snapshot, no shadow storage needed"}
 	}
 	assoc, err := h.ShadowStorage(ctx, vol.GUIDPath)
 	if err != nil {
-		return warnf("AAM could not read the shadow storage settings of %s. Run aam doctor as administrator.", driveLabel(vol.Mount))
+		return warnf("AAM Backup could not read the shadow storage settings of %s. Run aam doctor as administrator.", driveLabel(vol.Mount))
 	}
 	return shadowVerdict(vol, assoc, h.DiskSpace)
 }
@@ -145,7 +145,7 @@ func shadowVerdict(vol winsys.VolumeInfo, assoc []winsys.ShadowStorageInfo, spac
 	}
 	total, free, err := space(storeRoot)
 	if err != nil || total <= 0 {
-		return warnf("AAM could not read the free space of the drive with the shadow storage of %s", src)
+		return warnf("AAM Backup could not read the free space of the drive with the shadow storage of %s", src)
 	}
 	pct := free * 100 / total
 	detail := fmt.Sprintf("shadow storage of %s is on %s (%s), %s free (%d%%)", src, storeLabel, limit, humanBytes(uint64(free)), pct)
@@ -166,14 +166,14 @@ func checkDCPaths(ctx context.Context, rs *runState) Check {
 	cfg, _ := rs.configUsable()
 	isDC, err := h.IsDomainController(ctx)
 	if err != nil {
-		return warnf("AAM could not read if this is a domain controller, so it did not check the domain database paths")
+		return warnf("AAM Backup could not read if this is a domain controller, so it did not check the domain database paths")
 	}
 	if !isDC {
 		return passf("this is not a domain controller")
 	}
 	p, err := h.ADPaths()
 	if err != nil {
-		return warnf("AAM could not read the domain controller database paths")
+		return warnf("AAM Backup could not read the domain controller database paths")
 	}
 	return adPathsVerdict(cfg.Source.Path, p)
 }
@@ -183,7 +183,7 @@ func checkDCPaths(ctx context.Context, rs *runState) Check {
 func adPathsVerdict(source string, p winsys.ADPaths) Check {
 	named := p.Named()
 	if len(named) == 0 {
-		return warnf("AAM did not find the domain controller database paths. Check them manually.")
+		return warnf("AAM Backup did not find the domain controller database paths. Check them manually.")
 	}
 	for _, n := range named {
 		if pathWithin(n.Path, source) {

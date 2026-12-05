@@ -409,7 +409,7 @@ func TestWEB601_TriggerCrossOrigin(t *testing.T) {
 // (17 s6.10 step 4, D-121).
 func TestWEB602_TriggerBusy(t *testing.T) {
 	const busy = "A backup for the cloud is already waiting or running."
-	const notStarted = "AAM did not start it again."
+	const notStarted = "AAM Backup did not start it again."
 
 	t.Run("real runner, a row is already queued", func(t *testing.T) {
 		cfg, _ := hstConfig(t, "fy", false)

@@ -133,13 +133,13 @@ func Build(ctx context.Context, e Env, o Options) (path string, err error) {
 	if dbErr != nil {
 		notes = append(notes, "database: aam.db unavailable: "+dbErr.Error())
 	} else if s, sErr := db.SettingsWithPrefix(ctx, ""); sErr != nil {
-		notes = append(notes, "database: AAM cannot read the settings: "+sErr.Error())
+		notes = append(notes, "database: AAM Backup cannot read the settings: "+sErr.Error())
 	} else {
 		settings = s
 	}
 	secrets, secErr := readSecrets(e.Secrets)
 	if secErr != nil {
-		notes = append(notes, "secrets: AAM has no list of secrets to remove: "+secErr.Error())
+		notes = append(notes, "secrets: AAM Backup has no list of secrets to remove: "+secErr.Error())
 	}
 	sc := newScrubber(scrubValues(secrets, settings))
 
@@ -194,7 +194,7 @@ func writeContent(ctx context.Context, w *bundleWriter, e Env, now time.Time, db
 	if settings != nil {
 		w.add("settings.json", settingsJSON(settings), false)
 	} else {
-		w.note("settings.json: not included (AAM did not read the settings)")
+		w.note("settings.json: not included (AAM Backup did not read the settings)")
 	}
 	if db != nil {
 		runs, rErr := db.ListRuns(ctx, store.RunFilter{Limit: supportRunRows})
@@ -341,7 +341,7 @@ func (w *bundleWriter) finish(now time.Time, bundle string) error {
 	fmt.Fprintf(&b, "created: %s\n", buildinfo.TS(now))
 	fmt.Fprintf(&b, "bundle: %s\n", bundle)
 	fmt.Fprintf(&b, "build: %s\n", buildinfo.String())
-	b.WriteString("\nfiles (name, size after AAM removes secrets):\n")
+	b.WriteString("\nfiles (name, size after AAM Backup removes secrets):\n")
 	for _, en := range w.entries {
 		fmt.Fprintf(&b, "  %s  %d bytes\n", en.name, en.size)
 	}

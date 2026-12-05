@@ -298,7 +298,7 @@ func TestI2_NASTable(t *testing.T) {
 		{"path is this server", func(r *chkRig) {
 			r.d.Probe.LocalCIDRs = func() ([]string, error) { return []string{testNASIP + "/24"}, nil }
 		}, setup.CheckFail, "on the main server"},
-		{"no NAS user", func(r *chkRig) { r.in.Cfg.NAS.Username = "" }, setup.CheckWarn, `AAM tested the NAS as PC\admin`},
+		{"no NAS user", func(r *chkRig) { r.in.Cfg.NAS.Username = "" }, setup.CheckWarn, `AAM Backup tested the NAS as PC\admin`},
 		{"test file left", func(r *chkRig) {
 			r.d.Probe.FS = &recordingFS{inner: r.d.Probe.FS, removeErr: errors.New("busy")}
 		}, setup.CheckWarn, "could not delete the test file"},

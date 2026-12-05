@@ -117,13 +117,13 @@ func Rollback(ctx context.Context, d Deps, opts RollbackOptions) (res Result) {
 
 // reset203 tells, for each key config.NotFor203 can name, how to set it back so that 2.0.3 accepts the file.
 var reset203 = map[string]string{
-	"window.start":                    "In Settings, set Night window, start to 23:00 (the old value)",
-	"window.end":                      "In Settings, set Night window, end to 06:00 (the old value)",
-	"notifications.time_limit_nights": "In Settings, Email, set Time-limit nights before an email to 3 (the old value)",
-	"network.proxy":                   "clear Settings, Network, Proxy",
-	"notifications.smtp_port":         "In Settings, Email, set SMTP port to 587 (the previous version cannot use 465)",
-	"notifications.smtp_username":     "In Settings, Email, set SMTP user name to the full email address of the email account",
-	"notifications.sender":            "In Settings, Email, set Sender address to the same address as the SMTP user name",
+	"window.start":                    "In Settings, set \"Night window starts\" to 23:00 (the old value)",
+	"window.end":                      "In Settings, set \"Night window ends\" to 06:00 (the old value)",
+	"notifications.time_limit_nights": "In Settings, Email, set \"Nights at the time limit before an email\" to 3 (the old value)",
+	"network.proxy":                   "clear \"Proxy\" in Settings, Network",
+	"notifications.smtp_port":         "In Settings, Email, set \"Email server port (SMTP port)\" to 587 (the previous version cannot use 465)",
+	"notifications.smtp_username":     "In Settings, Email, set \"Email server user name\" to the full email address of the email account",
+	"notifications.sender":            "In Settings, Email, set \"Sender address\" to the same address as the email server user name",
 }
 
 // configFor203 makes sure config.toml can be read by the previous version (2.0.3) before a rollback. A setting
@@ -138,7 +138,7 @@ func configFor203(ctx context.Context, cfgPath string, now time.Time) (StepResul
 		return StepResult{}, nil
 	}
 	if err != nil {
-		return StepResult{}, fmt.Errorf("AAM cannot read config.toml (%v). The previous version cannot start with it. "+
+		return StepResult{}, fmt.Errorf("AAM Backup cannot read config.toml (%v). The previous version cannot start with it. "+
 			"Fix config.toml, or copy config.toml.bak over it. Then run 'aam rollback' again. Setup changed nothing.", err)
 	}
 	if keys := config.NotFor203(cfg); len(keys) > 0 {
@@ -158,7 +158,7 @@ func configFor203(ctx context.Context, cfgPath string, now time.Time) (StepResul
 	_ = os.Remove(side)
 	defer func() { _ = os.Remove(side) }()
 	if err := config.Save(ctx, side, nil, cfg, "setup", nil, now); err != nil {
-		return StepResult{}, fmt.Errorf("AAM could not check config.toml for the previous version (%v). Setup changed nothing.", err)
+		return StepResult{}, fmt.Errorf("AAM Backup could not check config.toml for the previous version (%v). Setup changed nothing.", err)
 	}
 	want, err := os.ReadFile(side)
 	if err != nil {
@@ -172,10 +172,10 @@ func configFor203(ctx context.Context, cfgPath string, now time.Time) (StepResul
 		return StepResult{Name: "config_203", State: "unchanged"}, nil
 	}
 	if err := config.Save(ctx, cfgPath, nil, cfg, "setup", nil, now); err != nil {
-		return StepResult{}, fmt.Errorf("AAM could not save config.toml in the form of the previous version (%v). Setup changed nothing.", err)
+		return StepResult{}, fmt.Errorf("AAM Backup could not save config.toml in the form of the previous version (%v). Setup changed nothing.", err)
 	}
 	return StepResult{Name: "config_203", State: "done",
-		Detail: "AAM saved config.toml again without the settings that have their default value (same meaning). The old file is config.toml.bak"}, nil
+		Detail: "AAM Backup saved config.toml again without the settings that have their default value (same meaning). The old file is config.toml.bak"}, nil
 }
 
 // renameFile renames a file (a variable so tests can make a rename fail).

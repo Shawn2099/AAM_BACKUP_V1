@@ -71,7 +71,7 @@ alerts = ["ops@example.test"]
 		"open incidents: 2",
 		"nas: manual",
 		"last run: none yet",
-		"next due: none (manual: use Run now)",
+		"next due: none (manual: use Run backup now)",
 		"open incidents: 0",
 	} {
 		if !strings.Contains(got, want) {

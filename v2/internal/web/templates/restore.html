@@ -6,12 +6,12 @@
 {{if .FYMode}}{{range .Mirrors}}<p>The backup of {{.FY}} is in this folder: <code>{{.Path}}</code></p>
 {{end}}{{else}}<p>The backup is in this folder: <code>{{.MirrorPath}}</code></p>
 {{end}}<p>The old versions are in this folder: <code>{{.OlderCopies}}</code></p>
-<p>Each folder <code>&lt;YYYY-MM-DD_HHmm&gt;_&lt;FY&gt;</code> (or <code>&lt;YYYY-MM-DD_HHmm&gt;</code> in whole-drive mode) holds the old versions of the files that the backup at that time changed or deleted. It is not a full copy. AAM removes the folders that are older than {{.RetentionDays}} days.</p>
+<p>Each folder <code>&lt;YYYY-MM-DD_HHmm&gt;_&lt;FY&gt;</code> (or <code>&lt;YYYY-MM-DD_HHmm&gt;</code> in whole-drive mode) holds the old versions of the files that the backup at that time changed or deleted. It is not a full copy. AAM Backup removes the folders that are older than {{.RetentionDays}} days.</p>
 <p>How to restore: Open File Explorer on any office computer. Paste the path in the address bar. Copy the files that you need into a new folder. Do not copy over the live files before you check them.</p>
 </section>
 {{end}}<section id="cloud-restore" aria-labelledby="cloud-restore-title">
 <h2 id="cloud-restore-title">Restore from cloud</h2>
-<p>On the main server, open Start &gt; AAM Backup &gt; Restore from cloud. Answer the numbered questions (the destination and the financial year). AAM copies the whole financial-year folder with the latest files into a new folder under <code>{{.CloudRoot}}</code>. AAM does not overwrite any file.</p>
-<p>To restore one file or an old version of a file, call support. Support finds it in the old versions on the NAS or in the cloud (runbook <code>gcs-noncurrent-restore.md</code>).</p>
+<p>On the main server, open Start &gt; AAM Backup &gt; Restore from cloud. Answer the numbered questions (the destination and the financial year). This copies back one whole financial-year folder with the latest copy of its files into a new folder under <code>{{.CloudRoot}}</code>. AAM Backup does not overwrite any file.</p>
+<p>To restore one file or an older version of a file, call support. Support finds it in the old versions on the NAS or in the cloud (runbook <code>gcs-noncurrent-restore.md</code>).</p>
 </section>
 {{end}}

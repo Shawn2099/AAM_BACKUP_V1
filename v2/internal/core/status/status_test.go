@@ -213,11 +213,11 @@ func TestSTA010_LabelTable(t *testing.T) {
 		{status.Success, "", "Completed"},
 		{status.Success, "no_changes", "No changes"},
 		{status.Success, "nothing_to_do", "Nothing to back up yet"},
-		{status.Success, "not_installed", "No report. This period ended before AAM was installed"},
+		{status.Success, "not_installed", "No report. This period ended before AAM Backup was installed"},
 		{status.Success, "unexpected", "Completed"},
 		{status.Partial, "time_limit", "Partly done (time limit)"},
 		{status.Partial, "first_upload", "Partly done (first upload)"},
-		{status.Partial, "errors", "Partly done (AAM could not copy some files)"},
+		{status.Partial, "errors", "Partly done (AAM Backup could not copy some files)"},
 		{status.Partial, "other", "Partly done"},
 		{status.Blocked, "g1", "Stopped for safety: you must decide"},
 		{status.Failed, "fault", "Failed"},
@@ -244,12 +244,12 @@ func TestSTA011_SkippedFilesPlural(t *testing.T) {
 		n    int
 		want string
 	}{
-		{-1, "Completed. AAM skipped some files"},
-		{0, "Completed. AAM skipped some files"},
-		{1, "Completed. AAM skipped 1 file"},
-		{2, "Completed. AAM skipped 2 files"},
-		{200, "Completed. AAM skipped 200 files"},
-		{1234, "Completed. AAM skipped 1234 files"},
+		{-1, "Completed. AAM Backup skipped some files"},
+		{0, "Completed. AAM Backup skipped some files"},
+		{1, "Completed. AAM Backup skipped 1 file"},
+		{2, "Completed. AAM Backup skipped 2 files"},
+		{200, "Completed. AAM Backup skipped 200 files"},
+		{1234, "Completed. AAM Backup skipped 1234 files"},
 	}
 	for _, tc := range cases {
 		if got := status.Label(status.SkippedFiles, "", tc.n); got != tc.want {

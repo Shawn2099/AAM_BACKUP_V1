@@ -1,6 +1,6 @@
 {{define "body"}}
 <h1>Choose a folder</h1>
-<p class="muted">This page shows folders only. It changes nothing. Press "Use this folder" to go back to the settings with this folder filled in. AAM saves the folder only when you press "Save settings".</p>
+<p class="muted">This page shows folders only. It changes nothing. Press "Use this folder" to go back to the settings with this folder filled in. AAM Backup saves the folder only when you press "Save settings".</p>
 {{if .Problem}}<p class="error" role="alert">{{.Problem}}</p>
 {{end}}{{if .Here}}<p>Folder: <code>{{.Here}}</code></p>
 <p><a href="{{.UpHref}}">Up one level</a> · <a href="/settings/folder">All drives</a> · <a href="/settings">Back to the settings</a></p>

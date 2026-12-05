@@ -190,12 +190,12 @@ func (a Answers) validateSecrets() error {
 	}
 	if a.AdminPassword != "" {
 		if err := password.CheckNew(a.AdminPassword); err != nil {
-			return fmt.Errorf("setup: AAM does not accept admin_password: %w", err)
+			return fmt.Errorf("setup: AAM Backup does not accept admin_password: %w", err)
 		}
 	}
 	if a.ViewerPassword != "" {
 		if err := password.CheckNew(a.ViewerPassword); err != nil {
-			return fmt.Errorf("setup: AAM does not accept viewer_password: %w", err)
+			return fmt.Errorf("setup: AAM Backup does not accept viewer_password: %w", err)
 		}
 		if a.ViewerPassword == a.AdminPassword {
 			return errors.New("setup: admin_password and viewer_password must not be the same")

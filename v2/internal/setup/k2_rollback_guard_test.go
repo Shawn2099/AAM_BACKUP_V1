@@ -86,7 +86,7 @@ func TestK2_RollbackRefusedWithAnUnreadableConfig(t *testing.T) {
 	body := testMinimalConfig + "\nunknown_key = 1\n"
 	p, fw := k2RollbackFixture(t, body)
 	res := k2Rollback(p, fw)
-	if res.Exit == 0 || !strings.Contains(res.Report, "AAM cannot read config.toml") {
+	if res.Exit == 0 || !strings.Contains(res.Report, "AAM Backup cannot read config.toml") {
 		t.Fatalf("exit %d, want a refusal for the unreadable file:\n%s", res.Exit, res.Report)
 	}
 	wantUntouched(t, p, fw, body)

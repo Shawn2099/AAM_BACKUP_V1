@@ -290,7 +290,7 @@ func TestRST003_NoFYFolders(t *testing.T) {
 	if code := f.run(); code != 1 {
 		t.Fatalf("exit = %d, want 1; out:\n%s", code, f.out.String())
 	}
-	if !strings.Contains(f.out.String(), "AAM did not find a financial-year folder in the backup.") {
+	if !strings.Contains(f.out.String(), "AAM Backup did not find a financial-year folder in the backup.") {
 		t.Errorf("missing no-FY message; out:\n%s", f.out.String())
 	}
 	if n := len(f.calls("copy")); n != 0 {
@@ -330,7 +330,7 @@ func TestRST007_NASUnreachable(t *testing.T) {
 	if code := f.run(); code != 1 {
 		t.Fatalf("exit = %d, want 1; out:\n%s", code, f.out.String())
 	}
-	if !strings.Contains(f.out.String(), "The NAS is off, or AAM cannot connect to it.") {
+	if !strings.Contains(f.out.String(), "The NAS is off, or AAM Backup cannot connect to it.") {
 		t.Errorf("missing NAS-off message; out:\n%s", f.out.String())
 	}
 	if n := len(f.calls("copy")); n != 0 {
@@ -437,7 +437,7 @@ func TestRST013_CopyErrorsPrintedMax10(t *testing.T) {
 		t.Fatalf("exit = %d, want 1; out:\n%s", code, f.out.String())
 	}
 	out := f.out.String()
-	if !strings.Contains(out, "AAM did not restore some files") {
+	if !strings.Contains(out, "AAM Backup did not restore some files") {
 		t.Errorf("missing final not-restored message; out:\n%s", out)
 	}
 	if n := strings.Count(out, "restore failure "); n < 1 || n > 10 {
@@ -733,7 +733,7 @@ func TestD215_ElevatedNoConfigNotSetUp(t *testing.T) {
 	if code := Run(context.Background(), e); code != 1 {
 		t.Fatalf("exit = %d, want 1; out:\n%s", code, out.String())
 	}
-	if !strings.Contains(out.String(), "AAM is not set up correctly for a restore.") {
+	if !strings.Contains(out.String(), "AAM Backup is not set up correctly for a restore.") {
 		t.Errorf("missing not-set-up message; out:\n%s", out.String())
 	}
 	if len(win.runElevArgs) != 0 {
@@ -747,7 +747,7 @@ func TestD215_NoWinOpsNotSetUp(t *testing.T) {
 	if code := Run(context.Background(), Env{Out: out}); code != 1 {
 		t.Fatalf("exit = %d, want 1; out:\n%s", code, out.String())
 	}
-	if !strings.Contains(out.String(), "AAM is not set up correctly for a restore.") {
+	if !strings.Contains(out.String(), "AAM Backup is not set up correctly for a restore.") {
 		t.Errorf("missing not-set-up message; out:\n%s", out.String())
 	}
 }

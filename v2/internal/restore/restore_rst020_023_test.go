@@ -314,7 +314,7 @@ func TestRST022_CtrlCMidCopy(t *testing.T) {
 			if code != 1 {
 				t.Errorf("exit = %d, want 1; out:\n%s", code, f.out.String())
 			}
-			if !strings.Contains(f.out.String(), "AAM stopped. The files that AAM copied are in") {
+			if !strings.Contains(f.out.String(), "AAM Backup stopped. The files that AAM Backup copied are in") {
 				t.Errorf("missing stopped message; out:\n%s", f.out.String())
 			}
 			cancels := 0

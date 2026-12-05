@@ -132,8 +132,8 @@ func TestCLI024M4_DecideWordRetireAndExtend(t *testing.T) {
 		if len(h2.fake.applied) != 0 {
 			t.Errorf("%s with %s: ApplyDecision called, want no call", c.kind, c.otherWord)
 		}
-		if !strings.Contains(h2.out.String(), "Not confirmed. AAM changed nothing.") {
-			t.Errorf("%s with %s: missing 'Not confirmed. AAM changed nothing.' (stdout=%q)", c.kind, c.otherWord, h2.out.String())
+		if !strings.Contains(h2.out.String(), "Not confirmed. AAM Backup changed nothing.") {
+			t.Errorf("%s with %s: missing 'Not confirmed. AAM Backup changed nothing.' (stdout=%q)", c.kind, c.otherWord, h2.out.String())
 		}
 	}
 }

@@ -357,7 +357,7 @@ func TestWEB707_StatusSectionOrder(t *testing.T) {
 	hstWantCode(t, rec, "/status", http.StatusOK)
 	body := rec.Body.String()
 	order := []string{
-		"AAM could not send email since",
+		"AAM Backup could not send email since",
 		"Am I protected?",
 		"Use this destination",
 		"Copying",
@@ -415,7 +415,7 @@ func TestWEB708_StatusSnapshotWiring(t *testing.T) {
 		e := hstEnv(t, cfg, srvNow.Add(-48*time.Hour))
 		rec := hstGet(t, e, "/status")
 		hstWantCode(t, rec, "/status", http.StatusOK)
-		hstWantContains(t, rec.Body.String(), "FY25-26: AAM does not back up this folder. Someone copies old years by hand.")
+		hstWantContains(t, rec.Body.String(), "FY25-26: AAM Backup does not back up this folder. Someone copies old years by hand.")
 		hstWantAbsent(t, rec.Body.String(), "backup kept", "Whole drive")
 		hstWantAbsent(t, rec.Body.String(), "FY25-26 (last year)")
 		if got, _ := hstSetting(t, e.env, store.KeyFYState("cloud", hstPrevFY)); got != "retired" {
@@ -665,7 +665,7 @@ func TestWEB712_RunDetailContent(t *testing.T) {
 	t.Run("unreadable_detail", func(t *testing.T) {
 		rec := hstGet(t, e, fmt.Sprintf("/runs/%d", c))
 		hstWantCode(t, rec, fmt.Sprintf("/runs/%d", c), http.StatusOK)
-		hstWantContains(t, rec.Body.String(), "AAM could not read the details of this run.", vwFaultTitle(t, faults.CodeSRC02), status.Label(status.Failed, "", 0))
+		hstWantContains(t, rec.Body.String(), "AAM Backup could not read the details of this run.", vwFaultTitle(t, faults.CodeSRC02), status.Label(status.Failed, "", 0))
 	})
 	t.Run("catch_up_note_boundary", func(t *testing.T) {
 		for _, id := range []int64{d, m} {
@@ -746,7 +746,7 @@ func TestWEB429_StatusPageSeededComponent(t *testing.T) {
 		"Use this destination",
 		"Last updated 13:30:00",
 		buildinfo.Version,
-		"FY25-26: AAM does not back up this folder. Someone copies old years by hand.",
+		"FY25-26: AAM Backup does not back up this folder. Someone copies old years by hand.",
 	)
 	for _, tg := range []string{"cloud", "nas"} {
 		if n := strings.Count(body, `href="/runs?target=`+tg+`"`); n != 30 {

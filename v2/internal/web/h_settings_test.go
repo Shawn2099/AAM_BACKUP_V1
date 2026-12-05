@@ -619,7 +619,7 @@ func TestSET711_SaveFailure(t *testing.T) {
 	}
 	rec := shSave(t, e, shWith(shForm(e.cur), "cloud.max_hours", "7"))
 	shWantCode(t, rec, http.StatusInternalServerError)
-	if !strings.Contains(rec.Body.String(), "AAM could not save the settings file") {
+	if !strings.Contains(rec.Body.String(), "AAM Backup could not save the settings file") {
 		t.Errorf("500 page lacks the save message")
 	}
 	if e.sets != 0 {
@@ -793,7 +793,7 @@ func TestWEB801_SecretSMTPPassword(t *testing.T) {
 	if rec.Code != http.StatusOK && rec.Code != http.StatusSeeOther {
 		t.Fatalf("answer = %d, want 200 or 303; body starts %.200q", rec.Code, rec.Body.String())
 	}
-	if rec.Code == http.StatusOK && !strings.Contains(rec.Body.String(), "AAM saved the password. The next email uses it") {
+	if rec.Code == http.StatusOK && !strings.Contains(rec.Body.String(), "AAM Backup saved the password. The next email uses it") {
 		t.Errorf("200 answer lacks the H14 saved text")
 	}
 	got, err := e.env.Secrets.Get(secrets.NameSMTPPassword)
@@ -860,8 +860,8 @@ func TestWEB803_SecretGCSKey(t *testing.T) {
 		if rec.Code != http.StatusOK && rec.Code != http.StatusSeeOther {
 			t.Fatalf("answer = %d, want 200 or 303; body starts %.200q", rec.Code, rec.Body.String())
 		}
-		if rec.Code == http.StatusOK && !strings.Contains(rec.Body.String(), "AAM saved the key for "+shGCSEmail) {
-			t.Errorf("200 answer lacks %q", "AAM saved the key for "+shGCSEmail)
+		if rec.Code == http.StatusOK && !strings.Contains(rec.Body.String(), "AAM Backup saved the key for "+shGCSEmail) {
+			t.Errorf("200 answer lacks %q", "AAM Backup saved the key for "+shGCSEmail)
 		}
 		got, err := e.env.Secrets.Get(secrets.NameGCSKeyJSON)
 		if err != nil || !strings.Contains(got, shGCSEmail) {
@@ -1076,8 +1076,8 @@ func TestWEB864_DetailUnreadable(t *testing.T) {
 	rec := hstGet(t, e.srvEnv, "/runs/"+strconv.FormatInt(id, 10))
 	hstWantCode(t, rec, "/runs/id", http.StatusOK)
 	body := rec.Body.String()
-	if !strings.Contains(body, "AAM could not read the details of this run.") {
-		t.Errorf("page lacks %q", "AAM could not read the details of this run.")
+	if !strings.Contains(body, "AAM Backup could not read the details of this run.") {
+		t.Errorf("page lacks %q", "AAM Backup could not read the details of this run.")
 	}
 	if !strings.Contains(body, `href="/status"`) {
 		t.Errorf("the rest of the page (the navigation) is missing")

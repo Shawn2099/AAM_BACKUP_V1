@@ -8,7 +8,7 @@ import (
 
 func TestLoginShowsPasswordChanged(t *testing.T) {
 	h := newLoginHarness(t)
-	const line = "AAM changed the password. Log in again."
+	const line = "AAM Backup changed the password. Log in again."
 	if body := h.req(t, http.MethodGet, "/login?done=password_changed", "", nil, nil).Body.String(); !strings.Contains(body, line) {
 		t.Errorf("notice missing:\n%s", body)
 	}

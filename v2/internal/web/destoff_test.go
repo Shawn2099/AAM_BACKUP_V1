@@ -43,7 +43,7 @@ func TestStatusShowsOffDestinationAndClosePrompt(t *testing.T) {
 	for _, want := range []string{
 		`<div class="group off">`,
 		`<li class="row off">`,
-		"Off since " + since.In(srvNow.Location()).Format("2 Jan 2006") + ": AAM makes no backups and no checks",
+		"Off since " + since.In(srvNow.Location()).Format("2 Jan 2006") + ": AAM Backup makes no backups and no checks",
 		"is turned off. Close its open problems?",
 		"AAM-NAS-01 NAS not reachable",
 		`value="close_off_faults"`,
@@ -62,7 +62,7 @@ func TestStatusShowsOffDestinationAndClosePrompt(t *testing.T) {
 func TestStatusOffDestinationWithoutDate(t *testing.T) {
 	e, _ := destOffEnv(t, time.Time{})
 	body := hdDo(t, e, hdViewer, http.MethodGet, "/status", nil, "").Body.String()
-	if !strings.Contains(body, "Off: AAM makes no backups and no checks") {
+	if !strings.Contains(body, "Off: AAM Backup makes no backups and no checks") {
 		t.Fatal("status page lacks the undated off row")
 	}
 }

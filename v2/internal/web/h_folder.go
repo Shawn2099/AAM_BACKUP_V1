@@ -93,7 +93,7 @@ func folderPageHandler(d ServerDeps) http.Handler {
 			drives, err := listDrives()
 			if err != nil {
 				log.Warn("folder_drives", "err", err.Error())
-				page.Problem = "AAM could not list the drives of the main server."
+				page.Problem = "AAM Backup could not list the drives of the main server."
 			}
 			for _, dr := range drives {
 				page.Drives = append(page.Drives, folderDrive{Root: dr.Root, Kind: dr.Kind, Href: folderHref(dr.Root)})
@@ -101,7 +101,7 @@ func folderPageHandler(d ServerDeps) http.Handler {
 		} else {
 			clean, err := cleanFolderPath(raw)
 			if err != nil {
-				writeMessage(w, message{Code: http.StatusBadRequest, Title: "AAM did not accept the folder",
+				writeMessage(w, message{Code: http.StatusBadRequest, Title: "AAM Backup did not accept the folder",
 					Lines: []string{"That folder cannot be browsed: " + err.Error() + "."}, LinkHref: "/settings/folder", LinkText: "Back to the drives"})
 				return
 			}
@@ -113,7 +113,7 @@ func folderPageHandler(d ServerDeps) http.Handler {
 			entries, err := readFolder(clean)
 			if err != nil {
 				log.Info("folder_read", "err", err.Error())
-				page.Problem = "AAM cannot open this folder. The folder can be missing, or AAM has no access to it."
+				page.Problem = "AAM Backup cannot open this folder. The folder can be missing, or AAM Backup has no access to it."
 				status = http.StatusOK
 			}
 			for _, e := range entries {
@@ -146,10 +146,10 @@ func folderPageHandler(d ServerDeps) http.Handler {
 func chosenFolder(raw string) (path, problem string) {
 	clean, err := cleanFolderPath(raw)
 	if err != nil {
-		return "", "AAM did not use the folder: " + err.Error() + "."
+		return "", "AAM Backup did not use the folder: " + err.Error() + "."
 	}
 	if st, err := os.Stat(clean); err != nil || !st.IsDir() {
-		return "", "AAM did not use the folder: " + clean + " does not exist now."
+		return "", "AAM Backup did not use the folder: " + clean + " does not exist now."
 	}
 	return clean, ""
 }

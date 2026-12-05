@@ -112,7 +112,7 @@ func RenderPDF(m Model) ([]byte, error) {
 			line += " since " + htmlTime(*off.Since)
 		}
 		p1.Add(row.New(7).Add(
-			text.NewCol(12, pdfSafe(line+". AAM does not make backups or checks."), props.Text{Size: 10}),
+			text.NewCol(12, pdfSafe(line+". AAM Backup does not make backups or checks."), props.Text{Size: 10}),
 		))
 	}
 
@@ -196,7 +196,7 @@ func RenderPDF(m Model) ([]byte, error) {
 		text.NewCol(12, "Runs and weekly checks that need attention", props.Text{Size: 12, Style: fontstyle.Bold}),
 	))
 	if len(m.Exceptions) == 0 {
-		p2.Add(row.New(6).Add(text.NewCol(12, "AAM found no problems in this period.", props.Text{Size: 9})))
+		p2.Add(row.New(6).Add(text.NewCol(12, "AAM Backup found no problems in this period.", props.Text{Size: 9})))
 	} else {
 		for _, ex := range m.Exceptions {
 			p2.Add(row.New(6).Add(
@@ -215,9 +215,9 @@ func RenderPDF(m Model) ([]byte, error) {
 
 func pdfHeaderTitle(m Model) string {
 	if m.Kind == KindMonthly {
-		return "AAM Monthly Backup Report"
+		return "AAM Backup Monthly Backup Report"
 	}
-	return "AAM Weekly Backup Report"
+	return "AAM Backup Weekly Backup Report"
 }
 
 func pdfKindLabel(k Kind) string {

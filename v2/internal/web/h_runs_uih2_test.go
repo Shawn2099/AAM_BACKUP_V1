@@ -65,7 +65,7 @@ func TestUIH2_AuditRunDetailReadable(t *testing.T) {
 		rec := hstGet(t, e, path)
 		hstWantCode(t, rec, path, http.StatusOK)
 		body := rec.Body.String()
-		hstWantAbsent(t, body, "AAM could not read the details of this run.")
+		hstWantAbsent(t, body, "AAM Backup could not read the details of this run.")
 		return body
 	}
 

@@ -32,7 +32,7 @@
 {{- if .OffTargets}}
 
 <h2 style="font-size:16px;margin:16px 0 6px 0;">Turned off</h2>
-<ul style="margin:0 0 16px 0;padding-left:20px;">{{range .OffTargets}}<li>The {{.Label}} is turned off{{with .Since}} since {{htmlTime .}}{{end}}. AAM does not make backups or checks.</li>{{end}}</ul>{{end}}
+<ul style="margin:0 0 16px 0;padding-left:20px;">{{range .OffTargets}}<li>The {{.Label}} is turned off{{with .Since}} since {{htmlTime .}}{{end}}. AAM Backup does not make backups or checks.</li>{{end}}</ul>{{end}}
 {{- if .OpenFaults}}
 
 <h2 style="font-size:16px;margin:16px 0 6px 0;">Open problems</h2>
@@ -56,7 +56,7 @@
 <p style="margin:16px 0 0 0;">{{.Mail.Text}}</p>
 
 <hr style="border:0;border-top:1px solid #d9dce1;margin:20px 0 10px 0;">
-<p style="margin:0 0 6px 0;font-size:12px;color:#5b6370;">AAM made this report at {{htmlTime .GeneratedAt}}{{with serverName .DashboardURL}} on {{.}}{{end}}. AAM version {{.AppVersion}}.</p>
+<p style="margin:0 0 6px 0;font-size:12px;color:#5b6370;">AAM Backup made this report at {{htmlTime .GeneratedAt}}{{with serverName .DashboardURL}} on {{.}}{{end}}. AAM Backup version {{.AppVersion}}.</p>
 {{with statusLink .DashboardURL}}<p style="margin:0 0 6px 0;font-size:12px;color:#5b6370;">Dashboard: <a href="{{.}}">{{.}}</a></p>{{end}}
 <p style="margin:0;font-size:12px;color:#5b6370;">If you do not get the weekly report on Monday, call us.</p>
 

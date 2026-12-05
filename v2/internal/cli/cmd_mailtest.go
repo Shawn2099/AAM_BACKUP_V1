@@ -26,7 +26,7 @@ func cmdMailTest(env Env, args []string) int {
 		return ExitUsage
 	}
 	if fs.NArg() != 0 {
-		fmt.Fprintln(env.Stderr, "AAM did not expect these arguments")
+		fmt.Fprintln(env.Stderr, "AAM Backup did not expect these arguments")
 		return ExitUsage
 	}
 
@@ -35,7 +35,7 @@ func cmdMailTest(env Env, args []string) int {
 		// Error-level problems come back inside *config.Invalid (D-214); LoadAndValidate's warnings are not errors.
 		msg := printConfigProblems(env.Stderr, err)
 		_ = env.Win.EventLog(190, "ERROR", msg)
-		fmt.Fprintf(env.Stderr, "AAM cannot use the settings: %s\n", msg)
+		fmt.Fprintf(env.Stderr, "AAM Backup cannot use the settings: %s\n", msg)
 		return ExitConfig
 	}
 

@@ -17,7 +17,7 @@ func cmdUninstall(env Env, args []string) int {
 		return ExitUsage
 	}
 	if fs.NArg() != 0 {
-		fmt.Fprintln(env.Stderr, "AAM did not expect these arguments")
+		fmt.Fprintln(env.Stderr, "AAM Backup did not expect these arguments")
 		return ExitUsage
 	}
 	keepExplicit := false

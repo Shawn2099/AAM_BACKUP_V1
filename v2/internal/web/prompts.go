@@ -152,13 +152,13 @@ func adoptPrompts(in PromptInput, inc store.Incident) []Prompt {
 	p := Prompt{Target: inc.Target, Heading: faultTitle(inc.FaultCode)}
 	if hasOpenDecision(in, runner.KindAdoptTarget, inc.Target, "") {
 		p.Code = "P2b"
-		p.Lines = []string{"AAM uses this destination in the next backup."}
+		p.Lines = []string{"AAM Backup uses this destination in the next backup."}
 		return []Prompt{p}
 	}
 	p.Code = "P2"
 	p.Steps = renderSteps(inc.FaultCode, in, inc.Target, "", nil)
 	if marker := seenMarker(row.DetailJSON); marker != "" {
-		p.Lines = []string{"AAM found this marker on the destination: " + marker}
+		p.Lines = []string{"AAM Backup found this marker on the destination: " + marker}
 	}
 	p.Buttons = []Button{{
 		Text: "Use this destination", Kind: runner.KindAdoptTarget, Target: inc.Target, FromRunID: row.ID,
@@ -220,7 +220,7 @@ func changedPrompts(in PromptInput, inc store.Incident, prev fy.FY) []Prompt {
 		return []Prompt{p}
 	case olderFY(inc.FY, prev):
 		p.Code = "P6b"
-		p.Lines = []string{"This year is older than last year. AAM cannot back it up again by itself. Call support."}
+		p.Lines = []string{"This year is older than last year. AAM Backup cannot back it up again by itself. Call support."}
 		return []Prompt{p}
 	}
 	return nil
@@ -237,7 +237,7 @@ func lockedPrompts(inc store.Incident) []Prompt {
 		Days int64  `json:"days"`
 	}
 	if json.Unmarshal([]byte(inc.DetailJSON), &d) == nil && d.Path != "" {
-		p.Lines = []string{fmt.Sprintf("AAM has not backed up %s for %d days.", d.Path, d.Days)}
+		p.Lines = []string{fmt.Sprintf("AAM Backup has not backed up %s for %d days.", d.Path, d.Days)}
 	}
 	return []Prompt{p}
 }
@@ -287,15 +287,15 @@ func heldPrompts(in PromptInput, prev fy.FY) []Prompt {
 func DoneMessage(done string) string {
 	switch done {
 	case "adopt_target":
-		return "Saved. AAM uses this destination in the next backup."
+		return "Saved. AAM Backup uses this destination in the next backup."
 	case "retire_folder":
-		return "Saved. AAM no longer backs up this folder. The backup is kept."
+		return "Saved. AAM Backup no longer backs up this folder. The backup is kept."
 	case "extend_final":
-		return "Saved. AAM backs up this year for 7 more days."
+		return "Saved. AAM Backup backs up this year for 7 more days."
 	case runner.KindCloseOffFaults:
 		return "Saved. The open problems of the turned-off destination are closed."
 	case "run_now":
-		return "AAM started the run."
+		return "AAM Backup started the run."
 	}
 	return ""
 }

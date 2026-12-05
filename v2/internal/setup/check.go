@@ -1,6 +1,6 @@
 package setup
 
-// The checks of the install wizard and the dashboard's "Check now" and "Send test mail" (2.1 plan section 4,
+// The checks of the install wizard and the dashboard's "Check now" and "Send test email" (2.1 plan section 4,
 // scope C). One core, two callers: `aam check` (cli/cmd_check.go, called by the wizard) builds a CheckInput from
 // the answers file and the dashboard builds one from the stored config and secrets.
 //
@@ -235,7 +235,7 @@ func runCheckGroup(ctx context.Context, d CheckDeps, group string, in CheckInput
 	case GroupGCS:
 		return []CheckResult{checkGCS(ctx, d, in)}
 	}
-	return []CheckResult{{ID: group, State: CheckFail, Message: "AAM does not know the check group " + group}}
+	return []CheckResult{{ID: group, State: CheckFail, Message: "AAM Backup does not know the check group " + group}}
 }
 
 func chk(id string, st CheckState, fix, format string, a ...any) CheckResult {
@@ -287,7 +287,7 @@ func checkDisk(d CheckDeps) CheckResult {
 	fix := fmt.Sprintf("Make free space on drive %s. Then press Check again.", d.SystemDrive)
 	free, err := d.DiskFree(d.SystemDrive + `\`)
 	if err != nil || free < 0 {
-		return chk("disk", CheckWarn, "", "AAM could not read the free space on %s", d.SystemDrive)
+		return chk("disk", CheckWarn, "", "AAM Backup could not read the free space on %s", d.SystemDrive)
 	}
 	mb := free >> 20
 	switch {
@@ -305,7 +305,7 @@ func checkPort(d CheckDeps, in CheckInput) CheckResult {
 		return chk("port", CheckFail, "Go back to Dashboard logins. Choose a port from 1024 to 65535.", "The dashboard address %q is not correct", in.Cfg.Dashboard.Listen)
 	}
 	if in.Upgrade {
-		return chk("port", CheckNotTested, "", "This is an upgrade. AAM itself uses port %d", port)
+		return chk("port", CheckNotTested, "", "This is an upgrade. AAM Backup itself uses port %d", port)
 	}
 	ok, _ := d.ListenFree(port) // the system error text is for programmers: the person gets the plain sentence
 	if !ok {
@@ -336,7 +336,7 @@ func checkSource(in CheckInput) CheckResult {
 
 func checkClockRow(ctx context.Context, d CheckDeps) CheckResult {
 	if d.Clock == nil {
-		return chk("clock", CheckNotTested, "", "AAM did not run the clock check")
+		return chk("clock", CheckNotTested, "", "AAM Backup did not run the clock check")
 	}
 	const fix = "Correct the Windows clock. Then press Check again."
 	res := d.Clock(ctx)
@@ -349,7 +349,7 @@ func checkClockRow(ctx context.Context, d CheckDeps) CheckResult {
 		return chk("clock", CheckWarn, fix, "The clock is %s different from internet time", skewText(res.SkewS))
 	}
 	return chk("clock", CheckWarn, "Connect the main server to the internet, or check the proxy setting. Then press Check again.",
-		"AAM could not read the internet time")
+		"AAM Backup could not read the internet time")
 }
 
 func skewText(s int64) string {
@@ -366,7 +366,7 @@ func checkLongPaths(d CheckDeps) CheckResult {
 	on, err := d.LongPaths()
 	switch {
 	case err != nil:
-		return chk("longpaths", CheckWarn, "Setup turns on long paths. You do not need to do anything.", "AAM could not read the long paths setting")
+		return chk("longpaths", CheckWarn, "Setup turns on long paths. You do not need to do anything.", "AAM Backup could not read the long paths setting")
 	case !on:
 		return chk("longpaths", CheckWarn, "Setup turns on long paths. You do not need to do anything.", "Long paths are turned off")
 	}
@@ -433,7 +433,7 @@ func mailFault(s mail.Settings, res mail.Result) (msg, fix string) {
 		return "The email server did not accept the login.",
 			"For Gmail, use a 16-letter app password. Do not use the account password. Find it in your Google account under Security, App passwords."
 	case has("no such host", "lookup ", "server misbehaving"):
-		return fmt.Sprintf("AAM did not find the email server %s.", s.Host),
+		return fmt.Sprintf("AAM Backup did not find the email server %s.", s.Host),
 			"Check the spelling and the internet connection."
 	case has("x509", "certificate", "tls", "starttls", "handshake"):
 		return "The email server does not offer a secure connection on this port.",
@@ -445,7 +445,7 @@ func mailFault(s mail.Settings, res mail.Result) (msg, fix string) {
 		return fmt.Sprintf("No answer from %s on port %d.", s.Host, s.Port),
 			"A firewall or the internet provider can block it. Try port 587 or port 465."
 	}
-	return fmt.Sprintf("AAM did not send the email (%s).", res.Outcome), "Check the email settings and the internet connection."
+	return fmt.Sprintf("AAM Backup did not send the email (%s).", res.Outcome), "Check the email settings and the internet connection."
 }
 
 // ---- NAS --------------------------------------------------------------------------------------------------
@@ -486,7 +486,7 @@ func checkNAS(ctx context.Context, d CheckDeps, in CheckInput) CheckResult {
 		if ProbeFaultCode(err) == faults.CodeNAS01 && n.WOL.Enabled {
 			// A Wake-on-LAN NAS sleeps in the day. "Check now" connects without waking it, so this is no failure.
 			return chk("nas", CheckWarn, "This is normal when the NAS is asleep. The next backup turns on the NAS (Wake-on-LAN).",
-				"AAM did not find the NAS %s. The NAS can be asleep.", host)
+				"AAM Backup did not find the NAS %s. The NAS can be asleep.", host)
 		}
 		return chk("nas", CheckFail, fix, "%s", msg)
 	}
@@ -497,15 +497,15 @@ func checkNAS(ctx context.Context, d CheckDeps, in CheckInput) CheckResult {
 			"The login works, but this user cannot write to %s", n.Path)
 	case cres.Fault != "":
 		return chk("nas", CheckFail, "Check the share path and that the folder exists.",
-			"The login works, but AAM could not write and read a test file in %s", n.Path)
+			"The login works, but AAM Backup could not write and read a test file in %s", n.Path)
 	case cres.Leftover != "":
 		return chk("nas", CheckWarn, "Delete that file from the NAS folder by hand.",
-			"The login works, but AAM could not delete the test file %s", cres.Leftover)
+			"The login works, but AAM Backup could not delete the test file %s", cres.Leftover)
 	}
 	if n.Username == "" && d.WindowsUser != "" {
 		// Only when the user is known (the install wizard): the dashboard has no Windows user to name.
 		return chk("nas", CheckWarn, "Type the NAS user name and password to test the login that the backup uses.",
-			"AAM tested the NAS as %s. AAM runs as Local System, so setup tests again after the install", d.WindowsUser)
+			"AAM Backup tested the NAS as %s. AAM Backup runs as Local System, so setup tests again after the install", d.WindowsUser)
 	}
 	return chk("nas", CheckPass, "", "Login accepted. Test file written and removed")
 }
@@ -528,7 +528,7 @@ func nasFault(err error, host, path string) (msg, fix string) {
 		return "Windows is already connected to this NAS with another user.",
 			"Close the open folders on the NAS, or restart the main server. Then test again."
 	case faults.CodeNAS01:
-		return fmt.Sprintf("AAM did not find the NAS %s on the network.", host),
+		return fmt.Sprintf("AAM Backup did not find the NAS %s on the network.", host),
 			"Check the NAS name. Make sure the NAS is turned on. Check the cable."
 	}
 	if strings.Contains(detail, "WNet error 67") || strings.Contains(detail, "WNet error 66") {
@@ -572,7 +572,7 @@ func checkWolSend(ctx context.Context, d CheckDeps, in CheckInput) CheckResult {
 		}
 	}
 	if sent == 0 {
-		return chk("wol_send", CheckFail, "Check the broadcast address and the network card.", "AAM could not send the wake-up message")
+		return chk("wol_send", CheckFail, "Check the broadcast address and the network card.", "AAM Backup could not send the wake-up message")
 	}
 	return chk("wol_send", CheckPass, "Ask nas-reach every 5 seconds for up to 3 minutes.", "Wake-up message sent to %s", n.WOL.Broadcast)
 }
@@ -613,10 +613,10 @@ func checkNASShutdown(ctx context.Context, d CheckDeps, in CheckInput) CheckResu
 	host := s.Host()
 	local, err := nasHostIsLocal(ctx, d.Probe, host)
 	if err != nil {
-		return chk("nas_shutdown", CheckNotTested, "", "AAM could not check the NAS name, so AAM did not turn off the NAS")
+		return chk("nas_shutdown", CheckNotTested, "", "AAM Backup could not check the NAS name, so AAM Backup did not turn off the NAS")
 	}
 	if local {
-		return chk("nas_shutdown", CheckFail, "Choose a folder on another computer, not on the main server.", "This path is on the main server. AAM did not turn off anything")
+		return chk("nas_shutdown", CheckFail, "Choose a folder on another computer, not on the main server.", "This path is on the main server. AAM Backup did not turn off anything")
 	}
 	var secret nasSecretGetter
 	if n.Username != "" {
@@ -627,7 +627,7 @@ func checkNASShutdown(ctx context.Context, d CheckDeps, in CheckInput) CheckResu
 	}
 	if err := nasConnect(ctx, d.Probe, n.Path, n.Username, secret); err != nil {
 		msg, fix := nasFault(err, host, n.Path)
-		return chk("nas_shutdown", CheckFail, fix, "%s AAM did not turn off the NAS", msg)
+		return chk("nas_shutdown", CheckFail, fix, "%s AAM Backup did not turn off the NAS", msg)
 	}
 	res := d.Probe.RunTool(ctx, "shutdown", nas.ShutdownArgs(host), checkShutdownLimit)
 	if res.SpawnErr == nil && !res.TimedOut && (res.Exit == 0 || res.Exit == shutdownAccepted) {
@@ -662,7 +662,7 @@ func checkGCS(ctx context.Context, d CheckDeps, in CheckInput) CheckResult {
 	})
 	scratch, cleanup, err := d.Scratch()
 	if err != nil {
-		return chk("gcs", CheckNotTested, "", "AAM could not make a temporary folder for the cloud test")
+		return chk("gcs", CheckNotTested, "", "AAM Backup could not make a temporary folder for the cloud test")
 	}
 	if cleanup != nil {
 		defer cleanup()
@@ -678,9 +678,9 @@ func checkGCS(ctx context.Context, d CheckDeps, in CheckInput) CheckResult {
 	}
 	if res.Warn != "" {
 		return chk("gcs", CheckWarn, "Delete the test file from the bucket by hand.",
-			"The key file is good. AAM found the bucket. AAM wrote a test file but could not delete it")
+			"The key file is good. AAM Backup found the bucket. AAM Backup wrote a test file but could not delete it")
 	}
-	return chk("gcs", CheckPass, "", "The key file is good. AAM found the bucket. AAM wrote and deleted a test file")
+	return chk("gcs", CheckPass, "", "The key file is good. AAM Backup found the bucket. AAM Backup wrote and deleted a test file")
 }
 
 // gcsFault turns a cloud probe fault into plain words (plan 4.5).
@@ -691,16 +691,16 @@ func gcsFault(code, bucket, rcloneExe string) (msg, fix string) {
 	case faults.CodeCLD03:
 		return "Google did not accept the key. The key can be deleted or turned off.", "Make a new key for the service account."
 	case faults.CodeCLD06:
-		return fmt.Sprintf("AAM did not find the bucket %s.", bucket), "Check the spelling. A bucket name has no spaces and no capital letters."
+		return fmt.Sprintf("AAM Backup did not find the bucket %s.", bucket), "Check the spelling. A bucket name has no spaces and no capital letters."
 	case faults.CodeCLD05:
 		return fmt.Sprintf("The key works, but it cannot write to %s.", bucket),
 			"Give the service account the role Storage Object Admin on the bucket."
 	case faults.CodeCLD07:
 		return "Google Cloud did not accept the request (account or quota).", "Check the Google Cloud account and its billing."
 	case faults.CodeTOOL03:
-		return fmt.Sprintf("AAM could not start the copy program %s.", filepath.Base(rcloneExe)), "Reinstall AAM Backup."
+		return fmt.Sprintf("AAM Backup could not start the copy program %s.", filepath.Base(rcloneExe)), "Reinstall AAM Backup."
 	}
-	return "AAM could not connect to Google Cloud.", "Check the internet connection and the proxy setting."
+	return "AAM Backup could not connect to Google Cloud.", "Check the internet connection and the proxy setting."
 }
 
 // ---- building the input -----------------------------------------------------------------------------------

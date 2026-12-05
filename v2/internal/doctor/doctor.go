@@ -304,7 +304,7 @@ func (rs *runState) runGuarded(ctx context.Context, r checkRow) (c Check) {
 				rs.d.Log.Error("doctor check panicked", "check", r.id, "panic", fmt.Sprint(p),
 					"stack", string(debug.Stack()))
 			}
-			c = Check{State: Fail, Message: "the check failed inside AAM: " + r.id}
+			c = Check{State: Fail, Message: "the check failed inside AAM Backup: " + r.id}
 		}
 	}()
 	if r.needsCfg {

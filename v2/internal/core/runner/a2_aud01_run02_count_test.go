@@ -65,7 +65,7 @@ func TestS4_RunErrorsCountReachesIncident(t *testing.T) {
 		t.Fatalf("incident detail: %v", err)
 	}
 	what := faults.Render(faults.CodeRUN02, vars).What
-	if strings.Contains(what, "unknown number") || !strings.Contains(what, "AAM could not copy 2 files") {
+	if strings.Contains(what, "unknown number") || !strings.Contains(what, "AAM Backup could not copy 2 files") {
 		t.Fatalf("incident text does not name 2 files: %q (vars %v)", what, vars)
 	}
 }

@@ -1743,9 +1743,9 @@ end;
 function SlotNextStep(Slot: Integer): String;
 begin
   Result := '';
-  if Slot = SlotCloud then Result := 'On the dashboard, Settings, press Check now next to the cloud settings.'
-  else if Slot = SlotMail then Result := 'On the dashboard, Settings, press Send test email.'
-  else if Slot = SlotNas then Result := 'On the dashboard, Settings, press Check now next to the NAS settings.'
+  if Slot = SlotCloud then Result := 'On the dashboard, open Settings. In the section "Check the connections", press "Check now".'
+  else if Slot = SlotMail then Result := 'On the dashboard, open Settings. In the section "Check the connections", press "Send test email".'
+  else if Slot = SlotNas then Result := 'On the dashboard, open Settings. In the section "Check the connections", press "Check now".'
   else if Slot = SlotWake then Result := 'Look at Status the next morning. The first nightly backup shows if the wake-up works.'
   else if Slot = SlotShut then Result := 'Look at Status the next morning. The first nightly backup shows if the shutdown works.';
 end;
@@ -1775,7 +1775,7 @@ begin
   S := PreWarnFixes;
   while TakeLine(S, L) do AddStep(Result, N, L);
   if (PreReason <> '') and (AnswersParam = '') then
-    AddStep(Result, N, 'The checks before the install did not run (' + PreReason + '). On the dashboard, run Check now.');
+    AddStep(Result, N, 'The checks before the install did not run (' + PreReason + '). On the dashboard, open Settings and press "Check now".');
   if IsFirstInstallWizard() then
   begin
     RefreshSlots();
@@ -1787,7 +1787,7 @@ begin
         AddStep(Result, N, JoinText(L, SlotNextStep(Slot)));
       end;
   end;
-  AddStep(Result, N, 'On Status, press Run now and watch the first backup.');
+  AddStep(Result, N, 'On Status, press "Run backup now" and watch the first backup.');
 end;
 
 procedure InitializeWizard();
@@ -1814,7 +1814,7 @@ begin
   SourcePage.Add('');
 
   ModePage := CreateInputOptionPage(SourcePage.ID, 'Source layout',
-    'What does AAM copy from the source?', '', True, False);
+    'What does AAM Backup copy from the source?', '', True, False);
   ModePage.Add('Year folders only (FY 26-27, FY 27-28, ...)');
   ModePage.Add('The whole folder or drive');
   ModePage.Values[0] := True;
@@ -2061,7 +2061,7 @@ begin
   if CompareText(Server, GetComputerNameString()) = 0 then
     Result := 'This path is on the main server. The backup must go to a different computer. Type the path of the NAS.'
   else if (not ModePage.Values[0]) and (Slashes < 2) then
-    Result := 'AAM copies the whole drive or folder. So the NAS path must have a folder below the share, for example \\nas\share\backup.'
+    Result := 'AAM Backup copies the whole drive or folder. So the NAS path must have a folder below the share, for example \\nas\share\backup.'
   else if (NasUser() <> '') and (NasUserProblem(NasUser())) then
     Result := 'Write the NAS user as user or NASNAME\user. Use 104 characters at most. Do not use / : * ? " < > | @.'
   else if (NasUser() <> '') and (NasPassword() = '') then
@@ -2257,7 +2257,7 @@ begin
       Head := Head + 'The new version did not stay running. Setup installed the previous version again and it runs now. ' +
         'Fix the cause that the report names. Then run this setup again.'
     else if Pos('Setup did not swap any file', String(Output)) > 0 then
-      Head := Head + 'Setup did not change the program files and started AAM again. ' +
+      Head := Head + 'Setup did not change the program files and started AAM Backup again. ' +
         'Fix the cause that the report names. Then run this setup again.'
     else
       Head := Head + 'If the upgrade stopped before the end, setup keeps the previous program files as aam.exe.prev and ' +

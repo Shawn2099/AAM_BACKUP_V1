@@ -1,6 +1,6 @@
 package web
 
-// POST /settings/check ("Check now") and POST /settings/testmail ("Send test mail") (2.1 U2, C4). Each runs the
+// POST /settings/check ("Check now") and POST /settings/testmail ("Send test email") (2.1 U2, C4). Each runs the
 // shared checks of the setup package through a func the app supplies and shows the result lines. They save
 // nothing: no config, no secret, no database row. The only outside effects are the tests themselves (one test file
 // on the NAS share and in the cloud prefix, one mail). The wake-up and shutdown tests are not reachable from here:

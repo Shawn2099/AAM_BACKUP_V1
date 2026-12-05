@@ -309,8 +309,8 @@ func decisionsPostHandler(d ServerDeps) http.Handler {
 		if err := r.ParseForm(); err != nil {
 			writeMessage(w, message{
 				Code:     http.StatusBadRequest,
-				Title:    "AAM did not accept the decision",
-				Lines:    []string{"AAM could not read the form. Reload the status page. Then try again."},
+				Title:    "AAM Backup did not accept the decision",
+				Lines:    []string{"AAM Backup could not read the form. Reload the status page. Then try again."},
 				LinkHref: "/status",
 				LinkText: "Back to the status page",
 			})
@@ -363,15 +363,15 @@ func writeDecisionError(w http.ResponseWriter, log *slog.Logger, err error) {
 	case errors.Is(err, runner.ErrBadRequest):
 		log.Info("decision_refused", "status", http.StatusBadRequest, "err", err.Error())
 		writeMessage(w, message{
-			Code: http.StatusBadRequest, Title: "AAM did not accept the decision",
-			Lines:    []string{"The form does not match what AAM allows. Reload the status page. Then try again."},
+			Code: http.StatusBadRequest, Title: "AAM Backup did not accept the decision",
+			Lines:    []string{"The form does not match what AAM Backup allows. Reload the status page. Then try again."},
 			LinkHref: back, LinkText: backText,
 		})
 	case errors.Is(err, runner.ErrClockWrong):
 		log.Info("decision_refused", "status", http.StatusConflict, "err", err.Error())
 		writeMessage(w, message{
 			Code: http.StatusConflict, Title: "The clock of the main server is wrong",
-			Lines:    []string{"AAM does not run backups or year changes until you correct the clock."},
+			Lines:    []string{"AAM Backup does not run backups or year changes until you correct the clock."},
 			LinkHref: back, LinkText: backText,
 		})
 	case errors.Is(err, store.ErrConflict), errors.Is(err, runner.ErrStale):
@@ -385,7 +385,7 @@ func writeDecisionError(w http.ResponseWriter, log *slog.Logger, err error) {
 		log.Info("decision_refused", "status", http.StatusUnprocessableEntity, "err", err.Error())
 		writeMessage(w, message{
 			Code: http.StatusUnprocessableEntity, Title: "This decision is not allowed",
-			Lines:    []string{"AAM does not allow this decision for this folder or year."},
+			Lines:    []string{"AAM Backup does not allow this decision for this folder or year."},
 			LinkHref: back, LinkText: backText,
 		})
 	default:

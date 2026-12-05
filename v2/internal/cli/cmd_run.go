@@ -85,7 +85,7 @@ func cmdRun(env Env, args []string) int {
 	}
 	job := fs.Arg(0)
 	if !runJobs[job] {
-		fmt.Fprintf(env.Stderr, "AAM does not know the job %q.\n%s\n", job, runUsage)
+		fmt.Fprintf(env.Stderr, "AAM Backup does not know the job %q.\n%s\n", job, runUsage)
 		return ExitUsage
 	}
 	tgt := *targetName
@@ -95,7 +95,7 @@ func cmdRun(env Env, args []string) int {
 			return ExitUsage
 		}
 		if tgt != "cloud" && tgt != "nas" {
-			fmt.Fprintf(env.Stderr, "AAM does not know the destination %q. Use cloud or nas.\n", tgt)
+			fmt.Fprintf(env.Stderr, "AAM Backup does not know the destination %q. Use cloud or nas.\n", tgt)
 			return ExitUsage
 		}
 	} else if tgt != "" {
@@ -107,7 +107,7 @@ func cmdRun(env Env, args []string) int {
 	if err != nil {
 		// Error-level problems come back inside *config.Invalid (D-214); LoadAndValidate's warnings are not errors.
 		msg := printConfigProblems(env.Stderr, err)
-		fmt.Fprintf(env.Stderr, "AAM cannot use the settings: %v\n", err)
+		fmt.Fprintf(env.Stderr, "AAM Backup cannot use the settings: %v\n", err)
 		_ = env.Win.EventLog(190, "Error", msg)
 		return ExitConfig
 	}
@@ -116,13 +116,13 @@ func cmdRun(env Env, args []string) int {
 		return ExitUsage
 	}
 	if env.Run == nil {
-		fmt.Fprintln(env.Stderr, "This version of AAM cannot run jobs from the command line.")
+		fmt.Fprintln(env.Stderr, "This version of AAM Backup cannot run jobs from the command line.")
 		return ExitFail
 	}
 
 	state, err := env.Win.ServiceState(winsys.ServiceName)
 	if err != nil {
-		fmt.Fprintf(env.Stderr, "AAM could not read the state of the service: %v\n", err)
+		fmt.Fprintf(env.Stderr, "AAM Backup could not read the state of the service: %v\n", err)
 		return ExitFail
 	}
 	req := runner.ManualRequest{Job: job, Target: tgt, Actor: "cli:" + env.Win.CurrentUser()}
@@ -142,7 +142,7 @@ func runName(req runner.ManualRequest) string {
 }
 
 // queuedLine is printed after a request was queued for the running service.
-const queuedLine = "The job is in the queue. AAM starts it in about 1 minute. To see the progress, use the dashboard or `aam status`."
+const queuedLine = "The job is in the queue. AAM Backup starts it in about 1 minute. To see the progress, use the dashboard or `aam status`."
 
 // runQueue hands the request to the running service (22 s6.2 step 3).
 func runQueue(ctx context.Context, env Env, req runner.ManualRequest) int {
@@ -153,12 +153,12 @@ func runQueue(ctx context.Context, env Env, req runner.ManualRequest) int {
 		if req.Target != "" {
 			subject += " of " + req.Target
 		}
-		fmt.Fprintf(env.Stderr, "A %s is already waiting or running. AAM did not queue a second one.\n", subject)
+		fmt.Fprintf(env.Stderr, "A %s is already waiting or running. AAM Backup did not queue a second one.\n", subject)
 		return ExitFail
 	case errors.Is(err, store.ErrReaderVersion):
 		return dbNewer(env, err)
 	case err != nil:
-		fmt.Fprintf(env.Stderr, "AAM could not queue %s: %v\n", runName(req), err)
+		fmt.Fprintf(env.Stderr, "AAM Backup could not queue %s: %v\n", runName(req), err)
 		return ExitFail
 	}
 	passes := 0
@@ -170,7 +170,7 @@ func runQueue(ctx context.Context, env Env, req runner.ManualRequest) int {
 		}
 	}
 	if first == 0 {
-		fmt.Fprintf(env.Stdout, "AAM did not queue %s. There is nothing to run.\n", runName(req))
+		fmt.Fprintf(env.Stdout, "AAM Backup did not queue %s. There is nothing to run.\n", runName(req))
 		return ExitOK
 	}
 	fmt.Fprintf(env.Stdout, "Queued %s (%d passes, first row %d)\n", runName(req), passes, first)
@@ -185,16 +185,16 @@ func runForeground(ctx context.Context, env Env, req runner.ManualRequest, heavy
 	if heavy {
 		lk, err := env.Run.AcquireLock()
 		if errors.Is(err, runner.ErrLockHeld) {
-			fmt.Fprintln(env.Stderr, "Another AAM process holds the backup lock. AAM can be at start or at stop. Try again later.")
+			fmt.Fprintln(env.Stderr, "Another AAM Backup process holds the backup lock. AAM Backup can be at start or at stop. Try again later.")
 			return ExitLockHeld
 		}
 		if err != nil {
-			fmt.Fprintf(env.Stderr, "AAM could not get the backup lock: %v\n", err)
+			fmt.Fprintf(env.Stderr, "AAM Backup could not get the backup lock: %v\n", err)
 			return ExitFail
 		}
 		defer func() {
 			if rerr := lk.Release(); rerr != nil {
-				fmt.Fprintf(env.Stderr, "Warning: AAM could not release the backup lock: %v\n", rerr)
+				fmt.Fprintf(env.Stderr, "Warning: AAM Backup could not release the backup lock: %v\n", rerr)
 			}
 		}()
 	}
@@ -211,8 +211,8 @@ func runForeground(ctx context.Context, env Env, req runner.ManualRequest, heavy
 		if req.Target != "" {
 			subject += " of " + req.Target
 		}
-		fmt.Fprintf(env.Stderr, "A %s is already waiting or running. AAM did not run a second one.\n", subject)
-		fmt.Fprintf(env.Stderr, "To run the waiting job, start AAM (sc start %s). Or look at the runs on the dashboard.\n", winsys.ServiceName)
+		fmt.Fprintf(env.Stderr, "A %s is already waiting or running. AAM Backup did not run a second one.\n", subject)
+		fmt.Fprintf(env.Stderr, "To run the waiting job, start AAM Backup (sc start %s). Or look at the runs on the dashboard.\n", winsys.ServiceName)
 		return ExitFail
 	case errors.Is(err, store.ErrReaderVersion):
 		return dbNewer(env, err)
@@ -223,7 +223,7 @@ func runForeground(ctx context.Context, env Env, req runner.ManualRequest, heavy
 	for _, id := range res.RowIDs {
 		info, err := env.Run.RowInfo(ctx, id)
 		if err != nil {
-			fmt.Fprintf(env.Stderr, "AAM could not read row %d: %v\n", id, err)
+			fmt.Fprintf(env.Stderr, "AAM Backup could not read row %d: %v\n", id, err)
 			continue
 		}
 		fmt.Fprintln(env.Stdout, formatRunRow(info))

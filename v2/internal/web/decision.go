@@ -62,17 +62,17 @@ func PrepareDecision(ctx context.Context, d Deps, r DecisionRequest) (PreparedDe
 		}
 		if action == "write" {
 			return PreparedDecision{Summary: fmt.Sprintf(
-				"Use %s as the destination. AAM writes a new backup marker there in the next backup.", destName(r.Target))}, nil
+				"Use %s as the destination. AAM Backup writes a new backup marker there in the next backup.", destName(r.Target))}, nil
 		}
 		return PreparedDecision{Summary: fmt.Sprintf(
-			"Use %s as the destination. AAM trusts its existing backup marker %s from now on.", destName(r.Target), seen)}, nil
+			"Use %s as the destination. AAM Backup trusts its existing backup marker %s from now on.", destName(r.Target), seen)}, nil
 
 	case runner.KindRetireFolder:
 		if err := runner.CheckPrevFY(r.FY, now); err != nil {
 			return PreparedDecision{}, err
 		}
 		return PreparedDecision{Summary: fmt.Sprintf(
-			"Stop the backup of %s for %s. AAM keeps the backup that exists.", r.FY, destName(r.Target))}, nil
+			"Stop the backup of %s for %s. AAM Backup keeps the backup that exists.", r.FY, destName(r.Target))}, nil
 
 	case runner.KindExtendFinal:
 		if err := runner.CheckPrevFY(r.FY, now); err != nil {

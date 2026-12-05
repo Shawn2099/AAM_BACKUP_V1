@@ -75,7 +75,7 @@ func checkRecipients(_ context.Context, rs *runState) Check {
 		return warnf("The alerts list is empty. Add an email address to alerts in config.toml.")
 	}
 	if len(reports) == 0 {
-		return warnf("The reports list is empty. AAM sends reports to the alerts list.")
+		return warnf("The reports list is empty. AAM Backup sends reports to the alerts list.")
 	}
 	return passf("the alerts list and the reports list have addresses")
 }
@@ -87,14 +87,14 @@ func checkMailHistory(ctx context.Context, rs *runState) Check {
 		if errors.Is(err, errNotElevated) {
 			return skipf("needs administrator rights")
 		}
-		return skipf("AAM did not open the database")
+		return skipf("AAM Backup did not open the database")
 	}
 	rows, err := db.ListNotifications(ctx, 1)
 	if err != nil {
-		return skipf("AAM cannot read the database")
+		return skipf("AAM Backup cannot read the database")
 	}
 	if len(rows) == 0 {
-		return passf("AAM sent no email yet")
+		return passf("AAM Backup sent no email yet")
 	}
 	outcome := rows[0].Outcome
 	if outcome == string(mail.FAILED_TEMP) || outcome == string(mail.FAILED_PERM) {
@@ -118,10 +118,10 @@ func checkHealthcheckURL(ctx context.Context, rs *runState) Check {
 	}
 	code, err := rs.d.HTTP(ctx, url)
 	if err != nil {
-		return failf("AAM cannot connect to the healthcheck URL (DNS, TLS or time limit). Check healthcheck_url in config.toml.")
+		return failf("AAM Backup cannot connect to the healthcheck URL (DNS, TLS or time limit). Check healthcheck_url in config.toml.")
 	}
 	if code == 0 { // the probe completes a TLS handshake and sends no request (#49), so there is no status
-		return passf("AAM can connect to the healthcheck host (TLS works)")
+		return passf("AAM Backup can connect to the healthcheck host (TLS works)")
 	}
 	if code >= 200 && code < 400 {
 		return passf("the healthcheck URL answers HTTP %d", code)

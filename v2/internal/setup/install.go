@@ -93,7 +93,7 @@ const ExitAnswersRequired = 2
 
 // RestartNeededNote is the install report line of a re-run that changed settings while the service kept
 // running (P227). The installer does not restart the service.
-const RestartNeededNote = "AAM still uses the old settings. The new settings start after a restart. To restart, use Settings, then Restart on the dashboard."
+const RestartNeededNote = "AAM Backup still uses the old settings. The new settings start after a restart. To restart, open Settings on the dashboard. At the end, press \"Restart AAM Backup\"."
 
 // ErrAnswersRequired is the error of a first install (no config.toml) started without --answers.
 var ErrAnswersRequired = errors.New("A first install needs an answers file (there is no config.toml yet). Run: aam install --answers <file>")
@@ -379,7 +379,7 @@ func configErrors(cfg *config.Config) []config.Problem {
 func checkModeSwitch(ctx context.Context, root string, oldCfg, newCfg *config.Config) error {
 	db, _, err := store.Open(ctx, store.OpenOptions{Mode: store.ModeReadOnly, Root: root})
 	if err != nil {
-		return fmt.Errorf("The answers change source_mode from %q to %q. AAM cannot read the database to check what the destinations (NAS and cloud) hold (%v). Setup changed nothing.",
+		return fmt.Errorf("The answers change source_mode from %q to %q. AAM Backup cannot read the database to check what the destinations (NAS and cloud) hold (%v). Setup changed nothing.",
 			oldCfg.Source.Mode, newCfg.Source.Mode, err)
 	}
 	defer func() { _ = db.Close() }()
@@ -401,11 +401,11 @@ func checkModeSwitch(ctx context.Context, root string, oldCfg, newCfg *config.Co
 	for _, x := range dests {
 		stored, _, err := db.GetSetting(ctx, store.KeySourceMode(x.target))
 		if err != nil {
-			return fmt.Errorf("The answers change source_mode. AAM cannot read the stored layout of %s (%v). Setup changed nothing.", x.d.Where, err)
+			return fmt.Errorf("The answers change source_mode. AAM Backup cannot read the stored layout of %s (%v). Setup changed nothing.", x.d.Where, err)
 		}
 		id, _, err := db.GetSetting(ctx, store.KeyAdoptedMarkerID(x.target))
 		if err != nil {
-			return fmt.Errorf("The answers change source_mode. AAM cannot read the backup marker of %s (%v). Setup changed nothing.", x.d.Where, err)
+			return fmt.Errorf("The answers change source_mode. AAM Backup cannot read the backup marker of %s (%v). Setup changed nothing.", x.d.Where, err)
 		}
 		x.d.Stored, x.d.Adopted = stored, id != ""
 		list = append(list, x.d)

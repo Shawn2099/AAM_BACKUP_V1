@@ -217,18 +217,18 @@ func Label(s Status, reason string, lockedCount int) string {
 		case ReasonNothingToCompare:
 			return "Checked, nothing to compare"
 		case ReasonNotInstalled:
-			return "No report. This period ended before AAM was installed"
+			return "No report. This period ended before AAM Backup was installed"
 		default:
 			return "Completed"
 		}
 	case SkippedFiles:
 		if lockedCount == 1 {
-			return "Completed. AAM skipped 1 file"
+			return "Completed. AAM Backup skipped 1 file"
 		}
 		if lockedCount >= 2 {
-			return "Completed. AAM skipped " + strconv.Itoa(lockedCount) + " files"
+			return "Completed. AAM Backup skipped " + strconv.Itoa(lockedCount) + " files"
 		}
-		return "Completed. AAM skipped some files"
+		return "Completed. AAM Backup skipped some files"
 	case Partial:
 		switch reason {
 		case "time_limit":
@@ -236,7 +236,7 @@ func Label(s Status, reason string, lockedCount int) string {
 		case "first_upload":
 			return "Partly done (first upload)"
 		case "errors":
-			return "Partly done (AAM could not copy some files)"
+			return "Partly done (AAM Backup could not copy some files)"
 		default:
 			return "Partly done"
 		}

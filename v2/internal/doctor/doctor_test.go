@@ -138,7 +138,7 @@ func TestDOC053_PanicInCheck(t *testing.T) {
 	cs := f.run(true)
 
 	c := wantRow(t, cs, "watchdog_task", Fail)
-	wantContains(t, c, "inside AAM")
+	wantContains(t, c, "inside AAM Backup")
 	if got := c24aOnly(cs); len(got) != len(c24aIDs) {
 		t.Fatalf("rows after panic = %d, want %d (every check of the mode is returned)", len(got), len(c24aIDs))
 	}

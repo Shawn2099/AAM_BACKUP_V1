@@ -248,7 +248,7 @@ func TestCLI007_RunServiceRunningEnqueues(t *testing.T) {
 		t.Errorf("service running but lock or foreground used: %v", h.ops.calls)
 	}
 	if !strings.Contains(h.out.String(), "Queued backup cloud (1 passes, first row 7)") ||
-		!strings.Contains(h.out.String(), "The job is in the queue. AAM starts it in about 1 minute. To see the progress, use the dashboard or `aam status`.") {
+		!strings.Contains(h.out.String(), "The job is in the queue. AAM Backup starts it in about 1 minute. To see the progress, use the dashboard or `aam status`.") {
 		t.Errorf("stdout = %q, want the Queued line and the M2 line (where to follow the run)", h.out.String())
 	}
 
@@ -304,7 +304,7 @@ func TestF6_RunForegroundBusyIsAlreadyQueued(t *testing.T) {
 		t.Fatalf("exit=%d, want %d", code, cli.ExitFail)
 	}
 	msg := h.out.String() + h.errb.String()
-	for _, want := range []string{"A backup of cloud is already waiting or running. AAM did not run a second one.", "start AAM (sc start"} {
+	for _, want := range []string{"A backup of cloud is already waiting or running. AAM Backup did not run a second one.", "start AAM Backup (sc start"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("message = %q, want %q", msg, want)
 		}
@@ -374,7 +374,7 @@ func TestCLI011_RunLockHeld(t *testing.T) {
 	if code := runCLI(t, h.env, "run", "backup", "--target", "cloud"); code != cli.ExitLockHeld {
 		t.Fatalf("exit=%d, want %d (stderr=%q)", code, cli.ExitLockHeld, h.errb.String())
 	}
-	if !strings.Contains(h.out.String()+h.errb.String(), "Another AAM process holds the backup lock") {
+	if !strings.Contains(h.out.String()+h.errb.String(), "Another AAM Backup process holds the backup lock") {
 		t.Errorf("message missing lock-held text: out=%q err=%q", h.out.String(), h.errb.String())
 	}
 	if countCall(h.ops.calls, "enqueue") != 0 || countCall(h.ops.calls, "foreground") != 0 {
@@ -495,7 +495,7 @@ func TestR1_78_RunPrintsNotInstalledLabel(t *testing.T) {
 	if code := runCLI(t, h.env, "run", "weekly_report"); code != cli.ExitOK {
 		t.Fatalf("exit=%d, want 0 (stderr=%q)", code, h.errb.String())
 	}
-	if want := "weekly_report: No report. This period ended before AAM was installed"; !strings.Contains(h.out.String(), want) {
+	if want := "weekly_report: No report. This period ended before AAM Backup was installed"; !strings.Contains(h.out.String(), want) {
 		t.Errorf("stdout = %q, want %q", h.out.String(), want)
 	}
 }

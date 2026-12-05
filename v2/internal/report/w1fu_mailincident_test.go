@@ -62,7 +62,7 @@ func TestW1FU_99_ReportMailIncidentInBadge(t *testing.T) {
 	}
 	m := runOneMail(t, s)
 	f, _ := faults.Lookup(faults.CodeMAIL01)
-	if !strings.Contains(m.HTML, "ATTENTION NEEDED") || !strings.Contains(m.HTML, "Open decision or warning: "+f.Title) {
+	if !strings.Contains(m.HTML, "ATTENTION NEEDED") || !strings.Contains(m.HTML, "A decision or a warning is open: "+f.Title) {
 		t.Errorf("subject %q: an open report-mail incident must make the report ATTENTION NEEDED with its title", m.Subject)
 	}
 }

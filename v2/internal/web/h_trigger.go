@@ -38,7 +38,7 @@ func triggerHandler(d ServerDeps) http.Handler {
 			return
 		}
 		if err := r.ParseForm(); err != nil {
-			writeTriggerRefused(w, "AAM could not read the form. Reload the status page. Then try again.")
+			writeTriggerRefused(w, "AAM Backup could not read the form. Reload the status page. Then try again.")
 			return
 		}
 		target := r.PostForm.Get("target")
@@ -51,8 +51,8 @@ func triggerHandler(d ServerDeps) http.Handler {
 		case errors.Is(err, runner.ErrBusy):
 			writeMessage(w, message{
 				Code:     http.StatusConflict,
-				Title:    "AAM did not start the run",
-				Lines:    []string{triggerBusyLine(job, target), "AAM did not start it again."},
+				Title:    "AAM Backup did not start the run",
+				Lines:    []string{triggerBusyLine(job, target), "AAM Backup did not start it again."},
 				LinkHref: "/status",
 				LinkText: "Back to the status page",
 			})
@@ -80,7 +80,7 @@ func triggerAllowed(d ServerDeps, cfg *config.Config, job, target string) bool {
 func writeTriggerRefused(w http.ResponseWriter, line string) {
 	writeMessage(w, message{
 		Code:     http.StatusBadRequest,
-		Title:    "AAM did not accept the run",
+		Title:    "AAM Backup did not accept the run",
 		Lines:    []string{line},
 		LinkHref: "/status",
 		LinkText: "Back to the status page",

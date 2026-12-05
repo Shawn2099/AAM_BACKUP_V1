@@ -57,7 +57,7 @@ func checkVersion(ctx context.Context, rs *runState) Check {
 	}
 	got, err := rs.d.RcloneVersion(ctx)
 	if err != nil {
-		return failf("AAM could not check the rclone version (%v). Install AAM Backup again.", err)
+		return failf("AAM Backup could not check the rclone version (%v). Install AAM Backup again.", err)
 	}
 	got = normalizeRcloneVersion(got)
 	if got != rclone.RcloneVersion {
@@ -84,7 +84,7 @@ func checkElevated(_ context.Context, rs *runState) Check {
 	if rs.elevated {
 		return passf("running as administrator")
 	}
-	return warnf("Not running as administrator, so AAM skips some checks. Run aam doctor as administrator.")
+	return warnf("Not running as administrator, so AAM Backup skips some checks. Run aam doctor as administrator.")
 }
 
 // ---- row 3: config ----
@@ -104,7 +104,7 @@ func checkConfig(_ context.Context, rs *runState) Check {
 		return failf("%s%s", describeProblem(errs[0], true), moreSuffix(len(errs)-1))
 	}
 	if err != nil {
-		return failf("AAM cannot load config.toml (%v). Fix config.toml, or copy config.toml.bak over it.", err)
+		return failf("AAM Backup cannot load config.toml (%v). Fix config.toml, or copy config.toml.bak over it.", err)
 	}
 	if cfg == nil {
 		return failf("config.toml is empty or not valid. Fix config.toml.")
@@ -184,7 +184,7 @@ func checkSecrets(_ context.Context, rs *runState) Check {
 }
 
 func secretsUnreadable() Check {
-	return failf("AAM cannot read the secrets file (AAM-SYS-14). Restore secrets.dpapi, or enter the secrets again with aam set-secret.")
+	return failf("AAM Backup cannot read the secrets file (AAM-SYS-14). Restore secrets.dpapi, or enter the secrets again with aam set-secret.")
 }
 
 // ---- row 5: database ----
@@ -192,14 +192,14 @@ func secretsUnreadable() Check {
 func checkDatabase(ctx context.Context, rs *runState) Check {
 	db, err := rs.openDB(ctx)
 	if err != nil {
-		return failf("AAM cannot open the database (%v). Restore aam.db from the newest file aam.db.bak-*.", err)
+		return failf("AAM Backup cannot open the database (%v). Restore aam.db from the newest file aam.db.bak-*.", err)
 	}
 	if err := db.Ping(ctx); err != nil {
-		return failf("The database does not answer (%v). Check aam.db and AAM.", err)
+		return failf("The database does not answer (%v). Check aam.db and AAM Backup.", err)
 	}
 	uv, err := db.UserVersion(ctx)
 	if err != nil {
-		return failf("AAM cannot read the database version (%v)", err)
+		return failf("AAM Backup cannot read the database version (%v)", err)
 	}
 	newest := db.NewestMigration()
 	if uv < newest {
@@ -207,26 +207,26 @@ func checkDatabase(ctx context.Context, rs *runState) Check {
 	}
 	var warns []string
 	if uv > newest {
-		warns = append(warns, fmt.Sprintf("database version %d is newer than this version of AAM (%d). AAM was rolled back", uv, newest))
+		warns = append(warns, fmt.Sprintf("database version %d is newer than this version of AAM Backup (%d). AAM Backup was rolled back", uv, newest))
 	}
 	restored, err := db.GetTime(ctx, store.KeyDBRestoredFrom)
 	switch {
 	case err != nil:
-		warns = append(warns, "AAM cannot read the restore marker")
+		warns = append(warns, "AAM Backup cannot read the restore marker")
 	case restored != nil && rs.now().Sub(*restored) < 7*24*time.Hour:
-		warns = append(warns, fmt.Sprintf("AAM restored the database from a copy %d days ago. Check the data",
+		warns = append(warns, fmt.Sprintf("AAM Backup restored the database from a copy %d days ago. Check the data",
 			daysSince(rs.now(), *restored)))
 	}
 	backups, err := store.ListBackups(rs.d.Paths.Root)
 	backupText := "a recent copy of the database exists"
 	switch {
 	case err != nil:
-		warns = append(warns, "AAM cannot list the database copies")
+		warns = append(warns, "AAM Backup cannot list the database copies")
 	case hasRecentBackup(backups, rs.now()):
 	case installedWithin(ctx, db, rs.now(), dbBackupMaxAge):
 		// L4 (CLI flow findings 2026-12-04): an install younger than 3 days may not have had its first daily
 		// database backup yet, so no backup is not a fault. An unknown install time keeps the WARN.
-		backupText = "no copy of the database yet (AAM was installed less than 3 days ago)"
+		backupText = "no copy of the database yet (AAM Backup was installed less than 3 days ago)"
 	default:
 		warns = append(warns, "no copy of the database from the last 3 days. Check the daily backup")
 	}
@@ -267,7 +267,7 @@ func daysSince(now, t time.Time) int {
 func checkRuntimeDisk(_ context.Context, rs *runState) Check {
 	free, err := rs.d.Win.DiskFreeBytes(rs.d.Paths.Root)
 	if err != nil {
-		return warnf("AAM could not read the free space on the drive of the data folder (%v)", err)
+		return warnf("AAM Backup could not read the free space on the drive of the data folder (%v)", err)
 	}
 	human := fmt.Sprintf("%.1f GiB", float64(free)/float64(1<<30))
 	switch {
@@ -285,7 +285,7 @@ func checkRuntimeDisk(_ context.Context, rs *runState) Check {
 func checkRootACL(_ context.Context, rs *runState) Check {
 	txt, err := rs.d.Win.ACLText(rs.d.Paths.Root)
 	if err != nil {
-		return warnf("AAM could not read the access rights of the data folder (%v)", err)
+		return warnf("AAM Backup could not read the access rights of the data folder (%v)", err)
 	}
 	c := evalRootACL(parseACL(rs.d.Paths.Root, txt))
 	if c.State == Fail {
@@ -305,7 +305,7 @@ const (
 // than SYSTEM or Administrators is a WARN with the repair; an owner that cannot be read is a WARN too.
 func evalRootOwner(c Check, owner string, err error) Check {
 	if err != nil {
-		return warnf("AAM could not read the owner of the data folder (%v). Access rights: %s", err, c.Message)
+		return warnf("AAM Backup could not read the owner of the data folder (%v). Access rights: %s", err, c.Message)
 	}
 	if o := strings.ToUpper(strings.TrimPrefix(strings.TrimSpace(owner), "*")); o == sidLocalSystem || o == sidAdministrators {
 		return c
@@ -367,10 +367,10 @@ func checkLogFolders(_ context.Context, rs *runState) Check {
 	}
 	for _, f := range folders[:2] {
 		if err := probeWritable(f.path); err != nil {
-			return failf("AAM cannot write in the folder %s. Check its access rights.", f.name)
+			return failf("AAM Backup cannot write in the folder %s. Check its access rights.", f.name)
 		}
 	}
-	return passf("the log, run and tls folders exist and AAM can write in them")
+	return passf("the log, run and tls folders exist and AAM Backup can write in them")
 }
 
 // probeWritable creates and removes a temp file, which leaves nothing behind.
@@ -394,16 +394,16 @@ func checkSourceFolder(_ context.Context, rs *runState) Check {
 	path := cfg.Source.Path
 	fi, err := os.Stat(path)
 	if err != nil {
-		return failf("AAM cannot find or read source.path. Correct source.path in config.toml.")
+		return failf("AAM Backup cannot find or read source.path. Correct source.path in config.toml.")
 	}
 	if !fi.IsDir() {
 		return failf("source.path is not a folder. Correct source.path in config.toml.")
 	}
 	if _, err := os.ReadDir(path); err != nil {
-		return failf("AAM cannot read source.path. Check its access rights.")
+		return failf("AAM Backup cannot read source.path. Check its access rights.")
 	}
 	if cfg.Source.Mode != "fy" {
-		return passf("AAM can read the source drive")
+		return passf("AAM Backup can read the source drive")
 	}
 
 	cur := fy.Of(rs.now())
@@ -412,31 +412,31 @@ func checkSourceFolder(_ context.Context, rs *runState) Check {
 	for _, name := range []string{prevName, curName} {
 		lfi, err := os.Lstat(filepath.Join(path, name))
 		if err == nil && isReparsePoint(lfi) {
-			return failf("The FY folder %s is a junction or symlink. AAM stops the backup. Remove the junction or symlink.", name)
+			return failf("The FY folder %s is a junction or symlink. AAM Backup stops the backup. Remove the junction or symlink.", name)
 		}
 	}
 	curPath := filepath.Join(path, curName)
 	cfi, err := os.Lstat(curPath)
 	if err != nil {
 		if !os.IsNotExist(err) {
-			return failf("AAM cannot check the current FY folder %s", curName)
+			return failf("AAM Backup cannot check the current FY folder %s", curName)
 		}
 		if rs.folderCreatable(path) {
-			return warnf("The current FY folder %s is not there. AAM makes it in the next backup.", curName)
+			return warnf("The current FY folder %s is not there. AAM Backup makes it in the next backup.", curName)
 		}
-		return failf("The current FY folder %s is not there and AAM cannot make it. Correct the access rights of source.path.", curName)
+		return failf("The current FY folder %s is not there and AAM Backup cannot make it. Correct the access rights of source.path.", curName)
 	}
 	if !cfi.IsDir() {
 		return failf("The current FY folder %s is not a folder", curName)
 	}
 	ents, err := os.ReadDir(curPath)
 	if err != nil {
-		return failf("AAM cannot read the current FY folder %s. Check its access rights.", curName)
+		return failf("AAM Backup cannot read the current FY folder %s. Check its access rights.", curName)
 	}
 	if len(ents) == 0 {
 		return warnf("current FY folder %s is empty", curName)
 	}
-	return passf("AAM can read the source. The current FY folder %s is there", curName)
+	return passf("AAM Backup can read the source. The current FY folder %s is there", curName)
 }
 
 // folderCreatable is true when the ACL of the parent grants write to SYSTEM (the service) or to a broad group.
@@ -461,18 +461,18 @@ func checkTLSCert(_ context.Context, rs *runState) Check {
 	if err != nil {
 		if os.IsNotExist(err) {
 			if _, hbErr := os.Stat(p.Heartbeat()); os.IsNotExist(hbErr) {
-				return skipf("AAM did not start yet, so there is no certificate")
+				return skipf("AAM Backup did not start yet, so there is no certificate")
 			}
-			return failf("The certificate is missing, but AAM ran before. Start AAM one time to make it.")
+			return failf("The certificate is missing, but AAM Backup ran before. Start AAM Backup one time to make it.")
 		}
-		return failf("AAM cannot read the certificate (%v)", err)
+		return failf("AAM Backup cannot read the certificate (%v)", err)
 	}
 	if _, err := os.Stat(p.TLSKey()); err != nil {
-		return failf("The private key is missing. Start AAM one time to make the certificate again.")
+		return failf("The private key is missing. Start AAM Backup one time to make the certificate again.")
 	}
 	keyTxt, aclErr := rs.d.Win.ACLText(p.TLSKey())
 	if aclErr != nil {
-		return warnf("AAM could not read the access rights of the key (%v)", aclErr)
+		return warnf("AAM Backup could not read the access rights of the key (%v)", aclErr)
 	}
 	for _, g := range parseACL(p.TLSKey(), keyTxt) {
 		if g.write && !isSystemGrant(g) && !isAdminGrant(g) {
@@ -481,11 +481,11 @@ func checkTLSCert(_ context.Context, rs *runState) Check {
 	}
 	block, _ := pem.Decode(data)
 	if block == nil || block.Type != "CERTIFICATE" {
-		return failf("The certificate is not a PEM file. Start AAM one time to make it again.")
+		return failf("The certificate is not a PEM file. Start AAM Backup one time to make it again.")
 	}
 	cert, err := x509.ParseCertificate(block.Bytes)
 	if err != nil {
-		return failf("AAM cannot read the certificate content (%v)", err)
+		return failf("AAM Backup cannot read the certificate content (%v)", err)
 	}
 	now := rs.now()
 	if now.After(cert.NotAfter) {
@@ -496,7 +496,7 @@ func checkTLSCert(_ context.Context, rs *runState) Check {
 	}
 	var warns []string
 	if ips, err := rs.d.Win.LocalIPv4s(); err == nil && len(ips) > 0 && !anyIPIn(ips, cert.IPAddresses) {
-		warns = append(warns, "The certificate does not have the current IPv4 address in its SAN. This is not a fault. AAM does not change the certificate.")
+		warns = append(warns, "The certificate does not have the current IPv4 address in its SAN. This is not a fault. AAM Backup does not change the certificate.")
 	}
 	if cn, fqdn, err := rs.d.Win.ComputerNames(); err == nil && !hasDNSName(cert.DNSNames, cn, fqdn) {
 		warns = append(warns, "The certificate does not have the name of the main server in its SAN")
@@ -554,15 +554,15 @@ func checkLastGood(_ context.Context, rs *runState) Check {
 	cfg, _ := rs.configUsable()
 	raw, err := os.ReadFile(rs.d.Paths.LastGoodAlerts())
 	if err != nil {
-		return failf("AAM cannot read last_good_alerts.json. The watchdog cannot send fallback email. Save the settings again.")
+		return failf("AAM Backup cannot read last_good_alerts.json. The watchdog cannot send fallback email. Save the settings again.")
 	}
 	var lg notify.LastGood
 	if err := json.Unmarshal(raw, &lg); err != nil {
-		return failf("AAM cannot read last_good_alerts.json. Save the settings again.")
+		return failf("AAM Backup cannot read last_good_alerts.json. Save the settings again.")
 	}
 	written, err := buildinfo.ParseTS(lg.WrittenAt)
 	if err != nil {
-		return warnf("AAM cannot read written_at in last_good_alerts.json")
+		return warnf("AAM Backup cannot read written_at in last_good_alerts.json")
 	}
 	if fi, err := os.Stat(rs.d.Paths.Config()); err == nil && written.Before(fi.ModTime().Add(-time.Minute)) {
 		return warnf("last_good_alerts.json is older than config.toml. The watchdog fallback uses old values. Save the settings again.")
@@ -614,27 +614,27 @@ func clockFromOnline(res clockcheck.Result) Check {
 		}
 		return passf("the clock is the same as Google time (difference %d s)", res.SkewS)
 	case clockcheck.KindSkewed:
-		return failf("The clock is %d s different from Google time. AAM does not do FY actions. Correct the Windows clock.", res.SkewS)
+		return failf("The clock is %d s different from Google time. AAM Backup does not do FY actions. Correct the Windows clock.", res.SkewS)
 	default:
 		reason := res.Reason
 		if reason == "" {
 			reason = "no internet time"
 		}
 		if res.ForwardSuspect {
-			return warnf("AAM could not connect to Google. Offline result: %s", reason)
+			return warnf("AAM Backup could not connect to Google. Offline result: %s", reason)
 		}
-		return skipf("AAM could not connect to Google. Offline result: %s", reason)
+		return skipf("AAM Backup could not connect to Google. Offline result: %s", reason)
 	}
 }
 
 func clockOffline(ctx context.Context, rs *runState) Check {
 	db, err := rs.openDB(ctx)
 	if err != nil {
-		return warnf("Check without the internet: AAM did not read the database, so it did not check the clock")
+		return warnf("Check without the internet: AAM Backup did not read the database, so it did not check the clock")
 	}
 	newest, have, err := newestRunStart(ctx, db)
 	if err != nil {
-		return warnf("Check without the internet: AAM cannot read the run history, so it did not check the clock")
+		return warnf("Check without the internet: AAM Backup cannot read the run history, so it did not check the clock")
 	}
 	return offlineVerdict(rs.now(), newest, have)
 }
@@ -642,7 +642,7 @@ func clockOffline(ctx context.Context, rs *runState) Check {
 // offlineVerdict is the quick-mode clock result (spec s6.2 row 19, s8 constants).
 func offlineVerdict(now, newest time.Time, have bool) Check {
 	if !have {
-		return warnf("Check without the internet: there is no run history, so AAM did not check the clock")
+		return warnf("Check without the internet: there is no run history, so AAM Backup did not check the clock")
 	}
 	if now.Before(newest.Add(-clockBehindSlack)) {
 		return failf("The clock is before the newest run start (%s). Correct the Windows clock.", newest.Format("2006-01-02 15:04"))
@@ -679,7 +679,7 @@ func checkInstalledState(ctx context.Context, rs *runState) Check {
 	}
 	inst, err := db.GetTime(ctx, store.KeyInstalledAt)
 	if err != nil {
-		return warnf("AAM cannot read the install state (%v)", err)
+		return warnf("AAM Backup cannot read the install state (%v)", err)
 	}
 	if inst == nil {
 		return failf("installed_at is missing. Setup did not finish. Run aam install.")
@@ -695,7 +695,7 @@ func checkInstalledState(ctx context.Context, rs *runState) Check {
 	for _, t := range targets {
 		b, err := db.GetTime(ctx, store.KeyBaselineSince(t))
 		if err != nil {
-			return warnf("AAM cannot read the baseline state (%v)", err)
+			return warnf("AAM Backup cannot read the baseline state (%v)", err)
 		}
 		if b == nil {
 			missing = append(missing, t)

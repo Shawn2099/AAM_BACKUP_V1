@@ -93,10 +93,10 @@ type Hero struct {
 // Overall answers above the hero rows (17 s6.7.1).
 const (
 	overallAllGreen      = "Yes. All backups are up to date."
-	overallFirstUpload   = "Not yet. AAM is still making the first copy of your files."
+	overallFirstUpload   = "Not yet. AAM Backup is still making the first copy of your files."
 	overallAmber         = "Yes, but something needs your attention. Read the rows below."
 	overallRed           = "No. You must do something. Read the rows below."
-	firstUploadStartText = "AAM starts the first copy soon"
+	firstUploadStartText = "AAM Backup starts the first copy soon"
 	overallAllOff        = "No. All destinations (NAS and cloud) are turned off."
 )
 
@@ -122,7 +122,7 @@ func buildHeroFY(in heroFYInput) heroFYResult {
 			offTargets[t.Name] = true
 			out.Rows = append(out.Rows, HeroRow{
 				Target: t.Name, Kind: "off", Label: "Whole drive (" + t.SourcePath + ")",
-				Colour: ColourOff, Text: OffSinceText(t.OffSince) + ": AAM makes no backups and no checks",
+				Colour: ColourOff, Text: OffSinceText(t.OffSince) + ": AAM Backup makes no backups and no checks",
 			})
 			continue
 		}
@@ -265,7 +265,7 @@ func heroFYLines(in heroFYInput, target string) ([]fyLine, []string) {
 		if backedUpByProgram(in.Runs, target, prev.Name()) {
 			retired = append(retired, retiredLine(prev.Name(), e.RetiredAt))
 		} else {
-			retired = append(retired, prev.Name()+": AAM does not back up this folder. Someone copies old years by hand.")
+			retired = append(retired, prev.Name()+": AAM Backup does not back up this folder. Someone copies old years by hand.")
 		}
 	}
 	if fy.NextActive(in.FY, in.Now) {
@@ -290,9 +290,9 @@ func backedUpByProgram(runs []store.Run, target, year string) bool {
 // date rather than inventing one.
 func retiredLine(name string, at time.Time) string {
 	if at.IsZero() {
-		return name + ": AAM no longer backs up this folder. The backup is kept."
+		return name + ": AAM Backup no longer backs up this folder. The backup is kept."
 	}
-	return name + ": AAM stopped the backup of this folder on " + at.In(buildinfo.IST()).Format("2 Jan 2006") + ". The backup is kept."
+	return name + ": AAM Backup stopped the backup of this folder on " + at.In(buildinfo.IST()).Format("2 Jan 2006") + ". The backup is kept."
 }
 
 // rowResult is one evaluated hero row before the rows are assembled.
@@ -436,7 +436,7 @@ func firstUploadText(sc scope, runs []store.Run) string {
 	if !ok {
 		return firstUploadStartText
 	}
-	return "AAM is making the first copy. " + faults.FormatBytes(left) + " is left."
+	return "AAM Backup is making the first copy. " + faults.FormatBytes(left) + " is left."
 }
 
 func firstUploadLeft(sc scope, runs []store.Run) (int64, bool) {

@@ -428,7 +428,7 @@ func TestAPP017b_RestartRightAfterStartRefused(t *testing.T) {
 	}
 
 	restart := wwPost(t, client, base+"/settings/restart", url.Values{}, session)
-	if restart.code != http.StatusConflict || !strings.Contains(restart.body, "AAM started less than 2 minutes ago. If you saved a setting since then, wait 2 minutes.") {
+	if restart.code != http.StatusConflict || !strings.Contains(restart.body, "AAM Backup started less than 2 minutes ago. If you saved a setting since then, wait 2 minutes.") {
 		t.Fatalf("POST /settings/restart right after the start: status %d, want 409 \"Restarted just now\" (body %q)",
 			restart.code, restart.body)
 	}

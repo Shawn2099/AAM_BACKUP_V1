@@ -61,7 +61,7 @@ func TestBuildCheckOverdue(t *testing.T) {
 			in.Targets[0].CheckRows = c.checks
 			in.Targets[0].FirstUpload = c.firstUpload
 			m := Build(in)
-			if m.Targets[0].CheckOverdue != c.want || hasReason(m, "AAM did not make a full check for 14 days") != c.want {
+			if m.Targets[0].CheckOverdue != c.want || hasReason(m, "AAM Backup did not make a full check for 14 days") != c.want {
 				t.Fatalf("overdue = %v, reasons %v, want %v", m.Targets[0].CheckOverdue, m.BadgeReasons, c.want)
 			}
 			if c.want && !c.firstUpload && m.Badge == BadgeProtected {

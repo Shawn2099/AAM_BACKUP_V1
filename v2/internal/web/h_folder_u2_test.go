@@ -285,7 +285,7 @@ func TestU2_SettingsUseSourcePrefillsButSavesNothing(t *testing.T) {
 	for _, bad := range []string{`\\srv\share`, `C:\x\..\y`, filepath.Join(root, "nope")} {
 		rec = e.get(t, hdAdmin, "/settings?use_source="+url.QueryEscape(bad))
 		b := rec.Body.String()
-		if !strings.Contains(b, "AAM did not use the folder") || shInputRe("source.path", bad).MatchString(b) {
+		if !strings.Contains(b, "AAM Backup did not use the folder") || shInputRe("source.path", bad).MatchString(b) {
 			t.Errorf("bad folder %q was not refused:\n%s", bad, b)
 		}
 	}

@@ -301,12 +301,12 @@ func TestWEB713_RestoreFYMode(t *testing.T) {
 		`The backup of FY26-27 is in this folder`,
 		`\\nas\b\Data\FY26-27`,
 		`\\nas\b\Data\_versions\`,
-		"AAM removes the folders that are older than 45 days.",
+		"AAM Backup removes the folders that are older than 45 days.",
 		"It is not a full copy.",
 		"Do not copy over the live files before you check them.",
 		"Restore from cloud",
 		`C:\Restored\`,
-		"AAM does not overwrite any file",
+		"AAM Backup does not overwrite any file",
 		"gcs-noncurrent-restore.md",
 	)
 	// The whole_drive form of the older-copies folder must not appear in fy mode.
@@ -322,7 +322,7 @@ func TestWEB714_RestoreWholeDrive(t *testing.T) {
 	hstWantContains(t, body,
 		`\\nas\b\_versions\`,
 		`\\nas\b\Data`,
-		"AAM removes the folders that are older than 45 days.",
+		"AAM Backup removes the folders that are older than 45 days.",
 		`C:\Restored\`,
 	)
 	hstWantAbsent(t, body, `\\nas\b\Data\_versions\`, "Mirror of FY")
@@ -388,7 +388,7 @@ func TestWEB718_NotSetUpPage(t *testing.T) {
 		if rec.Code != http.StatusServiceUnavailable {
 			t.Errorf("%s: answer %d, want 503", c.name, rec.Code)
 		}
-		hstWantContains(t, rec.Body.String(), "AAM has no admin password yet", "aam set-password admin")
+		hstWantContains(t, rec.Body.String(), "AAM Backup has no admin password yet", "aam set-password admin")
 		hstWantAbsent(t, rec.Body.String(), `http-equiv="refresh"`)
 	}
 
@@ -412,7 +412,7 @@ func TestWEB718_NotSetUpPage(t *testing.T) {
 // ---- WEB-719, WEB-720: POST /settings/restart (17 s6.11) -------------------
 
 // pgRestartingPage is the text of GET /settings/restarting for the pgConfig listen address.
-const pgRestartingPage = "AAM is restarting. Open https://aam.test:8443/status in about 2 minutes."
+const pgRestartingPage = "AAM Backup is restarting. Open https://aam.test:8443/status in about 2 minutes."
 
 func init() {
 	// The handler waits restartAfter before Restart so the browser's GET is served first (R1); tests do not wait.
@@ -498,7 +498,7 @@ func TestWEB719_RestartOK(t *testing.T) {
 // TestWEB720_RestartWhileRunning is spec WEB-720: a RUNNING backup or weekly_audit row answers 409 with
 // the HH:MM of its deadline_at, and Restart is not called.
 func TestWEB720_RestartWhileRunning(t *testing.T) {
-	const msg = "A backup is running until about 15:30. Restart AAM after it ends."
+	const msg = "A backup is running until about 15:30. Restart AAM Backup after it ends."
 	for _, c := range []struct{ name, job string }{
 		{"RUNNING backup", "backup"},
 		{"RUNNING weekly_audit", "weekly_audit"},
@@ -553,7 +553,7 @@ func TestR1_RestartGuardJustStarted(t *testing.T) {
 			rec := hdDo(t, pe.hdE, hdAdmin, http.MethodPost, "/settings/restart", hdFormHdr, "")
 			if c.blocked {
 				shWantCode(t, rec, http.StatusConflict)
-				hstWantContains(t, rec.Body.String(), "AAM started less than 2 minutes ago. If you saved a setting since then, wait 2 minutes. Then press &#34;Restart AAM&#34; again.")
+				hstWantContains(t, rec.Body.String(), "AAM Backup started less than 2 minutes ago. If you saved a setting since then, wait 2 minutes. Then press &#34;Restart AAM Backup&#34; again.")
 				if n := pgDrainRestarts(pe, 150*time.Millisecond); n != 0 {
 					t.Errorf("Restart called %d times within 2 minutes of the start, want 0", n)
 				}

@@ -108,10 +108,10 @@ func TestAnswersValidateSecretsTable(t *testing.T) {
 		{"minimal", func(*setup.Answers) {}, ""},
 		{"admin and viewer", func(a *setup.Answers) { a.AdminPassword, a.ViewerPassword = testAdminPW, testViewerPW }, ""},
 		{"viewer only", func(a *setup.Answers) { a.ViewerPassword = testViewerPW }, ""},
-		{"admin too short", func(a *setup.Answers) { a.AdminPassword = "short" }, "AAM does not accept admin_password"},
-		{"admin control char", func(a *setup.Answers) { a.AdminPassword = "admin-pass-12\t34" }, "AAM does not accept admin_password"},
-		{"admin too long", func(a *setup.Answers) { a.AdminPassword = strings.Repeat("a", password.PasswordMaxLength+1) }, "AAM does not accept admin_password"},
-		{"viewer too short", func(a *setup.Answers) { a.ViewerPassword = "short" }, "AAM does not accept viewer_password"},
+		{"admin too short", func(a *setup.Answers) { a.AdminPassword = "short" }, "AAM Backup does not accept admin_password"},
+		{"admin control char", func(a *setup.Answers) { a.AdminPassword = "admin-pass-12\t34" }, "AAM Backup does not accept admin_password"},
+		{"admin too long", func(a *setup.Answers) { a.AdminPassword = strings.Repeat("a", password.PasswordMaxLength+1) }, "AAM Backup does not accept admin_password"},
+		{"viewer too short", func(a *setup.Answers) { a.ViewerPassword = "short" }, "AAM Backup does not accept viewer_password"},
 		{"viewer equals admin", func(a *setup.Answers) { a.AdminPassword, a.ViewerPassword = testAdminPW, testAdminPW }, "must not be the same"},
 		{"gcs key json", func(a *setup.Answers) { a.GCSKeyJSON = validGCSKey }, ""},
 		{"gcs key file", func(a *setup.Answers) { a.GCSKeyFile = absKey }, ""},
@@ -546,7 +546,7 @@ func TestInstallCloudFailureInstallsAnyway(t *testing.T) {
 		t.Fatalf("install: exit %d warned %v\n%s", res.Exit, res.Warned, res.Report)
 	}
 	for _, want := range []string{"probes: warning", "!!! WARNING: the Google Cloud check FAILED (AAM-CLD-06: bucket", "FAIL AAM-CLD-06",
-		"ran as the administrator who started the install", "`aam doctor` checks as AAM"} {
+		"ran as the administrator who started the install", "`aam doctor` checks as AAM Backup"} {
 		if !strings.Contains(res.Report, want) {
 			t.Errorf("report lacks %q:\n%s", want, res.Report)
 		}

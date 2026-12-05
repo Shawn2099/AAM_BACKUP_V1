@@ -336,7 +336,7 @@ func TestWEB413_RetiredPreviousFY(t *testing.T) {
 	if fyRows != 1 {
 		t.Errorf("fy rows = %d, want 1 (current FY only; next FY is not active)", fyRows)
 	}
-	want := []string{"FY25-26: AAM stopped the backup of this folder on 3 Aug 2026. The backup is kept."}
+	want := []string{"FY25-26: AAM Backup stopped the backup of this folder on 3 Aug 2026. The backup is kept."}
 	if !reflect.DeepEqual(res.RetiredLines, want) {
 		t.Errorf("retired lines = %q, want %q", res.RetiredLines, want)
 	}
@@ -350,7 +350,7 @@ func TestWEB413_RetiredNeverBackedUp(t *testing.T) {
 	attSet(t, env, store.KeyFYRetiredAt("cloud", attFY25), "2026-08-03T10:00:00+05:30")
 
 	res := attHeroFY(t, env, vwNow, attCfg(t), attOldInstall)
-	want := []string{"FY25-26: AAM does not back up this folder. Someone copies old years by hand."}
+	want := []string{"FY25-26: AAM Backup does not back up this folder. Someone copies old years by hand."}
 	if !reflect.DeepEqual(res.RetiredLines, want) {
 		t.Errorf("retired lines = %q, want %q", res.RetiredLines, want)
 	}
@@ -376,7 +376,7 @@ func TestHeroYearModeHasNoWholeDriveRow(t *testing.T) {
 func TestWEB414_OverallAnswer(t *testing.T) {
 	const (
 		allGreen  = "Yes. All backups are up to date."
-		firstUp   = "Not yet. AAM is still making the first copy of your files."
+		firstUp   = "Not yet. AAM Backup is still making the first copy of your files."
 		amberOnly = "Yes, but something needs your attention. Read the rows below."
 		anyRed    = "No. You must do something. Read the rows below."
 	)
@@ -469,7 +469,7 @@ func TestWEB422_AdoptAndTargetPrompts(t *testing.T) {
 		})
 		p := attPrompt(t, BuildPrompts(attPromptIn(t, env, vwNow)), "P2b", "cloud", "")
 		attNoButtons(t, p)
-		if !strings.Contains(attText(p), "AAM uses this destination in the next backup.") {
+		if !strings.Contains(attText(p), "AAM Backup uses this destination in the next backup.") {
 			t.Errorf("P2b lines = %q", p.Lines)
 		}
 	})
@@ -602,8 +602,8 @@ func attPromptIn(t *testing.T, env *tempenv.Env, now time.Time) PromptInput {
 func TestWEB427_Banners(t *testing.T) {
 	const (
 		mailText = "Email does not work. Gmail did not accept the app password. Make a new app password. Type it in the settings."
-		mailSkew = "The clock of the main server is wrong by about 3700 s. AAM does not run backups or year changes until you correct the clock."
-		restored = "AAM restored the backup history from aam.pre-003.db when it started. A few recent entries can be missing. Save the settings once to hide this message."
+		mailSkew = "The clock of the main server is wrong by about 3700 s. AAM Backup does not run backups or year changes until you correct the clock."
+		restored = "AAM Backup restored the backup history from aam.pre-003.db when it started. A few recent entries can be missing. Save the settings once to hide this message."
 	)
 	const since = "2026-11-27T10:00:00+05:30"
 	mail01 := `{"code":"AAM-MAIL-01","since":"` + since + `"}`
@@ -629,8 +629,8 @@ func TestWEB427_Banners(t *testing.T) {
 			t.Fatalf("banners = %+v, want one red MAIL-02 banner", got)
 		}
 		txt := got[0].Text
-		if !strings.HasPrefix(txt, "AAM could not send email since ") ||
-			!strings.HasSuffix(txt, ". Check the internet connection. This message goes away after AAM sends an email.") {
+		if !strings.HasPrefix(txt, "AAM Backup could not send email since ") ||
+			!strings.HasSuffix(txt, ". Check the internet connection. This message goes away after AAM Backup sends an email.") {
 			t.Errorf("MAIL-02 text = %q", txt)
 		}
 	})
@@ -716,10 +716,10 @@ func TestWEB428_ProgressPercent(t *testing.T) {
 // WEB-430: each known done value shows its line; an unknown value shows nothing.
 func TestWEB430_DoneMessages(t *testing.T) {
 	known := []struct{ done, want string }{
-		{"adopt_target", "Saved. AAM uses this destination in the next backup."},
-		{"retire_folder", "Saved. AAM no longer backs up this folder. The backup is kept."},
-		{"extend_final", "Saved. AAM backs up this year for 7 more days."},
-		{"run_now", "AAM started the run."},
+		{"adopt_target", "Saved. AAM Backup uses this destination in the next backup."},
+		{"retire_folder", "Saved. AAM Backup no longer backs up this folder. The backup is kept."},
+		{"extend_final", "Saved. AAM Backup backs up this year for 7 more days."},
+		{"run_now", "AAM Backup started the run."},
 	}
 	for _, c := range known {
 		if got := DoneMessage(c.done); got != c.want {

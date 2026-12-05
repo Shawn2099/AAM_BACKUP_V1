@@ -160,7 +160,7 @@ func TestNASShutdownRow(t *testing.T) {
 		want     State
 		sub      string
 	}{
-		{"on with wol", true, true, Pass, "only when AAM woke it"},
+		{"on with wol", true, true, Pass, "only when AAM Backup woke it"},
 		{"on without wol", true, false, Warn, "cannot wake"},
 		{"off", false, true, Info, "stays on"},
 	}

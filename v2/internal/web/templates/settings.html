@@ -2,12 +2,12 @@
 <h1>Settings</h1>
 {{if .Notice}}<p class="done" role="status">{{.Notice}}{{if .NoticeRestart}} <a href="#restart">Go to Restart</a>{{end}}</p>
 {{if .NoticeRestart}}<form method="post" action="/settings/restart" class="inline-restart">
-<button type="submit">Restart AAM now</button>
+<button type="submit">Restart AAM Backup now</button>
 </form>
 {{end}}{{end}}{{range .Errors}}<p class="error" role="alert">{{.}}</p>
 {{end}}{{range .Warnings}}<p class="note">{{.}}</p>
 {{end}}<div class="settings-page">
-<p class="muted">Each control offers only values that work. AAM saves nothing unless every field is correct. Some fields say that they need a restart. A change in these fields starts to work only after you save and restart AAM. The Restart section is at the end of this page.</p>
+<p class="muted">Each control offers only values that work. AAM Backup saves nothing unless every field is correct. Some fields say that they need a restart. A change in these fields starts to work only after you save and restart AAM Backup. The Restart section is at the end of this page.</p>
 <form method="post" action="/settings">
 {{range .Groups}}<section id="g-{{.ID}}" aria-labelledby="g-{{.ID}}-title">
 <h2 id="g-{{.ID}}-title">{{.Title}}</h2>
@@ -31,7 +31,7 @@
 {{else if eq .Kind "date"}}<input id="f-{{.Key}}" type="date" name="{{.Key}}" value="{{.Value}}" min="{{.Min}}" max="{{.Max}}">
 {{else}}<input id="f-{{.Key}}" type="text" name="{{.Key}}" value="{{.Value}}">
 {{end}}{{end}}{{if .Hint}}<p class="hint">{{.Hint}}</p>
-{{end}}{{if eq .Key "source.path"}}<p class="hint"><a href="/settings/folder">Browse for a folder</a>. Save your changes first. AAM loses the changes that you did not save.</p>
+{{end}}{{if eq .Key "source.path"}}<p class="hint"><a href="/settings/folder">Browse for a folder</a>. Save your changes first. AAM Backup loses the changes that you did not save.</p>
 {{end}}{{range .Warnings}}<p class="note">{{.}}</p>
 {{end}}{{range .Problems}}<p class="error" role="alert">{{.}}</p>
 {{end}}</div>
@@ -44,7 +44,7 @@
 <p>Status: {{if .SMTPSet}}<span>set</span>{{else}}<span>not set</span>{{end}}</p>
 <form method="post" action="/settings/secret" class="stack">
 <input type="hidden" name="name" value="smtp_password">
-<label for="smtp-value">New app password (AAM removes the spaces)</label>
+<label for="smtp-value">New app password (AAM Backup removes the spaces)</label>
 <input id="smtp-value" type="password" name="value" autocomplete="off">
 <button type="submit">Save app password</button>
 </form>
@@ -74,7 +74,7 @@
 
 <section id="passwords" aria-labelledby="passwords-title">
 <h2 id="passwords-title">Passwords</h2>
-<p class="muted">When you change a password, AAM logs out all users. This includes you.</p>
+<p class="muted">When you change a password, AAM Backup logs out all users. This includes you.</p>
 <form method="post" action="/settings/password" class="stack">
 <label for="pw-which">Password to change</label>
 <select id="pw-which" name="which">
@@ -105,9 +105,9 @@
 </section>
 <section id="restart" aria-labelledby="restart-title">
 <h2 id="restart-title">Restart</h2>
-<p class="muted">This restarts AAM. If a backup is running, AAM does not restart. Wait for the backup to end.</p>
+<p class="muted">This restarts AAM Backup. If a backup is running, AAM Backup does not restart. Wait for the backup to end.</p>
 <form method="post" action="/settings/restart" class="stack">
-<button type="submit">Restart AAM</button>
+<button type="submit">Restart AAM Backup</button>
 </form>
 </section>
 </div>

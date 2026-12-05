@@ -118,7 +118,7 @@ func RunProbes(ctx context.Context, d ProbeDeps, in ProbeInput) ProbeReport {
 			if f, ok := faults.Lookup(r.GCS.Fault); ok {
 				title = f.Title
 			}
-			r.fail(fmt.Sprintf("%s: %s. AAM cannot use the cloud. Fix the Google Cloud key or bucket. Then run the install again.", r.GCS.Fault, title))
+			r.fail(fmt.Sprintf("%s: %s. AAM Backup cannot use the cloud. Fix the Google Cloud key or bucket. Then run the install again.", r.GCS.Fault, title))
 		}
 		if r.GCS.Warn != "" {
 			r.warn(r.GCS.Warn)
@@ -134,7 +134,7 @@ func probeNAS(ctx context.Context, d ProbeDeps, in ProbeInput, r *ProbeReport) {
 	s, err := d.nasTarget(in.NASPath, "", nil)
 	if err != nil {
 		r.NASFault = faults.CodeNAS07
-		r.warn(fmt.Sprintf("%s: AAM could not read the NAS path (%v). AAM did not do the NAS checks.", faults.CodeNAS07, err))
+		r.warn(fmt.Sprintf("%s: AAM Backup could not read the NAS path (%v). AAM Backup did not do the NAS checks.", faults.CodeNAS07, err))
 		return
 	}
 	host := s.Host()
@@ -143,7 +143,7 @@ func probeNAS(ctx context.Context, d ProbeDeps, in ProbeInput, r *ProbeReport) {
 	err = nasConnect(ctx, d, in.NASPath, "", nil)
 	switch code := faultCode(err); {
 	case err == nil:
-		r.info("The NAS accepts the identity of AAM. nas.username stays empty.")
+		r.info("The NAS accepts the identity of AAM Backup. nas.username stays empty.")
 	case code == faults.CodeNAS01:
 		nasOff(in, r)
 		return
@@ -151,7 +151,7 @@ func probeNAS(ctx context.Context, d ProbeDeps, in ProbeInput, r *ProbeReport) {
 		if in.NASUser == "" {
 			r.NeedsNASUser = true
 			r.NASFault = faults.CodeNAS03
-			r.fail(faults.CodeNAS03 + ": the NAS does not accept the account of AAM. " + probeNeedsNU)
+			r.fail(faults.CodeNAS03 + ": the NAS does not accept the account of AAM Backup. " + probeNeedsNU)
 			return
 		}
 		if !adoptNASUser(ctx, d, in, r) {
@@ -159,7 +159,7 @@ func probeNAS(ctx context.Context, d ProbeDeps, in ProbeInput, r *ProbeReport) {
 		}
 	default:
 		r.NASFault = orCode(code, faults.CodeNAS07)
-		r.warn(r.NASFault + ": AAM could not connect to the NAS. AAM did not do the NAS checks. Setup kept the settings.")
+		r.warn(r.NASFault + ": AAM Backup could not connect to the NAS. AAM Backup did not do the NAS checks. Setup kept the settings.")
 		return
 	}
 
@@ -177,9 +177,9 @@ func probeNAS(ctx context.Context, d ProbeDeps, in ProbeInput, r *ProbeReport) {
 func nasOff(in ProbeInput, r *ProbeReport) {
 	r.NASOff = true
 	r.Canary = CanaryResult{Skipped: true}
-	r.warn("The NAS is off (port 445 is closed). AAM did not do the NAS checks. " + probeWoLOff)
+	r.warn("The NAS is off (port 445 is closed). AAM Backup did not do the NAS checks. " + probeWoLOff)
 	if in.ShutdownAfterBackup {
-		r.warn("AAM did not test the shutdown because the NAS is off. Setup kept nas.shutdown_after_backup as you answered.")
+		r.warn("AAM Backup did not test the shutdown because the NAS is off. Setup kept nas.shutdown_after_backup as you answered.")
 	}
 }
 
@@ -192,21 +192,21 @@ func adoptNASUser(ctx context.Context, d ProbeDeps, in ProbeInput, r *ProbeRepor
 		if code == faults.CodeNAS03 {
 			r.fail(code + ": The NAS does not accept the NAS user or the password. Check them in the install wizard. Then run the install again.")
 		} else {
-			r.warn(code + ": AAM could not connect to the NAS with the NAS user. Setup kept the settings.")
+			r.warn(code + ": AAM Backup could not connect to the NAS with the NAS user. Setup kept the settings.")
 		}
 		return false
 	}
 	if d.SaveSecret == nil {
-		r.fail("AAM could not save the NAS password: there is no secrets store.")
+		r.fail("AAM Backup could not save the NAS password: there is no secrets store.")
 		return false
 	}
 	if err := d.SaveSecret(probeSecretNAS, in.NASPassword); err != nil {
-		r.fail("AAM could not save the NAS password. AAM cannot copy files to the NAS.")
+		r.fail("AAM Backup could not save the NAS password. AAM Backup cannot copy files to the NAS.")
 		return false
 	}
 	r.NASUsername = in.NASUser
 	r.NASPasswordStored = true
-	r.info("The NAS accepts the NAS user. AAM saved nas.username and the NAS password.")
+	r.info("The NAS accepts the NAS user. AAM Backup saved nas.username and the NAS password.")
 	return true
 }
 
@@ -253,7 +253,7 @@ func probeShutdownAnswer(ctx context.Context, d ProbeDeps, in ProbeInput, host s
 		r.warn("The NAS host is the main server. Setup turned off shutdown after backup, so the main server does not shut down.")
 	case err != nil:
 		r.ShutdownAfterBackup = false
-		r.warn("Setup turned off shutdown after backup. AAM could not check the NAS host: " + err.Error())
+		r.warn("Setup turned off shutdown after backup. AAM Backup could not check the NAS host: " + err.Error())
 	case refused:
 		r.ShutdownAfterBackup = false
 		r.warn(probeStayOn + " (Setup turned off shutdown after backup)")
@@ -276,7 +276,7 @@ func probeCanary(ctx context.Context, d ProbeDeps, in ProbeInput, r *ProbeReport
 			r.Canary = cres
 			r.NeedsNASUser = true
 			r.NASFault = faults.CodeNAS03
-			r.fail(faults.CodeNAS03 + ": the NAS does not accept the test file from the account of AAM. " + probeNeedsNU)
+			r.fail(faults.CodeNAS03 + ": the NAS does not accept the test file from the account of AAM Backup. " + probeNeedsNU)
 			return
 		}
 		if !adoptNASUser(ctx, d, in, r) {

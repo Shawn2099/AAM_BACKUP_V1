@@ -28,14 +28,14 @@ const (
 		"To fix a NAS problem, use the dashboard Settings or run `aam doctor`. If a check finds a value (for example the NAS MAC " +
 		"address), setup prints it. Type it in the dashboard Settings. Setup does not write it to config.toml.\n"
 	// P198: the checks run as the person installing, which is not the identity the service runs as.
-	probesIdentity = "NOTE: These checks ran as the administrator who started the install. They did not run as AAM (Local System). " +
-		"`aam doctor` checks as AAM.\n"
+	probesIdentity = "NOTE: These checks ran as the administrator who started the install. They did not run as AAM Backup (Local System). " +
+		"`aam doctor` checks as AAM Backup.\n"
 	noAdminPassword = "No dashboard admin password is set. Run `aam set-password admin`."
 )
 
 // cloudFaultClasses names what the admin has to fix for each cloud check fault code (P197).
 var cloudFaultClasses = map[string]string{
-	faults.CodeCLD01:  "network (AAM cannot connect to Google Cloud)",
+	faults.CodeCLD01:  "network (AAM Backup cannot connect to Google Cloud)",
 	faults.CodeCLD02:  "network/TLS (a firewall or an antivirus program blocks the secure connection)",
 	faults.CodeCLD03:  "key (Google Cloud does not accept the login)",
 	faults.CodeCLD04:  "key (missing or not valid)",
@@ -56,7 +56,7 @@ func cloudFaultClass(code string) string {
 // cloudWarning is the prominent block of the report for a failed cloud check.
 func cloudWarning(code string) string {
 	return "\n!!! WARNING: the Google Cloud check FAILED (" + code + ": " + cloudFaultClass(code) + ").\n" +
-		"!!! The install continued. Setup made config.toml, the database, the Windows service and the task. AAM does not copy files to the cloud until you fix this.\n" +
+		"!!! The install continued. Setup made config.toml, the database, the Windows service and the task. AAM Backup does not copy files to the cloud until you fix this.\n" +
 		"!!! To fix it, correct the key or the bucket in an answers file and run `aam install --answers <file>` again. Or fix it in the dashboard (it shows the problem).\n\n"
 }
 

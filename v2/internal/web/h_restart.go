@@ -45,8 +45,8 @@ func restartHandler(d ServerDeps) http.Handler {
 				log.Info("restart_skipped", "reason", "started_just_now", "uptime_s", int(up/time.Second))
 				writeMessage(w, message{
 					Code:     http.StatusConflict,
-					Title:    "AAM did not restart",
-					Lines:    []string{"AAM started less than 2 minutes ago. If you saved a setting since then, wait 2 minutes. Then press \"Restart AAM\" again."},
+					Title:    "AAM Backup did not restart",
+					Lines:    []string{"AAM Backup started less than 2 minutes ago. If you saved a setting since then, wait 2 minutes. Then press \"Restart AAM Backup\" again."},
 					LinkHref: "/status",
 					LinkText: "Go to the status page",
 				})
@@ -62,7 +62,7 @@ func restartHandler(d ServerDeps) http.Handler {
 		if blocked, until := restartBlocked(running); blocked {
 			writeMessage(w, message{
 				Code:     http.StatusConflict,
-				Title:    "AAM did not restart",
+				Title:    "AAM Backup did not restart",
 				Lines:    []string{restartBusyLine(until)},
 				LinkHref: "/settings",
 				LinkText: "Back to the settings",
@@ -97,7 +97,7 @@ func restartingHandler(d ServerDeps) http.Handler {
 		}
 		writeMessage(w, message{
 			Code:     http.StatusOK,
-			Title:    "AAM is restarting",
+			Title:    "AAM Backup is restarting",
 			Lines:    []string{restartingLine(cfg.Dashboard.Listen, hostname)},
 			LinkHref: "/status",
 			LinkText: "Go to the status page",
@@ -125,9 +125,9 @@ func restartBlocked(running []store.Run) (blocked bool, until *time.Time) {
 // deadline gives the sentence without a time (17 s6.11 names no text for that case).
 func restartBusyLine(until *time.Time) string {
 	if until == nil {
-		return "A backup is running. Restart AAM after it ends."
+		return "A backup is running. Restart AAM Backup after it ends."
 	}
-	return fmt.Sprintf("A backup is running until about %s. Restart AAM after it ends.", until.In(buildinfo.IST()).Format("15:04"))
+	return fmt.Sprintf("A backup is running until about %s. Restart AAM Backup after it ends.", until.In(buildinfo.IST()).Format("15:04"))
 }
 
 // restartingLine is the 200 sentence of step 2: https://<listen host>:<port>/status. A listen address with
@@ -135,10 +135,10 @@ func restartBusyLine(until *time.Time) string {
 func restartingLine(listen, hostname string) string {
 	host, port, err := net.SplitHostPort(listen)
 	if err != nil {
-		return fmt.Sprintf("AAM is restarting. Open https://%s/status in about 2 minutes.", listen)
+		return fmt.Sprintf("AAM Backup is restarting. Open https://%s/status in about 2 minutes.", listen)
 	}
 	if host == "" || host == "0.0.0.0" || host == "::" {
 		host = hostname
 	}
-	return fmt.Sprintf("AAM is restarting. Open https://%s/status in about 2 minutes.", net.JoinHostPort(host, port))
+	return fmt.Sprintf("AAM Backup is restarting. Open https://%s/status in about 2 minutes.", net.JoinHostPort(host, port))
 }

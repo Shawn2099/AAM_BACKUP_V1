@@ -105,7 +105,7 @@ func (s *Server) loadGate(w http.ResponseWriter, r *http.Request) (gateState, bo
 // writeNotSetUp is the not-set-up answer of 17 s5.2: notsetup.html with status 503. If that page cannot be
 // rendered, the shared message page carries the same title and sentence.
 func writeNotSetUp(w http.ResponseWriter) {
-	const title = "AAM has no admin password yet"
+	const title = "AAM Backup has no admin password yet"
 	body, err := renderPage("notsetup", layoutData{Title: title})
 	if err != nil {
 		writeMessage(w, message{
@@ -147,7 +147,7 @@ func (s *Server) gateBroken(w http.ResponseWriter, state string, err error) {
 	}
 	writeMessage(w, message{
 		Code:  http.StatusInternalServerError,
-		Title: "AAM cannot read the backup database",
+		Title: "AAM Backup cannot read the backup database",
 		Lines: []string{"On the main server, run the command aam doctor."},
 	})
 }

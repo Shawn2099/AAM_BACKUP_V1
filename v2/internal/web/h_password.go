@@ -42,7 +42,7 @@ func settingsPasswordHandler(d ServerDeps) http.Handler {
 		if err := r.ParseForm(); err != nil {
 			writeMessage(w, message{
 				Code:     http.StatusBadRequest,
-				Title:    "AAM could not read the form",
+				Title:    "AAM Backup could not read the form",
 				Lines:    []string{"Reload the settings page. Then try again."},
 				LinkHref: "/settings",
 				LinkText: "Back to settings",

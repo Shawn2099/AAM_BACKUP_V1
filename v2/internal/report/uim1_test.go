@@ -54,7 +54,7 @@ func TestUIM1_BuildNotInstalledPeriod(t *testing.T) {
 			if m.Badge != BadgeNotInstalled || m.NoBackups {
 				t.Errorf("badge %s, NoBackups %v; want %s and no AAM-RPT-01", m.Badge, m.NoBackups, BadgeNotInstalled)
 			}
-			if len(m.BadgeReasons) != 1 || !strings.HasPrefix(m.BadgeReasons[0], "AAM was not installed in this period") {
+			if len(m.BadgeReasons) != 1 || !strings.HasPrefix(m.BadgeReasons[0], "AAM Backup was not installed in this period") {
 				t.Errorf("reasons = %q", m.BadgeReasons)
 			}
 			if strings.Contains(subj, "ATTENTION") {

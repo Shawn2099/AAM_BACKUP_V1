@@ -399,7 +399,7 @@ func planRows(dj runJSON) ([]kv, []string) {
 		{"Changes found (all)", strconv.FormatInt(p.Raw, 10)},
 		{"Moved files", strconv.FormatInt(p.Moves, 10)},
 		{"Files to delete", strconv.FormatInt(p.Real, 10)},
-		{"Deletions that AAM allows", strconv.FormatInt(p.Allowance, 10)},
+		{"Deletions that AAM Backup allows", strconv.FormatInt(p.Allowance, 10)},
 		{"Already deleted", strconv.FormatInt(p.AlreadyDeleted, 10)},
 		{"Most deletions allowed", strconv.FormatInt(p.MaxDelete, 10)},
 		{"Limit from your decision", strconv.FormatInt(p.DecisionCap, 10)},
@@ -481,14 +481,14 @@ func auditRows(a auditJSON, runDir string) (rows []kv, files []string, more int,
 	f, err := os.Open(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return rows, nil, 0, "The list of files is not on the main server now. AAM keeps run folders for 90 days."
+			return rows, nil, 0, "The list of files is not on the main server now. AAM Backup keeps run folders for 90 days."
 		}
-		return rows, nil, 0, "AAM could not read the list of files: " + path
+		return rows, nil, 0, "AAM Backup could not read the list of files: " + path
 	}
 	defer func() { _ = f.Close() }()
 	first, total, err := rclone.FirstDifferences(f, AuditFilesCap)
 	if err != nil {
-		return rows, nil, 0, "AAM could not read the list of files: " + path
+		return rows, nil, 0, "AAM Backup could not read the list of files: " + path
 	}
 	for _, e := range first {
 		files = append(files, e.Path+" ("+diffSymText(e.Sym)+")")
@@ -534,7 +534,7 @@ func runColumns(r store.Run) []kv {
 		{"Ended", timePtrText(r.EndedAt)},
 		{"Boot ID", orText(derefStr(r.BootID))},
 		{"Process ID", int64PtrText(r.PID)},
-		{"AAM version", orText(r.AppVersion)},
+		{"AAM Backup version", orText(r.AppVersion)},
 		{"rclone version", orText(derefStr(r.RcloneVersion))},
 		{"Files copied", int64PtrText(r.FilesTransferred)},
 		{"Bytes copied", bytesPtrText(r.BytesTransferred)},

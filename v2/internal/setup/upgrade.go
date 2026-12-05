@@ -192,7 +192,7 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) (res Result) {
 		return fail("precheck", fmt.Errorf("The new program folder is needed (--new-bin)"), 1)
 	}
 	if _, err := os.Stat(filepath.Join(opts.NewBinDir, "aam.exe")); err != nil {
-		return fail("precheck", fmt.Errorf("AAM did not find the new aam.exe in %s: %w", opts.NewBinDir, err), 1)
+		return fail("precheck", fmt.Errorf("AAM Backup did not find the new aam.exe in %s: %w", opts.NewBinDir, err), 1)
 	}
 
 	// 2. Write maintenance.flag atomically.
@@ -290,7 +290,7 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) (res Result) {
 		}
 		if len(problems) == 0 {
 			steps = append(steps, StepResult{Name: "rollback", State: "done",
-				Detail: "Setup installed the previous version again and started AAM. Setup did not upgrade anything"})
+				Detail: "Setup installed the previous version again and started AAM Backup. Setup did not upgrade anything"})
 			if checkOld {
 				line := NewVersionNotRunning
 				if !restoreAam && !restoreRclone {
@@ -300,7 +300,7 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) (res Result) {
 			}
 		} else {
 			steps = append(steps, StepResult{Name: "rollback", State: "failed",
-				Detail: "WARNING: THE MAIN SERVER IS IN AN UNKNOWN STATE (AAM can be stopped): " + strings.Join(problems, "; ") +
+				Detail: "WARNING: THE MAIN SERVER IS IN AN UNKNOWN STATE (AAM Backup can be stopped): " + strings.Join(problems, "; ") +
 					". Run 'aam rollback' as administrator. Or copy aam.exe.prev over aam.exe and start the AamBackup Windows service."})
 		}
 		return Result{Exit: 1, Steps: steps, Report: formatReport(steps)}
@@ -451,7 +451,7 @@ func startFresh(w WinOps, stopWait time.Duration) error {
 // Result lines of an upgrade whose new version did not stay running (#58).
 const (
 	NewVersionNotRunning  = "The new version did not stay running. Setup installed the previous version again. The previous version runs now."
-	SameVersionNotRunning = "The new version did not stay running. Setup did not swap any file (this version was already installed). Setup started AAM again and it runs now."
+	SameVersionNotRunning = "The new version did not stay running. Setup did not swap any file (this version was already installed). Setup started AAM Backup again and it runs now."
 )
 
 // The start check of an upgrade (#58): the service must report RUNNING on startCheckRuns checks in a row,

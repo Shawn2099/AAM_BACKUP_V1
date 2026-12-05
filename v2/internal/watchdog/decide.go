@@ -233,7 +233,7 @@ func Decide(in Input) Plan {
 	st.LastHeartbeatAt = hb
 
 	if !in.QueryOK {
-		p.Notes = append(p.Notes, "AAM state is not known. The watchdog does not start or stop AAM")
+		p.Notes = append(p.Notes, "AAM Backup state is not known. The watchdog does not start or stop AAM Backup")
 		p.State = st
 		return p
 	}
@@ -252,7 +252,7 @@ func Decide(in Input) Plan {
 
 	switch in.Service {
 	case winsys.StateNotInstalled:
-		p.Notes = append(p.Notes, "AAM is not installed")
+		p.Notes = append(p.Notes, "AAM Backup is not installed")
 
 	case winsys.StateStopped:
 		if st.StoppedSince.IsZero() || st.StoppedSince.After(now) {
@@ -260,54 +260,54 @@ func Decide(in Input) Plan {
 		}
 		switch {
 		case in.StartType != "automatic":
-			p.Notes = append(p.Notes, "AAM is stopped, start type "+in.StartType+". The watchdog does not start AAM with this start type")
+			p.Notes = append(p.Notes, "AAM Backup is stopped, start type "+in.StartType+". The watchdog does not start AAM Backup with this start type")
 		case in.Maintenance:
-			p.Notes = append(p.Notes, "AAM is stopped and the maintenance flag is on. The watchdog does not start AAM")
+			p.Notes = append(p.Notes, "AAM Backup is stopped and the maintenance flag is on. The watchdog does not start AAM Backup")
 		case in.StateReset:
-			p.Notes = append(p.Notes, "The watchdog made a new state file in this check. It starts AAM in the next check")
+			p.Notes = append(p.Notes, "The watchdog made a new state file in this check. It starts AAM Backup in the next check")
 		case now.Sub(st.StoppedSince) < StoppedGrace:
-			p.Notes = append(p.Notes, "AAM is stopped since "+buildinfo.TS(st.StoppedSince)+". The watchdog waits for Windows recovery or the delayed start")
+			p.Notes = append(p.Notes, "AAM Backup is stopped since "+buildinfo.TS(st.StoppedSince)+". The watchdog waits for Windows recovery or the delayed start")
 		case recentStart(st.LastStart, now):
 			p.Alerts = append(p.Alerts, AlertStoppedAgain)
-			p.Notes = append(p.Notes, "AAM stopped again within 24 hours of the watchdog start at "+buildinfo.TS(st.LastStart)+". The watchdog does not start AAM again")
+			p.Notes = append(p.Notes, "AAM Backup stopped again within 24 hours of the watchdog start at "+buildinfo.TS(st.LastStart)+". The watchdog does not start AAM Backup again")
 		default:
 			p.Start = true
 			st.LastStart = now
-			p.Notes = append(p.Notes, "AAM is stopped since "+buildinfo.TS(st.StoppedSince)+". The watchdog starts AAM (one time in 24 hours at most)")
+			p.Notes = append(p.Notes, "AAM Backup is stopped since "+buildinfo.TS(st.StoppedSince)+". The watchdog starts AAM Backup (one time in 24 hours at most)")
 		}
 
 	case winsys.StateStartPending:
 		if st.StartPendingSince.IsZero() || st.StartPendingSince.After(now) {
 			st.StartPendingSince = now
-			p.Notes = append(p.Notes, "AAM is starting: first time the watchdog sees this")
+			p.Notes = append(p.Notes, "AAM Backup is starting: first time the watchdog sees this")
 			break
 		}
 		if now.Sub(st.StartPendingSince) <= StartPendingAlert {
-			p.Notes = append(p.Notes, "AAM is starting since "+buildinfo.TS(st.StartPendingSince))
+			p.Notes = append(p.Notes, "AAM Backup is starting since "+buildinfo.TS(st.StartPendingSince))
 			break
 		}
 		p.Alerts = append(p.Alerts, AlertStartStuck)
-		p.Notes = append(p.Notes, "AAM is starting since "+buildinfo.TS(st.StartPendingSince)+". The watchdog sent an alert and does not stop AAM (the start can be a database update)")
+		p.Notes = append(p.Notes, "AAM Backup is starting since "+buildinfo.TS(st.StartPendingSince)+". The watchdog sent an alert and does not stop AAM Backup (the start can be a database update)")
 
 	case winsys.StateStopPending:
 		if st.StopPendingSince.IsZero() || st.StopPendingSince.After(now) {
 			st.StopPendingSince = now
-			p.Notes = append(p.Notes, "AAM is stopping: first time the watchdog sees this")
+			p.Notes = append(p.Notes, "AAM Backup is stopping: first time the watchdog sees this")
 			break
 		}
 		if now.Sub(st.StopPendingSince) <= StopPendingKill {
-			p.Notes = append(p.Notes, "AAM is stopping since "+buildinfo.TS(st.StopPendingSince))
+			p.Notes = append(p.Notes, "AAM Backup is stopping since "+buildinfo.TS(st.StopPendingSince))
 			break
 		}
 		switch {
 		case in.Maintenance:
-			p.Notes = append(p.Notes, "AAM is stopping for more than 10 minutes and the maintenance flag is on. The watchdog does not stop the AAM process")
+			p.Notes = append(p.Notes, "AAM Backup is stopping for more than 10 minutes and the maintenance flag is on. The watchdog does not stop the AAM Backup process")
 		case in.PID == 0:
-			p.Notes = append(p.Notes, "AAM is stopping for more than 10 minutes and has no process id. The watchdog does not stop the AAM process")
+			p.Notes = append(p.Notes, "AAM Backup is stopping for more than 10 minutes and has no process id. The watchdog does not stop the AAM Backup process")
 		default:
 			p.Kill, p.KillPID, p.KillAlert = true, in.PID, AlertKilledStopPending
 			st.StopPendingSince = time.Time{}
-			p.Notes = append(p.Notes, fmt.Sprintf("AAM is stopping for more than 10 minutes. The watchdog stops the AAM process (process id %d)", in.PID))
+			p.Notes = append(p.Notes, fmt.Sprintf("AAM Backup is stopping for more than 10 minutes. The watchdog stops the AAM Backup process (process id %d)", in.PID))
 		}
 
 	case winsys.StateRunning:
@@ -349,25 +349,25 @@ func Decide(in Input) Plan {
 		}
 		switch {
 		case in.Maintenance:
-			p.Notes = append(p.Notes, "AAM is frozen and the maintenance flag is on. The watchdog does not stop the AAM process")
+			p.Notes = append(p.Notes, "AAM Backup is frozen and the maintenance flag is on. The watchdog does not stop the AAM Backup process")
 		case in.PID == 0:
-			p.Notes = append(p.Notes, "AAM is frozen and has no process id. The watchdog does not stop the AAM process")
+			p.Notes = append(p.Notes, "AAM Backup is frozen and has no process id. The watchdog does not stop the AAM Backup process")
 		case recentWithin(st.LastFrozenKill, now, FrozenKillLimit):
 			p.Alerts = append(p.Alerts, AlertFrozenAgain)
-			p.Notes = append(p.Notes, "AAM is frozen again within 24 hours of the watchdog stop at "+buildinfo.TS(st.LastFrozenKill)+". The watchdog sent an alert and does not stop the AAM process")
+			p.Notes = append(p.Notes, "AAM Backup is frozen again within 24 hours of the watchdog stop at "+buildinfo.TS(st.LastFrozenKill)+". The watchdog sent an alert and does not stop the AAM Backup process")
 		default:
 			p.Kill, p.KillPID, p.KillAlert = true, in.PID, AlertKilledFrozen
 			st.LastFrozenKill = now
 			st.resetStale()
-			p.Notes = append(p.Notes, fmt.Sprintf("AAM is frozen (%s on two checks, at least 5 minutes apart). The watchdog stops the AAM process (process id %d)", what, in.PID))
+			p.Notes = append(p.Notes, fmt.Sprintf("AAM Backup is frozen (%s on two checks, at least 5 minutes apart). The watchdog stops the AAM Backup process (process id %d)", what, in.PID))
 		}
 
 	default:
-		p.Notes = append(p.Notes, "AAM is changing state (start or stop). The watchdog does nothing")
+		p.Notes = append(p.Notes, "AAM Backup is changing state (start or stop). The watchdog does nothing")
 	}
 	if in.StateUnreadable && (p.Start || p.Kill) {
 		p.Start, p.Kill, p.KillPID, p.KillAlert = false, false, 0, ""
-		p.Notes = append(p.Notes, "The watchdog cannot read its state file. It does not start or stop AAM")
+		p.Notes = append(p.Notes, "The watchdog cannot read its state file. It does not start or stop AAM Backup")
 	}
 	p.State = st
 	return p
@@ -396,7 +396,7 @@ func PendingDue(pending map[string]time.Time, now time.Time) (try, drop []AlertK
 // file can never cause a restart loop; the state alert is raised instead.
 func GateUnwritable(p Plan) Plan {
 	if p.Start || p.Kill {
-		p.Notes = append(p.Notes, "The watchdog cannot write its state file. It does not start or stop AAM")
+		p.Notes = append(p.Notes, "The watchdog cannot write its state file. It does not start or stop AAM Backup")
 	}
 	p.Start, p.Kill, p.KillPID, p.KillAlert = false, false, 0, ""
 	p.Alerts = append(append([]AlertKind(nil), p.Alerts...), AlertStateUnwritable)
@@ -904,7 +904,7 @@ func Summary(s PassSummary) string {
 	if s.QueryOK {
 		b.WriteString("service " + serviceWord(s.Service))
 	} else {
-		b.WriteString("AAM state not readable")
+		b.WriteString("AAM Backup state not readable")
 	}
 	switch {
 	case !s.HeartbeatOK:
@@ -919,15 +919,15 @@ func Summary(s PassSummary) string {
 	}
 	acted := false
 	if s.Started {
-		b.WriteString("; started AAM")
+		b.WriteString("; started AAM Backup")
 		acted = true
 	}
 	if s.StartFailed {
-		b.WriteString("; could not start AAM")
+		b.WriteString("; could not start AAM Backup")
 		acted = true
 	}
 	if s.Killed {
-		b.WriteString("; stopped the frozen AAM process")
+		b.WriteString("; stopped the frozen AAM Backup process")
 		acted = true
 	}
 	if len(s.Alerts) > 0 {

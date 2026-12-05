@@ -686,7 +686,7 @@ func TestWEB528_SummaryTexts(t *testing.T) {
 		cfg, _ := hstConfig(t, "fy", false)
 		e := hdEnv(t, cfg, srvNow)
 		hdTargetRow(t, e, faults.CodeDST10, "{}")
-		re := regexp.MustCompile(`^Use .+ as the destination\. AAM writes a new backup marker there in the next backup\.$`)
+		re := regexp.MustCompile(`^Use .+ as the destination\. AAM Backup writes a new backup marker there in the next backup\.$`)
 		if got := prep(t, e, DecisionRequest{Kind: runner.KindAdoptTarget, Target: "cloud", Actor: "web:admin"}); !re.MatchString(got) {
 			t.Errorf("summary = %q, want the adopt write text of s6.9.1", got)
 		}
@@ -695,7 +695,7 @@ func TestWEB528_SummaryTexts(t *testing.T) {
 		cfg, _ := hstConfig(t, "fy", false)
 		e := hdEnv(t, cfg, srvNow)
 		hdTargetRow(t, e, faults.CodeDST08, fmt.Sprintf(`{"seen_marker_id":%q}`, hdUUID))
-		re := regexp.MustCompile(`^Use .+ as the destination\. AAM trusts its existing backup marker ` + hdUUID + ` from now on\.$`)
+		re := regexp.MustCompile(`^Use .+ as the destination\. AAM Backup trusts its existing backup marker ` + hdUUID + ` from now on\.$`)
 		if got := prep(t, e, DecisionRequest{Kind: runner.KindAdoptTarget, Target: "cloud", Actor: "web:admin"}); !re.MatchString(got) {
 			t.Errorf("summary = %q, want the adopt read text of s6.9.1 with the seen id", got)
 		}
@@ -703,7 +703,7 @@ func TestWEB528_SummaryTexts(t *testing.T) {
 	t.Run("retire_folder", func(t *testing.T) {
 		cfg, _ := hstConfig(t, "fy", false)
 		e := hdEnv(t, cfg, srvNow)
-		want := "Stop the backup of FY25-26 for the cloud. AAM keeps the backup that exists."
+		want := "Stop the backup of FY25-26 for the cloud. AAM Backup keeps the backup that exists."
 		if got := prep(t, e, DecisionRequest{Kind: runner.KindRetireFolder, Target: "cloud", FY: hdPrev, Actor: "web:admin"}); got != want {
 			t.Errorf("summary = %q, want %q", got, want)
 		}

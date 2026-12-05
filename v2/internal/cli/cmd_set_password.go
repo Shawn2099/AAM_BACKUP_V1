@@ -105,7 +105,7 @@ func cmdSetPassword(env Env, args []string) int {
 		if errors.Is(err, store.ErrReaderVersion) {
 			return dbNewer(env, err)
 		}
-		fmt.Fprintf(env.Stderr, "AAM cannot open the database: %v\n", err)
+		fmt.Fprintf(env.Stderr, "AAM Backup cannot open the database: %v\n", err)
 		return ExitFail
 	}
 	defer func() { _ = db.Close() }()
@@ -136,7 +136,7 @@ func cmdSetPassword(env Env, args []string) int {
 		return ExitFail
 	}
 	if err := password.CheckNew(newPW); err != nil {
-		fmt.Fprintf(env.Stderr, "set-password: AAM does not accept the password: %v\n", err)
+		fmt.Fprintf(env.Stderr, "set-password: AAM Backup does not accept the password: %v\n", err)
 		return ExitFail
 	}
 	otherHash, _, err := db.GetSetting(ctx, other)

@@ -43,7 +43,7 @@ func cmdSetSecret(env Env, args []string) int {
 	if *filePath != "" {
 		b, err := os.ReadFile(*filePath)
 		if err != nil {
-			fmt.Fprintf(env.Stderr, "AAM could not read the file: %v\n", err)
+			fmt.Fprintf(env.Stderr, "AAM Backup could not read the file: %v\n", err)
 			return ExitFail
 		}
 		val = []byte(cleanSecretText(string(b)))
@@ -58,7 +58,7 @@ func cmdSetSecret(env Env, args []string) int {
 			raw, err = winsys.ReadHidden("Enter secret value: ", os.Stdin, env.Stderr)
 		}
 		if err != nil {
-			fmt.Fprintf(env.Stderr, "AAM could not read the secret: %v\n", err)
+			fmt.Fprintf(env.Stderr, "AAM Backup could not read the secret: %v\n", err)
 			return ExitFail
 		}
 		val = []byte(raw)
@@ -67,7 +67,7 @@ func cmdSetSecret(env Env, args []string) int {
 	st := secrets.Open(env.Paths.Secrets(), winsys.DPAPI{})
 	if _, err := os.Stat(env.Paths.Secrets()); os.IsNotExist(err) {
 		if err := st.Create(); err != nil {
-			fmt.Fprintf(env.Stderr, "AAM could not create secrets.dpapi: %v\n", err)
+			fmt.Fprintf(env.Stderr, "AAM Backup could not create secrets.dpapi: %v\n", err)
 			return ExitFail
 		}
 	}
@@ -99,7 +99,7 @@ func refreshLastGood(env Env, st *secrets.Store) {
 		err = n.WriteLastGood(cfg)
 	}
 	if err != nil {
-		fmt.Fprintf(env.Stderr, "WARN: AAM did not update last_good_alerts.json. The watchdog can use the old password in its fallback email: %v\n", err)
+		fmt.Fprintf(env.Stderr, "WARN: AAM Backup did not update last_good_alerts.json. The watchdog can use the old password in its fallback email: %v\n", err)
 	}
 }
 
@@ -109,7 +109,7 @@ func rotateSessionKey(env Env) int {
 	st := secrets.Open(env.Paths.Secrets(), winsys.DPAPI{})
 	if _, err := os.Stat(env.Paths.Secrets()); os.IsNotExist(err) {
 		if err := st.Create(); err != nil {
-			fmt.Fprintf(env.Stderr, "AAM could not create secrets.dpapi: %v\n", err)
+			fmt.Fprintf(env.Stderr, "AAM Backup could not create secrets.dpapi: %v\n", err)
 			return ExitFail
 		}
 	}
@@ -117,7 +117,7 @@ func rotateSessionKey(env Env) int {
 		fmt.Fprintf(env.Stderr, "set-secret did not work: %v\n", err)
 		return ExitFail
 	}
-	fmt.Fprintln(env.Stdout, "New session key saved. AAM uses the old key until you restart it. "+
+	fmt.Fprintln(env.Stdout, "New session key saved. AAM Backup uses the old key until you restart it. "+
 		"After the restart, all users must log in to the dashboard again.")
 	return ExitOK
 }

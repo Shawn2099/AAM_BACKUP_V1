@@ -140,7 +140,7 @@ type FYData struct {
 // night with detail.full_check, whichever is newer.
 type CheckLine struct {
 	FY     string
-	Label  string    // for example "Correct", "AAM repaired 3 files", "Differences remain (2 files)", "Not finished"
+	Label  string    // for example "Correct", "AAM Backup repaired 3 files", "Differences remain (2 files)", "Not finished"
 	At     time.Time // when the row ended
 	Result string    // a verify.Full* result; "" for a weekly_audit status without one (FAILED, MISSED)
 	RunID  int64
@@ -191,9 +191,9 @@ const (
 const (
 	reasonNoBackups = "No backups recorded in this period"
 	// reasonNotInstalled is followed by the install date (UI-M1).
-	reasonNotInstalled = "AAM was not installed in this period. Install date: "
+	reasonNotInstalled = "AAM Backup was not installed in this period. Install date: "
 	mailWorkingText    = "The alert email works. You are reading this report."
-	mailProblemsFmt    = "Email problems: AAM could not send %d of %s in this period. Open the dashboard."
+	mailProblemsFmt    = "Email problems: AAM Backup could not send %d of %s in this period. Open the dashboard."
 	noNightCell        = "-"
 )
 
@@ -429,7 +429,7 @@ func Build(in Input) Model {
 
 	// Rule 9: a mail of the period failed.
 	if m.Mail.Failed > 0 {
-		add("AAM could not send "+countText(m.Mail.Failed, "email", "emails")+" in this period", false)
+		add("AAM Backup could not send "+countText(m.Mail.Failed, "email", "emails")+" in this period", false)
 	}
 
 	// Rule 10: a target is still in its first upload.
@@ -456,7 +456,7 @@ func Build(in Input) Model {
 		parts = append(parts, c.sum.Label+" ("+last+")")
 	}
 	if len(parts) > 0 {
-		add("AAM did not make a full check for 14 days or more: "+strings.Join(parts, "; "), false)
+		add("AAM Backup did not make a full check for 14 days or more: "+strings.Join(parts, "; "), false)
 	}
 
 	// Rule 12 (#36): the current year's folder was empty on the newest finished night, as the status page shows.
@@ -834,7 +834,7 @@ func checkLabel(rec verify.FullCheckRecord) string {
 	case verify.FullNothingToCompare:
 		return "Correct, nothing to compare"
 	case verify.FullRepaired:
-		return "AAM repaired " + filesText(rec.Repaired)
+		return "AAM Backup repaired " + filesText(rec.Repaired)
 	case verify.FullDifferences:
 		if rec.Remaining > 0 {
 			return "Differences remain (" + filesText(rec.Remaining) + ")"
@@ -843,7 +843,7 @@ func checkLabel(rec verify.FullCheckRecord) string {
 	case verify.FullIncomplete:
 		return "Not finished"
 	case verify.FullCouldNotCheck:
-		return "AAM could not check"
+		return "AAM Backup could not check"
 	}
 	return rec.Result
 }

@@ -34,7 +34,7 @@ func checkBackupPrivilege(_ context.Context, rs *runState) Check {
 		if errors.Is(err, winsys.ErrNotInstalled) {
 			return failf("The Windows service %s is not installed. Run aam install.", winsys.ServiceName)
 		}
-		return warnf("AAM could not read the account of %s (%v)", winsys.ServiceName, err)
+		return warnf("AAM Backup could not read the account of %s (%v)", winsys.ServiceName, err)
 	}
 	if !isLocalSystem(cfg.Account) {
 		return failf("The Windows service runs as %s. It can lack SeBackupPrivilege. Run aam install to set Local System.", cfg.Account)
@@ -57,7 +57,7 @@ func isLocalSystem(account string) bool {
 func checkService(_ context.Context, rs *runState) Check {
 	info, err := rs.serviceInfo()
 	if err != nil {
-		return warnf("AAM could not ask the state of the Windows service %s (%v)", winsys.ServiceName, err)
+		return warnf("AAM Backup could not ask the state of the Windows service %s (%v)", winsys.ServiceName, err)
 	}
 	if info.State == winsys.StateNotInstalled {
 		return failf("The Windows service %s is not installed. Run aam install.", winsys.ServiceName)
@@ -67,7 +67,7 @@ func checkService(_ context.Context, rs *runState) Check {
 		if errors.Is(err, winsys.ErrNotInstalled) {
 			return failf("The Windows service %s is not installed. Run aam install.", winsys.ServiceName)
 		}
-		return warnf("AAM could not read the settings of the Windows service %s (%v)", winsys.ServiceName, err)
+		return warnf("AAM Backup could not read the settings of the Windows service %s (%v)", winsys.ServiceName, err)
 	}
 	if !isLocalSystem(cfg.Account) {
 		return failf("The Windows service runs as %s, not %s. Run aam install.", cfg.Account, winsys.ServiceAccount)
@@ -139,9 +139,9 @@ func checkHeartbeat(_ context.Context, rs *runState) Check {
 	hb, err := sched.ReadHeartbeat(rs.d.Paths)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return failf("There is no heartbeat file. AAM runs but did not write one.")
+			return failf("There is no heartbeat file. AAM Backup runs but did not write one.")
 		}
-		return failf("AAM cannot read the heartbeat file (%v)", err)
+		return failf("AAM Backup cannot read the heartbeat file (%v)", err)
 	}
 	ts := hb.At
 	age := rs.now().Sub(ts)
@@ -151,9 +151,9 @@ func checkHeartbeat(_ context.Context, rs *runState) Check {
 	case age < 3*TickInterval:
 		return passf("heartbeat %s old", humanAge(age))
 	case age <= HeartbeatStaleKill:
-		return warnf("The heartbeat is %s old. AAM can be stuck.", humanAge(age))
+		return warnf("The heartbeat is %s old. AAM Backup can be stuck.", humanAge(age))
 	default:
-		return failf("The heartbeat is %s old. The watchdog stops AAM.", humanAge(age))
+		return failf("The heartbeat is %s old. The watchdog stops AAM Backup.", humanAge(age))
 	}
 }
 
@@ -174,7 +174,7 @@ func humanAge(d time.Duration) string {
 func checkWatchdogTask(_ context.Context, rs *runState) Check {
 	task, err := rs.d.Win.QueryTask(winsys.TaskName)
 	if err != nil {
-		return warnf("AAM could not ask the state of the task %s (%v)", winsys.TaskName, err)
+		return warnf("AAM Backup could not ask the state of the task %s (%v)", winsys.TaskName, err)
 	}
 	if !task.Exists {
 		return failf("The task %s is missing. Run aam install.", winsys.TaskName)
@@ -233,7 +233,7 @@ func watchdogLastRun(rs *runState) (time.Time, bool) {
 func checkEventSource(_ context.Context, rs *runState) Check {
 	ok, err := rs.d.Win.EventSourceRegistered(winsys.EventSource)
 	if err != nil {
-		return warnf("AAM could not read the Event Log source %s (%v)", winsys.EventSource, err)
+		return warnf("AAM Backup could not read the Event Log source %s (%v)", winsys.EventSource, err)
 	}
 	if !ok {
 		return failf("The Event Log source %s is not registered. Run aam install.", winsys.EventSource)
@@ -254,7 +254,7 @@ func checkFirewall(_ context.Context, rs *runState) Check {
 	}
 	fw, err := rs.d.Win.QueryFirewall(winsys.FirewallRule)
 	if err != nil {
-		return warnf("AAM could not read the firewall rule %s (%v)", winsys.FirewallRule, err)
+		return warnf("AAM Backup could not read the firewall rule %s (%v)", winsys.FirewallRule, err)
 	}
 	if !fw.Exists {
 		return failf("The firewall rule %s is missing. Run aam install.", winsys.FirewallRule)
@@ -276,11 +276,11 @@ func checkFirewall(_ context.Context, rs *runState) Check {
 func checkNetworkAddress(_ context.Context, rs *runState) Check {
 	ips, err := rs.d.Win.LocalIPv4s()
 	if err != nil || len(ips) == 0 {
-		return skipf("AAM cannot find the primary IPv4 address")
+		return skipf("AAM Backup cannot find the primary IPv4 address")
 	}
 	dhcp, err := rs.d.Win.DHCPEnabled(ips[0])
 	if err != nil {
-		return skipf("AAM cannot read the network adapter settings (%v)", err)
+		return skipf("AAM Backup cannot read the network adapter settings (%v)", err)
 	}
 	if dhcp {
 		return warnf("The primary IPv4 address %s comes from DHCP. Use a fixed IP address or a DHCP reservation.", ips[0])

@@ -94,13 +94,13 @@ func checkNASConnect(ctx context.Context, rs *runState) Check {
 	}
 	switch {
 	case err == nil:
-		return passf("AAM can connect to the NAS (port 445) and the NAS accepts the backup login %s", login)
+		return passf("AAM Backup can connect to the NAS (port 445) and the NAS accepts the backup login %s", login)
 	case errors.Is(err, ErrNASOff):
 		return warnf("The NAS did not answer on port 445. Turn on the NAS. Then run aam doctor again.")
 	case errors.Is(err, ErrNASRefused):
 		return failf("The NAS does not accept the backup login %s. Check nas.username. Then run aam set-secret nas_password.", login)
 	}
-	return failf("AAM cannot connect to the NAS. Check nas.path, the network and the NAS user.")
+	return failf("AAM Backup cannot connect to the NAS. Check nas.path, the network and the NAS user.")
 }
 
 // checkNASWrite: a small temp file created and deleted under nas.path (never backup data).
@@ -119,11 +119,11 @@ func checkNASWrite(ctx context.Context, rs *runState) Check {
 	case errors.Is(err, ErrNASRefused):
 		return failf("The NAS did not accept a test file in nas.path. Give the backup user write rights on the share.")
 	case err != nil:
-		return failf("AAM could not write a test file in nas.path. Make sure that the folder exists and the share has enough free space.")
+		return failf("AAM Backup could not write a test file in nas.path. Make sure that the folder exists and the share has enough free space.")
 	case res.Leftover != "":
-		return warnf("AAM wrote the test file %s but could not delete it. Delete it manually in the NAS folder.", res.Leftover)
+		return warnf("AAM Backup wrote the test file %s but could not delete it. Delete it manually in the NAS folder.", res.Leftover)
 	}
-	return passf("AAM can write and delete a test file in nas.path")
+	return passf("AAM Backup can write and delete a test file in nas.path")
 }
 
 // checkNASWoL is report only: nothing is woken.
@@ -137,9 +137,9 @@ func checkNASWoL(_ context.Context, rs *runState) Check {
 	case !w.Enabled:
 		return Check{State: Info, Message: "wake-on-LAN is off: the NAS must be switched on at backup time, or turn it on in Settings"}
 	case strings.TrimSpace(w.MAC) == "":
-		return warnf("Wake-on-LAN is on, but the NAS MAC address is empty. Type the MAC address in Settings. Without it, AAM cannot wake the NAS.")
+		return warnf("Wake-on-LAN is on, but the NAS MAC address is empty. Type the MAC address in Settings. Without it, AAM Backup cannot wake the NAS.")
 	case strings.TrimSpace(w.Broadcast) == "":
-		return warnf("Wake-on-LAN is on, but the broadcast address is empty. Type it in Settings. Without it, AAM cannot wake the NAS.")
+		return warnf("Wake-on-LAN is on, but the broadcast address is empty. Type it in Settings. Without it, AAM Backup cannot wake the NAS.")
 	}
 	return passf("Wake-on-LAN is on for MAC %s, broadcast %s (not tested: aam doctor does not wake the NAS)", w.MAC, w.Broadcast)
 }
@@ -154,9 +154,9 @@ func checkNASShutdown(_ context.Context, rs *runState) Check {
 	case !cfg.NAS.ShutdownAfterBackup:
 		return Check{State: Info, Message: "shutdown after backup is off: the NAS stays on, or use its own timer"}
 	case !cfg.NAS.WOL.Enabled:
-		return warnf("Shutdown after backup is on, but Wake-on-LAN is off. AAM cannot wake a NAS that is shut down. Turn on Wake-on-LAN, or turn off shutdown.")
+		return warnf("Shutdown after backup is on, but Wake-on-LAN is off. AAM Backup cannot wake a NAS that is shut down. Turn on Wake-on-LAN, or turn off shutdown.")
 	}
-	return passf("Shutdown after backup is on. AAM shuts down the NAS only when AAM woke it (not tested here)")
+	return passf("Shutdown after backup is on. AAM Backup shuts down the NAS only when AAM Backup woke it (not tested here)")
 }
 
 // ---- first_upload ----
@@ -215,13 +215,13 @@ func checkFirstUpload(ctx context.Context, rs *runState) Check {
 	}
 	db, err := rs.openDB(ctx)
 	if err != nil {
-		return skipf("AAM cannot read the database")
+		return skipf("AAM Backup cannot read the database")
 	}
 	var blocked, pending, accepted []string
 	for _, n := range names {
 		st, err := rs.destinationState(ctx, db, n)
 		if err != nil {
-			return skipf("AAM cannot read the backup history from the database")
+			return skipf("AAM Backup cannot read the backup history from the database")
 		}
 		switch st {
 		case destBlocked:

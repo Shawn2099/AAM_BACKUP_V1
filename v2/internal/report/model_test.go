@@ -469,13 +469,13 @@ func TestRPT014_MailLine(t *testing.T) {
 			name:     "2 of 10 failed",
 			outcomes: append(modelRepeat("SENT", 8), "FAILED_TEMP", "FAILED_PERM"),
 			wantSent: 8, wantFailed: 2,
-			wantText: "Email problems: AAM could not send 2 of 10 emails in this period. Open the dashboard.",
+			wantText: "Email problems: AAM Backup could not send 2 of 10 emails in this period. Open the dashboard.",
 		},
 		{
 			name:     "1 NO_RECIPIENTS and 9 SENT: NO_RECIPIENTS counts as failed; HELD and SUPPRESSED ignored",
 			outcomes: append(append(modelRepeat("SENT", 9), "NO_RECIPIENTS", "HELD"), "SUPPRESSED"),
 			wantSent: 9, wantFailed: 1,
-			wantText: "Email problems: AAM could not send 1 of 10 emails in this period. Open the dashboard.",
+			wantText: "Email problems: AAM Backup could not send 1 of 10 emails in this period. Open the dashboard.",
 		},
 	}
 	for _, c := range cases {
