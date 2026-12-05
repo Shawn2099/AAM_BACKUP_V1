@@ -89,3 +89,59 @@ func TestW1FU_97_AuditOddNamesKnowsTheDestination(t *testing.T) {
 		}
 	}
 }
+
+// P273: on a NAS the walk lists a file named NUL, but the weekly check keeps it out only when the newest finished
+// backup pass of that destination and year reported it skipped (unsupported_names, as the runner writes it). A
+// share that takes the name (Samba) got the file, so the check compares it. Names ending in a dot or a space always
+// stay out.
+func TestP273_AuditExcludesDeviceNameOnlyWhenReported(t *testing.T) {
+	odd := []rclone.SkipCandidate{
+		{Path: "WeirdNames/NUL", Kind: rclone.SkipFile, Unsupported: true},
+		{Path: "Old ", Kind: rclone.SkipFolder, Unsupported: true},
+	}
+	both, err := rclone.BuildExcludeList(odd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	onlyOld, err := rclone.BuildExcludeList(odd[1:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	reported := backupSeed{status: "SKIPPED_FILES", mode: "SYNC", transferred: true,
+		detail: `{"unsupported_names": ["WeirdNames/NUL"], "skipped": [{"path": "WeirdNames/NUL", "kind": "file", "why": "unsupported_name"}]}`}
+	copied := backupSeed{status: "SUCCESS", mode: "SYNC", transferred: true, detail: `{"deletes_held": false}`}
+	failed := backupSeed{status: "FAILED", statusReason: "fault", mode: "SYNC", transferred: true}
+	for _, c := range []struct {
+		name  string
+		seeds []backupSeed // oldest first
+		other string       // a row of the other destination that reported the name
+		want  []byte
+	}{
+		{"reported by the newest pass", []backupSeed{copied, reported}, "", both},
+		{"no backup row", nil, "", onlyOld},
+		{"the share took it", []backupSeed{copied}, "", onlyOld},
+		{"reported, then copied", []backupSeed{reported, copied}, "", onlyOld},
+		{"reported, then a failed pass", []backupSeed{reported, failed}, "", onlyOld},
+		{"reported for the other destination only", []backupSeed{copied}, "cloud", onlyOld},
+	} {
+		fx := newFixture(t, fixtureOpt{})
+		fx.odd = odd
+		for _, s := range c.seeds {
+			fx.seedBackup("nas", auditFY, s)
+		}
+		if c.other != "" {
+			fx.seedBackup(c.other, auditFY, reported)
+		}
+		row := fx.addAuditRow("nas", auditFY, 1, fx.deadline(6*time.Hour))
+		fx.checkRule(row, 0, cleanDiff)
+		fx.mustRun(row)
+		calls := fx.checksFor(row.ID)
+		if len(calls) != 1 {
+			t.Fatalf("%s: check calls = %d, want 1", c.name, len(calls))
+		}
+		got, err := os.ReadFile(excludeFileOf(calls[0].Argv))
+		if err != nil || string(got) != string(c.want) {
+			t.Errorf("%s: exclude file %q (%v), want %q", c.name, got, err, c.want)
+		}
+	}
+}

@@ -116,7 +116,9 @@ func LoggedName(name string) string {
 // on its logged form: a name that is not valid UTF-8 (a lone surrogate, which os.ReadDir gives as WTF-8 bytes) or a
 // name ending in a dot or a space. A valid name that merely holds U+FFFD characters is copied by the nightly pass and
 // must be checked, even though its logged form looks like a lone surrogate. On a NAS (nas true) a file with a bare
-// device name is one too (#62). A folder with a device name is not one (see UnsupportedName).
+// device name is listed too (#62), but only as a candidate: the share may take the name, so the weekly check keeps it
+// out only when the nightly pass reported it skipped (KeepWeeklyExclude). A folder with a device name is not one (see
+// UnsupportedName).
 func SkippedSourceName(name string, folder, nas bool) bool {
 	if name == "" || name == "." || name == ".." {
 		return false
@@ -125,4 +127,22 @@ func SkippedSourceName(name string, folder, nas bool) bool {
 		return true
 	}
 	return nas && !folder && ReservedDeviceName(name)
+}
+
+// KeepWeeklyExclude reports whether one bad name the source walk listed (SkippedSourceName; path in logged form,
+// '/' separated, relative to the pass root) stays in the weekly check's exclude list (P273). A name ending in a dot
+// or a space and a lone surrogate always stay: the nightly pass can never copy them. A file with a bare device name
+// stays only when the nightly pass reported it skipped: reported is the unsupported_names list of the newest
+// finished backup pass of the same destination and year, matched ignoring letter case. A share that takes the name
+// (Samba) copies the file, so the check must compare it; nil reported (no row, no list, unreadable) keeps none.
+func KeepWeeklyExclude(path string, folder bool, reported []string) bool {
+	if folder || !ReservedDeviceName(path[strings.LastIndex(path, "/")+1:]) {
+		return true
+	}
+	for _, r := range reported {
+		if strings.EqualFold(r, path) {
+			return true
+		}
+	}
+	return false
 }

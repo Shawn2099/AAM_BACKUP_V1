@@ -50,7 +50,8 @@ func toVerifyTimes(in map[string]source.TimeInfo) map[string]verify.TimeInfo {
 
 // auditOddNames lists the source bad names of this destination (source.OddNames: a final dot or space, a lone
 // surrogate, and on a NAS a file named NUL or another device name) as skip candidates, for the weekly check's
-// exclude list (P184, #97). The same names the nightly rerun skips.
+// exclude list (P184, #97). The same names the nightly rerun skips; the audit keeps a device name only when the
+// nightly pass reported it skipped (P273).
 func auditOddNames(ctx context.Context, root string, nas bool) ([]rclone.SkipCandidate, error) {
 	odd, err := source.OddNames(ctx, root, nas)
 	if err != nil {

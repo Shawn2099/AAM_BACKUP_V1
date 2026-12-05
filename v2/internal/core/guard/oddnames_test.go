@@ -141,3 +141,30 @@ func TestSkippedSourceName(t *testing.T) {
 		}
 	}
 }
+
+// P273: the weekly check keeps a device-named file excluded only when the newest nightly pass reported it skipped.
+func TestKeepWeeklyExclude(t *testing.T) {
+	reported := []string{"WeirdNames/NUL", "Clients/a���b.txt"}
+	cases := []struct {
+		path     string
+		folder   bool
+		reported []string
+		want     bool
+	}{
+		{"WeirdNames/NUL", false, reported, true},
+		{"weirdnames/nul", false, reported, true},  // Windows names: letter case ignored
+		{"WeirdNames/CON", false, reported, false}, // the share took it: copied, so compared
+		{"NUL", false, reported, false},            // another path with the same name
+		{"WeirdNames/NUL", false, nil, false},      // no record: compared (a difference, never a false green)
+		{"WeirdNames/NUL", false, []string{}, false},
+		{"trailing dot.", false, nil, true},
+		{"dir space ", true, nil, true},
+		{"d���r", true, nil, true},
+		{"Aux", true, nil, true}, // a folder is never listed for a device name; kept as listed
+	}
+	for _, c := range cases {
+		if got := KeepWeeklyExclude(c.path, c.folder, c.reported); got != c.want {
+			t.Errorf("KeepWeeklyExclude(%q, folder %v, %q) = %v, want %v", c.path, c.folder, c.reported, got, c.want)
+		}
+	}
+}

@@ -17,7 +17,8 @@ type OddName struct {
 
 // OddNames walks root and lists every file or folder whose own name is a bad name on this destination
 // (guard.SkippedSourceName: a final dot or space, a lone surrogate, and on a NAS (nas true) a file with a bare
-// device name such as NUL), so the weekly full check can skip what the nightly rerun skips (P159, P184, #97). A
+// device name such as NUL, a candidate the weekly check drops unless the nightly pass reported it skipped, P273), so
+// the weekly full check can skip what the nightly rerun skips (P159, P184, #97). A
 // folder with such a name is listed once and not entered. Links and reparse points are not followed. A folder that
 // cannot be listed is skipped: the check itself reports what it cannot read. The result is sorted. Only a
 // cancelled ctx is an error.
