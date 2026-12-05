@@ -43,6 +43,8 @@ type runsPage struct {
 	Filters []runsFilter
 	Limit   int
 	Rows    []runRow
+	Version string
+	Updated string // "13:30:00 IST"
 }
 
 // runsFilter is one link of the target filter.
@@ -138,7 +140,8 @@ func runsHandler(d ServerDeps) http.Handler {
 			return
 		}
 
-		page := runsPage{layoutData: layoutData{Title: "Backup history", Nav: navFor(roleOf(ctx))}, Limit: RunsListLimit}
+		page := runsPage{layoutData: layoutData{Title: "Backup history", Nav: navFor(roleOf(ctx))}, Limit: RunsListLimit,
+			Version: buildinfo.Version, Updated: clockOf(d)().In(buildinfo.IST()).Format("15:04:05") + " IST"}
 		page.Filters = append(page.Filters, runsFilter{Label: "All", Href: "/runs", Current: filter == nil})
 		ordered := slices.Clone(names)
 		slices.SortStableFunc(ordered, func(a, b string) int { return strings.Compare(b, a) }) // "nas" before "cloud"

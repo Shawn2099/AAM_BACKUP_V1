@@ -142,7 +142,7 @@ label { display: block; font-weight: 600; margin: 0.75rem 0 0.25rem; }
 input[type="text"], input[type="password"], input[type="number"], input[type="time"], input[type="date"], textarea, select { display: block; width: 100%; max-width: 32rem; min-height: 44px; padding: 0.45rem 0.7rem; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--fg); }
 input[type="number"], input[type="time"], input[type="date"] { max-width: 12rem; }
 input[type="file"] { display: block; width: 100%; min-height: 44px; padding: 0.5rem 0; }
-.stack input[type="password"], .stack select { width: 24rem; max-width: 100%; }
+.stack input[type="password"], .stack select { align-self: stretch; max-width: none; }
 
 /* ---- messages ---- */
 .done, .error, .note, .banner, .restart-needed, .rs-warn { padding: 0.7rem 1rem; margin: 0 0 1rem; border: 1px solid var(--line); border-radius: 8px; }
@@ -173,6 +173,7 @@ table.runs tbody tr:last-child td, table.history tbody tr:last-child td { border
 .facts > div:last-child { border-bottom: 0; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 639px) { .facts > div { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---- backup history ---- */
 .history-filter a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1.1rem; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--fg); font-weight: 600; text-decoration: none; }
@@ -225,7 +226,8 @@ table.backups td:nth-child(3) { white-space: nowrap; }
 .field label.check input { width: 1.2rem; height: 1.2rem; margin: 0; flex: none; }
 .hint { margin: 0.25rem 0 0; color: var(--muted); }
 .hint a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
-.sched { display: grid; gap: 0 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+.sched { display: grid; gap: 0 1rem; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 640px) { .sched { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .sched label { margin-top: 0.25rem; font-weight: 400; font-size: max(15px, 0.9rem); }
 .sched input[type="time"] { max-width: 100%; }
 .settings-page .field .error, .settings-page .field .note { margin: 0.4rem 0 0; }
@@ -235,7 +237,9 @@ table.backups td:nth-child(3) { white-space: nowrap; }
 .settings-page summary::before { content: "+"; width: 1ch; }
 .settings-page details[open] > summary::before { content: "\2212"; }
 .save-bar { justify-content: flex-end; margin: 0 0 1.5rem; }
-.settings-page .secrets { grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr)); margin-bottom: 1rem; }
+.settings-page .secrets { grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr)); row-gap: 1rem; margin-bottom: 1rem; }
+/* With no NAS there are three cards: the last one takes the whole row. */
+.settings-page .secrets > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 .settings-page #checks form { display: inline-block; margin: 0 0.6rem 0 0; }
 
 /* ---- folder, check, restore, reports, log in, messages ---- */
@@ -244,6 +248,7 @@ table.backups td:nth-child(3) { white-space: nowrap; }
 .folder-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0 0.9rem; }
 .folder-list li + li { border-top: 1px solid var(--line); }
 .folder-list a { display: flex; flex: 1; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
+.folder-list ~ .actions { margin-top: 1.25rem; }
 .check-page .table-wrap { margin: 1rem 0; box-shadow: none; }
 @media (max-width: 639px) {
   .check-page table.runs, .check-page tbody, .check-page tr, .check-page td { display: block; }
@@ -259,6 +264,8 @@ table.backups td:nth-child(3) { white-space: nowrap; }
 .rs-page p, .rs-page li { overflow-wrap: anywhere; }
 .rs-page li { margin-bottom: 0.5rem; }
 .rs-path, .msg-command code { display: block; margin-top: 0.35rem; padding: 0.6rem 0.8rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); user-select: all; }
+/* A path stays on one line and scrolls, so that no name breaks in the middle. */
+.rs-path { white-space: pre; overflow-x: auto; overflow-wrap: normal; }
 .rs-warn { display: flex; gap: 0.6rem; align-items: center; margin: 1rem 0 0; background: var(--error-bg); border-color: var(--error-line); color: var(--error); font-weight: 600; }
 .rs-warn p { margin: 0; }
 .auth-card, .msg-card { max-width: 30rem; margin: 2rem auto; padding: 2rem; overflow-wrap: anywhere; }
@@ -363,6 +370,16 @@ table.backups td:nth-child(3) { white-space: nowrap; }
 }
 @media (max-width: 759px) {
   .dash-folders li { margin: 0 0.25rem; padding: 0.5rem; }
+  /* One column: a rail on the left joins the junction to every destination. */
+  .dash-dests { position: relative; padding-left: 1.5rem; }
+  .dash-dests::before { content: ""; position: absolute; top: -1px; left: 0.5rem; right: 50%; border-top: 3px solid var(--muted); }
+  .dash-col { position: relative; }
+  .dash-col::before { content: ""; position: absolute; top: 0; bottom: 0; left: -1rem; border-left: 3px solid var(--muted); }
+  .dash-col:last-child::before { bottom: auto; height: 1.25rem; }
+  .dash-drop { flex-direction: row; align-items: center; min-height: 2.5rem; margin-left: -1rem; }
+  .dash-drop::before { width: 2rem; height: 0; border-left: 0; border-top: 3px solid var(--wire); }
+  .dash-drop.none::before, .dash-drop.manual::before { border-left: 0; border-top-style: dashed; }
+  .dash-drop::after { display: none; }
   .dash-week, .dash-week tbody, .dash-week tr, .dash-week th[scope="row"], .dash-week td { display: block; }
   .dash-week thead { display: none; }
   .dash-week th[scope="row"] { width: auto; padding-top: 1rem; }

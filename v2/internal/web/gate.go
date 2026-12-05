@@ -1,7 +1,7 @@
 package web
 
 // The setup gate (17 s5.2, s6.3 step 5) and the role wrapper (17 s5.1, s6.3 step 7).
-// Every request outside /health and /static/app.css reads the settings and the session key
+// Every request outside /health and the static files reads the settings and the session key
 // first; a route then checks its role against the decoded cookie.
 
 import (
@@ -181,6 +181,15 @@ type route struct {
 	Handler http.Handler
 }
 
+// roleWriter carries the role of a logged-in request to writeMessage.
+type roleWriter struct {
+	http.ResponseWriter
+	role string
+}
+
+// Unwrap lets http.ResponseController reach the real writer.
+func (w *roleWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 // wrapRole applies the role of a route (17 s5.1). Public routes pass straight through.
 func (s *Server) wrapRole(a access, next http.Handler) http.Handler {
 	if a == accessPublic {
@@ -200,6 +209,8 @@ func (s *Server) wrapRole(a access, next http.Handler) http.Handler {
 			return
 		}
 		r = r.WithContext(context.WithValue(r.Context(), claimsCtxKey{}, claims))
+		// From here on the visitor is logged in, so that a message page can show the menu.
+		w = &roleWriter{ResponseWriter: w, role: claims.Role}
 		if a == accessAdminFresh {
 			if claims.Role != roleAdmin {
 				writeMessage(w, message{

@@ -520,6 +520,39 @@ func TestWEB709_RunsListOrderByShownTime(t *testing.T) {
 	}
 }
 
+// A message page shows the menu to a logged-in user only. A viewer gets no Settings entry.
+func TestMessagePageMenu(t *testing.T) {
+	cfg, _ := hstConfig(t, "fy", true)
+	e := hstEnv(t, cfg, srvNow.Add(-48*time.Hour))
+	const menu = `<nav aria-label="Main">`
+
+	rec := hstGet(t, e, "/runs/999")
+	hstWantCode(t, rec, "/runs/999", http.StatusNotFound)
+	body := rec.Body.String()
+	hstWantContains(t, body, menu, `href="/restore"`)
+	if strings.Contains(body, `href="/settings"`) {
+		t.Error("a viewer got the Settings entry")
+	}
+
+	rec = e.do(t, srvReq{method: http.MethodGet, path: "/runs/999", sess: srvSessNone})
+	if loc := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/login") {
+		t.Errorf("GET /runs/999 without a session = %d %q, want 303 to /login", rec.Code, loc)
+	}
+	rec = e.do(t, srvReq{method: http.MethodGet, path: "/no-such-page", sess: srvSessNone})
+	if strings.Contains(rec.Body.String(), menu) {
+		t.Error("GET /no-such-page without a session shows the menu")
+	}
+}
+
+// The runs list ends with the version footer, like the dashboard.
+func TestRunsListFooter(t *testing.T) {
+	cfg, _ := hstConfig(t, "fy", true)
+	e := hstEnv(t, cfg, srvNow.Add(-48*time.Hour))
+	rec := hstGet(t, e, "/runs")
+	hstWantCode(t, rec, "/runs", http.StatusOK)
+	hstWantContains(t, rec.Body.String(), "AAM Backup "+buildinfo.Version, "Last updated ")
+}
+
 // ---- WEB-710: runs list target filter ---------------------------------------
 
 // WEB-710: the target filter of GET /runs takes ” (all) or an enabled target and nothing else

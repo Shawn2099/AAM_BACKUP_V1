@@ -121,8 +121,12 @@ func writeMessage(w http.ResponseWriter, m message) {
 	if m.LinkHref == "" {
 		m.LinkHref, m.LinkText = "/status", "Back to the dashboard"
 	}
+	var nav []navItem // none for a visitor who is not logged in
+	if rw, ok := w.(*roleWriter); ok {
+		nav = navFor(rw.role)
+	}
 	body, err := renderPage("message", messageData{
-		layoutData: layoutData{Title: m.Title},
+		layoutData: layoutData{Title: m.Title, Nav: nav},
 		Lines:      m.Lines,
 		LinkHref:   m.LinkHref,
 		LinkText:   m.LinkText,

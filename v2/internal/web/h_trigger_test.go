@@ -24,7 +24,7 @@ package web
 //   - ErrBusy (errors.Is) -> 409 message page with the text of 17 s6.10 step 4 and the naming-contract
 //     labels: job "backup" = "Backup", target "cloud" = "Cloud Backup" (03 s7.0).
 //   - Any other Enqueue error -> 500 (D-121 uses the same rule).
-//   - Success -> 303 Location "/status?done=run_now" (hdWantDone). The log line "enqueue" at INFO has
+//   - Success -> 303 Location "/status?done=run_now" (weekly_audit: "done=verify_now") (hdWantDone). The log line "enqueue" at INFO has
 //     job, target and actor (17 s9).
 //   - The runner's manual row carries the actor in detail_json ("actor": "web:admin"); the store has
 //     no actor column.

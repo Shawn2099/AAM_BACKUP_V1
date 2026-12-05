@@ -17,7 +17,7 @@ import (
 const triggerActor = "web:admin"
 
 // triggerHandler is POST /trigger/{job} (17 s6.10, admin-fresh; the gate is applied by routeTable).
-// On success it answers 303 to the status page with done=run_now.
+// On success it answers 303 to the status page with done=run_now (weekly_audit: done=verify_now).
 func triggerHandler(d ServerDeps) http.Handler {
 	log := logOf(d)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
