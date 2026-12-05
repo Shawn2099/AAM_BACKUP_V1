@@ -33,6 +33,9 @@ type Inputs struct {
 // Fault codes of the year-folder rules (faults.CodeFY05 and CodeFY06; L0 packages do not import each other, a
 // runner test keeps them equal).
 const (
+	// MinFreeNASBytes is the free space the NAS must have before a transfer (5 GiB, P207).
+	MinFreeNASBytes int64 = 5 << 30
+
 	// CodeYearFolderGone: a backed-up year folder is missing or renamed to something that no longer matches
 	// (P78, P115, P191).
 	CodeYearFolderGone = "AAM-FY-05"

@@ -30,7 +30,7 @@ import (
 const (
 	// MinFreeNASBytes is the minimum free space the NAS must have before a transfer (5 GiB). Without
 	// the dry run the bytes to copy are not known in advance (P43).
-	MinFreeNASBytes int64 = 5 << 30
+	MinFreeNASBytes = guard.MinFreeNASBytes
 	// StepLimitCheck is the wall limit for the daily post-transfer check.
 	StepLimitCheck = 30 * time.Minute
 )
@@ -209,7 +209,14 @@ func (r *Runner) runGuardsAndPlan(ctx context.Context, row store.Run, tgt target
 		if dec.Need == "" {
 			switch dec.Outcome {
 			case "fail":
-				return failRes(string(status.Failed), dec.Reason, dec.Code, false, dec.Verdicts, dec.Adopt.CancelDecision)
+				res := failRes(string(status.Failed), dec.Reason, dec.Code, false, dec.Verdicts, dec.Adopt.CancelDecision)
+				if dec.Code == faults.CodeDST11 && m.FreeBytes != nil && res.Terminal != nil {
+					// The fault text names the free space.
+					if b, err := json.Marshal(map[string]any{"verdicts": dec.Verdicts, "free_bytes": *m.FreeBytes}); err == nil {
+						res.Terminal.DetailPatch = string(b)
+					}
+				}
+				return res
 			case "block":
 				return failRes(string(status.Blocked), dec.Reason, dec.Code, false, dec.Verdicts, dec.Adopt.CancelDecision)
 			case "nothing_to_do":

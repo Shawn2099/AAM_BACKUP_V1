@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"strings"
 	"sync"
@@ -691,6 +692,29 @@ func (n *Notifier) raiseWithFollowup(ctx context.Context, ev Event, job, runStat
 	}
 	key := IncidentKey(f.Class, keyTarget, keyFY, ev.Code, ev.Extra)
 
+	vars := maps.Clone(ev.Vars)
+	if vars == nil {
+		vars = map[string]string{}
+	}
+	var rows []store.Run
+	if ev.Target != "" {
+		t := ev.Target
+		var err error
+		if rows, err = n.d.DB.ListRuns(ctx, store.RunFilter{Target: &t, Limit: 200}); err != nil {
+			return err
+		}
+	}
+	if ev.RunID != nil {
+		if run, err := n.d.DB.GetRun(ctx, *ev.RunID); err == nil {
+			for k, v := range RunVars(run, ev.Code, n.cfg()) {
+				if vars[k] == "" && k == "free" {
+					vars[k] = v
+				}
+			}
+		}
+	}
+	FillVars(vars, ev.Code, n.cfg(), ev.Target, ev.FY, rows)
+	ev.Vars = vars
 	varsJSON, _ := json.Marshal(ev.Vars)
 	now := n.now()
 

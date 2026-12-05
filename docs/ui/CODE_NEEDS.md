@@ -46,9 +46,9 @@ State: **missing** (not there), **partly** (data or logic exists, not shown or n
 
 | # | Finding | Where |
 |---|---|---|
-| B1 | The "files not backed up for 3 nights" prompt reads `path` and a number `days`; the writer passes `paths` and a text | `web/prompts.go`, `notify/runfacts_io.go` |
-| B2 | "Use this destination" shows on the no-marker problem whose steps say not to press it | `web/prompts.go`, `core/faults/catalog.go` DST-10 |
-| B3 | "Folders with the most deletions" reads `plan.top_folders`; no writer found | `web/h_runs.go` |
+| B1 (fixed) | The "files not backed up for 3 nights" prompt reads `path` and a number `days`; the writer passes `paths` and a text | `web/prompts.go`, `notify/runfacts_io.go` |
+| B2 (fixed, P283) | "Use this destination" shows on the no-marker problem whose steps say not to press it | `web/prompts.go`, `core/faults/catalog.go` DST-10 |
+| B3 (fixed) | "Folders with the most deletions" reads `plan.top_folders`; no writer found | `web/h_runs.go` |
 | B4 | The "Firm name" hint says it shows at the top of pages; the page header is fixed text | `web` `layout.html` |
 | B5 | Some password errors show internal text ("password: too short") | `web/h_password.go`, `h_secrets.go` |
 | B6 | Email steps run together in HTML | `notify/templates` |

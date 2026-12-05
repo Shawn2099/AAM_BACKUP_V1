@@ -349,8 +349,8 @@ func hdTargetRow(t *testing.T, e *hdE, code, metrics string) int64 {
 // (allow_deletes, their old example, is gone: P43).
 func hdAdoptReady(t *testing.T, e *hdE) int64 {
 	t.Helper()
-	id := hdTargetRow(t, e, faults.CodeDST10, "{}")
-	hdIncident(t, e, "blocked", "ACTION", faults.CodeDST10, "cloud", "", "TARGET")
+	id := hdTargetRow(t, e, faults.CodeDST09, "{}")
+	hdIncident(t, e, "blocked", "ACTION", faults.CodeDST09, "cloud", "", "TARGET")
 	return id
 }
 
@@ -708,7 +708,7 @@ func TestWEB528_SummaryTexts(t *testing.T) {
 	t.Run("adopt_target_write", func(t *testing.T) {
 		cfg, _ := hstConfig(t, "fy", false)
 		e := hdEnv(t, cfg, srvNow)
-		hdTargetRow(t, e, faults.CodeDST10, "{}")
+		hdTargetRow(t, e, faults.CodeDST09, "{}")
 		re := regexp.MustCompile(`^Use .+ as the destination\. AAM Backup writes a new backup marker there in the next backup\.$`)
 		if got := prep(t, e, DecisionRequest{Kind: runner.KindAdoptTarget, Target: "cloud", Actor: "web:admin"}); !re.MatchString(got) {
 			t.Errorf("summary = %q, want the adopt write text of s6.9.1", got)
@@ -848,7 +848,9 @@ func TestDecisionConfirmPage(t *testing.T) {
 		e := hdEnv(t, cfg, srvNow)
 		var r int64
 		if dst10 {
-			r = hdAdoptReady(t, e)
+			// A User cannot reach this from a button (P283); the page still warns when it is asked for.
+			r = hdTargetRow(t, e, faults.CodeDST10, "{}")
+			hdIncident(t, e, "blocked", "ACTION", faults.CodeDST10, "cloud", "", "TARGET")
 		} else {
 			hdHeld(t, e, "cloud", hdPrev, "2026-12-31")
 		}

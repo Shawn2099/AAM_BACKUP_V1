@@ -49,6 +49,7 @@ import (
 	"aam/internal/core/faults"
 	"aam/internal/core/sched"
 	"aam/internal/core/status"
+	"aam/internal/notify"
 	"aam/internal/store"
 	"aam/internal/testsupport/tempenv"
 )
@@ -344,10 +345,10 @@ func TestWEB707_StatusSectionOrder(t *testing.T) {
 	e.setSetting(t, store.KeyMailBanner, `{"code":"AAM-MAIL-02","since":"2027-01-14T08:00:00Z"}`)
 	hstGoodRuns(t, env)
 	attAddRun(t, env, attRun{vwRun: vwRun{
-		Status: "BLOCKED", Reason: "target", Fault: faults.CodeDST10, Started: srvNow.Add(-2 * time.Hour),
-		Detail: `{"verdicts":[{"guard":"TARGET","code":"AAM-DST-10","metrics":{}}]}`,
+		Status: "BLOCKED", Reason: "target", Fault: faults.CodeDST09, Started: srvNow.Add(-2 * time.Hour),
+		Detail: `{"verdicts":[{"guard":"TARGET","code":"AAM-DST-09","metrics":{}}]}`,
 	}})
-	attIncident(t, env, attInc("blocked", "ACTION", faults.CodeDST10, "cloud", "", "TARGET"))
+	attIncident(t, env, attInc("blocked", "ACTION", faults.CodeDST09, "cloud", "", "TARGET"))
 	hstAddRun(t, env, hstRun{
 		Target: "nas", Status: string(status.Running), Phase: "transfer", Started: srvNow.Add(-10 * time.Minute),
 		Detail: `{"progress":{"bytes":1073741824,"total_bytes":4294967296,"transfers":12,"total_transfers":40,"updated_at":"2027-01-15T07:50:00Z"}}`,
@@ -699,7 +700,11 @@ func TestWEB712_RunDetailContent(t *testing.T) {
 			`D:\Runs\r1`,
 		)
 		hstWantAbsent(t, body, "zzz-future-field", `href="D:`, "Deletes held back", "9317")
-		fr := faults.Render(faults.CodeRUN02, nil)
+		row, err := e.env.DB.GetRun(context.Background(), a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fr := faults.Render(faults.CodeRUN02, notify.RunVars(row, faults.CodeRUN02, e.env.Config))
 		hstWantContains(t, body, html.EscapeString(fr.What), html.EscapeString(fr.Risk))
 		for _, s := range fr.Steps {
 			hstWantContains(t, body, html.EscapeString(s))
@@ -780,10 +785,10 @@ func TestWEB429_StatusPageSeededComponent(t *testing.T) {
 	env := e.env
 	hstGoodRuns(t, env)
 	attAddRun(t, env, attRun{vwRun: vwRun{
-		Status: "BLOCKED", Reason: "target", Fault: faults.CodeDST10, Started: srvNow.Add(-2 * time.Hour),
-		Detail: `{"verdicts":[{"guard":"TARGET","code":"AAM-DST-10","metrics":{}}]}`,
+		Status: "BLOCKED", Reason: "target", Fault: faults.CodeDST09, Started: srvNow.Add(-2 * time.Hour),
+		Detail: `{"verdicts":[{"guard":"TARGET","code":"AAM-DST-09","metrics":{}}]}`,
 	}})
-	attIncident(t, env, attInc("blocked", "ACTION", faults.CodeDST10, "cloud", "", "TARGET"))
+	attIncident(t, env, attInc("blocked", "ACTION", faults.CodeDST09, "cloud", "", "TARGET"))
 
 	rec := hstGet(t, e, "/status")
 	hstWantCode(t, rec, "/status", http.StatusOK)

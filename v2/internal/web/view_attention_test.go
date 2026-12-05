@@ -443,13 +443,19 @@ func TestWEB420_NoCleanupPrompt(t *testing.T) {
 	}
 }
 
-// WEB-422: P2 with DST-08/09/10 shows the adopt button; P2b with an OPEN adopt_target shows text only;
+// WEB-422: P2 with DST-08/09 shows the adopt button; DST-10 shows steps only (P283); P2b with an OPEN adopt_target shows text only;
 // P3 (DST-07, this server) shows steps only.
 func TestWEB422_AdoptAndTargetPrompts(t *testing.T) {
 	seedBlocked := func(t *testing.T, env *tempenv.Env, code string) int64 {
 		return attAddRun(t, env, attRun{vwRun: vwRun{Status: "BLOCKED", Reason: "target", FY: "", Fault: code, Started: vwNow.Add(-time.Hour)}})
 	}
-	for _, code := range []string{faults.CodeDST10, faults.CodeDST08, faults.CodeDST09} {
+	t.Run("no button "+faults.CodeDST10, func(t *testing.T) {
+		env := vwSetup(t, vwNow)
+		seedBlocked(t, env, faults.CodeDST10)
+		attIncident(t, env, attInc("blocked", "ACTION", faults.CodeDST10, "cloud", "", "TARGET"))
+		attNoButtons(t, attPrompt(t, BuildPrompts(attPromptIn(t, env, vwNow)), "P2", "cloud", ""))
+	})
+	for _, code := range []string{faults.CodeDST08, faults.CodeDST09} {
 		t.Run("button "+code, func(t *testing.T) {
 			env := vwSetup(t, vwNow)
 			id := seedBlocked(t, env, code)
@@ -541,8 +547,8 @@ func TestWEB426_ButtonTexts(t *testing.T) {
 	env := vwSetup(t, vwNow)
 	attAddRun(t, env, attRun{vwRun: vwRun{Status: "SUCCESS", FY: vwFY, Started: vwNow.Add(-20 * time.Hour)}})
 	// cloud: P2, P5 (P1, the cleanup approval, is gone: P43)
-	attAddRun(t, env, attRun{vwRun: vwRun{Status: "BLOCKED", Reason: "target", FY: "", Fault: faults.CodeDST10, Started: vwNow.Add(-time.Hour)}})
-	attIncident(t, env, attInc("blocked", "ACTION", faults.CodeDST10, "cloud", "", "TARGET"))
+	attAddRun(t, env, attRun{vwRun: vwRun{Status: "BLOCKED", Reason: "target", FY: "", Fault: faults.CodeDST09, Started: vwNow.Add(-time.Hour)}})
+	attIncident(t, env, attInc("blocked", "ACTION", faults.CodeDST09, "cloud", "", "TARGET"))
 	attAddRun(t, env, attRun{vwRun: vwRun{Status: "FAILED", FY: attFY25, Reason: "fault", Fault: faultSRC02, Started: vwNow.Add(-5 * 24 * time.Hour)}})
 	attSet(t, env, store.KeyFYState("cloud", attFY25), "held")
 	attSet(t, env, store.KeyFinalDeadline("cloud", attFY25), "2026-11-27")

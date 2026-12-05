@@ -29,7 +29,11 @@
 {{range .Prompts}}<article class="prompt">
 <div class="dash-act-head"><p class="dash-eyebrow" aria-hidden="true">Needs Your Action</p>{{if .Scope}}<p class="dash-scope">{{.Scope}}</p>{{end}}</div>
 <h3>{{.Heading}}</h3>
-{{if .Lines}}<div class="dash-box">
+{{if or .What .Risk}}<div class="dash-pair">
+{{if .What}}<p class="dash-box"><strong>What Happened:</strong> {{.What}}</p>
+{{end}}{{if .Risk}}<p class="dash-box"><strong>Is Data At Risk?</strong> {{.Risk}}</p>
+{{end}}</div>
+{{end}}{{if .Lines}}<div class="dash-box">
 {{range .Lines}}<p>{{.}}</p>
 {{end}}</div>
 {{end}}{{if .Steps}}<ol class="dash-steps">

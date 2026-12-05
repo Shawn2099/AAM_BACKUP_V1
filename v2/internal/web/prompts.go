@@ -12,9 +12,11 @@ import (
 	"time"
 
 	"aam/internal/buildinfo"
+	"aam/internal/config"
 	"aam/internal/core/faults"
 	"aam/internal/core/fy"
 	"aam/internal/core/runner"
+	"aam/internal/notify"
 	"aam/internal/store"
 )
 
@@ -38,6 +40,9 @@ type Prompt struct {
 	Lines   []string // the numbers and notes
 	Steps   []string // faults.Render steps
 	Buttons []Button
+	Fault   string // the fault code that What and Risk come from
+	What    string // What Happened
+	Risk    string // Is Data At Risk?
 }
 
 // PromptInput is the snapshot the prompts are built from.
@@ -53,6 +58,7 @@ type PromptInput struct {
 	// OffTargets are the configured destinations whose schedule is "off", with the time the scheduler first saw
 	// them off (zero when not recorded yet). Their open faults get the P8 prompt (P183).
 	OffTargets map[string]time.Time
+	Config     *config.Config // may be nil; the fault texts then say less
 }
 
 // BuildPrompts builds the open decision prompts: for each open incident in the order given, the prompts
@@ -62,7 +68,9 @@ func BuildPrompts(in PromptInput) []Prompt {
 	prev := fy.Of(in.Now).Prev()
 	var out []Prompt
 	for _, inc := range in.Incidents {
-		out = append(out, incidentPrompts(in, inc, prev)...)
+		for _, p := range incidentPrompts(in, inc, prev) {
+			out = append(out, withFacts(p, inc.FaultCode, incidentVars(in, inc)))
+		}
 	}
 	out = append(out, heldPrompts(in, prev)...)
 	return append(out, offPrompts(in)...)
@@ -98,9 +106,28 @@ func offPrompts(in PromptInput) []Prompt {
 			Steps:   []string{"If you turned it off on purpose, approve the closing of these problems. Until then they stay open."},
 			Buttons: []Button{{Text: "Close These Problems", Kind: runner.KindCloseOffFaults, Target: target}},
 		}
-		out = append(out, p)
+		var codes []string
+		for _, inc := range in.Incidents {
+			if inc.Target == target {
+				codes = append(codes, faultTitle(inc.FaultCode))
+			}
+		}
+		vars := map[string]string{"target": faults.TargetPhrase(target), "faults": strings.Join(codes, ", ")}
+		if !since.IsZero() {
+			vars["when"] = faults.FormatDate(since)
+		}
+		out = append(out, withFacts(p, faults.CodeDST14, vars))
 	}
 	return out
+}
+
+// withFacts gives a prompt the What Happened and Is Data At Risk texts of its fault.
+func withFacts(p Prompt, code string, vars map[string]string) Prompt {
+	if _, ok := faults.Lookup(code); ok {
+		r := faults.Render(code, vars)
+		p.Fault, p.What, p.Risk = code, capFirst(r.What), capFirst(r.Risk)
+	}
+	return p
 }
 
 // OffSinceText is "Off since <date>" of a switched-off destination (P183), or "Off" when the time the scheduler
@@ -134,7 +161,7 @@ func incidentPrompts(in PromptInput, inc store.Incident, prev fy.FY) []Prompt {
 	case inc.Class == "retired_changed":
 		return changedPrompts(in, inc, prev)
 	case inc.Class == "locked":
-		return lockedPrompts(inc)
+		return lockedPrompts(in, inc)
 	}
 	return nil
 }
@@ -159,6 +186,10 @@ func adoptPrompts(in PromptInput, inc store.Incident) []Prompt {
 	p.Steps = renderSteps(inc.FaultCode, in, inc.Target, "", nil)
 	if marker := seenMarker(row.DetailJSON); marker != "" {
 		p.Lines = []string{"AAM Backup found this marker on the destination: " + marker}
+	}
+	if inc.FaultCode == faults.CodeDST10 {
+		// A destination with files and no marker: support approves it on the command line, never a button (P283).
+		return []Prompt{p}
 	}
 	p.Buttons = []Button{{
 		Text: "Use This Destination", Kind: runner.KindAdoptTarget, Target: inc.Target, FromRunID: row.ID,
@@ -227,17 +258,18 @@ func changedPrompts(in PromptInput, inc store.Incident, prev fy.FY) []Prompt {
 }
 
 // lockedPrompts is P7: an open file that a program keeps open (info only).
-func lockedPrompts(inc store.Incident) []Prompt {
+func lockedPrompts(in PromptInput, inc store.Incident) []Prompt {
 	p := Prompt{
 		Code: "P7", Target: inc.Target, FY: inc.FY, Heading: faultTitle(inc.FaultCode),
 		Steps: []string{"Close the program that keeps this file open before the next backup."},
 	}
-	var d struct {
-		Path string `json:"path"`
-		Days int64  `json:"days"`
-	}
-	if json.Unmarshal([]byte(inc.DetailJSON), &d) == nil && d.Path != "" {
-		p.Lines = []string{fmt.Sprintf("AAM Backup has not backed up %s for %d days.", d.Path, d.Days)}
+	v := incidentVars(in, inc)
+	if v["paths"] != "" {
+		days := v["days"]
+		if days == "" {
+			days = "several"
+		}
+		p.Lines = []string{fmt.Sprintf("Not backed up for %s nights: %s", days, v["paths"])}
 	}
 	return []Prompt{p}
 }
@@ -277,7 +309,10 @@ func heldPrompts(in PromptInput, prev fy.FY) []Prompt {
 			{Text: "Try For 7 More Days", Kind: runner.KindExtendFinal, Target: target, FY: name},
 			{Text: "Accept And Stop Backing Up This Folder", Kind: runner.KindRetireFolder, Target: target, FY: name},
 		}
-		out = append(out, p)
+		vars := map[string]string{"target": faults.TargetPhrase(target), "fy": name,
+			"deadline": in.Settings[store.KeyFinalDeadline(target, name)]}
+		notify.FillVars(vars, faults.CodeFY01, in.Config, target, name, in.Runs)
+		out = append(out, withFacts(p, faults.CodeFY01, vars))
 	}
 	return out
 }

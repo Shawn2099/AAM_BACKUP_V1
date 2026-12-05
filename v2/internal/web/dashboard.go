@@ -243,7 +243,7 @@ func promptCovers(prompts []Prompt, inc store.Incident) bool {
 		if p.Code == "P8" {
 			return true
 		}
-		if p.FY == inc.FY && (p.Heading == faultTitle(inc.FaultCode) ||
+		if p.FY == inc.FY && (p.Fault == inc.FaultCode ||
 			(p.Code == "P5" && (inc.FaultCode == faults.CodeFY01 || inc.FaultCode == faults.CodeFY04))) {
 			return true
 		}

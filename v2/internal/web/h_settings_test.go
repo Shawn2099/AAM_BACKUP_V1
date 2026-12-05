@@ -65,6 +65,7 @@ import (
 	"aam/internal/core/faults"
 	"aam/internal/core/sched"
 	"aam/internal/core/status"
+	"aam/internal/notify"
 	"aam/internal/password"
 	"aam/internal/secrets"
 	"aam/internal/store"
@@ -1014,7 +1015,9 @@ func TestWEB862_RunDetail(t *testing.T) {
 	rec := hstGet(t, e.srvEnv, "/runs/"+strconv.FormatInt(id, 10))
 	hstWantCode(t, rec, "/runs/"+strconv.FormatInt(id, 10), http.StatusOK)
 	body := rec.Body.String()
-	f := faults.Render(code, nil)
+	vars := map[string]string{}
+	notify.FillVars(vars, code, e.cur, "cloud", "", nil)
+	f := faults.Render(code, vars)
 	for _, want := range append([]string{f.Title, f.What, f.Risk, "Ledger 2026.xlsx", "Cash Book.xls"}, f.Steps...) {
 		if want != "" && !strings.Contains(body, want) {
 			t.Errorf("run detail lacks %q", want)

@@ -48,6 +48,9 @@ func BuildBanners(in BannerInput, log *slog.Logger) []Banner {
 	return out
 }
 
+// mailFixAdmin is the part of the mail banner that only the Admin can do.
+const mailFixAdmin = "Make a new app password. Type it in the settings."
+
 // mailBanner reads the mail_banner setting: AAM-MAIL-01 (login rejected) or AAM-MAIL-02 (send failed).
 func mailBanner(raw string, log *slog.Logger) (Banner, bool) {
 	if raw == "" {
@@ -65,9 +68,8 @@ func mailBanner(raw string, log *slog.Logger) (Banner, bool) {
 	case "AAM-MAIL-01":
 		return Banner{
 			Colour: ColourRed,
-			Text: "Email does not work. Gmail did not accept the app password. Make a new app password. " +
-				"Type it in the settings.",
-			Link: "/settings#mail",
+			Text:   "Email does not work. Gmail did not accept the app password. " + mailFixAdmin,
+			Link:   "/settings#mail",
 		}, true
 	case "AAM-MAIL-02":
 		return Banner{

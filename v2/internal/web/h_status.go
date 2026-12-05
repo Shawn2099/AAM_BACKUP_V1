@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -65,6 +66,8 @@ type statusPage struct {
 type promptView struct {
 	Heading string
 	Scope   string
+	What    string
+	Risk    string
 	Lines   []string
 	Steps   []string
 	Buttons []buttonView
@@ -246,6 +249,19 @@ func statusPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now ti
 		Version:    buildinfo.Version,
 		Updated:    now.In(buildinfo.IST()).Format("15:04:05") + " IST",
 	}
+	for i := range page.Prompts {
+		p := &page.Prompts[i]
+		p.Steps, p.What = stepsForCard(role, p.Steps, p.Buttons), textForRole(role, p.What)
+	}
+	for i := range page.Problems {
+		p := &page.Problems[i]
+		p.Steps, p.What = stepsForCard(role, p.Steps, nil), textForRole(role, p.What)
+	}
+	if role != roleAdmin {
+		for i := range page.Banners {
+			page.Banners[i].Text = strings.Replace(page.Banners[i].Text, mailFixAdmin, "Ask the Admin to fix this.", 1)
+		}
+	}
 	page.Map = buildMap(cfg, now, facts, hero.Hero, runs, page.BackupRuns, page.AuditRuns)
 	page.CheckLine = checkLine(page.Map.Dests)
 	page.Progress = progressOf(now, runs, func(r store.Run) bool {
@@ -317,6 +333,8 @@ func promptViews(prompts []Prompt) []promptView {
 		pv := promptView{
 			Heading: p.Heading,
 			Scope:   problemScope(p.Target, p.FY, time.Time{}),
+			What:    p.What,
+			Risk:    p.Risk,
 			Lines:   p.Lines,
 			Steps:   p.Steps,
 		}

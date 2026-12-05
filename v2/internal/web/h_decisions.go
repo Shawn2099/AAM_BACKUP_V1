@@ -22,6 +22,7 @@ import (
 	"aam/internal/core/faults"
 	"aam/internal/core/fy"
 	"aam/internal/core/runner"
+	"aam/internal/notify"
 	"aam/internal/store"
 )
 
@@ -117,6 +118,11 @@ func decisionsPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now
 		layoutData: layoutFor(ctx, "Problems"),
 		Problems:   problemCards(snap),
 	}
+	for i := range page.Problems {
+		c := &page.Problems[i]
+		c.Steps = stepsForCard(roleOf(ctx), c.Steps, c.Buttons)
+		c.What = textForRole(roleOf(ctx), c.What)
+	}
 	for _, h := range hist {
 		page.History = append(page.History, decisionRow{
 			Kind:      stateName(h.Kind),
@@ -155,7 +161,7 @@ func problemCards(in PromptInput) []problemCard {
 		v := promptViews([]Prompt{p})[0]
 		out = append(out, problemCard{
 			Title: v.Heading, Scope: problemScope(p.Target, p.FY, time.Time{}),
-			Chip: "bad", ChipText: "Needs Your Action",
+			Chip: "bad", ChipText: "Needs Your Action", FaultCode: p.Fault, What: v.What, Risk: v.Risk,
 			Lines: v.Lines, Steps: v.Steps, Buttons: v.Buttons,
 		})
 	}
@@ -202,6 +208,20 @@ func incidentVars(in PromptInput, inc store.Incident) map[string]string {
 			}
 		}
 	}
+	// What the incident did not store comes from the run that raised it, the settings and the run history.
+	if inc.LastRunID != nil {
+		for _, run := range in.Runs {
+			if run.ID != *inc.LastRunID {
+				continue
+			}
+			for k, v := range notify.RunVars(run, inc.FaultCode, in.Config) {
+				if vars[k] == "" {
+					vars[k] = v
+				}
+			}
+		}
+	}
+	notify.FillVars(vars, inc.FaultCode, in.Config, inc.Target, inc.FY, in.Runs)
 	return vars
 }
 
@@ -246,7 +266,7 @@ func promptSnapshot(ctx context.Context, d ServerDeps, cfg *config.Config, now t
 	}
 	return PromptInput{
 		Now: now, Settings: settings, Incidents: incs, Runs: runs, Decisions: decs,
-		SourcePaths: sources, OffTargets: offTargets(cfg, settings),
+		SourcePaths: sources, OffTargets: offTargets(cfg, settings), Config: cfg,
 	}, nil
 }
 

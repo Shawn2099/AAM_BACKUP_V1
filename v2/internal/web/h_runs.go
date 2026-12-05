@@ -18,8 +18,10 @@ import (
 	"time"
 
 	"aam/internal/buildinfo"
+	"aam/internal/config"
 	"aam/internal/core/faults"
 	"aam/internal/core/status"
+	"aam/internal/notify"
 	"aam/internal/rclone"
 	"aam/internal/store"
 )
@@ -260,6 +262,12 @@ type runJSON struct {
 			Deletes int64  `json:"deletes"`
 		} `json:"top_folders"`
 	} `json:"plan"`
+	Deletions *struct {
+		Folders []struct {
+			Folder string `json:"Folder"`
+			Files  int64  `json:"Files"`
+		} `json:"folders"`
+	} `json:"deletions"`
 	LockedCount int64    `json:"locked_count"`
 	LockedPaths []string `json:"locked_paths"`
 	Verify      *struct {
@@ -349,7 +357,15 @@ func runDetailHandler(d ServerDeps) http.Handler {
 			writeMessage(w, programErrorMessage())
 			return
 		}
-		page := runPageOf(run, navFor(roleOf(ctx)))
+		facts := runFactsFor{role: roleOf(ctx), cfg: configOf(d)}
+		if run.Target != "" {
+			if facts.runs, err = d.Store.ListRuns(ctx, store.RunFilter{Target: &run.Target, Limit: RunsListLimit}); err != nil {
+				log.Error("run", "id", id, "err", err.Error())
+				writeMessage(w, programErrorMessage())
+				return
+			}
+		}
+		page := runPageOf(run, facts)
 		who := layoutFor(ctx, "")
 		page.Who, page.Role = who.Who, who.Role
 		body, err := renderPage("run", page)
@@ -385,8 +401,16 @@ func writeRunNotFound(w http.ResponseWriter) {
 	})
 }
 
+// runFactsFor is what the run page knows besides its own row: the reader's role and, for the names in a fault
+// text, the settings and the newest runs of the destination.
+type runFactsFor struct {
+	role string
+	cfg  *config.Config
+	runs []store.Run
+}
+
 // runPageOf builds the run detail. The refresh tag is 15 s only while the row is QUEUED or RUNNING (F39).
-func runPageOf(run store.Run, nav []navItem) runPage {
+func runPageOf(run store.Run, facts runFactsFor) runPage {
 	refresh := ""
 	if st := status.Status(run.Status); st == status.Queued || st == status.Running {
 		refresh = "15"
@@ -395,7 +419,7 @@ func runPageOf(run store.Run, nav []navItem) runPage {
 	dj, readable := parseRunJSON(run.DetailJSON)
 
 	page := runPage{
-		layoutData: layoutData{Title: "Backup " + strconv.FormatInt(run.ID, 10), Nav: nav, Refresh: refresh},
+		layoutData: layoutData{Title: "Backup " + strconv.FormatInt(run.ID, 10), Nav: navFor(facts.role), Refresh: refresh},
 		ID:         run.ID,
 		Result:     resultOf(run, runLabel(run, d)),
 		Subtitle:   runSubtitle(run),
@@ -424,6 +448,15 @@ func runPageOf(run store.Run, nav []navItem) runPage {
 			page.Checks = append(page.Checks, line)
 		}
 		page.Plan, page.TopFolders = planRows(dj)
+		if dj.Deletions != nil {
+			for _, fc := range dj.Deletions.Folders {
+				name := fc.Folder
+				if name == "" {
+					name = "(top folder)"
+				}
+				page.TopFolders = append(page.TopFolders, name+": "+strconv.FormatInt(fc.Files, 10)+" files")
+			}
+		}
 		if dj.LockedCount > 0 || len(dj.LockedPaths) > 0 {
 			page.Locked = []kv{{"Number of files", strconv.FormatInt(dj.LockedCount, 10)}}
 			shown := dj.LockedPaths
@@ -440,10 +473,19 @@ func runPageOf(run store.Run, nav []navItem) runPage {
 	}
 	if run.FaultCode != nil && *run.FaultCode != "" {
 		if _, ok := faults.Lookup(*run.FaultCode); ok {
-			// Empty vars: the fault text keeps the catalogue's generic wording (D-104).
-			fr := faults.Render(*run.FaultCode, nil)
-			page.Fault = &faultView{Title: fr.Title, What: fr.What, Risk: fr.Risk, Steps: fr.Steps}
+			vars := notify.RunVars(run, *run.FaultCode, facts.cfg)
+			notify.FillVars(vars, *run.FaultCode, facts.cfg, run.Target, run.FY, facts.runs)
+			fr := faults.Render(*run.FaultCode, vars)
+			page.Fault = &faultView{Title: fr.Title, What: textForRole(facts.role, capFirst(fr.What)), Risk: capFirst(fr.Risk),
+				Steps: stepsForRole(facts.role, fr.Steps)}
 		}
+	}
+	// A run that the clock gate holds stays queued: say why, not only that it waits.
+	if run.Status == string(status.Queued) && readable && dj.Clock != nil && dj.Clock.Result == "SKEWED" {
+		fr := faults.Render(faults.CodeCLK03, nil)
+		page.Result = resultChip{"Paused", "warn"}
+		page.StatusText = "Backups are paused because the clock of the main server is wrong. This backup waits."
+		page.Fault = &faultView{Title: fr.Title, What: capFirst(fr.What), Risk: capFirst(fr.Risk), Steps: fr.Steps}
 	}
 	return page
 }

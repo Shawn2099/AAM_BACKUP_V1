@@ -141,7 +141,7 @@ func buildHeroFY(in heroFYInput) heroFYResult {
 			// In whole-folder mode this row is the only one: an empty source is its "empty current year" (#98).
 			wopt.current = in.FY.Mode == fy.ModeWholeDrive
 			res := evalRow(in.Now, whole, in.Runs, firstUpload, false, period, maxH, wopt)
-			res.colour = applyIncidents(res.colour, t.Name, "", in.Incidents, matched)
+			raiseRow(&res, t.Name, "", in.Incidents, matched)
 			results = append(results, res)
 			out.Rows = append(out.Rows, HeroRow{
 				Target: t.Name, Kind: "whole_drive", Label: "Whole Drive (" + t.SourcePath + ")",
@@ -156,7 +156,7 @@ func buildHeroFY(in heroFYInput) heroFYResult {
 			lopt := opt
 			lopt.current = line.name == cur
 			res := evalRow(in.Now, sc, in.Runs, firstUpload, line.held, period, maxH, lopt)
-			res.colour = applyIncidents(res.colour, t.Name, line.name, in.Incidents, matched)
+			raiseRow(&res, t.Name, line.name, in.Incidents, matched)
 			results = append(results, res)
 			out.Rows = append(out.Rows, HeroRow{
 				Target: t.Name, Kind: "fy", FY: line.name, Label: line.label,
@@ -427,6 +427,23 @@ func applyIncidents(colour Colour, target, rowFY string, incs []store.Incident, 
 		}
 	}
 	return colour
+}
+
+// raiseRow applies the open incidents to a row. A row that an incident makes amber or red does not still say
+// "Protected": it names the open problem.
+func raiseRow(res *rowResult, target, rowFY string, incs []store.Incident, matched []bool) {
+	was := res.colour
+	res.colour = applyIncidents(was, target, rowFY, incs, matched)
+	if res.colour == was || res.text != "Protected" {
+		return
+	}
+	for i, inc := range incs {
+		one := incs[i : i+1]
+		if applyIncidents(was, target, rowFY, one, nil) == res.colour {
+			res.text = "Open problem: " + incidentTitle(inc)
+			return
+		}
+	}
 }
 
 // firstUploadText is rule 1's text: the bytes left from the newest row that carries
