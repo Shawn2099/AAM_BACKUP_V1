@@ -15,6 +15,11 @@ import (
 	"aam/internal/report"
 )
 
+// reportHTMLPolicy replaces the site policy for the HTML report only. The report is also the mail body, so it
+// can only be styled by style attributes, which "style-src 'self'" drops. Scripts and every outside source stay
+// forbidden.
+const reportHTMLPolicy = "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'"
+
 // reportDownloadHandler is GET /reports/{kind}/{file} (17 s6.13).
 func reportDownloadHandler(d ServerDeps) http.Handler {
 	log := logOf(d)
@@ -71,6 +76,7 @@ func reportDownloadHandler(d ServerDeps) http.Handler {
 			}
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Content-Disposition", "inline")
+			w.Header().Set("Content-Security-Policy", reportHTMLPolicy)
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(body))
 			return
