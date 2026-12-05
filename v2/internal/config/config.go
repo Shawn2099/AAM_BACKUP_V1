@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"aam/internal/core/schedule"
 	"aam/internal/lab"
 )
 
@@ -32,6 +33,25 @@ type Config struct {
 	Jobs          Jobs          `toml:"jobs"`
 	Notifications Notifications `toml:"notifications"`
 	Dashboard     Dashboard     `toml:"dashboard"`
+	// NightWindow is the [window] table (2.1, B7). The field is not named Window because Config has a
+	// Window() method that turns it into the schedule's NightWindow.
+	NightWindow WindowConfig `toml:"window"`
+	// Network is the [network] table (2.1, B12).
+	Network Network `toml:"network"`
+}
+
+// WindowConfig is the night window in which backups run, Indian time, "HH:MM" (2.1, B7). The defaults are
+// 23:00 and 06:00 (P57). Validate limits the start to 18:00..23:30 and the end to 03:00..07:00, so
+// maintenance (05:00) and the reports (08:00) stay outside it (P260).
+type WindowConfig struct {
+	Start string `toml:"start"`
+	End   string `toml:"end"`
+}
+
+// Network holds the outgoing proxy (2.1, B12): empty, or http://host:port with no user, password, path or
+// query. rclone, the clock check and the healthcheck use it; mail does not. Read at start (restart).
+type Network struct {
+	Proxy string `toml:"proxy"`
 }
 
 // Source configures the local folder and mode ("fy" or "whole_drive").
@@ -97,7 +117,8 @@ type Jobs struct {
 	MonthlyReport bool   `toml:"monthly_report"`
 }
 
-// Notifications configures Gmail SMTP and recipient lists.
+// Notifications configures SMTP and recipient lists. Port 465 is TLS from the first byte; any other port
+// is mandatory STARTTLS (2.1, B11).
 type Notifications struct {
 	SMTPHost       string   `toml:"smtp_host"`
 	SMTPPort       int      `toml:"smtp_port"`
@@ -109,6 +130,9 @@ type Notifications struct {
 	// Support lists extra addresses (the vendor, "us" in P94) that also receive the watchdog's alerts, through
 	// notify and through the watchdog's direct fallback mail. Optional; empty by default.
 	Support []string `toml:"support,omitempty"`
+	// TimeLimitNights: a backup stopped at its time limit is mailed only after this many nights in a row
+	// without a full night (2.1, B5; was notify.TimeLimitMailNights). Default 3, range 1 to 14.
+	TimeLimitNights int `toml:"time_limit_nights"`
 }
 
 // Dashboard configures the embedded HTTPS web dashboard.
@@ -272,4 +296,48 @@ func dropLabNASAddrs(ips []net.IP) []net.IP {
 		}
 	}
 	return out
+}
+
+// Window returns the night window of cfg for the schedule package (2.1, B7). An empty or malformed time
+// gives that end of schedule.DefaultWindow(): Validate refuses malformed times, so only a Config that was
+// built in code without Default() (tests) reaches the fallback. A nil cfg gives the default window.
+func (c *Config) Window() schedule.NightWindow {
+	w := schedule.DefaultWindow()
+	if c == nil {
+		return w
+	}
+	if h, m, ok := parseHHMM(c.NightWindow.Start); ok {
+		w.StartHour, w.StartMin = h, m
+	}
+	if h, m, ok := parseHHMM(c.NightWindow.End); ok {
+		w.EndHour, w.EndMin = h, m
+	}
+	return w
+}
+
+// TimeLimitMailNights returns notifications.time_limit_nights (2.1, B5). A value below 1 (a Config built in
+// code without Default()) gives the default, 3.
+func (c *Config) TimeLimitMailNights() int {
+	if c == nil || c.Notifications.TimeLimitNights < 1 {
+		return DefaultTimeLimitNights
+	}
+	return c.Notifications.TimeLimitNights
+}
+
+// parseHHMM parses "HH:MM" (two digits each, 00:00..23:59).
+func parseHHMM(s string) (h, m int, ok bool) {
+	if len(s) != 5 || s[2] != ':' {
+		return 0, 0, false
+	}
+	for _, i := range []int{0, 1, 3, 4} {
+		if s[i] < '0' || s[i] > '9' {
+			return 0, 0, false
+		}
+	}
+	h = int(s[0]-'0')*10 + int(s[1]-'0')
+	m = int(s[3]-'0')*10 + int(s[4]-'0')
+	if h > 23 || m > 59 {
+		return 0, 0, false
+	}
+	return h, m, true
 }
