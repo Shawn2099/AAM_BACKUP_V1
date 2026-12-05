@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"aam/internal/buildinfo"
 	"aam/internal/sim/journal"
 )
 
@@ -347,6 +348,65 @@ func (a *Actor) tallyFiles() []string {
 	return out
 }
 
+// tallyFilesAt are the Tally data files staff can work in at t: only the years the program still backs up
+// (a retired year is never backed up again, P13, P253, so an edit there would show as a lost file and a
+// wrong main copy). That is the lane's open years that staff work in at t (the current year, and from
+// January the next), plus the previous year on 1 April itself: the night of 1 April makes its final backup.
+// After that staff save new work in the new year's folder (P253), so Tally moves there (see tallyOpen).
+func (a *Actor) tallyFilesAt(t time.Time) []string {
+	in := a.inWorkYears(t)
+	prev := a.prevYear(t)
+	ist := t.In(buildinfo.IST())
+	lastDay := ist.Month() == time.April && ist.Day() == 1
+	var out []string
+	for _, f := range a.tallyFiles() {
+		top := topDir(f)
+		if a.sc.OpenYear(top) && (in(f) || (lastDay && top == prev)) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// finalBackupTonight says the files are in the previous year on 1 April: tonight's run is that year's final
+// backup (see tallyFilesAt).
+func (a *Actor) finalBackupTonight(t time.Time, files []string) bool {
+	ist := t.In(buildinfo.IST())
+	if ist.Month() != time.April || ist.Day() != 1 {
+		return false
+	}
+	prev := a.prevYear(t)
+	for _, f := range files {
+		if prev != "" && topDir(f) == prev {
+			return true
+		}
+	}
+	return false
+}
+
+// seedTallyNewYear puts the Tally company folder in the current year's folder when it has none and none of
+// the Tally files left is usable: the way a firm starts its new year's Tally data after 1 April. It writes
+// the four data files through the journal like any other new file.
+func (a *Actor) seedTallyNewYear(t time.Time) error {
+	cur := a.curYear(t)
+	if !a.isYear(cur) || !a.sc.OpenYear(cur) {
+		return nil
+	}
+	for _, f := range a.tallyFiles() {
+		if topDir(f) == cur {
+			return nil
+		}
+	}
+	for _, n := range []string{"Company.900", "Master.900", "Tran.900", "LinkMgr.900"} {
+		rel := cur + "/Tally/Data/10000/" + n
+		if err := a.writeFile(rel, "create", a.newContent(rel, a.fileSize())); err != nil {
+			return err
+		}
+		a.special[rel] = true
+	}
+	return nil
+}
+
 // tallyOpen opens the company data files the way Tally does: held for the whole session (exclusive
 // handles, or byte-range locks), written in place during the day, closed in the evening or left open.
 func (a *Actor) tallyOpen(t time.Time) error {
@@ -361,7 +421,14 @@ func (a *Actor) tallyOpen(t time.Time) error {
 		kind = journal.LockExclusive
 	}
 	ts := &tallyState{}
-	for _, f := range a.tallyFiles() {
+	files := a.tallyFilesAt(t)
+	if len(files) == 0 {
+		if err := a.seedTallyNewYear(t); err != nil {
+			return err
+		}
+		files = a.tallyFilesAt(t)
+	}
+	for _, f := range files {
 		if a.busyAt(f) {
 			continue
 		}
@@ -379,6 +446,12 @@ func (a *Actor) tallyOpen(t time.Time) error {
 	a.tally = ts
 	_, forced := a.forcedTally[dateKey(t)]
 	ts.overnight = forced || a.rng.Float64() < a.sc.Staff.TallyOvernightShare
+	if a.finalBackupTonight(t, files) {
+		// The session's year is backed up for the last time tonight (1 April, P13, P253). Files held across that
+		// run would be skipped, the final backup would end SKIPPED_FILES and the year would not retire. Staff
+		// close Tally that evening, whatever the scenario's overnight share or tally_overnight event says.
+		ts.overnight = false
+	}
 	end := atMinutes(t, a.hoursEnd)
 	for k := 0; k < 3+a.rng.IntN(6); k++ {
 		span := end.Sub(t)

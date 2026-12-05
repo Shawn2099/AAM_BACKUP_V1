@@ -3,13 +3,19 @@
 package main
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"aam/internal/sim/journal"
 	"aam/internal/sim/judge"
+	"aam/internal/sim/labdb"
+	"aam/internal/sim/naswarm"
 	"aam/internal/sim/timeline"
 )
 
@@ -21,10 +27,141 @@ type nightJudgment struct {
 	Start, End   time.Time
 	Mode         string
 	ClosedBefore int
+	// Rows are the target's run rows of the night (labdb.NightRows), with their lab times.
+	Rows []labdb.RowTiming
 	// SyncStarted: the trace has S7a start, so rclone may have changed the destination.
 	SyncStarted bool
 	// NoRun: the trace has no record for this destination tonight (F5); Start and End are the night's bounds.
 	NoRun bool
+}
+
+// labColdLoginNote starts the note the NAS stand-in actor writes at power-on when its address was not ready
+// at once (nas_windows.go PowerOn).
+const labColdLoginNote = "LAB FAULT (harness, not the product): the stand-in address was not ready"
+
+// labColdLogin says a NAS night's failures are the lab's: the stand-in NAS is an address on the loopback
+// interface that Windows (Server 2016) refuses NTLM logins on (Win32 86) for up to about 3 minutes after it
+// appears, which is at every power-on (naswarm package, docs/experiments/2026-12-04_l00c_trialbox.md). The
+// harness cannot hold the port closed until the address is warm (loopback is not filtered), so the product
+// may log on to a cold address. The night counts as lab only when EVERY row of the target that did not end
+// SUCCESS refused the login (AAM-NAS-03) and each such row ran while the stand-in actor's "address not ready"
+// note was fresh: the row's run [Started, Ended] overlaps the note time plus or minus the actor's warm-up
+// limit (naswarm.DefaultLimit; the actor writes the note after its warm-up, and the product's row starts
+// when the wake packet comes, before it). A real failure in another pass or in a rerun, or a login refusal
+// at another time, keeps the night a difference.
+func labColdLogin(target string, rows []labdb.RowTiming, recs []journal.Rec) bool {
+	if target != "nas" {
+		return false
+	}
+	var notes []time.Time
+	for _, r := range recs {
+		if r.Op == journal.OpNote && r.Actor == "nas" && strings.HasPrefix(r.Note, labColdLoginNote) {
+			notes = append(notes, r.T)
+		}
+	}
+	refused := 0
+	for _, r := range rows {
+		if r.Status == "SUCCESS" {
+			continue
+		}
+		if r.Fault != "AAM-NAS-03" || r.Started.IsZero() {
+			return false
+		}
+		end := r.Ended
+		if end.IsZero() {
+			end = r.Started
+		}
+		matched := false
+		for _, n := range notes {
+			if !r.Started.After(n.Add(naswarm.DefaultLimit)) && !end.Before(n.Add(-naswarm.DefaultLimit)) {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return false
+		}
+		refused++
+	}
+	return refused > 0
+}
+
+// labStreak is the memory of the lab-fault nights of a lane's NAS: a lab fault again before any NAS night
+// ended well is not taken as the cold address (the address is cold at most every second power-on, and a good
+// night comes between); it is a difference, so a credential or product regression cannot hide as INVALID every
+// night. Only a NAS night that ran and ended SUCCESS breaks the streak: nights on which the NAS does not run
+// (a schedule every second night, a server off) do not count either way.
+type labStreak struct {
+	Day    int  `json:"day"`    // the last night with a lab-fault candidate
+	Lab    bool `json:"lab"`    // ... and whether it was taken as lab
+	Active bool `json:"active"` // a candidate was seen and no NAS night has ended well since
+}
+
+// decide says whether night n's candidate is taken as lab, and updates the memory. The same night asked again
+// (a resumed morning) gets the same answer.
+func (s *labStreak) decide(n int) bool {
+	if s.Day == n {
+		return s.Lab
+	}
+	lab := !s.Active
+	s.Day, s.Lab, s.Active = n, lab, true
+	return lab
+}
+
+// good records a NAS night that ran and ended SUCCESS.
+func (s *labStreak) good() { s.Active = false }
+
+func (c *controller) labStreakPath(target string) string {
+	return filepath.Join(c.plan.Results, "labfault-"+target+".json")
+}
+
+// loadLabStreak reads the memory. A missing file is a fresh one. A file that cannot be read or parsed is
+// taken as "a lab night already happened" (the next candidate is a difference): never a reset to lab.
+func (c *controller) loadLabStreak(target string) labStreak {
+	b, err := os.ReadFile(c.labStreakPath(target))
+	if errors.Is(err, fs.ErrNotExist) {
+		return labStreak{}
+	}
+	var s labStreak
+	if err == nil {
+		err = json.Unmarshal(b, &s)
+	}
+	if err != nil {
+		c.logf("lab fault memory %s: %v (taken as a lab night already seen)", target, err)
+		return labStreak{Active: true}
+	}
+	return s
+}
+
+func (c *controller) saveLabStreak(target string, s labStreak) {
+	b, _ := json.Marshal(s)
+	if err := os.WriteFile(c.labStreakPath(target), b, 0o644); err != nil {
+		c.logf("lab fault memory %s: not saved: %v", target, err)
+	}
+}
+
+// labFaultNight asks labColdLogin and the streak rule about night n.
+func (c *controller) labFaultNight(n int, target string, in nightJudgment) bool {
+	if !labColdLogin(target, in.Rows, in.J.Recs) {
+		return false
+	}
+	s := c.loadLabStreak(target)
+	lab := s.decide(n)
+	c.saveLabStreak(target, s)
+	return lab
+}
+
+// labNightGood records that the target's night ran and ended well.
+func (c *controller) labNightGood(target string) {
+	if target != "nas" {
+		return
+	}
+	s := c.loadLabStreak(target)
+	if !s.Active {
+		return
+	}
+	s.good()
+	c.saveLabStreak(target, s)
 }
 
 func (c *controller) judgeGapPath(target string) string {
@@ -65,6 +202,13 @@ func (c *controller) judgeNight(n int, t *timeline.Target, in nightJudgment) boo
 		Mode: in.Mode, RetentionDays: c.sc.Program.RetentionDays, Ledger: led, ClosedBefore: in.ClosedBefore}
 	// A run row with no status at all (killed before any pass ended) did not end well either.
 	failed := judge.ClassifyRun(t.Statuses) != judge.RunGood
+	// The stand-in's cold address (AAM-NAS-03, Win32 86) is the lab's fault, not the product's: the night is
+	// still checked for nothing lost, but the day's expectation need not name it, it does not count towards
+	// the gap, and the day is invalid evidence rather than a difference.
+	labFault := failed && !in.NoRun && c.labFaultNight(n, target, in)
+	if !failed && !in.NoRun {
+		c.labNightGood(target)
+	}
 	var (
 		res     *judge.Result
 		nl      *judge.Ledger
@@ -101,7 +245,7 @@ func (c *controller) judgeNight(n int, t *timeline.Target, in nightJudgment) boo
 		return true
 	}
 	if failed {
-		if p := judge.ExpectationNamesOutcome(c.expectedStatuses(n)[target], t.Statuses); p != "" {
+		if p := judge.ExpectationNamesOutcome(c.expectedStatuses(n)[target], t.Statuses); p != "" && !labFault {
 			problem = append(problem, p)
 		}
 		res, nl, jerr = judge.JudgeFailedRun(opts, in.SyncStarted)
@@ -119,7 +263,7 @@ func (c *controller) judgeNight(n int, t *timeline.Target, in nightJudgment) boo
 		t.Judge = "error: " + gerr.Error()
 		return false
 	}
-	if p := gap.Observe(judge.NightInput{Day: n, FullMatch: !failed && res.Pass, DestDown: c.sc.DestDown(target, n),
+	if p := gap.Observe(judge.NightInput{Day: n, FullMatch: !failed && res.Pass, DestDown: c.sc.DestDown(target, n) || labFault,
 		CheckNight: c.sc.IsCheckNight(c.sc.DayDate(n))}); p != "" {
 		problem = append(problem, p)
 	}
@@ -162,6 +306,9 @@ func (c *controller) judgeNight(n int, t *timeline.Target, in nightJudgment) boo
 		if floor != "" {
 			t.Judge = fmt.Sprintf("invalid: %s at %s (judge said %s)", floor, target, t.Judge)
 		}
+	}
+	if labFault && len(bad) == 0 {
+		t.Judge = "invalid: lab fault: the NAS stand-in address was cold at power-on and the product's login was refused (AAM-NAS-03, Win32 86); harness, not the product (judge said " + t.Judge + ")"
 	}
 	_ = res.WriteJSON(filepath.Join(c.plan.Results, fmt.Sprintf("judge-day%02d-%s.json", n, target)))
 	// A run that did not end well hands back the ledger unchanged; a lost version must keep failing.

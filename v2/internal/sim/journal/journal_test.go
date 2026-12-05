@@ -137,10 +137,31 @@ func TestRenamedTo(t *testing.T) {
 		want string
 	}{{5, ""}, {15, "A/y.pdf"}, {25, "B/y.pdf"}, {35, "B/y.pdf"}, {45, "B/w.pdf"}}
 	for _, c := range cases {
-		got := j.RenamedTo("A/x.pdf", at(c.min))
+		got := j.RenamedTo("A/x.pdf", at(0), at(c.min))
 		if c.want == "" && len(got) != 0 || c.want != "" && (len(got) != 1 || got[0] != c.want) {
 			t.Errorf("min %d: %v, want %q", c.min, got, c.want)
 		}
+	}
+}
+
+// The Word-style save seen in the lane triage (2.0.3 L00 day 3): the old file is renamed to a temp name,
+// the new content is written at the original path, and staff later rename that path. The new content is
+// what the ledger saw last, so its rename must be found from the ledger's last_seen on.
+func TestRenamedToWordSave(t *testing.T) {
+	j := build(t, func(w *Writer) {
+		act(w, Rec{Op: OpWrite, Path: "A/x.xlsx", SHA256: "old", Size: 1}, 0, "")
+		act(w, Rec{Op: OpRename, Path: "A/x.xlsx", To: "A/~WRL1.tmp"}, 10, "")
+		act(w, Rec{Op: OpWrite, Path: "A/x.xlsx", SHA256: "new", Size: 1}, 11, "")
+		act(w, Rec{Op: OpRename, Path: "A/x.xlsx", To: "A/y.xlsx"}, 30, "")
+	})
+	if got := j.RenamedTo("A/x.xlsx", at(20), at(40)); len(got) != 1 || got[0] != "A/y.xlsx" {
+		t.Errorf("new content seen at 20: %v, want [A/y.xlsx]", got)
+	}
+	if got := j.RenamedTo("A/x.xlsx", at(5), at(40)); len(got) != 1 || got[0] != "A/~WRL1.tmp" {
+		t.Errorf("old content seen at 5: %v, want [A/~WRL1.tmp]", got)
+	}
+	if got := j.RenamedTo("A/x.xlsx", at(35), at(40)); len(got) != 0 {
+		t.Errorf("seen after the rename: %v, want none", got)
 	}
 }
 
