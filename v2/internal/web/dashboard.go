@@ -6,7 +6,6 @@ package web
 
 import (
 	"encoding/json"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -235,18 +234,6 @@ type problemView struct {
 // the Problems page. Prompts are always shown.
 const problemsShown = 3
 
-var faultVarRe = regexp.MustCompile(`\{([a-z_]+)\}`)
-
-// knownText is rendered only when every placeholder of tmpl has a stored value: no fallback words.
-func knownText(tmpl, rendered string, vars map[string]string) string {
-	for _, m := range faultVarRe.FindAllStringSubmatch(tmpl, -1) {
-		if strings.TrimSpace(vars[m[1]]) == "" {
-			return ""
-		}
-	}
-	return rendered
-}
-
 // promptCovers reports whether a decision prompt already stands for the incident.
 func promptCovers(prompts []Prompt, inc store.Incident) bool {
 	for _, p := range prompts {
@@ -306,22 +293,6 @@ func buildProblems(in PromptInput, prompts []Prompt) (out []problemView, more in
 }
 
 func problemOf(in PromptInput, inc store.Incident) problemView {
-	vars := map[string]string{}
-	var stored map[string]any
-	if json.Unmarshal([]byte(inc.DetailJSON), &stored) == nil {
-		for k, v := range stored {
-			if s, ok := v.(string); ok {
-				vars[k] = s
-			}
-		}
-	}
-	vars["target"] = inc.Target
-	if vars["source"] == "" {
-		vars["source"] = in.SourcePaths[inc.Target]
-	}
-	if vars["fy"] == "" {
-		vars["fy"] = inc.FY
-	}
 	p := problemView{Title: incidentTitle(inc), Tone: "warn"}
 	if inc.Kind == "ACTION" {
 		p.Tone = "bad"
@@ -335,10 +306,10 @@ func problemOf(in PromptInput, inc store.Incident) problemView {
 	}
 	p.Scope = dotted(who, inc.FY, since)
 	if f, ok := faults.Lookup(inc.FaultCode); ok {
-		r := faults.Render(inc.FaultCode, vars)
+		// The same variables and texts as the Problems page.
+		r := faults.Render(inc.FaultCode, incidentVars(in, inc))
 		p.Title, p.Code, p.Steps = r.Title, f.Code, r.Steps
-		p.What = knownText(f.What, r.What, vars)
-		p.Risk = knownText(f.Risk, r.Risk, vars)
+		p.What, p.Risk = capFirst(r.What), capFirst(r.Risk)
 	}
 	if inc.LastRunID != nil {
 		p.Run = "/runs/" + strconv.FormatInt(*inc.LastRunID, 10)
