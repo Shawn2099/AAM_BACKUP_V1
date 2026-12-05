@@ -358,7 +358,7 @@ func TestWEB707_StatusSectionOrder(t *testing.T) {
 	body := rec.Body.String()
 	order := []string{
 		"AAM Backup could not send email since",
-		"Am I protected?",
+		`id="hero-title"`,
 		"Use this destination",
 		"Copying",
 		`href="/runs?target=cloud"`,
@@ -721,8 +721,8 @@ func TestWEB227_StatusAndRunRefreshTags(t *testing.T) {
 
 // ---- WEB-429: status page as a component -----------------------------------
 
-// WEB-429: GET /status (viewer) answers 200 with the hero, the open prompt, the version and 30 strip
-// boxes per enabled target, each linking to /runs?target=<t>. The cloud target block is an ACTION
+// WEB-429: GET /status (viewer) answers 200 with the hero, the open prompt, the version and 7 "This week"
+// cells per enabled target, each linking to /runs?target=<t>. The cloud target block is an ACTION
 // incident, so the hero is red (s6.7.1 "an open incident of kind ACTION raises the colour to red").
 // This replaces the skipped TestWEB429_StatusPageComponent in view_attention_test.go, whose
 // "Yes, but something needs your attention. Read the rows below." contradicts that rule.
@@ -741,16 +741,16 @@ func TestWEB429_StatusPageSeededComponent(t *testing.T) {
 	hstWantCode(t, rec, "/status", http.StatusOK)
 	body := rec.Body.String()
 	hstWantContains(t, body,
-		"Am I protected?",
-		"No. You must do something. Read the rows below.",
+		`<section class="hero red"`,
+		headAttention,
 		"Use this destination",
 		"Last updated 13:30:00",
 		buildinfo.Version,
 		"FY25-26: AAM Backup does not back up this folder. Someone copies old years by hand.",
 	)
 	for _, tg := range []string{"cloud", "nas"} {
-		if n := strings.Count(body, `href="/runs?target=`+tg+`"`); n != 30 {
-			t.Errorf("strip boxes for %s = %d, want 30", tg, n)
+		if n := strings.Count(body, `href="/runs?target=`+tg+`"`); n != 7 {
+			t.Errorf("week cells for %s = %d, want 7", tg, n)
 		}
 	}
 }

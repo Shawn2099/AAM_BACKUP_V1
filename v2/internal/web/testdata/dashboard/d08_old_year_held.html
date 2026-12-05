@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="30">
+<title>Dashboard - AAM Backup</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="top">
+<span class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 4.500-3.500 7.500-8 9-4.500-1.500-8-4.500-8-9V6z"/></svg>AAM Backup</span>
+<nav aria-label="Main">
+<a href="/status" aria-current="page">Dashboard</a>
+<a href="/runs">Backup history</a>
+<a href="/decisions">Problems</a>
+<a href="/restore">Restore</a>
+<a href="/reports">Reports</a>
+<a href="/settings">Settings</a>
+</nav>
+<form method="post" action="/logout" class="logout">
+<button type="submit">Log out</button>
+</form>
+</header>
+<main>
+
+
+<section class="hero red" aria-labelledby="hero-title">
+<div class="dash-head dash-tone-warn">
+<span class="dash-badge"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17v.5"/></svg></span>
+<div>
+<h1 id="hero-title">Your files are safe, but something needs your attention</h1>
+<p class="dash-sub">Do the steps below.</p>
+</div>
+</div>
+</section>
+<section class="dash-actions" aria-labelledby="decisions-title">
+<h2 id="decisions-title">Needs your action</h2>
+<article class="prompt">
+<h3>The final backup of FY26-27 never worked</h3>
+<p class="muted">nas FY26-27</p>
+<p>Deadline for the final backup: 2027-04-30</p>
+<p>Last backup: Failed: NAS not reachable</p>
+<form method="post" action="/decisions" class="inline">
+<input type="hidden" name="kind" value="extend_final">
+<input type="hidden" name="target" value="nas">
+<input type="hidden" name="fy" value="FY26-27">
+<input type="hidden" name="from_run_id" value="">
+<input type="hidden" name="run_now" value="false">
+<button type="submit">Try for 7 more days</button>
+</form>
+<form method="post" action="/decisions" class="inline">
+<input type="hidden" name="kind" value="retire_folder">
+<input type="hidden" name="target" value="nas">
+<input type="hidden" name="fy" value="FY26-27">
+<input type="hidden" name="from_run_id" value="">
+<input type="hidden" name="run_now" value="false">
+<button type="submit">Accept and stop backing up this folder</button>
+</form>
+</article>
+</section>
+<section class="dash-map" aria-label="Where your files go">
+<div class="sr-only"><h2 id="run-title">Destinations</h2></div>
+<div class="dash-grid">
+<div class="dash-source">
+<div class="dash-source-head">
+<p class="dash-path">D:\Accounts</p>
+<h2>The main server</h2>
+</div>
+<ul class="dash-folders">
+<li><strong>FY26-27</strong><span>Last year</span></li>
+<li><strong>FY27-28</strong><span>This year</span></li>
+</ul>
+<div class="dash-source-foot">
+<p>AAM Backup copies only FY folders.</p>
+</div>
+</div>
+<div class="dash-wires dash-fan">
+<svg class="dash-n2" viewBox="0 0 60 172" preserveAspectRatio="none" fill="none" aria-hidden="true">
+<path class="dash-wire bad" d="M0 40 C32 40 28 86 60 86" vector-effect="non-scaling-stroke"/>
+<path class="dash-wire ok" d="M0 132 C32 132 28 86 60 86" vector-effect="non-scaling-stroke"/>
+</svg>
+</div>
+<div class="dash-wires dash-split">
+<svg viewBox="0 0 100 400" preserveAspectRatio="none" fill="none" aria-hidden="true">
+<path class="dash-wire bad" d="M0 200 C55 200 35 100 100 100" vector-effect="non-scaling-stroke"/>
+<path class="dash-wire bad" d="M0 200 C55 200 35 300 100 300" vector-effect="non-scaling-stroke"/>
+<path class="dash-junction" d="M0 200h0" vector-effect="non-scaling-stroke"/>
+</svg>
+<p class="dash-label dash-top"><span class="status-chip bad"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Failed</span><span>20:00</span></p>
+<p class="dash-label dash-bottom"><span class="status-chip bad"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Failed</span><span>18:00</span></p>
+</div>
+<div class="dash-dests">
+<article class="card dash-dest">
+<div class="group">
+<div class="page-head">
+<h3 class="group-title">The NAS</h3>
+<span class="status-chip bad"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Failed</span>
+</div>
+<ul class="rows">
+<li class="row green"><span class="row-label">FY27-28 (this year)</span>: <span class="row-text">Protected</span> <span class="muted">Last backup 13 h ago (a backup runs every 24 h)</span> <span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span></li>
+<li class="row red"><span class="row-label">FY26-27 (last year)</span>: <span class="row-text">The final backup of FY26-27 never worked. You must decide what to do.</span> <span class="status-chip bad"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Failed</span></li>
+</ul>
+<p class="dash-facts"><span>Last good backup: <strong>31 Mar, 20:00</strong></span><span>Next backup: <strong>1 Apr, 20:00</strong></span></p>
+<div class="actions">
+<form method="post" action="/trigger/backup" class="inline">
+<input type="hidden" name="target" value="nas">
+<button type="submit">Run backup now</button>
+</form>
+<form method="post" action="/trigger/weekly_audit" class="inline">
+<input type="hidden" name="target" value="nas">
+<button type="submit" class="btn-secondary">Verify now</button>
+</form>
+</div>
+</div>
+</article>
+<article class="card dash-dest">
+<div class="group">
+<div class="page-head">
+<h3 class="group-title">The cloud</h3>
+<span class="status-chip bad"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Failed</span>
+</div>
+<ul class="rows">
+<li class="row green"><span class="row-label">FY27-28 (this year)</span>: <span class="row-text">Protected</span> <span class="muted">Last backup 15 h ago (a backup runs every 24 h)</span> <span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span></li>
+<li class="row red"><span class="row-label">FY26-27 (last year)</span>: <span class="row-text">Not backed up yet</span> <span class="status-chip "><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 12h12"/></svg>Not backed up yet</span></li>
+</ul>
+<p class="dash-facts"><span>Last good backup: <strong>31 Mar, 18:00</strong></span><span>Next backup: <strong>1 Apr, 18:00</strong></span></p>
+<div class="actions">
+<form method="post" action="/trigger/backup" class="inline">
+<input type="hidden" name="target" value="cloud">
+<button type="submit">Run backup now</button>
+</form>
+<form method="post" action="/trigger/weekly_audit" class="inline">
+<input type="hidden" name="target" value="cloud">
+<button type="submit" class="btn-secondary">Verify now</button>
+</form>
+</div>
+</div>
+</article>
+</div>
+</div>
+</section>
+<section class="card" aria-labelledby="week-title">
+<div class="page-head">
+<h2 id="week-title">This week</h2>
+<p class="muted">29 Mar to 4 Apr 2027</p>
+</div>
+<table class="dash-week">
+<thead>
+<tr><th scope="col">Destination</th><th scope="col">Mon<span>29 Mar</span></th><th scope="col">Tue<span>30 Mar</span></th><th scope="col">Wed<span>31 Mar</span></th><th scope="col" class="dash-today">Thu<span>1 Apr</span></th><th scope="col">Fri<span>2 Apr</span></th><th scope="col">Sat<span>3 Apr</span></th><th scope="col">Sun<span>4 Apr</span></th></tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">The NAS</th>
+<td><a href="/runs?target=nas"><span class="dash-day">Mon 29 Mar</span><span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span></a></td>
+<td><a href="/runs?target=nas"><span class="dash-day">Tue 30 Mar</span><span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span></a></td>
+<td><a href="/runs?target=nas"><span class="dash-day">Wed 31 Mar</span><span class="status-chip bad"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Failed</span></a></td>
+<td class="dash-today"><a href="/runs?target=nas"><span class="dash-day">Thu 1 Apr</span><span class="status-chip run">Next</span></a></td>
+<td><a href="/runs?target=nas"><span class="dash-day">Fri 2 Apr</span><span><span aria-hidden="true">—</span><span class="sr-only">No result</span></span></a></td>
+<td><a href="/runs?target=nas"><span class="dash-day">Sat 3 Apr</span><span><span aria-hidden="true">—</span><span class="sr-only">No result</span></span></a></td>
+<td><a href="/runs?target=nas"><span class="dash-day">Sun 4 Apr</span><span><span aria-hidden="true">—</span><span class="sr-only">No result</span></span></a></td>
+</tr>
+<tr>
+<th scope="row">The cloud</th>
+<td><a href="/runs?target=cloud"><span class="dash-day">Mon 29 Mar</span><span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span></a></td>
+<td><a href="/runs?target=cloud"><span class="dash-day">Tue 30 Mar</span><span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span></a></td>
+<td><a href="/runs?target=cloud"><span class="dash-day">Wed 31 Mar</span><span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span></a></td>
+<td class="dash-today"><a href="/runs?target=cloud"><span class="dash-day">Thu 1 Apr</span><span class="status-chip run">Next</span></a></td>
+<td><a href="/runs?target=cloud"><span class="dash-day">Fri 2 Apr</span><span><span aria-hidden="true">—</span><span class="sr-only">No result</span></span></a></td>
+<td><a href="/runs?target=cloud"><span class="dash-day">Sat 3 Apr</span><span><span aria-hidden="true">—</span><span class="sr-only">No result</span></span></a></td>
+<td><a href="/runs?target=cloud"><span class="dash-day">Sun 4 Apr</span><span><span aria-hidden="true">—</span><span class="sr-only">No result</span></span></a></td>
+</tr>
+</tbody>
+</table>
+</section>
+<div class="dash-bottom-grid">
+<section class="card" aria-labelledby="recent-title">
+<div class="page-head">
+<h2 id="recent-title">Last backups</h2>
+<a href="/runs">See all backups</a>
+</div>
+<ul class="dash-recent">
+<li><span class="status-chip bad"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Failed</span> <a href="/runs/7">The NAS · FY26-27: Failed</a> <span class="muted">31 Mar, 20:00</span></li>
+<li><span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span> <a href="/runs/5">The NAS · FY27-28: Completed</a> <span class="muted">31 Mar, 20:00</span></li>
+<li><span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span> <a href="/runs/6">The cloud · FY27-28: Completed</a> <span class="muted">31 Mar, 18:00</span></li>
+<li><span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span> <a href="/runs/3">The NAS · FY27-28: Completed</a> <span class="muted">30 Mar, 20:00</span></li>
+<li><span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span> <a href="/runs/4">The cloud · FY27-28: Completed</a> <span class="muted">30 Mar, 18:00</span></li>
+</ul>
+</section>
+<section class="card" aria-labelledby="reports-title">
+<h2 id="reports-title">Reports</h2>
+<p><a href="/reports">See the weekly and monthly reports</a></p>
+</section>
+</div>
+<footer class="muted">AAM Backup test · Last updated 09:30:00 IST</footer>
+
+</main>
+</body>
+</html>

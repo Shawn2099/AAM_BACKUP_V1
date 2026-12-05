@@ -80,7 +80,7 @@ func TestD230_RunBackupNowPerTarget(t *testing.T) {
 	body := d230Status(t, e, hdAdmin)
 
 	got := d230Forms(t, body)
-	if want := []string{"cloud", "nas"}; strings.Join(got, ",") != strings.Join(want, ",") {
+	if want := []string{"nas", "cloud"}; strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("backup button targets = %v, want %v", got, want)
 	}
 	sec := d230Section(body)
@@ -136,7 +136,7 @@ func TestD230_HiddenWhileBackupBusy(t *testing.T) {
 			e := htEnv(t, cfg, srvNow)
 			hstAddRun(t, e.env, tc.row)
 			got := d230Forms(t, d230Status(t, e, hdAdmin))
-			want := d230Without([]string{"cloud", "nas"}, tc.hidden)
+			want := d230Without([]string{"nas", "cloud"}, tc.hidden)
 			if strings.Join(got, ",") != strings.Join(want, ",") {
 				t.Errorf("backup button targets = %v, want %v", got, want)
 			}
