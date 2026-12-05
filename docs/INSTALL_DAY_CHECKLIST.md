@@ -135,6 +135,7 @@ Schedules are not asked: 23:00 is the default (P193).
 - [ ] **Client told in plain words that the first cloud copy may take days** (the nights during it show "Not yet: the first upload is still running" with bytes done, and send no alert or mail for that; real failures still alert), and that the old archive was uploaded by hand and is not changed by the program (P250).
 - [ ] Client told what the mails mean (no mail = a good night), whom to call (us, for every critical mail, every restore, and before moving anything large), and that Server 2016 support ends 13 January 2027.
 - [ ] Tell the client in writing that program data outside the year folders (Tally, Access, SQL) is not backed up (P242).
+- [ ] Tell the client in writing: the live Tally company must always be inside the current year's folder. At the year split, put the new company in the new FY folder. Tally data in last year's folder is not backed up after 1 April (P253, P275).
 - [ ] We know what we watch: alert mails, weekly report, missed nights, NAS free space, bucket billing and settings, mail app password.
 
 ## N. Keys (`RUNBOOK.md` section 5)

@@ -60,7 +60,7 @@ The product does not distinguish US (calendar-year) work from Indian work (P243)
 
 ## What year mode does not back up
 
-Everything outside the year folders: the archive folder, loose files in the drive root, other top-level folders. The client's report shows Tally, Winman, Access and SQL Server data on the server (P167). **Program data kept outside the year folders is not backed up in v1** (P242). Examples: Tally, Access or SQL Server data folders (P167). The client is told so in writing at install. Ask the client where that data lives, so the written note is accurate.
+Everything outside the year folders: the archive folder, loose files in the drive root, other top-level folders. The client's report shows Tally, Winman, Access and SQL Server data on the server (P167). **Program data kept outside the year folders is not backed up in v1** (P242). Examples: Tally, Access or SQL Server data folders (P167). The client is told so in writing at install. Ask the client where that data lives, so the written note is accurate. The live Tally company must always be inside the current financial-year folder; when the books are split for a new year, the new Tally company goes into the new FY folder. Tally data in last year's folder is not backed up after its final backup on 1 April (P275, P253).
 
 ## Year folders are required
 
