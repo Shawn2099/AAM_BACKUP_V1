@@ -1,22 +1,24 @@
 {{define "body"}}
+<div class="card folder-page">
 <h1>Choose a folder</h1>
 <p class="muted">This page shows folders only. It changes nothing. Press "Use this folder" to go back to the settings with this folder filled in. AAM Backup saves the folder only when you press "Save settings".</p>
 {{if .Problem}}<p class="error" role="alert">{{.Problem}}</p>
-{{end}}{{if .Here}}<p>Folder: <code>{{.Here}}</code></p>
-<p><a href="{{.UpHref}}">Up one level</a> · <a href="/settings/folder">All drives</a> · <a href="/settings">Back to the settings</a></p>
+{{end}}{{if .Here}}<p class="here">Folder: <code>{{.Here}}</code></p>
+<p class="actions"><a class="btn-link" href="{{.UpHref}}">Up one level</a> <a class="btn-link" href="/settings/folder">All drives</a> <a class="btn-link" href="/settings">Back to the settings</a></p>
 <form method="get" action="/settings" class="stack">
 <input type="hidden" name="use_source" value="{{.Here}}">
 <button type="submit">Use this folder</button>
 </form>
-{{if .Folders}}<ul>
+{{if .Folders}}<ul class="folder-list">
 {{range .Folders}}<li><a href="{{.Href}}">{{.Name}}</a></li>
 {{end}}</ul>
 {{if .Truncated}}<p class="note">Only the first 1000 folders are shown.</p>
 {{end}}{{else if not .Problem}}<p>No folders inside this one.</p>
 {{end}}{{else}}<p>Choose a drive.</p>
-{{if .Drives}}<ul>
+{{if .Drives}}<ul class="folder-list">
 {{range .Drives}}<li><a href="{{.Href}}">{{.Root}}</a> ({{.Kind}})</li>
 {{end}}</ul>
 {{else if not .Problem}}<p>No drives were found.</p>
-{{end}}<p><a href="/settings">Back to the settings</a></p>
-{{end}}{{end}}
+{{end}}<p class="actions"><a class="btn-link" href="/settings">Back to the settings</a></p>
+{{end}}</div>
+{{end}}
