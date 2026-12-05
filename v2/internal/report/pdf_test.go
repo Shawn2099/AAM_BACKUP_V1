@@ -30,7 +30,7 @@ func TestRPT024_RenderPDF(t *testing.T) {
 				NightsTotal: 7,
 				LastGoodAt:  &lastGood,
 				Data:        []FYData{{FY: "2026-27", Files: 1420, Bytes: &sz}},
-				LastChecks:  []CheckLine{{FY: "FY26-27", Label: "Clean", At: lastAudit, Result: "verified", RunID: 9}},
+				LastChecks:  []CheckLine{{FY: "FY26-27", Label: "Correct", At: lastAudit, Result: "verified", RunID: 9}},
 			},
 		},
 		Mail:         MailLine{Sent: 1, Failed: 0, Text: mailWorkingText},

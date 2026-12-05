@@ -17,8 +17,8 @@ import (
 
 const (
 	orrSubjReport    = "[AAM REPORT] Firm - Weekly backup report 2027-W14"
-	orrSubjRun07     = "[AAM INFO] Firm - Initial backup complete: nightly protection active"
-	orrSubjDelAction = "[AAM ACTION] Firm - Source looks empty but the backup has files"
+	orrSubjRun07     = "[AAM INFO] Firm - The first full backup is complete"
+	orrSubjDelAction = "[AAM ACTION] Firm - The source folder is empty but the backup has files"
 )
 
 // orrMailDB inserts notifications and incidents into a fresh store.

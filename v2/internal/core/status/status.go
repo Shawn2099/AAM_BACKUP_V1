@@ -196,9 +196,9 @@ func EmptyCurrentYear(s Status, reason string) bool {
 // no year: the line then names the source folder (#98).
 func EmptyYearText(year string) string {
 	if year == "" {
-		return "Nothing to back up yet: the source folder is empty. Check that the source folder is the right one."
+		return "Nothing to back up yet. The source folder is empty. Make sure that the source folder is the correct one."
 	}
-	return "Nothing to back up yet: the folder " + year + " is empty. Check that the source folder is the right one."
+	return "Nothing to back up yet. The folder " + year + " is empty. Make sure that the source folder is the correct one."
 }
 
 // Label returns the human-readable label for status s, reason, and lockedCount.
@@ -217,18 +217,18 @@ func Label(s Status, reason string, lockedCount int) string {
 		case ReasonNothingToCompare:
 			return "Checked, nothing to compare"
 		case ReasonNotInstalled:
-			return "No report: this period ended before AAM was installed"
+			return "No report. This period ended before AAM was installed"
 		default:
 			return "Completed"
 		}
 	case SkippedFiles:
 		if lockedCount == 1 {
-			return "Completed except 1 skipped file"
+			return "Completed. AAM skipped 1 file"
 		}
 		if lockedCount >= 2 {
-			return "Completed except " + strconv.Itoa(lockedCount) + " skipped files"
+			return "Completed. AAM skipped " + strconv.Itoa(lockedCount) + " files"
 		}
-		return "Completed except skipped files"
+		return "Completed. AAM skipped some files"
 	case Partial:
 		switch reason {
 		case "time_limit":
@@ -236,19 +236,19 @@ func Label(s Status, reason string, lockedCount int) string {
 		case "first_upload":
 			return "Partly done (first upload)"
 		case "errors":
-			return "Partly done (some files failed)"
+			return "Partly done (AAM could not copy some files)"
 		default:
 			return "Partly done"
 		}
 	case Blocked:
-		return "Safety stop: decision needed"
+		return "Stopped for safety: you must decide"
 	case Failed:
 		return "Failed"
 	case CheckFailed:
-		return "Copied, daily check failed"
+		return "Copied. The daily check failed"
 	case Missed:
 		if reason == ReasonClockAhead {
-			return "Did not run (queued while the clock was ahead)"
+			return "Did not run (the clock of the main server was ahead)"
 		}
 		if reason == ReasonDestOff {
 			return "Did not run (destination turned off)"
@@ -256,19 +256,19 @@ func Label(s Status, reason string, lockedCount int) string {
 		return "Did not run"
 	case Abandoned:
 		if reason == ReasonClockAhead {
-			return "Did not run (queued while the clock was ahead)"
+			return "Did not run (the clock of the main server was ahead)"
 		}
-		return "Interrupted"
+		return "Stopped before the end"
 	case Retired:
 		return "FY retired, backup kept"
 	case Verified:
 		return "Verified"
 	case PendingBackup:
-		return "Verified, newer files wait for tonight"
+		return "Verified. Newer files wait for the next backup"
 	case AuditIncomplete:
-		return "Audit could not finish"
+		return "Weekly check did not finish"
 	case AuditFailed:
-		return "Audit found differences"
+		return "Weekly check found differences"
 	default:
 		if s == "" {
 			return "Unknown"
@@ -290,7 +290,7 @@ func TriggerLabel(trigger, reason string, catchup bool) string {
 	switch trigger {
 	case "scheduled":
 		if catchup {
-			return "Scheduled (catch-up)"
+			return "Scheduled (late)"
 		}
 		return "Scheduled"
 	case "manual":
@@ -298,17 +298,17 @@ func TriggerLabel(trigger, reason string, catchup bool) string {
 	case "retry":
 		switch reason {
 		case "transport":
-			return "Retry after a network error"
+			return "Try again after a network error"
 		case "mail":
-			return "Retry after the report mail failed"
+			return "Try again after the report email failed"
 		case "after_crash":
-			return "Re-run after an interruption"
+			return "Try again after a stop"
 		case "upgrade":
-			return "Re-run after an upgrade"
+			return "Try again after an upgrade"
 		case "first_upload":
 			return "First upload continues"
 		default:
-			return "Retry"
+			return "Try again"
 		}
 	default:
 		return trigger

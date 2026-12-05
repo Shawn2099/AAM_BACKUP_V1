@@ -140,7 +140,7 @@ type FYData struct {
 // night with detail.full_check, whichever is newer.
 type CheckLine struct {
 	FY     string
-	Label  string    // for example "Clean", "Repaired 3 files", "Differences remain (2 files)", "Incomplete"
+	Label  string    // for example "Correct", "AAM repaired 3 files", "Differences remain (2 files)", "Not finished"
 	At     time.Time // when the row ended
 	Result string    // a verify.Full* result; "" for a weekly_audit status without one (FAILED, MISSED)
 	RunID  int64
@@ -191,9 +191,9 @@ const (
 const (
 	reasonNoBackups = "No backups recorded in this period"
 	// reasonNotInstalled is followed by the install date (UI-M1).
-	reasonNotInstalled = "Not installed yet in this period: AAM was installed on "
-	mailWorkingText    = "Alert mail is working: you are reading this report."
-	mailProblemsFmt    = "Mail problems: %d of %d mails could not be sent in this period. Open the dashboard."
+	reasonNotInstalled = "AAM was not installed in this period. Install date: "
+	mailWorkingText    = "The alert email works. You are reading this report."
+	mailProblemsFmt    = "Email problems: AAM could not send %d of %s in this period. Open the dashboard."
 	noNightCell        = "-"
 )
 
@@ -370,7 +370,7 @@ func Build(in Input) Model {
 	var parts []string
 	for _, c := range checks {
 		if !c.sum.FirstUpload && c.sum.NightsTotal > 0 && c.sum.NightsGood == 0 {
-			parts = append(parts, c.sum.Label+": no night in this period was good")
+			parts = append(parts, c.sum.Label+": there was no good night in this period")
 		}
 	}
 	if len(parts) > 0 {
@@ -385,13 +385,13 @@ func Build(in Input) Model {
 		}
 	}
 	if len(parts) > 0 {
-		add("Open action needed: "+strings.Join(parts, "; "), true)
+		add("An action is open: "+strings.Join(parts, "; "), true)
 	}
 
 	// Rule 4: the newest full check of a year in the period left differences (an AUDIT_FAILED weekly_audit row,
 	// or a check night's detail.full_check "differences").
 	if parts = checksWith(checks, verify.FullDifferences); len(parts) > 0 {
-		add("Newest weekly check found differences: "+strings.Join(parts, "; "), true)
+		add("The newest weekly check found differences: "+strings.Join(parts, "; "), true)
 	}
 
 	// Rule 5: a target with a night that was not good.
@@ -414,22 +414,22 @@ func Build(in Input) Model {
 		}
 	}
 	if len(parts) > 0 {
-		add("Open decision or warning: "+strings.Join(parts, "; "), false)
+		add("A decision or a warning is open: "+strings.Join(parts, "; "), false)
 	}
 
 	// Rule 7: any exception row in the period.
 	if n := len(m.Exceptions); n > 0 {
-		add(fmt.Sprintf("%d run or audit row(s) need attention in this period", n), false)
+		add(runsAttentionText(n), false)
 	}
 
 	// Rule 8: the newest full check of a year in the period did not finish.
 	if parts = checksWith(checks, verify.FullIncomplete); len(parts) > 0 {
-		add("Weekly check could not finish: "+strings.Join(parts, "; "), false)
+		add("The weekly check did not finish: "+strings.Join(parts, "; "), false)
 	}
 
 	// Rule 9: a mail of the period failed.
 	if m.Mail.Failed > 0 {
-		add(fmt.Sprintf("%d mail(s) could not be sent in this period", m.Mail.Failed), false)
+		add("AAM could not send "+countText(m.Mail.Failed, "email", "emails")+" in this period", false)
 	}
 
 	// Rule 10: a target is still in its first upload.
@@ -440,7 +440,7 @@ func Build(in Input) Model {
 		}
 	}
 	if len(parts) > 0 {
-		add("First upload not finished: "+strings.Join(parts, "; "), false)
+		add("The first upload is not finished: "+strings.Join(parts, "; "), false)
 	}
 
 	// Rule 11 (P165): a destination that is not off has had no finished full check for 14 days.
@@ -456,7 +456,7 @@ func Build(in Input) Model {
 		parts = append(parts, c.sum.Label+" ("+last+")")
 	}
 	if len(parts) > 0 {
-		add("No full check for 14 days or more: "+strings.Join(parts, "; "), false)
+		add("AAM did not make a full check for 14 days or more: "+strings.Join(parts, "; "), false)
 	}
 
 	// Rule 12 (#36): the current year's folder was empty on the newest finished night, as the status page shows.
@@ -594,7 +594,7 @@ func mailLine(ns []store.Notification, p Period) MailLine {
 	if ml.Failed == 0 {
 		ml.Text = mailWorkingText
 	} else {
-		ml.Text = fmt.Sprintf(mailProblemsFmt, ml.Failed, ml.Sent+ml.Failed)
+		ml.Text = fmt.Sprintf(mailProblemsFmt, ml.Failed, countText(ml.Sent+ml.Failed, "email", "emails"))
 	}
 	return ml
 }
@@ -758,9 +758,9 @@ func rowLabel(r store.Run) string {
 func missedLabel(n int) string {
 	label := status.Label(status.Missed, "", 0)
 	if n == 1 {
-		return label + " (1 occurrence)"
+		return label + " (1 time)"
 	}
-	return fmt.Sprintf("%s (%d occurrences)", label, n)
+	return fmt.Sprintf("%s (%d times)", label, n)
 }
 
 // faultTitle is the catalogue title of a fault code, or "" when the code is empty or unknown.
@@ -830,22 +830,38 @@ func checkOf(r store.Run) (CheckLine, bool) {
 func checkLabel(rec verify.FullCheckRecord) string {
 	switch rec.Result {
 	case verify.FullVerified:
-		return "Clean"
+		return "Correct"
 	case verify.FullNothingToCompare:
-		return "Clean, nothing to compare"
+		return "Correct, nothing to compare"
 	case verify.FullRepaired:
-		return "Repaired " + filesText(rec.Repaired)
+		return "AAM repaired " + filesText(rec.Repaired)
 	case verify.FullDifferences:
 		if rec.Remaining > 0 {
 			return "Differences remain (" + filesText(rec.Remaining) + ")"
 		}
 		return "Differences remain"
 	case verify.FullIncomplete:
-		return "Incomplete"
+		return "Not finished"
 	case verify.FullCouldNotCheck:
-		return "Could not check"
+		return "AAM could not check"
 	}
 	return rec.Result
+}
+
+// countText is "1 email" or "3 emails": the glossary has no "(s)" plurals.
+func countText(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}
+
+// runsAttentionText is the badge reason for n exception rows.
+func runsAttentionText(n int) string {
+	if n == 1 {
+		return "1 run or weekly check needs attention in this period"
+	}
+	return fmt.Sprintf("%d runs or weekly checks need attention in this period", n)
 }
 
 func filesText(n int) string {

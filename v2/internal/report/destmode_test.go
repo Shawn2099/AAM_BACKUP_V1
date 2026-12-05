@@ -61,7 +61,7 @@ func TestBuildCheckOverdue(t *testing.T) {
 			in.Targets[0].CheckRows = c.checks
 			in.Targets[0].FirstUpload = c.firstUpload
 			m := Build(in)
-			if m.Targets[0].CheckOverdue != c.want || hasReason(m, "No full check for 14 days") != c.want {
+			if m.Targets[0].CheckOverdue != c.want || hasReason(m, "AAM did not make a full check for 14 days") != c.want {
 				t.Fatalf("overdue = %v, reasons %v, want %v", m.Targets[0].CheckOverdue, m.BadgeReasons, c.want)
 			}
 			if c.want && !c.firstUpload && m.Badge == BadgeProtected {
@@ -95,7 +95,7 @@ func TestBuildOffManualAndOpenFaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"(manual only)", "Turned off", "is turned off since 2026-11-10 09:30 IST", "Open faults", "AAM-CLD-03"} {
+	for _, want := range []string{"(manual only)", "Turned off", "is turned off since 2026-11-10 09:30 IST", "Open problems", "AAM-CLD-03"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("HTML lacks %q", want)
 		}

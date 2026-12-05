@@ -79,7 +79,7 @@ func RenderPDF(m Model) ([]byte, error) {
 
 	p1.Add(row.New(4).Add(col.New(12)))
 	p1.Add(row.New(8).Add(
-		text.NewCol(12, "Targets Summary", props.Text{Size: 12, Style: fontstyle.Bold}),
+		text.NewCol(12, "Destination summary", props.Text{Size: 12, Style: fontstyle.Bold}),
 	))
 	for _, tgt := range m.Targets {
 		label := tgt.Label
@@ -88,7 +88,7 @@ func RenderPDF(m Model) ([]byte, error) {
 		}
 		p1.Add(row.New(7).Add(
 			text.NewCol(4, pdfSafe(label), props.Text{Size: 10, Style: fontstyle.Bold}),
-			text.NewCol(4, pdfSafe(fmt.Sprintf("Nights good: %d / %d", tgt.NightsGood, tgt.NightsTotal)), props.Text{Size: 10}),
+			text.NewCol(4, pdfSafe(fmt.Sprintf("Good nights: %d / %d", tgt.NightsGood, tgt.NightsTotal)), props.Text{Size: 10}),
 			text.NewCol(4, pdfSafe("Last check: "+pdfCheckLabel(tgt.LastChecks)), props.Text{Size: 10}),
 		))
 		if len(tgt.Data) > 0 {
@@ -101,25 +101,25 @@ func RenderPDF(m Model) ([]byte, error) {
 				}
 			}
 			p1.Add(row.New(6).Add(
-				text.NewCol(12, pdfSafe("  Data protected: "+strings.Join(parts, "; ")), props.Text{Size: 9}),
+				text.NewCol(12, pdfSafe("  Protected data: "+strings.Join(parts, "; ")), props.Text{Size: 9}),
 			))
 		}
 	}
 
 	for _, off := range m.OffTargets {
-		line := off.Label + " is turned off"
+		line := "The " + off.Label + " is turned off"
 		if off.Since != nil {
 			line += " since " + htmlTime(*off.Since)
 		}
 		p1.Add(row.New(7).Add(
-			text.NewCol(12, pdfSafe(line+": no backups and no checks."), props.Text{Size: 10}),
+			text.NewCol(12, pdfSafe(line+". AAM does not make backups or checks."), props.Text{Size: 10}),
 		))
 	}
 
 	if len(m.OpenFaults) > 0 {
 		p1.Add(row.New(4).Add(col.New(12)))
 		p1.Add(row.New(8).Add(
-			text.NewCol(12, "Open Faults", props.Text{Size: 12, Style: fontstyle.Bold}),
+			text.NewCol(12, "Open problems", props.Text{Size: 12, Style: fontstyle.Bold}),
 		))
 		for _, of := range m.OpenFaults {
 			line := "- " + of.Title
@@ -140,7 +140,7 @@ func RenderPDF(m Model) ([]byte, error) {
 
 	p1.Add(row.New(4).Add(col.New(12)))
 	p1.Add(row.New(8).Add(
-		text.NewCol(12, "Open Decisions", props.Text{Size: 12, Style: fontstyle.Bold}),
+		text.NewCol(12, "Open decisions", props.Text{Size: 12, Style: fontstyle.Bold}),
 	))
 	if len(m.OpenDecisions) == 0 {
 		p1.Add(row.New(6).Add(text.NewCol(12, "None.", props.Text{Size: 9})))
@@ -154,7 +154,7 @@ func RenderPDF(m Model) ([]byte, error) {
 
 	p1.Add(row.New(4).Add(col.New(12)))
 	p1.Add(row.New(8).Add(
-		text.NewCol(12, "Mail Delivery", props.Text{Size: 12, Style: fontstyle.Bold}),
+		text.NewCol(12, "Email delivery", props.Text{Size: 12, Style: fontstyle.Bold}),
 	))
 	p1.Add(row.New(6).Add(
 		text.NewCol(12, pdfSafe(m.Mail.Text), props.Text{Size: 9}),
@@ -163,7 +163,7 @@ func RenderPDF(m Model) ([]byte, error) {
 	// Page 2: timeline and exceptions.
 	p2 := page.New()
 	p2.Add(row.New(8).Add(
-		text.NewCol(12, "Daily Timeline", props.Text{Size: 12, Style: fontstyle.Bold}),
+		text.NewCol(12, "Timeline", props.Text{Size: 12, Style: fontstyle.Bold}),
 	))
 	if len(m.Timeline) == 0 {
 		p2.Add(row.New(6).Add(text.NewCol(12, "No days in period.", props.Text{Size: 9})))
@@ -173,7 +173,7 @@ func RenderPDF(m Model) ([]byte, error) {
 		_ = hdrCols
 		p2.Add(row.New(6).Add(
 			text.NewCol(3, "Date", props.Text{Size: 9, Style: fontstyle.Bold}),
-			text.NewCol(9, "Targets", props.Text{Size: 9, Style: fontstyle.Bold}),
+			text.NewCol(9, "Destinations", props.Text{Size: 9, Style: fontstyle.Bold}),
 		))
 		for _, day := range m.Timeline {
 			var cells []string
@@ -193,10 +193,10 @@ func RenderPDF(m Model) ([]byte, error) {
 
 	p2.Add(row.New(4).Add(col.New(12)))
 	p2.Add(row.New(8).Add(
-		text.NewCol(12, "Exceptions", props.Text{Size: 12, Style: fontstyle.Bold}),
+		text.NewCol(12, "Runs and weekly checks that need attention", props.Text{Size: 12, Style: fontstyle.Bold}),
 	))
 	if len(m.Exceptions) == 0 {
-		p2.Add(row.New(6).Add(text.NewCol(12, "No exceptions in this period.", props.Text{Size: 9})))
+		p2.Add(row.New(6).Add(text.NewCol(12, "AAM found no problems in this period.", props.Text{Size: 9})))
 	} else {
 		for _, ex := range m.Exceptions {
 			p2.Add(row.New(6).Add(

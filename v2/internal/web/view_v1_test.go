@@ -64,7 +64,7 @@ func TestV1_HeroTable(t *testing.T) {
 			name: "36 empty current year is amber", mode: fy.ModeFY, schedule: "daily 18:00",
 			runs:        []store.Run{v1Run(1, "cloud", vwFY, ok, "nothing_to_do", good20)},
 			wantOverall: overallAmber, wantRows: []string{vwFYLabel + "|amber"},
-			wantText: "Nothing to back up yet: the folder FY26-27 is empty",
+			wantText: "Nothing to back up yet. The folder FY26-27 is empty",
 		},
 		{
 			name: "36 a normal good year stays green", mode: fy.ModeFY, schedule: "daily 18:00",
@@ -80,7 +80,7 @@ func TestV1_HeroTable(t *testing.T) {
 			name: "98 whole drive, empty source and destination is amber", mode: fy.ModeWholeDrive, schedule: "daily 18:00",
 			runs:        []store.Run{v1Run(1, "cloud", "", ok, "nothing_to_do", good20)},
 			wantOverall: overallAmber, wantRows: []string{`Whole drive (D:\Data)|amber`},
-			wantText: "Nothing to back up yet: the source folder is empty",
+			wantText: "Nothing to back up yet. The source folder is empty",
 		},
 		{
 			name: "52 year-less incident is shown as a row, not hidden", mode: fy.ModeFY, schedule: "daily 18:00",
@@ -177,7 +177,7 @@ func TestV1_StatusHandlerFYMode(t *testing.T) {
 	hstAddRun(t, e.env, hstRun{FY: "FY27-28", Status: string(status.Success), Started: srvNow.Add(-20 * time.Hour)})
 
 	body := hstGet(t, e, "/status").Body.String()
-	hstWantContains(t, body, "Yes, but something needs attention.", "Nothing to back up yet: the folder FY26-27 is empty")
+	hstWantContains(t, body, "Yes, but something needs attention.", "Nothing to back up yet. The folder FY26-27 is empty")
 	hstWantAbsent(t, body, "No. Action needed.", "Yes. All backups are current.")
 
 	attIncident(t, e.env, attInc("source", "ACTION", faults.CodeDST10, "", "", ""))
@@ -208,7 +208,7 @@ func TestV1_StatusHandlerWholeDriveEmptySource(t *testing.T) {
 	hstSQL(t, e.env, `UPDATE runs SET fy = '' WHERE id = ?`, id)
 
 	body := hstGet(t, e, "/status").Body.String()
-	hstWantContains(t, body, "Yes, but something needs attention.", "Nothing to back up yet: the source folder is empty")
+	hstWantContains(t, body, "Yes, but something needs attention.", "Nothing to back up yet. The source folder is empty")
 	hstWantAbsent(t, body, "Yes. All backups are current.", "the folder  is empty")
 }
 

@@ -32,7 +32,7 @@ func wantCount(t *testing.T, body, count, source string) {
 	if strings.Contains(body, "unknown number") {
 		t.Fatalf("mail says unknown number:\n%s", body)
 	}
-	if !strings.Contains(body, "the check found "+count+" files that differ") {
+	if !strings.Contains(body, " found "+count+" files that are different") {
 		t.Fatalf("mail does not name %s files:\n%s", count, body)
 	}
 	if !strings.Contains(body, source) {
@@ -84,11 +84,11 @@ func TestA1_G1BlockCountReachesMail(t *testing.T) {
 	g.wantStatus(rows[0].ID, "BLOCKED", "g1", faults.CodeSRC03)
 	var body string
 	for _, m := range *g.mails {
-		if strings.Contains(m.Subject, "Source looks empty") {
+		if strings.Contains(m.Subject, "The source folder is empty") {
 			body = m.Text
 		}
 	}
-	if body == "" || strings.Contains(body, "unknown number") || !strings.Contains(body, "still holds 5 files of FY26-27") {
+	if body == "" || strings.Contains(body, "unknown number") || !strings.Contains(body, "Your files of FY26-27 are still in the cloud backup") {
 		t.Fatalf("mails %d, body:\n%s", len(*g.mails), body)
 	}
 	if !strings.Contains(body, g.cfg.Source.Path) {

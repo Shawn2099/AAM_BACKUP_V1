@@ -37,7 +37,7 @@ func TestNTF007_WarningAndInfoBodies(t *testing.T) {
 		t.Errorf("WARNING subject = %q", mails[0].Subject)
 	}
 	for _, m := range mails {
-		for _, part := range []string{"What happened", "Is data at risk", "Steps"} {
+		for _, part := range []string{"What happened", "Is your data at risk", "Steps"} {
 			if !strings.Contains(m.Body, part) {
 				t.Errorf("mail %q body lacks %q", m.Subject, part)
 			}

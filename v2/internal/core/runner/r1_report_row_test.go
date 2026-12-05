@@ -57,7 +57,7 @@ func TestR1_78_ReportRowStoresNotInstalled(t *testing.T) {
 	if row.Status != string(status.Success) || row.StatusReason == nil || *row.StatusReason != status.ReasonNotInstalled {
 		t.Fatalf("row = %s %v, want SUCCESS not_installed", row.Status, row.StatusReason)
 	}
-	if got := status.Label(status.Status(row.Status), *row.StatusReason, 0); got != "No report: this period ended before AAM was installed" {
+	if got := status.Label(status.Status(row.Status), *row.StatusReason, 0); got != "No report. This period ended before AAM was installed" {
 		t.Errorf("label = %q", got)
 	}
 	if len(sender.mails) != 0 {

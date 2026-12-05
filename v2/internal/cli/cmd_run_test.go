@@ -495,7 +495,7 @@ func TestR1_78_RunPrintsNotInstalledLabel(t *testing.T) {
 	if code := runCLI(t, h.env, "run", "weekly_report"); code != cli.ExitOK {
 		t.Fatalf("exit=%d, want 0 (stderr=%q)", code, h.errb.String())
 	}
-	if want := "weekly_report: No report: this period ended before AAM was installed"; !strings.Contains(h.out.String(), want) {
+	if want := "weekly_report: No report. This period ended before AAM was installed"; !strings.Contains(h.out.String(), want) {
 		t.Errorf("stdout = %q, want %q", h.out.String(), want)
 	}
 }

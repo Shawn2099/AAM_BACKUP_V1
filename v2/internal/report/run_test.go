@@ -540,7 +540,7 @@ func TestRPT032Run_MailLineCountsOnlyThePeriodsMails(t *testing.T) {
 		t.Fatalf("Run status = %q, want SUCCESS", st)
 	}
 	m := runOneMail(t, s)
-	if want := "Mail problems: 1 of 2 mails could not be sent in this period."; !strings.Contains(m.HTML, want) {
+	if want := "Email problems: AAM could not send 1 of 2 emails in this period."; !strings.Contains(m.HTML, want) {
 		t.Errorf("HTML has no %q line", want)
 	}
 	if !strings.Contains(m.Subject, "ATTENTION: ") {
