@@ -169,9 +169,11 @@
 <section class="card dash-reports" aria-labelledby="reports-title">
 <h2 id="reports-title">Reports</h2>
 <ul>
-<li><a class="btn-link" href="/reports/weekly/2027-03-29.html" target="_blank" rel="noopener" title="2027-03-22..2027-03-28">Open The Weekly Report <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M13 4h7v7M20 4l-9 9M10 5H5v14h14v-5"/></svg></a></li>
-<li><a class="btn-link" href="/reports/weekly/2027-03-29.csv" title="2027-03-22..2027-03-28">Download The Weekly CSV File <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14"/></svg></a></li>
-<li><a class="btn-link" href="/reports">See All Reports <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M13 4h7v7M20 4l-9 9M10 5H5v14h14v-5"/></svg></a></li>
+<li><form method="post" action="/report-email/weekly"><button type="submit" class="btn-link">Email Weekly Report <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M13 4h7v7M20 4l-9 9M10 5H5v14h14v-5"/></svg></button></form></li>
+<li><form method="post" action="/report-email/monthly"><button type="submit" class="btn-link">Email Monthly Report <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M13 4h7v7M20 4l-9 9M10 5H5v14h14v-5"/></svg></button></form></li>
+<li><a class="btn-link" href="/reports/weekly/2027-03-29.pdf" title="2027-03-22..2027-03-28">Download Weekly Report <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14"/></svg></a></li>
+<li><button type="button" class="btn-link" disabled>Download Monthly Report <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14"/></svg></button>
+<span class="muted">You can download this report after the first complete month.</span></li>
 </ul>
 </section>
 </div>

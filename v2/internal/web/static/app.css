@@ -480,6 +480,9 @@ table.backups td:nth-child(3) { white-space: nowrap; }
 .dash-check .icon { width: 20px; height: 20px; color: var(--ok); }
 .dash-reports ul { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
 .dash-reports .btn-link { display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 4px 14px; border-color: var(--line); font-size: 0.942rem; font-weight: 500; text-align: left; }
+.dash-reports form { margin: 0; }
+.dash-reports button.btn-link:disabled { cursor: default; color: var(--muted); }
+.dash-reports li > .muted { display: block; font-size: 0.883rem; margin-top: 2px; }
 .dash-reports .icon { width: 20px; height: 20px; color: var(--muted); }
 .dash-reports .btn-link:hover { border-color: var(--line-strong); background: var(--surface-2); }
 .dash-bottom ~ footer { padding-top: 16px; border-top: 1px solid var(--line); font-size: 0.883rem; text-align: center; }

@@ -29,6 +29,7 @@ var pageFiles = map[string]string{
 	"users":      "templates/users.html",
 	"useraction": "templates/useraction.html",
 	"audit":      "templates/audit.html",
+	"reportmail": "templates/reportmail.html",
 	"message":    "templates/message.html",
 	"status":     "templates/status.html",
 	"runs":       "templates/runs.html",

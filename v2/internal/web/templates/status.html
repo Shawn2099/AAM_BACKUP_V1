@@ -170,11 +170,12 @@
 <section class="card dash-reports" aria-labelledby="reports-title">
 <h2 id="reports-title">Reports</h2>
 <ul>
-{{with .Weekly}}<li><a class="btn-link" href="/reports/weekly/{{.ID}}.html" target="_blank" rel="noopener" title="{{.Label}}">Open The Weekly Report {{template "dash-svg" "open"}}</a></li>
-<li><a class="btn-link" href="/reports/weekly/{{.ID}}.csv" title="{{.Label}}">Download The Weekly CSV File {{template "dash-svg" "load"}}</a></li>
-{{end}}{{with .Monthly}}<li><a class="btn-link" href="/reports/monthly/{{.ID}}.html" target="_blank" rel="noopener" title="{{.Label}}">Open The Monthly Report {{template "dash-svg" "open"}}</a></li>
-<li><a class="btn-link" href="/reports/monthly/{{.ID}}.csv" title="{{.Label}}">Download The Monthly CSV File {{template "dash-svg" "load"}}</a></li>
-{{end}}<li><a class="btn-link" href="/reports">See All Reports {{template "dash-svg" "open"}}</a></li>
+<li><form method="post" action="/report-email/weekly"><button type="submit" class="btn-link">Email Weekly Report {{template "dash-svg" "open"}}</button></form></li>
+<li><form method="post" action="/report-email/monthly"><button type="submit" class="btn-link">Email Monthly Report {{template "dash-svg" "open"}}</button></form></li>
+<li>{{with .Weekly}}<a class="btn-link" href="/reports/weekly/{{.ID}}.pdf" title="{{.Label}}">Download Weekly Report {{template "dash-svg" "load"}}</a>{{else}}<button type="button" class="btn-link" disabled>Download Weekly Report {{template "dash-svg" "load"}}</button>
+<span class="muted">You can download this report after the first complete week.</span>{{end}}</li>
+<li>{{with .Monthly}}<a class="btn-link" href="/reports/monthly/{{.ID}}.pdf" title="{{.Label}}">Download Monthly Report {{template "dash-svg" "load"}}</a>{{else}}<button type="button" class="btn-link" disabled>Download Monthly Report {{template "dash-svg" "load"}}</button>
+<span class="muted">You can download this report after the first complete month.</span>{{end}}</li>
 </ul>
 </section>
 </div>

@@ -42,6 +42,9 @@ func routeTable(d ServerDeps) []route {
 		{Pattern: "POST /users/{id}/{action}", Access: accessAdminFresh, Handler: users.actionPost()},
 		{Pattern: "GET /audit", Access: accessAdmin, Handler: auditHandler(d)},
 
+		{Pattern: "GET /report-email/{kind}", Access: accessViewer, Handler: reportEmailPageHandler(d)},
+		{Pattern: "POST /report-email/{kind}", Access: accessViewer, Handler: reportEmailPostHandler(d)},
+
 		{Pattern: "GET /account", Access: accessAccount, Handler: accountPageHandler()},
 		{Pattern: "POST /account/password", Access: accessAccount, Handler: accountPasswordHandler(d, login)},
 

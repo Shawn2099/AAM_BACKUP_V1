@@ -15,6 +15,9 @@ import (
 	"aam/internal/report"
 )
 
+// reportRenders is the number of PDF and CSV renders that may run at once (P281).
+const reportRenders = 2
+
 // reportHTMLPolicy replaces the site policy for the HTML report only. The report is also the mail body, so it
 // can only be styled by style attributes, which "style-src 'self'" drops. Scripts and every outside source stay
 // forbidden.
@@ -23,6 +26,7 @@ const reportHTMLPolicy = "default-src 'none'; style-src 'unsafe-inline'; form-ac
 // reportDownloadHandler is GET /reports/{kind}/{file} (17 s6.13).
 func reportDownloadHandler(d ServerDeps) http.Handler {
 	log := logOf(d)
+	renders := make(chan struct{}, reportRenders)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		kind := report.Kind(r.PathValue("kind"))
 		if kind != report.KindWeekly && kind != report.KindMonthly {
@@ -54,6 +58,16 @@ func reportDownloadHandler(d ServerDeps) http.Handler {
 			log.Error("report_download", "err", "no config loaded")
 			writeMessage(w, programErrorMessage())
 			return
+		}
+
+		// A PDF or CSV render takes memory: at most reportRenders run at once, the others wait.
+		if ext != ".html" {
+			select {
+			case renders <- struct{}{}:
+				defer func() { <-renders }()
+			case <-r.Context().Done():
+				return
+			}
 		}
 
 		in, rows, err := report.LoadInput(r.Context(), d.Store, cfg, p, dashboardBaseURL(cfg), now, buildinfo.Version)
