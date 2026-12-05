@@ -875,5 +875,8 @@ func TestDecisionConfirmPage(t *testing.T) {
 		if err != nil || len(hist) != 1 || hist[0].CreatedBy != "web:User" {
 			t.Errorf("decisions = %+v %v, want one created by web:User", hist, err)
 		}
+		if got := p281Audit(t, e.env.DB, auditDecision); len(got) != 1 || got[0].ActorName != "User" || !strings.Contains(got[0].Detail, `"kind":"adopt_target"`) {
+			t.Errorf("decision audit = %+v", got)
+		}
 	}
 }

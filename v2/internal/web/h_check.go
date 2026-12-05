@@ -57,6 +57,11 @@ func checkHandler(d ServerDeps, event, heading string, run func(context.Context)
 		defer cancel()
 		results := run(ctx)
 		log.Info(event, "actor", actorString(r), "lines", len(results))
+		action := auditCheckNow
+		if event == "test_mail" {
+			action = auditTestMail
+		}
+		audit(r.Context(), d.Store, log, actorOf(r), action, "", nil)
 		page := checkPage{layoutData: layoutFor(r.Context(), heading), Heading: heading}
 		for _, c := range results {
 			page.Rows = append(page.Rows, checkRow{ID: c.ID, State: string(c.State), Message: c.Message, Fix: c.Fix})

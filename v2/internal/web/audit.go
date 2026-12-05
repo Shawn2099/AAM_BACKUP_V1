@@ -17,6 +17,16 @@ const (
 	auditLogin     = "login"
 	auditLoginFail = "login.fail"
 	auditLogout    = "logout"
+	auditRunBackup = "run.backup"
+	auditRunVerify = "run.verify"
+	auditDecision  = "decision"
+	auditReportEm  = "report.email"
+	auditReportDl  = "report.download"
+	auditSettings  = "settings.save"
+	auditSecret    = "secret.set"
+	auditCheckNow  = "check.now"
+	auditTestMail  = "test.mail"
+	auditRestart   = "restart"
 )
 
 // audit adds one row. A failed write is logged; the action it records is already done.

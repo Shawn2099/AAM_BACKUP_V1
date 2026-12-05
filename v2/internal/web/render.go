@@ -23,20 +23,23 @@ var staticFS embed.FS
 
 // pageFiles maps each page name to its body template file.
 var pageFiles = map[string]string{
-	"login":     "templates/login.html",
-	"account":   "templates/account.html",
-	"confirm":   "templates/confirm.html",
-	"message":   "templates/message.html",
-	"status":    "templates/status.html",
-	"runs":      "templates/runs.html",
-	"run":       "templates/run.html",
-	"decisions": "templates/decisions.html",
-	"settings":  "templates/settings.html",
-	"restore":   "templates/restore.html",
-	"reports":   "templates/reports.html",
-	"notsetup":  "templates/notsetup.html",
-	"folder":    "templates/folder.html",
-	"check":     "templates/check.html",
+	"login":      "templates/login.html",
+	"account":    "templates/account.html",
+	"confirm":    "templates/confirm.html",
+	"users":      "templates/users.html",
+	"useraction": "templates/useraction.html",
+	"audit":      "templates/audit.html",
+	"message":    "templates/message.html",
+	"status":     "templates/status.html",
+	"runs":       "templates/runs.html",
+	"run":        "templates/run.html",
+	"decisions":  "templates/decisions.html",
+	"settings":   "templates/settings.html",
+	"restore":    "templates/restore.html",
+	"reports":    "templates/reports.html",
+	"notsetup":   "templates/notsetup.html",
+	"folder":     "templates/folder.html",
+	"check":      "templates/check.html",
 }
 
 // pageTemplates holds the parsed set of each page; pageTemplatesErr is the parse error, if any.
@@ -109,6 +112,8 @@ func navFor(role string) []navItem {
 			{"Problems", "/decisions"},
 			{"Restore", "/restore"},
 			{"Reports", "/reports"},
+			{"Users", "/users"},
+			{"Audit Trail", "/audit"},
 			{"Settings", "/settings"},
 		}
 	}

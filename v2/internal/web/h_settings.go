@@ -878,6 +878,7 @@ func settingsSaveHandler(d ServerDeps) http.Handler {
 				}
 			}
 		}
+		audit(r.Context(), d.Store, log, actorOf(r), auditSettings, "", map[string]any{"keys": keys})
 		log.Info("config_saved", "keys", strings.Join(keys, ","), "actor", actorString(r))
 
 		// Step 9.

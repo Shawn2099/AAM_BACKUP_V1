@@ -70,6 +70,7 @@ func restartHandler(d ServerDeps) http.Handler {
 			return
 		}
 
+		audit(r.Context(), d.Store, log, actorOf(r), auditRestart, "", nil)
 		redirect(w, restartingPath, http.StatusSeeOther)
 		// The answer must be on the wire before Restart runs. A writer that cannot flush is not an error here.
 		_ = http.NewResponseController(w).Flush()

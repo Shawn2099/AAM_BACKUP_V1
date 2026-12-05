@@ -465,6 +465,7 @@ func decisionsPostHandler(d ServerDeps) http.Handler {
 			writeDecisionError(w, log, err)
 			return
 		}
+		audit(ctx, d.Store, log, actorOf(r), auditDecision, form.Target, map[string]any{"kind": form.Kind, "target": form.Target, "fy": form.FY})
 		redirect(w, "/status?done="+decisionDone(req), http.StatusSeeOther)
 	})
 }

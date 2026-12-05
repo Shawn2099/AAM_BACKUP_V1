@@ -61,10 +61,11 @@ func triggerHandler(d ServerDeps) http.Handler {
 			writeMessage(w, programErrorMessage())
 		default:
 			log.Info("enqueue", "job", job, "target", target, "actor", triggerActor)
-			done := "run_now"
+			done, action := "run_now", auditRunBackup
 			if job == "weekly_audit" {
-				done = "verify_now"
+				done, action = "verify_now", auditRunVerify
 			}
+			audit(r.Context(), d.Store, log, actorOf(r), action, target, nil)
 			redirect(w, "/status?done="+done, http.StatusSeeOther)
 		}
 	})

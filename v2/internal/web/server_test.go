@@ -60,6 +60,11 @@ func srvSpecRoutes() []route {
 		{Pattern: "GET /login", Access: accessPublic},
 		{Pattern: "POST /login", Access: accessPublic},
 		{Pattern: "POST /logout", Access: accessAccount},
+		{Pattern: "GET /users", Access: accessAdminFresh},
+		{Pattern: "POST /users/add", Access: accessAdminFresh},
+		{Pattern: "GET /users/{id}/{action}", Access: accessAdminFresh},
+		{Pattern: "POST /users/{id}/{action}", Access: accessAdminFresh},
+		{Pattern: "GET /audit", Access: accessAdmin},
 		{Pattern: "GET /account", Access: accessAccount},
 		{Pattern: "POST /account/password", Access: accessAccount},
 		{Pattern: "GET /status", Access: accessViewer},
@@ -133,7 +138,7 @@ func srvSetHandler(routes []route, pattern string, h http.Handler) {
 // srvConcrete turns a route pattern into one request line.
 func srvConcrete(pattern string) (method, path string) {
 	method, path, _ = strings.Cut(pattern, " ")
-	path = strings.NewReplacer("{$}", "", "{id}", "5", "{job}", "backup",
+	path = strings.NewReplacer("{$}", "", "{id}", "5", "{job}", "backup", "{action}", "rename",
 		"{kind}", "weekly", "{file}", "2026-11-23.csv").Replace(path)
 	return method, path
 }

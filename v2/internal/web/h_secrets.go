@@ -83,6 +83,7 @@ func settingsSecretHandler(d ServerDeps) http.Handler {
 			return
 		}
 		log.Info("secret_set", "name", name, "actor", actorString(r))
+		audit(r.Context(), d.Store, log, actorOf(r), auditSecret, name, nil)
 		if d.SecretSaved != nil {
 			d.SecretSaved()
 		}

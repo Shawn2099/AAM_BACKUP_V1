@@ -66,6 +66,10 @@ func reportDownloadHandler(d ServerDeps) http.Handler {
 			log.Info("report_dashboard_url_unset", "kind", string(kind), "period", p.ID())
 		}
 		m := report.Build(in)
+		// Opening the HTML page of a report is reading it, not a download.
+		done := func() {
+			audit(r.Context(), d.Store, log, actorOf(r), auditReportDl, string(kind), map[string]any{"period": p.ID(), "format": ext[1:]})
+		}
 
 		if ext == ".html" {
 			body, err := report.RenderHTML(m)
@@ -89,6 +93,7 @@ func reportDownloadHandler(d ServerDeps) http.Handler {
 				writeMessage(w, programErrorMessage())
 				return
 			}
+			done()
 			w.Header().Set("Content-Type", "application/pdf")
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="aam-%s-%s.pdf"`, kind, p.ID()))
 			w.WriteHeader(http.StatusOK)
@@ -102,6 +107,7 @@ func reportDownloadHandler(d ServerDeps) http.Handler {
 			writeMessage(w, programErrorMessage())
 			return
 		}
+		done()
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="aam-%s-%s.csv"`, kind, p.ID()))
 		w.WriteHeader(http.StatusOK)

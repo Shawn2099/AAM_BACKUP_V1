@@ -1,0 +1,41 @@
+{{define "body"}}
+<div class="card page-head">
+<div>
+<h1>Users</h1>
+<p class="muted">There is one Admin. Users cannot open Settings, Users, Audit Trail or Restore.</p>
+</div>
+</div>
+{{if .Notice}}<p class="done" role="status">{{.Notice}}</p>
+{{end}}{{if .Error}}<p class="error" role="alert">{{.Error}}</p>
+{{end}}<div class="table-wrap">
+<table class="runs users">
+<thead>
+<tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Last Login</th><th scope="col">Actions</th></tr>
+</thead>
+<tbody>
+{{range .Rows}}<tr>
+<td class="who-cell">{{.Name}}{{if .Note}} <span class="muted">({{.Note}})</span>{{end}}</td>
+<td>{{.Role}}</td>
+<td>{{.LastLogin}}</td>
+<td><span class="actions"><a class="btn-link" href="/users/{{.ID}}/rename" aria-label="Rename {{.Name}}">Rename</a>{{if not .Admin}}
+<a class="btn-link" href="/users/{{.ID}}/reset" aria-label="Reset the password of {{.Name}}">Reset Password</a>
+<a class="btn-link" href="/users/{{.ID}}/remove" aria-label="Remove {{.Name}}">Remove User</a>{{end}}</span></td>
+</tr>
+{{end}}</tbody>
+</table>
+</div>
+<p class="note">A new or reset password must be changed at the next login. The Admin changes the own password on the Account page.</p>
+<section class="card auth-card add-user" aria-labelledby="add-title">
+<h2 id="add-title">Add User</h2>
+<form method="post" action="/users/add" class="auth-form">
+<input type="hidden" name="token" value="{{.Token}}">
+<label for="name">Name</label>
+<input id="name" type="text" name="name" value="{{.Name}}" maxlength="64" autocomplete="off" required>
+<label for="password">First Password</label>
+<input id="password" type="password" name="password" autocomplete="new-password" required>
+<label for="confirm">Type The Password Again</label>
+<input id="confirm" type="password" name="confirm" autocomplete="new-password" required>
+<button type="submit">Add User</button>
+</form>
+</section>
+{{end}}

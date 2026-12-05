@@ -23,6 +23,7 @@ func routeTable(d ServerDeps) []route {
 	login := newLoginGate(password.Verify, time.Sleep, log)
 
 	failed := &failedLogins{}
+	users := &usersHandlers{d: d}
 
 	return []route{
 		{Pattern: "GET /health", Access: accessPublic, Handler: healthHandler(d)},
@@ -35,6 +36,12 @@ func routeTable(d ServerDeps) []route {
 		{Pattern: "GET /login", Access: accessPublic, Handler: loginPageHandler(d)},
 		{Pattern: "POST /login", Access: accessPublic, Handler: loginSubmitHandler(d, login, failed)},
 		{Pattern: "POST /logout", Access: accessAccount, Handler: logoutHandler(d)},
+		{Pattern: "GET /users", Access: accessAdminFresh, Handler: users.page()},
+		{Pattern: "POST /users/add", Access: accessAdminFresh, Handler: users.add()},
+		{Pattern: "GET /users/{id}/{action}", Access: accessAdminFresh, Handler: users.actionPage()},
+		{Pattern: "POST /users/{id}/{action}", Access: accessAdminFresh, Handler: users.actionPost()},
+		{Pattern: "GET /audit", Access: accessAdmin, Handler: auditHandler(d)},
+
 		{Pattern: "GET /account", Access: accessAccount, Handler: accountPageHandler()},
 		{Pattern: "POST /account/password", Access: accessAccount, Handler: accountPasswordHandler(d, login)},
 

@@ -1,0 +1,125 @@
+package report
+
+// What a person did, in words (P281). The Audit Trail page and the reports show the same sentences. No detail
+// of an audit row holds a password or a secret value, so no sentence can show one.
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"aam/internal/store"
+)
+
+type actionDetail struct {
+	Kind    string   `json:"kind"`
+	Target  string   `json:"target"`
+	FY      string   `json:"fy"`
+	Period  string   `json:"period"`
+	Keys    []string `json:"keys"`
+	OldName string   `json:"old_name"`
+	Earlier int      `json:"earlier_failures"`
+	Format  string   `json:"format"`
+}
+
+// PersonName is the name shown for the actor of an audit row.
+func PersonName(e store.AuditEvent) string {
+	switch {
+	case e.ActorName != "" && e.ActorKind == store.ActorWeb:
+		return e.ActorName
+	case e.ActorKind == store.ActorCLI:
+		return "Command Line"
+	case e.ActorKind == store.ActorSetup:
+		return "Setup"
+	case e.ActorKind == store.ActorSystem:
+		return "System"
+	}
+	return "Unknown"
+}
+
+// destinationWords names the destination of an action; "" is no destination.
+func destinationWords(target string) string {
+	switch target {
+	case "nas":
+		return "the NAS"
+	case "cloud":
+		return "the cloud"
+	}
+	return ""
+}
+
+// DescribeAction is the sentence of one audit row.
+func DescribeAction(e store.AuditEvent) string {
+	var d actionDetail
+	_ = json.Unmarshal([]byte(e.Detail), &d) // a row without these fields gives the zero value
+	to := func(prefix, target string) string {
+		if w := destinationWords(target); w != "" {
+			return prefix + w
+		}
+		return ""
+	}
+	switch e.Action {
+	case "login":
+		return "Logged in"
+	case "login.fail":
+		if d.Earlier > 0 {
+			return fmt.Sprintf("Login failed (%d more failures before this one)", d.Earlier)
+		}
+		return "Login failed"
+	case "logout":
+		return "Logged out"
+	case store.ActionUserCreate:
+		return "Added the user " + e.Target
+	case store.ActionUserPassword:
+		if strings.EqualFold(e.Target, e.ActorName) {
+			return "Changed the own password"
+		}
+		return "Set a new password for " + e.Target
+	case store.ActionUserRename:
+		return "Renamed " + d.OldName + " to " + e.Target
+	case store.ActionUserRemove:
+		return "Removed the user " + e.Target
+	case "run.backup":
+		return "Pressed Run Backup Now" + to(" for ", e.Target)
+	case "run.verify":
+		return "Pressed Verify Now" + to(" for ", e.Target)
+	case "decision":
+		what := map[string]string{
+			"adopt_target":     "Use the new destination",
+			"retire_folder":    "Stop the backup of the folder",
+			"extend_final":     "Try for 7 more days",
+			"close_off_faults": "Close the problems of the destination that is off",
+		}[d.Kind]
+		if what == "" {
+			what = d.Kind
+		}
+		s := "Approved: " + what + to(" on ", e.Target)
+		if d.FY != "" {
+			s += " (" + d.FY + ")"
+		}
+		return s
+	case "report.email":
+		return "Asked for the " + e.Target + " report by email"
+	case "report.download":
+		return "Downloaded the " + e.Target + " report " + d.Period + " (" + strings.ToUpper(d.Format) + ")"
+	case "settings.save":
+		return "Changed the settings: " + strings.Join(d.Keys, ", ")
+	case "secret.set":
+		switch e.Target {
+		case "smtp_password":
+			return "Saved a new Gmail app password"
+		case "nas_password":
+			return "Saved a new NAS password"
+		case "gcs_key_json":
+			return "Saved a new Google Cloud key"
+		}
+		return "Saved a new secret"
+	case "check.now":
+		return "Ran Check Now"
+	case "test.mail":
+		return "Sent a test email"
+	case "restart":
+		return "Restarted AAM Backup"
+	}
+	return e.Action
+}

@@ -532,3 +532,19 @@ table.backups td:nth-child(3) { white-space: nowrap; }
 .rs-page ol li::before { content: counter(step); position: absolute; top: -2px; left: 0; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--navy); color: #fff; font-weight: 600; }
 .rs-info { padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
 .dash-source .dash-source-foot .dash-retired { margin: 0 0 12px; }
+
+/* ---- users and audit trail ---- */
+.history-filter { margin: 0 0 0.75rem; flex-wrap: wrap; }
+.page-head .history-filter { margin: 0; }
+.add-user { margin-top: 1rem; }
+.pager { margin-top: 0.75rem; }
+table.users td.who-cell { font-weight: 600; overflow-wrap: anywhere; }
+table.audit td.when { white-space: nowrap; }
+@media (max-width: 639px) {
+  table.users, table.users tbody, table.users tr, table.users td, table.audit, table.audit tbody, table.audit tr, table.audit td { display: block; }
+  table.users thead, table.audit thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  table.users tr, table.audit tr { padding: 0.75rem 1rem; border-bottom: 1px solid var(--line); }
+  table.users tr:last-child, table.audit tr:last-child { border-bottom: 0; }
+  table.runs.users td, table.runs.audit td { padding: 0.15rem 0; border: 0; overflow-wrap: anywhere; }
+  table.audit td.when { font-weight: 600; }
+}
