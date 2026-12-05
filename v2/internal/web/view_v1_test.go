@@ -77,6 +77,12 @@ func TestV1_HeroTable(t *testing.T) {
 			wantOverall: overallAllGreen, wantRows: []string{`Whole drive (D:\Data)|green`},
 		},
 		{
+			name: "98 whole drive, empty source and destination is amber", mode: fy.ModeWholeDrive, schedule: "daily 18:00",
+			runs:        []store.Run{v1Run(1, "cloud", "", ok, "nothing_to_do", good20)},
+			wantOverall: overallAmber, wantRows: []string{`Whole drive (D:\Data)|amber`},
+			wantText: "Nothing to back up yet: the source folder is empty",
+		},
+		{
 			name: "52 year-less incident is shown as a row, not hidden", mode: fy.ModeFY, schedule: "daily 18:00",
 			runs:        []store.Run{v1Run(1, "cloud", vwFY, ok, "", good20)},
 			incs:        []store.Incident{yearless},
@@ -191,4 +197,17 @@ func TestV1_StatusHandlerWholeDriveMode(t *testing.T) {
 	body := rec.Body.String()
 	hstWantContains(t, body, "Yes. All backups are current.", "Whole drive (")
 	hstWantAbsent(t, body, "No. Action needed.", "(this year)", "Not backed up yet")
+}
+
+// #98, whole-drive mode through the real handler: an empty source with an empty destination (SUCCESS nothing_to_do,
+// no year) is not protection. The whole-drive row is amber with a text that names no year.
+func TestV1_StatusHandlerWholeDriveEmptySource(t *testing.T) {
+	cfg, _ := hstConfig(t, "whole_drive", false)
+	e := hstEnv(t, cfg, srvNow.Add(-48*time.Hour))
+	id := hstAddRun(t, e.env, hstRun{Status: string(status.Success), Reason: "nothing_to_do", Started: srvNow.Add(-20 * time.Hour)})
+	hstSQL(t, e.env, `UPDATE runs SET fy = '' WHERE id = ?`, id)
+
+	body := hstGet(t, e, "/status").Body.String()
+	hstWantContains(t, body, "Yes, but something needs attention.", "Nothing to back up yet: the source folder is empty")
+	hstWantAbsent(t, body, "Yes. All backups are current.", "the folder  is empty")
 }

@@ -192,8 +192,12 @@ func EmptyCurrentYear(s Status, reason string) bool {
 	return s == Success && reason == "nothing_to_do"
 }
 
-// EmptyYearText is the line shown for an empty current-year folder (#36).
+// EmptyYearText is the line shown for an empty current-year folder (#36). year "" is a whole-folder row, which has
+// no year: the line then names the source folder (#98).
 func EmptyYearText(year string) string {
+	if year == "" {
+		return "Nothing to back up yet: the source folder is empty. Check that the source folder is the right one."
+	}
 	return "Nothing to back up yet: the folder " + year + " is empty. Check that the source folder is the right one."
 }
 

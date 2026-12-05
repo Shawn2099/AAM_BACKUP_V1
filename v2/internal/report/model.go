@@ -46,6 +46,9 @@ type Input struct {
 	// InstalledAt is when the program was installed (zero when unknown). A destination never checked warns
 	// about a missing full check only once the install is verify.CheckOverdueAge old.
 	InstalledAt time.Time
+	// WholeFolder is true in whole-folder mode (source.mode whole_drive): the backup rows have no year, and the
+	// empty-source line reads the newest row with no year instead of the current year's (#98).
+	WholeFolder bool
 }
 
 // OffTargetInput is one destination that is turned off (P165). Since is when the service first saw it off
@@ -297,7 +300,11 @@ func Build(in Input) Model {
 			checkSince = ti.BaselineSince
 		}
 		sum.CheckOverdue = !ti.FirstUpload && verify.CheckOverdue(in.GeneratedAt, sum.LastFinishedCheck, checkSince)
-		sum.EmptyYear = emptyCurrentYear(backup, fy.Of(in.GeneratedAt).Name())
+		year := fy.Of(in.GeneratedAt).Name()
+		if in.WholeFolder {
+			year = "" // whole-folder rows have no year (#98)
+		}
+		sum.EmptyYear = emptyCurrentYear(backup, year)
 		for _, r := range backup {
 			if isException(r) {
 				tagged = append(tagged, taggedRun{target: ti.Target, run: r})
@@ -470,8 +477,8 @@ func Build(in Input) Model {
 	return m
 }
 
-// emptyCurrentYear returns status.EmptyYearText(cur) when the newest finished backup row of year cur ended as an
-// empty current-year folder (status.EmptyCurrentYear, #36), "" otherwise.
+// emptyCurrentYear returns status.EmptyYearText(cur) when the newest finished backup row of year cur ("": the
+// whole-folder rows, #98) ended as an empty current-year folder (status.EmptyCurrentYear, #36), "" otherwise.
 func emptyCurrentYear(rows []store.Run, cur string) string {
 	var newest *store.Run
 	for i := range rows {
