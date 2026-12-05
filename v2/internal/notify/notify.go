@@ -1326,7 +1326,7 @@ func (n *Notifier) Flush(ctx context.Context) error {
 					if n.reminderCoolingDown(ctx, inc, now, tolerate) {
 						continue
 					}
-					rem := fmt.Sprintf("First reported %s. Reminder %d.", buildinfo.TS(*inc.FirstMailedAt), inc.Sends)
+					rem := fmt.Sprintf("First reported: %s. Reminder number: %d.", buildinfo.TS(*inc.FirstMailedAt), inc.Sends)
 					failed := n.sendIncident(ctx, inc, inc.Kind, rem, inc.LastRunID) != nil
 					attempted = true
 					authBlocked = n.authBannerSet(ctx)
@@ -1452,7 +1452,7 @@ func (n *Notifier) SendTest(ctx context.Context, samples bool) ([]TestMail, erro
 
 	alertsTo := Recipients(cfg, "alerts")
 	reportsTo := Recipients(cfg, "reports")
-	subj := Subject(cfg.FirmName, "INFO", false, "Test mail")
+	subj := Subject(cfg.FirmName, "INFO", false, "Test email")
 
 	var outcomes []TestMail
 	sendOne := func(list, sample string, to []string, s, html, text string) {
@@ -1468,10 +1468,10 @@ func (n *Notifier) SendTest(ctx context.Context, samples bool) ([]TestMail, erro
 	}
 
 	if equalStringSetsFold(alertsTo, reportsTo) {
-		sendOne("alerts+reports", "", alertsTo, subj, "<p>AAM Backup test mail.</p>", "AAM Backup test mail.")
+		sendOne("alerts+reports", "", alertsTo, subj, "<p>AAM Backup test email.</p>", "AAM Backup test email.")
 	} else {
-		sendOne("alerts", "", alertsTo, subj, "<p>AAM Backup test mail.</p>", "AAM Backup test mail.")
-		sendOne("reports", "", reportsTo, subj, "<p>AAM Backup test mail.</p>", "AAM Backup test mail.")
+		sendOne("alerts", "", alertsTo, subj, "<p>AAM Backup test email.</p>", "AAM Backup test email.")
+		sendOne("reports", "", reportsTo, subj, "<p>AAM Backup test email.</p>", "AAM Backup test email.")
 	}
 
 	if samples {

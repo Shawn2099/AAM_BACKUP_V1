@@ -90,7 +90,7 @@ func TestNTF010_RetryFailsDifferentKeyTwoMails(t *testing.T) {
 	if !anyContains(subjects, "Cannot reach Google Cloud") {
 		t.Errorf("no mail for the held CLD-01 incident; subjects=%v", subjects)
 	}
-	if !anyContains(subjects, "Google Cloud refused the login") {
+	if !anyContains(subjects, "Google Cloud did not accept the login") {
 		t.Errorf("no mail for CLD-03; subjects=%v", subjects)
 	}
 }
