@@ -1,6 +1,9 @@
 package guard
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 // Names Windows cannot hand to rclone (P159, experiment E4 in docs/experiments/2026-12-03_rclone_flags_trialbox.md).
 //
@@ -79,4 +82,36 @@ func UnsupportedNameError(level, msg, object string) bool {
 		return false
 	}
 	return UnsupportedName(object)
+}
+
+// LoggedName is one source name (as os.ReadDir gives it) in the form rclone v1.76.0 logs it and matches it in an
+// exclude rule: each byte that is not valid UTF-8 becomes U+FFFD. A lone surrogate comes from os.ReadDir as its
+// three WTF-8 bytes, so it becomes the three U+FFFD that UnsupportedName matches (#61, #97). A valid name is
+// returned as it is.
+func LoggedName(name string) string {
+	if utf8.ValidString(name) {
+		return name
+	}
+	var b strings.Builder
+	for i := 0; i < len(name); {
+		r, n := utf8.DecodeRuneInString(name[i:])
+		if r == utf8.RuneError && n == 1 {
+			b.WriteRune(utf8.RuneError)
+		} else {
+			b.WriteString(name[i : i+n])
+		}
+		i += n
+	}
+	return b.String()
+}
+
+// SkippedSourceName reports whether one source entry, by its own name as os.ReadDir gives it, is a bad name that the
+// nightly pass skips, so the weekly check must skip it too (#97): a name UnsupportedName matches in its logged form
+// (a final dot or space, a lone surrogate), or on a NAS (nas true) a file with a bare device name (#62). A folder
+// with a device name is not one (see UnsupportedName).
+func SkippedSourceName(name string, folder, nas bool) bool {
+	if UnsupportedName(LoggedName(name)) {
+		return true
+	}
+	return nas && !folder && ReservedDeviceName(name)
 }

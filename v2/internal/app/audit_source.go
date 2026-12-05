@@ -48,10 +48,11 @@ func toVerifyTimes(in map[string]source.TimeInfo) map[string]verify.TimeInfo {
 	return out
 }
 
-// auditOddNames lists the source names ending in a dot or a space as skip candidates, for the weekly check's
-// exclude list (P184). The same candidates the nightly rerun builds its list from.
-func auditOddNames(ctx context.Context, root string) ([]rclone.SkipCandidate, error) {
-	odd, err := source.OddNames(ctx, root)
+// auditOddNames lists the source bad names of this destination (source.OddNames: a final dot or space, a lone
+// surrogate, and on a NAS a file named NUL or another device name) as skip candidates, for the weekly check's
+// exclude list (P184, #97). The same names the nightly rerun skips.
+func auditOddNames(ctx context.Context, root string, nas bool) ([]rclone.SkipCandidate, error) {
+	odd, err := source.OddNames(ctx, root, nas)
 	if err != nil {
 		return nil, err
 	}

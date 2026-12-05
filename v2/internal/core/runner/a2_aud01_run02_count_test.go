@@ -105,7 +105,7 @@ func TestS4_AuditDifferencesCountReachesMail(t *testing.T) {
 				Config:  func() *config.Config { return cfg },
 				Now:     env.Clock.Now,
 				Log:     slog.New(slog.NewTextHandler(io.Discard, nil)),
-				OddNames: func(context.Context, string) ([]rclone.SkipCandidate, error) {
+				OddNames: func(context.Context, string, bool) ([]rclone.SkipCandidate, error) {
 					return nil, nil
 				},
 			})

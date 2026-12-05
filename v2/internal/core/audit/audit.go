@@ -150,9 +150,11 @@ type Deps struct {
 	Log     *slog.Logger
 	// Snapshots makes one source snapshot per occurrence (P118). Nil reads the drive itself.
 	Snapshots Snapshotter
-	// OddNames lists the source names ending in a dot or a space under root (P159). The weekly check skips them
-	// with the same exclude list as the nightly rerun (P184). Nil skips nothing.
-	OddNames func(ctx context.Context, root string) ([]rclone.SkipCandidate, error)
+	// OddNames lists the source names under root that the nightly pass skips as bad names (P159, #61, #62): names
+	// ending in a dot or a space or holding a lone surrogate, and on a NAS (nas true) a file with a bare device name
+	// such as NUL. The weekly check skips them with the same exclude list as the nightly rerun (P184). Nil skips
+	// nothing.
+	OddNames func(ctx context.Context, root string, nas bool) ([]rclone.SkipCandidate, error)
 }
 
 // occSnap is the snapshot of one occurrence, made at the first row that reaches the check.
@@ -427,7 +429,7 @@ func (j *Job) runRow(ctx context.Context, rw RowWriter, t target.Target, cfg *co
 		pass.Folder = plan.Folder.Dest
 	}
 	remote := t.Remote(pass)
-	excludeFile, excludeErr := j.writeOddExclude(ctx, src, runDir, extraExclude)
+	excludeFile, excludeErr := j.writeOddExclude(ctx, src, runDir, kind == rclone.KindSMB, extraExclude)
 	if excludeErr != nil {
 		if ctx.Err() != nil {
 			return "", true, j.abandon(ctx, rw, row)
@@ -719,13 +721,13 @@ func normKeys(m map[string]verify.TimeInfo) map[string]verify.TimeInfo {
 	return out
 }
 
-// writeOddExclude writes exclude.txt in the run folder for the source names ending in a dot or a space, built by
+// writeOddExclude writes exclude.txt in the run folder for the source bad names (Deps.OddNames), built by
 // rclone.BuildExcludeList like the rerun's list (P184), and returns its path ("" when there are none).
-func (j *Job) writeOddExclude(ctx context.Context, src, runDir string, extra []rclone.SkipCandidate) (string, error) {
+func (j *Job) writeOddExclude(ctx context.Context, src, runDir string, nas bool, extra []rclone.SkipCandidate) (string, error) {
 	var odd []rclone.SkipCandidate
 	if j.d.OddNames != nil {
 		var err error
-		if odd, err = j.d.OddNames(ctx, src); err != nil {
+		if odd, err = j.d.OddNames(ctx, src, nas); err != nil {
 			return "", err
 		}
 	}

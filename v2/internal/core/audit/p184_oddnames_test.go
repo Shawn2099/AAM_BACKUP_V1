@@ -71,3 +71,21 @@ func TestP184_AuditRealDifferenceAndNoOdd(t *testing.T) {
 		t.Fatalf("check argv without odd names = %v", calls)
 	}
 }
+
+// #97: a bare device name such as NUL is a bad name on a NAS only (#62: the share refuses it; the cloud takes it).
+// The weekly check asks for the bad names with its destination's kind, so the NAS check skips NUL and the cloud
+// check compares it.
+func TestW1FU_97_AuditOddNamesKnowsTheDestination(t *testing.T) {
+	for _, c := range []struct {
+		target string
+		nas    bool
+	}{{"nas", true}, {"cloud", false}} {
+		fx := newFixture(t, fixtureOpt{})
+		row := fx.addAuditRow(c.target, auditFY, 1, fx.deadline(6*time.Hour))
+		fx.checkRule(row, 0, cleanDiff)
+		fx.mustRun(row)
+		if len(fx.oddNAS) != 1 || fx.oddNAS[0] != c.nas {
+			t.Fatalf("%s: OddNames nas flags %v, want [%v]", c.target, fx.oddNAS, c.nas)
+		}
+	}
+}

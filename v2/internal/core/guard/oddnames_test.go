@@ -1,6 +1,9 @@
 package guard
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestUnsupportedName(t *testing.T) {
 	cases := []struct {
@@ -95,6 +98,39 @@ func TestUnsupportedNameError(t *testing.T) {
 	for _, c := range cases {
 		if got := UnsupportedNameError(c.level, c.msg, c.object); got != c.want {
 			t.Errorf("%s: UnsupportedNameError = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// #97: the weekly check's view of one source name (os.ReadDir form): what the nightly pass skips on that destination.
+func TestSkippedSourceName(t *testing.T) {
+	const sur = "\xed\xa0\x80" // a lone U+D800 as os.ReadDir returns it (WTF-8)
+	cases := []struct {
+		name         string
+		folder, nas  bool
+		want         bool
+		wantLoggedAs string
+	}{
+		{"a" + sur + "b.txt", false, false, true, "a���b.txt"},
+		{"d" + sur + "r", true, true, true, "d���r"},
+		{"two" + sur + sur, false, false, true, "two" + strings.Repeat("�", 6)},
+		{"one �.txt", false, true, false, "one �.txt"}, // a legal character
+		{"trailing dot.", false, false, true, "trailing dot."},
+		{"dir space ", true, false, true, "dir space "},
+		{"NUL", false, true, true, "NUL"},
+		{"nul", false, true, true, "nul"},
+		{"COM1", false, true, true, "COM1"},
+		{"NUL", false, false, false, "NUL"}, // the cloud takes it
+		{"Aux", true, true, false, "Aux"},   // a folder named so copies
+		{"CON.txt", false, true, false, "CON.txt"},
+		{"plain.txt", false, true, false, "plain.txt"},
+	}
+	for _, c := range cases {
+		if got := SkippedSourceName(c.name, c.folder, c.nas); got != c.want {
+			t.Errorf("SkippedSourceName(%q, folder %v, nas %v) = %v, want %v", c.name, c.folder, c.nas, got, c.want)
+		}
+		if got := LoggedName(c.name); got != c.wantLoggedAs {
+			t.Errorf("LoggedName(%q) = %q, want %q", c.name, got, c.wantLoggedAs)
 		}
 	}
 }
