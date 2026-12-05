@@ -37,7 +37,7 @@ func checkNowHandler(d ServerDeps) http.Handler {
 }
 
 func testMailHandler(d ServerDeps) http.Handler {
-	return checkHandler(d, "test_mail", "Send test mail", d.SendTestMail)
+	return checkHandler(d, "test_mail", "Send test email", d.SendTestMail)
 }
 
 func checkHandler(d ServerDeps, event, heading string, run func(context.Context) []setup.CheckResult) http.Handler {
@@ -49,7 +49,7 @@ func checkHandler(d ServerDeps, event, heading string, run func(context.Context)
 		}
 		if !checkBusy.TryLock() {
 			writeMessage(w, message{Code: http.StatusConflict, Title: heading + " is already running",
-				Lines: []string{"Another check is still running. Wait for it to finish and try again."}, LinkHref: "/settings", LinkText: "Back to the settings"})
+				Lines: []string{"Another check is still running. Wait until it ends. Then try again."}, LinkHref: "/settings", LinkText: "Back to the settings"})
 			return
 		}
 		defer checkBusy.Unlock()

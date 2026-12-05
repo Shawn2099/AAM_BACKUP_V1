@@ -72,7 +72,7 @@ func (g *loginGate) attemptFrom(remote, adminHash, viewerHash, pw, next string, 
 	}
 	// Step 1: an empty or oversize password is refused before any verification or sleep.
 	if pw == "" || len(pw) > password.PasswordMaxLength {
-		return loginResult{Status: http.StatusBadRequest, Message: "Enter the password."}
+		return loginResult{Status: http.StatusBadRequest, Message: "Type the password."}
 	}
 
 	role, outcome := g.gated(adminHash, viewerHash, pw)
@@ -90,7 +90,7 @@ func (g *loginGate) attemptFrom(remote, adminHash, viewerHash, pw, next string, 
 		return loginResult{Status: http.StatusSeeOther, Role: role, Claims: claims, Location: safeNext(next)}
 	case outcomeBusy:
 		log.Warn("login", "outcome", outcomeBusy)
-		return loginResult{Status: http.StatusServiceUnavailable, Message: "Too many sign-in attempts at once. Wait a few seconds and try again."}
+		return loginResult{Status: http.StatusServiceUnavailable, Message: "Too many users try to log in at the same time. Wait a few seconds. Then try again."}
 	case outcomeHashError:
 		log.Error("login", "outcome", outcomeHashError)
 	default:

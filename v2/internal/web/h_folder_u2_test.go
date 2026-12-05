@@ -273,7 +273,7 @@ func TestU2_SettingsUseSourcePrefillsButSavesNothing(t *testing.T) {
 	e := u2Env(t)
 	rec := e.get(t, hdAdmin, "/settings?use_source="+url.QueryEscape(root))
 	body := rec.Body.String()
-	if rec.Code != 200 || !shInputRe("source.path", root).MatchString(body) || !strings.Contains(body, "press Save settings") {
+	if rec.Code != 200 || !shInputRe("source.path", root).MatchString(body) || !strings.Contains(body, "Press &#34;Save settings&#34;") {
 		t.Fatalf("source not prefilled (code %d):\n%s", rec.Code, body)
 	}
 	if !strings.Contains(body, `href="/settings/folder"`) {
@@ -285,7 +285,7 @@ func TestU2_SettingsUseSourcePrefillsButSavesNothing(t *testing.T) {
 	for _, bad := range []string{`\\srv\share`, `C:\x\..\y`, filepath.Join(root, "nope")} {
 		rec = e.get(t, hdAdmin, "/settings?use_source="+url.QueryEscape(bad))
 		b := rec.Body.String()
-		if !strings.Contains(b, "The folder was not used") || shInputRe("source.path", bad).MatchString(b) {
+		if !strings.Contains(b, "AAM did not use the folder") || shInputRe("source.path", bad).MatchString(b) {
 			t.Errorf("bad folder %q was not refused:\n%s", bad, b)
 		}
 	}

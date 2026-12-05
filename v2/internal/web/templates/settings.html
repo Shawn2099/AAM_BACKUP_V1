@@ -2,12 +2,12 @@
 <h1>Settings</h1>
 {{if .Notice}}<p class="done" role="status">{{.Notice}}{{if .NoticeRestart}} <a href="#restart">Go to Restart</a>{{end}}</p>
 {{if .NoticeRestart}}<form method="post" action="/settings/restart" class="inline-restart">
-<button type="submit">Restart the service now</button>
+<button type="submit">Restart AAM now</button>
 </form>
 {{end}}{{end}}{{range .Errors}}<p class="error" role="alert">{{.}}</p>
 {{end}}{{range .Warnings}}<p class="note">{{.}}</p>
 {{end}}<div class="settings-page">
-<p class="muted">Each control only offers values that work. Nothing is saved unless every field is correct. A field that says it needs a restart takes effect only after you save and then restart the service (Restart, at the end of this page).</p>
+<p class="muted">Each control offers only values that work. AAM saves nothing unless every field is correct. Some fields say that they need a restart. A change in these fields starts to work only after you save and restart AAM. The Restart section is at the end of this page.</p>
 <form method="post" action="/settings">
 {{range .Groups}}<section id="g-{{.ID}}" aria-labelledby="g-{{.ID}}-title">
 <h2 id="g-{{.ID}}-title">{{.Title}}</h2>
@@ -18,7 +18,7 @@
 <div class="sched" role="group" aria-labelledby="f-{{.Key}}-label">
 <div><label for="f-{{.Key}}-kind">How often</label>
 <select id="f-{{.Key}}-kind" name="{{.Key}}.kind">{{if .Sched.NoKind}}<option value="" selected>Choose...</option>{{end}}{{range .Sched.Kinds}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
-<div><label for="f-{{.Key}}-day">Day (weekly or monthly)</label>
+<div><label for="f-{{.Key}}-day">Day (for weekly or monthly)</label>
 <select id="f-{{.Key}}-day" name="{{.Key}}.day"><option value=""{{if .Sched.NoDay}} selected{{end}}>Not used</option><optgroup label="Day of the week">{{range .Sched.Weekdays}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</optgroup><optgroup label="Day of the month">{{range .Sched.MonthDays}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</optgroup></select></div>
 <div><label for="f-{{.Key}}-time">Time</label>
 <input id="f-{{.Key}}-time" type="time" name="{{.Key}}.time" value="{{.Sched.Time}}"></div>
@@ -31,7 +31,7 @@
 {{else if eq .Kind "date"}}<input id="f-{{.Key}}" type="date" name="{{.Key}}" value="{{.Value}}" min="{{.Min}}" max="{{.Max}}">
 {{else}}<input id="f-{{.Key}}" type="text" name="{{.Key}}" value="{{.Value}}">
 {{end}}{{end}}{{if .Hint}}<p class="hint">{{.Hint}}</p>
-{{end}}{{if eq .Key "source.path"}}<p class="hint"><a href="/settings/folder">Browse for a folder</a> (unsaved changes on this page are lost)</p>
+{{end}}{{if eq .Key "source.path"}}<p class="hint"><a href="/settings/folder">Browse for a folder</a>. Save your changes first. AAM loses the changes that you did not save.</p>
 {{end}}{{range .Warnings}}<p class="note">{{.}}</p>
 {{end}}{{range .Problems}}<p class="error" role="alert">{{.}}</p>
 {{end}}</div>
@@ -44,14 +44,14 @@
 <p>Status: {{if .SMTPSet}}<span>set</span>{{else}}<span>not set</span>{{end}}</p>
 <form method="post" action="/settings/secret" class="stack">
 <input type="hidden" name="name" value="smtp_password">
-<label for="smtp-value">New app password (spaces are removed)</label>
+<label for="smtp-value">New app password (AAM removes the spaces)</label>
 <input id="smtp-value" type="password" name="value" autocomplete="off">
 <button type="submit">Save app password</button>
 </form>
 </section>
 
 {{if .NASShown}}<section id="nas" aria-labelledby="nas-secret-title">
-<h2 id="nas-secret-title">Office NAS password</h2>
+<h2 id="nas-secret-title">NAS password</h2>
 <p>Status: {{if .NASSet}}<span>set</span>{{else}}<span>not set</span>{{end}}</p>
 <form method="post" action="/settings/secret" class="stack">
 <input type="hidden" name="name" value="nas_password">
@@ -62,7 +62,7 @@
 </section>
 {{end}}
 <section id="cloud" aria-labelledby="cloud-secret-title">
-<h2 id="cloud-secret-title">Google Cloud service-account key</h2>
+<h2 id="cloud-secret-title">Google Cloud key (service-account key)</h2>
 <p>Status: {{if .GCSSet}}<span>set</span>{{else}}<span>not set</span>{{end}}</p>
 <form method="post" action="/settings/secret" enctype="multipart/form-data" class="stack">
 <input type="hidden" name="name" value="gcs_key_json">
@@ -74,7 +74,7 @@
 
 <section id="passwords" aria-labelledby="passwords-title">
 <h2 id="passwords-title">Passwords</h2>
-<p class="muted">Changing a password signs everyone out, including this session.</p>
+<p class="muted">When you change a password, AAM logs out all users. This includes you.</p>
 <form method="post" action="/settings/password" class="stack">
 <label for="pw-which">Password to change</label>
 <select id="pw-which" name="which">
@@ -95,19 +95,19 @@
 </section>
 <section id="checks" aria-labelledby="checks-title">
 <h2 id="checks-title">Check the connections</h2>
-<p class="muted">Tests the office NAS and the Google Cloud bucket with the saved settings (each test takes up to 20 seconds), or sends one test mail. Nothing is changed or saved.</p>
+<p class="muted">Press "Check now" to test the connection to the NAS and to the cloud with the saved settings. Each test takes up to 20 seconds. Press "Send test email" to send one test email. These buttons do not change or save anything.</p>
 <form method="post" action="/settings/check" class="stack">
 <button type="submit">Check now</button>
 </form>
 <form method="post" action="/settings/testmail" class="stack">
-<button type="submit">Send test mail</button>
+<button type="submit">Send test email</button>
 </form>
 </section>
 <section id="restart" aria-labelledby="restart-title">
 <h2 id="restart-title">Restart</h2>
-<p class="muted">Restarts the AAM service. A running backup blocks the restart.</p>
+<p class="muted">This restarts AAM. If a backup is running, AAM does not restart. Wait for the backup to end.</p>
 <form method="post" action="/settings/restart" class="stack">
-<button type="submit">Restart the service</button>
+<button type="submit">Restart AAM</button>
 </form>
 </section>
 </div>

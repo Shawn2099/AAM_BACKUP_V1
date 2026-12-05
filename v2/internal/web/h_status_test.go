@@ -16,7 +16,7 @@ package web
 //            superseded link, run_dir as text, locked paths cap (s6.9)
 // Also here, because the existing copies are skipped or deferred:
 //   WEB-429  the status page as a component (equivalent of the skipped test in view_attention_test.go;
-//            its expectation "Yes, but something needs attention." contradicts s6.7.1, see the report)
+//            its expectation "Yes, but something needs your attention. Read the rows below." contradicts s6.7.1, see the report)
 //   WEB-227  refresh tags of F39 for /status, /runs and /runs/{id} (the rest of WEB-227 is in
 //            server_test.go and stays deferred)
 //
@@ -357,9 +357,9 @@ func TestWEB707_StatusSectionOrder(t *testing.T) {
 	hstWantCode(t, rec, "/status", http.StatusOK)
 	body := rec.Body.String()
 	order := []string{
-		"Mail could not be sent since",
+		"AAM could not send email since",
 		"Am I protected?",
-		"Use this as the backup target",
+		"Use this destination",
 		"Copying",
 		`href="/runs?target=cloud"`,
 		"Last updated",
@@ -395,7 +395,7 @@ func TestWEB708_StatusSnapshotWiring(t *testing.T) {
 		attIncident(t, e.env, attInc("blocked", "ACTION", faults.CodeSRC03, "cloud", hstPrevFY, "G1"))
 		rec := hstGet(t, e, "/status")
 		hstWantCode(t, rec, "/status", http.StatusOK)
-		hstWantContains(t, rec.Body.String(), "Retire this folder (keep the backup)", src+`\`+hstPrevFY)
+		hstWantContains(t, rec.Body.String(), "Stop backing up this folder (keep the backup)", src+`\`+hstPrevFY)
 	})
 
 	t.Run("first_use_writes_fy_state", func(t *testing.T) {
@@ -415,7 +415,7 @@ func TestWEB708_StatusSnapshotWiring(t *testing.T) {
 		e := hstEnv(t, cfg, srvNow.Add(-48*time.Hour))
 		rec := hstGet(t, e, "/status")
 		hstWantCode(t, rec, "/status", http.StatusOK)
-		hstWantContains(t, rec.Body.String(), "FY25-26: not backed up by the program (old years are archived by hand).")
+		hstWantContains(t, rec.Body.String(), "FY25-26: AAM does not back up this folder. Someone copies old years by hand.")
 		hstWantAbsent(t, rec.Body.String(), "backup kept", "Whole drive")
 		hstWantAbsent(t, rec.Body.String(), "FY25-26 (last year)")
 		if got, _ := hstSetting(t, e.env, store.KeyFYState("cloud", hstPrevFY)); got != "retired" {
@@ -491,7 +491,7 @@ func TestWEB709_RunsList(t *testing.T) {
 		t.Errorf("runs list ids: got %d ids %v..., want the newest 200 newest first (first %d, last %d)",
 			len(got), hstFirstN(got, 3), want[0], want[len(want)-1])
 	}
-	hstWantContains(t, body, "weekly_audit", "Failed", vwFaultTitle(t, faults.CodeSRC02), vwFY, "Scheduled")
+	hstWantContains(t, body, "Weekly check", "Failed", vwFaultTitle(t, faults.CodeSRC02), vwFY, "Scheduled")
 	if refresh := hstRefreshContents(body); len(refresh) != 0 {
 		t.Errorf("runs list has refresh tags %v, want none (s6.8)", refresh)
 	}
@@ -586,7 +586,7 @@ func TestWEB711_RunDetailID(t *testing.T) {
 // verdicts with the code title, plan, deletes held, locked paths, unknown fields ignored, the fault
 // block (title, what, risk, steps), the catch-up note (strictly more than CatchupThreshold after the
 // schedule, trigger scheduled only), superseded_by as a link, run_dir as text and no file link.
-// An unreadable detail_json shows "details unreadable" and the rest of the page.
+// An unreadable detail_json shows "AAM could not read the details of this run." and the rest of the page.
 func TestWEB712_RunDetailContent(t *testing.T) {
 	cfg, _ := hstConfig(t, "fy", true)
 	e := hstEnv(t, cfg, srvNow.Add(-48*time.Hour))
@@ -644,7 +644,7 @@ func TestWEB712_RunDetailContent(t *testing.T) {
 		hstWantContains(t, body,
 			status.Label(status.Partial, "errors", 0),
 			vwFaultTitle(t, faults.CodeRUN02),
-			"Catch-up run",
+			"This backup started more than 5 minutes after its planned time",
 			"1234", "567", "8189", "4545", "6006", "7777", "1200", "Old Scans", "555",
 			"Ledger 2026.xlsx", "Cash Book.xls",
 			"4217", "web:admin",
@@ -665,13 +665,13 @@ func TestWEB712_RunDetailContent(t *testing.T) {
 	t.Run("unreadable_detail", func(t *testing.T) {
 		rec := hstGet(t, e, fmt.Sprintf("/runs/%d", c))
 		hstWantCode(t, rec, fmt.Sprintf("/runs/%d", c), http.StatusOK)
-		hstWantContains(t, rec.Body.String(), "details unreadable", vwFaultTitle(t, faults.CodeSRC02), status.Label(status.Failed, "", 0))
+		hstWantContains(t, rec.Body.String(), "AAM could not read the details of this run.", vwFaultTitle(t, faults.CodeSRC02), status.Label(status.Failed, "", 0))
 	})
 	t.Run("catch_up_note_boundary", func(t *testing.T) {
 		for _, id := range []int64{d, m} {
 			rec := hstGet(t, e, fmt.Sprintf("/runs/%d", id))
 			hstWantCode(t, rec, fmt.Sprintf("/runs/%d", id), http.StatusOK)
-			hstWantAbsent(t, rec.Body.String(), "Catch-up run")
+			hstWantAbsent(t, rec.Body.String(), "This backup started more than 5 minutes after its planned time")
 		}
 	})
 	t.Run("locked_paths_cap", func(t *testing.T) {
@@ -725,7 +725,7 @@ func TestWEB227_StatusAndRunRefreshTags(t *testing.T) {
 // boxes per enabled target, each linking to /runs?target=<t>. The cloud target block is an ACTION
 // incident, so the hero is red (s6.7.1 "an open incident of kind ACTION raises the colour to red").
 // This replaces the skipped TestWEB429_StatusPageComponent in view_attention_test.go, whose
-// "Yes, but something needs attention." contradicts that rule.
+// "Yes, but something needs your attention. Read the rows below." contradicts that rule.
 func TestWEB429_StatusPageSeededComponent(t *testing.T) {
 	cfg, _ := hstConfig(t, "fy", true)
 	e := hstEnv(t, cfg, srvNow.Add(-48*time.Hour))
@@ -742,11 +742,11 @@ func TestWEB429_StatusPageSeededComponent(t *testing.T) {
 	body := rec.Body.String()
 	hstWantContains(t, body,
 		"Am I protected?",
-		"No. Action needed.",
-		"Use this as the backup target",
+		"No. You must do something. Read the rows below.",
+		"Use this destination",
 		"Last updated 13:30:00",
 		buildinfo.Version,
-		"FY25-26: not backed up by the program (old years are archived by hand).",
+		"FY25-26: AAM does not back up this folder. Someone copies old years by hand.",
 	)
 	for _, tg := range []string{"cloud", "nas"} {
 		if n := strings.Count(body, `href="/runs?target=`+tg+`"`); n != 30 {

@@ -446,7 +446,7 @@ func TestINT_WEB001_ViewerPasswordGetsViewerRole(t *testing.T) {
 	if adm.Code != http.StatusForbidden {
 		t.Errorf("GET /settings with viewer session: status %d, want 403", adm.Code)
 	}
-	if !strings.Contains(adm.Body, "This needs the admin password") {
+	if !strings.Contains(adm.Body, "You need the admin password") {
 		t.Errorf("GET /settings with viewer session: body lacks the admin notice")
 	}
 }
@@ -581,7 +581,7 @@ func TestINT_WEB002_CrossSiteFormsAreRefused(t *testing.T) {
 	if r.Code != http.StatusForbidden {
 		t.Errorf("cross-site POST /login: status %d, want 403", r.Code)
 	}
-	if !strings.Contains(r.Body, "Request refused") {
+	if !strings.Contains(r.Body, "AAM did not accept the request") {
 		t.Errorf("cross-site POST /login: body lacks the refusal title")
 	}
 	if got := intWebSetCookie(r); got != "" {

@@ -80,8 +80,8 @@ func runsHandler(d ServerDeps) http.Handler {
 			if !slices.Contains(names, t) {
 				writeMessage(w, message{
 					Code:     http.StatusBadRequest,
-					Title:    "Unknown target",
-					Lines:    []string{"Show all targets, or one of the targets in the configuration."},
+					Title:    "Unknown destination",
+					Lines:    []string{"Show all destinations, or one destination from the settings."},
 					LinkHref: "/runs",
 					LinkText: "Show all runs",
 				})
@@ -97,9 +97,9 @@ func runsHandler(d ServerDeps) http.Handler {
 		}
 
 		page := runsPage{layoutData: layoutData{Title: "Runs", Nav: navFor(roleOf(ctx))}}
-		page.Filters = append(page.Filters, runsFilter{Label: "All targets", Href: "/runs"})
+		page.Filters = append(page.Filters, runsFilter{Label: "All destinations", Href: "/runs"})
 		for _, n := range names {
-			page.Filters = append(page.Filters, runsFilter{Label: n, Href: targetFilterHref(n)})
+			page.Filters = append(page.Filters, runsFilter{Label: destShort(n), Href: targetFilterHref(n)})
 		}
 		for _, run := range runs {
 			page.Rows = append(page.Rows, runRowOf(run))
@@ -121,8 +121,8 @@ func runRowOf(r store.Run) runRow {
 	catchup := r.StartedAt != nil && status.IsCatchup(r.Trigger, r.ScheduledFor, *r.StartedAt)
 	row := runRow{
 		ID:        r.ID,
-		Job:       r.Job,
-		Target:    r.Target,
+		Job:       capFirst(jobWord(r.Job)),
+		Target:    destShort(r.Target),
 		FY:        r.FY,
 		Trigger:   status.TriggerLabel(r.Trigger, derefStr(r.Reason), catchup),
 		Scheduled: formatIST(r.ScheduledFor),
@@ -331,7 +331,7 @@ func runPageOf(run store.Run, nav []navItem) runPage {
 		ID:          run.ID,
 		StatusLabel: runLabel(run, d),
 		Cat:         "cat-" + string(status.Category(status.Status(run.Status))),
-		Summary:     joinParts(run.Job, run.Target, run.FY),
+		Summary:     capFirst(jobWord(run.Job)) + " for " + destName(run.Target) + queuedFY(run.FY),
 		Catchup:     run.StartedAt != nil && status.IsCatchup(run.Trigger, run.ScheduledFor, *run.StartedAt),
 		Unreadable:  !readable,
 		Columns:     runColumns(run),
@@ -396,13 +396,13 @@ func planRows(dj runJSON) ([]kv, []string) {
 	}
 	p := dj.Plan
 	rows := []kv{
-		{"Raw count", strconv.FormatInt(p.Raw, 10)},
-		{"Moves", strconv.FormatInt(p.Moves, 10)},
-		{"Real deletes", strconv.FormatInt(p.Real, 10)},
-		{"Allowance", strconv.FormatInt(p.Allowance, 10)},
+		{"Changes found (all)", strconv.FormatInt(p.Raw, 10)},
+		{"Moved files", strconv.FormatInt(p.Moves, 10)},
+		{"Files to delete", strconv.FormatInt(p.Real, 10)},
+		{"Deletions that AAM allows", strconv.FormatInt(p.Allowance, 10)},
 		{"Already deleted", strconv.FormatInt(p.AlreadyDeleted, 10)},
-		{"Maximum deletes", strconv.FormatInt(p.MaxDelete, 10)},
-		{"Cap from a decision", strconv.FormatInt(p.DecisionCap, 10)},
+		{"Most deletions allowed", strconv.FormatInt(p.MaxDelete, 10)},
+		{"Limit from your decision", strconv.FormatInt(p.DecisionCap, 10)},
 	}
 	var folders []string
 	for _, f := range p.TopFolders {
@@ -415,26 +415,26 @@ func planRows(dj runJSON) ([]kv, []string) {
 func otherRows(dj runJSON) []kv {
 	var rows []kv
 	if dj.Verify != nil {
-		rows = append(rows, kv{"Verify", orText(dj.Verify.Result)})
+		rows = append(rows, kv{"Check of the copy", orText(dj.Verify.Result)})
 	}
 	if dj.Transport != nil {
-		rows = append(rows, kv{"Transport", orText(dj.Transport.Status)})
+		rows = append(rows, kv{"Network", orText(dj.Transport.Status)})
 	}
 	if dj.Killed != nil {
 		v := yesNo(dj.Killed.Killed)
 		if dj.Killed.Reason != "" {
 			v += " (" + dj.Killed.Reason + ")"
 		}
-		rows = append(rows, kv{"Stopped by kill", v})
+		rows = append(rows, kv{"Stopped by force", v})
 	}
 	if dj.ExitCode != nil {
 		rows = append(rows, kv{"Exit code", strconv.FormatInt(*dj.ExitCode, 10)})
 	}
 	if dj.Shutdown != nil {
-		rows = append(rows, kv{"Shutdown requested", yesNo(dj.Shutdown.Requested)})
+		rows = append(rows, kv{"Turn-off requested", yesNo(dj.Shutdown.Requested)})
 	}
 	if dj.FirstUpload != nil {
-		rows = append(rows, kv{"First upload", faults.FormatBytes(dj.FirstUpload.BytesDone) + " of " +
+		rows = append(rows, kv{"First copy", faults.FormatBytes(dj.FirstUpload.BytesDone) + " of " +
 			faults.FormatBytes(dj.FirstUpload.BytesTotal)})
 	}
 	if dj.MissedCount != nil {
@@ -475,20 +475,20 @@ func auditRows(a auditJSON, runDir string) (rows []kv, files []string, more int,
 		return rows, nil, 0, ""
 	}
 	if runDir == "" {
-		return rows, nil, 0, "The list of files is not available: this run has no run folder."
+		return rows, nil, 0, "The list of files is not available. This run has no run folder."
 	}
 	path := filepath.Join(runDir, "diff.txt")
 	f, err := os.Open(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return rows, nil, 0, "The list of files is no longer on the server (run folders are kept for 90 days)."
+			return rows, nil, 0, "The list of files is not on the main server now. AAM keeps run folders for 90 days."
 		}
-		return rows, nil, 0, "The list of files could not be read: " + path
+		return rows, nil, 0, "AAM could not read the list of files: " + path
 	}
 	defer func() { _ = f.Close() }()
 	first, total, err := rclone.FirstDifferences(f, AuditFilesCap)
 	if err != nil {
-		return rows, nil, 0, "The list of files could not be read: " + path
+		return rows, nil, 0, "AAM could not read the list of files: " + path
 	}
 	for _, e := range first {
 		files = append(files, e.Path+" ("+diffSymText(e.Sym)+")")
@@ -515,31 +515,31 @@ func diffSymText(sym byte) string {
 func runColumns(r store.Run) []kv {
 	return []kv{
 		{"Run number", strconv.FormatInt(r.ID, 10)},
-		{"Job", r.Job},
-		{"Target", r.Target},
+		{"Job", capFirst(jobWord(r.Job))},
+		{"Destination", destShort(r.Target)},
 		{"Financial year", orText(r.FY)},
-		{"Order in the pass", strconv.Itoa(r.PassOrder)},
+		{"Order in the group", strconv.Itoa(r.PassOrder)},
 		{"Trigger", status.TriggerLabel(r.Trigger, derefStr(r.Reason), r.StartedAt != nil && status.IsCatchup(r.Trigger, r.ScheduledFor, *r.StartedAt))},
 		{"Reason", orText(derefStr(r.Reason))},
 		{"Scheduled for", formatIST(r.ScheduledFor)},
-		{"Queued at", formatIST(r.EnqueuedAt)},
-		{"Not before", timePtrText(r.NotBefore)},
-		{"Deadline", timePtrText(r.DeadlineAt)},
+		{"Waiting since", formatIST(r.EnqueuedAt)},
+		{"Earliest start", timePtrText(r.NotBefore)},
+		{"Time limit ends", timePtrText(r.DeadlineAt)},
 		{"Status", runLabel(r, parseDetail(r.DetailJSON))},
 		{"Status reason", orText(derefStr(r.StatusReason))},
 		{"Phase", orText(r.Phase)},
 		{"Mode", orText(derefStr(r.Mode))},
 		{"Started", timePtrText(r.StartedAt)},
-		{"Sync started", timePtrText(r.SyncStartedAt)},
+		{"Copy started", timePtrText(r.SyncStartedAt)},
 		{"Ended", timePtrText(r.EndedAt)},
 		{"Boot ID", orText(derefStr(r.BootID))},
 		{"Process ID", int64PtrText(r.PID)},
-		{"App version", orText(r.AppVersion)},
+		{"AAM version", orText(r.AppVersion)},
 		{"rclone version", orText(derefStr(r.RcloneVersion))},
 		{"Files copied", int64PtrText(r.FilesTransferred)},
 		{"Bytes copied", bytesPtrText(r.BytesTransferred)},
 		{"Files deleted", int64PtrText(r.FilesDeleted)},
-		{"Planned deletes", int64PtrText(r.PlannedDeletes)},
+		{"Planned deletions", int64PtrText(r.PlannedDeletes)},
 		{"Files in the backup", int64PtrText(r.DestFiles)},
 		{"Errors", int64PtrText(r.Errors)},
 		{"Fault code", orText(derefStr(r.FaultCode))},

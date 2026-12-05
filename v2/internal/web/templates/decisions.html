@@ -1,7 +1,7 @@
 {{define "body"}}
 <h1>Decisions</h1>
 <section aria-labelledby="open-title">
-<h2 id="open-title">Waiting for you</h2>
+<h2 id="open-title">Waiting for your decision</h2>
 {{range .Prompts}}<article class="prompt">
 <h3>{{.Heading}}</h3>
 {{if .Scope}}<p class="muted">{{.Scope}}</p>
@@ -17,16 +17,16 @@
 <input type="hidden" name="run_now" value="{{.RunNow}}">
 <button type="submit">{{.Text}}</button>
 </form>
-{{end}}{{if and .Buttons (not $.Admin)}}<p class="muted">(admin password needed)</p>
+{{end}}{{if and .Buttons (not $.Admin)}}<p class="muted">(Log in with the admin password to press this button.)</p>
 {{end}}</article>
-{{else}}<p class="muted">Nothing is waiting for a decision.</p>
+{{else}}<p class="muted">No decision is waiting.</p>
 {{end}}</section>
 <section aria-labelledby="history-title">
 <h2 id="history-title">Last 30 days</h2>
 {{if .History}}<div class="table-wrap">
 <table class="history">
 <thead>
-<tr><th scope="col">Decision</th><th scope="col">Target</th><th scope="col">FY</th><th scope="col">Created by</th><th scope="col">Created</th><th scope="col">State</th></tr>
+<tr><th scope="col">Decision</th><th scope="col">Destination</th><th scope="col">FY</th><th scope="col">Created by</th><th scope="col">Created</th><th scope="col">State</th></tr>
 </thead>
 <tbody>
 {{range .History}}<tr>
