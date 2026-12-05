@@ -16,6 +16,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -48,6 +49,9 @@ type lbState struct {
 	RetKnown bool                 `json:"ret_known"`
 	LastReal string               `json:"last_real_update"`
 	Seeded   map[string]bool      `json:"seeded"`
+	// NASNotGood: the last nas backup occurrence did not have all passes good, so AAM left the NAS on (GO-SPY-01
+	// awake rule of the whole-drive lane). Kept here so it carries over a resume.
+	NASNotGood bool `json:"nas_not_good,omitempty"`
 }
 
 type lbMailRow struct {
@@ -424,7 +428,15 @@ func (l *lbLane) instant(evs []livebox.Event, limit time.Time) error {
 	}
 	wake, shut := 0, 0
 	prevUDP := false
+	foundAwake, probed := false, false
+	nasAddr := net.JoinHostPort(e.BoxIP, "445")
 	for _, c := range calls {
+		// The first probe of the NAS before any magic packet tells whether the occurrence found it awake.
+		if !probed && c.Surface == "SendUDP" {
+			probed = true
+		} else if !probed && c.Surface == "Dial" && c.Name == nasAddr {
+			probed, foundAwake = true, strings.HasPrefix(c.Result, "awake:")
+		}
 		l.spyRows = append(l.spyRows, map[string]any{"day": l.dayKey, "at": c.At.Format(time.RFC3339), "surface": c.Surface, "name": c.Name, "args": c.Args, "result": c.Result})
 		switch {
 		case c.Surface == "SendUDP" && strings.HasPrefix(c.Result, "magic packet"):
@@ -462,10 +474,14 @@ func (l *lbLane) instant(evs []livebox.Event, limit time.Time) error {
 		}
 		occ := livebox.NASOccurrence{
 			Job: ev.Job, Target: "nas", Day: l.dayKey, ShutdownAfterBackup: e.Cfg.NAS.ShutdownAfterBackup,
-			WokeByUs: wake > 0, WakeCalls: wake, ShutdownCalls: shut,
+			WokeByUs: wake > 0, WakeCalls: wake, ShutdownCalls: shut, FoundAwake: foundAwake,
 		}
 		for _, r := range rows {
 			occ.PassStatuses = append(occ.PassStatuses, r.Status)
+		}
+		if ev.Job == livebox.JobBackup {
+			occ.AfterNotGood = l.st.NASNotGood
+			l.st.NASNotGood = !livebox.AllPassesGood(ev.Job, occ.PassStatuses)
 		}
 		l.nasOccs = append(l.nasOccs, occ)
 	}
@@ -614,7 +630,7 @@ func (l *lbLane) endOfDay() error {
 
 	// Spies, logs, lock, orphans.
 	l.add(
-		livebox.CheckNASOccurrences("GO-SPY-01", livebox.JobBackup, l.spyOccs()),
+		l.spyCheck01(),
 		livebox.CheckNASOccurrences("GO-SPY-03", livebox.JobWeeklyAudit, l.nasOccs),
 		livebox.CheckWakePerPass(l.nasOccs),
 		livebox.CheckNASCallScope(l.nasCalls),

@@ -454,7 +454,7 @@ func (l *lbLane) endOfWholeDay(sc lbWholeScn) error {
 		return err
 	}
 	l.add(
-		livebox.CheckNASOccurrences("GO-SPY-01", livebox.JobBackup, l.wholeOccs()),
+		l.spyCheck01(),
 		livebox.CheckWakePerPass(l.nasOccs),
 		livebox.CheckNASCallScope(l.nasCalls),
 		livebox.CheckLockAbsent(e.Paths.Lock()),
@@ -531,26 +531,13 @@ func (l *lbLane) wholeTreeChecks(sc lbWholeScn) error {
 	return nil
 }
 
-// wholeOccs is the NAS occurrence list for GO-SPY-01 without the night after a blocked night: a blocked pass is not a
-// good one, so AAM does not shut the NAS down, and the next occurrence finds it awake (WokeByUs false) and has
-// nothing to wake. That is the rule working, not a missed wake.
-func (l *lbLane) wholeOccs() []livebox.NASOccurrence {
-	var out []livebox.NASOccurrence
-	for _, o := range l.nasOccs {
-		// l.nasOccs holds the day's occurrences only, so "after a blocked night" is the day number.
-		if o.Job == livebox.JobBackup && l.dayIdx > lbWholeSwitchDay && !o.WokeByUs && o.WakeCalls == 0 {
-			continue
-		}
-		out = append(out, o)
-	}
-	return out
-}
-
-// spyOccs is the NAS occurrence list the spy oracles judge: all of them, but in whole-drive mode without the
-// occurrences that found the NAS still awake after a blocked night.
-func (l *lbLane) spyOccs() []livebox.NASOccurrence {
+// spyCheck01 is GO-SPY-01. The FY lane judges every nas backup occurrence with CheckNASOccurrences. The whole-drive
+// lane also judges every one, with the awake rule (docs/DECISIONS.md): its blocked nights are not good, so AAM does not
+// shut the NAS down, and the next night finds it answering on port 445; that occurrence must call wake 0 times and
+// shutdown 0 times. Every other occurrence gets the normal judgement.
+func (l *lbLane) spyCheck01() livebox.Check {
 	if l.conf.Mode == "whole_drive" {
-		return l.wholeOccs()
+		return livebox.CheckNASOccurrencesAwakeRule("GO-SPY-01", livebox.JobBackup, l.nasOccs)
 	}
-	return l.nasOccs
+	return livebox.CheckNASOccurrences("GO-SPY-01", livebox.JobBackup, l.nasOccs)
 }

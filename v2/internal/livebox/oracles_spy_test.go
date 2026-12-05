@@ -33,6 +33,42 @@ func oraSpyWriteCommands(t *testing.T, runLogs, run string, argvs ...[]string) {
 	}
 }
 
+// TestLBORA26NASAwakeRule covers CheckNASOccurrencesAwakeRule (GO-SPY-01 of the whole-drive lane): only an occurrence
+// after a non-good night that found the NAS awake on 445 is held to wake 0 and shutdown 0; every other one gets the
+// normal judgement.
+func TestLBORA26NASAwakeRule(t *testing.T) {
+	occ := func(afterNotGood, foundAwake bool, wake, shutdown int) []NASOccurrence {
+		return []NASOccurrence{{Job: "backup", Target: "nas", Day: "2026-12-01", PassStatuses: []string{string(status.Success)},
+			ShutdownAfterBackup: true, WokeByUs: wake > 0, WakeCalls: wake, ShutdownCalls: shutdown,
+			AfterNotGood: afterNotGood, FoundAwake: foundAwake}}
+	}
+	cases := []struct {
+		name                     string
+		afterNotGood, foundAwake bool
+		wake, shutdown           int
+		want                     string
+	}{
+		{"awake_after_blocked_no_calls", true, true, 0, 0, Pass},
+		{"awake_after_blocked_wrong_shutdown", true, true, 0, 1, Fail},
+		{"awake_after_blocked_needless_wake", true, true, 1, 0, Fail},
+		{"asleep_after_blocked_missed_wake", true, false, 0, 0, Fail},
+		{"asleep_after_blocked_normal", true, false, 1, 1, Pass},
+		{"after_good_missed_wake", false, false, 0, 0, Fail},        // the old wholeOccs dropped this one
+		{"after_good_found_awake_no_wake", false, true, 0, 0, Fail}, // not exempt: a good night shuts the NAS down
+		{"after_good_normal", false, false, 1, 1, Pass},
+		{"after_good_normal_missing_shutdown", false, false, 1, 0, Fail},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := CheckNASOccurrencesAwakeRule("GO-SPY-01", "backup", occ(tc.afterNotGood, tc.foundAwake, tc.wake, tc.shutdown))
+			oraWantVerdict(t, c, tc.want)
+		})
+	}
+	// The FY lane's CheckNASOccurrences ignores the new fields.
+	oraWantVerdict(t, CheckNASOccurrences("GO-SPY-01", "backup", occ(true, true, 0, 0)), Fail)
+	oraWantVerdict(t, CheckNASOccurrences("GO-SPY-01", "backup", occ(true, true, 1, 1)), Pass)
+}
+
 // TestLBORA26NASOccurrences covers GO-SPY-01 (job backup), GO-SPY-03 (job weekly_audit) and GO-SPY-02.
 func TestLBORA26NASOccurrences(t *testing.T) {
 	nasBackup := func(passes []string, shutdownAfter, wokeByUs bool, wake, shutdown int) NASOccurrence {

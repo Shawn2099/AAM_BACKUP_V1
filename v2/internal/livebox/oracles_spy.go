@@ -27,6 +27,11 @@ type NASOccurrence struct {
 	WokeByUs            bool     // the NAS was asleep when the occurrence began, so AAM woke it
 	WakeCalls           int      // wake spy calls in this occurrence
 	ShutdownCalls       int      // shutdown spy calls in this occurrence
+	// FoundAwake: the first Dial of the occurrence to the NAS on port 445, before any magic packet, was answered.
+	FoundAwake bool
+	// AfterNotGood: the previous nas backup occurrence of the lane did not have all passes good, so AAM did not
+	// shut the NAS down after it.
+	AfterNotGood bool
 }
 
 // NASCall is one NAS spy call and the job row whose window it fell in.
@@ -56,18 +61,40 @@ var spyPathToken = regexp.MustCompile(`[A-Za-z]:\\[^\s"'*?<>|]*|\\\\[^\s"'*?<>|]
 // of job: one wake episode, and one shutdown only when every pass is good (status.IsGood), shutdown_after_backup is
 // on and AAM woke the NAS. Otherwise no shutdown. NOT_RUN when the job has no nas occurrence.
 func CheckNASOccurrences(id, job string, occ []NASOccurrence) Check {
-	c := Check{
-		ID: id,
-		Expected: fmt.Sprintf("%s nas: wake=1 per occurrence; shutdown=1 only if all passes good (%s etc.), "+
-			"shutdown_after_backup and woken by AAM, else 0", job, status.Success),
+	return checkNASOccurrences(id, job, occ, false)
+}
+
+// CheckNASOccurrencesAwakeRule is CheckNASOccurrences with one more rule (P-number in docs/DECISIONS.md): an
+// occurrence that follows a non-good nas backup night (AfterNotGood) and found the NAS already answering on port 445
+// (FoundAwake) must call wake 0 times and shutdown 0 times. AAM left the NAS on after the bad night, finds it awake
+// and did not wake it, so it must not shut it down. Every other occurrence gets the normal judgement, so a missed
+// wake after a good night is still a fault. The whole-drive lane uses it for GO-SPY-01; the FY lane does not.
+func CheckNASOccurrencesAwakeRule(id, job string, occ []NASOccurrence) Check {
+	return checkNASOccurrences(id, job, occ, true)
+}
+
+func checkNASOccurrences(id, job string, occ []NASOccurrence, awakeRule bool) Check {
+	want := fmt.Sprintf("%s nas: wake=1 per occurrence; shutdown=1 only if all passes good (%s etc.), "+
+		"shutdown_after_backup and woken by AAM, else 0", job, status.Success)
+	if awakeRule {
+		want += "; after a non-good night with the NAS found awake on 445: wake=0 and shutdown=0"
 	}
+	c := Check{ID: id, Expected: want}
 	var problems []string
-	n := 0
+	n, awake := 0, 0
 	for _, o := range occ {
 		if o.Job != job || o.Target != "nas" {
 			continue
 		}
 		n++
+		if awakeRule && o.AfterNotGood && o.FoundAwake {
+			awake++
+			if o.WakeCalls != 0 || o.ShutdownCalls != 0 {
+				problems = append(problems, fmt.Sprintf("%s %s: NAS found awake after a non-good night: wake called %d times, "+
+					"shutdown %d times, want 0 and 0 (passes %v)", o.Day, job, o.WakeCalls, o.ShutdownCalls, o.PassStatuses))
+			}
+			continue
+		}
 		wantShutdown := 0
 		if spyAllGood(job, o.PassStatuses) && o.ShutdownAfterBackup && o.WokeByUs {
 			wantShutdown = 1
@@ -80,13 +107,21 @@ func CheckNASOccurrences(id, job string, occ []NASOccurrence) Check {
 				o.Day, job, o.ShutdownCalls, wantShutdown, o.PassStatuses, o.ShutdownAfterBackup, o.WokeByUs))
 		}
 	}
-	c.Observed = fmt.Sprintf("%d nas %s occurrences", n, job)
+	obs := fmt.Sprintf("%d nas %s occurrences", n, job)
+	if awakeRule {
+		obs += fmt.Sprintf(", %d found awake after a non-good night", awake)
+	}
+	c.Observed = obs
 	if n == 0 {
 		c.Verdict = NotRun
 		return c
 	}
 	return spyVerdict(c, problems)
 }
+
+// AllPassesGood reports whether every pass status of a nas occurrence of job is good (the shutdown rule's
+// AllPassesGood). Empty is not good.
+func AllPassesGood(job string, passes []string) bool { return spyAllGood(job, passes) }
 
 // CheckWakePerPass (GO-SPY-02): a nas backup occurrence with two FY passes still wakes the NAS once.
 // NOT_RUN when no nas backup occurrence had two passes.
