@@ -7,10 +7,11 @@
 # Preconditions: 2.1 installed; NAS reachable from this session (if not: net use \\host\share /user:HOST\user *  , you type
 #   the password; nothing is stored); no RUNNING row; time 10:00-16:00; NAS run SUCCESS the previous night.
 # Actions in order (each needs -Confirm): Prepare, Damage, Observe, Cleanup.
-param([Parameter(Mandatory)][ValidateSet('Prepare', 'Damage', 'Observe', 'Cleanup')][string]$Action, [switch]$Confirm)
+param([Parameter(Mandatory)][ValidateSet('Prepare', 'Damage', 'Observe', 'Cleanup')][string]$Action, [switch]$Confirm, [switch]$Detached, [switch]$Foreground)
 . (Join-Path $PSScriptRoot 't21_lib.ps1')
 Assert-T21Elevated
 Assert-T21NotQuiet
+if (Invoke-T21AutoDetach $MyInvocation $PSBoundParameters $Confirm.IsPresent) { return }
 $cfg = Get-T21Cfg
 if (-not $cfg.NasPath) { throw 'No NAS configured.' }
 $fy = Get-ChildItem -LiteralPath $cfg.SourcePath -Directory | Where-Object { $_.Name -match '^FY\d\d-\d\d$' } | Sort-Object Name | Select-Object -Last 1
@@ -20,9 +21,9 @@ $nas = Join-Path $cfg.NasPath $rel
 $stateF = Join-Path $T21.EvRoot 't21_nas_state.json'
 New-T21Evidence -Test "nas_$($Action.ToLower())" | Out-Null
 function Wait-NasRun {
-    Write-T21Log ((& $T21.Aam run backup --target nas 2>&1) | Out-String)
-    Start-Sleep 70
-    $end = (Get-Date).AddMinutes(20); while ((Get-Date) -lt $end) { if (-not (Test-T21RunActive)) { break }; Start-Sleep 15 }
+    if (Test-T21RunActive) { throw 'A run is active or queued.' }
+    if (-not (Start-T21Run 'nas')) { throw 'aam refused the run (see log).' }
+    [void](Wait-T21RunEnd -AppearSeconds 180 -MaxMinutes 20)
 }
 function Hashes($d) { Get-ChildItem -LiteralPath $d -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.Substring(0, 16), $_.FullName.Substring($d.Length) } }
 switch ($Action) {

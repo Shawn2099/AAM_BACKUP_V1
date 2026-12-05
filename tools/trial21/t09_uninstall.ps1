@@ -11,10 +11,11 @@
 # Preconditions: every other test is done and evidence copied; last night SUCCESS; no RUNNING row; time 10:00-14:00.
 # After: run t09_uninstall.ps1 -Action Verify (read-only) to diff the inventory, then reinstall 2.1 by the installer
 # if the trial continues (the data folder was kept, so it is an upgrade-style start).
-param([ValidateSet('Run', 'Verify')][string]$Action = 'Run', [string]$OwnerOk = '', [switch]$ViaInno, [switch]$Confirm)
+param([ValidateSet('Run', 'Verify')][string]$Action = 'Run', [string]$OwnerOk = '', [switch]$ViaInno, [switch]$Confirm, [switch]$Detached, [switch]$Foreground)
 . (Join-Path $PSScriptRoot 't21_lib.ps1')
 Assert-T21Elevated
 Assert-T21NotQuiet
+if (Invoke-T21AutoDetach $MyInvocation $PSBoundParameters (($Confirm.IsPresent -and $OwnerOk -eq 'UNINSTALL-TRIAL-INSTALL') -or $Action -eq 'Verify')) { return }
 New-T21Evidence -Test "uninstall_$($Action.ToLower())" | Out-Null
 function Get-Inventory {
     $o = New-Object System.Collections.ArrayList
@@ -28,7 +29,7 @@ function Get-Inventory {
 }
 if ($Action -eq 'Run') {
     if (-not (Show-T21Plan 'Uninstall the trial install' @('Inventory before (services, tasks, firewall rules, users, top-level folders).', 'Copy the install report and config.toml hash to evidence.', 'aam uninstall --keep-data (or unins000.exe /VERYSILENT with -ViaInno).', 'Inventory after and the diff; Verify action repeats the diff later.') ($Confirm -and $OwnerOk -eq 'UNINSTALL-TRIAL-INSTALL'))) { return }
-    if (Test-T21RunActive) { throw 'A run is active.' }
+    if (Test-T21RunActive) { throw 'A run is active or queued.' }
     Get-Inventory | Set-Content (Join-Path $T21.EvRoot 't21_inventory_before_uninstall.txt')
     Copy-Item (Join-Path $T21.EvRoot 't21_inventory_before_uninstall.txt') $global:T21Ev
     Save-T21Snapshot -Label 'before_uninstall' -Doctor | Out-Null
@@ -39,8 +40,8 @@ if ($Action -eq 'Run') {
         $p = Start-Process $u.FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait -PassThru
         Write-T21Log "unins exit $($p.ExitCode)"
     } else {
-        & $T21.Aam uninstall --keep-data 2>&1 | Tee-Object (Join-Path $global:T21Ev 'uninstall_output.txt')
-        Write-T21Log "aam uninstall exit $LASTEXITCODE"
+        $u = Invoke-T21Aam @('uninstall', '--keep-data'); $u.Out | Set-Content (Join-Path $global:T21Ev 'uninstall_output.txt'); $u.Out
+        Write-T21Log "aam uninstall exit $($u.Exit)"
     }
 }
 $before = Join-Path $T21.EvRoot 't21_inventory_before_uninstall.txt'

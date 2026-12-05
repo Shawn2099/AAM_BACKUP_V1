@@ -13,10 +13,11 @@
 #           deletion (the files go to the NAS _versions folder and to old bucket versions) BEFORE 18:00.
 #   Propagate runs a manual nas and a manual cloud backup and waits for both.
 param([Parameter(Mandatory)][ValidateSet('Generate', 'Run', 'Report', 'Cleanup', 'Propagate')][string]$Action,
-      [string]$Set = 'set1', [int]$Files = 6, [int]$FileMB = 1024, [string]$Target = 'cloud', [switch]$Confirm)
+      [string]$Set = 'set1', [int]$Files = 6, [int]$FileMB = 1024, [string]$Target = 'cloud', [switch]$Confirm, [switch]$Detached, [switch]$Foreground)
 . (Join-Path $PSScriptRoot 't21_lib.ps1')
 Assert-T21Elevated
 Assert-T21NotQuiet
+if (Invoke-T21AutoDetach $MyInvocation $PSBoundParameters $Confirm.IsPresent) { return }
 $cfg = Get-T21Cfg
 $fy = Get-ChildItem -LiteralPath $cfg.SourcePath -Directory | Where-Object { $_.Name -match '^FY\d\d-\d\d$' } | Sort-Object Name | Select-Object -Last 1
 if (-not $fy) { throw "No FYnn-nn folder under $($cfg.SourcePath)." }
@@ -26,10 +27,9 @@ New-T21Evidence -Test "cloud_$($Action.ToLower())_$Set" | Out-Null
 function Invoke-TimedRun {
     param([string]$T)
     $t0 = Get-Date
-    & $T21.Aam run backup --target $T 2>&1 | Tee-Object (Join-Path $global:T21Ev "run_$T.txt")
-    Start-Sleep 70
-    $end = (Get-Date).AddHours(6)
-    while ((Get-Date) -lt $end) { if (-not (Test-T21RunActive)) { break }; Start-Sleep 30 }
+    if (Test-T21RunActive) { throw 'A run is active or queued.' }
+    if (-not (Start-T21Run $T)) { throw "aam refused the $T run (see log)." }
+    [void](Wait-T21RunEnd -AppearSeconds 180 -MaxMinutes 360)
     $t1 = Get-Date
     return @{ Start = $t0; End = $t1 }
 }
@@ -42,7 +42,7 @@ switch ($Action) {
     $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
     1..$Files | ForEach-Object {
         $p = Join-Path $dir ("T21_{0}_{1:00}.bin" -f $Set, $_)
-        & fsutil file createnew $p ([int64]$FileMB * 1MB) | Out-Null
+        $f = Invoke-T21Native -Exe 'fsutil.exe' -ArgList @('file', 'createnew', $p, "$([int64]$FileMB * 1MB)"); if ($f.Exit -ne 0) { throw "fsutil failed: $($f.Out)" }
         $h = New-Object byte[] 4096; $rng.GetBytes($h)
         $fs = [IO.File]::Open($p, 'Open', 'Write'); $fs.Write($h, 0, $h.Length); $fs.Close()
     }
@@ -51,7 +51,6 @@ switch ($Action) {
   }
   'Run' {
     if (-not (Show-T21Plan "Timed $Target backup of $Set" @("aam run backup --target $Target", 'poll until no run is active (max 6 h)', 'write timing and snapshot') $Confirm)) { return }
-    if (Test-T21RunActive) { throw 'A run is active.' }
     Write-T21Log "cloud bwlimit/schedule in config: $((Select-String -InputObject $cfg.Raw -Pattern 'bwlimit.*' -AllMatches).Matches.Value -join ' ; ')"
     $r = Invoke-TimedRun $Target
     $bytes = (Get-ChildItem $dir -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum

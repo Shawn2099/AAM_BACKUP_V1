@@ -4,6 +4,22 @@ Written 2026-12-05 on branch `trial-2-1-plan` (from `origin/2.1-w2`). **Nothing 
 
 Start only after 2.1 is built, its installer SHA-256 and `dist\aam.exe` SHA-256 are recorded, and the owner says go.
 
+## Everything runs DETACHED (owner rule)
+
+Nothing on the trial box runs in the ssh session itself. Every acting script (every call with `-Confirm`, and `t00`, `t01c`, `t09 -Action Verify`) relaunches itself through WMI (`Win32_Process Create`), so it survives the end of the ssh session, writes to a log file and can be read later. A call without `-Confirm` prints its plan in the foreground and changes nothing. The only exception is `t02 -Action Restore -Retype`, which prompts for the password: run it with `-Foreground` in a console session.
+
+```powershell
+# start (returns at once, prints the log path)
+powershell -NoProfile -ExecutionPolicy Bypass -File C:2trial	rial21	05_kill_mid_backup.ps1 -Action Kill -Mode Process -RateSeconds 300 -Confirm
+# check: newest run, is it running, DONE ok or FAILED, last 40 lines
+powershell -NoProfile -ExecutionPolicy Bypass -File C:2trial	rial21	21_status.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File C:2trial	rial21	21_status.ps1 -List
+# read the log (live)
+Get-Content C:aam_trial_evidence	21_detached_<script>_<time>.log -Wait -Tail 30
+```
+
+The log's first line is `T21-START <time> pid <pid> ...`; the last line is `T21-DONE ok` or `T21-DONE FAILED: <error>`. No `DONE` line and no process means it was killed or the box restarted (expected after `t07b Set`). Wait for `DONE` before starting the next step. `t21_detached.ps1 -Script <name> -ScriptArgs "<args>"` starts any script detached by hand. `-Foreground` forces a foreground run.
+
 ## Rules for every script
 
 - Run **on the box, elevated**, from a folder with `tools\trial21\` copied in. Over ssh, run from a `.ps1` file (quoting breaks paths). Long steps: `t21_detached.ps1` starts any `tNN` script detached, with a log.
@@ -67,7 +83,7 @@ Each card: purpose, preconditions, steps, observe, PASS, undo, window, evidence.
 
 - **Purpose:** the real upgrade path on the trial box (the installed 2.0.3 code does the upgrade, #58/#59), settings and data kept, service back up.
 - **Preconditions:** 2.1 installer and `dist\aam.exe` hashes recorded; copy `tools\trial\upgrade_real_night7.ps1`, `upgrade_common.ps1`, `upgrade_db_query.py` **from `aam-rclone-go` commit `1a5258bc` or later** (it has `-AllowNightWindow` and `-ReplacePrev`; `2.1-w2` carries the older copy) into one folder, e.g. `C:\v2trial\upg21`; morning check done; no RUNNING row.
-- **Steps:** `t00_preflight.ps1`; `t01_upgrade_to_21.ps1 -UpgradeDir C:\v2trial\upg21 -Installer <exe> -InstallerSha256 <hex> -NewAamSha256 <hex>` (dry run, must say GO), same with `-Confirm`; then `t01c_post_checks.ps1 -ExpectSha256 <aam.exe hash>`. Open the dashboard by hand (login, status, settings page: guided settings are new).
+- **Steps:** `t00_preflight.ps1`; `t01_upgrade_to_21.ps1 -UpgradeDir C:\v2trial\upg21 -Installer <exe> -InstallerSha256 <hex> -NewAamSha256 <hex> -MorningCheckDone` (dry run in the foreground, must say GO; `-MorningCheckDone` is your statement that last night was checked and clean), same with `-Confirm` (detached); then `t01c_post_checks.ps1 -ExpectSha256 <aam.exe hash>`. Open the dashboard by hand (login, status, settings page: guided settings are new).
 - **Observe:** dashboard, Event Log (service stop/start, no Error), upgrade report `C:\ProgramData\AAM\upgrade-report-*.txt`, `aam status` (2.1 prints more than the schema version), `aam doctor` (no new FAIL), `maintenance.flag` gone, `aam.exe.prev` present.
 - **PASS:** every line of t01c PASS; next due times listed; the first scheduled night SUCCESS.
 - **Undo:** T1b. **Window:** start 10:00 to 12:30. **Evidence:** `t21_upgrade_*`, `t21_postcheck_*`, the 2.0.3 hash file `aam_203_sha256.txt`.
@@ -84,10 +100,10 @@ Each card: purpose, preconditions, steps, observe, PASS, undo, window, evidence.
 
 - **Purpose:** what the admin sees when mail fails, and whether it self-heals (row 9). There is no mail path to tell the client; evidence is the dashboard banner, Event Log, `doctor`, the outbox.
 - **Preconditions:** 2.1 installed; mail works now (`aam mail-test`); no RUNNING row; time 13:00 to 16:00.
-- **Steps:** `t02_smtp_wrong_password.ps1 -Action Break -Confirm` (saves the store, sets a dummy, runs mail-test: must fail); `-Action Observe -Confirm` at +10 and +30 min; `-Action Restore -Confirm -RestartIfStuck` (file copy needs a service restart; to test the real "no restart" self-heal use `-Retype` and type the app password once at the prompt).
+- **Steps:** `t02_smtp_wrong_password.ps1 -Action Break -Confirm` (saves the store, sets a dummy, runs mail-test: must fail); `-Action Observe -Confirm` at +10 and +30 min; `-Action Restore -Confirm -RestartIfStuck` (file copy needs a service restart; to test the real "no restart" self-heal use `-Retype -Foreground` in a console session and type the app password once at the prompt: it is the one script step that cannot run detached).
 - **Observe:** dashboard banner words; Event Log id/message for AAM-MAIL-01/02; the doctor mail row; whether queued mails leave after the restore; whether a resolved mail arrives.
 - **PASS:** broken state is visible to an admin (banner or incident) without reading a log; after restore `mail-test` succeeds, the outbox empties, the incident closes. Record whether a restart was needed.
-- **Undo:** the Restore action (saved store in `C:\ProgramData\AAM\trial21_backup`). **Evidence:** `t21_smtp_*`, `mail_test_broken.txt`, `mail_test_restored.txt`.
+- **Undo:** the Restore action (saved store in `C:\ProgramData\AAM\trial21_backup\<test>`, one folder per test: `smtp`, `disk`). **Evidence:** `t21_smtp_*`, `mail_test_broken.txt`, `mail_test_restored.txt`.
 
 ### T3. Dashboard port already in use
 
@@ -101,7 +117,7 @@ Each card: purpose, preconditions, steps, observe, PASS, undo, window, evidence.
 ### T4. Small full disk
 
 - **Purpose:** the real full-destination guard (AAM-DST-11 under 5 GiB free) and recovery, without touching `C:` or the real NAS. A full source or program-data volume stays UNIT-only (it would need the system or data drive).
-- **Preconditions:** non-system host drive with 14 GB free (default `E:\aam_t21\disk`); last night clean; no RUNNING row; start 13:30, restored by 17:00; the owner knows the NAS destination is repointed to a local test share meanwhile.
+- **Preconditions:** non-system host drive with 14 GB free (default `E:\aam_t21\disk`); last night clean; no RUNNING row; start 13:30, restored by 17:00; the owner knows the NAS destination is repointed to a local test share meanwhile; saved copies live in `trial21_backup\disk`.
 - **Steps:** `t04_small_disk.ps1` actions in order, each `-Confirm`: `Create` (8 GB expandable VHDX as `V:`, local user `t21nas`, share `t21_small`); `Repoint` (saves `config.toml` and `secrets.dpapi`, changes `[nas]` path and username only, sets the NAS password by standard input, restarts the service); `Run` (expect SUCCESS); `Fill` (leaves about 3 GB free); `Run` (expect AAM-DST-11); `Free`; `Run` (expect SUCCESS); `Restore`; `Destroy`.
 - **Observe:** the fault code, the one mail, that the cloud pass the same night is unaffected, that nothing was deleted, that the third run recovers without any other action. If the first run is BLOCKED by a target-identity code (new destination, old marker record), note it and use `aam decide adopt_target --target nas`.
 - **PASS:** refusal under the floor, recovery after space returns, original NAS and config restored (hash compare in the log), one final manual run to the original NAS is SUCCESS.
@@ -138,7 +154,7 @@ Each card: purpose, preconditions, steps, observe, PASS, undo, window, evidence.
 - **Purpose:** row 13: no backup, check or FY step under a wrong date, nothing stamped, a critical mail if mail still works (TLS may fail under a wrong date: record it), resume when the clock is right. `-Mode Skew -Minutes 20` tests the 2.1 fixes (#39/#41) without a reboot.
 - **Preconditions:** `-OwnerApproved`; the box is not a domain controller and Windows Time will not step an error over 15 h (check `w32tm /query /status`); no RUNNING row; 10:00 to 14:00; you can reach the box console in case the network does not come back.
 - **Steps:** `t07b_wrong_clock.ps1 -Action Set -Confirm -OwnerApproved` (reads true UTC from NTP over UDP 123, saves it, stops the service and Windows Time, sets 2021-03-10 10:30, reboots); after the boot `-Action Observe -Confirm` within 10 min; `-Action Fix -Confirm` (NTP time, or `-ManualTime 'yyyy-MM-dd HH:mm'` from your phone, local time).
-- **How to restore the clock safely:** `Fix` sets the time from NTP (no certificate needed), turns Windows Time back on to Automatic, runs `w32tm /resync /force`, checks the offset under 2 s and scans the database dump for old-year rows. By hand: Settings, Date and time, set from the phone, then run `Fix`. A scheduled safety task is useless (it runs on the wrong clock too): do not leave the box wrong when you go home. Keep the wrong-clock period under 30 min.
+- **How to restore the clock safely:** `Fix` (allowed at any time of day, never blocked by the quiet window) sets the time from NTP (no certificate needed; the reply is sanity-checked, year 2024 to 2040, as is `-ManualTime`), restores Windows Time to the start type saved at `Set`, runs `w32tm /resync /force`, checks the offset under 2 s and scans the database dump for old-year rows. By hand: Settings, Date and time, set from the phone, then run `Fix`. A scheduled safety task is useless (it runs on the wrong clock too): do not leave the box wrong when you go home. Keep the wrong-clock period under 30 min.
 - **PASS:** during the wrong clock: no run starts, doctor clock row FAIL, banner; after Fix: offset under 2 s, service Running, doctor PASS, next night normal, no run row dated in the wrong period. Also record that the service started by itself after the reboot.
 - **Evidence:** `t21_clock_*`.
 
@@ -172,7 +188,11 @@ Copy `C:\aam_trial_evidence\t21_*` (not `trial21_backup`) to the development PC.
 
 ## Known gaps and assumptions to check at the first run
 
-- Test run state is read from `aam status` text containing `RUNNING` or from `run\backup.lock`; if the 2.1 status text differs, fix `Test-T21RunActive` in `t21_lib.ps1`.
+- "Run active" is read only from the run rows of `aam status` (`  last run: RUNNING|QUEUED (...)`, `cmd_status.go`); `run\backup.lock` is not used because the service holds it for its whole life. If `aam status` fails the check throws, it never assumes idle. If the 2.1 status text differs, fix `Test-T21RunActive` in `t21_lib.ps1`.
+- Native programs (`aam`, `w32tm`, `fsutil`, `diskpart`, `icacls`, `taskkill`) run through `Invoke-T21Native` (stderr is not an error under PowerShell 5.1 with `ErrorActionPreference=Stop`; exit codes are checked and logged).
+- Re-run safety: a second `t02 Break` or `t04 Repoint` is refused while an unconsumed saved copy exists; a used copy is renamed `.consumed`; `t04` keeps its test-user password only DPAPI-protected under `E:\aam_t21\disk_state`, not in the evidence folder; service stop/start steps restart the service in `finally`.
+- Safety nets (the off-night and cloud-block SYSTEM tasks) are registered BEFORE the change and use StartWhenAvailable.
+- T8b test validity: the block covers the addresses `storage.googleapis.com` and `oauth2.googleapis.com` resolve to at that moment. Those are shared Google front-end addresses, so other Google traffic on the box can be hit, and rclone might resolve a different front end. The script's TCP connect test and the failed run are the proof; if the run still succeeds, the block missed it and the test is invalid, not passed.
 - The SMTP restore by file copy needs a service restart, so "self-heals without restart" is only tested with `-Retype`.
 - The SMB loopback of T4 is unproven (see T4 risk). NAS wake-on-LAN and shutdown are not covered here (proof 5, install day, real NAS).
 - The server-disk-full and program-data-volume-low cases are not played (they would need `C:` or the data drive).

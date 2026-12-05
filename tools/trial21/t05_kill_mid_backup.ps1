@@ -8,10 +8,11 @@
 # -RateSeconds N (T8 combined): measure the uplink for N s during the same upload, then kill. Actions: Kill (-Mode Process|Service) then Observe. Both need -Confirm. Undo: nothing to undo; if the service does
 #   not come back by itself in 20 minutes, the script starts it and records that (that is a finding).
 param([Parameter(Mandatory)][ValidateSet('Kill', 'Observe')][string]$Action,
-      [ValidateSet('Process', 'Service')][string]$Mode = 'Process', [string]$Target = 'cloud', [int]$AfterSeconds = 90, [int]$RateSeconds = 0, [switch]$Confirm)
+      [ValidateSet('Process', 'Service')][string]$Mode = 'Process', [string]$Target = 'cloud', [int]$AfterSeconds = 90, [int]$RateSeconds = 0, [switch]$Confirm, [switch]$Detached, [switch]$Foreground)
 . (Join-Path $PSScriptRoot 't21_lib.ps1')
 Assert-T21Elevated
 Assert-T21NotQuiet
+if (Invoke-T21AutoDetach $MyInvocation $PSBoundParameters $Confirm.IsPresent) { return }
 New-T21Evidence -Test "kill_$($Action.ToLower())_$($Mode.ToLower())" | Out-Null
 switch ($Action) {
   'Kill' {
@@ -20,8 +21,8 @@ switch ($Action) {
         'Snapshot (RUNNING row, partial files).', $(if ($Mode -eq 'Process') { 'taskkill /F the service process (Process mode)' } else { 'Stop-Service -Force (Service mode)' }),
         'If the service is not Running after 2 min, wait for SCM recovery (60 s); at 20 min start it by hand (a finding).',
         'Run -Action Observe 5, 35 and 60 minutes later.') $Confirm)) { return }
-    if (Test-T21RunActive) { throw 'A run is already active.' }
-    Write-T21Log ((& $T21.Aam run backup --target $Target 2>&1) | Out-String)
+    if (Test-T21RunActive) { throw 'A run is already active or queued.' }
+    if (-not (Start-T21Run $Target)) { throw 'aam refused the run (see log).' }
     $end = (Get-Date).AddMinutes(6); $seen = $false
     while ((Get-Date) -lt $end -and -not $seen) { Start-Sleep 5; if (Get-Process rclone -ErrorAction SilentlyContinue) { $seen = $true } }
     if (-not $seen) { throw 'rclone never started. Nothing killed. Check the test data and the run queue.' }
@@ -39,7 +40,7 @@ switch ($Action) {
     if ($Mode -eq 'Process') {
         $procId = (Get-CimInstance Win32_Service -Filter "Name='$($T21.Service)'").ProcessId
         if (-not $procId) { throw 'Service process not found.' }
-        & taskkill /F /PID $procId | Out-Null
+        $k = Invoke-T21Native -Exe 'taskkill.exe' -ArgList @('/F', '/PID', "$procId"); Write-T21Log "taskkill exit $($k.Exit): $($k.Out)"
     } else {
         Stop-Service $T21.Service -Force
     }

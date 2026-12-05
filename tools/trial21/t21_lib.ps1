@@ -34,7 +34,7 @@ function Assert-T21Elevated {
 function Assert-T21NotProd {
     param([Parameter(Mandatory)][string]$Path)
     $full = [IO.Path]::GetFullPath($Path)
-    if ($full -match '^(?i)[A-Z]:\\AAMBackup') { throw "Refused: $full is under an AAMBackup production path." }
+    if ($full -match '^(?i)[A-Z]:\\AAMBackup' -or $full -match '(?i)\\AAMBackup(\\|$)') { throw "Refused: $full is under an AAMBackup production path." }
     return $full
 }
 
@@ -123,7 +123,7 @@ function Save-T21Snapshot {
     New-Item -ItemType Directory -Force $d | Out-Null
     $ErrorActionPreference = 'Continue'
     "service=$(Get-T21Svc)  time=$((Get-Date).ToString('s'))" | Set-Content (Join-Path $d 'service.txt')
-    & $script:T21.Aam status 2>&1 | Out-String | Set-Content (Join-Path $d 'aam_status.txt')
+    (Invoke-T21Aam @('status')).Out | Set-Content (Join-Path $d 'aam_status.txt')
     try {
         Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = $script:T21.Source } -MaxEvents 60 -ErrorAction Stop |
             Select-Object TimeCreated, Id, LevelDisplayName, @{n = 'Message'; e = { ($_.Message -replace "\s+", ' ') } } |
@@ -140,17 +140,50 @@ function Save-T21Snapshot {
     if ((Test-Path $dump) -and (Test-Path $py)) {
         New-Item -ItemType Directory -Force (Join-Path $d 'db') | Out-Null
         Copy-Item (Join-Path $script:T21.Root 'aam.db*') (Join-Path $d 'db') -ErrorAction SilentlyContinue
-        & $py -I $dump (Join-Path $d 'db') 2>&1 | Out-String | Set-Content (Join-Path $d 'db_dump.txt')
+        (Invoke-T21Native -Exe $py -ArgList @('-I', $dump, (Join-Path $d 'db'))).Out | Set-Content (Join-Path $d 'db_dump.txt')
     }
-    if ($Doctor) { & $script:T21.Aam doctor 2>&1 | Out-String | Set-Content (Join-Path $d 'doctor.txt') }
+    if ($Doctor) { (Invoke-T21Aam @('doctor')).Out | Set-Content (Join-Path $d 'doctor.txt') }
     Write-T21Log "snapshot '$Label' saved to $d"
     return $d
 }
 
-# True when aam status or the database copy shows a RUNNING row (best effort, text match).
+# Runs a native program the PS 5.1 safe way: ErrorActionPreference Continue (stderr lines are not errors), stderr merged
+# into the output, exit code returned. Never throws for a non-zero exit. -StdIn is piped in memory (secrets).
+function Invoke-T21Native {
+    param([Parameter(Mandatory)][string]$Exe, [string[]]$ArgList = @(), [string]$StdIn)
+    $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try {
+        if ($PSBoundParameters.ContainsKey('StdIn')) { $o = $StdIn | & $Exe @ArgList 2>&1 } else { $o = & $Exe @ArgList 2>&1 }
+        $code = $LASTEXITCODE
+    } finally { $ErrorActionPreference = $old }
+    return [pscustomobject]@{ Exit = $code; Out = (($o | ForEach-Object { "$_" }) -join [Environment]::NewLine) }
+}
+function Invoke-T21Aam { param([string[]]$ArgList) return (Invoke-T21Native -Exe $script:T21.Aam -ArgList $ArgList) }
+
+# True when the newest run row of a target is RUNNING or QUEUED, read ONLY from the run-row text of `aam status`
+# ("  last run: RUNNING (manual), scheduled ..."; cmd_status.go writeDestinations). run\backup.lock is NOT used: the
+# service holds that file for its whole life. If aam status itself fails, this THROWS (never assume "idle").
 function Test-T21RunActive {
-    $s = (& $script:T21.Aam status 2>&1 | Out-String)
-    return ($s -match 'RUNNING' -or (Test-Path (Join-Path $script:T21.Root 'run\backup.lock')))
+    $r = Invoke-T21Aam @('status')
+    if ($r.Exit -ne 0 -or $r.Out -notmatch '(?m)^\s*last run:') { throw "aam status failed or has no run rows (exit $($r.Exit)): $($r.Out)" }
+    return ($r.Out -match '(?m)^\s*last run:\s*(RUNNING|QUEUED)\b')
+}
+# Queue a manual run; returns $true when aam accepted it.
+function Start-T21Run {
+    param([Parameter(Mandatory)][string]$Target)
+    $r = Invoke-T21Aam @('run', 'backup', '--target', $Target)
+    Write-T21Log "aam run backup --target $Target exit $($r.Exit): $($r.Out)"
+    return ($r.Exit -eq 0)
+}
+# Wait for a queued run: first for it to appear (up to $AppearSeconds), then to end (up to $MaxMinutes).
+function Wait-T21RunEnd {
+    param([int]$AppearSeconds = 180, [int]$MaxMinutes = 20)
+    $end = (Get-Date).AddSeconds($AppearSeconds); $seen = $false
+    while ((Get-Date) -lt $end -and -not $seen) { Start-Sleep 5; $seen = Test-T21RunActive }
+    if (-not $seen) { Write-T21Log 'WARN: no RUNNING/QUEUED row appeared (run finished very fast, or was refused: read aam status)'; return $false }
+    $end = (Get-Date).AddMinutes($MaxMinutes)
+    while ((Get-Date) -lt $end) { if (-not (Test-T21RunActive)) { return $true }; Start-Sleep 20 }
+    Write-T21Log "WARN: run still active after $MaxMinutes min"; return $false
 }
 
 # Runs aam.exe with a secret typed to a prompt, held in memory, passed on standard input only.
@@ -159,8 +192,60 @@ function Invoke-T21SetSecret {
     $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($Value)
     try {
         $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
-        $plain | & $script:T21.Aam set-secret $Name
+        $r = Invoke-T21Native -Exe $script:T21.Aam -ArgList @('set-secret', $Name) -StdIn $plain
+        if ($r.Exit -ne 0) { throw "set-secret $Name failed (exit $($r.Exit))" }
     } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr); $plain = $null }
 }
 
+# Service control that never leaves a half state silently.
+function Stop-T21Svc { Stop-Service $script:T21.Service -Force -ErrorAction Stop; if (-not (Wait-T21Svc 'Stopped' 150)) { throw 'service did not stop' } }
+function Start-T21Svc { Start-Service $script:T21.Service -ErrorAction Stop; if (-not (Wait-T21Svc 'Running' 150)) { throw 'service did not start' } }
+
+# Per-test backup folder (one folder per test, so tests never pick up each other's copies).
+function Get-T21Backup { param([Parameter(Mandatory)][string]$Test)
+    $d = Join-Path (Join-Path $script:T21.Root 'trial21_backup') $Test
+    New-Item -ItemType Directory -Force $d | Out-Null
+    [void](Invoke-T21Native -Exe 'icacls.exe' -ArgList @((Join-Path $script:T21.Root 'trial21_backup'), '/inheritance:r', '/grant', '*S-1-5-32-544:(OI)(CI)F', '*S-1-5-18:(OI)(CI)F'))
+    return $d
+}
+
 function Get-T21Hash { param([string]$P) if (Test-Path -LiteralPath $P) { (Get-FileHash -LiteralPath $P -Algorithm SHA256).Hash } else { 'absent' } }
+
+# ------------------------------------------------------------------ detached start (owner rule) ------------------
+# Everything run on the trial box runs DETACHED: it survives the end of the ssh session, writes to a log file and can
+# be read later. Every tNN script calls Invoke-T21AutoDetach right after dot-sourcing this library: when the script is
+# about to act (-Confirm) it relaunches itself through WMI (Win32_Process Create, -EncodedCommand), prints the log path
+# and returns. The plan-only run (no -Confirm) stays in the foreground: it changes nothing. -Foreground forces the
+# foreground (needed for t02 -Retype, which prompts). The child gets -Detached and does the work.
+# The log ends with a line "T21-DONE ok" or "T21-DONE FAILED: <error>". Read it with t21_status.ps1.
+function Start-T21Detached {
+    param([Parameter(Mandatory)][string]$Path, [string]$ArgText = '')
+    New-Item -ItemType Directory -Force $script:T21.EvRoot | Out-Null
+    $name = [IO.Path]::GetFileNameWithoutExtension($Path)
+    $log = Join-Path $script:T21.EvRoot ("t21_detached_{0}_{1}.log" -f $name, (Get-Date -Format 'yyyyMMdd_HHmmss'))
+    $argShow = $ArgText.Replace("'", "''")
+    $inner = "Add-Content -Encoding UTF8 -LiteralPath '$log' ('T21-START ' + (Get-Date -Format s) + ' pid ' + `$PID + ' $name $argShow'); " +
+        "try { & '$Path' $ArgText *>&1 | ForEach-Object { [string]`$_ } | Out-File -Append -Encoding UTF8 -LiteralPath '$log'; Add-Content -Encoding UTF8 -LiteralPath '$log' 'T21-DONE ok' } " +
+        "catch { Add-Content -Encoding UTF8 -LiteralPath '$log' ('T21-DONE FAILED: ' + `$_) }"
+    $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($inner))
+    $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = "powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand $enc"; CurrentDirectory = (Split-Path $Path) }
+    if ($r.ReturnValue -ne 0) { throw "Detached start failed: Win32_Process Create returned $($r.ReturnValue)" }
+    Write-Host "started DETACHED, process id $($r.ProcessId)"
+    Write-Host "log:    $log"
+    Write-Host "watch:  Get-Content '$log' -Wait -Tail 30        status: t21_status.ps1"
+    return $log
+}
+# Returns $true when it started the detached child (the caller then returns).
+function Invoke-T21AutoDetach {
+    param([Parameter(Mandatory)]$Invocation, [Parameter(Mandatory)][System.Collections.IDictionary]$Bound, [bool]$Want = $true)
+    if (-not $Want) { return $false }
+    if (@($Bound.Keys) -contains "Foreground" -or @($Bound.Keys) -contains "Detached") { return $false }
+    $argText = ''
+    foreach ($k in $Bound.Keys) {
+        $v = $Bound[$k]
+        if ($v -is [switch]) { if ($v.IsPresent) { $argText += " -$k" } }
+        else { $argText += " -$k '" + ([string]$v).Replace("'", "''") + "'" }
+    }
+    [void](Start-T21Detached -Path $Invocation.MyCommand.Path -ArgText ($argText + ' -Detached'))
+    return $true
+}

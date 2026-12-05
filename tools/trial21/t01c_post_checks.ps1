@@ -4,9 +4,10 @@
 #   (aam status prints no config error); dashboard port accepts; Event Log has the service start and no Error since the
 #   upgrade; doctor shows no new FAIL; the next due times are listed; the upgrade report exists
 #   (C:\ProgramData\AAM\upgrade-report-*.txt).
-param([Parameter(Mandatory)][string]$ExpectSha256, [string]$Label = 'after_upgrade')
+param([Parameter(Mandatory)][string]$ExpectSha256, [string]$Label = 'after_upgrade', [switch]$Detached, [switch]$Foreground)
 . (Join-Path $PSScriptRoot 't21_lib.ps1')
 Assert-T21Elevated
+if (Invoke-T21AutoDetach $MyInvocation $PSBoundParameters $true) { return }
 New-T21Evidence -Test "postcheck_$Label" | Out-Null
 $res = [ordered]@{}
 $res['hash matches'] = ((Get-T21Hash $T21.Aam) -eq $ExpectSha256.ToUpper())
