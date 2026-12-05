@@ -415,8 +415,8 @@ begin
     if not (IsLowerC(Ord(B[N])) or IsDigitC(Ord(B[N]))) then Bad := True;
   end;
   if Bad then
-    Result := 'The bucket name "' + B + '" is not valid. A bucket name has 3 to 63 characters: small letters, digits, ' +
-      'dashes, dots and underscores, no spaces and no capital letters, starting and ending with a letter or digit. ' +
+    Result := 'The bucket name "' + B + '" is not valid. A bucket name has 3 to 63 characters. It can have small letters, digits, ' +
+      'dashes, dots and underscores. It cannot have spaces or capital letters. It must start and end with a letter or a digit. ' +
       'Copy the name from the Google Cloud console.';
 end;
 
@@ -426,8 +426,8 @@ begin
   if P = '' then Exit;
   if (Length(P) > 200) or HasControlChar(P) or (Pos('\', P) > 0) or (Copy(P, 1, 1) = '/') or
      (Copy(P, Length(P), 1) = '/') or (Pos('/../', '/' + P + '/') > 0) or (Pos('//', P) > 0) then
-    Result := 'The folder inside the bucket "' + P + '" is not valid. Write it like backups/client1: forward slashes ' +
-      'only, none at the start or the end, no "..", at most 200 characters. Leave it empty for the bucket root.';
+    Result := 'The folder in the bucket "' + P + '" is not valid. Write it like backups/client1. Use forward slashes only. ' +
+      'Do not put a slash at the start or at the end. Do not use "..". Use 200 characters at most. To use the bucket root, leave it empty.';
 end;
 
 function SourceProblem(const P: String): String;
@@ -437,7 +437,7 @@ begin
   Result := '';
   if P = '' then
   begin
-    Result := 'Choose the source folder: press Browse and pick the folder or drive that holds the data.';
+    Result := 'Choose the source folder. Press Browse and choose the folder or drive that has the data.';
     Exit;
   end;
   C := 0;
@@ -445,12 +445,12 @@ begin
   if (Copy(P, 1, 2) = '\\') or (Pos('/', P) > 0) or (Pos('\..\', P + '\') > 0) or HasControlChar(P) or
      (Length(P) < 3) or (Copy(P, 2, 2) <> ':\') or not (IsLowerC(C) or IsUpperC(C)) then
   begin
-    Result := 'The source must be a folder or drive on this server, written like E:\ or E:\Data. A network path ' +
-      '(\\server\share) cannot be the source. Press Browse and choose the folder.';
+    Result := 'The source must be a folder or drive on the main server, for example E:\ or E:\Data. It cannot be a network path ' +
+      '(\\server\share). Press Browse and choose the folder.';
     Exit;
   end;
   if not DirExists(P) then
-    Result := 'The folder ' + P + ' does not exist, or it is a file and not a folder. Press Browse and choose an existing folder.';
+    Result := 'The folder ' + P + ' does not exist, or it is a file. Press Browse and choose an existing folder.';
 end;
 
 function KeyProblem(const F: String): String;
@@ -461,27 +461,27 @@ begin
   Result := '';
   if F = '' then
   begin
-    Result := 'Choose the Google Cloud key file: press Browse and pick the .json file downloaded from the Google Cloud console.';
+    Result := 'Choose the Google Cloud key file. Press Browse and choose the .json file from the Google Cloud console.';
     Exit;
   end;
   if not FileExists(F) then
   begin
-    Result := 'The key file ' + F + ' does not exist. Press Browse and choose the .json file you downloaded from the Google Cloud console.';
+    Result := 'The key file ' + F + ' does not exist. Press Browse and choose the .json file from the Google Cloud console.';
     Exit;
   end;
   if FileSize(F, Size) and (Size > 262144) then
   begin
-    Result := 'This file is too big to be a Google Cloud key file. Choose the small .json file downloaded for the service account.';
+    Result := 'This file is too big for a Google Cloud key file. Choose the small .json file of the service account.';
     Exit;
   end;
   if not LoadStringFromFile(F, Data) then
   begin
-    Result := 'The key file cannot be read. Close it in any other program, check that you may open it, and try again.';
+    Result := 'Setup cannot read the key file. Close the file in all other programs. Make sure that you have the right to open it. Then try again.';
     Exit;
   end;
   if (Pos('"client_email"', String(Data)) = 0) or (Pos('"private_key"', String(Data)) = 0) then
     Result := 'This is not a Google service account key file (JSON). Download the key again from the Google Cloud ' +
-      'console: IAM, Service accounts, Keys, Add key, JSON.';
+      'console. Use: IAM, Service accounts, Keys, Add key, JSON.';
 end;
 
 function ProxyProblem(const P: String): String;
@@ -516,8 +516,8 @@ begin
     if (not ValidHostName(Host)) or (ParsePortText(PortText) < 0) then Bad := True;
   end;
   if Bad then
-    Result := 'The proxy must be written http://host:port, for example http://proxy.office.local:3128, with a port ' +
-      'from 1 to 65535, and no user name, password or path. Leave it empty if this server reaches the internet directly.';
+    Result := 'Write the proxy as http://host:port, for example http://proxy.office.local:3128. The port is a number ' +
+      'from 1 to 65535. Do not add a user name, a password or a path. If the main server connects to the internet directly, leave the proxy empty.';
 end;
 
 function NasPathProblem(const P: String): String;
@@ -549,7 +549,7 @@ begin
     N := N + 1;
     if Part = '' then
     begin
-      Result := 'The NAS path has an empty part. Write it like \\nas\share\backup, with one backslash between the parts and none at the end.';
+      Result := 'The NAS path has an empty part. Write it like \\nas\share\backup. Use one backslash between the parts. Do not put a backslash at the end.';
       Exit;
     end;
     for I := 1 to Length(Part) do
@@ -609,8 +609,8 @@ begin
     if (Norm = '00:00:00:00:00:00') or (Norm = 'FF:FF:FF:FF:FF:FF') then Bad := True;
   end;
   if Bad then
-    Result := 'The MAC address must be six pairs of letters or digits 0 to 9 and A to F, like 00:11:22:33:44:55. ' +
-      'It is printed on the NAS or shown in its network settings. It cannot be all zeros or all F.';
+    Result := 'The MAC address has six pairs of characters. Use the digits 0 to 9 and the letters A to F, for example 00:11:22:33:44:55. ' +
+      'The label of the NAS or the network settings of the NAS show it. It cannot be all zeros or all F.';
 end;
 
 function BroadcastProblem(const B: String): String;
@@ -618,8 +618,8 @@ begin
   Result := '';
   if B = '' then Exit;
   if not IsIPv4(B) then
-    Result := 'The broadcast address must be four numbers from 0 to 255 with dots, like 192.168.1.255 (the last ' +
-      'address of the network the NAS is on).';
+    Result := 'The broadcast address has four numbers from 0 to 255 with dots between them, for example 192.168.1.255. ' +
+      'It is the last address of the network of the NAS.';
 end;
 
 // ---------------------------------------------------------------- wizard values
@@ -766,10 +766,10 @@ begin
     if AnswersParam <> '' then
     begin
       // The settings are kept; new answers on a machine that has them go to aam.exe directly.
-      SuppressibleMsgBox('AAM Backup settings already exist on this machine, so setup keeps them; ' +
-        'it does not take /ANSWERS. To apply an answers file, run as administrator:' + #13#10 +
+      SuppressibleMsgBox('AAM Backup settings are on the main server. Setup keeps them and does not use /ANSWERS. ' +
+        'To use an answers file, run this command as administrator:' + #13#10 +
         'aam.exe install --answers <file> --quiet' + #13#10 + #13#10 +
-        'The answers file was not touched: ' + AnswersParam, mbCriticalError, MB_OK, IDOK);
+        'Setup did not change the answers file: ' + AnswersParam, mbCriticalError, MB_OK, IDOK);
       Result := False;
       Exit;
     end;
@@ -784,7 +784,7 @@ begin
     AnswersParam := ExpandFileName(AnswersParam);
     if not FileExists(AnswersParam) then
     begin
-      SuppressibleMsgBox('The answers file given with /ANSWERS was not found:' + #13#10 + AnswersParam,
+      SuppressibleMsgBox('Setup did not find the answers file in /ANSWERS:' + #13#10 + AnswersParam,
         mbCriticalError, MB_OK, IDOK);
       Result := False;
     end;
@@ -822,12 +822,12 @@ procedure CreateMailServerPage(AfterID: Integer);
 var
   L: TNewStaticText;
 begin
-  MailSrvPage := CreateCustomPage(AfterID, 'Mail server',
-    'Which mail server sends the alerts and reports?');
+  MailSrvPage := CreateCustomPage(AfterID, 'Email server',
+    'Which email server sends the alerts and reports?');
 
   L := TNewStaticText.Create(MailSrvPage);
   L.Parent := MailSrvPage.Surface;
-  L.Caption := 'Mail service:';
+  L.Caption := 'Email service:';
   L.Top := 0;
   ProviderBox := TNewComboBox.Create(MailSrvPage);
   ProviderBox.Parent := MailSrvPage.Surface;
@@ -836,12 +836,12 @@ begin
   ProviderBox.Width := MailSrvPage.SurfaceWidth;
   ProviderBox.Items.Add('Gmail (smtp.gmail.com)');
   ProviderBox.Items.Add('Microsoft 365 (smtp.office365.com)');
-  ProviderBox.Items.Add('Other mail server');
+  ProviderBox.Items.Add('Other email server');
   ProviderBox.OnChange := @ProviderChanged;
 
   L := TNewStaticText.Create(MailSrvPage);
   L.Parent := MailSrvPage.Surface;
-  L.Caption := 'Mail server name:';
+  L.Caption := 'Email server name:';
   L.Top := ProviderBox.Top + ProviderBox.Height + ScaleY(12);
   HostEdit := TNewEdit.Create(MailSrvPage);
   HostEdit.Parent := MailSrvPage.Surface;
@@ -867,8 +867,8 @@ begin
   L.Width := MailSrvPage.SurfaceWidth;
   L.Height := ScaleY(48);
   L.Top := PortBox.Top + PortBox.Height + ScaleY(16);
-  L.Caption := 'Gmail and Microsoft 365 fill in the name and port for you. Choose "Other mail server" for any ' +
-    'other SMTP server, then type its name and pick 587 or 465 (or type another port).';
+  L.Caption := 'For Gmail and Microsoft 365, setup sets the name and the port. For all other email servers (SMTP), choose "Other email server". ' +
+    'Type the server name. Then choose port 587 or 465, or type a different port.';
 
   ProviderBox.ItemIndex := 0;
   ProviderChanged(nil);
@@ -1027,7 +1027,7 @@ begin
     ExtractTemporaryFile('aam.exe');
     ExtractTemporaryFile('rclone.exe');
     ToolsReady := FileExists(ExpandConstant('{tmp}\aam.exe')) and FileExists(ExpandConstant('{tmp}\rclone.exe'));
-    if not ToolsReady then Err := 'the check program could not be unpacked';
+    if not ToolsReady then Err := 'setup could not unpack the check program';
   except
     Err := GetExceptionMessage;
   end;
@@ -1047,7 +1047,7 @@ begin
   Reason := '';
   if not EnsureCheckTools(Reason) then
   begin
-    Reason := 'the check program could not be unpacked (' + Reason + ')';
+    Reason := 'setup could not unpack the check program (' + Reason + ')';
     Exit;
   end;
   OutF := ExpandConstant('{tmp}\aam-check-out.txt');
@@ -1062,7 +1062,7 @@ begin
       '/C ""' + ExpandConstant('{tmp}\aam.exe') + '" ' + Args + ' > "' + OutF + '" 2> "' + ErrF + '""',
       '', SW_HIDE, ewWaitUntilTerminated, RC) then
   begin
-    Reason := 'the check program could not be started (' + SysErrorMessage(RC) + ')';
+    Reason := 'setup could not start the check program (' + SysErrorMessage(RC) + ')';
     Exit;
   end;
   if RC = 0 then
@@ -1103,7 +1103,7 @@ begin
   PreRan := False;
   CheckMemo.Text := '';
   CheckSummary.Font.Color := clWindowText;
-  CheckSummary.Caption := 'Checking this server. This takes a few seconds...';
+  CheckSummary.Caption := 'Setup checks the main server. Please wait a few seconds.';
   CheckAgainBtn.Enabled := False;
   WizardForm.NextButton.Enabled := False;
   CheckSummary.Repaint;
@@ -1132,8 +1132,8 @@ begin
     begin
       PreReason := Reason;
       CheckSummary.Font.Color := clMaroon;
-      CheckSummary.Caption := 'The checks could not run (' + Reason + '). You can press Check again, or press Next: ' +
-        'setup checks again while it installs.';
+      CheckSummary.Caption := 'The checks did not run (' + Reason + '). To try again, press Check again. To continue, press Next. ' +
+        'Setup checks again during the install.';
       Exit;
     end;
     PreRan := True;
@@ -1156,14 +1156,14 @@ begin
     if CheckFailCount > 0 then
     begin
       CheckSummary.Font.Color := clMaroon;
-      CheckSummary.Caption := IntToStr(CheckFailCount) + ' problem(s) must be fixed before setup can go on. Read ' +
-        '"What to do" under each FAIL, fix it, then press Check again.';
+      CheckSummary.Caption := 'Setup cannot continue. Number of problems to fix first: ' + IntToStr(CheckFailCount) + '. Read ' +
+        '"What to do" under each FAIL. Fix the problem. Then press Check again.';
     end
     else if Warns > 0 then
-      CheckSummary.Caption := 'Nothing blocks the install. ' + IntToStr(Warns) + ' warning(s) can be read and ' +
-        'passed by; each says what to do. Press Next to go on.'
+      CheckSummary.Caption := 'Nothing stops the install. Number of warnings: ' + IntToStr(Warns) + '. ' +
+        'Each warning says what to do. To continue, press Next.'
     else
-      CheckSummary.Caption := 'All checks passed. Press Next to go on.';
+      CheckSummary.Caption := 'All checks passed. Press Next to continue.';
   finally
     CheckAgainBtn.Enabled := True;
     WizardForm.NextButton.Enabled := True;
@@ -1203,9 +1203,9 @@ begin
   else if St = 'WARN' then Result := 'Warning. ' + JoinText(Sentence(RMsg[Slot]), RFix[Slot])
   else if St = 'FAIL' then Result := 'Failed. ' + JoinText(Sentence(RMsg[Slot]), RFix[Slot])
   else if St = 'NOTT' then Result := 'Not tested. ' + JoinText(Sentence(RMsg[Slot]), RFix[Slot])
-  else if St = 'SKIP' then Result := 'Skipped. The install report will say "not tested".'
-  else if St = 'CANCEL' then Result := 'Stopped. The install report will say "not tested".'
-  else if St = 'STALE' then Result := 'The values changed after the last test. Test again, or skip.';
+  else if St = 'SKIP' then Result := 'Skipped. The install report says "not tested".'
+  else if St = 'CANCEL' then Result := 'Stopped. The install report says "not tested".'
+  else if St = 'STALE' then Result := 'The values changed after the last test. Do the test again, or skip it.';
 end;
 
 procedure SetResult(Slot: Integer; const State, Msg, Fix: String);
@@ -1270,7 +1270,7 @@ begin
   Secs := 0;
   WaitActive := True;
   WaitCancelled := False;
-  WaitPage.SetText(Title, 'Asking the NAS every 5 seconds, for up to 3 minutes. Press Cancel to stop waiting.');
+  WaitPage.SetText(Title, 'Setup asks the NAS every 5 seconds for 3 minutes at most. To stop, press Cancel.');
   WaitPage.SetProgress(0, WaitLimitMs div 1000);
   WaitPage.Show;
   try
@@ -1297,7 +1297,7 @@ begin
       Secs := (GetTickCount - Start) div 1000;
       if not ParseFirstLine(Lines, Id, State, Msg, Fix) then
       begin
-        Reason := 'the check gave no answer';
+        Reason := 'the check did not answer';
         Result := -2;
         Break;
       end;
@@ -1327,13 +1327,13 @@ var
   Ran: Boolean;
 begin
   ResLabel[Slot].Font.Color := clWindowText;
-  ResLabel[Slot].Caption := 'Testing. Please wait...';
+  ResLabel[Slot].Caption := 'The test is in progress. Please wait.';
   ResLabel[Slot].Repaint;
   SetSlotBusy(Slot, True);
   try
     if not WriteAnswersFile(AnsFile, Err) then
     begin
-      SetResult(Slot, 'NOTT', 'The test could not start: ' + Err + '.', 'You can skip it; nothing is lost.');
+      SetResult(Slot, 'NOTT', 'The test did not start: ' + Err + '.', 'You can skip it. No data is lost.');
       Exit;
     end;
     try
@@ -1342,9 +1342,9 @@ begin
       DeleteAnswersDir();
     end;
     if not Ran then
-      SetResult(Slot, 'NOTT', 'The test could not run: ' + Reason + '.', 'You can skip it; the install checks again.')
+      SetResult(Slot, 'NOTT', 'The test did not run: ' + Reason + '.', 'You can skip it. Setup checks again during the install.')
     else if not ParseFirstLine(Lines, Id, State, Msg, Fix) then
-      SetResult(Slot, 'NOTT', 'The test gave no answer.', 'You can skip it.')
+      SetResult(Slot, 'NOTT', 'The test did not answer.', 'You can skip it.')
     else if State = 'PASS' then SetResult(Slot, 'PASS', Msg, Fix)
     else if State = 'WARN' then SetResult(Slot, 'WARN', Msg, Fix)
     else if State = 'FAIL' then SetResult(Slot, 'FAIL', Msg, Fix)
@@ -1401,7 +1401,7 @@ var
   Msg: String;
 begin
   if NasPath() = '' then
-    Msg := 'Enter the NAS path first, or press Skip.'
+    Msg := 'Type the NAS path first, or press Skip.'
   else
     Msg := CheckNasPage();
   if Msg <> '' then
@@ -1425,45 +1425,45 @@ var
 begin
   Msg := CheckWakePage();
   if (Msg = '') and ((WakeMAC() = '') or (WakeBroadcast() = '')) then
-    Msg := 'Enter the MAC address and the broadcast address first, or press Skip.';
+    Msg := 'Type the MAC address and the broadcast address first, or press Skip.';
   if Msg <> '' then
   begin
     MsgBox(Msg, mbError, MB_OK);
     Exit;
   end;
   ResLabel[SlotWake].Font.Color := clWindowText;
-  ResLabel[SlotWake].Caption := 'Sending the wake-up packet. Please wait...';
+  ResLabel[SlotWake].Caption := 'Setup sends the wake-up packet. Please wait.';
   ResLabel[SlotWake].Repaint;
   SetSlotBusy(SlotWake, True);
   try
     if not WriteAnswersFile(AnsFile, Err) then
     begin
-      SetResult(SlotWake, 'NOTT', 'The test could not start: ' + Err + '.', 'You can skip it.');
+      SetResult(SlotWake, 'NOTT', 'The test did not start: ' + Err + '.', 'You can skip it.');
       Exit;
     end;
     try
       Ran := RunAam(AnsFile, GrpWolSend, '', Lines, Reason);
       if not Ran then
-        SetResult(SlotWake, 'NOTT', 'The test could not run: ' + Reason + '.', 'You can skip it.')
+        SetResult(SlotWake, 'NOTT', 'The test did not run: ' + Reason + '.', 'You can skip it.')
       else if not ParseFirstLine(Lines, Id, State, Msg, Fix) then
-        SetResult(SlotWake, 'NOTT', 'The test gave no answer.', 'You can skip it.')
+        SetResult(SlotWake, 'NOTT', 'The test did not answer.', 'You can skip it.')
       else if State = 'WARN' then SetResult(SlotWake, 'WARN', Msg, Fix)
       else if State = 'FAIL' then SetResult(SlotWake, 'FAIL', Msg, Fix)
       else if State <> 'PASS' then SetResult(SlotWake, 'NOTT', Msg, Fix)
       else
       begin
         // Packet sent: wait for the NAS to answer on port 445.
-        W := WaitForNas(AnsFile, 'Waiting for the NAS to wake up', True, Secs, Reason);
+        W := WaitForNas(AnsFile, 'Wait for the NAS to wake up', True, Secs, Reason);
         if W = 1 then
           SetResult(SlotWake, 'PASS', 'The NAS woke up after ' + IntToStr(Secs) + ' seconds.', '')
         else if W = 0 then
-          SetResult(SlotWake, 'FAIL', 'The NAS did not answer within 3 minutes.',
-            'The NAS did not wake. Check that Wake-on-LAN is on in the NAS''s BIOS and network card, that the MAC address ' +
-            'is right, and that it is on the same network.')
+          SetResult(SlotWake, 'FAIL', 'The NAS did not answer in 3 minutes.',
+            'The NAS did not wake. Make sure that Wake-on-LAN is on in the BIOS and in the network card of the NAS. Make sure that the MAC address ' +
+            'is correct and that the NAS is in the same network.')
         else if W = -1 then
           SetResult(SlotWake, 'CANCEL', '', '')
         else
-          SetResult(SlotWake, 'NOTT', 'The wait could not run: ' + Reason + '.', 'You can skip it.');
+          SetResult(SlotWake, 'NOTT', 'The wait did not run: ' + Reason + '.', 'You can skip it.');
       end;
     finally
       DeleteAnswersDir();
@@ -1487,8 +1487,8 @@ var
 begin
   if (not NasShutdownBox.Checked) or (not WakeShutTick.Checked) then
   begin
-    MsgBox('Tick "Shut the NAS down after its backup" on the NAS page and "Shut the NAS down now to test this" ' +
-      'below. Without both ticks nothing is shut down.', mbError, MB_OK);
+    MsgBox('Tick "Shut the NAS down after its backup" on the NAS page. Tick "Shut the NAS down now to test this" ' +
+      'below. Without both ticks, setup does not shut down the NAS.', mbError, MB_OK);
     Exit;
   end;
   Msg := CheckNasPage();
@@ -1497,41 +1497,41 @@ begin
     MsgBox(Msg, mbError, MB_OK);
     Exit;
   end;
-  if MsgBox('WARNING: this really SHUTS DOWN the NAS "' + NasServer() + '" now.' + #13#10 + #13#10 +
-      'Everything on it stops until someone switches it on again. Nobody may be using it.' + #13#10 + #13#10 +
-      'Shut the NAS down now?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) <> IDYES then Exit;
+  if MsgBox('WARNING: This test SHUTS DOWN the NAS "' + NasServer() + '" now.' + #13#10 + #13#10 +
+      'All NAS services stop until a person turns on the NAS again. Make sure that no one uses the NAS.' + #13#10 + #13#10 +
+      'Do you want to shut down the NAS now?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) <> IDYES then Exit;
   ResLabel[SlotShut].Font.Color := clWindowText;
-  ResLabel[SlotShut].Caption := 'Sending the shutdown. Please wait...';
+  ResLabel[SlotShut].Caption := 'Setup sends the shutdown command. Please wait.';
   ResLabel[SlotShut].Repaint;
   SetSlotBusy(SlotShut, True);
   try
     if not WriteAnswersFile(AnsFile, Err) then
     begin
-      SetResult(SlotShut, 'NOTT', 'The test could not start: ' + Err + '. No shutdown was sent.', 'You can skip it.');
+      SetResult(SlotShut, 'NOTT', 'The test did not start: ' + Err + '. Setup did not send a shutdown command.', 'You can skip it.');
       Exit;
     end;
     try
       Ran := RunAam(AnsFile, GrpNasShutdown, '--i-know-it-shuts-down', Lines, Reason);
       if not Ran then
-        SetResult(SlotShut, 'NOTT', 'The test could not run: ' + Reason + '.', 'You can skip it.')
+        SetResult(SlotShut, 'NOTT', 'The test did not run: ' + Reason + '.', 'You can skip it.')
       else if not ParseFirstLine(Lines, Id, State, Msg, Fix) then
-        SetResult(SlotShut, 'NOTT', 'The test gave no answer.', 'You can skip it.')
+        SetResult(SlotShut, 'NOTT', 'The test did not answer.', 'You can skip it.')
       else if State = 'FAIL' then SetResult(SlotShut, 'FAIL', Msg, Fix)
       else if State <> 'PASS' then SetResult(SlotShut, 'NOTT', Msg, Fix)
       else
       begin
         // The NAS took the command: wait for port 445 to stop answering.
-        W := WaitForNas(AnsFile, 'Waiting for the NAS to switch off', False, Secs, Reason);
+        W := WaitForNas(AnsFile, 'Wait for the NAS to turn off', False, Secs, Reason);
         if W = 1 then
-          SetResult(SlotShut, 'PASS', 'The NAS switched off after ' + IntToStr(Secs) + ' seconds. NAS is off after the ' +
-            'shutdown test: not checked again.', '')
+          SetResult(SlotShut, 'PASS', 'The NAS turned off after ' + IntToStr(Secs) + ' seconds. The NAS is off after the ' +
+            'shutdown test, so setup does not check it again.', '')
         else if W = 0 then
-          SetResult(SlotShut, 'FAIL', 'The NAS accepted the shutdown but still answered after 3 minutes.',
-            'Shutdown after backup may not work here. Untick it on the NAS page, or ask the NAS maker how to shut it down from another PC.')
+          SetResult(SlotShut, 'FAIL', 'The NAS accepted the shutdown command but still answered after 3 minutes.',
+            'Shutdown after backup can fail here. Clear the tick on the NAS page. Or ask the NAS maker how to shut down the NAS from another computer.')
         else if W = -1 then
           SetResult(SlotShut, 'CANCEL', '', '')
         else
-          SetResult(SlotShut, 'NOTT', 'The wait could not run: ' + Reason + '.', 'Check by hand whether the NAS is off.');
+          SetResult(SlotShut, 'NOTT', 'The wait did not run: ' + Reason + '.', 'Check manually if the NAS is off.');
       end;
     finally
       DeleteAnswersDir();
@@ -1583,7 +1583,7 @@ begin
   ResLabel[Slot].Top := Top + ScaleY(25) + ScaleY(4);
   ResLabel[Slot].Width := Page.SurfaceWidth;
   ResLabel[Slot].Height := ScaleY(48);
-  ResLabel[Slot].Caption := 'Not tested yet. You can test now or skip; the report records which.';
+  ResLabel[Slot].Caption := 'Not tested yet. You can do the test now, or skip it. The report shows which.';
   RState[Slot] := 'NONE';
   Result := ResLabel[Slot].Top + ResLabel[Slot].Height;
   NoteBottom(Page, Result);
@@ -1592,7 +1592,7 @@ end;
 procedure CreateCheckPage(AfterID: Integer);
 begin
   CheckPage := CreateCustomPage(AfterID, 'Checks before install',
-    'Setup looks at this server before it copies anything.');
+    'Setup checks the main server before it copies files.');
   CheckSummary := TNewStaticText.Create(CheckPage);
   CheckSummary.Parent := CheckPage.Surface;
   CheckSummary.AutoSize := False;
@@ -1635,7 +1635,7 @@ begin
   SkipBtn[SlotCloud].OnClick := @SkipCloudClick;
 
   // Mail: below the two address edits.
-  B := AddTestRow(RecipPage, SlotMail, RecipPage.Edits[1].Top + RecipPage.Edits[1].Height + ScaleY(20), 'Send trial mail');
+  B := AddTestRow(RecipPage, SlotMail, RecipPage.Edits[1].Top + RecipPage.Edits[1].Height + ScaleY(20), 'Send test email');
   TestBtn[SlotMail].OnClick := @TestMailClick;
   SkipBtn[SlotMail].OnClick := @SkipMailClick;
 
@@ -1657,22 +1657,22 @@ begin
   W.Width := WakePage.SurfaceWidth;
   W.Height := ScaleY(30);
   W.Font.Color := clMaroon;
-  W.Caption := 'The shutdown test really switches the NAS off. It is only for people who use "Shut the NAS down after ' +
-    'its backup". It never runs unless you tick the box.';
+  W.Caption := 'WARNING: The shutdown test shuts down the NAS. Do this test only if you use "Shut the NAS down after ' +
+    'its backup". The test runs only if you tick the box.';
   WakeShutTick := TNewCheckBox.Create(WakePage);
   WakeShutTick.Parent := WakePage.Surface;
   WakeShutTick.Left := 0;
   WakeShutTick.Top := W.Top + W.Height + ScaleY(2);
   WakeShutTick.Width := WakePage.SurfaceWidth;
-  WakeShutTick.Caption := 'Shut the NAS down now to test this. Nobody may be using it.';
+  WakeShutTick.Caption := 'Shut down the NAS now to do this test. Make sure that no one uses it.';
   WakeShutTick.Checked := False;
   WakeShutTick.OnClick := @WakeShutTickClick;
   B := AddTestRow(WakePage, SlotShut, WakeShutTick.Top + WakeShutTick.Height + ScaleY(6), 'Test shutdown');
   TestBtn[SlotShut].OnClick := @TestShutClick;
   SkipBtn[SlotShut].OnClick := @SkipShutClick;
   TestBtn[SlotShut].Enabled := False;
-  ResLabel[SlotShut].Caption := 'Not tested. Tick "Shut the NAS down after its backup" on the NAS page and the box above to ' +
-    'enable this test, or skip it.';
+  ResLabel[SlotShut].Caption := 'Not tested. To do this test, tick "Shut the NAS down after its backup" on the NAS page and tick the box above. ' +
+    'Or skip the test.';
 end;
 
 // ---- the report parts
@@ -1744,10 +1744,10 @@ function SlotNextStep(Slot: Integer): String;
 begin
   Result := '';
   if Slot = SlotCloud then Result := 'On the dashboard, Settings, press Check now next to the cloud settings.'
-  else if Slot = SlotMail then Result := 'On the dashboard, Settings, press Send test mail.'
+  else if Slot = SlotMail then Result := 'On the dashboard, Settings, press Send test email.'
   else if Slot = SlotNas then Result := 'On the dashboard, Settings, press Check now next to the NAS settings.'
-  else if Slot = SlotWake then Result := 'The first nightly backup proves the wake-up. Look at Status the next morning.'
-  else if Slot = SlotShut then Result := 'The first nightly backup proves the shutdown. Look at Status the next morning.';
+  else if Slot = SlotWake then Result := 'Look at Status the next morning. The first nightly backup shows if the wake-up works.'
+  else if Slot = SlotShut then Result := 'Look at Status the next morning. The first nightly backup shows if the shutdown works.';
 end;
 
 procedure AddStep(var Text: String; var N: Integer; const Line: String);
@@ -1768,14 +1768,14 @@ begin
   Port := '8443';
   if IsFirstInstallWizard() and (ParsePortText(DashPortText()) > 0) then Port := DashPortText();
   if not Good then
-    AddStep(Result, N, 'Read the install report above and fix what it names. Then run this setup again.');
+    AddStep(Result, N, 'Read the install report above. Fix the problem that it names. Then run this setup again.');
   Line := 'Open https://' + GetComputerNameString() + ':' + Port + '/ and log in as admin.';
   if not IsFirstInstallWizard() then Line := Line + ' (The port is the one set earlier.)';
   AddStep(Result, N, Line);
   S := PreWarnFixes;
   while TakeLine(S, L) do AddStep(Result, N, L);
   if (PreReason <> '') and (AnswersParam = '') then
-    AddStep(Result, N, 'The checks before the install could not run (' + PreReason + '). On the dashboard, run Check now.');
+    AddStep(Result, N, 'The checks before the install did not run (' + PreReason + '). On the dashboard, run Check now.');
   if IsFirstInstallWizard() then
   begin
     RefreshSlots();
@@ -1794,59 +1794,59 @@ procedure InitializeWizard();
 begin
   FirmPage := CreateInputQueryPage(wpWelcome, 'Firm and cloud',
     'Firm name and the Google Cloud Storage bucket.',
-    'The firm name appears in mail and on the dashboard. The bucket belongs to the client; the folder inside it may be left empty.');
+    'The firm name shows in email and on the dashboard. The bucket belongs to the client. You can leave the folder in the bucket empty.');
   FirmPage.Add('Firm name:', False);
   FirmPage.Add('Cloud bucket name (small letters, digits, dashes):', False);
-  FirmPage.Add('Folder inside the bucket (optional, like backups/client1):', False);
+  FirmPage.Add('Folder in the bucket (optional, like backups/client1):', False);
 
   // Mode 3 (reinstall on kept data): the only page. Created after FirmPage so it sits right after the welcome page (Inno puts a page
   // directly after the one it names), and before the check page Z2 adds at the end of the chain.
   KeptPage := CreateOutputMsgPage(wpWelcome, 'Earlier settings found',
     'AAM Backup was installed here before, and its data was kept.',
-    'The settings and history of the earlier install were found and are kept.' + #13#10 + #13#10 +
-    'Setup installs the program files again and starts AAM Backup with those settings. Nothing is asked and ' +
-    'nothing is changed. To change a setting afterwards, use Settings on the dashboard.');
+    'Setup found the settings and the history of the earlier install. Setup keeps them.' + #13#10 + #13#10 +
+    'Setup installs the program files again. Then it starts AAM Backup with those settings. Setup does not ask questions ' +
+    'and does not change the settings. To change a setting later, use Settings on the dashboard.');
 
   SourcePage := CreateInputDirPage(FirmPage.ID, 'Source folder',
     'The folder or drive to back up.',
-    'Choose the source folder or drive (for example E:\). It must exist on this server. It can be changed later on the dashboard.',
+    'Choose the source folder or drive (for example E:\). It must exist on the main server. You can change it later on the dashboard.',
     False, '');
   SourcePage.Add('');
 
   ModePage := CreateInputOptionPage(SourcePage.ID, 'Source layout',
-    'What should be backed up from the source?', '', True, False);
+    'What does AAM copy from the source?', '', True, False);
   ModePage.Add('Year folders only (FY 26-27, FY 27-28, ...)');
   ModePage.Add('The whole folder or drive');
   ModePage.Values[0] := True;
 
   KeyPage := CreateInputFilePage(ModePage.ID, 'Cloud key',
     'The Google Cloud service-account key file.',
-    'Select the key file (JSON). The installer reads it and stores the key encrypted; the file itself is left where it is.');
+    'Select the key file (JSON). Setup reads the file and saves the key in encrypted form. Setup does not move or change the file.');
   KeyPage.Add('Key file:', 'Key files (*.json)|*.json|All files|*.*', '.json');
 
   ProxyPage := CreateInputQueryPage(KeyPage.ID, 'Internet',
-    'Does this server reach the internet through a proxy? (optional)',
-    'Most servers do not need this: leave it empty. If your office uses a proxy server, write it as http://host:port, for example http://proxy.office.local:3128.');
+    'Does the main server use a proxy to connect to the internet? (optional)',
+    'Most main servers do not need a proxy. Leave it empty. If your office uses a proxy server, write it as http://host:port, for example http://proxy.office.local:3128.');
   ProxyPage.Add('Proxy (optional):', False);
 
   CreateMailServerPage(ProxyPage.ID);
 
-  MailPage := CreateInputQueryPage(MailSrvPage.ID, 'Mail account',
+  MailPage := CreateInputQueryPage(MailSrvPage.ID, 'Email account',
     'The account that sends alerts and reports.',
-    'For Gmail use an app password (16 letters), not the account password. The sender address may be left empty (the account is used).');
-  MailPage.Add('Mail account (user name):', False);
+    'For Gmail, use an app password (16 letters). Do not use the account password. You can leave the sender address empty. Then setup uses the account.');
+  MailPage.Add('Email account (user name):', False);
   MailPage.Add('App password:', True);
   MailPage.Add('Sender address (optional):', False);
 
-  RecipPage := CreateInputQueryPage(MailPage.ID, 'Mail recipients',
-    'Who gets the mail.',
+  RecipPage := CreateInputQueryPage(MailPage.ID, 'Email recipients',
+    'Who gets the email.',
     'Separate addresses with commas.');
   RecipPage.Add('Alerts go to:', False);
   RecipPage.Add('Reports go to (optional):', False);
 
   DashPage := CreateInputQueryPage(RecipPage.ID, 'Dashboard logins',
     'Passwords for the dashboard.',
-    'The admin password is required, at least {#MinPasswordLength} characters. The viewer login is optional (read-only); leave it empty for none.');
+    'The admin password is necessary. It must have at least {#MinPasswordLength} characters. The viewer login is optional and is read-only. To have no viewer login, leave it empty.');
   DashPage.Add('Admin password:', True);
   DashPage.Add('Admin password again:', True);
   DashPage.Add('Viewer password (optional):', True);
@@ -1855,13 +1855,13 @@ begin
   // The port has its own short page: five edits do not fit on one page.
   PortPage := CreateInputQueryPage(DashPage.ID, 'Dashboard port',
     'The port the dashboard listens on.',
-    'Keep 8443 unless another program on this server already uses it. Use a number from 1024 to 65535.');
+    'Keep 8443, unless another program on the main server uses it. Use a number from 1024 to 65535.');
   PortPage.Add('Dashboard port:', False);
   PortPage.Values[0] := '8443';
 
   NasPage := CreateInputQueryPage(PortPage.ID, 'NAS (optional)',
-    'A second copy on a network share.',
-    'Leave the path empty for no NAS. Path form: \\server\share\folder');
+    'A second copy on a network share (the NAS).',
+    'To use no NAS, leave the path empty. Write the path like this: \\server\share\folder');
   NasPage.Add('NAS path:', False);
   NasPage.Add('NAS user (for example server\aambackup):', False);
   NasPage.Add('NAS password:', True);
@@ -1883,7 +1883,7 @@ begin
   // lets it through).
   CreateCheckPage(WakePage.ID);
   CreateTestControls();
-  WaitPage := CreateOutputProgressPage('Waiting for the NAS', 'Asking the NAS every 5 seconds.');
+  WaitPage := CreateOutputProgressPage('Wait for the NAS', 'Setup asks the NAS every 5 seconds.');
 
   ReportPage := CreateOutputMsgMemoPage(wpInstalling, 'Install report',
     'Result of the AAM Backup setup.',
@@ -1929,9 +1929,9 @@ function CheckFirmPage(): String;
 begin
   Result := '';
   if FirmName() = '' then
-    Result := 'Enter the firm name. It appears in the mail and on the dashboard.'
+    Result := 'Type the firm name. It shows in email and on the dashboard.'
   else if Length(FirmName()) > 80 then
-    Result := 'The firm name is too long. Use at most 80 characters.'
+    Result := 'The firm name is too long. Use 80 characters at most.'
   else
   begin
     Result := BucketProblem(CloudBucket());
@@ -1945,15 +1945,15 @@ var
 begin
   Result := '';
   if SmtpHost() = '' then
-    Result := 'Type the name of the mail server, for example smtp.example.com. Your mail provider or IT contact has it.'
+    Result := 'Type the name of the email server, for example smtp.example.com. Your email provider or your IT person has it.'
   else if not ValidHostName(SmtpHost()) then
-    Result := 'The mail server name "' + SmtpHost() + '" is not valid. Use only letters, digits, dots and dashes, ' +
-      'like smtp.example.com, with no spaces and no http://.'
+    Result := 'The email server name "' + SmtpHost() + '" is not valid. Use only letters, digits, dots and dashes, ' +
+      'for example smtp.example.com. Do not use spaces. Do not type http://.'
   else
   begin
     Port := ParsePortText(SmtpPortText());
     if Port < 0 then
-      Result := 'The mail port must be a number from 1 to 65535. Use 587 (STARTTLS) or 465 (TLS).';
+      Result := 'The email port must be a number from 1 to 65535. Use 587 (STARTTLS) or 465 (TLS).';
   end;
 end;
 
@@ -1961,19 +1961,19 @@ function CheckMailPage(): String;
 begin
   Result := '';
   if SmtpUser() = '' then
-    Result := 'Enter the mail account that sends the mail (for Gmail, the full address).'
+    Result := 'Type the email account that sends the email (for Gmail, the full address).'
   else if IsGmailHost() and (not ValidEmail(SmtpUser())) then
-    Result := 'For Gmail the account is the full address, like name@gmail.com.'
+    Result := 'For Gmail, the account is the full address, for example name@gmail.com.'
   else if Trim(SmtpPassword()) = '' then
-    Result := 'Enter the app password of the mail account. For Gmail make one in the Google account: Security, App passwords.'
+    Result := 'Type the app password of the email account. For Gmail, make one in the Google account: Security, App passwords.'
   else if (Sender() <> '') and (not ValidEmail(Sender())) then
-    Result := 'The sender address "' + Sender() + '" is not an address. Write it like name@example.com, or leave it empty to use the account.'
+    Result := 'The sender address "' + Sender() + '" is not an email address. Write it like name@example.com. Or leave it empty to use the account.'
   else if IsGmailHost() and (Sender() <> '') and (CompareText(Sender(), SmtpUser()) <> 0) then
-    Result := 'Gmail sends only as the account itself. Make the sender address the same as the account (' + SmtpUser() +
-      '), or leave it empty.'
+    Result := 'Gmail sends email only as the account. Make the sender address the same as the account (' + SmtpUser() +
+      '). Or leave it empty.'
   else if (Sender() = '') and (not ValidEmail(SmtpUser())) then
-    Result := 'The mail account "' + SmtpUser() + '" is not an address, so mail needs a sender address. Enter the ' +
-      'sender address, like alerts@example.com.';
+    Result := 'The email account "' + SmtpUser() + '" is not an email address, so setup needs a sender address. Type the ' +
+      'sender address, for example alerts@example.com.';
 end;
 
 // GmailPasswordConfirmed: a Gmail app password has 16 letters. Anything else is probably the normal account
@@ -1987,9 +1987,9 @@ begin
   Plain := SmtpPassword();
   StringChangeEx(Plain, ' ', '', True);
   if Length(Plain) <> 16 then
-    Result := MsgBox('A Gmail app password has 16 letters (shown in four groups of four). What you typed has ' +
-      IntToStr(Length(Plain)) + '. Gmail refuses the normal account password.' + #13#10 + #13#10 +
-      'Use it anyway?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+    Result := MsgBox('A Gmail app password has 16 letters, in four groups of four. Your password has ' +
+      IntToStr(Length(Plain)) + ' letters. Gmail does not accept the normal account password.' + #13#10 + #13#10 +
+      'Do you want to use this password?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
 end;
 
 function CheckRecipPage(): String;
@@ -1998,17 +1998,17 @@ var
 begin
   Result := '';
   if ListCount(Alerts()) = 0 then
-    Result := 'Enter at least one address for alerts, like name@example.com. Separate several with commas.'
+    Result := 'Type at least one email address for alerts, for example name@example.com. Separate addresses with commas.'
   else
   begin
     Bad := FirstBadAddress(Alerts());
     if Bad <> '' then
-      Result := '"' + Bad + '" in the alert list is not an address. Write addresses like name@example.com, separated by commas.'
+      Result := '"' + Bad + '" in the alert list is not an email address. Write addresses like name@example.com, with commas between them.'
     else
     begin
       Bad := FirstBadAddress(Reports());
       if Bad <> '' then
-        Result := '"' + Bad + '" in the report list is not an address. Write addresses like name@example.com, separated by commas, or leave the list empty.';
+        Result := '"' + Bad + '" in the report list is not an email address. Write addresses like name@example.com, with commas between them. Or leave the list empty.';
     end;
   end;
 end;
@@ -2019,13 +2019,13 @@ begin
   if Length(AdminPw()) < {#MinPasswordLength} then
     Result := 'The admin password must have at least {#MinPasswordLength} characters. Use a longer one.'
   else if AdminPw() <> AdminPw2() then
-    Result := 'The two admin passwords differ. Type the same password in both boxes.'
+    Result := 'The two admin passwords are not the same. Type the same password in both boxes.'
   else if ViewerPw() <> ViewerPw2() then
-    Result := 'The two viewer passwords differ. Type the same password in both boxes, or clear both.'
+    Result := 'The two viewer passwords are not the same. Type the same password in both boxes. Or clear both boxes.'
   else if (ViewerPw() <> '') and (Length(ViewerPw()) < {#MinPasswordLength}) then
-    Result := 'The viewer password must have at least {#MinPasswordLength} characters, or be left empty.'
+    Result := 'The viewer password must have at least {#MinPasswordLength} characters. Or leave it empty.'
   else if (ViewerPw() <> '') and (ViewerPw() = AdminPw()) then
-    Result := 'The viewer password must differ from the admin password.';
+    Result := 'The viewer password must not be the same as the admin password.';
 end;
 
 function CheckPortPage(): String;
@@ -2048,7 +2048,7 @@ begin
   if NasPath() = '' then
   begin
     if (NasUser() <> '') or (NasPassword() <> '') or NasShutdownBox.Checked then
-      Result := 'Enter the NAS path, or clear the NAS user, password and shutdown box.';
+      Result := 'Type the NAS path. Or clear the NAS user, the NAS password and the shutdown box.';
     Exit;
   end;
   Result := NasPathProblem(NasPath());
@@ -2059,22 +2059,22 @@ begin
     if Rest[I] = '\' then Slashes := Slashes + 1;
   Server := Copy(Rest, 1, Pos('\', Rest) - 1);
   if CompareText(Server, GetComputerNameString()) = 0 then
-    Result := 'This path is on this server. The backup must go to another machine; enter the path of the NAS.'
+    Result := 'This path is on the main server. The backup must go to a different computer. Type the path of the NAS.'
   else if (not ModePage.Values[0]) and (Slashes < 2) then
-    Result := 'Because the whole drive or folder is backed up, the NAS path must include a folder below the share, like \\nas\share\backup.'
+    Result := 'AAM copies the whole drive or folder. So the NAS path must have a folder below the share, for example \\nas\share\backup.'
   else if (NasUser() <> '') and (NasUserProblem(NasUser())) then
-    Result := 'The NAS user must be written user or NASNAME\user, with at most 104 characters and none of / : * ? " < > | @. Try the form NASNAME\user.'
+    Result := 'Write the NAS user as user or NASNAME\user. Use 104 characters at most. Do not use / : * ? " < > | @.'
   else if (NasUser() <> '') and (NasPassword() = '') then
-    Result := 'Enter the NAS password for the NAS user, or clear the user to use the Windows login.'
+    Result := 'Type the NAS password for the NAS user. Or clear the NAS user to use the Windows login.'
   else if (NasUser() = '') and (NasPassword() <> '') then
-    Result := 'Enter the NAS user for the NAS password, written like NASNAME\user.';
+    Result := 'Type the NAS user for the NAS password. Write it like NASNAME\user.';
 end;
 
 function CheckWakePage(): String;
 begin
   Result := '';
   if (WakeMAC() = '') <> (WakeBroadcast() = '') then
-    Result := 'Enter both the MAC address and the broadcast address, or neither.'
+    Result := 'Type both the MAC address and the broadcast address, or neither.'
   else
   begin
     Result := MacProblem(WakeMAC());
@@ -2088,8 +2088,8 @@ begin
   Result := True;
   if CurPageID = MailSrvPage.ID then
     if (SmtpPortValue() <> 587) and (SmtpPortValue() <> 465) then
-      Result := MsgBox('Port ' + IntToStr(SmtpPortValue()) + ' is not a usual mail port. Mail servers normally use ' +
-        '587 (STARTTLS) or 465 (TLS).' + #13#10 + #13#10 + 'Use port ' + IntToStr(SmtpPortValue()) + ' anyway?',
+      Result := MsgBox('Email servers use port 587 (STARTTLS) or 465 (TLS). ' +
+        'Port ' + IntToStr(SmtpPortValue()) + ' is not usual.' + #13#10 + #13#10 + 'Do you want to use port ' + IntToStr(SmtpPortValue()) + '?',
         mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
 end;
 
@@ -2113,8 +2113,8 @@ begin
   if CurPageID = CheckPage.ID then
   begin
     if CheckFailCount > 0 then
-      Msg := IntToStr(CheckFailCount) + ' check(s) on this page failed, so setup cannot go on yet. Read "What to do" ' +
-        'under each FAIL, fix it, then press Check again.';
+      Msg := 'Setup cannot continue. Number of checks that failed: ' + IntToStr(CheckFailCount) + '. Read "What to do" ' +
+        'under each FAIL. Fix the problem. Then press Check again.';
   end;
   if Msg <> '' then Result := Fail(Msg)
   else if not MailPortConfirmed(CurPageID) then Result := False
@@ -2149,20 +2149,20 @@ begin
   AnswersDir := ExpandConstant('{tmp}\aam-answers');
   if not ForceDirectories(AnswersDir) then
   begin
-    Err := 'could not create ' + AnswersDir;
+    Err := 'setup could not create ' + AnswersDir;
     Exit;
   end;
   if not Exec(ExpandConstant('{sys}\icacls.exe'),
       '"' + AnswersDir + '" /inheritance:r /grant:r *S-1-5-32-544:(OI)(CI)F *S-1-5-18:(OI)(CI)F',
       '', SW_HIDE, ewWaitUntilTerminated, RC) or (RC <> 0) then
   begin
-    Err := 'could not restrict access to ' + AnswersDir + ' (icacls exit ' + IntToStr(RC) + ')';
+    Err := 'setup could not limit access to ' + AnswersDir + ' (icacls exit ' + IntToStr(RC) + ')';
     Exit;
   end;
   FileName := AnswersDir + '\answers.json';
   if not SaveStringToFile(FileName, BuildAnswersJson(), False) then
   begin
-    Err := 'could not write ' + FileName;
+    Err := 'setup could not write ' + FileName;
     Exit;
   end;
   Result := True;
@@ -2210,8 +2210,8 @@ begin
     begin
       DeleteAnswersDir();
       Log('Answers file not written: ' + Err);
-      ShowReport('The settings could not be handed to AAM Backup: ' + Err + #13#10 + #13#10 +
-        'The program files are installed. Run "aam.exe install --answers <file>" as administrator (RUNBOOK section 6).');
+      ShowReport('Setup could not give the settings to AAM Backup: ' + Err + #13#10 + #13#10 +
+        'The program files are installed. Run "aam.exe install --answers <file>" as administrator (see RUNBOOK section 6).');
       Exit;
     end;
     Params := 'install --answers "' + AnsFile + '" --quiet --report "' + TmpReport + '"';
@@ -2241,37 +2241,37 @@ begin
 
   if not Ran then
   begin
-    Head := 'aam.exe could not be started: ' + SysErrorMessage(RC);
+    Head := 'Setup could not start aam.exe: ' + SysErrorMessage(RC);
     RC := -1;
   end
   else if RC = 0 then
   begin
-    Head := 'AAM Backup is set up.';
-    if KeptMode then Head := Head + ' The earlier settings and history were kept.';
+    Head := 'AAM Backup is installed.';
+    if KeptMode then Head := Head + ' Setup kept the earlier settings and history.';
   end
   else if UpgradeMode then
   begin
     // S1: after an automatic rollback the old files are back in place, so the .prev copies are not the story.
     Head := 'aam.exe install --upgrade ended with exit code ' + IntToStr(RC) + '. Read the report below. ';
     if Pos('Setup installed the previous version again', String(Output)) > 0 then
-      Head := Head + 'The new version did not stay running, so the previous version was put back; it is running. ' +
-        'Fix the cause named in the report and run this setup again.'
+      Head := Head + 'The new version did not stay running. Setup installed the previous version again and it runs now. ' +
+        'Fix the cause that the report names. Then run this setup again.'
     else if Pos('Setup did not swap any file', String(Output)) > 0 then
-      Head := Head + 'The program files were not changed and the service was started again. ' +
-        'Fix the cause named in the report and run this setup again.'
+      Head := Head + 'Setup did not change the program files and started AAM again. ' +
+        'Fix the cause that the report names. Then run this setup again.'
     else
-      Head := Head + 'If the upgrade stopped part way, the previous program files are kept as aam.exe.prev and ' +
+      Head := Head + 'If the upgrade stopped before the end, setup keeps the previous program files as aam.exe.prev and ' +
         'rclone.exe.prev in ' + ExpandConstant('{app}') + '.';
   end
   else if KeptMode then
-    Head := 'aam.exe install ended with exit code ' + IntToStr(RC) + '. The program files are installed and the ' +
-      'earlier settings and history are kept. Read the report below, fix the cause, and run this setup again.'
+    Head := 'aam.exe install ended with exit code ' + IntToStr(RC) + '. The program files are installed and setup ' +
+      'kept the earlier settings and history. Read the report below. Fix the cause. Then run this setup again.'
   else if FileExists(ExpandConstant('{commonappdata}\AAM\config.toml')) then
     Head := 'aam.exe install ended with exit code ' + IntToStr(RC) + '. AAM Backup is installed with these settings. ' +
-      'Read the report below; fix the cause on the dashboard, or run "aam.exe install --answers <file>" as administrator.'
+      'Read the report below. Fix the cause on the dashboard. Or run "aam.exe install --answers <file>" as administrator.'
   else
-    Head := 'aam.exe install ended with exit code ' + IntToStr(RC) + '. The program files are installed but not set up. ' +
-      'Read the report below, correct the cause and run this setup again.';
+    Head := 'aam.exe install ended with exit code ' + IntToStr(RC) + '. The program files are installed but setup did not finish. ' +
+      'Read the report below. Correct the cause. Then run this setup again.';
   if Kept <> '' then Head := Head + #13#10 + 'Report saved: ' + Kept;
   Log(Head);
   Log('aam.exe install exit code: ' + IntToStr(RC));
