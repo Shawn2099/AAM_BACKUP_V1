@@ -84,6 +84,16 @@ L20b so far (status file, read 15:50): day 1 DAY DIFF (finding A1, fixed since);
 
 Earlier today (before the handoff): fix-clock-pb `3623446`, sim-honesty-f1-f8 `d2112b3`, and the list in `STATUS.md`, top section.
 
+## Release 2.1.1 (planned)
+
+Scope set by the owner on 2026-12-05 (P276). Not in 2.1; 2.1 is waves 1 and 2, the wording pass and fixes only.
+
+- New dashboard UI/UX (P276 item 1).
+- Personal user accounts made by the admin (P276 item 2).
+- Audit trail of which user did what, shown to the admin and in the weekly and monthly reports (P276 item 3).
+- Report content and structure optimisation (P276 item 4).
+- Email content and structure optimisation (P276 item 5).
+
 ## Next steps (the owner's order)
 
 | # | Step | Who | Exit evidence |
