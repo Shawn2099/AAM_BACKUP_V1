@@ -1,18 +1,24 @@
 {{define "body"}}
+<div class="card page-head">
+<div>
 <h1>Reports</h1>
 <p class="muted">This page lists the periods that have ended. The newest period is first.</p>
-<section id="weekly" aria-labelledby="weekly-title">
+</div>
+</div>
+<div class="grid-2">
+<section id="weekly" class="card" aria-labelledby="weekly-title">
 <h2 id="weekly-title">Weekly</h2>
-{{if .Weekly}}<ul class="reports">
-{{range .Weekly}}<li>{{.Label}}: <a href="/reports/weekly/{{.ID}}.html">HTML</a>, <a href="/reports/weekly/{{.ID}}.csv">CSV</a></li>
+{{if .Weekly}}<ul class="rp-list">
+{{range .Weekly}}<li><span class="rp-label">{{.Label}}</span> <span class="actions"><a class="rp-link" href="/reports/weekly/{{.ID}}.html" aria-label="Open the report: {{.Label}}">Open</a> <a class="rp-link" href="/reports/weekly/{{.ID}}.csv" aria-label="CSV file: {{.Label}}">CSV</a></span></li>
 {{end}}</ul>
 {{else}}<p class="muted">No weekly period has ended yet.</p>
 {{end}}</section>
-<section id="monthly" aria-labelledby="monthly-title">
+<section id="monthly" class="card" aria-labelledby="monthly-title">
 <h2 id="monthly-title">Monthly</h2>
-{{if .Monthly}}<ul class="reports">
-{{range .Monthly}}<li>{{.Label}}: <a href="/reports/monthly/{{.ID}}.html">HTML</a>, <a href="/reports/monthly/{{.ID}}.csv">CSV</a></li>
+{{if .Monthly}}<ul class="rp-list">
+{{range .Monthly}}<li><span class="rp-label">{{.Label}}</span> <span class="actions"><a class="rp-link" href="/reports/monthly/{{.ID}}.html" aria-label="Open the report: {{.Label}}">Open</a> <a class="rp-link" href="/reports/monthly/{{.ID}}.csv" aria-label="CSV file: {{.Label}}">CSV</a></span></li>
 {{end}}</ul>
 {{else}}<p class="muted">No monthly period has ended yet.</p>
 {{end}}</section>
+</div>
 {{end}}
