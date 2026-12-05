@@ -38,10 +38,10 @@ import (
 // is the zero-byte probe object of row 23 under the cloud prefix.
 
 // errRcloneRun is returned when an rclone step could not run to completion (spawn failure or killed).
-var errRcloneRun = errors.New("rclone did not run to completion")
+var errRcloneRun = errors.New("rclone did not finish")
 
 // errCloudList is returned when the prefix listing or the marker read fails for a reason other than auth or bucket.
-var errCloudList = errors.New("cloud listing failed")
+var errCloudList = errors.New("the cloud list failed")
 
 // liveDoctorOps is the production DoctorOps.
 type liveDoctorOps struct {
@@ -127,7 +127,7 @@ func (o liveDoctorOps) rcloneVersion(ctx context.Context) (string, error) {
 	tool := rclone.NewTool(o.paths.RcloneExe(), o.now, app.StopGrace, nil)
 	ver, fault := tool.CheckVersion(ctx, o.paths.RunDir())
 	if ver == "" {
-		return "", fmt.Errorf("rclone gave no version (%s)", fault)
+		return "", fmt.Errorf("rclone did not show a version (%s)", fault)
 	}
 	return ver, nil
 }

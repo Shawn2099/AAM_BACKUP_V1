@@ -22,11 +22,11 @@ var supportBuild = support.Build
 
 // supportNamesWarning is printed on every run that includes client file and folder names (24 s6 step 3.9).
 // L7: config.toml is in every bundle, so both warnings name the e-mail addresses of the settings.
-const supportNamesWarning = "This bundle can contain the names of client files and folders, and it contains the e-mail addresses from the settings. Send it only to support."
+const supportNamesWarning = "Send this bundle only to support. It can contain the names of client files and folders. It contains the email addresses from the settings."
 
 // supportAddressesWarning is printed with --no-filenames: the names are left out, the settings (with their e-mail
 // addresses) are not.
-const supportAddressesWarning = "This bundle contains the e-mail addresses from the settings. Send it only to support."
+const supportAddressesWarning = "Send this bundle only to support. It contains the email addresses from the settings."
 
 // supportBundleUsage is the usage text of `aam support-bundle` (22 s6.1, 24 s6 step 3.9).
 const supportBundleUsage = "Usage: aam support-bundle [--out DIR] [--no-filenames]"
@@ -39,7 +39,7 @@ func cmdSupportBundle(env Env, args []string) int {
 	fs := flag.NewFlagSet("support-bundle", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	outDir := fs.String("out", "", "folder for the zip (default Root\\support)")
-	noNames := fs.Bool("no-filenames", false, "leave out the names of client files and folders")
+	noNames := fs.Bool("no-filenames", false, "do not put the names of client files and folders in the bundle")
 	if err := parseFlags(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			fmt.Fprintln(env.Stdout, supportBundleUsage)
@@ -72,7 +72,7 @@ func cmdSupportBundle(env Env, args []string) int {
 
 	path, err := supportBuild(context.Background(), seam, support.Options{OutDir: *outDir, NoFileNames: *noNames})
 	if err != nil {
-		fmt.Fprintf(env.Stderr, "support bundle failed: %v\n", err)
+		fmt.Fprintf(env.Stderr, "The support bundle did not work: %v\n", err)
 		return ExitFail
 	}
 	fmt.Fprintf(env.Stdout, "Support bundle written: %s\n", path)

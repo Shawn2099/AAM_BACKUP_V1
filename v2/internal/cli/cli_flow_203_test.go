@@ -154,15 +154,15 @@ func TestL5_MailTestLine(t *testing.T) {
 		want string
 	}{
 		{notify.TestMail{List: "alerts", To: []string{"a@x.test", "b@x.test"}, Outcome: "SENT"},
-			"Mail to the alert list (a@x.test, b@x.test): SENT"},
+			"Email to the alert list (a@x.test, b@x.test): SENT"},
 		{notify.TestMail{List: "reports", To: []string{"r@x.test"}, Outcome: "FAILED"},
-			"Mail to the report list (r@x.test): FAILED"},
+			"Email to the report list (r@x.test): FAILED"},
 		{notify.TestMail{List: "alerts+reports", To: []string{"a@x.test"}, Outcome: "SENT"},
-			"Mail to the alert and report lists (a@x.test): SENT"},
+			"Email to the alert list and the report list (a@x.test): SENT"},
 		{notify.TestMail{List: "alerts", To: []string{"a@x.test"}, Sample: "CRITICAL", Outcome: "SENT"},
-			"Mail to the alert list (a@x.test), sample CRITICAL: SENT"},
+			"Email to the alert list (a@x.test), sample CRITICAL: SENT"},
 		{notify.TestMail{List: "alerts", Outcome: "SENT"},
-			"Mail to the alert list (no recipients): SENT"},
+			"Email to the alert list (no recipients): SENT"},
 	}
 	for _, c := range cases {
 		if got := mailTestLine(c.in); got != c.want {

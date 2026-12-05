@@ -247,8 +247,8 @@ func TestCLI007_RunServiceRunningEnqueues(t *testing.T) {
 	if countCall(h.ops.calls, "lock") != 0 || countCall(h.ops.calls, "foreground") != 0 {
 		t.Errorf("service running but lock or foreground used: %v", h.ops.calls)
 	}
-	if !strings.Contains(h.out.String(), "Queued backup cloud (1 pass(es), first row 7)") ||
-		!strings.Contains(h.out.String(), "Queued. The service starts it within about a minute; follow it on the dashboard or with `aam status`.") {
+	if !strings.Contains(h.out.String(), "Queued backup cloud (1 passes, first row 7)") ||
+		!strings.Contains(h.out.String(), "The job is in the queue. AAM starts it in about 1 minute. To see the progress, use the dashboard or `aam status`.") {
 		t.Errorf("stdout = %q, want the Queued line and the M2 line (where to follow the run)", h.out.String())
 	}
 
@@ -284,7 +284,7 @@ func TestCLI008_RunAlreadyQueued(t *testing.T) {
 		t.Fatalf("exit=%d, want %d", code, cli.ExitFail)
 	}
 	msg := h.out.String() + h.errb.String()
-	if !strings.Contains(msg, "already waiting or running") || !strings.Contains(msg, "Nothing was queued.") {
+	if !strings.Contains(msg, "already waiting or running") || !strings.Contains(msg, "did not queue a second one") {
 		t.Errorf("message = %q, want the already-queued text", msg)
 	}
 	if countCall(h.ops.calls, "lock") != 0 || countCall(h.ops.calls, "foreground") != 0 {
@@ -304,7 +304,7 @@ func TestF6_RunForegroundBusyIsAlreadyQueued(t *testing.T) {
 		t.Fatalf("exit=%d, want %d", code, cli.ExitFail)
 	}
 	msg := h.out.String() + h.errb.String()
-	for _, want := range []string{"A backup of cloud is already waiting or running. Nothing was run.", "Start the service"} {
+	for _, want := range []string{"A backup of cloud is already waiting or running. AAM did not run a second one.", "start AAM (sc start"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("message = %q, want %q", msg, want)
 		}

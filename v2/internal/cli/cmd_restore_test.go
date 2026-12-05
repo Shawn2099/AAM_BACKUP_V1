@@ -261,7 +261,7 @@ func TestCLI034_MailTestSamplesOnePerKindIncludingCritical(t *testing.T) {
 	if code != ExitOK {
 		t.Fatalf("mail-test --samples: exit=%d, want 0 (stdout=%q stderr=%q)", code, rig.out.String(), rig.errb.String())
 	}
-	if n := strings.Count(rig.out.String(), "Mail "); n != 6 {
+	if n := strings.Count(rig.out.String(), "Email "); n != 6 {
 		t.Errorf("mail-test --samples printed %d mail lines, want 6 (stdout=%q)", n, rig.out.String())
 	}
 	if strings.Contains(rig.out.String(), "FAILED") {

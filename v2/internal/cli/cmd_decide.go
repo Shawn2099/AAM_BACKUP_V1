@@ -60,10 +60,10 @@ const decideUsage = "Usage: aam decide <adopt_target|retire_folder|extend_final|
 // cmdDecide implements `aam decide` (22 s6.4).
 func cmdDecide(env Env, args []string) int {
 	fs := newVerbFlags(env, "decide")
-	targetName := fs.String("target", "", "backup target (cloud or nas)")
-	fyName := fs.String("fy", "", "financial year FYyy-yy, for the kinds that take one")
-	fromRun := fs.Int64("from-run", 0, "id of the run row the decision is based on (0 = newest)")
-	yes := fs.Bool("yes", false, "skip the confirmation prompt")
+	targetName := fs.String("target", "", "destination (cloud or nas)")
+	fyName := fs.String("fy", "", "financial year FYyy-yy, for the decisions that need one")
+	fromRun := fs.Int64("from-run", 0, "id of the run row for this decision (0 = the newest)")
+	yes := fs.Bool("yes", false, "do not ask for confirmation")
 	if err := parseFlags(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return ExitOK
@@ -81,11 +81,11 @@ func cmdDecide(env Env, args []string) int {
 		return ExitUsage
 	}
 	if _, _, err := config.LoadAndValidate(env.Paths.Config(), config.DefaultEnv()); err != nil {
-		fmt.Fprintf(env.Stderr, "config error: %v\n", err)
+		fmt.Fprintf(env.Stderr, "AAM cannot use the settings: %v\n", err)
 		return ExitConfig
 	}
 	if env.Decide == nil {
-		fmt.Fprintln(env.Stderr, "decide is not available in this build.")
+		fmt.Fprintln(env.Stderr, "This version of AAM cannot do decisions from the command line.")
 		return ExitFail
 	}
 
@@ -106,7 +106,7 @@ func cmdDecide(env Env, args []string) int {
 	if !*yes {
 		fmt.Fprintf(env.Stdout, "Type %s to confirm: ", word)
 		if !readConfirmation(env.Stdin, word) {
-			fmt.Fprintln(env.Stdout, "Not confirmed. Nothing changed.")
+			fmt.Fprintln(env.Stdout, "Not confirmed. AAM changed nothing.")
 			return ExitFail
 		}
 	}
