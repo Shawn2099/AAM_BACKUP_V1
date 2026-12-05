@@ -2,6 +2,7 @@ package runner_test
 
 import (
 	"context"
+	"database/sql"
 	"slices"
 	"strings"
 	"testing"
@@ -237,4 +238,73 @@ func hasExclude(args []string, rule string) bool {
 		}
 	}
 	return false
+}
+
+// #101(d), through the real backup run: the destination's stored layout (#19) cannot be read. A missing measurement
+// is never "assume fine": the pass fails closed (FAILED AAM-SYS-13) before any rclone call and does not write a
+// layout over the one it could not read.
+func TestC3LayoutUnreadableFailsClosed(t *testing.T) {
+	for _, mode := range []string{"fy", "whole_drive"} {
+		t.Run(mode, func(t *testing.T) {
+			g := newPipeRig(t, pipeOpts{mode: mode, years: []string{"FY26-27"}, targets: []target.Target{nasTarget()}})
+			key := store.KeySourceMode("nas")
+			unreadableSetting(t, g.env.Paths.DB(), key)
+			rows := g.c3Night("nas", bdT0)
+			g.wantStatus(rows[0].ID, "FAILED", "fault", faults.CodeSYS13)
+			if steps := g.c3StepsSince(0); len(steps) != 0 {
+				t.Fatalf("rclone steps %v with the layout unreadable, want none", steps)
+			}
+			raw, err := sql.Open("sqlite", "file:"+g.env.Paths.DB())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer raw.Close()
+			var v string
+			if err := raw.QueryRow(`SELECT value FROM settings_real WHERE "key" = ?`, key).Scan(&v); err != nil || v != "0" {
+				t.Fatalf("stored layout = %q (%v), want the unreadable value left as it was", v, err)
+			}
+		})
+	}
+}
+
+// #96, through the real backup run and the real notifier: the leftover year row's AAM-SYS-13 incident is raised
+// without its year in whole-folder mode, so the next good whole-folder night closes it. With the year it matched no
+// row of the status page and never closed (a lasting red "Open problem" row and an AT RISK report).
+func TestC3LeftoverYearIncidentClosesOnGoodWholeNight(t *testing.T) {
+	g := newPipeRig(t, pipeOpts{mode: "whole_drive", targets: []target.Target{nasTarget()}, realNotify: true})
+	ctx := context.Background()
+	var res runner.OccurrenceResult
+	if err := g.env.DB.Write(ctx, func(tx *store.Tx) error {
+		var err error
+		res, err = g.r.WriteOccurrence(ctx, tx, runner.OccurrenceSpec{Job: "backup", Target: "nas", ScheduledFor: bdT0,
+			Trigger: "scheduled", Passes: []runner.PassSpec{{FY: "FY26-27", Order: 0}}, EnqueuedAt: bdT0})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	g.env.Clock.Set(bdT0)
+	g.run(ctx, g.row(res.RowIDs[0]))
+	g.wantStatus(res.RowIDs[0], "FAILED", "fault", faults.CodeSYS13)
+	open := func() []store.Incident {
+		t.Helper()
+		incs, err := g.env.DB.OpenIncidents(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []store.Incident
+		for _, inc := range incs {
+			if inc.FaultCode == faults.CodeSYS13 {
+				out = append(out, inc)
+			}
+		}
+		return out
+	}
+	if got := open(); len(got) != 1 || got[0].Target != "nas" || got[0].FY != "" {
+		t.Fatalf("open AAM-SYS-13 incidents after the leftover row = %+v, want one for nas with no year", got)
+	}
+	rows := g.c3Night("nas", bdT0.Add(24*time.Hour))
+	g.wantStatus(rows[0].ID, "SUCCESS", "*", "")
+	if got := open(); len(got) != 0 {
+		t.Fatalf("open AAM-SYS-13 incidents after a good whole-folder night = %+v, want none", got)
+	}
 }

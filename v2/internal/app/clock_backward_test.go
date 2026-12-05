@@ -298,8 +298,15 @@ func TestBackwardClockBootYearsBack(t *testing.T) {
 				t.Fatalf("tick after the correction = %+v", rep)
 			}
 			// The runner ends what waited: the night queued after its stop, and the paused "Backup now" whose
-			// deadline has passed, both MISSED budget.
-			c20cRunFor(t, r.a, 2*time.Second)
+			// deadline has passed, both MISSED budget. The service's runner never stops, so it runs here until no
+			// backup row waits, not for a fixed time. (The morning list does not depend on it: a night still QUEUED
+			// after its stop is "not run" for the watchdog, as its MISSED budget form is; watchdog.OffNights, #112.)
+			if !c20cRunUntil(t, r.a, 30*time.Second, func() bool { return cbNoBackupWaits(r.runs()) }) {
+				for _, row := range r.runs() {
+					t.Logf("row %d %s %s sched=%s status=%s", row.ID, row.Job, row.Target, row.ScheduledFor, row.Status)
+				}
+				t.Fatal("the runner did not end the waiting backup rows after the correction")
+			}
 			for i := 0; i < 5; i++ {
 				r.env.Clock.Advance(time.Minute)
 				r.tick()
@@ -513,6 +520,38 @@ func TestStartupSweepUnderPastClockIsCosmetic(t *testing.T) {
 			t.Fatalf("row %d carries a year of the wrong date: %s", row.ID, row.FY)
 		}
 	}
+}
+
+// cbNoBackupWaits reports whether no backup row is QUEUED or RUNNING.
+func cbNoBackupWaits(rows []store.Run) bool {
+	for _, row := range rows {
+		if row.Job == "backup" && (row.Status == string(status.Queued) || row.Status == string(status.Running)) {
+			return false
+		}
+	}
+	return true
+}
+
+// c20cRunUntil runs the composed runner's workers until done reports true, polled in real time, or until limit
+// passes. It stops the workers before it returns and reports whether done held. Use it instead of c20cRunFor when
+// the test needs the runner to have finished something: a fixed run time is too short on a loaded machine.
+func c20cRunUntil(t *testing.T, a *App, limit time.Duration, done func() bool) bool {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		_ = a.Runner.Run(ctx)
+	}()
+	end := time.Now().Add(limit)
+	ok := done()
+	for !ok && time.Now().Before(end) {
+		time.Sleep(20 * time.Millisecond)
+		ok = done()
+	}
+	cancel()
+	<-stopped
+	return ok
 }
 
 // c20cRunFor runs the composed runner's workers for d.

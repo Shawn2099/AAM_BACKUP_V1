@@ -137,7 +137,10 @@ func buildHeroFY(in heroFYInput) heroFYResult {
 		// answer and the visible rows always agree.
 		if in.FY.Mode != fy.ModeFY {
 			whole := scope{target: t.Name, anyFY: true}
-			res := evalRow(in.Now, whole, in.Runs, firstUpload, false, period, maxH, opt)
+			wopt := opt
+			// In whole-folder mode this row is the only one: an empty source is its "empty current year" (#98).
+			wopt.current = in.FY.Mode == fy.ModeWholeDrive
+			res := evalRow(in.Now, whole, in.Runs, firstUpload, false, period, maxH, wopt)
 			res.colour = applyIncidents(res.colour, t.Name, "", in.Incidents, matched)
 			results = append(results, res)
 			out.Rows = append(out.Rows, HeroRow{
@@ -168,10 +171,13 @@ func buildHeroFY(in heroFYInput) heroFYResult {
 			continue
 		}
 		var c Colour
-		switch inc.Kind {
-		case "ACTION":
+		switch {
+		case inc.Kind == "ACTION":
 			c = ColourRed
-		case "WARNING":
+		case inc.Kind == "WARNING":
+			c = ColourAmber
+		case inc.Class == "mail":
+			// A report that could not be mailed (#56) is a dashboard-only incident (kind NONE): amber (#99).
 			c = ColourAmber
 		default:
 			continue
@@ -298,7 +304,7 @@ type rowResult struct {
 }
 
 // rowOpts are the per-row facts evalRow needs besides the runs: manual is a destination that only runs on
-// Run now (#47); current is the current-year row (#36).
+// Run now (#47); current is the current-year row, or the whole-drive row in whole-folder mode (#36, #98).
 type rowOpts struct {
 	manual  bool
 	current bool

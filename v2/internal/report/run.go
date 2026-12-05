@@ -173,6 +173,7 @@ func LoadInput(ctx context.Context, db *store.DB, cfg *config.Config, p Period, 
 		GeneratedAt:  now,
 		AppVersion:   appVersion,
 		DashboardURL: dashboardURL,
+		WholeFolder:  cfg.Source.Mode == fy.ModeWholeDrive,
 	}
 	var rows []store.Run
 	currentFY := fy.Of(now).Name()

@@ -24,7 +24,7 @@ func TestOddNames(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := OddNames(context.Background(), root)
+	got, err := OddNames(context.Background(), root, true)
 	if err != nil {
 		t.Fatal(err)
 	}
