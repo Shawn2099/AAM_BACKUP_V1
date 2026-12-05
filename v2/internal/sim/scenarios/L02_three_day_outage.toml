@@ -62,14 +62,31 @@ params = { hours = 79.5 }
 reaction_delay = "next_working_morning"
 
 # An expectation of day N+1 is the morning judgment of the row of lab day N (night N).
-# Nights 4, 5 and 6 (days 5 to 7): the server is off, nothing runs and nothing runs in the daytime (P73,
-# P223). The scheduler records only the latest due occurrence and catches it up in the next window (P73,
-# P223, P225), so a night with no row and a MISSED row are both "none"; the product need not write one MISSED
-# row per missed night.
+#
+# Night 3 (day 4): the power cut at 02:10 kills the NAS run; the restarted service's startup sweep abandons it
+# (the NAS row carries ABANDONED, as on L00's cut night). The cloud run, queued behind it, gets the same word.
+# Not yet proven on a lane: the server goes off at 02:30, so check this night first when L02 runs.
+#
+# Nights 4 to 6 (days 5 to 7): the server is off and nothing runs, also not in the daytime (P73, P223). When
+# it returns at 10:00 on day 7 the scheduler enqueues only the latest due occurrence (night 6) and writes ONE
+# gap MISSED row for the nights before it (core/sched/tick.go: ScheduledFor = the first missed night,
+# MissedCount = how many; the dashboard shows missed nights, P225). So night 4 carries that MISSED row, night 5
+# has no row, and night 6 has the latest occurrence, which is past its time limit at 10:00 (MISSED or no row:
+# "none" takes both). The next window then runs a normal backup (day 8).
 [[expectations]]
-days = "5..7"
+day = 4
+statuses = { nas = "ABANDONED", cloud = "ABANDONED" }
+note = "night 3: power cut during the NAS run; the cut run is abandoned at the service restart (the server is off from 02:30)"
+
+[[expectations]]
+day = 5
+statuses = { nas = "MISSED", cloud = "MISSED" }
+note = "night 4: server off; the one gap MISSED row of the outage is dated to this night (P225)"
+
+[[expectations]]
+days = "6..7"
 statuses = { nas = "none", cloud = "none" }
-note = "server off: nothing runs (P73, P223); missed nights have no run, they are caught up at the next window (P225)"
+note = "nights 5 and 6: server off, nothing runs (P73, P223); no run row"
 
 [[expectations]]
 day = 8

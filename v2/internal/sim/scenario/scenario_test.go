@@ -222,3 +222,39 @@ func TestParseSize(t *testing.T) {
 		t.Error("ParseSize(lots) accepted")
 	}
 }
+
+// L02: the three-day outage is ONE off state that starts after the 02:10 power cut and ends at 10:00 on day 7;
+// there is no explicit `on` and nothing acts on a stopped service (lane triage 2026-12-05: the old window of
+// days 4..6 from 00:00 made the power cut and the `on` fail). Every night has the expectation its events imply.
+func TestL02OutageWindows(t *testing.T) {
+	s, err := Load(filepath.Join("..", "scenarios", "L02_three_day_outage.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	spans := s.ServerOffSpans()
+	if len(spans) != 1 {
+		t.Fatalf("off spans = %v, want one", spans)
+	}
+	cut := s.DayDate(4).Add(2*time.Hour + 10*time.Minute)
+	if !spans[0].From.After(cut) || !spans[0].To.Equal(s.DayDate(7).Add(10*time.Hour)) {
+		t.Errorf("off span %v..%v: must start after the power cut at %v and end day 7 10:00", spans[0].From, spans[0].To, cut)
+	}
+	for _, e := range s.Events {
+		if e.Actor == "server" && e.Event == "on" {
+			t.Errorf("explicit `server on` found: the off state's end is the on")
+		}
+	}
+	for day := 4; day <= 7; day++ {
+		got := map[string]string{}
+		for _, x := range s.Expectations {
+			if f, l, err := s.EventDays(x.Day, x.Days); err == nil && day >= f && day <= l {
+				for k, v := range x.Statuses {
+					got[k] = v
+				}
+			}
+		}
+		if got["nas"] == "" || got["cloud"] == "" {
+			t.Errorf("day %d: expected statuses %v, want both targets named", day, got)
+		}
+	}
+}

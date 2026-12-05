@@ -59,3 +59,35 @@ func TestTallyStaysInOpenYears(t *testing.T) {
 		t.Fatalf("new year's Tally files = %d, want 4", n)
 	}
 }
+
+// TestTallyNotOvernightOnFinalDay: a Tally session in the old year on 1 April must be closed that evening
+// even when every session is meant to stay open overnight; held files would be skipped in the final backup
+// and the year would not retire (review of PR #119). On 31 March the share still applies.
+func TestTallyNotOvernightOnFinalDay(t *testing.T) {
+	lane := strings.NewReplacer(`start = "2026-12-07"`, `start = "2027-03-30"`, `years = ["FY25-26", "FY26-27"]`, `years = ["FY26-27", "FY27-28"]`,
+		`mode = "whole"`, `mode = "year"`, `tally_overnight_share = 0.0`, `tally_overnight_share = 1.0`).Replace(testLane)
+	s, err := scenario.Parse([]byte(lane))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		m         time.Month
+		d         int
+		overnight bool
+	}{{time.March, 31, true}, {time.April, 1, false}} {
+		f := newFixture(t, s)
+		if err := f.a.Seed(); err != nil {
+			t.Fatal(err)
+		}
+		f.a.started = true
+		if err := f.a.tallyOpen(time.Date(2027, c.m, c.d, 9, 30, 0, 0, buildinfo.IST())); err != nil {
+			t.Fatal(err)
+		}
+		if f.a.tally == nil {
+			t.Fatalf("%v %d: no Tally session opened", c.m, c.d)
+		}
+		if f.a.tally.overnight != c.overnight {
+			t.Errorf("%v %d: overnight = %v, want %v", c.m, c.d, f.a.tally.overnight, c.overnight)
+		}
+	}
+}
