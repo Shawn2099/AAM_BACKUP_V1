@@ -1,0 +1,17 @@
+{{define "body"}}
+<div class="card msg-card">
+<h1>Confirm Decision</h1>
+{{if .Warning}}<p class="error strong-warning" role="alert">{{.Warning}}</p>
+{{end}}<p>{{.Summary}}</p>
+<p class="muted">AAM Backup records your name with this decision.</p>
+<form method="post" action="/decisions" class="actions">
+<input type="hidden" name="kind" value="{{.Form.Kind}}">
+<input type="hidden" name="target" value="{{.Form.Target}}">
+<input type="hidden" name="fy" value="{{.Form.FY}}">
+<input type="hidden" name="from_run_id" value="{{.Form.FromRunID}}">
+<input type="hidden" name="confirm_token" value="{{.Token}}">
+<button type="submit">Approve</button>
+<a class="btn-link" href="/decisions">Cancel</a>
+</form>
+</div>
+{{end}}

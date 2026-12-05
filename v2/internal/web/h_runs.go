@@ -140,7 +140,7 @@ func runsHandler(d ServerDeps) http.Handler {
 			return
 		}
 
-		page := runsPage{layoutData: layoutData{Title: "Backup History", Nav: navFor(roleOf(ctx))}, Limit: RunsListLimit,
+		page := runsPage{layoutData: layoutFor(ctx, "Backup History"), Limit: RunsListLimit,
 			Version: buildinfo.Version, Updated: clockOf(d)().In(buildinfo.IST()).Format("15:04:05") + " IST"}
 		page.Filters = append(page.Filters, runsFilter{Label: "All", Href: "/runs", Current: filter == nil})
 		ordered := slices.Clone(names)
@@ -350,6 +350,8 @@ func runDetailHandler(d ServerDeps) http.Handler {
 			return
 		}
 		page := runPageOf(run, navFor(roleOf(ctx)))
+		who := layoutFor(ctx, "")
+		page.Who, page.Role = who.Who, who.Role
 		body, err := renderPage("run", page)
 		if err != nil {
 			log.Error("render", "page", "run", "err", err.Error())

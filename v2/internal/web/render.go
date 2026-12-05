@@ -7,6 +7,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"embed"
 	"fmt"
 	"html/template"
@@ -23,6 +24,8 @@ var staticFS embed.FS
 // pageFiles maps each page name to its body template file.
 var pageFiles = map[string]string{
 	"login":     "templates/login.html",
+	"account":   "templates/account.html",
+	"confirm":   "templates/confirm.html",
 	"message":   "templates/message.html",
 	"status":    "templates/status.html",
 	"runs":      "templates/runs.html",
@@ -51,19 +54,35 @@ func parsePageTemplates() (map[string]*template.Template, error) {
 	return out, nil
 }
 
-// layoutData is what layout.html needs on every page: the title and the nav (empty when anonymous).
+// layoutData is what layout.html needs on every page: the title, the nav (empty when anonymous) and the person.
 type layoutData struct {
 	Title   string
 	Nav     []navItem
 	Refresh string // meta refresh seconds; "" for none (F39)
+	Who     string // the logged-in person's name
+	Role    string // roleAdmin or roleViewer
 }
 
-// RoleName is the role in the top bar: "Admin" when the menu has Settings, else "User".
+// RoleName is the role in the top bar: "Admin" or "User".
 func (l layoutData) RoleName() string {
-	if len(l.Nav) > 0 && l.Nav[len(l.Nav)-1].Href == "/settings" {
+	if l.Role == roleAdmin {
 		return "Admin"
 	}
 	return "User"
+}
+
+// layoutFor is the layout of a page for the logged-in person of ctx.
+func layoutFor(ctx context.Context, title string) layoutData {
+	c, _ := claimsOf(ctx)
+	return layoutData{Title: title, Nav: navFor(c.Role), Who: c.Name, Role: c.Role}
+}
+
+// layoutOfWriter is layoutFor for a page that has no request at hand: w carries the session.
+func layoutOfWriter(w http.ResponseWriter, title string) layoutData {
+	if rw, ok := w.(*roleWriter); ok {
+		return layoutData{Title: title, Nav: navFor(rw.claims.Role), Who: rw.claims.Name, Role: rw.claims.Role}
+	}
+	return layoutData{Title: title, Nav: navFor(roleAdmin), Role: roleAdmin}
 }
 
 // navItem is one link of the layout nav (17 s7): label and href.
@@ -72,21 +91,26 @@ type navItem struct {
 	Href  string
 }
 
-// navFor returns the layout nav links for a role: "" (anonymous) gets none, a viewer gets the
-// read-only pages, an admin also gets Settings (17 s6.7, s7). The slice is new on every call.
+// navFor returns the layout nav links for a role: "" (anonymous) gets none, a User gets the pages a User may
+// open, an Admin also gets the Admin pages (17 s6.7, s7, P281). The slice is new on every call.
 func navFor(role string) []navItem {
-	var viewer = []navItem{
-		{"Dashboard", "/status"},
-		{"Backup History", "/runs"},
-		{"Problems", "/decisions"},
-		{"Restore", "/restore"},
-		{"Reports", "/reports"},
-	}
 	switch role {
 	case roleViewer:
-		return viewer
+		return []navItem{
+			{"Dashboard", "/status"},
+			{"Backup History", "/runs"},
+			{"Problems", "/decisions"},
+			{"Reports", "/reports"},
+		}
 	case roleAdmin:
-		return append(viewer, navItem{"Settings", "/settings"})
+		return []navItem{
+			{"Dashboard", "/status"},
+			{"Backup History", "/runs"},
+			{"Problems", "/decisions"},
+			{"Restore", "/restore"},
+			{"Reports", "/reports"},
+			{"Settings", "/settings"},
+		}
 	}
 	return nil
 }
@@ -129,12 +153,15 @@ func writeMessage(w http.ResponseWriter, m message) {
 	if m.LinkHref == "" {
 		m.LinkHref, m.LinkText = "/status", "Back to the dashboard"
 	}
-	var nav []navItem // none for a visitor who is not logged in
+	layout := layoutData{Title: m.Title} // no nav for a visitor who is not logged in
 	if rw, ok := w.(*roleWriter); ok {
-		nav = navFor(rw.role)
+		layout = layoutData{Title: m.Title, Nav: navFor(rw.claims.Role), Who: rw.claims.Name, Role: rw.claims.Role}
+		if rw.claims.MustChange {
+			layout.Nav = nil
+		}
 	}
 	body, err := renderPage("message", messageData{
-		layoutData: layoutData{Title: m.Title, Nav: nav},
+		layoutData: layout,
 		Lines:      m.Lines,
 		LinkHref:   m.LinkHref,
 		LinkText:   m.LinkText,

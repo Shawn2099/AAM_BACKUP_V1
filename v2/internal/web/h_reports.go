@@ -48,7 +48,7 @@ func reportsHandler(d ServerDeps) http.Handler {
 		}
 		weekly, monthly := completedReportPeriods(now, parseInstalledAt(raw))
 		body, err := renderPage("reports", reportsPage{
-			layoutData: layoutData{Title: "Reports", Nav: navFor(roleOf(r.Context()))},
+			layoutData: layoutFor(r.Context(), "Reports"),
 			Weekly:     weekly,
 			Monthly:    monthly,
 		})

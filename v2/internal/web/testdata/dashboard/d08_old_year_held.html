@@ -23,20 +23,18 @@
 <p>Last backup: Failed: NAS not reachable</p>
 </div>
 <div class="dash-act-foot">
-<form method="post" action="/decisions" class="inline">
+<form method="get" action="/decisions/confirm" class="inline">
 <input type="hidden" name="kind" value="extend_final">
 <input type="hidden" name="target" value="nas">
 <input type="hidden" name="fy" value="FY26-27">
 <input type="hidden" name="from_run_id" value="">
-<input type="hidden" name="run_now" value="false">
 <button type="submit">Try For 7 More Days</button>
 </form>
-<form method="post" action="/decisions" class="inline">
+<form method="get" action="/decisions/confirm" class="inline">
 <input type="hidden" name="kind" value="retire_folder">
 <input type="hidden" name="target" value="nas">
 <input type="hidden" name="fy" value="FY26-27">
 <input type="hidden" name="from_run_id" value="">
-<input type="hidden" name="run_now" value="false">
 <button type="submit">Accept And Stop Backing Up This Folder</button>
 </form>
 </div>

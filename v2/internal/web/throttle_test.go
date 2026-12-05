@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"aam/internal/password"
+	"aam/internal/store"
 )
 
 // ---------------------------------------------------------------------------
@@ -51,11 +52,23 @@ var (
 // thrFakeVerify behaves like password.Verify for the fake hashes: a malformed hash is an error,
 // a well-formed one compares the password.
 func thrFakeVerify(phc, pw string) (bool, error) {
+	if phc == password.DummyHash {
+		return false, nil
+	}
 	if !strings.HasPrefix(phc, "fake$") {
 		return false, password.ErrMalformed
 	}
 	return phc == thrHash(pw), nil
 }
+
+func thrUser(id int64, name, role, hash string) *store.User {
+	return &store.User{ID: id, Name: name, Role: role, Hash: hash}
+}
+
+var (
+	thrAdmin  = thrUser(1, "Admin", roleAdmin, thrAdminHash)
+	thrViewer = thrUser(2, "Priya", roleViewer, thrViewerHash)
+)
 
 // thrRecorder records every verify call and every sleep, in order, safe across goroutines.
 type thrRecorder struct {
@@ -163,90 +176,107 @@ func thrCookieAttrs(hdr string) map[string]string {
 // WEB-113..WEB-123
 // ---------------------------------------------------------------------------
 
-// WEB-113: correct admin password -> 303 to the validated next; role admin, admin_unix = issued = now.
+// WEB-113: the Admin's name and password -> 303 to the validated next.
 func TestWEB113_LoginAdmin(t *testing.T) {
 	now := testNow
 	rec := &thrRecorder{}
 	g := newLoginGate(rec.verify, (&thrSleeper{}).sleep, thrLogger(io.Discard))
 
-	got := g.attempt(thrAdminHash, thrViewerHash, thrAdminPW, thrNext, now)
-	if got.Status != http.StatusSeeOther {
-		t.Fatalf("admin login status = %d, want 303", got.Status)
+	got := g.attempt("", thrAdmin, thrAdminPW, thrNext, now)
+	if got.Status != http.StatusSeeOther || got.Outcome != outcomeOK {
+		t.Fatalf("admin login = %+v, want 303 ok", got)
 	}
 	if got.Location != thrNext {
 		t.Errorf("admin login Location = %q, want %q", got.Location, thrNext)
 	}
-	if got.Role != roleAdmin || got.Claims.Role != roleAdmin {
-		t.Errorf("admin login role = %q / claims %q, want admin", got.Role, got.Claims.Role)
-	}
-	if got.Claims.Issued != now.Unix() || got.Claims.AdminUnix != now.Unix() {
-		t.Errorf("admin claims issued=%d admin_unix=%d, want both %d", got.Claims.Issued, got.Claims.AdminUnix, now.Unix())
+	if ev := rec.snapshot(); len(ev) != 1 || ev[0] != "verify:"+thrAdminHash {
+		t.Errorf("verify events = %v, want only the Admin hash", ev)
 	}
 
 	t.Run("unsafe next becomes /status", func(t *testing.T) {
-		got := g.attempt(thrAdminHash, thrViewerHash, thrAdminPW, "//evil", now)
+		got := g.attempt("", thrAdmin, thrAdminPW, "//evil", now)
 		if got.Status != http.StatusSeeOther || got.Location != "/status" {
 			t.Errorf("admin login with next //evil: status=%d Location=%q, want 303 /status", got.Status, got.Location)
 		}
 	})
-
-	t.Run("admin hash checked first and alone on success", func(t *testing.T) {
-		rec := &thrRecorder{}
-		g := newLoginGate(rec.verify, (&thrSleeper{}).sleep, thrLogger(io.Discard))
-		g.attempt(thrAdminHash, thrViewerHash, thrAdminPW, thrNext, now)
-		if ev := rec.snapshot(); len(ev) != 1 || ev[0] != "verify:"+thrAdminHash {
-			t.Errorf("verify events = %v, want only the admin hash (viewer must not be tried after an admin match)", ev)
-		}
-	})
 }
 
-// WEB-114: viewer password with viewer_hash set -> 303; role viewer, admin_unix 0.
+// WEB-114: a User's name and password -> 303, one verification against that user's hash only. The password of
+// another user does not open the name.
 func TestWEB114_LoginViewer(t *testing.T) {
 	now := testNow
 	rec := &thrRecorder{}
 	g := newLoginGate(rec.verify, (&thrSleeper{}).sleep, thrLogger(io.Discard))
 
-	got := g.attempt(thrAdminHash, thrViewerHash, thrViewerPW, thrNext, now)
-	if got.Status != http.StatusSeeOther {
-		t.Fatalf("viewer login status = %d, want 303", got.Status)
+	if got := g.attempt("", thrViewer, thrViewerPW, thrNext, now); got.Status != http.StatusSeeOther {
+		t.Fatalf("user login status = %d, want 303", got.Status)
 	}
-	if got.Role != roleViewer || got.Claims.Role != roleViewer {
-		t.Errorf("viewer login role = %q / claims %q, want viewer", got.Role, got.Claims.Role)
+	if got := g.attempt("", thrViewer, thrAdminPW, thrNext, now); got.Status != http.StatusUnauthorized {
+		t.Errorf("another user's password: status = %d, want 401", got.Status)
 	}
-	if got.Claims.AdminUnix != 0 {
-		t.Errorf("viewer claims admin_unix = %d, want 0", got.Claims.AdminUnix)
-	}
-	if got.Claims.Issued != now.Unix() {
-		t.Errorf("viewer claims issued = %d, want %d", got.Claims.Issued, now.Unix())
-	}
-	want := []string{"verify:" + thrAdminHash, "verify:" + thrViewerHash}
+	want := []string{"verify:" + thrViewerHash, "verify:" + thrViewerHash}
 	if ev := rec.snapshot(); strings.Join(ev, "|") != strings.Join(want, "|") {
-		t.Errorf("verify order = %v, want admin then viewer %v", ev, want)
+		t.Errorf("verify events = %v, want %v", ev, want)
 	}
 }
 
-// WEB-115: viewer_hash empty -> any other password is 401; the empty viewer hash is never verified.
-func TestWEB115_ViewerHashEmpty(t *testing.T) {
+// WEB-115: a name that is not a user -> one verification against the dummy hash, one delay, the same message as a
+// wrong password.
+func TestWEB115_UnknownName(t *testing.T) {
+	now := testNow
+	rec := &thrRecorder{}
+	sl := &thrSleeper{}
+	g := newLoginGate(rec.verify, sl.sleep, thrLogger(io.Discard))
+
+	got := g.attempt("", nil, thrAdminPW, thrNext, now)
+	known := g.attempt("", thrAdmin, thrWrongPW, thrNext, now)
+	if got.Status != http.StatusUnauthorized || got.Message != "Wrong name or password." || got.Message != known.Message {
+		t.Errorf("unknown name = %+v, known with a wrong password = %+v", got, known)
+	}
+	want := []string{"verify:" + password.DummyHash, "verify:" + thrAdminHash}
+	if ev := rec.snapshot(); strings.Join(ev, "|") != strings.Join(want, "|") {
+		t.Errorf("verify events = %v, want %v", ev, want)
+	}
+	if d := sl.durations(); len(d) != 2 || d[0] != d[1] {
+		t.Errorf("delays = %v, want the same delay twice", d)
+	}
+}
+
+// WEB-115b (P281): 10 wrong passwords from one address in 15 minutes refuse that address for 15 minutes with a
+// plain message. Other addresses and the account itself stay open.
+func TestWEB115b_AddressLimit(t *testing.T) {
 	now := testNow
 	rec := &thrRecorder{}
 	g := newLoginGate(rec.verify, (&thrSleeper{}).sleep, thrLogger(io.Discard))
-
-	got := g.attempt(thrAdminHash, "", "viewer-guess-Gamma-43", thrNext, now)
-	if got.Status != http.StatusUnauthorized {
-		t.Errorf("non-admin password with no viewer hash: status = %d, want 401", got.Status)
+	for i := range 10 {
+		if got := g.attempt("10.0.0.1", thrAdmin, thrWrongPW, thrNext, now.Add(time.Duration(i)*time.Second)); got.Status != http.StatusUnauthorized {
+			t.Fatalf("failure %d: status = %d, want 401", i+1, got.Status)
+		}
 	}
-	want := []string{"verify:" + thrAdminHash}
-	if ev := rec.snapshot(); strings.Join(ev, "|") != strings.Join(want, "|") {
-		t.Errorf("verify events = %v, want only the admin hash %v", ev, want)
+	blockedAt := now.Add(9 * time.Second)
+	n := rec.count("verify:")
+	got := g.attempt("10.0.0.1", thrAdmin, thrAdminPW, thrNext, blockedAt.Add(15*time.Minute-time.Second))
+	if got.Status != http.StatusTooManyRequests || got.Message != msgBlockedIP || rec.count("verify:") != n {
+		t.Errorf("11th attempt = %+v (verify calls %d -> %d), want 429 with no verification", got, n, rec.count("verify:"))
+	}
+	if got := g.attempt("10.0.0.2", thrAdmin, thrAdminPW, thrNext, blockedAt); got.Status != http.StatusSeeOther {
+		t.Errorf("another address: status = %d, want 303 (no account lockout)", got.Status)
+	}
+	if got := g.attempt("10.0.0.1", thrAdmin, thrAdminPW, thrNext, blockedAt.Add(15*time.Minute)); got.Status != http.StatusSeeOther {
+		t.Errorf("after 15 minutes: status = %d, want 303", got.Status)
 	}
 
-	control := g.attempt(thrAdminHash, "", thrAdminPW, thrNext, now)
-	if control.Status != http.StatusSeeOther || control.Role != roleAdmin {
-		t.Errorf("admin password with viewer hash empty: status=%d role=%q, want 303 admin", control.Status, control.Role)
+	// Nine failures, then the first ones leave the window: not blocked.
+	for i := range 9 {
+		g.attempt("10.0.0.3", thrAdmin, thrWrongPW, thrNext, now.Add(time.Duration(i)*time.Second))
+	}
+	g.attempt("10.0.0.3", thrAdmin, thrWrongPW, thrNext, now.Add(16*time.Minute))
+	if got := g.attempt("10.0.0.3", thrAdmin, thrAdminPW, thrNext, now.Add(16*time.Minute)); got.Status != http.StatusSeeOther {
+		t.Errorf("failures older than 15 minutes still count: status = %d", got.Status)
 	}
 }
 
-// WEB-116: wrong password -> 401 after a sleep of at least LoginFailDelay (one sleep, 1 s), body "Wrong password.".
+// WEB-116: wrong password -> 401 after a sleep of at least LoginFailDelay (one sleep, 1 s), body "Wrong name or password.".
 // Sub-cases: a success never sleeps, and an empty password is refused before any sleep.
 func TestWEB116_WrongPasswordDelay(t *testing.T) {
 	now := testNow
@@ -257,12 +287,12 @@ func TestWEB116_WrongPasswordDelay(t *testing.T) {
 		if LoginFailDelay != time.Second {
 			t.Errorf("LoginFailDelay = %v, want 1s", LoginFailDelay)
 		}
-		got := g.attempt(thrAdminHash, thrViewerHash, thrWrongPW, thrNext, now)
+		got := g.attempt("", thrAdmin, thrWrongPW, thrNext, now)
 		if got.Status != http.StatusUnauthorized {
 			t.Errorf("wrong password status = %d, want 401", got.Status)
 		}
-		if got.Message != "Wrong password." {
-			t.Errorf("wrong password body = %q, want %q", got.Message, "Wrong password.")
+		if got.Message != "Wrong name or password." {
+			t.Errorf("wrong password body = %q, want %q", got.Message, "Wrong name or password.")
 		}
 		d := sl.durations()
 		if len(d) != 1 {
@@ -276,7 +306,7 @@ func TestWEB116_WrongPasswordDelay(t *testing.T) {
 	t.Run("success does not sleep", func(t *testing.T) {
 		sl := &thrSleeper{}
 		g := newLoginGate((&thrRecorder{}).verify, sl.sleep, thrLogger(io.Discard))
-		got := g.attempt(thrAdminHash, thrViewerHash, thrAdminPW, thrNext, now)
+		got := g.attempt("", thrAdmin, thrAdminPW, thrNext, now)
 		if got.Status != http.StatusSeeOther {
 			t.Errorf("admin login status = %d, want 303", got.Status)
 		}
@@ -288,7 +318,7 @@ func TestWEB116_WrongPasswordDelay(t *testing.T) {
 	t.Run("empty password does not sleep", func(t *testing.T) {
 		sl := &thrSleeper{}
 		g := newLoginGate((&thrRecorder{}).verify, sl.sleep, thrLogger(io.Discard))
-		g.attempt(thrAdminHash, thrViewerHash, "", thrNext, now)
+		g.attempt("", thrAdmin, "", thrNext, now)
 		if d := sl.durations(); len(d) != 0 {
 			t.Errorf("empty password slept %v, want no sleep (refused at step 1)", d)
 		}
@@ -316,7 +346,7 @@ func TestWEB117_GlobalMutex(t *testing.T) {
 	g := newLoginGate(rec.verify, sleep, thrLogger(io.Discard))
 	done := make(chan loginResult, 2)
 
-	go func() { done <- g.attempt(thrAdminHash, thrViewerHash, thrWrongPW, thrNext, now) }()
+	go func() { done <- g.attempt("", thrAdmin, thrWrongPW, thrNext, now) }()
 	select {
 	case <-entered:
 	case <-time.After(5 * time.Second):
@@ -324,7 +354,7 @@ func TestWEB117_GlobalMutex(t *testing.T) {
 	}
 	before := rec.count("verify:")
 
-	go func() { done <- g.attempt(thrAdminHash, thrViewerHash, thrWrongPW+"-2", thrNext, now) }()
+	go func() { done <- g.attempt("", thrAdmin, thrWrongPW+"-2", thrNext, now) }()
 	time.Sleep(100 * time.Millisecond)
 	if after := rec.count("verify:"); after != before {
 		t.Fatalf("second login verified while first login slept: verify calls %d -> %d, want no change", before, after)
@@ -343,8 +373,8 @@ func TestWEB117_GlobalMutex(t *testing.T) {
 	}
 
 	want := []string{
-		"verify:" + thrAdminHash, "verify:" + thrViewerHash, "sleep:start", "sleep:end",
-		"verify:" + thrAdminHash, "verify:" + thrViewerHash, "sleep:start", "sleep:end",
+		"verify:" + thrAdminHash, "sleep:start", "sleep:end",
+		"verify:" + thrAdminHash, "sleep:start", "sleep:end",
 	}
 	if ev := rec.snapshot(); strings.Join(ev, "|") != strings.Join(want, "|") {
 		t.Errorf("event order = %v, want %v", ev, want)
@@ -367,12 +397,12 @@ func TestWEB118_EmptyAndOversizePassword(t *testing.T) {
 			rec := &thrRecorder{}
 			sl := &thrSleeper{}
 			g := newLoginGate(rec.verify, sl.sleep, thrLogger(io.Discard))
-			got := g.attempt(thrAdminHash, thrViewerHash, tc.pw, thrNext, now)
+			got := g.attempt("", thrAdmin, tc.pw, thrNext, now)
 			if got.Status != http.StatusBadRequest {
 				t.Errorf("status = %d, want 400", got.Status)
 			}
-			if got.Message != "Type the password." {
-				t.Errorf("body = %q, want %q", got.Message, "Type the password.")
+			if got.Message != "Type the name and the password." {
+				t.Errorf("body = %q, want %q", got.Message, "Type the name and the password.")
 			}
 			if n := rec.count("verify:"); n != 0 {
 				t.Errorf("Verify called %d times, want 0", n)
@@ -383,7 +413,7 @@ func TestWEB118_EmptyAndOversizePassword(t *testing.T) {
 	t.Run("exactly max bytes reaches Verify", func(t *testing.T) {
 		rec := &thrRecorder{}
 		g := newLoginGate(rec.verify, (&thrSleeper{}).sleep, thrLogger(io.Discard))
-		got := g.attempt(thrAdminHash, thrViewerHash, strings.Repeat("x", password.PasswordMaxLength), thrNext, now)
+		got := g.attempt("", thrAdmin, strings.Repeat("x", password.PasswordMaxLength), thrNext, now)
 		if got.Status != http.StatusUnauthorized {
 			t.Errorf("status = %d, want 401 (a wrong password of max length is not a size error)", got.Status)
 		}
@@ -405,12 +435,12 @@ func TestWEB119_HashError(t *testing.T) {
 	logs := &thrSafeBuf{}
 	g := newLoginGate(password.Verify, sl.sleep, thrLogger(logs))
 
-	got := g.attempt("garbage", "", thrWrongPW, thrNext, now)
+	got := g.attempt("", thrUser(1, "Admin", roleAdmin, "garbage"), thrWrongPW, thrNext, now)
 	if got.Status != http.StatusUnauthorized {
 		t.Errorf("hash error status = %d, want 401", got.Status)
 	}
-	if got.Message != "Wrong password." {
-		t.Errorf("hash error body = %q, want %q", got.Message, "Wrong password.")
+	if got.Message != "Wrong name or password." {
+		t.Errorf("hash error body = %q, want %q", got.Message, "Wrong name or password.")
 	}
 	if d := sl.durations(); len(d) != 1 {
 		t.Errorf("hash error sleep calls = %v, want exactly one (17 s6.5 step 5)", d)
@@ -456,46 +486,20 @@ func TestWEB120_Logout(t *testing.T) {
 	}
 }
 
-// WEB-121: a password change ends sessions. A cookie issued under the old hashes must fail
-// verification under the new ones. Green here (decodeSession, WEB-104). The GET /status -> 303 half is M5-C05/C08.
-func TestWEB121_PasswordChangeEndsSessions(t *testing.T) {
-	now := testNow
-	adminCookie := signed(testKey, cookiePayload(roleAdmin, now.Unix(), now.Unix(), testFP))
-	viewerCookie := signed(testKey, cookiePayload(roleViewer, now.Unix(), 0, testFP))
-
-	if _, ok := decodeSession(adminCookie, testKey, testAdminHash, testViewerHash, now); !ok {
-		t.Fatalf("control: admin cookie must verify before the password change")
-	}
-	if _, ok := decodeSession(viewerCookie, testKey, testAdminHash, testViewerHash, now); !ok {
-		t.Fatalf("control: viewer cookie must verify before the password change")
-	}
-
-	// Admin password changed: the new admin hash replaces the old one.
-	if _, ok := decodeSession(adminCookie, testKey, "admin-hash-2", testViewerHash, now); ok {
-		t.Errorf("admin cookie still valid after admin password change, want invalid")
-	}
-	if _, ok := decodeSession(viewerCookie, testKey, "admin-hash-2", testViewerHash, now); ok {
-		t.Errorf("viewer cookie still valid after admin password change, want invalid")
-	}
-	// Viewer password changed.
-	if _, ok := decodeSession(viewerCookie, testKey, testAdminHash, "viewer-hash-2", now); ok {
-		t.Errorf("viewer cookie still valid after viewer password change, want invalid")
-	}
-}
-
 // WEB-122: session_key rotation ends sessions. A cookie signed with the old key fails under the rotated key.
-// Green here (decodeSession, WEB-103). The GET /status -> 303 half is M5-C05/C08.
+// WEB-121 (a password change ends sessions) is with WEB-104 in auth_test.go since P281: the gate compares the
+// epoch of the user row.
 func TestWEB122_SessionKeyRotationEndsSessions(t *testing.T) {
 	now := testNow
-	old := signed(testKey, cookiePayload(roleAdmin, now.Unix(), now.Unix(), testFP))
-	if _, ok := decodeSession(old, testKey, testAdminHash, testViewerHash, now); !ok {
+	old := signed(testKey, cookiePayload(7, 0, now.Unix(), now.Unix()))
+	if _, ok := decodeSession(old, testKey, now); !ok {
 		t.Fatalf("control: cookie must verify under the current key")
 	}
-	if _, ok := decodeSession(old, otherKey, testAdminHash, testViewerHash, now); ok {
+	if _, ok := decodeSession(old, otherKey, now); ok {
 		t.Errorf("old cookie accepted under the rotated session_key, want invalid")
 	}
-	rotated := signed(otherKey, cookiePayload(roleAdmin, now.Unix(), now.Unix(), testFP))
-	if _, ok := decodeSession(rotated, otherKey, testAdminHash, testViewerHash, now); !ok {
+	rotated := signed(otherKey, cookiePayload(7, 0, now.Unix(), now.Unix()))
+	if _, ok := decodeSession(rotated, otherKey, now); !ok {
 		t.Errorf("control: cookie issued under the rotated key: invalid, want valid")
 	}
 }
@@ -507,7 +511,7 @@ func TestWEB123_LoginLogHasNoSecret(t *testing.T) {
 	t.Run("wrong login", func(t *testing.T) {
 		logs := &thrSafeBuf{}
 		g := newLoginGate(thrFakeVerify, (&thrSleeper{}).sleep, thrLogger(logs))
-		g.attempt(thrAdminHash, thrViewerHash, thrCanaryPW, thrNext, now)
+		g.attempt("", thrAdmin, thrCanaryPW, thrNext, now)
 		out := logs.String()
 		if len(thrLinesWith(out, "outcome=fail")) == 0 {
 			t.Fatalf("no outcome=fail log line for a wrong login; log = %q", out)
@@ -521,7 +525,7 @@ func TestWEB123_LoginLogHasNoSecret(t *testing.T) {
 	t.Run("correct login", func(t *testing.T) {
 		logs := &thrSafeBuf{}
 		g := newLoginGate(thrFakeVerify, (&thrSleeper{}).sleep, thrLogger(logs))
-		g.attempt(thrAdminHash, thrViewerHash, thrAdminPW, thrNext, now)
+		g.attempt("", thrAdmin, thrAdminPW, thrNext, now)
 		out := logs.String()
 		for _, secret := range []string{thrAdminPW, "fake$"} {
 			if strings.Contains(out, secret) {

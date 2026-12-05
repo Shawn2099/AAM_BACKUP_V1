@@ -45,7 +45,7 @@ func triggerHandler(d ServerDeps) http.Handler {
 			return
 		}
 		// The actor says which role started the run, so the history never names an Admin for a User's run.
-		triggerActor := "web:" + roleOf(r.Context())
+		triggerActor := actorString(r)
 		_, err := d.Runner.Enqueue(r.Context(), runner.ManualRequest{Job: job, Target: target, Actor: triggerActor})
 		switch {
 		case errors.Is(err, runner.ErrBusy):

@@ -529,9 +529,9 @@ func TestMessagePageMenu(t *testing.T) {
 	rec := hstGet(t, e, "/runs/999")
 	hstWantCode(t, rec, "/runs/999", http.StatusNotFound)
 	body := rec.Body.String()
-	hstWantContains(t, body, menu, `href="/restore"`)
-	if strings.Contains(body, `href="/settings"`) {
-		t.Error("a viewer got the Settings entry")
+	hstWantContains(t, body, menu, `href="/reports"`)
+	if strings.Contains(body, `href="/settings"`) || strings.Contains(body, `href="/restore"`) {
+		t.Error("a User got an Admin entry")
 	}
 
 	rec = e.do(t, srvReq{method: http.MethodGet, path: "/runs/999", sess: srvSessNone})

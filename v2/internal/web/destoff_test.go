@@ -36,8 +36,11 @@ func TestStatusShowsOffDestinationAndClosePrompt(t *testing.T) {
 	since := time.Date(2026, 12, 2, 9, 30, 0, 0, srvNow.Location())
 	e, inc := destOffEnv(t, since)
 	user := hdDo(t, e, hdViewer, http.MethodGet, "/status", nil, "").Body.String()
-	if !strings.Contains(user, "Only an Admin can make this decision.") || strings.Contains(user, `value="close_off_faults"`) {
-		t.Error("a User must see the prompt with the Admin note and without the decision form")
+	if !strings.Contains(user, `value="close_off_faults"`) || !strings.Contains(user, `action="/decisions/confirm"`) {
+		t.Error("a User must see the prompt with the decision button, which opens the confirm page (P281)")
+	}
+	if strings.Contains(user, "Only an Admin") || strings.Contains(user, `method="post" action="/decisions"`) {
+		t.Error("the status page must not refuse a User, and must not post a decision without the confirm page")
 	}
 	rec := hdDo(t, e, hdAdmin, http.MethodGet, "/status", nil, "")
 	if rec.Code != http.StatusOK {
@@ -93,7 +96,7 @@ func TestDecisionCloseOffFaultsFromDashboard(t *testing.T) {
 		t.Fatal("the cloud fault was closed")
 	}
 	hist, err := e.env.DB.ListDecisionsSince(context.Background(), time.Time{})
-	if err != nil || len(hist) != 1 || hist[0].Kind != runner.KindCloseOffFaults || hist[0].State != "USED" || hist[0].CreatedBy != "web:admin" {
+	if err != nil || len(hist) != 1 || hist[0].Kind != runner.KindCloseOffFaults || hist[0].State != "USED" || hist[0].CreatedBy != "web:Admin" {
 		t.Fatalf("decisions = %+v %v", hist, err)
 	}
 	body := hdDo(t, e, hdViewer, http.MethodGet, "/status?done="+runner.KindCloseOffFaults, nil, "").Body.String()

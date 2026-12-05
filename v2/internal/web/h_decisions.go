@@ -28,8 +28,8 @@ import (
 // DecisionHistoryDays is the window of the decision history on GET /decisions (17 s6.9).
 const DecisionHistoryDays = 30
 
-// decisionWebActor is created_by of every decision the dashboard writes (17 s6.9 step 1).
-const decisionWebActor = "web:admin"
+// decisionWebActor is created_by of a decision request before the handler puts in the person ("web:<name>").
+const decisionWebActor = webActorPrefix + roleAdmin
 
 // decisionApplier is the part of the runner the POST handler uses (17 s6.9 step 4). runner.Runner has it,
 // and so does the test wrapper of ServerDeps.Runner.
@@ -40,7 +40,6 @@ type decisionApplier interface {
 // decisionsPage is the data of decisions.html.
 type decisionsPage struct {
 	layoutData
-	Admin    bool // admin session: the buttons need no password hint
 	Problems []problemCard
 	History  []decisionRow
 }
@@ -81,7 +80,7 @@ func decisionsPageHandler(d ServerDeps) http.Handler {
 			return
 		}
 		ctx := r.Context()
-		page, err := decisionsPageFor(ctx, d, cfg, now(), log, roleOf(ctx))
+		page, err := decisionsPageFor(ctx, d, cfg, now(), log)
 		if err != nil {
 			log.Error("decisions", "err", err.Error())
 			writeMessage(w, programErrorMessage())
@@ -98,7 +97,7 @@ func decisionsPageHandler(d ServerDeps) http.Handler {
 }
 
 // decisionsPageFor loads the snapshot the status page uses (same prompts, same FY write) and the history.
-func decisionsPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now time.Time, log *slog.Logger, role string) (decisionsPage, error) {
+func decisionsPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now time.Time, log *slog.Logger) (decisionsPage, error) {
 	notes, err := persistPrevFY(ctx, d.Store, cfg, now)
 	if err != nil {
 		return decisionsPage{}, err
@@ -115,8 +114,7 @@ func decisionsPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now
 		return decisionsPage{}, err
 	}
 	page := decisionsPage{
-		layoutData: layoutData{Title: "Problems", Nav: navFor(role)},
-		Admin:      role == roleAdmin,
+		layoutData: layoutFor(ctx, "Problems"),
 		Problems:   problemCards(snap),
 	}
 	for _, h := range hist {
@@ -402,8 +400,9 @@ func fyHeld(ctx context.Context, db *store.DB, target, fyName string) (bool, err
 	return v == string(fy.StateHeld), nil
 }
 
-// decisionsPostHandler is POST /decisions (17 s6.9, admin-fresh). On success it answers 303 to the status
-// page with the done value of the decision.
+// decisionsPostHandler is POST /decisions (17 s6.9, P281): any person whose own password login is inside
+// AdminFreshness, with the token of the confirm page. On success it answers 303 to the status page with the done
+// value of the decision.
 func decisionsPostHandler(d ServerDeps) http.Handler {
 	log := logOf(d)
 	now := clockOf(d)
@@ -431,11 +430,33 @@ func decisionsPostHandler(d ServerDeps) http.Handler {
 			return
 		}
 		clock := now()
+		claims, _ := claimsOf(ctx)
+		if !claims.fresh(clock) {
+			// Log in again, then come back to the confirm page. Nothing is done now.
+			q := url.Values{"kind": {form.Kind}, "target": {form.Target}, "fy": {form.FY}}
+			if form.FromRunID != 0 {
+				q.Set("from_run_id", strconv.FormatInt(form.FromRunID, 10))
+			}
+			redirect(w, "/login?reauth=1&next="+url.QueryEscape("/decisions/confirm?"+q.Encode()), http.StatusSeeOther)
+			return
+		}
+		g, ok := gateFrom(ctx)
+		if !ok || !validConfirmToken(g.key, claims.UserID, form, r.PostForm.Get("confirm_token")) {
+			writeMessage(w, message{
+				Code:     http.StatusBadRequest,
+				Title:    "Confirm the decision first",
+				Lines:    []string{"Open the Problems page. Press the button of the decision. Then press Approve."},
+				LinkHref: "/decisions",
+				LinkText: "Back To Problems",
+			})
+			return
+		}
 		req, err := decisionRequest(ctx, d.Store, cfg, form, clock)
 		if err != nil {
 			writeDecisionError(w, log, err)
 			return
 		}
+		req.Actor = actorString(r)
 		if _, err := PrepareDecision(ctx, Deps{Store: d.Store, Now: now, Config: d.Config}, req); err != nil {
 			writeDecisionError(w, log, err)
 			return

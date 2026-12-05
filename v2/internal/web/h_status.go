@@ -164,6 +164,9 @@ func statusHandler(d ServerDeps) http.Handler {
 		}
 		ctx := r.Context()
 		page, err := statusPageFor(ctx, d, cfg, now(), log, roleOf(ctx), r.URL.Query().Get("done"))
+		if who := layoutFor(ctx, ""); err == nil {
+			page.Who, page.Role = who.Who, who.Role
+		}
 		if err != nil {
 			log.Error("status", "err", err.Error())
 			writeMessage(w, programErrorMessage())

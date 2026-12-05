@@ -14,21 +14,13 @@ import (
 	"aam/internal/store"
 )
 
-// Settings keys read by the gate (17 s4).
-const (
-	settingAdminHash  = "admin_hash"
-	settingViewerHash = "viewer_hash"
-)
-
 // sessionKeyLen is the length of the session key after decoding (17 s5.2 "not 32 bytes").
 const sessionKeyLen = 32
 
 // gateState is what one request needs from the settings and the secrets file.
 type gateState struct {
-	adminHash  string
-	viewerHash string
-	key        []byte
-	revoked    revokedSessions // cookies ended by POST /logout (UI-L1)
+	key     []byte
+	revoked revokedSessions // cookies ended by POST /logout (UI-L1)
 }
 
 // gateCtxKey is the context key of the gateState of a request.
@@ -70,17 +62,11 @@ func (s *Server) loadGate(w http.ResponseWriter, r *http.Request) (gateState, bo
 		return gateState{}, false
 	}
 	ctx := r.Context()
-	adminHash, found, err := s.deps.Store.GetSetting(ctx, settingAdminHash)
-	if err != nil {
-		s.gateBroken(w, "db_unreadable", err)
-		return gateState{}, false
-	}
-	if !found || adminHash == "" {
+	// Set up means: there is an Admin (P281).
+	if _, err := s.deps.Store.ActiveAdmin(ctx); errors.Is(err, store.ErrNotFound) {
 		writeNotSetUp(w)
 		return gateState{}, false
-	}
-	viewerHash, _, err := s.deps.Store.GetSetting(ctx, settingViewerHash)
-	if err != nil {
+	} else if err != nil {
 		s.gateBroken(w, "db_unreadable", err)
 		return gateState{}, false
 	}
@@ -99,19 +85,19 @@ func (s *Server) loadGate(w http.ResponseWriter, r *http.Request) (gateState, bo
 		// Only a hand edit of the settings table can do this; the next logout rewrites the value.
 		s.log.Error("gate", "state", "revoked_sessions_unreadable")
 	}
-	return gateState{adminHash: adminHash, viewerHash: viewerHash, key: key, revoked: revoked}, true
+	return gateState{key: key, revoked: revoked}, true
 }
 
 // writeNotSetUp is the not-set-up answer of 17 s5.2: notsetup.html with status 503. If that page cannot be
 // rendered, the shared message page carries the same title and sentence.
 func writeNotSetUp(w http.ResponseWriter) {
-	const title = "AAM Backup has no admin password yet"
+	const title = "AAM Backup has no Admin password yet"
 	body, err := renderPage("notsetup", layoutData{Title: title})
 	if err != nil {
 		writeMessage(w, message{
 			Code:  http.StatusServiceUnavailable,
 			Title: title,
-			Lines: []string{"On the main server, type this command to create the admin password: aam set-password admin"},
+			Lines: []string{"On the main server, type this command to create the Admin password: aam set-password admin"},
 		})
 		return
 	}
@@ -155,13 +141,15 @@ func (s *Server) gateBroken(w http.ResponseWriter, state string, err error) {
 // claimsCtxKey is the context key of the decoded session claims of a request that passed a role wrapper.
 type claimsCtxKey struct{}
 
-// roleOf returns the role of the session that passed the role wrapper ("" when none did). Pages use it
-// for the nav and for the admin-only hints.
-func roleOf(ctx context.Context) string {
+// claimsOf returns the session that passed the role wrapper.
+func claimsOf(ctx context.Context) (sessionClaims, bool) {
 	c, ok := ctx.Value(claimsCtxKey{}).(sessionClaims)
-	if !ok {
-		return ""
-	}
+	return c, ok
+}
+
+// roleOf returns the role of the session that passed the role wrapper ("" when none did).
+func roleOf(ctx context.Context) string {
+	c, _ := claimsOf(ctx)
 	return c.Role
 }
 
@@ -170,8 +158,10 @@ type access int
 
 const (
 	accessPublic     access = iota // no session needed
-	accessViewer                   // any valid session (viewer or admin)
-	accessAdminFresh               // admin session inside AdminFreshness
+	accessViewer                   // any valid session (User or Admin)
+	accessAdmin                    // Admin
+	accessAdminFresh               // Admin with a password login inside AdminFreshness
+	accessAccount                  // any valid session, also one that must change its password first
 )
 
 // route is one row of the route table: method-qualified pattern, role wrapper, handler.
@@ -181,10 +171,10 @@ type route struct {
 	Handler http.Handler
 }
 
-// roleWriter carries the role of a logged-in request to writeMessage.
+// roleWriter carries the session of a logged-in request to writeMessage.
 type roleWriter struct {
 	http.ResponseWriter
-	role string
+	claims sessionClaims
 }
 
 // Unwrap lets http.ResponseController reach the real writer.
@@ -203,26 +193,39 @@ func (s *Server) wrapRole(a access, next http.Handler) http.Handler {
 			writeMessage(w, programErrorMessage())
 			return
 		}
-		claims, valid := s.sessionFrom(w, r, g)
+		claims, valid, ended, err := s.sessionFrom(w, r, g)
+		if err != nil {
+			s.gateBroken(w, "db_unreadable", err)
+			return
+		}
 		if !valid {
-			s.redirectToLogin(w, r)
+			s.redirectToLogin(w, r, ended)
 			return
 		}
 		r = r.WithContext(context.WithValue(r.Context(), claimsCtxKey{}, claims))
 		// From here on the visitor is logged in, so that a message page can show the menu.
-		w = &roleWriter{ResponseWriter: w, role: claims.Role}
-		if a == accessAdminFresh {
+		w = &roleWriter{ResponseWriter: w, claims: claims}
+		// A new or reset password must be changed first: only the Account page and Log Out stay open.
+		if claims.MustChange && a != accessAccount {
+			to := "/account"
+			if !isGetLike(r) {
+				to = "/account?why=notdone"
+			}
+			redirect(w, to, http.StatusSeeOther)
+			return
+		}
+		if a == accessAdmin || a == accessAdminFresh {
 			if claims.Role != roleAdmin {
 				writeMessage(w, message{
 					Code:     http.StatusForbidden,
-					Title:    "You need the Admin password",
-					Lines:    []string{"Only an Admin can make this change."},
-					LinkHref: "/login?next=" + url.QueryEscape(nextFor(r)),
-					LinkText: "Log In With The Admin Password",
+					Title:    "An Admin Is Needed",
+					Lines:    []string{"An Admin is needed to open this page."},
+					LinkHref: "/status",
+					LinkText: "Back To Dashboard",
 				})
 				return
 			}
-			if !claims.fresh(s.now()) {
+			if a == accessAdminFresh && !claims.fresh(s.now()) {
 				s.redirectReauth(w, r)
 				return
 			}
@@ -231,36 +234,54 @@ func (s *Server) wrapRole(a access, next http.Handler) http.Handler {
 	})
 }
 
-// sessionFrom decodes the aam_s cookie (17 s6.4). A cookie that is present but invalid is cleared,
-// so the browser stops sending it. No cookie, or an invalid one, is "not logged in".
-func (s *Server) sessionFrom(w http.ResponseWriter, r *http.Request, g gateState) (sessionClaims, bool) {
-	c, err := r.Cookie(sessionCookieName)
-	if err != nil {
-		return sessionClaims{}, false
+// sessionFrom decodes the aam_s cookie (17 s6.4) and loads its user. A cookie that is present but invalid is
+// cleared, so the browser stops sending it, and ended is true. No cookie, or an invalid one, is "not logged in".
+func (s *Server) sessionFrom(w http.ResponseWriter, r *http.Request, g gateState) (claims sessionClaims, valid, ended bool, err error) {
+	c, cerr := r.Cookie(sessionCookieName)
+	if cerr != nil {
+		return sessionClaims{}, false, false, nil
 	}
-	claims, ok := decodeSession(c.Value, g.key, g.adminHash, g.viewerHash, s.now())
+	claims, ok := decodeSession(c.Value, g.key, s.now())
 	if ok && g.revoked.isRevoked(c.Value, s.now()) {
 		ok = false // logged out (UI-L1)
 	}
+	if ok {
+		u, uerr := s.deps.Store.UserByID(r.Context(), claims.UserID)
+		switch {
+		case errors.Is(uerr, store.ErrNotFound):
+			ok = false
+		case uerr != nil:
+			return sessionClaims{}, false, false, uerr
+		case u.RemovedAt != nil || int64(u.Epoch) != claims.Epoch:
+			ok = false
+		default:
+			claims.Name, claims.Role, claims.MustChange = u.Name, u.Role, u.MustChange
+		}
+	}
 	if !ok {
 		clearSessionCookie(w)
-		return sessionClaims{}, false
+		return sessionClaims{}, false, true, nil
 	}
-	return claims, true
+	return claims, true, false, nil
 }
 
-// redirectToLogin sends a request with no valid session to /login (17 s5.1 "none"). A GET keeps its
-// own path as next; any other method goes back to /status.
-func (s *Server) redirectToLogin(w http.ResponseWriter, r *http.Request) {
-	if isGetLike(r) {
-		redirect(w, "/login?next="+url.QueryEscape(nextFor(r)), http.StatusSeeOther)
+// redirectToLogin sends a request with no valid session to /login (17 s5.1 "none"). A GET keeps its own path as
+// next; any other method goes back to /status. The login page says why: the session ended, or the action was
+// not done.
+func (s *Server) redirectToLogin(w http.ResponseWriter, r *http.Request, ended bool) {
+	if !isGetLike(r) {
+		redirect(w, "/login?next=/status&why=notdone", http.StatusSeeOther)
 		return
 	}
-	redirect(w, "/login?next=/status", http.StatusSeeOther)
+	to := "/login?next=" + url.QueryEscape(nextFor(r))
+	if ended {
+		to += "&why=ended"
+	}
+	redirect(w, to, http.StatusSeeOther)
 }
 
-// redirectReauth sends a stale admin session to the reauth prompt (17 s5.1 "admin (stale)").
-// A GET keeps its own path as next; a POST returns to /status and the action is not performed.
+// redirectReauth sends a session with an old password login to the log-in-again prompt (17 s5.1 "admin
+// (stale)"). A GET keeps its own path as next; a POST returns to /status and the action is not performed.
 func (s *Server) redirectReauth(w http.ResponseWriter, r *http.Request) {
 	if isGetLike(r) {
 		redirect(w, "/login?reauth=1&next="+url.QueryEscape(nextFor(r)), http.StatusSeeOther)

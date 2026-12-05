@@ -252,7 +252,7 @@ func pgRunningRow(t *testing.T, pe *pgEnv, job, target string) {
 // pgRestore is GET /restore as a viewer (answer 200); it returns the body.
 func pgRestore(t *testing.T, e *hdE) string {
 	t.Helper()
-	rec := hdDo(t, e, hdViewer, http.MethodGet, "/restore", nil, "")
+	rec := hdDo(t, e, hdAdmin, http.MethodGet, "/restore", nil, "")
 	shWantCode(t, rec, http.StatusOK)
 	return rec.Body.String()
 }
@@ -370,11 +370,10 @@ func TestWEB717_ReportsList(t *testing.T) {
 
 // ---- WEB-718: not set up (17 s5.2) ----------------------------------------
 
-// TestWEB718_NotSetUpPage is spec s5.2 and WEB-221: with an empty admin_hash every route except /health and
+// TestWEB718_NotSetUpPage is spec s5.2 and WEB-221: with no Admin every route except /health and
 // /static/app.css answers 503 with the not-set-up page. The page is templates/notsetup.html.
 func TestWEB718_NotSetUpPage(t *testing.T) {
-	e := hdEnv(t, pgConfig(t, "fy", "", 0), srvNow)
-	e.setSetting(t, "admin_hash", "")
+	e := hdEnvNoUsers(t, pgConfig(t, "fy", "", 0), srvNow)
 	for _, c := range []struct {
 		name string
 		sess hdSess
@@ -388,7 +387,7 @@ func TestWEB718_NotSetUpPage(t *testing.T) {
 		if rec.Code != http.StatusServiceUnavailable {
 			t.Errorf("%s: answer %d, want 503", c.name, rec.Code)
 		}
-		hstWantContains(t, rec.Body.String(), "AAM Backup has no admin password yet", "aam set-password admin")
+		hstWantContains(t, rec.Body.String(), "AAM Backup has no Admin password yet", "aam set-password admin")
 		hstWantAbsent(t, rec.Body.String(), `http-equiv="refresh"`)
 	}
 
@@ -427,7 +426,7 @@ func pgWantRestarting(t *testing.T, pe *pgEnv, rec *httptest.ResponseRecorder) {
 	if loc := rec.Header().Get("Location"); loc != "/settings/restarting" {
 		t.Fatalf("Location = %q, want /settings/restarting", loc)
 	}
-	page := hdDo(t, pe.hdE, hdViewer, http.MethodGet, "/settings/restarting", nil, "")
+	page := hdDo(t, pe.hdE, hdAdmin, http.MethodGet, "/settings/restarting", nil, "")
 	shWantCode(t, page, http.StatusOK)
 	hstWantContains(t, page.Body.String(), pgRestartingPage)
 	hstWantAbsent(t, page.Body.String(), `http-equiv="refresh"`)
@@ -520,7 +519,7 @@ func TestWEB720_RestartWhileRunning(t *testing.T) {
 // session, shows the restarting text and never restarts.
 func TestR1_RestartingPageHasNoSideEffect(t *testing.T) {
 	pe := pgEnvNew(t, pgConfig(t, "fy", "", 0), srvNow)
-	for _, s := range []hdSess{hdViewer, hdAdmin, hdAdmin} {
+	for _, s := range []hdSess{hdAdmin, hdAdmin, hdAdmin} {
 		rec := hdDo(t, pe.hdE, s, http.MethodGet, "/settings/restarting", nil, "")
 		shWantCode(t, rec, http.StatusOK)
 		hstWantContains(t, rec.Body.String(), pgRestartingPage)

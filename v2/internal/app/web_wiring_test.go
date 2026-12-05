@@ -368,7 +368,7 @@ func TestAPP017_RestartRequestStopsWithCode9(t *testing.T) {
 	client := wwClient(t, p)
 	base := "https://" + addr
 
-	login := wwPost(t, client, base+"/login", url.Values{"password": {adminPW}, "next": {"/status"}}, nil)
+	login := wwPost(t, client, base+"/login", url.Values{"name": {"Admin"}, "password": {adminPW}, "next": {"/status"}}, nil)
 	if login.code != http.StatusSeeOther {
 		t.Fatalf("admin login: status %d, want 303", login.code)
 	}
@@ -416,7 +416,7 @@ func TestAPP017b_RestartRightAfterStartRefused(t *testing.T) {
 	client := wwClient(t, p)
 	base := "https://" + addr
 
-	login := wwPost(t, client, base+"/login", url.Values{"password": {adminPW}, "next": {"/status"}}, nil)
+	login := wwPost(t, client, base+"/login", url.Values{"name": {"Admin"}, "password": {adminPW}, "next": {"/status"}}, nil)
 	var session *http.Cookie
 	for _, c := range login.cookies {
 		if c.Name == "aam_s" {
@@ -660,7 +660,7 @@ func TestINTAPP002_RestartViaFailureActions(t *testing.T) {
 	_, pidBefore := wwSCState(t)
 	client := wwClient(t, p)
 	base := "https://" + dash
-	login := wwPost(t, client, base+"/login", url.Values{"password": {pw}, "next": {"/status"}}, nil)
+	login := wwPost(t, client, base+"/login", url.Values{"name": {"Admin"}, "password": {pw}, "next": {"/status"}}, nil)
 	if login.code != http.StatusSeeOther {
 		t.Fatalf("admin login on the VM: status %d, want 303", login.code)
 	}

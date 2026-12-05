@@ -15,7 +15,7 @@ package web
 //
 // Design this file assumes (the report lists each one):
 //   - The handler calls ServerDeps.Runner.Enqueue exactly once for a valid request, with
-//     runner.ManualRequest{Job: job, Target: target, Actor: "web:admin"}. The manual trigger is
+//     runner.ManualRequest{Job: job, Target: target, Actor: "web:Admin"}. The manual trigger is
 //     implied by the call (ManualRequest has no trigger field).
 //   - The handler checks, in this order: job is "backup" or "weekly_audit" (else 404), then the
 //     form field "target" is an enabled target with a job-table row for the job (else 400). Only
@@ -26,7 +26,7 @@ package web
 //   - Any other Enqueue error -> 500 (D-121 uses the same rule).
 //   - Success -> 303 Location "/status?done=run_now" (weekly_audit: "done=verify_now") (hdWantDone). The log line "enqueue" at INFO has
 //     job, target and actor (17 s9).
-//   - The runner's manual row carries the actor in detail_json ("actor": "web:admin"); the store has
+//   - The runner's manual row carries the actor in detail_json ("actor": "web:Admin"); the store has
 //     no actor column.
 //   - One manual Enqueue in fy mode writes one QUEUED row per pass (D-124): the rows of the call are
 //     exactly the RowIDs of the results. In whole_drive mode there is no FY, so the rows and passes
@@ -206,11 +206,11 @@ func htWantNoRun(t *testing.T, e *htE, job string) {
 }
 
 // htRunRows checks the rows of the one successful Enqueue call against the passes the real runner
-// returned (D-124): one row per pass, all QUEUED, trigger manual, actor web:admin, FY and pass order
+// returned (D-124): one row per pass, all QUEUED, trigger manual, actor web:Admin, FY and pass order
 // as the pass says, and no other row of job/target. It returns the passes.
 func htRunRows(t *testing.T, e *htE, job, target string, actor ...string) []runner.PassSpec {
 	t.Helper()
-	wantActor := "web:admin"
+	wantActor := "web:Admin"
 	if len(actor) > 0 {
 		wantActor = actor[0]
 	}
@@ -279,7 +279,7 @@ func htWantEnqueueLog(t *testing.T, e *htE, job, target string) {
 		if !strings.Contains(line, "msg=enqueue") {
 			continue
 		}
-		for _, want := range []string{"level=INFO", "job=" + job, "target=" + target, "actor=web:admin"} {
+		for _, want := range []string{"level=INFO", "job=" + job, "target=" + target, "actor=web:Admin"} {
 			if !strings.Contains(line, want) {
 				t.Errorf("enqueue log line %q lacks %q", line, want)
 			}
@@ -309,7 +309,7 @@ func htWantCode(t *testing.T, rec *httptest.ResponseRecorder, want int) {
 	}
 }
 
-// WEB-601 cloud fy mode: 303 done=run_now; Enqueue called once with {backup, cloud, web:admin}; the
+// WEB-601 cloud fy mode: 303 done=run_now; Enqueue called once with {backup, cloud, web:Admin}; the
 // real runner's rows (one per pass, D-124) are manual and carry the actor; the current FY is a pass.
 // The sub-cases cover whole_drive (no FY, D-119) and nas when the NAS is configured.
 func TestWEB601_TriggerBackupOK(t *testing.T) {
@@ -318,7 +318,7 @@ func TestWEB601_TriggerBackupOK(t *testing.T) {
 		e := htEnv(t, cfg, srvNow)
 		rec := htPost(t, e, hdAdmin, "/trigger/backup", url.Values{"target": {"cloud"}})
 		hdWantDone(t, rec, "run_now")
-		htWantCall(t, e, runner.ManualRequest{Job: "backup", Target: "cloud", Actor: "web:admin"})
+		htWantCall(t, e, runner.ManualRequest{Job: "backup", Target: "cloud", Actor: "web:Admin"})
 		passes := htRunRows(t, e, "backup", "cloud")
 		// D-124: the previous FY is active in this fixture, so its pass gets its own row too.
 		for _, fy := range []string{vwFY, hdPrev} {
@@ -334,7 +334,7 @@ func TestWEB601_TriggerBackupOK(t *testing.T) {
 		e := htEnv(t, cfg, srvNow)
 		rec := htPost(t, e, hdAdmin, "/trigger/backup", url.Values{"target": {"cloud"}})
 		hdWantDone(t, rec, "run_now")
-		htWantCall(t, e, runner.ManualRequest{Job: "backup", Target: "cloud", Actor: "web:admin"})
+		htWantCall(t, e, runner.ManualRequest{Job: "backup", Target: "cloud", Actor: "web:Admin"})
 		passes := htRunRows(t, e, "backup", "cloud")
 		for _, p := range passes {
 			if p.FY != "" {
@@ -353,7 +353,7 @@ func TestWEB601_TriggerBackupOK(t *testing.T) {
 		e := htEnv(t, cfg, srvNow)
 		rec := htPost(t, e, hdAdmin, "/trigger/backup", url.Values{"target": {"nas"}})
 		hdWantDone(t, rec, "run_now")
-		htWantCall(t, e, runner.ManualRequest{Job: "backup", Target: "nas", Actor: "web:admin"})
+		htWantCall(t, e, runner.ManualRequest{Job: "backup", Target: "nas", Actor: "web:Admin"})
 		htRunRows(t, e, "backup", "nas")
 	})
 }
@@ -373,8 +373,8 @@ func TestWEB601_TriggerRoles(t *testing.T) {
 		sess  hdSess
 		actor string
 	}{
-		{"user", hdViewer, "web:viewer"},
-		{"admin-stale", hdStale, "web:admin"},
+		{"user", hdViewer, "web:User"},
+		{"admin-stale", hdStale, "web:Admin"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			cfg, _ := hstConfig(t, "fy", false)

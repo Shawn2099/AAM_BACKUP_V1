@@ -35,18 +35,16 @@
 {{end}}{{if .Steps}}<ol class="dash-steps">
 {{range .Numbered}}<li><strong aria-hidden="true">Step {{.N}}:</strong> {{.Text}}</li>
 {{end}}</ol>
-{{end}}{{if .Buttons}}{{if $.Admin}}<div class="dash-act-foot">
-{{range .Buttons}}<form method="post" action="/decisions" class="inline">
+{{end}}{{if .Buttons}}<div class="dash-act-foot">
+{{range .Buttons}}<form method="get" action="/decisions/confirm" class="inline">
 <input type="hidden" name="kind" value="{{.Kind}}">
 <input type="hidden" name="target" value="{{.Target}}">
 <input type="hidden" name="fy" value="{{.FY}}">
 <input type="hidden" name="from_run_id" value="{{.FromRunID}}">
-<input type="hidden" name="run_now" value="{{.RunNow}}">
 <button type="submit">{{.Text}}</button>
 </form>
 {{end}}</div>
-{{else}}<p class="dash-act-foot view-note"><span>Only an Admin can make this decision. <a href="/login?next=/status">Log in with the Admin password</a>.</span></p>
-{{end}}{{end}}</article>
+{{end}}</article>
 {{end}}{{range .Problems}}<article class="card dash-problem dash-tone-{{.Tone}}">
 <div class="dash-act-head"><p class="dash-eyebrow" aria-hidden="true">Needs Your Action</p>{{if .Scope}}<p class="dash-scope">{{.Scope}}</p>{{end}}</div>
 <h3>{{.Title}}</h3>

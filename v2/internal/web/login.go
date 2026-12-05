@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"aam/internal/password"
+	"aam/internal/store"
 )
 
 // LoginFailDelay is the sleep after a failed login (17 s8, s6.5).
@@ -25,6 +26,7 @@ const (
 	outcomeFail      = "fail"
 	outcomeHashError = "hash_error"
 	outcomeBusy      = "busy"
+	outcomeBlocked   = "blocked"
 )
 
 // loginMaxQueued is how many attempts may be in the gate (one verifying or sleeping, the rest waiting) before
@@ -39,15 +41,81 @@ type loginGate struct {
 	verify func(phc, pw string) (bool, error)
 	sleep  func(time.Duration)
 	log    *slog.Logger
+	limit  ipLimiter
 }
 
 // loginResult is what the login handler needs from one attempt.
 type loginResult struct {
-	Status   int           // 303 on success, 400 for an empty or oversize password, 401 for a failure
-	Message  string        // body text for 400 and 401; empty on 303
-	Role     string        // roleAdmin or roleViewer on success; "" otherwise
-	Claims   sessionClaims // on success: Issued = now; AdminUnix = now for admin, 0 for viewer
-	Location string        // on success: safeNext(next); empty otherwise
+	Status   int    // 303 on success, 400 empty or oversize, 401 failure, 429 too many failures, 503 busy
+	Message  string // body text; empty on 303
+	Outcome  string // outcomeOK, outcomeFail, ...; "" when nothing was verified
+	Location string // on success: safeNext(next); empty otherwise
+}
+
+// Rate limit of failed passwords per client address (P281). No account is ever locked.
+const (
+	loginIPFailures = 10
+	loginIPWindow   = 15 * time.Minute
+	loginIPBlock    = 15 * time.Minute
+	loginIPMax      = 1024 // addresses remembered
+)
+
+const (
+	msgWrongLogin = "Wrong name or password."
+	msgBlockedIP  = "Too many wrong passwords from this computer. Wait 15 minutes. Then try again."
+	msgLoginBusy  = "Too many users try to log in at the same time. Wait a few seconds. Then try again."
+)
+
+type ipFailures struct {
+	times []time.Time
+	until time.Time // refused until then
+}
+
+// ipLimiter counts the failed passwords per client address.
+type ipLimiter struct {
+	mu sync.Mutex
+	m  map[string]*ipFailures
+}
+
+func (l *ipLimiter) blocked(ip string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	f := l.m[ip]
+	return f != nil && now.Before(f.until)
+}
+
+func (l *ipLimiter) fail(ip string, now time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.m == nil {
+		l.m = map[string]*ipFailures{}
+	}
+	f := l.m[ip]
+	if f == nil {
+		if len(l.m) >= loginIPMax {
+			for k, v := range l.m {
+				if !now.Before(v.until) && (len(v.times) == 0 || now.Sub(v.times[len(v.times)-1]) >= loginIPWindow) {
+					delete(l.m, k)
+				}
+			}
+			if len(l.m) >= loginIPMax {
+				clear(l.m)
+			}
+		}
+		f = &ipFailures{}
+		l.m[ip] = f
+	}
+	keep := f.times[:0]
+	for _, t := range f.times {
+		if now.Sub(t) < loginIPWindow {
+			keep = append(keep, t)
+		}
+	}
+	f.times = append(keep, now)
+	if len(f.times) >= loginIPFailures {
+		f.until = now.Add(loginIPBlock)
+		f.times = nil
+	}
 }
 
 // newLoginGate builds the gate. verify is password.Verify in production, sleep is
@@ -56,87 +124,73 @@ func newLoginGate(verify func(phc, pw string) (bool, error), sleep func(time.Dur
 	return &loginGate{verify: verify, sleep: sleep, log: log}
 }
 
-// attempt runs the 17 s6.5 steps 1-6 for one POST /login. adminHash and viewerHash are the
-// stored PHC strings ("" means not set). A failure sleeps LoginFailDelay while the mutex is held.
-func (g *loginGate) attempt(adminHash, viewerHash, pw, next string, now time.Time) loginResult {
-	return g.attemptFrom("", adminHash, viewerHash, pw, next, now)
-}
-
-// attemptFrom is attempt with the client address of the request (UI-L2): remote (host only, from RemoteAddr,
-// never a forwarded header) is written to the login record, so failed logins can be traced to a machine.
-// "" leaves the field out.
-func (g *loginGate) attemptFrom(remote, adminHash, viewerHash, pw, next string, now time.Time) loginResult {
+// attempt runs one POST /login (17 s6.5, P281). user is the active user of the typed name, or nil when there is
+// none: the password is then verified against password.DummyHash, so both cases take the same time and give the
+// same answer. A typed name that is not a user is never logged. remote is the client address (UI-L2).
+func (g *loginGate) attempt(remote string, user *store.User, pw, next string, now time.Time) loginResult {
 	log := g.log
 	if remote != "" {
 		log = log.With("remote", remote)
 	}
 	// Step 1: an empty or oversize password is refused before any verification or sleep.
 	if pw == "" || len(pw) > password.PasswordMaxLength {
-		return loginResult{Status: http.StatusBadRequest, Message: "Type the password."}
+		return loginResult{Status: http.StatusBadRequest, Message: "Type the name and the password."}
 	}
-
-	role, outcome := g.gated(adminHash, viewerHash, pw)
+	if user != nil {
+		log = log.With("user", user.Name)
+	}
+	hash := password.DummyHash
+	if user != nil {
+		hash = user.Hash
+	}
+	outcome := g.check(remote, hash, pw, user != nil, now)
 	switch outcome {
 	case outcomeOK:
-		log.Info("login", "outcome", outcomeOK, "role", role)
-		claims := sessionClaims{
-			Role:   role,
-			Issued: now.Unix(),
-			FP:     password.Fingerprint(adminHash, viewerHash),
-		}
-		if role == roleAdmin {
-			claims.AdminUnix = now.Unix()
-		}
-		return loginResult{Status: http.StatusSeeOther, Role: role, Claims: claims, Location: safeNext(next)}
+		log.Info("login", "outcome", outcomeOK, "role", user.Role)
+		return loginResult{Status: http.StatusSeeOther, Outcome: outcome, Location: safeNext(next)}
 	case outcomeBusy:
 		log.Warn("login", "outcome", outcomeBusy)
-		return loginResult{Status: http.StatusServiceUnavailable, Message: "Too many users try to log in at the same time. Wait a few seconds. Then try again."}
+		return loginResult{Status: http.StatusServiceUnavailable, Outcome: outcome, Message: msgLoginBusy}
+	case outcomeBlocked:
+		log.Warn("login", "outcome", outcomeBlocked)
+		return loginResult{Status: http.StatusTooManyRequests, Outcome: outcome, Message: msgBlockedIP}
 	case outcomeHashError:
 		log.Error("login", "outcome", outcomeHashError)
 	default:
 		log.Info("login", "outcome", outcomeFail)
 	}
-	return loginResult{Status: http.StatusUnauthorized, Message: "Wrong password."}
+	return loginResult{Status: http.StatusUnauthorized, Outcome: outcome, Message: msgWrongLogin}
 }
 
-// gated runs the verification under the global mutex (17 s6.5 steps 2-5). Every failure,
-// including a hash error, sleeps LoginFailDelay before the mutex is released.
-func (g *loginGate) gated(adminHash, viewerHash, pw string) (role, outcome string) {
+// check verifies pw against hash under the global mutex (17 s6.5 steps 2-5). Every failure, including a hash
+// error, sleeps LoginFailDelay before the mutex is released and counts for the client address. known is false
+// when hash belongs to no user.
+func (g *loginGate) check(remote, hash, pw string, known bool, now time.Time) (outcome string) {
+	if g.limit.blocked(remote, now) {
+		return outcomeBlocked
+	}
 	if g.queued.Add(1) > loginMaxQueued {
 		g.queued.Add(-1)
-		return "", outcomeBusy
+		return outcomeBusy
 	}
 	defer g.queued.Add(-1)
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	role, outcome = g.check(adminHash, viewerHash, pw)
-	if outcome != outcomeOK {
-		g.sleep(LoginFailDelay)
+	if g.limit.blocked(remote, now) {
+		return outcomeBlocked
 	}
-	return role, outcome
-}
-
-// check verifies pw against the admin hash, then the viewer hash when one is set. A Verify
-// error stops at once: the viewer hash is not tried after an error on either hash.
-func (g *loginGate) check(adminHash, viewerHash, pw string) (role, outcome string) {
-	ok, err := g.verify(adminHash, pw)
-	if err != nil {
-		return "", outcomeHashError
+	ok, err := g.verify(hash, pw)
+	switch {
+	case err != nil:
+		outcome = outcomeHashError
+	case ok && known:
+		return outcomeOK
+	default:
+		outcome = outcomeFail
 	}
-	if ok {
-		return roleAdmin, outcomeOK
-	}
-	if viewerHash == "" {
-		return "", outcomeFail
-	}
-	ok, err = g.verify(viewerHash, pw)
-	if err != nil {
-		return "", outcomeHashError
-	}
-	if ok {
-		return roleViewer, outcomeOK
-	}
-	return "", outcomeFail
+	g.limit.fail(remote, now)
+	g.sleep(LoginFailDelay)
+	return outcome
 }
 
 // remoteHost is the host part of r.RemoteAddr (the TCP peer), or RemoteAddr itself when it has no port.

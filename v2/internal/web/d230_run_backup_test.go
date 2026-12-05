@@ -96,13 +96,13 @@ func TestD230_RunBackupNowPerTarget(t *testing.T) {
 }
 
 // TestD230_BackupNowPostReachesRunner: the button's form values, posted as the page sends them, reach the
-// runner as one manual backup request for the target (actor web:admin).
+// runner as one manual backup request for the target (actor web:Admin).
 func TestD230_BackupNowPostReachesRunner(t *testing.T) {
 	cfg, _ := hstConfig(t, "fy", true)
 	e := htEnv(t, cfg, srvNow)
 	rec := htPost(t, e, hdAdmin, "/trigger/backup", url.Values{"target": {"nas"}})
 	hdWantDone(t, rec, "run_now")
-	htWantCall(t, e, runner.ManualRequest{Job: "backup", Target: "nas", Actor: "web:admin"})
+	htWantCall(t, e, runner.ManualRequest{Job: "backup", Target: "nas", Actor: "web:Admin"})
 }
 
 // TestD230_NoNASNoButtonForNAS: without a [nas] section the backup job row for nas is not enabled, so only

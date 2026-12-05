@@ -104,13 +104,8 @@ func intWebStart(t *testing.T) *intWebServer {
 	if err := env.Secrets.Create(); err != nil {
 		t.Fatalf("secrets.Create: %v", err)
 	}
-	ctx := context.Background()
-	if err := env.DB.SetSetting(ctx, "admin_hash", adminHash); err != nil {
-		t.Fatalf("SetSetting admin_hash: %v", err)
-	}
-	if err := env.DB.SetSetting(ctx, "viewer_hash", viewerHash); err != nil {
-		t.Fatalf("SetSetting viewer_hash: %v", err)
-	}
+	seedUser(t, env.DB, "Admin", roleAdmin, adminHash)
+	seedUser(t, env.DB, "User", roleViewer, viewerHash)
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	cert, err := EnsureCert(env.Paths, time.Now(), intWebNames(), logger)
@@ -272,7 +267,11 @@ func (s *intWebServer) get(t *testing.T, c *http.Client, path string) intWebResp
 // login POSTs the password to /login and returns the response (no assertion on the outcome).
 func (s *intWebServer) login(t *testing.T, c *http.Client, pw, next string) intWebResp {
 	t.Helper()
-	return s.post(t, c, "/login", url.Values{"password": {pw}, "next": {next}})
+	name := "Admin"
+	if pw == intWebViewerPW {
+		name = "User"
+	}
+	return s.post(t, c, "/login", url.Values{"name": {name}, "password": {pw}, "next": {next}})
 }
 
 // loginOK logs in with pw and fails the test unless the server answers 303 to /status with a cookie.
@@ -398,7 +397,7 @@ func TestINT_WEB001_UnauthenticatedRedirectsToLogin(t *testing.T) {
 	intWebExpectRedirect(t, "GET /status", s.get(t, c, "/status"), "/login?next=%2Fstatus")
 	intWebExpectRedirect(t, "GET /", s.get(t, c, "/"), "/login?next=%2F")
 	intWebExpectRedirect(t, "GET /settings", s.get(t, c, "/settings"), "/login?next=%2Fsettings")
-	intWebExpectRedirect(t, "POST /settings", s.post(t, c, "/settings", url.Values{}), "/login?next=/status")
+	intWebExpectRedirect(t, "POST /settings", s.post(t, c, "/settings", url.Values{}), "/login?next=/status&why=notdone")
 
 	if r := s.get(t, c, "/login"); r.Code != http.StatusOK {
 		t.Errorf("GET /login without session: status %d, want 200", r.Code)
@@ -416,7 +415,7 @@ func TestINT_WEB001_WrongPasswordRejected(t *testing.T) {
 	if bad.Code != http.StatusUnauthorized {
 		t.Fatalf("POST /login wrong password: status %d, want 401", bad.Code)
 	}
-	if !strings.Contains(bad.Body, "Wrong password.") {
+	if !strings.Contains(bad.Body, "Wrong name or password.") {
 		t.Errorf("POST /login wrong password: body does not carry the refusal text")
 	}
 	if got := intWebSetCookie(bad); got != "" {
@@ -446,7 +445,7 @@ func TestINT_WEB001_ViewerPasswordGetsViewerRole(t *testing.T) {
 	if adm.Code != http.StatusForbidden {
 		t.Errorf("GET /settings with viewer session: status %d, want 403", adm.Code)
 	}
-	if !strings.Contains(adm.Body, "You need the Admin password") {
+	if !strings.Contains(adm.Body, "An Admin is needed to open this page.") {
 		t.Errorf("GET /settings with viewer session: body lacks the admin notice")
 	}
 }
@@ -563,7 +562,7 @@ func TestINT_WEB002_TamperedCookieIsRejectedAndCleared(t *testing.T) {
 	c.Jar.SetCookies(u, []*http.Cookie{{Name: "aam_s", Value: tampered, Path: "/", Secure: true, HttpOnly: true}})
 
 	r := s.get(t, c, "/status")
-	intWebExpectRedirect(t, "GET /status with tampered cookie", r, "/login?next=%2Fstatus")
+	intWebExpectRedirect(t, "GET /status with tampered cookie", r, "/login?next=%2Fstatus&why=ended")
 	if cleared := intWebSetCookie(r); !strings.Contains(cleared, "Max-Age=0") {
 		t.Errorf("tampered cookie: response %q, want the cookie cleared with Max-Age=0", cleared)
 	}
@@ -577,7 +576,7 @@ func TestINT_WEB002_CrossSiteFormsAreRefused(t *testing.T) {
 	c := s.client(t)
 
 	cross := map[string]string{"Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"}
-	r := s.do(t, c, http.MethodPost, "/login", url.Values{"password": {intWebAdminPW}, "next": {"/status"}}, cross)
+	r := s.do(t, c, http.MethodPost, "/login", url.Values{"name": {"Admin"}, "password": {intWebAdminPW}, "next": {"/status"}}, cross)
 	if r.Code != http.StatusForbidden {
 		t.Errorf("cross-site POST /login: status %d, want 403", r.Code)
 	}
@@ -588,7 +587,7 @@ func TestINT_WEB002_CrossSiteFormsAreRefused(t *testing.T) {
 		t.Errorf("cross-site POST /login set a cookie: %q", got)
 	}
 
-	foreign := s.do(t, c, http.MethodPost, "/login", url.Values{"password": {intWebAdminPW}, "next": {"/status"}},
+	foreign := s.do(t, c, http.MethodPost, "/login", url.Values{"name": {"Admin"}, "password": {intWebAdminPW}, "next": {"/status"}},
 		map[string]string{"Origin": "https://evil.example"})
 	if foreign.Code != http.StatusForbidden {
 		t.Errorf("POST /login with a foreign Origin: status %d, want 403", foreign.Code)

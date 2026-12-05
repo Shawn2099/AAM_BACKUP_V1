@@ -284,7 +284,9 @@ table.backups td:nth-child(3) { white-space: nowrap; }
 .rs-warn { display: flex; gap: 0.6rem; align-items: center; margin: 1rem 0 0; background: var(--error-bg); border-color: var(--error-line); color: var(--error); font-weight: 600; }
 .rs-warn p { margin: 0; }
 .auth-card, .msg-card { max-width: 30rem; margin: 2rem auto; padding: 2rem; overflow-wrap: anywhere; }
-.auth-form input[type="password"] { max-width: none; }
+.auth-form input[type="text"], .auth-form input[type="password"] { max-width: none; }
+.strong-warning { border: 2px solid currentColor; border-radius: 8px; padding: 0.75rem 1rem; font-weight: 700; }
+.who { font-weight: 600; color: inherit; }
 .auth-form button { width: 100%; margin-top: 1rem; }
 .msg-icon { display: block; width: 3.5rem; height: 3.5rem; padding: 0.8rem; margin-bottom: 1rem; border-radius: 12px; background: var(--surface-2); color: var(--muted); }
 .msg-icon-warn { background: var(--error-bg); color: var(--error); }

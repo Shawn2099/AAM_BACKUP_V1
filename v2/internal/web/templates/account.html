@@ -1,0 +1,20 @@
+{{define "body"}}
+<div class="card auth-card">
+<h1>Account</h1>
+<p>You are logged in as <strong>{{.Who}}</strong> ({{.RoleName}}).</p>
+{{if .MustChange}}<p class="note">Change your password now. Then you can open the other pages.</p>
+{{end}}{{if .Notice}}<p role="status">{{.Notice}}</p>
+{{end}}{{if .Error}}<p class="error" role="alert">{{.Error}}</p>
+{{end}}<h2>Change Password</h2>
+<form method="post" action="/account/password" class="auth-form">
+<label for="current">Current Password</label>
+<input id="current" type="password" name="current" autocomplete="current-password" required>
+<label for="new">New Password</label>
+<input id="new" type="password" name="new" autocomplete="new-password" required>
+<label for="confirm">Type The New Password Again</label>
+<input id="confirm" type="password" name="confirm" autocomplete="new-password" required>
+<button type="submit">Change Password</button>
+</form>
+<p class="muted">After the change, you log in again.</p>
+</div>
+{{end}}

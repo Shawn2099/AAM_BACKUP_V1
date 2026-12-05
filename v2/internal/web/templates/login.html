@@ -2,15 +2,20 @@
 <div class="card auth-card">
 <div class="auth-mark"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 4.500-3.500 7.500-8 9-4.500-1.500-8-4.500-8-9V6zM8.500 12l2.500 2.500 4.500-5"/></svg></div>
 <h1>Log In</h1>
-{{if .Notice}}<p role="status">{{.Notice}}</p>
-{{end}}{{if .Reauth}}<p>Type the Admin password again to confirm this change.</p>
+<p class="muted">Enter your name and password to open AAM Backup.</p>
+{{if .Notice}}<p class="note" role="status">{{.Notice}}</p>
+{{end}}{{if .Reauth}}<p class="note">Type your name and password again to confirm this change.</p>
+{{end}}{{if .Hint}}<p class="note">After the upgrade, log in with the name Admin or User and your old password.</p>
 {{end}}{{if .Message}}<p class="error" role="alert">{{.Message}}</p>
 {{end}}<form method="post" action="/login" class="auth-form">
+<label for="name">Name</label>
+<input id="name" type="text" name="name" autocomplete="username" autofocus required>
 <label for="password">Password</label>
-<input id="password" type="password" name="password" autocomplete="current-password" autofocus required>
+<input id="password" type="password" name="password" autocomplete="current-password" required>
 <input type="hidden" name="next" value="{{.Next}}">
 {{if .Reauth}}<input type="hidden" name="reauth" value="1">
 {{end}}<button type="submit">Log In</button>
 </form>
+<p class="muted">Ask the Admin if you need your password reset.</p>
 </div>
 {{end}}

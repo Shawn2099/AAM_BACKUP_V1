@@ -1,7 +1,7 @@
 package web
 
 // GET /settings and POST /settings (17 s6.11). The page is one form over the editable keys of the table
-// settingGroupTable; the secret forms (h_secrets.go) and the password forms (h_password.go) are separate
+// settingGroupTable; the secret forms (h_secrets.go) are separate
 // forms on the same page. The save follows all steps of 17 s6.11 POST: the risky-key 409 (step 4) reads
 // config.RiskyKeys(config.Diff(...)) and store.HeavyBusy; config.Save (step 5) writes the change record.
 
@@ -24,9 +24,6 @@ import (
 	"aam/internal/secrets"
 	"aam/internal/store"
 )
-
-// settingsActor is the actor of every settings save the dashboard makes (17 s6.11 step 5).
-const settingsActor = "web:admin"
 
 // nasInstallerNote is the read-only line of the NAS table (17 s6.11).
 const nasInstallerNote = "To add or remove the NAS backup, or to change the backup mode, run the AAM Backup installer again. AAM Backup runs the backup to the NAS in the night window (see the Night window section)."
@@ -787,7 +784,7 @@ func settingsSaveHandler(d ServerDeps) http.Handler {
 		}
 		for _, k := range settingsIgnoredKeys {
 			if r.PostForm.Has(k) {
-				log.Warn("config_field_ignored", "key", k, "actor", settingsActor)
+				log.Warn("config_field_ignored", "key", k, "actor", actorString(r))
 			}
 		}
 
@@ -837,7 +834,7 @@ func settingsSaveHandler(d ServerDeps) http.Handler {
 		if risky := config.RiskyKeys(config.Diff(cfg, next)); len(risky) > 0 {
 			busy, until, err := d.Store.HeavyBusy(r.Context(), []string{"backup", "weekly_audit"})
 			if err != nil {
-				log.Error("settings_busy_check", "actor", settingsActor, "err", err.Error())
+				log.Error("settings_busy_check", "actor", actorString(r), "err", err.Error())
 				writeMessage(w, programErrorMessage())
 				return
 			}
@@ -857,8 +854,8 @@ func settingsSaveHandler(d ServerDeps) http.Handler {
 		if d.Now != nil {
 			now = d.Now()
 		}
-		if err := config.Save(r.Context(), d.Paths.Config(), cfg, next, settingsActor, settingsRecorder{db: d.Store}, now); err != nil {
-			log.Error("config_save_failed", "actor", settingsActor, "err", err.Error())
+		if err := config.Save(r.Context(), d.Paths.Config(), cfg, next, actorString(r), settingsRecorder{db: d.Store}, now); err != nil {
+			log.Error("config_save_failed", "actor", actorString(r), "err", err.Error())
 			renderSettings(w, d, http.StatusInternalServerError, cfg, settingsView{
 				vals:     vals,
 				errors:   []string{"AAM Backup could not save the settings file: " + err.Error()},
@@ -881,7 +878,7 @@ func settingsSaveHandler(d ServerDeps) http.Handler {
 				}
 			}
 		}
-		log.Info("config_saved", "keys", strings.Join(keys, ","), "actor", settingsActor)
+		log.Info("config_saved", "keys", strings.Join(keys, ","), "actor", actorString(r))
 
 		// Step 9.
 		switch {
@@ -1037,7 +1034,7 @@ func renderSettings(w http.ResponseWriter, d ServerDeps, status int, cfg *config
 		return
 	}
 	page := settingsPage{
-		layoutData:    layoutData{Title: "Settings", Nav: navFor(roleAdmin)},
+		layoutData:    layoutOfWriter(w, "Settings"),
 		Notice:        v.notice,
 		NoticeRestart: strings.Contains(v.notice, "Restart section below"),
 		Errors:        v.errors,

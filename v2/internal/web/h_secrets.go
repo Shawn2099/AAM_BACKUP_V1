@@ -67,7 +67,7 @@ func settingsSecretHandler(d ServerDeps) http.Handler {
 		}
 		if err != nil {
 			// The error text of the store names no value; the secret itself is not logged.
-			log.Error("secret_save_failed", "name", name, "actor", settingsActor, "err", err.Error())
+			log.Error("secret_save_failed", "name", name, "actor", actorString(r), "err", err.Error())
 			writeMessage(w, message{
 				Code:  http.StatusInternalServerError,
 				Title: "AAM Backup could not save the password",
@@ -82,7 +82,7 @@ func settingsSecretHandler(d ServerDeps) http.Handler {
 			})
 			return
 		}
-		log.Info("secret_set", "name", name, "actor", settingsActor)
+		log.Info("secret_set", "name", name, "actor", actorString(r))
 		if d.SecretSaved != nil {
 			d.SecretSaved()
 		}

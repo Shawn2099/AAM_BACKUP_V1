@@ -86,7 +86,7 @@ func folderHref(p string) string { return "/settings/folder?p=" + url.QueryEscap
 func folderPageHandler(d ServerDeps) http.Handler {
 	log := logOf(d)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		page := folderPage{layoutData: layoutData{Title: "Choose A Folder", Nav: navFor(roleAdmin)}}
+		page := folderPage{layoutData: layoutFor(r.Context(), "Choose A Folder")}
 		status := http.StatusOK
 		raw := r.URL.Query().Get("p")
 		if raw == "" {

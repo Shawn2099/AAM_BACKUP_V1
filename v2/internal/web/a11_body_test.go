@@ -104,7 +104,7 @@ func TestA11_LongHandlerAfterBodyIsNotCancelled(t *testing.T) {
 	})
 	e := newSrvEnv(t, []route{{Pattern: "POST /slow", Access: accessPublic, Handler: slow}})
 	admin, _ := loginPHCs(t)
-	e.setSetting(t, settingAdminHash, admin)
+	seedUser(t, e.env.DB, "Admin", roleAdmin, admin)
 	ts := httptest.NewServer(e.srv.Handler())
 	defer ts.Close()
 

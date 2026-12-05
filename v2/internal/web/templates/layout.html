@@ -14,7 +14,7 @@
 {{if .Nav}}<nav aria-label="Main">
 {{range .Nav}}<a href="{{.Href}}"{{if or (eq .Label $.Title) (and (eq .Href "/runs") (ge (len $.Title) 7) (eq (slice $.Title 0 7) "Backup ")) (and (eq .Href "/settings") (eq $.Title "Choose a folder"))}} aria-current="page"{{end}}>{{.Label}}</a>
 {{end}}</nav>
-<div class="top-end"><span class="role-badge">{{.RoleName}}</span>
+<div class="top-end">{{if .Who}}<a class="who" href="/account"{{if eq $.Title "Account"}} aria-current="page"{{end}}>{{.Who}}</a>{{end}}<span class="role-badge">{{.RoleName}}</span>
 <form method="post" action="/logout" class="logout">
 <button type="submit"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 8l-4 4 4 4M6 12h10"/></svg>Log Out</button>
 </form></div>

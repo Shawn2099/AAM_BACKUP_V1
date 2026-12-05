@@ -56,8 +56,8 @@ func checkHandler(d ServerDeps, event, heading string, run func(context.Context)
 		ctx, cancel := context.WithTimeout(r.Context(), checkLimit)
 		defer cancel()
 		results := run(ctx)
-		log.Info(event, "actor", settingsActor, "lines", len(results))
-		page := checkPage{layoutData: layoutData{Title: heading, Nav: navFor(roleAdmin)}, Heading: heading}
+		log.Info(event, "actor", actorString(r), "lines", len(results))
+		page := checkPage{layoutData: layoutFor(r.Context(), heading), Heading: heading}
 		for _, c := range results {
 			page.Rows = append(page.Rows, checkRow{ID: c.ID, State: string(c.State), Message: c.Message, Fix: c.Fix})
 		}

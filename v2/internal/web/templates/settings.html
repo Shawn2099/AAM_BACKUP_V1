@@ -62,27 +62,6 @@
 </form>
 </section>
 
-<section id="passwords" aria-labelledby="passwords-title">
-<h2 id="passwords-title">Passwords</h2>
-<p class="muted">When you change a password, AAM Backup logs out all users. This includes you.</p>
-<form method="post" action="/settings/password" class="stack">
-<label for="pw-which">Password To Change</label>
-<select id="pw-which" name="which">
-<option value="admin">Admin</option>
-<option value="viewer">User</option>
-</select>
-<label for="pw-new">New Password</label>
-<input id="pw-new" type="password" name="new" autocomplete="new-password">
-<label for="pw-confirm">Repeat The New Password</label>
-<input id="pw-confirm" type="password" name="confirm" autocomplete="new-password">
-<button type="submit" class="btn-secondary">Change Password</button>
-</form>
-<form method="post" action="/settings/password" class="stack">
-<input type="hidden" name="which" value="viewer">
-<input type="hidden" name="clear" value="true">
-<button type="submit" class="btn-secondary">Clear The User Password</button>
-</form>
-</section>
 </div>
 <section id="checks" aria-labelledby="checks-title">
 <h2 id="checks-title">Check The Connections</h2>

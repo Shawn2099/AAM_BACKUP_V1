@@ -34,7 +34,6 @@ import (
 	"time"
 
 	"aam/internal/core/runner"
-	"aam/internal/password"
 	"aam/internal/testsupport/tempenv"
 )
 
@@ -60,23 +59,25 @@ func srvSpecRoutes() []route {
 		{Pattern: "GET /{$}", Access: accessViewer},
 		{Pattern: "GET /login", Access: accessPublic},
 		{Pattern: "POST /login", Access: accessPublic},
-		{Pattern: "POST /logout", Access: accessViewer},
+		{Pattern: "POST /logout", Access: accessAccount},
+		{Pattern: "GET /account", Access: accessAccount},
+		{Pattern: "POST /account/password", Access: accessAccount},
 		{Pattern: "GET /status", Access: accessViewer},
 		{Pattern: "GET /runs", Access: accessViewer},
 		{Pattern: "GET /runs/{id}", Access: accessViewer},
 		{Pattern: "GET /decisions", Access: accessViewer},
-		{Pattern: "POST /decisions", Access: accessAdminFresh},
+		{Pattern: "POST /decisions", Access: accessViewer},
+		{Pattern: "GET /decisions/confirm", Access: accessViewer},
 		{Pattern: "POST /trigger/{job}", Access: accessViewer},
 		{Pattern: "GET /settings", Access: accessAdminFresh},
 		{Pattern: "POST /settings", Access: accessAdminFresh},
 		{Pattern: "POST /settings/secret", Access: accessAdminFresh},
-		{Pattern: "POST /settings/password", Access: accessAdminFresh},
 		{Pattern: "POST /settings/restart", Access: accessAdminFresh},
-		{Pattern: "GET /settings/restarting", Access: accessViewer},    // R1 (fix-batch-203)
+		{Pattern: "GET /settings/restarting", Access: accessAdmin},     // R1 (fix-batch-203)
 		{Pattern: "GET /settings/folder", Access: accessAdminFresh},    // U2
 		{Pattern: "POST /settings/check", Access: accessAdminFresh},    // U2
 		{Pattern: "POST /settings/testmail", Access: accessAdminFresh}, // U2
-		{Pattern: "GET /restore", Access: accessViewer},
+		{Pattern: "GET /restore", Access: accessAdmin},
 		{Pattern: "GET /reports", Access: accessViewer},
 		{Pattern: "GET /reports/{kind}/{file}", Access: accessViewer}, // M6-C16 (WEB-219)
 	}
@@ -204,10 +205,11 @@ func newSrvEnv(t *testing.T, routes []route) *srvEnv {
 	return e
 }
 
-// ready sets admin_hash, so the server is set up (17 s5.2).
+// ready adds the Admin and one User, so the server is set up (17 s5.2, P281).
 func (e *srvEnv) ready(t *testing.T) *srvEnv {
 	t.Helper()
-	e.setSetting(t, "admin_hash", srvAdminHash)
+	seedUser(t, e.env.DB, "Admin", roleAdmin, srvAdminHash)
+	seedUser(t, e.env.DB, "User", roleViewer, srvUserHash)
 	return e
 }
 
@@ -220,21 +222,15 @@ func (e *srvEnv) setSetting(t *testing.T, key, value string) {
 
 // cookie builds the aam_s cookie of a session state (17 s5.1, 17 s6.4). nil for none.
 func (e *srvEnv) cookie(s srvSess) *http.Cookie {
-	now := srvNow.Unix()
-	fp := password.Fingerprint(srvAdminHash, "")
-	var c sessionClaims
 	switch s {
-	case srvSessNone:
-		return nil
 	case srvSessViewer:
-		c = sessionClaims{Role: roleViewer, Issued: now, FP: fp}
+		return userCookie(e.env.DB, e.key, "User", srvNow)
 	case srvSessStale:
-		old := now - int64(srvStaleBy/time.Second)
-		c = sessionClaims{Role: roleAdmin, Issued: old, AdminUnix: old, FP: fp}
+		return userCookie(e.env.DB, e.key, "Admin", srvNow.Add(-srvStaleBy))
 	case srvSessFresh:
-		c = sessionClaims{Role: roleAdmin, Issued: now, AdminUnix: now, FP: fp}
+		return userCookie(e.env.DB, e.key, "Admin", srvNow)
 	}
-	return &http.Cookie{Name: sessionCookieName, Value: encodeSession(e.key, c)}
+	return nil
 }
 
 type srvReq struct {
@@ -270,8 +266,8 @@ type srvCell struct {
 var (
 	srvReached   = srvCell{reached: true}
 	srvAllReach  = [4]srvCell{srvReached, srvReached, srvReached, srvReached}
-	srvLoginPOST = srvRedirect("/login?next=/status")
-	srvForbidden = srvCell{code: http.StatusForbidden, body: "You need the Admin password"}
+	srvLoginPOST = srvRedirect("/login?next=/status&why=notdone")
+	srvForbidden = srvCell{code: http.StatusForbidden, body: "An Admin is needed to open this page."}
 	srvReauth    = srvCell{code: http.StatusSeeOther, reauth: true}
 )
 
@@ -456,7 +452,14 @@ func TestWEB209_GetDecisions(t *testing.T) {
 // WEB-210 fresh: the handler answers 303 /status?done=... (deferred to M5-C10); the gate reaches it.
 func TestWEB210_PostDecisions(t *testing.T) {
 	srvRunRow(t, srvRow{pattern: "POST /decisions", cells: [4]srvCell{
-		srvLoginPOST, srvForbidden, srvReauth, srvReached,
+		srvLoginPOST, srvReached, srvReached, srvReached, // the handler asks a stale session to log in again
+	}})
+}
+
+// WEB-210b (P281): every person may open the confirm page of a decision.
+func TestWEB210b_GetDecisionsConfirm(t *testing.T) {
+	srvRunRow(t, srvRow{pattern: "GET /decisions/confirm", cells: [4]srvCell{
+		srvLoginGET("/decisions/confirm"), srvReached, srvReached, srvReached,
 	}})
 }
 
@@ -491,10 +494,16 @@ func TestWEB214_PostSettingsSecret(t *testing.T) {
 	}})
 }
 
-// WEB-215 fresh: the handler answers 303 /login (deferred to M5-C12, password change ends sessions).
-func TestWEB215_PostSettingsPassword(t *testing.T) {
-	srvRunRow(t, srvRow{pattern: "POST /settings/password", cells: [4]srvCell{
-		srvLoginPOST, srvForbidden, srvReauth, srvReached,
+// WEB-215 (P281): the password change is on the own Account page, for every person.
+func TestWEB215_PostAccountPassword(t *testing.T) {
+	srvRunRow(t, srvRow{pattern: "POST /account/password", cells: [4]srvCell{
+		srvLoginPOST, srvReached, srvReached, srvReached,
+	}})
+}
+
+func TestWEB215b_GetAccount(t *testing.T) {
+	srvRunRow(t, srvRow{pattern: "GET /account", cells: [4]srvCell{
+		srvLoginGET("/account"), srvReached, srvReached, srvReached,
 	}})
 }
 
@@ -511,13 +520,13 @@ func TestWEB216_PostSettingsRestart(t *testing.T) {
 // R1 (fix-batch-203): the restarting page is text only, so any session may read it; no session goes to the login.
 func TestWEB216b_GetSettingsRestarting(t *testing.T) {
 	srvRunRow(t, srvRow{pattern: "GET /settings/restarting", cells: [4]srvCell{
-		srvLoginGET("/settings/restarting"), srvReached, srvReached, srvReached,
+		srvLoginGET("/settings/restarting"), srvForbidden, srvReached, srvReached,
 	}})
 }
 
 func TestWEB217_GetRestore(t *testing.T) {
 	srvRunRow(t, srvRow{pattern: "GET /restore", cells: [4]srvCell{
-		srvLoginGET("/restore"), srvReached, srvReached, srvReached,
+		srvLoginGET("/restore"), srvForbidden, srvReached, srvReached,
 	}})
 }
 
@@ -736,7 +745,7 @@ func TestWEB229_PanicAfterHeaderWritten(t *testing.T) {
 		panic("late")
 	}))
 	e := newSrvEnv(t, routes).ready(t)
-	rec := e.do(t, srvReq{method: http.MethodGet, path: "/restore", sess: srvSessViewer})
+	rec := e.do(t, srvReq{method: http.MethodGet, path: "/restore", sess: srvSessFresh})
 	if rec.Code != http.StatusOK {
 		t.Errorf("status = %d, want the 200 already written", rec.Code)
 	}

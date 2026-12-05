@@ -43,10 +43,10 @@ func actorName(actor string) string {
 	switch actor {
 	case "web:" + roleAdmin:
 		return "Admin"
-	case "web:" + roleViewer:
+	case "web:viewer":
 		return "User"
 	}
-	return actor
+	return strings.TrimPrefix(actor, "web:")
 }
 
 // stateName is a stored upper-case or underscore word as a Title Case name: "USED" is "Used".

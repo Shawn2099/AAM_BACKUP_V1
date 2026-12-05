@@ -25,18 +25,16 @@
 <ol>
 {{range .Steps}}<li>{{.}}</li>
 {{end}}</ol>
-{{end}}{{if .Buttons}}{{if $.Admin}}<div class="actions">
-{{range $i, $b := .Buttons}}<form method="post" action="/decisions">
+{{end}}{{if .Buttons}}<div class="actions">
+{{range $i, $b := .Buttons}}<form method="get" action="/decisions/confirm">
 <input type="hidden" name="kind" value="{{$b.Kind}}">
 <input type="hidden" name="target" value="{{$b.Target}}">
 <input type="hidden" name="fy" value="{{$b.FY}}">
 <input type="hidden" name="from_run_id" value="{{$b.FromRunID}}">
-<input type="hidden" name="run_now" value="{{$b.RunNow}}">
 <button type="submit"{{if $i}} class="btn-secondary"{{end}}>{{$b.Text}}</button>
 </form>
 {{end}}</div>
-{{else}}<p class="muted view-note">Only an Admin can make this decision. <a href="/login?next=/decisions">Log in with the Admin password</a>.</p>
-{{end}}{{end}}{{if .FaultCode}}<p class="muted">Fault Code {{.FaultCode}}</p>
+{{end}}{{if .FaultCode}}<p class="muted">Fault Code {{.FaultCode}}</p>
 {{end}}</article>
 {{else}}<div class="card problem-none">
 <span class="none-tile"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></span>
