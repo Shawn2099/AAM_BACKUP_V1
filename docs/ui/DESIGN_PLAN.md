@@ -52,7 +52,7 @@ Each row is one Stitch screen. Existing screens stay.
 | P2 | Problems: none open | empty state, closed problems list |
 | H1 | Backup history | list, filter by destination (links) |
 | H2 | Backup detail | all facts of one backup |
-| S1 | Settings | guided form, all sections, one field error shown |
+| S1 | Settings | guided form, all sections, one field error shown. Source mode and weekly check nights are shown as facts (read only). Large-deletion email thresholds (UI.md 27) |
 | S2 | Settings: folder picker, "Check now" result, restart | admin helper pages |
 | R1 | Restore | steps for the NAS and the cloud |
 | RP1 | Reports page | list, download, "Send report now" |
@@ -90,7 +90,7 @@ All other button texts in the brief's section 6 stay exactly as today. The brief
 
 ## 4. Not carried over from the mock-ups
 
-"Tonight" (use "in the next backup"), 12-hour times, "encrypted", toasts, scenario tabs, "Auto-updates", "Email Weekly/Monthly Report" (one "Send report now"), the cleanup-approval and partner-approval scenarios (removed by P43), "Accept and retire", "Total files" and "Free space" on the source card (no source for them today; the card shows files in the last backup per FY folder instead).
+"Tonight" (use "in the next backup"), 12-hour times, "encrypted", toasts, scenario tabs, "Auto-updates", "Email Weekly/Monthly Report" (one "Send report now"), the cleanup-approval and partner-approval scenarios (removed by P43), "Accept and retire", "Total files" and "Free space" on the source card. The card shows the files in the last backup per FY folder (stored per backup). I found no stored measure of free space on the source drive: the code measures NAS free space and the disk AAM Backup runs from.
 
 The existing Stitch Settings screen has features that do not exist ("Type APPROVE", an Advanced lock, "Run FY rollover now"). I keep its look only and take the sections from the code. I read only its headings and buttons.
 
@@ -133,11 +133,12 @@ The existing Stitch Settings screen has features that do not exist ("Type APPROV
 | 17 | L1, U1, U2 |
 | 18, 45 | D11, RP2 |
 | 19 | RP1 |
-| 20 | S1: "Saved. Restart AAM Backup to use this change." |
+| 20 | S1: "This change is not in use yet. Restart AAM Backup." with the restart button |
 | 21 | D12 (no false "Action needed", no extra row) |
 | 22 | RP2: the report keeps its style inside the dashboard |
 | 23 | files outside FY folders: a fixed sentence on the source card. A list only if the build can make it exact (P136) |
-| 24, 25, 26, 27 | remove: no design. 27: the safety-limit fields are already gone (wave 2) |
+| 24, 25, 26 | remove: no design |
+| 27 | S1 "Large deletions: send an email when ..." thresholds (the AAM-DEL-01 email exists). The old safety-limit fields left the page in wave 2, so the build must add the fields again |
 | 28 | NAS full text: P1 |
 | 29 | support list: S1 |
 | 31 | H2 |
@@ -186,6 +187,7 @@ Not present in the code today:
 - Fault code, button and numbered steps in emails; one email for both FY folders.
 - PDF link on the Reports page; human sizes in the HTML report.
 - Week scoreboard, and a problem list that is not tied to a row.
+- Settings: source mode and weekly check nights have no field on the page today (check nights: NAS Saturday, cloud Sunday). Large-deletion thresholds need fields again.
 - Today's pages allow no JavaScript, no inline styles and no web fonts. The build writes its own CSS; Stitch's Tailwind and Inter are for the pictures only.
 - Today there is also a dark theme. These mock-ups are light only.
 
@@ -198,4 +200,4 @@ Seen while reading (for the build session, not design): the "files not backed up
 
 ## 11. Order of work
 
-D1 (you approve the look) → D2 to D16 → P1, P2 → H1, H2 → S1, S2 → E1 to E3 → RP1 to RP3 → R1, L1, L2, U1, U2 → `docs/ui/SCREENS.md` (kept up to date after each screen) → `docs/ui/HANDOFF.md`.
+Step 0: make a Stitch design system from the Visual Map colours, Inter font and rounded corners, and use it on every new screen (the project has none today) → D1 (you approve the look) → D2 to D16 → P1, P2 → H1, H2 → S1, S2 → E1 to E3 → RP1 to RP3 → R1, L1, L2, U1, U2 → `docs/ui/SCREENS.md` (kept up to date after each screen) → `docs/ui/HANDOFF.md`.
