@@ -3,14 +3,14 @@
 <div class="card page-head">
 <div>
 <h1>Backup history</h1>
-<p class="muted">Newest first. The list shows a maximum of 200 entries.</p>
+<p class="muted">Newest first. The list shows a maximum of {{.Limit}} entries.</p>
 </div>
 <nav class="actions history-filter" aria-label="Filter by destination">
 {{range .Filters}}<a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>
 {{end}}</nav>
 </div>
 {{if .Rows}}<div class="table-wrap">
-<table class="runs">
+<table class="runs backups">
 <thead>
 <tr><th scope="col">Date and time</th><th scope="col">Destination</th><th scope="col">FY folder</th><th scope="col">Kind</th><th scope="col">Result</th><th scope="col">Problem</th></tr>
 </thead>
@@ -21,7 +21,7 @@
 <td>{{.FY}}</td>
 <td>{{.Kind}}</td>
 <td>{{template "chip" .Result}}</td>
-<td>{{.Problem}}</td>
+<td>{{or .Problem "-"}}</td>
 </tr>
 {{end}}</tbody>
 </table>

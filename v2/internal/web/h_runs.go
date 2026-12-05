@@ -41,6 +41,7 @@ const dash = "-"
 type runsPage struct {
 	layoutData
 	Filters []runsFilter
+	Limit   int
 	Rows    []runRow
 }
 
@@ -137,9 +138,11 @@ func runsHandler(d ServerDeps) http.Handler {
 			return
 		}
 
-		page := runsPage{layoutData: layoutData{Title: "Backup history", Nav: navFor(roleOf(ctx))}}
+		page := runsPage{layoutData: layoutData{Title: "Backup history", Nav: navFor(roleOf(ctx))}, Limit: RunsListLimit}
 		page.Filters = append(page.Filters, runsFilter{Label: "All", Href: "/runs", Current: filter == nil})
-		for _, n := range names {
+		ordered := slices.Clone(names)
+		slices.SortStableFunc(ordered, func(a, b string) int { return strings.Compare(b, a) }) // "nas" before "cloud"
+		for _, n := range ordered {
 			page.Filters = append(page.Filters, runsFilter{Label: destHeading(n), Href: targetFilterHref(n),
 				Current: filter != nil && *filter == n})
 		}
@@ -459,7 +462,7 @@ func runCards(r store.Run, dj runJSON) []kv {
 	if r.EndedAt != nil {
 		v := formatIST(*r.EndedAt)
 		if r.StartedAt != nil && r.EndedAt.Sub(*r.StartedAt) >= time.Minute {
-			v += " (" + ageText(r.EndedAt.Sub(*r.StartedAt)) + ")"
+			v += " (" + tookText(r.EndedAt.Sub(*r.StartedAt)) + ")"
 		}
 		cards = append(cards, kv{"Ended", v})
 	}
@@ -477,6 +480,15 @@ func runCards(r store.Run, dj runJSON) []kv {
 		cards = append(cards, kv{"Daily check", c})
 	}
 	return cards
+}
+
+// tookText is a duration of one minute or more: "7 min" or "1 h 59 min".
+func tookText(d time.Duration) string {
+	m := int(d / time.Minute)
+	if m < 60 {
+		return fmt.Sprintf("%d min", m)
+	}
+	return fmt.Sprintf("%d h %d min", m/60, m%60)
 }
 
 // dailyCheckText is the daily check of detail.verify in words, "" when the row records none.
