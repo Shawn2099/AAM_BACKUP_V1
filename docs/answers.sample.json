@@ -28,5 +28,9 @@
   "nas_retention_days": 90,
   "nas_wake_mac": "",
   "nas_wake_broadcast": "",
-  "nas_shutdown_after_backup": false
+  "nas_shutdown_after_backup": false,
+  "window_start": "23:00",
+  "window_end": "06:00",
+  "time_limit_nights": 3,
+  "proxy": ""
 }
