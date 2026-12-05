@@ -24,16 +24,16 @@
 {{if .NoBackups}}<p style="margin:0 0 16px 0;padding:8px;background:#f8d7da;color:#842029;">AAM-RPT-01: No backups recorded in this period.</p>{{end}}
 
 <h2 style="font-size:19px;margin:24px 0 8px 0;">Backups by destination</h2>
-<table role="presentation" width="100%" cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-size:15px;">
-<tr style="background:#f0f4f8;text-align:left;"><th>Destination</th><th>Good nights</th><th>Last good backup (IST)</th><th>Protected data</th><th>Last check</th></tr>
-{{range .Targets}}<tr style="border-top:1px solid #dfe5ed;vertical-align:top;">
-<td>{{.Label}}{{if .ManualOnly}} (manual only){{end}}{{if .FirstUpload}} (first upload not finished){{end}}</td>
-<td>{{.NightsGood}} of {{.NightsTotal}}</td>
-<td>{{htmlTimePtr .LastGoodAt}}</td>
-<td>{{range .Data}}<div>{{.FY}}: about {{.Files}} files at the last good backup{{with bytesText .Bytes}} ({{.}}){{end}}</div>{{else}}none yet{{end}}</td>
-<td>{{range .LastChecks}}<div>{{.FY}}: {{.Label}} ({{htmlTime .At}})</div>{{else}}No check yet{{end}}</td>
-</tr>
-{{end}}</table>
+{{range .Targets}}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 8px 0;background:#f0f4f8;border:1px solid #dfe5ed;border-radius:8px;font-size:15px;">
+<tr><td style="padding:12px 16px;font-size:15px;">
+<div style="font-size:17px;font-weight:bold;">{{.Label}}{{if .ManualOnly}} (manual only){{end}}{{if .FirstUpload}} (first upload not finished){{end}}</div>
+<div style="margin-top:6px;"><strong>Good nights:</strong> {{.NightsGood}} of {{.NightsTotal}}</div>
+<div style="margin-top:6px;"><strong>Last good backup (IST):</strong> {{htmlTimePtr .LastGoodAt}}</div>
+<div style="margin-top:6px;"><strong>Protected data:</strong> {{range .Data}}<div>{{.FY}}: about {{.Files}} files at the last good backup{{with bytesText .Bytes}} ({{.}}){{end}}</div>{{else}}none yet{{end}}</div>
+<div style="margin-top:6px;"><strong>Last check:</strong> {{range .LastChecks}}<div>{{.FY}}: {{.Label}} ({{htmlTime .At}})</div>{{else}}No check yet{{end}}</div>
+</td></tr>
+</table>
+{{end}}
 {{- if .OffTargets}}
 
 <h2 style="font-size:19px;margin:24px 0 8px 0;">Turned off</h2>
