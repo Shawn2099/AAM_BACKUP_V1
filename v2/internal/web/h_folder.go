@@ -1,7 +1,7 @@
 package web
 
 // GET /settings/folder (2.1 U2, B4): the folder browser. The dashboard allows no script, so it is plain pages: the
-// drives of this PC, then the folders of one folder, each name a link one level deeper. "Use this folder" is a GET
+// drives of this PC, then the folders of one folder, each name a link one level deeper. "Use This Folder" is a GET
 // form to /settings that only fills the source field of the page; the normal Save and its validation still decide
 // (nothing is saved here).
 //
@@ -86,7 +86,7 @@ func folderHref(p string) string { return "/settings/folder?p=" + url.QueryEscap
 func folderPageHandler(d ServerDeps) http.Handler {
 	log := logOf(d)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		page := folderPage{layoutData: layoutData{Title: "Choose a folder", Nav: navFor(roleAdmin)}}
+		page := folderPage{layoutData: layoutData{Title: "Choose A Folder", Nav: navFor(roleAdmin)}}
 		status := http.StatusOK
 		raw := r.URL.Query().Get("p")
 		if raw == "" {
@@ -102,7 +102,7 @@ func folderPageHandler(d ServerDeps) http.Handler {
 			clean, err := cleanFolderPath(raw)
 			if err != nil {
 				writeMessage(w, message{Code: http.StatusBadRequest, Title: "AAM Backup did not accept the folder",
-					Lines: []string{"That folder cannot be browsed: " + err.Error() + "."}, LinkHref: "/settings/folder", LinkText: "Back to the drives"})
+					Lines: []string{"That folder cannot be browsed: " + err.Error() + "."}, LinkHref: "/settings/folder", LinkText: "Back To Drives"})
 				return
 			}
 			page.Here = clean

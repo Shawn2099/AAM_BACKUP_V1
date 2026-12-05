@@ -4,7 +4,7 @@
 {{end}}</dl>
 {{end}}
 {{define "body"}}
-<p><a class="back" href="/runs"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Back to Backup history</a></p>
+<p><a class="back" href="/runs"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Back To Backup History</a></p>
 <div class="card page-head">
 <div>
 <h1>Backup {{.ID}}</h1>
@@ -21,18 +21,18 @@
 {{end}}{{if .Superseded}}<p class="note">A newer backup replaced this one: <a href="/runs/{{.Superseded}}">Backup {{.Superseded}}</a></p>
 {{end}}{{if .Fault}}<section class="card fault" aria-labelledby="fault-title">
 <h2 id="fault-title">{{.Fault.Title}}</h2>
-<h3>What happened</h3>
+<h3>What Happened</h3>
 <p class="fault-text">{{.Fault.What}}</p>
-<h3>Is data at risk?</h3>
+<h3>Is Data At Risk?</h3>
 <p class="fault-text">{{.Fault.Risk}}</p>
-{{if .Fault.Steps}}<h3>What to do</h3>
+{{if .Fault.Steps}}<h3>What To Do</h3>
 <ol>
 {{range .Fault.Steps}}<li>{{.}}</li>
 {{end}}</ol>
 {{end}}</section>
 {{end}}{{if .Unreadable}}<p class="error" role="alert">AAM Backup could not read the details of this backup.</p>
 {{else}}{{if .Locked}}<section class="card file-list">
-<h2>Files skipped because they were open</h2>
+<h2>Files Skipped Because They Were Open</h2>
 {{template "kvlist" .Locked}}
 {{if .LockedPaths}}<ul>
 {{range .LockedPaths}}<li>{{.}}</li>
@@ -40,9 +40,9 @@
 {{end}}{{if .LockedMore}}<p class="muted">and {{.LockedMore}} more</p>
 {{end}}</section>
 {{end}}{{if .Audit}}<section class="card file-list">
-<h2>Weekly check results</h2>
+<h2>Weekly Check Results</h2>
 {{template "kvlist" .Audit}}
-{{if .AuditFiles}}<h3>Files that are different</h3>
+{{if .AuditFiles}}<h3>Files That Are Different</h3>
 <ul>
 {{range .AuditFiles}}<li>{{.}}</li>
 {{end}}</ul>
@@ -50,20 +50,20 @@
 {{end}}{{if .AuditNote}}<p class="muted">{{.AuditNote}}</p>
 {{end}}</section>
 {{end}}{{end}}<details class="card file-list">
-<summary>All details</summary>
+<summary>All Details</summary>
 {{if not .Unreadable}}{{if .Checks}}<h2>Checks</h2>
 <ul>
 {{range .Checks}}<li>{{.}}</li>
 {{end}}</ul>
-{{end}}{{if .Plan}}<h2>Old record of deleted files</h2>
+{{end}}{{if .Plan}}<h2>Old Record Of Deleted Files</h2>
 {{template "kvlist" .Plan}}
-{{if .TopFolders}}<h3>Folders with the most deletions</h3>
+{{if .TopFolders}}<h3>Folders With The Most Deletions</h3>
 <ul>
 {{range .TopFolders}}<li>{{.}}</li>
 {{end}}</ul>
-{{end}}{{end}}{{if .Other}}<h2>Other details</h2>
+{{end}}{{end}}{{if .Other}}<h2>Other Details</h2>
 {{template "kvlist" .Other}}
-{{end}}{{end}}<h2>Backup record</h2>
+{{end}}{{end}}<h2>Backup Record</h2>
 {{template "kvlist" .Columns}}
 </details>
 {{end}}

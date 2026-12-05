@@ -317,7 +317,7 @@ table.backups td:nth-child(3) { white-space: nowrap; }
 .dash-actions article:last-of-type { margin-bottom: 0; }
 .dash-act-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 4px; }
 .dash-act-head p { margin: 0; }
-.dash-eyebrow { color: var(--warn-fg); font-size: 0.883rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+.dash-eyebrow { color: var(--warn-fg); font-size: 0.883rem; font-weight: 600; letter-spacing: 0.06em; }
 .dash-scope { padding: 1px 12px; border: 1px solid var(--warn-line); border-radius: 999px; background: var(--warn-bg); color: var(--warn-fg); font-size: 0.883rem; font-weight: 500; }
 .dash-actions h3 { margin: 0 0 8px; font-size: 1.18rem; font-weight: 600; letter-spacing: -0.012em; }
 .dash-box { margin: 0; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); color: var(--muted); font-size: 0.915rem; line-height: 1.45; overflow-wrap: anywhere; }
@@ -506,3 +506,12 @@ table.backups td:nth-child(3) { white-space: nowrap; }
 .dash-card-head { flex-wrap: wrap; }
 .dash-card-head > div { flex-basis: 9rem; }
 @media (min-width: 1024px) { .top-end { margin-left: 0; } }
+
+/* other pages: header card, grey fact boxes, icon heads */
+.page-head h1 { font-size: 1.6rem; letter-spacing: -0.018em; }
+.p-pair { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); margin: 8px 0 12px; }
+.p-box { padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.p-box h4 { margin: 0 0 4px; }
+.p-box p { margin: 0; }
+.rs-head { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; }
+.rs-head h2 { margin: 0; }

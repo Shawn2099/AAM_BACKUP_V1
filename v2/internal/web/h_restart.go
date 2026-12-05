@@ -48,7 +48,7 @@ func restartHandler(d ServerDeps) http.Handler {
 					Title:    "AAM Backup did not restart",
 					Lines:    []string{"AAM Backup started less than 2 minutes ago. If you saved a setting since then, wait 2 minutes. Then press \"Restart AAM Backup\" again."},
 					LinkHref: "/status",
-					LinkText: "Go to the status page",
+					LinkText: "Go To Dashboard",
 				})
 				return
 			}
@@ -65,7 +65,7 @@ func restartHandler(d ServerDeps) http.Handler {
 				Title:    "AAM Backup did not restart",
 				Lines:    []string{restartBusyLine(until)},
 				LinkHref: "/settings",
-				LinkText: "Back to the settings",
+				LinkText: "Back To Settings",
 			})
 			return
 		}
@@ -100,7 +100,7 @@ func restartingHandler(d ServerDeps) http.Handler {
 			Title:    "AAM Backup is restarting",
 			Lines:    []string{restartingLine(cfg.Dashboard.Listen, hostname)},
 			LinkHref: "/status",
-			LinkText: "Go to the status page",
+			LinkText: "Go To Dashboard",
 		})
 	})
 }

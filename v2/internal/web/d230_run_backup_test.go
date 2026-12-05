@@ -1,6 +1,6 @@
 package web
 
-// D-230 tests: the "Run backup now" buttons of the status page "Run now" section (17 s6.10). One button per
+// D-230 tests: the "Run Backup Now" buttons of the status page "Run now" section (17 s6.10). One button per
 // target that has an enabled backup job row and no QUEUED or RUNNING backup row; the form posts to
 // /trigger/backup with the target as a hidden field; the section is hidden when it has no buttons; a
 // non-admin session gets the admin-password note. The audit button of the same section is the model
@@ -32,7 +32,7 @@ func d230Section(body string) string {
 	return body[start : start+end]
 }
 
-// d230Forms returns the target values of the "Run backup now" forms in body, in page order. It fails the test
+// d230Forms returns the target values of the "Run Backup Now" forms in body, in page order. It fails the test
 // when a /trigger/backup form has no hidden target field or does not carry the button text.
 func d230Forms(t *testing.T, body string) []string {
 	t.Helper()
@@ -45,8 +45,8 @@ func d230Forms(t *testing.T, body string) []string {
 			t.Errorf("backup form has no hidden target field: %q", m[1])
 			continue
 		}
-		if !strings.Contains(m[1], "Run backup now") {
-			t.Errorf("backup form lacks the Run backup now button: %q", m[1])
+		if !strings.Contains(m[1], "Run Backup Now") {
+			t.Errorf("backup form lacks the Run Backup Now button: %q", m[1])
 		}
 		out = append(out, tm[1])
 	}
@@ -72,7 +72,7 @@ func d230Without(list []string, drop string) []string {
 	return out
 }
 
-// TestD230_RunBackupNowPerTarget: with cloud and NAS enabled, the admin status page has one "Run backup now"
+// TestD230_RunBackupNowPerTarget: with cloud and NAS enabled, the admin status page has one "Run Backup Now"
 // form per target, each posting to /trigger/backup with its target, listed before the audit buttons.
 func TestD230_RunBackupNowPerTarget(t *testing.T) {
 	cfg, _ := hstConfig(t, "fy", true)
@@ -87,10 +87,10 @@ func TestD230_RunBackupNowPerTarget(t *testing.T) {
 	if sec == "" {
 		t.Fatal("Run now section missing")
 	}
-	if !strings.Contains(sec, "Verify now") {
+	if !strings.Contains(sec, "Verify Now") {
 		t.Errorf("Run now section lacks the audit buttons next to the backup buttons")
 	}
-	if strings.Index(sec, "Run backup now") > strings.Index(sec, "Verify now") {
+	if strings.Index(sec, "Run Backup Now") > strings.Index(sec, "Verify Now") {
 		t.Errorf("backup buttons are not listed before the audit buttons")
 	}
 }
@@ -172,16 +172,16 @@ func TestD230_SectionHiddenWithoutButtons(t *testing.T) {
 	if got := d230Forms(t, body); len(got) != 0 {
 		t.Errorf("backup buttons = %v, want none", got)
 	}
-	if strings.Contains(body, "Run backup now") {
-		t.Errorf("status page shows Run backup now with no button allowed")
+	if strings.Contains(body, "Run Backup Now") {
+		t.Errorf("status page shows Run Backup Now with no button allowed")
 	}
 	// The audit button depends on jobs.weekly_audit, which this test does not set. The backup rule is what is
 	// checked: the section may hold audit buttons only, and it is absent when there are none.
 	sec := d230Section(body)
-	if strings.Contains(sec, "Run backup now") {
+	if strings.Contains(sec, "Run Backup Now") {
 		t.Errorf("Run now section shows a backup button with no backup button allowed: %q", sec)
 	}
-	if !strings.Contains(body, "Verify now") && sec != "" {
+	if !strings.Contains(body, "Verify Now") && sec != "" {
 		t.Errorf("Run now section rendered without any button: %q", sec)
 	}
 }

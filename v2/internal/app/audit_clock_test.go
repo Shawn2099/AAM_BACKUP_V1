@@ -21,7 +21,7 @@ import (
 	"aam/internal/testsupport/tempenv"
 )
 
-// "Verify now" on a clock judged wrong, through the composed app (real runner prepare, real notify): the check
+// "Verify Now" on a clock judged wrong, through the composed app (real runner prepare, real notify): the check
 // does not run, the row ends FAILED with AAM-CLK-03 and says why, and the clock incident is opened under the one
 // key for the PC clock. A clock that cannot be checked no longer stops it (P166 (7)):
 // TestComposedClockNoInternetRunsCheck.

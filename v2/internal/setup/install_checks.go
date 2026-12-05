@@ -201,7 +201,7 @@ func setDashboardPasswords(ctx context.Context, db *store.DB, ans Answers) (Step
 				return err
 			}
 			if same {
-				return errors.New("the admin password and the viewer password must not be the same")
+				return errors.New("the Admin password and the User password must not be the same")
 			}
 		}
 		h, err := password.Hash(pw, rand.Reader)

@@ -23,10 +23,10 @@ func triggerHandler(d ServerDeps) http.Handler {
 		if job != "backup" && job != "weekly_audit" {
 			writeMessage(w, message{
 				Code:     http.StatusNotFound,
-				Title:    "Page not found",
+				Title:    "Page Not Found",
 				Lines:    []string{"There is no page at this address."},
 				LinkHref: "/status",
-				LinkText: "Go to the status page",
+				LinkText: "Go To Dashboard",
 			})
 			return
 		}
@@ -54,7 +54,7 @@ func triggerHandler(d ServerDeps) http.Handler {
 				Title:    "AAM Backup did not start the run",
 				Lines:    []string{triggerBusyLine(job, target), "AAM Backup did not start it again."},
 				LinkHref: "/status",
-				LinkText: "Back to the status page",
+				LinkText: "Back To Dashboard",
 			})
 		case err != nil:
 			log.Error("enqueue_failed", "job", job, "target", target, "actor", triggerActor, "err", err.Error())
@@ -87,7 +87,7 @@ func writeTriggerRefused(w http.ResponseWriter, line string) {
 		Title:    "AAM Backup did not accept the run",
 		Lines:    []string{line},
 		LinkHref: "/status",
-		LinkText: "Back to the status page",
+		LinkText: "Back To Dashboard",
 	})
 }
 

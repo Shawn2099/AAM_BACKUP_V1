@@ -52,8 +52,8 @@ type statusPage struct {
 	CheckLine  string         // last weekly check per destination
 	Weekly     *report.Period // newest completed report periods, or nil
 	Monthly    *report.Period
-	BackupRuns []runNowView // "Run backup now" per target (17 s6.10); empty when every target is busy or has no backup row
-	AuditRuns  []runNowView // "Verify now" per target (17 s6.10); empty when every target is busy or has no audit row
+	BackupRuns []runNowView // "Run Backup Now" per target (17 s6.10); empty when every target is busy or has no backup row
+	AuditRuns  []runNowView // "Verify Now" per target (17 s6.10); empty when every target is busy or has no audit row
 	Map        mapView
 	Week       weekView
 	Recent     []recentView
@@ -80,20 +80,20 @@ type buttonView struct {
 	RunNow    string
 }
 
-// runNowView is one "Run backup now" or "Verify now" form of the status page (17 s6.10).
+// runNowView is one "Run Backup Now" or "Verify Now" form of the status page (17 s6.10).
 // Label is the target's display name, shown above the button; Target is the form value.
 type runNowView struct {
 	Label  string
 	Target string
 }
 
-// backupRunNow lists the targets that get a "Run backup now" button (17 s6.10), the same rule as
+// backupRunNow lists the targets that get a "Run Backup Now" button (17 s6.10), the same rule as
 // auditRunNow for the backup job.
 func backupRunNow(d ServerDeps, cfg *config.Config, runs []store.Run) []runNowView {
 	return runNowFor(d, cfg, runs, "backup")
 }
 
-// auditRunNow lists the targets that get a "Verify now" button (17 s6.10): a target with an
+// auditRunNow lists the targets that get a "Verify Now" button (17 s6.10): a target with an
 // enabled weekly_audit job-table row and no QUEUED or RUNNING weekly_audit row.
 func auditRunNow(d ServerDeps, cfg *config.Config, runs []store.Run) []runNowView {
 	return runNowFor(d, cfg, runs, "weekly_audit")

@@ -71,7 +71,7 @@ type TargetInput struct {
 	BackupRows    []store.Run
 	AuditRows     []store.Run
 	// CheckRows are the candidates for the last full check of each year, of any age: the newest terminal
-	// weekly_audit row ("Verify now") and the newest backup row whose detail.full_check records a check that ran
+	// weekly_audit row ("Verify Now") and the newest backup row whose detail.full_check records a check that ran
 	// (check nights, P118, P120). Build keeps the newest per year.
 	CheckRows       []store.Run
 	NewestGoodPerFY []store.Run
@@ -136,7 +136,7 @@ type FYData struct {
 	Bytes *int64
 }
 
-// CheckLine is the last full check of one year: a weekly_audit row ("Verify now") or a backup row of a check
+// CheckLine is the last full check of one year: a weekly_audit row ("Verify Now") or a backup row of a check
 // night with detail.full_check, whichever is newer.
 type CheckLine struct {
 	FY     string

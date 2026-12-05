@@ -273,7 +273,7 @@ func LoadInput(ctx context.Context, db *store.DB, cfg *config.Config, p Period, 
 const checkHistoryRows = 60
 
 // lastChecks returns, per year, the candidates for the last full check (TargetInput.CheckRows): the newest
-// terminal weekly_audit row ("Verify now") and the newest backup row whose detail.full_check says the check ran.
+// terminal weekly_audit row ("Verify Now") and the newest backup row whose detail.full_check says the check ran.
 func lastChecks(ctx context.Context, db *store.DB, target string, fys []string) ([]store.Run, error) {
 	var out []store.Run
 	for _, name := range fys {

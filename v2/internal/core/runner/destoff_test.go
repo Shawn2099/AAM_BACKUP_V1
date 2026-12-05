@@ -12,7 +12,7 @@ import (
 	"aam/internal/store"
 )
 
-// P183: a backup occurrence queued while the destination was on, and a queued Verify now, do not run once the
+// P183: a backup occurrence queued while the destination was on, and a queued Verify Now, do not run once the
 // destination is switched off: every QUEUED row ends MISSED dest_off, rclone is never called, nothing is mailed
 // and no incident opens.
 func TestPipe_QueuedRunSkippedWhenSwitchedOff(t *testing.T) {
@@ -36,7 +36,7 @@ func TestPipe_QueuedRunSkippedWhenSwitchedOff(t *testing.T) {
 	}
 	audit, err := g.env.DB.NextRunnable(ctx, []string{"weekly_audit"}, g.env.Clock.Now())
 	if err != nil || audit == nil {
-		t.Fatalf("queued Verify now: %v %v", audit, err)
+		t.Fatalf("queued Verify Now: %v %v", audit, err)
 	}
 	g.run(ctx, *audit)
 	g.wantStatus(audit.ID, "MISSED", "dest_off", "")

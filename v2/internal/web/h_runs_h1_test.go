@@ -16,22 +16,22 @@ func TestH1_ResultWords(t *testing.T) {
 	want := map[status.Status]resultChip{
 		status.Success:         {"Safe", "ok"},
 		status.Verified:        {"Safe", "ok"},
-		status.SkippedFiles:    {"Safe, some files skipped", "warn"},
-		status.Partial:         {"Not complete", "warn"},
-		status.AuditIncomplete: {"Check did not finish", "warn"},
-		status.CheckFailed:     {"Check found differences", "warn"},
-		status.AuditFailed:     {"Check found differences", "warn"},
-		status.Blocked:         {"Stopped to protect your files", "bad"},
+		status.SkippedFiles:    {"Safe, Some Files Skipped", "warn"},
+		status.Partial:         {"Not Complete", "warn"},
+		status.AuditIncomplete: {"Check Did Not Finish", "warn"},
+		status.CheckFailed:     {"Check Found Differences", "warn"},
+		status.AuditFailed:     {"Check Found Differences", "warn"},
+		status.Blocked:         {"Stopped To Protect Your Files", "bad"},
 		status.Failed:          {"Failed", "bad"},
-		status.Abandoned:       {"Stopped before the end", "bad"},
-		status.Missed:          {"Did not run", "bad"},
+		status.Abandoned:       {"Stopped Before The End", "bad"},
+		status.Missed:          {"Did Not Run", "bad"},
 		status.Queued:          {"Waits", "idle"},
 		status.PendingBackup:   {"Waits", "idle"},
-		status.Running:         {"Runs now", "run"},
-		status.Retired:         {"Closed, kept safe", "idle"},
+		status.Running:         {"Runs Now", "run"},
+		status.Retired:         {"Closed, Kept Safe", "idle"},
 	}
 	for _, st := range status.All() {
-		if got := resultOf(store.Run{Job: "backup", Status: string(st)}, "label"); got != want[st] {
+		if got := resultOf(store.Run{Job: "backup", Status: string(st)}, "Label"); got != want[st] {
 			t.Errorf("%s: %+v, want %+v", st, got, want[st])
 		}
 	}
@@ -41,7 +41,7 @@ func TestH1_ResultWords(t *testing.T) {
 		{Job: "backup", Status: string(status.Success), StatusReason: &reason},
 		{Job: "weekly_report", Status: string(status.Success)},
 	} {
-		if got := resultOf(r, "label"); got.Word != "label" {
+		if got := resultOf(r, "Label"); got.Word != "Label" {
 			t.Errorf("%s: word %q, want the status label", r.Job, got.Word)
 		}
 	}

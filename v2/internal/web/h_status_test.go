@@ -25,7 +25,7 @@ package web
 // output as rendered. Helpers use the hst prefix. Shared fixtures: srvEnv, srvReq, srvSessViewer,
 // tlsLogger, attBaseline, attInc, attIncident, attPtr, attOldInstall, vwIST, vwFY, vwFaultTitle.
 //
-// Clock: srvNow = 2027-01-15 08:00 UTC = 13:30 IST, so "Last updated 13:30:00" and the install
+// Clock: srvNow = 2027-01-15 08:00 UTC = 13:30 IST, so "Last Updated 13:30:00" and the install
 // 48 h earlier is 13 Jan 2027 in IST.
 // ---------------------------------------------------------------------------
 
@@ -359,10 +359,10 @@ func TestWEB707_StatusSectionOrder(t *testing.T) {
 	order := []string{
 		"AAM Backup could not send email since",
 		`id="hero-title"`,
-		"Use this destination",
+		"Use This Destination",
 		"Copying",
 		`href="/runs?target=cloud"`,
-		"Last updated",
+		"Last Updated",
 	}
 	last := -1
 	for _, part := range order {
@@ -395,7 +395,7 @@ func TestWEB708_StatusSnapshotWiring(t *testing.T) {
 		attIncident(t, e.env, attInc("blocked", "ACTION", faults.CodeSRC03, "cloud", hstPrevFY, "G1"))
 		rec := hstGet(t, e, "/status")
 		hstWantCode(t, rec, "/status", http.StatusOK)
-		hstWantContains(t, rec.Body.String(), "Stop backing up this folder (keep the backup)", src+`\`+hstPrevFY)
+		hstWantContains(t, rec.Body.String(), "Stop Backing Up This Folder (Keep The Backup)", src+`\`+hstPrevFY)
 	})
 
 	t.Run("first_use_writes_fy_state", func(t *testing.T) {
@@ -416,8 +416,8 @@ func TestWEB708_StatusSnapshotWiring(t *testing.T) {
 		rec := hstGet(t, e, "/status")
 		hstWantCode(t, rec, "/status", http.StatusOK)
 		hstWantContains(t, rec.Body.String(), "FY25-26: AAM Backup does not back up this folder. Someone copies old years by hand.")
-		hstWantAbsent(t, rec.Body.String(), "backup kept", "Whole drive")
-		hstWantAbsent(t, rec.Body.String(), "FY25-26 (last year)")
+		hstWantAbsent(t, rec.Body.String(), "backup kept", "Whole Drive")
+		hstWantAbsent(t, rec.Body.String(), "FY25-26 (Last Year)")
 		if got, _ := hstSetting(t, e.env, store.KeyFYState("cloud", hstPrevFY)); got != "retired" {
 			t.Errorf("fy_state:cloud:%s = %q, want retired written by the install floor", hstPrevFY, got)
 		}
@@ -491,7 +491,7 @@ func TestWEB709_RunsList(t *testing.T) {
 		t.Errorf("runs list ids: got %d ids %v..., want the newest 200 newest first (first %d, last %d)",
 			len(got), hstFirstN(got, 3), want[0], want[len(want)-1])
 	}
-	hstWantContains(t, body, "Weekly check", "Failed", vwFaultTitle(t, faults.CodeSRC02), vwFY, "Date and time")
+	hstWantContains(t, body, "Weekly Check", "Failed", vwFaultTitle(t, faults.CodeSRC02), vwFY, "Date And Time")
 	if refresh := hstRefreshContents(body); len(refresh) != 0 {
 		t.Errorf("runs list has refresh tags %v, want none (s6.8)", refresh)
 	}
@@ -550,7 +550,7 @@ func TestRunsListFooter(t *testing.T) {
 	e := hstEnv(t, cfg, srvNow.Add(-48*time.Hour))
 	rec := hstGet(t, e, "/runs")
 	hstWantCode(t, rec, "/runs", http.StatusOK)
-	hstWantContains(t, rec.Body.String(), "AAM Backup "+buildinfo.Version, "Last updated ")
+	hstWantContains(t, rec.Body.String(), "AAM Backup "+buildinfo.Version, "Last Updated ")
 }
 
 // ---- WEB-710: runs list target filter ---------------------------------------
@@ -695,7 +695,7 @@ func TestWEB712_RunDetailContent(t *testing.T) {
 			"This backup started more than 5 minutes after its planned time",
 			"1234", "567", "8189", "4545", "6006", "7777", "1200", "Old Scans", "555",
 			"Ledger 2026.xlsx", "Cash Book.xls",
-			"4217", "web:admin",
+			"4217", ">Admin<",
 			`D:\Runs\r1`,
 		)
 		hstWantAbsent(t, body, "zzz-future-field", `href="D:`, "Deletes held back", "9317")
@@ -791,8 +791,8 @@ func TestWEB429_StatusPageSeededComponent(t *testing.T) {
 	hstWantContains(t, body,
 		`<section class="hero red"`,
 		headAttention,
-		"Use this destination",
-		"Last updated 13:30:00",
+		"Use This Destination",
+		"Last Updated 13:30:00",
 		buildinfo.Version,
 		"FY25-26: AAM Backup does not back up this folder. Someone copies old years by hand.",
 	)

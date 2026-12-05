@@ -248,11 +248,11 @@ func TestBackwardClockBootYearsBack(t *testing.T) {
 				t.Fatalf("rows written under the wrong clock: %d, want %d", got, before)
 			}
 
-			// "Verify now" ends FAILED with the clock fault; "Backup now" waits, QUEUED, without running.
+			// "Verify Now" ends FAILED with the clock fault; "Backup now" waits, QUEUED, without running.
 			auditID, calls := clockAuditRow(t, r.env)
 			row, _ := acRunUntilIncident(t, r.env, r.a, auditID, clockKey)
 			if row.Status != string(status.Failed) || row.FaultCode == nil || *row.FaultCode != faults.CodeCLK03 || checkRan(t, calls) {
-				t.Fatalf("Verify now under the wrong clock = %s %v (check ran %v), want FAILED %s", row.Status, row.FaultCode, checkRan(t, calls), faults.CodeCLK03)
+				t.Fatalf("Verify Now under the wrong clock = %s %v (check ran %v), want FAILED %s", row.Status, row.FaultCode, checkRan(t, calls), faults.CodeCLK03)
 			}
 			now := r.env.Clock.Now()
 			backupID := c20cInsertQueued(t, r.env, store.NewRun{Job: "backup", Target: "cloud", FY: c20cAuditFY, PassOrder: 1,

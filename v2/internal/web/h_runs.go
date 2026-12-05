@@ -79,31 +79,31 @@ func resultOf(r store.Run, label string) resultChip {
 	case status.Success, status.Verified:
 		reason := derefStr(r.StatusReason)
 		if (r.Job != "backup" && r.Job != "weekly_audit") || (reason != "" && reason != "no_changes") {
-			return resultChip{label, "ok"}
+			return resultChip{titleWords(label), "ok"}
 		}
 		return resultChip{"Safe", "ok"}
 	case status.SkippedFiles:
-		return resultChip{"Safe, some files skipped", "warn"}
+		return resultChip{"Safe, Some Files Skipped", "warn"}
 	case status.Partial:
-		return resultChip{"Not complete", "warn"}
+		return resultChip{"Not Complete", "warn"}
 	case status.AuditIncomplete:
-		return resultChip{"Check did not finish", "warn"}
+		return resultChip{"Check Did Not Finish", "warn"}
 	case status.CheckFailed, status.AuditFailed:
-		return resultChip{"Check found differences", "warn"}
+		return resultChip{"Check Found Differences", "warn"}
 	case status.Blocked:
-		return resultChip{"Stopped to protect your files", "bad"}
+		return resultChip{"Stopped To Protect Your Files", "bad"}
 	case status.Failed:
 		return resultChip{"Failed", "bad"}
 	case status.Abandoned:
-		return resultChip{"Stopped before the end", "bad"}
+		return resultChip{"Stopped Before The End", "bad"}
 	case status.Missed:
-		return resultChip{"Did not run", "bad"}
+		return resultChip{"Did Not Run", "bad"}
 	case status.Queued, status.PendingBackup:
 		return resultChip{"Waits", "idle"}
 	case status.Running:
-		return resultChip{"Runs now", "run"}
+		return resultChip{"Runs Now", "run"}
 	case status.Retired:
-		return resultChip{"Closed, kept safe", "idle"}
+		return resultChip{"Closed, Kept Safe", "idle"}
 	}
 	return resultChip{label, "idle"}
 }
@@ -127,7 +127,7 @@ func runsHandler(d ServerDeps) http.Handler {
 					Title:    "Unknown destination",
 					Lines:    []string{"Show all destinations, or one destination from the settings."},
 					LinkHref: "/runs",
-					LinkText: "Show all backups",
+					LinkText: "Show All Backups",
 				})
 				return
 			}
@@ -140,7 +140,7 @@ func runsHandler(d ServerDeps) http.Handler {
 			return
 		}
 
-		page := runsPage{layoutData: layoutData{Title: "Backup history", Nav: navFor(roleOf(ctx))}, Limit: RunsListLimit,
+		page := runsPage{layoutData: layoutData{Title: "Backup History", Nav: navFor(roleOf(ctx))}, Limit: RunsListLimit,
 			Version: buildinfo.Version, Updated: clockOf(d)().In(buildinfo.IST()).Format("15:04:05") + " IST"}
 		page.Filters = append(page.Filters, runsFilter{Label: "All", Href: "/runs", Current: filter == nil})
 		ordered := slices.Clone(names)
@@ -182,7 +182,7 @@ func runRowOf(r store.Run) runRow {
 		When:   formatIST(when),
 		Target: orText(destHeading(r.Target)),
 		FY:     orText(r.FY),
-		Kind:   capFirst(jobWord(r.Job)),
+		Kind:   titleWords(jobWord(r.Job)),
 		Result: resultOf(r, runLabel(r, d)),
 	}
 	switch {
@@ -376,10 +376,10 @@ func parseRunID(raw string) (int64, bool) {
 func writeRunNotFound(w http.ResponseWriter) {
 	writeMessage(w, message{
 		Code:     http.StatusNotFound,
-		Title:    "Backup not found",
+		Title:    "Backup Not Found",
 		Lines:    []string{"There is no backup with this number."},
 		LinkHref: "/runs",
-		LinkText: "Back to Backup history",
+		LinkText: "Back To Backup History",
 	})
 }
 
@@ -467,7 +467,7 @@ func runCards(r store.Run, dj runJSON) []kv {
 	if r.StartedAt != nil {
 		cards = append(cards, kv{"Started", formatIST(*r.StartedAt)})
 	} else {
-		cards = append(cards, kv{"Planned for", formatIST(r.ScheduledFor)})
+		cards = append(cards, kv{"Planned For", formatIST(r.ScheduledFor)})
 	}
 	if r.EndedAt != nil {
 		v := formatIST(*r.EndedAt)
@@ -487,7 +487,7 @@ func runCards(r store.Run, dj runJSON) []kv {
 		cards = append(cards, kv{"Copied", v})
 	}
 	if c := dailyCheckText(dj); c != "" {
-		cards = append(cards, kv{"Daily check", c})
+		cards = append(cards, kv{"Daily Check", c})
 	}
 	return cards
 }
@@ -558,7 +558,7 @@ func planRows(dj runJSON) ([]kv, []string) {
 func otherRows(dj runJSON) []kv {
 	var rows []kv
 	if dj.Verify != nil && dj.Verify.Pass == nil {
-		rows = append(rows, kv{"Check of the copy", orText(dj.Verify.Result)})
+		rows = append(rows, kv{"Check Of The Copy", orText(dj.Verify.Result)})
 	}
 	if dj.Transport != nil {
 		rows = append(rows, kv{"Network", orText(dj.Transport.Status)})
@@ -568,26 +568,26 @@ func otherRows(dj runJSON) []kv {
 		if dj.Killed.Reason != "" {
 			v += " (" + dj.Killed.Reason + ")"
 		}
-		rows = append(rows, kv{"Stopped by force", v})
+		rows = append(rows, kv{"Stopped By Force", v})
 	}
 	if dj.ExitCode != nil {
 		rows = append(rows, kv{"Exit code", strconv.FormatInt(*dj.ExitCode, 10)})
 	}
 	if dj.Shutdown != nil {
-		rows = append(rows, kv{"Turn-off requested", yesNo(dj.Shutdown.Requested)})
+		rows = append(rows, kv{"Turn-Off Requested", yesNo(dj.Shutdown.Requested)})
 	}
 	if dj.FirstUpload != nil {
-		rows = append(rows, kv{"First copy", faults.FormatBytes(dj.FirstUpload.BytesDone) + " of " +
+		rows = append(rows, kv{"First Copy", faults.FormatBytes(dj.FirstUpload.BytesDone) + " of " +
 			faults.FormatBytes(dj.FirstUpload.BytesTotal)})
 	}
 	if dj.MissedCount != nil {
 		rows = append(rows, kv{"Missed backups", strconv.FormatInt(*dj.MissedCount, 10)})
 	}
 	if dj.Actor != "" {
-		rows = append(rows, kv{"Started by", dj.Actor})
+		rows = append(rows, kv{"Started By", actorName(dj.Actor)})
 	}
 	if dj.Clock != nil {
-		rows = append(rows, kv{"Clock check", orText(dj.Clock.Result)})
+		rows = append(rows, kv{"Clock Check", orText(dj.Clock.Result)})
 	}
 	return rows
 }
@@ -602,14 +602,14 @@ const AuditFilesCap = LockedPathsCap
 // a plain line, not an error.
 func auditRows(a auditJSON, runDir string) (rows []kv, files []string, more int, note string) {
 	if a.NotRun != "" {
-		rows = append(rows, kv{"Not run", orText(a.Note)})
+		rows = append(rows, kv{"Not Run", orText(a.Note)})
 		return rows, nil, 0, ""
 	}
 	rows = append(rows,
 		kv{"Result", orText(a.Verdict)},
 		kv{"Files that are different", strconv.FormatInt(a.Differences, 10)},
 		kv{"Of these, changed after the last backup", strconv.FormatInt(a.Pending, 10)},
-		kv{"Compared both ways", yesNo(!a.OneWay)},
+		kv{"Compared Both Ways", yesNo(!a.OneWay)},
 	)
 	if a.Note != "" {
 		rows = append(rows, kv{"Note", a.Note})
@@ -660,34 +660,34 @@ func runColumns(r store.Run) []kv {
 		{"Backup number", strconv.FormatInt(r.ID, 10)},
 		{"Job", capFirst(jobWord(r.Job))},
 		{"Destination", destShort(r.Target)},
-		{"Financial year", orText(r.FY)},
+		{"Financial Year", orText(r.FY)},
 		{"Order in the group", strconv.Itoa(r.PassOrder)},
 		{"Trigger", status.TriggerLabel(r.Trigger, derefStr(r.Reason), r.StartedAt != nil && status.IsCatchup(r.Trigger, r.ScheduledFor, *r.StartedAt))},
 		{"Reason", orText(derefStr(r.Reason))},
-		{"Scheduled for", formatIST(r.ScheduledFor)},
-		{"Waiting since", formatIST(r.EnqueuedAt)},
-		{"Earliest start", timePtrText(r.NotBefore)},
-		{"Time limit ends", timePtrText(r.DeadlineAt)},
+		{"Scheduled For", formatIST(r.ScheduledFor)},
+		{"Waiting Since", formatIST(r.EnqueuedAt)},
+		{"Earliest Start", timePtrText(r.NotBefore)},
+		{"Time Limit Ends", timePtrText(r.DeadlineAt)},
 		{"Status", runLabel(r, parseDetail(r.DetailJSON))},
-		{"Status reason", orText(derefStr(r.StatusReason))},
+		{"Status Reason", orText(derefStr(r.StatusReason))},
 		{"Phase", orText(r.Phase)},
 		{"Mode", orText(derefStr(r.Mode))},
 		{"Started", timePtrText(r.StartedAt)},
-		{"Copy started", timePtrText(r.SyncStartedAt)},
+		{"Copy Started", timePtrText(r.SyncStartedAt)},
 		{"Ended", timePtrText(r.EndedAt)},
 		{"Boot ID", orText(derefStr(r.BootID))},
 		{"Process ID", int64PtrText(r.PID)},
-		{"AAM Backup version", orText(r.AppVersion)},
+		{"AAM Backup Version", orText(r.AppVersion)},
 		{"rclone version", orText(derefStr(r.RcloneVersion))},
-		{"Files copied", int64PtrText(r.FilesTransferred)},
-		{"Bytes copied", bytesPtrText(r.BytesTransferred)},
-		{"Files deleted", int64PtrText(r.FilesDeleted)},
-		{"Planned deletions", int64PtrText(r.PlannedDeletes)},
-		{"Files in the backup", int64PtrText(r.DestFiles)},
+		{"Files Copied", int64PtrText(r.FilesTransferred)},
+		{"Bytes Copied", bytesPtrText(r.BytesTransferred)},
+		{"Files Deleted", int64PtrText(r.FilesDeleted)},
+		{"Planned Deletions", int64PtrText(r.PlannedDeletes)},
+		{"Files In The Backup", int64PtrText(r.DestFiles)},
 		{"Errors", int64PtrText(r.Errors)},
-		{"Fault code", orText(derefStr(r.FaultCode))},
+		{"Fault Code", orText(derefStr(r.FaultCode))},
 		{"Decision", int64PtrText(r.DecisionID)},
-		{"Log folder", orText(derefStr(r.RunDir))},
+		{"Log Folder", orText(derefStr(r.RunDir))},
 	}
 }
 

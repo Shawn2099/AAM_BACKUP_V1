@@ -320,7 +320,7 @@ func TestWEB701_GetLoginPage(t *testing.T) {
 		srvCheckHeaders(t, rec, "/login")
 		body := rec.Body.String()
 		checkLoginPage(t, body, "/status")
-		if strings.Contains(body, "Type the admin password again to confirm this change.") {
+		if strings.Contains(body, "Type the Admin password again to confirm this change.") {
 			t.Error("reauth line shown without reauth=1")
 		}
 		if h.verifies != 0 || len(h.sleeps) != 0 {
@@ -370,7 +370,7 @@ func TestWEB701_GetLoginPage(t *testing.T) {
 			t.Fatalf("status = %d, want 200", rec.Code)
 		}
 		body := rec.Body.String()
-		if !strings.Contains(body, "Type the admin password again to confirm this change.") {
+		if !strings.Contains(body, "Type the Admin password again to confirm this change.") {
 			t.Error("reauth=1: confirm line missing")
 		}
 		checkLoginPage(t, body, "/settings")
@@ -785,7 +785,7 @@ func TestWEB706_StaticCSSAndNav(t *testing.T) {
 	t.Run("layout nav by role", func(t *testing.T) {
 		viewerNav := []navItem{
 			{"Dashboard", "/status"},
-			{"Backup history", "/runs"},
+			{"Backup History", "/runs"},
 			{"Problems", "/decisions"},
 			{"Restore", "/restore"},
 			{"Reports", "/reports"},

@@ -75,7 +75,7 @@ func renderLogin(w http.ResponseWriter, status int, next string, reauth bool, ms
 }
 
 func renderLoginPage(w http.ResponseWriter, status int, data loginPageData) {
-	data.layoutData = layoutData{Title: "Log in"}
+	data.layoutData = layoutData{Title: "Log In"}
 	body, err := renderPage("login", data)
 	if err != nil {
 		slog.Default().Error("render", "page", "login", "err", err.Error())

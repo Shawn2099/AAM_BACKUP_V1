@@ -1,13 +1,13 @@
 {{define "body"}}
 <div class="card folder-page">
-<h1>Choose a folder</h1>
-<p class="muted">This page shows folders only. It changes nothing. Press "Use this folder" to go back to the settings with this folder filled in. AAM Backup saves the folder only when you press "Save settings".</p>
+<h1>Choose A Folder</h1>
+<p class="muted">This page shows folders only. It changes nothing. Press "Use This Folder" to go back to the settings with this folder filled in. AAM Backup saves the folder only when you press "Save Settings".</p>
 {{if .Problem}}<p class="error" role="alert">{{.Problem}}</p>
 {{end}}{{if .Here}}<p class="here">Folder: <code>{{.Here}}</code></p>
-<p class="actions"><a class="btn-link" href="{{.UpHref}}">Up one level</a> <a class="btn-link" href="/settings/folder">All drives</a> <a class="btn-link" href="/settings">Back to the settings</a></p>
+<p class="actions"><a class="btn-link" href="{{.UpHref}}">Up One Level</a> <a class="btn-link" href="/settings/folder">All Drives</a> <a class="btn-link" href="/settings">Back To Settings</a></p>
 <form method="get" action="/settings" class="stack">
 <input type="hidden" name="use_source" value="{{.Here}}">
-<button type="submit">Use this folder</button>
+<button type="submit">Use This Folder</button>
 </form>
 {{if .Folders}}<ul class="folder-list">
 {{range .Folders}}<li><a href="{{.Href}}">{{.Name}}</a></li>
@@ -19,6 +19,6 @@
 {{range .Drives}}<li><a href="{{.Href}}">{{.Root}}</a> ({{.Kind}})</li>
 {{end}}</ul>
 {{else if not .Problem}}<p>No drives were found.</p>
-{{end}}<p class="actions"><a class="btn-link" href="/settings">Back to the settings</a></p>
+{{end}}<p class="actions"><a class="btn-link" href="/settings">Back To Settings</a></p>
 {{end}}</div>
 {{end}}

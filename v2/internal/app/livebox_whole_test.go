@@ -147,7 +147,7 @@ func (l *lbLane) plantLeftover() error {
 }
 
 // wholeProbe is probe() for the whole-drive lane: the page is judged against the open incidents, and a healthy page
-// has one "Whole drive" row per target and no "this year" row (#38).
+// has one "Whole Drive" row per target and no "this year" row (#38).
 func (l *lbLane) wholeProbe(ev livebox.Event) {
 	e := l.env
 	name := "0900"

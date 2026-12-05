@@ -77,7 +77,7 @@ type navItem struct {
 func navFor(role string) []navItem {
 	var viewer = []navItem{
 		{"Dashboard", "/status"},
-		{"Backup history", "/runs"},
+		{"Backup History", "/runs"},
 		{"Problems", "/decisions"},
 		{"Restore", "/restore"},
 		{"Reports", "/reports"},

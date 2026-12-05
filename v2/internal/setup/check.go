@@ -1,6 +1,6 @@
 package setup
 
-// The checks of the install wizard and the dashboard's "Check now" and "Send test email" (2.1 plan section 4,
+// The checks of the install wizard and the dashboard's "Check Now" and "Send Test Email" (2.1 plan section 4,
 // scope C). One core, two callers: `aam check` (cli/cmd_check.go, called by the wizard) builds a CheckInput from
 // the answers file and the dashboard builds one from the stored config and secrets.
 //
@@ -488,7 +488,7 @@ func checkNAS(ctx context.Context, d CheckDeps, in CheckInput) CheckResult {
 	if err := nasConnect(ctx, d.Probe, n.Path, n.Username, secret); err != nil {
 		msg, fix := nasFault(err, host, n.Path)
 		if ProbeFaultCode(err) == faults.CodeNAS01 && n.WOL.Enabled {
-			// A Wake-on-LAN NAS sleeps in the day. "Check now" connects without waking it, so this is no failure.
+			// A Wake-on-LAN NAS sleeps in the day. "Check Now" connects without waking it, so this is no failure.
 			return chk("nas", CheckWarn, "This is normal when the NAS is asleep. The next backup turns on the NAS (Wake-on-LAN). If the NAS name is wrong, correct it.",
 				"AAM Backup did not find the NAS %s. The NAS can be asleep.", host)
 		}

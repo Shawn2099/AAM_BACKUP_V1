@@ -26,7 +26,7 @@ func TestProblemsPageCardWithoutDecision(t *testing.T) {
 	rec := hdDo(t, e, hdAdmin, http.MethodGet, "/decisions", nil, "")
 	hstWantCode(t, rec, "/decisions", http.StatusOK)
 	f, _ := faults.Lookup(faults.CodeDST11)
-	hstWantContains(t, rec.Body.String(), f.Title, "The NAS · "+hdPrev+" · Since ", "Needs your action",
-		"What happened", "Is data at risk?", "What to do", "Fault code "+faults.CodeDST11)
+	hstWantContains(t, rec.Body.String(), f.Title, "NAS · "+hdPrev+" · Since ", "Needs Your Action",
+		"What Happened", "Is Data At Risk?", "What To Do", "Fault Code "+faults.CodeDST11)
 	hstWantAbsent(t, rec.Body.String(), "No problem is listed here.", `action="/decisions"`)
 }

@@ -1,19 +1,24 @@
 {{define "body"}}
+<div class="card page-head">
 <h1>Problems</h1>
+</div>
 <section aria-labelledby="open-title">
-<h2 id="open-title" class="sr-only">Open problems</h2>
+<h2 id="open-title" class="sr-only">Open Problems</h2>
 {{range .Problems}}<article class="prompt problem {{.Chip}}">
 <div class="page-head">
 <h3>{{.Title}}</h3>
 <span class="status-chip {{.Chip}}">{{.ChipText}}</span>
 </div>
 {{if .Scope}}<p class="muted">{{.Scope}}</p>
-{{end}}{{if or .What .Lines}}<h4>What happened</h4>
+{{end}}<div class="p-pair">
+{{if or .What .Lines}}<div class="p-box"><h4>What Happened</h4>
 {{if .What}}<p>{{.What}}</p>
 {{end}}{{range .Lines}}<p>{{.}}</p>
-{{end}}{{end}}{{if .Risk}}<h4>Is data at risk?</h4>
-<p>{{.Risk}}</p>
-{{end}}{{if .Steps}}<h4>What to do</h4>
+{{end}}</div>
+{{end}}{{if .Risk}}<div class="p-box"><h4>Is Data At Risk?</h4>
+<p>{{.Risk}}</p></div>
+{{end}}</div>
+{{if .Steps}}<h4>What To Do</h4>
 <ol>
 {{range .Steps}}<li>{{.}}</li>
 {{end}}</ol>
@@ -28,18 +33,18 @@
 </form>
 {{end}}</div>
 {{else}}<p class="muted view-note">Only an Admin can make this decision. <a href="/login?next=/decisions">Log in with the Admin password</a>.</p>
-{{end}}{{end}}{{if .FaultCode}}<p class="muted">Fault code {{.FaultCode}}</p>
+{{end}}{{end}}{{if .FaultCode}}<p class="muted">Fault Code {{.FaultCode}}</p>
 {{end}}</article>
 {{else}}<div class="card problem-none">
 <p>No problem is listed here. The <a href="/status">dashboard</a> shows the state of your backups.</p>
 </div>
 {{end}}</section>
 <section aria-labelledby="history-title">
-<h2 id="history-title">Your decisions in the last 30 days</h2>
+<h2 id="history-title">Your Decisions In The Last 30 Days</h2>
 {{if .History}}<div class="table-wrap">
 <table class="history">
 <thead>
-<tr><th scope="col">Decision</th><th scope="col">Destination</th><th scope="col">FY</th><th scope="col">Created by</th><th scope="col">Created</th><th scope="col">State</th></tr>
+<tr><th scope="col">Decision</th><th scope="col">Destination</th><th scope="col">FY</th><th scope="col">Created By</th><th scope="col">Created</th><th scope="col">State</th></tr>
 </thead>
 <tbody>
 {{range .History}}<tr>

@@ -114,10 +114,10 @@ func reportDownloadHandler(d ServerDeps) http.Handler {
 func writeReportNotFound(w http.ResponseWriter) {
 	writeMessage(w, message{
 		Code:     http.StatusNotFound,
-		Title:    "Page not found",
+		Title:    "Page Not Found",
 		Lines:    []string{"There is no report at this address."},
 		LinkHref: "/reports",
-		LinkText: "Go to the reports page",
+		LinkText: "Go To Reports",
 	})
 }
 

@@ -293,7 +293,7 @@ var verbTable = []verbInfo{
 	{"support-bundle", "make a zip file of logs and settings for support (it has no passwords)", supportBundleUsage},
 	{"watchdog", "check AAM Backup one time (the scheduled task does this every 10 minutes)", "Usage: aam watchdog"},
 	{"set-secret", "save the email password, the NAS password or the cloud key", setSecretUsage},
-	{"set-password", "set the dashboard admin or viewer password", setPasswordHelp},
+	{"set-password", "set the dashboard Admin or User password", setPasswordHelp},
 	{"install", "install, run setup again, or upgrade AAM Backup", installUsage},
 	{"uninstall", "remove AAM Backup from the main server (the data stays, unless you use --purge)", "Usage: aam uninstall [--keep-data | --purge [--yes]]"},
 	{"rollback", "support only: install the previous version again after an upgrade", "Usage: aam rollback"},

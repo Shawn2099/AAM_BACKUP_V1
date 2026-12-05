@@ -121,12 +121,12 @@ func decisionsPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now
 	}
 	for _, h := range hist {
 		page.History = append(page.History, decisionRow{
-			Kind:      h.Kind,
+			Kind:      stateName(h.Kind),
 			Target:    destHeading(h.Target),
 			FY:        orDash(h.FY),
-			CreatedBy: h.CreatedBy,
+			CreatedBy: actorName(h.CreatedBy),
 			CreatedAt: formatIST(h.CreatedAt),
-			State:     h.State,
+			State:     stateName(h.State),
 		})
 	}
 	return page, nil
@@ -157,7 +157,7 @@ func problemCards(in PromptInput) []problemCard {
 		v := promptViews([]Prompt{p})[0]
 		out = append(out, problemCard{
 			Title: v.Heading, Scope: problemScope(p.Target, p.FY, time.Time{}),
-			Chip: "bad", ChipText: "Needs your action",
+			Chip: "bad", ChipText: "Needs Your Action",
 			Lines: v.Lines, Steps: v.Steps, Buttons: v.Buttons,
 		})
 	}
@@ -170,10 +170,10 @@ func problemCards(in PromptInput) []problemCard {
 func incidentCard(in PromptInput, inc store.Incident, p *Prompt) problemCard {
 	c := problemCard{
 		Title: incidentTitle(inc), Scope: problemScope(inc.Target, inc.FY, inc.OpenedAt),
-		Chip: "warn", ChipText: "Needs attention", FaultCode: inc.FaultCode,
+		Chip: "warn", ChipText: "Needs Attention", FaultCode: inc.FaultCode,
 	}
 	if inc.Kind == "ACTION" {
-		c.Chip, c.ChipText = "bad", "Needs your action"
+		c.Chip, c.ChipText = "bad", "Needs Your Action"
 	}
 	if f, ok := faults.Lookup(inc.FaultCode); ok {
 		r := faults.Render(inc.FaultCode, incidentVars(in, inc))
@@ -421,7 +421,7 @@ func decisionsPostHandler(d ServerDeps) http.Handler {
 				Title:    "AAM Backup did not accept the decision",
 				Lines:    []string{"AAM Backup could not read the form. Reload the status page. Then try again."},
 				LinkHref: "/status",
-				LinkText: "Back to the status page",
+				LinkText: "Back To Dashboard",
 			})
 			return
 		}
@@ -467,7 +467,7 @@ func decisionDone(req runner.DecisionRequest) string {
 // logged at INFO; the page shows a plain sentence and a link back to the status page.
 func writeDecisionError(w http.ResponseWriter, log *slog.Logger, err error) {
 	back := "/status"
-	backText := "Back to the status page"
+	backText := "Back To Dashboard"
 	switch {
 	case errors.Is(err, runner.ErrBadRequest):
 		log.Info("decision_refused", "status", http.StatusBadRequest, "err", err.Error())

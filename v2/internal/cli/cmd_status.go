@@ -74,7 +74,7 @@ func writeDestinations(ctx context.Context, env Env, db *store.DB, cfg *config.C
 		next := "none"
 		switch schedule.DestModeOf(spec) {
 		case schedule.ModeManual:
-			state, next = "manual", "none (manual: use Run backup now)"
+			state, next = "manual", "none (manual: use Run Backup Now)"
 		case schedule.ModeOff:
 			state, next = "off", "none (off)"
 		default:

@@ -13,7 +13,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou, WhoSupport},
 		What:  "AAM Backup cannot find {source} on the main server. The {target} of {fy} did not run.",
 		Risk:  "Your backup is safe. AAM Backup did not copy or delete anything. Files that you save after {last_good} are not backed up until you fix this.",
-		Steps: []string{"Make sure that {source} opens in File Explorer on the main server. If a drive is not connected, connect it. If someone renamed or moved the folder, give it its first name and move it to its first place.", "Then press Run backup now on the dashboard. Or wait for the next backup. If you cannot find the folder, send this email to support."},
+		Steps: []string{"Make sure that {source} opens in File Explorer on the main server. If a drive is not connected, connect it. If someone renamed or moved the folder, give it its first name and move it to its first place.", "Then press Run Backup Now on the dashboard. Or wait for the next backup. If you cannot find the folder, send this email to support."},
 		Vars:  []string{"source", "target", "fy", "last_good"},
 	},
 	{
@@ -29,7 +29,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou},
 		What:  "{source} has no files, but the {target} has {count} files of {fy}. AAM Backup stopped the backup. This prevents an empty or disconnected folder from removing your backup.",
 		Risk:  "No. AAM Backup did not delete anything from the backup. Your files of {fy} are still in the {target}.",
-		Steps: []string{"Look in {source} on the main server for your files. If a drive is not connected, connect it. If someone moved the files by mistake, move them back. The next backup then continues by itself.", `Press "Stop backing up this folder (keep the backup)" on the dashboard only if someone emptied or moved this folder on purpose. If you are not sure, call support.`},
+		Steps: []string{"Look in {source} on the main server for your files. If a drive is not connected, connect it. If someone moved the files by mistake, move them back. The next backup then continues by itself.", `Press "Stop Backing Up This Folder (Keep The Backup)" on the dashboard only if someone emptied or moved this folder on purpose. If you are not sure, call support.`},
 		Vars:  []string{"source", "target", "count", "fy"},
 	},
 	{
@@ -64,7 +64,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou, WhoSupport},
 		What:  "{dest} has a different backup marker (a small file that shows which backup belongs here). It can be a different NAS, disk or cloud bucket. AAM Backup stopped. This prevents AAM Backup from writing your files to the wrong place.",
 		Risk:  "AAM Backup did not copy or delete anything. Your last good backup ({last_good}) is in the first destination.",
-		Steps: []string{`If you or support replaced the NAS, disk or bucket on purpose, press "Use this destination" on the dashboard.`, "If you did not, or you are not sure, do not press it. Call support."},
+		Steps: []string{`If you or support replaced the NAS, disk or bucket on purpose, press "Use This Destination" on the dashboard.`, "If you did not, or you are not sure, do not press it. Call support."},
 		Vars:  []string{"dest", "last_good"},
 	},
 	{
@@ -72,7 +72,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou},
 		What:  "{dest} is empty, but the main server saved to a different destination before. This is normal after someone sets up a new NAS, disk or bucket. It is a problem if someone changed the destination by mistake.",
 		Risk:  "AAM Backup did not copy or delete anything. Your older backup is still in the first destination.",
-		Steps: []string{`If you expect this new destination, press "Use this destination" on the dashboard. AAM Backup then starts the first full backup by itself. It can take several nights.`, "If you do not expect a new destination, do not press it. Call support."},
+		Steps: []string{`If you expect this new destination, press "Use This Destination" on the dashboard. AAM Backup then starts the first full backup by itself. It can take several nights.`, "If you do not expect a new destination, do not press it. Call support."},
 		Vars:  []string{"dest"},
 	},
 	{
@@ -80,7 +80,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoSupport},
 		What:  "{dest} has files, but it does not have the backup marker file. It can be a different disk or folder. AAM Backup stopped. This prevents AAM Backup from overwriting or deleting the files.",
 		Risk:  "AAM Backup did not copy or delete anything, there or in any other place.",
-		Steps: []string{`Do not press "Use this destination" unless support tells you to.`, phraseFwd},
+		Steps: []string{`Do not press "Use This Destination" unless support tells you to.`, phraseFwd},
 		Vars:  []string{"dest"},
 	},
 	{
@@ -88,7 +88,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou, WhoIT},
 		What:  "The NAS has {free} of free space, but the next backup of {fy} needs about {needed}. AAM Backup did not start. This prevents the NAS from becoming full.",
 		Risk:  "Your backup on the NAS is safe. The NAS does not yet have the changes that you made after {last_good}.",
-		Steps: []string{"Make more free space on the NAS, or add a disk. Do not delete the backup folders (the FY folders and _versions). AAM Backup removes old versions in _versions by itself when they are old enough.", "Then press Run backup now on the dashboard. If you are not sure what to delete, call support."},
+		Steps: []string{"Make more free space on the NAS, or add a disk. Do not delete the backup folders (the FY folders and _versions). AAM Backup removes old versions in _versions by itself when they are old enough.", "Then press Run Backup Now on the dashboard. If you are not sure what to delete, call support."},
 		Vars:  []string{"free", "fy", "needed", "last_good"},
 	},
 	{
@@ -114,7 +114,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou, WhoSupport},
 		What:  "Someone turned off the {target} on {when}. These problems are still open: {faults}. This is the last email about them while the {target} is off.",
 		Risk:  "AAM Backup does not run the {target} while it is turned off. AAM Backup keeps the backup that is there.",
-		Steps: []string{`If someone turned off the {target} on purpose, press "Close these problems" on the dashboard.`, "If not, turn on the schedule again in Settings. Or call support."},
+		Steps: []string{`If someone turned off the {target} on purpose, press "Close These Problems" on the dashboard.`, "If not, turn on the schedule again in Settings. Or call support."},
 		Vars:  []string{"target", "when", "faults"},
 	},
 	{
@@ -133,7 +133,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou},
 		What:  "The NAS ({nas_host}) did not answer on the network. The NAS backup of {fy} did not run.",
 		Risk:  "Your backup on the NAS is safe. The NAS does not yet have the changes that you made after {last_good}. The cloud backup is not affected.",
-		Steps: []string{"Make sure that the NAS is turned on and that its network cable is connected.", "Then press Run backup now on the dashboard. If it fails again, send this email to support."},
+		Steps: []string{"Make sure that the NAS is turned on and that its network cable is connected.", "Then press Run Backup Now on the dashboard. If it fails again, send this email to support."},
 		Vars:  []string{"nas_host", "fy", "last_good"},
 	},
 	{
@@ -141,7 +141,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou, WhoSupport},
 		What:  "AAM Backup sent the wake-up signal (Wake-on-LAN) to the NAS ({nas_host}). The NAS did not start in 15 minutes.",
 		Risk:  "Your backup on the NAS is safe. The NAS does not yet have the changes that you made after {last_good}.",
-		Steps: []string{"Turn on the NAS by hand. Then press Run backup now on the dashboard.", "Tell support that the automatic wake-up must be checked."},
+		Steps: []string{"Turn on the NAS by hand. Then press Run Backup Now on the dashboard.", "Tell support that the automatic wake-up must be checked."},
 		Vars:  []string{"nas_host", "last_good"},
 	},
 	{
@@ -149,7 +149,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoIT, WhoSupport},
 		What:  "The NAS did not accept the user name or password of AAM Backup, or this user cannot write to {dest} now. This usually happens after someone changes the NAS password.",
 		Risk:  "Your backup on the NAS is safe. AAM Backup cannot copy new files to the NAS until the login works.",
-		Steps: []string{"If someone changed the NAS password, open Settings on the dashboard. Type the new password in the section \"NAS password\". Then press \"Save NAS password\".", "If not, send this email to support."},
+		Steps: []string{"If someone changed the NAS password, open Settings on the dashboard. Type the new password in the section \"NAS Password\". Then press \"Save NAS Password\".", "If not, send this email to support."},
 		Vars:  []string{"dest"},
 	},
 	{
@@ -191,7 +191,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou, WhoIT},
 		What:  "AAM Backup cannot connect to Google Cloud. The reason can be no internet, a DNS problem (a name lookup problem) or a firewall. The cloud backup of {fy} did not run.",
 		Risk:  "Your backup in the cloud is safe. The cloud does not yet have the changes that you made after {last_good}. The NAS backup is not affected.",
-		Steps: []string{"Make sure that the main server has internet. Open a web page on the main server to test it.", "Then press Run backup now on the dashboard. If it fails again, send this email to support."},
+		Steps: []string{"Make sure that the main server has internet. Open a web page on the main server to test it.", "Then press Run Backup Now on the dashboard. If it fails again, send this email to support."},
 		Vars:  []string{"fy", "last_good"},
 	},
 	{
@@ -199,7 +199,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoIT},
 		What:  "Your firewall or antivirus (for example HTTPS or web protection) examines the secure connection to Google. Google does not accept it.",
 		Risk:  "Your backup in the cloud is safe. The cloud does not yet have the changes that you made after {last_good}.",
-		Steps: []string{"Your IT person must exclude storage.googleapis.com and oauth2.googleapis.com from HTTPS inspection for the main server.", "Then press Run backup now on the dashboard."},
+		Steps: []string{"Your IT person must exclude storage.googleapis.com and oauth2.googleapis.com from HTTPS inspection for the main server.", "Then press Run Backup Now on the dashboard."},
 		Vars:  []string{"last_good"},
 	},
 	{
@@ -215,7 +215,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoSupport},
 		What:  "The cloud key on the main server is missing, or it is not a valid Google service-account key.",
 		Risk:  "Your backup in the cloud is safe. AAM Backup cannot copy new files to the cloud until it has a valid key.",
-		Steps: []string{phraseFwd + " Support installs the key again. For this, support presses \"Upload key\" in Settings or uses aam set-secret gcs_key_json."},
+		Steps: []string{phraseFwd + " Support installs the key again. For this, support presses \"Upload Key\" in Settings or uses aam set-secret gcs_key_json."},
 		Vars:  nil,
 	},
 	{
@@ -284,9 +284,9 @@ var catalog = []Fault{
 	// Clock
 	{
 		// P55, P72: no confirmed clock, no backup. Backup runs wait (QUEUED) and are tried again every few minutes;
-		// a "Verify now" ends FAILED with this code. Class "clock": the incident closes at the first confirmed check
+		// a "Verify Now" ends FAILED with this code. Class "clock": the incident closes at the first confirmed check
 		// (that is the mail "when back", ARCHITECTURE s11).
-		Code: CodeCLK02, Title: "Backups are paused: AAM Backup cannot check the clock of the main server", Kind: KindInfo, Status: "(paused; Verify now FAILED)", Retry: "-", Class: "clock",
+		Code: CodeCLK02, Title: "Backups are paused: AAM Backup cannot check the clock of the main server", Kind: KindInfo, Status: "(paused; Verify Now FAILED)", Retry: "-", Class: "clock",
 		Who:   []Who{WhoIT},
 		What:  "The main server cannot connect to the internet to check its clock. Backups and checks are paused. They start again by themselves when AAM Backup can check the clock.",
 		Risk:  "Your existing backups are safe. Files that you save while backups are paused are not backed up yet.",
@@ -295,9 +295,9 @@ var catalog = []Fault{
 	},
 	{
 		// P29: a verified wrong clock pauses backups (QUEUED, tried again every few minutes, MISSED at the deadline).
-		// Also the maintenance row and a refused "Verify now" end FAILED with this code.
+		// Also the maintenance row and a refused "Verify Now" end FAILED with this code.
 		// P49, PRD: a wrong clock that pauses backups is a critical mail, so P164's 7-day reminder applies (P188).
-		Code: CodeCLK03, Title: "Backups are paused: the clock of the main server is wrong", Kind: KindAction, Critical: true, Status: "(paused; maintenance and Verify now FAILED)", Retry: "no", Class: "clock",
+		Code: CodeCLK03, Title: "Backups are paused: the clock of the main server is wrong", Kind: KindAction, Critical: true, Status: "(paused; maintenance and Verify Now FAILED)", Retry: "no", Class: "clock",
 		Who:   []Who{WhoIT},
 		What:  "The date or time of the main server is {skew}. A wrong date can put files in the wrong financial year. AAM Backup paused backups, checks and year changes until the clock is correct. The dashboard shows a clock warning.",
 		Risk:  "Your existing backups are safe. Files that you save while backups are paused are not backed up yet.",
@@ -311,7 +311,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou, WhoSupport},
 		What:  "The last {target} of {fy} did not succeed after 1 April. The deadline {deadline} is past. AAM Backup stopped the backup of {fy} until you decide.",
 		Risk:  "Changes that you made to {fy} files after {last_good} are not in this backup. AAM Backup backs up everything else as usual.",
-		Steps: []string{`Open the dashboard. Fix the problem that the dashboard shows. Then press "Try for 7 more days" to try again. Or press "Accept and stop backing up this folder" if the missing changes are not important.`, "If you are not sure, call support before you press a button."},
+		Steps: []string{`Open the dashboard. Fix the problem that the dashboard shows. Then press "Try For 7 More Days" to try again. Or press "Accept And Stop Backing Up This Folder" if the missing changes are not important.`, "If you are not sure, call support before you press a button."},
 		Vars:  []string{"fy", "target", "deadline", "last_good"},
 	},
 	{
@@ -321,7 +321,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou, WhoSupport},
 		What:  "The final {target} of {fy} found that the {fy} folder is empty in the source and in the backup. An empty old year is not usual, so AAM Backup does not close it by itself. AAM Backup stopped the backup of {fy} until you decide.",
 		Risk:  "If someone moved or deleted {fy} files by mistake, the backup does not have them. AAM Backup backs up everything else as usual.",
-		Steps: []string{`Find out if the {fy} folder must be empty. Open the dashboard. If the files must be there, move them back first. Then press "Try for 7 more days". If the year is empty on purpose, press "Accept and stop backing up this folder".`, "If you are not sure, call support before you press a button."},
+		Steps: []string{`Find out if the {fy} folder must be empty. Open the dashboard. If the files must be there, move them back first. Then press "Try For 7 More Days". If the year is empty on purpose, press "Accept And Stop Backing Up This Folder".`, "If you are not sure, call support before you press a button."},
 		Vars:  []string{"fy", "target", "deadline", "last_good"},
 	},
 	{
@@ -397,7 +397,7 @@ var catalog = []Fault{
 	{
 		Code: CodeRUN01, Title: "Backup reached its time limit", Kind: KindWarning, Status: "PARTIAL time_limit", Retry: "no", Class: "run_failed",
 		Who:   []Who{WhoNobody, WhoSupport},
-		What:  "The {target} of {fy} reached its time limit and stopped. The next backup does the rest. You get this email when this happens on the number of nights in a row that you set in Settings, Email, \"Nights at the time limit before an email\" (3 if you did not change it). For fewer nights, the dashboard shows the problem, but you get no email.",
+		What:  "The {target} of {fy} reached its time limit and stopped. The next backup does the rest. You get this email when this happens on the number of nights in a row that you set in Settings, Email, \"Nights At The Time Limit Before An Email\" (3 if you did not change it). For fewer nights, the dashboard shows the problem, but you get no email.",
 		Risk:  "AAM Backup did not copy some files yet. Only the older backup has them.",
 		Steps: []string{"Tell support. The time limit can be too short, or the changes are too big for one night.", "You get one more email when a backup finishes in time."},
 		Vars:  []string{"target", "fy"},
@@ -431,7 +431,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoSupport},
 		What:  "The {target} of {fy} stopped before the end two times in a row. AAM Backup did not start it a third time.",
 		Risk:  "AAM Backup does not back up the changes that you made after {last_good} until support fixes the problem.",
-		Steps: []string{"Send this email to support immediately.", "When support has fixed the cause, support can start the backup again with Run backup now."},
+		Steps: []string{"Send this email to support immediately.", "When support has fixed the cause, support can start the backup again with Run Backup Now."},
 		Vars:  []string{"target", "fy", "last_good"},
 	},
 	{
@@ -601,7 +601,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou, WhoSupport},
 		What:  "Gmail did not accept the app password. AAM Backup cannot send emails.",
 		Risk:  "Backups continue, but AAM Backup cannot tell you about problems by email.",
-		Steps: []string{"Make a new app password in the Google account of the sender address. Open Settings on the dashboard. In the section \"Gmail app password\", paste it and press \"Save app password\"."},
+		Steps: []string{"Make a new app password in the Google account of the sender address. Open Settings on the dashboard. In the section \"Gmail App Password\", paste it and press \"Save App Password\"."},
 		Vars:  nil,
 	},
 	{

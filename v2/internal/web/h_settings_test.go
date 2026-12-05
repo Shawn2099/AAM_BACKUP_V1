@@ -731,7 +731,7 @@ func TestSET717_PasswordRefused(t *testing.T) {
 		}
 		rec := shPassword(t, e, url.Values{"which": {"admin"}, "new": {shViewerPW}, "confirm": {shViewerPW}})
 		shWantCode(t, rec, http.StatusUnprocessableEntity)
-		if !strings.Contains(rec.Body.String(), "The admin password and the viewer password must be different.") {
+		if !strings.Contains(rec.Body.String(), "The Admin password and the User password must be different.") {
 			t.Errorf("equal-to-viewer text missing")
 		}
 		if h, _ := shSetting(t, e, store.KeyAdminHash); h != srvAdminHash {
@@ -746,7 +746,7 @@ func TestSET717_PasswordRefused(t *testing.T) {
 		rec := shDo(t, e, c, http.MethodPost, "/settings/password",
 			url.Values{"which": {"viewer"}, "new": {shAdminPW}, "confirm": {shAdminPW}})
 		shWantCode(t, rec, http.StatusUnprocessableEntity)
-		if !strings.Contains(rec.Body.String(), "The admin password and the viewer password must be different.") {
+		if !strings.Contains(rec.Body.String(), "The Admin password and the User password must be different.") {
 			t.Errorf("equal-to-admin text missing")
 		}
 		if h, _ := shSetting(t, e, store.KeyViewerHash); h != "" {

@@ -145,7 +145,7 @@ func CheckReportRetryChain(day string, runs []store.Run, now time.Time) Check {
 var (
 	statRowRE   = regexp.MustCompile(`<li class="row (green|amber|red|off|grey)"><span class="row-label">([^<]*)</span>: <span class="row-text">([^<]*)</span>`)
 	statHeroRE  = regexp.MustCompile(`<section class="hero (green|amber|red|off|grey)"`)
-	statNoThisY = "(this year)"
+	statNoThisY = "(This Year)"
 )
 
 // StatusRow is one hero row of the status page.
@@ -185,9 +185,9 @@ func ExpectedHeroRows(wholeDrive bool, targets int, yearPasses map[string]int) i
 }
 
 // CheckStatusWholeDrive (GO-STAT-04) judges the status page of a healthy whole-drive night (#38): green, one
-// "Whole drive" row per target, no "(this year)" row, no "Open problem" row.
+// "Whole Drive" row per target, no "(This Year)" row, no "Open Problem" row.
 func CheckStatusWholeDrive(code int, body string, targets int) Check {
-	c := Check{ID: "GO-STAT-04", Expected: fmt.Sprintf("HTTP 200, hero green, %d Whole drive rows, no (this year) row, no Open problem row", targets)}
+	c := Check{ID: "GO-STAT-04", Expected: fmt.Sprintf("HTTP 200, hero green, %d Whole Drive rows, no (This Year) row, no Open Problem row", targets)}
 	rows := StatusRows(body)
 	var labels []string
 	var problems []string
@@ -195,15 +195,15 @@ func CheckStatusWholeDrive(code int, body string, targets int) Check {
 	for _, r := range rows {
 		labels = append(labels, r.Colour+":"+r.Label)
 		switch {
-		case strings.HasPrefix(r.Label, "Whole drive"):
+		case strings.HasPrefix(r.Label, "Whole Drive"):
 			whole++
 			if r.Colour != "green" {
 				problems = append(problems, fmt.Sprintf("row %q is %s (%s)", r.Label, r.Colour, r.Text))
 			}
 		case strings.Contains(r.Label, statNoThisY):
 			problems = append(problems, fmt.Sprintf("a year row %q in whole-drive mode (#38)", r.Label))
-		case r.Label == "Open problem":
-			problems = append(problems, fmt.Sprintf("an Open problem row on a healthy night: %s", r.Text))
+		case r.Label == "Open Problem":
+			problems = append(problems, fmt.Sprintf("an Open Problem row on a healthy night: %s", r.Text))
 		default:
 			problems = append(problems, fmt.Sprintf("unexpected row %q", r.Label))
 		}
@@ -216,14 +216,14 @@ func CheckStatusWholeDrive(code int, body string, targets int) Check {
 		problems = append(problems, "hero is "+StatusHero(body)+", want green")
 	}
 	if whole != targets {
-		problems = append(problems, fmt.Sprintf("%d Whole drive rows, want %d", whole, targets))
+		problems = append(problems, fmt.Sprintf("%d Whole Drive rows, want %d", whole, targets))
 	}
 	return statVerdict(c, problems)
 }
 
 // CheckStatusProblemRow (GO-STAT-05) judges a page that must show a problem (#45, #52): the hero is not green,
 // and a row of the wanted colour mentions text (an incident title, matched case-insensitively). A hidden problem
-// behind a green page is the bug the "Open problem" row removed.
+// behind a green page is the bug the "Open Problem" row removed.
 func CheckStatusProblemRow(body, wantColour, text string) Check {
 	c := Check{ID: "GO-STAT-05", Expected: fmt.Sprintf("hero not green and a %s row mentioning %q", wantColour, text)}
 	rows := StatusRows(body)

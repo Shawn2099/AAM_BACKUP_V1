@@ -141,7 +141,7 @@ func Validate(c *Config, env Env) []Problem {
 	// Jobs
 	// jobs.weekly_audit is no longer a schedule (P118, P120): any value loads, and a set value is only a warning.
 	if c.Jobs.WeeklyAudit != "" {
-		addWarn("jobs.weekly_audit", "ignored", "jobs.weekly_audit is ignored: the weekly full check now runs inside the backup on check nights (NAS Saturday, cloud Sunday); Verify now runs a check on demand. Remove the key.")
+		addWarn("jobs.weekly_audit", "ignored", "jobs.weekly_audit is ignored: the weekly full check now runs inside the backup on check nights (NAS Saturday, cloud Sunday); Verify Now runs a check on demand. Remove the key.")
 	}
 	if c.Jobs.AuditMaxHours < 1 || c.Jobs.AuditMaxHours > 23 {
 		addErr("jobs.audit_max_hours", "bound", "jobs.audit_max_hours must be between 1 and 23")

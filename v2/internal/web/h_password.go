@@ -1,6 +1,6 @@
 package web
 
-// POST /settings/password (17 s6.11). Changes or clears the admin or the viewer password. Every password
+// POST /settings/password (17 s6.11). Changes or clears the admin or the User password. Every password
 // change changes the fingerprint (03 s10.9), so every session is ended: the cookie is cleared and the
 // answer is 303 to the login page. No password or hash is logged or echoed.
 
@@ -45,7 +45,7 @@ func settingsPasswordHandler(d ServerDeps) http.Handler {
 				Title:    "AAM Backup could not read the form",
 				Lines:    []string{"Reload the settings page. Then try again."},
 				LinkHref: "/settings",
-				LinkText: "Back to settings",
+				LinkText: "Back To Settings",
 			})
 			return
 		}
@@ -57,9 +57,9 @@ func settingsPasswordHandler(d ServerDeps) http.Handler {
 			writeMessage(w, message{
 				Code:     http.StatusBadRequest,
 				Title:    "This password name is not known",
-				Lines:    []string{"Choose the admin password or the viewer password."},
+				Lines:    []string{"Choose the admin password or the User password."},
 				LinkHref: "/settings",
-				LinkText: "Back to settings",
+				LinkText: "Back To Settings",
 			})
 			return
 		}
@@ -69,14 +69,14 @@ func settingsPasswordHandler(d ServerDeps) http.Handler {
 			writeMessage(w, message{
 				Code:     http.StatusBadRequest,
 				Title:    "The admin password cannot be cleared",
-				Lines:    []string{"Only the viewer password can be cleared."},
+				Lines:    []string{"Only the User password can be cleared."},
 				LinkHref: "/settings",
-				LinkText: "Back to settings",
+				LinkText: "Back To Settings",
 			})
 			return
 		}
 
-		// Step 2: clearing the viewer password stores an empty hash.
+		// Step 2: clearing the User password stores an empty hash.
 		if clearReq {
 			if err := d.Store.SetSetting(ctx, key, ""); err != nil {
 				log.Error("password_save_failed", "which", which, "actor", settingsActor, "err", err.Error())
@@ -112,7 +112,7 @@ func settingsPasswordHandler(d ServerDeps) http.Handler {
 				return
 			}
 			if same {
-				refusePassword(w, d, cfg, "The admin password and the viewer password must be different.")
+				refusePassword(w, d, cfg, "The Admin password and the User password must be different.")
 				return
 			}
 		}

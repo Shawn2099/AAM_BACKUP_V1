@@ -66,7 +66,7 @@ func TestUIL6_SettingsProblemsOnceWithLabels(t *testing.T) {
 		e := c14Env(t)
 		rec := shSave(t, e, shWith(shForm(e.cur), "cloud.schedule.kind", "bogus"))
 		shWantCode(t, rec, http.StatusUnprocessableEntity)
-		uil6Check(t, rec.Body.String(), "Backup schedule: choose how often from the list")
+		uil6Check(t, rec.Body.String(), "Backup Schedule: choose how often from the list")
 	})
 }
 
@@ -81,10 +81,10 @@ func TestUIL6_CollectProblemsWords(t *testing.T) {
 		{Key: "cloud.max_hours", Severity: config.SevError, Msg: "cloud.max_hours must be 1..24"},
 		{Key: "notifications.alerts", Severity: config.SevError, Msg: "notifications.alerts and notifications.reports cannot both be empty"},
 	})
-	if len(ps.warnings) != 1 || ps.warnings[0] != "Backup to the cloud > Backup schedule window overlaps with Backup to the NAS > Backup schedule" {
+	if len(ps.warnings) != 1 || ps.warnings[0] != "Cloud Backup > Backup Schedule window overlaps with NAS Backup > Backup Schedule" {
 		t.Errorf("warnings = %q", ps.warnings)
 	}
-	if got := ps.byKey["cloud.max_hours"]; len(got) != 1 || got[0] != "Time limit (hours) must be 1..24" {
+	if got := ps.byKey["cloud.max_hours"]; len(got) != 1 || got[0] != "Time Limit (Hours) must be 1..24" {
 		t.Errorf("cloud.max_hours = %q", got)
 	}
 	if got := ps.byKey["source.path"]; len(got) != 1 {

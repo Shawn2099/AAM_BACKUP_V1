@@ -57,7 +57,7 @@ func worseColour(a, b Colour) Colour {
 // HeroTarget is one job-table target as the hero needs it.
 type HeroTarget struct {
 	Name       string    // "cloud" | "nas"
-	SourcePath string    // config source.path, for "Whole drive (<path>)"
+	SourcePath string    // config source.path, for "Whole Drive (<path>)"
 	Schedule   string    // schedule spec, e.g. "daily 18:00"
 	MaxHours   int       // target max_hours config key
 	Off        bool      // schedule "off" (P165): one grey "Off since" row, left out of the overall answer
@@ -78,7 +78,7 @@ type HeroRow struct {
 	Target  string
 	Kind    string
 	FY      string // "FY26-27" or ""
-	Label   string // "Whole drive (<path>)" or "FY26-27 (this year)"
+	Label   string // "Whole Drive (<path>)" or "FY26-27 (This Year)"
 	Colour  Colour
 	Text    string
 	DataAge string // "Data age 20 h (target: every 24 h)"; "" when no good row
@@ -121,7 +121,7 @@ func buildHeroFY(in heroFYInput) heroFYResult {
 			anyOff = true
 			offTargets[t.Name] = true
 			out.Rows = append(out.Rows, HeroRow{
-				Target: t.Name, Kind: "off", Label: "Whole drive (" + t.SourcePath + ")",
+				Target: t.Name, Kind: "off", Label: "Whole Drive (" + t.SourcePath + ")",
 				Colour: ColourOff, Text: OffSinceText(t.OffSince) + ": AAM Backup makes no backups and no checks",
 			})
 			continue
@@ -144,7 +144,7 @@ func buildHeroFY(in heroFYInput) heroFYResult {
 			res.colour = applyIncidents(res.colour, t.Name, "", in.Incidents, matched)
 			results = append(results, res)
 			out.Rows = append(out.Rows, HeroRow{
-				Target: t.Name, Kind: "whole_drive", Label: "Whole drive (" + t.SourcePath + ")",
+				Target: t.Name, Kind: "whole_drive", Label: "Whole Drive (" + t.SourcePath + ")",
 				Colour: res.colour, Text: res.text, DataAge: res.dataAge,
 			})
 		}
@@ -183,7 +183,7 @@ func buildHeroFY(in heroFYInput) heroFYResult {
 			continue
 		}
 		out.Rows = append(out.Rows, HeroRow{
-			Target: "", Kind: "problem", Label: "Open problem", Colour: c, Text: incidentTitle(inc),
+			Target: "", Kind: "problem", Label: "Open Problem", Colour: c, Text: incidentTitle(inc),
 		})
 		results = append(results, rowResult{colour: c})
 	}
@@ -232,8 +232,8 @@ type heroFYResult struct {
 }
 
 // heroFYLines lists the FY rows of target in order: the current FY, the previous FY when its effective
-// state is active or held ("FY25-26 (last year)"), and the next FY when its pass is active
-// ("FY27-28 (next year)"). A previous FY in state retired gives a retired line instead. Only fy mode has
+// state is active or held ("FY25-26 (Last Year)"), and the next FY when its pass is active
+// ("FY27-28 (Next Year)"). A previous FY in state retired gives a retired line instead. Only fy mode has
 // previous and next passes (05 s6.2), so whole_drive and an absent fy config give the current row alone.
 func heroFYLines(in heroFYInput, target string) ([]fyLine, []string) {
 	cur := fy.Of(in.Now)
@@ -241,7 +241,7 @@ func heroFYLines(in heroFYInput, target string) ([]fyLine, []string) {
 		// Whole-drive mode has no year folders: a "this year" row would match no run and read red (#38).
 		return nil, nil
 	}
-	lines := []fyLine{{name: cur.Name(), label: cur.Name() + " (this year)"}}
+	lines := []fyLine{{name: cur.Name(), label: cur.Name() + " (This Year)"}}
 	if in.FY.Mode != fy.ModeFY {
 		return lines, nil
 	}
@@ -259,7 +259,7 @@ func heroFYLines(in heroFYInput, target string) ([]fyLine, []string) {
 	switch e.State {
 	case fy.StateActive, fy.StateHeld:
 		lines = append(lines, fyLine{
-			name: prev.Name(), label: prev.Name() + " (last year)", held: e.State == fy.StateHeld,
+			name: prev.Name(), label: prev.Name() + " (Last Year)", held: e.State == fy.StateHeld,
 		})
 	case fy.StateRetired:
 		if backedUpByProgram(in.Runs, target, prev.Name()) {
@@ -270,7 +270,7 @@ func heroFYLines(in heroFYInput, target string) ([]fyLine, []string) {
 	}
 	if fy.NextActive(in.FY, in.Now) {
 		next := cur.Next()
-		lines = append(lines, fyLine{name: next.Name(), label: next.Name() + " (next year)"})
+		lines = append(lines, fyLine{name: next.Name(), label: next.Name() + " (Next Year)"})
 	}
 	return lines, retired
 }
@@ -322,7 +322,7 @@ func evalRow(now time.Time, sc scope, runs []store.Run, firstUpload, held bool, 
 	if good != nil {
 		age := now.Sub(*good.StartedAt)
 		if opt.manual {
-			res.dataAge = fmt.Sprintf("Last backup %s ago (this destination runs only when you press Run backup now)", ageText(age))
+			res.dataAge = fmt.Sprintf("Last backup %s ago (this destination runs only when you press Run Backup Now)", ageText(age))
 		} else {
 			res.dataAge = fmt.Sprintf("Last backup %s ago (a backup runs every %s)", ageText(age), ageText(period))
 		}
@@ -342,7 +342,7 @@ func evalRow(now time.Time, sc scope, runs []store.Run, firstUpload, held bool, 
 	}
 	// Rule 3: no good row for this (target, fy).
 	if good == nil {
-		res.colour, res.text = ColourRed, "Not backed up yet"
+		res.colour, res.text = ColourRed, "Not Backed Up Yet"
 		return res
 	}
 	// Rule 4: overdue. Age is measured from the started_at of the latest good row.
@@ -376,7 +376,7 @@ func evalRow(now time.Time, sc scope, runs []store.Run, firstUpload, held bool, 
 		}
 	}
 	if opt.manual && age > manualOldAfter {
-		res.colour, res.text = ColourAmber, "The last copy is "+ageText(age)+" old. Press Run backup now."
+		res.colour, res.text = ColourAmber, "The last copy is "+ageText(age)+" old. Press Run Backup Now."
 		return res
 	}
 	// Rule 7.
@@ -799,17 +799,17 @@ func phaseLabel(phase string) string {
 	case "prepare":
 		return "Preparing"
 	case "guards":
-		return "Checking before the copy"
+		return "Checking Before The Copy"
 	case "plan":
-		return "Finding the changes"
+		return "Finding The Changes"
 	case "transfer":
-		return "Copying files"
+		return "Copying Files"
 	case "verify":
-		return "Checking the copy"
+		return "Checking The Copy"
 	case "post":
 		return "Finishing"
 	case "check":
-		return "Weekly check"
+		return "Weekly Check"
 	}
 	return "Running"
 }

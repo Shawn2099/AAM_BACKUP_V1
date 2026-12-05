@@ -23,7 +23,7 @@ import (
 
 const (
 	vwFY      = "FY26-27"
-	vwFYLabel = "FY26-27 (this year)"
+	vwFYLabel = "FY26-27 (This Year)"
 )
 
 func vwIST(y int, mo time.Month, d, h, mi, s int) time.Time {
@@ -290,7 +290,7 @@ func TestWEB404_MonthlyPeriod(t *testing.T) {
 		vwBaseline(t, env, now.Add(-60*24*time.Hour))
 		vwAddRun(t, env, vwRun{FY: "FY27-28", Status: "SUCCESS", Started: now.Add(-24 * time.Hour)})
 		h := vwHero(t, env, now, targets)
-		vwWantRow(t, vwFYRow(t, h, "cloud", "FY27-28"), "FY27-28 (this year)", ColourGreen, "Protected", "Last backup 24 h ago (a backup runs every 29 days)")
+		vwWantRow(t, vwFYRow(t, h, "cloud", "FY27-28"), "FY27-28 (This Year)", ColourGreen, "Protected", "Last backup 24 h ago (a backup runs every 29 days)")
 	})
 }
 

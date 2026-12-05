@@ -746,14 +746,14 @@ func TestDecisionsPageGET(t *testing.T) {
 	})
 	viewer := hdDo(t, e, hdViewer, http.MethodGet, "/decisions", nil, "")
 	hstWantCode(t, viewer, "/decisions", http.StatusOK)
-	hstWantContains(t, viewer.Body.String(), "Only an Admin can make this decision.", "extend_final", "web:admin", "USED", `<span class="role-badge">User</span>`)
-	hstWantAbsent(t, viewer.Body.String(), "Allow cleanup", `action="/decisions"`, "<button type=\"submit\">Use this destination")
+	hstWantContains(t, viewer.Body.String(), "Only an Admin can make this decision.", "Extend Final", "<td>Admin</td>", "<td>Used</td>", `<span class="role-badge">User</span>`)
+	hstWantAbsent(t, viewer.Body.String(), "Allow cleanup", `action="/decisions"`, "<button type=\"submit\">Use This Destination")
 	if hstRefreshRe.MatchString(viewer.Body.String()) {
 		t.Errorf("decisions page has a refresh tag, want none (no refresh)")
 	}
 	admin := hdDo(t, e, hdAdmin, http.MethodGet, "/decisions", nil, "")
 	hstWantCode(t, admin, "/decisions", http.StatusOK)
-	hstWantContains(t, admin.Body.String(), "Use this destination", `action="/decisions"`)
+	hstWantContains(t, admin.Body.String(), "Use This Destination", `action="/decisions"`)
 	hstWantContains(t, admin.Body.String(), `<span class="role-badge">Admin</span>`)
 	hstWantAbsent(t, admin.Body.String(), "Only an Admin can")
 }

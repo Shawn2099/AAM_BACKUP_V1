@@ -443,7 +443,7 @@ func (n *Notifier) closeMatchingForRun(ctx context.Context, run store.Run, info 
 		if inc.FY != "" && !status.SameYear(inc.FY, run.FY, out.WholeFolder) && !isTargetGuard {
 			continue
 		}
-		// weekly_audit rows ("Verify now") close audit incidents per occurrence (AuditEnd); a backup row closes
+		// weekly_audit rows ("Verify Now") close audit incidents per occurrence (AuditEnd); a backup row closes
 		// them per pass through ClosesIncident.
 		if inc.Class == "audit" && run.Job != "backup" {
 			continue

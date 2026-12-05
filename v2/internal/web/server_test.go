@@ -534,7 +534,7 @@ func TestWEB220_UnknownPath404(t *testing.T) {
 	for _, s := range srvAllSess {
 		t.Run(s.String(), func(t *testing.T) {
 			rec := e.do(t, srvReq{method: http.MethodGet, path: "/nope", sess: s})
-			srvCheckCell(t, rec, srvCell{code: http.StatusNotFound, body: "Page not found"}, http.MethodGet, "/nope")
+			srvCheckCell(t, rec, srvCell{code: http.StatusNotFound, body: "Page Not Found"}, http.MethodGet, "/nope")
 		})
 	}
 }

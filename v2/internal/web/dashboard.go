@@ -41,14 +41,14 @@ func colourChip(c Colour) chip {
 	case ColourGreen:
 		return chip{"ok", "ok", "Safe"}
 	case ColourAmber:
-		return chip{"warn", "warn", "Needs attention"}
+		return chip{"warn", "warn", "Needs Attention"}
 	case ColourRed:
 		return chip{"bad", "bad", "Failed"}
 	}
 	return chip{"", "off", "Off"}
 }
 
-var notYetChip = chip{"", "off", "Not backed up yet"}
+var notYetChip = chip{"", "off", "Not Backed Up Yet"}
 
 // destFacts is what the headline, the cards and the wires read about one destination.
 type destFacts struct {
@@ -120,10 +120,10 @@ func destFactsOf(t string, cfg *config.Config, now time.Time, hero Hero, runs []
 	return f
 }
 
-// untried reports a "Not backed up yet" row with no finished backup in its scope (a new year on 1 April).
+// untried reports a "Not Backed Up Yet" row with no finished backup in its scope (a new year on 1 April).
 func untried(r HeroRow, runs []store.Run) bool {
 	sc := scope{target: r.Target, fy: r.FY, anyFY: r.Kind != "fy"}
-	return r.Text == "Not backed up yet" && latestGood(sc, runs) == nil && newestTerminal(sc, runs) == nil
+	return r.Text == "Not Backed Up Yet" && latestGood(sc, runs) == nil && newestTerminal(sc, runs) == nil
 }
 
 // headline is the answer at the top of the page.
@@ -348,8 +348,8 @@ type destCard struct {
 	LastGood string
 	Next     string
 	Check    string
-	Backup   bool   // show "Run backup now"
-	Verify   bool   // show "Verify now"
+	Backup   bool   // show "Run Backup Now"
+	Verify   bool   // show "Verify Now"
 	Wire     string // state of the line into the card
 	Pill     string // word on a line that is not plainly good, or ""
 	Place    string // "In the office" or "Away from the office"
@@ -425,11 +425,11 @@ func destCardOf(cfg *config.Config, now time.Time, f destFacts, hero Hero, runs 
 	switch {
 	case f.Off:
 	case f.Backup == string(status.Running):
-		c.Chip = chip{"run", "run", "Runs now"}
+		c.Chip = chip{"run", "run", "Runs Now"}
 	case f.Backup == string(status.Queued):
 		c.Chip = chip{"run", "run", "Waits"}
 	case f.Audit == string(status.Running):
-		c.Chip = chip{"run", "run", "Check runs now"}
+		c.Chip = chip{"run", "run", "Check Runs Now"}
 	case f.notYet() || (f.Untried && f.Worst == ColourGreen):
 		c.Chip = notYetChip
 	}
@@ -461,7 +461,7 @@ func destCardOf(cfg *config.Config, now time.Time, f destFacts, hero Hero, runs 
 	switch {
 	case f.Off:
 	case f.Manual:
-		c.Next = "Manual only"
+		c.Next = "Manual Only"
 	default:
 		if n := nextBackup(cfg, f.Target, now); !n.IsZero() {
 			c.Next = shortTime(n)
@@ -585,7 +585,7 @@ func buildMap(cfg *config.Config, now time.Time, facts []destFacts, hero Hero, r
 	for _, k := range keys {
 		row := sourceRow{Name: k.fy, Note: notes[k]}
 		if k.kind != "fy" {
-			row = sourceRow{Name: "The whole folder"}
+			row = sourceRow{Name: "Whole Folder"}
 		}
 		row.Count = folderCount(scope{fy: k.fy, anyFY: k.kind != "fy"}, facts, runs)
 		m.Sources = append(m.Sources, row)
@@ -626,7 +626,7 @@ func buildMap(cfg *config.Config, now time.Time, facts []destFacts, hero Hero, r
 	}
 	if _, ok := byTarget["nas"]; !ok {
 		m.Dests = append([]destCard{{Target: "nas", Name: destHeading("nas"), Missing: true,
-			Chip: chip{"", "off", "Not set up"}}}, m.Dests...)
+			Chip: chip{"", "off", "Not Set Up"}}}, m.Dests...)
 	}
 
 	// One line per destination card, to the middle of its row.
@@ -642,7 +642,7 @@ func buildMap(cfg *config.Config, now time.Time, facts []destFacts, hero Hero, r
 		switch c.Wire {
 		case "ok":
 		case "manual":
-			c.Pill = "Manual only"
+			c.Pill = "Manual Only"
 		default:
 			c.Pill = c.Chip.Word
 		}
@@ -747,7 +747,7 @@ func buildWeek(cfg *config.Config, now time.Time, facts []destFacts, runs []stor
 			cell := weekCell{Day: w.Days[i]}
 			switch {
 			case active == string(status.Running):
-				cell.Chip = chip{"run", "run", "Runs now"}
+				cell.Chip = chip{"run", "run", "Runs Now"}
 			case active == string(status.Queued):
 				cell.Chip = chip{"run", "run", "Waits"}
 			case rank >= 0:
@@ -758,7 +758,7 @@ func buildWeek(cfg *config.Config, now time.Time, facts []destFacts, runs []stor
 			case !next.IsZero() && day(next) == day(d):
 				cell.Chip = chip{"run", "", "Next"}
 			case f.Manual || (specErr == nil && !planned(spec, d)):
-				cell.Chip = chip{Word: "Not planned"}
+				cell.Chip = chip{Word: "Not Planned"}
 			}
 			row.Cells = append(row.Cells, cell)
 		}

@@ -759,7 +759,7 @@ func TestVER108_PrepareLocalFault(t *testing.T) {
 	}
 }
 
-// TestAuditClockGate: "Verify now" uses the backup run's clock rule (guard.DecideClockGate). A wrong clock ends
+// TestAuditClockGate: "Verify Now" uses the backup run's clock rule (guard.DecideClockGate). A wrong clock ends
 // FAILED AAM-CLK-03 and an unreadable record FAILED AAM-CLK-02; the detail says it did not run because of the
 // clock, no snapshot is made and no check runs. Since P166 (7) a clock without internet time (UNVERIFIED) runs
 // the check like a backup, and so does a clock 5 minutes to 1 hour off (OFF, P188). No clock record (no

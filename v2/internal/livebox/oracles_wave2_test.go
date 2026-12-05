@@ -154,9 +154,9 @@ func w2Page(hero string, rows ...[3]string) string {
 }
 
 func TestW2StatusRows(t *testing.T) {
-	page := w2Page("green", [3]string{"green", "Whole drive (C:\\src)", "Protected"}, [3]string{"red", "Open problem", "Many files"})
+	page := w2Page("green", [3]string{"green", "Whole Drive (C:\\src)", "Protected"}, [3]string{"red", "Open Problem", "Many files"})
 	rows := StatusRows(page)
-	if len(rows) != 2 || rows[1].Label != "Open problem" || rows[1].Colour != "red" || StatusHero(page) != "green" {
+	if len(rows) != 2 || rows[1].Label != "Open Problem" || rows[1].Colour != "red" || StatusHero(page) != "green" {
 		t.Fatalf("rows %+v hero %q", rows, StatusHero(page))
 	}
 	if n := ExpectedHeroRows(true, 2, map[string]int{"cloud": 1, "nas": 1}); n != 2 {
@@ -168,7 +168,7 @@ func TestW2StatusRows(t *testing.T) {
 }
 
 func TestW2CheckStatusWholeDrive(t *testing.T) {
-	good := w2Page("green", [3]string{"green", "Whole drive (C:\\a)", "Protected"}, [3]string{"green", "Whole drive (C:\\a)", "Protected"})
+	good := w2Page("green", [3]string{"green", "Whole Drive (C:\\a)", "Protected"}, [3]string{"green", "Whole Drive (C:\\a)", "Protected"})
 	cases := []struct {
 		name string
 		code int
@@ -177,10 +177,10 @@ func TestW2CheckStatusWholeDrive(t *testing.T) {
 		evid string
 	}{
 		{"healthy", 200, good, Pass, ""},
-		{"a this-year row in whole-drive mode (#38)", 200, w2Page("green", [3]string{"green", "Whole drive (x)", "Protected"}, [3]string{"red", "FY26-27 (this year)", "No backup yet"}), Fail, "(this year)"},
-		{"a red whole drive row", 200, w2Page("red", [3]string{"red", "Whole drive (x)", "Failed"}, [3]string{"green", "Whole drive (x)", "Protected"}), Fail, "is red"},
-		{"an Open problem row on a healthy night", 200, w2Page("green", [3]string{"green", "Whole drive (x)", "ok"}, [3]string{"green", "Whole drive (x)", "ok"}, [3]string{"amber", "Open problem", "x"}), Fail, "Open problem"},
-		{"one row missing", 200, w2Page("green", [3]string{"green", "Whole drive (x)", "ok"}), Fail, "1 Whole drive rows"},
+		{"a this-year row in whole-drive mode (#38)", 200, w2Page("green", [3]string{"green", "Whole Drive (x)", "Protected"}, [3]string{"red", "FY26-27 (This Year)", "No backup yet"}), Fail, "(This Year)"},
+		{"a red whole drive row", 200, w2Page("red", [3]string{"red", "Whole Drive (x)", "Failed"}, [3]string{"green", "Whole Drive (x)", "Protected"}), Fail, "is red"},
+		{"an Open Problem row on a healthy night", 200, w2Page("green", [3]string{"green", "Whole Drive (x)", "ok"}, [3]string{"green", "Whole Drive (x)", "ok"}, [3]string{"amber", "Open Problem", "x"}), Fail, "Open Problem"},
+		{"one row missing", 200, w2Page("green", [3]string{"green", "Whole Drive (x)", "ok"}), Fail, "1 Whole Drive rows"},
 		{"not 200", 500, good, Fail, "HTTP 500"},
 	}
 	for _, c := range cases {
@@ -192,16 +192,16 @@ func TestW2CheckStatusWholeDrive(t *testing.T) {
 }
 
 func TestW2CheckStatusProblemRow(t *testing.T) {
-	red := w2Page("red", [3]string{"red", "Whole drive (x)", "Blocked"}, [3]string{"green", "Whole drive (y)", "Protected"})
+	red := w2Page("red", [3]string{"red", "Whole Drive (x)", "Blocked"}, [3]string{"green", "Whole Drive (y)", "Protected"})
 	if c := CheckStatusProblemRow(red, "red", ""); c.Verdict != Pass {
 		t.Fatalf("%+v", c)
 	}
 	// a problem hidden behind a green page (#45, #52)
-	green := w2Page("green", [3]string{"green", "Whole drive (x)", "Protected"})
+	green := w2Page("green", [3]string{"green", "Whole Drive (x)", "Protected"})
 	if c := CheckStatusProblemRow(green, "red", ""); c.Verdict != Fail {
 		t.Fatalf("a green page with an open problem must fail: %+v", c)
 	}
-	amber := w2Page("amber", [3]string{"amber", "Open problem", "Many files were deleted"})
+	amber := w2Page("amber", [3]string{"amber", "Open Problem", "Many files were deleted"})
 	if c := CheckStatusProblemRow(amber, "amber", "many files"); c.Verdict != Pass {
 		t.Fatalf("%+v", c)
 	}

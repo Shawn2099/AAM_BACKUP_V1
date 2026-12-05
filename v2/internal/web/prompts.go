@@ -93,10 +93,10 @@ func offPrompts(in PromptInput) []Prompt {
 		}
 		p := Prompt{
 			Code: "P8", Target: target,
-			Heading: destHeading(target) + " is turned off. Close its open problems?",
+			Heading: capFirst(destName(target)) + " is turned off. Close its open problems?",
 			Lines:   append([]string{OffSinceText(since) + ". These problems are still open:"}, lines...),
 			Steps:   []string{"If you turned it off on purpose, approve the closing of these problems. Until then they stay open."},
-			Buttons: []Button{{Text: "Close these problems", Kind: runner.KindCloseOffFaults, Target: target}},
+			Buttons: []Button{{Text: "Close These Problems", Kind: runner.KindCloseOffFaults, Target: target}},
 		}
 		out = append(out, p)
 	}
@@ -161,7 +161,7 @@ func adoptPrompts(in PromptInput, inc store.Incident) []Prompt {
 		p.Lines = []string{"AAM Backup found this marker on the destination: " + marker}
 	}
 	p.Buttons = []Button{{
-		Text: "Use this destination", Kind: runner.KindAdoptTarget, Target: inc.Target, FromRunID: row.ID,
+		Text: "Use This Destination", Kind: runner.KindAdoptTarget, Target: inc.Target, FromRunID: row.ID,
 	}}
 	return []Prompt{p}
 }
@@ -199,7 +199,7 @@ func retirePrompts(in PromptInput, inc store.Incident, prev fy.FY) []Prompt {
 	}
 	p.Steps = renderSteps(inc.FaultCode, in, inc.Target, inc.FY, extra)
 	p.Buttons = []Button{{
-		Text: "Stop backing up this folder (keep the backup)", Kind: runner.KindRetireFolder,
+		Text: "Stop Backing Up This Folder (Keep The Backup)", Kind: runner.KindRetireFolder,
 		Target: inc.Target, FY: inc.FY, FromRunID: row.ID,
 	}}
 	return []Prompt{p}
@@ -215,7 +215,7 @@ func changedPrompts(in PromptInput, inc store.Incident, prev fy.FY) []Prompt {
 		p.Lines = []string{fmt.Sprintf("Files in %s changed after %s.", folderOf(in, inc.Target, inc.FY), when)}
 		p.Steps = renderSteps(inc.FaultCode, in, inc.Target, inc.FY, map[string]string{"retired_at": when})
 		p.Buttons = []Button{{
-			Text: "Back up this FY folder for 7 more days", Kind: runner.KindExtendFinal, Target: inc.Target, FY: inc.FY,
+			Text: "Back Up This FY Folder For 7 More Days", Kind: runner.KindExtendFinal, Target: inc.Target, FY: inc.FY,
 		}}
 		return []Prompt{p}
 	case olderFY(inc.FY, prev):
@@ -274,8 +274,8 @@ func heldPrompts(in PromptInput, prev fy.FY) []Prompt {
 			p.Lines = append(p.Lines, "Last backup: "+failureText(*last, parseDetail(last.DetailJSON)))
 		}
 		p.Buttons = []Button{
-			{Text: "Try for 7 more days", Kind: runner.KindExtendFinal, Target: target, FY: name},
-			{Text: "Accept and stop backing up this folder", Kind: runner.KindRetireFolder, Target: target, FY: name},
+			{Text: "Try For 7 More Days", Kind: runner.KindExtendFinal, Target: target, FY: name},
+			{Text: "Accept And Stop Backing Up This Folder", Kind: runner.KindRetireFolder, Target: target, FY: name},
 		}
 		out = append(out, p)
 	}

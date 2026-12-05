@@ -317,7 +317,7 @@ func TestCLI_SetPassword_ClearOnlyForViewer(t *testing.T) {
 	}
 }
 
-// 22 s6.6 step 2: `viewer --clear` stores an empty viewer_hash, prints "Viewer password removed.", exits 0,
+// 22 s6.6 step 2: `viewer --clear` stores an empty viewer_hash, prints "User password removed.", exits 0,
 // reads no prompt and changes the session fingerprint. Both flag positions work: the spec form has the
 // flag after the role, and the Go flag package stops at the first positional argument.
 func TestCLI_SetPassword_ViewerClear(t *testing.T) {
@@ -334,8 +334,8 @@ func TestCLI_SetPassword_ViewerClear(t *testing.T) {
 			if r.code != cli.ExitOK {
 				t.Fatalf("code=%d, want 0 (stderr=%q)", r.code, r.stderr)
 			}
-			if !strings.Contains(r.stdout, "Viewer password removed.") {
-				t.Errorf("stdout %q lacks 'Viewer password removed.'", r.stdout)
+			if !strings.Contains(r.stdout, "User password removed.") {
+				t.Errorf("stdout %q lacks 'User password removed.'", r.stdout)
 			}
 			if combined := r.stdout + r.stderr; strings.Contains(combined, "New password:") || strings.Contains(combined, "Repeat:") {
 				t.Errorf("a clear asked for a new password: %q", combined)

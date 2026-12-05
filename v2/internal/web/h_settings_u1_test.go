@@ -181,19 +181,19 @@ func TestU1_BadFieldSavesNothing(t *testing.T) {
 		kv      []string
 		wantMsg string // text next to the field
 	}{
-		{"number not a number", []string{"cloud.max_hours", "abc"}, "Time limit (hours): must be a whole number"},
-		{"number out of range", []string{"cloud.max_hours", "99"}, "Time limit (hours) must be between 1 and 23"},
+		{"number not a number", []string{"cloud.max_hours", "abc"}, "Time Limit (Hours): must be a whole number"},
+		{"number out of range", []string{"cloud.max_hours", "99"}, "Time Limit (Hours) must be between 1 and 23"},
 		{"nights too many", []string{"notifications.time_limit_nights", "15"}, "must be between 1 and 14"},
 		{"retention too small", []string{"nas.versions_retention_days", "3"}, "must be between 7 and 3650"},
-		{"port not in the list", []string{"notifications.smtp_port", "0"}, "Email server port (SMTP port): choose one from the list"},
+		{"port not in the list", []string{"notifications.smtp_port", "0"}, "Email Server Port (SMTP Port): choose one from the list"},
 		{"window start too early", []string{"window.start", "10:00"}, "must be a time HH:MM from 18:00 to 23:30"},
 		{"window end too late", []string{"window.end", "09:00"}, "must be a time HH:MM from 03:00 to 07:00"},
 		{"window not a time", []string{"window.start", "late"}, "must be a time. Choose one with the time control"},
 		{"calendar not a date", []string{"fy.overlap_activate_on", "soon"}, "must be a date. Choose one in the calendar"},
 		{"calendar outside the allowed days", []string{"fy.old_year_deadline", "2027-08-15"}, "must be in 04-02..06-30"},
-		{"schedule no kind", []string{"cloud.schedule.kind", ""}, "Backup schedule: choose how often from the list"},
-		{"schedule weekly without a day", []string{"nas.schedule.kind", "weekly", "nas.schedule.day", ""}, "Backup schedule: choose a day of the week"},
-		{"schedule no time", []string{"cloud.schedule.time", ""}, "Backup schedule: choose a time"},
+		{"schedule no kind", []string{"cloud.schedule.kind", ""}, "Backup Schedule: choose how often from the list"},
+		{"schedule weekly without a day", []string{"nas.schedule.kind", "weekly", "nas.schedule.day", ""}, "Backup Schedule: choose a day of the week"},
+		{"schedule no time", []string{"cloud.schedule.time", ""}, "Backup Schedule: choose a time"},
 		{"proxy with a login", []string{"network.proxy", "http://user:pw@proxy.example.test:3128"}, "must be empty or http://host:port"},
 		{"proxy not http", []string{"network.proxy", "socks5://proxy.example.test:1080"}, "must be empty or http://host:port"},
 	}

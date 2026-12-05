@@ -27,7 +27,7 @@ const (
 	setPasswordUsage = "usage: aam set-password admin|viewer [--clear]"
 	setPasswordHelp  = "Usage: aam set-password admin|viewer [--clear]\n" +
 		"  Sets the admin or the viewer dashboard password. Type the password two times at the prompt.\n" +
-		"  --clear  removes the viewer password. You cannot clear the admin password.\n" +
+		"  --clear  removes the User password. You cannot clear the Admin password.\n" +
 		"  This command needs administrator rights. Sessions end when a password changes."
 )
 
@@ -75,7 +75,7 @@ func parseSetPasswordArgs(args []string) setPasswordArgs {
 		out.role = positional[0]
 	}
 	if out.problem == "" && out.clear && out.role == "admin" {
-		out.problem = "you cannot clear the admin password. You can clear only the viewer password"
+		out.problem = "you cannot clear the Admin password. You can clear only the User password"
 	}
 	return out
 }
@@ -125,7 +125,7 @@ func cmdSetPassword(env Env, args []string) int {
 			return ExitFail
 		}
 		log.Info("password set", applog.KeyEvent, applog.EvPasswordSet, "which", pa.role, "actor", actor)
-		fmt.Fprintln(env.Stdout, "Viewer password removed.")
+		fmt.Fprintln(env.Stdout, "User password removed.")
 		return ExitOK
 	}
 
@@ -153,7 +153,7 @@ func cmdSetPassword(env Env, args []string) int {
 			return ExitFail
 		}
 		if same {
-			fmt.Fprintln(env.Stderr, "set-password: the admin password and the viewer password must not be the same")
+			fmt.Fprintln(env.Stderr, "set-password: the Admin password and the User password must not be the same")
 			return ExitFail
 		}
 	}

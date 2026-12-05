@@ -28,7 +28,7 @@ func (f *fakeSnaps) AcquireForRun(_ context.Context, src string, runID int64) (*
 	return &snap.Lease{Source: src, ReadPath: f.readPath, FromDrive: true, CannotSnapshot: "test"}, nil
 }
 
-// TestAuditReadsSnapshotPath: "Verify now" reads the source from the occurrence's snapshot lease (P118), made
+// TestAuditReadsSnapshotPath: "Verify Now" reads the source from the occurrence's snapshot lease (P118), made
 // once per occurrence at the first row that reaches the check, never from config source.path directly.
 func TestAuditReadsSnapshotPath(t *testing.T) {
 	fx := newFixture(t, fixtureOpt{})

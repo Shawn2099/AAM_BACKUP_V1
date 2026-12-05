@@ -23,7 +23,7 @@ type JobRow struct {
 	Budget    func(*config.Config) time.Duration
 	HasMissed bool
 	// ManualOnly rows are never queued by the scheduler and never get MISSED rows: they run only when
-	// pressed ("Verify now", `aam run`). The table row stays so the dashboard and the trigger gate find it.
+	// pressed ("Verify Now", `aam run`). The table row stays so the dashboard and the trigger gate find it.
 	ManualOnly bool
 	// Scheduled reports whether the scheduler queues the row and records its MISSED occurrences under cfg; nil
 	// means whenever Enabled. A backup row of a manual-only destination is enabled (Run now works) but not
@@ -32,7 +32,7 @@ type JobRow struct {
 }
 
 // A destination whose schedule is "off" has no enabled backup or weekly_audit row: nothing is queued, nothing
-// is MISSED, Run now and Verify now are refused. One whose schedule is "manual" keeps both rows enabled but its
+// is MISSED, Run now and Verify Now are refused. One whose schedule is "manual" keeps both rows enabled but its
 // backup row is not scheduled (P165).
 var fixedJobs = []JobRow{
 	{
@@ -55,7 +55,7 @@ var fixedJobs = []JobRow{
 		Budget:    func(c *config.Config) time.Duration { return time.Duration(c.NAS.MaxHours) * time.Hour },
 		HasMissed: true,
 	},
-	// weekly_audit is manual only ("Verify now"). The weekly full check runs inside the backup on check nights,
+	// weekly_audit is manual only ("Verify Now"). The weekly full check runs inside the backup on check nights,
 	// on the backup's own snapshot (P118, P120); the old Sunday audit read the live drive, so it is no longer
 	// scheduled and jobs.weekly_audit is ignored.
 	{

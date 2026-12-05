@@ -93,7 +93,7 @@ func missedCountOf(t *testing.T, r store.Run) int {
 
 // TCK-026, changed by P118/P120: the weekly full check runs inside the backup on check nights, so the scheduler
 // no longer queues weekly_audit. Even with jobs.weekly_audit set and the Sunday 06:00 time passed, a tick writes no
-// weekly_audit row for either target. The job-table rows stay (manual only: "Verify now" and the dashboard read
+// weekly_audit row for either target. The job-table rows stay (manual only: "Verify Now" and the dashboard read
 // them), heavy, with the audit_max_hours budget; the nas row is enabled only with [nas].
 func TestTCK026_WeeklyAuditNotScheduled(t *testing.T) {
 	ctx := context.Background()
@@ -134,7 +134,7 @@ func TestTCK026_WeeklyAuditNotScheduled(t *testing.T) {
 					row.Target, row.ManualOnly, row.HasMissed, row.Worker)
 			}
 			if !row.Enabled(cfg) {
-				t.Fatalf("weekly_audit/%s not enabled: Verify now needs it", row.Target)
+				t.Fatalf("weekly_audit/%s not enabled: Verify Now needs it", row.Target)
 			}
 			if got := row.Budget(cfg); got != 8*time.Hour {
 				t.Fatalf("weekly_audit/%s budget = %v, want 8h", row.Target, got)

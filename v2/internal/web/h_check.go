@@ -1,6 +1,6 @@
 package web
 
-// POST /settings/check ("Check now") and POST /settings/testmail ("Send test email") (2.1 U2, C4). Each runs the
+// POST /settings/check ("Check Now") and POST /settings/testmail ("Send Test Email") (2.1 U2, C4). Each runs the
 // shared checks of the setup package through a func the app supplies and shows the result lines. They save
 // nothing: no config, no secret, no database row. The only outside effects are the tests themselves (one test file
 // on the NAS share and in the cloud prefix, one mail). The wake-up and shutdown tests are not reachable from here:
@@ -33,11 +33,11 @@ type checkPage struct {
 }
 
 func checkNowHandler(d ServerDeps) http.Handler {
-	return checkHandler(d, "check_now", "Check now", d.CheckNow)
+	return checkHandler(d, "check_now", "Check Now", d.CheckNow)
 }
 
 func testMailHandler(d ServerDeps) http.Handler {
-	return checkHandler(d, "test_mail", "Send test email", d.SendTestMail)
+	return checkHandler(d, "test_mail", "Send Test Email", d.SendTestMail)
 }
 
 func checkHandler(d ServerDeps, event, heading string, run func(context.Context) []setup.CheckResult) http.Handler {
@@ -49,7 +49,7 @@ func checkHandler(d ServerDeps, event, heading string, run func(context.Context)
 		}
 		if !checkBusy.TryLock() {
 			writeMessage(w, message{Code: http.StatusConflict, Title: heading + " is already running",
-				Lines: []string{"Another check is still running. Wait until it ends. Then try again."}, LinkHref: "/settings", LinkText: "Back to the settings"})
+				Lines: []string{"Another check is still running. Wait until it ends. Then try again."}, LinkHref: "/settings", LinkText: "Back To Settings"})
 			return
 		}
 		defer checkBusy.Unlock()

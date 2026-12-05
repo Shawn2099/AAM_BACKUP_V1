@@ -25,9 +25,9 @@
 </div>
 </section>
 {{if or .Prompts .Problems}}<section class="dash-actions" aria-labelledby="decisions-title">
-<h2 id="decisions-title" class="sr-only">Needs your action</h2>
+<h2 id="decisions-title" class="sr-only">Needs Your Action</h2>
 {{range .Prompts}}<article class="prompt">
-<div class="dash-act-head"><p class="dash-eyebrow" aria-hidden="true">Needs your action</p>{{if .Scope}}<p class="dash-scope">{{.Scope}}</p>{{end}}</div>
+<div class="dash-act-head"><p class="dash-eyebrow" aria-hidden="true">Needs Your Action</p>{{if .Scope}}<p class="dash-scope">{{.Scope}}</p>{{end}}</div>
 <h3>{{.Heading}}</h3>
 {{if .Lines}}<div class="dash-box">
 {{range .Lines}}<p>{{.}}</p>
@@ -48,21 +48,21 @@
 {{else}}<p class="dash-act-foot view-note"><span>Only an Admin can make this decision. <a href="/login?next=/status">Log in with the Admin password</a>.</span></p>
 {{end}}{{end}}</article>
 {{end}}{{range .Problems}}<article class="card dash-problem dash-tone-{{.Tone}}">
-<div class="dash-act-head"><p class="dash-eyebrow" aria-hidden="true">Needs your action</p>{{if .Scope}}<p class="dash-scope">{{.Scope}}</p>{{end}}</div>
+<div class="dash-act-head"><p class="dash-eyebrow" aria-hidden="true">Needs Your Action</p>{{if .Scope}}<p class="dash-scope">{{.Scope}}</p>{{end}}</div>
 <h3>{{.Title}}</h3>
 {{if or .What .Risk}}<div class="dash-pair">
-{{if .What}}<p class="dash-box"><strong>What happened:</strong> {{.What}}</p>
-{{end}}{{if .Risk}}<p class="dash-box"><strong>Is data at risk?</strong> {{.Risk}}</p>
+{{if .What}}<p class="dash-box"><strong>What Happened:</strong> {{.What}}</p>
+{{end}}{{if .Risk}}<p class="dash-box"><strong>Is Data At Risk?</strong> {{.Risk}}</p>
 {{end}}</div>
 {{end}}{{if .Steps}}<ol class="dash-steps">
 {{range .Numbered}}<li><strong aria-hidden="true">Step {{.N}}:</strong> {{.Text}}</li>
 {{end}}</ol>
-{{end}}{{if or .Code .Run}}<div class="dash-act-foot dash-code">{{if .Code}}<span>Fault code {{.Code}}</span>{{end}}{{if .Run}} <a class="btn-link" href="{{.Run}}">See the backup details</a>{{end}}</div>
+{{end}}{{if or .Code .Run}}<div class="dash-act-foot dash-code">{{if .Code}}<span>Fault Code {{.Code}}</span>{{end}}{{if .Run}} <a class="btn-link" href="{{.Run}}">See The Backup Details</a>{{end}}</div>
 {{end}}</article>
-{{end}}{{if .More}}<p><a href="/decisions">See all problems</a></p>
+{{end}}{{if .More}}<p><a href="/decisions">See All Problems</a></p>
 {{end}}</section>
 {{end}}{{if .Progress}}<section class="card" aria-labelledby="progress-title">
-<h2 id="progress-title">Running now</h2>
+<h2 id="progress-title">Running Now</h2>
 <ul class="dash-progress">
 {{range .Progress}}{{template "dash-progress" .}}{{end}}</ul>
 </section>
@@ -70,13 +70,13 @@
 {{if or .BackupRuns .AuditRuns}}<div class="sr-only"><h2 id="run-title">Destinations</h2></div>
 {{end}}<div class="dash-source">
 <div class="dash-source-top">
-<p class="dash-source-line"><span class="dash-path">{{template "dash-svg" "folder"}}<span>{{range $i, $p := .Map.PathParts}}{{if $i}}<wbr>{{end}}{{$p}}{{end}}</span></span><span>Source</span></p>
-<h2>The main server</h2>
+<p class="dash-source-line"><span class="dash-path">{{template "dash-svg" "folder"}}<span>{{range $i, $p := .Map.PathParts}}{{if $i}}<wbr>{{end}}{{$p}}{{end}}</span></span></p>
+<h2>Main Server</h2>
 {{range .Retired}}<p class="dash-retired">{{.}}</p>
 {{end}}</div>
 <div class="dash-mid">
 <ul class="dash-folders {{.Map.FanClass}}">
-{{range .Map.Sources}}<li class="wire-{{.Wire}}"><div>{{template "dash-svg" "folder"}}<span class="dash-folder"><strong>{{.Name}}</strong>{{if .Note}}<span>{{.Note}}</span>{{end}}</span>{{if .Count}}<span class="dash-count"><span>{{.Count}}</span><span>in the last backup</span></span>{{end}}</div></li>
+{{range .Map.Sources}}<li class="wire-{{.Wire}}"><div>{{template "dash-svg" "folder"}}<span class="dash-folder"><strong>{{.Name}}</strong>{{if .Note}}<span>{{.Note}}</span>{{end}}</span>{{if .Count}}<span class="dash-count"><span>{{.Count}}</span><span>In The Last Backup</span></span>{{end}}</div></li>
 {{end}}</ul>
 <svg class="dash-fan {{.Map.FanClass}}" viewBox="0 0 100 100" preserveAspectRatio="none" fill="none" aria-hidden="true">
 {{range .Map.Fan}}<path class="dash-wire {{.Class}}" d="{{.D}}" vector-effect="non-scaling-stroke"/>
@@ -99,34 +99,33 @@
 <span class="dash-tile">{{template "dash-svg" .Target}}</span>
 <div>
 <h3 class="group-title">{{.Name}}</h3>
-{{if .Place}}<p>{{.Place}}</p>{{end}}
 </div>
 {{template "dash-chip" .Chip}}
 </div>
 {{if .Missing}}<p class="muted">The NAS is not set up. AAM Backup does not copy files to a NAS.</p>
-{{else}}{{if .Progress}}{{if (index .Progress 0).Running}}<p class="dash-run-title">Running now</p>
+{{else}}{{if .Progress}}{{if (index .Progress 0).Running}}<p class="dash-run-title">Running Now</p>
 {{end}}<ul class="dash-progress">
 {{range .Progress}}{{template "dash-progress" .}}{{end}}</ul>
 {{end}}<dl class="dash-facts">
 {{if .Off}}<div><dt>Status</dt><dd>{{.OffText}}</dd></div>
-{{end}}{{if .LastGood}}<div><dt>Last good backup</dt><dd>{{.LastGood}}</dd></div>
-{{end}}{{if .Next}}<div><dt>Next backup</dt><dd>{{.Next}}</dd></div>
+{{end}}{{if .LastGood}}<div><dt>Last Good Backup</dt><dd>{{.LastGood}}</dd></div>
+{{end}}{{if .Next}}<div><dt>Next Backup</dt><dd>{{.Next}}</dd></div>
 {{end}}</dl>
 {{if .ShowRows}}{{template "dash-rows" .}}{{end}}<div class="dash-card-foot">
 <details>
-<summary>More details {{template "dash-svg" "down"}}</summary>
+<summary>More Details {{template "dash-svg" "down"}}</summary>
 <div class="dash-more">
-{{if not .ShowRows}}{{template "dash-rows" .}}{{end}}<p>{{if .Check}}Last weekly check: {{.Check}}{{else}}No weekly check yet.{{end}}</p>
+{{if not .ShowRows}}{{template "dash-rows" .}}{{end}}<p>{{if .Check}}Last Weekly Check: {{.Check}}{{else}}No weekly check yet.{{end}}</p>
 </div>
 </details>
 {{if or .Backup .Verify}}<div class="actions">
 {{if .Backup}}<form method="post" action="/trigger/backup" class="inline">
 <input type="hidden" name="target" value="{{.Target}}">
-<button type="submit">Run backup now</button>
+<button type="submit">Run Backup Now</button>
 </form>
 {{end}}{{if .Verify}}<form method="post" action="/trigger/weekly_audit" class="inline">
 <input type="hidden" name="target" value="{{.Target}}">
-<button type="submit" class="btn-secondary">Verify now</button>
+<button type="submit" class="btn-secondary">Verify Now</button>
 </form>
 {{end}}</div>
 {{end}}</div>
@@ -135,7 +134,7 @@
 </div>
 {{end}}</div>
 {{if .Other}}<div class="card group dash-wide">
-<h2 class="group-title">Open problems</h2>
+<h2 class="group-title">Open Problems</h2>
 <ul class="rows">
 {{range .Other}}<li class="row {{.Colour}}"><span class="row-label">{{.Label}}</span>: <span class="row-text">{{.Text}}</span></li>
 {{end}}</ul>
@@ -143,7 +142,7 @@
 {{end}}</section>
 <section class="card" aria-labelledby="week-title">
 <div class="page-head">
-<h2 id="week-title">This week</h2>
+<h2 id="week-title">This Week</h2>
 <p class="muted">{{.Week.Range}}</p>
 </div>
 <table class="dash-week">
@@ -153,7 +152,7 @@
 <tbody>
 {{range $row := .Week.Rows}}<tr>
 <th scope="row">{{$row.Label}}</th>
-{{range $row.Cells}}<td{{if .Day.Today}} class="dash-today"{{end}}><a href="{{$row.Href}}"><span class="dash-day">{{.Day.Short}} {{.Day.Date}}</span>{{if .Chip.Word}}{{template "dash-chip" .Chip}}{{else if .Day.Future}}<span class="status-chip">Not yet</span>{{else}}<span><span aria-hidden="true">—</span><span class="sr-only">No result</span></span>{{end}}</a></td>
+{{range $row.Cells}}<td{{if .Day.Today}} class="dash-today"{{end}}><a href="{{$row.Href}}"><span class="dash-day">{{.Day.Short}} {{.Day.Date}}</span>{{if .Chip.Word}}{{template "dash-chip" .Chip}}{{else if .Day.Future}}<span class="status-chip">Not Yet</span>{{else}}<span><span aria-hidden="true">—</span><span class="sr-only">No result</span></span>{{end}}</a></td>
 {{end}}</tr>
 {{end}}</tbody>
 </table>
@@ -161,25 +160,25 @@
 <div class="dash-bottom">
 <section class="card" aria-labelledby="recent-title">
 <div class="page-head">
-<h2 id="recent-title">Last backups &amp; weekly check</h2>
-<a class="dash-all" href="/runs">See all backups</a>
+<h2 id="recent-title">Last Backups &amp; Weekly Check</h2>
+<a class="dash-all" href="/runs">See All Backups</a>
 </div>
 {{if .Recent}}<ul class="dash-recent">
 {{range .Recent}}<li><span class="dash-mark {{.Chip.Tone}}">{{template "dash-icon" .Chip.Icon}}<span class="sr-only">{{.Chip.Word}}</span></span><a href="{{.Href}}"><strong>{{.Who}}</strong> — {{.Text}}</a><span class="dash-when">{{.When}}</span></li>
 {{end}}</ul>
 {{else}}<p class="muted">No backups yet.</p>
-{{end}}{{if .CheckLine}}<p class="dash-check">{{template "dash-svg" "check"}}<span>Last weekly check · {{.CheckLine}}</span></p>
+{{end}}{{if .CheckLine}}<p class="dash-check">{{template "dash-svg" "check"}}<span>Last Weekly Check · {{.CheckLine}}</span></p>
 {{end}}</section>
 <section class="card dash-reports" aria-labelledby="reports-title">
 <h2 id="reports-title">Reports</h2>
 <ul>
-{{with .Weekly}}<li><a class="btn-link" href="/reports/weekly/{{.ID}}.html" target="_blank" rel="noopener" title="{{.Label}}">Open the weekly report {{template "dash-svg" "open"}}</a></li>
-<li><a class="btn-link" href="/reports/weekly/{{.ID}}.csv" title="{{.Label}}">Download the weekly CSV file {{template "dash-svg" "load"}}</a></li>
-{{end}}{{with .Monthly}}<li><a class="btn-link" href="/reports/monthly/{{.ID}}.html" target="_blank" rel="noopener" title="{{.Label}}">Open the monthly report {{template "dash-svg" "open"}}</a></li>
-<li><a class="btn-link" href="/reports/monthly/{{.ID}}.csv" title="{{.Label}}">Download the monthly CSV file {{template "dash-svg" "load"}}</a></li>
-{{end}}<li><a class="btn-link" href="/reports">See all reports {{template "dash-svg" "open"}}</a></li>
+{{with .Weekly}}<li><a class="btn-link" href="/reports/weekly/{{.ID}}.html" target="_blank" rel="noopener" title="{{.Label}}">Open The Weekly Report {{template "dash-svg" "open"}}</a></li>
+<li><a class="btn-link" href="/reports/weekly/{{.ID}}.csv" title="{{.Label}}">Download The Weekly CSV File {{template "dash-svg" "load"}}</a></li>
+{{end}}{{with .Monthly}}<li><a class="btn-link" href="/reports/monthly/{{.ID}}.html" target="_blank" rel="noopener" title="{{.Label}}">Open The Monthly Report {{template "dash-svg" "open"}}</a></li>
+<li><a class="btn-link" href="/reports/monthly/{{.ID}}.csv" title="{{.Label}}">Download The Monthly CSV File {{template "dash-svg" "load"}}</a></li>
+{{end}}<li><a class="btn-link" href="/reports">See All Reports {{template "dash-svg" "open"}}</a></li>
 </ul>
 </section>
 </div>
-<footer class="muted">AAM Backup {{.Version}} · Last updated {{.Updated}}</footer>
+<footer class="muted">AAM Backup {{.Version}} · Last Updated {{.Updated}}</footer>
 {{end}}

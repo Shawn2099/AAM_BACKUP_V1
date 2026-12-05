@@ -38,7 +38,7 @@ func settingsSecretHandler(d ServerDeps) http.Handler {
 				Title:    "AAM Backup could not read the form",
 				Lines:    []string{"Reload the settings page. Then try again."},
 				LinkHref: "/settings",
-				LinkText: "Back to settings",
+				LinkText: "Back To Settings",
 			})
 			return
 		}
@@ -61,7 +61,7 @@ func settingsSecretHandler(d ServerDeps) http.Handler {
 				Title:    "AAM Backup cannot set this item here",
 				Lines:    []string{"This page sets only the Gmail app password, the NAS password and the Google Cloud key."},
 				LinkHref: "/settings",
-				LinkText: "Back to settings",
+				LinkText: "Back To Settings",
 			})
 			return
 		}
