@@ -1,7 +1,8 @@
 package cli_test
 
 // ---------------------------------------------------------------------------
-// M5-C16 CLI tests: `aam set-password admin|viewer [--clear]`.
+// M5-C16 CLI tests: `aam set-password admin [--name]`. P281 removed the viewer role from this verb: it now exits 2
+// and changes nothing. The old User login (settings viewer_hash) is seeded through the store where a test needs it.
 // Spec: 22 s6.6 (steps 1-4), 22 s3 (store ModeTool, password.Hash/Verify/CheckNew), 22 s6.1 (dispatch,
 // usage exit 2, -h exit 0, elevation exit 3, newer database exit 6 with Event Log 191), 22 s11 (no
 // secret on any output, in argv or in a log), 22 s4 (admin_hash and viewer_hash settings), 17 s6.11 and
@@ -14,10 +15,12 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"aam/internal/cli"
@@ -131,6 +134,65 @@ func spVerifies(t *testing.T, phc, pw string) bool {
 	return ok
 }
 
+// spSeedViewer writes the old User login (settings viewer_hash) as the dashboard stores it; "" clears it.
+func spSeedViewer(t *testing.T, p paths.Paths, pw string) {
+	t.Helper()
+	h := ""
+	if pw != "" {
+		var err error
+		if h, err = password.Hash(pw, rand.Reader); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db := spOpen(t, p)
+	defer db.Close()
+	if err := db.SetSetting(context.Background(), store.KeyViewerHash, h); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func spOpen(t *testing.T, p paths.Paths) *store.DB {
+	t.Helper()
+	db, _, err := store.Open(context.Background(), store.OpenOptions{Mode: store.ModeTool, Root: p.Root})
+	if err != nil {
+		t.Fatalf("store.Open(tool): %v", err)
+	}
+	return db
+}
+
+// spUsers returns every users row.
+func spUsers(t *testing.T, p paths.Paths) []store.User {
+	t.Helper()
+	db := spOpen(t, p)
+	defer db.Close()
+	users, err := db.ListUsers(context.Background(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return users
+}
+
+// spNoUserPassword is the whole answer of the removed viewer role (P281).
+const spNoUserPassword = "There is no User password. The Admin makes and resets users on the Users page."
+
+// spWantViewerRefused asserts the P281 answer: exit 2, that message only, no prompt, nothing written.
+func spWantViewerRefused(t *testing.T, p paths.Paths, args ...string) {
+	t.Helper()
+	viewer, admin, users := spSetting(t, p, store.KeyViewerHash), spSetting(t, p, store.KeyAdminHash), len(spUsers(t, p))
+	// The stdin holds a valid pair. The refusal must not read it.
+	r := spSet(t, p, spDouble(spPWViewer), args...)
+	if r.code != cli.ExitUsage {
+		t.Fatalf("set-password %v code=%d, want %d (stderr=%q)", args, r.code, cli.ExitUsage, r.stderr)
+	}
+	if strings.TrimSpace(r.stderr) != spNoUserPassword || r.stdout != "" {
+		t.Errorf("set-password %v: stdout=%q stderr=%q, want only %q", args, r.stdout, r.stderr, spNoUserPassword)
+	}
+	if spSetting(t, p, store.KeyViewerHash) != viewer || spSetting(t, p, store.KeyAdminHash) != admin || len(spUsers(t, p)) != users {
+		t.Errorf("set-password %v changed a login or a user", args)
+	}
+	spAssertNoSecret(t, p.Root, spPWViewer, r.stdout, r.stderr)
+}
+
 // spFingerprint is the session fingerprint of the two stored hashes (03 s10.9, 17).
 func spFingerprint(t *testing.T, p paths.Paths) string {
 	t.Helper()
@@ -238,27 +300,13 @@ func TestCLI_SetPassword_AdminFirstSetup(t *testing.T) {
 	spAssertNoSecret(t, p.Root, spPWAdmin, r.stdout, r.stderr)
 }
 
-// 22 s6.6 step 3 and 4 for the viewer role: the viewer hash is stored and the admin hash is unchanged.
-func TestCLI_SetPassword_ViewerSetAfterAdmin(t *testing.T) {
+// P281: there is no User password on the command line. `set-password viewer` exits 2 and changes nothing, with the
+// Admin set up or not.
+func TestCLI_SetPassword_ViewerRefused(t *testing.T) {
 	p := spFixture(t)
+	spWantViewerRefused(t, p, "viewer")
 	spMustSet(t, p, "admin", spPWAdmin)
-	adminBefore := spSetting(t, p, store.KeyAdminHash)
-
-	r := spSet(t, p, spDouble(spPWViewer), "viewer")
-	if r.code != cli.ExitOK {
-		t.Fatalf("set-password viewer code=%d, want 0 (stderr=%q)", r.code, r.stderr)
-	}
-	if !strings.Contains(r.stdout, "Password saved.") {
-		t.Errorf("stdout %q lacks 'Password saved.'", r.stdout)
-	}
-	viewer := spSetting(t, p, store.KeyViewerHash)
-	if !strings.HasPrefix(viewer, spPWHashPrefix) || !spVerifies(t, viewer, spPWViewer) {
-		t.Errorf("viewer_hash does not hold an Argon2id hash of the viewer password")
-	}
-	if got := spSetting(t, p, store.KeyAdminHash); got != adminBefore {
-		t.Error("admin_hash changed by a viewer set")
-	}
-	spAssertNoSecret(t, p.Root, spPWViewer, r.stdout, r.stderr)
+	spWantViewerRefused(t, p, "viewer")
 }
 
 // 22 s6.6 step 1 and 22 s6.1 step 4: the role is required and must be admin or viewer. An unknown role,
@@ -317,62 +365,39 @@ func TestCLI_SetPassword_ClearOnlyForViewer(t *testing.T) {
 	}
 }
 
-// 22 s6.6 step 2: `viewer --clear` stores an empty viewer_hash, prints "Viewer password removed.", exits 0,
-// reads no prompt and changes the session fingerprint. Both flag positions work: the spec form has the
-// flag after the role, and the Go flag package stops at the first positional argument.
-func TestCLI_SetPassword_ViewerClear(t *testing.T) {
+// P281: `viewer --clear` is refused like `viewer`, in both flag positions: the stored login stays and the session
+// fingerprint does not change.
+func TestCLI_SetPassword_ViewerClearRefused(t *testing.T) {
 	forms := [][]string{{"viewer", "--clear"}, {"--clear", "viewer"}}
 	for _, form := range forms {
 		t.Run(strings.Join(form, " "), func(t *testing.T) {
 			p := spFixture(t)
 			spMustSet(t, p, "admin", spPWAdmin)
-			spMustSet(t, p, "viewer", spPWViewer)
+			spSeedViewer(t, p, spPWViewer)
 			fpBefore := spFingerprint(t, p)
-
-			// The stdin holds a valid pair. A clear must not read it.
-			r := spRun(t, p, spDouble(spPWViewer), true, append([]string{"set-password"}, form...)...)
-			if r.code != cli.ExitOK {
-				t.Fatalf("code=%d, want 0 (stderr=%q)", r.code, r.stderr)
+			spWantViewerRefused(t, p, form...)
+			if !spVerifies(t, spSetting(t, p, store.KeyViewerHash), spPWViewer) {
+				t.Error("the stored User login changed")
 			}
-			if !strings.Contains(r.stdout, "Viewer password removed.") {
-				t.Errorf("stdout %q lacks 'Viewer password removed.'", r.stdout)
-			}
-			if combined := r.stdout + r.stderr; strings.Contains(combined, "New password:") || strings.Contains(combined, "Repeat:") {
-				t.Errorf("a clear asked for a new password: %q", combined)
-			}
-			if v := spSetting(t, p, store.KeyViewerHash); v != "" {
-				t.Errorf("viewer_hash = %q after clear, want empty", v)
-			}
-			if !spVerifies(t, spSetting(t, p, store.KeyAdminHash), spPWAdmin) {
-				t.Error("admin password changed by a viewer clear")
-			}
-			if fpAfter := spFingerprint(t, p); fpAfter == fpBefore {
-				t.Error("session fingerprint unchanged after clearing the viewer password (17 s10.9)")
+			if spFingerprint(t, p) != fpBefore {
+				t.Error("session fingerprint changed by a refused clear")
 			}
 		})
 	}
 }
 
-// 22 s6.6 step 2 on a fresh install: clearing a viewer password that was never set is still exit 0.
+// P281 on a fresh install: the refusal does not depend on a stored User password.
 func TestCLI_SetPassword_ViewerClearWhenNeverSet(t *testing.T) {
 	p := spFixture(t)
-	r := spSet(t, p, "", "viewer", "--clear")
-	if r.code != cli.ExitOK {
-		t.Fatalf("code=%d, want 0 (stderr=%q)", r.code, r.stderr)
-	}
-	if v := spSetting(t, p, store.KeyViewerHash); v != "" {
-		t.Errorf("viewer_hash = %q, want empty", v)
-	}
+	spWantViewerRefused(t, p, "viewer", "--clear")
 }
 
-// 22 s6.6 step 3 and password.CheckNew: once the viewer is cleared its hash is empty and cannot match,
-// so the old viewer password is allowed again for the admin.
+// 22 s6.6 step 3 and password.CheckNew: a cleared User login is empty and cannot match, so the old User password
+// is allowed again for the Admin.
 func TestCLI_SetPassword_ClearedViewerDoesNotBlockAdmin(t *testing.T) {
 	p := spFixture(t)
-	spMustSet(t, p, "viewer", spPWAdmin)
-	if r := spSet(t, p, "", "viewer", "--clear"); r.code != cli.ExitOK {
-		t.Fatalf("viewer --clear code=%d (stderr=%q)", r.code, r.stderr)
-	}
+	spSeedViewer(t, p, spPWAdmin)
+	spSeedViewer(t, p, "")
 	r := spSet(t, p, spDouble(spPWAdmin), "admin")
 	if r.code != cli.ExitOK {
 		t.Fatalf("admin set with the cleared viewer's old password: code=%d, want 0 (stderr=%q)", r.code, r.stderr)
@@ -403,11 +428,11 @@ func TestCLI_SetPassword_MismatchRefused(t *testing.T) {
 	}
 
 	r = spSet(t, p, spPWViewer+"\n"+spPWAdmin+"\n", "viewer")
-	if r.code != cli.ExitFail {
-		t.Fatalf("mismatch viewer code=%d, want %d (stderr=%q)", r.code, cli.ExitFail, r.stderr)
+	if r.code != cli.ExitUsage {
+		t.Fatalf("viewer code=%d, want %d (stderr=%q)", r.code, cli.ExitUsage, r.stderr)
 	}
 	if v := spSetting(t, p, store.KeyViewerHash); v != "" {
-		t.Errorf("viewer_hash written by a mismatched entry: %q", v)
+		t.Errorf("viewer_hash written by a refused role: %q", v)
 	}
 	spAssertNoSecret(t, p.Root, spPWViewer, r.stdout, r.stderr)
 }
@@ -462,7 +487,7 @@ func TestCLI_SetPassword_CheckNewRules(t *testing.T) {
 func TestCLI_SetPassword_EqualToOtherRoleRefused(t *testing.T) {
 	t.Run("admin equal to viewer", func(t *testing.T) {
 		p := spFixture(t)
-		spMustSet(t, p, "viewer", spPWViewer)
+		spSeedViewer(t, p, spPWViewer)
 		r := spSet(t, p, spDouble(spPWViewer), "admin")
 		if r.code != cli.ExitFail {
 			t.Fatalf("code=%d, want %d (stderr=%q)", r.code, cli.ExitFail, r.stderr)
@@ -481,8 +506,8 @@ func TestCLI_SetPassword_EqualToOtherRoleRefused(t *testing.T) {
 		p := spFixture(t)
 		spMustSet(t, p, "admin", spPWAdmin)
 		r := spSet(t, p, spDouble(spPWAdmin), "viewer")
-		if r.code != cli.ExitFail {
-			t.Fatalf("code=%d, want %d (stderr=%q)", r.code, cli.ExitFail, r.stderr)
+		if r.code != cli.ExitUsage {
+			t.Fatalf("code=%d, want %d (stderr=%q)", r.code, cli.ExitUsage, r.stderr)
 		}
 		if r.stderr == "" {
 			t.Error("refusal gave no message on stderr")
@@ -552,7 +577,7 @@ func TestCLI_SetPassword_SpacesKeptAndCRLFStripped(t *testing.T) {
 // valid admin set on the next run succeeds. Guards against a refusal that leaves the verb in a bad state.
 func TestCLI_SetPassword_RefusalThenValidRetry(t *testing.T) {
 	p := spFixture(t)
-	spMustSet(t, p, "viewer", spPWViewer)
+	spSeedViewer(t, p, spPWViewer)
 	if r := spSet(t, p, spDouble(spPWViewer), "admin"); r.code != cli.ExitFail {
 		t.Fatalf("admin equal to viewer code=%d, want %d", r.code, cli.ExitFail)
 	}
@@ -582,7 +607,7 @@ func TestCLI_SetPassword_ChangeChangesSessionFingerprint(t *testing.T) {
 // they were, for both the set and the clear.
 func TestCLI_SetPassword_NotElevatedWritesNothing(t *testing.T) {
 	p := spFixture(t)
-	spMustSet(t, p, "viewer", spPWViewer)
+	spSeedViewer(t, p, spPWViewer)
 	viewerBefore := spSetting(t, p, store.KeyViewerHash)
 
 	r := spRun(t, p, spDouble(spPWAdmin), false, "set-password", "admin")
@@ -694,5 +719,163 @@ func TestCLI_SetPassword_HelpExitsZero(t *testing.T) {
 	}
 	if !strings.Contains(r.stdout, "set-password") {
 		t.Errorf("usage on stdout %q does not name the verb", r.stdout)
+	}
+}
+
+// P281: the verb makes the Admin row, mirrors admin_hash, records who did it, and prints the name, never the
+// password. --name names a new Admin and renames the stored one; without it the name stays.
+func TestCLI_SetPassword_AdminRowNameAndAudit(t *testing.T) {
+	p := spFixture(t)
+	for i, step := range []struct {
+		args []string
+		pw   string
+		name string
+	}{
+		{[]string{"admin"}, spPWAdmin, "Admin"},
+		{[]string{"--name", "Anil Kumar", "admin"}, spPWViewer, "Anil Kumar"},
+		{[]string{"admin"}, spPWAdmin, "Anil Kumar"},
+		{[]string{"admin", "--name=Meera"}, spPWViewer, "Meera"},
+	} {
+		r := spSet(t, p, spDouble(step.pw), step.args...)
+		if r.code != cli.ExitOK {
+			t.Fatalf("step %d: code=%d (stderr=%q)", i, r.code, r.stderr)
+		}
+		if !strings.Contains(r.stdout, "The name of the Admin is "+step.name+".") {
+			t.Errorf("step %d: stdout %q does not name %q", i, r.stdout, step.name)
+		}
+		users := spUsers(t, p)
+		if len(users) != 1 || users[0].Role != store.RoleAdmin || users[0].Name != step.name {
+			t.Fatalf("step %d: users %+v", i, users)
+		}
+		if users[0].Hash != spSetting(t, p, store.KeyAdminHash) || !spVerifies(t, users[0].Hash, step.pw) {
+			t.Errorf("step %d: the Admin row and admin_hash differ or do not verify", i)
+		}
+		spAssertNoSecret(t, p.Root, step.pw, r.stdout, r.stderr)
+	}
+	if u := spUsers(t, p); u[0].Epoch != 4 {
+		t.Errorf("epoch = %d after one create and three new passwords, want 4", u[0].Epoch)
+	}
+	db := spOpen(t, p)
+	defer db.Close()
+	events, err := db.ListAudit(context.Background(), store.AuditFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := map[string]int{}
+	for _, e := range events {
+		count[e.Action]++
+		if e.ActorKind != store.ActorCLI || e.ActorName != `HOST\admin` || strings.Contains(e.Detail, "argon2") {
+			t.Errorf("event %+v", e)
+		}
+	}
+	if count[store.ActionUserCreate] != 1 || count[store.ActionUserPassword] != 3 || count[store.ActionUserRename] != 2 {
+		t.Errorf("audit actions %v", count)
+	}
+}
+
+// The password must not be the Admin's name, in any case; a bad --name is a usage error; a User's name is taken.
+// Nothing is stored in any of them.
+func TestCLI_SetPassword_NameRules(t *testing.T) {
+	p := spFixture(t)
+	for _, tc := range []struct {
+		args []string
+		pw   string
+		code int
+	}{
+		{[]string{"admin", "--name", "Anil Kumar Nair"}, "anil KUMAR nair", cli.ExitFail},
+		{[]string{"admin", "--name", "a@b"}, spPWAdmin, cli.ExitUsage},
+		{[]string{"admin", "--name"}, spPWAdmin, cli.ExitUsage},
+		{[]string{"admin", "--name="}, spPWAdmin, cli.ExitUsage},
+	} {
+		r := spSet(t, p, spDouble(tc.pw), tc.args...)
+		if r.code != tc.code || r.stderr == "" {
+			t.Errorf("%v: code=%d, want %d (stderr=%q)", tc.args, r.code, tc.code, r.stderr)
+		}
+		if len(spUsers(t, p)) != 0 || spSetting(t, p, store.KeyAdminHash) != "" {
+			t.Errorf("%v stored something", tc.args)
+		}
+	}
+	db := spOpen(t, p)
+	_, err := db.CreateUser(context.Background(), store.NewUser{Name: "Meera", Role: store.RoleUser, Hash: "x"},
+		store.Actor{Kind: store.ActorSystem})
+	_ = db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := spSet(t, p, spDouble(spPWAdmin), "admin", "--name", "meera")
+	if r.code != cli.ExitFail || !strings.Contains(r.stderr, "a user has this name") || spSetting(t, p, store.KeyAdminHash) != "" {
+		t.Errorf("a User's name for the Admin: code=%d stderr=%q", r.code, r.stderr)
+	}
+}
+
+// P281: `aam users` lists name, role and last login, shows no hash and changes nothing.
+func TestCLI_Users(t *testing.T) {
+	p := spFixture(t)
+	r := spRun(t, p, "", true, "users")
+	if r.code != cli.ExitOK || !strings.Contains(r.stdout, "There are no users.") {
+		t.Fatalf("no users: code=%d stdout=%q stderr=%q", r.code, r.stdout, r.stderr)
+	}
+	spMustSet(t, p, "admin", spPWAdmin)
+	db := spOpen(t, p)
+	u, err := db.CreateUser(context.Background(), store.NewUser{Name: "Meera", Role: store.RoleUser, Hash: "secret-hash-value"},
+		store.Actor{Kind: store.ActorSystem})
+	if err == nil {
+		err = db.TouchLastLogin(context.Background(), u.ID, time.Date(2026, 12, 5, 3, 40, 0, 0, time.UTC))
+	}
+	_ = db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := spUsers(t, p)
+	r = spRun(t, p, "", true, "users")
+	if r.code != cli.ExitOK {
+		t.Fatalf("code=%d (stderr=%q)", r.code, r.stderr)
+	}
+	var lines []string
+	for _, l := range strings.Split(strings.TrimSpace(r.stdout), "\n") {
+		lines = append(lines, strings.Join(strings.Fields(l), " "))
+	}
+	want := []string{"Name Role Last Login", "Admin Admin Never", "Meera User 5 Dec 2026 09:10"}
+	if strings.Join(lines, "|") != strings.Join(want, "|") {
+		t.Errorf("output %q, want %q", lines, want)
+	}
+	if strings.Contains(r.stdout, "argon2") || strings.Contains(r.stdout, "secret-hash-value") {
+		t.Errorf("a hash is shown: %q", r.stdout)
+	}
+	if after := spUsers(t, p); len(after) != len(before) || after[0].Epoch != before[0].Epoch {
+		t.Errorf("aam users changed the table")
+	}
+	if r := spRun(t, p, "", true, "users", "extra"); r.code != cli.ExitUsage {
+		t.Errorf("extra argument: code=%d", r.code)
+	}
+	if r := spRun(t, p, "", false, "users"); r.code != cli.ExitNotElevated {
+		t.Errorf("not elevated: code=%d", r.code)
+	}
+}
+
+// A database that the service did not upgrade yet: both verbs say what to do.
+func TestCLI_Users_NotMigrated(t *testing.T) {
+	base := t.TempDir()
+	p := paths.New(filepath.Join(base, "root"), filepath.Join(base, "bin"))
+	if err := p.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	first, err := os.ReadFile("../store/migrations/001_init.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, _, err := store.OpenWithMigrations(context.Background(), store.OpenOptions{Mode: store.ModeCreate, Root: p.Root},
+		fstest.MapFS{"001_init.sql": {Data: first}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"users"}, {"set-password", "admin"}} {
+		r := spRun(t, p, spDouble(spPWAdmin), true, args...)
+		if r.code != cli.ExitFail || !strings.Contains(r.stderr, "Start the AAM Backup service once, then run this command again.") {
+			t.Errorf("%v: code=%d stderr=%q", args, r.code, r.stderr)
+		}
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"aam/internal/core/guard"
 	"aam/internal/password"
 	"aam/internal/secrets"
+	"aam/internal/store"
 )
 
 // Answers holds the installer's JSON answers file (03 s10.8).
@@ -44,10 +45,12 @@ type Answers struct {
 	GCSKeyJSON string `json:"gcs_key_json"`
 	GCSKeyFile string `json:"gcs_key_file"`
 
-	// Dashboard passwords, plain values like smtp_password. Install stores only their hashes (settings
-	// admin_hash and viewer_hash, as `aam set-password` does); the values are never written to config.toml,
-	// a log or the report. Both are optional; the viewer login exists only when viewer_password is set.
+	// Dashboard passwords, plain values like smtp_password. Install stores only their hashes (the users table,
+	// and settings admin_hash and viewer_hash for the sign-in page); the values are never written to
+	// config.toml, a log or the report. admin_password sets the Admin (made when there is none); admin_name
+	// gives the Admin's name (P281). viewer_password is deprecated and still accepted: it sets the user "User".
 	AdminPassword  string `json:"admin_password"`
+	AdminName      string `json:"admin_name"`
 	ViewerPassword string `json:"viewer_password"`
 
 	// NAS leg (optional). An empty nas_path means no NAS; every other nas_* field then must be empty too.
@@ -186,6 +189,14 @@ func (a Answers) validateSecrets() error {
 	if a.NASPassword != "" {
 		if err := secrets.ValidateNASPassword(a.NASPassword); err != nil {
 			return fmt.Errorf("setup: nas_password: %w", err)
+		}
+	}
+	if a.AdminName != "" {
+		if _, err := password.CheckUserName(a.AdminName); err != nil {
+			return fmt.Errorf("setup: AAM Backup does not accept admin_name: %w", err)
+		}
+		if a.ViewerPassword != "" && password.NameKey(a.AdminName) == password.NameKey(store.DefaultUserName) {
+			return errors.New(`setup: admin_name must not be "User" when the answers have viewer_password`)
 		}
 	}
 	if a.AdminPassword != "" {

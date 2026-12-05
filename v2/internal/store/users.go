@@ -25,6 +25,12 @@ const (
 	RoleUser  = "user"
 )
 
+// Names of the users the upgrade and the installer make.
+const (
+	DefaultAdminName = "Admin"
+	DefaultUserName  = "User"
+)
+
 // Audit actions of the user changes.
 const (
 	ActionUserCreate   = "user.create"
@@ -333,4 +339,29 @@ func (d *DB) TouchLastLogin(ctx context.Context, id int64, at time.Time) error {
 		}
 		return err
 	})
+}
+
+// SaveAdmin sets the Admin's password: it makes the Admin when there is none, else it stores the new hash and,
+// when name is not empty, renames the Admin. An empty name for a new Admin is "Admin". It returns the Admin as
+// stored. `aam set-password admin` and the installer use it.
+func (tx *Tx) SaveAdmin(ctx context.Context, name, hash string, by Actor) (User, error) {
+	admin, err := tx.ActiveAdmin(ctx)
+	if errors.Is(err, ErrNotFound) {
+		if name == "" {
+			name = DefaultAdminName
+		}
+		return tx.CreateUser(ctx, NewUser{Name: name, Role: RoleAdmin, Hash: hash}, by)
+	}
+	if err != nil {
+		return User{}, err
+	}
+	if name != "" {
+		if err := tx.RenameUser(ctx, admin.ID, name, by); err != nil {
+			return User{}, err
+		}
+	}
+	if err := tx.SetUserPassword(ctx, admin.ID, hash, false, by); err != nil {
+		return User{}, err
+	}
+	return userByIDQ(ctx, tx.tx, admin.ID)
 }

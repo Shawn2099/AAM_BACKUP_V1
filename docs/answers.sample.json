@@ -19,6 +19,7 @@
   "gcs_key_json": "",
   "gcs_key_file": "C:\\aam_stage\\gcs-key.json",
   "admin_password": "REPLACE-admin-password",
+  "admin_name": "",
   "viewer_password": "",
   "nas_path": "\\\\nas-server\\backup\\main",
   "nas_username": "nas-server\\aambackup",
