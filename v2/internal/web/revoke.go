@@ -12,6 +12,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"sort"
 	"sync"
 	"time"
 
@@ -69,6 +70,9 @@ func updateRevoked(ctx context.Context, db *store.DB, now time.Time, change func
 			changed = true
 		}
 	}
+	if capRevoked(set) {
+		changed = true
+	}
 	if !changed {
 		return nil
 	}
@@ -77,6 +81,31 @@ func updateRevoked(ctx context.Context, db *store.DB, now time.Time, change func
 		return err
 	}
 	return db.SetSetting(ctx, store.KeyWebRevokedSessions, string(b))
+}
+
+// maxRevoked is the most entries the revoked set keeps (#80 L4). Only a logged-in user can add one, and an entry
+// ends with its cookie after 12 hours, so the cap is never reached in normal use.
+const maxRevoked = 1000
+
+// capRevoked drops the entries that expire soonest until at most maxRevoked are left, and reports whether it did.
+func capRevoked(set revokedSessions) bool {
+	if len(set) <= maxRevoked {
+		return false
+	}
+	ids := make([]string, 0, len(set))
+	for id := range set {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool {
+		if set[ids[i]] != set[ids[j]] {
+			return set[ids[i]] < set[ids[j]]
+		}
+		return ids[i] < ids[j]
+	})
+	for _, id := range ids[:len(set)-maxRevoked] {
+		delete(set, id)
+	}
+	return true
 }
 
 // revokeSession adds the cookie value to the revoked set until its cookie would expire (issued + SessionMaxAge).

@@ -241,7 +241,7 @@ func statusPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now ti
 		layoutData: layoutData{Title: "Status", Nav: navFor(role), Refresh: statusRefresh},
 		Admin:      role == roleAdmin,
 		Done:       DoneMessage(done),
-		Banners:    BuildBanners(BannerInput{Settings: settings}, log),
+		Banners:    BuildBanners(BannerInput{Settings: settings, CertNotice: CertNotice()}, log),
 		Hero:       hero.Hero,
 		Groups:     heroGroups(hero.Rows),
 		HeroClass:  string(worst),

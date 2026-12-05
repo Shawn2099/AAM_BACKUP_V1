@@ -44,7 +44,6 @@ const (
 )
 
 const (
-	defaultRestoreRoot  = `C:\Restored` // production default, spec 03 s8
 	stampLayout         = "20060102-150405"
 	restoreLogSuffix    = ".restore-log"
 	maxInvalid          = 5              // invalid answers per prompt before exit 1 (spec 23 s5)
@@ -82,6 +81,20 @@ type WinOps interface {
 	AccountSID(account string) (string, error)
 	CurrentUser() string
 	NotifyConsoleClose(fn func()) (stop func())
+}
+
+// DefaultRoot is the folder restores go into when none is chosen: Restored on the system drive (2.1 B5; spec 03 s8
+// said C:\Restored). SystemDrive is set on every Windows install; C: is the fallback.
+func DefaultRoot() string { return defaultRootFor(os.Getenv("SystemDrive")) }
+
+// defaultRootFor builds the default folder from a SystemDrive value such as "C:". Anything that is not a bare
+// drive letter and colon falls back to C:.
+func defaultRootFor(systemDrive string) string {
+	d := strings.TrimRight(strings.TrimSpace(systemDrive), `\/`)
+	if len(d) != 2 || d[1] != ':' || !((d[0] >= 'A' && d[0] <= 'Z') || (d[0] >= 'a' && d[0] <= 'z')) {
+		d = "C:"
+	}
+	return d + `\Restored`
 }
 
 // Env is the restore input (23 s3). RestoreRoot is a test seam: "" means the production default C:\Restored (03 s8).
@@ -180,7 +193,7 @@ func Run(ctx context.Context, e Env) int {
 		e.Now = time.Now
 	}
 	if e.RestoreRoot == "" {
-		e.RestoreRoot = defaultRestoreRoot
+		e.RestoreRoot = DefaultRoot()
 	}
 	if e.Win == nil {
 		fmt.Fprintln(e.Out, "Restore is not set up correctly.")

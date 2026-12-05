@@ -15,11 +15,13 @@ import (
 	"aam/internal/config"
 	"aam/internal/core/fy"
 	"aam/internal/core/maint"
+	"aam/internal/restore"
 	"aam/internal/store"
 )
 
-// restoreRootDir is the folder the cloud restore copies into (03 s9 RestoreRoot, shown with a trailing \).
-const restoreRootDir = `C:\Restored`
+// restoreRootDir is the folder the cloud restore copies into (03 s9 RestoreRoot, shown with a trailing \): the same
+// folder the restore tool uses (B5).
+func restoreRootDir() string { return restore.DefaultRoot() }
 
 // restoreNASTarget is the target name of the NAS copies in the fy settings keys.
 const restoreNASTarget = "nas"
@@ -53,7 +55,7 @@ func restoreHandler(d ServerDeps) http.Handler {
 		}
 		page := restorePage{
 			layoutData: layoutData{Title: "Restore", Nav: navFor(roleOf(r.Context()))},
-			CloudRoot:  restoreRootDir + `\`,
+			CloudRoot:  restoreRootDir() + `\`,
 		}
 		if cfg.NAS != nil {
 			if err := restoreNASSection(r.Context(), d, log, cfg, clockOf(d)(), &page); err != nil {

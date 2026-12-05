@@ -94,6 +94,7 @@ var varFallbacks = map[string]string{
 	"faults":        "(the list is on the dashboard)",
 	"folder":        "as it was",
 	"folders":       "(the list is on the dashboard)",
+	"port":          "8443",
 }
 
 var byCode map[string]Fault

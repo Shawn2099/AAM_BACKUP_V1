@@ -92,6 +92,8 @@ var expectedFaults = []struct {
 	{"AAM-SVC-02", "Backup service hung while stopping and was killed", KindWarning, false, "service"},
 	{"AAM-SVC-03", "Automatic restart paused (already restarted in the last 24 hours)", KindAction, true, "service"},
 	{"AAM-SVC-04", "Backup service stopped responding and was restarted", KindWarning, false, "service"},
+	// Dashboard (1)
+	{"AAM-WEB-01", "The dashboard cannot start: its port is in use", KindAction, false, "service"},
 	// Tool (4)
 	{"AAM-TOOL-01", "Backup tool version mismatch", KindAction, false, "run_failed"},
 	{"AAM-TOOL-02", "Backup tool stopped making progress and was stopped", KindAction, false, "run_failed"},
@@ -105,8 +107,8 @@ var expectedFaults = []struct {
 
 func TestFLT001_002_003_Catalogue(t *testing.T) {
 	all := All()
-	if len(all) != 69 {
-		t.Fatalf("FLT-001: All() len = %d, want 69", len(all))
+	if len(all) != 70 {
+		t.Fatalf("FLT-001: All() len = %d, want 70", len(all))
 	}
 	byCode := make(map[string]Fault, len(all))
 	for _, f := range all {

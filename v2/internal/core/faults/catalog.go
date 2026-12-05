@@ -516,6 +516,16 @@ var catalog = []Fault{
 		Vars:  nil,
 	},
 
+	// Dashboard
+	{
+		Code: CodeWEB01, Title: "The dashboard cannot start: its port is in use", Kind: KindAction, Status: "(dashboard)", Retry: "no", Class: "service",
+		Who:   []Who{WhoIT},
+		What:  "The dashboard cannot start: port {port} is used by another program.",
+		Risk:  "Your backups are not affected and go on as usual. Only the dashboard is not available.",
+		Steps: []string{"Stop the other program, or change the dashboard port with an answers file, then restart the backup service."},
+		Vars:  []string{"port"},
+	},
+
 	// Service (watchdog)
 	{
 		Code: CodeSVC01, Title: "Backup service stopped and could not be restarted", Kind: KindAction, Critical: true, Status: "(watchdog)", Retry: "no", Class: "service",

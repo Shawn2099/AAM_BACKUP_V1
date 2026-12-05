@@ -292,7 +292,7 @@ func Execute(opts Options, _ []string, r <-chan winsys.ChangeRequest, s chan<- w
 	guard("sched", func() { a.Sched.Run(schedCtx) })
 	guard("runner", func() { _ = a.Runner.Run(workCtx) })
 	if dashOK {
-		guard("web", func() { serveDashboard(webCtx, dash, dashCert, log, sched.TickInterval) })
+		guard("web", func() { serveDashboard(webCtx, dash, dashCert, log, sched.TickInterval, a.dashAlerts(), el, a.dashboardPort) })
 	}
 
 	var exitCode uint32
