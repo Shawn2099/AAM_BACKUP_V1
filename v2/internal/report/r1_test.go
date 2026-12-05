@@ -264,3 +264,69 @@ func TestR1_36_RunShowsEmptyCurrentYear(t *testing.T) {
 		t.Errorf("subject %q: an empty current-year folder must show ATTENTION NEEDED with the empty-year text", m.Subject)
 	}
 }
+
+// #98, report line in whole-folder mode: the newest finished whole-folder night (no year) that found the source and
+// the destination empty adds the status page's amber text, which names no year. In fy mode a row with no year is
+// not the current year and adds nothing (the case above).
+func TestR1_98_WholeFolderEmptySourceReportLine(t *testing.T) {
+	empty := func(id int64, fy string, sched time.Time) store.Run {
+		r := modelRun(id, "scheduled", fy, "SUCCESS", sched)
+		reason := "nothing_to_do"
+		r.StatusReason = &reason
+		return r
+	}
+	n1, n2 := ist(2026, 11, 18, 23, 0), ist(2026, 11, 19, 23, 0)
+	text := modelTargetLabel() + ": " + status.EmptyYearText("")
+	cases := []struct {
+		name string
+		rows []store.Run
+		want bool
+	}{
+		{"newest whole-folder night empty", []store.Run{modelRun(1, "scheduled", "", "SUCCESS", n1), empty(2, "", n2)}, true},
+		{"empty, then a night with files", []store.Run{empty(1, "", n1), modelRun(2, "scheduled", "", "SUCCESS", n2)}, false},
+		{"a leftover year row empty is not the whole folder", []store.Run{modelRun(1, "scheduled", "", "SUCCESS", n1), empty(2, "FY26-27", n2)}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			in := modelHealthy()
+			in.WholeFolder = true
+			in.Targets[0].BackupRows = c.rows
+			m := Build(in)
+			got := false
+			for _, r := range m.BadgeReasons {
+				if r == text {
+					got = true
+				}
+			}
+			if got != c.want {
+				t.Fatalf("reason %q present = %v, want %v (reasons %q)", text, got, c.want, m.BadgeReasons)
+			}
+		})
+	}
+}
+
+// #98 through the real Run: in whole-folder mode a stored SUCCESS nothing_to_do row with no year makes the report
+// ATTENTION NEEDED with the source-folder text (LoadInput passes the mode from the settings).
+func TestR1_98_RunShowsWholeFolderEmptySource(t *testing.T) {
+	env := tempenv.New(t, tempenv.Options{})
+	ctx := context.Background()
+	sched := ist(2026, 11, 18, 23, 0)
+	if err := env.DB.Write(ctx, func(tx *store.Tx) error {
+		reason := "nothing_to_do"
+		_, err := tx.InsertRun(ctx, store.NewRun{Job: "backup", Target: "cloud", FY: "", PassOrder: 0, Trigger: "scheduled",
+			ScheduledFor: sched, Status: "SUCCESS", StatusReason: &reason, AppVersion: runVersion, DetailJSON: "{}", EndedAt: &sched})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := runConfig()
+	cfg.Source.Mode = "whole_drive"
+	s := runSentSender()
+	if st, fault := Run(ctx, runDeps(env, cfg, s), KindWeekly, ist(2026, 11, 23, 8, 0)); st != "SUCCESS" || fault != "" {
+		t.Fatalf("Run = (%q, %q)", st, fault)
+	}
+	m := runOneMail(t, s)
+	if !strings.Contains(m.HTML, "ATTENTION NEEDED") || !strings.Contains(m.HTML, "Nothing to back up yet: the source folder is empty.") {
+		t.Errorf("subject %q: an empty whole-folder source must show ATTENTION NEEDED with the source-folder text", m.Subject)
+	}
+}

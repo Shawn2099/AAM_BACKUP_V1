@@ -150,9 +150,11 @@ type Deps struct {
 	Log     *slog.Logger
 	// Snapshots makes one source snapshot per occurrence (P118). Nil reads the drive itself.
 	Snapshots Snapshotter
-	// OddNames lists the source names ending in a dot or a space under root (P159). The weekly check skips them
-	// with the same exclude list as the nightly rerun (P184). Nil skips nothing.
-	OddNames func(ctx context.Context, root string) ([]rclone.SkipCandidate, error)
+	// OddNames lists the source names under root that the nightly pass skips as bad names (P159, #61, #62): names
+	// ending in a dot or a space or holding a lone surrogate, and on a NAS (nas true) a file with a bare device name
+	// such as NUL. The weekly check skips them with the same exclude list as the nightly rerun (P184); a device name
+	// only when the newest backup pass reported it skipped (P273). Nil skips nothing.
+	OddNames func(ctx context.Context, root string, nas bool) ([]rclone.SkipCandidate, error)
 }
 
 // occSnap is the snapshot of one occurrence, made at the first row that reaches the check.
@@ -427,7 +429,7 @@ func (j *Job) runRow(ctx context.Context, rw RowWriter, t target.Target, cfg *co
 		pass.Folder = plan.Folder.Dest
 	}
 	remote := t.Remote(pass)
-	excludeFile, excludeErr := j.writeOddExclude(ctx, src, runDir, extraExclude)
+	excludeFile, excludeErr := j.writeOddExclude(ctx, row, src, runDir, kind == rclone.KindSMB, extraExclude)
 	if excludeErr != nil {
 		if ctx.Err() != nil {
 			return "", true, j.abandon(ctx, rw, row)
@@ -711,6 +713,26 @@ func toVerifyEntries(in []rclone.CombinedEntry) []verify.Entry {
 	return out
 }
 
+// reportedBadNames is the unsupported_names list (the bad names the pass skipped, as rclone logged them) of the
+// newest finished backup row of row's destination and year. No row, no list or a detail that does not parse gives
+// nil: nothing is known to be skipped, so nothing is kept out of the check on that ground (P273).
+func (j *Job) reportedBadNames(ctx context.Context, row store.Run) ([]string, error) {
+	rows, err := j.d.Store.BackupRowsNewestFirst(ctx, row.Target, row.FY, 1)
+	if err != nil {
+		return nil, fmt.Errorf("newest backup row: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	var d struct {
+		Names []string `json:"unsupported_names"`
+	}
+	if json.Unmarshal([]byte(rows[0].DetailJSON), &d) != nil {
+		return nil, nil
+	}
+	return d.Names, nil
+}
+
 func normKeys(m map[string]verify.TimeInfo) map[string]verify.TimeInfo {
 	out := make(map[string]verify.TimeInfo, len(m))
 	for k, v := range m {
@@ -719,15 +741,30 @@ func normKeys(m map[string]verify.TimeInfo) map[string]verify.TimeInfo {
 	return out
 }
 
-// writeOddExclude writes exclude.txt in the run folder for the source names ending in a dot or a space, built by
-// rclone.BuildExcludeList like the rerun's list (P184), and returns its path ("" when there are none).
-func (j *Job) writeOddExclude(ctx context.Context, src, runDir string, extra []rclone.SkipCandidate) (string, error) {
+// writeOddExclude writes exclude.txt in the run folder for the source bad names (Deps.OddNames), built by
+// rclone.BuildExcludeList like the rerun's list (P184), and returns its path ("" when there are none). A file with
+// a bare device name stays in the list only when the newest finished backup pass of row's destination and year
+// reported it skipped (guard.KeepWeeklyExclude, P273): a NAS that takes the name gets the file, so it is compared.
+func (j *Job) writeOddExclude(ctx context.Context, row store.Run, src, runDir string, nas bool, extra []rclone.SkipCandidate) (string, error) {
 	var odd []rclone.SkipCandidate
 	if j.d.OddNames != nil {
 		var err error
-		if odd, err = j.d.OddNames(ctx, src); err != nil {
+		if odd, err = j.d.OddNames(ctx, src, nas); err != nil {
 			return "", err
 		}
+	}
+	if len(odd) > 0 {
+		reported, err := j.reportedBadNames(ctx, row)
+		if err != nil {
+			return "", err
+		}
+		kept := odd[:0:0]
+		for _, c := range odd {
+			if guard.KeepWeeklyExclude(c.Path, c.Kind == rclone.SkipFolder, reported) {
+				kept = append(kept, c)
+			}
+		}
+		odd = kept
 	}
 	odd = append(odd[:len(odd):len(odd)], extra...)
 	if len(odd) == 0 {

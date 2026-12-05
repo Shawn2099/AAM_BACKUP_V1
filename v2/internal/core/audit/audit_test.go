@@ -71,6 +71,7 @@ type fixture struct {
 	nas       *fakeTarget
 	snaps     Snapshotter            // nil reads the drive
 	odd       []rclone.SkipCandidate // source names ending in a dot or a space (P184)
+	oddNAS    []bool                 // the nas flag of each OddNames call (#97)
 }
 
 func newFixture(t *testing.T, o fixtureOpt) *fixture {
@@ -256,7 +257,8 @@ func (fx *fixture) runCtx(ctx context.Context, rows ...store.Run) error {
 		Now:       fx.env.Clock.Now,
 		Log:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Snapshots: fx.snaps,
-		OddNames: func(context.Context, string) ([]rclone.SkipCandidate, error) {
+		OddNames: func(_ context.Context, _ string, nas bool) ([]rclone.SkipCandidate, error) {
+			fx.oddNAS = append(fx.oddNAS, nas)
 			return fx.odd, nil
 		},
 	})

@@ -1,6 +1,9 @@
 package guard
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestUnsupportedName(t *testing.T) {
 	cases := []struct {
@@ -95,6 +98,73 @@ func TestUnsupportedNameError(t *testing.T) {
 	for _, c := range cases {
 		if got := UnsupportedNameError(c.level, c.msg, c.object); got != c.want {
 			t.Errorf("%s: UnsupportedNameError = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// #97: the weekly check's view of one source name (os.ReadDir form): what the nightly pass skips on that destination.
+func TestSkippedSourceName(t *testing.T) {
+	const sur = "\xed\xa0\x80" // a lone U+D800 as os.ReadDir returns it (WTF-8)
+	cases := []struct {
+		name         string
+		folder, nas  bool
+		want         bool
+		wantLoggedAs string
+	}{
+		{"a" + sur + "b.txt", false, false, true, "a���b.txt"},
+		{"d" + sur + "r", true, true, true, "d���r"},
+		{"two" + sur + sur, false, false, true, "two" + strings.Repeat("�", 6)},
+		{"one �.txt", false, true, false, "one �.txt"}, // a legal character
+		// A valid name that holds three U+FFFD characters is copied by the nightly pass (rclone v1.76.0 opens it), so
+		// the weekly check must compare it: only a raw name that is not valid UTF-8 is a lone surrogate.
+		{"x���y.txt", false, false, false, "x���y.txt"},
+		{"x���y.txt", false, true, false, "x���y.txt"},
+		{"d���r", true, true, false, "d���r"},
+		{"���", false, false, false, "���"},
+		{"x���.", false, false, true, "x���."}, // still a final dot
+		{"trailing dot.", false, false, true, "trailing dot."},
+		{"dir space ", true, false, true, "dir space "},
+		{"NUL", false, true, true, "NUL"},
+		{"nul", false, true, true, "nul"},
+		{"COM1", false, true, true, "COM1"},
+		{"NUL", false, false, false, "NUL"}, // the cloud takes it
+		{"Aux", true, true, false, "Aux"},   // a folder named so copies
+		{"CON.txt", false, true, false, "CON.txt"},
+		{"plain.txt", false, true, false, "plain.txt"},
+	}
+	for _, c := range cases {
+		if got := SkippedSourceName(c.name, c.folder, c.nas); got != c.want {
+			t.Errorf("SkippedSourceName(%q, folder %v, nas %v) = %v, want %v", c.name, c.folder, c.nas, got, c.want)
+		}
+		if got := LoggedName(c.name); got != c.wantLoggedAs {
+			t.Errorf("LoggedName(%q) = %q, want %q", c.name, got, c.wantLoggedAs)
+		}
+	}
+}
+
+// P273: the weekly check keeps a device-named file excluded only when the newest nightly pass reported it skipped.
+func TestKeepWeeklyExclude(t *testing.T) {
+	reported := []string{"WeirdNames/NUL", "Clients/a���b.txt"}
+	cases := []struct {
+		path     string
+		folder   bool
+		reported []string
+		want     bool
+	}{
+		{"WeirdNames/NUL", false, reported, true},
+		{"weirdnames/nul", false, reported, true},  // Windows names: letter case ignored
+		{"WeirdNames/CON", false, reported, false}, // the share took it: copied, so compared
+		{"NUL", false, reported, false},            // another path with the same name
+		{"WeirdNames/NUL", false, nil, false},      // no record: compared (a difference, never a false green)
+		{"WeirdNames/NUL", false, []string{}, false},
+		{"trailing dot.", false, nil, true},
+		{"dir space ", true, nil, true},
+		{"d���r", true, nil, true},
+		{"Aux", true, nil, true}, // a folder is never listed for a device name; kept as listed
+	}
+	for _, c := range cases {
+		if got := KeepWeeklyExclude(c.path, c.folder, c.reported); got != c.want {
+			t.Errorf("KeepWeeklyExclude(%q, folder %v, %q) = %v, want %v", c.path, c.folder, c.reported, got, c.want)
 		}
 	}
 }

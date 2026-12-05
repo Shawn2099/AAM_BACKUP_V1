@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"aam/internal/core/faults"
+	"aam/internal/core/guard"
 	"aam/internal/core/target"
 )
 
@@ -48,6 +49,11 @@ func TestL1_BadNamesSkippedAsNames(t *testing.T) {
 	}
 	if len(detail.Unsupported) != 3 || detail.LockedCount == nil || *detail.LockedCount != 0 {
 		t.Fatalf("unsupported_names = %q, locked_count = %v; want 3 names and 0 locked", detail.Unsupported, detail.LockedCount)
+	}
+	// P273: the weekly check reads this list to keep NUL out of its NAS comparison; the stored form must match the
+	// path the source walk lists.
+	if !guard.KeepWeeklyExclude("WeirdNames/NUL", false, detail.Unsupported) {
+		t.Fatalf("unsupported_names %q do not keep WeirdNames/NUL out of the weekly check", detail.Unsupported)
 	}
 	if sk, _ := g.env.DB.SkippedPaths(context.Background(), "nas", "FY26-27"); len(sk) != 0 {
 		t.Fatalf("skipped_paths = %+v, want none (not locked files)", sk)
