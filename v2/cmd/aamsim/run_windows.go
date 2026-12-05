@@ -1203,7 +1203,7 @@ func (c *controller) morning(n int) error {
 			}
 		}
 		in := nightJudgment{J: j, Dest: dest, Versions: versions, Start: start, End: end, Mode: mode,
-			ClosedBefore: closedBefore, SyncStarted: syncStarted}
+			ClosedBefore: closedBefore, SyncStarted: syncStarted, Rows: labdb.NightRows(rows, s.Target, nightFrom, nightTo)}
 		if start.IsZero() {
 			// No trace record for this destination (F5): the night is still judged, as nothing lost and
 			// nothing changed since the last good run; the day's expectation decides whether no run was right.
