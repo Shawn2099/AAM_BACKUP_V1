@@ -1,5 +1,6 @@
 param(
-    [string]$Version = "2.0.0",
+    [Parameter(Mandatory = $true)]
+    [string]$Version,
     [string]$OutDir = "dist",
     # Also build the Inno Setup installer dist\AAMBackupSetup-<version>.exe (needs Inno Setup 6).
     [switch]$Installer

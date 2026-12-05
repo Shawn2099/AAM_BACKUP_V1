@@ -113,7 +113,7 @@ Priority: all rows are Must unless marked.
 | CFG-1 | Schedules per destination, daily to monthly; manual only and off (Should) | Schedule tests; manual-only test | U, C | C, later | built |
 | CFG-6 | Destination switched off: no backups, checks or missed mails; one last mail listing open problems, closed only by approval; greyed "Off since <date>"; report lines (P165, P183) | Settings test; L03; sim row 189 | C, L | UI round | built |
 | CFG-7 | Names ending in a dot or space: skipped, one mail per year folder for both destinations, one resolved mail; weekly check skips them; no retirement (P159, P184) | Rule tests; L09; sim row 190 | U, L | B | built |
-| CFG-3 | Night window; gentle stop; nothing in the daytime | Window tests (written); L02, L04; proof 12 | U, L | C | built (defaults and gentle stop; window end not enforced for changed schedules) |
+| CFG-3 | Night window; gentle stop; nothing in the daytime | Window tests (written); L02, L04; proof 12 | U, L | C | built (defaults and gentle stop; window end enforced for every schedule: the runner deadline follows `window.end`, P261) |
 | CFG-5 | Installer asks, does all setup; editable later | Proof 16; L15; R7 test | T, L | G | built (2026-12-04: silent install with `/ANSWERS` run on the trial box; wizard, upgrade and uninstall not run on a machine) |
 | CAP-1 | Warn at 80%; never delete to make room | L13 | L | B | — (waived, P207; fixed 5 GiB minimum only) |
 | AUD-1 | Own logins; audit trail (Should for version 1: UI round) | Audit-trail test for every operator action; logins in `UI.md` | C | UI round | — |
