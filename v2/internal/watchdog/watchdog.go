@@ -20,6 +20,7 @@ import (
 	"aam/internal/core/faults"
 	"aam/internal/core/runner"
 	"aam/internal/core/sched"
+	"aam/internal/core/schedule"
 	"aam/internal/mail"
 	"aam/internal/notify"
 	"aam/internal/paths"
@@ -136,6 +137,9 @@ type pass struct {
 	// any) was stored by notify or sent directly, so a failed delivery is retried on the next pass.
 	morningRan      bool
 	missedDelivered bool
+	// window is the configured night window (2.1 B7), set when the settings are read; the zero value (not read
+	// yet) means the default. It places the morning check and the fallback mail slot.
+	window schedule.NightWindow
 }
 
 func (p *pass) info(msg string, args ...any) {
@@ -272,6 +276,7 @@ func (p *pass) run() {
 
 	// 5. Settings and database: closing, morning check and mail.
 	cfg, cfgErr := p.d.LoadConfig(p.d.Paths.Config())
+	p.window = cfg.Window() // B7: the configured night window; the default when the settings are unreadable (cfg nil)
 	var db *store.DB
 	if cfgErr != nil {
 		p.warn("settings unreadable", "err", cfgErr.Error())
@@ -448,7 +453,7 @@ func (p *pass) databaseWork(db *store.DB, ntf Notifier, cfg *config.Config, plan
 		}
 	}
 
-	if !readFailed && MorningDue(p.now, p.st.LastMorningCheck) {
+	if !readFailed && MorningDue(p.now, p.st.LastMorningCheck, p.window) {
 		results, err := p.morningCheck(db, cfg, plan.ServiceHealthy)
 		if err != nil {
 			p.warn("morning check could not read the database", "err", err.Error())
@@ -494,6 +499,7 @@ func (p *pass) morningCheck(db *store.DB, cfg *config.Config, serviceAlive bool)
 	out := make([]DestResult, 0, len(dests))
 	for _, dest := range dests {
 		dest.PrevPass = p.prevRun
+		dest.Window = cfg.Window()
 		if _, err := LastDue(dest.Schedule, p.now); err == nil {
 			// Rows from OffNightsWalk nights back: the off-night count (P225) reads them; the rest of
 			// EvaluateDest filters by the last due time itself.
@@ -624,7 +630,7 @@ func (p *pass) raiseOnce(db *store.DB, ntf Notifier, key string, ev notify.Event
 
 // fallback sends k directly when the daily limit allows; it reports whether a mail went out.
 func (p *pass) fallback(k AlertKind) bool {
-	if !FallbackAllowed(k, p.now, p.st, p.writable) {
+	if !FallbackAllowed(k, p.now, p.st, p.writable, p.window) {
 		return false
 	}
 	if err := p.d.Fallback.Send(p.ctx, k.Code(), p.now); err != nil {

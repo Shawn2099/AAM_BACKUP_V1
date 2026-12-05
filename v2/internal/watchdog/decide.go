@@ -49,8 +49,12 @@ const (
 	StartPendingAlert = 30 * time.Minute
 	// StartLimit: the watchdog starts the service at most once in this period (P94, P102).
 	StartLimit = 24 * time.Hour
-	// MorningHour: the morning check runs on the first pass at or after this IST hour, once a day (P102).
+	// MorningHour: the morning check runs on the first pass at or after this IST hour, once a day (P102), with
+	// the default night window. It is MorningAfter after the window's end (2.1 B7): MorningMinute gives it for
+	// the configured window.
 	MorningHour = 7
+	// MorningAfter: the morning check follows the night window's end by this much (2.1 B7: 07:00 for 06:00).
+	MorningAfter = time.Hour
 	// FallbackRepeat: a direct (fallback) mail of one kind is sent at most once in this period.
 	FallbackRepeat = 24 * time.Hour
 	// FallbackSlot: with no writable state the fallback limit cannot be stored, so direct mail is sent only in
@@ -404,10 +408,21 @@ func istDate(t time.Time) string {
 	return t.In(buildinfo.IST()).Format("2006-01-02")
 }
 
-// MorningDue reports whether the morning check should run now: at or after MorningHour IST, and not yet done on
-// this IST date.
-func MorningDue(now time.Time, lastDate string) bool {
-	if now.In(buildinfo.IST()).Hour() < MorningHour {
+// MorningMinute is the IST minute of the day of the morning check for night window w: MorningAfter after the
+// window's end (07:00 for the default 06:00; 2.1 B7). window.end is at most 07:00, so it stays on the same day.
+// The zero window, which no valid config gives, means the default.
+func MorningMinute(w schedule.NightWindow) int {
+	if w == (schedule.NightWindow{}) {
+		w = schedule.DefaultWindow()
+	}
+	return w.EndHour*60 + w.EndMin + int(MorningAfter/time.Minute)
+}
+
+// MorningDue reports whether the morning check should run now: at or after MorningMinute(w) IST, and not yet done
+// on this IST date.
+func MorningDue(now time.Time, lastDate string, w schedule.NightWindow) bool {
+	l := now.In(buildinfo.IST())
+	if l.Hour()*60+l.Minute() < MorningMinute(w) {
 		return false
 	}
 	return istDate(now) != lastDate
@@ -418,11 +433,11 @@ func MorningDate(now time.Time) string { return istDate(now) }
 
 // FallbackAllowed reports whether a direct mail of kind may be sent now. With a writable state the limit is
 // one per FallbackRepeat (a time in the future, from a clock step, does not block). Without one, only in the
-// FallbackSlot after MorningHour IST.
-func FallbackAllowed(kind AlertKind, now time.Time, st State, stateWritable bool) bool {
+// FallbackSlot after the morning check's time for night window w (MorningMinute).
+func FallbackAllowed(kind AlertKind, now time.Time, st State, stateWritable bool, w schedule.NightWindow) bool {
 	if !stateWritable {
 		l := now.In(buildinfo.IST())
-		slotStart := time.Date(l.Year(), l.Month(), l.Day(), MorningHour, 0, 0, 0, buildinfo.IST())
+		slotStart := time.Date(l.Year(), l.Month(), l.Day(), 0, MorningMinute(w), 0, 0, buildinfo.IST())
 		return !l.Before(slotStart) && l.Before(slotStart.Add(FallbackSlot))
 	}
 	last, ok := st.Alerts[string(kind)]
@@ -470,6 +485,10 @@ type DestInput struct {
 	// DeadlineGrace is how long past its deadline a run may still be working (the runner's HardKillGrace). It is
 	// added to a RUNNING or QUEUED row's DeadlineAt before the row stops counting as progress (#46).
 	DeadlineGrace time.Duration
+	// Window is the configured night window (cfg.Window(), 2.1 B7). It tells a MISSED budget row queued in time
+	// from one queued after the night's stop (P225). The zero value, which no valid config gives, means the
+	// default window 23:00-06:00.
+	Window schedule.NightWindow
 }
 
 // DestResult is the morning-check verdict for one destination.
@@ -649,7 +668,10 @@ func OffNights(d DestInput, now, installedAt time.Time, serviceAlive bool) []tim
 	if installedAt.After(floor) {
 		floor = installedAt
 	}
-	w := schedule.DefaultWindow()
+	w := d.Window
+	if w == (schedule.NightWindow{}) {
+		w = schedule.DefaultWindow()
+	}
 	var off []time.Time
 	for i, due := range dues {
 		if !floor.IsZero() && !due.After(floor) {

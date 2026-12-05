@@ -260,8 +260,8 @@ func (b *backupRun) endGone(ctx context.Context, gone []*passRow) {
 }
 
 // startDeadline counts the run's time budget from its actual start (P215): the deadline of every pass that has
-// not started is min(start + budget, the 06:00 stop that follows its scheduled time), in the rows and the store.
-// A manual run is not cut at the 06:00 stop (P255 (2), #66): its deadline is start + budget. Rows without a budget
+// not started is min(start + budget, the window stop (06:00 by default, window.end) that follows its scheduled time), in the rows and the store.
+// A manual run is not cut at the window stop (P255 (2), #66): its deadline is start + budget. Rows without a budget
 // keep none. It is called only after the clock gate let the run go (#41).
 func (b *backupRun) startDeadline(ctx context.Context, now time.Time) {
 	for _, p := range b.rows {
@@ -285,7 +285,7 @@ func (b *backupRun) startDeadline(ctx context.Context, now time.Time) {
 		if p.row.Trigger == "manual" {
 			dl = now.Add(budget)
 		} else {
-			dl = schedule.RunDeadline(schedule.DefaultWindow(), p.row.ScheduledFor, now, budget)
+			dl = schedule.RunDeadline(b.cfg.Window(), p.row.ScheduledFor, now, budget) // B7: the configured window (nil-safe)
 		}
 		if p.row.DeadlineAt.Equal(dl) {
 			continue
@@ -355,7 +355,7 @@ func (b *backupRun) orderRows() {
 		}
 		return b.rows[i].row.ID < b.rows[j].row.ID
 	})
-	b.night = schedule.NightOf(schedule.DefaultWindow(), b.rows[0].row.ScheduledFor)
+	b.night = schedule.NightOf(b.cfg.Window(), b.rows[0].row.ScheduledFor)
 	idx := make([]string, len(b.rows))
 	for i := range b.rows {
 		idx[i] = strconv.Itoa(i)

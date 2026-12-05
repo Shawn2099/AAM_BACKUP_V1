@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"aam/internal/buildinfo"
+	"aam/internal/config"
 	"aam/internal/core/guard"
 	"aam/internal/store"
 )
@@ -20,9 +21,6 @@ const (
 	// WithoutSnapshotCriticalNights: "several nights in a row is critical" (ARCHITECTURE s5). The documents give
 	// no number; 3 matches the skipped-files rule.
 	WithoutSnapshotCriticalNights = 3
-	// TimeLimitMailNights: a backup that stops at its time limit (PARTIAL time_limit) is mailed only when it
-	// happens this many nights in a row for the same destination and year (P190). One night is on the dashboard.
-	TimeLimitMailNights = 3
 	// listRuneBudget keeps a rendered list under faults' 500-rune cap on one variable, with room for "and N more".
 	listRuneBudget = 440
 )
@@ -67,6 +65,10 @@ type RunFactsIn struct {
 	// TimeLimitNights is the number of newest consecutive nights of (target, fy) that ended PARTIAL time_limit,
 	// counted only when this row is one (0 otherwise).
 	TimeLimitNights int
+	// TimeLimitMailNights: a backup that stops at its time limit is mailed only when it happens this many nights
+	// in a row for the same destination and year (P190; notifications.time_limit_nights, 2.1 B5, the caller
+	// passes cfg.TimeLimitMailNights()). A value below 1 gives the default, 3.
+	TimeLimitMailNights int
 	// UnsupportedNames is the number of paths this row skipped because their name ends in a dot or a space (P159).
 	UnsupportedNames int
 	// OtherDestNames: the newest good row of the same year on another destination that runs (P165) still skipped
@@ -108,7 +110,7 @@ func RunFactsDecide(in RunFactsIn) RunFactsOut {
 			out.SnapshotClose = true
 		}
 	}
-	out.TimeLimit = in.TimeLimitNights >= TimeLimitMailNights
+	out.TimeLimit = in.TimeLimitNights >= mailNights(in.TimeLimitMailNights)
 	out.Skipped = in.SkippedCritical > 0
 	out.SkippedClose = in.Good && in.SkippedCritical == 0
 	// P159: mailed from the first night (renaming is the fix, waiting does not help); not critical.
@@ -195,6 +197,15 @@ func ListLine(items []string, budget int) string {
 }
 
 // nightOf is the IST date of a run's scheduled time, the "night" of the run.
+// mailNights is n, or the default of notifications.time_limit_nights when n is below 1 (a caller or test that
+// did not set it).
+func mailNights(n int) int {
+	if n < 1 {
+		return config.DefaultTimeLimitNights
+	}
+	return n
+}
+
 func nightOf(t time.Time) string {
 	return t.In(buildinfo.IST()).Format("2006-01-02")
 }
