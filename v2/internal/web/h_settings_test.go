@@ -84,7 +84,7 @@ const (
 func shInputRe(name, value string) *regexp.Regexp {
 	n, v := regexp.QuoteMeta(name), regexp.QuoteMeta(value)
 	// D-138: list fields are a <textarea> (spec s6.11); a single-line list value sits at its start.
-	return regexp.MustCompile(`(?s)<input[^>]*name="` + n + `"[^>]*value="` + v + `"|<input[^>]*value="` + v + `"[^>]*name="` + n + `"|<textarea[^>]*name="` + n + `"[^>]*>\s*` + v + `\s*</textarea>`)
+	return regexp.MustCompile(`(?s)<input[^>]*name="` + n + `"[^>]*value="` + v + `"|<input[^>]*value="` + v + `"[^>]*name="` + n + `"|<textarea[^>]*name="` + n + `"[^>]*>\s*` + v + `\s*</textarea>|<select[^>]*name="` + n + `"[^>]*>(?:<option[^>]*>[^<]*</option>|<optgroup[^>]*>|</optgroup>)*?<option value="` + v + `" selected>`)
 }
 
 var (
@@ -171,18 +171,18 @@ func shForm(c *config.Config) url.Values {
 	put("firm_name", c.FirmName)
 	put("source.path", c.Source.Path)
 	if c.Source.Mode == "fy" {
-		put("fy.overlap_activate_on", c.FY.OverlapActivateOn.String())
-		put("fy.old_year_deadline", c.FY.OldYearDeadline.String())
+		put("fy.overlap_activate_on", shDate(c.FY.OverlapActivateOn))
+		put("fy.old_year_deadline", shDate(c.FY.OldYearDeadline))
 	}
 	put("cloud.bucket", c.Cloud.Bucket)
 	put("cloud.prefix", c.Cloud.Prefix)
-	put("cloud.schedule", c.Cloud.Schedule)
+	shSchedule(v, "cloud.schedule", c.Cloud.Schedule)
 	put("cloud.max_hours", strconv.Itoa(c.Cloud.MaxHours))
 	put("cloud.bwlimit", c.Cloud.BWLimit)
 	if n := c.NAS; n != nil {
 		put("nas.path", n.Path)
 		put("nas.username", n.Username)
-		put("nas.schedule", n.Schedule)
+		shSchedule(v, "nas.schedule", n.Schedule)
 		put("nas.max_hours", strconv.Itoa(n.MaxHours))
 		put("nas.bwlimit", n.BWLimit)
 		put("nas.versions_retention_days", strconv.Itoa(n.VersionsRetentionDays))
@@ -191,10 +191,6 @@ func shForm(c *config.Config) url.Values {
 		put("nas.wol.broadcast", n.WOL.Broadcast)
 		box("nas.shutdown_after_backup", n.ShutdownAfterBackup)
 	}
-	put("guards.max_delete_files", strconv.FormatInt(c.Guards.MaxDeleteFiles, 10))
-	put("guards.max_delete_percent", c.Guards.MaxDeletePercent.String())
-	put("guards.min_delete_floor_files", strconv.FormatInt(c.Guards.MinDeleteFloorFiles, 10))
-	put("jobs.weekly_audit", c.Jobs.WeeklyAudit)
 	put("jobs.audit_max_hours", strconv.Itoa(c.Jobs.AuditMaxHours))
 	box("jobs.weekly_report", c.Jobs.WeeklyReport)
 	box("jobs.monthly_report", c.Jobs.MonthlyReport)
@@ -205,6 +201,10 @@ func shForm(c *config.Config) url.Values {
 	put("notifications.alerts", strings.Join(c.Notifications.Alerts, "\n"))
 	put("notifications.reports", strings.Join(c.Notifications.Reports, "\n"))
 	put("notifications.healthcheck_url", c.Notifications.HealthcheckURL)
+	put("notifications.time_limit_nights", strconv.Itoa(c.Notifications.TimeLimitNights))
+	put("window.start", c.NightWindow.Start)
+	put("window.end", c.NightWindow.End)
+	put("network.proxy", c.Network.Proxy)
 	put("dashboard.listen", c.Dashboard.Listen)
 	put("dashboard.public_url", c.Dashboard.PublicURL)
 	return v
@@ -413,8 +413,12 @@ func TestSET701_SettingsGET(t *testing.T) {
 		if !strings.Contains(body, `name="`+name+`"`) {
 			t.Errorf("no input named %q on the page", name)
 		}
-		if len(value) == 1 && value[0] != "" && value[0] != "on" && !shInputRe(name, value[0]).MatchString(body) {
-			t.Errorf("input %q does not hold its current value %q", name, value[0])
+		want := value[0]
+		if strings.HasPrefix(name, "fy.") { // a calendar shows the next occurrence of the stored month and day
+			want = calendarValue(want[len("2027-"):], srvNow.In(buildinfo.IST()))
+		}
+		if len(value) == 1 && want != "" && want != "on" && !shInputRe(name, want).MatchString(body) {
+			t.Errorf("input %q does not hold its current value %q", name, want)
 		}
 	}
 
@@ -543,6 +547,20 @@ func TestSET707_NonRiskyWhileRunning(t *testing.T) {
 	shWantLoc(t, rec, "/settings?done=saved")
 	if got := shLoad(t, e).FirmName; got != "Renamed Firm" {
 		t.Errorf("saved firm_name = %q, want %q", got, "Renamed Firm")
+	}
+}
+
+// A saved SMTP port outside the 587/465 pick list (legal: 1-65535) must not block every save. The page
+// posts the saved port back; changing only firm_name saves and keeps the port.
+func TestSET707b_CustomSMTPPortKept(t *testing.T) {
+	cfg, _ := hstConfig(t, "fy", false)
+	cfg = strings.Replace(cfg, "smtp_port = 587", "smtp_port = 2525", 1)
+	e := shEnv(t, cfg, srvNow, nil)
+	rec := shSave(t, e, shWith(shForm(e.cur), "firm_name", "Renamed Firm"))
+	shWantLoc(t, rec, "/settings?done=saved")
+	got := shLoad(t, e)
+	if got.FirmName != "Renamed Firm" || got.Notifications.SMTPPort != 2525 {
+		t.Errorf("saved firm_name %q smtp_port %d, want Renamed Firm and 2525", got.FirmName, got.Notifications.SMTPPort)
 	}
 }
 
@@ -1083,4 +1101,23 @@ func TestWEB865_CatchupNote(t *testing.T) {
 			t.Errorf("%s: catch-up note present = %v, want %v", p, got, c.want)
 		}
 	}
+}
+
+// shDate is a calendar control's value for a stored month and day: the year is any year, the server keeps
+// month and day only (2.1, B3).
+func shDate(m config.MMDD) string { return "2027-" + m.String() }
+
+// shSchedule puts the three controls of a schedule (key.kind, key.day, key.time) for the stored text spec.
+func shSchedule(v url.Values, key, spec string) {
+	kind, day, tm := splitSchedule(spec)
+	v.Set(key+".kind", kind)
+	v.Set(key+".day", day)
+	v.Set(key+".time", tm)
+}
+
+// shWithSchedule returns a copy of base with the three schedule controls of key set for the text spec.
+func shWithSchedule(base url.Values, key, spec string) url.Values {
+	out := shWith(base)
+	shSchedule(out, key, spec)
+	return out
 }

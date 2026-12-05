@@ -441,3 +441,44 @@ table.history td {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* Guided settings (2.1, B3): number, time and date controls, a schedule as three controls, field warnings. */
+input[type="number"],
+input[type="time"],
+input[type="date"] {
+  display: block;
+  width: 100%;
+  max-width: 12rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.field .label {
+  display: block;
+  font-weight: 600;
+  margin-top: 0.75rem;
+}
+
+.sched {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: flex-end;
+}
+
+.sched label {
+  margin-top: 0.25rem;
+  font-weight: 400;
+  font-size: 0.9em;
+}
+
+.sched select {
+  max-width: 16rem;
+}
+
+.inline-restart {
+  margin: 0.25rem 0 0.75rem;
+}

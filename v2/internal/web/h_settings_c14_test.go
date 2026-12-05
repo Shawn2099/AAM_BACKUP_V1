@@ -96,21 +96,21 @@ func c14Ist(t time.Time) string {
 
 // ---- WEB-705 / WEB-706: the risky key and the heavy job ------------------------------------------------
 
-// WEB-705: a risky key (guards.max_delete_files) while a backup is RUNNING answers 409 with the HH:MM of
+// WEB-705: a risky key (cloud.bucket) while a backup is RUNNING answers 409 with the HH:MM of
 // the deadline and the key name. The non-risky firm_name in the same form is not saved either.
 func TestWEB705_RiskyKeyWhileRunningIs409(t *testing.T) {
 	e := c14Env(t)
 	deadline := c14Running(t, e, "backup", "cloud")
 	before := shFile(t, e)
 
-	rec := shSave(t, e, shWith(shForm(e.cur), "guards.max_delete_files", "600", "firm_name", "Renamed Firm"))
+	rec := shSave(t, e, shWith(shForm(e.cur), "cloud.bucket", "other-bucket", "firm_name", "Renamed Firm"))
 	shWantCode(t, rec, http.StatusConflict)
 	want := "about " + c14Ist(deadline)
 	if !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("409 page lacks %q (the HH:MM of deadline_at); body starts %.300q", want, rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), "guards.max_delete_files") {
-		t.Errorf("409 page does not name the risky key guards.max_delete_files")
+	if !strings.Contains(rec.Body.String(), "cloud.bucket") {
+		t.Errorf("409 page does not name the risky key cloud.bucket")
 	}
 	if !bytes.Equal(before, shFile(t, e)) {
 		t.Errorf("config file changed by a refused save (all-or-nothing, 01 s6.8 step 4)")
@@ -128,10 +128,11 @@ func TestWEB706_RiskyKeyWhileOnlyQueuedIsSaved(t *testing.T) {
 	e := c14Env(t)
 	hstAddRun(t, e.env, hstRun{Status: string(status.Queued), Sched: srvNow.Add(time.Hour)})
 
-	rec := shSave(t, e, shWith(shForm(e.cur), "guards.max_delete_files", "600"))
+	newSrc := t.TempDir()
+	rec := shSave(t, e, shWith(shForm(e.cur), "source.path", newSrc))
 	shWantLoc(t, rec, "/settings?done=saved")
-	if got := shLoad(t, e).Guards.MaxDeleteFiles; got != 600 {
-		t.Errorf("saved guards.max_delete_files = %d, want 600", got)
+	if got := shLoad(t, e).Source.Path; got != newSrc {
+		t.Errorf("saved source.path = %q, want %q", got, newSrc)
 	}
 }
 
@@ -139,7 +140,7 @@ func TestWEB706_RiskyKeyWhileOnlyQueuedIsSaved(t *testing.T) {
 
 // WEB-708: each risky key is detected: with a RUNNING backup, the save answers 409, names the key, and
 // saves nothing. The keys are the editable risky keys of 17 s6.11 (source.path, cloud.bucket,
-// cloud.prefix, nas.path, nas.username, the three guards keys). source.mode is not editable on the web
+// cloud.prefix, nas.path, nas.username, the guards keys have no control since 2.1). source.mode is not editable on the web
 // and the NAS presence cannot change there, so both are outside this list.
 func TestWEB708_EachRiskyKeyDetectedWhileRunning(t *testing.T) {
 	cases := []struct {
@@ -150,9 +151,6 @@ func TestWEB708_EachRiskyKeyDetectedWhileRunning(t *testing.T) {
 		{"cloud.prefix", "archive/2027"},
 		{"nas.path", `\\nas-test\backups\other`},
 		{"nas.username", "aam2"},
-		{"guards.max_delete_files", "600"},
-		{"guards.max_delete_percent", "12.5"},
-		{"guards.min_delete_floor_files", "30"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.key, func(t *testing.T) {
@@ -210,7 +208,7 @@ func TestSET702_C14_ConfigChangeRow(t *testing.T) {
 // time, and the config_changes row carries the schedule key.
 func TestSET702_C14_ScheduleChangeSetsFloor(t *testing.T) {
 	e := c14Env(t)
-	rec := shSave(t, e, shWith(shForm(e.cur), "cloud.schedule", "daily 19:00"))
+	rec := shSave(t, e, shWithSchedule(shForm(e.cur), "cloud.schedule", "daily 19:00"))
 	shWantLoc(t, rec, "/settings?done=saved")
 
 	got, err := e.env.DB.GetTime(context.Background(), store.KeyScheduleChangedAt("backup", "cloud"))
