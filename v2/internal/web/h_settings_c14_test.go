@@ -128,10 +128,11 @@ func TestWEB706_RiskyKeyWhileOnlyQueuedIsSaved(t *testing.T) {
 	e := c14Env(t)
 	hstAddRun(t, e.env, hstRun{Status: string(status.Queued), Sched: srvNow.Add(time.Hour)})
 
-	rec := shSave(t, e, shWith(shForm(e.cur), "source.path", t.TempDir()))
+	newSrc := t.TempDir()
+	rec := shSave(t, e, shWith(shForm(e.cur), "source.path", newSrc))
 	shWantLoc(t, rec, "/settings?done=saved")
-	if got := shLoad(t, e).Source.Path; got == "" {
-		t.Errorf("saved source.path is empty")
+	if got := shLoad(t, e).Source.Path; got != newSrc {
+		t.Errorf("saved source.path = %q, want %q", got, newSrc)
 	}
 }
 

@@ -187,6 +187,23 @@ func selectField(key, label, hint string, opts []settingOption, get func(*config
 	}
 }
 
+// portSelectField is a selectField that also takes any whole port number, because a saved port outside
+// the list (2525, say) is legal: the page shows it as the selected extra option and posts it back.
+// The 1-65535 range is config.Validate's job.
+func portSelectField(key, label, hint string, opts []settingOption, get func(*config.Config) string, set func(*config.Config, string)) settingField {
+	f := selectField(key, label, hint, opts, get, set)
+	inList := f.set
+	f.set = func(c *config.Config, raw string) error {
+		raw = strings.TrimSpace(raw)
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 && strconv.Itoa(n) == raw {
+			set(c, raw)
+			return nil
+		}
+		return inList(c, raw)
+	}
+	return f
+}
+
 var errNotInList = errors.New("pick one from the list")
 
 // Schedule parts, as posted: key + these suffixes.
@@ -447,7 +464,7 @@ var settingGroupTable = []settingGroup{
 		hint(textField("notifications.smtp_host", "SMTP host",
 			func(c *config.Config) string { return c.Notifications.SMTPHost },
 			func(c *config.Config, v string) { c.Notifications.SMTPHost = v }), "The mail server name, for example smtp.gmail.com."),
-		selectField("notifications.smtp_port", "SMTP port",
+		portSelectField("notifications.smtp_port", "SMTP port",
 			"587 upgrades to a secure connection; 465 is secure from the start. Mail is never sent without TLS.", smtpPortOptions,
 			func(c *config.Config) string { return strconv.Itoa(c.Notifications.SMTPPort) },
 			func(c *config.Config, v string) { c.Notifications.SMTPPort, _ = strconv.Atoi(v) }),

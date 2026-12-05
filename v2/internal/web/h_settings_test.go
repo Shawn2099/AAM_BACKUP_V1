@@ -550,6 +550,20 @@ func TestSET707_NonRiskyWhileRunning(t *testing.T) {
 	}
 }
 
+// A saved SMTP port outside the 587/465 pick list (legal: 1-65535) must not block every save. The page
+// posts the saved port back; changing only firm_name saves and keeps the port.
+func TestSET707b_CustomSMTPPortKept(t *testing.T) {
+	cfg, _ := hstConfig(t, "fy", false)
+	cfg = strings.Replace(cfg, "smtp_port = 587", "smtp_port = 2525", 1)
+	e := shEnv(t, cfg, srvNow, nil)
+	rec := shSave(t, e, shWith(shForm(e.cur), "firm_name", "Renamed Firm"))
+	shWantLoc(t, rec, "/settings?done=saved")
+	got := shLoad(t, e)
+	if got.FirmName != "Renamed Firm" || got.Notifications.SMTPPort != 2525 {
+		t.Errorf("saved firm_name %q smtp_port %d, want Renamed Firm and 2525", got.FirmName, got.Notifications.SMTPPort)
+	}
+}
+
 // SET-709 (spec s13.7 WEB-709): source.mode is not editable on the web. A submitted value is ignored
 // and logged at WARN; the mode stays "fy". The other change of the same form is saved.
 func TestSET709_NonEditableIgnored(t *testing.T) {
