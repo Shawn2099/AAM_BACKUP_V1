@@ -373,7 +373,7 @@ func (l *lbLane) faultJudge() error {
 		}
 		code, body, _, _ := l.env.webDo("GET", "/status", nil, cookie)
 		_, _ = l.ev.WriteStatus(l.dayKey, "fault", []byte(body))
-		green := livebox.CheckStatusPage(code, body, strings.Count(body, `<li class="row`), strings.Count(body, `class="strip-row`))
+		green := livebox.CheckStatusPage(code, body, strings.Count(body, `<li class="row`), strings.Count(body, `<th scope="row">`))
 		ok("GO-FLT-04", !strings.Contains(body, `class="hero green"`), "the dashboard is not green", green.Observed)
 	}
 	return nil
