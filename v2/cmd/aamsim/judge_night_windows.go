@@ -27,6 +27,35 @@ type nightJudgment struct {
 	NoRun bool
 }
 
+// labColdLoginNote starts the note the NAS stand-in actor writes at power-on when its address was not ready
+// at once (nas_windows.go PowerOn).
+const labColdLoginNote = "LAB FAULT (harness, not the product): the stand-in address was not ready"
+
+// labColdLogin says a NAS night's login failure is the lab's: the stand-in NAS is an address on the loopback
+// interface that Windows (Server 2016) refuses NTLM logins on (Win32 86) for up to about 3 minutes after it
+// appears, which is at every power-on (naswarm package, docs/experiments/2026-12-04_l00c_trialbox.md). The
+// harness cannot hold the port closed until the address is warm (loopback is not filtered), so the product
+// may log on to a cold address. The night counts as lab only when both are seen: a run row of the target
+// refused the login (AAM-NAS-03) and the actor reported the address not ready at power-on within the run.
+func labColdLogin(target string, statuses []string, recs []journal.Rec, from, to time.Time) bool {
+	if target != "nas" {
+		return false
+	}
+	refused := false
+	for _, s := range statuses {
+		refused = refused || strings.Contains(s, "AAM-NAS-03")
+	}
+	if !refused {
+		return false
+	}
+	for _, r := range recs {
+		if r.Op == journal.OpNote && r.Actor == "nas" && !r.T.Before(from) && !r.T.After(to) && strings.HasPrefix(r.Note, labColdLoginNote) {
+			return true
+		}
+	}
+	return false
+}
+
 func (c *controller) judgeGapPath(target string) string {
 	return filepath.Join(c.plan.Results, "judge-gap-"+target+".json")
 }
@@ -65,6 +94,10 @@ func (c *controller) judgeNight(n int, t *timeline.Target, in nightJudgment) boo
 		Mode: in.Mode, RetentionDays: c.sc.Program.RetentionDays, Ledger: led, ClosedBefore: in.ClosedBefore}
 	// A run row with no status at all (killed before any pass ended) did not end well either.
 	failed := judge.ClassifyRun(t.Statuses) != judge.RunGood
+	// The stand-in's cold address (AAM-NAS-03, Win32 86) is the lab's fault, not the product's: the night is
+	// still checked for nothing lost, but the day's expectation need not name it, it does not count towards
+	// the gap, and the day is invalid evidence rather than a difference.
+	labFault := failed && !in.NoRun && labColdLogin(target, t.Statuses, in.J.Recs, in.Start, in.End)
 	var (
 		res     *judge.Result
 		nl      *judge.Ledger
@@ -101,7 +134,7 @@ func (c *controller) judgeNight(n int, t *timeline.Target, in nightJudgment) boo
 		return true
 	}
 	if failed {
-		if p := judge.ExpectationNamesOutcome(c.expectedStatuses(n)[target], t.Statuses); p != "" {
+		if p := judge.ExpectationNamesOutcome(c.expectedStatuses(n)[target], t.Statuses); p != "" && !labFault {
 			problem = append(problem, p)
 		}
 		res, nl, jerr = judge.JudgeFailedRun(opts, in.SyncStarted)
@@ -119,7 +152,7 @@ func (c *controller) judgeNight(n int, t *timeline.Target, in nightJudgment) boo
 		t.Judge = "error: " + gerr.Error()
 		return false
 	}
-	if p := gap.Observe(judge.NightInput{Day: n, FullMatch: !failed && res.Pass, DestDown: c.sc.DestDown(target, n),
+	if p := gap.Observe(judge.NightInput{Day: n, FullMatch: !failed && res.Pass, DestDown: c.sc.DestDown(target, n) || labFault,
 		CheckNight: c.sc.IsCheckNight(c.sc.DayDate(n))}); p != "" {
 		problem = append(problem, p)
 	}
@@ -162,6 +195,9 @@ func (c *controller) judgeNight(n int, t *timeline.Target, in nightJudgment) boo
 		if floor != "" {
 			t.Judge = fmt.Sprintf("invalid: %s at %s (judge said %s)", floor, target, t.Judge)
 		}
+	}
+	if labFault && len(bad) == 0 {
+		t.Judge = "invalid: lab fault: the NAS stand-in address was cold at power-on and the product's login was refused (AAM-NAS-03, Win32 86); harness, not the product (judge said " + t.Judge + ")"
 	}
 	_ = res.WriteJSON(filepath.Join(c.plan.Results, fmt.Sprintf("judge-day%02d-%s.json", n, target)))
 	// A run that did not end well hands back the ledger unchanged; a lost version must keep failing.
