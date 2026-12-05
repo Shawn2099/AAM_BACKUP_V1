@@ -1,6 +1,6 @@
 # AAM Backup 2.1.1: UI/UX design plan
 
-Status: **waiting for the owner's "yes"**. Brief: `docs/UI_DESIGN_PROMPT.md`. Wording: `docs/GLOSSARY.md`. Stitch project `1613888672443770506`. Code read at commit `8c48a17a` (read only).
+Status: **approved 2026-12-05** (`OWNER_DECISIONS.md`). Code needs are kept in `CODE_NEEDS.md`. Brief: `docs/UI_DESIGN_PROMPT.md`. Wording: `docs/GLOSSARY.md`. Stitch project `1613888672443770506`. Code read at commit `8c48a17a` (read only).
 
 ## 1. The idea
 
@@ -176,27 +176,13 @@ S1 D1. S2 D5. S3 D4. S4 D6. S5 D1 check line, RP2 "files copied or fixed". S6 D3
 | 14 NAS IP address stays; support command moves | E1 |
 | 15 trial-box check | test, not design |
 
-## 9. Needs new data or routes (for the build)
+## 9. Needs new data or routes
 
-Not present in the code today:
-- "Send report now" on the dashboard (only `aam run weekly_report` / `monthly_report`).
-- Count of files the NAS backup copied or fixed, with folders.
-- Personal users, and the real name on each action (today always `web:admin`).
-- "Who did what" page and report section; keep the records longer than housekeeping does today.
-- Buttons for the changed source drive and for bucket versioning.
-- Fault code, button and numbered steps in emails; one email for both FY folders.
-- PDF link on the Reports page; human sizes in the HTML report.
-- Week scoreboard, and a problem list that is not tied to a row.
-- Settings: source mode and weekly check nights have no field on the page today (check nights: NAS Saturday, cloud Sunday). Large-deletion thresholds need fields again.
-- Today's pages allow no JavaScript, no inline styles and no web fonts. The build writes its own CSS; Stitch's Tailwind and Inter are for the pictures only.
-- Today there is also a dark theme. These mock-ups are light only.
+See `CODE_NEEDS.md`.
 
-Seen while reading (for the build session, not design): the "files not backed up for 3 nights" prompt reads `path` while its writer passes `paths` (`web/prompts.go`, `notify/runfacts_io.go`). Read from code, not tested.
+## 10. Owner answers (2026-12-05)
 
-## 10. Questions for the owner
-
-1. **Logins.** Do personal accounts replace the two shared logins (admin, viewer)? My proposal: yes. Each person gets a name, a password and a role.
-2. **Visual Map.** I saved its HTML in `docs/ui/base/visual_map.html`. My proposal: keep the original screen unchanged and make "v2.1.1 Dashboard: all good" as a new copy. If Stitch can only edit in place, the saved file is the record. Is that acceptable?
+Personal accounts replace the shared logins. The original Visual Map stays unchanged. Added: any combination of weekdays for the backup (S1, wire labels, "Not planned" days; this closes the S10 gap), and the list of waiting alerts when email is down (D14).
 
 ## 11. Order of work
 
