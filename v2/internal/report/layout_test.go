@@ -64,6 +64,22 @@ func TestLayout_Verdict(t *testing.T) {
 	}
 }
 
+func TestLayout_NoBackupCard(t *testing.T) {
+	out, err := RenderHTML(Build(htmlEmptyInput()))
+	if err != nil {
+		t.Fatalf("RenderHTML: %v", err)
+	}
+	for _, want := range []string{"No backups recorded in this period", "did not record a cloud backup in the week of 16 Nov.",
+		"AAM Backup has no record of a good cloud backup.", "Call support now.", "Fault code AAM-RPT-01"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("report lacks %q", want)
+		}
+	}
+	if _, err := RenderPDF(Build(htmlEmptyInput())); err != nil {
+		t.Errorf("RenderPDF: %v", err)
+	}
+}
+
 func TestLayout_WriteSamples(t *testing.T) {
 	dir := os.Getenv("AAM_REPORT_SAMPLE_DIR")
 	if dir == "" {

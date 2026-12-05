@@ -41,6 +41,7 @@ var htmlFuncs = template.FuncMap{
 	"verdict":     verdict,
 	"notGood":     notGood,
 	"offLine":     offLine,
+	"noBackup":    noBackup,
 }
 
 // kindTemplates holds one parsed template set per report kind.

@@ -67,7 +67,19 @@ func RenderPDF(m Model) ([]byte, error) {
 		p1.Add(pdfLine("- "+reason, props.Text{Size: 9, Left: 3}))
 	}
 	if m.NoBackups {
-		p1.Add(pdfLine("AAM-RPT-01: No backups recorded in this period.", props.Text{Size: 10, Style: fontstyle.Bold}))
+		card := noBackup(m)
+		bold := props.Text{Size: 10, Style: fontstyle.Bold}
+		p1.Add(pdfGap(), pdfBoxed("No backups recorded in this period", props.Text{Size: 12, Style: fontstyle.Bold}),
+			pdfLine("What happened", bold))
+		for _, line := range card.What {
+			p1.Add(pdfLine(line, props.Text{Size: 9}))
+		}
+		p1.Add(pdfLine("Is data at risk?", bold))
+		for _, line := range card.Risk {
+			p1.Add(pdfLine(line, props.Text{Size: 9}))
+		}
+		p1.Add(pdfLine("Step 1", bold), pdfLine("Call support now.", props.Text{Size: 9}),
+			pdfLine("Fault code AAM-RPT-01", props.Text{Size: 9, Color: pdfGrey()}))
 	}
 
 	p1.Add(pdfGap(), pdfHeading("Backup summary"))
@@ -179,6 +191,8 @@ func RenderPDF(m Model) ([]byte, error) {
 			}
 			p2.Add(timelineRow(day.Date, cells, props.Text{Size: 8, Top: 0.7, Bottom: 0.7}))
 		}
+	default:
+		p2.Add(pdfLine("No destination is turned on.", props.Text{Size: 9}))
 	}
 
 	doc.AddPages(p1, p2)

@@ -93,3 +93,30 @@ func offLine(label string, since *time.Time) string {
 	}
 	return line + ". AAM Backup does not make backups or checks."
 }
+
+// noBackupText is the wording of the card for a period with no backup (RP2, AAM-RPT-01).
+type noBackupText struct{ What, Risk []string }
+
+// noBackup words the card from the destinations of m, in their order.
+func noBackup(m Model) noBackupText {
+	loc := buildinfo.IST()
+	when := "in the week of " + m.Period.Start.In(loc).Format("2 Jan")
+	if m.Kind == KindMonthly {
+		when = "in " + m.Period.Start.In(loc).Format("January 2006")
+	}
+	var c noBackupText
+	for _, t := range m.Targets {
+		c.What = append(c.What, "AAM Backup did not record a "+t.Label+" "+when+".")
+		if t.LastGoodAt == nil {
+			c.Risk = append(c.Risk, "AAM Backup has no record of a good "+t.Label+".")
+		} else {
+			c.Risk = append(c.Risk, "The "+t.Label+" can miss the changes that you made after "+
+				t.LastGoodAt.In(loc).Format("2 Jan, 15:04")+".")
+		}
+	}
+	if len(m.Targets) == 0 {
+		c.What = []string{"AAM Backup did not record a backup " + when + "."}
+		c.Risk = []string{"The backup can miss your newest changes."}
+	}
+	return c
+}
