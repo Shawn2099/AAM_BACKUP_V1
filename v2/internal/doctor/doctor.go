@@ -89,18 +89,21 @@ type WinOps interface {
 
 // Deps are the injected seams of one doctor run (s3).
 type Deps struct {
-	Paths         paths.Paths
-	Now           func() time.Time
-	Win           WinOps
-	LoadConfig    func(path string) (*config.Config, []config.Problem, error)
-	LoadSecrets   func(path string) (*secrets.Store, error)
-	OpenDB        func(ctx context.Context) (*store.DB, error) // store.Open ModeTool (read only here)
-	Cloud         CloudProbe
-	NAS           NASProbe
-	Mail          MailProbe
-	Host          HostProbe
-	Clock         func(ctx context.Context) clockcheck.Result
-	HTTP          func(ctx context.Context, url string) (int, error)
+	Paths       paths.Paths
+	Now         func() time.Time
+	Win         WinOps
+	LoadConfig  func(path string) (*config.Config, []config.Problem, error)
+	LoadSecrets func(path string) (*secrets.Store, error)
+	OpenDB      func(ctx context.Context) (*store.DB, error) // store.Open ModeTool (read only here)
+	Cloud       CloudProbe
+	NAS         NASProbe
+	Mail        MailProbe
+	Host        HostProbe
+	Clock       func(ctx context.Context) clockcheck.Result
+	HTTP        func(ctx context.Context, url string) (int, error)
+	// SuppliedCert checks the certificate the owner supplied (2.1 B13, web.LoadSuppliedCert; doctor cannot import
+	// web): present is false when none is supplied, reason is "" for a good pair. Nil leaves the row SKIPPED.
+	SuppliedCert  func(now time.Time) (present bool, reason string)
 	RcloneVersion func(ctx context.Context) (string, error)
 	Timeouts      Timeouts
 	Log           *slog.Logger
@@ -174,6 +177,7 @@ func checkRows() []checkRow {
 		{id: "event_source", elevated: true, fn: checkEventSource},
 		{id: "firewall", elevated: true, needsCfg: true, fn: checkFirewall},
 		{id: "tls_cert", fn: checkTLSCert},
+		{id: "tls_supplied", fullOnly: true, fn: checkSuppliedCert},
 		{id: "network_address", fn: checkNetworkAddress},
 		{id: "last_good_alerts", needsCfg: true, fn: checkLastGood},
 		{id: "clock", fn: checkClock},

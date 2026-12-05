@@ -116,6 +116,7 @@ func TestDOC035_GCSAccess(t *testing.T) {
 		}, Fail},
 		{"ok empty prefix", func(f *fixture) {
 			f.cloud.list = ListResult{Empty: true}
+			seedFirstRun(f) // install sets it; the guard adopts an empty prefix silently only then (T5)
 		}, Pass},
 		{"marker matches adopted id", func(f *fixture) {
 			f.cloud.list = ListResult{MarkerPresent: true, MarkerID: "marker-a"}
@@ -137,6 +138,7 @@ func TestDOC035_GCSAccess(t *testing.T) {
 	t.Run("empty prefix reports absent marker as new target", func(t *testing.T) {
 		f := newFixture(t)
 		f.cloud.list = ListResult{Empty: true}
+		seedFirstRun(f)
 		c := wantImplemented(t, f.run(false), "gcs_access", Pass)
 		wantContains(t, c, "absent (new target)")
 	})

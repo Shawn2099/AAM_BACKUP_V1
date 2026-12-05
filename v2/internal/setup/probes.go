@@ -66,6 +66,7 @@ type ProbeDeps struct {
 	ComputerName string
 	FS           CanaryFS
 	RcloneExe    string
+	Proxy        string // config network.proxy for the cloud canary's rclone ("" = direct)
 	SaveSecret   func(name, value string) error
 	Log          *slog.Logger
 }

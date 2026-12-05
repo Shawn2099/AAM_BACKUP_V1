@@ -3,8 +3,13 @@ package doctor
 import (
 	"context"
 	"errors"
+	"net"
+	"net/url"
 	"strings"
+	"time"
 
+	"aam/internal/core/faults"
+	"aam/internal/core/guard"
 	"aam/internal/store"
 )
 
@@ -56,6 +61,7 @@ type CloudProbe interface {
 // cloudRows are rows 20-23 of s6.2, target "cloud", full mode only.
 func cloudRows() []checkRow {
 	return []checkRow{
+		{id: "network_proxy", fullOnly: true, needsCfg: true, fn: checkNetworkProxy},
 		{id: "gcs_reachable", target: "cloud", fullOnly: true, needsCfg: true, fn: checkGCSReachable},
 		{id: "gcs_access", target: "cloud", fullOnly: true, needsCfg: true, fn: checkGCSAccess},
 		{id: "gcs_bucket_settings", target: "cloud", fullOnly: true, needsCfg: true, fn: checkGCSBucketSettings},
@@ -139,6 +145,11 @@ func checkGCSAccess(ctx context.Context, rs *runState) Check {
 	case err != nil:
 		return failf("cannot list the target prefix: check the key, the bucket and the network")
 	}
+	// #51: doctor predicts the guard. The states the target guard blocks are warned about here, from the same
+	// facts and the same function, so a clean doctor is not followed by a blocked backup.
+	if warn, ok := rs.predictTargetBlock(ctx, list); ok {
+		return warn
+	}
 	if list.Empty {
 		return passf("prefix is empty, marker absent (new target)")
 	}
@@ -156,6 +167,74 @@ func checkGCSAccess(ctx context.Context, rs *runState) Check {
 		return warnf("marker id differs from the adopted target: review the target before the next backup")
 	}
 	return passf("marker present and matches the adopted target")
+}
+
+// predictTargetBlock runs core/guard.TargetGuard on what doctor measured (the prefix listing, the adopted marker id
+// and the first-run flag of the settings) and returns a WARN row when the next backup would be blocked. ok is false
+// when the guard would let the backup through, or when the settings cannot be read (the old verdicts stay then).
+// An open adopt decision is not read: the message says it may lift the block.
+func (rs *runState) predictTargetBlock(ctx context.Context, list ListResult) (Check, bool) {
+	db, err := rs.openDB(ctx)
+	if err != nil {
+		return Check{}, false
+	}
+	adopted, _, aerr := db.GetSetting(ctx, store.KeyAdoptedMarkerID("cloud"))
+	first, _, ferr := db.GetSetting(ctx, store.KeyFirstRun("cloud"))
+	if aerr != nil || ferr != nil {
+		return Check{}, false
+	}
+	v, _ := guard.TargetGuard(guard.TargetFacts{
+		MarkerPresent: list.MarkerPresent,
+		RootEmpty:     list.Empty,
+		FirstRun:      first == "1",
+		MarkerID:      list.MarkerID,
+		AdoptedID:     adopted,
+	})
+	if v.Verdict != "BLOCK" {
+		return Check{}, false
+	}
+	switch v.Code {
+	case faults.CodeDST08:
+		return warnf("marker id differs from the adopted target (%s): review the target before the next backup", v.Code), true
+	case faults.CodeDST09:
+		if adopted != "" {
+			return warnf("the prefix is empty but this install used it before (%s): the next backup is blocked until the target is adopted again", v.Code), true
+		}
+		return warnf("the prefix is empty and is not marked as a new target (%s): the next backup is blocked until the target is adopted", v.Code), true
+	case faults.CodeDST10:
+		return warnf("the prefix holds data but no backup marker (%s): the next backup is blocked until the target is adopted", v.Code), true
+	}
+	return warnf("the next backup would be blocked by the target guard (%s)", v.Code), true
+}
+
+// checkNetworkProxy is the proxy row of the 2.1 plan (4.7): when config network.proxy is set, its host and port
+// must answer. Nothing is sent through it; a TCP connect shows that the proxy is there.
+func checkNetworkProxy(ctx context.Context, rs *runState) Check {
+	cfg, ok := rs.configUsable()
+	if !ok {
+		return skipf("needs config")
+	}
+	raw := cfg.Network.Proxy
+	if raw == "" {
+		return passf("no proxy set (direct)")
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return failf("network.proxy is not an http://host:port address: fix it in Settings")
+	}
+	host := u.Host
+	if u.Port() == "" {
+		host = net.JoinHostPort(u.Hostname(), "80")
+	}
+	dctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	var d net.Dialer
+	conn, err := d.DialContext(dctx, "tcp", host)
+	if err != nil {
+		return failf("the proxy %s does not answer: check the proxy address in Settings and that the proxy is on", host)
+	}
+	_ = conn.Close()
+	return passf("proxy %s answers", host)
 }
 
 // checkGCSBucketSettings is row 22. The production probe cannot read the bucket settings with the objectAdmin key
