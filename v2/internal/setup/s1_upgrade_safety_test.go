@@ -118,7 +118,7 @@ func TestS1_UpgradeNewVersionNotRunningRollsBack(t *testing.T) {
 	if !strings.Contains(res.Report, NewVersionNotRunning) {
 		t.Errorf("report lacks %q:\n%s", NewVersionNotRunning, res.Report)
 	}
-	if !strings.Contains(res.Report, "start_check: failed") || !strings.Contains(res.Report, "previous version is back") {
+	if !strings.Contains(res.Report, "start_check: failed") || !strings.Contains(res.Report, "installed the previous version again") {
 		t.Errorf("report lacks the failed check or the rollback step:\n%s", res.Report)
 	}
 	for path, want := range map[string]string{p.AamExe(): "old-aam", p.RcloneExe(): "old-rclone", p.AamExePrev(): "older-aam"} {

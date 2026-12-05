@@ -43,7 +43,7 @@ func TestS1_UpgradeEnvBinDir(t *testing.T) {
 		{"without --upgrade", false, bin, "", "only for --upgrade", ""},
 		{"relative path", true, `AAM Backup`, stage, "absolute", ""},
 		{"no installed aam.exe", true, empty, stage, "does not hold the installed aam.exe", ""},
-		{"same as --new-bin", true, stage, stage, "not the --new-bin folder", ""},
+		{"same as --new-bin", true, stage, stage, "It cannot be the --new-bin folder", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

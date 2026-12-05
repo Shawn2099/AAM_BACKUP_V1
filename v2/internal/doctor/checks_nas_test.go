@@ -55,10 +55,10 @@ func TestNASConnectRow(t *testing.T) {
 		want State
 		sub  string
 	}{
-		{"ok", nil, Pass, "reachable"},
-		{"off", ErrNASOff, Warn, "switch the NAS on"},
+		{"ok", nil, Pass, "can connect"},
+		{"off", ErrNASOff, Warn, "Turn on the NAS"},
 		{"refused", ErrNASRefused, Fail, "set-secret nas_password"},
-		{"other", errors.New(`boom \\nas\topsecret`), Fail, "check nas.path"},
+		{"other", errors.New(`boom \\nas\topsecret`), Fail, "Check nas.path"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -93,10 +93,10 @@ func TestF7_NASConnectShowsEffectiveLogin(t *testing.T) {
 		err        error
 		state      State
 	}{
-		{"aambackup", `login nas\aambackup is accepted`, nil, Pass},
-		{`NASBOX\aambackup`, `login NASBOX\aambackup is accepted`, nil, Pass},
-		{"aambackup", `refused the backup login nas\aambackup`, ErrNASRefused, Fail},
-		{"", "login of the service is accepted", nil, Pass},
+		{"aambackup", `login nas\aambackup`, nil, Pass},
+		{`NASBOX\aambackup`, `login NASBOX\aambackup`, nil, Pass},
+		{"aambackup", `does not accept the backup login nas\aambackup`, ErrNASRefused, Fail},
+		{"", "login of the service", nil, Pass},
 	} {
 		cfg := goodNASConfig()
 		cfg.Username = tc.user
@@ -115,10 +115,10 @@ func TestNASWriteRow(t *testing.T) {
 		want State
 		sub  string
 	}{
-		{"ok", NASWriteResult{File: "x.tmp"}, nil, Pass, "written and deleted"},
-		{"leftover", NASWriteResult{File: "x.tmp", Leftover: "x.tmp"}, nil, Warn, "remove it"},
+		{"ok", NASWriteResult{File: "x.tmp"}, nil, Pass, "write and delete"},
+		{"leftover", NASWriteResult{File: "x.tmp", Leftover: "x.tmp"}, nil, Warn, "Delete it"},
 		{"refused", NASWriteResult{}, ErrNASRefused, Fail, "write rights"},
-		{"other", NASWriteResult{}, errors.New("disk full"), Fail, "share has room"},
+		{"other", NASWriteResult{}, errors.New("disk full"), Fail, "enough free space"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -137,7 +137,7 @@ func TestNASWoLRow(t *testing.T) {
 		want State
 		sub  string
 	}{
-		{"configured", config.WOL{Enabled: true, MAC: "AA:BB:CC:DD:EE:FF", Broadcast: "10.0.0.255"}, Pass, "never wakes"},
+		{"configured", config.WOL{Enabled: true, MAC: "AA:BB:CC:DD:EE:FF", Broadcast: "10.0.0.255"}, Pass, "does not wake"},
 		{"no mac", config.WOL{Enabled: true, Broadcast: "10.0.0.255"}, Warn, "MAC"},
 		{"no broadcast", config.WOL{Enabled: true, MAC: "AA:BB:CC:DD:EE:FF"}, Warn, "broadcast"},
 		{"off", config.WOL{}, Info, "switched on at backup time"},
@@ -160,8 +160,8 @@ func TestNASShutdownRow(t *testing.T) {
 		want     State
 		sub      string
 	}{
-		{"on with wol", true, true, Pass, "only when it woke it"},
-		{"on without wol", true, false, Warn, "cannot be woken"},
+		{"on with wol", true, true, Pass, "only when AAM woke it"},
+		{"on without wol", true, false, Warn, "cannot wake"},
 		{"off", false, true, Info, "stays on"},
 	}
 	for _, c := range cases {
@@ -253,7 +253,7 @@ func TestFirstUploadRow(t *testing.T) {
 	t.Run("pending cloud only", func(t *testing.T) {
 		f := newFixture(t)
 		got := wantRow(t, f.run(true), "first_upload", Warn)
-		wantContains(t, got, "cloud has no good backup", "upload by hand", "run a backup", "aam decide adopt_target --target cloud")
+		wantContains(t, got, "cloud has no good backup", "upload manually", "run a backup", "aam decide adopt_target --target cloud")
 		if !got.Quick {
 			t.Errorf("first_upload should be a quick row")
 		}
@@ -276,7 +276,7 @@ func TestFirstUploadRow(t *testing.T) {
 		f, _ := nasFixture(t, goodNASConfig())
 		must(t, f.env.DB.SetSetting(ctx, store.KeyAdoptedMarkerID("nas"), "marker-1"))
 		got := wantRow(t, f.run(true), "first_upload", Warn)
-		wantContains(t, got, "cloud has no good backup", "nas accepted, waiting for the first good run")
+		wantContains(t, got, "cloud has no good backup", "nas accepted, waiting for the first good backup")
 	})
 	t.Run("all done", func(t *testing.T) {
 		f, _ := nasFixture(t, goodNASConfig())

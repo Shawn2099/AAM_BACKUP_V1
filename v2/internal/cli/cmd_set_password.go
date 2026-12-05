@@ -26,9 +26,9 @@ import (
 const (
 	setPasswordUsage = "usage: aam set-password admin|viewer [--clear]"
 	setPasswordHelp  = "Usage: aam set-password admin|viewer [--clear]\n" +
-		"  Sets the admin or the viewer dashboard password. The password is typed at the prompt, twice.\n" +
-		"  --clear  removes the viewer password. Only the viewer password can be cleared.\n" +
-		"  Needs administrator rights. Sessions end when a password changes."
+		"  Sets the admin or the viewer dashboard password. Type the password two times at the prompt.\n" +
+		"  --clear  removes the viewer password. You cannot clear the admin password.\n" +
+		"  This command needs administrator rights. Sessions end when a password changes."
 )
 
 // setPasswordArgs is the parsed command line of set-password.
@@ -66,16 +66,16 @@ func parseSetPasswordArgs(args []string) setPasswordArgs {
 	}
 	switch {
 	case len(positional) == 0:
-		out.problem = "the role is required: admin or viewer"
+		out.problem = "give the role: admin or viewer"
 	case len(positional) > 1:
-		out.problem = "give only the role; the password is typed at the prompt, not on the command line"
+		out.problem = "give only the role. Type the password at the prompt, not on the command line"
 	case positional[0] != "admin" && positional[0] != "viewer":
 		out.problem = "the role must be admin or viewer"
 	default:
 		out.role = positional[0]
 	}
 	if out.problem == "" && out.clear && out.role == "admin" {
-		out.problem = "the admin password cannot be cleared; only the viewer password can be"
+		out.problem = "you cannot clear the admin password. You can clear only the viewer password"
 	}
 	return out
 }
@@ -105,7 +105,7 @@ func cmdSetPassword(env Env, args []string) int {
 		if errors.Is(err, store.ErrReaderVersion) {
 			return dbNewer(env, err)
 		}
-		fmt.Fprintf(env.Stderr, "store error: %v\n", err)
+		fmt.Fprintf(env.Stderr, "AAM cannot open the database: %v\n", err)
 		return ExitFail
 	}
 	defer func() { _ = db.Close() }()
@@ -121,7 +121,7 @@ func cmdSetPassword(env Env, args []string) int {
 	if pa.clear {
 		if err := db.SetSetting(ctx, key, ""); err != nil {
 			log.Error("password_save_failed", applog.KeyEvent, "password_save_failed", "which", pa.role, "actor", actor, "err", err.Error())
-			fmt.Fprintf(env.Stderr, "set-password failed: %v\n", err)
+			fmt.Fprintf(env.Stderr, "set-password did not work: %v\n", err)
 			return ExitFail
 		}
 		log.Info("password set", applog.KeyEvent, applog.EvPasswordSet, "which", pa.role, "actor", actor)
@@ -136,36 +136,36 @@ func cmdSetPassword(env Env, args []string) int {
 		return ExitFail
 	}
 	if err := password.CheckNew(newPW); err != nil {
-		fmt.Fprintf(env.Stderr, "set-password: the password is not accepted: %v\n", err)
+		fmt.Fprintf(env.Stderr, "set-password: AAM does not accept the password: %v\n", err)
 		return ExitFail
 	}
 	otherHash, _, err := db.GetSetting(ctx, other)
 	if err != nil {
 		log.Error("password_save_failed", applog.KeyEvent, "password_save_failed", "which", pa.role, "actor", actor, "err", err.Error())
-		fmt.Fprintf(env.Stderr, "set-password failed: %v\n", err)
+		fmt.Fprintf(env.Stderr, "set-password did not work: %v\n", err)
 		return ExitFail
 	}
 	if otherHash != "" {
 		same, err := password.Verify(otherHash, newPW)
 		if err != nil {
 			log.Error("password_save_failed", applog.KeyEvent, "password_save_failed", "which", pa.role, "actor", actor, "err", err.Error())
-			fmt.Fprintf(env.Stderr, "set-password failed: %v\n", err)
+			fmt.Fprintf(env.Stderr, "set-password did not work: %v\n", err)
 			return ExitFail
 		}
 		if same {
-			fmt.Fprintln(env.Stderr, "set-password: the admin and viewer passwords must be different")
+			fmt.Fprintln(env.Stderr, "set-password: the admin password and the viewer password must not be the same")
 			return ExitFail
 		}
 	}
 	h, err := password.Hash(newPW, rand.Reader)
 	if err != nil {
 		log.Error("password_save_failed", applog.KeyEvent, "password_save_failed", "which", pa.role, "actor", actor, "err", err.Error())
-		fmt.Fprintf(env.Stderr, "set-password failed: %v\n", err)
+		fmt.Fprintf(env.Stderr, "set-password did not work: %v\n", err)
 		return ExitFail
 	}
 	if err := db.SetSetting(ctx, key, h); err != nil {
 		log.Error("password_save_failed", applog.KeyEvent, "password_save_failed", "which", pa.role, "actor", actor, "err", err.Error())
-		fmt.Fprintf(env.Stderr, "set-password failed: %v\n", err)
+		fmt.Fprintf(env.Stderr, "set-password did not work: %v\n", err)
 		return ExitFail
 	}
 
@@ -209,10 +209,10 @@ func readNewPassword(env Env) (string, error) {
 	}
 	second, err := read("Repeat: ")
 	if err != nil {
-		return "", errors.New("the repeat was not entered")
+		return "", errors.New("the second password was not entered")
 	}
 	if first != second {
-		return "", errors.New("the two passwords differ")
+		return "", errors.New("the two passwords are not the same")
 	}
 	return first, nil
 }

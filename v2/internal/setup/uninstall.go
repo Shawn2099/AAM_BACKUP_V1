@@ -40,7 +40,7 @@ func UninstallWithOptions(ctx context.Context, d Deps, opts UninstallOptions) Re
 
 	var steps []StepResult
 	if !d.Win.IsElevated() {
-		steps = append(steps, StepResult{Name: "elevation", State: "failed", Detail: "administrator rights required"})
+		steps = append(steps, StepResult{Name: "elevation", State: "failed", Detail: "this command needs administrator rights"})
 		return Result{Exit: 3, Steps: steps, Report: formatReport(steps)}
 	}
 

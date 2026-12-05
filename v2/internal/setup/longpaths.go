@@ -6,9 +6,9 @@ import (
 
 // Long-path step details in the install report (P245).
 const (
-	LongPathsNoteAlready = "Windows long paths already enabled"
-	LongPathsNoteSet     = "Windows long paths enabled (LongPathsEnabled = 1)"
-	LongPathsNoteFailed  = "could not enable Windows long paths; backups still work, an administrator can set HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem\\LongPathsEnabled = 1"
+	LongPathsNoteAlready = "Windows long paths are already on"
+	LongPathsNoteSet     = "Windows long paths are on (LongPathsEnabled = 1)"
+	LongPathsNoteFailed  = "Setup could not turn on Windows long paths. Backups still work. An administrator can set HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem\\LongPathsEnabled to 1"
 )
 
 // EnsureLongPaths sets the Windows long-path setting to 1 when it is not already 1 (P245). It never stops an

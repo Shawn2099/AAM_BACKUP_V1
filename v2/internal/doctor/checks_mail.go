@@ -30,22 +30,22 @@ func mailRows() []checkRow {
 // checkSMTP is row 32: connect, STARTTLS and AUTH with the stored password, no message sent.
 func checkSMTP(ctx context.Context, rs *runState) Check {
 	if rs.d.Mail == nil {
-		return skipf("SMTP probe not wired")
+		return skipf("the email check is not connected")
 	}
 	res := rs.d.Mail.Probe(ctx)
 	switch {
 	case res.OK:
-		return passf("SMTP login ok (STARTTLS and AUTH)")
+		return passf("the email server accepts the login (STARTTLS and AUTH)")
 	case res.Stage == "validate":
 		return skipf("%s", res.Err)
 	case res.AuthRejected || res.Code == 535 || res.Code == 534:
-		return failf("SMTP rejected the login: create a new app password and run aam set-secret smtp_password")
+		return failf("The email server (SMTP) does not accept the login. Make a new app password. Then run aam set-secret smtp_password.")
 	}
 	stage := res.Stage
 	if stage == "" {
 		stage = "connect"
 	}
-	return failf("SMTP %s failed (%s): check the host, port and network", stage, res.Err)
+	return failf("The email server (SMTP) did not work at the step %s (%s). Check the server name, the port and the network.", stage, res.Err)
 }
 
 // checkRecipients is row 33: the alerts and reports lists in config.
@@ -56,28 +56,28 @@ func checkRecipients(_ context.Context, rs *runState) Check {
 	}
 	alerts, reports := cfg.Notifications.Alerts, cfg.Notifications.Reports
 	if len(alerts) == 0 && len(reports) == 0 {
-		return failf("no recipients: add an address to alerts and to reports in config")
+		return failf("There are no recipients. Add an email address to alerts and to reports in config.toml.")
 	}
 	for _, list := range [][]string{alerts, reports} {
 		seen := map[string]bool{}
 		for _, a := range list {
 			if _, err := netmail.ParseAddress(a); err != nil {
-				return failf("a recipient address does not parse: fix the alerts or reports list in config")
+				return failf("A recipient email address is not correct. Correct the alerts list or the reports list in config.toml.")
 			}
 			key := strings.ToLower(a)
 			if seen[key] {
-				return warnf("an address appears twice in the recipient lists: remove the duplicate in config")
+				return warnf("An email address is in both recipient lists. Remove the duplicate in config.toml.")
 			}
 			seen[key] = true
 		}
 	}
 	if len(alerts) == 0 {
-		return warnf("alerts list is empty: add an address to alerts in config")
+		return warnf("The alerts list is empty. Add an email address to alerts in config.toml.")
 	}
 	if len(reports) == 0 {
-		return warnf("reports list is empty: reports fall back to the alerts list")
+		return warnf("The reports list is empty. AAM sends reports to the alerts list.")
 	}
-	return passf("alerts and reports lists set")
+	return passf("the alerts list and the reports list have addresses")
 }
 
 // checkMailHistory is row 34: the outcome of the newest notification row.
@@ -85,22 +85,22 @@ func checkMailHistory(ctx context.Context, rs *runState) Check {
 	db, err := rs.openDB(ctx)
 	if err != nil {
 		if errors.Is(err, errNotElevated) {
-			return skipf("needs elevation")
+			return skipf("needs administrator rights")
 		}
-		return skipf("database not opened")
+		return skipf("AAM did not open the database")
 	}
 	rows, err := db.ListNotifications(ctx, 1)
 	if err != nil {
-		return skipf("database not readable")
+		return skipf("AAM cannot read the database")
 	}
 	if len(rows) == 0 {
-		return passf("no mail sent yet")
+		return passf("AAM sent no email yet")
 	}
 	outcome := rows[0].Outcome
 	if outcome == string(mail.FAILED_TEMP) || outcome == string(mail.FAILED_PERM) {
-		return warnf("last mail failed (%s): run aam mail-test and check the SMTP settings", outcome)
+		return warnf("The last email failed (%s). Run aam mail-test. Then check the email server settings.", outcome)
 	}
-	return passf("last mail outcome %s", outcome)
+	return passf("the result of the last email: %s", outcome)
 }
 
 // checkHealthcheckURL is row 35: a TLS handshake to the ping URL host and no request, so the success ping is never hit (#49). The URL is never printed.
@@ -111,20 +111,20 @@ func checkHealthcheckURL(ctx context.Context, rs *runState) Check {
 	}
 	url := cfg.Notifications.HealthcheckURL
 	if url == "" {
-		return passf("not configured")
+		return passf("not set")
 	}
 	if rs.d.HTTP == nil {
-		return skipf("healthcheck probe not wired")
+		return skipf("the healthcheck is not connected")
 	}
 	code, err := rs.d.HTTP(ctx, url)
 	if err != nil {
-		return failf("healthcheck URL not reachable (DNS, TLS or timeout): check healthcheck_url in config")
+		return failf("AAM cannot connect to the healthcheck URL (DNS, TLS or time limit). Check healthcheck_url in config.toml.")
 	}
 	if code == 0 { // the probe completes a TLS handshake and sends no request (#49), so there is no status
-		return passf("healthcheck host reachable (TLS handshake ok)")
+		return passf("AAM can connect to the healthcheck host (TLS works)")
 	}
 	if code >= 200 && code < 400 {
-		return passf("healthcheck URL answers HTTP %d", code)
+		return passf("the healthcheck URL answers HTTP %d", code)
 	}
-	return warnf("healthcheck URL answers HTTP %d: check healthcheck_url in config", code)
+	return warnf("The healthcheck URL answers HTTP %d. Check healthcheck_url in config.toml.", code)
 }

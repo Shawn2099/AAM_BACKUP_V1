@@ -34,7 +34,7 @@ func FirewallWarning(listen string) string {
 	if _, p, err := FirewallName(listen); err == nil {
 		port = p
 	}
-	return fmt.Sprintf("The firewall rule could not be made. Other PCs may not reach the dashboard. Add an inbound rule for TCP %d", port)
+	return fmt.Sprintf("Setup could not make the firewall rule. Other computers can fail to open the dashboard. Add an inbound rule for TCP port %d.", port)
 }
 
 // EnsureFirewall creates or replaces the inbound local-subnet firewall rule to match listen port.

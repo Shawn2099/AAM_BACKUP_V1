@@ -30,11 +30,11 @@ func TestTimeSourceVerdict(t *testing.T) {
 	}{
 		{"dc ok", true, nil, ok, nil, Pass, "time.windows.com"},
 		{"dc cmos", true, nil, cmos, nil, Warn, "no internet time source"},
-		{"dc free running", true, nil, free, nil, Warn, "an administrator should set one"},
+		{"dc free running", true, nil, free, nil, Warn, "Ask an administrator to set one"},
 		{"dc leap 3", true, nil, leap3, nil, Warn, "no internet time source"},
 		{"non-dc ok", false, nil, ok, nil, Pass, ""},
-		{"non-dc not syncing leap 3", false, nil, leap3, nil, Warn, "not syncing"},
-		{"non-dc local clock", false, nil, cmos, nil, Warn, "not syncing"},
+		{"non-dc not syncing leap 3", false, nil, leap3, nil, Warn, "does not use a time source"},
+		{"non-dc local clock", false, nil, cmos, nil, Warn, "does not use a time source"},
 		{"role unknown cmos", false, boom, cmos, nil, Warn, "external time source"},
 		{"unparseable status", false, nil, empty, nil, Warn, "could not read"},
 		{"leap missing", true, nil, noLeap, nil, Warn, "could not read"},
@@ -89,8 +89,8 @@ func TestShadowVerdict(t *testing.T) {
 		absent string
 	}{
 		{"on source, plenty free", onD, 400 * gb, 200 * gb, nil, Pass, "limit 40 GB", ""},
-		{"on source, under 20 percent", onD, 400 * gb, 52 * gb, nil, Warn, "move it to another drive", ""},
-		{"on source, under 50 GB", onD, 100 * gb, 40 * gb, nil, Warn, "size cap", ""},
+		{"on source, under 20 percent", onD, 400 * gb, 52 * gb, nil, Warn, "move it to a different drive", ""},
+		{"on source, under 50 GB", onD, 100 * gb, 40 * gb, nil, Warn, "size limit", ""},
 		{"on source, exactly 20 percent and 50 GB", onD, 250 * gb, 50 * gb, nil, Pass, "", ""},
 		{"on source, unbounded ok", unb, 400 * gb, 300 * gb, nil, Pass, "no size limit", ""},
 		{"on another drive, low free is fine", onE, 400 * gb, 10 * gb, nil, Pass, "is on E:", ""},
@@ -254,7 +254,7 @@ func TestHostRows(t *testing.T) {
 			total: 418 * gb, free: 52 * gb,
 		}
 		got := checkShadowStorage(ctx, hostState(h, `D:\Data`))
-		if got.State != Warn || !strings.Contains(got.Message, "size cap") {
+		if got.State != Warn || !strings.Contains(got.Message, "size limit") {
 			t.Errorf("got %s %s", got.State, got.Message)
 		}
 		h.vol.CannotSnapshot = winsys.CannotSnapshotNetwork

@@ -314,7 +314,7 @@ func TestRST022_CtrlCMidCopy(t *testing.T) {
 			if code != 1 {
 				t.Errorf("exit = %d, want 1; out:\n%s", code, f.out.String())
 			}
-			if !strings.Contains(f.out.String(), "Stopped. Files copied so far are in") {
+			if !strings.Contains(f.out.String(), "AAM stopped. The files that AAM copied are in") {
 				t.Errorf("missing stopped message; out:\n%s", f.out.String())
 			}
 			cancels := 0
@@ -375,7 +375,7 @@ func TestRST023_ReparsePointRefused(t *testing.T) {
 		if err != nil {
 			t.Fatalf("checkDest error: %v", err)
 		}
-		if reason != "Choose a normal folder." {
+		if reason != "That folder is a link to another place. Choose a different folder." {
 			t.Errorf("symlink destination: reason = %q, want refusal", reason)
 		}
 	})
@@ -387,7 +387,7 @@ func TestRST023_ReparsePointRefused(t *testing.T) {
 		if err != nil {
 			t.Fatalf("checkDest error: %v", err)
 		}
-		if reason != "Choose a normal folder." {
+		if reason != "That folder is a link to another place. Choose a different folder." {
 			t.Errorf("junction destination: reason = %q, want refusal", reason)
 		}
 	})

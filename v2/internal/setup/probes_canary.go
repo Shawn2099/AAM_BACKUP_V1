@@ -142,7 +142,7 @@ func RunNASCanary(d ProbeDeps, root string) CanaryResult {
 	}
 	if rmErr := fsys.Remove(p); rmErr != nil {
 		res.Leftover = name
-		res.Warn = joinWarn(res.Warn, fmt.Sprintf("the write canary %s could not be deleted from %s; remove it by hand", name, root))
+		res.Warn = joinWarn(res.Warn, fmt.Sprintf("AAM could not delete the test file %s from %s. Delete it manually.", name, root))
 	}
 	return res
 }
@@ -202,9 +202,9 @@ func canaryCreateFault(err error) string {
 // canaryFaultWarn is the WARN text for a canary fault. It names no credential and no stderr text.
 func canaryFaultWarn(code, root string) string {
 	if code == faults.CodeNAS03 {
-		return fmt.Sprintf("%s: NAS refused the write canary; it may no longer write to %s", code, root)
+		return fmt.Sprintf("%s: The NAS did not accept the test file. AAM can lose the right to write to %s.", code, root)
 	}
-	return fmt.Sprintf("%s: the NAS share or path %s could not take the write canary", code, root)
+	return fmt.Sprintf("%s: AAM could not write the test file to the NAS share or path %s", code, root)
 }
 
 func joinWarn(a, b string) string {
@@ -282,7 +282,7 @@ func RunGCSProbe(ctx context.Context, d ProbeDeps, g *cloud.GCS, scratch string)
 		deleted = derr == nil && dres.SpawnErr == nil && dres.Killed == "" && dres.Exit == 0
 	}
 	if !deleted {
-		res.Warn = fmt.Sprintf("the probe object %s was written but could not be deleted; remove it from the bucket", dst)
+		res.Warn = fmt.Sprintf("AAM wrote the test file %s but could not delete it. Delete it from the bucket.", dst)
 	}
 	return res
 }

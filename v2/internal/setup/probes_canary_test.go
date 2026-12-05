@@ -154,8 +154,8 @@ func TestSET112_CanaryDenied(t *testing.T) {
 		if r.Exit != 1 {
 			t.Errorf("Exit = %d, want 1", r.Exit)
 		}
-		if !strings.Contains(r.Report, "provide a NAS user") {
-			t.Errorf("report lacks %q: %q", "provide a NAS user", r.Report)
+		if !strings.Contains(r.Report, "Give a NAS user") {
+			t.Errorf("report lacks %q: %q", "Give a NAS user", r.Report)
 		}
 	})
 }
@@ -333,7 +333,7 @@ func TestSET116_GCSProbeRefused(t *testing.T) {
 			}
 			// The install stops before the service exists (fail closed), so the fix is in the answers, not on
 			// the dashboard Settings page.
-			if !strings.Contains(r.Report, c.code) || !strings.Contains(r.Report, "run install again") {
+			if !strings.Contains(r.Report, c.code) || !strings.Contains(r.Report, "run the install again") {
 				t.Errorf("report must name %s and say to run install again: %q", c.code, r.Report)
 			}
 		})

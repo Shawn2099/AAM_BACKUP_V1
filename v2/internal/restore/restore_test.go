@@ -290,7 +290,7 @@ func TestRST003_NoFYFolders(t *testing.T) {
 	if code := f.run(); code != 1 {
 		t.Fatalf("exit = %d, want 1; out:\n%s", code, f.out.String())
 	}
-	if !strings.Contains(f.out.String(), "No financial-year folders were found in the backup.") {
+	if !strings.Contains(f.out.String(), "AAM did not find a financial-year folder in the backup.") {
 		t.Errorf("missing no-FY message; out:\n%s", f.out.String())
 	}
 	if n := len(f.calls("copy")); n != 0 {
@@ -330,7 +330,7 @@ func TestRST007_NASUnreachable(t *testing.T) {
 	if code := f.run(); code != 1 {
 		t.Fatalf("exit = %d, want 1; out:\n%s", code, f.out.String())
 	}
-	if !strings.Contains(f.out.String(), "The NAS is off or not reachable.") {
+	if !strings.Contains(f.out.String(), "The NAS is off, or AAM cannot connect to it.") {
 		t.Errorf("missing NAS-off message; out:\n%s", f.out.String())
 	}
 	if n := len(f.calls("copy")); n != 0 {
@@ -355,7 +355,7 @@ func TestRST010_DestinationRefusalsReasked(t *testing.T) {
 	if code := f.run(); code != 0 {
 		t.Fatalf("exit = %d, want 0; out:\n%s", code, f.out.String())
 	}
-	if !strings.Contains(f.out.String(), "Never restore into the live data.") {
+	if !strings.Contains(f.out.String(), "Do not restore into the live data folder.") {
 		t.Errorf("missing inside-source refusal; out:\n%s", f.out.String())
 	}
 	copies := f.calls("copy")
@@ -395,7 +395,7 @@ func TestRST011_FreeSpaceBoundary(t *testing.T) {
 			wantCopies := 0
 			if tc.wantExit == 0 {
 				wantCopies = 1
-			} else if !strings.Contains(f.out.String(), "Not enough free space") {
+			} else if !strings.Contains(f.out.String(), "There is not enough free space") {
 				t.Errorf("missing free-space message; out:\n%s", f.out.String())
 			}
 			if n := len(f.calls("copy")); n != wantCopies {
@@ -437,7 +437,7 @@ func TestRST013_CopyErrorsPrintedMax10(t *testing.T) {
 		t.Fatalf("exit = %d, want 1; out:\n%s", code, f.out.String())
 	}
 	out := f.out.String()
-	if !strings.Contains(out, "Some files were not restored") {
+	if !strings.Contains(out, "AAM did not restore some files") {
 		t.Errorf("missing final not-restored message; out:\n%s", out)
 	}
 	if n := strings.Count(out, "restore failure "); n < 1 || n > 10 {
@@ -505,7 +505,7 @@ func TestRST016_VersionMismatchBeforePrompts(t *testing.T) {
 	if code := f.run(); code != 1 {
 		t.Fatalf("exit = %d, want 1; out:\n%s", code, f.out.String())
 	}
-	if !strings.Contains(f.out.String(), "Backup tool version mismatch (AAM-TOOL-01)") {
+	if !strings.Contains(f.out.String(), "The copy program (rclone) is the wrong version (AAM-TOOL-01)") {
 		t.Errorf("missing version mismatch message; out:\n%s", f.out.String())
 	}
 	if f.in.Len() != before {
@@ -733,7 +733,7 @@ func TestD215_ElevatedNoConfigNotSetUp(t *testing.T) {
 	if code := Run(context.Background(), e); code != 1 {
 		t.Fatalf("exit = %d, want 1; out:\n%s", code, out.String())
 	}
-	if !strings.Contains(out.String(), "Restore is not set up correctly.") {
+	if !strings.Contains(out.String(), "AAM is not set up correctly for a restore.") {
 		t.Errorf("missing not-set-up message; out:\n%s", out.String())
 	}
 	if len(win.runElevArgs) != 0 {
@@ -747,7 +747,7 @@ func TestD215_NoWinOpsNotSetUp(t *testing.T) {
 	if code := Run(context.Background(), Env{Out: out}); code != 1 {
 		t.Fatalf("exit = %d, want 1; out:\n%s", code, out.String())
 	}
-	if !strings.Contains(out.String(), "Restore is not set up correctly.") {
+	if !strings.Contains(out.String(), "AAM is not set up correctly for a restore.") {
 		t.Errorf("missing not-set-up message; out:\n%s", out.String())
 	}
 }

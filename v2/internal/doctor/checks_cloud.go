@@ -115,35 +115,35 @@ func (rs *runState) adoptedMarkerID(ctx context.Context) (string, error) {
 // checkGCSReachable is row 20: a TCP dial and TLS handshake to storage.googleapis.com:443.
 func checkGCSReachable(ctx context.Context, rs *runState) Check {
 	if rs.d.Cloud == nil {
-		return skipf("cloud probe not wired")
+		return skipf("the cloud check is not connected")
 	}
 	if err := rs.cloudReach(ctx); err != nil {
-		return failf("cannot reach storage.googleapis.com:443 over TLS: check the internet connection, proxy and firewall")
+		return failf("AAM cannot connect to the cloud (storage.googleapis.com:443, TLS). Check the internet connection, the proxy and the firewall.")
 	}
-	return passf("storage.googleapis.com:443 reachable over TLS")
+	return passf("AAM can connect to the cloud (storage.googleapis.com:443, TLS)")
 }
 
 // checkGCSAccess is row 21: the prefix listing and the marker read.
 func checkGCSAccess(ctx context.Context, rs *runState) Check {
 	if rs.d.Cloud == nil {
-		return skipf("cloud probe not wired")
+		return skipf("the cloud check is not connected")
 	}
 	if err := rs.cloudReach(ctx); err != nil {
-		return skipf("needs gcs_reachable")
+		return skipf("needs the check gcs_reachable first")
 	}
 	list, err := rs.cloudList(ctx)
 	switch {
 	case errors.Is(err, ErrCloudAuth):
-		return failf("cloud key rejected (auth failed): run aam set-secret gcs_key_json")
+		return failf("Google Cloud does not accept the key. Run aam set-secret gcs_key_json with a new key.")
 	case errors.Is(err, ErrBucketNotFound):
 		cfg, _ := rs.configUsable()
 		bucket := ""
 		if cfg != nil {
 			bucket = cfg.Cloud.Bucket
 		}
-		return failf("bucket %s not found: check cloud.bucket in config", bucket)
+		return failf("The bucket %s does not exist. Check cloud.bucket in config.toml.", bucket)
 	case err != nil:
-		return failf("cannot list the target prefix: check the key, the bucket and the network")
+		return failf("AAM cannot list the folder in the bucket. Check the key, the bucket and the network.")
 	}
 	// #51: doctor predicts the guard. The states the target guard blocks are warned about here, from the same
 	// facts and the same function, so a clean doctor is not followed by a blocked backup.
@@ -151,22 +151,22 @@ func checkGCSAccess(ctx context.Context, rs *runState) Check {
 		return warn
 	}
 	if list.Empty {
-		return passf("prefix is empty, marker absent (new target)")
+		return passf("the folder in the bucket is empty and has no marker (a new cloud destination)")
 	}
 	if !list.MarkerPresent {
-		return passf("prefix holds data, marker absent (not adopted yet)")
+		return passf("the folder in the bucket has data but no marker (AAM did not adopt it yet)")
 	}
 	adopted, err := rs.adoptedMarkerID(ctx)
 	if err != nil {
-		return skipf("cannot read the adopted marker id from the database")
+		return skipf("AAM cannot read the adopted marker id from the database")
 	}
 	if adopted == "" {
-		return passf("marker present, no adopted id stored yet")
+		return passf("the marker is there, but AAM has no adopted id yet")
 	}
 	if !strings.EqualFold(list.MarkerID, adopted) {
-		return warnf("marker id differs from the adopted target: review the target before the next backup")
+		return warnf("The marker id is not the same as the adopted id of the cloud. Check the cloud destination before the next backup.")
 	}
-	return passf("marker present and matches the adopted target")
+	return passf("the marker is there and it is the same as the adopted id")
 }
 
 // predictTargetBlock runs core/guard.TargetGuard on what doctor measured (the prefix listing, the adopted marker id
@@ -195,16 +195,16 @@ func (rs *runState) predictTargetBlock(ctx context.Context, list ListResult) (Ch
 	}
 	switch v.Code {
 	case faults.CodeDST08:
-		return warnf("marker id differs from the adopted target (%s): review the target before the next backup", v.Code), true
+		return warnf("The marker id is not the same as the adopted id (%s). Check the destination before the next backup.", v.Code), true
 	case faults.CodeDST09:
 		if adopted != "" {
-			return warnf("the prefix is empty but this install used it before (%s): the next backup is blocked until the target is adopted again", v.Code), true
+			return warnf("The folder in the bucket is empty, but AAM used it before (%s). The next backup does not run until a person adopts the destination again.", v.Code), true
 		}
-		return warnf("the prefix is empty and is not marked as a new target (%s): the next backup is blocked until the target is adopted", v.Code), true
+		return warnf("The folder in the bucket is empty and has no new-destination marker (%s). The next backup does not run until a person adopts the destination.", v.Code), true
 	case faults.CodeDST10:
-		return warnf("the prefix holds data but no backup marker (%s): the next backup is blocked until the target is adopted", v.Code), true
+		return warnf("The folder in the bucket has data but no backup marker (%s). The next backup does not run until a person adopts the destination.", v.Code), true
 	}
-	return warnf("the next backup would be blocked by the target guard (%s)", v.Code), true
+	return warnf("The safety guard stops the next backup (%s)", v.Code), true
 }
 
 // checkNetworkProxy is the proxy row of the 2.1 plan (4.7): when config network.proxy is set, its host and port
@@ -216,11 +216,11 @@ func checkNetworkProxy(ctx context.Context, rs *runState) Check {
 	}
 	raw := cfg.Network.Proxy
 	if raw == "" {
-		return passf("no proxy set (direct)")
+		return passf("no proxy is set (direct connection)")
 	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
-		return failf("network.proxy is not an http://host:port address: fix it in Settings")
+		return failf("network.proxy is not an address like http://host:port. Correct it in Settings.")
 	}
 	host := u.Host
 	if u.Port() == "" {
@@ -231,45 +231,45 @@ func checkNetworkProxy(ctx context.Context, rs *runState) Check {
 	var d net.Dialer
 	conn, err := d.DialContext(dctx, "tcp", host)
 	if err != nil {
-		return failf("the proxy %s does not answer: check the proxy address in Settings and that the proxy is on", host)
+		return failf("The proxy %s does not answer. Check the proxy address in Settings. Make sure that the proxy is turned on.", host)
 	}
 	_ = conn.Close()
-	return passf("proxy %s answers", host)
+	return passf("the proxy %s answers", host)
 }
 
 // checkGCSBucketSettings is row 22. The production probe cannot read the bucket settings with the objectAdmin key
 // (SPK-14), so it reports ErrSettingsDenied and the row is SKIPPED.
 func checkGCSBucketSettings(ctx context.Context, rs *runState) Check {
 	if rs.d.Cloud == nil {
-		return skipf("cloud probe not wired")
+		return skipf("the cloud check is not connected")
 	}
 	if err := rs.cloudReach(ctx); err != nil {
-		return skipf("needs gcs_reachable")
+		return skipf("needs the check gcs_reachable first")
 	}
 	s, err := rs.d.Cloud.BucketSettings(ctx)
 	switch {
 	case errors.Is(err, ErrSettingsDenied):
-		return skipf("cannot verify with this key: check versioning and lifecycle in the Cloud Console")
+		return skipf("AAM cannot check this with this key. Check versioning and lifecycle in the Cloud Console.")
 	case err != nil:
-		return warnf("bucket settings could not be read: check versioning and lifecycle in the Cloud Console")
+		return warnf("AAM could not read the bucket settings. Check versioning and lifecycle in the Cloud Console.")
 	case !s.VersioningOn:
-		return warnf("object versioning is off (data loss window): turn it on in the Cloud Console")
+		return warnf("Object versioning is off. Files can be lost. Turn it on in the Cloud Console.")
 	case s.SoftDeleteDays == 0:
-		return warnf("soft delete is 0 days: set a retention in the Cloud Console")
+		return warnf("Soft delete is 0 days. Set a retention time in the Cloud Console.")
 	case s.NoncurrentDeleteAfterDays > 0 && s.NoncurrentDeleteAfterDays < noncurrentMinDays:
-		return warnf("lifecycle deletes old versions after %d days (minimum %d): raise it in the Cloud Console",
+		return warnf("The lifecycle deletes old versions after %d days. The minimum is %d days. Increase the value in the Cloud Console.",
 			s.NoncurrentDeleteAfterDays, noncurrentMinDays)
 	}
-	return passf("versioning on, soft delete %d days", s.SoftDeleteDays)
+	return passf("versioning is on, soft delete is %d days", s.SoftDeleteDays)
 }
 
 // checkGCSRole is row 23: the only write doctor makes, a zero-byte probe object created and deleted again.
 func checkGCSRole(ctx context.Context, rs *runState) Check {
 	if rs.d.Cloud == nil {
-		return skipf("cloud probe not wired")
+		return skipf("the cloud check is not connected")
 	}
 	if err := rs.cloudReach(ctx); err != nil {
-		return skipf("needs gcs_reachable")
+		return skipf("needs the check gcs_reachable first")
 	}
 	if _, err := rs.cloudList(ctx); err != nil {
 		return skipf("needs gcs_access")
@@ -277,11 +277,11 @@ func checkGCSRole(ctx context.Context, rs *runState) Check {
 	res, err := rs.d.Cloud.RoleProbe(ctx)
 	switch {
 	case errors.Is(err, ErrWriteDenied):
-		return failf("key cannot write under the prefix: check the key's bucket role in the Cloud Console")
+		return failf("The key cannot write in the folder in the bucket. Check the bucket role of the key in the Cloud Console.")
 	case err != nil:
-		return failf("probe write failed: check the key and the network")
+		return failf("The test write did not work. Check the key and the network.")
 	case !res.Deleted:
-		return warnf("probe object %s was written but not deleted: remove it in the Cloud Console", res.Object)
+		return warnf("AAM wrote the test file %s but could not delete it. Delete it in the Cloud Console.", res.Object)
 	}
-	return passf("key can write and delete under the prefix")
+	return passf("the key can write and delete in the folder in the bucket")
 }

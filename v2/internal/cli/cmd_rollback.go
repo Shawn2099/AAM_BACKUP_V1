@@ -13,7 +13,7 @@ func cmdRollback(env Env, args []string) int {
 		return ExitUsage
 	}
 	if fs.NArg() != 0 {
-		fmt.Fprintln(env.Stderr, "unexpected positional arguments")
+		fmt.Fprintln(env.Stderr, "AAM did not expect these arguments")
 		return ExitUsage
 	}
 
