@@ -34,10 +34,10 @@ func TestLastCheckIsNewerOfAuditAndCheckNight(t *testing.T) {
 		rows []store.Run
 		want []string // "FY: label"
 	}{
-		{"check night newer than the audit", []store.Run{audit, night}, []string{"FY26-27: Repaired 3 files"}},
-		{"audit newer than the check night", []store.Run{night, modelAudit(101, "VERIFIED", ist(2026, 11, 23, 6, 0))}, []string{"FY26-27: Clean"}},
+		{"check night newer than the audit", []store.Run{audit, night}, []string{"FY26-27: AAM repaired 3 files"}},
+		{"audit newer than the check night", []store.Run{night, modelAudit(101, "VERIFIED", ist(2026, 11, 23, 6, 0))}, []string{"FY26-27: Correct"}},
 		{"one line per year, a check that waited is no check", []store.Run{night, oldYear, waited},
-			[]string{"FY25-26: Incomplete", "FY26-27: Repaired 3 files"}},
+			[]string{"FY25-26: Not finished", "FY26-27: AAM repaired 3 files"}},
 		{"differences left", []store.Run{checkBackup(8, "FY26-27", `{"ran":true,"result":"differences","remaining":2}`, ist(2026, 11, 22, 21, 0))},
 			[]string{"FY26-27: Differences remain (2 files)"}},
 		{"no check", []store.Run{modelRun(9, "scheduled", "FY26-27", "SUCCESS", ist(2026, 11, 22, 21, 0))}, nil},
@@ -64,8 +64,8 @@ func TestBadgeReadsCheckNightRows(t *testing.T) {
 		badge     Badge
 		reason    string
 	}{
-		{"differences left on a check night (rule 4)", `{"ran":true,"result":"differences","remaining":2}`, BadgeAtRisk, "Newest weekly check found differences"},
-		{"check night did not finish (rule 8)", `{"ran":true,"result":"incomplete"}`, BadgeAttentionNeeded, "Weekly check could not finish"},
+		{"differences left on a check night (rule 4)", `{"ran":true,"result":"differences","remaining":2}`, BadgeAtRisk, "The newest weekly check found differences"},
+		{"check night did not finish (rule 8)", `{"ran":true,"result":"incomplete"}`, BadgeAttentionNeeded, "The weekly check did not finish"},
 		{"clean check night", `{"ran":true,"result":"verified","compared":4}`, BadgeProtected, ""},
 	}
 	for _, c := range cases {
@@ -120,7 +120,7 @@ func TestLoadInputFindsLastCheckNight(t *testing.T) {
 	}
 	m := Build(in)
 	lc := m.Targets[0].LastChecks
-	if len(lc) != 1 || lc[0].FY != "FY26-27" || lc[0].Label != "Repaired 1 file" {
-		t.Fatalf("LastChecks = %+v, want FY26-27 Repaired 1 file (the 10 Nov check night, newer than the 1 Nov audit)", lc)
+	if len(lc) != 1 || lc[0].FY != "FY26-27" || lc[0].Label != "AAM repaired 1 file" {
+		t.Fatalf("LastChecks = %+v, want FY26-27 AAM repaired 1 file (the 10 Nov check night, newer than the 1 Nov audit)", lc)
 	}
 }

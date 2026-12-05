@@ -45,8 +45,8 @@ func TestMonthlyReportHasDestModeLines(t *testing.T) {
 		{KindMonthly, "2026-12-01"},
 	}
 	want := []string{
-		"is turned off since 2026-11-10 09:30 IST: no backups and no checks.",
-		"No full check for 14 days or more: ",
+		"is turned off since 2026-11-10 09:30 IST. AAM does not make backups or checks.",
+		"AAM did not make a full check for 14 days or more: ",
 	}
 	for _, c := range cases {
 		t.Run(string(c.kind), func(t *testing.T) {

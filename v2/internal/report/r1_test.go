@@ -260,7 +260,7 @@ func TestR1_36_RunShowsEmptyCurrentYear(t *testing.T) {
 		t.Fatalf("Run = (%q, %q)", st, fault)
 	}
 	m := runOneMail(t, s)
-	if !strings.Contains(m.HTML, "ATTENTION NEEDED") || !strings.Contains(m.HTML, "Nothing to back up yet: the folder FY26-27 is empty.") {
+	if !strings.Contains(m.HTML, "ATTENTION NEEDED") || !strings.Contains(m.HTML, "Nothing to back up yet. The folder FY26-27 is empty.") {
 		t.Errorf("subject %q: an empty current-year folder must show ATTENTION NEEDED with the empty-year text", m.Subject)
 	}
 }

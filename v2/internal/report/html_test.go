@@ -271,11 +271,11 @@ func TestRPT017_SectionOrder(t *testing.T) {
 	anchors := []string{
 		htmlTestFirm,
 		"ATTENTION NEEDED",
-		"online backup (Google Cloud)",
-		"These need your decision on the dashboard",
+		"cloud backup",
+		"You must decide on these in the dashboard",
 		"Cannot reach Google Cloud",
-		"Mail problems:",
-		"If you do not get Monday's weekly report, call us.",
+		"Email problems:",
+		"If you do not get the weekly report on Monday, call us.",
 	}
 	last := -1
 	for _, a := range anchors {
