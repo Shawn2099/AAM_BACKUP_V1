@@ -7,6 +7,7 @@ package web
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -45,23 +46,63 @@ type runsPage struct {
 
 // runsFilter is one link of the target filter.
 type runsFilter struct {
-	Label string
-	Href  string
+	Label   string
+	Href    string
+	Current bool
 }
 
-// runRow is one line of the runs list (17 s6.8 columns).
+// runRow is one line of the runs list (docs/ui H1 columns).
 type runRow struct {
-	ID        int64
-	Job       string
-	Target    string
-	FY        string
-	Trigger   string
-	Scheduled string
-	Started   string
-	Ended     string
-	Status    string
-	Cat       string // status category class: "cat-ok", "cat-action", ...
-	Fault     string
+	ID      int64
+	When    string // started, or the planned time of a backup that did not start
+	Target  string
+	FY      string
+	Kind    string
+	Result  resultChip
+	Problem string
+}
+
+// resultChip is the result word of a row and its chip class: "ok", "warn", "bad", "run" or "idle".
+type resultChip struct {
+	Word  string
+	Class string
+}
+
+// resultOf is the web's word for a row's result (docs/ui/SCENARIOS.md s2). The words of core/status stay as
+// they are for the CLI, the emails and the reports. A report or maintenance row, and a good row with a special
+// reason (nothing to do, nothing to compare), keeps its core/status label: "Safe" would claim too much.
+func resultOf(r store.Run, label string) resultChip {
+	switch status.Status(r.Status) {
+	case status.Success, status.Verified:
+		reason := derefStr(r.StatusReason)
+		if (r.Job != "backup" && r.Job != "weekly_audit") || (reason != "" && reason != "no_changes") {
+			return resultChip{label, "ok"}
+		}
+		return resultChip{"Safe", "ok"}
+	case status.SkippedFiles:
+		return resultChip{"Safe, some files skipped", "warn"}
+	case status.Partial:
+		return resultChip{"Not complete", "warn"}
+	case status.AuditIncomplete:
+		return resultChip{"Check did not finish", "warn"}
+	case status.CheckFailed, status.AuditFailed:
+		return resultChip{"Check found differences", "warn"}
+	case status.Blocked:
+		return resultChip{"Stopped to protect your files", "bad"}
+	case status.Failed:
+		return resultChip{"Failed", "bad"}
+	case status.Abandoned:
+		return resultChip{"Stopped before the end", "bad"}
+	case status.Missed:
+		return resultChip{"Did not run", "bad"}
+	case status.Queued, status.PendingBackup:
+		return resultChip{"Waits", "idle"}
+	case status.Running:
+		return resultChip{"Runs now", "run"}
+	case status.Retired:
+		return resultChip{"Closed, kept safe", "idle"}
+	}
+	return resultChip{label, "idle"}
 }
 
 // runsHandler is GET /runs (17 s6.8). An unknown target (anything but empty or an enabled target) is 400.
@@ -83,7 +124,7 @@ func runsHandler(d ServerDeps) http.Handler {
 					Title:    "Unknown destination",
 					Lines:    []string{"Show all destinations, or one destination from the settings."},
 					LinkHref: "/runs",
-					LinkText: "Show all runs",
+					LinkText: "Show all backups",
 				})
 				return
 			}
@@ -97,9 +138,10 @@ func runsHandler(d ServerDeps) http.Handler {
 		}
 
 		page := runsPage{layoutData: layoutData{Title: "Backup history", Nav: navFor(roleOf(ctx))}}
-		page.Filters = append(page.Filters, runsFilter{Label: "All destinations", Href: "/runs"})
+		page.Filters = append(page.Filters, runsFilter{Label: "All", Href: "/runs", Current: filter == nil})
 		for _, n := range names {
-			page.Filters = append(page.Filters, runsFilter{Label: destShort(n), Href: targetFilterHref(n)})
+			page.Filters = append(page.Filters, runsFilter{Label: destHeading(n), Href: targetFilterHref(n),
+				Current: filter != nil && *filter == n})
 		}
 		for _, run := range runs {
 			page.Rows = append(page.Rows, runRowOf(run))
@@ -114,28 +156,32 @@ func runsHandler(d ServerDeps) http.Handler {
 	})
 }
 
-// runRowOf builds one runs-list line. The fault column is the catalogue title; a code the catalogue does
-// not know is shown as it is stored.
+// runRowOf builds one runs-list line. The problem column is the catalogue title (a code the catalogue does
+// not know is shown as it is stored) or, without a fault, the number of skipped files.
 func runRowOf(r store.Run) runRow {
 	d := parseDetail(r.DetailJSON)
-	catchup := r.StartedAt != nil && status.IsCatchup(r.Trigger, r.ScheduledFor, *r.StartedAt)
-	row := runRow{
-		ID:        r.ID,
-		Job:       capFirst(jobWord(r.Job)),
-		Target:    destShort(r.Target),
-		FY:        r.FY,
-		Trigger:   status.TriggerLabel(r.Trigger, derefStr(r.Reason), catchup),
-		Scheduled: formatIST(r.ScheduledFor),
-		Started:   timePtrText(r.StartedAt),
-		Ended:     timePtrText(r.EndedAt),
-		Status:    runLabel(r, d),
-		Cat:       "cat-" + string(status.Category(status.Status(r.Status))),
+	when := r.ScheduledFor
+	if r.StartedAt != nil {
+		when = *r.StartedAt
 	}
-	if r.FaultCode != nil && *r.FaultCode != "" {
-		row.Fault = *r.FaultCode
+	row := runRow{
+		ID:     r.ID,
+		When:   formatIST(when),
+		Target: orText(destHeading(r.Target)),
+		FY:     orText(r.FY),
+		Kind:   capFirst(jobWord(r.Job)),
+		Result: resultOf(r, runLabel(r, d)),
+	}
+	switch {
+	case r.FaultCode != nil && *r.FaultCode != "":
+		row.Problem = *r.FaultCode
 		if f, ok := faults.Lookup(*r.FaultCode); ok {
-			row.Fault = f.Title
+			row.Problem = f.Title
 		}
+	case d.LockedCount == 1:
+		row.Problem = "1 file skipped"
+	case d.LockedCount > 1:
+		row.Problem = fmt.Sprintf("%d files skipped", d.LockedCount)
 	}
 	return row
 }
@@ -144,9 +190,11 @@ func runRowOf(r store.Run) runRow {
 type runPage struct {
 	layoutData
 	ID          int64
-	StatusLabel string
-	Cat         string
-	Summary     string
+	Result      resultChip
+	StatusText  string // the full core/status label, when a result that is not good says more than the chip
+	Subtitle    string // destination, FY folder and, for a job that is not a backup, the kind
+	Cards       []kv   // the fact cards: started, ended, copied, daily check
+	NoSnapshot  bool   // detail.without_snapshot
 	Catchup     bool
 	Superseded  int64 // the run that superseded this one; 0 for none
 	Unreadable  bool  // detail_json does not parse
@@ -154,7 +202,6 @@ type runPage struct {
 	Checks      []string
 	Plan        []kv
 	TopFolders  []string
-	Cleanup     []kv
 	Locked      []kv
 	LockedPaths []string
 	LockedMore  int
@@ -204,8 +251,14 @@ type runJSON struct {
 	LockedPaths []string `json:"locked_paths"`
 	Verify      *struct {
 		Result string `json:"result"`
+		// The daily check as the runner writes it (verify.DailyVerdict).
+		Pass      *bool  `json:"Pass"`
+		Reason    string `json:"Reason"`
+		DiffTotal int    `json:"DiffTotal"`
+		Skipped   string `json:"skipped"`
 	} `json:"verify"`
-	Transport *struct {
+	WithoutSnapshot bool `json:"without_snapshot"`
+	Transport       *struct {
 		Status string `json:"status"`
 	} `json:"transport"`
 	Killed   *killedField `json:"killed"`
@@ -310,10 +363,10 @@ func parseRunID(raw string) (int64, bool) {
 func writeRunNotFound(w http.ResponseWriter) {
 	writeMessage(w, message{
 		Code:     http.StatusNotFound,
-		Title:    "Run not found",
-		Lines:    []string{"There is no run with this number."},
+		Title:    "Backup not found",
+		Lines:    []string{"There is no backup with this number."},
 		LinkHref: "/runs",
-		LinkText: "Back to the runs list",
+		LinkText: "Back to Backup history",
 	})
 }
 
@@ -327,16 +380,20 @@ func runPageOf(run store.Run, nav []navItem) runPage {
 	dj, readable := parseRunJSON(run.DetailJSON)
 
 	page := runPage{
-		layoutData:  layoutData{Title: "Backup " + strconv.FormatInt(run.ID, 10), Nav: nav, Refresh: refresh},
-		ID:          run.ID,
-		StatusLabel: runLabel(run, d),
-		Cat:         "cat-" + string(status.Category(status.Status(run.Status))),
-		Summary:     capFirst(jobFor(run.Job, run.Target)) + queuedFY(run.FY),
-		Catchup:     run.StartedAt != nil && status.IsCatchup(run.Trigger, run.ScheduledFor, *run.StartedAt),
-		Unreadable:  !readable,
-		Columns:     runColumns(run),
+		layoutData: layoutData{Title: "Backup " + strconv.FormatInt(run.ID, 10), Nav: nav, Refresh: refresh},
+		ID:         run.ID,
+		Result:     resultOf(run, runLabel(run, d)),
+		Subtitle:   runSubtitle(run),
+		Cards:      runCards(run, dj),
+		Catchup:    run.StartedAt != nil && status.IsCatchup(run.Trigger, run.ScheduledFor, *run.StartedAt),
+		Unreadable: !readable,
+		Columns:    runColumns(run),
+	}
+	if label := runLabel(run, d); page.Result.Class != "ok" && label != page.Result.Word {
+		page.StatusText = label
 	}
 	if readable {
+		page.NoSnapshot = dj.WithoutSnapshot
 		if dj.SupersededBy != nil {
 			page.Superseded = *dj.SupersededBy
 		}
@@ -353,7 +410,7 @@ func runPageOf(run store.Run, nav []navItem) runPage {
 		}
 		page.Plan, page.TopFolders = planRows(dj)
 		if dj.LockedCount > 0 || len(dj.LockedPaths) > 0 {
-			page.Locked = []kv{{"Open files", strconv.FormatInt(dj.LockedCount, 10)}}
+			page.Locked = []kv{{"Number of files", strconv.FormatInt(dj.LockedCount, 10)}}
 			shown := dj.LockedPaths
 			if len(shown) > LockedPathsCap {
 				page.LockedMore = len(shown) - LockedPathsCap
@@ -374,6 +431,70 @@ func runPageOf(run store.Run, nav []navItem) runPage {
 		}
 	}
 	return page
+}
+
+// runSubtitle is "The NAS · FY26-27", with the kind for a row that is not a backup.
+func runSubtitle(r store.Run) string {
+	var parts []string
+	if r.Target != "" {
+		parts = append(parts, destHeading(r.Target))
+	}
+	if r.FY != "" {
+		parts = append(parts, r.FY)
+	}
+	if r.Job != "backup" {
+		parts = append(parts, capFirst(jobWord(r.Job)))
+	}
+	return strings.Join(parts, " · ")
+}
+
+// runCards lists the fact cards that have a value. An absent value gets no card.
+func runCards(r store.Run, dj runJSON) []kv {
+	var cards []kv
+	if r.StartedAt != nil {
+		cards = append(cards, kv{"Started", formatIST(*r.StartedAt)})
+	} else {
+		cards = append(cards, kv{"Planned for", formatIST(r.ScheduledFor)})
+	}
+	if r.EndedAt != nil {
+		v := formatIST(*r.EndedAt)
+		if r.StartedAt != nil && r.EndedAt.Sub(*r.StartedAt) >= time.Minute {
+			v += " (" + ageText(r.EndedAt.Sub(*r.StartedAt)) + ")"
+		}
+		cards = append(cards, kv{"Ended", v})
+	}
+	if r.FilesTransferred != nil {
+		v := fmt.Sprintf("%d files copied", *r.FilesTransferred)
+		if *r.FilesTransferred == 1 {
+			v = "1 file copied"
+		}
+		if r.BytesTransferred != nil {
+			v += " · " + faults.FormatBytes(*r.BytesTransferred)
+		}
+		cards = append(cards, kv{"Copied", v})
+	}
+	if c := dailyCheckText(dj); c != "" {
+		cards = append(cards, kv{"Daily check", c})
+	}
+	return cards
+}
+
+// dailyCheckText is the daily check of detail.verify in words, "" when the row records none.
+func dailyCheckText(dj runJSON) string {
+	v := dj.Verify
+	switch {
+	case v == nil || v.Pass == nil:
+		return ""
+	case !*v.Pass && v.Reason == "differences":
+		return "Some files are different."
+	case !*v.Pass:
+		return "AAM Backup could not check the files."
+	case v.Skipped != "":
+		return "No files to check."
+	case v.DiffTotal > 0:
+		return "The check passed."
+	}
+	return "All files are the same."
 }
 
 // parseRunJSON reads detail_json strictly. An empty value is an empty object; anything that does not
@@ -414,7 +535,7 @@ func planRows(dj runJSON) ([]kv, []string) {
 // otherRows lists the remaining detail values that are present.
 func otherRows(dj runJSON) []kv {
 	var rows []kv
-	if dj.Verify != nil {
+	if dj.Verify != nil && dj.Verify.Pass == nil {
 		rows = append(rows, kv{"Check of the copy", orText(dj.Verify.Result)})
 	}
 	if dj.Transport != nil {
@@ -438,7 +559,7 @@ func otherRows(dj runJSON) []kv {
 			faults.FormatBytes(dj.FirstUpload.BytesTotal)})
 	}
 	if dj.MissedCount != nil {
-		rows = append(rows, kv{"Missed runs", strconv.FormatInt(*dj.MissedCount, 10)})
+		rows = append(rows, kv{"Missed backups", strconv.FormatInt(*dj.MissedCount, 10)})
 	}
 	if dj.Actor != "" {
 		rows = append(rows, kv{"Started by", dj.Actor})
@@ -464,7 +585,7 @@ func auditRows(a auditJSON, runDir string) (rows []kv, files []string, more int,
 	}
 	rows = append(rows,
 		kv{"Result", orText(a.Verdict)},
-		kv{"Files that differ", strconv.FormatInt(a.Differences, 10)},
+		kv{"Files that are different", strconv.FormatInt(a.Differences, 10)},
 		kv{"Of these, changed after the last backup", strconv.FormatInt(a.Pending, 10)},
 		kv{"Compared both ways", yesNo(!a.OneWay)},
 	)
@@ -475,13 +596,13 @@ func auditRows(a auditJSON, runDir string) (rows []kv, files []string, more int,
 		return rows, nil, 0, ""
 	}
 	if runDir == "" {
-		return rows, nil, 0, "The list of files is not available. This run has no run folder."
+		return rows, nil, 0, "The list of files is not available. This backup has no log folder."
 	}
 	path := filepath.Join(runDir, "diff.txt")
 	f, err := os.Open(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return rows, nil, 0, "The list of files is not on the main server now. AAM Backup keeps run folders for 90 days."
+			return rows, nil, 0, "The list of files is not on the main server now. AAM Backup keeps log folders for 90 days."
 		}
 		return rows, nil, 0, "AAM Backup could not read the list of files: " + path
 	}
@@ -514,7 +635,7 @@ func diffSymText(sym byte) string {
 // runColumns lists every column of the row (03 s3.2) in plain English. The run folder is text only.
 func runColumns(r store.Run) []kv {
 	return []kv{
-		{"Run number", strconv.FormatInt(r.ID, 10)},
+		{"Backup number", strconv.FormatInt(r.ID, 10)},
 		{"Job", capFirst(jobWord(r.Job))},
 		{"Destination", destShort(r.Target)},
 		{"Financial year", orText(r.FY)},
@@ -544,7 +665,7 @@ func runColumns(r store.Run) []kv {
 		{"Errors", int64PtrText(r.Errors)},
 		{"Fault code", orText(derefStr(r.FaultCode))},
 		{"Decision", int64PtrText(r.DecisionID)},
-		{"Run folder", orText(derefStr(r.RunDir))},
+		{"Log folder", orText(derefStr(r.RunDir))},
 	}
 }
 

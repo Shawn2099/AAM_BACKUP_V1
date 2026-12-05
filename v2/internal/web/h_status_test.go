@@ -491,7 +491,7 @@ func TestWEB709_RunsList(t *testing.T) {
 		t.Errorf("runs list ids: got %d ids %v..., want the newest 200 newest first (first %d, last %d)",
 			len(got), hstFirstN(got, 3), want[0], want[len(want)-1])
 	}
-	hstWantContains(t, body, "Weekly check", "Failed", vwFaultTitle(t, faults.CodeSRC02), vwFY, "Scheduled")
+	hstWantContains(t, body, "Weekly check", "Failed", vwFaultTitle(t, faults.CodeSRC02), vwFY, "Date and time")
 	if refresh := hstRefreshContents(body); len(refresh) != 0 {
 		t.Errorf("runs list has refresh tags %v, want none (s6.8)", refresh)
 	}
@@ -665,7 +665,7 @@ func TestWEB712_RunDetailContent(t *testing.T) {
 	t.Run("unreadable_detail", func(t *testing.T) {
 		rec := hstGet(t, e, fmt.Sprintf("/runs/%d", c))
 		hstWantCode(t, rec, fmt.Sprintf("/runs/%d", c), http.StatusOK)
-		hstWantContains(t, rec.Body.String(), "AAM Backup could not read the details of this run.", vwFaultTitle(t, faults.CodeSRC02), status.Label(status.Failed, "", 0))
+		hstWantContains(t, rec.Body.String(), "AAM Backup could not read the details of this backup.", vwFaultTitle(t, faults.CodeSRC02), status.Label(status.Failed, "", 0))
 	})
 	t.Run("catch_up_note_boundary", func(t *testing.T) {
 		for _, id := range []int64{d, m} {

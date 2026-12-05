@@ -554,3 +554,17 @@ input[type="text"], input[type="password"], textarea, select { min-height: 44px;
 .icon { width: 1.1em; height: 1.1em; flex: none; vertical-align: -0.15em; }
 .table-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
 table.runs th, table.runs td, table.history th, table.history td { padding: 0.7rem 0.8rem; }
+
+/* history */
+.history-filter a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1.1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--fg); font-weight: 600; text-decoration: none; }
+.history-filter a[aria-current="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+table.runs { font-size: 1rem; }
+table.runs td.when { white-space: nowrap; }
+.back { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 44px; }
+.fact-cards { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); margin: 0 0 1rem; }
+.fact-cards > div { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.25rem; }
+.fact-cards dt { color: var(--muted); }
+.fact-cards dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.card.fault { border-left: 4px solid var(--error); }
+.file-list { overflow-wrap: anywhere; }
+.file-list summary { min-height: 44px; line-height: 44px; cursor: pointer; font-weight: 600; }
