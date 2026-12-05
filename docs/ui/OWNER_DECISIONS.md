@@ -10,6 +10,10 @@
 6. **Missing items:** write down everything that is missing or that the code needs (`CODE_NEEDS.md`).
 7. **Look:** simple and elegant, easy to see and to understand.
 8. **Weekly check day not ticked:** the weekly check runs with the backup of the next ticked day (NAS from Saturday, cloud from Sunday).
+9. **D1 look:** the overall look is OK. The owner asked the design session to decide what stays.
+10. **Legibility:** every screen must be easy to read without strain and look good on any screen size.
+    Working sizes: normal text 17px, nothing below 15px, buttons at least 44px high, strong contrast;
+    check at 390, 768, 1280 and 1920 wide.
 
 ## Open
 - JavaScript and direct use of Stitch code (asked by the owner; answer given, decision open).
