@@ -270,7 +270,7 @@ func TestRPT022Run_SendsWeeklyMailWithCSVThroughSMTP(t *testing.T) {
 		t.Fatalf("SMTP sink got %d mails, want 1", len(mails))
 	}
 	m := mails[0]
-	if want := "[AAM REPORT] Firm - Weekly backup report 2026-11-16..2026-11-22"; m.Subject != want {
+	if want := "[AAM Backup REPORT] Firm - Weekly backup report 2026-11-16..2026-11-22"; m.Subject != want {
 		t.Errorf("subject = %q, want %q", m.Subject, want)
 	}
 	found := false
@@ -392,7 +392,7 @@ func TestRPT027Run_WeeklyPeriodSubjectAttachmentAndLinks(t *testing.T) {
 		t.Fatalf("Run = (%q, %q), want (SUCCESS, \"\")", st, fault)
 	}
 	m := runOneMail(t, s)
-	if want := "[AAM REPORT] Firm - Weekly backup report 2026-11-16..2026-11-22"; m.Subject != want {
+	if want := "[AAM Backup REPORT] Firm - Weekly backup report 2026-11-16..2026-11-22"; m.Subject != want {
 		t.Errorf("subject = %q, want %q", m.Subject, want)
 	}
 	if len(m.Attachments) != 2 {
@@ -450,7 +450,7 @@ func TestRPT029Run_MonthlyPeriodIsThePreviousCalendarMonth(t *testing.T) {
 		t.Fatalf("Run = (%q, %q), want (SUCCESS, \"\")", st, fault)
 	}
 	m := runOneMail(t, s)
-	if want := "[AAM REPORT] Firm - Monthly backup report Dec 2026"; m.Subject != want {
+	if want := "[AAM Backup REPORT] Firm - Monthly backup report Dec 2026"; m.Subject != want {
 		t.Errorf("subject = %q, want %q", m.Subject, want)
 	}
 	if a := m.Attachments[0]; a.Name != "aam-monthly-2026-12.csv" {
@@ -475,7 +475,7 @@ func TestRPT030Run_EmptyPeriodStillSendsAReport(t *testing.T) {
 		t.Fatalf("Run = (%q, %q), want (SUCCESS, \"\")", st, fault)
 	}
 	m := runOneMail(t, s)
-	if want := "[AAM REPORT] Firm - ATTENTION: Weekly backup report 2026-11-16..2026-11-22"; m.Subject != want {
+	if want := "[AAM Backup REPORT] Firm - ATTENTION: Weekly backup report 2026-11-16..2026-11-22"; m.Subject != want {
 		t.Errorf("subject = %q, want %q", m.Subject, want)
 	}
 	if !strings.Contains(m.HTML, "AAM-RPT-01") {
@@ -540,7 +540,7 @@ func TestRPT032Run_MailLineCountsOnlyThePeriodsMails(t *testing.T) {
 		t.Fatalf("Run status = %q, want SUCCESS", st)
 	}
 	m := runOneMail(t, s)
-	if want := "Mail problems: 1 of 2 mails could not be sent in this period."; !strings.Contains(m.HTML, want) {
+	if want := "Email problems: AAM Backup could not send 1 of 2 emails in this period."; !strings.Contains(m.HTML, want) {
 		t.Errorf("HTML has no %q line", want)
 	}
 	if !strings.Contains(m.Subject, "ATTENTION: ") {

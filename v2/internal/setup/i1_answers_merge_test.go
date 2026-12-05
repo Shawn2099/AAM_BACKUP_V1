@@ -125,8 +125,8 @@ func TestI1_ApplyTable(t *testing.T) {
 		{"wake-up new broadcast", `{"nas_wake_broadcast":"192.0.2.127"}`, func(c *config.Config) { c.NAS.WOL.Broadcast = "192.0.2.127" }, ""},
 		{"shutdown false given", `{"nas_shutdown_after_backup":false}`, func(*config.Config) {}, ""},
 		{"nas removed but a nas value given", `{"nas_path":"","nas_schedule":"daily 01:00"}`, nil, "no NAS"},
-		{"broadcast without mac", `{"nas_wake_mac":"","nas_wake_broadcast":"192.0.2.255"}`, nil, "go together"},
-		{"nas password without user", `{"nas_username":"","nas_password":"pw-123456"}`, nil, "without nas_username"},
+		{"broadcast without mac", `{"nas_wake_mac":"","nas_wake_broadcast":"192.0.2.255"}`, nil, "give both nas_wake_mac and nas_wake_broadcast"},
+		{"nas password without user", `{"nas_username":"","nas_password":"pw-123456"}`, nil, "nas_password needs nas_username"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -365,7 +365,7 @@ func TestI1_FirewallFailureWarns(t *testing.T) {
 	if res.Exit != 0 || !res.Warned {
 		t.Fatalf("exit %d warned %v, want 0 and warned:\n%s", res.Exit, res.Warned, res.Report)
 	}
-	if !strings.Contains(res.Report, "firewall: warning (The firewall rule could not be made. Other PCs may not reach the dashboard. Add an inbound rule for TCP 9443") {
+	if !strings.Contains(res.Report, "firewall: warning (Setup could not make the firewall rule. Other computers can fail to open the dashboard. Add an inbound rule for TCP port 9443") {
 		t.Errorf("report lacks the firewall warning:\n%s", res.Report)
 	}
 	if !strings.Contains(res.Report, "windows_objects: done") || f.fw.svcState != winsys.StateRunning {
@@ -424,7 +424,7 @@ func TestI1_ModeSwitchRefusalTable(t *testing.T) {
 		if (err != nil) != tc.refused {
 			t.Errorf("%s: err = %v, refused want %v", tc.name, err, tc.refused)
 		}
-		if err != nil && (!strings.Contains(err.Error(), "The cloud bucket b holds the other layout, so nothing was changed") ||
+		if err != nil && (!strings.Contains(err.Error(), "The cloud bucket b has the other layout. AAM Backup did not change anything.") ||
 			!strings.Contains(err.Error(), faults.CodeDST15)) {
 			t.Errorf("%s: message %q", tc.name, err)
 		}
@@ -457,7 +457,7 @@ func TestI1_ModeSwitchRefusedThroughInstall(t *testing.T) {
 	before, _ := os.ReadFile(f.p.Config())
 
 	res := f.installRaw(t, nil, `{"source_mode":"fy"}`)
-	if res.Exit != 1 || !strings.Contains(res.Report, "source_mode: failed (The source layout was changed from year folders to whole folder (or the reverse). The cloud bucket aam-test holds the other layout, so nothing was changed.") {
+	if res.Exit != 1 || !strings.Contains(res.Report, "source_mode: failed (Someone changed the source layout from year folders to the whole folder (or the reverse). The cloud bucket aam-test has the other layout. AAM Backup did not change anything.") {
 		t.Fatalf("exit %d, report:\n%s", res.Exit, res.Report)
 	}
 	if after, _ := os.ReadFile(f.p.Config()); string(after) != string(before) {
@@ -575,8 +575,8 @@ func TestI1_ModeSwitchAfter203Upgrade(t *testing.T) {
 	}
 	_ = db.Close()
 	res := f.installRaw(t, nil, `{"source_mode":"fy"}`)
-	if res.Exit != 1 || !strings.Contains(res.Report, "source_mode: failed (The source layout was changed") ||
-		!strings.Contains(res.Report, `Put source_mode back to "whole_drive"`) {
+	if res.Exit != 1 || !strings.Contains(res.Report, "source_mode: failed (Someone changed the source layout") ||
+		!strings.Contains(res.Report, `Set source_mode to "whole_drive" again`) {
 		t.Fatalf("exit %d:\n%s", res.Exit, res.Report)
 	}
 }

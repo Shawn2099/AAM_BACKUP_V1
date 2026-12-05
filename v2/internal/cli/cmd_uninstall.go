@@ -10,14 +10,14 @@ import (
 
 func cmdUninstall(env Env, args []string) int {
 	fs := newVerbFlags(env, "uninstall")
-	keepData := fs.Bool("keep-data", true, "keep Root data directory")
-	purge := fs.Bool("purge", false, "remove Root data directory and service account")
-	yes := fs.Bool("yes", false, "confirm --purge without interactive prompt")
+	keepData := fs.Bool("keep-data", true, "keep the data folder (Root)")
+	purge := fs.Bool("purge", false, "remove the data folder (Root)")
+	yes := fs.Bool("yes", false, "confirm --purge without a question")
 	if err := parseFlags(fs, args); err != nil {
 		return ExitUsage
 	}
 	if fs.NArg() != 0 {
-		fmt.Fprintln(env.Stderr, "unexpected positional arguments")
+		fmt.Fprintln(env.Stderr, "AAM Backup did not expect these arguments")
 		return ExitUsage
 	}
 	keepExplicit := false
@@ -27,14 +27,14 @@ func cmdUninstall(env Env, args []string) int {
 		}
 	})
 	if keepExplicit && *purge {
-		fmt.Fprintln(env.Stderr, "cannot combine --keep-data with --purge")
+		fmt.Fprintln(env.Stderr, "You cannot use --keep-data and --purge together.")
 		return ExitUsage
 	}
 	kd := *keepData
 	if *purge {
 		kd = false
 		if !*yes {
-			fmt.Fprintln(env.Stderr, "uninstall --purge requires --yes")
+			fmt.Fprintln(env.Stderr, "The command uninstall --purge needs --yes.")
 			return ExitUsage
 		}
 	}

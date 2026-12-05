@@ -116,7 +116,7 @@ const (
 )
 
 // errNotElevated is returned by the shared DB opener when the process is not elevated (s6.1 rule 3).
-var errNotElevated = errors.New("needs elevation")
+var errNotElevated = errors.New("needs administrator rights")
 
 // runState is the per-run memo shared by the rows: config, secrets and the database are loaded at most once.
 // Rows run one at a time, but a timed-out row may still be running, so every field is guarded by mu.
@@ -271,9 +271,9 @@ func (rs *runState) evalRow(parent, totalCtx context.Context, r checkRow, perChe
 	case parent.Err() != nil:
 		return skipf("cancelled")
 	case totalCtx.Err() != nil:
-		return skipf("total time limit")
+		return skipf("the time limit for all checks ended")
 	case r.elevated && !rs.elevated:
-		return skipf("needs elevation: run aam doctor as administrator")
+		return skipf("this check needs administrator rights. Run aam doctor as administrator.")
 	}
 
 	rowCtx, cancelRow := context.WithTimeout(totalCtx, perCheck)
@@ -289,7 +289,7 @@ func (rs *runState) evalRow(parent, totalCtx context.Context, r checkRow, perChe
 		case parent.Err() != nil:
 			return skipf("cancelled")
 		case totalCtx.Err() != nil:
-			return skipf("total time limit")
+			return skipf("the time limit for all checks ended")
 		default:
 			return skipf("timed out after %.1f s", perCheck.Seconds())
 		}
@@ -304,12 +304,12 @@ func (rs *runState) runGuarded(ctx context.Context, r checkRow) (c Check) {
 				rs.d.Log.Error("doctor check panicked", "check", r.id, "panic", fmt.Sprint(p),
 					"stack", string(debug.Stack()))
 			}
-			c = Check{State: Fail, Message: "internal error: " + r.id}
+			c = Check{State: Fail, Message: "the check failed inside AAM Backup: " + r.id}
 		}
 	}()
 	if r.needsCfg {
 		if _, ok := rs.configUsable(); !ok {
-			return skipf("needs config")
+			return skipf("needs the settings")
 		}
 	}
 	return r.fn(ctx, rs)
@@ -369,19 +369,19 @@ func sanitize(s string) string {
 }
 
 func passf(format string, a ...any) Check {
-	return Check{State: Pass, Message: fmt.Sprintf(format, a...)}
+	return Check{State: Pass, Message: sanitize(fmt.Sprintf(format, a...))}
 }
 
 func warnf(format string, a ...any) Check {
-	return Check{State: Warn, Message: fmt.Sprintf(format, a...)}
+	return Check{State: Warn, Message: sanitize(fmt.Sprintf(format, a...))}
 }
 
 func failf(format string, a ...any) Check {
-	return Check{State: Fail, Message: fmt.Sprintf(format, a...)}
+	return Check{State: Fail, Message: sanitize(fmt.Sprintf(format, a...))}
 }
 
 func skipf(format string, a ...any) Check {
-	return Check{State: Skipped, Message: fmt.Sprintf(format, a...)}
+	return Check{State: Skipped, Message: sanitize(fmt.Sprintf(format, a...))}
 }
 
 // configUsable returns the loaded config when it exists and has no error-severity problem (s10 config invalid).

@@ -371,8 +371,8 @@ func TestWEB118_EmptyAndOversizePassword(t *testing.T) {
 			if got.Status != http.StatusBadRequest {
 				t.Errorf("status = %d, want 400", got.Status)
 			}
-			if got.Message != "Enter the password." {
-				t.Errorf("body = %q, want %q", got.Message, "Enter the password.")
+			if got.Message != "Type the password." {
+				t.Errorf("body = %q, want %q", got.Message, "Type the password.")
 			}
 			if n := rec.count("verify:"); n != 0 {
 				t.Errorf("Verify called %d times, want 0", n)

@@ -67,7 +67,7 @@ func RenderHTML(m Model) (string, error) {
 	return buf.String(), nil
 }
 
-// Subject returns the mail subject (16 s6.6, 03 s7.1): "[AAM REPORT] <firm> - Weekly backup report
+// Subject returns the mail subject (16 s6.6, 03 s7.1): "[AAM Backup REPORT] <firm> - Weekly backup report
 // <label>", with "ATTENTION: " before the kind name when the badge is AT RISK or ATTENTION NEEDED (not for
 // PROTECTED or NOT INSTALLED YET, UI-M1). The monthly
 // prefix follows s6.6 (EC-RPT-1 is open, see the report).
@@ -80,7 +80,7 @@ func Subject(m Model) string {
 	if m.Badge == BadgeAtRisk || m.Badge == BadgeAttentionNeeded {
 		prefix = "ATTENTION: "
 	}
-	return fmt.Sprintf("[AAM REPORT] %s - %s%s backup report %s", m.FirmName, prefix, kind, m.Period.Label())
+	return fmt.Sprintf("[AAM Backup REPORT] %s - %s%s backup report %s", m.FirmName, prefix, kind, m.Period.Label())
 }
 
 // htmlTime formats a time in IST for the report.

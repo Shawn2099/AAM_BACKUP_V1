@@ -108,14 +108,14 @@ func TestAnswersValidateSecretsTable(t *testing.T) {
 		{"minimal", func(*setup.Answers) {}, ""},
 		{"admin and viewer", func(a *setup.Answers) { a.AdminPassword, a.ViewerPassword = testAdminPW, testViewerPW }, ""},
 		{"viewer only", func(a *setup.Answers) { a.ViewerPassword = testViewerPW }, ""},
-		{"admin too short", func(a *setup.Answers) { a.AdminPassword = "short" }, "admin_password is not accepted"},
-		{"admin control char", func(a *setup.Answers) { a.AdminPassword = "admin-pass-12\t34" }, "admin_password is not accepted"},
-		{"admin too long", func(a *setup.Answers) { a.AdminPassword = strings.Repeat("a", password.PasswordMaxLength+1) }, "admin_password is not accepted"},
-		{"viewer too short", func(a *setup.Answers) { a.ViewerPassword = "short" }, "viewer_password is not accepted"},
-		{"viewer equals admin", func(a *setup.Answers) { a.AdminPassword, a.ViewerPassword = testAdminPW, testAdminPW }, "must be different"},
+		{"admin too short", func(a *setup.Answers) { a.AdminPassword = "short" }, "AAM Backup does not accept admin_password"},
+		{"admin control char", func(a *setup.Answers) { a.AdminPassword = "admin-pass-12\t34" }, "AAM Backup does not accept admin_password"},
+		{"admin too long", func(a *setup.Answers) { a.AdminPassword = strings.Repeat("a", password.PasswordMaxLength+1) }, "AAM Backup does not accept admin_password"},
+		{"viewer too short", func(a *setup.Answers) { a.ViewerPassword = "short" }, "AAM Backup does not accept viewer_password"},
+		{"viewer equals admin", func(a *setup.Answers) { a.AdminPassword, a.ViewerPassword = testAdminPW, testAdminPW }, "must not be the same"},
 		{"gcs key json", func(a *setup.Answers) { a.GCSKeyJSON = validGCSKey }, ""},
 		{"gcs key file", func(a *setup.Answers) { a.GCSKeyFile = absKey }, ""},
-		{"both gcs keys", func(a *setup.Answers) { a.GCSKeyJSON, a.GCSKeyFile = validGCSKey, absKey }, "give only one"},
+		{"both gcs keys", func(a *setup.Answers) { a.GCSKeyJSON, a.GCSKeyFile = validGCSKey, absKey }, "Give only one"},
 		{"relative key file", func(a *setup.Answers) { a.GCSKeyFile = "key.json" }, "absolute path"},
 		{"gcs key not a service account", func(a *setup.Answers) { a.GCSKeyJSON = `{"type":"user"}` }, "gcs_key_json"},
 		{"gcs key not json", func(a *setup.Answers) { a.GCSKeyJSON = "not json" }, "gcs_key_json"},
@@ -276,7 +276,7 @@ func TestInstallFirstNeedsAdminPassword(t *testing.T) {
 	a := f.minimalAnswers()
 	a.AdminPassword = ""
 	res := f.install(t, a, okProbes)
-	if res.Exit != setup.ExitAnswersRequired || !strings.Contains(res.Report, "admin_password is required") {
+	if res.Exit != setup.ExitAnswersRequired || !strings.Contains(res.Report, "needs admin_password") {
 		t.Fatalf("install: exit %d\n%s", res.Exit, res.Report)
 	}
 	if _, err := os.Stat(f.p.Root); !os.IsNotExist(err) {
@@ -355,7 +355,7 @@ func TestInstallAdminMustDifferFromStoredViewer(t *testing.T) {
 	b := f.minimalAnswers()
 	b.AdminPassword = testViewerPW
 	res := f.install(t, b, okProbes)
-	if res.Exit != 1 || !strings.Contains(res.Report, "must be different") || strings.Contains(res.Report, testViewerPW) {
+	if res.Exit != 1 || !strings.Contains(res.Report, "must not be the same") || strings.Contains(res.Report, testViewerPW) {
 		t.Fatalf("re-install with admin = stored viewer: exit %d\n%s", res.Exit, res.Report)
 	}
 }
@@ -389,7 +389,7 @@ func TestInstallFirstWithoutAnswers(t *testing.T) {
 		if res.Exit != 2 {
 			t.Fatalf("quiet=%v: exit %d, want 2", quiet, res.Exit)
 		}
-		if !strings.Contains(res.Report, "answers file is required") || strings.Contains(res.Report, "config:") {
+		if !strings.Contains(res.Report, "needs an answers file") || strings.Contains(res.Report, "config:") {
 			t.Fatalf("report:\n%s", res.Report)
 		}
 		if _, err := os.Stat(f.p.Root); !os.IsNotExist(err) {
@@ -417,11 +417,11 @@ func TestInstallProbesAdvisoryNAS(t *testing.T) {
 	if res.Exit != 0 {
 		t.Fatalf("install: exit %d\n%s", res.Exit, res.Report)
 	}
-	if !strings.Contains(res.Report, "probes: done (cloud ok, 2 warning(s))") {
+	if !strings.Contains(res.Report, "probes: done (cloud ok, 2 warnings)") {
 		t.Fatalf("probe step should count the NAS FAIL turned WARN:\n%s", res.Report)
 	}
 	if strings.Contains(res.Report, "FAIL ") || !strings.Contains(res.Report, "WARN AAM-NAS-03") ||
-		!strings.Contains(res.Report, "config.toml is written as answered") {
+		!strings.Contains(res.Report, "Setup wrote config.toml with your answers") {
 		t.Fatalf("report:\n%s", res.Report)
 	}
 	cfg, err := config.Load(f.p.Config())
@@ -495,7 +495,7 @@ func TestInstallRealCloudProbeOK(t *testing.T) {
 	a.GCSKeyFile = writeKeyFile(t, validGCSKey)
 	a.AdminPassword = testAdminPW
 	res := f.install(t, a, real)
-	if res.Exit != 0 || !strings.Contains(res.Report, "probes: done (cloud ok, 0 warning(s))") {
+	if res.Exit != 0 || !strings.Contains(res.Report, "probes: done (cloud ok, 0 warnings)") {
 		t.Fatalf("install: exit %d\n%s", res.Exit, res.Report)
 	}
 	seen := map[string]bool{}
@@ -546,7 +546,7 @@ func TestInstallCloudFailureInstallsAnyway(t *testing.T) {
 		t.Fatalf("install: exit %d warned %v\n%s", res.Exit, res.Warned, res.Report)
 	}
 	for _, want := range []string{"probes: warning", "!!! WARNING: the Google Cloud check FAILED (AAM-CLD-06: bucket", "FAIL AAM-CLD-06",
-		"ran as the administrator running install, not as the service", "`aam doctor` is the check as the service"} {
+		"ran as the administrator who started the install", "`aam doctor` checks as AAM Backup"} {
 		if !strings.Contains(res.Report, want) {
 			t.Errorf("report lacks %q:\n%s", want, res.Report)
 		}
@@ -590,7 +590,7 @@ func TestInstallCloudFailureInstallsAnyway(t *testing.T) {
 func TestInstallCloudFaultClasses(t *testing.T) {
 	for code, class := range map[string]string{
 		"AAM-CLD-01": "network", "AAM-CLD-02": "network/TLS", "AAM-CLD-03": "key", "AAM-CLD-04": "key",
-		"AAM-CLD-06": "bucket", "AAM-TOOL-03": "rclone missing",
+		"AAM-CLD-06": "bucket", "AAM-TOOL-03": "rclone is missing",
 	} {
 		f := newInstallFixture(t)
 		res := f.install(t, f.minimalAnswers(), badCloud(code))

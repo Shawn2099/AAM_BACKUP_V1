@@ -62,17 +62,17 @@ func PrepareDecision(ctx context.Context, d Deps, r DecisionRequest) (PreparedDe
 		}
 		if action == "write" {
 			return PreparedDecision{Summary: fmt.Sprintf(
-				"Use %s as the backup target: a new backup marker will be written there at the next backup.", r.Target)}, nil
+				"Use %s as the destination. AAM Backup writes a new backup marker there in the next backup.", destName(r.Target))}, nil
 		}
 		return PreparedDecision{Summary: fmt.Sprintf(
-			"Use %s as the backup target: its existing backup marker %s will be trusted from now on.", r.Target, seen)}, nil
+			"Use %s as the destination. AAM Backup trusts its existing backup marker %s from now on.", destName(r.Target), seen)}, nil
 
 	case runner.KindRetireFolder:
 		if err := runner.CheckPrevFY(r.FY, now); err != nil {
 			return PreparedDecision{}, err
 		}
 		return PreparedDecision{Summary: fmt.Sprintf(
-			"Retire %s for %s: it is no longer backed up; its backup is kept.", r.FY, r.Target)}, nil
+			"Stop the backup of %s for %s. AAM Backup keeps the backup that exists.", r.FY, destName(r.Target))}, nil
 
 	case runner.KindExtendFinal:
 		if err := runner.CheckPrevFY(r.FY, now); err != nil {
@@ -87,7 +87,7 @@ func PrepareDecision(ctx context.Context, d Deps, r DecisionRequest) (PreparedDe
 			return PreparedDecision{}, fmt.Errorf("%w: %w", ErrNotAllowed, err)
 		}
 		return PreparedDecision{Summary: fmt.Sprintf(
-			"Back up %s for %s until %s.", r.FY, r.Target, ext.FinalDeadline.String())}, nil
+			"Back up %s for %s until %s.", r.FY, destName(r.Target), ext.FinalDeadline.String())}, nil
 
 	case runner.KindCloseOffFaults:
 		if r.FY != "" || r.FromRunID != 0 {
@@ -109,9 +109,17 @@ func PrepareDecision(ctx context.Context, d Deps, r DecisionRequest) (PreparedDe
 			return PreparedDecision{}, fmt.Errorf("%w: %s has no open faults", ErrStale, r.Target)
 		}
 		return PreparedDecision{Summary: fmt.Sprintf(
-			"Close the %d open problem(s) of %s, which is turned off: %s.", len(open), r.Target, notify.DestOffFaultList(open))}, nil
+			"Close the open problems of %s, which is turned off (%s): %s.", destName(r.Target), problemCount(len(open)), notify.DestOffFaultList(open))}, nil
 
 	default:
 		return PreparedDecision{}, fmt.Errorf("%w: unknown kind %q", ErrBadRequest, r.Kind)
 	}
+}
+
+// problemCount is "1 problem" or "3 problems".
+func problemCount(n int) string {
+	if n == 1 {
+		return "1 problem"
+	}
+	return fmt.Sprintf("%d problems", n)
 }

@@ -27,7 +27,7 @@ import (
 const settingsActor = "web:admin"
 
 // nasInstallerNote is the read-only line of the NAS table (17 s6.11).
-const nasInstallerNote = "To add or remove the office NAS backup or change the backup mode, run the installer again."
+const nasInstallerNote = "To add or remove the NAS backup, or to change the backup mode, run the AAM Backup installer again. AAM Backup runs the backup to the NAS in the night window (see the Night window section)."
 
 // settingsIgnoredKeys are the keys the web never saves (17 s6.11 POST step 1). A submitted one is logged WARN.
 var settingsIgnoredKeys = []string{
@@ -64,8 +64,8 @@ func (r settingsRecorder) RecordConfigChange(ctx context.Context, rc config.Conf
 // Parse errors of a submitted value. The label is put in front of them in the Problem text.
 var (
 	errWholeNumber = errors.New("must be a whole number")
-	errDate        = errors.New("must be a date: pick one in the calendar")
-	errTime        = errors.New("must be a time: pick one with the time control")
+	errDate        = errors.New("must be a date. Choose one in the calendar")
+	errTime        = errors.New("must be a time. Choose one with the time control")
 )
 
 // settingOption is one entry of a pick list.
@@ -204,7 +204,7 @@ func portSelectField(key, label, hint string, opts []settingOption, get func(*co
 	return f
 }
 
-var errNotInList = errors.New("pick one from the list")
+var errNotInList = errors.New("choose one from the list")
 
 // Schedule parts, as posted: key + these suffixes.
 const (
@@ -217,7 +217,7 @@ var scheduleKinds = []settingOption{
 	{"daily", "Every day"},
 	{"weekly", "Every week"},
 	{"monthly", "Every month"},
-	{schedule.WordManual, "Only when I press Run now"},
+	{schedule.WordManual, "Only when I press Run backup now"},
 	{schedule.WordOff, "Off (no backups, no checks)"},
 }
 
@@ -245,11 +245,11 @@ func composeSchedule(kind, day, tm string) (string, error) {
 		return kind, nil
 	case string(schedule.KindDaily), string(schedule.KindWeekly), string(schedule.KindMonthly):
 	default:
-		return "", errors.New("pick how often from the list")
+		return "", errors.New("choose how often from the list")
 	}
 	t, err := time.Parse("15:04", tm)
 	if err != nil {
-		return "", errors.New("pick a time")
+		return "", errors.New("choose a time")
 	}
 	sp := schedule.Spec{Kind: schedule.Kind(kind), Hour: t.Hour(), Minute: t.Minute()}
 	switch sp.Kind {
@@ -261,13 +261,13 @@ func composeSchedule(kind, day, tm string) (string, error) {
 			}
 		}
 		if !found {
-			return "", errors.New("pick a day of the week")
+			return "", errors.New("choose a day of the week")
 		}
 		return "weekly " + day + " " + t.Format("15:04"), nil
 	case schedule.KindMonthly:
 		n, err := strconv.Atoi(day)
 		if err != nil || n < 1 || n > 28 || strconv.Itoa(n) != day {
-			return "", errors.New("pick a day of the month, 1 to 28")
+			return "", errors.New("choose a day of the month, from 1 to 28")
 		}
 		sp.Day = n
 	}
@@ -352,11 +352,11 @@ func inFY(c *config.Config) bool { return c.Source.Mode == "fy" }
 func inNAS(c *config.Config) bool { return c.NAS != nil }
 
 const (
-	hintHours    = "Whole hours, 1 to 23. The backup is stopped when this time is used up."
-	hintSchedule = "Choose how often. For Every week pick a day of the week; for Every month pick a day from 1 to 28. The day is not used for Every day. The time is the start time (India time)."
-	hintListen   = "host:port. A change needs a dashboard restart."
-	hintRestart  = "A change takes effect after a service restart."
-	hintBWLimit  = "Leave empty for no limit. A number with a unit, for example 5M (5 megabytes a second)."
+	hintHours    = "Use a whole number of hours from 1 to 23. AAM Backup stops the backup when this time ends."
+	hintSchedule = "Choose how often. For \"Every week\", choose a day of the week. For \"Every month\", choose a day from 1 to 28. \"Every day\" does not use the day. The time is the start time (India time)."
+	hintListen   = "Type host:port. After a change, you must restart AAM Backup."
+	hintRestart  = "A change starts to work after you restart AAM Backup."
+	hintBWLimit  = "Leave empty for no limit. Type a number and a unit, for example 5M (5 megabytes each second)."
 )
 
 // smtpPortOptions are the two ports the mail client supports (B11): 587 starts plain and upgrades to TLS
@@ -372,135 +372,135 @@ var settingGroupTable = []settingGroup{
 	{ID: "firm", Title: "Firm", Fields: []settingField{
 		hint(textField("firm_name", "Firm name",
 			func(c *config.Config) string { return c.FirmName },
-			func(c *config.Config, v string) { c.FirmName = v }), "Shown at the top of the pages and in the mails."),
+			func(c *config.Config, v string) { c.FirmName = v }), "AAM Backup shows this name at the top of the pages and in emails."),
 	}},
-	{ID: "source", Title: "Source", Fields: []settingField{
+	{ID: "source", Title: "Files to back up", Fields: []settingField{
 		hint(textField("source.path", "Source folder",
 			func(c *config.Config) string { return c.Source.Path },
-			func(c *config.Config, v string) { c.Source.Path = v }), "The folder that is backed up. A full path on this PC, for example D:\\Data. It must exist."),
+			func(c *config.Config, v string) { c.Source.Path = v }), "The folder that AAM Backup backs up. Type the full path on the main server, for example D:\\Data. The folder must exist."),
 	}},
 	{ID: "fy", Title: "Financial year", Fields: []settingField{
-		when(dateField("fy.overlap_activate_on", "Overlap starts",
-			"From this day the next financial year folder is backed up too. Pick a day from 1 October to 31 March; only the month and day count.",
+		when(dateField("fy.overlap_activate_on", "Back up the next FY folder from",
+			"From this day AAM Backup also backs up the next financial-year folder. Choose a day from 1 October to 31 March. AAM Backup uses only the month and the day.",
 			func(c *config.Config) config.MMDD { return c.FY.OverlapActivateOn },
 			func(c *config.Config, v config.MMDD) { c.FY.OverlapActivateOn = v }), inFY),
-		when(dateField("fy.old_year_deadline", "Old year deadline",
-			"After this day the old financial year is no longer backed up. Pick a day from 2 April to 30 June; only the month and day count.",
+		when(dateField("fy.old_year_deadline", "Last day for the old FY folder",
+			"After this day AAM Backup no longer backs up the old financial-year folder. Choose a day from 2 April to 30 June. AAM Backup uses only the month and the day.",
 			func(c *config.Config) config.MMDD { return c.FY.OldYearDeadline },
 			func(c *config.Config, v config.MMDD) { c.FY.OldYearDeadline = v }), inFY),
 	}},
-	{ID: "cloud", Title: "Cloud backup", Fields: []settingField{
-		hint(textField("cloud.bucket", "Bucket",
+	{ID: "cloud", Title: "Backup to the cloud", Fields: []settingField{
+		hint(textField("cloud.bucket", "Cloud bucket name",
 			func(c *config.Config) string { return c.Cloud.Bucket },
-			func(c *config.Config, v string) { c.Cloud.Bucket = v }), "The Google Cloud Storage bucket name: 3 to 63 small letters, numbers, dashes or dots."),
-		hint(textField("cloud.prefix", "Prefix",
+			func(c *config.Config, v string) { c.Cloud.Bucket = v }), "The name of the Google Cloud bucket (the storage place in the cloud). Use 3 to 63 small letters, numbers, dashes or dots."),
+		hint(textField("cloud.prefix", "Folder in the bucket (prefix)",
 			func(c *config.Config) string { return c.Cloud.Prefix },
-			func(c *config.Config, v string) { c.Cloud.Prefix = v }), "A folder name inside the bucket. Leave empty to use the top of the bucket."),
-		scheduleField("cloud.schedule", "Schedule",
+			func(c *config.Config, v string) { c.Cloud.Prefix = v }), "The name of a folder inside the bucket. Leave this empty to use the top of the bucket."),
+		scheduleField("cloud.schedule", "Backup schedule",
 			func(c *config.Config) string { return c.Cloud.Schedule },
 			func(c *config.Config, v string) { c.Cloud.Schedule = v }),
-		intField("cloud.max_hours", "Max hours", hintHours, 1, 23,
+		intField("cloud.max_hours", "Time limit (hours)", hintHours, 1, 23,
 			func(c *config.Config) int { return c.Cloud.MaxHours },
 			func(c *config.Config, v int) { c.Cloud.MaxHours = v }),
 		hint(textField("cloud.bwlimit", "Bandwidth limit",
 			func(c *config.Config) string { return c.Cloud.BWLimit },
 			func(c *config.Config, v string) { c.Cloud.BWLimit = v }), hintBWLimit),
 	}},
-	{ID: "nas", Title: "Office NAS backup", Note: nasInstallerNote, Fields: []settingField{
-		when(hint(textField("nas.path", "Share path",
+	{ID: "nas", Title: "Backup to the NAS", Note: nasInstallerNote, Fields: []settingField{
+		when(hint(textField("nas.path", "NAS folder path",
 			func(c *config.Config) string { return c.NAS.Path },
-			func(c *config.Config, v string) { c.NAS.Path = v }), "The network folder of the NAS, for example \\\\nas\\backups."), inNAS),
-		when(hint(textField("nas.username", "Username",
+			func(c *config.Config, v string) { c.NAS.Path = v }), "The network folder on the NAS, for example \\\\nas\\backups."), inNAS),
+		when(hint(textField("nas.username", "NAS user name",
 			func(c *config.Config) string { return c.NAS.Username },
-			func(c *config.Config, v string) { c.NAS.Username = v }), "The login name for the NAS share. The password is set further down."), inNAS),
-		when(scheduleField("nas.schedule", "Schedule",
+			func(c *config.Config, v string) { c.NAS.Username = v }), "The user name for the NAS folder. Type the password in the \"NAS password\" section below."), inNAS),
+		when(scheduleField("nas.schedule", "Backup schedule",
 			func(c *config.Config) string { return c.NAS.Schedule },
 			func(c *config.Config, v string) { c.NAS.Schedule = v }), inNAS),
-		when(intField("nas.max_hours", "Max hours", hintHours, 1, 23,
+		when(intField("nas.max_hours", "Time limit (hours)", hintHours, 1, 23,
 			func(c *config.Config) int { return c.NAS.MaxHours },
 			func(c *config.Config, v int) { c.NAS.MaxHours = v }), inNAS),
 		when(hint(textField("nas.bwlimit", "Bandwidth limit",
 			func(c *config.Config) string { return c.NAS.BWLimit },
 			func(c *config.Config, v string) { c.NAS.BWLimit = v }), hintBWLimit), inNAS),
 		when(intField("nas.versions_retention_days", "Keep old versions (days)",
-			"How long files that were changed or deleted stay on the NAS. 7 to 3650 days.", 7, 3650,
+			"How long the NAS keeps the old versions of files that changed or that AAM Backup deleted. Use 7 to 3650 days.", 7, 3650,
 			func(c *config.Config) int { return c.NAS.VersionsRetentionDays },
 			func(c *config.Config, v int) { c.NAS.VersionsRetentionDays = v }), inNAS),
-		when(checkField("nas.wol.enabled", "Wake the NAS before the backup",
+		when(checkField("nas.wol.enabled", "Turn on the NAS before the backup (Wake-on-LAN)",
 			func(c *config.Config) bool { return c.NAS.WOL.Enabled },
 			func(c *config.Config, v bool) { c.NAS.WOL.Enabled = v }), inNAS),
 		when(hint(textField("nas.wol.mac", "Wake-on-LAN MAC address",
 			func(c *config.Config) string { return c.NAS.WOL.MAC },
-			func(c *config.Config, v string) { c.NAS.WOL.MAC = v }), "Six pairs of letters or numbers, for example 00:11:22:33:44:55. Needed only to wake the NAS."), inNAS),
+			func(c *config.Config, v string) { c.NAS.WOL.MAC = v }), "Six pairs of letters or numbers, for example 00:11:22:33:44:55. AAM Backup needs this only to turn on the NAS."), inNAS),
 		when(hint(textField("nas.wol.broadcast", "Wake-on-LAN broadcast address",
 			func(c *config.Config) string { return c.NAS.WOL.Broadcast },
-			func(c *config.Config, v string) { c.NAS.WOL.Broadcast = v }), "Usually the network address ending in .255, for example 192.168.1.255."), inNAS),
-		when(checkField("nas.shutdown_after_backup", "Shut the NAS down after the backup",
+			func(c *config.Config, v string) { c.NAS.WOL.Broadcast = v }), "Usually the network address that ends in .255, for example 192.168.1.255."), inNAS),
+		when(checkField("nas.shutdown_after_backup", "Turn off the NAS after the backup",
 			func(c *config.Config) bool { return c.NAS.ShutdownAfterBackup },
 			func(c *config.Config, v bool) { c.NAS.ShutdownAfterBackup = v }), inNAS),
 	}},
-	{ID: "window", Title: "Night window", Note: "Backups use the night. A backup is stopped when the window ends. The daily clean-up (05:00) and the reports (08:00) keep their times.", Fields: []settingField{
+	{ID: "window", Title: "Night window", Note: "AAM Backup runs backups in the night window. AAM Backup stops a backup when the window ends. The daily cleanup (05:00) and the reports (08:00) always run at these times.", Fields: []settingField{
 		timeField("window.start", "Night window starts",
-			"From 18:00 to 23:30. Backup schedules should start inside the window.", "18:00", "23:30", "1800",
+			"Choose a time from 18:00 to 23:30. Set the backup schedules to start inside the window.", "18:00", "23:30", "1800",
 			func(c *config.Config) string { return c.NightWindow.Start },
 			func(c *config.Config, v string) { c.NightWindow.Start = v }),
 		timeField("window.end", "Night window ends",
-			"From 03:00 to 07:00, on the next morning.", "03:00", "07:00", "1800",
+			"Choose a time from 03:00 to 07:00, in the next morning.", "03:00", "07:00", "1800",
 			func(c *config.Config) string { return c.NightWindow.End },
 			func(c *config.Config, v string) { c.NightWindow.End = v }),
 	}},
-	{ID: "jobs", Title: "Jobs", Fields: []settingField{
-		intField("jobs.audit_max_hours", "Audit max hours", "Time limit of the weekly full check. "+hintHours, 1, 23,
+	{ID: "jobs", Title: "Weekly check and reports", Fields: []settingField{
+		intField("jobs.audit_max_hours", "Weekly check: time limit (hours)", "The time limit of the weekly check. "+hintHours, 1, 23,
 			func(c *config.Config) int { return c.Jobs.AuditMaxHours },
 			func(c *config.Config, v int) { c.Jobs.AuditMaxHours = v }),
 		hint(checkField("jobs.weekly_report", "Send the weekly report",
 			func(c *config.Config) bool { return c.Jobs.WeeklyReport },
-			func(c *config.Config, v bool) { c.Jobs.WeeklyReport = v }), "The weekly report is mailed to the report recipients."),
+			func(c *config.Config, v bool) { c.Jobs.WeeklyReport = v }), "AAM Backup sends the weekly report by email to the report recipients."),
 		hint(checkField("jobs.monthly_report", "Send the monthly report",
 			func(c *config.Config) bool { return c.Jobs.MonthlyReport },
-			func(c *config.Config, v bool) { c.Jobs.MonthlyReport = v }), "The monthly report is mailed to the report recipients."),
+			func(c *config.Config, v bool) { c.Jobs.MonthlyReport = v }), "AAM Backup sends the monthly report by email to the report recipients."),
 	}},
-	{ID: "mail", Title: "Mail", Fields: []settingField{
-		hint(textField("notifications.smtp_host", "SMTP host",
+	{ID: "mail", Title: "Email", Fields: []settingField{
+		hint(textField("notifications.smtp_host", "Email server (SMTP host)",
 			func(c *config.Config) string { return c.Notifications.SMTPHost },
-			func(c *config.Config, v string) { c.Notifications.SMTPHost = v }), "The mail server name, for example smtp.gmail.com."),
-		portSelectField("notifications.smtp_port", "SMTP port",
-			"587 upgrades to a secure connection; 465 is secure from the start. Mail is never sent without TLS.", smtpPortOptions,
+			func(c *config.Config, v string) { c.Notifications.SMTPHost = v }), "The name of the email server, for example smtp.gmail.com."),
+		portSelectField("notifications.smtp_port", "Email server port (SMTP port)",
+			"Port 587 starts a plain connection and then makes it secure. Port 465 is secure from the start. AAM Backup never sends email without TLS.", smtpPortOptions,
 			func(c *config.Config) string { return strconv.Itoa(c.Notifications.SMTPPort) },
 			func(c *config.Config, v string) { c.Notifications.SMTPPort, _ = strconv.Atoi(v) }),
-		hint(textField("notifications.smtp_username", "SMTP user name",
+		hint(textField("notifications.smtp_username", "Email server user name",
 			func(c *config.Config) string { return c.Notifications.SMTPUsername },
-			func(c *config.Config, v string) { c.Notifications.SMTPUsername = v }), "The login for the mail server. The password is set further down."),
+			func(c *config.Config, v string) { c.Notifications.SMTPUsername = v }), "The user name for the email server. Type the password in the \"Gmail app password\" section below."),
 		hint(textField("notifications.sender", "Sender address",
 			func(c *config.Config) string { return c.Notifications.Sender },
-			func(c *config.Config, v string) { c.Notifications.Sender = v }), "The From address of the mails. With smtp.gmail.com it must be the Gmail account itself."),
-		hint(linesField("notifications.alerts", "Alert recipients (one address per line)",
+			func(c *config.Config, v string) { c.Notifications.Sender = v }), "The From address of the emails. With smtp.gmail.com, use the Gmail account itself."),
+		hint(linesField("notifications.alerts", "Alert recipients (one email address on each line)",
 			func(c *config.Config) []string { return c.Notifications.Alerts },
-			func(c *config.Config, v []string) { c.Notifications.Alerts = v }), "Who gets a mail when a backup needs attention."),
-		hint(linesField("notifications.reports", "Report recipients (one address per line)",
+			func(c *config.Config, v []string) { c.Notifications.Alerts = v }), "These people get an email when a backup needs attention."),
+		hint(linesField("notifications.reports", "Report recipients (one email address on each line)",
 			func(c *config.Config) []string { return c.Notifications.Reports },
-			func(c *config.Config, v []string) { c.Notifications.Reports = v }), "Who gets the weekly and monthly reports."),
-		intField("notifications.time_limit_nights", "Time-limit nights before a mail",
-			"A backup that is stopped at its time limit is mailed only after this many nights in a row. 1 to 14.", 1, 14,
+			func(c *config.Config, v []string) { c.Notifications.Reports = v }), "These people get the weekly and monthly reports."),
+		intField("notifications.time_limit_nights", "Nights at the time limit before an email",
+			"If a backup stops at its time limit, AAM Backup sends an email only after this number of nights in a row. Use 1 to 14.", 1, 14,
 			func(c *config.Config) int { return c.Notifications.TimeLimitNights },
 			func(c *config.Config, v int) { c.Notifications.TimeLimitNights = v }),
 		hint(textField("notifications.healthcheck_url", "Healthcheck URL",
 			func(c *config.Config) string { return c.Notifications.HealthcheckURL },
-			func(c *config.Config, v string) { c.Notifications.HealthcheckURL = v }), "Optional. A web address that is pinged after each backup so a monitoring service can tell the PC is alive."),
+			func(c *config.Config, v string) { c.Notifications.HealthcheckURL = v }), "Optional. A web address that AAM Backup calls after each backup. A monitoring service can use it to see that the main server is on."),
 	}},
 	{ID: "network", Title: "Network", Fields: []settingField{
 		hint(textField("network.proxy", "Proxy",
 			func(c *config.Config) string { return c.Network.Proxy },
 			func(c *config.Config, v string) { c.Network.Proxy = v }),
-			"Leave empty for no proxy. Otherwise http://host:port, with no user name or password. The cloud backup, the clock check and the healthcheck use it; mail does not."),
+			"Leave empty for no proxy. Or type http://host:port, with no user name or password. The cloud backup, the clock check and the healthcheck use it. Email does not use it."),
 	}},
 	{ID: "dashboard", Title: "Dashboard", Fields: []settingField{
-		restartKey(hint(textField("dashboard.listen", "Listen address",
+		restartKey(hint(textField("dashboard.listen", "Dashboard address (host:port)",
 			func(c *config.Config) string { return c.Dashboard.Listen },
 			func(c *config.Config, v string) { c.Dashboard.Listen = v }), hintListen)),
-		hint(textField("dashboard.public_url", "Public address (shown on the restart page)",
+		hint(textField("dashboard.public_url", "Public address (AAM Backup shows it on the restart page)",
 			func(c *config.Config) string { return c.Dashboard.PublicURL },
-			func(c *config.Config, v string) { c.Dashboard.PublicURL = v }), "How other PCs open this dashboard, for example https://server:8443."),
+			func(c *config.Config, v string) { c.Dashboard.PublicURL = v }), "How other computers open this dashboard, for example https://server:8443."),
 	}},
 }
 
@@ -637,13 +637,13 @@ type settingsPage struct {
 
 // settingsNotices maps the done parameter of the redirects to the notice text (17 s6.11 POST steps 2, 9).
 var settingsNotices = map[string]string{
-	"saved":          "Settings saved.",
-	"nochange":       "No changes to save.",
-	"restart_needed": "Saved. The new dashboard address works after a restart.",
+	"saved":          "AAM Backup saved the settings.",
+	"nochange":       "There is no change to save.",
+	"restart_needed": "AAM Backup saved the settings. The new dashboard address works after you restart AAM Backup.",
 	// "restart_settings" and "restart_both" (P227): a destination key changed. They point at the Restart
 	// section of this page (#restart).
-	"restart_settings": "Saved. Takes effect after a restart: use Restart below (Settings → Restart).",
-	"restart_both":     "Saved. Takes effect after a restart: use Restart below (Settings → Restart). The new dashboard address also works only after the restart.",
+	"restart_settings": "AAM Backup saved the settings. The change starts to work after a restart. Use the Restart section below.",
+	"restart_both":     "AAM Backup saved the settings. The change starts to work after a restart. Use the Restart section below. The new dashboard address also works only after the restart.",
 }
 
 // settingsPageHandler is GET /settings (17 s6.11). No refresh tag.
@@ -667,7 +667,7 @@ func settingsPageHandler(d ServerDeps) http.Handler {
 				v.errors = append(v.errors, problem)
 			} else {
 				v.vals["source.path"] = p
-				v.notice = "Folder chosen: " + p + ". It is not saved yet: press Save settings."
+				v.notice = "You chose the folder " + p + ". AAM Backup did not save it yet. Press \"Save settings\"."
 			}
 		}
 		renderSettings(w, d, http.StatusOK, cfg, v)
@@ -694,8 +694,8 @@ func settingsSaveHandler(d ServerDeps) http.Handler {
 		if err := r.ParseForm(); err != nil {
 			writeMessage(w, message{
 				Code:     http.StatusBadRequest,
-				Title:    "The form could not be read",
-				Lines:    []string{"Reload the settings page and try again."},
+				Title:    "AAM Backup could not read the form",
+				Lines:    []string{"Reload the settings page. Then try again."},
 				LinkHref: "/settings",
 				LinkText: "Back to settings",
 			})
@@ -764,7 +764,7 @@ func settingsSaveHandler(d ServerDeps) http.Handler {
 			env := config.DefaultEnv()
 			if ok, err := env.PathExists(next.Source.Path); err == nil && !ok {
 				all = append(all, config.Problem{Key: "source.path", Severity: config.SevError,
-					Msg: "Source folder: this folder does not exist. Check the path or create the folder first."})
+					Msg: "Source folder: this folder does not exist. Check the path or make the folder."})
 			} else if err == nil {
 				if dir, err := env.IsDir(next.Source.Path); err == nil && !dir {
 					all = append(all, config.Problem{Key: "source.path", Severity: config.SevError,
@@ -810,7 +810,7 @@ func settingsSaveHandler(d ServerDeps) http.Handler {
 			log.Error("config_save_failed", "actor", settingsActor, "err", err.Error())
 			renderSettings(w, d, http.StatusInternalServerError, cfg, settingsView{
 				vals:     vals,
-				errors:   []string{"Could not save the settings file: " + err.Error()},
+				errors:   []string{"AAM Backup could not save the settings file: " + err.Error()},
 				warnings: ps.warnings, fieldWarn: ps.fieldWarn,
 			})
 			return
@@ -853,9 +853,9 @@ func settingsSaveHandler(d ServerDeps) http.Handler {
 func settingsBusyLine(until *time.Time, keys []string) string {
 	list := strings.Join(keys, ", ")
 	if until == nil {
-		return fmt.Sprintf("A backup is running. Safety-related settings (%s) can be changed after it ends.", list)
+		return fmt.Sprintf("A backup is running. You can change the safety settings (%s) after it ends.", list)
 	}
-	return fmt.Sprintf("A backup is running until about %s. Safety-related settings (%s) can be changed after it ends.",
+	return fmt.Sprintf("A backup is running until about %s. You can change the safety settings (%s) after it ends.",
 		until.In(buildinfo.IST()).Format("15:04"), list)
 }
 
@@ -988,7 +988,7 @@ func renderSettings(w http.ResponseWriter, d ServerDeps, status int, cfg *config
 	page := settingsPage{
 		layoutData:    layoutData{Title: "Settings", Nav: navFor(roleAdmin)},
 		Notice:        v.notice,
-		NoticeRestart: strings.Contains(v.notice, "Restart below"),
+		NoticeRestart: strings.Contains(v.notice, "Restart section below"),
 		Errors:        v.errors,
 		Warnings:      v.warnings,
 		NASShown:      cfg.NAS != nil,

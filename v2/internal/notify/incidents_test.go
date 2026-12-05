@@ -90,7 +90,7 @@ func TestNTF010_RetryFailsDifferentKeyTwoMails(t *testing.T) {
 	if !anyContains(subjects, "Cannot reach Google Cloud") {
 		t.Errorf("no mail for the held CLD-01 incident; subjects=%v", subjects)
 	}
-	if !anyContains(subjects, "Google Cloud refused the login") {
+	if !anyContains(subjects, "Google Cloud did not accept the login") {
 		t.Errorf("no mail for CLD-03; subjects=%v", subjects)
 	}
 }
@@ -205,7 +205,7 @@ func TestNTF014_CrashLoopReleasesHeldRun04(t *testing.T) {
 	if len(subjects) != 2 {
 		t.Fatalf("crash loop: %d mails %v, want 2 (RUN-05 critical + released RUN-04)", len(subjects), subjects)
 	}
-	if !anyContains(subjects, "[AAM CRITICAL] Firm - ") {
-		t.Errorf("no [AAM CRITICAL] mail for AAM-RUN-05; subjects=%v", subjects)
+	if !anyContains(subjects, "[AAM Backup CRITICAL] Firm - ") {
+		t.Errorf("no [AAM Backup CRITICAL] mail for AAM-RUN-05; subjects=%v", subjects)
 	}
 }

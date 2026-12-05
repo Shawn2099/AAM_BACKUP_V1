@@ -64,7 +64,7 @@ func TestV1_HeroTable(t *testing.T) {
 			name: "36 empty current year is amber", mode: fy.ModeFY, schedule: "daily 18:00",
 			runs:        []store.Run{v1Run(1, "cloud", vwFY, ok, "nothing_to_do", good20)},
 			wantOverall: overallAmber, wantRows: []string{vwFYLabel + "|amber"},
-			wantText: "Nothing to back up yet: the folder FY26-27 is empty",
+			wantText: "Nothing to back up yet. The folder FY26-27 is empty",
 		},
 		{
 			name: "36 a normal good year stays green", mode: fy.ModeFY, schedule: "daily 18:00",
@@ -80,7 +80,7 @@ func TestV1_HeroTable(t *testing.T) {
 			name: "98 whole drive, empty source and destination is amber", mode: fy.ModeWholeDrive, schedule: "daily 18:00",
 			runs:        []store.Run{v1Run(1, "cloud", "", ok, "nothing_to_do", good20)},
 			wantOverall: overallAmber, wantRows: []string{`Whole drive (D:\Data)|amber`},
-			wantText: "Nothing to back up yet: the source folder is empty",
+			wantText: "Nothing to back up yet. The source folder is empty",
 		},
 		{
 			name: "52 year-less incident is shown as a row, not hidden", mode: fy.ModeFY, schedule: "daily 18:00",
@@ -177,12 +177,12 @@ func TestV1_StatusHandlerFYMode(t *testing.T) {
 	hstAddRun(t, e.env, hstRun{FY: "FY27-28", Status: string(status.Success), Started: srvNow.Add(-20 * time.Hour)})
 
 	body := hstGet(t, e, "/status").Body.String()
-	hstWantContains(t, body, "Yes, but something needs attention.", "Nothing to back up yet: the folder FY26-27 is empty")
-	hstWantAbsent(t, body, "No. Action needed.", "Yes. All backups are current.")
+	hstWantContains(t, body, "Yes, but something needs your attention. Read the rows below.", "Nothing to back up yet. The folder FY26-27 is empty")
+	hstWantAbsent(t, body, "No. You must do something. Read the rows below.", "Yes. All backups are up to date.")
 
 	attIncident(t, e.env, attInc("source", "ACTION", faults.CodeDST10, "", "", ""))
 	body = hstGet(t, e, "/status").Body.String()
-	hstWantContains(t, body, "No. Action needed.", "Open problem")
+	hstWantContains(t, body, "No. You must do something. Read the rows below.", "Open problem")
 }
 
 // Whole-drive mode through the real handler: a good night reads green, with one row and no year row (#38).
@@ -195,8 +195,8 @@ func TestV1_StatusHandlerWholeDriveMode(t *testing.T) {
 	rec := hstGet(t, e, "/status")
 	hstWantCode(t, rec, "/status", http.StatusOK)
 	body := rec.Body.String()
-	hstWantContains(t, body, "Yes. All backups are current.", "Whole drive (")
-	hstWantAbsent(t, body, "No. Action needed.", "(this year)", "Not backed up yet")
+	hstWantContains(t, body, "Yes. All backups are up to date.", "Whole drive (")
+	hstWantAbsent(t, body, "No. You must do something. Read the rows below.", "(this year)", "Not backed up yet")
 }
 
 // #98, whole-drive mode through the real handler: an empty source with an empty destination (SUCCESS nothing_to_do,
@@ -208,8 +208,8 @@ func TestV1_StatusHandlerWholeDriveEmptySource(t *testing.T) {
 	hstSQL(t, e.env, `UPDATE runs SET fy = '' WHERE id = ?`, id)
 
 	body := hstGet(t, e, "/status").Body.String()
-	hstWantContains(t, body, "Yes, but something needs attention.", "Nothing to back up yet: the source folder is empty")
-	hstWantAbsent(t, body, "Yes. All backups are current.", "the folder  is empty")
+	hstWantContains(t, body, "Yes, but something needs your attention. Read the rows below.", "Nothing to back up yet. The source folder is empty")
+	hstWantAbsent(t, body, "Yes. All backups are up to date.", "the folder  is empty")
 }
 
 // #99, through the real handler: an open report-mail incident (#56: class mail, kind NONE, no destination, as the
@@ -220,13 +220,13 @@ func TestV1_StatusHandlerReportMailIncident(t *testing.T) {
 	hstAddRun(t, e.env, hstRun{Status: string(status.Success), Started: srvNow.Add(-20 * time.Hour)})
 	hstAddRun(t, e.env, hstRun{FY: "FY27-28", Status: string(status.Success), Started: srvNow.Add(-20 * time.Hour)})
 	body := hstGet(t, e, "/status").Body.String()
-	hstWantContains(t, body, "Yes. All backups are current.")
+	hstWantContains(t, body, "Yes. All backups are up to date.")
 
 	inc := attInc("mail", string(faults.KindNone), faults.CodeMAIL02, "", "", "")
 	inc.Job = "weekly_report"
 	attIncident(t, e.env, inc)
 	body = hstGet(t, e, "/status").Body.String()
 	f, _ := faults.Lookup(faults.CodeMAIL02)
-	hstWantContains(t, body, "Yes, but something needs attention.", "Open problem", f.Title)
-	hstWantAbsent(t, body, "Yes. All backups are current.", "No. Action needed.")
+	hstWantContains(t, body, "Yes, but something needs your attention. Read the rows below.", "Open problem", f.Title)
+	hstWantAbsent(t, body, "Yes. All backups are up to date.", "No. You must do something. Read the rows below.")
 }

@@ -10,7 +10,7 @@ import (
 // Owner step details in the upgrade report (#55).
 const (
 	RootOwnerNoteSet    = "Administrators made the owner of the data folder"
-	RootOwnerNoteFailed = "could not make Administrators the owner of the data folder; backups still work, an administrator can run: icacls <data folder> /setowner *S-1-5-32-544 /T /C"
+	RootOwnerNoteFailed = "Setup could not make Administrators the owner of the data folder. Backups still work. An administrator can run this command: icacls <data folder> /setowner *S-1-5-32-544 /T /C"
 )
 
 // ApplyRootACL applies the Root directory ACL: SYSTEM (the service) and Administrators only, then makes

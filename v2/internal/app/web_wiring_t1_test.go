@@ -90,7 +90,7 @@ func TestT1_PortInUseRaisesWEB01ThenClosesWhenFree(t *testing.T) {
 		t.Fatalf("no incident mail arrived")
 	}
 	body := sink.Mails()[0].Subject + " " + sink.Mails()[0].Body
-	if !strings.Contains(body, "port "+strings.Split(busy.Addr().String(), ":")[1]) || !strings.Contains(body, "another program") {
+	if !strings.Contains(body, "port "+strings.Split(busy.Addr().String(), ":")[1]) || !strings.Contains(body, "program uses port") {
 		t.Errorf("mail does not give the plain message with the port:\n%s", body)
 	}
 
@@ -150,7 +150,7 @@ func TestT1_BadSuppliedCertStillServesBuiltIn(t *testing.T) {
 	if len(cert.Certificate) == 0 {
 		t.Errorf("ChooseCert returned no certificate")
 	}
-	if got := web.CertNotice(); !strings.Contains(got, "The supplied certificate is not used: it expired") {
+	if got := web.CertNotice(); !strings.Contains(got, "AAM Backup does not use the certificate that you gave: it expired") {
 		t.Errorf("CertNotice after dashboardSetup = %q", got)
 	}
 	banners := web.BuildBanners(web.BannerInput{CertNotice: web.CertNotice()}, nil)

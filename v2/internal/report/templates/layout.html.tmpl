@@ -18,9 +18,9 @@
 
 {{if .NoBackups}}<p style="margin:0 0 16px 0;padding:8px;background:#f8d7da;color:#842029;">AAM-RPT-01: No backups recorded in this period.</p>{{end}}
 
-<h2 style="font-size:16px;margin:16px 0 6px 0;">Backups by target</h2>
+<h2 style="font-size:16px;margin:16px 0 6px 0;">Backups by destination</h2>
 <table role="presentation" width="100%" cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-size:13px;">
-<tr style="background:#eef0f3;text-align:left;"><th>Target</th><th>Nights good</th><th>Last good backup (IST)</th><th>Data protected</th><th>Last check</th></tr>
+<tr style="background:#eef0f3;text-align:left;"><th>Destination</th><th>Good nights</th><th>Last good backup (IST)</th><th>Protected data</th><th>Last check</th></tr>
 {{range .Targets}}<tr style="border-top:1px solid #d9dce1;vertical-align:top;">
 <td>{{.Label}}{{if .ManualOnly}} (manual only){{end}}{{if .FirstUpload}} (first upload not finished){{end}}</td>
 <td>{{.NightsGood}} of {{.NightsTotal}}</td>
@@ -32,18 +32,18 @@
 {{- if .OffTargets}}
 
 <h2 style="font-size:16px;margin:16px 0 6px 0;">Turned off</h2>
-<ul style="margin:0 0 16px 0;padding-left:20px;">{{range .OffTargets}}<li>{{.Label}} is turned off{{with .Since}} since {{htmlTime .}}{{end}}: no backups and no checks.</li>{{end}}</ul>{{end}}
+<ul style="margin:0 0 16px 0;padding-left:20px;">{{range .OffTargets}}<li>The {{.Label}} is turned off{{with .Since}} since {{htmlTime .}}{{end}}. AAM Backup does not make backups or checks.</li>{{end}}</ul>{{end}}
 {{- if .OpenFaults}}
 
-<h2 style="font-size:16px;margin:16px 0 6px 0;">Open faults</h2>
+<h2 style="font-size:16px;margin:16px 0 6px 0;">Open problems</h2>
 <ul style="margin:0 0 16px 0;padding-left:20px;">{{range .OpenFaults}}<li>{{.Title}}{{with .Code}} ({{.}}){{end}}{{with .Target}}, {{targetName .}}{{end}}{{with .FY}}, {{.}}{{end}}, open since {{htmlTime .Since}}</li>{{end}}</ul>{{end}}
 
-{{if .OpenDecisions}}<h2 style="font-size:16px;margin:16px 0 6px 0;">These need your decision on the dashboard</h2>
+{{if .OpenDecisions}}<h2 style="font-size:16px;margin:16px 0 6px 0;">You must decide on these in the dashboard</h2>
 <ul style="margin:0 0 16px 0;padding-left:20px;">{{range .OpenDecisions}}<li>{{.Title}}, {{targetName .Target}}{{with .FY}}, {{.}}{{end}}, open since {{htmlTime .Since}}</li>{{end}}</ul>{{end}}
 
-{{if .Exceptions}}<h2 style="font-size:16px;margin:16px 0 6px 0;">Runs and audits that need attention</h2>
+{{if .Exceptions}}<h2 style="font-size:16px;margin:16px 0 6px 0;">Runs and weekly checks that need attention</h2>
 <table role="presentation" width="100%" cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-size:13px;">
-<tr style="background:#eef0f3;text-align:left;"><th>Date</th><th>Target</th><th>Status</th><th>Problem</th></tr>
+<tr style="background:#eef0f3;text-align:left;"><th>Date</th><th>Destination</th><th>Status</th><th>Problem</th></tr>
 {{range .Exceptions}}<tr style="border-top:1px solid #d9dce1;vertical-align:top;"><td>{{.Date}}</td><td>{{targetName .Target}}</td><td>{{.StatusLabel}}</td><td>{{.Title}}{{with .Code}} ({{.}}){{end}}</td></tr>
 {{end}}</table>{{end}}
 
@@ -56,9 +56,9 @@
 <p style="margin:16px 0 0 0;">{{.Mail.Text}}</p>
 
 <hr style="border:0;border-top:1px solid #d9dce1;margin:20px 0 10px 0;">
-<p style="margin:0 0 6px 0;font-size:12px;color:#5b6370;">Generated at {{htmlTime .GeneratedAt}}{{with serverName .DashboardURL}} on {{.}}{{end}}. App version {{.AppVersion}}.</p>
+<p style="margin:0 0 6px 0;font-size:12px;color:#5b6370;">AAM Backup made this report at {{htmlTime .GeneratedAt}}{{with serverName .DashboardURL}} on {{.}}{{end}}. AAM Backup version {{.AppVersion}}.</p>
 {{with statusLink .DashboardURL}}<p style="margin:0 0 6px 0;font-size:12px;color:#5b6370;">Dashboard: <a href="{{.}}">{{.}}</a></p>{{end}}
-<p style="margin:0;font-size:12px;color:#5b6370;">If you do not get Monday's weekly report, call us.</p>
+<p style="margin:0;font-size:12px;color:#5b6370;">If you do not get the weekly report on Monday, call us.</p>
 
 </td></tr>
 </table>

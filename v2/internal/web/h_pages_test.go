@@ -298,15 +298,15 @@ func TestWEB713_RestoreFYMode(t *testing.T) {
 	e := hdEnv(t, pgConfig(t, "fy", `\\nas\b\Data`, 45), srvNow)
 	body := pgRestore(t, e)
 	hstWantContains(t, body,
-		`Mirror of FY26-27`,
+		`The backup of FY26-27 is in this folder`,
 		`\\nas\b\Data\FY26-27`,
 		`\\nas\b\Data\_versions\`,
-		"Folders older than 45 days are removed.",
+		"AAM Backup removes the folders that are older than 45 days.",
 		"It is not a full copy.",
-		"Do not copy over the live files before checking them.",
+		"Do not copy over the live files before you check them.",
 		"Restore from cloud",
 		`C:\Restored\`,
-		"nothing is overwritten",
+		"AAM Backup does not overwrite any file",
 		"gcs-noncurrent-restore.md",
 	)
 	// The whole_drive form of the older-copies folder must not appear in fy mode.
@@ -322,7 +322,7 @@ func TestWEB714_RestoreWholeDrive(t *testing.T) {
 	hstWantContains(t, body,
 		`\\nas\b\_versions\`,
 		`\\nas\b\Data`,
-		"Folders older than 45 days are removed.",
+		"AAM Backup removes the folders that are older than 45 days.",
 		`C:\Restored\`,
 	)
 	hstWantAbsent(t, body, `\\nas\b\Data\_versions\`, "Mirror of FY")
@@ -388,7 +388,7 @@ func TestWEB718_NotSetUpPage(t *testing.T) {
 		if rec.Code != http.StatusServiceUnavailable {
 			t.Errorf("%s: answer %d, want 503", c.name, rec.Code)
 		}
-		hstWantContains(t, rec.Body.String(), "AAM is not set up yet", "aam set-password admin")
+		hstWantContains(t, rec.Body.String(), "AAM Backup has no admin password yet", "aam set-password admin")
 		hstWantAbsent(t, rec.Body.String(), `http-equiv="refresh"`)
 	}
 
@@ -412,7 +412,7 @@ func TestWEB718_NotSetUpPage(t *testing.T) {
 // ---- WEB-719, WEB-720: POST /settings/restart (17 s6.11) -------------------
 
 // pgRestartingPage is the text of GET /settings/restarting for the pgConfig listen address.
-const pgRestartingPage = "Restarting. Open https://aam.test:8443/status in about 2 minutes."
+const pgRestartingPage = "AAM Backup is restarting. Open https://aam.test:8443/status in about 2 minutes."
 
 func init() {
 	// The handler waits restartAfter before Restart so the browser's GET is served first (R1); tests do not wait.
@@ -498,7 +498,7 @@ func TestWEB719_RestartOK(t *testing.T) {
 // TestWEB720_RestartWhileRunning is spec WEB-720: a RUNNING backup or weekly_audit row answers 409 with
 // the HH:MM of its deadline_at, and Restart is not called.
 func TestWEB720_RestartWhileRunning(t *testing.T) {
-	const msg = "A backup is running until about 15:30. Restart after it ends."
+	const msg = "A backup is running until about 15:30. Restart AAM Backup after it ends."
 	for _, c := range []struct{ name, job string }{
 		{"RUNNING backup", "backup"},
 		{"RUNNING weekly_audit", "weekly_audit"},
@@ -531,7 +531,7 @@ func TestR1_RestartingPageHasNoSideEffect(t *testing.T) {
 }
 
 // TestR1_RestartGuardJustStarted (R1, fix-batch-203): a restart POST while the service has run under 2 minutes
-// answers 409 "The service started less than 2 minutes ago. If you saved a setting since then, wait 2 minutes and press Restart again." and restarts nothing; from 2 minutes on it restarts. A negative
+// answers 409 "AAM started less than 2 minutes ago. If you saved a setting since then, wait 2 minutes. Then press "Restart AAM" again." and restarts nothing; from 2 minutes on it restarts. A negative
 // uptime (clock trouble) does not block.
 func TestR1_RestartGuardJustStarted(t *testing.T) {
 	cases := []struct {
@@ -553,7 +553,7 @@ func TestR1_RestartGuardJustStarted(t *testing.T) {
 			rec := hdDo(t, pe.hdE, hdAdmin, http.MethodPost, "/settings/restart", hdFormHdr, "")
 			if c.blocked {
 				shWantCode(t, rec, http.StatusConflict)
-				hstWantContains(t, rec.Body.String(), "The service started less than 2 minutes ago. If you saved a setting since then, wait 2 minutes and press Restart again.")
+				hstWantContains(t, rec.Body.String(), "AAM Backup started less than 2 minutes ago. If you saved a setting since then, wait 2 minutes. Then press &#34;Restart AAM Backup&#34; again.")
 				if n := pgDrainRestarts(pe, 150*time.Millisecond); n != 0 {
 					t.Errorf("Restart called %d times within 2 minutes of the start, want 0", n)
 				}

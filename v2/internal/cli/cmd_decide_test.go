@@ -180,8 +180,8 @@ func TestCLI022_DecideConfirmWrongWord(t *testing.T) {
 		if n := len(openDecisions(t, h.db)); n != 0 {
 			t.Errorf("input %q: OPEN decisions=%d, want 0", input, n)
 		}
-		if !strings.Contains(h.out.String()+h.errb.String(), "Not confirmed. Nothing changed.") {
-			t.Errorf("input %q: missing 'Not confirmed. Nothing changed.' (stdout=%q stderr=%q)", input, h.out.String(), h.errb.String())
+		if !strings.Contains(h.out.String()+h.errb.String(), "Not confirmed. AAM Backup changed nothing.") {
+			t.Errorf("input %q: missing 'Not confirmed. AAM Backup changed nothing.' (stdout=%q stderr=%q)", input, h.out.String(), h.errb.String())
 		}
 	}
 }

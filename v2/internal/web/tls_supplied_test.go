@@ -123,7 +123,7 @@ func TestSuppliedCertTable(t *testing.T) {
 					case "SuppliedCertFileMissing":
 						want = SuppliedCertFile + " is missing"
 					}
-					if !strings.HasPrefix(notice, "The supplied certificate is not used: ") || !strings.Contains(notice, want) {
+					if !strings.HasPrefix(notice, "AAM Backup does not use the certificate that you gave: ") || !strings.Contains(notice, want) {
 						t.Errorf("notice = %q, want it to say %q", notice, want)
 					}
 				} else if notice != "" {
@@ -167,7 +167,7 @@ func TestCertNoticeBanner(t *testing.T) {
 	if got := BuildBanners(BannerInput{}, nil); len(got) != 0 {
 		t.Errorf("no notice: banners %v", got)
 	}
-	got := BuildBanners(BannerInput{CertNotice: "The supplied certificate is not used: it expired on 2026-01-01."}, nil)
+	got := BuildBanners(BannerInput{CertNotice: "AAM Backup does not use the certificate that you gave: it expired on 2026-01-01."}, nil)
 	if len(got) != 1 || got[0].Colour != ColourAmber || !strings.Contains(got[0].Text, "expired on 2026-01-01") ||
 		!strings.Contains(got[0].Text, "built-in certificate") {
 		t.Errorf("banner = %+v", got)
@@ -195,8 +195,8 @@ func TestStatusPageShowsSuppliedCertBanner(t *testing.T) {
 	if strings.Contains(get(), "supplied certificate") {
 		t.Errorf("banner shown with no notice")
 	}
-	SetCertNotice("The supplied certificate is not used: it expired on 2026-01-01.")
-	if body := get(); !strings.Contains(body, "The supplied certificate is not used: it expired on 2026-01-01.") {
+	SetCertNotice("AAM Backup does not use the certificate that you gave: it expired on 2026-01-01.")
+	if body := get(); !strings.Contains(body, "AAM Backup does not use the certificate that you gave: it expired on 2026-01-01.") {
 		t.Errorf("status page has no certificate banner")
 	}
 }

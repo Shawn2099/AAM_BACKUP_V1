@@ -90,7 +90,7 @@ func Run(ctx context.Context, d Deps) error {
 		return fmt.Errorf("%w: no Windows interface", ErrWiring)
 	}
 	if d.Notify == nil && (d.Secrets == nil || d.MailSend == nil) {
-		_ = d.Win.EventLog(eventID, "ERROR", "watchdog has no mail wiring: alerts cannot be sent")
+		_ = d.Win.EventLog(eventID, "ERROR", "The watchdog cannot send email (no email setup). It does not send alerts")
 		d.Log.Error("watchdog has no secrets or mail sender: alerts cannot be sent", applog.KeyEvent, applog.EvWatchdog)
 		return fmt.Errorf("%w: no secrets or mail sender", ErrWiring)
 	}
@@ -212,7 +212,7 @@ func (p *pass) run() {
 	svc, qErr := p.d.Win.QueryService(p.d.ServiceName)
 	if qErr != nil {
 		p.warn("service query failed", "err", qErr.Error())
-		p.event("WARN", "watchdog could not read the service state: "+qErr.Error())
+		p.event("WARN", "The watchdog could not read the state of AAM Backup: "+qErr.Error())
 	} else {
 		in.QueryOK, in.Service, in.StartType, in.PID = true, svc.State, svc.StartType, svc.Pid
 	}
@@ -233,7 +233,7 @@ func (p *pass) run() {
 	}
 	if !p.writable {
 		plan = GateUnwritable(plan)
-		p.event("ERROR", "watchdog state file cannot be read or written: nothing is started or killed")
+		p.event("ERROR", "The watchdog cannot read or write its state file. It does not start or stop AAM Backup")
 	}
 	p.st = plan.State
 	for _, a := range plan.Alerts {
@@ -253,11 +253,11 @@ func (p *pass) run() {
 			p.addAlert(AlertStartFailed)
 			startFailed = true
 			p.warn("service start failed", "err", err.Error())
-			p.event("ERROR", "watchdog could not start the service: "+err.Error())
+			p.event("ERROR", "The watchdog could not start AAM Backup: "+err.Error())
 		} else {
 			started = true
 			p.info("service started")
-			p.event("WARN", "watchdog started the stopped service (at most once per 24 h)")
+			p.event("WARN", "The watchdog started AAM Backup, which was stopped (one time in 24 hours at most)")
 		}
 	}
 	if plan.Kill && p.kill(plan.KillPID) {
@@ -370,11 +370,11 @@ func (p *pass) kill(pid uint32) bool {
 	}
 	if err := p.d.Win.TerminateProcess(pid); err != nil {
 		p.warn("kill failed", "pid", pid, "err", err.Error())
-		p.event("ERROR", fmt.Sprintf("watchdog could not kill the frozen service (pid %d): %v", pid, err))
+		p.event("ERROR", fmt.Sprintf("The watchdog could not stop the frozen AAM Backup process (process id %d): %v", pid, err))
 		return false
 	}
 	p.info("service process killed", "pid", pid)
-	p.event("WARN", fmt.Sprintf("watchdog killed the frozen service (pid %d)", pid))
+	p.event("WARN", fmt.Sprintf("The watchdog stopped the frozen AAM Backup process (process id %d)", pid))
 	return true
 }
 
@@ -635,7 +635,7 @@ func (p *pass) fallback(k AlertKind) bool {
 	}
 	if err := p.d.Fallback.Send(p.ctx, k.Code(), p.now); err != nil {
 		p.warn("direct alert mail failed", "alert", string(k), "err", err.Error())
-		p.event("ERROR", "watchdog could not mail alert "+string(k)+": "+err.Error())
+		p.event("ERROR", "The watchdog could not send the alert email "+string(k)+": "+err.Error())
 		return false
 	}
 	if p.st.Alerts == nil {

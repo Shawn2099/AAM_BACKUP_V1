@@ -686,7 +686,7 @@ func TestWEB528_SummaryTexts(t *testing.T) {
 		cfg, _ := hstConfig(t, "fy", false)
 		e := hdEnv(t, cfg, srvNow)
 		hdTargetRow(t, e, faults.CodeDST10, "{}")
-		re := regexp.MustCompile(`^Use .+ as the backup target: a new backup marker will be written there at the next backup\.$`)
+		re := regexp.MustCompile(`^Use .+ as the destination\. AAM Backup writes a new backup marker there in the next backup\.$`)
 		if got := prep(t, e, DecisionRequest{Kind: runner.KindAdoptTarget, Target: "cloud", Actor: "web:admin"}); !re.MatchString(got) {
 			t.Errorf("summary = %q, want the adopt write text of s6.9.1", got)
 		}
@@ -695,7 +695,7 @@ func TestWEB528_SummaryTexts(t *testing.T) {
 		cfg, _ := hstConfig(t, "fy", false)
 		e := hdEnv(t, cfg, srvNow)
 		hdTargetRow(t, e, faults.CodeDST08, fmt.Sprintf(`{"seen_marker_id":%q}`, hdUUID))
-		re := regexp.MustCompile(`^Use .+ as the backup target: its existing backup marker ` + hdUUID + ` will be trusted from now on\.$`)
+		re := regexp.MustCompile(`^Use .+ as the destination\. AAM Backup trusts its existing backup marker ` + hdUUID + ` from now on\.$`)
 		if got := prep(t, e, DecisionRequest{Kind: runner.KindAdoptTarget, Target: "cloud", Actor: "web:admin"}); !re.MatchString(got) {
 			t.Errorf("summary = %q, want the adopt read text of s6.9.1 with the seen id", got)
 		}
@@ -703,7 +703,7 @@ func TestWEB528_SummaryTexts(t *testing.T) {
 	t.Run("retire_folder", func(t *testing.T) {
 		cfg, _ := hstConfig(t, "fy", false)
 		e := hdEnv(t, cfg, srvNow)
-		want := "Retire FY25-26 for cloud: it is no longer backed up; its backup is kept."
+		want := "Stop the backup of FY25-26 for the cloud. AAM Backup keeps the backup that exists."
 		if got := prep(t, e, DecisionRequest{Kind: runner.KindRetireFolder, Target: "cloud", FY: hdPrev, Actor: "web:admin"}); got != want {
 			t.Errorf("summary = %q, want %q", got, want)
 		}
@@ -713,7 +713,7 @@ func TestWEB528_SummaryTexts(t *testing.T) {
 		e := hdEnv(t, cfg, srvNow)
 		hdHeld(t, e, "cloud", hdPrev, "2026-12-31")
 		// Deadline is before today (2027-01-15), so the new deadline is today + 7 days.
-		want := "Back up FY25-26 for cloud until 2027-01-22."
+		want := "Back up FY25-26 for the cloud until 2027-01-22."
 		if got := prep(t, e, DecisionRequest{Kind: runner.KindExtendFinal, Target: "cloud", FY: hdPrev, Actor: "web:admin"}); got != want {
 			t.Errorf("summary = %q, want %q", got, want)
 		}
@@ -746,15 +746,15 @@ func TestDecisionsPageGET(t *testing.T) {
 	})
 	viewer := hdDo(t, e, hdViewer, http.MethodGet, "/decisions", nil, "")
 	hstWantCode(t, viewer, "/decisions", http.StatusOK)
-	hstWantContains(t, viewer.Body.String(), "Use this as the backup target", "(admin password needed)", "extend_final", "web:admin", "USED")
+	hstWantContains(t, viewer.Body.String(), "Use this destination", "(Log in with the admin password to press this button.)", "extend_final", "web:admin", "USED")
 	hstWantAbsent(t, viewer.Body.String(), "Allow cleanup")
 	if hstRefreshRe.MatchString(viewer.Body.String()) {
 		t.Errorf("decisions page has a refresh tag, want none (no refresh)")
 	}
 	admin := hdDo(t, e, hdAdmin, http.MethodGet, "/decisions", nil, "")
 	hstWantCode(t, admin, "/decisions", http.StatusOK)
-	hstWantContains(t, admin.Body.String(), "Use this as the backup target", `action="/decisions"`)
-	hstWantAbsent(t, admin.Body.String(), "(admin password needed)")
+	hstWantContains(t, admin.Body.String(), "Use this destination", `action="/decisions"`)
+	hstWantAbsent(t, admin.Body.String(), "(Log in with the admin password to press this button.)")
 }
 
 // TestDecisionsGateRoles: the POST is admin-fresh (a viewer 403, a stale admin re-auth, no session

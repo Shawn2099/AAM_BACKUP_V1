@@ -44,7 +44,7 @@ func TestK2_TimeLimitNightsFromSettings(t *testing.T) {
 		t.Fatalf("after 2 nights with time_limit_nights 2: mails = %v, want one", tlSubjects(rig))
 	}
 	body := strings.Join(strings.Fields(mails[0].Body), " ")
-	if !strings.Contains(body, "Time-limit nights before a mail") || strings.Contains(body, "3 nights in a row") {
+	if !strings.Contains(body, "Nights at the time limit before an email") || strings.Contains(body, "3 nights in a row") {
 		t.Errorf("mail body states a fixed number instead of pointing at the setting:\n%s", mails[0].Body)
 	}
 }

@@ -122,8 +122,8 @@ func newServer(d ServerDeps, routes []route) (*Server, error) {
 	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeMessage(w, message{
 			Code:  http.StatusForbidden,
-			Title: "Request refused",
-			Lines: []string{"This form was sent from another site, so it was refused. Reload the page and try again."},
+			Title: "AAM Backup did not accept the request",
+			Lines: []string{"This form came from another website. Reload the page. Then try again."},
 		})
 	}))
 
@@ -435,8 +435,8 @@ func limitBody(next http.Handler) http.Handler {
 			}
 			writeMessage(w, message{
 				Code:  http.StatusBadRequest,
-				Title: "The request could not be read",
-				Lines: []string{"Reload the page and try again."},
+				Title: "AAM Backup could not read the request",
+				Lines: []string{"Reload the page. Then try again."},
 			})
 			return
 		}
@@ -459,7 +459,7 @@ func programErrorMessage() message {
 	return message{
 		Code:  http.StatusInternalServerError,
 		Title: faultTitle(faults.CodeSYS13) + " (" + faults.CodeSYS13 + ")",
-		Lines: []string{"The backup service keeps running."},
+		Lines: []string{"AAM Backup keeps running."},
 	}
 }
 

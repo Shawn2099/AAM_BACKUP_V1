@@ -35,8 +35,8 @@ func settingsSecretHandler(d ServerDeps) http.Handler {
 		if err := parseSecretForm(r); err != nil {
 			writeMessage(w, message{
 				Code:     http.StatusBadRequest,
-				Title:    "The form could not be read",
-				Lines:    []string{"Reload the settings page and try again."},
+				Title:    "AAM Backup could not read the form",
+				Lines:    []string{"Reload the settings page. Then try again."},
 				LinkHref: "/settings",
 				LinkText: "Back to settings",
 			})
@@ -58,8 +58,8 @@ func settingsSecretHandler(d ServerDeps) http.Handler {
 		default:
 			writeMessage(w, message{
 				Code:     http.StatusBadRequest,
-				Title:    "The secret cannot be set here",
-				Lines:    []string{"The settings page sets the Gmail app password, the NAS password and the Google key only."},
+				Title:    "AAM Backup cannot set this item here",
+				Lines:    []string{"This page sets only the Gmail app password, the NAS password and the Google Cloud key."},
 				LinkHref: "/settings",
 				LinkText: "Back to settings",
 			})
@@ -70,8 +70,8 @@ func settingsSecretHandler(d ServerDeps) http.Handler {
 			log.Error("secret_save_failed", "name", name, "actor", settingsActor, "err", err.Error())
 			writeMessage(w, message{
 				Code:  http.StatusInternalServerError,
-				Title: "Could not save the secret",
-				Lines: []string{"The secrets file was not changed. Try again; if it keeps failing, run aam doctor on the server."},
+				Title: "AAM Backup could not save the password",
+				Lines: []string{"AAM Backup did not change the file with the passwords. Try again. If it fails again, run aam doctor on the main server."},
 			})
 			return
 		}
@@ -108,16 +108,16 @@ func parseSecretForm(r *http.Request) error {
 func saveSMTPSecret(d ServerDeps, raw string) (secretOutcome, error) {
 	norm, _, err := secrets.NormalizeSMTPPassword(raw)
 	if err != nil {
-		return secretOutcome{refused: "The Gmail app password is blank. Paste the 16-letter app password; spaces are removed."}, nil
+		return secretOutcome{refused: "The Gmail app password is empty. Type the 16-letter app password. AAM Backup removes the spaces."}, nil
 	}
 	if len(norm) > password.PasswordMaxLength || hasControl(norm) {
-		return secretOutcome{refused: "The Gmail app password has characters that cannot be used. Paste it again."}, nil
+		return secretOutcome{refused: "The Gmail app password has characters that AAM Backup cannot use. Type it again."}, nil
 	}
 	warns, err := d.Secrets.Set(secrets.NameSMTPPassword, []byte(raw))
 	if err != nil {
 		return secretOutcome{}, err
 	}
-	out := secretOutcome{notice: "Saved. The next mail uses it; the mail warning disappears after a mail is sent."}
+	out := secretOutcome{notice: "AAM Backup saved the password. The next email uses it. The email warning goes away after AAM Backup sends an email."}
 	for _, w := range warns {
 		out.warnings = append(out.warnings, w.Msg)
 	}
@@ -133,12 +133,12 @@ func saveNASSecret(d ServerDeps, raw string) (secretOutcome, error) {
 		return secretOutcome{refused: "The NAS password is too long."}, nil
 	}
 	if hasControl(raw) {
-		return secretOutcome{refused: "The NAS password must not contain tabs, line breaks or other control characters."}, nil
+		return secretOutcome{refused: "The NAS password cannot contain tabs, line breaks or other control characters."}, nil
 	}
 	if _, err := d.Secrets.Set(secrets.NameNASPassword, []byte(raw)); err != nil {
 		return secretOutcome{}, err
 	}
-	return secretOutcome{notice: "Saved. The next NAS backup uses it."}, nil
+	return secretOutcome{notice: "AAM Backup saved the password. The next backup to the NAS uses it."}, nil
 }
 
 // saveGCSSecret stores the service-account key from the multipart file "file" after secrets.ValidateGCSKey.
@@ -146,12 +146,12 @@ func saveNASSecret(d ServerDeps, raw string) (secretOutcome, error) {
 func saveGCSSecret(d ServerDeps, r *http.Request) (secretOutcome, error) {
 	f, _, err := r.FormFile("file")
 	if err != nil {
-		return secretOutcome{refused: "Choose the Google service-account key file (a .json file)."}, nil
+		return secretOutcome{refused: "Choose the Google Cloud key file (a .json file)."}, nil
 	}
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, HTTPMaxBodyBytes))
 	if err != nil {
-		return secretOutcome{refused: "The key file could not be read. Choose it again."}, nil
+		return secretOutcome{refused: "AAM Backup could not read the key file. Choose it again."}, nil
 	}
 	email, err := secrets.ValidateGCSKey(data)
 	if err != nil {
@@ -160,5 +160,5 @@ func saveGCSSecret(d ServerDeps, r *http.Request) (secretOutcome, error) {
 	if _, err := d.Secrets.Set(secrets.NameGCSKeyJSON, data); err != nil {
 		return secretOutcome{}, err
 	}
-	return secretOutcome{notice: "Saved key for " + email + "."}, nil
+	return secretOutcome{notice: "AAM Backup saved the key for " + email + "."}, nil
 }

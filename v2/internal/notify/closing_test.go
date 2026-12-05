@@ -39,7 +39,7 @@ func TestNTF023_ClosingFYFilterAndResolvedOnlyWhenMailed(t *testing.T) {
 		t.Errorf("FY25-26 incident = %+v, want still open (another FY)", incPrev)
 	}
 	subjects := mailSubjects(rig.Sink.Mails())
-	if len(subjects) != 3 || !strings.HasPrefix(subjects[2], "[AAM RESOLVED] Firm - ") {
+	if len(subjects) != 3 || !strings.HasPrefix(subjects[2], "[AAM Backup RESOLVED] Firm - ") {
 		t.Fatalf("subjects = %v, want exactly one RESOLVED after the two ACTION mails", subjects)
 	}
 }
@@ -131,7 +131,7 @@ func TestNTF028_ResolvedThreading(t *testing.T) {
 		t.Fatalf("got %d mails, want 2", len(mails))
 	}
 	res := mails[1]
-	if !strings.HasPrefix(res.Subject, "[AAM RESOLVED] Firm - ") {
+	if !strings.HasPrefix(res.Subject, "[AAM Backup RESOLVED] Firm - ") {
 		t.Fatalf("second mail subject = %q, want RESOLVED", res.Subject)
 	}
 	root := *inc.RootMessageID

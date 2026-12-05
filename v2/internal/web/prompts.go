@@ -93,10 +93,10 @@ func offPrompts(in PromptInput) []Prompt {
 		}
 		p := Prompt{
 			Code: "P8", Target: target,
-			Heading: capFirst(faults.TargetPhrase(target)) + " is turned off: close its open problems?",
+			Heading: destHeading(target) + " is turned off. Close its open problems?",
 			Lines:   append([]string{OffSinceText(since) + ". These problems are still open:"}, lines...),
-			Steps:   []string{"If it was turned off on purpose, approve closing them. Until then they stay open."},
-			Buttons: []Button{{Text: "Approve closing these problems", Kind: runner.KindCloseOffFaults, Target: target}},
+			Steps:   []string{"If you turned it off on purpose, approve the closing of these problems. Until then they stay open."},
+			Buttons: []Button{{Text: "Close these problems", Kind: runner.KindCloseOffFaults, Target: target}},
 		}
 		out = append(out, p)
 	}
@@ -152,16 +152,16 @@ func adoptPrompts(in PromptInput, inc store.Incident) []Prompt {
 	p := Prompt{Target: inc.Target, Heading: faultTitle(inc.FaultCode)}
 	if hasOpenDecision(in, runner.KindAdoptTarget, inc.Target, "") {
 		p.Code = "P2b"
-		p.Lines = []string{"Will be used as the backup target at the next backup."}
+		p.Lines = []string{"AAM Backup uses this destination in the next backup."}
 		return []Prompt{p}
 	}
 	p.Code = "P2"
 	p.Steps = renderSteps(inc.FaultCode, in, inc.Target, "", nil)
 	if marker := seenMarker(row.DetailJSON); marker != "" {
-		p.Lines = []string{"Marker found on the target: " + marker}
+		p.Lines = []string{"AAM Backup found this marker on the destination: " + marker}
 	}
 	p.Buttons = []Button{{
-		Text: "Use this as the backup target", Kind: runner.KindAdoptTarget, Target: inc.Target, FromRunID: row.ID,
+		Text: "Use this destination", Kind: runner.KindAdoptTarget, Target: inc.Target, FromRunID: row.ID,
 	}}
 	return []Prompt{p}
 }
@@ -175,7 +175,7 @@ func retirePrompts(in PromptInput, inc store.Incident, prev fy.FY) []Prompt {
 	case prev.Name():
 	case "", cur.Name(), cur.Next().Name():
 		p.Code = "P4b"
-		p.Steps = []string{"Check that the drive is connected; the next backup clears this."}
+		p.Steps = []string{"Make sure that the drive is connected. The next backup clears this problem."}
 		return []Prompt{p}
 	default:
 		return nil
@@ -199,7 +199,7 @@ func retirePrompts(in PromptInput, inc store.Incident, prev fy.FY) []Prompt {
 	}
 	p.Steps = renderSteps(inc.FaultCode, in, inc.Target, inc.FY, extra)
 	p.Buttons = []Button{{
-		Text: "Retire this folder (keep the backup)", Kind: runner.KindRetireFolder,
+		Text: "Stop backing up this folder (keep the backup)", Kind: runner.KindRetireFolder,
 		Target: inc.Target, FY: inc.FY, FromRunID: row.ID,
 	}}
 	return []Prompt{p}
@@ -212,15 +212,15 @@ func changedPrompts(in PromptInput, inc store.Incident, prev fy.FY) []Prompt {
 	case inc.FY == prev.Name():
 		when := humanTime(in.Settings[store.KeyFYRetiredAt(inc.Target, inc.FY)])
 		p.Code = "P6"
-		p.Lines = []string{fmt.Sprintf("Files in %s changed after %s", folderOf(in, inc.Target, inc.FY), when)}
+		p.Lines = []string{fmt.Sprintf("Files in %s changed after %s.", folderOf(in, inc.Target, inc.FY), when)}
 		p.Steps = renderSteps(inc.FaultCode, in, inc.Target, inc.FY, map[string]string{"retired_at": when})
 		p.Buttons = []Button{{
-			Text: "Back up this FY for 7 more days", Kind: runner.KindExtendFinal, Target: inc.Target, FY: inc.FY,
+			Text: "Back up this FY folder for 7 more days", Kind: runner.KindExtendFinal, Target: inc.Target, FY: inc.FY,
 		}}
 		return []Prompt{p}
 	case olderFY(inc.FY, prev):
 		p.Code = "P6b"
-		p.Lines = []string{"This year is older than last year; it cannot be backed up again automatically. Contact support."}
+		p.Lines = []string{"This year is older than last year. AAM Backup cannot back it up again by itself. Call support."}
 		return []Prompt{p}
 	}
 	return nil
@@ -230,14 +230,14 @@ func changedPrompts(in PromptInput, inc store.Incident, prev fy.FY) []Prompt {
 func lockedPrompts(inc store.Incident) []Prompt {
 	p := Prompt{
 		Code: "P7", Target: inc.Target, FY: inc.FY, Heading: faultTitle(inc.FaultCode),
-		Steps: []string{"Close the program that keeps it open before the backup time"},
+		Steps: []string{"Close the program that keeps this file open before the next backup."},
 	}
 	var d struct {
 		Path string `json:"path"`
 		Days int64  `json:"days"`
 	}
 	if json.Unmarshal([]byte(inc.DetailJSON), &d) == nil && d.Path != "" {
-		p.Lines = []string{fmt.Sprintf("%s has not been backed up for %d days", d.Path, d.Days)}
+		p.Lines = []string{fmt.Sprintf("AAM Backup has not backed up %s for %d days.", d.Path, d.Days)}
 	}
 	return []Prompt{p}
 }
@@ -263,10 +263,10 @@ func heldPrompts(in PromptInput, prev fy.FY) []Prompt {
 		}
 		p := Prompt{
 			Code: "P5", Target: target, FY: name,
-			Heading: "Final backup of " + name + " never succeeded",
+			Heading: "The final backup of " + name + " never worked",
 		}
 		if dl := in.Settings[store.KeyFinalDeadline(target, name)]; dl != "" {
-			p.Lines = append(p.Lines, "Final backup deadline: "+dl)
+			p.Lines = append(p.Lines, "Deadline for the final backup: "+dl)
 		}
 		if last := newestRun(in.Runs, func(r store.Run) bool {
 			return r.Job == "backup" && r.Target == target && r.FY == name
@@ -274,8 +274,8 @@ func heldPrompts(in PromptInput, prev fy.FY) []Prompt {
 			p.Lines = append(p.Lines, "Last backup: "+failureText(*last, parseDetail(last.DetailJSON)))
 		}
 		p.Buttons = []Button{
-			{Text: "Try 7 more days", Kind: runner.KindExtendFinal, Target: target, FY: name},
-			{Text: "Accept and retire", Kind: runner.KindRetireFolder, Target: target, FY: name},
+			{Text: "Try for 7 more days", Kind: runner.KindExtendFinal, Target: target, FY: name},
+			{Text: "Accept and stop backing up this folder", Kind: runner.KindRetireFolder, Target: target, FY: name},
 		}
 		out = append(out, p)
 	}
@@ -287,15 +287,15 @@ func heldPrompts(in PromptInput, prev fy.FY) []Prompt {
 func DoneMessage(done string) string {
 	switch done {
 	case "adopt_target":
-		return "Saved: this is now the backup target. The next backup uses it."
+		return "Saved. AAM Backup uses this destination in the next backup."
 	case "retire_folder":
-		return "Saved: the folder is retired; its backup is kept."
+		return "Saved. AAM Backup no longer backs up this folder. The backup is kept."
 	case "extend_final":
-		return "Saved: this year is backed up for 7 more days."
+		return "Saved. AAM Backup backs up this year for 7 more days."
 	case runner.KindCloseOffFaults:
-		return "Saved: the open problems of the turned-off destination are closed."
+		return "Saved. The open problems of the turned-off destination are closed."
 	case "run_now":
-		return "Run started."
+		return "AAM Backup started the run."
 	}
 	return ""
 }

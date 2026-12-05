@@ -11,12 +11,12 @@ import (
 func TestMailLabel(t *testing.T) {
 	titles := map[string]string{"NAS not reachable": "AAM-NAS-01"}
 	cases := map[string]string{
-		"[AAM REPORT] AAM Lab L20 - Weekly backup report 2026-W50":             "report:weekly",
-		"[AAM REPORT] AAM Lab L20 - ATTENTION: Monthly backup report Dec 2026": "report:monthly",
-		"[AAM ACTION] AAM Lab L20 - NAS not reachable":                         "AAM-NAS-01",
-		"[AAM CRITICAL] AAM Lab L20 - NAS not reachable":                       "AAM-NAS-01",
-		"[AAM RESOLVED] AAM Lab L20 - NAS not reachable":                       "RESOLVED:AAM-NAS-01",
-		"[AAM ACTION] AAM Lab L20 - Something new":                             "title:Something new",
+		"[AAM Backup REPORT] AAM Lab L20 - Weekly backup report 2026-W50":             "report:weekly",
+		"[AAM Backup REPORT] AAM Lab L20 - ATTENTION: Monthly backup report Dec 2026": "report:monthly",
+		"[AAM Backup ACTION] AAM Lab L20 - NAS not reachable":                         "AAM-NAS-01",
+		"[AAM Backup CRITICAL] AAM Lab L20 - NAS not reachable":                       "AAM-NAS-01",
+		"[AAM Backup RESOLVED] AAM Lab L20 - NAS not reachable":                       "RESOLVED:AAM-NAS-01",
+		"[AAM Backup ACTION] AAM Lab L20 - Something new":                             "title:Something new",
 		"hello": "?hello",
 	}
 	for s, want := range cases {
@@ -37,10 +37,10 @@ func TestMailLabelTitleDest(t *testing.T) {
 		base + " (NAS and cloud)": "AAM-DEL-01",
 	}
 	cases := map[string]string{
-		"[AAM CRITICAL] x - " + base + " (NAS)":           "AAM-DEL-01",
-		"[AAM CRITICAL] x - " + base + " (cloud)":         "AAM-DEL-01",
-		"[AAM CRITICAL] x - " + base + " (NAS and cloud)": "AAM-DEL-01",
-		"[AAM RESOLVED] x - " + base + " (NAS)":           "RESOLVED:AAM-DEL-01",
+		"[AAM Backup CRITICAL] x - " + base + " (NAS)":           "AAM-DEL-01",
+		"[AAM Backup CRITICAL] x - " + base + " (cloud)":         "AAM-DEL-01",
+		"[AAM Backup CRITICAL] x - " + base + " (NAS and cloud)": "AAM-DEL-01",
+		"[AAM Backup RESOLVED] x - " + base + " (NAS)":           "RESOLVED:AAM-DEL-01",
 	}
 	for s, want := range cases {
 		if got := MailLabel(s, titles); got != want {

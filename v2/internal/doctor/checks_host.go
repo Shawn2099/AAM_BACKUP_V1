@@ -46,16 +46,16 @@ func hostRows() []checkRow {
 func checkLongPaths(_ context.Context, rs *runState) Check {
 	h := rs.d.Host
 	if h == nil {
-		return skipf("host probe not wired")
+		return skipf("the main server check is not connected")
 	}
 	on, err := h.LongPathsEnabled()
 	if err != nil {
-		return warnf("could not read the Windows long-path setting")
+		return warnf("AAM Backup could not read the Windows long-path setting")
 	}
 	if !on {
-		return warnf("Windows long paths are off (LongPathsEnabled): run aam install again as administrator to enable them")
+		return warnf("Windows long paths are off (LongPathsEnabled). To turn them on, run aam install again as administrator.")
 	}
-	return passf("Windows long paths enabled")
+	return passf("Windows long paths are on")
 }
 
 // ---- time_source ----
@@ -63,7 +63,7 @@ func checkLongPaths(_ context.Context, rs *runState) Check {
 func checkTimeSource(ctx context.Context, rs *runState) Check {
 	h := rs.d.Host
 	if h == nil {
-		return skipf("host probe not wired")
+		return skipf("the main server check is not connected")
 	}
 	isDC, dcErr := h.IsDomainController(ctx)
 	st, stErr := h.TimeServiceStatus(ctx)
@@ -74,24 +74,24 @@ func checkTimeSource(ctx context.Context, rs *runState) Check {
 // role could not be read is treated as one for the advice, and an unreadable status is never OK.
 func timeSourceVerdict(isDC bool, dcErr error, st winsys.TimeServiceStatus, stErr error) Check {
 	if stErr != nil {
-		return warnf("could not read the Windows time status: check that the Windows Time service is running")
+		return warnf("AAM Backup could not read the Windows time status. Make sure that the Windows Time service runs.")
 	}
 	roleKnown := dcErr == nil
 	if (st.LeapKnown && st.Leap == 3) || st.LocalSource() {
 		switch {
 		case !roleKnown:
-			return warnf("the clock is not synchronised to an external time source: an administrator should check it")
+			return warnf("The clock does not use an external time source. Ask an administrator to check it.")
 		case isDC:
-			return warnf("the domain's time server has no internet time source; an administrator should set one")
+			return warnf("The time server of the domain has no internet time source. Ask an administrator to set one.")
 		}
-		return warnf("this server's clock is not syncing with a time source: an administrator should check the Windows Time service")
+		return warnf("The clock of the main server does not use a time source. Ask an administrator to check the Windows Time service.")
 	}
 	synced, known := st.Synchronised()
 	if !known {
-		return warnf("could not read the time source status completely: an administrator should check the Windows Time service")
+		return warnf("AAM Backup could not read all of the time source status. Ask an administrator to check the Windows Time service.")
 	}
 	if !synced {
-		return warnf("this server's clock is not syncing with a time source: an administrator should check the Windows Time service")
+		return warnf("The clock of the main server does not use a time source. Ask an administrator to check the Windows Time service.")
 	}
 	return passf("time source: %s", st.Source)
 }
@@ -101,19 +101,19 @@ func timeSourceVerdict(isDC bool, dcErr error, st winsys.TimeServiceStatus, stEr
 func checkShadowStorage(ctx context.Context, rs *runState) Check {
 	h := rs.d.Host
 	if h == nil {
-		return skipf("host probe not wired")
+		return skipf("the main server check is not connected")
 	}
 	cfg, _ := rs.configUsable()
 	vol, err := h.VolumeOf(cfg.Source.Path)
 	if err != nil {
-		return warnf("could not read the drive of the source folder: shadow storage not checked")
+		return warnf("AAM Backup could not read the drive of the source folder, so it did not check shadow storage")
 	}
 	if vol.CannotSnapshot != "" {
 		return Check{State: Info, Message: "source is not on a local NTFS drive: no snapshot, no shadow storage needed"}
 	}
 	assoc, err := h.ShadowStorage(ctx, vol.GUIDPath)
 	if err != nil {
-		return warnf("could not read the shadow storage settings of %s: run aam doctor as administrator", driveLabel(vol.Mount))
+		return warnf("AAM Backup could not read the shadow storage settings of %s. Run aam doctor as administrator.", driveLabel(vol.Mount))
 	}
 	return shadowVerdict(vol, assoc, h.DiskSpace)
 }
@@ -145,12 +145,12 @@ func shadowVerdict(vol winsys.VolumeInfo, assoc []winsys.ShadowStorageInfo, spac
 	}
 	total, free, err := space(storeRoot)
 	if err != nil || total <= 0 {
-		return warnf("could not read the free space of the drive holding the shadow storage of %s", src)
+		return warnf("AAM Backup could not read the free space of the drive with the shadow storage of %s", src)
 	}
 	pct := free * 100 / total
 	detail := fmt.Sprintf("shadow storage of %s is on %s (%s), %s free (%d%%)", src, storeLabel, limit, humanBytes(uint64(free)), pct)
 	if onSource && (pct < shadowMinFreePercent || free < shadowMinFreeBytes) {
-		return warnf("shadow storage of %s is on %s with %s free (%d%%): an administrator should move it to another drive with a size cap",
+		return warnf("Shadow storage of %s is on %s with %s free (%d%%). Ask an administrator to move it and set a size limit.",
 			src, src, humanBytes(uint64(free)), pct)
 	}
 	return passf("%s", detail)
@@ -161,19 +161,19 @@ func shadowVerdict(vol winsys.VolumeInfo, assoc []winsys.ShadowStorageInfo, spac
 func checkDCPaths(ctx context.Context, rs *runState) Check {
 	h := rs.d.Host
 	if h == nil {
-		return skipf("host probe not wired")
+		return skipf("the main server check is not connected")
 	}
 	cfg, _ := rs.configUsable()
 	isDC, err := h.IsDomainController(ctx)
 	if err != nil {
-		return warnf("could not read whether this is a domain controller: domain database paths not checked")
+		return warnf("AAM Backup could not read if this is a domain controller, so it did not check the domain database paths")
 	}
 	if !isDC {
-		return passf("not a domain controller")
+		return passf("this is not a domain controller")
 	}
 	p, err := h.ADPaths()
 	if err != nil {
-		return warnf("could not read the domain controller database paths")
+		return warnf("AAM Backup could not read the domain controller database paths")
 	}
 	return adPathsVerdict(cfg.Source.Path, p)
 }
@@ -183,17 +183,17 @@ func checkDCPaths(ctx context.Context, rs *runState) Check {
 func adPathsVerdict(source string, p winsys.ADPaths) Check {
 	named := p.Named()
 	if len(named) == 0 {
-		return warnf("domain controller database paths could not be found: check them by hand")
+		return warnf("AAM Backup did not find the domain controller database paths. Check them manually.")
 	}
 	for _, n := range named {
 		if pathWithin(n.Path, source) {
-			return failf("%s (%s) is inside the backup source folder: choose a source that does not hold it", n.Label, n.Path)
+			return failf("%s (%s) is in the backup source folder. Choose a source that does not contain it.", n.Label, n.Path)
 		}
 		if pathWithin(source, n.Path) {
-			return failf("the backup source folder is inside %s (%s): choose a different source", n.Label, n.Path)
+			return failf("The backup source folder is in %s (%s). Choose a different source.", n.Label, n.Path)
 		}
 	}
-	return passf("domain database and SYSVOL are outside the source folder")
+	return passf("the domain database and SYSVOL are not in the source folder")
 }
 
 // pathWithin reports whether child is parent or below it. Windows paths compare without case; a path that is

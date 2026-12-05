@@ -32,14 +32,14 @@ func checkBackupPrivilege(_ context.Context, rs *runState) Check {
 	cfg, err := rs.d.Win.QueryServiceConfig(winsys.ServiceName)
 	if err != nil {
 		if errors.Is(err, winsys.ErrNotInstalled) {
-			return failf("service %s is not installed: run aam install", winsys.ServiceName)
+			return failf("The Windows service %s is not installed. Run aam install.", winsys.ServiceName)
 		}
-		return warnf("could not read the account of %s (%v)", winsys.ServiceName, err)
+		return warnf("AAM Backup could not read the account of %s (%v)", winsys.ServiceName, err)
 	}
 	if !isLocalSystem(cfg.Account) {
-		return failf("service runs as %s, so it may lack SeBackupPrivilege: run aam install to set Local System", cfg.Account)
+		return failf("The Windows service runs as %s. It can lack SeBackupPrivilege. Run aam install to set Local System.", cfg.Account)
 	}
-	return passf("service runs as Local System, which holds SeBackupPrivilege")
+	return passf("the Windows service runs as Local System, which has SeBackupPrivilege")
 }
 
 // isLocalSystem reports whether the SCM account name means Local System. SCM returns "LocalSystem"; the tool
@@ -57,23 +57,23 @@ func isLocalSystem(account string) bool {
 func checkService(_ context.Context, rs *runState) Check {
 	info, err := rs.serviceInfo()
 	if err != nil {
-		return warnf("could not query service %s (%v)", winsys.ServiceName, err)
+		return warnf("AAM Backup could not ask the state of the Windows service %s (%v)", winsys.ServiceName, err)
 	}
 	if info.State == winsys.StateNotInstalled {
-		return failf("service %s is not installed: run aam install", winsys.ServiceName)
+		return failf("The Windows service %s is not installed. Run aam install.", winsys.ServiceName)
 	}
 	cfg, err := rs.d.Win.QueryServiceConfig(winsys.ServiceName)
 	if err != nil {
 		if errors.Is(err, winsys.ErrNotInstalled) {
-			return failf("service %s is not installed: run aam install", winsys.ServiceName)
+			return failf("The Windows service %s is not installed. Run aam install.", winsys.ServiceName)
 		}
-		return warnf("could not read the configuration of %s (%v)", winsys.ServiceName, err)
+		return warnf("AAM Backup could not read the settings of the Windows service %s (%v)", winsys.ServiceName, err)
 	}
 	if !isLocalSystem(cfg.Account) {
-		return failf("service runs as %s, expected %s: run aam install", cfg.Account, winsys.ServiceAccount)
+		return failf("The Windows service runs as %s, not %s. Run aam install.", cfg.Account, winsys.ServiceAccount)
 	}
 	if cfg.StartType == "disabled" || info.StartType == "disabled" {
-		return failf("service %s is disabled: run aam install", winsys.ServiceName)
+		return failf("The Windows service %s is disabled. Run aam install.", winsys.ServiceName)
 	}
 
 	var warns []string
@@ -131,29 +131,29 @@ func recoveryMatches(actions []winsys.RecoveryAction) bool {
 func checkHeartbeat(_ context.Context, rs *runState) Check {
 	info, err := rs.serviceInfo()
 	if err != nil {
-		return skipf("service state unknown (%v)", err)
+		return skipf("the state of the Windows service is not known (%v)", err)
 	}
 	if info.State != winsys.StateRunning {
-		return skipf("service not running")
+		return skipf("the Windows service does not run")
 	}
 	hb, err := sched.ReadHeartbeat(rs.d.Paths)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return failf("no heartbeat file: the service is running but has not written one")
+			return failf("There is no heartbeat file. AAM Backup runs but did not write one.")
 		}
-		return failf("heartbeat file cannot be read (%v)", err)
+		return failf("AAM Backup cannot read the heartbeat file (%v)", err)
 	}
 	ts := hb.At
 	age := rs.now().Sub(ts)
 	switch {
 	case age < 0:
-		return warnf("heartbeat is in the future: check the Windows clock")
+		return warnf("The heartbeat time is after the current time. Check the Windows clock.")
 	case age < 3*TickInterval:
 		return passf("heartbeat %s old", humanAge(age))
 	case age <= HeartbeatStaleKill:
-		return warnf("heartbeat is %s old: the service may be stuck", humanAge(age))
+		return warnf("The heartbeat is %s old. AAM Backup can be stuck.", humanAge(age))
 	default:
-		return failf("heartbeat is %s old: the watchdog will kill the service", humanAge(age))
+		return failf("The heartbeat is %s old. The watchdog stops AAM Backup.", humanAge(age))
 	}
 }
 
@@ -174,16 +174,16 @@ func humanAge(d time.Duration) string {
 func checkWatchdogTask(_ context.Context, rs *runState) Check {
 	task, err := rs.d.Win.QueryTask(winsys.TaskName)
 	if err != nil {
-		return warnf("could not query task %s (%v)", winsys.TaskName, err)
+		return warnf("AAM Backup could not ask the state of the task %s (%v)", winsys.TaskName, err)
 	}
 	if !task.Exists {
-		return failf("task %s is missing: run aam install", winsys.TaskName)
+		return failf("The task %s is missing. Run aam install.", winsys.TaskName)
 	}
 	if !task.Enabled {
-		return failf("task %s is disabled: run aam install", winsys.TaskName)
+		return failf("The task %s is disabled. Run aam install.", winsys.TaskName)
 	}
 	if !strings.EqualFold(task.User, "SYSTEM") && !strings.EqualFold(task.User, "S-1-5-18") && !strings.EqualFold(task.User, `NT AUTHORITY\SYSTEM`) {
-		return failf("task %s runs as %s, not SYSTEM: run aam install", winsys.TaskName, task.User)
+		return failf("The task %s runs as %s, not SYSTEM. Run aam install.", winsys.TaskName, task.User)
 	}
 	var warns []string
 	if task.RepeatEvery != WatchdogEvery {
@@ -233,10 +233,10 @@ func watchdogLastRun(rs *runState) (time.Time, bool) {
 func checkEventSource(_ context.Context, rs *runState) Check {
 	ok, err := rs.d.Win.EventSourceRegistered(winsys.EventSource)
 	if err != nil {
-		return warnf("could not read the Event Log source %s (%v)", winsys.EventSource, err)
+		return warnf("AAM Backup could not read the Event Log source %s (%v)", winsys.EventSource, err)
 	}
 	if !ok {
-		return failf("Event Log source %s is not registered: run aam install", winsys.EventSource)
+		return failf("The Event Log source %s is not registered. Run aam install.", winsys.EventSource)
 	}
 	return passf("Event Log source %s registered", winsys.EventSource)
 }
@@ -247,28 +247,28 @@ func checkFirewall(_ context.Context, rs *runState) Check {
 	cfg, _ := rs.configUsable()
 	host, port, err := net.SplitHostPort(cfg.Dashboard.Listen)
 	if err != nil {
-		return warnf("dashboard.listen is not host:port: correct it in config.toml")
+		return warnf("dashboard.listen is not in the form host:port. Correct it in config.toml.")
 	}
 	if host == "127.0.0.1" || host == "localhost" || host == "::1" {
-		return passf("dashboard listens on loopback only: no firewall rule needed")
+		return passf("the dashboard listens on loopback only, so it needs no firewall rule")
 	}
 	fw, err := rs.d.Win.QueryFirewall(winsys.FirewallRule)
 	if err != nil {
-		return warnf("could not read firewall rule %s (%v)", winsys.FirewallRule, err)
+		return warnf("AAM Backup could not read the firewall rule %s (%v)", winsys.FirewallRule, err)
 	}
 	if !fw.Exists {
-		return failf("firewall rule %s is missing: run aam install", winsys.FirewallRule)
+		return failf("The firewall rule %s is missing. Run aam install.", winsys.FirewallRule)
 	}
 	if !fw.Enabled {
-		return failf("firewall rule %s is disabled: run aam install", winsys.FirewallRule)
+		return failf("The firewall rule %s is disabled. Run aam install.", winsys.FirewallRule)
 	}
 	if !strings.EqualFold(fw.Protocol, "TCP") || fw.LocalPort != port {
-		return failf("firewall rule port %s differs from dashboard.listen port %s: run aam install", fw.LocalPort, port)
+		return failf("The firewall rule port %s is not the same as the dashboard.listen port %s. Run aam install.", fw.LocalPort, port)
 	}
 	if !strings.EqualFold(fw.RemoteIP, "LocalSubnet") {
-		return warnf("firewall remote scope is %s, expected LocalSubnet: run aam install", fw.RemoteIP)
+		return warnf("The remote scope of the firewall rule is %s. It must be LocalSubnet. Run aam install.", fw.RemoteIP)
 	}
-	return passf("firewall rule open on TCP %s for the local subnet", port)
+	return passf("the firewall rule is open on TCP %s for the local network", port)
 }
 
 // ---- row 17: network_address ----
@@ -276,14 +276,14 @@ func checkFirewall(_ context.Context, rs *runState) Check {
 func checkNetworkAddress(_ context.Context, rs *runState) Check {
 	ips, err := rs.d.Win.LocalIPv4s()
 	if err != nil || len(ips) == 0 {
-		return skipf("cannot determine the primary IPv4 address")
+		return skipf("AAM Backup cannot find the primary IPv4 address")
 	}
 	dhcp, err := rs.d.Win.DHCPEnabled(ips[0])
 	if err != nil {
-		return skipf("cannot determine the adapter configuration (%v)", err)
+		return skipf("AAM Backup cannot read the network adapter settings (%v)", err)
 	}
 	if dhcp {
-		return warnf("primary IPv4 %s comes from DHCP: recommend a fixed IP or DHCP reservation", ips[0])
+		return warnf("The primary IPv4 address %s comes from DHCP. Use a fixed IP address or a DHCP reservation.", ips[0])
 	}
-	return passf("primary IPv4 %s is static", ips[0])
+	return passf("the primary IPv4 address %s is fixed", ips[0])
 }

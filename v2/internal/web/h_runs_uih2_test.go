@@ -1,6 +1,6 @@
 package web
 
-// UI-H2 (UI flow findings 2026-12-04): every weekly_audit run page showed "details unreadable", because core/audit
+// UI-H2 (UI flow findings 2026-12-04): every weekly_audit run page showed "AAM could not read the details of this run.", because core/audit
 // wrote "killed":"" (a string, as 03 s3.6 says) and the page decoded killed as a bool. The page now reads the
 // string (and the old bool), and shows the safety audit block: verdict, counts and the first files of diff.txt
 // (AAM-AUD-01 tells the owner "the list of files is on the dashboard").
@@ -65,35 +65,35 @@ func TestUIH2_AuditRunDetailReadable(t *testing.T) {
 		rec := hstGet(t, e, path)
 		hstWantCode(t, rec, path, http.StatusOK)
 		body := rec.Body.String()
-		hstWantAbsent(t, body, "details unreadable")
+		hstWantAbsent(t, body, "AAM Backup could not read the details of this run.")
 		return body
 	}
 
 	t.Run("trial_row_with_files", func(t *testing.T) {
 		body := get(trial)
-		hstWantContains(t, body, "Safety audit", "AUDIT_FAILED", "Files that differ", ">8<", ">7<",
+		hstWantContains(t, body, "Weekly check", "AUDIT_FAILED", "Files that differ", ">8<", ">7<",
 			"Folder\\new 01.xlsx (missing in the backup)", "Folder\\new 20.xlsx (missing in the backup)",
-			"and 6 more", "Full list: "+filepath.Join(dir, "diff.txt"), "Stopped by kill", "web:admin")
+			"and 6 more", "Full list: "+filepath.Join(dir, "diff.txt"), "Stopped by force", "web:admin")
 		hstWantAbsent(t, body, "new 21.xlsx", "same 01.doc", "old only in backup.txt")
 	})
 	t.Run("run_folder_purged", func(t *testing.T) {
 		body := get(gone)
-		hstWantContains(t, body, "Safety audit", ">8<", "no longer on the server")
+		hstWantContains(t, body, "Weekly check", ">8<", "not on the main server now")
 	})
 	t.Run("new_form_no_killed", func(t *testing.T) {
 		body := get(newForm)
-		hstWantContains(t, body, "Safety audit", "VERIFIED")
-		hstWantAbsent(t, body, "Stopped by kill", "Full list")
+		hstWantContains(t, body, "Weekly check", "VERIFIED")
+		hstWantAbsent(t, body, "Stopped by force", "Full list")
 	})
 	t.Run("killed_reason", func(t *testing.T) {
 		hstWantContains(t, get(killedStr), "Yes (stall)", "unparsable")
 	})
 	t.Run("killed_legacy_bool", func(t *testing.T) {
 		body := get(killedBool)
-		hstWantContains(t, body, "Stopped by kill")
-		hstWantAbsent(t, body, "Safety audit")
+		hstWantContains(t, body, "Stopped by force")
+		hstWantAbsent(t, body, "Weekly check results")
 	})
 	t.Run("clock_refusal", func(t *testing.T) {
-		hstWantContains(t, get(clockRefused), "Safety audit", "Not run", "Verify now did not run")
+		hstWantContains(t, get(clockRefused), "Weekly check", "Not run", "Verify now did not run")
 	})
 }

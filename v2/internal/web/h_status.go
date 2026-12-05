@@ -17,7 +17,6 @@ import (
 
 	"aam/internal/buildinfo"
 	"aam/internal/config"
-	"aam/internal/core/faults"
 	"aam/internal/core/fy"
 	"aam/internal/core/maint"
 	"aam/internal/core/sched"
@@ -46,7 +45,7 @@ type statusPage struct {
 	Prompts    []promptView
 	Progress   []ProgressRow
 	BackupRuns []runNowView // "Run backup now" per target (17 s6.10); empty when every target is busy or has no backup row
-	AuditRuns  []runNowView // "Run safety audit now" per target (17 s6.10); empty when every target is busy or has no audit row
+	AuditRuns  []runNowView // "Verify now" per target (17 s6.10); empty when every target is busy or has no audit row
 	Strip      []stripView
 	Version    string
 	Updated    string // "13:30:00 IST"
@@ -71,7 +70,7 @@ type buttonView struct {
 	RunNow    string
 }
 
-// runNowView is one "Run backup now" or "Run safety audit now" form of the status page (17 s6.10).
+// runNowView is one "Run backup now" or "Verify now" form of the status page (17 s6.10).
 // Label is the target's display name, shown above the button; Target is the form value.
 type runNowView struct {
 	Label  string
@@ -84,7 +83,7 @@ func backupRunNow(d ServerDeps, cfg *config.Config, runs []store.Run) []runNowVi
 	return runNowFor(d, cfg, runs, "backup")
 }
 
-// auditRunNow lists the targets that get a "Run safety audit now" button (17 s6.10): a target with an
+// auditRunNow lists the targets that get a "Verify now" button (17 s6.10): a target with an
 // enabled weekly_audit job-table row and no QUEUED or RUNNING weekly_audit row.
 func auditRunNow(d ServerDeps, cfg *config.Config, runs []store.Run) []runNowView {
 	return runNowFor(d, cfg, runs, "weekly_audit")
@@ -109,7 +108,7 @@ func runNowFor(d ServerDeps, cfg *config.Config, runs []store.Run, job string) [
 		if busy[t] || !hasEnabledJob(d, cfg, job, t) {
 			continue
 		}
-		out = append(out, runNowView{Label: targetDisplayName(t), Target: t})
+		out = append(out, runNowView{Label: destHeading(t), Target: t})
 	}
 	return out
 }
@@ -141,7 +140,7 @@ func heroGroups(rows []HeroRow) []heroGroup {
 		if !ok {
 			i = len(out)
 			index[row.Target] = i
-			label := capFirst(faults.TargetPhrase(row.Target))
+			label := destHeading(row.Target)
 			if row.Kind == "problem" {
 				label = "Open problems"
 			}
@@ -254,7 +253,7 @@ func statusPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now ti
 		Updated:    now.In(buildinfo.IST()).Format("15:04:05") + " IST",
 	}
 	for _, row := range strip {
-		page.Strip = append(page.Strip, stripView{Label: capFirst(faults.TargetPhrase(row.Target)), Boxes: row.Boxes})
+		page.Strip = append(page.Strip, stripView{Label: destHeading(row.Target), Boxes: row.Boxes})
 	}
 	return page, nil
 }

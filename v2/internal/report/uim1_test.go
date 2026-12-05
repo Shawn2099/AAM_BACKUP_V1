@@ -3,7 +3,7 @@ package report
 // UI-M1 (UI flow findings 2026-12-04): a report of a period that ended before the install was built AT RISK
 // ("No backups recorded") with a "last good backup" from after the period, and a manual `aam run weekly_report`
 // in the first days of the install mailed it as "ATTENTION". A period that ends at or before installed_at is
-// "Not installed yet in this period" (no badge rule, no mail from the job), and "last good backup" is bounded
+// "AAM was not installed in this period" (no badge rule, no mail from the job), and "last good backup" is bounded
 // by the period end.
 
 import (
@@ -54,7 +54,7 @@ func TestUIM1_BuildNotInstalledPeriod(t *testing.T) {
 			if m.Badge != BadgeNotInstalled || m.NoBackups {
 				t.Errorf("badge %s, NoBackups %v; want %s and no AAM-RPT-01", m.Badge, m.NoBackups, BadgeNotInstalled)
 			}
-			if len(m.BadgeReasons) != 1 || !strings.HasPrefix(m.BadgeReasons[0], "Not installed yet in this period") {
+			if len(m.BadgeReasons) != 1 || !strings.HasPrefix(m.BadgeReasons[0], "AAM Backup was not installed in this period") {
 				t.Errorf("reasons = %q", m.BadgeReasons)
 			}
 			if strings.Contains(subj, "ATTENTION") {

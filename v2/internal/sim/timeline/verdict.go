@@ -17,7 +17,7 @@ import (
 // which cite the documents); a day with none is a normal day: every pass ok on each destination that runs,
 // and only the reports the calendar calls for (weekly on Monday, monthly on the 1st, 08:00).
 
-var subjectRe = regexp.MustCompile(`^\[AAM ([A-Z]+)\] .*? - (.*)$`)
+var subjectRe = regexp.MustCompile(`^\[AAM Backup ([A-Z]+)\] .*? - (.*)$`)
 
 // MailLabel turns a mail subject into its label: "report:weekly", "report:monthly", the fault code of an
 // alert ("AAM-NAS-01"), "RESOLVED:<code>" for a resolved mail; the title itself when the code is unknown.

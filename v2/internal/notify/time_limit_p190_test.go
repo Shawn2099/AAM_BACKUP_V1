@@ -48,8 +48,8 @@ func TestP190_TimeLimitMailedOnlyAfterThreeNightsInARow(t *testing.T) {
 
 	end(limit(2))
 	m := tlSubjects(rig)
-	if len(m) != 1 || !strings.HasPrefix(m[0], "[AAM WARNING] Firm - ") {
-		t.Fatalf("after 3 nights mails = %v, want one [AAM WARNING]", m)
+	if len(m) != 1 || !strings.HasPrefix(m[0], "[AAM Backup WARNING] Firm - ") {
+		t.Fatalf("after 3 nights mails = %v, want one [AAM Backup WARNING]", m)
 	}
 
 	end(limit(3))
@@ -123,8 +123,8 @@ func TestP201_BudgetMissedMailedOnlyAfterThreeNightsInARow(t *testing.T) {
 	}
 	end(missed(2))
 	m := tlSubjects(rig)
-	if len(m) != 1 || !strings.HasPrefix(m[0], "[AAM WARNING] Firm - ") {
-		t.Fatalf("after 3 nights mails = %v, want one [AAM WARNING]", m)
+	if len(m) != 1 || !strings.HasPrefix(m[0], "[AAM Backup WARNING] Firm - ") {
+		t.Fatalf("after 3 nights mails = %v, want one [AAM Backup WARNING]", m)
 	}
 	end(missed(3))
 	if m := tlSubjects(rig); len(m) != 1 {

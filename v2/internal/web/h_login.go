@@ -15,7 +15,7 @@ type loginPageData struct {
 	Next    string // validated (s6.6) target that the form sends back as the hidden next field
 	Reauth  bool   // true shows the admin confirm line (reauth=1)
 	Notice  string // success line, e.g. after a password change
-	Message string // "Wrong password." or "Enter the password."; empty on a plain GET
+	Message string // "Wrong password." or "Type the password."; empty on a plain GET
 }
 
 // loginPageHandler is GET /login (17 s6.5): the form, with next validated and reauth=1 honoured.
@@ -24,7 +24,7 @@ func loginPageHandler() http.Handler {
 		q := r.URL.Query()
 		notice := ""
 		if q.Get("done") == "password_changed" {
-			notice = "Password changed. Sign in again."
+			notice = "AAM Backup changed the password. Log in again."
 		}
 		renderLoginPage(w, http.StatusOK, loginPageData{Next: safeNext(q.Get("next")), Reauth: q.Get("reauth") == "1", Notice: notice})
 	})
@@ -43,7 +43,7 @@ func loginSubmitHandler(d ServerDeps, g *loginGate) http.Handler {
 			return
 		}
 		if err := r.ParseForm(); err != nil {
-			renderLogin(w, http.StatusBadRequest, "/status", false, "The form could not be read. Reload the page and try again.")
+			renderLogin(w, http.StatusBadRequest, "/status", false, "AAM Backup could not read the form. Reload the page. Then try again.")
 			return
 		}
 		next := r.PostForm.Get("next")

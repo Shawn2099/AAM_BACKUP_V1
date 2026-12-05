@@ -32,7 +32,7 @@
 <input type="hidden" name="run_now" value="{{.RunNow}}">
 <button type="submit">{{.Text}}</button>
 </form>
-{{end}}{{if and .Buttons (not $.Admin)}}<p class="muted">(admin password needed)</p>
+{{end}}{{if and .Buttons (not $.Admin)}}<p class="muted">(Log in with the admin password to press this button.)</p>
 {{end}}</article>
 {{end}}</section>
 {{end}}
@@ -52,9 +52,9 @@
 {{end}}{{range .AuditRuns}}<form method="post" action="/trigger/weekly_audit" class="inline">
 <input type="hidden" name="target" value="{{.Target}}">
 <p class="muted">{{.Label}}</p>
-<button type="submit">Run safety audit now</button>
+<button type="submit">Verify now</button>
 </form>
-{{end}}{{if not $.Admin}}<p class="muted">(admin password needed)</p>
+{{end}}{{if not $.Admin}}<p class="muted">(Log in with the admin password to press these buttons.)</p>
 {{end}}</section>
 {{end}}
 <section aria-labelledby="strip-title">
@@ -64,5 +64,5 @@
 <div class="boxes">{{range .Boxes}}<a class="box {{.State}}" href="{{.Href}}" title="{{.Title}}"><span class="sr-only">{{.Title}}</span></a>{{end}}</div>
 </div>
 {{end}}</section>
-<footer class="muted">AAM {{.Version}} · Last updated {{.Updated}}</footer>
+<footer class="muted">AAM Backup {{.Version}} · Last updated {{.Updated}}</footer>
 {{end}}

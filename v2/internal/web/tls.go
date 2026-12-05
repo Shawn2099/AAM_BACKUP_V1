@@ -350,7 +350,7 @@ func chooseCertWith(s tlsSeams, p paths.Paths, now time.Time, names CertNames, l
 	}
 	notice := ""
 	if present {
-		notice = "The supplied certificate is not used: " + reason + "."
+		notice = "AAM Backup does not use the certificate that you gave: " + reason + "."
 		log.Warn("tls_cert", "reason", "supplied_not_used", "why", reason)
 	}
 	cert, err := ensureCertWith(s, p, now, names, log)

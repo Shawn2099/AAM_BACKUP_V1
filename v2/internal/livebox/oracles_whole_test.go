@@ -83,7 +83,7 @@ func TestWLLayoutMails(t *testing.T) {
 		t.Fatalf("%+v", c)
 	}
 	// the review fix: a later blocked night must not send a RESOLVED mail, nor a second ACTION
-	withResolved := append(append([]SentMail{}, good...), SentMail{Kind: "RESOLVED", Code: faults.CodeDST15, At: d4.Add(2 * time.Hour), Subject: "[AAM RESOLVED] x"})
+	withResolved := append(append([]SentMail{}, good...), SentMail{Kind: "RESOLVED", Code: faults.CodeDST15, At: d4.Add(2 * time.Hour), Subject: "[AAM Backup RESOLVED] x"})
 	if c := CheckLayoutMails(d3, d4, withResolved, 2); c.Verdict != Fail || !strings.Contains(strings.Join(c.Evidence, ""), "RESOLVED") {
 		t.Fatalf("%+v", c)
 	}

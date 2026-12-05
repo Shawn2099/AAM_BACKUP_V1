@@ -42,8 +42,8 @@ func settingsPasswordHandler(d ServerDeps) http.Handler {
 		if err := r.ParseForm(); err != nil {
 			writeMessage(w, message{
 				Code:     http.StatusBadRequest,
-				Title:    "The form could not be read",
-				Lines:    []string{"Reload the settings page and try again."},
+				Title:    "AAM Backup could not read the form",
+				Lines:    []string{"Reload the settings page. Then try again."},
 				LinkHref: "/settings",
 				LinkText: "Back to settings",
 			})
@@ -56,7 +56,7 @@ func settingsPasswordHandler(d ServerDeps) http.Handler {
 		if key == "" {
 			writeMessage(w, message{
 				Code:     http.StatusBadRequest,
-				Title:    "The password is not known",
+				Title:    "This password name is not known",
 				Lines:    []string{"Choose the admin password or the viewer password."},
 				LinkHref: "/settings",
 				LinkText: "Back to settings",
@@ -91,7 +91,7 @@ func settingsPasswordHandler(d ServerDeps) http.Handler {
 		// Step 3: the new password must match, pass CheckNew and differ from the other role's password.
 		newPW := r.PostForm.Get("new")
 		if newPW != r.PostForm.Get("confirm") {
-			refusePassword(w, d, cfg, "The two passwords differ.")
+			refusePassword(w, d, cfg, "The two passwords are not the same.")
 			return
 		}
 		if err := password.CheckNew(newPW); err != nil {
@@ -112,7 +112,7 @@ func settingsPasswordHandler(d ServerDeps) http.Handler {
 				return
 			}
 			if same {
-				refusePassword(w, d, cfg, "The admin and viewer passwords must be different.")
+				refusePassword(w, d, cfg, "The admin password and the viewer password must be different.")
 				return
 			}
 		}

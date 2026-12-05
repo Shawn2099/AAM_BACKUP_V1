@@ -78,7 +78,7 @@ func TestR8_GapBeforeThePeriodIsNotProtected(t *testing.T) {
 	// The week's gap is shown on its first night inside the week, with its own count; the CSV rows carry it too.
 	var gapDay string
 	for _, d := range m.Timeline {
-		if strings.Contains(d.Cells["cloud"], "4 occurrences") {
+		if strings.Contains(d.Cells["cloud"], "4 times") {
 			gapDay = d.Date
 		}
 	}

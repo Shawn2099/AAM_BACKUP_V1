@@ -5,8 +5,8 @@
 {{define "body"}}
 <h1>Run {{.ID}}</h1>
 <p class="summary"><span class="pill {{.Cat}}">{{.StatusLabel}}</span> {{.Summary}}</p>
-{{if .Catchup}}<p class="note">Catch-up run: this backup started more than 5 minutes after it was due.</p>
-{{end}}{{if .Superseded}}<p>This row was superseded by run <a href="/runs/{{.Superseded}}">{{.Superseded}}</a>.</p>
+{{if .Catchup}}<p class="note">This backup started more than 5 minutes after its planned time. It is a catch-up run.</p>
+{{end}}{{if .Superseded}}<p>A newer run replaced this run: run <a href="/runs/{{.Superseded}}">{{.Superseded}}</a>.</p>
 {{end}}
 {{if .Fault}}<section class="fault" aria-labelledby="fault-title">
 <h2 id="fault-title">{{.Fault.Title}}</h2>
@@ -20,7 +20,7 @@
 {{end}}</ol>
 {{end}}</section>
 {{end}}
-{{if .Unreadable}}<p class="error" role="alert">details unreadable</p>
+{{if .Unreadable}}<p class="error" role="alert">AAM Backup could not read the details of this run.</p>
 {{else}}
 {{if .Checks}}<section>
 <h2>Checks</h2>
@@ -30,9 +30,9 @@
 </section>
 {{end}}
 {{if .Plan}}<section>
-<h2>Cleanup plan</h2>
+<h2>Plan for deleted files</h2>
 {{template "kvlist" .Plan}}
-{{if .TopFolders}}<h3>Largest deletions</h3>
+{{if .TopFolders}}<h3>Folders with the most deletions</h3>
 <ul>
 {{range .TopFolders}}<li>{{.}}</li>
 {{end}}</ul>
@@ -53,7 +53,7 @@
 {{end}}</section>
 {{end}}
 {{if .Audit}}<section>
-<h2>Safety audit</h2>
+<h2>Weekly check results</h2>
 {{template "kvlist" .Audit}}
 {{if .AuditFiles}}<h3>Files that differ</h3>
 <ul>
@@ -70,7 +70,7 @@
 {{end}}
 {{end}}
 <section>
-<h2>Row details</h2>
+<h2>Run details</h2>
 {{template "kvlist" .Columns}}
 </section>
 {{end}}

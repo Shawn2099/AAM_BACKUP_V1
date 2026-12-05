@@ -4,8 +4,10 @@ package winsys
 
 import "golang.org/x/sys/windows"
 
-// Drives lists the fixed, removable and mapped network drives, in letter order. CD drives and RAM disks are left
-// out. It reads nothing from the drives themselves, so an empty card reader does not stall it.
+// Drives lists the fixed drives (the hard disks of this PC), in letter order. Removable drives (USB sticks,
+// card readers), mapped network drives, CD drives and RAM disks are left out: a backup source on a USB stick
+// or on the network is not a safe place for the data of the firm (2.1, B4). It reads nothing from the drives
+// themselves, so an empty card reader does not stall it.
 func Drives() ([]Drive, error) {
 	mask, err := windows.GetLogicalDrives()
 	if err != nil {
@@ -21,14 +23,17 @@ func Drives() ([]Drive, error) {
 		if err != nil {
 			continue
 		}
-		switch windows.GetDriveType(p) {
-		case windows.DRIVE_FIXED:
-			out = append(out, Drive{Root: root, Kind: "fixed"})
-		case windows.DRIVE_REMOVABLE:
-			out = append(out, Drive{Root: root, Kind: "removable"})
-		case windows.DRIVE_REMOTE:
-			out = append(out, Drive{Root: root, Kind: "network"})
+		if kind, ok := browsableKind(windows.GetDriveType(p)); ok {
+			out = append(out, Drive{Root: root, Kind: kind})
 		}
 	}
 	return out, nil
+}
+
+// browsableKind is the Kind of a drive type that the folder browser lists: only a fixed drive.
+func browsableKind(driveType uint32) (string, bool) {
+	if driveType == windows.DRIVE_FIXED {
+		return "fixed", true
+	}
+	return "", false
 }

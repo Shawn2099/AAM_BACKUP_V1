@@ -59,7 +59,7 @@ func TestK2_RollbackRefusedWithA21Key(t *testing.T) {
 	if res.Exit == 0 {
 		t.Fatalf("rollback went on with 2.1 keys set:\n%s", res.Report)
 	}
-	for _, want := range []string{"config_203: failed", "window.start: " + reset203["window.start"], "network.proxy: " + reset203["network.proxy"], "Nothing was changed"} {
+	for _, want := range []string{"config_203: failed", "window.start: " + reset203["window.start"], "network.proxy: " + reset203["network.proxy"], "Setup changed nothing"} {
 		if !strings.Contains(res.Report, want) {
 			t.Errorf("report lacks %q:\n%s", want, res.Report)
 		}
@@ -87,7 +87,7 @@ func TestK2_RollbackRefusedWithAnUnreadableConfig(t *testing.T) {
 	body := testMinimalConfig + "\nunknown_key = 1\n"
 	p, fw := k2RollbackFixture(t, body)
 	res := k2Rollback(p, fw)
-	if res.Exit == 0 || !strings.Contains(res.Report, "config.toml cannot be read") {
+	if res.Exit == 0 || !strings.Contains(res.Report, "AAM Backup cannot read config.toml") {
 		t.Fatalf("exit %d, want a refusal for the unreadable file:\n%s", res.Exit, res.Report)
 	}
 	wantUntouched(t, p, fw, body)
@@ -205,7 +205,7 @@ func TestK2_UpgradeFirewallFailureWarns(t *testing.T) {
 	if res.Exit != 0 || !res.Warned {
 		t.Fatalf("exit %d warned %v, want 0 and warned:\n%s", res.Exit, res.Warned, res.Report)
 	}
-	if !strings.Contains(res.Report, "firewall: warning (The firewall rule could not be made. Other PCs may not reach the dashboard. Add an inbound rule for TCP 8443") {
+	if !strings.Contains(res.Report, "firewall: warning (Setup could not make the firewall rule. Other computers can fail to open the dashboard. Add an inbound rule for TCP port 8443") {
 		t.Errorf("report lacks the firewall warning:\n%s", res.Report)
 	}
 	if !strings.Contains(res.Report, "windows_objects: done") || !strings.Contains(res.Report, "start_check: done") {

@@ -156,7 +156,7 @@ func Run(env Env, args []string) int {
 
 	info, known := verbByName(verb)
 	if !known {
-		fmt.Fprintf(env.Stderr, "Unknown command %q.\n", verb)
+		fmt.Fprintf(env.Stderr, "AAM Backup does not know the command %q.\n", verb)
 		printUsage(env.Stderr)
 		return ExitUsage
 	}
@@ -174,7 +174,7 @@ func Run(env Env, args []string) int {
 
 	// check reports a missing administrator right itself (group preinstall), so it is not refused here.
 	if verb != "watchdog" && verb != "restore" && verb != "check" && !env.Win.IsElevated() {
-		fmt.Fprintln(env.Stderr, "This command needs administrator rights. Open the command prompt with 'Run as administrator'.")
+		fmt.Fprintln(env.Stderr, "This command needs administrator rights. Open the command prompt with 'Run as administrator'. Then run the command again.")
 		return ExitNotElevated
 	}
 
@@ -284,28 +284,28 @@ type verbInfo struct {
 }
 
 var verbTable = []verbInfo{
-	{"status", "show each destination: last run, next run, open problems", "Usage: aam status"},
-	{"run", "run or queue a job now (backup, weekly_audit, maintenance, reports)", runUsage},
-	{"doctor", "check the installation and print what needs attention", doctorUsage},
-	{"restore", "restore a whole financial-year folder from the NAS or the cloud", restoreUsage},
-	{"check", "test the mail, NAS, cloud and the computer before or after install (writes nothing)", checkUsage},
-	{"mail-test", "send a test mail to the alert and report lists", mailTestUsage},
-	{"support-bundle", "make a zip of logs and settings (no passwords) for support", supportBundleUsage},
-	{"watchdog", "check the service once (the scheduled task does this every 10 minutes)", "Usage: aam watchdog"},
-	{"set-secret", "store the mail or NAS password or the cloud key", setSecretUsage},
+	{"status", "show each destination (NAS and cloud): last run, next run, open problems", "Usage: aam status"},
+	{"run", "start a job now, or put it in the queue (backup, weekly_audit, maintenance, reports)", runUsage},
+	{"doctor", "check the installation and show what needs attention", doctorUsage},
+	{"restore", "copy a whole financial-year folder back from the NAS or the cloud", restoreUsage},
+	{"check", "test the email, the NAS, the cloud and the main server before or after install (it writes nothing)", checkUsage},
+	{"mail-test", "send a test email to the alert list and the report list", mailTestUsage},
+	{"support-bundle", "make a zip file of logs and settings for support (it has no passwords)", supportBundleUsage},
+	{"watchdog", "check AAM Backup one time (the scheduled task does this every 10 minutes)", "Usage: aam watchdog"},
+	{"set-secret", "save the email password, the NAS password or the cloud key", setSecretUsage},
 	{"set-password", "set the dashboard admin or viewer password", setPasswordHelp},
-	{"install", "install, re-run setup or upgrade the program", installUsage},
-	{"uninstall", "remove the service (the data stays unless --purge)", "Usage: aam uninstall [--keep-data | --purge [--yes]]"},
-	{"rollback", "support only: go back to the previous program after an upgrade", "Usage: aam rollback"},
-	{"decide", "support only: record a decision from the command line", decideUsage},
-	{"version", "print the program version", "Usage: aam version"},
+	{"install", "install, run setup again, or upgrade AAM Backup", installUsage},
+	{"uninstall", "remove AAM Backup from the main server (the data stays, unless you use --purge)", "Usage: aam uninstall [--keep-data | --purge [--yes]]"},
+	{"rollback", "support only: install the previous version again after an upgrade", "Usage: aam rollback"},
+	{"decide", "support only: save a decision from the command line", decideUsage},
+	{"version", "show the AAM Backup version", "Usage: aam version"},
 }
 
 const (
 	restoreUsage = "Usage: aam restore\n" +
-		"  Asks its questions; takes no flags. Needs administrator rights (it asks for them)."
+		"  This command asks questions. It has no flags. It needs administrator rights and asks for them."
 	mailTestUsage = "Usage: aam mail-test [--samples]\n" +
-		"  --samples  also send one sample mail of each kind to the alert list"
+		"  --samples  also send one sample email of each kind to the alert list"
 	setSecretUsage = "Usage: aam set-secret <smtp_password|gcs_key_json|nas_password> [--file path]\n" +
 		"       aam set-secret --rotate-session-key"
 	installUsage = "Usage: aam install [--answers <file>] [--quiet] [--report <file>]\n" +
@@ -368,5 +368,5 @@ func printUsage(w io.Writer) {
 	for _, v := range verbTable {
 		fmt.Fprintf(w, "  %-15s %s\n", v.name, v.summary)
 	}
-	fmt.Fprintln(w, "Type aam <command> --help for the use of one command.")
+	fmt.Fprintln(w, "To see help for one command, type aam <command> --help.")
 }

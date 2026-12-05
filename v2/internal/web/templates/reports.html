@@ -1,18 +1,18 @@
 {{define "body"}}
 <h1>Reports</h1>
-<p class="muted">Completed periods, newest first. A period appears once it has ended.</p>
+<p class="muted">This page lists the periods that have ended. The newest period is first.</p>
 <section id="weekly" aria-labelledby="weekly-title">
 <h2 id="weekly-title">Weekly</h2>
 {{if .Weekly}}<ul class="reports">
 {{range .Weekly}}<li>{{.Label}}: <a href="/reports/weekly/{{.ID}}.html">HTML</a>, <a href="/reports/weekly/{{.ID}}.csv">CSV</a></li>
 {{end}}</ul>
-{{else}}<p class="muted">No completed weekly period yet.</p>
+{{else}}<p class="muted">No weekly period has ended yet.</p>
 {{end}}</section>
 <section id="monthly" aria-labelledby="monthly-title">
 <h2 id="monthly-title">Monthly</h2>
 {{if .Monthly}}<ul class="reports">
 {{range .Monthly}}<li>{{.Label}}: <a href="/reports/monthly/{{.ID}}.html">HTML</a>, <a href="/reports/monthly/{{.ID}}.csv">CSV</a></li>
 {{end}}</ul>
-{{else}}<p class="muted">No completed monthly period yet.</p>
+{{else}}<p class="muted">No monthly period has ended yet.</p>
 {{end}}</section>
 {{end}}

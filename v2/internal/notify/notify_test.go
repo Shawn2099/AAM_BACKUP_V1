@@ -135,7 +135,7 @@ func TestNTF001_007_FailedRunEmailsAndBody(t *testing.T) {
 	if len(mails) != 1 {
 		t.Fatalf("got %d mails, want 1", len(mails))
 	}
-	if !strings.HasPrefix(mails[0].Subject, "[AAM ACTION] Firm - ") {
+	if !strings.HasPrefix(mails[0].Subject, "[AAM Backup ACTION] Firm - ") {
 		t.Fatalf("Subject = %q", mails[0].Subject)
 	}
 	if !strings.Contains(mails[0].Body, fmt.Sprintf("/runs/%d", id)) {
@@ -154,7 +154,7 @@ func TestNTF002_003_004_006_PureHelpers(t *testing.T) {
 	if got := notify.IncidentKey("run_failed", "", "", "AAM-SYS-01", ""); got != "run_failed:-:-:AAM-SYS-01" {
 		t.Fatalf("IncidentKey = %q", got)
 	}
-	if got := notify.Subject("Firm", "ACTION", true, "Disk full"); got != "[AAM CRITICAL] Firm - Disk full" {
+	if got := notify.Subject("Firm", "ACTION", true, "Disk full"); got != "[AAM Backup CRITICAL] Firm - Disk full" {
 		t.Fatalf("Subject critical = %q", got)
 	}
 	cfg := config.Default()

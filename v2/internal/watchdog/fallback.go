@@ -46,8 +46,8 @@ func (f DefaultFallback) Send(ctx context.Context, code string, _ time.Time) err
 		return fmt.Errorf("watchdog fallback: no recipients in last_good_alerts.json")
 	}
 	rendered := faults.Render(code, nil)
-	subj := fmt.Sprintf("[AAM CRITICAL] %s - %s", lg.FirmName, rendered.Title)
-	body := fmt.Sprintf("%s\n\nWhat happened: %s\n\nIs data at risk: %s\n\nSteps:\n%s\n",
+	subj := fmt.Sprintf("[AAM Backup CRITICAL] %s - %s", lg.FirmName, rendered.Title)
+	body := fmt.Sprintf("%s\n\nWhat happened: %s\n\nIs your data at risk? %s\n\nSteps:\n%s\n",
 		subj, rendered.What, rendered.Risk, strings.Join(rendered.Steps, "\n"))
 
 	timeout := f.Timeout

@@ -176,23 +176,23 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) (res Result) {
 
 	// 1. Require elevation.
 	if !d.Win.IsElevated() {
-		return fail("elevation", fmt.Errorf("administrator rights required"), 3)
+		return fail("elevation", fmt.Errorf("this command needs administrator rights"), 3)
 	}
 	steps = append(steps, StepResult{Name: "elevation", State: "done"})
 
 	// Require an installed system (config.toml and service exist).
 	cfg, _, err := config.LoadAndValidate(d.Paths.Config(), config.DefaultEnv())
 	if err != nil {
-		return fail("precheck", fmt.Errorf("nothing to upgrade; run install (%w)", err), 1)
+		return fail("precheck", fmt.Errorf("There is nothing to upgrade. Run install (%w)", err), 1)
 	}
 	if _, err := d.Win.QueryService(winsys.ServiceName); err != nil {
-		return fail("precheck", fmt.Errorf("nothing to upgrade; run install (%w)", err), 1)
+		return fail("precheck", fmt.Errorf("There is nothing to upgrade. Run install (%w)", err), 1)
 	}
 	if opts.NewBinDir == "" {
-		return fail("precheck", fmt.Errorf("new binary directory is required"), 1)
+		return fail("precheck", fmt.Errorf("The new program folder is needed (--new-bin)"), 1)
 	}
 	if _, err := os.Stat(filepath.Join(opts.NewBinDir, "aam.exe")); err != nil {
-		return fail("precheck", fmt.Errorf("new aam.exe not found in %s: %w", opts.NewBinDir, err), 1)
+		return fail("precheck", fmt.Errorf("AAM Backup did not find the new aam.exe in %s: %w", opts.NewBinDir, err), 1)
 	}
 
 	// 2. Write maintenance.flag atomically.
@@ -290,7 +290,7 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) (res Result) {
 		}
 		if len(problems) == 0 {
 			steps = append(steps, StepResult{Name: "rollback", State: "done",
-				Detail: "the previous version is back and the service is started; nothing was upgraded"})
+				Detail: "Setup restored the earlier program files and started AAM Backup. Setup did not upgrade anything"})
 			if checkOld {
 				line := NewVersionNotRunning
 				if !restoreAam && !restoreRclone {
@@ -300,8 +300,8 @@ func Upgrade(ctx context.Context, d Deps, opts UpgradeOptions) (res Result) {
 			}
 		} else {
 			steps = append(steps, StepResult{Name: "rollback", State: "failed",
-				Detail: "THE MACHINE IS IN AN UNKNOWN STATE (the service may be stopped): " + strings.Join(problems, "; ") +
-					". Run 'aam rollback' as administrator, or copy aam.exe.prev over aam.exe and start the AamBackup service"})
+				Detail: "WARNING: THE MAIN SERVER IS IN AN UNKNOWN STATE (AAM Backup can be stopped): " + strings.Join(problems, "; ") +
+					". Run 'aam rollback' as administrator. Or copy aam.exe.prev over aam.exe and start the AamBackup Windows service."})
 		}
 		return Result{Exit: 1, Steps: steps, Report: formatReport(steps)}
 	}
@@ -450,13 +450,14 @@ func startFresh(w WinOps, stopWait time.Duration) error {
 
 // Result lines of an upgrade whose new version did not stay running (#58).
 const (
-	NewVersionNotRunning  = "The new version did not stay running. The previous version was put back and is running."
-	SameVersionNotRunning = "The new version did not stay running. Nothing was swapped (this build was already installed); the service was started again and is running."
+	NewVersionNotRunning  = "The new version did not stay running. Setup installed the previous version again. The previous version runs now."
+	SameVersionNotRunning = "The new version did not stay running. Setup did not swap any file (this version was already installed). Setup started AAM Backup again and it runs now."
 )
 
 // The start check of an upgrade (#58): the service must report RUNNING on startCheckRuns checks in a row,
-// startCheckEvery apart, within startCheckLimit of the start. A service that crashes after starting, or never
-// leaves START_PENDING, fails it.
+// startCheckEvery apart, within startCheckLimit of the start. A service that crashes after starting fails it.
+// A service in START_PENDING gets startCheckPendingLimit (180 s) instead of startCheckLimit (60 s). A service that
+// never leaves START_PENDING fails at that longer limit.
 const (
 	startCheckRuns  = 3
 	startCheckEvery = 5 * time.Second
@@ -481,7 +482,7 @@ var startCheckSleep = func(ctx context.Context, d time.Duration) error {
 
 // checkStaysRunning polls the service state after a start (#58). It returns nil once the service was RUNNING on
 // startCheckRuns checks in a row, and an error naming the last state seen when that does not happen within
-// startCheckLimit.
+// startCheckLimit (startCheckPendingLimit, 180 s, when the service was START_PENDING).
 func checkStaysRunning(ctx context.Context, w WinOps) error {
 	streak := 0
 	last := ""
@@ -513,7 +514,7 @@ func checkStaysRunning(ctx context.Context, w WinOps) error {
 			if last == "" {
 				last = "RUNNING on fewer checks than needed"
 			}
-			return fmt.Errorf("the service was not running on %d checks in a row (%s apart) within %s; last state seen: %s",
+			return fmt.Errorf("The Windows service did not run on %d checks one after the other (%s between checks) in %s. The last state was: %s",
 				startCheckRuns, startCheckEvery, limit, last)
 		}
 		if err := startCheckSleep(ctx, startCheckEvery); err != nil {

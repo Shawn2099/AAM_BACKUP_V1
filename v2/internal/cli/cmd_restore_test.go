@@ -261,7 +261,7 @@ func TestCLI034_MailTestSamplesOnePerKindIncludingCritical(t *testing.T) {
 	if code != ExitOK {
 		t.Fatalf("mail-test --samples: exit=%d, want 0 (stdout=%q stderr=%q)", code, rig.out.String(), rig.errb.String())
 	}
-	if n := strings.Count(rig.out.String(), "Mail "); n != 6 {
+	if n := strings.Count(rig.out.String(), "Email "); n != 6 {
 		t.Errorf("mail-test --samples printed %d mail lines, want 6 (stdout=%q)", n, rig.out.String())
 	}
 	if strings.Contains(rig.out.String(), "FAILED") {
@@ -277,12 +277,12 @@ func TestCLI034_MailTestSamplesOnePerKindIncludingCritical(t *testing.T) {
 		if len(m.To) != 1 || m.To[0] != "ops@example.test" {
 			t.Errorf("mail %d To = %v, want only the alerts list [ops@example.test]", i, m.To)
 		}
-		if strings.HasPrefix(m.Subject, "[AAM CRITICAL] ") {
+		if strings.HasPrefix(m.Subject, "[AAM Backup CRITICAL] ") {
 			critical++
 		}
 	}
 	if critical != 1 {
-		t.Errorf("mails with subject prefix [AAM CRITICAL] = %d, want exactly 1 (subjects=%v)", critical, subjectsOf(mails))
+		t.Errorf("mails with subject prefix [AAM Backup CRITICAL] = %d, want exactly 1 (subjects=%v)", critical, subjectsOf(mails))
 	}
 }
 

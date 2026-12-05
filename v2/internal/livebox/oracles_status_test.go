@@ -142,7 +142,7 @@ func TestLBORA24StatusFetch(t *testing.T) {
 	})
 
 	t.Run("fail_program_error_title", func(t *testing.T) {
-		body := `<html><h1>The backup database cannot be read</h1></html>`
+		body := `<html><h1>AAM Backup cannot read the backup database</h1></html>`
 		c := CheckStatusFetch(500, body)
 		oraWantVerdict(t, c, Fail)
 		oraWantEvidence(t, c, "program-error page")
