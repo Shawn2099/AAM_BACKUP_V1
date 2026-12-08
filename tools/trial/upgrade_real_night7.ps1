@@ -26,6 +26,7 @@ param(
     [switch]$Rollback,
     [switch]$Confirm,
     [switch]$Worker,
+    [switch]$AllowNightWindow,   # owner override (2026-12-09, trial box): run inside 22:30-06:00 when no night run is due
     [switch]$AnyTime   # owner override (2026-12-04, trial box): skip the 10:00-12:30 daytime window; the 22:30-06:00 refusal stays
 )
 $ErrorActionPreference = 'Stop'
@@ -419,7 +420,7 @@ if (-not $Worker) {
         "(dry-run notes in $EvidenceDir)"
         exit 0
     }
-    if (Test-UpgNightWindow (Get-Date)) { 'Refused: inside the night window 22:30-06:00.'; exit 1 }
+    if ((Test-UpgNightWindow (Get-Date)) -and -not $AllowNightWindow) { 'Refused: inside the night window 22:30-06:00 (owner override: -AllowNightWindow).'; exit 1 }
     New-Item -ItemType Directory -Force $EvidenceDir | Out-Null
     $wargs = @('-Python', $Python, '-EvidenceDir', $EvidenceDir, '-Confirm', '-Worker')
     if ($Installer) { $wargs += @('-Installer', $Installer) }
