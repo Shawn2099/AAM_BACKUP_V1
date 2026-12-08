@@ -1,5 +1,13 @@
 # Progress: the live pick-up page
 
+## 2026-12-08 23:58: trial box upgraded to 2.1.1-rc1 (owner: do it now)
+
+- Share recreated (UAC, `recreate_dev_nas_share.ps1`). Schedule restored from the 5 Dec `.orig`. Near NAS run 23:43 BLOCKED AAM-DST-09 (empty place, correct); `aam decide adopt_target --target nas --yes` (decision 1); near run 23:53 SUCCESS, 291 files on the NAS; NAS-01, NAS-07, DST-09 closed.
+- Old `aam.exe.prev` (from the 2.1 upgrade) moved to `aam.exe.prev.rc2upg-20261208_235452`. Upgrade with `-AnyTime -AllowNightWindow -MorningCheckDone -PostRun -AcceptOpenIncidents` (only AAM-SYS-03 overdue open; closes at the next morning check): all pre and post checks PASS, evidence `C:am_trial_evidence
+ight7_upgrade_20261208_235505`. DB schema 6; users: Admin (Admin). Manual NAS and cloud backups SUCCESS on 2.1.1-rc1. Schedule cloud 21:45, NAS 21:46. The 14-night count restarts on 2.1.1-rc1 with the night of 9 Dec.
+- Dashboard: https://10.10.153.208:8443 (the box name does not resolve from the dev PC), log in as Admin with the trial admin password.
+- Seen: before the upgrade `aam status` showed "nas ... Protected (red)" for a moment after the NAS run while incidents were open; check that colour on 2.1.1.
+
 ## 2026-12-08 23:50: UI merged, 2.1.1-rc1 staged, trial NAS lost (branch `2.1.1-fixes`)
 
 - PR #139 (`ui-2.1.1-design`) merged into `ui` (`f1c75c08`). Bug fixes go on `2.1.1-fixes` (cut from `ui`).
