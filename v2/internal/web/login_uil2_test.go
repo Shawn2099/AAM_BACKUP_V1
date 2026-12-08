@@ -14,7 +14,7 @@ import (
 func TestUIL2_LoginLogHasClientAddress(t *testing.T) {
 	h := newLoginHarness(t)
 	for _, pw := range []string{loginWrongPW, loginAdminPW} {
-		form := url.Values{"password": {pw}, "next": {"/status"}}
+		form := url.Values{"name": {"Admin"}, "password": {pw}, "next": {"/status"}}
 		h.req(t, http.MethodPost, "/login", form.Encode(), map[string]string{"X-Forwarded-For": "203.0.113.9"}, nil)
 	}
 	var lines []string

@@ -76,3 +76,40 @@ func TestMaintRetention(t *testing.T) {
 		}
 	}
 }
+
+// Audit events are kept 400 days, not the 90 of the other records; a SKEWED clock deletes none.
+func TestMaintAuditRetention(t *testing.T) {
+	for _, tc := range []struct {
+		clock mtClock
+		want  string
+	}{{mtClockOK, "d100 d399 "}, {mtClockSkewed, "d100 d399 d401 "}} {
+		now := mtAt(2026, 6, 1, 5, 0)
+		r := mtNewRig(t, now, tc.clock)
+		r.seedInstalled()
+		ctx := context.Background()
+		for _, e := range []struct {
+			name string
+			days int
+		}{{"d401", 401}, {"d399", 399}, {"d100", 100}} {
+			err := r.env.DB.AppendAudit(ctx, store.AuditEvent{At: now.AddDate(0, 0, -e.days),
+				ActorKind: store.ActorSystem, Action: "test.step", Target: e.name})
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		r.run(now)
+		events, err := r.env.DB.ListAudit(ctx, store.AuditFilter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		for _, e := range events {
+			if e.Action == "test.step" {
+				got += e.Target + " "
+			}
+		}
+		if got != tc.want {
+			t.Errorf("clock %v: kept %q, want %q", tc.clock, got, tc.want)
+		}
+	}
+}

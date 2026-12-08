@@ -10,7 +10,9 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -39,14 +41,23 @@ type statusPage struct {
 	Done       string
 	Banners    []Banner
 	Hero       Hero
-	Groups     []heroGroup // the hero rows, one group per target
-	HeroClass  string      // colour class of the hero: "green", "amber" or "red"
+	Head       headline
+	Other      []HeroRow // open problems that belong to no destination row
+	HeroClass  string    // colour class of the hero: "green", "amber" or "red"
 	Retired    []string
 	Prompts    []promptView
-	Progress   []ProgressRow
-	BackupRuns []runNowView // "Run backup now" per target (17 s6.10); empty when every target is busy or has no backup row
-	AuditRuns  []runNowView // "Verify now" per target (17 s6.10); empty when every target is busy or has no audit row
-	Strip      []stripView
+	Problems   []problemView  // open problems without a prompt, worst first
+	More       int            // problems left out; the page links to /decisions
+	Progress   []progressView // running and waiting jobs that no destination card shows
+	Today      string         // "Sat 5 Dec 2026", IST
+	CheckLine  string         // last weekly check per destination
+	Weekly     *report.Period // newest completed report periods, or nil
+	Monthly    *report.Period
+	BackupRuns []runNowView // "Run Backup Now" per target (17 s6.10); empty when every target is busy or has no backup row
+	AuditRuns  []runNowView // "Verify Now" per target (17 s6.10); empty when every target is busy or has no audit row
+	Map        mapView
+	Week       weekView
+	Recent     []recentView
 	Version    string
 	Updated    string // "13:30:00 IST"
 }
@@ -55,6 +66,8 @@ type statusPage struct {
 type promptView struct {
 	Heading string
 	Scope   string
+	What    string
+	Risk    string
 	Lines   []string
 	Steps   []string
 	Buttons []buttonView
@@ -70,20 +83,20 @@ type buttonView struct {
 	RunNow    string
 }
 
-// runNowView is one "Run backup now" or "Verify now" form of the status page (17 s6.10).
+// runNowView is one "Run Backup Now" or "Verify Now" form of the status page (17 s6.10).
 // Label is the target's display name, shown above the button; Target is the form value.
 type runNowView struct {
 	Label  string
 	Target string
 }
 
-// backupRunNow lists the targets that get a "Run backup now" button (17 s6.10), the same rule as
+// backupRunNow lists the targets that get a "Run Backup Now" button (17 s6.10), the same rule as
 // auditRunNow for the backup job.
 func backupRunNow(d ServerDeps, cfg *config.Config, runs []store.Run) []runNowView {
 	return runNowFor(d, cfg, runs, "backup")
 }
 
-// auditRunNow lists the targets that get a "Verify now" button (17 s6.10): a target with an
+// auditRunNow lists the targets that get a "Verify Now" button (17 s6.10): a target with an
 // enabled weekly_audit job-table row and no QUEUED or RUNNING weekly_audit row.
 func auditRunNow(d ServerDeps, cfg *config.Config, runs []store.Run) []runNowView {
 	return runNowFor(d, cfg, runs, "weekly_audit")
@@ -123,34 +136,6 @@ func hasEnabledJob(d ServerDeps, cfg *config.Config, job, target string) bool {
 	return false
 }
 
-// heroGroup is the hero rows of one target under the target's name. The row labels of 17 s6.7.1 carry no
-// target, so the group heading is what tells the cloud and NAS rows apart.
-type heroGroup struct {
-	Label string
-	Off   bool // the target is switched off: the group is shown grey (P183)
-	Rows  []HeroRow
-}
-
-// heroGroups groups the hero rows by target, in the order the rows come (job-table order).
-func heroGroups(rows []HeroRow) []heroGroup {
-	var out []heroGroup
-	index := make(map[string]int)
-	for _, row := range rows {
-		i, ok := index[row.Target]
-		if !ok {
-			i = len(out)
-			index[row.Target] = i
-			label := destHeading(row.Target)
-			if row.Kind == "problem" {
-				label = "Open problems"
-			}
-			out = append(out, heroGroup{Label: label, Off: row.Kind == "off"})
-		}
-		out[i].Rows = append(out[i].Rows, row)
-	}
-	return out
-}
-
 // uniqueLines drops repeated lines, keeping the first of each. The retired-FY lines of 17 s6.7.1 carry no
 // target, so the same line for two targets shows once.
 func uniqueLines(lines []string) []string {
@@ -163,12 +148,6 @@ func uniqueLines(lines []string) []string {
 		}
 	}
 	return out
-}
-
-// stripView is one target line of the 30-night strip.
-type stripView struct {
-	Label string
-	Boxes []StripBox
 }
 
 // fyNote is one Problems entry of fy.EffectivePrev, with the target and FY it belongs to.
@@ -188,6 +167,9 @@ func statusHandler(d ServerDeps) http.Handler {
 		}
 		ctx := r.Context()
 		page, err := statusPageFor(ctx, d, cfg, now(), log, roleOf(ctx), r.URL.Query().Get("done"))
+		if who := layoutFor(ctx, ""); err == nil {
+			page.Who, page.Role = who.Who, who.Role
+		}
 		if err != nil {
 			log.Error("status", "err", err.Error())
 			writeMessage(w, programErrorMessage())
@@ -224,9 +206,18 @@ func statusPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now ti
 	if err != nil {
 		return statusPage{}, err
 	}
-	targets := targetNames(cfg)
 	prompts := BuildPrompts(snap)
-	strip := BuildStrip(StripInput{Now: now, Targets: targets, Runs: runs})
+	var facts []destFacts
+	for _, t := range dashTargets(targetNames(cfg)) {
+		facts = append(facts, destFactsOf(t, cfg, now, hero.Hero, runs))
+	}
+	problems, more := buildProblems(snap, prompts)
+	var other []HeroRow
+	for _, row := range hero.Rows {
+		if row.Target == "" {
+			other = append(other, row)
+		}
+	}
 
 	worst := ColourGreen
 	for _, row := range hero.Rows {
@@ -237,23 +228,51 @@ func statusPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now ti
 	}
 
 	page := statusPage{
-		layoutData: layoutData{Title: "Status", Nav: navFor(role), Refresh: statusRefresh},
+		layoutData: layoutData{Title: "Dashboard", Nav: navFor(role), Refresh: statusRefresh},
 		Admin:      role == roleAdmin,
 		Done:       DoneMessage(done),
 		Banners:    BuildBanners(BannerInput{Settings: settings, CertNotice: CertNotice()}, log),
 		Hero:       hero.Hero,
-		Groups:     heroGroups(hero.Rows),
+		Head: headlineFor(hero.Overall, facts, clockPaused(settings[store.KeyClockPause]),
+			len(prompts)+len(problems) > 0),
+		Other:      other,
 		HeroClass:  string(worst),
 		Retired:    uniqueLines(hero.RetiredLines),
 		Prompts:    promptViews(prompts),
-		Progress:   BuildProgress(runs, now),
+		Problems:   problems,
+		More:       more,
+		Today:      now.In(buildinfo.IST()).Format("Mon 2 Jan 2006"),
 		BackupRuns: backupRunNow(d, cfg, runs),
 		AuditRuns:  auditRunNow(d, cfg, runs),
+		Week:       buildWeek(cfg, now, facts, runs),
+		Recent:     buildRecent(runs),
 		Version:    buildinfo.Version,
 		Updated:    now.In(buildinfo.IST()).Format("15:04:05") + " IST",
 	}
-	for _, row := range strip {
-		page.Strip = append(page.Strip, stripView{Label: destHeading(row.Target), Boxes: row.Boxes})
+	for i := range page.Prompts {
+		p := &page.Prompts[i]
+		p.Steps, p.What = stepsForCard(role, p.Steps, p.Buttons), textForRole(role, p.What)
+	}
+	for i := range page.Problems {
+		p := &page.Problems[i]
+		p.Steps, p.What = stepsForCard(role, p.Steps, nil), textForRole(role, p.What)
+	}
+	if role != roleAdmin {
+		for i := range page.Banners {
+			page.Banners[i].Text = strings.Replace(page.Banners[i].Text, mailFixAdmin, "Ask the Admin to fix this.", 1)
+		}
+	}
+	page.Map = buildMap(cfg, now, facts, hero.Hero, runs, page.BackupRuns, page.AuditRuns)
+	page.CheckLine = checkLine(page.Map.Dests)
+	page.Progress = progressOf(now, runs, func(r store.Run) bool {
+		return !slices.ContainsFunc(page.Map.Dests, func(c destCard) bool { return c.Target == r.Target && !c.Missing })
+	})
+	weekly, monthly := completedReportPeriods(now, parseInstalledAt(settings[store.KeyInstalledAt]))
+	if len(weekly) > 0 {
+		page.Weekly = &weekly[0]
+	}
+	if len(monthly) > 0 {
+		page.Monthly = &monthly[0]
 	}
 	return page, nil
 }
@@ -307,13 +326,15 @@ func StatusLines(ctx context.Context, db *store.DB, cfg *config.Config, now time
 	return lines, nil
 }
 
-// promptViews converts the prompts to the template form. The scope line is "<target> <fy>".
+// promptViews converts the prompts to the template form. The scope line is "The NAS · FY26-27".
 func promptViews(prompts []Prompt) []promptView {
 	out := make([]promptView, 0, len(prompts))
 	for _, p := range prompts {
 		pv := promptView{
 			Heading: p.Heading,
-			Scope:   joinParts(p.Target, p.FY),
+			Scope:   problemScope(p.Target, p.FY, time.Time{}),
+			What:    p.What,
+			Risk:    p.Risk,
 			Lines:   p.Lines,
 			Steps:   p.Steps,
 		}

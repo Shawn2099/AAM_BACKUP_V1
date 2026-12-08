@@ -35,7 +35,14 @@ func destOffEnv(t *testing.T, offSince time.Time) (*hdE, store.Incident) {
 func TestStatusShowsOffDestinationAndClosePrompt(t *testing.T) {
 	since := time.Date(2026, 12, 2, 9, 30, 0, 0, srvNow.Location())
 	e, inc := destOffEnv(t, since)
-	rec := hdDo(t, e, hdViewer, http.MethodGet, "/status", nil, "")
+	user := hdDo(t, e, hdViewer, http.MethodGet, "/status", nil, "").Body.String()
+	if !strings.Contains(user, `value="close_off_faults"`) || !strings.Contains(user, `action="/decisions/confirm"`) {
+		t.Error("a User must see the prompt with the decision button, which opens the confirm page (P281)")
+	}
+	if strings.Contains(user, "Only an Admin") || strings.Contains(user, `method="post" action="/decisions"`) {
+		t.Error("the status page must not refuse a User, and must not post a decision without the confirm page")
+	}
+	rec := hdDo(t, e, hdAdmin, http.MethodGet, "/status", nil, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /status = %d", rec.Code)
 	}
@@ -47,7 +54,7 @@ func TestStatusShowsOffDestinationAndClosePrompt(t *testing.T) {
 		"is turned off. Close its open problems?",
 		"AAM-NAS-01 NAS not reachable",
 		`value="close_off_faults"`,
-		"Close these problems",
+		"Close These Problems",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("status page lacks %q", want)
@@ -89,11 +96,11 @@ func TestDecisionCloseOffFaultsFromDashboard(t *testing.T) {
 		t.Fatal("the cloud fault was closed")
 	}
 	hist, err := e.env.DB.ListDecisionsSince(context.Background(), time.Time{})
-	if err != nil || len(hist) != 1 || hist[0].Kind != runner.KindCloseOffFaults || hist[0].State != "USED" || hist[0].CreatedBy != "web:admin" {
+	if err != nil || len(hist) != 1 || hist[0].Kind != runner.KindCloseOffFaults || hist[0].State != "USED" || hist[0].CreatedBy != "web:Admin" {
 		t.Fatalf("decisions = %+v %v", hist, err)
 	}
 	body := hdDo(t, e, hdViewer, http.MethodGet, "/status?done="+runner.KindCloseOffFaults, nil, "").Body.String()
-	if strings.Contains(body, "Close these problems") {
+	if strings.Contains(body, "Close These Problems") {
 		t.Fatal("the prompt is still shown after approval")
 	}
 	if !strings.Contains(body, DoneMessage(runner.KindCloseOffFaults)) {

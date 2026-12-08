@@ -281,7 +281,7 @@ func TestWEB409_HeldPreviousFY(t *testing.T) {
 
 	res := attHeroFY(t, env, vwNow, attCfg(t), attOldInstall)
 	row := vwFYRow(t, res.Hero, "cloud", attFY25)
-	vwWantRow(t, row, "FY25-26 (last year)", ColourRed,
+	vwWantRow(t, row, "FY25-26 (Last Year)", ColourRed,
 		"The final backup of FY25-26 never worked. You must decide what to do.", "")
 }
 
@@ -309,7 +309,7 @@ func TestWEB412_FYRowsOrder(t *testing.T) {
 			t.Errorf("row %q = %s %q, want green Protected", r.Label, r.Colour, r.Text)
 		}
 	}
-	want := []string{"FY26-27 (this year)", "FY25-26 (last year)", "FY27-28 (next year)"}
+	want := []string{"FY26-27 (This Year)", "FY25-26 (Last Year)", "FY27-28 (Next Year)"}
 	if !reflect.DeepEqual(labels, want) {
 		t.Errorf("fy row labels = %q, want %q", labels, want)
 	}
@@ -356,7 +356,7 @@ func TestWEB413_RetiredNeverBackedUp(t *testing.T) {
 	}
 }
 
-// P212: in year mode the hero has year rows only: no "Whole drive ... Protected" line.
+// P212: in year mode the hero has year rows only: no "Whole Drive ... Protected" line.
 func TestHeroYearModeHasNoWholeDriveRow(t *testing.T) {
 	env := vwSetup(t, vwNow)
 	attAddRun(t, env, attRun{vwRun: vwRun{Status: "SUCCESS", FY: vwFY, Started: vwNow.Add(-20 * time.Hour)}})
@@ -365,7 +365,7 @@ func TestHeroYearModeHasNoWholeDriveRow(t *testing.T) {
 		t.Fatal("no rows")
 	}
 	for _, r := range res.Rows {
-		if r.Kind == "whole_drive" || strings.Contains(r.Label, "Whole drive") {
+		if r.Kind == "whole_drive" || strings.Contains(r.Label, "Whole Drive") {
 			t.Errorf("year mode shows a whole-drive row: %+v", r)
 		}
 	}
@@ -443,20 +443,26 @@ func TestWEB420_NoCleanupPrompt(t *testing.T) {
 	}
 }
 
-// WEB-422: P2 with DST-08/09/10 shows the adopt button; P2b with an OPEN adopt_target shows text only;
+// WEB-422: P2 with DST-08/09 shows the adopt button; DST-10 shows steps only (P283); P2b with an OPEN adopt_target shows text only;
 // P3 (DST-07, this server) shows steps only.
 func TestWEB422_AdoptAndTargetPrompts(t *testing.T) {
 	seedBlocked := func(t *testing.T, env *tempenv.Env, code string) int64 {
 		return attAddRun(t, env, attRun{vwRun: vwRun{Status: "BLOCKED", Reason: "target", FY: "", Fault: code, Started: vwNow.Add(-time.Hour)}})
 	}
-	for _, code := range []string{faults.CodeDST10, faults.CodeDST08, faults.CodeDST09} {
+	t.Run("no button "+faults.CodeDST10, func(t *testing.T) {
+		env := vwSetup(t, vwNow)
+		seedBlocked(t, env, faults.CodeDST10)
+		attIncident(t, env, attInc("blocked", "ACTION", faults.CodeDST10, "cloud", "", "TARGET"))
+		attNoButtons(t, attPrompt(t, BuildPrompts(attPromptIn(t, env, vwNow)), "P2", "cloud", ""))
+	})
+	for _, code := range []string{faults.CodeDST08, faults.CodeDST09} {
 		t.Run("button "+code, func(t *testing.T) {
 			env := vwSetup(t, vwNow)
 			id := seedBlocked(t, env, code)
 			attIncident(t, env, attInc("blocked", "ACTION", code, "cloud", "", "TARGET"))
 			p := attPrompt(t, BuildPrompts(attPromptIn(t, env, vwNow)), "P2", "cloud", "")
 			attWantButtons(t, p.Buttons,
-				Button{Text: "Use this destination", Kind: "adopt_target", Target: "cloud", FY: "", FromRunID: id})
+				Button{Text: "Use This Destination", Kind: "adopt_target", Target: "cloud", FY: "", FromRunID: id})
 		})
 	}
 	t.Run("open adopt_target shows text only (P2b)", func(t *testing.T) {
@@ -493,7 +499,7 @@ func TestWEB423_RetireFolderPrompts(t *testing.T) {
 		attIncident(t, env, attInc("blocked", "ACTION", faults.CodeSRC03, "cloud", attFY25, "G1"))
 		p := attPrompt(t, BuildPrompts(attPromptIn(t, env, vwNow)), "P4", "cloud", attFY25)
 		attWantButtons(t, p.Buttons,
-			Button{Text: "Stop backing up this folder (keep the backup)", Kind: "retire_folder", Target: "cloud", FY: attFY25, FromRunID: id})
+			Button{Text: "Stop Backing Up This Folder (Keep The Backup)", Kind: "retire_folder", Target: "cloud", FY: attFY25, FromRunID: id})
 	})
 	t.Run("current FY G1 is steps only (P4b)", func(t *testing.T) {
 		env := vwSetup(t, vwNow)
@@ -515,7 +521,7 @@ func TestWEB423_RetireFolderPrompts(t *testing.T) {
 	})
 }
 
-// WEB-424: P5, previous FY held -> "Try for 7 more days" (extend_final) and "Accept and stop backing up this folder" (retire_folder).
+// WEB-424: P5, previous FY held -> "Try For 7 More Days" (extend_final) and "Accept And Stop Backing Up This Folder" (retire_folder).
 func TestWEB424_HeldPrompt(t *testing.T) {
 	env := vwSetup(t, vwNow)
 	attAddRun(t, env, attRun{vwRun: vwRun{Status: "SUCCESS", FY: vwFY, Started: vwNow.Add(-20 * time.Hour)}})
@@ -526,10 +532,10 @@ func TestWEB424_HeldPrompt(t *testing.T) {
 
 	p := attPrompt(t, BuildPrompts(attPromptIn(t, env, vwNow)), "P5", "cloud", attFY25)
 	attWantButtons(t, p.Buttons,
-		Button{Text: "Try for 7 more days", Kind: "extend_final", Target: "cloud", FY: attFY25},
-		Button{Text: "Accept and stop backing up this folder", Kind: "retire_folder", Target: "cloud", FY: attFY25},
+		Button{Text: "Try For 7 More Days", Kind: "extend_final", Target: "cloud", FY: attFY25},
+		Button{Text: "Accept And Stop Backing Up This Folder", Kind: "retire_folder", Target: "cloud", FY: attFY25},
 	)
-	if !strings.Contains(attText(p), "2026-11-27") {
+	if !strings.Contains(attText(p), "27 Nov 2026") {
 		t.Errorf("P5 lines lack the deadline; lines=%q", p.Lines)
 	}
 }
@@ -541,8 +547,8 @@ func TestWEB426_ButtonTexts(t *testing.T) {
 	env := vwSetup(t, vwNow)
 	attAddRun(t, env, attRun{vwRun: vwRun{Status: "SUCCESS", FY: vwFY, Started: vwNow.Add(-20 * time.Hour)}})
 	// cloud: P2, P5 (P1, the cleanup approval, is gone: P43)
-	attAddRun(t, env, attRun{vwRun: vwRun{Status: "BLOCKED", Reason: "target", FY: "", Fault: faults.CodeDST10, Started: vwNow.Add(-time.Hour)}})
-	attIncident(t, env, attInc("blocked", "ACTION", faults.CodeDST10, "cloud", "", "TARGET"))
+	attAddRun(t, env, attRun{vwRun: vwRun{Status: "BLOCKED", Reason: "target", FY: "", Fault: faults.CodeDST09, Started: vwNow.Add(-time.Hour)}})
+	attIncident(t, env, attInc("blocked", "ACTION", faults.CodeDST09, "cloud", "", "TARGET"))
 	attAddRun(t, env, attRun{vwRun: vwRun{Status: "FAILED", FY: attFY25, Reason: "fault", Fault: faultSRC02, Started: vwNow.Add(-5 * 24 * time.Hour)}})
 	attSet(t, env, store.KeyFYState("cloud", attFY25), "held")
 	attSet(t, env, store.KeyFinalDeadline("cloud", attFY25), "2026-11-27")
@@ -552,11 +558,11 @@ func TestWEB426_ButtonTexts(t *testing.T) {
 	attIncident(t, env, attInc("retired_changed", "WARNING", "AAM-FY-02", "nas", attFY25, "")) // an old incident (P13)
 
 	want := []string{
-		"Use this destination",
-		"Stop backing up this folder (keep the backup)",
-		"Try for 7 more days",
-		"Accept and stop backing up this folder",
-		"Back up this FY folder for 7 more days",
+		"Use This Destination",
+		"Stop Backing Up This Folder (Keep The Backup)",
+		"Try For 7 More Days",
+		"Accept And Stop Backing Up This Folder",
+		"Back Up This FY Folder For 7 More Days",
 	}
 	got := map[string]int{}
 	for _, p := range BuildPrompts(attPromptIn(t, env, vwNow)) {
@@ -691,8 +697,8 @@ func TestWEB428_ProgressPercent(t *testing.T) {
 		if len(rows) != 1 {
 			t.Fatalf("progress rows = %d, want 1", len(rows))
 		}
-		if rows[0].Heading != "Cloud FY26-27: Copying files" {
-			t.Errorf("heading = %q, want %q", rows[0].Heading, "Cloud FY26-27: Copying files")
+		if rows[0].Heading != "Cloud FY26-27: Copying Files" {
+			t.Errorf("heading = %q, want %q", rows[0].Heading, "Cloud FY26-27: Copying Files")
 		}
 		if !strings.Contains(rows[0].Detail, "(25%)") {
 			t.Errorf("detail = %q, want a 25%% figure", rows[0].Detail)
@@ -720,6 +726,7 @@ func TestWEB430_DoneMessages(t *testing.T) {
 		{"retire_folder", "Saved. AAM Backup no longer backs up this folder. The backup is kept."},
 		{"extend_final", "Saved. AAM Backup backs up this year for 7 more days."},
 		{"run_now", "AAM Backup started the run."},
+		{"verify_now", "AAM Backup started the weekly check."},
 	}
 	for _, c := range known {
 		if got := DoneMessage(c.done); got != c.want {

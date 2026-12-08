@@ -309,10 +309,10 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 	}
 	writeMessage(w, message{
 		Code:     http.StatusNotFound,
-		Title:    "Page not found",
+		Title:    "Page Not Found",
 		Lines:    []string{"There is no page at this address."},
 		LinkHref: "/status",
-		LinkText: "Go to the status page",
+		LinkText: "Go To Dashboard",
 	})
 }
 

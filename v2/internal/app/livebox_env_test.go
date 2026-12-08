@@ -626,11 +626,11 @@ func (e *lbEnv) webDo(method, target string, form url.Values, cookie string) (in
 
 // login returns the session cookie of the role ("admin" or "viewer").
 func (e *lbEnv) login(role string) (string, error) {
-	pw := lbViewerPass
+	name, pw := "User", lbViewerPass
 	if role == "admin" {
-		pw = lbAdminPass
+		name, pw = "Admin", lbAdminPass
 	}
-	code, _, cookie, _ := e.webDo(http.MethodPost, "/login", url.Values{"password": {pw}, "next": {"/status"}}, "")
+	code, _, cookie, _ := e.webDo(http.MethodPost, "/login", url.Values{"name": {name}, "password": {pw}, "next": {"/status"}}, "")
 	if code != http.StatusSeeOther || cookie == "" {
 		return "", fmt.Errorf("login as %s answered HTTP %d (cookie set: %t)", role, code, cookie != "")
 	}

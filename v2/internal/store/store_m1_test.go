@@ -173,7 +173,8 @@ func TestSTO016_ModeToolNotMigrated(t *testing.T) {
 		"003_any.sql":  &fstest.MapFile{Data: []byte("SELECT 1;")},
 		"004_any.sql":  &fstest.MapFile{Data: []byte("SELECT 1;")},
 		"005_any.sql":  &fstest.MapFile{Data: []byte("SELECT 1;")},
-		"006_next.sql": &fstest.MapFile{Data: []byte("CREATE TABLE t2(x INT);")},
+		"006_any.sql":  &fstest.MapFile{Data: []byte("SELECT 1;")},
+		"007_next.sql": &fstest.MapFile{Data: []byte("CREATE TABLE t2(x INT);")},
 	}
 	_, _, err := store.OpenWithMigrations(ctx, store.OpenOptions{Mode: store.ModeTool, Root: dir, Now: func() time.Time { return now }}, fs2)
 	if !errors.Is(err, store.ErrNotMigrated) {

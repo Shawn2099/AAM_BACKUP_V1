@@ -1,32 +1,52 @@
 {{define "body"}}
-<h1>Decisions</h1>
+<div class="card page-head">
+<div>
+<h1>Problems</h1>
+<p class="muted">Problems that are open now, and your decisions.</p>
+</div>
+</div>
 <section aria-labelledby="open-title">
-<h2 id="open-title">Waiting for your decision</h2>
-{{range .Prompts}}<article class="prompt">
-<h3>{{.Heading}}</h3>
+<h2 id="open-title" class="sr-only">Open Problems</h2>
+{{range .Problems}}<article class="prompt problem {{.Chip}}">
+<div class="page-head">
+<h3>{{.Title}}</h3>
+<span class="status-chip {{.Chip}}">{{.ChipText}}</span>
+</div>
 {{if .Scope}}<p class="muted">{{.Scope}}</p>
+{{end}}<div class="p-pair">
+{{if or .What .Lines}}<div class="p-box"><h4>What Happened</h4>
+{{if .What}}<p>{{.What}}</p>
 {{end}}{{range .Lines}}<p>{{.}}</p>
-{{end}}{{if .Steps}}<ol>
+{{end}}</div>
+{{end}}{{if .Risk}}<div class="p-box"><h4>Is Data At Risk?</h4>
+<p>{{.Risk}}</p></div>
+{{end}}</div>
+{{if .Steps}}<h4>What To Do</h4>
+<ol>
 {{range .Steps}}<li>{{.}}</li>
 {{end}}</ol>
-{{end}}{{range .Buttons}}<form method="post" action="/decisions" class="inline">
-<input type="hidden" name="kind" value="{{.Kind}}">
-<input type="hidden" name="target" value="{{.Target}}">
-<input type="hidden" name="fy" value="{{.FY}}">
-<input type="hidden" name="from_run_id" value="{{.FromRunID}}">
-<input type="hidden" name="run_now" value="{{.RunNow}}">
-<button type="submit">{{.Text}}</button>
+{{end}}{{if .Buttons}}<div class="actions">
+{{range $i, $b := .Buttons}}<form method="get" action="/decisions/confirm">
+<input type="hidden" name="kind" value="{{$b.Kind}}">
+<input type="hidden" name="target" value="{{$b.Target}}">
+<input type="hidden" name="fy" value="{{$b.FY}}">
+<input type="hidden" name="from_run_id" value="{{$b.FromRunID}}">
+<button type="submit"{{if $i}} class="btn-secondary"{{end}}>{{$b.Text}}</button>
 </form>
-{{end}}{{if and .Buttons (not $.Admin)}}<p class="muted">(Log in with the admin password to press this button.)</p>
+{{end}}</div>
+{{end}}{{if .FaultCode}}<p class="muted">Fault Code {{.FaultCode}}</p>
 {{end}}</article>
-{{else}}<p class="muted">No decision is waiting.</p>
+{{else}}<div class="card problem-none">
+<span class="none-tile"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></span>
+<p>No problem is listed here. The <a href="/status">dashboard</a> shows the state of your backups.</p>
+</div>
 {{end}}</section>
 <section aria-labelledby="history-title">
-<h2 id="history-title">Last 30 days</h2>
+<h2 id="history-title">Your Decisions In The Last 30 Days</h2>
 {{if .History}}<div class="table-wrap">
 <table class="history">
 <thead>
-<tr><th scope="col">Decision</th><th scope="col">Destination</th><th scope="col">FY</th><th scope="col">Created by</th><th scope="col">Created</th><th scope="col">State</th></tr>
+<tr><th scope="col">Decision</th><th scope="col">Destination</th><th scope="col">FY</th><th scope="col">Approved By</th><th scope="col">Created</th><th scope="col">State</th></tr>
 </thead>
 <tbody>
 {{range .History}}<tr>

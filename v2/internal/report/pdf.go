@@ -14,16 +14,19 @@ import (
 	"github.com/johnfercher/maroto/v2/pkg/components/text"
 	"github.com/johnfercher/maroto/v2/pkg/config"
 	"github.com/johnfercher/maroto/v2/pkg/consts/align"
+	"github.com/johnfercher/maroto/v2/pkg/consts/border"
 	"github.com/johnfercher/maroto/v2/pkg/consts/fontstyle"
 	"github.com/johnfercher/maroto/v2/pkg/consts/pagesize"
+	"github.com/johnfercher/maroto/v2/pkg/core"
 	"github.com/johnfercher/maroto/v2/pkg/props"
 
 	"aam/internal/buildinfo"
+	"aam/internal/core/faults"
 )
 
 // RenderPDF renders m as an A4 portrait PDF using maroto/v2's built-in default font (16 s6.9).
-// Page 1 shows the firm, period, badge, key target numbers, open decisions and mail line.
-// Page 2 (and any overflow pages) shows the daily timeline and exceptions.
+// Page 1 shows the verdict, one section per destination (NAS first), open problems and the mail line.
+// Page 2 (and any overflow pages) shows the exceptions and the daily timeline.
 func RenderPDF(m Model) ([]byte, error) {
 	cfg := config.NewBuilder().
 		WithPageSize(pagesize.A4).
@@ -48,161 +51,158 @@ func RenderPDF(m Model) ([]byte, error) {
 		return nil, fmt.Errorf("report pdf footer: %w", err)
 	}
 
-	// Page 1: summary.
+	// Page 1: verdict, one section per destination, problems.
+	m = nasFirst(m)
 	p1 := page.New()
 	p1.Add(
-		row.New(10).Add(
-			text.NewCol(12, pdfSafe(pdfHeaderTitle(m)), props.Text{
-				Size:  16,
-				Style: fontstyle.Bold,
-			}),
-		),
-		row.New(7).Add(
-			text.NewCol(12, pdfSafe(fmt.Sprintf("%s  |  Period: %s (%s)", m.FirmName, m.Period.ID(), pdfKindLabel(m.Kind))), props.Text{
-				Size:  10,
-				Color: &props.Color{Red: 80, Green: 80, Blue: 80},
-			}),
-		),
-		row.New(9).Add(
-			text.NewCol(12, pdfSafe("Status: "+string(m.Badge)), props.Text{
-				Size:  13,
-				Style: fontstyle.Bold,
-				Color: pdfBadgeColor(m.Badge),
-			}),
-		),
+		pdfLine(pdfHeaderTitle(m), props.Text{Size: 11, Color: pdfGrey()}),
+		pdfLine(reportTitle(m), props.Text{Size: 18, Style: fontstyle.Bold}),
+		pdfLine(fmt.Sprintf("%s  |  Period: %s (%s)", m.FirmName, m.Period.ID(), pdfKindLabel(m.Kind)),
+			props.Text{Size: 10, Color: pdfGrey()}),
+		pdfGap(),
+		pdfBoxed(verdict(m), props.Text{Size: 14, Style: fontstyle.Bold, Color: pdfBadgeColor(m.Badge)}),
+		pdfLine("Status: "+string(m.Badge), props.Text{Size: 10, Style: fontstyle.Bold}),
 	)
 	for _, reason := range m.BadgeReasons {
-		p1.Add(row.New(6).Add(
-			text.NewCol(12, pdfSafe("  - "+reason), props.Text{Size: 9}),
-		))
+		p1.Add(pdfLine("- "+reason, props.Text{Size: 9, Left: 3}))
+	}
+	if m.NoBackups {
+		card := noBackup(m)
+		bold := props.Text{Size: 10, Style: fontstyle.Bold}
+		p1.Add(pdfGap(), pdfBoxed("No backups recorded in this period", props.Text{Size: 12, Style: fontstyle.Bold}),
+			pdfLine("What happened", bold))
+		for _, line := range card.What {
+			p1.Add(pdfLine(line, props.Text{Size: 9}))
+		}
+		p1.Add(pdfLine("Is data at risk?", bold))
+		for _, line := range card.Risk {
+			p1.Add(pdfLine(line, props.Text{Size: 9}))
+		}
+		p1.Add(pdfLine("Step 1", bold), pdfLine("Call support now.", props.Text{Size: 9}),
+			pdfLine("Fault code AAM-RPT-01", props.Text{Size: 9, Color: pdfGrey()}))
 	}
 
-	p1.Add(row.New(4).Add(col.New(12)))
-	p1.Add(row.New(8).Add(
-		text.NewCol(12, "Destination summary", props.Text{Size: 12, Style: fontstyle.Bold}),
-	))
+	p1.Add(pdfGap(), pdfHeading("Backup summary"))
 	for _, tgt := range m.Targets {
-		label := tgt.Label
+		label := "The " + tgt.Label
 		if tgt.ManualOnly {
 			label += " (manual only)"
 		}
-		p1.Add(row.New(7).Add(
-			text.NewCol(4, pdfSafe(label), props.Text{Size: 10, Style: fontstyle.Bold}),
-			text.NewCol(4, pdfSafe(fmt.Sprintf("Good nights: %d / %d", tgt.NightsGood, tgt.NightsTotal)), props.Text{Size: 10}),
-			text.NewCol(4, pdfSafe("Last check: "+pdfCheckLabel(tgt.LastChecks)), props.Text{Size: 10}),
-		))
-		if len(tgt.Data) > 0 {
-			var parts []string
-			for _, d := range tgt.Data {
-				if d.Bytes != nil {
-					parts = append(parts, fmt.Sprintf("%s: %d files (%s)", d.FY, d.Files, pdfHumanBytes(*d.Bytes)))
-				} else {
-					parts = append(parts, fmt.Sprintf("%s: %d files", d.FY, d.Files))
-				}
-			}
-			p1.Add(row.New(6).Add(
-				text.NewCol(12, pdfSafe("  Protected data: "+strings.Join(parts, "; ")), props.Text{Size: 9}),
-			))
+		if tgt.FirstUpload {
+			label += " (first upload not finished)"
 		}
+		lastGood := "never"
+		if tgt.LastGoodAt != nil {
+			lastGood = htmlTime(*tgt.LastGoodAt)
+		}
+		p1.Add(
+			pdfBoxed(label, props.Text{Size: 11, Style: fontstyle.Bold}),
+			pdfPair("Last good backup", lastGood),
+			pdfPair("Good nights", fmt.Sprintf("%d of %d", tgt.NightsGood, tgt.NightsTotal)),
+			pdfPair("Nights not good", fmt.Sprintf("%d", notGood(tgt))),
+		)
+		if len(tgt.LastChecks) == 0 {
+			p1.Add(pdfPair("Last check", "No check yet"))
+		}
+		for i, c := range tgt.LastChecks {
+			name := ""
+			if i == 0 {
+				name = "Last check"
+			}
+			p1.Add(pdfPair(name, fmt.Sprintf("%s: %s (%s)", c.FY, c.Label, htmlTime(c.At))))
+		}
+		if len(tgt.Data) == 0 {
+			p1.Add(pdfPair("Files", "none yet"))
+		}
+		for i, d := range tgt.Data {
+			name := ""
+			if i == 0 {
+				name = "Files"
+			}
+			value := fmt.Sprintf("%s: about %d files at the last good backup", d.FY, d.Files)
+			if size := sizeText(d.Bytes); size != "" {
+				value += " (" + size + ")"
+			}
+			p1.Add(pdfPair(name, value))
+		}
+		p1.Add(pdfGap())
 	}
 
-	for _, off := range m.OffTargets {
-		line := "The " + off.Label + " is turned off"
-		if off.Since != nil {
-			line += " since " + htmlTime(*off.Since)
+	if len(m.OffTargets) > 0 {
+		p1.Add(pdfHeading("Turned off"))
+		for _, off := range m.OffTargets {
+			p1.Add(pdfLine(offLine(off.Label, off.Since), props.Text{Size: 9}))
 		}
-		p1.Add(row.New(7).Add(
-			text.NewCol(12, pdfSafe(line+". AAM Backup does not make backups or checks."), props.Text{Size: 10}),
-		))
+		p1.Add(pdfGap())
 	}
 
-	if len(m.OpenFaults) > 0 {
-		p1.Add(row.New(4).Add(col.New(12)))
-		p1.Add(row.New(8).Add(
-			text.NewCol(12, "Open problems", props.Text{Size: 12, Style: fontstyle.Bold}),
-		))
-		for _, of := range m.OpenFaults {
-			line := "- " + of.Title
-			if of.Code != "" {
-				line += " (" + of.Code + ")"
-			}
-			if of.Target != "" {
-				line += ", " + of.Target
-			}
-			if of.FY != "" {
-				line += ", " + of.FY
-			}
-			p1.Add(row.New(6).Add(
-				text.NewCol(12, pdfSafe(line+", open since "+htmlTime(of.Since)), props.Text{Size: 9}),
-			))
-		}
+	p1.Add(pdfHeading("Open problems"))
+	if len(m.OpenFaults) == 0 && len(m.OpenDecisions) == 0 {
+		p1.Add(pdfLine("No open problems.", props.Text{Size: 9}))
 	}
-
-	p1.Add(row.New(4).Add(col.New(12)))
-	p1.Add(row.New(8).Add(
-		text.NewCol(12, "Open decisions", props.Text{Size: 12, Style: fontstyle.Bold}),
-	))
-	if len(m.OpenDecisions) == 0 {
-		p1.Add(row.New(6).Add(text.NewCol(12, "None.", props.Text{Size: 9})))
-	} else {
+	for _, of := range m.OpenFaults {
+		p1.Add(pdfLine(pdfProblem(of), props.Text{Size: 9}))
+	}
+	if len(m.OpenDecisions) > 0 {
+		p1.Add(pdfLine("You must decide on these in the dashboard", props.Text{Size: 10, Style: fontstyle.Bold}))
 		for _, od := range m.OpenDecisions {
-			p1.Add(row.New(6).Add(
-				text.NewCol(12, pdfSafe(fmt.Sprintf("- [%s] %s (%s %s)", od.Code, od.Title, od.Target, od.FY)), props.Text{Size: 9}),
-			))
+			p1.Add(pdfLine(pdfProblem(od), props.Text{Size: 9}))
 		}
 	}
 
-	p1.Add(row.New(4).Add(col.New(12)))
-	p1.Add(row.New(8).Add(
-		text.NewCol(12, "Email delivery", props.Text{Size: 12, Style: fontstyle.Bold}),
-	))
-	p1.Add(row.New(6).Add(
-		text.NewCol(12, pdfSafe(m.Mail.Text), props.Text{Size: 9}),
-	))
+	p1.Add(pdfGap(), pdfHeading("Email delivery"), pdfLine(m.Mail.Text, props.Text{Size: 9}))
 
-	// Page 2: timeline and exceptions.
+	// Page 2: exceptions and timeline.
 	p2 := page.New()
-	p2.Add(row.New(8).Add(
-		text.NewCol(12, "Timeline", props.Text{Size: 12, Style: fontstyle.Bold}),
-	))
-	if len(m.Timeline) == 0 {
-		p2.Add(row.New(6).Add(text.NewCol(12, "No days in period.", props.Text{Size: 9})))
-	} else {
-		// Header row
-		hdrCols := []int{3}
-		_ = hdrCols
-		p2.Add(row.New(6).Add(
-			text.NewCol(3, "Date", props.Text{Size: 9, Style: fontstyle.Bold}),
-			text.NewCol(9, "Destinations", props.Text{Size: 9, Style: fontstyle.Bold}),
-		))
-		for _, day := range m.Timeline {
-			var cells []string
-			for _, tgt := range m.Targets {
-				v := day.Cells[tgt.Target]
-				if v == "" {
-					v = noNightCell
-				}
-				cells = append(cells, fmt.Sprintf("%s: %s", tgt.Label, v))
-			}
-			p2.Add(row.New(5).Add(
-				text.NewCol(3, pdfSafe(day.Date), props.Text{Size: 8}),
-				text.NewCol(9, pdfSafe(strings.Join(cells, "  |  ")), props.Text{Size: 8}),
-			))
+	p2.Add(pdfHeading("Runs and weekly checks that need attention"))
+	if len(m.Exceptions) == 0 {
+		p2.Add(pdfLine("AAM Backup found no problems in this period.", props.Text{Size: 9}))
+	}
+	for _, ex := range m.Exceptions {
+		p2.Add(pdfLine(fmt.Sprintf("%s  %s %s  [%s] %s: %s", ex.Date, faults.TargetPhrase(ex.Target), ex.FY,
+			ex.StatusLabel, ex.Code, ex.Title), props.Text{Size: 8}))
+	}
+
+	if len(m.People) > 0 {
+		p2.Add(pdfGap(), pdfHeading("Who Did What"))
+		for _, a := range m.People {
+			p2.Add(pdfLine(fmt.Sprintf("%s  %s: %s", htmlTime(a.At), a.Who, a.What), props.Text{Size: 8}))
+		}
+		if m.PeopleMore > 0 {
+			p2.Add(pdfLine(fmt.Sprintf("and %d more", m.PeopleMore), props.Text{Size: 8}))
 		}
 	}
 
-	p2.Add(row.New(4).Add(col.New(12)))
-	p2.Add(row.New(8).Add(
-		text.NewCol(12, "Runs and weekly checks that need attention", props.Text{Size: 12, Style: fontstyle.Bold}),
-	))
-	if len(m.Exceptions) == 0 {
-		p2.Add(row.New(6).Add(text.NewCol(12, "AAM Backup found no problems in this period.", props.Text{Size: 9})))
-	} else {
-		for _, ex := range m.Exceptions {
-			p2.Add(row.New(6).Add(
-				text.NewCol(12, pdfSafe(fmt.Sprintf("%s  %s %s  [%s] %s: %s", ex.Date, ex.Target, ex.FY, ex.StatusLabel, ex.Code, ex.Title)), props.Text{Size: 8}),
-			))
+	p2.Add(pdfGap(), pdfHeading("Timeline"))
+	switch {
+	case len(m.Timeline) == 0:
+		p2.Add(pdfLine("No days in period.", props.Text{Size: 9}))
+	case len(m.Targets) > 0:
+		width := 9 / len(m.Targets)
+		timelineRow := func(first string, cells []string, p props.Text) core.Row {
+			cols := []core.Col{text.NewCol(3, pdfSafe(first), p)}
+			for _, c := range cells {
+				cols = append(cols, text.NewCol(width, pdfSafe(c), p))
+			}
+			return row.New().Add(cols...)
 		}
+		head := make([]string, len(m.Targets))
+		for i, tgt := range m.Targets {
+			head[i] = tgt.Label
+		}
+		p2.Add(timelineRow("Date", head, props.Text{Size: 9, Style: fontstyle.Bold, Top: 1, Bottom: 1}))
+		for _, day := range m.Timeline {
+			cells := make([]string, len(m.Targets))
+			for i, tgt := range m.Targets {
+				cells[i] = day.Cells[tgt.Target]
+				if cells[i] == "" {
+					cells[i] = noNightCell
+				}
+			}
+			p2.Add(timelineRow(day.Date, cells, props.Text{Size: 8, Top: 0.7, Bottom: 0.7}))
+		}
+	default:
+		p2.Add(pdfLine("No destination is turned on.", props.Text{Size: 9}))
 	}
 
 	doc.AddPages(p1, p2)
@@ -240,15 +240,51 @@ func pdfBadgeColor(b Badge) *props.Color {
 	}
 }
 
-func pdfCheckLabel(lines []CheckLine) string {
-	if len(lines) == 0 {
-		return "none"
+func pdfGrey() *props.Color { return &props.Color{Red: 80, Green: 80, Blue: 80} }
+
+// pdfLine is a full-width line of text. The row takes the height of the text, so long lines wrap.
+func pdfLine(s string, p props.Text) core.Row {
+	p.Top, p.Bottom = 0.7, 0.7
+	return row.New().Add(text.NewCol(12, pdfSafe(s), p))
+}
+
+// pdfBoxed is a line in a framed, lightly shaded box, readable in black and white.
+func pdfBoxed(s string, p props.Text) core.Row {
+	p.Top, p.Bottom, p.Left = 2, 2, 3
+	return row.New().Add(text.NewCol(12, pdfSafe(s), p)).WithStyle(&props.Cell{
+		BackgroundColor: &props.Color{Red: 242, Green: 244, Blue: 248},
+		BorderColor:     &props.Color{Red: 150, Green: 155, Blue: 165},
+		BorderType:      border.Full,
+	})
+}
+
+func pdfHeading(s string) core.Row {
+	return row.New().Add(text.NewCol(12, pdfSafe(s), props.Text{Size: 12, Style: fontstyle.Bold, Bottom: 2}))
+}
+
+// pdfPair is one "name: value" line of a destination section.
+func pdfPair(name, value string) core.Row {
+	return row.New().Add(
+		text.NewCol(4, pdfSafe(name), props.Text{Size: 9, Left: 3, Top: 0.7, Bottom: 0.7, Color: pdfGrey()}),
+		text.NewCol(8, pdfSafe(value), props.Text{Size: 9, Style: fontstyle.Bold, Top: 0.7, Bottom: 0.7}),
+	)
+}
+
+func pdfGap() core.Row { return row.New(4).Add(col.New(12)) }
+
+// pdfProblem is one open problem or open decision.
+func pdfProblem(o OpenItem) string {
+	line := "- " + o.Title
+	if o.Code != "" {
+		line += " (" + o.Code + ")"
 	}
-	parts := make([]string, 0, len(lines))
-	for _, l := range lines {
-		parts = append(parts, fmt.Sprintf("%s %s (%s)", l.FY, l.Label, l.At.In(buildinfo.IST()).Format("2006-01-02")))
+	if o.Target != "" {
+		line += ", " + faults.TargetPhrase(o.Target)
 	}
-	return strings.Join(parts, "; ")
+	if o.FY != "" {
+		line += ", " + o.FY
+	}
+	return line + ", open since " + htmlTime(o.Since)
 }
 
 func pdfFooterText(m Model) string {
@@ -273,24 +309,6 @@ func pdfFooterText(m Model) string {
 		ver = buildinfo.Version
 	}
 	return fmt.Sprintf("%s  |  %s  |  %s  |  last check %s", m.FirmName, server, ver, lastCheck)
-}
-
-func pdfHumanBytes(b int64) string {
-	const (
-		kb = 1024
-		mb = 1024 * kb
-		gb = 1024 * mb
-	)
-	switch {
-	case b >= gb:
-		return fmt.Sprintf("%.1f GB", float64(b)/float64(gb))
-	case b >= mb:
-		return fmt.Sprintf("%.1f MB", float64(b)/float64(mb))
-	case b >= kb:
-		return fmt.Sprintf("%.1f KB", float64(b)/float64(kb))
-	default:
-		return fmt.Sprintf("%d B", b)
-	}
 }
 
 // pdfSafe maps characters outside printable ASCII / CP1252-safe range so built-in Helvetica never fails.

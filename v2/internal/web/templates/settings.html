@@ -1,25 +1,95 @@
 {{define "body"}}
+<div class="settings-page">
+<div class="card page-head">
 <h1>Settings</h1>
-{{if .Notice}}<p class="done" role="status">{{.Notice}}{{if .NoticeRestart}} <a href="#restart">Go to Restart</a>{{end}}</p>
+</div>
+{{if .Notice}}{{if .NoticeRestart}}<div class="restart-needed">
+{{end}}<p class="done" role="status">{{.Notice}}{{if .NoticeRestart}} <a href="#restart">Go To Restart</a>{{end}}</p>
 {{if .NoticeRestart}}<form method="post" action="/settings/restart" class="inline-restart">
-<button type="submit">Restart AAM Backup now</button>
+<button type="submit">Restart AAM Backup Now</button>
 </form>
+</div>
 {{end}}{{end}}{{range .Errors}}<p class="error" role="alert">{{.}}</p>
 {{end}}{{range .Warnings}}<p class="note">{{.}}</p>
-{{end}}<div class="settings-page">
-<p class="muted">Each control offers only values that work. AAM Backup saves nothing unless every field is correct. Some fields say that they need a restart. A change in these fields starts to work only after you save and restart AAM Backup. The Restart section is at the end of this page.</p>
+{{end}}<p class="muted">Each control offers only values that work. AAM Backup saves nothing unless every field is correct. Some fields say that they need a restart. A change in these fields starts to work only after you save and restart AAM Backup. The Restart section is at the end of this page.</p>
 <form method="post" action="/settings">
 {{range .Groups}}<section id="g-{{.ID}}" aria-labelledby="g-{{.ID}}-title">
 <h2 id="g-{{.ID}}-title">{{.Title}}</h2>
 {{if .Note}}<p class="muted">{{.Note}}</p>
-{{end}}{{range .Fields}}<div class="field">
+{{end}}{{if .Facts}}<dl class="facts">{{range .Facts}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>
+{{end}}{{if .Fields}}<div class="grid-2">
+{{range .Fields}}{{template "setting" .}}{{end}}</div>
+{{end}}{{if .Advanced}}<details{{if .Open}} open{{end}}>
+<summary>Advanced Settings</summary>
+<div class="grid-2">
+{{range .Advanced}}{{template "setting" .}}{{end}}</div>
+</details>
+{{end}}</section>
+{{end}}<div class="actions save-bar"><button type="submit">Save Settings</button></div>
+</form>
+
+<div class="grid-2 secrets">
+<section id="mail" aria-labelledby="mail-secret-title">
+<h2 id="mail-secret-title">Gmail App Password</h2>
+<p>Status: {{if .SMTPSet}}<span class="status-chip ok">Set</span>{{else}}<span class="status-chip warn">Not Set</span>{{end}}</p>
+<form method="post" action="/settings/secret" class="stack">
+<input type="hidden" name="name" value="smtp_password">
+<label for="smtp-value">New App Password (AAM Backup removes the spaces)</label>
+<input id="smtp-value" type="password" name="value" autocomplete="off">
+<button type="submit" class="btn-secondary">Save App Password</button>
+</form>
+</section>
+
+{{if .NASShown}}<section id="nas" aria-labelledby="nas-secret-title">
+<h2 id="nas-secret-title">NAS Password</h2>
+<p>Status: {{if .NASSet}}<span class="status-chip ok">Set</span>{{else}}<span class="status-chip warn">Not Set</span>{{end}}</p>
+<form method="post" action="/settings/secret" class="stack">
+<input type="hidden" name="name" value="nas_password">
+<label for="nas-value">New NAS Password</label>
+<input id="nas-value" type="password" name="value" autocomplete="off">
+<button type="submit" class="btn-secondary">Save NAS Password</button>
+</form>
+</section>
+{{end}}
+<section id="cloud" aria-labelledby="cloud-secret-title">
+<h2 id="cloud-secret-title">Google Cloud Key (Service-Account Key)</h2>
+<p>Status: {{if .GCSSet}}<span class="status-chip ok">Set</span>{{else}}<span class="status-chip warn">Not Set</span>{{end}}</p>
+<form method="post" action="/settings/secret" enctype="multipart/form-data" class="stack">
+<input type="hidden" name="name" value="gcs_key_json">
+<label for="gcs-file">Key File (.json)</label>
+<input id="gcs-file" type="file" name="file" accept=".json,application/json">
+<button type="submit" class="btn-secondary">Upload Key</button>
+</form>
+</section>
+
+</div>
+<section id="checks" aria-labelledby="checks-title">
+<h2 id="checks-title">Check The Connections</h2>
+<p class="muted">Press "Check Now" to test the connection to the NAS and to the cloud with the saved settings. Each test takes up to 20 seconds. Press "Send Test Email" to send one test email. These buttons do not change or save anything.</p>
+<form method="post" action="/settings/check" class="stack">
+<button type="submit" class="btn-secondary">Check Now</button>
+</form>
+<form method="post" action="/settings/testmail" class="stack">
+<button type="submit" class="btn-secondary">Send Test Email</button>
+</form>
+</section>
+<section id="restart" aria-labelledby="restart-title">
+<h2 id="restart-title">Restart</h2>
+<p class="muted">This restarts AAM Backup. If a backup is running, AAM Backup does not restart. Wait for the backup to end.</p>
+<form method="post" action="/settings/restart" class="stack">
+<button type="submit" class="btn-secondary">Restart AAM Backup</button>
+</form>
+</section>
+</div>
+{{end}}
+{{define "setting"}}<div class="field">
 {{if eq .Kind "check"}}<label class="check" for="f-{{.Key}}"><input id="f-{{.Key}}" type="checkbox" name="{{.Key}}" value="on"{{if .Checked}} checked{{end}}> {{.Label}}</label>
 {{else if eq .Kind "schedule"}}<span class="label" id="f-{{.Key}}-label">{{.Label}}</span>
 <div class="sched" role="group" aria-labelledby="f-{{.Key}}-label">
-<div><label for="f-{{.Key}}-kind">How often</label>
+<div><label for="f-{{.Key}}-kind">How Often</label>
 <select id="f-{{.Key}}-kind" name="{{.Key}}.kind">{{if .Sched.NoKind}}<option value="" selected>Choose...</option>{{end}}{{range .Sched.Kinds}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
-<div><label for="f-{{.Key}}-day">Day (for weekly or monthly)</label>
-<select id="f-{{.Key}}-day" name="{{.Key}}.day"><option value=""{{if .Sched.NoDay}} selected{{end}}>Not used</option><optgroup label="Day of the week">{{range .Sched.Weekdays}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</optgroup><optgroup label="Day of the month">{{range .Sched.MonthDays}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</optgroup></select></div>
+<div><label for="f-{{.Key}}-day">Day (For Weekly Or Monthly)</label>
+<select id="f-{{.Key}}-day" name="{{.Key}}.day"><option value=""{{if .Sched.NoDay}} selected{{end}}>Not Used</option><optgroup label="Day Of The Week">{{range .Sched.Weekdays}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</optgroup><optgroup label="Day Of The Month">{{range .Sched.MonthDays}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</optgroup></select></div>
 <div><label for="f-{{.Key}}-time">Time</label>
 <input id="f-{{.Key}}-time" type="time" name="{{.Key}}.time" value="{{.Sched.Time}}"></div>
 </div>
@@ -31,84 +101,8 @@
 {{else if eq .Kind "date"}}<input id="f-{{.Key}}" type="date" name="{{.Key}}" value="{{.Value}}" min="{{.Min}}" max="{{.Max}}">
 {{else}}<input id="f-{{.Key}}" type="text" name="{{.Key}}" value="{{.Value}}">
 {{end}}{{end}}{{if .Hint}}<p class="hint">{{.Hint}}</p>
-{{end}}{{if eq .Key "source.path"}}<p class="hint"><a href="/settings/folder">Browse for a folder</a>. Save your changes first. AAM Backup loses the changes that you did not save.</p>
+{{end}}{{if eq .Key "source.path"}}<p class="hint"><a href="/settings/folder">Browse For A Folder</a>. Save your changes first. AAM Backup loses the changes that you did not save.</p>
 {{end}}{{range .Warnings}}<p class="note">{{.}}</p>
 {{end}}{{range .Problems}}<p class="error" role="alert">{{.}}</p>
 {{end}}</div>
-{{end}}</section>
-{{end}}<button type="submit">Save settings</button>
-</form>
-
-<section id="mail" aria-labelledby="mail-secret-title">
-<h2 id="mail-secret-title">Gmail app password</h2>
-<p>Status: {{if .SMTPSet}}<span>set</span>{{else}}<span>not set</span>{{end}}</p>
-<form method="post" action="/settings/secret" class="stack">
-<input type="hidden" name="name" value="smtp_password">
-<label for="smtp-value">New app password (AAM Backup removes the spaces)</label>
-<input id="smtp-value" type="password" name="value" autocomplete="off">
-<button type="submit">Save app password</button>
-</form>
-</section>
-
-{{if .NASShown}}<section id="nas" aria-labelledby="nas-secret-title">
-<h2 id="nas-secret-title">NAS password</h2>
-<p>Status: {{if .NASSet}}<span>set</span>{{else}}<span>not set</span>{{end}}</p>
-<form method="post" action="/settings/secret" class="stack">
-<input type="hidden" name="name" value="nas_password">
-<label for="nas-value">New NAS password</label>
-<input id="nas-value" type="password" name="value" autocomplete="off">
-<button type="submit">Save NAS password</button>
-</form>
-</section>
-{{end}}
-<section id="cloud" aria-labelledby="cloud-secret-title">
-<h2 id="cloud-secret-title">Google Cloud key (service-account key)</h2>
-<p>Status: {{if .GCSSet}}<span>set</span>{{else}}<span>not set</span>{{end}}</p>
-<form method="post" action="/settings/secret" enctype="multipart/form-data" class="stack">
-<input type="hidden" name="name" value="gcs_key_json">
-<label for="gcs-file">Key file (.json)</label>
-<input id="gcs-file" type="file" name="file" accept=".json,application/json">
-<button type="submit">Upload key</button>
-</form>
-</section>
-
-<section id="passwords" aria-labelledby="passwords-title">
-<h2 id="passwords-title">Passwords</h2>
-<p class="muted">When you change a password, AAM Backup logs out all users. This includes you.</p>
-<form method="post" action="/settings/password" class="stack">
-<label for="pw-which">Password to change</label>
-<select id="pw-which" name="which">
-<option value="admin">Admin</option>
-<option value="viewer">Viewer</option>
-</select>
-<label for="pw-new">New password</label>
-<input id="pw-new" type="password" name="new" autocomplete="new-password">
-<label for="pw-confirm">Repeat the new password</label>
-<input id="pw-confirm" type="password" name="confirm" autocomplete="new-password">
-<button type="submit">Change password</button>
-</form>
-<form method="post" action="/settings/password" class="stack">
-<input type="hidden" name="which" value="viewer">
-<input type="hidden" name="clear" value="true">
-<button type="submit">Clear the viewer password</button>
-</form>
-</section>
-<section id="checks" aria-labelledby="checks-title">
-<h2 id="checks-title">Check the connections</h2>
-<p class="muted">Press "Check now" to test the connection to the NAS and to the cloud with the saved settings. Each test takes up to 20 seconds. Press "Send test email" to send one test email. These buttons do not change or save anything.</p>
-<form method="post" action="/settings/check" class="stack">
-<button type="submit">Check now</button>
-</form>
-<form method="post" action="/settings/testmail" class="stack">
-<button type="submit">Send test email</button>
-</form>
-</section>
-<section id="restart" aria-labelledby="restart-title">
-<h2 id="restart-title">Restart</h2>
-<p class="muted">This restarts AAM Backup. If a backup is running, AAM Backup does not restart. Wait for the backup to end.</p>
-<form method="post" action="/settings/restart" class="stack">
-<button type="submit">Restart AAM Backup</button>
-</form>
-</section>
-</div>
 {{end}}

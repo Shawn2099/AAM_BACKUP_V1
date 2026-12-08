@@ -120,6 +120,15 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 	}
 	a.cfg.Store(cfg)
 
+	// P281: a program from before named accounts writes only the settings hashes. Copy them to the users first.
+	if db != nil {
+		if changed, err := db.ReconcileSharedLogins(context.Background()); err != nil {
+			log.Error("user reconcile failed", applog.KeyEvent, applog.EvStartupStep, "step", 5, "err", err.Error())
+		} else if changed {
+			log.Info("users updated from the old logins", applog.KeyEvent, applog.EvStartupStep, "step", 5)
+		}
+	}
+
 	secFn := func() (secrets.Secrets, error) {
 		if s == nil {
 			return secrets.Secrets{}, secrets.ErrNotFound
@@ -226,7 +235,7 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 	}
 	snapMgr := &snap.Manager{VSS: vss, Ledger: db, Now: nowFn, Log: log}
 
-	// M6-C20c (D-218): the weekly_audit driver ("Verify now", on its own snapshot, P118) and the weekly/monthly
+	// M6-C20c (D-218): the weekly_audit driver ("Verify Now", on its own snapshot, P118) and the weekly/monthly
 	// report closure replace the M1 stubs.
 	auditJob := audit.New(audit.Deps{
 		Store:     db,

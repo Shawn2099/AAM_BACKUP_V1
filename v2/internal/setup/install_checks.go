@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"os/user"
 	"strings"
 	"time"
 
@@ -30,7 +31,7 @@ const (
 	// P198: the checks run as the person installing, which is not the identity the service runs as.
 	probesIdentity = "NOTE: These checks ran as the administrator who started the install. They did not run as AAM Backup (Local System). " +
 		"`aam doctor` checks as AAM Backup.\n"
-	noAdminPassword = "No dashboard admin password is set. Run `aam set-password admin`."
+	noAdminPassword = "No dashboard Admin password is set. Run `aam set-password admin`."
 )
 
 // cloudFaultClasses names what the admin has to fix for each cloud check fault code (P197).
@@ -181,63 +182,130 @@ func installProbeLines(r ProbeReport) string {
 	return sb.String()
 }
 
-// setDashboardPasswords stores the hashes of the answers' dashboard passwords with the rules of
-// `aam set-password`: password.CheckNew (already applied by Validate), admin and viewer must differ (also
-// from the other role's stored password), and the hash is password.Hash. No password or hash is returned
-// or logged. A missing admin password is not an error: the step says how to set it.
-func setDashboardPasswords(ctx context.Context, db *store.DB, ans Answers) (StepResult, error) {
-	// set stores pw's hash under key after checking it against the stored hash of other ("" = no check).
-	set := func(pw, key, other string) error {
-		otherHash := ""
+// setDashboardPasswords stores the answers' dashboard passwords with the rules of `aam set-password`:
+// password.CheckNew (already applied by Validate), not the user's name, the Admin and the User login must
+// differ (also from the other one's stored password), and the hash is password.Hash. admin_password makes or
+// resets the Admin; viewer_password (deprecated) makes or resets the user "User" and its old login. Every
+// change is in the audit log (actor setup). No password or hash is returned or logged. A missing admin
+// password is not an error: the step says how to set it.
+func setDashboardPasswords(ctx context.Context, db *store.DB, ans Answers) ([]StepResult, error) {
+	by := store.Actor{Kind: store.ActorSetup, Name: setupUser()}
+	// hashNew checks pw against name and against the stored hash of other ("" = no check) and hashes it.
+	hashNew := func(pw, name, other string) (string, error) {
+		if err := password.CheckNotName(pw, name); err != nil {
+			return "", err
+		}
 		if other != "" {
-			var err error
-			if otherHash, _, err = db.GetSetting(ctx, other); err != nil {
-				return err
-			}
-		}
-		if otherHash != "" {
-			same, err := password.Verify(otherHash, pw)
+			otherHash, _, err := db.GetSetting(ctx, other)
 			if err != nil {
-				return err
+				return "", err
 			}
-			if same {
-				return errors.New("the admin password and the viewer password must not be the same")
+			if otherHash != "" {
+				same, err := password.Verify(otherHash, pw)
+				if err != nil {
+					return "", err
+				}
+				if same {
+					return "", errors.New("the Admin password and the User password must not be the same")
+				}
 			}
 		}
-		h, err := password.Hash(pw, rand.Reader)
-		if err != nil {
-			return err
-		}
-		return db.SetSetting(ctx, key, h)
+		return password.Hash(pw, rand.Reader)
+	}
+
+	adminName := strings.TrimSpace(ans.AdminName)
+	admin, err := db.ActiveAdmin(ctx)
+	hasAdmin := err == nil
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return nil, err
 	}
 	var done []string
-	if ans.AdminPassword != "" {
+	var extra []StepResult
+	switch {
+	case ans.AdminPassword != "":
+		name := adminName
+		if name == "" && hasAdmin {
+			name = admin.Name
+		} else if name == "" {
+			name = store.DefaultAdminName
+		}
 		// A viewer password in the same answers replaces the stored one below; Validate made the two differ.
 		other := store.KeyViewerHash
 		if ans.ViewerPassword != "" {
 			other = ""
 		}
-		if err := set(ans.AdminPassword, store.KeyAdminHash, other); err != nil {
-			return StepResult{}, fmt.Errorf("admin_password: %w", err)
+		h, err := hashNew(ans.AdminPassword, name, other)
+		if err != nil {
+			return nil, fmt.Errorf("admin_password: %w", err)
+		}
+		if err := db.Write(ctx, func(tx *store.Tx) error {
+			_, err := tx.SaveAdmin(ctx, adminName, h, by)
+			return err
+		}); err != nil {
+			return nil, fmt.Errorf("admin_password: %w", err)
 		}
 		done = append(done, "admin")
+		if adminName != "" {
+			extra = append(extra, StepResult{Name: "admin_name", State: "done", Detail: adminName})
+		}
+	case adminName != "" && hasAdmin:
+		if err := db.RenameUser(ctx, admin.ID, adminName, by); err != nil {
+			return nil, fmt.Errorf("admin_name: %w", err)
+		}
+		extra = append(extra, StepResult{Name: "admin_name", State: "done", Detail: adminName})
+	case adminName != "":
+		extra = append(extra, StepResult{Name: "admin_name", State: "skipped", Detail: "There is no Admin. Give admin_password too."})
 	}
+
 	if ans.ViewerPassword != "" {
-		if err := set(ans.ViewerPassword, store.KeyViewerHash, store.KeyAdminHash); err != nil {
-			return StepResult{}, fmt.Errorf("viewer_password: %w", err)
+		h, err := hashNew(ans.ViewerPassword, store.DefaultUserName, store.KeyAdminHash)
+		if err != nil {
+			return nil, fmt.Errorf("viewer_password: %w", err)
+		}
+		if err := db.Write(ctx, func(tx *store.Tx) error { return saveDefaultUser(ctx, tx, h, by) }); err != nil {
+			return nil, fmt.Errorf("viewer_password: %w", err)
 		}
 		done = append(done, "viewer")
+		extra = append(extra, StepResult{Name: "viewer_password", State: "deprecated",
+			Detail: "viewer_password is deprecated. The Admin makes and resets users on the Users page."})
 	}
+
 	adminHash, _, err := db.GetSetting(ctx, store.KeyAdminHash)
 	if err != nil {
-		return StepResult{}, err
+		return nil, err
 	}
+	step := StepResult{Name: "dashboard_password", State: "done", Detail: strings.Join(done, ", ") + " set"}
 	switch {
 	case adminHash == "":
-		return StepResult{Name: "dashboard_password", State: "skipped", Detail: noAdminPassword}, nil
+		step = StepResult{Name: "dashboard_password", State: "skipped", Detail: noAdminPassword}
 	case len(done) == 0:
-		return StepResult{Name: "dashboard_password", State: "unchanged"}, nil
-	default:
-		return StepResult{Name: "dashboard_password", State: "done", Detail: strings.Join(done, ", ") + " set"}, nil
+		step = StepResult{Name: "dashboard_password", State: "unchanged"}
 	}
+	return append([]StepResult{step}, extra...), nil
+}
+
+// saveDefaultUser makes or resets the user "User" and gives the old User login (settings viewer_hash) its hash.
+func saveDefaultUser(ctx context.Context, tx *store.Tx, hash string, by store.Actor) error {
+	u, err := tx.UserByNameKey(ctx, store.DefaultUserName)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		_, err = tx.CreateUser(ctx, store.NewUser{Name: store.DefaultUserName, Role: store.RoleUser, Hash: hash}, by)
+	case err != nil:
+	case u.Role != store.RoleUser:
+		return errors.New(`the Admin has the name "User", so there can be no user "User"`)
+	default:
+		err = tx.SetUserPassword(ctx, u.ID, hash, false, by)
+	}
+	if err != nil {
+		return err
+	}
+	return tx.SetSetting(ctx, store.KeyViewerHash, hash)
+}
+
+// setupUser is the Windows account that runs the installer, for the audit log.
+func setupUser() string {
+	if u, err := user.Current(); err == nil {
+		return u.Username
+	}
+	return "unknown"
 }

@@ -1,22 +1,24 @@
 {{define "body"}}
-<h1>Choose a folder</h1>
-<p class="muted">This page shows folders only. It changes nothing. Press "Use this folder" to go back to the settings with this folder filled in. AAM Backup saves the folder only when you press "Save settings".</p>
+<div class="card folder-page">
+<h1>Choose A Folder</h1>
+<p class="muted">This page shows folders only. It changes nothing. Press "Use This Folder" to go back to the settings with this folder filled in. AAM Backup saves the folder only when you press "Save Settings".</p>
 {{if .Problem}}<p class="error" role="alert">{{.Problem}}</p>
-{{end}}{{if .Here}}<p>Folder: <code>{{.Here}}</code></p>
-<p><a href="{{.UpHref}}">Up one level</a> · <a href="/settings/folder">All drives</a> · <a href="/settings">Back to the settings</a></p>
+{{end}}{{if .Here}}<p class="here">Folder: <code>{{.Here}}</code></p>
+<p class="actions"><a class="btn-link" href="{{.UpHref}}">Up One Level</a> <a class="btn-link" href="/settings/folder">All Drives</a> <a class="btn-link" href="/settings">Back To Settings</a></p>
 <form method="get" action="/settings" class="stack">
 <input type="hidden" name="use_source" value="{{.Here}}">
-<button type="submit">Use this folder</button>
+<button type="submit">Use This Folder</button>
 </form>
-{{if .Folders}}<ul>
-{{range .Folders}}<li><a href="{{.Href}}">{{.Name}}</a></li>
+{{if .Folders}}<ul class="folder-list">
+{{range .Folders}}<li><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg><a href="{{.Href}}">{{.Name}}</a></li>
 {{end}}</ul>
 {{if .Truncated}}<p class="note">Only the first 1000 folders are shown.</p>
 {{end}}{{else if not .Problem}}<p>No folders inside this one.</p>
 {{end}}{{else}}<p>Choose a drive.</p>
-{{if .Drives}}<ul>
-{{range .Drives}}<li><a href="{{.Href}}">{{.Root}}</a> ({{.Kind}})</li>
+{{if .Drives}}<ul class="folder-list">
+{{range .Drives}}<li><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16v12H4zM4 13h16M7 15.500h2"/></svg><a href="{{.Href}}">{{.Root}}</a> <span class="drive-kind">({{.Kind}})</span></li>
 {{end}}</ul>
 {{else if not .Problem}}<p>No drives were found.</p>
-{{end}}<p><a href="/settings">Back to the settings</a></p>
-{{end}}{{end}}
+{{end}}<p class="actions"><a class="btn-link" href="/settings">Back To Settings</a></p>
+{{end}}</div>
+{{end}}

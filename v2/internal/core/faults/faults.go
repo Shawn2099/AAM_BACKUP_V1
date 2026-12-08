@@ -258,6 +258,11 @@ func Render(code string, vars map[string]string) Rendered {
 		}
 	}
 
+	// Without a distinct NAS address, "the NAS (the NAS)" or "the NAS (nas)" says nothing: leave the bracket out.
+	if norm["nas_host"] == "" || strings.EqualFold(norm["nas_host"], "nas") {
+		f.What = strings.ReplaceAll(f.What, " ({nas_host})", "")
+	}
+
 	missingSet := make(map[string]bool)
 	what := substitute(f.What, norm, missingSet)
 	risk := substitute(f.Risk, norm, missingSet)

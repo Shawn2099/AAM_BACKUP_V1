@@ -1,7 +1,7 @@
 // Package audit is the weekly_audit job driver for one target occurrence (spec 13 s3.2, s6.4, s6.6).
 //
 // weekly_audit is no longer scheduled: the weekly full check runs inside the backup on check nights (P118,
-// P120). This driver is the on-demand "Verify now". It reads the source from one fresh snapshot per occurrence
+// P120). This driver is the on-demand "Verify Now". It reads the source from one fresh snapshot per occurrence
 // (Deps.Snapshots, P118), never from the live drive while a snapshot can be made.
 //
 // The driver runs the audit rows of one occurrence in id order: head check, start, prepare, the
@@ -550,7 +550,7 @@ func auditClockGate(rec json.RawMessage) (gate guard.ClockGate, checked bool) {
 
 // clockRefusal is the terminal write of a check that did not run because the clock is not confirmed: FAILED with
 // AAM-CLK-03 for a wrong clock and AAM-CLK-02 for one that could not be checked (both close at the first confirmed
-// check). ARCHITECTURE s11 lets nothing run on an unconfirmed clock and names no exception for "Verify now".
+// check). ARCHITECTURE s11 lets nothing run on an unconfirmed clock and names no exception for "Verify Now".
 func clockRefusal(gate guard.ClockGate, base map[string]any) Outcome {
 	code := faults.CodeCLK02
 	if gate.RaiseWrong {
@@ -559,7 +559,7 @@ func clockRefusal(gate guard.ClockGate, base map[string]any) Outcome {
 	base["audit"] = map[string]any{
 		"not_run": NotRunClock,
 		"reason":  gate.Reason,
-		"note":    "Verify now did not run: the server clock is not confirmed.",
+		"note":    "Verify Now did not run: the server clock is not confirmed.",
 	}
 	return Outcome{Status: statusFailed, Fault: code, Detail: base}
 }

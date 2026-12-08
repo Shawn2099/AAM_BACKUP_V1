@@ -1,26 +1,31 @@
+{{define "chip"}}<span class="status-chip {{.Class}}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">{{if eq .Class "ok"}}<path d="M5 12.5l4.5 4.5L19 7.5"/>{{else if eq .Class "warn"}}<path d="M12 4l9 16H3zM12 10v4M12 17v.5"/>{{else if eq .Class "bad"}}<path d="M6 6l12 12M18 6L6 18"/>{{else if eq .Class "run"}}<path d="M8 5l11 7-11 7z"/>{{else}}<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>{{end}}</svg>{{.Word}}</span>{{end}}
 {{define "body"}}
-<h1>Runs</h1>
-<nav class="filter" aria-label="Filter runs">{{range $i, $f := .Filters}}{{if $i}} · {{end}}<a href="{{$f.Href}}">{{$f.Label}}</a>{{end}}</nav>
+<div class="card page-head">
+<div>
+<h1>Backup History</h1>
+<p class="muted">Newest first. The list shows a maximum of {{.Limit}} entries.</p>
+</div>
+<nav class="actions history-filter" aria-label="Filter by destination">
+{{range .Filters}}<a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>
+{{end}}</nav>
+</div>
 {{if .Rows}}<div class="table-wrap">
-<table class="runs">
+<table class="runs backups">
 <thead>
-<tr><th scope="col">Run</th><th scope="col">Job</th><th scope="col">Destination</th><th scope="col">FY</th><th scope="col">Trigger</th><th scope="col">Scheduled</th><th scope="col">Started</th><th scope="col">Ended</th><th scope="col">Status</th><th scope="col">Problem</th></tr>
+<tr><th scope="col">Date And Time</th><th scope="col">Destination</th><th scope="col">FY Folder</th><th scope="col">Kind</th><th scope="col">Result</th><th scope="col">Problem</th></tr>
 </thead>
 <tbody>
-{{range .Rows}}<tr class="{{.Cat}}">
-<td><a href="/runs/{{.ID}}">{{.ID}}</a></td>
-<td>{{.Job}}</td>
+{{range .Rows}}<tr>
+<td class="when"><a href="/runs/{{.ID}}">{{.When}}<span class="sr-only">, Backup {{.ID}}</span></a></td>
 <td>{{.Target}}</td>
 <td>{{.FY}}</td>
-<td>{{.Trigger}}</td>
-<td>{{.Scheduled}}</td>
-<td>{{.Started}}</td>
-<td>{{.Ended}}</td>
-<td><span class="pill {{.Cat}}">{{.Status}}</span></td>
-<td>{{.Fault}}</td>
+<td>{{.Kind}}</td>
+<td>{{template "chip" .Result}}</td>
+<td>{{or .Problem "-"}}</td>
 </tr>
 {{end}}</tbody>
 </table>
 </div>
-{{else}}<p>No runs yet.</p>
-{{end}}{{end}}
+{{else}}<div class="card"><p>No backups yet.</p></div>
+{{end}}<footer class="muted">AAM Backup {{.Version}} · Last Updated {{.Updated}}</footer>
+{{end}}

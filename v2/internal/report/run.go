@@ -7,6 +7,7 @@ package report
 import (
 	"context"
 	"log/slog"
+	"strconv"
 	"time"
 
 	"aam/internal/buildinfo"
@@ -134,6 +135,14 @@ func run(ctx context.Context, d Deps, kind Kind, scheduledFor time.Time, note *s
 	}
 	switch {
 	case res.Outcome == string(mail.SENT):
+		// The dashboard tells how many addresses got this report; the settings can change later.
+		if id := runIDFrom(ctx); id != 0 && d.Store != nil {
+			if err := d.Store.Write(ctx, func(tx *store.Tx) error {
+				return tx.MergeDetail(ctx, id, `{"report_recipients":`+strconv.Itoa(res.Recipients)+`}`)
+			}); err != nil {
+				log.Warn("report_run", "kind", string(kind), "err", err.Error())
+			}
+		}
 		return "SUCCESS", ""
 	case res.AuthRejected:
 		log.Error("report_run", "kind", string(kind), "period", p.ID(), "outcome", res.Outcome, "smtp_code", res.SMTPCode)
@@ -179,6 +188,9 @@ func LoadInput(ctx context.Context, db *store.DB, cfg *config.Config, p Period, 
 	currentFY := fy.Of(now).Name()
 	installed, err := db.GetTime(ctx, store.KeyInstalledAt)
 	if err != nil {
+		return Input{}, nil, err
+	}
+	if in.Audit, err = db.AuditForPeriod(ctx, p.Start, p.End); err != nil {
 		return Input{}, nil, err
 	}
 	// 2.1 #80 L1: an installed_at after now (a clock that was ahead at install) would turn every period into "not
@@ -273,7 +285,7 @@ func LoadInput(ctx context.Context, db *store.DB, cfg *config.Config, p Period, 
 const checkHistoryRows = 60
 
 // lastChecks returns, per year, the candidates for the last full check (TargetInput.CheckRows): the newest
-// terminal weekly_audit row ("Verify now") and the newest backup row whose detail.full_check says the check ran.
+// terminal weekly_audit row ("Verify Now") and the newest backup row whose detail.full_check says the check ran.
 func lastChecks(ctx context.Context, db *store.DB, target string, fys []string) ([]store.Run, error) {
 	var out []store.Run
 	for _, name := range fys {

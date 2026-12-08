@@ -15,7 +15,7 @@ import (
 )
 
 // Job names the calendar reports. Target is TargetCloud or TargetNAS for the per-target jobs, "" otherwise.
-// JobWeeklyAudit is never scheduled: weekly_audit rows come only from "Verify now", and the weekly full check
+// JobWeeklyAudit is never scheduled: weekly_audit rows come only from "Verify Now", and the weekly full check
 // runs inside the backup on check nights (P118, P120). The name stays for the NAS spy oracles.
 const (
 	JobBackup        = "backup"

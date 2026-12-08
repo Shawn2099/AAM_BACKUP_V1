@@ -1,0 +1,153 @@
+package web
+
+// A dashboard to try in a browser: the real server and pages over a temporary database with made-up backups.
+// It is skipped unless AAM_UI_DEMO is a loopback address. AAM_UI_DEMO_STATE names a state of dsStates.
+// Nothing is backed up and nothing outside temporary folders is written. Start it with tools\ui_demo.ps1.
+
+import (
+	"context"
+	"crypto/rand"
+	"fmt"
+	"log/slog"
+	"net"
+	"os"
+	"os/signal"
+	"testing"
+	"time"
+
+	"aam/internal/config"
+	"aam/internal/core/sched"
+	"aam/internal/setup"
+	"aam/internal/store"
+	"aam/internal/testsupport/tempenv"
+)
+
+func TestUIDemoServer(t *testing.T) {
+	addr := os.Getenv("AAM_UI_DEMO")
+	if addr == "" {
+		t.Skip("AAM_UI_DEMO is not set")
+	}
+	if host, _, err := net.SplitHostPort(addr); err != nil || host != "127.0.0.1" {
+		t.Fatal("AAM_UI_DEMO must be 127.0.0.1:<port>")
+	}
+	name := os.Getenv("AAM_UI_DEMO_STATE")
+	if name == "" {
+		name = "d03_nas_failed"
+	}
+	var state *dsState
+	var names []string
+	for _, s := range dsStates() {
+		if !s.now.IsZero() {
+			continue // a fixed date: a browser would refuse the session cookie
+		}
+		names = append(names, s.name)
+		if s.name == name {
+			state = &s
+		}
+	}
+	if state == nil {
+		t.Fatalf("unknown state %q, choose one of %v", name, names)
+	}
+
+	now := time.Now()
+	mode := state.mode
+	if mode == "" {
+		mode = "fy"
+	}
+	toml, _ := hstConfig(t, mode, !state.noNAS)
+	env := tempenv.New(t, tempenv.Options{Now: now, ConfigTOML: toml})
+	if err := env.Secrets.Create(); err != nil {
+		t.Fatal(err)
+	}
+	admin, viewer := intWebPHCs(t)
+	demoPeople(t, env.DB, now, admin, viewer)
+	for _, tg := range targetNames(env.Config) {
+		attBaseline(t, env, tg, now)
+	}
+	hstSetTime(t, env, store.KeyInstalledAt, now.Add(-30*24*time.Hour))
+	state.seed(dsEnv{t: t, env: env, now: now})
+
+	cfg := *env.Config
+	cfg.Dashboard.Listen = addr
+	// A folder name like a real one, for display only: the demo reads and writes nothing there.
+	cfg.Source.Path = `D:\Accounts`
+	if cfg.NAS != nil && state.nas != "" {
+		nas := *cfg.NAS
+		nas.Schedule = state.nas
+		cfg.NAS = &nas
+	}
+	// A temporary folder is no network path, so every Settings save would be refused.
+	if cfg.NAS != nil {
+		nas := *cfg.NAS
+		nas.Path = `\\nas\backups`
+		cfg.NAS = &nas
+	}
+	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
+	cert, err := EnsureCert(env.Paths, now, intWebNames(), logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := New(ServerDeps{
+		Paths:     env.Paths,
+		Store:     env.DB,
+		Config:    func() *config.Config { return &cfg },
+		SetConfig: func(c *config.Config) { cfg = *c },
+		Secrets:   env.Secrets,
+		Runner:    &srvRunner{},
+		Jobs:      sched.Jobs,
+		Restart:   func() error { return nil },
+		// Made-up results, so that the two test buttons show their result page.
+		CheckNow: func(context.Context) []setup.CheckResult {
+			return []setup.CheckResult{
+				{ID: "NAS folder", State: "PASS", Message: "AAM Backup can read and write the NAS folder."},
+				{ID: "Cloud bucket", State: "WARN", Message: "The demo does not contact the cloud.", Fix: "No action."},
+			}
+		},
+		SendTestMail: func(context.Context) []setup.CheckResult {
+			return []setup.CheckResult{{ID: "Email", State: "PASS", Message: "Demo: no email was sent."}}
+		},
+		Now:  time.Now,
+		Log:  logger,
+		Rand: rand.Reader,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fmt.Printf("\nOpen https://%s  (state %s)\nlog in as Admin:         %s\nlog in as User or Priya: %s\nPress Ctrl+C to stop.\n\n",
+		addr, name, intWebAdminPW, intWebViewerPW)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	if err := srv.Serve(ctx, cert); err != nil && ctx.Err() == nil {
+		t.Fatal(err)
+	}
+}
+
+// demoPeople seeds the Admin, two Users and some actions for the Audit Trail.
+func demoPeople(t *testing.T, db *store.DB, now time.Time, adminHash, userHash string) {
+	t.Helper()
+	admin := seedUser(t, db, "Admin", roleAdmin, adminHash)
+	user := seedUser(t, db, "User", roleViewer, userHash)
+	priya := seedUser(t, db, "Priya", roleViewer, userHash)
+	for _, a := range []struct {
+		who            store.User
+		ago            time.Duration
+		action, target string
+		detail         map[string]any
+	}{
+		{admin, 9 * 24 * time.Hour, auditSettings, "", map[string]any{"keys": []string{"cloud.schedule"}}},
+		{priya, 50 * time.Hour, auditLogin, "", nil},
+		{priya, 49 * time.Hour, auditRunBackup, "nas", nil},
+		{user, 26 * time.Hour, auditLoginFail, "", nil},
+		{user, 25 * time.Hour, auditDecision, "nas", map[string]any{"kind": "extend_final", "fy": "FY25-26"}},
+		{admin, 5 * time.Hour, auditSecret, "smtp_password", nil},
+		{priya, 3 * time.Hour, auditRunVerify, "cloud", nil},
+		{priya, 2 * time.Hour, auditReportEm, "weekly", nil},
+		{admin, time.Hour, auditLogin, "", nil},
+	} {
+		ev := store.Actor{Kind: store.ActorWeb, ID: a.who.ID, Name: a.who.Name, Role: a.who.Role}.Event(a.action, a.target, a.detail)
+		ev.At = now.Add(-a.ago)
+		if err := db.AppendAudit(context.Background(), ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

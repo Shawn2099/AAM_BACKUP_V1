@@ -14,25 +14,24 @@ import (
 	"aam/internal/watchdog"
 )
 
-// oraStatPage is a healthy /status body built from the anchors of web/templates/status.html: the strip
-// title, a green hero with rows hero rows, and strips strips of 30 day boxes each.
-func oraStatPage(rows, strips int) string {
+// oraStatPage is a healthy /status body built from the anchors of web/templates/status.html: a green hero,
+// rows hero rows, and the "This week" table with weekRows rows of 7 day cells each.
+func oraStatPage(rows, weekRows int) string {
 	var b strings.Builder
 	b.WriteString(`<!doctype html><html><body>`)
-	b.WriteString(`<section class="hero green" aria-labelledby="hero-title"><h1 id="hero-title">Status</h1><ul>`)
+	b.WriteString(`<section class="hero green" aria-labelledby="hero-title"><h1 id="hero-title">Status</h1></section><ul>`)
 	for i := 0; i < rows; i++ {
 		fmt.Fprintf(&b, `<li class="row green"><span class="row-label">Target %d</span>: <span class="row-text">OK</span></li>`, i)
 	}
-	b.WriteString(`</ul></section>`)
-	b.WriteString(`<h2 id="strip-title">Last 30 nights</h2>`)
-	for s := 0; s < strips; s++ {
-		b.WriteString(`<div class="strip"><div class="boxes">`)
-		for d := 0; d < 30; d++ {
-			fmt.Fprintf(&b, `<a class="box ok" href="/run?day=%d" title="day %d"><span class="sr-only">day %d</span></a>`, d, d, d)
+	b.WriteString(`</ul><h2 id="week-title">This week</h2><table>`)
+	for s := 0; s < weekRows; s++ {
+		fmt.Fprintf(&b, `<tr><th scope="row">Target %d</th>`, s)
+		for d := 0; d < 7; d++ {
+			fmt.Fprintf(&b, `<td><a href="/runs"><span class="dash-day">day %d</span></a></td>`, d)
 		}
-		b.WriteString(`</div></div>`)
+		b.WriteString(`</tr>`)
 	}
-	b.WriteString(`</body></html>`)
+	b.WriteString(`</table></body></html>`)
 	return b.String()
 }
 
@@ -52,16 +51,16 @@ func TestLBORA23StatusPage(t *testing.T) {
 	})
 
 	t.Run("fail_banner_shown", func(t *testing.T) {
-		body := strings.Replace(healthy, `<h2 id="strip-title">`,
-			`<div class="banner amber" role="status">Clock check failed</div><h2 id="strip-title">`, 1)
+		body := strings.Replace(healthy, `<h2 id="week-title">`,
+			`<div class="banner amber" role="status">Clock check failed</div><h2 id="week-title">`, 1)
 		c := CheckStatusPage(200, body, rows, strips)
 		oraWantVerdict(t, c, Fail)
 		oraWantEvidence(t, c, "1 banner(s) shown")
 	})
 
 	t.Run("fail_decision_prompt_shown", func(t *testing.T) {
-		body := strings.Replace(healthy, `<h2 id="strip-title">`,
-			`<article class="prompt">Decide the restore</article><h2 id="strip-title">`, 1)
+		body := strings.Replace(healthy, `<h2 id="week-title">`,
+			`<article class="prompt">Decide the restore</article><h2 id="week-title">`, 1)
 		c := CheckStatusPage(200, body, rows, strips)
 		oraWantVerdict(t, c, Fail)
 		oraWantEvidence(t, c, "1 decision prompt(s) shown")
@@ -80,25 +79,25 @@ func TestLBORA23StatusPage(t *testing.T) {
 		oraWantEvidence(t, c, "3 hero rows, want 4")
 	})
 
-	t.Run("fail_strip_count", func(t *testing.T) {
+	t.Run("fail_week_row_count", func(t *testing.T) {
 		c := CheckStatusPage(200, healthy, rows, strips+1)
 		oraWantVerdict(t, c, Fail)
-		oraWantEvidence(t, c, "2 strips, want 3")
+		oraWantEvidence(t, c, "2 week rows, want 3")
 	})
 
-	t.Run("fail_strip_box_count", func(t *testing.T) {
-		// One strip with a box missing: 59 boxes where 60 are expected.
-		body := strings.Replace(healthy, `<a class="box ok" href="/run?day=29" title="day 29"><span class="sr-only">day 29</span></a>`, "", 1)
+	t.Run("fail_week_day_count", func(t *testing.T) {
+		// One day cell missing: 13 where 14 are expected.
+		body := strings.Replace(healthy, `<td><a href="/runs"><span class="dash-day">day 6</span></a></td>`, "", 1)
 		c := CheckStatusPage(200, body, rows, strips)
 		oraWantVerdict(t, c, Fail)
-		oraWantEvidence(t, c, "59 strip boxes, want 60")
+		oraWantEvidence(t, c, "13 week days, want 14")
 	})
 
 	t.Run("fail_not_the_status_page", func(t *testing.T) {
-		body := strings.Replace(healthy, `<h2 id="strip-title">Last 30 nights</h2>`, "", 1)
+		body := strings.Replace(healthy, `<h2 id="week-title">This week</h2>`, "", 1)
 		c := CheckStatusPage(200, body, rows, strips)
 		oraWantVerdict(t, c, Fail)
-		oraWantEvidence(t, c, "no strip section")
+		oraWantEvidence(t, c, "no week section")
 	})
 }
 
@@ -110,7 +109,7 @@ func TestLBORA23TemplateAnchors(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := string(raw)
-	for _, anchor := range []string{statAnchorStrip, statAnchorRow, statAnchorStripRow, statAnchorStripBox, statAnchorBanner, statAnchorPrompt} {
+	for _, anchor := range []string{statAnchorWeek, statAnchorRow, statAnchorWeekRow, statAnchorWeekCell, statAnchorBanner, statAnchorPrompt} {
 		if !strings.Contains(src, anchor) {
 			t.Errorf("status.html has no %q", anchor)
 		}

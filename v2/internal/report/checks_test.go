@@ -11,7 +11,7 @@ import (
 )
 
 // The weekly full check now runs inside the backup on check nights and writes detail.full_check on the backup
-// row (P118, P120); weekly_audit rows come only from "Verify now". The last check of each year is the newer of
+// row (P118, P120); weekly_audit rows come only from "Verify Now". The last check of each year is the newer of
 // the two, and the badge rules read both.
 
 // checkBackup is a backup row of the cloud target carrying detail.full_check.

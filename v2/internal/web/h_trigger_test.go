@@ -15,7 +15,7 @@ package web
 //
 // Design this file assumes (the report lists each one):
 //   - The handler calls ServerDeps.Runner.Enqueue exactly once for a valid request, with
-//     runner.ManualRequest{Job: job, Target: target, Actor: "web:admin"}. The manual trigger is
+//     runner.ManualRequest{Job: job, Target: target, Actor: "web:Admin"}. The manual trigger is
 //     implied by the call (ManualRequest has no trigger field).
 //   - The handler checks, in this order: job is "backup" or "weekly_audit" (else 404), then the
 //     form field "target" is an enabled target with a job-table row for the job (else 400). Only
@@ -24,9 +24,9 @@ package web
 //   - ErrBusy (errors.Is) -> 409 message page with the text of 17 s6.10 step 4 and the naming-contract
 //     labels: job "backup" = "Backup", target "cloud" = "Cloud Backup" (03 s7.0).
 //   - Any other Enqueue error -> 500 (D-121 uses the same rule).
-//   - Success -> 303 Location "/status?done=run_now" (hdWantDone). The log line "enqueue" at INFO has
+//   - Success -> 303 Location "/status?done=run_now" (weekly_audit: "done=verify_now") (hdWantDone). The log line "enqueue" at INFO has
 //     job, target and actor (17 s9).
-//   - The runner's manual row carries the actor in detail_json ("actor": "web:admin"); the store has
+//   - The runner's manual row carries the actor in detail_json ("actor": "web:Admin"); the store has
 //     no actor column.
 //   - One manual Enqueue in fy mode writes one QUEUED row per pass (D-124): the rows of the call are
 //     exactly the RowIDs of the results. In whole_drive mode there is no FY, so the rows and passes
@@ -206,10 +206,14 @@ func htWantNoRun(t *testing.T, e *htE, job string) {
 }
 
 // htRunRows checks the rows of the one successful Enqueue call against the passes the real runner
-// returned (D-124): one row per pass, all QUEUED, trigger manual, actor web:admin, FY and pass order
+// returned (D-124): one row per pass, all QUEUED, trigger manual, actor web:Admin, FY and pass order
 // as the pass says, and no other row of job/target. It returns the passes.
-func htRunRows(t *testing.T, e *htE, job, target string) []runner.PassSpec {
+func htRunRows(t *testing.T, e *htE, job, target string, actor ...string) []runner.PassSpec {
 	t.Helper()
+	wantActor := "web:Admin"
+	if len(actor) > 0 {
+		wantActor = actor[0]
+	}
 	if len(e.rn.results) != 1 {
 		t.Fatalf("the runner answered %d times, want 1", len(e.rn.results))
 	}
@@ -239,8 +243,8 @@ func htRunRows(t *testing.T, e *htE, job, target string) []runner.PassSpec {
 		if r.Status != "QUEUED" || r.Trigger != "manual" {
 			t.Errorf("row %d status %q trigger %q, want QUEUED manual", id, r.Status, r.Trigger)
 		}
-		if got := htActor(t, r); got != "web:admin" {
-			t.Errorf("row %d actor %q, want web:admin", id, got)
+		if got := htActor(t, r); got != wantActor {
+			t.Errorf("row %d actor %q, want %s", id, got, wantActor)
 		}
 		gotPasses[fmt.Sprintf("%s/%d", r.FY, r.PassOrder)]++
 	}
@@ -275,7 +279,7 @@ func htWantEnqueueLog(t *testing.T, e *htE, job, target string) {
 		if !strings.Contains(line, "msg=enqueue") {
 			continue
 		}
-		for _, want := range []string{"level=INFO", "job=" + job, "target=" + target, "actor=web:admin"} {
+		for _, want := range []string{"level=INFO", "job=" + job, "target=" + target, "actor=web:Admin"} {
 			if !strings.Contains(line, want) {
 				t.Errorf("enqueue log line %q lacks %q", line, want)
 			}
@@ -305,7 +309,7 @@ func htWantCode(t *testing.T, rec *httptest.ResponseRecorder, want int) {
 	}
 }
 
-// WEB-601 cloud fy mode: 303 done=run_now; Enqueue called once with {backup, cloud, web:admin}; the
+// WEB-601 cloud fy mode: 303 done=run_now; Enqueue called once with {backup, cloud, web:Admin}; the
 // real runner's rows (one per pass, D-124) are manual and carry the actor; the current FY is a pass.
 // The sub-cases cover whole_drive (no FY, D-119) and nas when the NAS is configured.
 func TestWEB601_TriggerBackupOK(t *testing.T) {
@@ -314,7 +318,7 @@ func TestWEB601_TriggerBackupOK(t *testing.T) {
 		e := htEnv(t, cfg, srvNow)
 		rec := htPost(t, e, hdAdmin, "/trigger/backup", url.Values{"target": {"cloud"}})
 		hdWantDone(t, rec, "run_now")
-		htWantCall(t, e, runner.ManualRequest{Job: "backup", Target: "cloud", Actor: "web:admin"})
+		htWantCall(t, e, runner.ManualRequest{Job: "backup", Target: "cloud", Actor: "web:Admin"})
 		passes := htRunRows(t, e, "backup", "cloud")
 		// D-124: the previous FY is active in this fixture, so its pass gets its own row too.
 		for _, fy := range []string{vwFY, hdPrev} {
@@ -330,7 +334,7 @@ func TestWEB601_TriggerBackupOK(t *testing.T) {
 		e := htEnv(t, cfg, srvNow)
 		rec := htPost(t, e, hdAdmin, "/trigger/backup", url.Values{"target": {"cloud"}})
 		hdWantDone(t, rec, "run_now")
-		htWantCall(t, e, runner.ManualRequest{Job: "backup", Target: "cloud", Actor: "web:admin"})
+		htWantCall(t, e, runner.ManualRequest{Job: "backup", Target: "cloud", Actor: "web:Admin"})
 		passes := htRunRows(t, e, "backup", "cloud")
 		for _, p := range passes {
 			if p.FY != "" {
@@ -349,30 +353,36 @@ func TestWEB601_TriggerBackupOK(t *testing.T) {
 		e := htEnv(t, cfg, srvNow)
 		rec := htPost(t, e, hdAdmin, "/trigger/backup", url.Values{"target": {"nas"}})
 		hdWantDone(t, rec, "run_now")
-		htWantCall(t, e, runner.ManualRequest{Job: "backup", Target: "nas", Actor: "web:admin"})
+		htWantCall(t, e, runner.ManualRequest{Job: "backup", Target: "nas", Actor: "web:Admin"})
 		htRunRows(t, e, "backup", "nas")
 	})
 }
 
-// WEB-601 admin-only (sub-case of the row; WEB-211 covers the same matrix on the probe table):
-// none -> 303 login, viewer -> 403, admin-stale -> 303 reauth. Nothing is enqueued in any case.
-func TestWEB601_TriggerAdminOnly(t *testing.T) {
-	cells := []struct {
-		name string
-		sess hdSess
-		want srvCell
+// WEB-601 roles (owner 2026-12-05): no session -> 303 login and nothing is enqueued. A User and an Admin with an
+// old login both start the run, and the actor names the role that did it.
+func TestWEB601_TriggerRoles(t *testing.T) {
+	t.Run("none", func(t *testing.T) {
+		cfg, _ := hstConfig(t, "fy", false)
+		e := htEnv(t, cfg, srvNow)
+		rec := htPost(t, e, hdNone, "/trigger/backup", url.Values{"target": {"cloud"}})
+		srvCheckCell(t, rec, srvLoginPOST, http.MethodPost, "/trigger/backup")
+		htWantNoRun(t, e, "backup")
+	})
+	for _, c := range []struct {
+		name  string
+		sess  hdSess
+		actor string
 	}{
-		{"none", hdNone, srvLoginPOST},
-		{"viewer", hdViewer, srvForbidden},
-		{"admin-stale", hdStale, srvReauth},
-	}
-	for _, c := range cells {
+		{"user", hdViewer, "web:User"},
+		{"admin-stale", hdStale, "web:Admin"},
+	} {
 		t.Run(c.name, func(t *testing.T) {
 			cfg, _ := hstConfig(t, "fy", false)
 			e := htEnv(t, cfg, srvNow)
 			rec := htPost(t, e, c.sess, "/trigger/backup", url.Values{"target": {"cloud"}})
-			srvCheckCell(t, rec, c.want, http.MethodPost, "/trigger/backup")
-			htWantNoRun(t, e, "backup")
+			hdWantDone(t, rec, "run_now")
+			htWantCall(t, e, runner.ManualRequest{Job: "backup", Target: "cloud", Actor: c.actor})
+			htRunRows(t, e, "backup", "cloud", c.actor)
 		})
 	}
 }
@@ -389,17 +399,19 @@ func TestWEB601_TriggerCrossOrigin(t *testing.T) {
 		{"origin-evil", map[string]string{"Origin": "https://evil.example", "Content-Type": form}},
 	}
 	for _, v := range variants {
-		t.Run(v.name, func(t *testing.T) {
-			cfg, _ := hstConfig(t, "fy", false)
-			e := htEnv(t, cfg, srvNow)
-			rec := hdDo(t, e.hdE, hdAdmin, http.MethodPost, "/trigger/backup", v.hdr,
-				url.Values{"target": {"cloud"}}.Encode())
-			srvCheckCell(t, rec, srvCell{code: http.StatusForbidden}, http.MethodPost, "/trigger/backup")
-			if got := rec.Header().Get("Set-Cookie"); got != "" {
-				t.Errorf("Set-Cookie %q on a rejected request", got)
-			}
-			htWantNoRun(t, e, "backup")
-		})
+		for _, sess := range []hdSess{hdAdmin, hdViewer} {
+			t.Run(v.name, func(t *testing.T) {
+				cfg, _ := hstConfig(t, "fy", false)
+				e := htEnv(t, cfg, srvNow)
+				rec := hdDo(t, e.hdE, sess, http.MethodPost, "/trigger/backup", v.hdr,
+					url.Values{"target": {"cloud"}}.Encode())
+				srvCheckCell(t, rec, srvCell{code: http.StatusForbidden}, http.MethodPost, "/trigger/backup")
+				if got := rec.Header().Get("Set-Cookie"); got != "" {
+					t.Errorf("Set-Cookie %q on a rejected request", got)
+				}
+				htWantNoRun(t, e, "backup")
+			})
+		}
 	}
 }
 

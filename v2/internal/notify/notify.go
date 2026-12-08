@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"strings"
 	"sync"
@@ -138,6 +139,7 @@ type ReportMail struct {
 
 // ReportResult carries the SMTP outcome of SendReport.
 type ReportResult struct {
+	Recipients   int // the number of addresses the email was for
 	Outcome      string
 	SMTPCode     int
 	AuthRejected bool
@@ -443,7 +445,7 @@ func (n *Notifier) closeMatchingForRun(ctx context.Context, run store.Run, info 
 		if inc.FY != "" && !status.SameYear(inc.FY, run.FY, out.WholeFolder) && !isTargetGuard {
 			continue
 		}
-		// weekly_audit rows ("Verify now") close audit incidents per occurrence (AuditEnd); a backup row closes
+		// weekly_audit rows ("Verify Now") close audit incidents per occurrence (AuditEnd); a backup row closes
 		// them per pass through ClosesIncident.
 		if inc.Class == "audit" && run.Job != "backup" {
 			continue
@@ -691,6 +693,29 @@ func (n *Notifier) raiseWithFollowup(ctx context.Context, ev Event, job, runStat
 	}
 	key := IncidentKey(f.Class, keyTarget, keyFY, ev.Code, ev.Extra)
 
+	vars := maps.Clone(ev.Vars)
+	if vars == nil {
+		vars = map[string]string{}
+	}
+	var rows []store.Run
+	if ev.Target != "" {
+		t := ev.Target
+		var err error
+		if rows, err = n.d.DB.ListRuns(ctx, store.RunFilter{Target: &t, Limit: 200}); err != nil {
+			return err
+		}
+	}
+	if ev.RunID != nil {
+		if run, err := n.d.DB.GetRun(ctx, *ev.RunID); err == nil {
+			for k, v := range RunVars(run, ev.Code, n.cfg()) {
+				if vars[k] == "" && k == "free" {
+					vars[k] = v
+				}
+			}
+		}
+	}
+	FillVars(vars, ev.Code, n.cfg(), ev.Target, ev.FY, rows)
+	ev.Vars = vars
 	varsJSON, _ := json.Marshal(ev.Vars)
 	now := n.now()
 
@@ -1174,6 +1199,7 @@ func (n *Notifier) SendReport(ctx context.Context, r ReportMail) (ReportResult, 
 		return ReportResult{Outcome: string(mail.FAILED_PERM), Err: "nil config"}, nil
 	}
 	to := Recipients(cfg, "reports")
+	recipients := len(to)
 	if len(to) == 0 {
 		return ReportResult{Outcome: string(mail.NO_RECIPIENTS)}, nil
 	}
@@ -1196,6 +1222,7 @@ func (n *Notifier) SendReport(ctx context.Context, r ReportMail) (ReportResult, 
 	n.recordMailResult(ctx, nil, "REPORT", "reports", r.Subject, &r.RunID, res)
 	n.updateBannerFromResult(ctx, res)
 	return ReportResult{
+		Recipients:   recipients,
 		Outcome:      string(res.Outcome),
 		SMTPCode:     res.SMTPCode,
 		AuthRejected: res.AuthRejected,

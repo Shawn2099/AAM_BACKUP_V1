@@ -4,7 +4,7 @@ package schedule
 // schedule ("daily HH:MM", ...), the word "manual" or the word "off":
 //
 //   - scheduled: backed up on its schedule; the weekly full check runs on its check night.
-//   - manual: never queued by the scheduler and never MISSED; Run now and Verify now work, and the first Run now
+//   - manual: never queued by the scheduler and never MISSED; Run now and Verify Now work, and the first Run now
 //     does the full check when the last one is 7 or more days old.
 //   - off: the destination is disabled: no backups, no checks, no MISSED rows or missed mails. The weekly report
 //     says it is off and since when.
@@ -38,7 +38,7 @@ func DestModeOf(spec string) DestMode {
 	return ModeScheduled
 }
 
-// Runs reports whether the destination may run at all (Run now, Verify now, scheduled backups): every mode but
+// Runs reports whether the destination may run at all (Run now, Verify Now, scheduled backups): every mode but
 // off.
 func (m DestMode) Runs() bool { return m != ModeOff }
 

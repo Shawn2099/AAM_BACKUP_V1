@@ -284,7 +284,7 @@ func TestI2_NASTable(t *testing.T) {
 			r.in.Cfg.NAS.WOL.Enabled = false
 			r.fw.ScriptDial(testNASDial, false)
 		}, setup.CheckFail, "did not find the NAS"},
-		// "Check now" connects without waking the NAS: a Wake-on-LAN NAS that sleeps in the day is no failure.
+		// "Check Now" connects without waking the NAS: a Wake-on-LAN NAS that sleeps in the day is no failure.
 		{"server asleep, wake-up on", func(r *chkRig) { r.fw.ScriptDial(testNASDial, false) }, setup.CheckWarn, "The NAS can be asleep"},
 		// The dashboard has no Windows user to name: no "tested as" sentence, and no WARN for it.
 		{"no NAS user, no Windows user", func(r *chkRig) {

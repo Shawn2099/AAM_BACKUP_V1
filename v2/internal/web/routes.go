@@ -22,35 +22,50 @@ func routeTable(d ServerDeps) []route {
 	}
 	login := newLoginGate(password.Verify, time.Sleep, log)
 
+	failed := &failedLogins{}
+	users := &usersHandlers{d: d}
+
 	return []route{
 		{Pattern: "GET /health", Access: accessPublic, Handler: healthHandler(d)},
 		{Pattern: "GET /static/app.css", Access: accessPublic, Handler: staticCSSHandler()},
+		{Pattern: "GET /static/favicon.svg", Access: accessPublic, Handler: faviconHandler()},
 
 		// GET /{$}: the root only. A plain "GET /" would also catch unknown paths.
 		{Pattern: "GET /{$}", Access: accessViewer, Handler: http.HandlerFunc(rootRedirect)},
 
-		{Pattern: "GET /login", Access: accessPublic, Handler: loginPageHandler()},
-		{Pattern: "POST /login", Access: accessPublic, Handler: loginSubmitHandler(d, login)},
-		{Pattern: "POST /logout", Access: accessViewer, Handler: logoutHandler(d)},
+		{Pattern: "GET /login", Access: accessPublic, Handler: loginPageHandler(d)},
+		{Pattern: "POST /login", Access: accessPublic, Handler: loginSubmitHandler(d, login, failed)},
+		{Pattern: "POST /logout", Access: accessAccount, Handler: logoutHandler(d)},
+		{Pattern: "GET /users", Access: accessAdminFresh, Handler: users.page()},
+		{Pattern: "POST /users/add", Access: accessAdminFresh, Handler: users.add()},
+		{Pattern: "GET /users/{id}/{action}", Access: accessAdminFresh, Handler: users.actionPage()},
+		{Pattern: "POST /users/{id}/{action}", Access: accessAdminFresh, Handler: users.actionPost()},
+		{Pattern: "GET /audit", Access: accessAdmin, Handler: auditHandler(d)},
 
-		{Pattern: "GET /status", Access: accessViewer, Handler: statusHandler(d)},                           // M5-C09
-		{Pattern: "GET /runs", Access: accessViewer, Handler: runsHandler(d)},                               // M5-C09
-		{Pattern: "GET /runs/{id}", Access: accessViewer, Handler: runDetailHandler(d)},                     // M5-C09
-		{Pattern: "GET /decisions", Access: accessViewer, Handler: decisionsPageHandler(d)},                 // M5-C10
-		{Pattern: "POST /decisions", Access: accessAdminFresh, Handler: decisionsPostHandler(d)},            // M5-C10
-		{Pattern: "POST /trigger/{job}", Access: accessAdminFresh, Handler: triggerHandler(d)},              // M5-C11
-		{Pattern: "GET /settings", Access: accessAdminFresh, Handler: settingsPageHandler(d)},               // M5-C12
-		{Pattern: "POST /settings", Access: accessAdminFresh, Handler: settingsSaveHandler(d)},              // M5-C12
-		{Pattern: "POST /settings/secret", Access: accessAdminFresh, Handler: settingsSecretHandler(d)},     // M5-C12
-		{Pattern: "POST /settings/password", Access: accessAdminFresh, Handler: settingsPasswordHandler(d)}, // M5-C12
-		{Pattern: "POST /settings/restart", Access: accessAdminFresh, Handler: restartHandler(d)},           // M5-C13
-		{Pattern: "GET /settings/folder", Access: accessAdminFresh, Handler: folderPageHandler(d)},          // U2: folders only
-		{Pattern: "POST /settings/check", Access: accessAdminFresh, Handler: checkNowHandler(d)},            // U2
-		{Pattern: "POST /settings/testmail", Access: accessAdminFresh, Handler: testMailHandler(d)},         // U2
-		{Pattern: "GET /settings/restarting", Access: accessViewer, Handler: restartingHandler(d)},          // R1: text only
-		{Pattern: "GET /restore", Access: accessViewer, Handler: restoreHandler(d)},                         // M5-C13
-		{Pattern: "GET /reports", Access: accessViewer, Handler: reportsHandler(d)},                         // M5-C13
-		{Pattern: "GET /reports/{kind}/{file}", Access: accessViewer, Handler: reportDownloadHandler(d)},    // M6-C16
+		{Pattern: "GET /report-email/{kind}", Access: accessViewer, Handler: reportEmailPageHandler(d)},
+		{Pattern: "POST /report-email/{kind}", Access: accessViewer, Handler: reportEmailPostHandler(d)},
+
+		{Pattern: "GET /account", Access: accessAccount, Handler: accountPageHandler()},
+		{Pattern: "POST /account/password", Access: accessAccount, Handler: accountPasswordHandler(d, login)},
+
+		{Pattern: "GET /status", Access: accessViewer, Handler: statusHandler(d)},            // M5-C09
+		{Pattern: "GET /runs", Access: accessViewer, Handler: runsHandler(d)},                // M5-C09
+		{Pattern: "GET /runs/{id}", Access: accessViewer, Handler: runDetailHandler(d)},      // M5-C09
+		{Pattern: "GET /decisions", Access: accessViewer, Handler: decisionsPageHandler(d)},  // M5-C10
+		{Pattern: "POST /decisions", Access: accessViewer, Handler: decisionsPostHandler(d)}, // M5-C10; fresh login checked inside
+		{Pattern: "GET /decisions/confirm", Access: accessViewer, Handler: decisionConfirmHandler(d)},
+		{Pattern: "POST /trigger/{job}", Access: accessViewer, Handler: triggerHandler(d)},               // M5-C11
+		{Pattern: "GET /settings", Access: accessAdminFresh, Handler: settingsPageHandler(d)},            // M5-C12
+		{Pattern: "POST /settings", Access: accessAdminFresh, Handler: settingsSaveHandler(d)},           // M5-C12
+		{Pattern: "POST /settings/secret", Access: accessAdminFresh, Handler: settingsSecretHandler(d)},  // M5-C12
+		{Pattern: "POST /settings/restart", Access: accessAdminFresh, Handler: restartHandler(d)},        // M5-C13
+		{Pattern: "GET /settings/folder", Access: accessAdminFresh, Handler: folderPageHandler(d)},       // U2: folders only
+		{Pattern: "POST /settings/check", Access: accessAdminFresh, Handler: checkNowHandler(d)},         // U2
+		{Pattern: "POST /settings/testmail", Access: accessAdminFresh, Handler: testMailHandler(d)},      // U2
+		{Pattern: "GET /settings/restarting", Access: accessAdmin, Handler: restartingHandler(d)},        // R1: text only
+		{Pattern: "GET /restore", Access: accessAdmin, Handler: restoreHandler(d)},                       // M5-C13
+		{Pattern: "GET /reports", Access: accessViewer, Handler: reportsHandler(d)},                      // M5-C13
+		{Pattern: "GET /reports/{kind}/{file}", Access: accessViewer, Handler: reportDownloadHandler(d)}, // M6-C16
 	}
 }
 
@@ -68,6 +83,7 @@ func logoutHandler(d ServerDeps) http.Handler {
 		c, err := r.Cookie(sessionCookieName)
 		claims, ok := r.Context().Value(claimsCtxKey{}).(sessionClaims)
 		if err == nil && ok && d.Store != nil {
+			audit(r.Context(), d.Store, log, actorOf(r), auditLogout, "", nil)
 			if err := revokeSession(r.Context(), d.Store, c.Value, claims.Issued, now()); err != nil {
 				log.Error("logout", "err", err.Error())
 			}

@@ -482,5 +482,5 @@ func (s *Scheduler) logIgnoredAuditKey(cfg *config.Config) {
 		return
 	}
 	s.d.Log.Warn("weekly_audit_schedule_ignored", applog.KeyEvent, applog.EvTick, "value", v,
-		"why", "jobs.weekly_audit is ignored: the weekly full check runs inside the backup on check nights; Verify now runs the check on demand")
+		"why", "jobs.weekly_audit is ignored: the weekly full check runs inside the backup on check nights; Verify Now runs the check on demand")
 }

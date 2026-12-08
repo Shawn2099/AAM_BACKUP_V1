@@ -38,7 +38,7 @@ func settingsSecretHandler(d ServerDeps) http.Handler {
 				Title:    "AAM Backup could not read the form",
 				Lines:    []string{"Reload the settings page. Then try again."},
 				LinkHref: "/settings",
-				LinkText: "Back to settings",
+				LinkText: "Back To Settings",
 			})
 			return
 		}
@@ -61,13 +61,13 @@ func settingsSecretHandler(d ServerDeps) http.Handler {
 				Title:    "AAM Backup cannot set this item here",
 				Lines:    []string{"This page sets only the Gmail app password, the NAS password and the Google Cloud key."},
 				LinkHref: "/settings",
-				LinkText: "Back to settings",
+				LinkText: "Back To Settings",
 			})
 			return
 		}
 		if err != nil {
 			// The error text of the store names no value; the secret itself is not logged.
-			log.Error("secret_save_failed", "name", name, "actor", settingsActor, "err", err.Error())
+			log.Error("secret_save_failed", "name", name, "actor", actorString(r), "err", err.Error())
 			writeMessage(w, message{
 				Code:  http.StatusInternalServerError,
 				Title: "AAM Backup could not save the password",
@@ -82,7 +82,8 @@ func settingsSecretHandler(d ServerDeps) http.Handler {
 			})
 			return
 		}
-		log.Info("secret_set", "name", name, "actor", settingsActor)
+		log.Info("secret_set", "name", name, "actor", actorString(r))
+		audit(r.Context(), d.Store, log, actorOf(r), auditSecret, name, nil)
 		if d.SecretSaved != nil {
 			d.SecretSaved()
 		}
@@ -127,7 +128,10 @@ func saveSMTPSecret(d ServerDeps, raw string) (secretOutcome, error) {
 // saveNASSecret stores the NAS password exactly as typed: 1 to 256 characters, no control characters.
 func saveNASSecret(d ServerDeps, raw string) (secretOutcome, error) {
 	if err := secrets.ValidateNASPassword(raw); err != nil {
-		return secretOutcome{refused: "The NAS password is not valid: " + err.Error() + "."}, nil
+		if raw == "" {
+			return secretOutcome{refused: "Type the NAS password."}, nil
+		}
+		return secretOutcome{refused: "AAM Backup cannot use this NAS password. Type it again."}, nil
 	}
 	if len(raw) > password.PasswordMaxLength {
 		return secretOutcome{refused: "The NAS password is too long."}, nil
@@ -155,7 +159,7 @@ func saveGCSSecret(d ServerDeps, r *http.Request) (secretOutcome, error) {
 	}
 	email, err := secrets.ValidateGCSKey(data)
 	if err != nil {
-		return secretOutcome{refused: err.Error() + "."}, nil
+		return secretOutcome{refused: "This file is not a Google Cloud key file. Choose the .json key file that support gave you."}, nil
 	}
 	if _, err := d.Secrets.Set(secrets.NameGCSKeyJSON, data); err != nil {
 		return secretOutcome{}, err

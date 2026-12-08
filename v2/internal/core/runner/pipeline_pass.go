@@ -725,7 +725,7 @@ func (b *backupRun) fullCheckHistory(ctx context.Context, row store.Run) ([]veri
 
 // lastFinishedCheck is when the last finished full check of row's destination and year happened (P165,
 // verify.NewestFinishedCheck), or nil when none is recorded: the full checks of the newest 20 earlier backup
-// rows (scheduled and manual alike, at their scheduled_for) and the newest finished "Verify now" (VERIFIED or
+// rows (scheduled and manual alike, at their scheduled_for) and the newest finished "Verify Now" (VERIFIED or
 // AUDIT_FAILED, at its end). An unreadable history gives nil, so the check runs rather than being skipped.
 func (b *backupRun) lastFinishedCheck(ctx context.Context, row store.Run) *time.Time {
 	var recs []verify.FullCheckRecord

@@ -1,7 +1,8 @@
 package web
 
-// Session cookie: stateless HMAC-SHA256 token, pure encode/verify with `now` passed in (17 s5.1, s6.4).
-// The cookie is valid only while the password fingerprint it was issued under still matches (WEB-104).
+// Session cookie: HMAC-SHA256 token over the user id, the user's epoch, the issue time and the time of the last
+// password login (17 s5.1, s6.4, P281). The role and the name are not in the cookie: the gate loads the user row
+// on every request, so a removed user, or one whose password was reset (new epoch), is logged out at once.
 
 import (
 	"crypto/hmac"
@@ -15,18 +16,19 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"aam/internal/password"
+	"aam/internal/store"
 )
 
 const (
 	sessionCookieName = "aam_s"
-	sessionVersion    = "v1"
-	roleAdmin         = "admin"
-	roleViewer        = "viewer"
+	sessionVersion    = "v2"
+	roleAdmin         = store.RoleAdmin
+	roleViewer        = store.RoleUser // the second role, shown as "User"
 
 	// SessionMaxAge is the hard lifetime of a cookie, measured from issued (17 s6.4).
 	SessionMaxAge = 12 * time.Hour
-	// AdminFreshness is how long after an admin login the admin routes stay open (17 s6.4).
+	// AdminFreshness is how long after a password login the pages and actions that need a fresh login stay open
+	// (17 s6.4).
 	AdminFreshness = 30 * time.Minute
 
 	// sessionFutureSkew is how far issued may lie in the future before the cookie counts as a clock-moved-back case.
@@ -35,52 +37,50 @@ const (
 	nextMaxBytes = 512
 )
 
-// sessionClaims is the decoded cookie payload (17 s6.4).
+// sessionClaims is the decoded cookie payload, plus what the gate reads from the user row.
 type sessionClaims struct {
-	Role      string // roleAdmin or roleViewer
-	Issued    int64  // unix seconds of issue (login time)
-	AdminUnix int64  // unix seconds of the last admin login; 0 for viewer
-	FP        string // password.Fingerprint(adminHash, viewerHash) at issue time
+	UserID int64
+	Epoch  int64
+	Issued int64 // unix seconds of issue
+	PwUnix int64 // unix seconds of the last password login
+
+	// From the user row, not from the cookie.
+	Name       string
+	Role       string // roleAdmin or roleViewer
+	MustChange bool
 }
 
-// encodeSession returns "v1.<role>.<issued>.<admin_unix>.<fp>.<mac>" (17 s6.4).
+// encodeSession returns "v2.<user>.<epoch>.<issued>.<password_unix>.<mac>".
 // The session key is used directly as the HMAC key, with no derivation.
 func encodeSession(key []byte, c sessionClaims) string {
 	payload := strings.Join([]string{
 		sessionVersion,
-		c.Role,
+		strconv.FormatInt(c.UserID, 10),
+		strconv.FormatInt(c.Epoch, 10),
 		strconv.FormatInt(c.Issued, 10),
-		strconv.FormatInt(c.AdminUnix, 10),
-		c.FP,
+		strconv.FormatInt(c.PwUnix, 10),
 	}, ".")
 	return payload + "." + sessionMAC(key, payload)
 }
 
-// decodeSession verifies a cookie value at time now (17 s6.4 verify steps 1-5).
-// ok=false means "invalid" (none of the claims are trusted). Every failure gives the same answer.
-func decodeSession(value string, key []byte, adminHash, viewerHash string, now time.Time) (sessionClaims, bool) {
+// decodeSession verifies a cookie value at time now (17 s6.4 verify steps). ok=false means "invalid" (none of
+// the claims are trusted). Every failure gives the same answer. It does not look at the user row.
+func decodeSession(value string, key []byte, now time.Time) (sessionClaims, bool) {
 	// Step 1: shape and parse.
 	parts := strings.Split(value, ".")
 	if len(parts) != 6 || parts[0] != sessionVersion {
 		return sessionClaims{}, false
 	}
-	role := parts[1]
-	if role != roleAdmin && role != roleViewer {
-		return sessionClaims{}, false
+	var n [4]int64
+	for i := range n {
+		v, ok := parseClaimInt(parts[i+1])
+		if !ok {
+			return sessionClaims{}, false
+		}
+		n[i] = v
 	}
-	issued, ok := parseClaimInt(parts[2])
-	if !ok {
-		return sessionClaims{}, false
-	}
-	adminUnix, ok := parseClaimInt(parts[3])
-	if !ok {
-		return sessionClaims{}, false
-	}
-	fp := parts[4]
-	if !validFingerprint(fp) {
-		return sessionClaims{}, false
-	}
-	if len(key) == 0 {
+	c := sessionClaims{UserID: n[0], Epoch: n[1], Issued: n[2], PwUnix: n[3]}
+	if len(key) == 0 || c.UserID == 0 {
 		return sessionClaims{}, false
 	}
 
@@ -90,42 +90,21 @@ func decodeSession(value string, key []byte, adminHash, viewerHash string, now t
 		return sessionClaims{}, false
 	}
 
-	// Step 3: the password fingerprint must still match the current hashes.
-	if fp != password.Fingerprint(adminHash, viewerHash) {
-		return sessionClaims{}, false
-	}
-
-	// Step 4: lifetime, and no issue time far in the future.
+	// Step 3: lifetime, no issue time far in the future, and no password login after the issue.
 	nowSec := now.Unix()
-	if nowSec-issued >= int64(SessionMaxAge/time.Second) {
+	if nowSec-c.Issued >= int64(SessionMaxAge/time.Second) {
 		return sessionClaims{}, false
 	}
-	if issued > nowSec+int64(sessionFutureSkew/time.Second) {
+	if c.Issued > nowSec+int64(sessionFutureSkew/time.Second) || c.PwUnix > c.Issued {
 		return sessionClaims{}, false
 	}
-
-	// Step 5: role and admin_unix must agree.
-	switch role {
-	case roleViewer:
-		if adminUnix != 0 {
-			return sessionClaims{}, false
-		}
-	case roleAdmin:
-		if adminUnix > issued {
-			return sessionClaims{}, false
-		}
-	}
-
-	return sessionClaims{Role: role, Issued: issued, AdminUnix: adminUnix, FP: fp}, true
+	return c, true
 }
 
-// fresh reports whether an admin session is inside AdminFreshness at now (17 s6.4).
-// Exactly AdminFreshness old is stale. A viewer session is never fresh.
+// fresh reports whether the last password login is inside AdminFreshness at now (17 s6.4).
+// Exactly AdminFreshness old is stale.
 func (c sessionClaims) fresh(now time.Time) bool {
-	if c.Role != roleAdmin {
-		return false
-	}
-	return now.Unix()-c.AdminUnix < int64(AdminFreshness/time.Second)
+	return now.Unix()-c.PwUnix < int64(AdminFreshness/time.Second)
 }
 
 // safeNext returns raw when it is an accepted `next` target (17 s6.6), else "/status".
@@ -175,20 +154,6 @@ func parseClaimInt(s string) (int64, bool) {
 		return 0, false
 	}
 	return v, true
-}
-
-// validFingerprint reports whether fp is exactly 16 lowercase hex characters.
-func validFingerprint(fp string) bool {
-	if len(fp) != 16 {
-		return false
-	}
-	for i := 0; i < len(fp); i++ {
-		c := fp[i]
-		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
-			return false
-		}
-	}
-	return true
 }
 
 // nextTargetOK applies the 17 s6.6 rules. The decoded form is checked too, so an escaped

@@ -25,7 +25,7 @@ package web
 // output as rendered. Helpers use the hst prefix. Shared fixtures: srvEnv, srvReq, srvSessViewer,
 // tlsLogger, attBaseline, attInc, attIncident, attPtr, attOldInstall, vwIST, vwFY, vwFaultTitle.
 //
-// Clock: srvNow = 2027-01-15 08:00 UTC = 13:30 IST, so "Last updated 13:30:00" and the install
+// Clock: srvNow = 2027-01-15 08:00 UTC = 13:30 IST, so "Last Updated 13:30:00" and the install
 // 48 h earlier is 13 Jan 2027 in IST.
 // ---------------------------------------------------------------------------
 
@@ -49,6 +49,7 @@ import (
 	"aam/internal/core/faults"
 	"aam/internal/core/sched"
 	"aam/internal/core/status"
+	"aam/internal/notify"
 	"aam/internal/store"
 	"aam/internal/testsupport/tempenv"
 )
@@ -344,10 +345,10 @@ func TestWEB707_StatusSectionOrder(t *testing.T) {
 	e.setSetting(t, store.KeyMailBanner, `{"code":"AAM-MAIL-02","since":"2027-01-14T08:00:00Z"}`)
 	hstGoodRuns(t, env)
 	attAddRun(t, env, attRun{vwRun: vwRun{
-		Status: "BLOCKED", Reason: "target", Fault: faults.CodeDST10, Started: srvNow.Add(-2 * time.Hour),
-		Detail: `{"verdicts":[{"guard":"TARGET","code":"AAM-DST-10","metrics":{}}]}`,
+		Status: "BLOCKED", Reason: "target", Fault: faults.CodeDST09, Started: srvNow.Add(-2 * time.Hour),
+		Detail: `{"verdicts":[{"guard":"TARGET","code":"AAM-DST-09","metrics":{}}]}`,
 	}})
-	attIncident(t, env, attInc("blocked", "ACTION", faults.CodeDST10, "cloud", "", "TARGET"))
+	attIncident(t, env, attInc("blocked", "ACTION", faults.CodeDST09, "cloud", "", "TARGET"))
 	hstAddRun(t, env, hstRun{
 		Target: "nas", Status: string(status.Running), Phase: "transfer", Started: srvNow.Add(-10 * time.Minute),
 		Detail: `{"progress":{"bytes":1073741824,"total_bytes":4294967296,"transfers":12,"total_transfers":40,"updated_at":"2027-01-15T07:50:00Z"}}`,
@@ -358,11 +359,11 @@ func TestWEB707_StatusSectionOrder(t *testing.T) {
 	body := rec.Body.String()
 	order := []string{
 		"AAM Backup could not send email since",
-		"Am I protected?",
-		"Use this destination",
+		`id="hero-title"`,
+		"Use This Destination",
 		"Copying",
 		`href="/runs?target=cloud"`,
-		"Last updated",
+		"Last Updated",
 	}
 	last := -1
 	for _, part := range order {
@@ -395,7 +396,7 @@ func TestWEB708_StatusSnapshotWiring(t *testing.T) {
 		attIncident(t, e.env, attInc("blocked", "ACTION", faults.CodeSRC03, "cloud", hstPrevFY, "G1"))
 		rec := hstGet(t, e, "/status")
 		hstWantCode(t, rec, "/status", http.StatusOK)
-		hstWantContains(t, rec.Body.String(), "Stop backing up this folder (keep the backup)", src+`\`+hstPrevFY)
+		hstWantContains(t, rec.Body.String(), "Stop Backing Up This Folder (Keep The Backup)", src+`\`+hstPrevFY)
 	})
 
 	t.Run("first_use_writes_fy_state", func(t *testing.T) {
@@ -416,8 +417,8 @@ func TestWEB708_StatusSnapshotWiring(t *testing.T) {
 		rec := hstGet(t, e, "/status")
 		hstWantCode(t, rec, "/status", http.StatusOK)
 		hstWantContains(t, rec.Body.String(), "FY25-26: AAM Backup does not back up this folder. Someone copies old years by hand.")
-		hstWantAbsent(t, rec.Body.String(), "backup kept", "Whole drive")
-		hstWantAbsent(t, rec.Body.String(), "FY25-26 (last year)")
+		hstWantAbsent(t, rec.Body.String(), "backup kept", "Whole Drive")
+		hstWantAbsent(t, rec.Body.String(), "FY25-26 (Last Year)")
 		if got, _ := hstSetting(t, e.env, store.KeyFYState("cloud", hstPrevFY)); got != "retired" {
 			t.Errorf("fy_state:cloud:%s = %q, want retired written by the install floor", hstPrevFY, got)
 		}
@@ -491,7 +492,7 @@ func TestWEB709_RunsList(t *testing.T) {
 		t.Errorf("runs list ids: got %d ids %v..., want the newest 200 newest first (first %d, last %d)",
 			len(got), hstFirstN(got, 3), want[0], want[len(want)-1])
 	}
-	hstWantContains(t, body, "Weekly check", "Failed", vwFaultTitle(t, faults.CodeSRC02), vwFY, "Scheduled")
+	hstWantContains(t, body, "Weekly Check", "Failed", vwFaultTitle(t, faults.CodeSRC02), vwFY, "Date And Time")
 	if refresh := hstRefreshContents(body); len(refresh) != 0 {
 		t.Errorf("runs list has refresh tags %v, want none (s6.8)", refresh)
 	}
@@ -503,6 +504,54 @@ func hstFirstN(ids []int64, n int) []int64 {
 		return ids
 	}
 	return ids[:n]
+}
+
+// A missed backup is written later than its planned time, so its id is higher than that of a later
+// backup. The list is ordered by the time shown, not by id.
+func TestWEB709_RunsListOrderByShownTime(t *testing.T) {
+	cfg, _ := hstConfig(t, "fy", true)
+	e := hstEnv(t, cfg, srvNow.Add(-48*time.Hour))
+	newer := hstAddRun(t, e.env, hstRun{Status: string(status.Success), Started: srvNow.Add(-time.Hour)})
+	older := hstAddRun(t, e.env, hstRun{Status: string(status.Success), Started: srvNow.Add(-3 * time.Hour)})
+
+	rec := hstGet(t, e, "/runs")
+	hstWantCode(t, rec, "/runs", http.StatusOK)
+	if got, want := hstRunLinks(rec.Body.String()), []int64{newer, older}; !reflect.DeepEqual(got, want) {
+		t.Errorf("runs list ids = %v, want %v (newest time first)", got, want)
+	}
+}
+
+// A message page shows the menu to a logged-in user only. A viewer gets no Settings entry.
+func TestMessagePageMenu(t *testing.T) {
+	cfg, _ := hstConfig(t, "fy", true)
+	e := hstEnv(t, cfg, srvNow.Add(-48*time.Hour))
+	const menu = `<nav aria-label="Main">`
+
+	rec := hstGet(t, e, "/runs/999")
+	hstWantCode(t, rec, "/runs/999", http.StatusNotFound)
+	body := rec.Body.String()
+	hstWantContains(t, body, menu, `href="/reports"`)
+	if strings.Contains(body, `href="/settings"`) || strings.Contains(body, `href="/restore"`) {
+		t.Error("a User got an Admin entry")
+	}
+
+	rec = e.do(t, srvReq{method: http.MethodGet, path: "/runs/999", sess: srvSessNone})
+	if loc := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/login") {
+		t.Errorf("GET /runs/999 without a session = %d %q, want 303 to /login", rec.Code, loc)
+	}
+	rec = e.do(t, srvReq{method: http.MethodGet, path: "/no-such-page", sess: srvSessNone})
+	if strings.Contains(rec.Body.String(), menu) {
+		t.Error("GET /no-such-page without a session shows the menu")
+	}
+}
+
+// The runs list ends with the version footer, like the dashboard.
+func TestRunsListFooter(t *testing.T) {
+	cfg, _ := hstConfig(t, "fy", true)
+	e := hstEnv(t, cfg, srvNow.Add(-48*time.Hour))
+	rec := hstGet(t, e, "/runs")
+	hstWantCode(t, rec, "/runs", http.StatusOK)
+	hstWantContains(t, rec.Body.String(), "AAM Backup "+buildinfo.Version, "Last Updated ")
 }
 
 // ---- WEB-710: runs list target filter ---------------------------------------
@@ -647,11 +696,15 @@ func TestWEB712_RunDetailContent(t *testing.T) {
 			"This backup started more than 5 minutes after its planned time",
 			"1234", "567", "8189", "4545", "6006", "7777", "1200", "Old Scans", "555",
 			"Ledger 2026.xlsx", "Cash Book.xls",
-			"4217", "web:admin",
+			"4217", ">Admin<",
 			`D:\Runs\r1`,
 		)
 		hstWantAbsent(t, body, "zzz-future-field", `href="D:`, "Deletes held back", "9317")
-		fr := faults.Render(faults.CodeRUN02, nil)
+		row, err := e.env.DB.GetRun(context.Background(), a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fr := faults.Render(faults.CodeRUN02, notify.RunVars(row, faults.CodeRUN02, e.env.Config))
 		hstWantContains(t, body, html.EscapeString(fr.What), html.EscapeString(fr.Risk))
 		for _, s := range fr.Steps {
 			hstWantContains(t, body, html.EscapeString(s))
@@ -665,7 +718,7 @@ func TestWEB712_RunDetailContent(t *testing.T) {
 	t.Run("unreadable_detail", func(t *testing.T) {
 		rec := hstGet(t, e, fmt.Sprintf("/runs/%d", c))
 		hstWantCode(t, rec, fmt.Sprintf("/runs/%d", c), http.StatusOK)
-		hstWantContains(t, rec.Body.String(), "AAM Backup could not read the details of this run.", vwFaultTitle(t, faults.CodeSRC02), status.Label(status.Failed, "", 0))
+		hstWantContains(t, rec.Body.String(), "AAM Backup could not read the details of this backup.", vwFaultTitle(t, faults.CodeSRC02), status.Label(status.Failed, "", 0))
 	})
 	t.Run("catch_up_note_boundary", func(t *testing.T) {
 		for _, id := range []int64{d, m} {
@@ -721,8 +774,8 @@ func TestWEB227_StatusAndRunRefreshTags(t *testing.T) {
 
 // ---- WEB-429: status page as a component -----------------------------------
 
-// WEB-429: GET /status (viewer) answers 200 with the hero, the open prompt, the version and 30 strip
-// boxes per enabled target, each linking to /runs?target=<t>. The cloud target block is an ACTION
+// WEB-429: GET /status (viewer) answers 200 with the hero, the open prompt, the version and 7 "This week"
+// cells per enabled target, each linking to /runs?target=<t>. The cloud target block is an ACTION
 // incident, so the hero is red (s6.7.1 "an open incident of kind ACTION raises the colour to red").
 // This replaces the skipped TestWEB429_StatusPageComponent in view_attention_test.go, whose
 // "Yes, but something needs your attention. Read the rows below." contradicts that rule.
@@ -732,25 +785,25 @@ func TestWEB429_StatusPageSeededComponent(t *testing.T) {
 	env := e.env
 	hstGoodRuns(t, env)
 	attAddRun(t, env, attRun{vwRun: vwRun{
-		Status: "BLOCKED", Reason: "target", Fault: faults.CodeDST10, Started: srvNow.Add(-2 * time.Hour),
-		Detail: `{"verdicts":[{"guard":"TARGET","code":"AAM-DST-10","metrics":{}}]}`,
+		Status: "BLOCKED", Reason: "target", Fault: faults.CodeDST09, Started: srvNow.Add(-2 * time.Hour),
+		Detail: `{"verdicts":[{"guard":"TARGET","code":"AAM-DST-09","metrics":{}}]}`,
 	}})
-	attIncident(t, env, attInc("blocked", "ACTION", faults.CodeDST10, "cloud", "", "TARGET"))
+	attIncident(t, env, attInc("blocked", "ACTION", faults.CodeDST09, "cloud", "", "TARGET"))
 
 	rec := hstGet(t, e, "/status")
 	hstWantCode(t, rec, "/status", http.StatusOK)
 	body := rec.Body.String()
 	hstWantContains(t, body,
-		"Am I protected?",
-		"No. You must do something. Read the rows below.",
-		"Use this destination",
-		"Last updated 13:30:00",
+		`<section class="hero red"`,
+		headAttention,
+		"Use This Destination",
+		"Last Updated 13:30:00",
 		buildinfo.Version,
 		"FY25-26: AAM Backup does not back up this folder. Someone copies old years by hand.",
 	)
 	for _, tg := range []string{"cloud", "nas"} {
-		if n := strings.Count(body, `href="/runs?target=`+tg+`"`); n != 30 {
-			t.Errorf("strip boxes for %s = %d, want 30", tg, n)
+		if n := strings.Count(body, `href="/runs?target=`+tg+`"`); n != 7 {
+			t.Errorf("week cells for %s = %d, want 7", tg, n)
 		}
 	}
 }

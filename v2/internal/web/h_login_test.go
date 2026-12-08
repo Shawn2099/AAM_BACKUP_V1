@@ -12,6 +12,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"html"
 	"net/http"
@@ -25,6 +26,7 @@ import (
 	"time"
 
 	"aam/internal/password"
+	"aam/internal/store"
 	"aam/internal/testsupport/tempenv"
 )
 
@@ -96,8 +98,8 @@ func newLoginDeps(t *testing.T) (*srvEnv, ServerDeps) {
 // and the stylesheet, built with the same constructors that routeTable uses in production.
 func loginRoutes(d ServerDeps, g *loginGate) []route {
 	return []route{
-		{Pattern: "GET /login", Access: accessPublic, Handler: loginPageHandler()},
-		{Pattern: "POST /login", Access: accessPublic, Handler: loginSubmitHandler(d, g)},
+		{Pattern: "GET /login", Access: accessPublic, Handler: loginPageHandler(d)},
+		{Pattern: "POST /login", Access: accessPublic, Handler: loginSubmitHandler(d, g, &failedLogins{})},
 		{Pattern: "POST /logout", Access: accessViewer, Handler: logoutHandler(d)},
 		{Pattern: "GET /static/app.css", Access: accessPublic, Handler: staticCSSHandler()},
 	}
@@ -119,8 +121,8 @@ func newLoginHarness(t *testing.T) *loginHarness {
 		t.Fatalf("newServer: %v", err)
 	}
 	e.srv = srv
-	e.setSetting(t, settingAdminHash, h.admin)
-	e.setSetting(t, settingViewerHash, h.viewer)
+	seedUser(t, e.env.DB, "Admin", roleAdmin, h.admin)
+	seedUser(t, e.env.DB, "User", roleViewer, h.viewer)
 	return h
 }
 
@@ -135,7 +137,7 @@ func newProductionLoginEnv(t *testing.T) *srvEnv {
 	}
 	e.srv = srv
 	admin, _ := loginPHCs(t)
-	e.setSetting(t, settingAdminHash, admin)
+	seedUser(t, e.env.DB, "Admin", roleAdmin, admin)
 	return e
 }
 
@@ -162,20 +164,25 @@ func loginDo(t *testing.T, e *srvEnv, method, target, body string, hdr map[strin
 	return rec
 }
 
-// postLogin sends POST /login with the password and next fields.
+// postLogin sends POST /login with the name that goes with the password (User for loginViewerPW, else Admin),
+// the password and the next field.
 func (h *loginHarness) postLogin(t *testing.T, pw, next string) *httptest.ResponseRecorder {
 	t.Helper()
-	form := url.Values{"password": {pw}, "next": {next}}
+	name := "Admin"
+	if pw == loginViewerPW {
+		name = "User"
+	}
+	form := url.Values{"name": {name}, "password": {pw}, "next": {next}}
 	return h.req(t, http.MethodPost, "/login", form.Encode(), nil, nil)
 }
 
-// session builds a valid aam_s cookie for role, issued at srvNow (admin: AdminUnix = srvNow too).
+// session builds a valid aam_s cookie of the role's user, issued at srvNow.
 func (h *loginHarness) session(role string) *http.Cookie {
-	c := sessionClaims{Role: role, Issued: srvNow.Unix(), FP: password.Fingerprint(h.admin, h.viewer)}
+	name := "User"
 	if role == roleAdmin {
-		c.AdminUnix = srvNow.Unix()
+		name = "Admin"
 	}
-	return &http.Cookie{Name: sessionCookieName, Value: encodeSession(h.e.key, c)}
+	return userCookie(h.e.env.DB, h.e.key, name, srvNow)
 }
 
 // loginSetCookie returns the aam_s Set-Cookie line of rec, or "" when rec sets none.
@@ -297,6 +304,9 @@ func checkLoginPage(t *testing.T, body, wantNext string) {
 		t.Error("login page has no POST form to /login")
 	}
 	inputs := reLoginInput.FindAllString(body, -1)
+	if !tagWith(inputs, attrRe("type", "text"), attrRe("name", "name")) {
+		t.Error("login page has no text input named name")
+	}
 	if !tagWith(inputs, attrRe("type", "password"), attrRe("name", "password")) {
 		t.Error("login page has no password input named password")
 	}
@@ -320,7 +330,7 @@ func TestWEB701_GetLoginPage(t *testing.T) {
 		srvCheckHeaders(t, rec, "/login")
 		body := rec.Body.String()
 		checkLoginPage(t, body, "/status")
-		if strings.Contains(body, "Type the admin password again to confirm this change.") {
+		if strings.Contains(body, "Type your name and password again to confirm this change.") {
 			t.Error("reauth line shown without reauth=1")
 		}
 		if h.verifies != 0 || len(h.sleeps) != 0 {
@@ -370,7 +380,7 @@ func TestWEB701_GetLoginPage(t *testing.T) {
 			t.Fatalf("status = %d, want 200", rec.Code)
 		}
 		body := rec.Body.String()
-		if !strings.Contains(body, "Type the admin password again to confirm this change.") {
+		if !strings.Contains(body, "Type your name and password again to confirm this change.") {
 			t.Error("reauth=1: confirm line missing")
 		}
 		checkLoginPage(t, body, "/settings")
@@ -408,15 +418,19 @@ func TestWEB702_PostLoginSuccess(t *testing.T) {
 		if c == nil {
 			t.Fatalf("Set-Cookie %q does not parse", raw)
 		}
-		claims, ok := decodeSession(c.Value, h.e.key, h.admin, h.viewer, srvNow)
+		claims, ok := decodeSession(c.Value, h.e.key, srvNow)
 		if !ok {
-			t.Fatal("issued cookie does not verify under the current settings")
+			t.Fatal("issued cookie does not verify under the session key")
 		}
-		if claims.Role != roleAdmin {
-			t.Errorf("role = %q, want admin", claims.Role)
+		u, err := h.e.env.DB.UserByID(context.Background(), claims.UserID)
+		if err != nil || u.Role != roleAdmin || u.Name != "Admin" || claims.Epoch != int64(u.Epoch) {
+			t.Errorf("cookie user = %+v (%v), want the Admin at the current epoch", u, err)
 		}
-		if claims.Issued != srvNow.Unix() || claims.AdminUnix != srvNow.Unix() {
-			t.Errorf("issued/admin_unix = %d/%d, want both %d", claims.Issued, claims.AdminUnix, srvNow.Unix())
+		if claims.Issued != srvNow.Unix() || claims.PwUnix != srvNow.Unix() {
+			t.Errorf("issued/password = %d/%d, want both %d", claims.Issued, claims.PwUnix, srvNow.Unix())
+		}
+		if u.LastLoginAt == nil {
+			t.Error("last login not recorded")
 		}
 		logs := h.e.logs.String()
 		if !strings.Contains(logs, "msg=login") || !strings.Contains(logs, "outcome=ok") || !strings.Contains(logs, "role=admin") {
@@ -445,12 +459,13 @@ func TestWEB702_PostLoginSuccess(t *testing.T) {
 		if c == nil {
 			t.Fatalf("Set-Cookie %q does not parse", raw)
 		}
-		claims, ok := decodeSession(c.Value, h.e.key, h.admin, h.viewer, srvNow)
+		claims, ok := decodeSession(c.Value, h.e.key, srvNow)
 		if !ok {
 			t.Fatal("issued cookie does not verify")
 		}
-		if claims.Role != roleViewer || claims.AdminUnix != 0 {
-			t.Errorf("claims role/admin_unix = %q/%d, want viewer/0", claims.Role, claims.AdminUnix)
+		u, err := h.e.env.DB.UserByID(context.Background(), claims.UserID)
+		if err != nil || u.Role != roleViewer || u.Name != "User" || claims.PwUnix != srvNow.Unix() {
+			t.Errorf("cookie user = %+v (%v), want the User", u, err)
 		}
 	})
 
@@ -483,23 +498,23 @@ func TestWEB702_PostLoginSuccess(t *testing.T) {
 // cookie. Wrong passwords re-render the form with 401, empty or oversize with 400, and both
 // failure kinds sleep LoginFailDelay under the mutex (s6.5 steps 1, 3-5).
 func TestWEB703_PostLoginFailure(t *testing.T) {
-	t.Run("wrong password, viewer hash set: both verified, 401", func(t *testing.T) {
+	t.Run("wrong password: one verify, 401", func(t *testing.T) {
 		h := newLoginHarness(t)
 		rec := h.postLogin(t, loginWrongPW, "/runs/5?x=1")
 		if rec.Code != http.StatusUnauthorized {
 			t.Fatalf("status = %d, want 401", rec.Code)
 		}
 		body := rec.Body.String()
-		if !strings.Contains(body, "Wrong password.") {
-			t.Error(`body lacks "Wrong password."`)
+		if !strings.Contains(body, "Wrong name or password.") {
+			t.Error(`body lacks "Wrong name or password."`)
 		}
 		checkLoginPage(t, body, "/runs/5?x=1")
 		srvCheckHeaders(t, rec, "/login")
 		if raw := loginSetCookie(rec); raw != "" {
 			t.Errorf("failed login set a cookie: %q", raw)
 		}
-		if h.verifies != 2 {
-			t.Errorf("verifies = %d, want 2 (admin, then viewer)", h.verifies)
+		if h.verifies != 1 {
+			t.Errorf("verifies = %d, want 1 (the hash of the named user)", h.verifies)
 		}
 		if !slices.Equal(h.sleeps, []time.Duration{LoginFailDelay}) {
 			t.Errorf("sleeps = %v, want exactly [%v]", h.sleeps, LoginFailDelay)
@@ -513,30 +528,44 @@ func TestWEB703_PostLoginFailure(t *testing.T) {
 		}
 	})
 
-	t.Run("wrong password, viewer hash empty: one verify, 401", func(t *testing.T) {
+	t.Run("unknown name: the same answer, one verify, nothing of the name kept", func(t *testing.T) {
 		h := newLoginHarness(t)
-		h.e.setSetting(t, settingViewerHash, "")
-		rec := h.postLogin(t, loginWrongPW, "")
-		if rec.Code != http.StatusUnauthorized {
-			t.Fatalf("status = %d, want 401", rec.Code)
+		known := h.postLogin(t, loginWrongPW, "")
+		h.verifies, h.sleeps = 0, nil
+		form := url.Values{"name": {"Zebulon Canary"}, "password": {loginWrongPW}, "next": {""}}
+		rec := h.req(t, http.MethodPost, "/login", form.Encode(), nil, nil)
+		if rec.Code != http.StatusUnauthorized || rec.Body.String() != known.Body.String() {
+			t.Errorf("unknown name: status %d, or a page that differs from a wrong password", rec.Code)
 		}
-		if h.verifies != 1 {
-			t.Errorf("verifies = %d, want 1", h.verifies)
+		if h.verifies != 1 || !slices.Equal(h.sleeps, []time.Duration{LoginFailDelay}) {
+			t.Errorf("verifies = %d, sleeps = %v; want 1 and one delay", h.verifies, h.sleeps)
 		}
-		if !slices.Equal(h.sleeps, []time.Duration{LoginFailDelay}) {
-			t.Errorf("sleeps = %v, want exactly [%v]", h.sleeps, LoginFailDelay)
+		if strings.Contains(h.e.logs.String(), "Zebulon") {
+			t.Error("the typed unknown name is in the log")
+		}
+		events, err := h.e.env.DB.ListAudit(context.Background(), store.AuditFilter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, ev := range events {
+			if strings.Contains(ev.ActorName+ev.Target+ev.Detail, "Zebulon") {
+				t.Errorf("the typed unknown name is in the audit log: %+v", ev)
+			}
 		}
 	})
 
-	t.Run("viewer password with viewer hash empty: 401", func(t *testing.T) {
+	t.Run("removed user: 401", func(t *testing.T) {
 		h := newLoginHarness(t)
-		h.e.setSetting(t, settingViewerHash, "")
+		u := seedUser(t, h.e.env.DB, "User", roleViewer, h.viewer)
+		if err := h.e.env.DB.RemoveUser(context.Background(), u.ID, tstSetup); err != nil {
+			t.Fatal(err)
+		}
 		rec := h.postLogin(t, loginViewerPW, "")
 		if rec.Code != http.StatusUnauthorized {
 			t.Fatalf("status = %d, want 401", rec.Code)
 		}
 		if loginSetCookie(rec) != "" {
-			t.Error("viewer password accepted without a viewer hash")
+			t.Error("a removed user logged in")
 		}
 	})
 
@@ -547,8 +576,8 @@ func TestWEB703_PostLoginFailure(t *testing.T) {
 			t.Fatalf("status = %d, want 400", rec.Code)
 		}
 		body := rec.Body.String()
-		if !strings.Contains(body, "Type the password.") {
-			t.Error(`body lacks "Type the password."`)
+		if !strings.Contains(body, "Type the name and the password.") {
+			t.Error(`body lacks "Type the name and the password."`)
 		}
 		checkLoginPage(t, body, "/runs/5")
 		if h.verifies != 0 || len(h.sleeps) != 0 {
@@ -565,23 +594,23 @@ func TestWEB703_PostLoginFailure(t *testing.T) {
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("status = %d, want 400", rec.Code)
 		}
-		if !strings.Contains(rec.Body.String(), "Type the password.") {
-			t.Error(`body lacks "Type the password."`)
+		if !strings.Contains(rec.Body.String(), "Type the name and the password.") {
+			t.Error(`body lacks "Type the name and the password."`)
 		}
 		if h.verifies != 0 || len(h.sleeps) != 0 {
 			t.Errorf("verifies = %d, sleeps = %d; want 0, 0", h.verifies, len(h.sleeps))
 		}
 	})
 
-	t.Run("unverifiable admin hash: 401 with hash_error, no 500", func(t *testing.T) {
+	t.Run("unverifiable hash: 401 with hash_error, no 500", func(t *testing.T) {
 		h := newLoginHarness(t)
-		h.e.setSetting(t, settingAdminHash, "garbage")
+		seedUser(t, h.e.env.DB, "Admin", roleAdmin, "garbage")
 		rec := h.postLogin(t, loginAdminPW, "")
 		if rec.Code != http.StatusUnauthorized {
 			t.Fatalf("status = %d, want 401 (not 500)", rec.Code)
 		}
-		if !strings.Contains(rec.Body.String(), "Wrong password.") {
-			t.Error(`body lacks "Wrong password."`)
+		if !strings.Contains(rec.Body.String(), "Wrong name or password.") {
+			t.Error(`body lacks "Wrong name or password."`)
 		}
 		if !slices.Equal(h.sleeps, []time.Duration{LoginFailDelay}) {
 			t.Errorf("sleeps = %v, want exactly [%v]", h.sleeps, LoginFailDelay)
@@ -601,7 +630,7 @@ func TestWEB703_PostLoginFailure(t *testing.T) {
 func TestWEB704_LoginCSRFAndMethod(t *testing.T) {
 	t.Run("cross-origin POST refused before verification", func(t *testing.T) {
 		h := newLoginHarness(t)
-		form := url.Values{"password": {loginAdminPW}, "next": {"/status"}}
+		form := url.Values{"name": {"Admin"}, "password": {loginAdminPW}, "next": {"/status"}}
 		rec := h.req(t, http.MethodPost, "/login", form.Encode(),
 			map[string]string{"Origin": "https://evil.example"}, nil)
 		if rec.Code != http.StatusForbidden {
@@ -617,7 +646,7 @@ func TestWEB704_LoginCSRFAndMethod(t *testing.T) {
 
 	t.Run("cross-site fetch metadata refused", func(t *testing.T) {
 		h := newLoginHarness(t)
-		form := url.Values{"password": {loginAdminPW}, "next": {"/status"}}
+		form := url.Values{"name": {"Admin"}, "password": {loginAdminPW}, "next": {"/status"}}
 		rec := h.req(t, http.MethodPost, "/login", form.Encode(),
 			map[string]string{"Sec-Fetch-Site": "cross-site"}, nil)
 		if rec.Code != http.StatusForbidden {
@@ -630,7 +659,7 @@ func TestWEB704_LoginCSRFAndMethod(t *testing.T) {
 
 	t.Run("same-origin POST accepted", func(t *testing.T) {
 		h := newLoginHarness(t)
-		form := url.Values{"password": {loginAdminPW}, "next": {"/status"}}
+		form := url.Values{"name": {"Admin"}, "password": {loginAdminPW}, "next": {"/status"}}
 		rec := h.req(t, http.MethodPost, "/login", form.Encode(),
 			map[string]string{"Origin": "https://" + srvHost}, nil)
 		if rec.Code != http.StatusSeeOther {
@@ -698,8 +727,8 @@ func TestWEB705_PostLogout(t *testing.T) {
 		if rec.Code != http.StatusSeeOther {
 			t.Fatalf("status = %d, want 303", rec.Code)
 		}
-		if loc := rec.Header().Get("Location"); loc != "/login?next=/status" {
-			t.Errorf("Location = %q, want /login?next=/status", loc)
+		if loc := rec.Header().Get("Location"); loc != "/login?next=/status&why=notdone" {
+			t.Errorf("Location = %q, want /login?next=/status&why=notdone", loc)
 		}
 		if loginSetCookie(rec) != "" {
 			t.Error("no-session logout set a cookie")
@@ -761,8 +790,13 @@ func TestWEB706_StaticCSSAndNav(t *testing.T) {
 	})
 
 	t.Run("stylesheet served before setup; pages still gated", func(t *testing.T) {
-		h := newLoginHarness(t)
-		h.e.setSetting(t, settingAdminHash, "")
+		e, d := newLoginDeps(t) // no users: not set up
+		srv, err := New(d)
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+		e.srv = srv
+		h := &loginHarness{e: e}
 		rec := h.req(t, http.MethodGet, "/static/app.css", "", nil, nil)
 		if rec.Code != http.StatusOK {
 			t.Errorf("css before setup: status = %d, want 200 (gate exempt)", rec.Code)
@@ -784,21 +818,29 @@ func TestWEB706_StaticCSSAndNav(t *testing.T) {
 
 	t.Run("layout nav by role", func(t *testing.T) {
 		viewerNav := []navItem{
-			{"Status", "/status"},
-			{"Runs", "/runs"},
-			{"Decisions", "/decisions"},
-			{"Restore", "/restore"},
+			{"Dashboard", "/status"},
+			{"Backup History", "/runs"},
+			{"Problems", "/decisions"},
 			{"Reports", "/reports"},
 		}
-		adminNav := append(slices.Clone(viewerNav), navItem{"Settings", "/settings"})
+		adminNav := []navItem{
+			{"Dashboard", "/status"},
+			{"Backup History", "/runs"},
+			{"Problems", "/decisions"},
+			{"Restore", "/restore"},
+			{"Reports", "/reports"},
+			{"Users", "/users"},
+			{"Audit Trail", "/audit"},
+			{"Settings", "/settings"},
+		}
 		cases := []struct {
 			name string
 			role string
 			want []navItem
 		}{
 			{"anonymous shows no nav", "", nil},
-			{"viewer sees the read-only pages", roleViewer, viewerNav},
-			{"admin also sees Settings", roleAdmin, adminNav},
+			{"a User sees no Admin page", roleViewer, viewerNav},
+			{"the Admin also sees Restore and Settings", roleAdmin, adminNav},
 		}
 		for _, c := range cases {
 			t.Run(c.name, func(t *testing.T) {

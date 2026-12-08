@@ -145,7 +145,7 @@ func TestU2_FolderBrowserListsFoldersOnly(t *testing.T) {
 		t.Errorf("folders missing or not sorted (alpha %d, Beta %d)", a, b)
 	}
 	if !strings.Contains(body, `name="use_source"`) || !strings.Contains(body, `action="/settings"`) {
-		t.Errorf("no Use this folder form to /settings")
+		t.Errorf("no Use This Folder form to /settings")
 	}
 }
 
@@ -253,7 +253,7 @@ func TestU2_ButtonsHaveALimitAndOneAtATime(t *testing.T) {
 		ctxSeen <- ctx.Err()
 		return nil
 	}
-	h := checkHandler(ServerDeps{Config: func() *config.Config { return e.env.Config }}, "x", "X", run)
+	h := checkHandler(ServerDeps{Config: func() *config.Config { return e.env.Config }}, "x", "X", 0, run)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/settings/check", nil))
 	if err := <-ctxSeen; err == nil {
@@ -273,7 +273,7 @@ func TestU2_SettingsUseSourcePrefillsButSavesNothing(t *testing.T) {
 	e := u2Env(t)
 	rec := e.get(t, hdAdmin, "/settings?use_source="+url.QueryEscape(root))
 	body := rec.Body.String()
-	if rec.Code != 200 || !shInputRe("source.path", root).MatchString(body) || !strings.Contains(body, "Press &#34;Save settings&#34;") {
+	if rec.Code != 200 || !shInputRe("source.path", root).MatchString(body) || !strings.Contains(body, "Press &#34;Save Settings&#34;") {
 		t.Fatalf("source not prefilled (code %d):\n%s", rec.Code, body)
 	}
 	if !strings.Contains(body, `href="/settings/folder"`) {

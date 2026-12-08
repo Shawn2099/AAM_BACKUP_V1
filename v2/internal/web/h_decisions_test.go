@@ -46,7 +46,6 @@ import (
 	"aam/internal/core/target"
 	"aam/internal/mail"
 	"aam/internal/notify"
-	"aam/internal/password"
 	"aam/internal/secrets"
 	"aam/internal/store"
 	"aam/internal/testsupport/diskfree"
@@ -93,7 +92,19 @@ type hdE struct {
 
 // hdEnv builds the server with routeTable(d) at clock now. The install date is old (attOldInstall),
 // both targets have a baseline (as hstEnv does), and the server is set up.
-func hdEnv(t *testing.T, configTOML string, now time.Time) *hdE {
+func hdEnv(t *testing.T, configTOML string, now time.Time, opts ...hdOpt) *hdE {
+	t.Helper()
+	e := hdEnvNoUsers(t, configTOML, now, opts...)
+	seedUser(t, e.env.DB, "Admin", roleAdmin, srvAdminHash)
+	seedUser(t, e.env.DB, "User", roleViewer, srvUserHash)
+	return e
+}
+
+// hdEnvNoUsers is hdEnv without any dashboard user: the server is not set up.
+// hdOpt changes the parts of a test server before it is built.
+type hdOpt func(env *tempenv.Env, n *notify.Deps, r *runner.Deps, d *ServerDeps)
+
+func hdEnvNoUsers(t *testing.T, configTOML string, now time.Time, opts ...hdOpt) *hdE {
 	t.Helper()
 	env := tempenv.New(t, tempenv.Options{Now: now, ConfigTOML: configTOML})
 	if err := env.Secrets.Create(); err != nil {
@@ -106,7 +117,7 @@ func hdEnv(t *testing.T, configTOML string, now time.Time) *hdE {
 	logger, logs := tlsLogger()
 	clock := func() time.Time { return now }
 	cfg := func() *config.Config { return env.Config }
-	nt := notify.New(notify.Deps{
+	nd := notify.Deps{
 		DB:      env.DB,
 		Config:  cfg,
 		Secrets: func() (secrets.Secrets, error) { return secrets.Secrets{}, nil },
@@ -114,17 +125,26 @@ func hdEnv(t *testing.T, configTOML string, now time.Time) *hdE {
 		Paths:   env.Paths,
 		Now:     clock,
 		Log:     logger,
-	})
-	rn, err := runner.New(runner.Deps{
+	}
+	rd := runner.Deps{
 		DiskFree: diskfree.Fake,
 		Store:    env.DB,
 		Targets:  map[string]target.Target{"cloud": nil, "nas": nil},
-		Notify:   nt,
 		Config:   cfg,
 		Paths:    env.Paths,
 		Now:      clock,
 		Log:      logger,
-	})
+	}
+	var early ServerDeps
+	for _, o := range opts {
+		o(env, &nd, &rd, &early)
+	}
+	nt := notify.New(nd)
+	rd.Notify = nt
+	if rd.Report != nil {
+		rd.Report = reportRunner(env.DB, cfg, nt, clock)
+	}
+	rn, err := runner.New(rd)
 	if err != nil {
 		t.Fatalf("runner.New: %v", err)
 	}
@@ -141,12 +161,14 @@ func hdEnv(t *testing.T, configTOML string, now time.Time) *hdE {
 		Log:     logger,
 		Rand:    rand.Reader,
 	}
+	for _, o := range opts {
+		o(env, &notify.Deps{}, &runner.Deps{}, &d)
+	}
 	srv, err := newServer(d, routeTable(d))
 	if err != nil {
 		t.Fatalf("newServer: %v", err)
 	}
 	e := &hdE{srvEnv: &srvEnv{env: env, srv: srv, key: key, logs: logs}, run: w, now: now}
-	e.ready(t)
 	attBaseline(t, env, "cloud", now)
 	if env.Config.NAS != nil {
 		attBaseline(t, env, "nas", now)
@@ -164,28 +186,44 @@ const (
 	hdViewer
 	hdStale
 	hdAdmin
+	hdViewerStale
 )
 
 func hdCookie(e *hdE, s hdSess) *http.Cookie {
-	fp := password.Fingerprint(srvAdminHash, "")
-	now := e.now.Unix()
-	var c sessionClaims
 	switch s {
-	case hdNone:
-		return nil
 	case hdViewer:
-		c = sessionClaims{Role: roleViewer, Issued: now, FP: fp}
+		return userCookie(e.env.DB, e.key, "User", e.now)
 	case hdStale:
-		old := e.now.Add(-srvStaleBy).Unix()
-		c = sessionClaims{Role: roleAdmin, Issued: old, AdminUnix: old, FP: fp}
+		return userCookie(e.env.DB, e.key, "Admin", e.now.Add(-srvStaleBy))
 	case hdAdmin:
-		c = sessionClaims{Role: roleAdmin, Issued: now, AdminUnix: now, FP: fp}
+		return userCookie(e.env.DB, e.key, "Admin", e.now)
+	case hdViewerStale:
+		return userCookie(e.env.DB, e.key, "User", e.now.Add(-srvStaleBy))
 	}
-	return &http.Cookie{Name: sessionCookieName, Value: encodeSession(e.key, c)}
+	return nil
+}
+
+// hdConfirmed adds the token of the confirm page to a decision form of session s, as the page does.
+func hdConfirmed(e *hdE, s hdSess, body string) string {
+	v, err := url.ParseQuery(body)
+	c := hdCookie(e, s)
+	if err != nil || c == nil || v.Has("confirm_token") {
+		return body
+	}
+	claims, ok := decodeSession(c.Value, e.key, e.now)
+	if !ok {
+		return body
+	}
+	f := decisionForm{Kind: v.Get("kind"), Target: v.Get("target"), FY: v.Get("fy")}
+	f.FromRunID, _ = strconv.ParseInt(v.Get("from_run_id"), 10, 64)
+	return body + "&confirm_token=" + confirmToken(e.key, claims.UserID, f)
 }
 
 func hdDo(t *testing.T, e *hdE, s hdSess, method, path string, hdr map[string]string, body string) *httptest.ResponseRecorder {
 	t.Helper()
+	if method == http.MethodPost && path == "/decisions" {
+		body = hdConfirmed(e, s, body)
+	}
 	req := httptest.NewRequest(method, "https://"+srvHost+path, strings.NewReader(body))
 	if c := hdCookie(e, s); c != nil {
 		req.AddCookie(c)
@@ -326,8 +364,8 @@ func hdTargetRow(t *testing.T, e *hdE, code, metrics string) int64 {
 // (allow_deletes, their old example, is gone: P43).
 func hdAdoptReady(t *testing.T, e *hdE) int64 {
 	t.Helper()
-	id := hdTargetRow(t, e, faults.CodeDST10, "{}")
-	hdIncident(t, e, "blocked", "ACTION", faults.CodeDST10, "cloud", "", "TARGET")
+	id := hdTargetRow(t, e, faults.CodeDST09, "{}")
+	hdIncident(t, e, "blocked", "ACTION", faults.CodeDST09, "cloud", "", "TARGET")
 	return id
 }
 
@@ -685,7 +723,7 @@ func TestWEB528_SummaryTexts(t *testing.T) {
 	t.Run("adopt_target_write", func(t *testing.T) {
 		cfg, _ := hstConfig(t, "fy", false)
 		e := hdEnv(t, cfg, srvNow)
-		hdTargetRow(t, e, faults.CodeDST10, "{}")
+		hdTargetRow(t, e, faults.CodeDST09, "{}")
 		re := regexp.MustCompile(`^Use .+ as the destination\. AAM Backup writes a new backup marker there in the next backup\.$`)
 		if got := prep(t, e, DecisionRequest{Kind: runner.KindAdoptTarget, Target: "cloud", Actor: "web:admin"}); !re.MatchString(got) {
 			t.Errorf("summary = %q, want the adopt write text of s6.9.1", got)
@@ -735,7 +773,7 @@ func TestWEB529_StoreConflict(t *testing.T) {
 // ---- GET /decisions and the gate (no WEB ID; the page and the POST rules of s6.9) ----
 
 // TestDecisionsPageGET: GET /decisions for a viewer and an admin. The open P2 prompt with its button,
-// the admin hint for a viewer, the history of the last 30 days, and no refresh tag.
+// the Admin-only note (and no button) for a User, the history of the last 30 days, and no refresh tag.
 func TestDecisionsPageGET(t *testing.T) {
 	cfg, _ := hstConfig(t, "fy", false)
 	e := hdEnv(t, cfg, srvNow)
@@ -746,33 +784,53 @@ func TestDecisionsPageGET(t *testing.T) {
 	})
 	viewer := hdDo(t, e, hdViewer, http.MethodGet, "/decisions", nil, "")
 	hstWantCode(t, viewer, "/decisions", http.StatusOK)
-	hstWantContains(t, viewer.Body.String(), "Use this destination", "(Log in with the admin password to press this button.)", "extend_final", "web:admin", "USED")
-	hstWantAbsent(t, viewer.Body.String(), "Allow cleanup")
+	hstWantContains(t, viewer.Body.String(), "Use This Destination", `action="/decisions/confirm"`, "Extend Final", "<td>Admin</td>", "<td>Used</td>", `<span class="role-badge">User</span>`)
+	hstWantAbsent(t, viewer.Body.String(), "Allow cleanup", `action="/decisions"`, "Only an Admin can")
 	if hstRefreshRe.MatchString(viewer.Body.String()) {
 		t.Errorf("decisions page has a refresh tag, want none (no refresh)")
 	}
 	admin := hdDo(t, e, hdAdmin, http.MethodGet, "/decisions", nil, "")
 	hstWantCode(t, admin, "/decisions", http.StatusOK)
-	hstWantContains(t, admin.Body.String(), "Use this destination", `action="/decisions"`)
-	hstWantAbsent(t, admin.Body.String(), "(Log in with the admin password to press this button.)")
+	hstWantContains(t, admin.Body.String(), "Use This Destination", `action="/decisions/confirm"`)
+	hstWantContains(t, admin.Body.String(), `<span class="role-badge">Admin</span>`)
+	hstWantAbsent(t, admin.Body.String(), "Only an Admin can", `action="/decisions"`)
 }
 
-// TestDecisionsGateRoles: the POST is admin-fresh (a viewer 403, a stale admin re-auth, no session
-// to login), and a cross-origin POST is refused (CrossOriginProtection) with nothing written.
+// TestDecisionsGateRoles (P281): every person may decide, but only with a password login inside AdminFreshness
+// and with the token of the confirm page. A stale session logs in again and comes back to the confirm page; no
+// session goes to the login; a cross-origin POST is refused. Nothing is written by a refused request.
 func TestDecisionsGateRoles(t *testing.T) {
 	cfg, _ := hstConfig(t, "fy", false)
 	e := hdEnv(t, cfg, srvNow)
 	r := hdAdoptReady(t, e)
 	form := hdForm("adopt_target", "cloud", "", hdID(r), "false").Encode()
 
-	rec := hdDo(t, e, hdViewer, http.MethodPost, "/decisions", hdFormHdr, form)
-	hdWantCode(t, rec, http.StatusForbidden)
-
-	rec = hdDo(t, e, hdStale, http.MethodPost, "/decisions", hdFormHdr, form)
-	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("stale admin POST = %d, want 303 to re-auth", rec.Code)
+	var rec *httptest.ResponseRecorder
+	for _, s := range []hdSess{hdStale, hdViewerStale} {
+		rec = hdDo(t, e, s, http.MethodPost, "/decisions", hdFormHdr, form)
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("stale POST = %d, want 303 to log in again", rec.Code)
+		}
+		srvCheckReauth(t, rec.Header().Get("Location"), http.MethodPost, "/decisions")
+		u, _ := url.Parse(rec.Header().Get("Location"))
+		next, _ := url.Parse(u.Query().Get("next"))
+		if next == nil || next.Path != "/decisions/confirm" || next.Query().Get("kind") != "adopt_target" ||
+			next.Query().Get("target") != "cloud" || next.Query().Get("from_run_id") != hdID(r) || safeNext(next.String()) != next.String() {
+			t.Errorf("reauth next = %q, want the confirm page of this decision", u.Query().Get("next"))
+		}
 	}
-	srvCheckReauth(t, rec.Header().Get("Location"), http.MethodPost, "/decisions")
+
+	for name, body := range map[string]string{
+		"no token":                  form + "&confirm_token=",
+		"wrong token":               form + "&confirm_token=abc",
+		"token of another decision": form + "&confirm_token=" + confirmToken(e.key, hdUserID(t, e, "User"), decisionForm{Kind: "retire_folder", Target: "cloud"}),
+		"token of another person":   form + "&confirm_token=" + confirmToken(e.key, hdUserID(t, e, "Admin"), decisionForm{Kind: "adopt_target", Target: "cloud", FromRunID: r}),
+	} {
+		rec = hdDo(t, e, hdViewer, http.MethodPost, "/decisions", hdFormHdr, body)
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Confirm the decision first") {
+			t.Errorf("%s: answer %d, want 400 confirm first", name, rec.Code)
+		}
+	}
 
 	rec = hdDo(t, e, hdNone, http.MethodPost, "/decisions", hdFormHdr, form)
 	if rec.Code != http.StatusSeeOther || !strings.HasPrefix(rec.Header().Get("Location"), "/login") {
@@ -785,5 +843,57 @@ func TestDecisionsGateRoles(t *testing.T) {
 
 	if n := len(hdOpen(t, e, "")); n != 0 {
 		t.Errorf("%d OPEN decisions written by refused requests, want none", n)
+	}
+}
+
+func hdUserID(t *testing.T, e *hdE, name string) int64 {
+	t.Helper()
+	u, err := e.env.DB.UserByNameKey(context.Background(), name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u.ID
+}
+
+// P281: the confirm page names the decision, posts it with a token, and warns strongly when the destination
+// changed (AAM-DST-10). A User's approval is recorded with the User's name.
+func TestDecisionConfirmPage(t *testing.T) {
+	cfg, _ := hstConfig(t, "fy", false)
+	for _, dst10 := range []bool{false, true} {
+		e := hdEnv(t, cfg, srvNow)
+		var r int64
+		if dst10 {
+			// A User cannot reach this from a button (P283); the page still warns when it is asked for.
+			r = hdTargetRow(t, e, faults.CodeDST10, "{}")
+			hdIncident(t, e, "blocked", "ACTION", faults.CodeDST10, "cloud", "", "TARGET")
+		} else {
+			hdHeld(t, e, "cloud", hdPrev, "2026-12-31")
+		}
+		path := "/decisions/confirm?kind=extend_final&target=cloud&fy=" + hdPrev
+		if dst10 {
+			path = "/decisions/confirm?kind=adopt_target&target=cloud&fy=&from_run_id=" + hdID(r)
+		}
+		rec := hdDo(t, e, hdViewer, http.MethodGet, path, nil, "")
+		hstWantCode(t, rec, path, http.StatusOK)
+		body := rec.Body.String()
+		hstWantContains(t, body, "Confirm Decision", `method="post" action="/decisions"`, `name="confirm_token" value="`, "Approve", "Cancel")
+		if got := strings.Contains(body, warnDST10); got != dst10 {
+			t.Errorf("strong warning shown = %v, want %v", got, dst10)
+		}
+		if n := len(hdOpen(t, e, "")); n != 0 {
+			t.Errorf("the confirm page wrote %d decisions", n)
+		}
+		if !dst10 {
+			continue
+		}
+		rec = hdDo(t, e, hdViewer, http.MethodPost, "/decisions", hdFormHdr, hdForm("adopt_target", "cloud", "", hdID(r), "false").Encode())
+		hdWantDone(t, rec, "adopt_target")
+		hist, err := e.env.DB.ListDecisionsSince(context.Background(), time.Time{})
+		if err != nil || len(hist) != 1 || hist[0].CreatedBy != "web:User" {
+			t.Errorf("decisions = %+v %v, want one created by web:User", hist, err)
+		}
+		if got := p281Audit(t, e.env.DB, auditDecision); len(got) != 1 || got[0].ActorName != "User" || !strings.Contains(got[0].Detail, `"kind":"adopt_target"`) {
+			t.Errorf("decision audit = %+v", got)
+		}
 	}
 }

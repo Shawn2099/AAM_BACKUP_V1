@@ -47,6 +47,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"html"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -64,6 +65,7 @@ import (
 	"aam/internal/core/faults"
 	"aam/internal/core/sched"
 	"aam/internal/core/status"
+	"aam/internal/notify"
 	"aam/internal/password"
 	"aam/internal/secrets"
 	"aam/internal/store"
@@ -295,15 +297,10 @@ func shHash(t *testing.T, pw string) string {
 	return h
 }
 
-// shAdminCookie is an admin cookie fresh at e.now whose fingerprint is the current password pair
-// (hdCookie fixes the fingerprint to srvAdminHash, which the password tests change).
+// shAdminCookie is an Admin cookie fresh at e.now, of the current epoch.
 func shAdminCookie(t *testing.T, e *shE) *http.Cookie {
 	t.Helper()
-	admin, _ := shSetting(t, e, store.KeyAdminHash)
-	viewer, _ := shSetting(t, e, store.KeyViewerHash)
-	now := e.now.Unix()
-	c := sessionClaims{Role: roleAdmin, Issued: now, AdminUnix: now, FP: password.Fingerprint(admin, viewer)}
-	return &http.Cookie{Name: sessionCookieName, Value: encodeSession(e.key, c)}
+	return userCookie(e.env.DB, e.key, "Admin", e.now)
 }
 
 // shDo sends a same-origin form request with cookie c.
@@ -357,13 +354,6 @@ func shGCSKey(t *testing.T, typ, email, privateKey string) []byte {
 		t.Fatalf("json: %v", err)
 	}
 	return b
-}
-
-// shPassword is the admin POST /settings/password with the form f. The cookie is built from the
-// current password pair, so the request passes the gate after a viewer password is set.
-func shPassword(t *testing.T, e *shE, f url.Values) *httptest.ResponseRecorder {
-	t.Helper()
-	return shDo(t, e, shAdminCookie(t, e), http.MethodPost, "/settings/password", f)
 }
 
 // shWantNoSecretEcho checks that none of the given values is in the answer or in the log.
@@ -658,14 +648,26 @@ func TestSET212_213_SettingsGate(t *testing.T) {
 	}
 }
 
-// ---- SET-716..718: POST /settings/password ------------------------------------
+// ---- SET-716..718: POST /account/password (P281; was POST /settings/password) ------
 
-// SET-716 (spec s13.7 WEB-716): an admin password change stores a hash that verifies the new
-// password, answers 303 /login?done=password_changed and clears aam_s. The old cookie is refused.
-func TestSET716_PasswordChangeAdmin(t *testing.T) {
+// shOwnPassword seeds the Admin with shAdminPW and returns the environment and a POST of the account form.
+func shOwnPassword(t *testing.T) (*shE, func(current, newPW, confirm string) *httptest.ResponseRecorder) {
+	t.Helper()
 	cfg, _ := hstConfig(t, "fy", false)
 	e := shEnv(t, cfg, srvNow, nil)
-	rec := shPassword(t, e, url.Values{"which": {"admin"}, "new": {shAdminPW}, "confirm": {shAdminPW}})
+	seedUser(t, e.env.DB, "Admin", roleAdmin, shHash(t, shAdminPW))
+	return e, func(current, newPW, confirm string) *httptest.ResponseRecorder {
+		return shDo(t, e, shAdminCookie(t, e), http.MethodPost, "/account/password",
+			url.Values{"current": {current}, "new": {newPW}, "confirm": {confirm}})
+	}
+}
+
+// SET-716 (spec s13.7 WEB-716): a password change stores a hash that verifies the new password, answers
+// 303 /login?done=password_changed and clears aam_s. The old cookie is refused. admin_hash follows.
+func TestSET716_PasswordChangeAdmin(t *testing.T) {
+	e, post := shOwnPassword(t)
+	old := shAdminCookie(t, e)
+	rec := post(shAdminPW, shViewerPW+" new", shViewerPW+" new")
 	shWantLoc(t, rec, "/login?done=password_changed")
 
 	cleared := false
@@ -677,108 +679,75 @@ func TestSET716_PasswordChangeAdmin(t *testing.T) {
 	if !cleared {
 		t.Errorf("the answer does not clear %s (Set-Cookie %v)", sessionCookieName, rec.Header().Values("Set-Cookie"))
 	}
-	h, ok := shSetting(t, e, store.KeyAdminHash)
-	if !ok || h == srvAdminHash {
-		t.Fatalf("admin_hash not changed (ok %v)", ok)
+	u, err := e.env.DB.ActiveAdmin(context.Background())
+	if err != nil {
+		t.Fatal(err)
 	}
-	if okv, err := password.Verify(h, shAdminPW); err != nil || !okv {
-		t.Errorf("new admin_hash does not verify the new password (%v, %v)", okv, err)
+	if ok, err := password.Verify(u.Hash, shViewerPW+" new"); err != nil || !ok {
+		t.Errorf("the new hash does not verify the new password (%v, %v)", ok, err)
 	}
-	// The fingerprint changed: the old cookie no longer gets in (17 s6.4 step 3).
-	old := hdDo(t, e.hdE, hdAdmin, http.MethodGet, "/settings", nil, "")
-	if old.Code != http.StatusSeeOther || !strings.HasPrefix(old.Header().Get("Location"), "/login") {
+	if u.MustChange {
+		t.Error("an own password change must not ask for another change")
+	}
+	if h, _ := shSetting(t, e, store.KeyAdminHash); h != u.Hash {
+		t.Error("admin_hash does not follow the Admin's hash")
+	}
+	got := shDo(t, e, old, http.MethodGet, "/settings", nil)
+	if got.Code != http.StatusSeeOther || !strings.HasPrefix(got.Header().Get("Location"), "/login") {
 		t.Errorf("old cookie after a password change: answer %d Location %q, want 303 to /login",
-			old.Code, old.Header().Get("Location"))
+			got.Code, got.Header().Get("Location"))
 	}
+	shWantNoSecretEcho(t, e, rec, shAdminPW, shViewerPW+" new")
 }
 
-// SET-717 (spec s13.7 WEB-717): a mismatch, a short password and a password equal to the other
-// role's answer 422 with the spec text; the stored hash does not change.
+// SET-717 (spec s13.7 WEB-717): a wrong current password, a mismatch, a short password, the same password and a
+// password that is the name answer 422 with the reason; the stored hash does not change.
 func TestSET717_PasswordRefused(t *testing.T) {
-	cfg, _ := hstConfig(t, "fy", false)
-
-	t.Run("mismatch", func(t *testing.T) {
-		e := shEnv(t, cfg, srvNow, nil)
-		rec := shPassword(t, e, url.Values{"which": {"admin"}, "new": {shAdminPW}, "confirm": {shAdminPW + "x"}})
-		shWantCode(t, rec, http.StatusUnprocessableEntity)
-		if !strings.Contains(rec.Body.String(), "The two passwords are not the same.") {
-			t.Errorf("mismatch text missing")
-		}
-		if h, _ := shSetting(t, e, store.KeyAdminHash); h != srvAdminHash {
-			t.Errorf("admin_hash changed on a refused password")
-		}
-	})
-	t.Run("too short", func(t *testing.T) {
-		e := shEnv(t, cfg, srvNow, nil)
-		short := "short"
-		want := password.CheckNew(short)
-		if want == nil {
-			t.Fatalf("CheckNew accepts %q; the fixture is wrong", short)
-		}
-		rec := shPassword(t, e, url.Values{"which": {"admin"}, "new": {short}, "confirm": {short}})
-		shWantCode(t, rec, http.StatusUnprocessableEntity)
-		if !strings.Contains(rec.Body.String(), want.Error()) {
-			t.Errorf("answer lacks the CheckNew text %q", want.Error())
-		}
-		if h, _ := shSetting(t, e, store.KeyAdminHash); h != srvAdminHash {
-			t.Errorf("admin_hash changed on a refused password")
-		}
-	})
-	t.Run("equal to the viewer password", func(t *testing.T) {
-		e := shEnv(t, cfg, srvNow, nil)
-		if err := e.env.DB.SetSetting(context.Background(), store.KeyViewerHash, shHash(t, shViewerPW)); err != nil {
-			t.Fatalf("SetSetting viewer: %v", err)
-		}
-		rec := shPassword(t, e, url.Values{"which": {"admin"}, "new": {shViewerPW}, "confirm": {shViewerPW}})
-		shWantCode(t, rec, http.StatusUnprocessableEntity)
-		if !strings.Contains(rec.Body.String(), "The admin password and the viewer password must be different.") {
-			t.Errorf("equal-to-viewer text missing")
-		}
-		if h, _ := shSetting(t, e, store.KeyAdminHash); h != srvAdminHash {
-			t.Errorf("admin_hash changed on a refused password")
-		}
-	})
-	t.Run("viewer equal to the admin password", func(t *testing.T) {
-		e := shEnv(t, cfg, srvNow, nil)
-		adminHash := shHash(t, shAdminPW)
-		e.setSetting(t, store.KeyAdminHash, adminHash)
-		c := shAdminCookie(t, e)
-		rec := shDo(t, e, c, http.MethodPost, "/settings/password",
-			url.Values{"which": {"viewer"}, "new": {shAdminPW}, "confirm": {shAdminPW}})
-		shWantCode(t, rec, http.StatusUnprocessableEntity)
-		if !strings.Contains(rec.Body.String(), "The admin password and the viewer password must be different.") {
-			t.Errorf("equal-to-admin text missing")
-		}
-		if h, _ := shSetting(t, e, store.KeyViewerHash); h != "" {
-			t.Errorf("viewer_hash set on a refused password")
-		}
-	})
+	short := "short"
+	wantShort := password.CheckNew(short)
+	if wantShort == nil {
+		t.Fatalf("CheckNew accepts %q; the fixture is wrong", short)
+	}
+	cases := []struct{ name, current, newPW, confirm, want string }{
+		{"wrong current", "not the password", shViewerPW, shViewerPW, "The current password is wrong."},
+		{"no current", "", shViewerPW, shViewerPW, "Type your current password."},
+		{"mismatch", shAdminPW, shViewerPW, shViewerPW + "x", "The two new passwords are not the same."},
+		{"too short", shAdminPW, short, short, passwordWords(wantShort)},
+		{"the same password", shAdminPW, shAdminPW, shAdminPW, "The new password must be different from the current password."},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e, post := shOwnPassword(t)
+			before, _ := shSetting(t, e, store.KeyAdminHash)
+			rec := post(tc.current, tc.newPW, tc.confirm)
+			shWantCode(t, rec, http.StatusUnprocessableEntity)
+			if !strings.Contains(rec.Body.String(), html.EscapeString(tc.want)) {
+				t.Errorf("answer lacks %q", tc.want)
+			}
+			if u, err := e.env.DB.ActiveAdmin(context.Background()); err != nil || u.Hash != before {
+				t.Errorf("the hash changed on a refused password (%v)", err)
+			}
+		})
+	}
 }
 
-// SET-718 (spec s13.7 WEB-718): clearing the viewer password stores an empty hash and signs everyone out;
-// clearing the admin password is 400, as is an unknown role.
-func TestSET718_PasswordClear(t *testing.T) {
-	cfg, _ := hstConfig(t, "fy", false)
-	e := shEnv(t, cfg, srvNow, nil)
-	if err := e.env.DB.SetSetting(context.Background(), store.KeyViewerHash, shHash(t, shViewerPW)); err != nil {
-		t.Fatalf("SetSetting viewer: %v", err)
-	}
-	rec := shPassword(t, e, url.Values{"which": {"viewer"}, "clear": {"true"}})
-	shWantLoc(t, rec, "/login?done=password_changed")
-	if h, _ := shSetting(t, e, store.KeyViewerHash); h != "" {
-		t.Errorf("viewer_hash = %q after clear, want empty", h)
-	}
-
+// SET-718 (P281): the shared User password and its "clear" are gone. The old route does not exist, and no form of
+// the Settings page posts to it.
+func TestSET718_OldPasswordFormGone(t *testing.T) {
+	e, _ := shOwnPassword(t)
 	before, _ := shSetting(t, e, store.KeyAdminHash)
 	for _, f := range []url.Values{
-		{"which": {"admin"}, "clear": {"true"}},
-		{"which": {"root"}, "new": {shAdminPW}, "confirm": {shAdminPW}},
-		{"new": {shAdminPW}, "confirm": {shAdminPW}},
+		{"which": {"viewer"}, "clear": {"true"}},
+		{"which": {"admin"}, "new": {shViewerPW}, "confirm": {shViewerPW}},
 	} {
-		shWantCode(t, shPassword(t, e, f), http.StatusBadRequest)
+		shWantCode(t, shDo(t, e, shAdminCookie(t, e), http.MethodPost, "/settings/password", f), http.StatusNotFound)
 	}
 	if h, _ := shSetting(t, e, store.KeyAdminHash); h != before {
-		t.Errorf("admin_hash changed by a refused clear")
+		t.Errorf("admin_hash changed by the removed route")
+	}
+	page := shDo(t, e, shAdminCookie(t, e), http.MethodGet, "/settings", nil)
+	if strings.Contains(page.Body.String(), "/settings/password") {
+		t.Error("the Settings page still has the password forms")
 	}
 }
 
@@ -986,8 +955,7 @@ func TestWEB855_HealthDBError(t *testing.T) {
 // /health, never the not-set-up page; the other pages answer 503 (the gate).
 func TestWEB856_HealthNotSetUp(t *testing.T) {
 	cfg, _ := hstConfig(t, "fy", false)
-	e := hdEnv(t, cfg, srvNow)
-	e.setSetting(t, store.KeyAdminHash, "")
+	e := hdEnvNoUsers(t, cfg, srvNow)
 	shHeartbeat(t, e, srvNow.Add(-10*time.Second))
 	rec := hdDo(t, e, hdNone, http.MethodGet, "/health", nil, "")
 	if rec.Code != http.StatusOK && rec.Code != http.StatusServiceUnavailable {
@@ -1047,7 +1015,9 @@ func TestWEB862_RunDetail(t *testing.T) {
 	rec := hstGet(t, e.srvEnv, "/runs/"+strconv.FormatInt(id, 10))
 	hstWantCode(t, rec, "/runs/"+strconv.FormatInt(id, 10), http.StatusOK)
 	body := rec.Body.String()
-	f := faults.Render(code, nil)
+	vars := map[string]string{}
+	notify.FillVars(vars, code, e.cur, "cloud", "", nil)
+	f := faults.Render(code, vars)
 	for _, want := range append([]string{f.Title, f.What, f.Risk, "Ledger 2026.xlsx", "Cash Book.xls"}, f.Steps...) {
 		if want != "" && !strings.Contains(body, want) {
 			t.Errorf("run detail lacks %q", want)
@@ -1076,8 +1046,8 @@ func TestWEB864_DetailUnreadable(t *testing.T) {
 	rec := hstGet(t, e.srvEnv, "/runs/"+strconv.FormatInt(id, 10))
 	hstWantCode(t, rec, "/runs/id", http.StatusOK)
 	body := rec.Body.String()
-	if !strings.Contains(body, "AAM Backup could not read the details of this run.") {
-		t.Errorf("page lacks %q", "AAM Backup could not read the details of this run.")
+	if !strings.Contains(body, "AAM Backup could not read the details of this backup.") {
+		t.Errorf("page lacks %q", "AAM Backup could not read the details of this backup.")
 	}
 	if !strings.Contains(body, `href="/status"`) {
 		t.Errorf("the rest of the page (the navigation) is missing")

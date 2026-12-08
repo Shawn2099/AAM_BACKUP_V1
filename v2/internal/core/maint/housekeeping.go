@@ -19,6 +19,7 @@ import (
 
 const (
 	retentionDays       = 90      // RetentionDays (03 s9)
+	auditRetentionDays  = 400     // audit events: more than a year, so a yearly audit finds the whole year
 	dbBackupsKept       = 7       // DBBackupsKept (03 s9)
 	minFreeRuntimeBytes = 1 << 30 // MinFreeRuntimeBytes (03 s9)
 	stepDBBackup        = "db_backup"
@@ -52,12 +53,12 @@ func (j *Job) backupDB(ctx context.Context, now time.Time, prune bool) (string, 
 	return "", nil
 }
 
-// purgeOld deletes records, run folders and log files older than retentionDays. Every purge is tried;
-// the errors are joined.
+// purgeOld deletes records, run folders and log files older than retentionDays, and audit events older than
+// auditRetentionDays. Every purge is tried; the errors are joined.
 func (j *Job) purgeOld(ctx context.Context, now time.Time) error {
 	const age = retentionDays * 24 * time.Hour
 	before := now.Add(-age)
-	var runs, notifications, incidents, decisions, changes, snaps, skipped int
+	var runs, notifications, incidents, decisions, changes, snaps, skipped, audit int
 	dbErr := j.d.Store.Write(ctx, func(tx *store.Tx) error {
 		var err error
 		if runs, err = tx.PurgeRuns(ctx, before); err != nil {
@@ -78,7 +79,10 @@ func (j *Job) purgeOld(ctx context.Context, now time.Time) error {
 		if snaps, err = tx.PurgeSnapshots(ctx, before); err != nil {
 			return err
 		}
-		skipped, err = tx.PurgeSkippedPaths(ctx, before)
+		if skipped, err = tx.PurgeSkippedPaths(ctx, before); err != nil {
+			return err
+		}
+		audit, err = tx.PurgeAuditEvents(ctx, now.Add(-auditRetentionDays*24*time.Hour))
 		return err
 	})
 	purge := j.d.Purge
@@ -93,7 +97,7 @@ func (j *Job) purgeOld(ctx context.Context, now time.Time) error {
 	j.log().Info("retention", "runs", runs, "notifications", notifications, "incidents", incidents,
 		"decisions", decisions, "config_changes", changes, "run_folders", len(folders), "log_files", len(logs),
 		"snapshots", snaps, "skipped_paths", skipped, "trace_files", len(traces),
-		"support_zips", len(zips), "corrupt_copies", len(corrupt))
+		"support_zips", len(zips), "corrupt_copies", len(corrupt), "audit_events", audit)
 	return errors.Join(dbErr, folderErr, logErr, traceErr, zipErr, corruptErr)
 }
 

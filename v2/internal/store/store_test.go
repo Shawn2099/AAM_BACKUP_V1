@@ -37,8 +37,8 @@ func openCreatedDB(t *testing.T, root string) *store.DB {
 	return db
 }
 
-// newestMigration is the number of the newest embedded migration (004_incident_claim.sql).
-const newestMigration = 5
+// newestMigration is the number of the newest embedded migration (006_users_audit.sql).
+const newestMigration = 6
 
 // only001 is a migration set holding only 001_init.sql: a version-1 program.
 func only001(t *testing.T) fstest.MapFS {
@@ -62,7 +62,8 @@ func openV1DB(t *testing.T, root string) {
 }
 
 // TestSTO001_ModeCreateFreshDB verifies user_version, min_reader_version (2 since migration 002), 8 tables,
-// and 7 indexes (003 adds snapshots and snapshots_shadow_id; 005 skipped_paths and skipped_paths_key).
+// and 7 indexes (003 adds snapshots and snapshots_shadow_id; 005 skipped_paths and skipped_paths_key). 006 adds
+// users and audit_events with three indexes: 10 tables and 10 indexes.
 func TestSTO001_ModeCreateFreshDB(t *testing.T) {
 	root := t.TempDir()
 	db := openCreatedDB(t, root)
@@ -82,16 +83,16 @@ func TestSTO001_ModeCreateFreshDB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListObjects(table): %v", err)
 	}
-	if len(tables) != 8 {
-		t.Fatalf("table count = %d (%v), want 8", len(tables), tables)
+	if len(tables) != 10 {
+		t.Fatalf("table count = %d (%v), want 10", len(tables), tables)
 	}
 
 	indexes, err := db.ListObjects(ctx, "index")
 	if err != nil {
 		t.Fatalf("ListObjects(index): %v", err)
 	}
-	if len(indexes) != 7 {
-		t.Fatalf("index count = %d (%v), want 7", len(indexes), indexes)
+	if len(indexes) != 10 {
+		t.Fatalf("index count = %d (%v), want 10", len(indexes), indexes)
 	}
 }
 

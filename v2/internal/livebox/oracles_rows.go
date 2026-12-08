@@ -275,7 +275,7 @@ func RowsChecks(ctx context.Context, db *store.DB, day PlannedDay, now time.Time
 	out = append(out, newOracleResult("GO-ROWS-01", dk, e, o, v))
 
 	// GO-ROWS-02: the weekly full check (P118, P120). No weekly_audit row is scheduled (any planned one is
-	// matched, so a lane that plans "Verify now" can still say so); a check night's backup row carries a
+	// matched, so a lane that plans "Verify Now" can still say so); a check night's backup row carries a
 	// healthy detail.full_check, and a backup row of another night carries none.
 	v, e, o = matchPassRows("weekly_audit", dk, filterPasses(day.Passes, "weekly_audit"), runs)
 	fv, fe, fo := matchFullChecks(dk, filterPasses(day.Passes, "backup"), runs)

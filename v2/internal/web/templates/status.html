@@ -1,68 +1,187 @@
-{{define "body"}}
+{{define "dash-icon"}}{{if eq . "ok"}}<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>{{else if eq . "warn"}}<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17v.5"/></svg>{{else if eq . "bad"}}<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>{{else if eq . "run"}}<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3M18 3v4h-4M20 12a8 8 0 0 1-14 5.3M6 21v-4h4"/></svg>{{else if eq . "off"}}<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 12h12"/></svg>{{end}}{{end}}
+{{define "dash-chip"}}<span class="status-chip {{.Tone}}">{{template "dash-icon" .Icon}}{{.Word}}</span>{{end}}
+{{define "dash-svg"}}<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="{{if eq . "folder"}}M3 6h6l2 2h10v11H3z{{else if eq . "info"}}M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v6M12 7.500v.5{{else if eq . "nas"}}M4 4h16v7H4zM4 13h16v7H4zM7 7.500h2M7 16.500h2{{else if eq . "cloud"}}M7 18H6a4 4 0 0 1-.5-8 6 6 0 0 1 11.600-1A4.500 4.500 0 0 1 17 18M12 20v-8M9 15l3-3 3 3{{else if eq . "down"}}M6 9l6 6 6-6{{else if eq . "load"}}M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14{{else if eq . "open"}}M13 4h7v7M20 4l-9 9M10 5H5v14h14v-5{{else}}M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8 12.500l3 3 5-6{{end}}"/></svg>{{end}}
+{{define "dash-progress"}}<li><strong>{{.Heading}}</strong>{{if .Detail}} <span>{{.Detail}}</span>{{end}}{{if .Max}} <progress value="{{.Value}}" max="{{.Max}}" aria-label="{{.Heading}}"></progress>{{end}}</li>
+{{end}}{{define "dash-rows"}}<ul class="rows">
+{{$many := gt (len .Rows) 1}}{{range .Rows}}<li class="row {{.Colour}}"><span class="row-label">{{.Label}}</span>: <span class="row-text">{{.Text}}</span>{{if .DataAge}}<span class="row-age">{{.DataAge}}</span>{{end}}{{if $many}} {{template "dash-chip" .Chip}}{{end}}</li>
+{{end}}</ul>
+{{end}}{{define "body"}}
 {{if .Done}}<p class="done" role="status">{{.Done}}</p>
 {{end}}{{range .Banners}}<div class="banner {{.Colour}}" role="status">
-<p>{{.Text}}{{if .Link}} <a href="{{.Link}}">Open Settings</a>{{end}}</p>
+<p>{{.Text}}{{if and .Link $.Admin}} <a href="{{.Link}}">Open Settings</a>{{end}}</p>
 </div>
 {{end}}
 <section class="hero {{.HeroClass}}" aria-labelledby="hero-title">
-<h1 id="hero-title">Am I protected?</h1>
-<p class="answer">{{.Hero.Overall}}</p>
-{{range .Groups}}<div class="group{{if .Off}} off{{end}}">
-<h2 class="group-title">{{.Label}}</h2>
-<ul class="rows">
-{{range .Rows}}<li class="row {{.Colour}}"><span class="row-label">{{.Label}}</span>: <span class="row-text">{{.Text}}</span>{{if .DataAge}} <span class="muted">{{.DataAge}}</span>{{end}}</li>
-{{end}}</ul>
+<div class="dash-head dash-tone-{{.Head.Tone}}">
+<span class="dash-badge">{{template "dash-icon" .Head.Tone}}</span>
+<div class="dash-answer">
+<h1 id="hero-title">{{.Head.Title}}</h1>
+<p class="dash-sub">{{.Head.Sub}}</p>
 </div>
-{{end}}{{range .Retired}}<p class="muted">{{.}}</p>
-{{end}}</section>
-{{if .Prompts}}<section aria-labelledby="decisions-title">
-<h2 id="decisions-title">Decisions for you</h2>
+<div class="dash-meta">
+<p class="dash-date"><span class="dash-dot" aria-hidden="true"></span>{{.Today}}</p>
+{{if eq .Head.Tone "run"}}<p class="dash-date">This page updates every {{.Refresh}} seconds</p>
+{{end}}</div>
+</div>
+</section>
+{{if or .Prompts .Problems}}<section class="dash-actions" aria-labelledby="decisions-title">
+<h2 id="decisions-title" class="sr-only">Needs Your Action</h2>
 {{range .Prompts}}<article class="prompt">
+<div class="dash-act-head"><p class="dash-eyebrow" aria-hidden="true">Needs Your Action</p>{{if .Scope}}<p class="dash-scope">{{.Scope}}</p>{{end}}</div>
 <h3>{{.Heading}}</h3>
-{{if .Scope}}<p class="muted">{{.Scope}}</p>
-{{end}}{{range .Lines}}<p>{{.}}</p>
-{{end}}{{if .Steps}}<ol>
-{{range .Steps}}<li>{{.}}</li>
+{{if or .What .Risk}}<div class="dash-pair">
+{{if .What}}<p class="dash-box"><strong>What Happened:</strong> {{.What}}</p>
+{{end}}{{if .Risk}}<p class="dash-box"><strong>Is Data At Risk?</strong> {{.Risk}}</p>
+{{end}}</div>
+{{end}}{{if .Lines}}<div class="dash-box">
+{{range .Lines}}<p>{{.}}</p>
+{{end}}</div>
+{{end}}{{if .Steps}}<ol class="dash-steps">
+{{range .Numbered}}<li><strong aria-hidden="true">Step {{.N}}:</strong> {{.Text}}</li>
 {{end}}</ol>
-{{end}}{{range .Buttons}}<form method="post" action="/decisions" class="inline">
+{{end}}{{if .Buttons}}<div class="dash-act-foot">
+{{range .Buttons}}<form method="get" action="/decisions/confirm" class="inline">
 <input type="hidden" name="kind" value="{{.Kind}}">
 <input type="hidden" name="target" value="{{.Target}}">
 <input type="hidden" name="fy" value="{{.FY}}">
 <input type="hidden" name="from_run_id" value="{{.FromRunID}}">
-<input type="hidden" name="run_now" value="{{.RunNow}}">
 <button type="submit">{{.Text}}</button>
 </form>
-{{end}}{{if and .Buttons (not $.Admin)}}<p class="muted">(Log in with the admin password to press this button.)</p>
+{{end}}</div>
 {{end}}</article>
+{{end}}{{range .Problems}}<article class="card dash-problem dash-tone-{{.Tone}}">
+<div class="dash-act-head"><p class="dash-eyebrow" aria-hidden="true">Needs Your Action</p>{{if .Scope}}<p class="dash-scope">{{.Scope}}</p>{{end}}</div>
+<h3>{{.Title}}</h3>
+{{if or .What .Risk}}<div class="dash-pair">
+{{if .What}}<p class="dash-box"><strong>What Happened:</strong> {{.What}}</p>
+{{end}}{{if .Risk}}<p class="dash-box"><strong>Is Data At Risk?</strong> {{.Risk}}</p>
+{{end}}</div>
+{{end}}{{if .Steps}}<ol class="dash-steps">
+{{range .Numbered}}<li><strong aria-hidden="true">Step {{.N}}:</strong> {{.Text}}</li>
+{{end}}</ol>
+{{end}}{{if or .Code .Run}}<div class="dash-act-foot dash-code">{{if .Code}}<span>Fault Code {{.Code}}</span>{{end}}{{if .Run}} <a class="btn-link" href="{{.Run}}">See The Backup Details</a>{{end}}</div>
+{{end}}</article>
+{{end}}{{if .More}}<p><a href="/decisions">See All Problems</a></p>
 {{end}}</section>
-{{end}}
-{{if .Progress}}<section aria-labelledby="progress-title">
-<h2 id="progress-title">Running now</h2>
-<ul class="progress">
-{{range .Progress}}<li>{{.Heading}}{{if .Detail}} <span class="muted">{{.Detail}}</span>{{end}}</li>
-{{end}}</ul>
+{{end}}{{if .Progress}}<section class="card" aria-labelledby="progress-title">
+<h2 id="progress-title">Running Now</h2>
+<ul class="dash-progress">
+{{range .Progress}}{{template "dash-progress" .}}{{end}}</ul>
 </section>
-{{end}}{{if or .BackupRuns .AuditRuns}}<section aria-labelledby="run-title">
-<h2 id="run-title">Run now</h2>
-{{range .BackupRuns}}<form method="post" action="/trigger/backup" class="inline">
+{{end}}<section class="dash-map" aria-label="Where your files go">
+{{if or .BackupRuns .AuditRuns}}<div class="sr-only"><h2 id="run-title">Destinations</h2></div>
+{{end}}<div class="dash-source">
+<div class="dash-source-top">
+<p class="dash-source-line"><span class="dash-path">{{template "dash-svg" "folder"}}<span>{{range $i, $p := .Map.PathParts}}{{if $i}}<wbr>{{end}}{{$p}}{{end}}</span></span></p>
+<h2>Main Server</h2>
+</div>
+<div class="dash-mid">
+<ul class="dash-folders {{.Map.FanClass}}">
+{{range .Map.Sources}}<li class="wire-{{.Wire}}"><div>{{template "dash-svg" "folder"}}<span class="dash-folder"><strong>{{.Name}}</strong>{{if .Note}}<span>{{.Note}}</span>{{end}}</span>{{if .Count}}<span class="dash-count"><span>{{.Count}}</span><span>In The Last Backup</span></span>{{end}}</div></li>
+{{end}}</ul>
+<svg class="dash-fan {{.Map.FanClass}}" viewBox="0 0 100 100" preserveAspectRatio="none" fill="none" aria-hidden="true">
+{{range .Map.Fan}}<path class="dash-wire {{.Class}}" d="{{.D}}" vector-effect="non-scaling-stroke"/>
+{{end}}</svg>
+</div>
+<div class="dash-source-foot">{{range .Retired}}<p class="dash-retired">{{.}}</p>
+{{end}}{{if .Map.ModeNote}}<p>{{template "dash-svg" "info"}}<span>{{.Map.ModeNote}}</span></p>{{end}}</div>
+</div>
+<div class="dash-wires" aria-hidden="true">
+<svg class="dash-split" viewBox="0 0 100 100" preserveAspectRatio="none" fill="none">
+{{range .Map.Split}}<path class="dash-wire {{.Class}}" d="{{.D}}" vector-effect="non-scaling-stroke"/>
+{{end}}</svg>
+<span class="dash-junction"></span>
+{{range $i, $d := .Map.Dests}}{{if $d.Pill}}<span class="dash-pill dash-pill{{$i}} wire-{{$d.Wire}}">{{if ne $d.Wire "manual"}}{{template "dash-icon" $d.Chip.Icon}}{{end}}{{$d.Pill}}</span>
+{{end}}{{end}}</div>
+<div class="dash-dests">
+{{range .Map.Dests}}<div class="dash-col wire-{{.Wire}}">
+<article class="card dash-dest{{if .Off}} dash-off{{end}}">
+<div class="group{{if .Off}} off{{end}}">
+<div class="dash-card-head">
+<span class="dash-tile">{{template "dash-svg" .Target}}</span>
+<div>
+<h3 class="group-title">{{.Name}}</h3>
+</div>
+{{template "dash-chip" .Chip}}
+</div>
+{{if .Missing}}<p class="muted">The NAS is not set up. AAM Backup does not copy files to a NAS.</p>
+{{else}}{{if .Progress}}{{if (index .Progress 0).Running}}<p class="dash-run-title">Running Now</p>
+{{end}}<ul class="dash-progress">
+{{range .Progress}}{{template "dash-progress" .}}{{end}}</ul>
+{{end}}<dl class="dash-facts">
+{{if .Off}}<div><dt>Status</dt><dd>{{.OffText}}</dd></div>
+{{end}}{{if .LastGood}}<div><dt>Last Good Backup</dt><dd>{{.LastGood}}</dd></div>
+{{end}}{{if .Next}}<div><dt>Next Backup</dt><dd>{{.Next}}</dd></div>
+{{end}}</dl>
+{{if .ShowRows}}{{template "dash-rows" .}}{{end}}<div class="dash-card-foot">
+<details>
+<summary>More Details {{template "dash-svg" "down"}}</summary>
+<div class="dash-more">
+{{if not .ShowRows}}{{template "dash-rows" .}}{{end}}<p>{{if .Check}}Last Weekly Check: {{.Check}}{{else}}No weekly check yet.{{end}}</p>
+</div>
+</details>
+{{if or .Backup .Verify}}<div class="actions">
+{{if .Backup}}<form method="post" action="/trigger/backup" class="inline">
 <input type="hidden" name="target" value="{{.Target}}">
-<p class="muted">{{.Label}}</p>
-<button type="submit">Run backup now</button>
+<button type="submit">Run Backup Now</button>
 </form>
-{{end}}{{range .AuditRuns}}<form method="post" action="/trigger/weekly_audit" class="inline">
+{{end}}{{if .Verify}}<form method="post" action="/trigger/weekly_audit" class="inline">
 <input type="hidden" name="target" value="{{.Target}}">
-<p class="muted">{{.Label}}</p>
-<button type="submit">Verify now</button>
+<button type="submit" class="btn-secondary">Verify Now</button>
 </form>
-{{end}}{{if not $.Admin}}<p class="muted">(Log in with the admin password to press these buttons.)</p>
-{{end}}</section>
-{{end}}
-<section aria-labelledby="strip-title">
-<h2 id="strip-title">Last 30 nights</h2>
-{{range .Strip}}<div class="strip">
-<h3>{{.Label}}</h3>
-<div class="boxes">{{range .Boxes}}<a class="box {{.State}}" href="{{.Href}}" title="{{.Title}}"><span class="sr-only">{{.Title}}</span></a>{{end}}</div>
+{{end}}</div>
+{{end}}</div>
+{{end}}</div>
+</article>
+</div>
+{{end}}</div>
+{{if .Other}}<div class="card group dash-wide">
+<h2 class="group-title">Open Problems</h2>
+<ul class="rows">
+{{range .Other}}<li class="row {{.Colour}}"><span class="row-label">{{.Label}}</span>: <span class="row-text">{{.Text}}</span></li>
+{{end}}</ul>
 </div>
 {{end}}</section>
-<footer class="muted">AAM Backup {{.Version}} · Last updated {{.Updated}}</footer>
+<section class="card" aria-labelledby="week-title">
+<div class="page-head">
+<h2 id="week-title">This Week</h2>
+<p class="muted">{{.Week.Range}}</p>
+</div>
+<table class="dash-week">
+<thead>
+<tr><th scope="col">Destination</th>{{range .Week.Days}}<th scope="col"{{if .Today}} class="dash-today"{{end}}>{{.Short}} {{.Num}}</th>{{end}}</tr>
+</thead>
+<tbody>
+{{range $row := .Week.Rows}}<tr>
+<th scope="row">{{$row.Label}}</th>
+{{range $row.Cells}}<td{{if .Day.Today}} class="dash-today"{{end}}><a href="{{$row.Href}}"><span class="dash-day">{{.Day.Short}} {{.Day.Date}}</span>{{if .Chip.Word}}{{template "dash-chip" .Chip}}{{else if .Day.Future}}<span class="status-chip">Not Yet</span>{{else}}<span><span aria-hidden="true">—</span><span class="sr-only">No result</span></span>{{end}}</a></td>
+{{end}}</tr>
+{{end}}</tbody>
+</table>
+</section>
+<div class="dash-bottom">
+<section class="card" aria-labelledby="recent-title">
+<div class="page-head">
+<h2 id="recent-title">Last Backups &amp; Weekly Check</h2>
+<a class="dash-all" href="/runs">See All Backups</a>
+</div>
+{{if .Recent}}<ul class="dash-recent">
+{{range .Recent}}<li><span class="dash-mark {{.Chip.Tone}}">{{template "dash-icon" .Chip.Icon}}<span class="sr-only">{{.Chip.Word}}</span></span><a href="{{.Href}}"><strong>{{.Who}}</strong> — {{.Text}}</a><span class="dash-when">{{.When}}</span></li>
+{{end}}</ul>
+{{else}}<p class="muted">No backups yet.</p>
+{{end}}{{if .CheckLine}}<p class="dash-check">{{template "dash-svg" "check"}}<span>Last Weekly Check · {{.CheckLine}}</span></p>
+{{end}}</section>
+<section class="card dash-reports" aria-labelledby="reports-title">
+<h2 id="reports-title">Reports</h2>
+<ul>
+<li><form method="post" action="/report-email/weekly"><button type="submit" class="btn-link">Email Weekly Report {{template "dash-svg" "open"}}</button></form></li>
+<li><form method="post" action="/report-email/monthly"><button type="submit" class="btn-link">Email Monthly Report {{template "dash-svg" "open"}}</button></form></li>
+<li>{{with .Weekly}}<a class="btn-link" href="/reports/weekly/{{.ID}}.pdf" title="{{.Label}}">Download Weekly Report {{template "dash-svg" "load"}}</a>{{else}}<button type="button" class="btn-link" disabled>Download Weekly Report {{template "dash-svg" "load"}}</button>
+<span class="muted">You can download this report after the first complete week.</span>{{end}}</li>
+<li>{{with .Monthly}}<a class="btn-link" href="/reports/monthly/{{.ID}}.pdf" title="{{.Label}}">Download Monthly Report {{template "dash-svg" "load"}}</a>{{else}}<button type="button" class="btn-link" disabled>Download Monthly Report {{template "dash-svg" "load"}}</button>
+<span class="muted">You can download this report after the first complete month.</span>{{end}}</li>
+</ul>
+</section>
+</div>
+<footer class="muted">AAM Backup {{.Version}} · Last Updated {{.Updated}}</footer>
 {{end}}

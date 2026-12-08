@@ -107,3 +107,17 @@ func staticCSSHandler() http.Handler {
 		_, _ = w.Write(css)
 	})
 }
+
+// faviconHandler is GET /static/favicon.svg: the tab icon. Public, like the stylesheet.
+func faviconHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		icon, err := staticFS.ReadFile("static/favicon.svg")
+		if err != nil {
+			writeMessage(w, programErrorMessage())
+			return
+		}
+		w.Header().Set("Content-Type", "image/svg+xml")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(icon)
+	})
+}

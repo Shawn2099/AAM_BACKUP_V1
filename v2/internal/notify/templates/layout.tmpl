@@ -1,0 +1,51 @@
+{{define "head"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}</title>
+</head>
+<body style="margin:0;padding:0;background:#f4f6f9;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:17px;line-height:1.5;color:#102033;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6f9;">
+<tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border:1px solid #dfe5ed;border-radius:12px;">
+<tr><td style="padding:24px;text-align:left;font-size:17px;word-wrap:break-word;overflow-wrap:break-word;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-bottom:1px solid #dfe5ed;">
+<tr>
+<td style="padding:0 12px 16px 0;font-weight:bold;color:#1b314b;">{{.FirmName}}</td>
+<td align="right" style="padding:0 0 16px 0;">{{template "chip" .}}</td>
+</tr>
+</table>
+<h1 style="font-size:23px;line-height:1.3;margin:20px 0 16px 0;color:#102033;">{{.Title}}</h1>
+{{end}}
+
+{{define "chip"}}<span style="display:inline-block;padding:3px 14px;border-radius:14px;font-size:15px;font-weight:bold;white-space:nowrap;{{if eq .KindLabel "CRITICAL"}}background:#fdeaea;color:#a4161a;border:1px solid #f0b8b8;{{else if eq .KindLabel "RESOLVED"}}background:#e5f6ee;color:#0d6e45;border:1px solid #a3dec2;{{else if eq .KindLabel "INFO"}}background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;{{else}}background:#fff6dd;color:#7a4d00;border:1px solid #f0d48a;{{end}}">{{.KindLabel}}</span>{{end}}
+
+{{define "foot"}}<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0;">
+<tr><td style="background:#1b314b;border-radius:8px;"><a href="{{.Link}}" style="display:inline-block;padding:12px 24px;font-size:17px;font-weight:bold;color:#ffffff;text-decoration:none;">Open the AAM Backup dashboard</a></td></tr>
+</table>
+<hr style="border:0;border-top:1px solid #dfe5ed;margin:0 0 16px 0;">
+{{if .Code}}<p style="margin:0 0 8px 0;font-size:15px;color:#47596e;">Fault code <strong>{{.Code}}</strong></p>
+{{end}}<p style="margin:0;font-size:15px;color:#47596e;">If you do not get the weekly report on Monday, call us.</p>
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>
+{{end}}
+
+{{define "problem"}}{{template "head" .}}<p style="margin:0 0 4px 0;font-weight:bold;">What happened:</p>
+<p style="margin:0 0 16px 0;">{{.What}}</p>
+<p style="margin:0 0 4px 0;font-weight:bold;">Is your data at risk?</p>
+<p style="margin:0 0 16px 0;">{{.Risk}}</p>
+<p style="margin:0 0 8px 0;font-weight:bold;">Steps:</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f0f4f8;border:1px solid #dfe5ed;border-radius:8px;">
+{{range $i, $s := .StepList}}<tr style="vertical-align:top;">
+<td width="24" style="padding:10px 8px 10px 16px;font-size:17px;font-weight:bold;">{{inc $i}}.</td>
+<td style="padding:10px 16px 10px 0;font-size:17px;">{{$s}}</td>
+</tr>
+{{end}}</table>
+{{if .Reminder}}<p style="margin:16px 0 0 0;"><em>{{.Reminder}}</em></p>{{end}}
+{{if .RunRef}}<p style="margin:16px 0 0 0;font-size:15px;color:#47596e;">Run: {{.RunRef}}</p>{{end}}
+{{template "foot" .}}{{end}}

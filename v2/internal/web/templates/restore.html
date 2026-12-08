@@ -1,17 +1,35 @@
 {{define "body"}}
+<div class="card page-head">
+<div>
 <h1>Restore</h1>
 <p class="muted">These are instructions. This page does not change any file.</p>
-{{if .HasNAS}}<section id="nas-restore" aria-labelledby="nas-restore-title">
-<h2 id="nas-restore-title">Restore from the NAS</h2>
-{{if .FYMode}}{{range .Mirrors}}<p>The backup of {{.FY}} is in this folder: <code>{{.Path}}</code></p>
-{{end}}{{else}}<p>The backup is in this folder: <code>{{.MirrorPath}}</code></p>
-{{end}}<p>The old versions are in this folder: <code>{{.OlderCopies}}</code></p>
-<p>Each folder <code>&lt;YYYY-MM-DD_HHmm&gt;_&lt;FY&gt;</code> (or <code>&lt;YYYY-MM-DD_HHmm&gt;</code> in whole-drive mode) holds the old versions of the files that the backup at that time changed or deleted. It is not a full copy. AAM Backup removes the folders that are older than {{.RetentionDays}} days.</p>
-<p>How to restore: Open File Explorer on any office computer. Paste the path in the address bar. Copy the files that you need into a new folder. Do not copy over the live files before you check them.</p>
+</div>
+</div>
+<div class="grid-2 rs-page">
+{{if .HasNAS}}<section id="nas-restore" class="card" aria-labelledby="nas-restore-title">
+<div class="rs-head"><span class="dash-tile"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h16v7H4zM4 13h16v7H4zM7 7.500h2M7 16.500h2"/></svg></span><h2 id="nas-restore-title">Restore From NAS</h2></div>
+{{if .FYMode}}{{range .Mirrors}}<p>The backup of {{.FY}} is in this folder: <code class="rs-path">{{.Path}}</code></p>
+{{end}}{{else}}<p>The backup is in this folder: <code class="rs-path">{{.MirrorPath}}</code></p>
+{{end}}<p>The old versions are in this folder: <code class="rs-path">{{.OlderCopies}}</code></p>
+<p class="rs-info">Each folder <code>&lt;YYYY-MM-DD_HHmm&gt;_&lt;FY&gt;</code> (or <code>&lt;YYYY-MM-DD_HHmm&gt;</code> in whole-drive mode) holds the old versions of the files that the backup at that time changed or deleted. It is not a full copy. AAM Backup removes the folders that are older than {{.RetentionDays}} days.</p>
+<h3>How To Restore</h3>
+<ol>
+<li>Open File Explorer on any office computer. Paste the path in the address bar.</li>
+<li>Copy the files that you need into a new folder.</li>
+</ol>
+<div class="rs-warn">
+<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>
+<p>Do not copy over the live files before you check them.</p>
+</div>
 </section>
-{{end}}<section id="cloud-restore" aria-labelledby="cloud-restore-title">
-<h2 id="cloud-restore-title">Restore from cloud</h2>
-<p>On the main server, open Start &gt; AAM Backup &gt; Restore from cloud. Answer the numbered questions (the destination and the financial year). This copies back one whole financial-year folder with the latest copy of its files into a new folder under <code>{{.CloudRoot}}</code>. AAM Backup does not overwrite any file.</p>
+{{end}}<section id="cloud-restore" class="card" aria-labelledby="cloud-restore-title">
+<div class="rs-head"><span class="dash-tile"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 18H6a4 4 0 0 1-.5-8 6 6 0 0 1 11.600-1A4.500 4.500 0 0 1 17 18M12 20v-8M9 15l3-3 3 3"/></svg></span><h2 id="cloud-restore-title">Restore From Cloud</h2></div>
+<ol>
+<li>On the main server, open Start &gt; AAM Backup &gt; Restore from cloud.</li>
+<li>Answer the numbered questions (the destination and the financial year).</li>
+</ol>
+<p>This copies back one whole financial-year folder with the latest copy of its files into a new folder under <code>{{.CloudRoot}}</code>. AAM Backup does not overwrite any file.</p>
 <p>To restore one file or an older version of a file, call support. Support finds it in the old versions on the NAS or in the cloud (runbook <code>gcs-noncurrent-restore.md</code>).</p>
 </section>
+</div>
 {{end}}

@@ -30,7 +30,7 @@ func CheckFinished(result string) bool {
 }
 
 // NewestFinishedCheck is the time of the newest record whose check ran and finished (CheckFinished), or nil.
-// A record's time is its ScheduledFor (for a "Verify now" row the caller puts the row's end time there).
+// A record's time is its ScheduledFor (for a "Verify Now" row the caller puts the row's end time there).
 func NewestFinishedCheck(records []FullCheckRecord) *time.Time {
 	var newest *time.Time
 	for i := range records {

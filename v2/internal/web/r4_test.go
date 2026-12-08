@@ -26,7 +26,7 @@ func TestR4_13_LoginGateRefusesQueueBeyondLimit(t *testing.T) {
 	out := make(chan res, total)
 	for range total {
 		go func() {
-			r := g.attempt(thrAdminHash, thrViewerHash, "wrong-password-Q9", thrNext, testNow)
+			r := g.attempt("", thrAdmin, "wrong-password-Q9", thrNext, testNow)
 			out <- res{r.Status}
 		}()
 	}
@@ -56,7 +56,7 @@ func TestR4_13_LoginGateRefusesQueueBeyondLimit(t *testing.T) {
 	}
 	// With the queue empty a correct password logs in at once.
 	g2 := newLoginGate(func(phc, pw string) (bool, error) { return pw == thrAdminPW, nil }, func(time.Duration) {}, thrLogger(io.Discard))
-	if r := g2.attempt(thrAdminHash, thrViewerHash, thrAdminPW, thrNext, testNow); r.Status != http.StatusSeeOther {
+	if r := g2.attempt("", thrAdmin, thrAdminPW, thrNext, testNow); r.Status != http.StatusSeeOther {
 		t.Fatalf("good login status %d, want 303", r.Status)
 	}
 }

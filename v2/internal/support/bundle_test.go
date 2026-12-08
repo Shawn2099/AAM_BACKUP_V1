@@ -495,6 +495,16 @@ func TestSUP004_NoSecretBytesAnywhereHashesShownAsSet(t *testing.T) {
 	mustWrite(t, p.Secrets(), []byte(testDPAPIMarker))
 	f.setSetting("admin_hash", testAdminHash)
 	f.setSetting("viewer_hash", testViewerHash)
+	// users.hash (migration 006) never leaves the machine either.
+	const testUserHash = "$argon2id$v=19$m=65536,t=3,p=2$dXNlcnNhbHR1c2Vyc2Fs$dXNlcmhhc2h1c2VyaGFzaHVzZXI"
+	for _, n := range []store.NewUser{
+		{Name: "Admin", Role: store.RoleAdmin, Hash: testAdminHash},
+		{Name: "Meera", Role: store.RoleUser, Hash: testUserHash},
+	} {
+		if _, err := f.env.DB.CreateUser(context.Background(), n, store.Actor{Kind: store.ActorSystem}); err != nil {
+			t.Fatalf("CreateUser: %v", err)
+		}
+	}
 	f.seedRuns(1, []byte("{\"event\":\"run\"}\n"))
 
 	planted := strings.Join([]string{
@@ -515,7 +525,7 @@ func TestSUP004_NoSecretBytesAnywhereHashesShownAsSet(t *testing.T) {
 
 	secretValues := []string{
 		testSMTPPass, testNASPass, testSession, testPEMBody, testKeyID,
-		testGCSKeyJSON(), testAdminHash, testViewerHash, testDPAPIMarker,
+		testGCSKeyJSON(), testAdminHash, testViewerHash, testDPAPIMarker, testUserHash,
 	}
 	for _, name := range b.names {
 		body := b.data[name]

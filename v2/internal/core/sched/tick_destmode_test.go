@@ -73,7 +73,7 @@ func TestTickManualAndOffDestinations(t *testing.T) {
 	}
 }
 
-// P165: the job table follows the destination mode: off disables backup and Verify now; manual keeps both
+// P165: the job table follows the destination mode: off disables backup and Verify Now; manual keeps both
 // enabled but does not schedule the backup.
 func TestJobTableDestModes(t *testing.T) {
 	_, _, cfg := setupSched(t, 10*time.Minute)

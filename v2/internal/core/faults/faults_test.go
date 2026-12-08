@@ -374,3 +374,15 @@ func TestNoTonightInMailText(t *testing.T) {
 		}
 	}
 }
+
+// Without the NAS address the " ({nas_host})" bracket is left out; with it the bracket is filled.
+func TestRenderNASHostBracket(t *testing.T) {
+	r := Render(CodeNAS02, map[string]string{})
+	if strings.Contains(r.What, "(the NAS)") || !strings.Contains(r.What, "to the NAS. The NAS did not start") {
+		t.Errorf("What without nas_host = %q, want no bracket", r.What)
+	}
+	r = Render(CodeNAS02, map[string]string{"nas_host": "backupbox"})
+	if !strings.Contains(r.What, "to the NAS (backupbox).") {
+		t.Errorf("What with nas_host = %q, want the address in brackets", r.What)
+	}
+}

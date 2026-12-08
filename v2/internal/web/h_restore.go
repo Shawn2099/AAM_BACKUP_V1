@@ -54,7 +54,7 @@ func restoreHandler(d ServerDeps) http.Handler {
 			return
 		}
 		page := restorePage{
-			layoutData: layoutData{Title: "Restore", Nav: navFor(roleOf(r.Context()))},
+			layoutData: layoutFor(r.Context(), "Restore"),
 			CloudRoot:  restoreRootDir() + `\`,
 		}
 		if cfg.NAS != nil {

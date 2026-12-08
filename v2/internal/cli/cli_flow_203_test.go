@@ -19,7 +19,7 @@ import (
 // dispatchedVerbs are the verbs the second switch of Run dispatches, plus version. Kept by hand on purpose: a verb
 // added to the switch without a row in verbTable is unknown to Run and fails the test below.
 var dispatchedVerbs = []string{
-	"status", "run", "install", "uninstall", "rollback", "watchdog", "set-secret", "set-password", "mail-test",
+	"status", "run", "install", "uninstall", "rollback", "watchdog", "set-secret", "set-password", "users", "mail-test",
 	"decide", "doctor", "restore", "support-bundle", "check", "version",
 }
 

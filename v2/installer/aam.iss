@@ -1846,11 +1846,11 @@ begin
 
   DashPage := CreateInputQueryPage(RecipPage.ID, 'Dashboard logins',
     'Passwords for the dashboard.',
-    'The admin password is necessary. It must have at least {#MinPasswordLength} characters. The viewer login is optional and is read-only. To have no viewer login, leave it empty.');
+    'The Admin password is necessary. It must have at least {#MinPasswordLength} characters. The User login is optional. A User can see the dashboard, run a backup and run a check. To have no User login, leave it empty.');
   DashPage.Add('Admin password:', True);
   DashPage.Add('Admin password again:', True);
-  DashPage.Add('Viewer password (optional):', True);
-  DashPage.Add('Viewer password again:', True);
+  DashPage.Add('User Password (Optional):', True);
+  DashPage.Add('User Password Again:', True);
 
   // The port has its own short page: five edits do not fit on one page.
   PortPage := CreateInputQueryPage(DashPage.ID, 'Dashboard port',
@@ -2021,11 +2021,11 @@ begin
   else if AdminPw() <> AdminPw2() then
     Result := 'The two admin passwords are not the same. Type the same password in both boxes.'
   else if ViewerPw() <> ViewerPw2() then
-    Result := 'The two viewer passwords are not the same. Type the same password in both boxes. Or clear both boxes.'
+    Result := 'The two User passwords are not the same. Type the same password in both boxes. Or clear both boxes.'
   else if (ViewerPw() <> '') and (Length(ViewerPw()) < {#MinPasswordLength}) then
-    Result := 'The viewer password must have at least {#MinPasswordLength} characters. Or leave it empty.'
+    Result := 'The User password must have at least {#MinPasswordLength} characters. Or leave it empty.'
   else if (ViewerPw() <> '') and (ViewerPw() = AdminPw()) then
-    Result := 'The viewer password must not be the same as the admin password.';
+    Result := 'The User password must not be the same as the Admin password.';
 end;
 
 function CheckPortPage(): String;

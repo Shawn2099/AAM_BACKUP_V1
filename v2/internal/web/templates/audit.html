@@ -1,0 +1,34 @@
+{{define "body"}}
+<div class="card page-head">
+<div>
+<h1>Audit Trail</h1>
+<p class="muted">Who did what, and when. The newest action is first. Times are India time.</p>
+</div>
+</div>
+<nav class="actions history-filter" aria-label="Filter by person">
+{{range .People}}<a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>
+{{end}}</nav>
+<nav class="actions history-filter" aria-label="Filter by period">
+{{range .Periods}}<a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>
+{{end}}</nav>
+{{if .Rows}}<div class="table-wrap">
+<table class="runs audit">
+<thead>
+<tr><th scope="col">Date And Time</th><th scope="col">Person</th><th scope="col">Role</th><th scope="col">Action</th></tr>
+</thead>
+<tbody>
+{{range .Rows}}<tr>
+<td class="when">{{.When}}</td>
+<td>{{.Person}}</td>
+<td>{{.Role}}</td>
+<td>{{.Action}}</td>
+</tr>
+{{end}}</tbody>
+</table>
+</div>
+{{else}}<p class="muted">No actions match these filters.</p>
+{{end}}<div class="page-head pager">
+<p class="muted">Showing {{.Shown}} of {{.Total}} actions.</p>
+<nav class="actions" aria-label="Pages">{{if .Prev}}<a class="btn-link" href="{{.Prev}}">Previous</a>{{end}}{{if .Next}}<a class="btn-link" href="{{.Next}}">Next</a>{{end}}</nav>
+</div>
+{{end}}

@@ -6,7 +6,7 @@ package web
 // other sessions go on, and a login in the same second as the logout still works.
 //
 // The probe is POST /logout itself: it needs a valid session (accessViewer), so a refused cookie answers 303 to
-// /login?next=/status, while a valid one is logged out with 303 to /login.
+// /login?next=/status&why=notdone, while a valid one is logged out with 303 to /login.
 
 import (
 	"context"
@@ -21,8 +21,7 @@ import (
 func TestUIL1_LogoutEndsTheCookieOnTheServer(t *testing.T) {
 	h := newLoginHarness(t)
 	old := h.session(roleAdmin)
-	other := &http.Cookie{Name: sessionCookieName, Value: encodeSession(h.e.key, sessionClaims{
-		Role: roleViewer, Issued: srvNow.Unix() - 60, FP: password.Fingerprint(h.admin, h.viewer)})}
+	other := userCookie(h.e.env.DB, h.e.key, "User", srvNow.Add(-time.Minute))
 	logout := func(h *loginHarness, c *http.Cookie) string {
 		t.Helper()
 		rec := h.req(t, http.MethodPost, "/logout", "", nil, c)
@@ -35,8 +34,8 @@ func TestUIL1_LogoutEndsTheCookieOnTheServer(t *testing.T) {
 	if got := logout(h, old); got != "/login" {
 		t.Fatalf("first logout: Location %q, want /login", got)
 	}
-	if got := logout(h, old); got != "/login?next=/status" {
-		t.Errorf("old cookie after logout: Location %q, want /login?next=/status (not logged in)", got)
+	if got := logout(h, old); got != "/login?next=/status&why=notdone" {
+		t.Errorf("old cookie after logout: Location %q, want /login?next=/status&why=notdone (not logged in)", got)
 	}
 
 	// The set is in the database: a new server on the same store (a service restart) refuses the old cookie too.
@@ -44,8 +43,8 @@ func TestUIL1_LogoutEndsTheCookieOnTheServer(t *testing.T) {
 	if err != nil || !ok || raw == "" {
 		t.Fatalf("revoked set not stored: %q %v %v", raw, ok, err)
 	}
-	if got := logout(restartedLoginHarness(t, h), old); got != "/login?next=/status" {
-		t.Errorf("old cookie on a restarted server: Location %q, want /login?next=/status", got)
+	if got := logout(restartedLoginHarness(t, h), old); got != "/login?next=/status&why=notdone" {
+		t.Errorf("old cookie on a restarted server: Location %q, want /login?next=/status&why=notdone", got)
 	}
 
 	// A login in the same second issues the same value again; it must work.

@@ -1,0 +1,176 @@
+<main>
+
+
+<section class="hero green" aria-labelledby="hero-title">
+<div class="dash-head dash-tone-ok">
+<span class="dash-badge"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+<div class="dash-answer">
+<h1 id="hero-title">Your files are safe in 2 places</h1>
+<p class="dash-sub">You do not need to do anything.</p>
+</div>
+<div class="dash-meta">
+<p class="dash-date"><span class="dash-dot" aria-hidden="true"></span>Wed 18 Nov 2026</p>
+</div>
+</div>
+</section>
+<section class="dash-map" aria-label="Where your files go">
+<div class="sr-only"><h2 id="run-title">Destinations</h2></div>
+<div class="dash-source">
+<div class="dash-source-top">
+<p class="dash-source-line"><span class="dash-path"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg><span>D:\<wbr>Accounts</span></span></p>
+<h2>Main Server</h2>
+</div>
+<div class="dash-mid">
+<ul class="dash-folders dash-n1">
+<li class="wire-ok"><div><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg><span class="dash-folder"><strong>Whole Folder</strong></span></div></li>
+</ul>
+<svg class="dash-fan dash-n1" viewBox="0 0 100 100" preserveAspectRatio="none" fill="none" aria-hidden="true">
+<path class="dash-wire ok" d="M0 50 C60 50 55 50 100 50" vector-effect="non-scaling-stroke"/>
+</svg>
+</div>
+<div class="dash-source-foot"><p><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v6M12 7.500v.5"/></svg><span>AAM Backup copies the whole folder.</span></p></div>
+</div>
+<div class="dash-wires" aria-hidden="true">
+<svg class="dash-split" viewBox="0 0 100 100" preserveAspectRatio="none" fill="none">
+<path class="dash-wire ok" d="M0 50 C35 50 38 25 100 25" vector-effect="non-scaling-stroke"/>
+<path class="dash-wire ok" d="M0 50 C35 50 38 75 100 75" vector-effect="non-scaling-stroke"/>
+</svg>
+<span class="dash-junction"></span>
+</div>
+<div class="dash-dests">
+<div class="dash-col wire-ok">
+<article class="card dash-dest">
+<div class="group">
+<div class="dash-card-head">
+<span class="dash-tile"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h16v7H4zM4 13h16v7H4zM7 7.500h2M7 16.500h2"/></svg></span>
+<div>
+<h3 class="group-title">NAS</h3>
+</div>
+<span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span>
+</div>
+<dl class="dash-facts">
+<div><dt>Last Good Backup</dt><dd>17 Nov, 20:00</dd></div>
+<div><dt>Next Backup</dt><dd>18 Nov, 20:00</dd></div>
+</dl>
+<div class="dash-card-foot">
+<details>
+<summary>More Details <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+<div class="dash-more">
+<ul class="rows">
+<li class="row green"><span class="row-label">Whole Drive (D:\Accounts)</span>: <span class="row-text">Protected</span><span class="row-age">Last backup 13 h ago (a backup runs every 24 h)</span></li>
+</ul>
+<p>No weekly check yet.</p>
+</div>
+</details>
+<div class="actions">
+<form method="post" action="/trigger/backup" class="inline">
+<input type="hidden" name="target" value="nas">
+<button type="submit">Run Backup Now</button>
+</form>
+<form method="post" action="/trigger/weekly_audit" class="inline">
+<input type="hidden" name="target" value="nas">
+<button type="submit" class="btn-secondary">Verify Now</button>
+</form>
+</div>
+</div>
+</div>
+</article>
+</div>
+<div class="dash-col wire-ok">
+<article class="card dash-dest">
+<div class="group">
+<div class="dash-card-head">
+<span class="dash-tile"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 18H6a4 4 0 0 1-.5-8 6 6 0 0 1 11.600-1A4.500 4.500 0 0 1 17 18M12 20v-8M9 15l3-3 3 3"/></svg></span>
+<div>
+<h3 class="group-title">Cloud</h3>
+</div>
+<span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span>
+</div>
+<dl class="dash-facts">
+<div><dt>Last Good Backup</dt><dd>17 Nov, 18:00</dd></div>
+<div><dt>Next Backup</dt><dd>18 Nov, 18:00</dd></div>
+</dl>
+<div class="dash-card-foot">
+<details>
+<summary>More Details <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+<div class="dash-more">
+<ul class="rows">
+<li class="row green"><span class="row-label">Whole Drive (D:\Accounts)</span>: <span class="row-text">Protected</span><span class="row-age">Last backup 15 h ago (a backup runs every 24 h)</span></li>
+</ul>
+<p>No weekly check yet.</p>
+</div>
+</details>
+<div class="actions">
+<form method="post" action="/trigger/backup" class="inline">
+<input type="hidden" name="target" value="cloud">
+<button type="submit">Run Backup Now</button>
+</form>
+<form method="post" action="/trigger/weekly_audit" class="inline">
+<input type="hidden" name="target" value="cloud">
+<button type="submit" class="btn-secondary">Verify Now</button>
+</form>
+</div>
+</div>
+</div>
+</article>
+</div>
+</div>
+</section>
+<section class="card" aria-labelledby="week-title">
+<div class="page-head">
+<h2 id="week-title">This Week</h2>
+<p class="muted">16 Nov to 22 Nov 2026</p>
+</div>
+<table class="dash-week">
+<thead>
+<tr><th scope="col">Destination</th><th scope="col">Mon 16</th><th scope="col">Tue 17</th><th scope="col" class="dash-today">Wed 18</th><th scope="col">Thu 19</th><th scope="col">Fri 20</th><th scope="col">Sat 21</th><th scope="col">Sun 22</th></tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">NAS</th>
+<td><a href="/runs?target=nas"><span class="dash-day">Mon 16 Nov</span><span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span></a></td>
+<td><a href="/runs?target=nas"><span class="dash-day">Tue 17 Nov</span><span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span></a></td>
+<td class="dash-today"><a href="/runs?target=nas"><span class="dash-day">Wed 18 Nov</span><span class="status-chip run">Next</span></a></td>
+<td><a href="/runs?target=nas"><span class="dash-day">Thu 19 Nov</span><span class="status-chip">Not Yet</span></a></td>
+<td><a href="/runs?target=nas"><span class="dash-day">Fri 20 Nov</span><span class="status-chip">Not Yet</span></a></td>
+<td><a href="/runs?target=nas"><span class="dash-day">Sat 21 Nov</span><span class="status-chip">Not Yet</span></a></td>
+<td><a href="/runs?target=nas"><span class="dash-day">Sun 22 Nov</span><span class="status-chip">Not Yet</span></a></td>
+</tr>
+<tr>
+<th scope="row">Cloud</th>
+<td><a href="/runs?target=cloud"><span class="dash-day">Mon 16 Nov</span><span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span></a></td>
+<td><a href="/runs?target=cloud"><span class="dash-day">Tue 17 Nov</span><span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span></a></td>
+<td class="dash-today"><a href="/runs?target=cloud"><span class="dash-day">Wed 18 Nov</span><span class="status-chip run">Next</span></a></td>
+<td><a href="/runs?target=cloud"><span class="dash-day">Thu 19 Nov</span><span class="status-chip">Not Yet</span></a></td>
+<td><a href="/runs?target=cloud"><span class="dash-day">Fri 20 Nov</span><span class="status-chip">Not Yet</span></a></td>
+<td><a href="/runs?target=cloud"><span class="dash-day">Sat 21 Nov</span><span class="status-chip">Not Yet</span></a></td>
+<td><a href="/runs?target=cloud"><span class="dash-day">Sun 22 Nov</span><span class="status-chip">Not Yet</span></a></td>
+</tr>
+</tbody>
+</table>
+</section>
+<div class="dash-bottom">
+<section class="card" aria-labelledby="recent-title">
+<div class="page-head">
+<h2 id="recent-title">Last Backups &amp; Weekly Check</h2>
+<a class="dash-all" href="/runs">See All Backups</a>
+</div>
+<ul class="dash-recent">
+<li><span class="dash-mark ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="sr-only">Safe</span></span><a href="/runs/5"><strong>NAS</strong> — Completed · Took 1 h</a><span class="dash-when">17 Nov, 20:00</span></li>
+<li><span class="dash-mark ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="sr-only">Safe</span></span><a href="/runs/6"><strong>Cloud</strong> — Completed · Took 1 h</a><span class="dash-when">17 Nov, 18:00</span></li>
+</ul>
+</section>
+<section class="card dash-reports" aria-labelledby="reports-title">
+<h2 id="reports-title">Reports</h2>
+<ul>
+<li><form method="post" action="/report-email/weekly"><button type="submit" class="btn-link">Email Weekly Report <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M13 4h7v7M20 4l-9 9M10 5H5v14h14v-5"/></svg></button></form></li>
+<li><form method="post" action="/report-email/monthly"><button type="submit" class="btn-link">Email Monthly Report <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M13 4h7v7M20 4l-9 9M10 5H5v14h14v-5"/></svg></button></form></li>
+<li><a class="btn-link" href="/reports/weekly/2026-11-16.pdf" title="2026-11-09..2026-11-15">Download Weekly Report <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14"/></svg></a></li>
+<li><button type="button" class="btn-link" disabled>Download Monthly Report <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14"/></svg></button>
+<span class="muted">You can download this report after the first complete month.</span></li>
+</ul>
+</section>
+</div>
+<footer class="muted">AAM Backup test · Last Updated 09:30:00 IST</footer>
+
+</main>

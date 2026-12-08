@@ -1,4 +1,8 @@
 {{define "body"}}
-<h1>AAM Backup has no admin password yet</h1>
-<p>On the main server, type this command to create the admin password: <code>aam set-password admin</code></p>
+<div class="card msg-card">
+<svg class="msg-icon msg-icon-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 4.500-3.500 7.500-8 9-4.500-1.500-8-4.500-8-9V6z"/><path d="M12 8v5M12 16v.5"/></svg>
+<h1>AAM Backup has no Admin password yet</h1>
+<p>On the main server, type this command to create the Admin password:</p>
+<p class="msg-command"><code>aam set-password admin</code></p>
+</div>
 {{end}}

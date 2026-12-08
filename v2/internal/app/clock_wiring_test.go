@@ -19,7 +19,7 @@ import (
 	"aam/internal/testsupport/tempenv"
 )
 
-// clockAuditRow queues one "Verify now" row of the cloud and installs the fake rclone that answers it cleanly.
+// clockAuditRow queues one "Verify Now" row of the cloud and installs the fake rclone that answers it cleanly.
 func clockAuditRow(t *testing.T, env *tempenv.Env) (int64, string) {
 	t.Helper()
 	now := env.Clock.Now()
@@ -59,7 +59,7 @@ func noClockIncident(t *testing.T, env *tempenv.Env) {
 	}
 }
 
-// Through the composed app, a clock that is not judged wrong does not stop "Verify now": without internet time
+// Through the composed app, a clock that is not judged wrong does not stop "Verify Now": without internet time
 // (P166 (7)) and 30 minutes off internet time (P188: no mail, runs) the check runs and no clock incident opens.
 func TestComposedClockRunsWhenNotWrong(t *testing.T) {
 	for name, answer := range map[string]func(env *tempenv.Env) func(w http.ResponseWriter){
@@ -97,7 +97,7 @@ func TestComposedClockRunsWhenNotWrong(t *testing.T) {
 	}
 }
 
-// P188 through the composed app: a clock 2 hours off pauses ("Verify now" ends FAILED AAM-CLK-03), the one clock
+// P188 through the composed app: a clock 2 hours off pauses ("Verify Now" ends FAILED AAM-CLK-03), the one clock
 // incident is open with its {skew} (the row's own raise does not wipe it), and the composed scheduler queues
 // nothing. When internet time agrees again, the next scheduler check ends the episode and closes the incident.
 func TestComposedClockFarOffPausesAndResumes(t *testing.T) {

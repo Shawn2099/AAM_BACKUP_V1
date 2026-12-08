@@ -292,12 +292,13 @@ func Install(ctx context.Context, d Deps, o Options) Result {
 		if probesRan {
 			recordCloudCheck(ctx, db, cloudFault, d.Now())
 		}
-		pwStep, pwErr := setDashboardPasswords(ctx, db, ans)
+		pwSteps, pwErr := setDashboardPasswords(ctx, db, ans)
 		_ = db.Close()
 		if pwErr != nil {
 			return fail("dashboard_password", pwErr, 1)
 		}
-		steps = append(steps, StepResult{Name: "config_db", State: "done"}, pwStep)
+		steps = append(steps, StepResult{Name: "config_db", State: "done"})
+		steps = append(steps, pwSteps...)
 	} else {
 		loaded, _, err := config.LoadAndValidate(d.Paths.Config(), config.DefaultEnv())
 		if err != nil {

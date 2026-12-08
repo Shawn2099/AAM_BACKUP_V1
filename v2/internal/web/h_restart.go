@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"sync/atomic"
 	"time"
 
 	"aam/internal/buildinfo"
@@ -34,6 +35,7 @@ const restartingPath = "/settings/restarting"
 // start restarts nothing.
 func restartHandler(d ServerDeps) http.Handler {
 	log := logOf(d)
+	var pending atomic.Bool // a restart was accepted and has not failed: a second press asks for no second one
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cfg := configOf(d)
 		if cfg == nil || d.Store == nil || d.Restart == nil {
@@ -48,7 +50,7 @@ func restartHandler(d ServerDeps) http.Handler {
 					Title:    "AAM Backup did not restart",
 					Lines:    []string{"AAM Backup started less than 2 minutes ago. If you saved a setting since then, wait 2 minutes. Then press \"Restart AAM Backup\" again."},
 					LinkHref: "/status",
-					LinkText: "Go to the status page",
+					LinkText: "Go To Dashboard",
 				})
 				return
 			}
@@ -65,11 +67,16 @@ func restartHandler(d ServerDeps) http.Handler {
 				Title:    "AAM Backup did not restart",
 				Lines:    []string{restartBusyLine(until)},
 				LinkHref: "/settings",
-				LinkText: "Back to the settings",
+				LinkText: "Back To Settings",
 			})
 			return
 		}
 
+		if !pending.CompareAndSwap(false, true) {
+			redirect(w, restartingPath, http.StatusSeeOther)
+			return
+		}
+		audit(r.Context(), d.Store, log, actorOf(r), auditRestart, "", nil)
 		redirect(w, restartingPath, http.StatusSeeOther)
 		// The answer must be on the wire before Restart runs. A writer that cannot flush is not an error here.
 		_ = http.NewResponseController(w).Flush()
@@ -77,6 +84,7 @@ func restartHandler(d ServerDeps) http.Handler {
 			time.Sleep(restartAfter)
 			if err := d.Restart(); err != nil {
 				log.Error("restart_failed", "err", err.Error())
+				pending.Store(false)
 			}
 		}()
 	})
@@ -100,7 +108,7 @@ func restartingHandler(d ServerDeps) http.Handler {
 			Title:    "AAM Backup is restarting",
 			Lines:    []string{restartingLine(cfg.Dashboard.Listen, hostname)},
 			LinkHref: "/status",
-			LinkText: "Go to the status page",
+			LinkText: "Go To Dashboard",
 		})
 	})
 }

@@ -7,7 +7,7 @@ package web
 //     is saved, not even the non-risky key of the same form (all-or-nothing).
 //   - WEB-706: a risky key while only a QUEUED row exists is saved.
 //   - WEB-708: each risky key that the web can change is detected (409 while RUNNING, nothing saved).
-//   - SET-702 (C14 part): a save writes one config_changes row (actor web:admin, the diff) and a change
+//   - SET-702 (C14 part): a save writes one config_changes row (actor web:Admin, the diff) and a change
 //     of cloud.schedule sets schedule_changed_at:backup:cloud to the save time.
 // The helpers sh* and hst* of h_settings_test.go and h_status_test.go are reused. The fixtures here
 // carry a [nas] table with a UNC path, because the risky NAS keys need one.
@@ -175,7 +175,7 @@ func TestWEB708_EachRiskyKeyDetectedWhileRunning(t *testing.T) {
 
 // ---- SET-702 (C14 part): the config_changes row and schedule_changed_at --------------------------------
 
-// SET-702 (C14): a save that changes cloud.max_hours writes one config_changes row with actor web:admin
+// SET-702 (C14): a save that changes cloud.max_hours writes one config_changes row with actor web:Admin
 // and the changed key, at the save time; it moves no schedule floor (cloud.max_hours is not a schedule key).
 func TestSET702_C14_ConfigChangeRow(t *testing.T) {
 	e := c14Env(t)
@@ -190,8 +190,8 @@ func TestSET702_C14_ConfigChangeRow(t *testing.T) {
 		t.Fatalf("config_changes rows = %d after one save, want 1", len(rows))
 	}
 	row := rows[0]
-	if row.Actor != "web:admin" {
-		t.Errorf("config_changes actor = %q, want web:admin", row.Actor)
+	if row.Actor != "web:Admin" {
+		t.Errorf("config_changes actor = %q, want web:Admin", row.Actor)
 	}
 	if !row.At.Equal(srvNow) {
 		t.Errorf("config_changes at = %v, want the save time %v", row.At, srvNow)

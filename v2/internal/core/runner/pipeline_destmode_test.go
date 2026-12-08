@@ -55,7 +55,7 @@ func TestPipe_ManualOnlyDestinationChecksWhenStale(t *testing.T) {
 	g.wantNoSnapshotLeft()
 }
 
-// P165: the last finished check (a scheduled night's or a Verify now) decides; 7 days or older checks again,
+// P165: the last finished check (a scheduled night's or a Verify Now) decides; 7 days or older checks again,
 // an incomplete check does not count.
 func TestPipe_ManualOnlyDestinationCheckAge(t *testing.T) {
 	cases := []struct {
@@ -98,7 +98,7 @@ func (g *pipeRig) seedBackupCheck(age time.Duration, result string) {
 		DetailJSON: `{"full_check":{"ran":true,"result":"` + result + `"}}`})
 }
 
-// seedAudit stores a terminal Verify now row of cloud FY26-27 that ended age before now.
+// seedAudit stores a terminal Verify Now row of cloud FY26-27 that ended age before now.
 func (g *pipeRig) seedAudit(age time.Duration, status string) {
 	g.t.Helper()
 	ended := g.env.Clock.Now().Add(-age)
@@ -116,7 +116,7 @@ func (g *pipeRig) seedRow(nr store.NewRun) {
 	}
 }
 
-// P165: an "off" destination refuses Run now and Verify now; Verify now of all targets skips it.
+// P165: an "off" destination refuses Run now and Verify Now; Verify Now of all targets skips it.
 func TestEnqueueRefusesOffDestination(t *testing.T) {
 	g := newPipeRig(t, pipeOpts{targets: []target.Target{&pipeTarget{name: "cloud", kind: "cloud", root: "aam_gcs:bucket"}, nasTarget()}})
 	g.cfg.Cloud.Schedule = "off"
@@ -134,12 +134,12 @@ func TestEnqueueRefusesOffDestination(t *testing.T) {
 		for _, id := range o.RowIDs {
 			r, _ := g.env.DB.GetRun(ctx, id)
 			if r.Target == "cloud" {
-				t.Fatalf("Verify now queued the off destination: %+v", r)
+				t.Fatalf("Verify Now queued the off destination: %+v", r)
 			}
 		}
 	}
 	g.cfg.Cloud.Schedule = "manual"
 	if _, err := g.r.Enqueue(ctx, runner.ManualRequest{Job: "weekly_audit", Target: "cloud", Actor: "web:admin"}); err != nil {
-		t.Fatalf("Verify now of a manual-only destination: %v", err)
+		t.Fatalf("Verify Now of a manual-only destination: %v", err)
 	}
 }

@@ -110,7 +110,7 @@ type Rclone struct {
 type Jobs struct {
 	// WeeklyAudit is ignored and kept only so an older config.toml still loads. The weekly full check runs
 	// inside the backup on check nights, on the backup's snapshot (P118, P120); weekly_audit is now only the
-	// on-demand "Verify now", whose budget is AuditMaxHours. Validate warns when it is set.
+	// on-demand "Verify Now", whose budget is AuditMaxHours. Validate warns when it is set.
 	WeeklyAudit   string `toml:"weekly_audit"`
 	AuditMaxHours int    `toml:"audit_max_hours"`
 	WeeklyReport  bool   `toml:"weekly_report"`

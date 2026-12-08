@@ -13,11 +13,9 @@ import (
 	"aam/internal/core/runner"
 )
 
-// triggerActor is the actor of every run the dashboard starts by hand (17 s6.10 step 3).
-const triggerActor = "web:admin"
-
-// triggerHandler is POST /trigger/{job} (17 s6.10, admin-fresh; the gate is applied by routeTable).
-// On success it answers 303 to the status page with done=run_now.
+// triggerHandler is POST /trigger/{job} (17 s6.10). Any logged-in role, Admin or User, can use
+// it (owner 2026-12-05); the gate is applied by routeTable.
+// On success it answers 303 to the status page with done=run_now (weekly_audit: done=verify_now).
 func triggerHandler(d ServerDeps) http.Handler {
 	log := logOf(d)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -25,10 +23,10 @@ func triggerHandler(d ServerDeps) http.Handler {
 		if job != "backup" && job != "weekly_audit" {
 			writeMessage(w, message{
 				Code:     http.StatusNotFound,
-				Title:    "Page not found",
+				Title:    "Page Not Found",
 				Lines:    []string{"There is no page at this address."},
 				LinkHref: "/status",
-				LinkText: "Go to the status page",
+				LinkText: "Go To Dashboard",
 			})
 			return
 		}
@@ -46,6 +44,8 @@ func triggerHandler(d ServerDeps) http.Handler {
 			writeTriggerRefused(w, "The form does not match a destination of this server. Reload the status page. Then try again.")
 			return
 		}
+		// The actor says which role started the run, so the history never names an Admin for a User's run.
+		triggerActor := actorString(r)
 		_, err := d.Runner.Enqueue(r.Context(), runner.ManualRequest{Job: job, Target: target, Actor: triggerActor})
 		switch {
 		case errors.Is(err, runner.ErrBusy):
@@ -54,14 +54,19 @@ func triggerHandler(d ServerDeps) http.Handler {
 				Title:    "AAM Backup did not start the run",
 				Lines:    []string{triggerBusyLine(job, target), "AAM Backup did not start it again."},
 				LinkHref: "/status",
-				LinkText: "Back to the status page",
+				LinkText: "Back To Dashboard",
 			})
 		case err != nil:
 			log.Error("enqueue_failed", "job", job, "target", target, "actor", triggerActor, "err", err.Error())
 			writeMessage(w, programErrorMessage())
 		default:
 			log.Info("enqueue", "job", job, "target", target, "actor", triggerActor)
-			redirect(w, "/status?done=run_now", http.StatusSeeOther)
+			done, action := "run_now", auditRunBackup
+			if job == "weekly_audit" {
+				done, action = "verify_now", auditRunVerify
+			}
+			audit(r.Context(), d.Store, log, actorOf(r), action, target, nil)
+			redirect(w, "/status?done="+done, http.StatusSeeOther)
 		}
 	})
 }
@@ -83,7 +88,7 @@ func writeTriggerRefused(w http.ResponseWriter, line string) {
 		Title:    "AAM Backup did not accept the run",
 		Lines:    []string{line},
 		LinkHref: "/status",
-		LinkText: "Back to the status page",
+		LinkText: "Back To Dashboard",
 	})
 }
 

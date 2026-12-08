@@ -17,7 +17,7 @@ import (
 // r4AdminSession logs in as admin and returns the session cookie.
 func r4AdminSession(t *testing.T, client *http.Client, base, pw string) *http.Cookie {
 	t.Helper()
-	login := wwPost(t, client, base+"/login", url.Values{"password": {pw}, "next": {"/status"}}, nil)
+	login := wwPost(t, client, base+"/login", url.Values{"name": {"Admin"}, "password": {pw}, "next": {"/status"}}, nil)
 	if login.code != http.StatusSeeOther {
 		t.Fatalf("admin login: status %d, want 303", login.code)
 	}

@@ -1,13 +1,1 @@
-<html>
-<body>
-<p><strong>{{.FirmName}}</strong> — {{.KindLabel}}: {{.Title}}</p>
-<p><strong>What happened:</strong> {{.What}}</p>
-<p><strong>Is your data at risk?</strong> {{.Risk}}</p>
-<p><strong>Steps:</strong><br/>{{.Steps}}</p>
-{{if .Reminder}}<p><em>{{.Reminder}}</em></p>{{end}}
-{{if .RunRef}}<p>Run: {{.RunRef}}</p>{{end}}
-<p><a href="{{.Link}}">Open the AAM Backup dashboard</a></p>
-<hr/>
-<p>If you do not get the weekly report on Monday, call us.</p>
-</body>
-</html>
+{{template "problem" .}}

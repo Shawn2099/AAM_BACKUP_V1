@@ -1,0 +1,10 @@
+{{define "body"}}
+<div class="card msg-card">
+<h1>{{.Heading}}</h1>
+{{if .State}}<p><span class="status-chip">{{.State}}</span></p>
+<p role="status">{{.Line}}</p>
+<p class="muted">Asked for on {{.When}}{{if .By}} by {{.By}}{{end}}.</p>
+{{else}}<p>AAM Backup did not send this report yet.</p>
+{{end}}<p class="actions"><a class="btn-link" href="/status">Back To Dashboard</a></p>
+</div>
+{{end}}

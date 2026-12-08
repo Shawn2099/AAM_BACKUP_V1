@@ -32,7 +32,7 @@ import (
 // ---- WEB-425: P6 and P6b (17 s6.7.3) ---------------------------------------
 
 // TestWEB425_P6Prompt is spec WEB-425. An open retired_changed incident on the previous FY gives P6: the
-// button "Back up this FY folder for 7 more days" (extend_final, from_run_id 0). The same incident on an FY older
+// button "Back Up This FY Folder For 7 More Days" (extend_final, from_run_id 0). The same incident on an FY older
 // than the previous one gives P6b: the support sentence and no button.
 func TestWEB425_P6Prompt(t *testing.T) {
 	t.Run("previous FY gives P6 with the extend button", func(t *testing.T) {
@@ -40,7 +40,7 @@ func TestWEB425_P6Prompt(t *testing.T) {
 		attIncident(t, env, attInc("retired_changed", "WARNING", "AAM-FY-02", "cloud", attFY25, ""))
 		p := attPrompt(t, BuildPrompts(attPromptIn(t, env, vwNow)), "P6", "cloud", attFY25)
 		attWantButtons(t, p.Buttons,
-			Button{Text: "Back up this FY folder for 7 more days", Kind: "extend_final", Target: "cloud", FY: attFY25})
+			Button{Text: "Back Up This FY Folder For 7 More Days", Kind: "extend_final", Target: "cloud", FY: attFY25})
 		if !strings.Contains(attText(p), "changed after") {
 			t.Errorf("P6 lines = %q, want the sentence \"Files in ... changed after ...\"", p.Lines)
 		}
@@ -91,28 +91,28 @@ func TestWEB522_ExtendFinalRetired(t *testing.T) {
 // ---- WEB-605: run-now of weekly_audit on nas (17 s6.10, 17 s13.7) -----------
 
 // TestWEB605_TriggerWeeklyAudit is spec WEB-605: POST /trigger/weekly_audit with target nas calls the
-// runner once for weekly_audit on nas (actor web:admin), answers 303 done=run_now, logs the enqueue, and
+// runner once for weekly_audit on nas (actor web:Admin), answers 303 done=verify_now, logs the enqueue, and
 // leaves one QUEUED manual row. The second subtest is the audit button of 17 s6.10: the status page
-// offers "Verify now" for each target that has a weekly_audit row, and nas has one here.
+// offers "Verify Now" for each target that has a weekly_audit row, and nas has one here.
 func TestWEB605_TriggerWeeklyAudit(t *testing.T) {
 	t.Run("nas enqueues one weekly_audit row", func(t *testing.T) {
 		cfg, _ := hstConfig(t, "fy", true)
 		e := htEnv(t, cfg, srvNow)
 		rec := htPost(t, e, hdAdmin, "/trigger/weekly_audit", url.Values{"target": {"nas"}})
-		hdWantDone(t, rec, "run_now")
-		htWantCall(t, e, runner.ManualRequest{Job: "weekly_audit", Target: "nas", Actor: "web:admin"})
+		hdWantDone(t, rec, "verify_now")
+		htWantCall(t, e, runner.ManualRequest{Job: "weekly_audit", Target: "nas", Actor: "web:Admin"})
 		htWantEnqueueLog(t, e, "weekly_audit", "nas")
 		// One QUEUED manual row per pass the runner returned (D-124, the same contract as WEB-601).
 		htRunRows(t, e, "weekly_audit", "nas")
 	})
 
-	t.Run("status page offers Verify now for nas", func(t *testing.T) {
+	t.Run("status page offers Verify Now for nas", func(t *testing.T) {
 		cfg, _ := hstConfig(t, "fy", true)
 		e := htEnv(t, cfg, srvNow)
 		rec := hdDo(t, e.hdE, hdAdmin, http.MethodGet, "/status", nil, "")
 		shWantCode(t, rec, http.StatusOK)
 		body := rec.Body.String()
-		for _, want := range []string{"Verify now", "/trigger/weekly_audit"} {
+		for _, want := range []string{"Verify Now", "/trigger/weekly_audit"} {
 			if !strings.Contains(body, want) {
 				t.Errorf("status page lacks %q", want)
 			}

@@ -57,7 +57,7 @@ func TestUIH2_AuditRunDetailReadable(t *testing.T) {
 	killedStr := addAudit(status.AuditIncomplete, faults.CodeAUD02, `{"exit_code":-1,"killed":"stall","audit":{"verdict":"AUDIT_INCOMPLETE","differences":0,"pending":0,"one_way":false,"note":"unparsable"}}`, "")
 	killedBool := addAudit(status.AuditIncomplete, faults.CodeAUD02, `{"killed":true}`, "")
 	reason = "fault"
-	clockRefused := addAudit(status.Failed, faults.CodeCLK03, `{"audit":{"not_run":"clock_not_confirmed","reason":"clock_wrong","note":"Verify now did not run: the server clock is not confirmed."}}`, "")
+	clockRefused := addAudit(status.Failed, faults.CodeCLK03, `{"audit":{"not_run":"clock_not_confirmed","reason":"clock_wrong","note":"Verify Now did not run: the server clock is not confirmed."}}`, "")
 
 	get := func(id int64) string {
 		t.Helper()
@@ -65,35 +65,43 @@ func TestUIH2_AuditRunDetailReadable(t *testing.T) {
 		rec := hstGet(t, e, path)
 		hstWantCode(t, rec, path, http.StatusOK)
 		body := rec.Body.String()
-		hstWantAbsent(t, body, "AAM Backup could not read the details of this run.")
+		hstWantAbsent(t, body, "AAM Backup could not read the details of this backup.")
 		return body
 	}
 
+	// A run that a User started names the User, never the Admin.
+	reason = ""
+	byUser := addAudit(status.Verified, "", `{"actor":"web:viewer","exit_code":0}`, "")
+	t.Run("started_by_user", func(t *testing.T) {
+		body := get(byUser)
+		hstWantContains(t, body, "Started By", ">User<")
+		hstWantAbsent(t, body, ">Admin</dd>", "web:viewer")
+	})
 	t.Run("trial_row_with_files", func(t *testing.T) {
 		body := get(trial)
-		hstWantContains(t, body, "Weekly check", "AUDIT_FAILED", "Files that differ", ">8<", ">7<",
+		hstWantContains(t, body, "Weekly Check", "AUDIT_FAILED", "Files That Are Different", ">8<", ">7<",
 			"Folder\\new 01.xlsx (missing in the backup)", "Folder\\new 20.xlsx (missing in the backup)",
-			"and 6 more", "Full list: "+filepath.Join(dir, "diff.txt"), "Stopped by force", "web:admin")
+			"and 6 more", "Full list: "+filepath.Join(dir, "diff.txt"), "Stopped By Force", ">Admin<")
 		hstWantAbsent(t, body, "new 21.xlsx", "same 01.doc", "old only in backup.txt")
 	})
 	t.Run("run_folder_purged", func(t *testing.T) {
 		body := get(gone)
-		hstWantContains(t, body, "Weekly check", ">8<", "not on the main server now")
+		hstWantContains(t, body, "Weekly Check", ">8<", "not on the main server now")
 	})
 	t.Run("new_form_no_killed", func(t *testing.T) {
 		body := get(newForm)
-		hstWantContains(t, body, "Weekly check", "VERIFIED")
-		hstWantAbsent(t, body, "Stopped by force", "Full list")
+		hstWantContains(t, body, "Weekly Check", "VERIFIED")
+		hstWantAbsent(t, body, "Stopped By Force", "Full list")
 	})
 	t.Run("killed_reason", func(t *testing.T) {
 		hstWantContains(t, get(killedStr), "Yes (stall)", "unparsable")
 	})
 	t.Run("killed_legacy_bool", func(t *testing.T) {
 		body := get(killedBool)
-		hstWantContains(t, body, "Stopped by force")
+		hstWantContains(t, body, "Stopped By Force")
 		hstWantAbsent(t, body, "Weekly check results")
 	})
 	t.Run("clock_refusal", func(t *testing.T) {
-		hstWantContains(t, get(clockRefused), "Weekly check", "Not run", "Verify now did not run")
+		hstWantContains(t, get(clockRefused), "Weekly Check", "Not Run", "Verify Now did not run")
 	})
 }
