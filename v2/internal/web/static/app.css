@@ -120,13 +120,15 @@ small, .hint, footer { font-size: max(15px, 0.9rem); }
 .brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: 1.06rem; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
 .brand-tile { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 8px; background: var(--navy); color: #fff; }
 .brand-tile svg { width: 20px; height: 20px; }
-.top nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 4px; order: 3; width: 100%; }
-.top nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; color: var(--muted); font-size: 0.942rem; font-weight: 500; text-decoration: none; white-space: nowrap; border-bottom: 2px solid transparent; }
+.top nav { display: flex; flex-wrap: nowrap; justify-content: safe center; gap: 0 2px; order: 3; width: 100%; overflow-x: auto; scrollbar-width: none; }
+.top nav::-webkit-scrollbar { display: none; }
+.top nav a { display: inline-flex; align-items: center; flex: 0 0 auto; min-height: 44px; padding: 0 12px; color: var(--muted); font-size: 0.942rem; font-weight: 500; text-decoration: none; white-space: nowrap; border-bottom: 2px solid transparent; }
 .top nav a:hover { color: var(--fg); background: var(--bg); }
 .top nav a[aria-current="page"] { color: var(--fg); font-weight: 600; border-bottom-color: var(--fg); }
 .logout { margin: 0 0 0 auto; }
 .logout button { gap: 6px; padding: 0 12px; font-size: 0.942rem; font-weight: 500; }
-@media (min-width: 1024px) { .top nav { order: 0; width: auto; } .logout { margin: 0; } }
+@media (max-width: 1023px) { .top { padding: 4px 16px; } .top nav a { padding: 0 8px; } }
+@media (min-width: 1024px) { .top nav { order: 0; width: auto; overflow-x: visible; gap: 0 4px; } .logout { margin: 0; } }
 
 /* ---- cards and layout ---- */
 .card, .prompt, .settings-page section { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 24px; margin: 0 0 24px; }
