@@ -20,6 +20,7 @@ const (
 	auditRunBackup = "run.backup"
 	auditRunVerify = "run.verify"
 	auditDecision  = "decision"
+	auditClose     = "notice.close"
 	auditReportEm  = "report.email"
 	auditReportDl  = "report.download"
 	auditSettings  = "settings.save"

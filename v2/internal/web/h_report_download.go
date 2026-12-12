@@ -1,6 +1,6 @@
 package web
 
-// GET /reports/{kind}/{file} (17 s6.13, viewer): one report of a completed period as HTML or CSV. The
+// GET /reports/{kind}/{file} (17 s6.13, viewer): one report of a completed period as HTML or PDF. The
 // file is "<period ID>.<ext>"; the period ID is parsed by report.ParsePeriod (weekly: the report Monday
 // YYYY-MM-DD, monthly: YYYY-MM). The PDF is M7: its address answers 404 until then.
 
@@ -35,7 +35,7 @@ func reportDownloadHandler(d ServerDeps) http.Handler {
 		}
 		file := r.PathValue("file")
 		ext := path.Ext(file)
-		if ext != ".html" && ext != ".csv" && ext != ".pdf" {
+		if ext != ".html" && ext != ".pdf" {
 			writeReportNotFound(w)
 			return
 		}
@@ -60,7 +60,7 @@ func reportDownloadHandler(d ServerDeps) http.Handler {
 			return
 		}
 
-		// A PDF or CSV render takes memory: at most reportRenders run at once, the others wait.
+		// A PDF render takes memory: at most reportRenders run at once, the others wait.
 		if ext != ".html" {
 			select {
 			case renders <- struct{}{}:
@@ -70,7 +70,7 @@ func reportDownloadHandler(d ServerDeps) http.Handler {
 			}
 		}
 
-		in, rows, err := report.LoadInput(r.Context(), d.Store, cfg, p, dashboardBaseURL(cfg), now, buildinfo.Version)
+		in, _, err := report.LoadInput(r.Context(), d.Store, cfg, p, dashboardBaseURL(cfg), now, buildinfo.Version)
 		if err != nil {
 			log.Error("report_download", "kind", string(kind), "period", p.ID(), "err", err.Error())
 			writeMessage(w, programErrorMessage())
@@ -100,30 +100,15 @@ func reportDownloadHandler(d ServerDeps) http.Handler {
 			return
 		}
 
-		if ext == ".pdf" {
-			body, err := report.RenderPDF(m)
-			if err != nil {
-				log.Error("report_download", "kind", string(kind), "period", p.ID(), "err", err.Error())
-				writeMessage(w, programErrorMessage())
-				return
-			}
-			done()
-			w.Header().Set("Content-Type", "application/pdf")
-			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="aam-%s-%s.pdf"`, kind, p.ID()))
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write(body)
-			return
-		}
-
-		body, err := report.RenderCSV(m, rows)
+		body, err := report.RenderPDF(m)
 		if err != nil {
 			log.Error("report_download", "kind", string(kind), "period", p.ID(), "err", err.Error())
 			writeMessage(w, programErrorMessage())
 			return
 		}
 		done()
-		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="aam-%s-%s.csv"`, kind, p.ID()))
+		w.Header().Set("Content-Type", "application/pdf")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="aam-%s-%s.pdf"`, kind, p.ID()))
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(body)
 	})
@@ -136,8 +121,8 @@ func writeReportNotFound(w http.ResponseWriter) {
 		Code:     http.StatusNotFound,
 		Title:    "Page Not Found",
 		Lines:    []string{"There is no report at this address."},
-		LinkHref: "/reports",
-		LinkText: "Go To Reports",
+		LinkHref: "/status",
+		LinkText: "Back To Dashboard",
 	})
 }
 

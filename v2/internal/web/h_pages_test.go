@@ -65,6 +65,7 @@ import (
 	"aam/internal/core/status"
 	"aam/internal/core/target"
 	"aam/internal/notify"
+	"aam/internal/report"
 	"aam/internal/secrets"
 	"aam/internal/store"
 	"aam/internal/testsupport/diskfree"
@@ -73,8 +74,8 @@ import (
 
 // pgTemplateNames is the template list of 17 s7 (the files of web/templates, layout included).
 var pgTemplateNames = []string{
-	"layout", "login", "message", "status", "runs", "run", "decisions", "settings",
-	"restore", "reports", "notsetup",
+	"layout", "login", "message", "status", "runs", "run", "settings",
+	"restore", "notsetup",
 }
 
 // pgReportLinkRe matches a report download link of the reports page.
@@ -267,29 +268,6 @@ func pgWantNoForm(t *testing.T, body string) {
 	}
 }
 
-// pgWantPeriodLinks checks the report links of one kind on the reports page: the .html links, in page
-// order, are exactly want (newest first), and each has a .csv link.
-func pgWantPeriodLinks(t *testing.T, body, kind string, want []string) {
-	t.Helper()
-	var got []string
-	seen := map[string]bool{}
-	for _, m := range pgReportLinkRe.FindAllStringSubmatch(body, -1) {
-		if m[1] != kind || m[3] != "html" || seen[m[2]] {
-			continue
-		}
-		seen[m[2]] = true
-		got = append(got, m[2])
-	}
-	if !slices.Equal(got, want) {
-		t.Errorf("%s periods on the page = %v, want %v (completed, within 90 days, newest first)", kind, got, want)
-	}
-	for _, id := range want {
-		if link := "/reports/" + kind + "/" + id + ".csv"; !strings.Contains(body, link) {
-			t.Errorf("page lacks the csv link %s", link)
-		}
-	}
-}
-
 // ---- WEB-713..716: GET /restore (17 s6.12) --------------------------------
 
 // TestWEB713_RestoreFYMode is spec WEB-801: fy mode with a NAS. The page names the FY mirror folder,
@@ -307,7 +285,7 @@ func TestWEB713_RestoreFYMode(t *testing.T) {
 		"Restore from cloud",
 		`C:\Restored\`,
 		"AAM Backup does not overwrite any file",
-		"gcs-noncurrent-restore.md",
+		"To restore one file or an older version of a file, Contact Support.",
 	)
 	// The whole_drive form of the older-copies folder must not appear in fy mode.
 	hstWantAbsent(t, body, `\\nas\b\_versions\`, `http-equiv="refresh"`)
@@ -347,25 +325,30 @@ func TestWEB716_RestorePathEscaped(t *testing.T) {
 	hstWantAbsent(t, body, `D<a>`)
 }
 
-// ---- WEB-717: GET /reports (17 s6.13, period list of 16 s6.1) -------------
+// ---- WEB-717: the completed report periods (17 s6.13, 16 s6.1) ------------
 
-// TestWEB717_ReportsList is spec WEB-805 at 2026-11-27 (a Friday). Completed weekly periods are the
+// TestWEB717_ReportPeriods is spec WEB-805 at 2026-11-27 (a Friday). Completed weekly periods are the
 // report Mondays whose period ended by now (the last is 2026-11-23, ended Tue 2026-11-24) and whose
 // start is within 90 days (start >= 2026-08-29). The start of 2026-08-31 is 2026-08-25, so it is out.
 // Completed months are 2026-10 and 2026-09; 2026-11 has not ended and 2026-08 starts before 2026-08-29.
-func TestWEB717_ReportsList(t *testing.T) {
-	now := time.Date(2026, time.November, 27, 12, 0, 0, 0, time.UTC)
-	e := hdEnv(t, pgConfig(t, "fy", "", 0), now)
-	rec := hdDo(t, e, hdViewer, http.MethodGet, "/reports", nil, "")
-	shWantCode(t, rec, http.StatusOK)
-	body := rec.Body.String()
-
-	pgWantPeriodLinks(t, body, "weekly", []string{
+func TestWEB717_ReportPeriods(t *testing.T) {
+	ids := func(ps []report.Period) (out []string) {
+		for _, p := range ps {
+			out = append(out, p.ID())
+		}
+		return out
+	}
+	weekly, monthly := completedReportPeriods(time.Date(2026, time.November, 27, 12, 0, 0, 0, time.UTC), time.Time{})
+	want := []string{
 		"2026-11-23", "2026-11-16", "2026-11-09", "2026-11-02", "2026-10-26", "2026-10-19",
 		"2026-10-12", "2026-10-05", "2026-09-28", "2026-09-21", "2026-09-14", "2026-09-07",
-	})
-	pgWantPeriodLinks(t, body, "monthly", []string{"2026-10", "2026-09"})
-	hstWantAbsent(t, body, ".pdf", `http-equiv="refresh"`)
+	}
+	if got := ids(weekly); !slices.Equal(got, want) {
+		t.Errorf("weekly periods = %v, want %v", got, want)
+	}
+	if got := ids(monthly); !slices.Equal(got, []string{"2026-10", "2026-09"}) {
+		t.Errorf("monthly periods = %v, want [2026-10 2026-09]", got)
+	}
 }
 
 // ---- WEB-718: not set up (17 s5.2) ----------------------------------------

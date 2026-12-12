@@ -621,6 +621,7 @@ var settingsAdvancedKeys = map[string]bool{
 	"nas.wol.enabled": true, "nas.wol.mac": true, "nas.wol.broadcast": true, "nas.shutdown_after_backup": true,
 	"notifications.time_limit_nights": true, "notifications.healthcheck_url": true,
 	"network.proxy": true, "dashboard.listen": true, "dashboard.public_url": true,
+	"window.start": true, "window.end": true, "jobs.audit_max_hours": true,
 }
 
 // settingsGroupView is one section of the page.

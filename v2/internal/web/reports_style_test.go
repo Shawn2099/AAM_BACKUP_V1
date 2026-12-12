@@ -24,7 +24,7 @@ func TestReportHTML_PolicyKeepsInlineStyleWithoutScript(t *testing.T) {
 		t.Errorf("%s: policy %q allows a script source", path, got)
 	}
 	// The other report formats keep the site policy.
-	other := "/reports/weekly/2026-11-23.csv"
+	other := "/reports/weekly/2026-11-23.pdf"
 	rec = rpmGet(t, e, hdViewer, other)
 	if got := rec.Header().Get("Content-Security-Policy"); got != contentSecurityPolicy {
 		t.Errorf("%s: policy = %q, want the site policy", other, got)

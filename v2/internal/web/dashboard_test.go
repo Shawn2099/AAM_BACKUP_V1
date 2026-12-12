@@ -133,6 +133,20 @@ func dsStates() []dsState {
 			attSet(d.t, d.env, store.KeyClockLast, `{"result":"SKEWED","skew_s":7200}`)
 		}},
 		{name: "d07_first_april", now: dsApril, headline: headAttention, want: []string{"FY26-27"}, seed: allGood},
+		// Several things wait at once: the list at the top of the dashboard.
+		{name: "d27_many_pending", headline: headNoCopy, want: []string{"Needs Your Action (4)", "The NAS did not start", "Your Decision", "Show"},
+			seed: func(d dsEnv) {
+				d.good(3, 2, y, "nas", "cloud")
+				d.good(1, 1, y, "cloud")
+				d.run("nas", "FY26-27", "FAILED", "fault", "AAM-NAS-02", d.at(1, 20), "")
+				d.incident("AAM-NAS-02", "nas", "FY26-27", "", "")
+				d.incident("AAM-LCK-01", "nas", "FY26-27", "", `{"count":"1","days":"3","paths":"D:\\Accounts\\FY26-27\\books.dat"}`)
+				d.run("cloud", "", "BLOCKED", "target", "AAM-DST-09", d.at(1, 18),
+					`{"verdicts":[{"guard":"TARGET","code":"AAM-DST-09","metrics":{}}]}`)
+				attIncident(d.t, d.env, attInc("blocked", "ACTION", "AAM-DST-09", "cloud", "", "TARGET"))
+				attSet(d.t, d.env, store.KeyFYState("nas", "FY25-26"), string(fy.StateHeld))
+				attSet(d.t, d.env, store.KeyFinalDeadline("nas", "FY25-26"), "2026-12-31")
+			}},
 		{name: "d08_old_year_held", now: dsApril, want: []string{"Try For 7 More Days", "Accept And Stop Backing Up This Folder"},
 			headline: headAttention, seed: func(d dsEnv) {
 				d.good(3, 1, []string{"FY27-28"}, both...)

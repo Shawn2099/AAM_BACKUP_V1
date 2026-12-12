@@ -5,6 +5,7 @@ package web
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"aam/internal/config"
@@ -60,12 +61,18 @@ func PrepareDecision(ctx context.Context, d Deps, r DecisionRequest) (PreparedDe
 		if err != nil {
 			return PreparedDecision{}, err
 		}
+		var where string
+		if d.Config != nil {
+			where = destAddress(d.Config(), r.Target)
+		}
 		if action == "write" {
 			return PreparedDecision{Summary: fmt.Sprintf(
-				"Use %s as the destination. AAM Backup writes a new backup marker there in the next backup.", destName(r.Target))}, nil
+				"Use %s%s as the destination from now on. The next backup copies your files there. This can take several nights. "+
+					"AAM Backup does not delete your older backup. Approve this only if you expect a new destination.", destName(r.Target), where)}, nil
 		}
 		return PreparedDecision{Summary: fmt.Sprintf(
-			"Use %s as the destination. AAM Backup trusts its existing backup marker %s from now on.", destName(r.Target), seen)}, nil
+			"Use %s%s as the destination from now on. AAM Backup found an earlier backup there. The next backup updates it to match "+
+				"your source folder. Approve this only if you expect this destination. (Backup marker %s)", destName(r.Target), where, seen)}, nil
 
 	case runner.KindRetireFolder:
 		if err := runner.CheckPrevFY(r.FY, now); err != nil {
@@ -114,6 +121,18 @@ func PrepareDecision(ctx context.Context, d Deps, r DecisionRequest) (PreparedDe
 	default:
 		return PreparedDecision{}, fmt.Errorf("%w: unknown kind %q", ErrBadRequest, r.Kind)
 	}
+}
+
+// destAddress is " (gs://bucket/prefix)" or " (\\server\share)" of a destination, or "" when not known.
+func destAddress(cfg *config.Config, target string) string {
+	switch {
+	case cfg == nil:
+	case target == "nas" && cfg.NAS != nil && cfg.NAS.Path != "":
+		return " (" + cfg.NAS.Path + ")"
+	case target == "cloud" && cfg.Cloud.Bucket != "":
+		return " (gs://" + strings.TrimSuffix(cfg.Cloud.Bucket+"/"+cfg.Cloud.Prefix, "/") + ")"
+	}
+	return ""
 }
 
 // problemCount is "1 problem" or "3 problems".

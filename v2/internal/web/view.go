@@ -107,8 +107,7 @@ func BuildHero(in HeroInput) Hero {
 }
 
 // buildHeroFY derives the hero from the snapshot (17 s6.7.1): per target the whole-drive row, then the
-// FY rows of heroFYLines, then the overall answer over every row. Retired previous FYs come back as
-// RetiredLines, not as rows.
+// FY rows of heroFYLines, then the overall answer over every row. A retired previous FY has no row.
 func buildHeroFY(in heroFYInput) heroFYResult {
 	var out heroFYResult
 	var results []rowResult
@@ -149,9 +148,7 @@ func buildHeroFY(in heroFYInput) heroFYResult {
 			})
 		}
 
-		lines, retired := heroFYLines(in, t.Name)
-		out.RetiredLines = append(out.RetiredLines, retired...)
-		for _, line := range lines {
+		for _, line := range heroFYLines(in, t.Name) {
 			sc := scope{target: t.Name, fy: line.name}
 			lopt := opt
 			lopt.current = line.name == cur
@@ -225,25 +222,25 @@ type heroFYInput struct {
 	InstalledAt time.Time
 }
 
-// heroFYResult is the hero plus the grey retired lines under it (17 s6.7.1).
+// heroFYResult is the hero as built from the FY rows (17 s6.7.1).
 type heroFYResult struct {
 	Hero
-	RetiredLines []string
 }
 
 // heroFYLines lists the FY rows of target in order: the current FY, the previous FY when its effective
 // state is active or held ("FY25-26 (Last Year)"), and the next FY when its pass is active
-// ("FY27-28 (Next Year)"). A previous FY in state retired gives a retired line instead. Only fy mode has
+// ("FY27-28 (Next Year)"). A retired previous FY is not listed: the
+// dashboard shows only the folders that are backed up now. Only fy mode has
 // previous and next passes (05 s6.2), so whole_drive and an absent fy config give the current row alone.
-func heroFYLines(in heroFYInput, target string) ([]fyLine, []string) {
+func heroFYLines(in heroFYInput, target string) []fyLine {
 	cur := fy.Of(in.Now)
 	if in.FY.Mode == fy.ModeWholeDrive {
 		// Whole-drive mode has no year folders: a "this year" row would match no run and read red (#38).
-		return nil, nil
+		return nil
 	}
 	lines := []fyLine{{name: cur.Name(), label: cur.Name() + " (This Year)"}}
 	if in.FY.Mode != fy.ModeFY {
-		return lines, nil
+		return lines
 	}
 
 	prev := cur.Prev()
@@ -255,44 +252,17 @@ func heroFYLines(in heroFYInput, target string) ([]fyLine, []string) {
 	}
 	// The Problems and Init of the effective state are for the caller's writer and log, not the view.
 	e := fy.EffectivePrev(target, in.Now, st, in.InstalledAt, in.FY)
-	var retired []string
 	switch e.State {
 	case fy.StateActive, fy.StateHeld:
 		lines = append(lines, fyLine{
 			name: prev.Name(), label: prev.Name() + " (Last Year)", held: e.State == fy.StateHeld,
 		})
-	case fy.StateRetired:
-		if backedUpByProgram(in.Runs, target, prev.Name()) {
-			retired = append(retired, retiredLine(prev.Name(), e.RetiredAt))
-		} else {
-			retired = append(retired, prev.Name()+": AAM Backup does not back up this folder. Someone copies old years by hand.")
-		}
 	}
 	if fy.NextActive(in.FY, in.Now) {
 		next := cur.Next()
 		lines = append(lines, fyLine{name: next.Name(), label: next.Name() + " (Next Year)"})
 	}
-	return lines, retired
-}
-
-// backedUpByProgram reports whether the store has a good backup run of (target, year): only then is a retired
-// year "backup kept". The status run list holds the last good run of the previous year (statusRuns).
-func backedUpByProgram(runs []store.Run, target, year string) bool {
-	for _, r := range runs {
-		if r.Target == target && r.FY == year && status.IsGood(r.Job, status.Status(r.Status)) {
-			return true
-		}
-	}
-	return false
-}
-
-// retiredLine is the grey line of a retired previous FY (17 s6.7.1). A missing fy_retired_at drops the
-// date rather than inventing one.
-func retiredLine(name string, at time.Time) string {
-	if at.IsZero() {
-		return name + ": AAM Backup no longer backs up this folder. The backup is kept."
-	}
-	return name + ": AAM Backup stopped the backup of this folder on " + at.In(buildinfo.IST()).Format("2 Jan 2006") + ". The backup is kept."
+	return lines
 }
 
 // rowResult is one evaluated hero row before the rows are assembled.

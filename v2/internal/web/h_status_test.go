@@ -416,8 +416,7 @@ func TestWEB708_StatusSnapshotWiring(t *testing.T) {
 		e := hstEnv(t, cfg, srvNow.Add(-48*time.Hour))
 		rec := hstGet(t, e, "/status")
 		hstWantCode(t, rec, "/status", http.StatusOK)
-		hstWantContains(t, rec.Body.String(), "FY25-26: AAM Backup does not back up this folder. Someone copies old years by hand.")
-		hstWantAbsent(t, rec.Body.String(), "backup kept", "Whole Drive")
+		hstWantAbsent(t, rec.Body.String(), "does not back up this folder", "backup kept", "Whole Drive")
 		hstWantAbsent(t, rec.Body.String(), "FY25-26 (Last Year)")
 		if got, _ := hstSetting(t, e.env, store.KeyFYState("cloud", hstPrevFY)); got != "retired" {
 			t.Errorf("fy_state:cloud:%s = %q, want retired written by the install floor", hstPrevFY, got)
@@ -530,7 +529,10 @@ func TestMessagePageMenu(t *testing.T) {
 	rec := hstGet(t, e, "/runs/999")
 	hstWantCode(t, rec, "/runs/999", http.StatusNotFound)
 	body := rec.Body.String()
-	hstWantContains(t, body, menu, `href="/reports"`)
+	hstWantContains(t, body, menu, `href="/runs"`)
+	if strings.Contains(body, `href="/reports"`) || strings.Contains(body, `href="/decisions"`) {
+		t.Error("the menu links a removed page")
+	}
 	if strings.Contains(body, `href="/settings"`) || strings.Contains(body, `href="/restore"`) {
 		t.Error("a User got an Admin entry")
 	}
@@ -799,11 +801,27 @@ func TestWEB429_StatusPageSeededComponent(t *testing.T) {
 		"Use This Destination",
 		"Last Updated 13:30:00",
 		buildinfo.Version,
-		"FY25-26: AAM Backup does not back up this folder. Someone copies old years by hand.",
 	)
 	for _, tg := range []string{"cloud", "nas"} {
 		if n := strings.Count(body, `href="/runs?target=`+tg+`"`); n != 7 {
 			t.Errorf("week cells for %s = %d, want 7", tg, n)
 		}
 	}
+}
+
+// The dashboard is the only list of open problems, so a decision card shows its fault code, and says
+// "Approved" once the decision is made.
+func TestDashboardPromptCodeAndApproved(t *testing.T) {
+	cfg, _ := hstConfig(t, "fy", false)
+	e := hdEnv(t, cfg, srvNow)
+	hdAdoptReady(t, e)
+	body := hdDo(t, e, hdAdmin, http.MethodGet, "/status", nil, "").Body.String()
+	hstWantContains(t, body, "Fault Code "+faults.CodeDST09, ">Needs Your Action</p>")
+
+	attDecision(t, e.env, store.Decision{
+		Kind: "adopt_target", Target: "cloud", ParamsJSON: `{}`, CreatedBy: "web:admin",
+		CreatedAt: srvNow.Add(-time.Hour), State: "OPEN",
+	})
+	body = hdDo(t, e, hdAdmin, http.MethodGet, "/status", nil, "").Body.String()
+	hstWantContains(t, body, ">Approved</p>", "AAM Backup uses this destination in the next backup.")
 }

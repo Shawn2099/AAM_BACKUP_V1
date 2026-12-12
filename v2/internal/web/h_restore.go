@@ -15,6 +15,7 @@ import (
 	"aam/internal/config"
 	"aam/internal/core/fy"
 	"aam/internal/core/maint"
+	"aam/internal/core/status"
 	"aam/internal/restore"
 	"aam/internal/store"
 )
@@ -135,8 +136,19 @@ func restoreFYNames(ctx context.Context, d ServerDeps, log *slog.Logger, cfg *co
 
 	retiredPrefix := "fy_state:" + restoreNASTarget + ":"
 	for key, value := range settings {
-		if strings.HasPrefix(key, retiredPrefix) && value == string(fy.StateRetired) {
-			names[strings.TrimPrefix(key, retiredPrefix)] = true
+		if !strings.HasPrefix(key, retiredPrefix) || value != string(fy.StateRetired) {
+			continue
+		}
+		// An old year that someone copied by hand has the state "retired" but no backup: show no folder for it.
+		name := strings.TrimPrefix(key, retiredPrefix)
+		for _, good := range status.GoodStatuses() {
+			run, err := d.Store.NewestWithStatus(ctx, "backup", restoreNASTarget, name, string(good))
+			if err != nil {
+				return nil, err
+			}
+			if run != nil {
+				names[name] = true
+			}
 		}
 	}
 	return slices.Sorted(maps.Keys(names)), nil

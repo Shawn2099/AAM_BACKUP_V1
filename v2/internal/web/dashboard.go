@@ -220,19 +220,17 @@ func clockPaused(raw string) bool {
 
 // problemView is one open problem that has no decision prompt.
 type problemView struct {
-	Title string
-	Scope string // "The NAS · FY26-27 · Since 1 Dec"
-	Tone  string // "bad" or "warn"
-	What  string
-	Risk  string
-	Steps []string
-	Code  string
-	Run   string // link to the backup that raised it, or ""
+	Key    string // names the item in /status?open=
+	Target string
+	Title  string
+	Scope  string // "The NAS · FY26-27 · Since 1 Dec"
+	Tone   string // "bad" or "warn"
+	What   string
+	Risk   string
+	Steps  []string
+	Code   string
+	Run    string // link to the backup that raised it, or ""
 }
-
-// problemsShown is how many cards (prompts and problems together) the dashboard shows before it links to
-// the Problems page. Prompts are always shown.
-const problemsShown = 3
 
 // promptCovers reports whether a decision prompt already stands for the incident.
 func promptCovers(prompts []Prompt, inc store.Incident) bool {
@@ -251,9 +249,8 @@ func promptCovers(prompts []Prompt, inc store.Incident) bool {
 	return false
 }
 
-// buildProblems lists the open ACTION, WARNING and mail incidents that no prompt covers, worst first. more is
-// how many are left out.
-func buildProblems(in PromptInput, prompts []Prompt) (out []problemView, more int) {
+// buildProblems lists the open ACTION, WARNING and mail incidents that no prompt covers, worst first.
+func buildProblems(in PromptInput, prompts []Prompt) (out []problemView) {
 	var open []store.Incident
 	for _, inc := range in.Incidents {
 		if _, off := in.OffTargets[inc.Target]; off {
@@ -281,19 +278,14 @@ func buildProblems(in PromptInput, prompts []Prompt) (out []problemView, more in
 		}
 		return open[i].OpenedAt.Before(open[j].OpenedAt)
 	})
-	room := max(problemsShown-len(prompts), 0)
-	if len(open) > room {
-		more = len(open) - room
-		open = open[:room]
-	}
 	for _, inc := range open {
 		out = append(out, problemOf(in, inc))
 	}
-	return out, more
+	return out
 }
 
 func problemOf(in PromptInput, inc store.Incident) problemView {
-	p := problemView{Title: incidentTitle(inc), Tone: "warn"}
+	p := problemView{Key: inc.Key, Target: inc.Target, Title: incidentTitle(inc), Tone: "warn"}
 	if inc.Kind == "ACTION" {
 		p.Tone = "bad"
 	}
@@ -306,7 +298,7 @@ func problemOf(in PromptInput, inc store.Incident) problemView {
 	}
 	p.Scope = dotted(who, inc.FY, since)
 	if f, ok := faults.Lookup(inc.FaultCode); ok {
-		// The same variables and texts as the Problems page.
+		// The same variables and texts as the email of the incident.
 		r := faults.Render(inc.FaultCode, incidentVars(in, inc))
 		p.Title, p.Code, p.Steps = r.Title, f.Code, r.Steps
 		p.What, p.Risk = capFirst(r.What), capFirst(r.Risk)

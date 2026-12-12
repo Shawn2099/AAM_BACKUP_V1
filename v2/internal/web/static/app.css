@@ -324,6 +324,7 @@ table.backups td:nth-child(3) { white-space: nowrap; }
 .dash-eyebrow { color: var(--warn-fg); font-size: 0.883rem; font-weight: 600; letter-spacing: 0.06em; }
 .dash-scope { padding: 1px 12px; border: 1px solid var(--warn-line); border-radius: 999px; background: var(--warn-bg); color: var(--warn-fg); font-size: 0.883rem; font-weight: 500; }
 .dash-actions h3 { margin: 0 0 8px; font-size: 1.18rem; font-weight: 600; letter-spacing: -0.012em; }
+.dash-actions .group-title { margin: 0 0 12px; font-size: 1.18rem; font-weight: 600; letter-spacing: -0.01em; }
 .dash-box { margin: 0; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); color: var(--muted); font-size: 0.915rem; line-height: 1.45; overflow-wrap: anywhere; }
 .dash-box strong { margin-right: 0.3em; color: var(--fg); }
 .dash-box p { margin: 0; }
@@ -345,7 +346,6 @@ table.backups td:nth-child(3) { white-space: nowrap; }
 .dash-source-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: rgba(255, 255, 255, 0.75); font-size: 0.883rem; }
 .dash-path { display: inline-flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 12px; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 999px; background: rgba(255, 255, 255, 0.1); color: #fff; overflow-wrap: anywhere; }
 .dash-source h2 { margin: 16px 0 0; font-size: 1.41rem; font-weight: 600; letter-spacing: -0.015em; }
-.dash-source .dash-retired { margin-top: 6px; color: rgba(255, 255, 255, 0.75); font-size: 0.883rem; }
 .dash-mid { position: relative; }
 .dash-folders { display: grid; grid-auto-rows: 1fr; margin: 0; padding: 0; list-style: none; }
 .dash-folders li { position: relative; display: flex; padding: 8px 0; }
@@ -536,7 +536,6 @@ table.backups td:nth-child(3) { white-space: nowrap; }
 .rs-page ol li { position: relative; min-height: 28px; margin: 0 0 10px; padding-left: 40px; counter-increment: step; }
 .rs-page ol li::before { content: counter(step); position: absolute; top: -2px; left: 0; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--navy); color: #fff; font-weight: 600; }
 .rs-info { padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
-.dash-source .dash-source-foot .dash-retired { margin: 0 0 12px; }
 
 /* ---- users and audit trail ---- */
 .history-filter { margin: 0 0 0.75rem; flex-wrap: wrap; }
@@ -558,3 +557,22 @@ table.audit td.when { white-space: nowrap; }
   table.audit td:nth-child(2)::before { content: "Person: "; color: var(--muted); }
   table.audit td:nth-child(3):empty { display: none; }
 }
+
+/* ---- the other items of "Needs Your Action", one line each ---- */
+.dash-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 48px; margin: 0 0 8px; padding: 8px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; color: var(--fg); text-decoration: none; }
+.dash-row:hover { background: var(--surface-2); }
+.dash-row-title { font-weight: 600; }
+.dash-row-scope { color: var(--muted); }
+.dash-row-show { margin-left: auto; font-weight: 600; text-decoration: underline; }
+.dash-actions .dash-row:last-child { margin-bottom: 24px; }
+.dash-actions article + .dash-row { margin-top: 8px; }
+.dash-actions .dash-code { flex-wrap: wrap; align-items: center; }
+.dash-actions .dash-close { margin-left: auto; }
+.dash-closed { margin: 0 0 20px; color: var(--muted); }
+.set-nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.set-nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--fg); font-weight: 600; text-decoration: none; }
+.settings-page .save-bar { position: sticky; bottom: 0; z-index: 2; margin: 0 0 24px; padding: 12px 0; background: var(--bg); border-top: 1px solid var(--line); }
+.settings-page section, .settings-page .page-head { scroll-margin-top: 12px; }
+.add-user { margin-left: 0; margin-right: auto; }
+@media (max-width: 639px) { table.runs .status-chip { white-space: normal; } table.runs.backups td { min-width: 0; } }
+@media (max-width: 759px) { .dash-week td.dash-empty { display: none; } }

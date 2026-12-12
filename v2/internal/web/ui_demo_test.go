@@ -17,6 +17,7 @@ import (
 
 	"aam/internal/config"
 	"aam/internal/core/sched"
+	"aam/internal/password"
 	"aam/internal/setup"
 	"aam/internal/store"
 	"aam/internal/testsupport/tempenv"
@@ -59,7 +60,13 @@ func TestUIDemoServer(t *testing.T) {
 	if err := env.Secrets.Create(); err != nil {
 		t.Fatal(err)
 	}
-	admin, viewer := intWebPHCs(t)
+	// A short password that is easy to type. Only the demo accepts it: a real install needs PasswordMinLength.
+	const demoPW = "innovizta"
+	admin, err := password.Hash(demoPW, rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	viewer := admin
 	demoPeople(t, env.DB, now, admin, viewer)
 	for _, tg := range targetNames(env.Config) {
 		attBaseline(t, env, tg, now)
@@ -114,7 +121,7 @@ func TestUIDemoServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	fmt.Printf("\nOpen https://%s  (state %s)\nlog in as Admin:         %s\nlog in as User or Priya: %s\nPress Ctrl+C to stop.\n\n",
-		addr, name, intWebAdminPW, intWebViewerPW)
+		addr, name, demoPW, demoPW)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	if err := srv.Serve(ctx, cert); err != nil && ctx.Err() == nil {

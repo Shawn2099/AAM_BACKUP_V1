@@ -336,24 +336,6 @@ func TestWEB413_RetiredPreviousFY(t *testing.T) {
 	if fyRows != 1 {
 		t.Errorf("fy rows = %d, want 1 (current FY only; next FY is not active)", fyRows)
 	}
-	want := []string{"FY25-26: AAM Backup stopped the backup of this folder on 3 Aug 2026. The backup is kept."}
-	if !reflect.DeepEqual(res.RetiredLines, want) {
-		t.Errorf("retired lines = %q, want %q", res.RetiredLines, want)
-	}
-}
-
-// P212: a retired previous year the program never backed up is not "backup kept"; old years are archived by hand.
-func TestWEB413_RetiredNeverBackedUp(t *testing.T) {
-	env := vwSetup(t, vwNow)
-	attAddRun(t, env, attRun{vwRun: vwRun{Status: "SUCCESS", FY: vwFY, Started: vwNow.Add(-20 * time.Hour)}})
-	attSet(t, env, store.KeyFYState("cloud", attFY25), "retired")
-	attSet(t, env, store.KeyFYRetiredAt("cloud", attFY25), "2026-08-03T10:00:00+05:30")
-
-	res := attHeroFY(t, env, vwNow, attCfg(t), attOldInstall)
-	want := []string{"FY25-26: AAM Backup does not back up this folder. Someone copies old years by hand."}
-	if !reflect.DeepEqual(res.RetiredLines, want) {
-		t.Errorf("retired lines = %q, want %q", res.RetiredLines, want)
-	}
 }
 
 // P212: in year mode the hero has year rows only: no "Whole Drive ... Protected" line.

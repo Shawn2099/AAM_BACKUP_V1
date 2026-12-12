@@ -21,6 +21,7 @@ type actionDetail struct {
 	OldName string   `json:"old_name"`
 	Earlier int      `json:"earlier_failures"`
 	Format  string   `json:"format"`
+	Title   string   `json:"title"`
 }
 
 // PersonName is the name shown for the actor of an audit row.
@@ -99,6 +100,8 @@ func DescribeAction(e store.AuditEvent) string {
 			s += " (" + d.FY + ")"
 		}
 		return s
+	case "notice.close":
+		return "Closed the notice: " + d.Title + to(" on ", e.Target)
 	case "report.email":
 		return "Asked for the " + e.Target + " report by email"
 	case "report.download":

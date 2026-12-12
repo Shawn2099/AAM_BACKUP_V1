@@ -35,7 +35,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -121,11 +120,11 @@ func rpmListedPeriods(body string) []string {
 
 // ---- WEB-219: GET /reports/{kind}/{file} by session (17 s13.3) ------------
 
-// TestWEB219_ReportCSVRoleMatrix is spec WEB-219: the CSV of a completed weekly period. No session is
+// TestWEB219_ReportPDFRoleMatrix is spec WEB-219: the PDF of a completed weekly period. No session is
 // sent to the login page with next set to the path; viewer, admin-stale and admin-fresh get the file
 // (the route is accessViewer, so a stale admin session is still a viewer).
-func TestWEB219_ReportCSVRoleMatrix(t *testing.T) {
-	const path = "/reports/weekly/2026-11-23.csv"
+func TestWEB219_ReportPDFRoleMatrix(t *testing.T) {
+	const path = "/reports/weekly/2026-11-23.pdf"
 	e, _ := rpmEnv(t)
 	cells := []struct {
 		name string
@@ -142,92 +141,10 @@ func TestWEB219_ReportCSVRoleMatrix(t *testing.T) {
 			rec := rpmGet(t, e, c.sess, path)
 			srvCheckCell(t, rec, c.want, http.MethodGet, path)
 			if c.want.code == http.StatusOK {
-				rpmWantHeader(t, rec, "Content-Type", rpmCSVType)
-				if lines := rpmCSVLines(t, rec.Body.String()); len(lines) == 0 || lines[0] != rpmCSVHeader {
-					t.Errorf("CSV does not start with the header line of 16 s6.8")
-				}
+				rpmWantHeader(t, rec, "Content-Type", "application/pdf")
 			}
 		})
 	}
-}
-
-// ---- WEB-805: the reports list (17 s6.13, 16 s6.1) ------------------------
-
-// TestWEB805_ReportsListWindow is spec WEB-805 at 2026-11-27. The list holds completed periods only and
-// only those that start within 90 days (17 s6.13). Every link on the list must answer: the .html and
-// the .csv of each listed period are downloads of the route.
-func TestWEB805_ReportsListWindow(t *testing.T) {
-	t.Run("every link on the list answers", func(t *testing.T) {
-		e, _ := rpmEnv(t)
-		rec := rpmGet(t, e, hdViewer, "/reports")
-		rpmWantStatus(t, rec, "/reports", http.StatusOK)
-		listed := rpmListedPeriods(rec.Body.String())
-		if len(listed) == 0 {
-			t.Fatalf("the reports list links no period")
-		}
-		for _, p := range listed {
-			for _, ext := range []string{".html", ".csv"} {
-				path := "/reports/" + p + ext
-				rpmWantStatus(t, rpmGet(t, e, hdViewer, path), path, http.StatusOK)
-			}
-		}
-	})
-
-	t.Run("window and completed edges", func(t *testing.T) {
-		e, _ := rpmEnv(t)
-		rec := rpmGet(t, e, hdViewer, "/reports")
-		rpmWantStatus(t, rec, "/reports", http.StatusOK)
-		body := rec.Body.String()
-		// Inside the window: the weekly period 2026-09-07 starts Tue 2026-09-01 (>= 2026-08-29).
-		if !strings.Contains(body, "/reports/weekly/2026-09-07.csv") {
-			t.Errorf("weekly 2026-09-07 is inside the 90-day window but not listed")
-		}
-		// Outside: 2026-08-31 starts Tue 2026-08-25, before 2026-08-29.
-		// Not ended: weekly 2026-11-30 ends Tue 2026-12-01; monthly 2026-11 ends 2026-12-01.
-		for _, absent := range []string{"/reports/weekly/2026-08-31.", "/reports/weekly/2026-11-30.",
-			"/reports/monthly/2026-11.", "/reports/monthly/2026-08."} {
-			if strings.Contains(body, absent) {
-				t.Errorf("the list links %q, want no link (outside the window or not completed)", absent)
-			}
-		}
-	})
-}
-
-// ---- WEB-806: CSV download (17 s6.13, 16 s6.8) ----------------------------
-
-// TestWEB806_ReportCSVDownload is spec WEB-806: text/csv with an attachment whose file name is exact,
-// the BOM, the header line and one line per run of the period (CRLF endings).
-func TestWEB806_ReportCSVDownload(t *testing.T) {
-	t.Run("weekly period with one run", func(t *testing.T) {
-		e, id := rpmEnv(t)
-		const path = "/reports/weekly/2026-11-23.csv"
-		rec := rpmGet(t, e, hdViewer, path)
-		rpmWantStatus(t, rec, path, http.StatusOK)
-		rpmWantHeader(t, rec, "Content-Type", rpmCSVType)
-		rpmWantHeader(t, rec, "Content-Disposition", `attachment; filename="aam-weekly-2026-11-23.csv"`)
-		lines := rpmCSVLines(t, rec.Body.String())
-		if len(lines) != 2 {
-			t.Fatalf("CSV has %d lines, want 2 (header and one run); body %q", len(lines), rec.Body.String())
-		}
-		if lines[0] != rpmCSVHeader {
-			t.Errorf("header line = %q, want %q", lines[0], rpmCSVHeader)
-		}
-		if want := strconv.FormatInt(id, 10) + ","; !strings.HasPrefix(lines[1], want) {
-			t.Errorf("data line %q does not start with the run id %q", lines[1], want)
-		}
-	})
-
-	t.Run("monthly period with no run is the header only", func(t *testing.T) {
-		e, _ := rpmEnv(t)
-		const path = "/reports/monthly/2026-10.csv"
-		rec := rpmGet(t, e, hdViewer, path)
-		rpmWantStatus(t, rec, path, http.StatusOK)
-		rpmWantHeader(t, rec, "Content-Type", rpmCSVType)
-		rpmWantHeader(t, rec, "Content-Disposition", `attachment; filename="aam-monthly-2026-10.csv"`)
-		if lines := rpmCSVLines(t, rec.Body.String()); len(lines) != 1 || lines[0] != rpmCSVHeader {
-			t.Errorf("CSV lines = %q, want the header line only", lines)
-		}
-	})
 }
 
 // ---- WEB-807: 404 for periods that have not ended and for bad kind, ext and period (17 s6.13) ----
@@ -236,19 +153,20 @@ func TestWEB806_ReportCSVDownload(t *testing.T) {
 // Each address below must then answer 404.
 func TestWEB807_ReportNotFound(t *testing.T) {
 	e, _ := rpmEnv(t)
-	rpmWantStatus(t, rpmGet(t, e, hdViewer, "/reports/weekly/2026-11-23.csv"), "/reports/weekly/2026-11-23.csv", http.StatusOK)
+	rpmWantStatus(t, rpmGet(t, e, hdViewer, "/reports/weekly/2026-11-23.pdf"), "/reports/weekly/2026-11-23.pdf", http.StatusOK)
 
 	bad := []string{
-		"/reports/weekly/2026-11-30.csv",  // Monday of a period that ends Tue 2026-12-01: not ended
+		"/reports/weekly/2026-11-30.pdf",  // Monday of a period that ends Tue 2026-12-01: not ended
 		"/reports/monthly/2026-11.html",   // November ends 2026-12-01: not ended
-		"/reports/daily/2026-11-23.csv",   // unknown kind
+		"/reports/daily/2026-11-23.pdf",   // unknown kind
+		"/reports/weekly/2026-11-23.csv",  // CSV is not offered on the dashboard
 		"/reports/weekly/2026-11-23.xlsx", // unknown ext
 		"/reports/monthly/2026-10.json",   // unknown ext
 		"/reports/weekly/2026-11-23",      // no ext
-		"/reports/weekly/2026-11-18.csv",  // a Wednesday, not a report Monday
-		"/reports/weekly/2026-11.csv",     // weekly id must be YYYY-MM-DD
-		"/reports/monthly/2026-13.csv",    // month 13
-		"/reports/monthly/2026-11-01.csv", // monthly id must be YYYY-MM
+		"/reports/weekly/2026-11-18.pdf",  // a Wednesday, not a report Monday
+		"/reports/weekly/2026-11.pdf",     // weekly id must be YYYY-MM-DD
+		"/reports/monthly/2026-13.pdf",    // month 13
+		"/reports/monthly/2026-11-01.pdf", // monthly id must be YYYY-MM
 	}
 	for _, path := range bad {
 		t.Run(path, func(t *testing.T) {

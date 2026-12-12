@@ -145,7 +145,7 @@ func TestEveryButtonAsAdminAndUser(t *testing.T) {
 			// A decision: the confirm page, the approval, and the same form again.
 			cur := fy.Of(w.now).Prev().Name()
 			hdHeld(t, w.hdE, "cloud", cur, "2026-12-31")
-			w.do(t, p.sess, get, "/decisions", nil, http.StatusOK, "Try For 7 More Days")
+			w.do(t, p.sess, get, "/status", nil, http.StatusOK, "Try For 7 More Days")
 			w.do(t, p.sess, get, "/decisions/confirm?kind=extend_final&target=cloud&fy="+cur, nil, http.StatusOK, "Approve")
 			form := hdForm("extend_final", "cloud", cur, "", "false")
 			w.do(t, p.sess, post, "/decisions", form, http.StatusSeeOther, "/status?done=extend_final")
@@ -157,8 +157,7 @@ func TestEveryButtonAsAdminAndUser(t *testing.T) {
 				t.Errorf("a wrong confirm token: status %d, want a refusal", rec.Code)
 			}
 
-			// Reports and history open.
-			w.do(t, p.sess, get, "/reports", nil, http.StatusOK, "Reports")
+			// History opens.
 			w.do(t, p.sess, get, "/runs", nil, http.StatusOK, "Backup History")
 
 			// Account: a wrong current password, then Log Out, which ends the cookie.

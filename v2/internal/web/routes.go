@@ -51,8 +51,8 @@ func routeTable(d ServerDeps) []route {
 		{Pattern: "GET /status", Access: accessViewer, Handler: statusHandler(d)},            // M5-C09
 		{Pattern: "GET /runs", Access: accessViewer, Handler: runsHandler(d)},                // M5-C09
 		{Pattern: "GET /runs/{id}", Access: accessViewer, Handler: runDetailHandler(d)},      // M5-C09
-		{Pattern: "GET /decisions", Access: accessViewer, Handler: decisionsPageHandler(d)},  // M5-C10
 		{Pattern: "POST /decisions", Access: accessViewer, Handler: decisionsPostHandler(d)}, // M5-C10; fresh login checked inside
+		{Pattern: "POST /actions/close", Access: accessViewer, Handler: closeHandler(d)},
 		{Pattern: "GET /decisions/confirm", Access: accessViewer, Handler: decisionConfirmHandler(d)},
 		{Pattern: "POST /trigger/{job}", Access: accessViewer, Handler: triggerHandler(d)},               // M5-C11
 		{Pattern: "GET /settings", Access: accessAdminFresh, Handler: settingsPageHandler(d)},            // M5-C12
@@ -64,7 +64,6 @@ func routeTable(d ServerDeps) []route {
 		{Pattern: "POST /settings/testmail", Access: accessAdminFresh, Handler: testMailHandler(d)},      // U2
 		{Pattern: "GET /settings/restarting", Access: accessAdmin, Handler: restartingHandler(d)},        // R1: text only
 		{Pattern: "GET /restore", Access: accessAdmin, Handler: restoreHandler(d)},                       // M5-C13
-		{Pattern: "GET /reports", Access: accessViewer, Handler: reportsHandler(d)},                      // M5-C13
 		{Pattern: "GET /reports/{kind}/{file}", Access: accessViewer, Handler: reportDownloadHandler(d)}, // M6-C16
 	}
 }

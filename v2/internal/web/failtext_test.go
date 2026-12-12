@@ -72,7 +72,7 @@ func TestEveryFaultTextIsFilledAndFitsTheRole(t *testing.T) {
 				}
 			}
 			for _, role := range []string{roleAdmin, roleViewer} {
-				card := problemCards(in)[0]
+				card := ftDashCard(t, in)
 				page := runPageOf(bad, runFactsFor{role: role, cfg: cfg, runs: runs})
 				if page.Fault == nil {
 					t.Fatal("the run page has no fault text")
@@ -123,4 +123,26 @@ func ftAdminOnly(s string) bool {
 	s = strings.ReplaceAll(s, "Windows Settings", "")
 	return strings.Contains(s, "Settings") || strings.Contains(s, "in the settings") ||
 		strings.Contains(s, "Restore page") || strings.Contains(s, "Audit Trail")
+}
+
+// ftDashCard is the card the dashboard shows for the one open problem of in: the decision prompt's when the
+// incident has one, else the problem card.
+func ftDashCard(t *testing.T, in PromptInput) (card struct {
+	Title, What, Risk string
+	Steps             []string
+	Buttons           []buttonView
+}) {
+	t.Helper()
+	prompts := BuildPrompts(in)
+	if len(prompts) > 0 {
+		v := promptViews(prompts[:1])[0]
+		card.Title, card.What, card.Risk, card.Steps, card.Buttons = v.Heading, v.What, v.Risk, v.Steps, v.Buttons
+		return card
+	}
+	p := buildProblems(in, nil)
+	if len(p) == 0 {
+		t.Fatal("the dashboard has no card for the open problem")
+	}
+	card.Title, card.What, card.Risk, card.Steps = p[0].Title, p[0].What, p[0].Risk, p[0].Steps
+	return card
 }

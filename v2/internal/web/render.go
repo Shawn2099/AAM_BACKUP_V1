@@ -34,10 +34,8 @@ var pageFiles = map[string]string{
 	"status":     "templates/status.html",
 	"runs":       "templates/runs.html",
 	"run":        "templates/run.html",
-	"decisions":  "templates/decisions.html",
 	"settings":   "templates/settings.html",
 	"restore":    "templates/restore.html",
-	"reports":    "templates/reports.html",
 	"notsetup":   "templates/notsetup.html",
 	"folder":     "templates/folder.html",
 	"check":      "templates/check.html",
@@ -103,16 +101,12 @@ func navFor(role string) []navItem {
 		return []navItem{
 			{"Dashboard", "/status"},
 			{"Backup History", "/runs"},
-			{"Problems", "/decisions"},
-			{"Reports", "/reports"},
 		}
 	case roleAdmin:
 		return []navItem{
 			{"Dashboard", "/status"},
 			{"Backup History", "/runs"},
-			{"Problems", "/decisions"},
 			{"Restore", "/restore"},
-			{"Reports", "/reports"},
 			{"Users", "/users"},
 			{"Audit Trail", "/audit"},
 			{"Settings", "/settings"},

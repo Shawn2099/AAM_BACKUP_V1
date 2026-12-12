@@ -1,9 +1,8 @@
 package web
 
-// GET /decisions and POST /decisions (17 s6.9, s6.9.1). The page ("Problems") shows one card per open problem,
-// with the prompts of s6.7.3 on their cards, and the decisions of the last 30 days. The POST parses the form, applies the web-only rules of s6.9 step 2 and
-// the incident and state checks of D-115..D-117, previews with PrepareDecision, then applies through
-// runner.ApplyDecision. Every precondition of a decision is still checked by the runner.
+// POST /decisions (17 s6.9, s6.9.1): the decision buttons of the dashboard. The POST parses the form, applies the
+// web-only rules of s6.9 step 2 and the incident and state checks of D-115..D-117, previews with
+// PrepareDecision, then applies through runner.ApplyDecision. The runner checks every precondition again.
 
 import (
 	"context"
@@ -26,9 +25,6 @@ import (
 	"aam/internal/store"
 )
 
-// DecisionHistoryDays is the window of the decision history on GET /decisions (17 s6.9).
-const DecisionHistoryDays = 30
-
 // decisionWebActor is created_by of a decision request before the handler puts in the person ("web:<name>").
 const decisionWebActor = webActorPrefix + roleAdmin
 
@@ -36,161 +32,6 @@ const decisionWebActor = webActorPrefix + roleAdmin
 // and so does the test wrapper of ServerDeps.Runner.
 type decisionApplier interface {
 	ApplyDecision(ctx context.Context, q runner.DecisionRequest) (runner.ApplyResult, error)
-}
-
-// decisionsPage is the data of decisions.html.
-type decisionsPage struct {
-	layoutData
-	Problems []problemCard
-	History  []decisionRow
-}
-
-// problemCard is one card of the Problems page: an open incident, or a prompt that has no incident of its
-// own (P5 held year, P8 switched-off destination). An empty field is not shown.
-type problemCard struct {
-	Title     string
-	Scope     string // destination, FY folder and first day, as far as known
-	Chip      string // the status-chip class: "warn", "bad" or "run"
-	ChipText  string
-	What      string
-	Lines     []string // the numbers and notes of the prompt
-	Risk      string
-	Steps     []string
-	Buttons   []buttonView
-	FaultCode string
-}
-
-// decisionRow is one line of the decision history (kind, target, fy, created_by, created_at, state).
-type decisionRow struct {
-	Kind      string
-	Target    string
-	FY        string
-	CreatedBy string
-	CreatedAt string
-	State     string
-}
-
-// decisionsPageHandler is GET /decisions (17 s6.9). A viewer page with no refresh tag.
-func decisionsPageHandler(d ServerDeps) http.Handler {
-	log := logOf(d)
-	now := clockOf(d)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		cfg := configOf(d)
-		if d.Store == nil || cfg == nil {
-			writeMessage(w, programErrorMessage())
-			return
-		}
-		ctx := r.Context()
-		page, err := decisionsPageFor(ctx, d, cfg, now(), log)
-		if err != nil {
-			log.Error("decisions", "err", err.Error())
-			writeMessage(w, programErrorMessage())
-			return
-		}
-		body, err := renderPage("decisions", page)
-		if err != nil {
-			log.Error("render", "page", "decisions", "err", err.Error())
-			writeMessage(w, programErrorMessage())
-			return
-		}
-		writeHTMLPage(w, http.StatusOK, body)
-	})
-}
-
-// decisionsPageFor loads the snapshot the status page uses (same prompts, same FY write) and the history.
-func decisionsPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now time.Time, log *slog.Logger) (decisionsPage, error) {
-	notes, err := persistPrevFY(ctx, d.Store, cfg, now)
-	if err != nil {
-		return decisionsPage{}, err
-	}
-	for _, n := range notes {
-		log.Warn("fy_state_problem", "target", n.target, "fy", n.fy, "problem", n.text)
-	}
-	snap, err := promptSnapshot(ctx, d, cfg, now)
-	if err != nil {
-		return decisionsPage{}, err
-	}
-	hist, err := d.Store.ListDecisionsSince(ctx, now.Add(-DecisionHistoryDays*24*time.Hour))
-	if err != nil {
-		return decisionsPage{}, err
-	}
-	page := decisionsPage{
-		layoutData: layoutFor(ctx, "Problems"),
-		Problems:   problemCards(snap),
-	}
-	for i := range page.Problems {
-		c := &page.Problems[i]
-		c.Steps = stepsForCard(roleOf(ctx), c.Steps, c.Buttons)
-		c.What = textForRole(roleOf(ctx), c.What)
-	}
-	for _, h := range hist {
-		page.History = append(page.History, decisionRow{
-			Kind:      stateName(h.Kind),
-			Target:    destHeading(h.Target),
-			FY:        orDash(h.FY),
-			CreatedBy: actorName(h.CreatedBy),
-			CreatedAt: formatIST(h.CreatedAt),
-			State:     stateName(h.State),
-		})
-	}
-	return page, nil
-}
-
-// problemCards builds the cards in the order of BuildPrompts: the open incidents as the store returns them,
-// then the held years (P5), then the switched-off destinations (P8). An incident without a prompt gets a card
-// when the status hero counts it as a problem (the same kinds and classes); one of a switched-off destination
-// is only listed in the P8 card.
-func problemCards(in PromptInput) []problemCard {
-	prev := fy.Of(in.Now).Prev()
-	var out []problemCard
-	for _, inc := range in.Incidents {
-		prompts := incidentPrompts(in, inc, prev)
-		if len(prompts) == 0 {
-			_, off := in.OffTargets[inc.Target]
-			if off || (inc.Kind != "ACTION" && inc.Kind != "WARNING" && inc.Class != "mail") {
-				continue
-			}
-			out = append(out, incidentCard(in, inc, nil))
-			continue
-		}
-		for i := range prompts {
-			out = append(out, incidentCard(in, inc, &prompts[i]))
-		}
-	}
-	for _, p := range append(heldPrompts(in, prev), offPrompts(in)...) {
-		v := promptViews([]Prompt{p})[0]
-		out = append(out, problemCard{
-			Title: v.Heading, Scope: problemScope(p.Target, p.FY, time.Time{}),
-			Chip: "bad", ChipText: "Needs Your Action", FaultCode: p.Fault, What: v.What, Risk: v.Risk,
-			Lines: v.Lines, Steps: v.Steps, Buttons: v.Buttons,
-		})
-	}
-	return out
-}
-
-// incidentCard is the card of one open incident. The texts are the fault catalogue's, with the variables the
-// incident stored (the ones its email used). With a prompt, the title, lines, steps and buttons are the
-// prompt's, so such a card never asks to press a button that it does not have.
-func incidentCard(in PromptInput, inc store.Incident, p *Prompt) problemCard {
-	c := problemCard{
-		Title: incidentTitle(inc), Scope: problemScope(inc.Target, inc.FY, inc.OpenedAt),
-		Chip: "warn", ChipText: "Needs Attention", FaultCode: inc.FaultCode,
-	}
-	if inc.Kind == "ACTION" {
-		c.Chip, c.ChipText = "bad", "Needs Your Action"
-	}
-	if f, ok := faults.Lookup(inc.FaultCode); ok {
-		r := faults.Render(inc.FaultCode, incidentVars(in, inc))
-		c.Title, c.What, c.Risk, c.Steps = f.Title, capFirst(r.What), capFirst(r.Risk), r.Steps
-	}
-	if p != nil {
-		v := promptViews([]Prompt{*p})[0]
-		c.Title, c.Lines, c.Steps, c.Buttons = v.Heading, v.Lines, v.Steps, v.Buttons
-		if p.Code == "P2b" {
-			c.Chip, c.ChipText = "run", "Approved"
-		}
-	}
-	return c
 }
 
 // incidentVars is the stored variables of an incident (its detail_json; values that are not text are left
@@ -465,9 +306,9 @@ func decisionsPostHandler(d ServerDeps) http.Handler {
 			writeMessage(w, message{
 				Code:     http.StatusBadRequest,
 				Title:    "Confirm the decision first",
-				Lines:    []string{"Open the Problems page. Press the button of the decision. Then press Approve."},
-				LinkHref: "/decisions",
-				LinkText: "Back To Problems",
+				Lines:    []string{"Open the dashboard. Press the button of the decision. Then press Approve."},
+				LinkHref: "/status",
+				LinkText: "Back To Dashboard",
 			})
 			return
 		}
@@ -553,12 +394,4 @@ func contains(s []string, v string) bool {
 		}
 	}
 	return false
-}
-
-// orDash is the value, or the dash of an empty one (history cells).
-func orDash(s string) string {
-	if s == "" {
-		return dash
-	}
-	return s
 }

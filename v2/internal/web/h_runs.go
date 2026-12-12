@@ -205,6 +205,7 @@ func runRowOf(r store.Run) runRow {
 type runPage struct {
 	layoutData
 	ID          int64
+	Heading     string // "Backup on 11 Dec 2026 20:00"
 	Result      resultChip
 	StatusText  string // the full core/status label, when a result that is not good says more than the chip
 	Subtitle    string // destination, FY folder and, for a job that is not a backup, the kind
@@ -421,6 +422,7 @@ func runPageOf(run store.Run, facts runFactsFor) runPage {
 	page := runPage{
 		layoutData: layoutData{Title: "Backup " + strconv.FormatInt(run.ID, 10), Nav: navFor(facts.role), Refresh: refresh},
 		ID:         run.ID,
+		Heading:    runHeading(run),
 		Result:     resultOf(run, runLabel(run, d)),
 		Subtitle:   runSubtitle(run),
 		Cards:      runCards(run, dj),
@@ -488,6 +490,19 @@ func runPageOf(run store.Run, facts runFactsFor) runPage {
 		page.Fault = &faultView{Title: fr.Title, What: capFirst(fr.What), Risk: capFirst(fr.Risk), Steps: fr.Steps}
 	}
 	return page
+}
+
+// runHeading says what ran and when: "Backup on 11 Dec 2026 20:00".
+func runHeading(r store.Run) string {
+	what := "Backup"
+	if r.Job != "backup" {
+		what = capFirst(jobWord(r.Job))
+	}
+	at := r.ScheduledFor
+	if r.StartedAt != nil {
+		at = *r.StartedAt
+	}
+	return what + " on " + formatIST(at)
 }
 
 // runSubtitle is "The NAS · FY26-27", with the kind for a row that is not a backup.

@@ -14,9 +14,9 @@
 </div>
 </section>
 <section class="dash-actions" aria-labelledby="decisions-title">
-<h2 id="decisions-title" class="sr-only">Needs Your Action</h2>
-<article class="card dash-problem dash-tone-bad">
-<div class="dash-act-head"><p class="dash-eyebrow" aria-hidden="true">Needs Your Action</p><p class="dash-scope">NAS · FY26-27 · Since 17 Nov</p></div>
+<h2 id="decisions-title" class="group-title">Needs Your Action (2)</h2>
+<article id="open-item" class="card dash-problem dash-tone-bad">
+<div class="dash-act-head"><p class="dash-scope">NAS · FY26-27 · Since 17 Nov</p></div>
 <h3>Source folder not found</h3>
 <div class="dash-pair">
 <p class="dash-box"><strong>What Happened:</strong> AAM Backup cannot find D:\Accounts on the main server. The NAS backup of FY26-27 did not run.</p>
@@ -26,21 +26,9 @@
 <li><strong aria-hidden="true">Step 1:</strong> Make sure that D:\Accounts opens in File Explorer on the main server. If a drive is not connected, connect it. If someone renamed or moved the folder, give it its first name and move it to its first place.</li>
 <li><strong aria-hidden="true">Step 2:</strong> Then press Run Backup Now on the dashboard. Or wait for the next backup. If you cannot find the folder, send this email to support.</li>
 </ol>
-<div class="dash-act-foot dash-code"><span>Fault Code AAM-SRC-01</span></div>
+<div class="dash-act-foot dash-code"><span>Need help? Contact Support.</span> <span>Fault Code AAM-SRC-01</span><form method="post" action="/actions/close" class="inline dash-close"><input type="hidden" name="key" value="run_failed|nas|FY26-27|AAM-SRC-01|"><button type="submit" class="btn-secondary">Close</button></form></div>
 </article>
-<article class="card dash-problem dash-tone-bad">
-<div class="dash-act-head"><p class="dash-eyebrow" aria-hidden="true">Needs Your Action</p><p class="dash-scope">Cloud · FY26-27 · Since 17 Nov</p></div>
-<h3>Source folder not found</h3>
-<div class="dash-pair">
-<p class="dash-box"><strong>What Happened:</strong> AAM Backup cannot find D:\Accounts on the main server. The cloud backup of FY26-27 did not run.</p>
-<p class="dash-box"><strong>Is Data At Risk?</strong> Your backup is safe. AAM Backup did not copy or delete anything. Files that you save after 16 Nov 2026 18:00 are not backed up until you fix this.</p>
-</div>
-<ol class="dash-steps">
-<li><strong aria-hidden="true">Step 1:</strong> Make sure that D:\Accounts opens in File Explorer on the main server. If a drive is not connected, connect it. If someone renamed or moved the folder, give it its first name and move it to its first place.</li>
-<li><strong aria-hidden="true">Step 2:</strong> Then press Run Backup Now on the dashboard. Or wait for the next backup. If you cannot find the folder, send this email to support.</li>
-</ol>
-<div class="dash-act-foot dash-code"><span>Fault Code AAM-SRC-01</span></div>
-</article>
+<a class="dash-row" href="/status?open=run_failed%7ccloud%7cFY26-27%7cAAM-SRC-01%7c#open-item"><span class="status-chip bad">Problem</span><span class="dash-row-title">Source folder not found</span><span class="dash-row-scope">Cloud · FY26-27 · Since 17 Nov</span><span class="dash-row-show">Show</span></a>
 </section>
 <section class="dash-map" aria-label="Where your files go">
 <div class="sr-only"><h2 id="run-title">Destinations</h2></div>
@@ -57,8 +45,7 @@
 <path class="dash-wire bad" d="M0 50 C60 50 55 50 100 50" vector-effect="non-scaling-stroke"/>
 </svg>
 </div>
-<div class="dash-source-foot"><p class="dash-retired">FY25-26: AAM Backup does not back up this folder. Someone copies old years by hand.</p>
-<p><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v6M12 7.500v.5"/></svg><span>AAM Backup copies only FY folders.</span></p></div>
+<div class="dash-source-foot"><p><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v6M12 7.500v.5"/></svg><span>AAM Backup copies only FY folders.</span></p></div>
 </div>
 <div class="dash-wires" aria-hidden="true">
 <svg class="dash-split" viewBox="0 0 100 100" preserveAspectRatio="none" fill="none">
@@ -160,23 +147,23 @@
 <tbody>
 <tr>
 <th scope="row">NAS</th>
-<td><a href="/runs?target=nas"><span class="dash-day">Mon 16 Nov</span><span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span></a></td>
-<td><a href="/runs?target=nas"><span class="dash-day">Tue 17 Nov</span><span class="status-chip bad"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Failed</span></a></td>
+<td class=""><a href="/runs?target=nas"><span class="dash-day">Mon 16 Nov</span><span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span></a></td>
+<td class=""><a href="/runs?target=nas"><span class="dash-day">Tue 17 Nov</span><span class="status-chip bad"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Failed</span></a></td>
 <td class="dash-today"><a href="/runs?target=nas"><span class="dash-day">Wed 18 Nov</span><span class="status-chip run">Next</span></a></td>
-<td><a href="/runs?target=nas"><span class="dash-day">Thu 19 Nov</span><span class="status-chip">Not Yet</span></a></td>
-<td><a href="/runs?target=nas"><span class="dash-day">Fri 20 Nov</span><span class="status-chip">Not Yet</span></a></td>
-<td><a href="/runs?target=nas"><span class="dash-day">Sat 21 Nov</span><span class="status-chip">Not Yet</span></a></td>
-<td><a href="/runs?target=nas"><span class="dash-day">Sun 22 Nov</span><span class="status-chip">Not Yet</span></a></td>
+<td class="dash-empty"><a href="/runs?target=nas"><span class="dash-day">Thu 19 Nov</span><span class="status-chip">Not Yet</span></a></td>
+<td class="dash-empty"><a href="/runs?target=nas"><span class="dash-day">Fri 20 Nov</span><span class="status-chip">Not Yet</span></a></td>
+<td class="dash-empty"><a href="/runs?target=nas"><span class="dash-day">Sat 21 Nov</span><span class="status-chip">Not Yet</span></a></td>
+<td class="dash-empty"><a href="/runs?target=nas"><span class="dash-day">Sun 22 Nov</span><span class="status-chip">Not Yet</span></a></td>
 </tr>
 <tr>
 <th scope="row">Cloud</th>
-<td><a href="/runs?target=cloud"><span class="dash-day">Mon 16 Nov</span><span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span></a></td>
-<td><a href="/runs?target=cloud"><span class="dash-day">Tue 17 Nov</span><span class="status-chip bad"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Failed</span></a></td>
+<td class=""><a href="/runs?target=cloud"><span class="dash-day">Mon 16 Nov</span><span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span></a></td>
+<td class=""><a href="/runs?target=cloud"><span class="dash-day">Tue 17 Nov</span><span class="status-chip bad"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Failed</span></a></td>
 <td class="dash-today"><a href="/runs?target=cloud"><span class="dash-day">Wed 18 Nov</span><span class="status-chip run">Next</span></a></td>
-<td><a href="/runs?target=cloud"><span class="dash-day">Thu 19 Nov</span><span class="status-chip">Not Yet</span></a></td>
-<td><a href="/runs?target=cloud"><span class="dash-day">Fri 20 Nov</span><span class="status-chip">Not Yet</span></a></td>
-<td><a href="/runs?target=cloud"><span class="dash-day">Sat 21 Nov</span><span class="status-chip">Not Yet</span></a></td>
-<td><a href="/runs?target=cloud"><span class="dash-day">Sun 22 Nov</span><span class="status-chip">Not Yet</span></a></td>
+<td class="dash-empty"><a href="/runs?target=cloud"><span class="dash-day">Thu 19 Nov</span><span class="status-chip">Not Yet</span></a></td>
+<td class="dash-empty"><a href="/runs?target=cloud"><span class="dash-day">Fri 20 Nov</span><span class="status-chip">Not Yet</span></a></td>
+<td class="dash-empty"><a href="/runs?target=cloud"><span class="dash-day">Sat 21 Nov</span><span class="status-chip">Not Yet</span></a></td>
+<td class="dash-empty"><a href="/runs?target=cloud"><span class="dash-day">Sun 22 Nov</span><span class="status-chip">Not Yet</span></a></td>
 </tr>
 </tbody>
 </table>

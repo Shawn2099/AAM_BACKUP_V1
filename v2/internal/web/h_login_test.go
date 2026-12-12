@@ -820,15 +820,11 @@ func TestWEB706_StaticCSSAndNav(t *testing.T) {
 		viewerNav := []navItem{
 			{"Dashboard", "/status"},
 			{"Backup History", "/runs"},
-			{"Problems", "/decisions"},
-			{"Reports", "/reports"},
 		}
 		adminNav := []navItem{
 			{"Dashboard", "/status"},
 			{"Backup History", "/runs"},
-			{"Problems", "/decisions"},
 			{"Restore", "/restore"},
-			{"Reports", "/reports"},
 			{"Users", "/users"},
 			{"Audit Trail", "/audit"},
 			{"Settings", "/settings"},

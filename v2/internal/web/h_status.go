@@ -44,10 +44,10 @@ type statusPage struct {
 	Head       headline
 	Other      []HeroRow // open problems that belong to no destination row
 	HeroClass  string    // colour class of the hero: "green", "amber" or "red"
-	Retired    []string
 	Prompts    []promptView
+	Actions    []actionItem   // the prompts and problems as one list, see actions.go
+	Closed     int            // how many of them a person closed, see h_close.go
 	Problems   []problemView  // open problems without a prompt, worst first
-	More       int            // problems left out; the page links to /decisions
 	Progress   []progressView // running and waiting jobs that no destination card shows
 	Today      string         // "Sat 5 Dec 2026", IST
 	CheckLine  string         // last weekly check per destination
@@ -71,6 +71,11 @@ type promptView struct {
 	Lines   []string
 	Steps   []string
 	Buttons []buttonView
+	Code    string // the fault code of the prompt, or ""
+	Done    bool   // the person approved it already (P2b): nothing is left to do
+	Key     string // names the item in /status?open=
+	Target  string
+	Note    bool // the open-file note (P7): information only
 }
 
 // buttonView is one form button; every value is a string so the template only prints it.
@@ -175,6 +180,9 @@ func statusHandler(d ServerDeps) http.Handler {
 			writeMessage(w, programErrorMessage())
 			return
 		}
+		if open := r.URL.Query().Get("open"); open != "" {
+			openItem(page.Actions, open)
+		}
 		body, err := renderPage("status", page)
 		if err != nil {
 			log.Error("render", "page", "status", "err", err.Error())
@@ -211,7 +219,7 @@ func statusPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now ti
 	for _, t := range dashTargets(targetNames(cfg)) {
 		facts = append(facts, destFactsOf(t, cfg, now, hero.Hero, runs))
 	}
-	problems, more := buildProblems(snap, prompts)
+	problems := buildProblems(snap, prompts)
 	var other []HeroRow
 	for _, row := range hero.Rows {
 		if row.Target == "" {
@@ -237,10 +245,8 @@ func statusPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now ti
 			len(prompts)+len(problems) > 0),
 		Other:      other,
 		HeroClass:  string(worst),
-		Retired:    uniqueLines(hero.RetiredLines),
 		Prompts:    promptViews(prompts),
 		Problems:   problems,
-		More:       more,
 		Today:      now.In(buildinfo.IST()).Format("Mon 2 Jan 2006"),
 		BackupRuns: backupRunNow(d, cfg, runs),
 		AuditRuns:  auditRunNow(d, cfg, runs),
@@ -262,6 +268,14 @@ func statusPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now ti
 			page.Banners[i].Text = strings.Replace(page.Banners[i].Text, mailFixAdmin, "Ask the Admin to fix this.", 1)
 		}
 	}
+	shownPrompts := slices.DeleteFunc(slices.Clone(page.Prompts), func(p promptView) bool {
+		return closedHidden(settings, runs, p.Key, p.Target, now)
+	})
+	shownProblems := slices.DeleteFunc(slices.Clone(page.Problems), func(p problemView) bool {
+		return closedHidden(settings, runs, p.Key, p.Target, now)
+	})
+	page.Closed = len(page.Prompts) + len(page.Problems) - len(shownPrompts) - len(shownProblems)
+	page.Actions = actionList(shownPrompts, shownProblems, "")
 	page.Map = buildMap(cfg, now, facts, hero.Hero, runs, page.BackupRuns, page.AuditRuns)
 	page.CheckLine = checkLine(page.Map.Dests)
 	page.Progress = progressOf(now, runs, func(r store.Run) bool {
@@ -337,6 +351,11 @@ func promptViews(prompts []Prompt) []promptView {
 			Risk:    p.Risk,
 			Lines:   p.Lines,
 			Steps:   p.Steps,
+			Code:    p.Fault,
+			Done:    p.Code == "P2b",
+			Target:  p.Target,
+			Key:     strings.ToLower(p.Code + "-" + p.Target + "-" + p.FY),
+			Note:    p.Code == "P7",
 		}
 		for _, b := range p.Buttons {
 			pv.Buttons = append(pv.Buttons, buttonView{
@@ -501,7 +520,7 @@ func logOf(d ServerDeps) *slog.Logger {
 
 // capFirst upper-cases the first letter of s.
 func capFirst(s string) string {
-	if s == "" {
+	if s == "" || strings.HasPrefix(s, "gs://") {
 		return s
 	}
 	r, n := utf8.DecodeRuneInString(s)

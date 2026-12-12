@@ -24,10 +24,10 @@
 {{end}}</div>
 </div>
 </section>
-{{if or .Prompts .Problems}}<section class="dash-actions" aria-labelledby="decisions-title">
-<h2 id="decisions-title" class="sr-only">Needs Your Action</h2>
-{{range .Prompts}}<article class="prompt">
-<div class="dash-act-head"><p class="dash-eyebrow" aria-hidden="true">Needs Your Action</p>{{if .Scope}}<p class="dash-scope">{{.Scope}}</p>{{end}}</div>
+{{if .Actions}}<section class="dash-actions" aria-labelledby="decisions-title">
+<h2 id="decisions-title" class="{{if gt (len .Actions) 1}}group-title{{else}}sr-only{{end}}">Needs Your Action{{if gt (len .Actions) 1}} ({{len .Actions}}){{end}}</h2>
+{{range .Actions}}{{if .Open}}{{with .Prompt}}<article class="prompt" id="open-item">
+<div class="dash-act-head">{{if .Done}}<p class="dash-eyebrow" aria-hidden="true">Approved</p>{{else if eq (len $.Actions) 1}}<p class="dash-eyebrow" aria-hidden="true">Needs Your Action</p>{{end}}{{if .Scope}}<p class="dash-scope">{{.Scope}}</p>{{end}}</div>
 <h3>{{.Heading}}</h3>
 {{if or .What .Risk}}<div class="dash-pair">
 {{if .What}}<p class="dash-box"><strong>What Happened:</strong> {{.What}}</p>
@@ -48,9 +48,10 @@
 <button type="submit">{{.Text}}</button>
 </form>
 {{end}}</div>
-{{end}}</article>
-{{end}}{{range .Problems}}<article class="card dash-problem dash-tone-{{.Tone}}">
-<div class="dash-act-head"><p class="dash-eyebrow" aria-hidden="true">Needs Your Action</p>{{if .Scope}}<p class="dash-scope">{{.Scope}}</p>{{end}}</div>
+{{end}}<div class="dash-act-foot dash-code">{{if not .Done}}<span>{{if .Buttons}}Not sure? Do not press the button. {{else}}Need help? {{end}}Contact Support.</span>{{if .Code}} <span>Fault Code {{.Code}}</span>{{end}}{{end}}<form method="post" action="/actions/close" class="inline dash-close"><input type="hidden" name="key" value="{{.Key}}"><button type="submit" class="btn-secondary">Close</button></form></div>
+</article>
+{{end}}{{with .Problem}}<article id="open-item" class="card dash-problem dash-tone-{{.Tone}}">
+<div class="dash-act-head">{{if eq (len $.Actions) 1}}<p class="dash-eyebrow" aria-hidden="true">Needs Your Action</p>{{end}}{{if .Scope}}<p class="dash-scope">{{.Scope}}</p>{{end}}</div>
 <h3>{{.Title}}</h3>
 {{if or .What .Risk}}<div class="dash-pair">
 {{if .What}}<p class="dash-box"><strong>What Happened:</strong> {{.What}}</p>
@@ -59,10 +60,11 @@
 {{end}}{{if .Steps}}<ol class="dash-steps">
 {{range .Numbered}}<li><strong aria-hidden="true">Step {{.N}}:</strong> {{.Text}}</li>
 {{end}}</ol>
-{{end}}{{if or .Code .Run}}<div class="dash-act-foot dash-code">{{if .Code}}<span>Fault Code {{.Code}}</span>{{end}}{{if .Run}} <a class="btn-link" href="{{.Run}}">See The Backup Details</a>{{end}}</div>
-{{end}}</article>
-{{end}}{{if .More}}<p><a href="/decisions">See All Problems</a></p>
-{{end}}</section>
+{{end}}<div class="dash-act-foot dash-code"><span>Need help? Contact Support.</span>{{if .Code}} <span>Fault Code {{.Code}}</span>{{end}}{{if .Run}} <a class="btn-link" href="{{.Run}}">See The Backup Details</a>{{end}}<form method="post" action="/actions/close" class="inline dash-close"><input type="hidden" name="key" value="{{.Key}}"><button type="submit" class="btn-secondary">Close</button></form></div>
+</article>
+{{end}}{{else}}<a class="dash-row" href="/status?open={{.Key}}#open-item"><span class="status-chip {{.Chip}}">{{.Tag}}</span><span class="dash-row-title">{{.Title}}</span>{{if .Scope}}<span class="dash-row-scope">{{.Scope}}</span>{{end}}<span class="dash-row-show">Show</span></a>
+{{end}}{{end}}</section>
+{{end}}{{if .Closed}}<p class="dash-closed">Closed items: {{.Closed}}. Each one comes back if the problem is still there after the next backup.</p>
 {{end}}{{if .Progress}}<section class="card" aria-labelledby="progress-title">
 <h2 id="progress-title">Running Now</h2>
 <ul class="dash-progress">
@@ -83,8 +85,7 @@
 {{range .Map.Fan}}<path class="dash-wire {{.Class}}" d="{{.D}}" vector-effect="non-scaling-stroke"/>
 {{end}}</svg>
 </div>
-<div class="dash-source-foot">{{range .Retired}}<p class="dash-retired">{{.}}</p>
-{{end}}{{if .Map.ModeNote}}<p>{{template "dash-svg" "info"}}<span>{{.Map.ModeNote}}</span></p>{{end}}</div>
+<div class="dash-source-foot">{{if .Map.ModeNote}}<p>{{template "dash-svg" "info"}}<span>{{.Map.ModeNote}}</span></p>{{end}}</div>
 </div>
 <div class="dash-wires" aria-hidden="true">
 <svg class="dash-split" viewBox="0 0 100 100" preserveAspectRatio="none" fill="none">
@@ -154,7 +155,7 @@
 <tbody>
 {{range $row := .Week.Rows}}<tr>
 <th scope="row">{{$row.Label}}</th>
-{{range $row.Cells}}<td{{if .Day.Today}} class="dash-today"{{end}}><a href="{{$row.Href}}"><span class="dash-day">{{.Day.Short}} {{.Day.Date}}</span>{{if .Chip.Word}}{{template "dash-chip" .Chip}}{{else if .Day.Future}}<span class="status-chip">Not Yet</span>{{else}}<span><span aria-hidden="true">—</span><span class="sr-only">No result</span></span>{{end}}</a></td>
+{{range $row.Cells}}<td class="{{if .Day.Today}}dash-today{{else if not .Chip.Word}}dash-empty{{end}}"><a href="{{$row.Href}}"><span class="dash-day">{{.Day.Short}} {{.Day.Date}}</span>{{if .Chip.Word}}{{template "dash-chip" .Chip}}{{else if .Day.Future}}<span class="status-chip">Not Yet</span>{{else}}<span><span aria-hidden="true">—</span><span class="sr-only">No result</span></span>{{end}}</a></td>
 {{end}}</tr>
 {{end}}</tbody>
 </table>

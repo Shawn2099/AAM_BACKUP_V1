@@ -72,8 +72,8 @@ func srvSpecRoutes() []route {
 		{Pattern: "GET /status", Access: accessViewer},
 		{Pattern: "GET /runs", Access: accessViewer},
 		{Pattern: "GET /runs/{id}", Access: accessViewer},
-		{Pattern: "GET /decisions", Access: accessViewer},
 		{Pattern: "POST /decisions", Access: accessViewer},
+		{Pattern: "POST /actions/close", Access: accessViewer},
 		{Pattern: "GET /decisions/confirm", Access: accessViewer},
 		{Pattern: "POST /trigger/{job}", Access: accessViewer},
 		{Pattern: "GET /settings", Access: accessAdminFresh},
@@ -85,7 +85,6 @@ func srvSpecRoutes() []route {
 		{Pattern: "POST /settings/check", Access: accessAdminFresh},    // U2
 		{Pattern: "POST /settings/testmail", Access: accessAdminFresh}, // U2
 		{Pattern: "GET /restore", Access: accessAdmin},
-		{Pattern: "GET /reports", Access: accessViewer},
 		{Pattern: "GET /reports/{kind}/{file}", Access: accessViewer}, // M6-C16 (WEB-219)
 	}
 }
@@ -141,7 +140,7 @@ func srvSetHandler(routes []route, pattern string, h http.Handler) {
 func srvConcrete(pattern string) (method, path string) {
 	method, path, _ = strings.Cut(pattern, " ")
 	path = strings.NewReplacer("{$}", "", "{id}", "5", "{job}", "backup", "{action}", "rename",
-		"{kind}", "weekly", "{file}", "2026-11-23.csv").Replace(path)
+		"{kind}", "weekly", "{file}", "2026-11-23.pdf").Replace(path)
 	return method, path
 }
 
@@ -454,12 +453,6 @@ func TestWEB208_GetRunDetail(t *testing.T) {
 	}})
 }
 
-func TestWEB209_GetDecisions(t *testing.T) {
-	srvRunRow(t, srvRow{pattern: "GET /decisions", cells: [4]srvCell{
-		srvLoginGET("/decisions"), srvReached, srvReached, srvReached,
-	}})
-}
-
 // WEB-210 fresh: the handler answers 303 /status?done=... (deferred to M5-C10); the gate reaches it.
 func TestWEB210_PostDecisions(t *testing.T) {
 	srvRunRow(t, srvRow{pattern: "POST /decisions", cells: [4]srvCell{
@@ -538,12 +531,6 @@ func TestWEB216b_GetSettingsRestarting(t *testing.T) {
 func TestWEB217_GetRestore(t *testing.T) {
 	srvRunRow(t, srvRow{pattern: "GET /restore", cells: [4]srvCell{
 		srvLoginGET("/restore"), srvForbidden, srvReached, srvReached,
-	}})
-}
-
-func TestWEB218_GetReports(t *testing.T) {
-	srvRunRow(t, srvRow{pattern: "GET /reports", cells: [4]srvCell{
-		srvLoginGET("/reports"), srvReached, srvReached, srvReached,
 	}})
 }
 

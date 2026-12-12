@@ -70,7 +70,7 @@ func TestEveryLinkAndFormFitsTheRole(t *testing.T) {
 				name string
 				sess hdSess
 			}{{roleViewer, hdViewer}, {roleAdmin, hdAdmin}} {
-				queue := []string{"/status", "/runs", "/decisions", "/reports", "/account", "/report-email/weekly"}
+				queue := []string{"/status", "/runs", "/account", "/report-email/weekly"}
 				if role.name == roleAdmin {
 					u, err := e.env.DB.UserByNameKey(context.Background(), "User")
 					if err != nil {

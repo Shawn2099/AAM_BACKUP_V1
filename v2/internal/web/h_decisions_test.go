@@ -724,7 +724,7 @@ func TestWEB528_SummaryTexts(t *testing.T) {
 		cfg, _ := hstConfig(t, "fy", false)
 		e := hdEnv(t, cfg, srvNow)
 		hdTargetRow(t, e, faults.CodeDST09, "{}")
-		re := regexp.MustCompile(`^Use .+ as the destination\. AAM Backup writes a new backup marker there in the next backup\.$`)
+		re := regexp.MustCompile(`^Use .+ \(gs://.+\) as the destination from now on\. The next backup copies your files there\. .+ Approve this only if you expect a new destination\.$`)
 		if got := prep(t, e, DecisionRequest{Kind: runner.KindAdoptTarget, Target: "cloud", Actor: "web:admin"}); !re.MatchString(got) {
 			t.Errorf("summary = %q, want the adopt write text of s6.9.1", got)
 		}
@@ -733,7 +733,7 @@ func TestWEB528_SummaryTexts(t *testing.T) {
 		cfg, _ := hstConfig(t, "fy", false)
 		e := hdEnv(t, cfg, srvNow)
 		hdTargetRow(t, e, faults.CodeDST08, fmt.Sprintf(`{"seen_marker_id":%q}`, hdUUID))
-		re := regexp.MustCompile(`^Use .+ as the destination\. AAM Backup trusts its existing backup marker ` + hdUUID + ` from now on\.$`)
+		re := regexp.MustCompile(`^Use .+ as the destination from now on\. AAM Backup found an earlier backup there\. .+\(Backup marker ` + hdUUID + `\)$`)
 		if got := prep(t, e, DecisionRequest{Kind: runner.KindAdoptTarget, Target: "cloud", Actor: "web:admin"}); !re.MatchString(got) {
 			t.Errorf("summary = %q, want the adopt read text of s6.9.1 with the seen id", got)
 		}
@@ -778,21 +778,13 @@ func TestDecisionsPageGET(t *testing.T) {
 	cfg, _ := hstConfig(t, "fy", false)
 	e := hdEnv(t, cfg, srvNow)
 	hdAdoptReady(t, e)
-	attDecision(t, e.env, store.Decision{
-		Kind: "extend_final", Target: "cloud", FY: hdPrev, ParamsJSON: `{"days":7}`,
-		CreatedBy: "web:admin", CreatedAt: srvNow.Add(-72 * time.Hour), State: "USED",
-	})
-	viewer := hdDo(t, e, hdViewer, http.MethodGet, "/decisions", nil, "")
-	hstWantCode(t, viewer, "/decisions", http.StatusOK)
-	hstWantContains(t, viewer.Body.String(), "Use This Destination", `action="/decisions/confirm"`, "Extend Final", "<td>Admin</td>", "<td>Used</td>", `<span class="role-badge">User</span>`)
+	viewer := hdDo(t, e, hdViewer, http.MethodGet, "/status", nil, "")
+	hstWantCode(t, viewer, "/status", http.StatusOK)
+	hstWantContains(t, viewer.Body.String(), "Use This Destination", `action="/decisions/confirm"`)
 	hstWantAbsent(t, viewer.Body.String(), "Allow cleanup", `action="/decisions"`, "Only an Admin can")
-	if hstRefreshRe.MatchString(viewer.Body.String()) {
-		t.Errorf("decisions page has a refresh tag, want none (no refresh)")
-	}
-	admin := hdDo(t, e, hdAdmin, http.MethodGet, "/decisions", nil, "")
-	hstWantCode(t, admin, "/decisions", http.StatusOK)
+	admin := hdDo(t, e, hdAdmin, http.MethodGet, "/status", nil, "")
+	hstWantCode(t, admin, "/status", http.StatusOK)
 	hstWantContains(t, admin.Body.String(), "Use This Destination", `action="/decisions/confirm"`)
-	hstWantContains(t, admin.Body.String(), `<span class="role-badge">Admin</span>`)
 	hstWantAbsent(t, admin.Body.String(), "Only an Admin can", `action="/decisions"`)
 }
 
