@@ -87,7 +87,7 @@ func TestUIDemoServer(t *testing.T) {
 		case "sent":
 			rr.Status, rr.Detail = "SUCCESS", `{"report_recipients":2}`
 		case "notsent":
-			rr.Status = "FAILED"
+			rr.Status, rr.Reason = "FAILED", "fault"
 		default:
 			t.Fatalf("AAM_UI_DEMO_REPORT: waiting, sending, sent or notsent")
 		}
