@@ -11,6 +11,19 @@ Locked text (not proposed for change): fault codes, placeholders, config keys, f
 restore "Done. N files restored to", `aam decide` "Saved", the `aam check` tab format, the iss `upgrade.go`
 strings, and the P277 subject tags `[AAM Backup CRITICAL/RESOLVED/REPORT/ACTION/WARNING/INFO]`.
 
+## Fix status (14 Dec 2026, branch 2.1.1-fixes)
+
+Fixed in code and tests (areas): fault catalog and the two surfaces (`faults.RenderFor`, A-01 to A-21 except below); setting values passed by the caller (`minutes`, `retention_days`, `smtp_host`, `weekly_report`); dashboard, banners, chips, headlines, dates and units (B-xx); decisions and confirm pages (C-xx except C-02 and B-09/B-13); Backup History chips and run help (D-xx); Settings messages mapped in the web layer (E-01, E-02); restore page, Users page, trigger, folder browse, "Back To Dashboard" (F-01 to F-05); email subject, labels, resolved note, test mail (G-xx); reports: dates, badges, headings, destination names, footer, people text (H-01 to H-12, text only); CLI status words, restore tool name, GB (I-01, I-02). The W9 report buttons use one rule (commit 70e171d0).
+
+Not done, or not fully done (needs the owner or a logic change):
+- A-17 (CLK-03 step for Windows Server 2016 "Sync now"): not verified on the box, text unchanged.
+- L-3: the night backup does not copy the CHK-01 files again; the text says that the weekly check does it.
+- L-5: the restored-database banner goes away only when a save changes a setting; the text now says that.
+- RPT-01: no code that raises it was found; its text is unchanged.
+- Fault truth table, "not verified" codes: not traced one by one.
+- C-02 (decision button texts, one more pass), B-09/B-13 (gs:// address only in For Support), I-03 to I-08 (nits): not done.
+- The button word "Close" stays (owner decision P285).
+
 ## 1. Verdict
 
 Most of the text is good. It is in plain STE style, the sentences are short, it names the NAS and the cloud, and
@@ -93,6 +106,12 @@ Proposed:
   now." Step 2: "If they did not, contact support now."
 Reason: a fixed 90 is untrue when the setting is changed, and on the cloud nothing is promised at all.
 Logic gap: the catalog needs a `{days}` variable and separate NAS and cloud text (L-1).
+
+**Owner correction (14 Dec 2026): the cloud does keep old versions.** Bucket versioning is on, set up at
+installation (P205, P206, `docs/gcs_lifecycle.json`). Google keeps the current file and up to 2 older versions; an
+older version is deleted 92 days after it stopped being current (also for a file deleted on the server). The
+"cloud keeps no old versions" claim above is wrong. The cloud text now says: "In the cloud, Google keeps up to 2
+older versions of each file for 92 days." The NAS text uses `nas.versions_retention_days`.
 
 **A-02 Must [T][L]: AAM-TOOL-02 What, line 576.**
 Current: "The {target} of {fy} made no progress for 30 minutes (or used more than its time) and AAM Backup stopped it."
