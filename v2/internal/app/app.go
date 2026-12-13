@@ -364,6 +364,9 @@ func (a *App) SetConfig(c *config.Config) {
 
 // RequestRestart triggers an asynchronous service stop with RestartExitCode (9).
 func (a *App) RequestRestart() error {
+	if a.Log != nil {
+		a.Log.Info("restart requested", applog.KeyEvent, applog.EvServiceStop)
+	}
 	a.restartMu.Lock()
 	defer a.restartMu.Unlock()
 	select {

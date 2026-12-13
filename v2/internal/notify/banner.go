@@ -41,7 +41,10 @@ func (n *Notifier) setBanner(ctx context.Context, code string) {
 		return
 	}
 	now := n.now()
-	_ = n.d.DB.Write(ctx, func(tx *store.Tx) error {
+	var setFrom string
+	var changed bool
+	werr := n.d.DB.Write(ctx, func(tx *store.Tx) error {
+		changed = false
 		raw, ok, err := tx.GetSetting(ctx, store.KeyMailBanner)
 		if err != nil {
 			return err
@@ -65,8 +68,16 @@ func (n *Notifier) setBanner(ctx context.Context, code string) {
 		if err != nil {
 			return err
 		}
+		setFrom, changed = cur.Code, true
 		return tx.SetSetting(ctx, store.KeyMailBanner, string(b))
 	})
+	if werr != nil && n.d.Log != nil {
+		n.d.Log.Warn("mail banner not written", applog.KeyEvent, applog.EvMail, "code", code, "err", werr.Error())
+		return
+	}
+	if changed && n.d.Log != nil {
+		n.d.Log.Warn("mail banner set", applog.KeyEvent, applog.EvMail, "code", code, "was", setFrom)
+	}
 }
 
 func (n *Notifier) clearBanner(ctx context.Context) {

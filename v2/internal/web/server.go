@@ -368,23 +368,35 @@ func (s *Server) recoverPanics(next http.Handler) http.Handler {
 			writeMessage(tw, programErrorMessage())
 		}()
 		next.ServeHTTP(tw, r)
+		// F9: many handlers answer 5xx without a log line of their own; this one line covers them all.
+		// Path only, never the query.
+		if tw.status >= 500 {
+			s.log.Warn("http 5xx", "event", "http_5xx", "method", r.Method, "path", r.URL.Path, "status", tw.status, "remote", remoteHost(r))
+		}
 	})
 }
 
 // trackingWriter records whether a status line or body has gone out, so a panic can tell whether an
-// error page is still possible.
+// error page is still possible, and the status code, so a 5xx can be logged.
 type trackingWriter struct {
 	http.ResponseWriter
-	wrote bool
+	wrote  bool
+	status int
 }
 
 func (t *trackingWriter) WriteHeader(code int) {
 	t.wrote = true
+	if t.status == 0 {
+		t.status = code
+	}
 	t.ResponseWriter.WriteHeader(code)
 }
 
 func (t *trackingWriter) Write(b []byte) (int, error) {
 	t.wrote = true
+	if t.status == 0 {
+		t.status = http.StatusOK
+	}
 	return t.ResponseWriter.Write(b)
 }
 

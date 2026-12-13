@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"runtime/debug"
 	"sync"
 	"time"
@@ -106,6 +107,7 @@ func Execute(opts Options, _ []string, r <-chan winsys.ChangeRequest, s chan<- w
 	// Step 1: chdir, applog, SeBackupPrivilege.
 	if !opts.SkipChdir {
 		if err := os.Chdir(opts.Paths.Bin); err != nil {
+			_ = el.Error(194, "cannot use program folder: "+err.Error())
 			sendStatus(winsys.Status{State: winsys.StateStopped, ExitCode: 1, ServiceSpecific: true})
 			return true, 1
 		}
@@ -114,8 +116,24 @@ func Execute(opts Options, _ []string, r <-chan winsys.ChangeRequest, s chan<- w
 	if lerr != nil {
 		log = applog.Discard()
 		logCloser = io.NopCloser(nil)
+		_ = el.Error(193, "app log not opened: "+lerr.Error())
 	}
 	defer func() { _ = logCloser.Close() }()
+	// F7: a Go fatal error prints to stderr, which a service does not have. Point it at logs\crash-*.txt.
+	if cf, cerr := applog.OpenCrashFile(opts.Paths.LogsDir(), nowFn()); cerr != nil {
+		log.Warn("crash output file not opened", applog.KeyEvent, applog.EvStartupStep, "err", cerr.Error())
+	} else {
+		if serr := debug.SetCrashOutput(cf, debug.CrashOptions{}); serr != nil {
+			log.Warn("crash output not set", applog.KeyEvent, applog.EvStartupStep, "err", serr.Error())
+		}
+		applog.PruneEmptyCrashFiles(opts.Paths.LogsDir(), filepath.Base(cf.Name()))
+		defer func() {
+			// Release the runtime's copy of the handle too, so the file can be removed once Execute returns.
+			_ = debug.SetCrashOutput(nil, debug.CrashOptions{})
+			_ = cf.Close()
+		}()
+	}
+	log = log.With("pid", os.Getpid(), "proc", "service")
 	labS := lab.Active()
 	if labS != nil {
 		log.Warn(labS.Banner(), applog.KeyEvent, applog.EvStartupStep, "lab_file", labS.File, "service", labS.ServiceName)
@@ -127,7 +145,7 @@ func Execute(opts Options, _ []string, r <-chan winsys.ChangeRequest, s chan<- w
 			}
 		})
 	}
-	log.Info("startup step 1", applog.KeyEvent, applog.EvStartupStep, "step", 1)
+	log.Info("service starting", applog.KeyEvent, applog.EvStartupStep, "step", 1, "version", buildinfo.Version)
 	if err := winsys.EnablePrivilege("SeBackupPrivilege"); err != nil {
 		log.Warn("privilege enable failed", applog.KeyEvent, applog.EvStartupStep, "privilege", "SeBackupPrivilege", "err", err.Error())
 	}
@@ -215,7 +233,11 @@ func Execute(opts Options, _ []string, r <-chan winsys.ChangeRequest, s chan<- w
 	}
 
 	// Step 6: Acquire backup.lock while servicing SCM and writing heartbeat, then Sweep.
+	// The heartbeat of the previous process is read before this step overwrites it: the gap and the boot id
+	// tell a reboot from a crash (F12).
+	prevHB, prevHBErr := sched.ReadHeartbeat(opts.Paths)
 	var lk *runner.Lock
+	lockWaitLogged := false
 	for {
 		var lerr error
 		lk, lerr = a.Runner.AcquireLock()
@@ -226,6 +248,10 @@ func Execute(opts Options, _ []string, r <-chan winsys.ChangeRequest, s chan<- w
 			log.Error("lock acquire failed", applog.KeyEvent, applog.EvStartupStep, "step", 6, "err", lerr.Error())
 			sendStatus(winsys.Status{State: winsys.StateStopped, ExitCode: 1, ServiceSpecific: true})
 			return true, 1
+		}
+		if !lockWaitLogged {
+			lockWaitLogged = true
+			log.Info("waiting for backup.lock", applog.KeyEvent, applog.EvStartupStep, "step", 6)
 		}
 		_ = sched.WriteHeartbeat(opts.Paths, nowFn(), a.PID, a.BootID)
 		sendPending(2 * sched.TickInterval)
@@ -279,7 +305,23 @@ func Execute(opts Options, _ []string, r <-chan winsys.ChangeRequest, s chan<- w
 		Accepts: serviceAccepts,
 	})
 	_ = el.Info(100, fmt.Sprintf("service started %s", buildinfo.Version))
-	log.Info("service started", applog.KeyEvent, applog.EvServiceStart, "version", buildinfo.Version)
+	startAttrs := []any{applog.KeyEvent, applog.EvServiceStart, "version", buildinfo.Version,
+		"commit", buildinfo.Commit, "built", buildinfo.BuildDate, "boot_id", a.BootID, "pid", a.PID,
+		"root", opts.Paths.Root, "source", cfg.Source.Path, "nas", cfg.NAS != nil, "dashboard", dashOK,
+		"rclone", opts.Paths.RcloneExe()}
+	if sum, mt, ferr := config.FileFingerprint(opts.Paths.Config()); ferr == nil {
+		startAttrs = append(startAttrs, "config_sha256", sum, "config_mtime", buildinfo.TS(mt))
+	} else {
+		startAttrs = append(startAttrs, "config_fingerprint_err", ferr.Error())
+	}
+	if prevHBErr == nil {
+		startAttrs = append(startAttrs, "last_heartbeat_at", buildinfo.TS(prevHB.At), "last_pid", prevHB.PID, "last_boot_id", prevHB.BootID, "last_version", prevHB.Version)
+	} else if os.IsNotExist(prevHBErr) {
+		startAttrs = append(startAttrs, "last_heartbeat", "none")
+	} else {
+		startAttrs = append(startAttrs, "last_heartbeat_err", prevHBErr.Error())
+	}
+	log.Info("service started", startAttrs...)
 
 	schedCtx, cancelSched := context.WithCancel(context.Background())
 	workCtx, cancelWork := context.WithCancel(context.Background())
@@ -297,6 +339,7 @@ func Execute(opts Options, _ []string, r <-chan winsys.ChangeRequest, s chan<- w
 
 	var exitCode uint32
 	var budget = StopGrace + StopWriteSlack
+	stopReason := "scm_closed"
 
 loop:
 	for {
@@ -312,23 +355,28 @@ loop:
 					Accepts: serviceAccepts,
 				})
 			case winsys.CmdStop:
+				stopReason = "service_stop"
 				budget = StopGrace + StopWriteSlack
 				break loop
 			case winsys.CmdPreshutdown:
 				// P219, R4-14: Windows gives a pre-shutdown stop 180 s by default (a plain shutdown control only a few
 				// seconds), so it gets the same clean stop as a service stop: the run rows end ABANDONED "stop".
+				stopReason = "preshutdown"
 				budget = PreshutdownStopGrace + PreshutdownSlack
 				break loop
 			case winsys.CmdShutdown:
+				stopReason = "shutdown"
 				budget = ShutdownStopGrace + ShutdownSlack
 				break loop
 			}
 		case <-a.restartCh:
 			exitCode = RestartExitCode
+			stopReason = "restart_requested"
 			budget = StopGrace + StopWriteSlack
 			break loop
 		case <-panicCh:
 			exitCode = 8
+			stopReason = "panic"
 			budget = StopGrace + StopWriteSlack
 			break loop
 		}
@@ -350,15 +398,28 @@ loop:
 		close(done)
 	}()
 	timer := time.NewTimer(budget)
+	clean := true
 	select {
 	case <-done:
 		timer.Stop()
 	case <-timer.C:
-		log.Warn("stop budget elapsed", applog.KeyEvent, applog.EvServiceStop)
+		clean = false
+		attrs := []any{applog.KeyEvent, applog.EvServiceStop, "reason", stopReason, "budget_s", int(budget / time.Second)}
+		if rows, rerr := db.Running(context.Background()); rerr != nil {
+			attrs = append(attrs, "running_rows_err", rerr.Error())
+		} else {
+			ids := make([]int64, 0, len(rows))
+			for _, rw := range rows {
+				ids = append(ids, rw.ID)
+			}
+			attrs = append(attrs, "running_rows", ids)
+		}
+		log.Warn("stop budget elapsed with work still running", attrs...)
 	}
 
-	_ = el.Info(101, "service stopped")
-	log.Info("service stopped", applog.KeyEvent, applog.EvServiceStop, "code", exitCode)
+	_ = el.Info(101, "service stopped ("+stopReason+")")
+	log.Info("service stopped", applog.KeyEvent, applog.EvServiceStop, "reason", stopReason, "code", exitCode,
+		"budget_s", int(budget/time.Second), "clean", clean)
 	sendStatus(winsys.Status{
 		State:           winsys.StateStopped,
 		ExitCode:        exitCode,

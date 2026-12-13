@@ -2,6 +2,8 @@ package config
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"math"
@@ -9,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/pelletier/go-toml/v2"
 )
@@ -457,4 +460,19 @@ func parseHundredths(v any) (Hundredths, error) {
 	default:
 		return 0, fmt.Errorf("guards.max_delete_percent must be a number")
 	}
+}
+
+// FileFingerprint returns the SHA-256 (hex) and the change time of the config file, for the start-up log line.
+// A hand edit of config.toml shows as a changed hash. The error is returned for the caller to log.
+func FileFingerprint(path string) (sum string, mtime time.Time, err error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	h := sha256.Sum256(data)
+	return hex.EncodeToString(h[:]), fi.ModTime(), nil
 }

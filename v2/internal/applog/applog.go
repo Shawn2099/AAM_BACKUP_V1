@@ -82,7 +82,7 @@ type Options struct {
 var MaxDayFileBytes int64 = 200 << 20
 
 type dailySink struct {
-	size        int64
+	size        int64 // per process: each process counts its own cap, so one day's file can reach 2x (F35)
 	capped      bool
 	mu          sync.Mutex
 	logsDir     string
@@ -138,8 +138,8 @@ func (s *dailySink) writeLine(t time.Time, line []byte) {
 		}
 		s.lastFailAt = time.Time{}
 		if s.dropped > 0 {
-			warnLine := fmt.Sprintf(`{"time":%q,"level":"WARN","msg":"%d log records were dropped","event":"startup_step"}`+"\n",
-				formatISTMillis(t), s.dropped)
+			warnLine := fmt.Sprintf(`{"time":%q,"level":"WARN","msg":"%d log records were dropped","event":"log_dropped","pid":%d}`+"\n",
+				formatISTMillis(t), s.dropped, os.Getpid())
 			if _, werr := s.file.Write([]byte(warnLine)); werr == nil {
 				s.dropped = 0
 			}
@@ -148,8 +148,8 @@ func (s *dailySink) writeLine(t time.Time, line []byte) {
 	if s.size+int64(len(line)) > MaxDayFileBytes {
 		if !s.capped {
 			s.capped = true
-			marker := fmt.Sprintf(`{"time":%q,"level":"WARN","msg":"log file size cap reached, further records of this day are dropped","event":"startup_step"}`+"\n",
-				formatISTMillis(t))
+			marker := fmt.Sprintf(`{"time":%q,"level":"WARN","msg":"log file size cap reached, further records of this day are dropped","event":"log_cap","pid":%d}`+"\n",
+				formatISTMillis(t), os.Getpid())
 			if _, err := s.file.Write([]byte(marker)); err == nil {
 				s.size += int64(len(marker))
 			}
@@ -253,6 +253,38 @@ func replaceAttr(_ []string, a slog.Attr) slog.Attr {
 		}
 	}
 	return a
+}
+
+// OpenCrashFile creates logs\crash-<IST stamp>.txt for debug.SetCrashOutput. A Go fatal error (concurrent map
+// write, out of memory, stack overflow) prints to stderr, which a service does not have; the caller points the
+// crash output at this file. An empty file is removed by PruneEmptyCrashFiles at the next start.
+func OpenCrashFile(logsDir string, now time.Time) (*os.File, error) {
+	if err := os.MkdirAll(logsDir, 0o750); err != nil {
+		return nil, fmt.Errorf("applog: mkdir %s: %w", logsDir, err)
+	}
+	name := fmt.Sprintf("crash-%s-%d.txt", now.In(buildinfo.IST()).Format("2006-01-02-150405"), os.Getpid())
+	f, err := os.OpenFile(filepath.Join(logsDir, name), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
+	if err != nil {
+		return nil, fmt.Errorf("applog: open crash file: %w", err)
+	}
+	return f, nil
+}
+
+// PruneEmptyCrashFiles removes zero-byte crash-*.txt files (a clean run leaves them empty) except keep.
+func PruneEmptyCrashFiles(logsDir, keep string) {
+	ents, err := os.ReadDir(logsDir)
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		n := e.Name()
+		if e.IsDir() || !strings.HasPrefix(n, "crash-") || !strings.HasSuffix(n, ".txt") || n == keep {
+			continue
+		}
+		if fi, err := e.Info(); err == nil && fi.Size() == 0 {
+			_ = os.Remove(filepath.Join(logsDir, n))
+		}
+	}
 }
 
 // Open opens a rotating daily JSONL logger in logsDir.

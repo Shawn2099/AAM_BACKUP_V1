@@ -253,7 +253,7 @@ func (n *Notifier) handleRunEnd(ctx context.Context, run store.Run, info RunEndI
 				s := err.Error()
 				errStr = &s
 			}
-			_, _ = n.d.DB.InsertNotification(ctx, store.Notification{
+			if _, ierr := n.d.DB.InsertNotification(ctx, store.Notification{
 				Kind:      "EVENTLOG",
 				Audience:  "alerts",
 				Subject:   "eventlog",
@@ -261,7 +261,9 @@ func (n *Notifier) handleRunEnd(ctx context.Context, run store.Run, info RunEndI
 				Error:     errStr,
 				RunID:     &run.ID,
 				CreatedAt: n.now(),
-			})
+			}); ierr != nil {
+				n.logStepErr("event log record", ierr, applog.KeyRunID, run.ID)
+			}
 		}
 	}
 
@@ -274,7 +276,8 @@ func (n *Notifier) handleRunEnd(ctx context.Context, run store.Run, info RunEndI
 
 	// 3. RetiredFY close.
 	if info.RetiredFY != "" && !replay {
-		_ = n.CloseKey(ctx, IncidentKey("final", run.Target, info.RetiredFY, faults.CodeFY01, ""), "good_run")
+		rkey := IncidentKey("final", run.Target, info.RetiredFY, faults.CodeFY01, "")
+		n.logStepErr("retired year incident close", n.CloseKey(ctx, rkey, "good_run"), "key", rkey, applog.KeyRunID, run.ID)
 	}
 
 	// 4. Follow-up release.
@@ -463,7 +466,7 @@ func (n *Notifier) closeMatchingForRun(ctx context.Context, run store.Run, info 
 			Fault:  inc.FaultCode,
 		}, out)
 		if closes {
-			_ = n.closeIncident(ctx, inc, note, &run.ID)
+			n.logStepErr("incident close", n.closeIncident(ctx, inc, note, &run.ID), "key", inc.Key, applog.KeyRunID, run.ID)
 		}
 	}
 	return nil
@@ -479,16 +482,17 @@ func (n *Notifier) releaseFollowups(ctx context.Context, run store.Run, info Run
 			continue
 		}
 		// Clear hold and send now.
-		_ = n.d.DB.Write(ctx, func(tx *store.Tx) error {
+		n.logStepErr("incident hold release", n.d.DB.Write(ctx, func(tx *store.Tx) error {
 			cur, err := tx.GetIncident(ctx, inc.Key)
 			if err != nil || cur == nil || cur.ClosedAt != nil {
 				return err
 			}
 			cur.HeldUntil = nil
 			return tx.PutIncident(ctx, *cur)
-		})
+		}), "key", inc.Key)
 		inc.HeldUntil = nil
-		_ = n.sendIncident(ctx, inc, inc.Kind, "", &run.ID)
+		n.logIncident("held_released", inc, &run.ID, "")
+		n.logStepErr("incident mail after hold", n.sendIncident(ctx, inc, inc.Kind, "", &run.ID), "key", inc.Key, applog.KeyRunID, run.ID)
 	}
 	if info.CrashLoop {
 		// Release any held incidents on the same target/fy.
@@ -503,16 +507,17 @@ func (n *Notifier) releaseFollowups(ctx context.Context, run store.Run, info Run
 				if inc.HeldUntil == nil || !status.SameYear(inc.FY, run.FY, WholeDriveRow(run, n.cfg())) {
 					continue
 				}
-				_ = n.d.DB.Write(ctx, func(tx *store.Tx) error {
+				n.logStepErr("incident hold release", n.d.DB.Write(ctx, func(tx *store.Tx) error {
 					cur, err := tx.GetIncident(ctx, inc.Key)
 					if err != nil || cur == nil || cur.ClosedAt != nil {
 						return err
 					}
 					cur.HeldUntil = nil
 					return tx.PutIncident(ctx, *cur)
-				})
+				}), "key", inc.Key)
 				inc.HeldUntil = nil
-				_ = n.sendIncident(ctx, inc, inc.Kind, "", &run.ID)
+				n.logIncident("held_released", inc, &run.ID, "crash loop")
+				n.logStepErr("incident mail after hold", n.sendIncident(ctx, inc, inc.Kind, "", &run.ID), "key", inc.Key, applog.KeyRunID, run.ID)
 			}
 		}
 	}
@@ -722,6 +727,9 @@ func (n *Notifier) raiseWithFollowup(ctx context.Context, ev Event, job, runStat
 	var (
 		toSend   *store.Incident
 		sendKind string
+		// action and logInc describe the transition for the log line written after the commit (F14).
+		action string
+		logInc store.Incident
 	)
 
 	n.sendMu.Lock()
@@ -755,6 +763,7 @@ func (n *Notifier) raiseWithFollowup(ctx context.Context, ev Event, job, runStat
 				if n.d.Log != nil {
 					n.d.Log.Info("incident recorded, dashboard only", applog.KeyEvent, applog.EvIncident, applog.KeyCode, ev.Code)
 				}
+				action, logInc = "opened_dashboard_only", fresh
 				return tx.PutIncident(ctx, fresh)
 			}
 			if runStatus != "" && Deferrable(runStatus, runReason, f, followup) {
@@ -779,9 +788,7 @@ func (n *Notifier) raiseWithFollowup(ctx context.Context, ev Event, job, runStat
 					RunID:       ev.RunID,
 					CreatedAt:   now,
 				})
-				if n.d.Log != nil {
-					n.d.Log.Info("incident held", applog.KeyEvent, applog.EvIncident, applog.KeyCode, ev.Code)
-				}
+				action, logInc = "held", fresh
 				return err
 			}
 			if err := tx.PutIncident(ctx, fresh); err != nil {
@@ -789,6 +796,7 @@ func (n *Notifier) raiseWithFollowup(ctx context.Context, ev Event, job, runStat
 			}
 			toSend = &fresh
 			sendKind = fresh.Kind
+			action, logInc = "opened", fresh
 			return nil
 		}
 
@@ -802,6 +810,7 @@ func (n *Notifier) raiseWithFollowup(ctx context.Context, ev Event, job, runStat
 
 		if !mailed {
 			// C1: a dashboard-only incident only takes the new facts.
+			action, logInc = "updated", *inc
 			return tx.PutIncident(ctx, *inc)
 		}
 
@@ -820,8 +829,10 @@ func (n *Notifier) raiseWithFollowup(ctx context.Context, ev Event, job, runStat
 				cp := *inc
 				toSend = &cp
 				sendKind = cp.Kind
+				action, logInc = "held_released", cp
 				return nil
 			}
+			action, logInc = "updated_held", *inc
 			return tx.PutIncident(ctx, *inc)
 		}
 
@@ -832,6 +843,10 @@ func (n *Notifier) raiseWithFollowup(ctx context.Context, ev Event, job, runStat
 			cp := *inc
 			toSend = &cp
 			sendKind = cp.Kind
+			action, logInc = "updated", cp
+			if escalated {
+				action = "escalated"
+			}
 			return nil
 		}
 
@@ -839,6 +854,7 @@ func (n *Notifier) raiseWithFollowup(ctx context.Context, ev Event, job, runStat
 		if err := tx.PutIncident(ctx, *inc); err != nil {
 			return err
 		}
+		action, logInc = "suppressed", *inc
 		nextStr := "never"
 		if inc.FirstMailedAt != nil && inc.LastSentAt != nil {
 			if nt, ok := NextRepeatAt(inc.Class, inc.Kind, inc.Critical, *inc.FirstMailedAt, *inc.LastSentAt, inc.Sends); ok {
@@ -867,6 +883,9 @@ func (n *Notifier) raiseWithFollowup(ctx context.Context, ev Event, job, runStat
 	if err != nil {
 		return err
 	}
+	if action != "" {
+		n.logIncident(action, logInc, ev.RunID, "")
+	}
 	if toSend != nil {
 		return n.sendIncident(ctx, *toSend, sendKind, "", ev.RunID)
 	}
@@ -891,6 +910,9 @@ func (n *Notifier) sendIncident(ctx context.Context, inc store.Incident, kind, r
 		ok, token, err := n.d.DB.ClaimIncidentSend(ctx, inc.Key, inc.Sends, n.now(), store.IncidentClaimTTL)
 		if err != nil {
 			// Not claimed and not sent; the stored incident is retried by a later Flush.
+			if n.d.Log != nil {
+				n.d.Log.Warn("incident send claim failed", applog.KeyEvent, applog.EvIncident, "key", inc.Key, applog.KeyCode, inc.FaultCode, "err", err.Error())
+			}
 			return fmt.Errorf("%w: send claim failed: %v", ErrNotSent, err)
 		}
 		if !ok {
@@ -931,6 +953,13 @@ func (n *Notifier) sendIncident(ctx context.Context, inc store.Incident, kind, r
 			RunID:       runID,
 			CreatedAt:   n.now(),
 		})
+		if n.d.Log != nil {
+			n.d.Log.Warn("mail not sent", applog.KeyEvent, applog.EvMail, "outcome", string(mail.NO_RECIPIENTS), "why", "no recipients are set",
+				"kind", kind, "audience", "alerts", "incident", inc.Key, applog.KeyCode, inc.FaultCode, applog.KeyRunID, derefInt64(runID))
+			if err != nil {
+				n.d.Log.Error("mail record not written", applog.KeyEvent, applog.EvMail, "kind", kind, "subject", m.Subject, "err", err.Error())
+			}
+		}
 		return errors.Join(fmt.Errorf("%w: no recipients", ErrNotSent), err)
 	}
 
@@ -947,11 +976,11 @@ func (n *Notifier) sendIncident(ctx context.Context, inc store.Incident, kind, r
 	password = sec.SMTPPassword
 
 	res := n.d.Send(ctx, mailSettings(cfg), password, m)
-	n.recordMailResult(ctx, &inc.Key, kind, "alerts", m.Subject, runID, res)
+	n.recordMailResult(ctx, &inc.Key, kind, "alerts", m.Subject, runID, len(m.To), inc.FaultCode, res)
 	n.updateBannerFromResult(ctx, res)
 	if res.Outcome == mail.SENT {
 		now := n.now()
-		_ = n.d.DB.Write(ctx, func(tx *store.Tx) error {
+		uerr := n.d.DB.Write(ctx, func(tx *store.Tx) error {
 			cur, err := tx.GetIncident(ctx, inc.Key)
 			if err != nil || cur == nil {
 				return err
@@ -967,6 +996,10 @@ func (n *Notifier) sendIncident(ctx context.Context, inc store.Incident, kind, r
 			cur.Sends++
 			return tx.PutIncident(ctx, *cur)
 		})
+		if uerr != nil && n.d.Log != nil {
+			// The mail went out but the incident was not updated: the same mail may be sent again.
+			n.d.Log.Error("incident not updated after mail sent", applog.KeyEvent, applog.EvIncident, "key", inc.Key, applog.KeyCode, inc.FaultCode, "err", uerr.Error())
+		}
 		return nil
 	}
 	if res.Outcome == mail.FAILED_PERM || res.Outcome == mail.FAILED_TEMP {
@@ -987,10 +1020,17 @@ func (n *Notifier) recordSecretsFailure(ctx context.Context, key *string, kind, 
 		RunID:       runID,
 		CreatedAt:   n.now(),
 	})
+	if n.d.Log != nil {
+		n.d.Log.Warn("mail not sent", applog.KeyEvent, applog.EvMail, "outcome", string(mail.FAILED_PERM), "why", errText,
+			"kind", kind, "audience", audience, "incident", derefStr(key), applog.KeyRunID, derefInt64(runID))
+		if err != nil {
+			n.d.Log.Error("mail record not written", applog.KeyEvent, applog.EvMail, "kind", kind, "subject", subject, "err", err.Error())
+		}
+	}
 	return err
 }
 
-func (n *Notifier) recordMailResult(ctx context.Context, key *string, kind, audience, subject string, runID *int64, res mail.Result) {
+func (n *Notifier) recordMailResult(ctx context.Context, key *string, kind, audience, subject string, runID *int64, recipients int, code string, res mail.Result) {
 	var errPtr, midPtr *string
 	var codePtr *int
 	if res.Err != "" {
@@ -1006,7 +1046,7 @@ func (n *Notifier) recordMailResult(ctx context.Context, key *string, kind, audi
 		codePtr = &c
 	}
 	if n.d.DB != nil {
-		_, _ = n.d.DB.InsertNotification(ctx, store.Notification{
+		if _, ierr := n.d.DB.InsertNotification(ctx, store.Notification{
 			IncidentKey: key,
 			Kind:        kind,
 			Audience:    audience,
@@ -1017,10 +1057,19 @@ func (n *Notifier) recordMailResult(ctx context.Context, key *string, kind, audi
 			MessageID:   midPtr,
 			RunID:       runID,
 			CreatedAt:   n.now(),
-		})
+		}); ierr != nil && n.d.Log != nil {
+			n.d.Log.Error("mail record not written", applog.KeyEvent, applog.EvMail, "kind", kind, "subject", subject, "err", ierr.Error())
+		}
 	}
 	if n.d.Log != nil {
-		n.d.Log.Info("mail send", applog.KeyEvent, applog.EvMail, "outcome", string(res.Outcome), "smtp_code", res.SMTPCode, "attempts", res.Attempts)
+		lvl := slog.LevelInfo
+		if res.Outcome != mail.SENT {
+			lvl = slog.LevelWarn
+		}
+		n.d.Log.Log(ctx, lvl, "mail send", applog.KeyEvent, applog.EvMail, "kind", kind, "audience", audience,
+			"incident", derefStr(key), applog.KeyCode, code, applog.KeyRunID, derefInt64(runID),
+			"outcome", string(res.Outcome), "smtp_code", res.SMTPCode, "attempts", res.Attempts,
+			"auth_rejected", res.AuthRejected, "recipients", recipients, "err", res.Err)
 	}
 }
 
@@ -1091,6 +1140,8 @@ func (n *Notifier) CloseFor(ctx context.Context, target, fy string, classes []st
 		}
 		if err := n.closeIncident(ctx, inc, note, nil); err == nil {
 			closed = append(closed, inc.Key)
+		} else {
+			n.logStepErr("incident close", err, "key", inc.Key)
 		}
 	}
 	return closed, nil
@@ -1108,7 +1159,7 @@ func (n *Notifier) AuditEnd(ctx context.Context, target string, allOK bool, last
 	}
 	for _, inc := range open {
 		if inc.Class == "audit" {
-			_ = n.closeIncident(ctx, inc, "audit_ok", &lastRunID)
+			n.logStepErr("audit incident close", n.closeIncident(ctx, inc, "audit_ok", &lastRunID), "key", inc.Key, applog.KeyRunID, lastRunID)
 		}
 	}
 	return nil
@@ -1122,6 +1173,7 @@ func (n *Notifier) closeIncident(ctx context.Context, inc store.Incident, note s
 	if err != nil || !closed {
 		return err
 	}
+	n.logIncident("closed", inc, runID, note)
 	if inc.FirstMailedAt == nil || !shouldSendResolved(inc.Class, note) {
 		return nil
 	}
@@ -1170,6 +1222,13 @@ func (n *Notifier) OneOff(ctx context.Context, kind, code string, vars map[strin
 				RunID:     runID,
 				CreatedAt: n.now(),
 			})
+			if n.d.Log != nil {
+				n.d.Log.Warn("mail not sent", applog.KeyEvent, applog.EvMail, "outcome", string(mail.NO_RECIPIENTS), "why", "no recipients are set",
+					"kind", kind, "audience", audience, applog.KeyCode, code, applog.KeyRunID, derefInt64(runID))
+				if err != nil {
+					n.d.Log.Error("mail record not written", applog.KeyEvent, applog.EvMail, "kind", kind, "subject", m.Subject, "err", err.Error())
+				}
+			}
 			return errors.Join(fmt.Errorf("%w: no recipients", ErrNotSent), err)
 		}
 		return fmt.Errorf("%w: no recipients", ErrNotSent)
@@ -1184,7 +1243,7 @@ func (n *Notifier) OneOff(ctx context.Context, kind, code string, vars map[strin
 		return errors.Join(fmt.Errorf("%w: stored password unreadable: %v", ErrNotSent, err), rerr)
 	}
 	res := n.d.Send(ctx, mailSettings(cfg), sec.SMTPPassword, m)
-	n.recordMailResult(ctx, nil, kind, audience, m.Subject, runID, res)
+	n.recordMailResult(ctx, nil, kind, audience, m.Subject, runID, len(m.To), code, res)
 	n.updateBannerFromResult(ctx, res)
 	if res.Outcome != mail.SENT {
 		return fmt.Errorf("%w: %s (code %d): %s", ErrNotSent, res.Outcome, res.SMTPCode, res.Err)
@@ -1219,7 +1278,7 @@ func (n *Notifier) SendReport(ctx context.Context, r ReportMail) (ReportResult, 
 		Text:        r.Text,
 		Attachments: r.Attachments,
 	})
-	n.recordMailResult(ctx, nil, "REPORT", "reports", r.Subject, &r.RunID, res)
+	n.recordMailResult(ctx, nil, "REPORT", "reports", r.Subject, &r.RunID, recipients, "", res)
 	n.updateBannerFromResult(ctx, res)
 	return ReportResult{
 		Recipients:   recipients,
@@ -1434,7 +1493,7 @@ func (n *Notifier) flushResolved(ctx context.Context, now time.Time, tolerate bo
 			continue
 		}
 		if !cooling() {
-			_ = n.sendIncident(ctx, inc, "RESOLVED", "", inc.LastRunID)
+			n.logStepErr("resolved mail resend", n.sendIncident(ctx, inc, "RESOLVED", "", inc.LastRunID), "key", inc.Key)
 		}
 		_ = n.d.DB.ReleaseIncidentSend(context.WithoutCancel(ctx), inc.Key, token)
 		return nil
@@ -1502,7 +1561,7 @@ func (n *Notifier) SendTest(ctx context.Context, samples bool) ([]TestMail, erro
 			HTML:    html,
 			Text:    text,
 		})
-		n.recordMailResult(ctx, nil, "INFO", "alerts", s, nil, res)
+		n.recordMailResult(ctx, nil, "INFO", "alerts", s, nil, len(to), "", res)
 		n.updateBannerFromResult(ctx, res)
 		outcomes = append(outcomes, TestMail{List: list, To: to, Sample: sample, Outcome: string(res.Outcome)})
 	}
@@ -1594,4 +1653,46 @@ func mergeVarsJSON(stored string, vars map[string]string) string {
 		return stored
 	}
 	return string(bs)
+}
+
+// logStepErr logs an error that a caller used to drop (F4). A mail that did not go out (ErrNotSent) is already
+// recorded in notifications, so it is INFO; anything else is WARN. Nothing else changes: the caller still ignores it.
+func (n *Notifier) logStepErr(site string, err error, attrs ...any) {
+	if err == nil || n.d.Log == nil {
+		return
+	}
+	base := append([]any{applog.KeyEvent, applog.EvIncident, "err", err.Error()}, attrs...)
+	if errors.Is(err, ErrNotSent) {
+		n.d.Log.Info(site+" (mail not sent, recorded in notifications)", base...)
+		return
+	}
+	n.d.Log.Warn(site+" failed", base...)
+}
+
+func derefInt64(p *int64) any {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+
+func derefStr(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+// logIncident writes one line per incident transition (F14). Call it after the transaction has committed.
+func (n *Notifier) logIncident(action string, inc store.Incident, runID *int64, note string) {
+	if n.d.Log == nil {
+		return
+	}
+	attrs := []any{applog.KeyEvent, applog.EvIncident, "action", action, "key", inc.Key, applog.KeyCode, inc.FaultCode,
+		applog.KeyTarget, inc.Target, applog.KeyFY, inc.FY, applog.KeyRunID, derefInt64(runID),
+		"kind", inc.Kind, "critical", inc.Critical, "note", note}
+	if inc.HeldUntil != nil {
+		attrs = append(attrs, "held_until", buildinfo.TS(*inc.HeldUntil))
+	}
+	n.d.Log.Info("incident", attrs...)
 }
