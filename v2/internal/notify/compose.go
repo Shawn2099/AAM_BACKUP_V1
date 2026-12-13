@@ -196,11 +196,50 @@ type alertTemplateData struct {
 	RunRef        string
 	Link          string
 	FirstReported string
+	KindText      string // the chip word, not in capitals (P280)
+	WeeklyLine    string // the weekly report promise; "" when the weekly report is off
+	Resolved      bool
+}
+
+// weeklyReportMailLine is the footer promise of every alert mail. It is left out when the weekly report is off.
+const weeklyReportMailLine = "You get the weekly report each Monday morning. If it does not come, contact support."
+
+// resolvedLine opens the body of a RESOLVED mail, so that it is not taken for a new problem.
+const resolvedLine = "This problem is fixed. You do not need to do anything."
+
+// targetWord is the destination as a person reads it in a list: "NAS" or "Cloud". Other values give "".
+func targetWord(target string) string {
+	switch target {
+	case "nas":
+		return "NAS"
+	case "cloud":
+		return "Cloud"
+	}
+	return ""
+}
+
+// kindText is the chip word of a mail kind: the subject tag stays in capitals (P277), the chip does not (P280).
+func kindText(kindLabel string) string {
+	switch kindLabel {
+	case "CRITICAL":
+		return "Critical"
+	case "RESOLVED":
+		return "Fixed"
+	case "INFO":
+		return "Info"
+	case "WARNING":
+		return "Warning"
+	}
+	return "Needs Action"
 }
 
 func composeAlertMail(cfg *config.Config, env URLEnv, audience, kind string, critical bool, code string, vars map[string]string, target, fy string, runID *int64, reminder, firstReported string, inReplyTo string, refs []string) mail.Mail {
 	rendered := faults.Render(code, vars)
-	subj := Subject(cfg.FirmName, kind, critical, rendered.Title)
+	subjTitle := rendered.Title
+	if kind == "RESOLVED" {
+		subjTitle = "Fixed: " + rendered.Title
+	}
+	subj := Subject(cfg.FirmName, kind, critical, subjTitle)
 	baseURL := DashboardURL(cfg, env)
 	link := baseURL + "/status"
 	if runID != nil && *runID > 0 {
@@ -209,9 +248,9 @@ func composeAlertMail(cfg *config.Config, env URLEnv, audience, kind string, cri
 
 	runRef := ""
 	if runID != nil && *runID > 0 {
-		parts := []string{fmt.Sprintf("Run %d", *runID)}
-		if target != "" {
-			parts = append(parts, target)
+		parts := []string{fmt.Sprintf("Backup %d", *runID)}
+		if t := targetWord(target); t != "" {
+			parts = append(parts, t)
 		}
 		if fy != "" {
 			parts = append(parts, fy)
@@ -236,6 +275,11 @@ func composeAlertMail(cfg *config.Config, env URLEnv, audience, kind string, cri
 		RunRef:        runRef,
 		Link:          link,
 		FirstReported: firstReported,
+		KindText:      kindText(kindLabel),
+		Resolved:      kind == "RESOLVED",
+	}
+	if cfg.Jobs.WeeklyReport {
+		data.WeeklyLine = weeklyReportMailLine
 	}
 
 	var htmlBuf bytes.Buffer
@@ -251,10 +295,13 @@ func composeAlertMail(cfg *config.Config, env URLEnv, audience, kind string, cri
 	}
 
 	var textParts []string
-	textParts = append(textParts, fmt.Sprintf("%s — %s: %s", cfg.FirmName, kindLabel, rendered.Title))
-	textParts = append(textParts, "What happened: "+rendered.What)
-	textParts = append(textParts, "Is your data at risk? "+rendered.Risk)
-	textParts = append(textParts, "Steps:\n"+steps)
+	textParts = append(textParts, fmt.Sprintf("%s — %s: %s", cfg.FirmName, kindText(kindLabel), rendered.Title))
+	if kind == "RESOLVED" {
+		textParts = append(textParts, resolvedLine)
+	}
+	textParts = append(textParts, "What Happened: "+rendered.What)
+	textParts = append(textParts, "Is Your Data At Risk? "+rendered.Risk)
+	textParts = append(textParts, "What To Do:\n"+steps)
 	if reminder != "" {
 		textParts = append(textParts, reminder)
 	}
@@ -262,10 +309,12 @@ func composeAlertMail(cfg *config.Config, env URLEnv, audience, kind string, cri
 		textParts = append(textParts, "First reported: "+firstReported)
 	}
 	if runRef != "" {
-		textParts = append(textParts, "Run: "+runRef)
+		textParts = append(textParts, "Backup: "+runRef)
 	}
 	textParts = append(textParts, "Dashboard: "+link)
-	textParts = append(textParts, "If you do not get the weekly report on Monday, call us.")
+	if data.WeeklyLine != "" {
+		textParts = append(textParts, data.WeeklyLine)
+	}
 
 	return mail.Mail{
 		To:         RecipientsFor(cfg, audience, code),

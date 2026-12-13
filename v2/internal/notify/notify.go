@@ -939,7 +939,7 @@ func (n *Notifier) sendIncident(ctx context.Context, inc store.Incident, kind, r
 	}
 	firstReported := ""
 	if inc.FirstMailedAt != nil {
-		firstReported = buildinfo.TS(*inc.FirstMailedAt)
+		firstReported = faults.FormatDateTime(*inc.FirstMailedAt)
 	}
 	m := composeAlertMail(cfg, n.d.Env, "alerts", kind, inc.Critical, inc.FaultCode, vars, inc.Target, inc.FY, runID, reminder, firstReported, inReplyTo, refs)
 
@@ -1425,7 +1425,7 @@ func (n *Notifier) Flush(ctx context.Context) error {
 					if n.reminderCoolingDown(ctx, inc, now, tolerate) {
 						continue
 					}
-					rem := fmt.Sprintf("First reported: %s. Reminder number: %d.", buildinfo.TS(*inc.FirstMailedAt), inc.Sends)
+					rem := fmt.Sprintf("First reported: %s. This is reminder %d.", faults.FormatDateTime(*inc.FirstMailedAt), inc.Sends)
 					failed := n.sendIncident(ctx, inc, inc.Kind, rem, inc.LastRunID) != nil
 					attempted = true
 					authBlocked = n.authBannerSet(ctx)
@@ -1567,10 +1567,10 @@ func (n *Notifier) SendTest(ctx context.Context, samples bool) ([]TestMail, erro
 	}
 
 	if equalStringSetsFold(alertsTo, reportsTo) {
-		sendOne("alerts+reports", "", alertsTo, subj, "<p>AAM Backup test email.</p>", "AAM Backup test email.")
+		sendOne("alerts+reports", "", alertsTo, subj, testMailHTML, testMailText)
 	} else {
-		sendOne("alerts", "", alertsTo, subj, "<p>AAM Backup test email.</p>", "AAM Backup test email.")
-		sendOne("reports", "", reportsTo, subj, "<p>AAM Backup test email.</p>", "AAM Backup test email.")
+		sendOne("alerts", "", alertsTo, subj, testMailHTML, testMailText)
+		sendOne("reports", "", reportsTo, subj, testMailHTML, testMailText)
 	}
 
 	if samples {
@@ -1696,3 +1696,9 @@ func (n *Notifier) logIncident(action string, inc store.Incident, runID *int64, 
 	}
 	n.d.Log.Info("incident", attrs...)
 }
+
+// The body of the plain test email.
+const (
+	testMailText = "This is a test email from AAM Backup. Email works. You do not need to do anything."
+	testMailHTML = "<p>" + testMailText + "</p>"
+)
