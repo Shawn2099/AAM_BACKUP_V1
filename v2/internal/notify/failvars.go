@@ -5,6 +5,7 @@ package notify
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 
 	"aam/internal/buildinfo"
@@ -37,6 +38,19 @@ func FillVars(vars map[string]string, code string, cfg *config.Config, target, f
 			set("dest", cfg.NAS.Path)
 		case target == "cloud" && cfg.Cloud.Bucket != "":
 			set("dest", strings.TrimSuffix("gs://"+cfg.Cloud.Bucket+"/"+cfg.Cloud.Prefix, "/"))
+		}
+	}
+	if cfg != nil {
+		// Numbers and switches that a fault text names (the text must follow the setting, not a fixed number).
+		if cfg.Rclone.NoOutputMinutes > 0 {
+			set("minutes", strconv.Itoa(cfg.Rclone.NoOutputMinutes))
+		}
+		if cfg.NAS != nil && cfg.NAS.VersionsRetentionDays > 0 {
+			set("retention_days", strconv.Itoa(cfg.NAS.VersionsRetentionDays))
+		}
+		set("smtp_host", cfg.Notifications.SMTPHost)
+		if !cfg.Jobs.WeeklyReport {
+			vars["weekly_report"] = "off"
 		}
 	}
 	if code == faults.CodeDST11 {

@@ -47,6 +47,10 @@ type Fault struct {
 	Steps    []string
 	Vars     []string
 	Retired  bool
+	// RiskCloud and StepsCloud replace Risk and Steps when the text is about the cloud (DEL-01: the cloud keeps
+	// no old versions of its own).
+	RiskCloud  string
+	StepsCloud []string
 	// TitleDest adds the destination ("NAS" / "cloud") to the title, so the subject of a mail tells the
 	// destinations apart (P212).
 	TitleDest bool
@@ -67,34 +71,37 @@ type Rendered struct {
 const UnknownCode = CodeSYS13
 
 var varFallbacks = map[string]string{
-	"target":        "backup",
-	"source":        "the source folder",
-	"dest":          "the destination",
-	"fy":            "the financial year",
-	"count":         "an unknown number of",
-	"allowance":     "the set number of",
-	"top_folders":   "(the list is in Backup History)",
-	"free":          "an unknown amount",
-	"needed":        "more space",
-	"gb":            "all files",
-	"last_good":     "the last good backup",
-	"deadline":      "the deadline",
-	"retired_at":    "when it stopped",
-	"hours":         "the set number of",
-	"path":          "a file",
-	"paths":         "(the list is in Backup History)",
-	"days":          "several",
-	"nas_host":      "the NAS",
-	"missed":        "one or more",
-	"skew":          "not right",
-	"version":       "a different version",
-	"when":          "an earlier date",
-	"period":        "this period",
-	"dashboard_url": "the dashboard",
-	"faults":        "(the list is on the dashboard)",
-	"folder":        "as it was",
-	"folders":       "(the list is in Backup History)",
-	"port":          "8443",
+	"target":         "backup",
+	"source":         "the source folder",
+	"dest":           "the backup destination",
+	"fy":             "the financial year",
+	"count":          "an unknown number of",
+	"allowance":      "the set number of",
+	"top_folders":    "(see Backup History)",
+	"free":           "an unknown amount",
+	"needed":         "enough space",
+	"gb":             "all files",
+	"last_good":      "the last good backup",
+	"deadline":       "for the final backup",
+	"retired_at":     "when it stopped",
+	"hours":          "the set number of",
+	"path":           "a file",
+	"paths":          "(see Backup History)",
+	"days":           "several",
+	"nas_host":       "the NAS",
+	"missed":         "one or more",
+	"skew":           "not right",
+	"version":        "a different version",
+	"when":           "an earlier date",
+	"period":         "this period",
+	"dashboard_url":  "the dashboard",
+	"faults":         "(see the dashboard)",
+	"folder":         "this folder",
+	"folders":        "(see Backup History)",
+	"port":           "8443",
+	"smtp_host":      "the email server",
+	"retention_days": "the set number of",
+	"minutes":        "the set number of",
 }
 
 var byCode map[string]Fault
@@ -122,6 +129,11 @@ func cloneFault(f Fault) Fault {
 		s := make([]string, len(f.Steps))
 		copy(s, f.Steps)
 		f.Steps = s
+	}
+	if f.StepsCloud != nil {
+		s := make([]string, len(f.StepsCloud))
+		copy(s, f.StepsCloud)
+		f.StepsCloud = s
 	}
 	if f.Vars != nil {
 		v := make([]string, len(f.Vars))
@@ -219,6 +231,9 @@ func substitute(tmpl string, norm map[string]string, missingSet map[string]bool)
 		if v, ok := norm[name]; ok && v != "" {
 			b.WriteString(v)
 		} else if fb, known := varFallbacks[name]; known {
+			if cur := b.String(); cur == "" || strings.HasSuffix(cur, ". ") {
+				fb = capFirstRune(fb)
+			}
 			b.WriteString(fb)
 			missingSet[name] = true
 		} else {
@@ -227,6 +242,24 @@ func substitute(tmpl string, norm map[string]string, missingSet map[string]bool)
 		tmpl = tmpl[start+1+end+1:]
 	}
 	return b.String()
+}
+
+func capFirstRune(s string) string {
+	for i, r := range s {
+		return string(unicode.ToUpper(r)) + s[i+len(string(r)):]
+	}
+	return s
+}
+
+// rawTarget is "cloud" or "nas" for a target variable (the key or the phrase TargetPhrase made), else "".
+func rawTarget(v string) string {
+	switch strings.TrimSpace(v) {
+	case "nas", TargetPhrase("nas"):
+		return "nas"
+	case "cloud", TargetPhrase("cloud"):
+		return "cloud"
+	}
+	return ""
 }
 
 func whoDisplay(w Who) string {
@@ -244,8 +277,40 @@ func whoDisplay(w Who) string {
 	}
 }
 
-// Render renders code with vars into plain-English text.
+// Surface is where a rendered text is read. The email says "this email"; the dashboard has no email to point at.
+type Surface int
+
+const (
+	SurfaceEmail Surface = iota // email, subjects, report text (the default of Render)
+	SurfaceWeb                  // the dashboard, Backup History and the confirm pages
+)
+
+// webPhrases turns the email form of a help phrase into the form for a page that is not an email. The order
+// matters: the longer phrases come first.
+var webPhrases = []struct{ email, web string }{
+	{"If you get this email again, send it to support.", "If this problem comes back, contact support."},
+	{"Send this email to support", "Contact support"},
+	{"send this email to support", "contact support"},
+	{"for this email", "for this problem"},
+}
+
+func forSurface(s string, surface Surface) string {
+	if surface != SurfaceWeb {
+		return s
+	}
+	for _, p := range webPhrases {
+		s = strings.ReplaceAll(s, p.email, p.web)
+	}
+	return s
+}
+
+// Render renders code with vars into plain-English text for an email.
 func Render(code string, vars map[string]string) Rendered {
+	return RenderFor(code, vars, SurfaceEmail)
+}
+
+// RenderFor renders code with vars for the surface that shows the text.
+func RenderFor(code string, vars map[string]string, surface Surface) Rendered {
 	f, _ := Lookup(code)
 	norm := make(map[string]string, len(varFallbacks))
 	for k := range varFallbacks {
@@ -258,17 +323,44 @@ func Render(code string, vars map[string]string) Rendered {
 		}
 	}
 
+	// The NAS keeps removed files for nas.versions_retention_days. In the cloud, Google keeps up to 2 older
+	// versions of each file for 92 days (bucket versioning, set up at installation: P205, P206). The deletion
+	// text names the right keeper for each target.
+	if code == CodeDEL01 && rawTarget(vars["target"]) != "nas" {
+		f.Risk, f.Steps = f.RiskCloud, f.StepsCloud
+	}
+	// The retire button exists only on the card of the previous financial year (P4); a current-year folder has
+	// no such button, so the step must not name it.
+	if code == CodeSRC03 && vars["retire_button"] != "yes" && len(f.Steps) == 2 {
+		f.Steps[1] = srcNoButtonStep
+	}
+	// The weekly report can be turned off: then the text does not promise it.
+	if vars["weekly_report"] == "off" {
+		for i := range f.Steps {
+			f.Steps[i] = strings.ReplaceAll(f.Steps[i], weeklyReportLine, "")
+		}
+	}
+	if norm["smtp_host"] == "" {
+		f.What = strings.ReplaceAll(f.What, " ({smtp_host})", "")
+	}
+	if norm["dest"] == "" {
+		f.What = strings.ReplaceAll(f.What, " ({dest})", "")
+	}
+	if norm["folder"] == "" {
+		f.What = strings.ReplaceAll(f.What, ", with the name {folder},", ",")
+	}
+
 	// Without a distinct NAS address, "the NAS (the NAS)" or "the NAS (nas)" says nothing: leave the bracket out.
 	if norm["nas_host"] == "" || strings.EqualFold(norm["nas_host"], "nas") {
 		f.What = strings.ReplaceAll(f.What, " ({nas_host})", "")
 	}
 
 	missingSet := make(map[string]bool)
-	what := substitute(f.What, norm, missingSet)
-	risk := substitute(f.Risk, norm, missingSet)
+	what := forSurface(substitute(f.What, norm, missingSet), surface)
+	risk := forSurface(substitute(f.Risk, norm, missingSet), surface)
 	steps := make([]string, len(f.Steps))
 	for i, s := range f.Steps {
-		steps[i] = substitute(s, norm, missingSet)
+		steps[i] = forSurface(substitute(s, norm, missingSet), surface)
 	}
 
 	who := make([]string, len(f.Who))
@@ -347,13 +439,14 @@ func TargetPhrase(target string) string {
 	}
 }
 
-// FormatBytes formats a byte count in binary units with one decimal place (or integer B).
+// FormatBytes formats a byte count with one decimal place (or integer B). One size unit set for every text:
+// B, KB, MB, GB, TB. A unit is 1024 of the one before, as Windows shows file sizes.
 func FormatBytes(n int64) string {
 	const unit = 1024
 	if n < unit {
 		return fmt.Sprintf("%d B", n)
 	}
-	units := []string{"KiB", "MiB", "GiB", "TiB", "PiB", "EiB"}
+	units := []string{"KB", "MB", "GB", "TB", "PB", "EB"}
 	val := float64(n) / unit
 	idx := 0
 	for val >= unit && idx < len(units)-1 {

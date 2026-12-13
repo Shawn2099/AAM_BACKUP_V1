@@ -100,7 +100,7 @@ var expectedFaults = []struct {
 	{"AAM-TOOL-03", "The copy tool is missing or cannot start", KindAction, false, "run_failed"},
 	{"AAM-TOOL-04", "AAM Backup cannot trust the result of the copy tool", KindAction, false, "run_failed"},
 	// Mail and reports (3)
-	{"AAM-MAIL-01", "Gmail did not accept the app password", KindNone, false, "mail"},
+	{"AAM-MAIL-01", "The email server did not accept the user name or password", KindNone, false, "mail"},
 	{"AAM-MAIL-02", "AAM Backup could not send an email", KindNone, false, "mail"},
 	{"AAM-RPT-01", "No backups recorded in this period", KindNone, false, ""},
 }
@@ -165,11 +165,11 @@ func TestFLT013_FormatBytes(t *testing.T) {
 	}{
 		{0, "0 B"},
 		{1023, "1023 B"},
-		{1024, "1.0 KiB"},
-		{1536, "1.5 KiB"},
-		{1048575, "1024.0 KiB"},
-		{5 * 1024 * 1024 * 1024, "5.0 GiB"},
-		{1024*1024*1024*1024 + 1, "1.0 TiB"},
+		{1024, "1.0 KB"},
+		{1536, "1.5 KB"},
+		{1048575, "1024.0 KB"},
+		{5 * 1024 * 1024 * 1024, "5.0 GB"},
+		{1024*1024*1024*1024 + 1, "1.0 TB"},
 	}
 	for _, tc := range cases {
 		if got := FormatBytes(tc.n); got != tc.want {
@@ -378,11 +378,11 @@ func TestNoTonightInMailText(t *testing.T) {
 // Without the NAS address the " ({nas_host})" bracket is left out; with it the bracket is filled.
 func TestRenderNASHostBracket(t *testing.T) {
 	r := Render(CodeNAS02, map[string]string{})
-	if strings.Contains(r.What, "(the NAS)") || !strings.Contains(r.What, "to the NAS. The NAS did not start") {
+	if strings.Contains(r.What, "(the NAS)") || !strings.Contains(r.What, "turn on the NAS with Wake-on-LAN. The NAS did not start") {
 		t.Errorf("What without nas_host = %q, want no bracket", r.What)
 	}
 	r = Render(CodeNAS02, map[string]string{"nas_host": "backupbox"})
-	if !strings.Contains(r.What, "to the NAS (backupbox).") {
+	if !strings.Contains(r.What, "turn on the NAS (backupbox) with Wake-on-LAN.") {
 		t.Errorf("What with nas_host = %q, want the address in brackets", r.What)
 	}
 }

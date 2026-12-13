@@ -207,7 +207,7 @@ func Label(s Status, reason string, lockedCount int) string {
 	case Queued:
 		return "Waiting"
 	case Running:
-		return "Running"
+		return "Running now"
 	case Success:
 		switch reason {
 		case "no_changes":
@@ -215,7 +215,7 @@ func Label(s Status, reason string, lockedCount int) string {
 		case "nothing_to_do":
 			return "Nothing to back up yet"
 		case ReasonNothingToCompare:
-			return "Checked, nothing to compare"
+			return "Passed, nothing to compare"
 		case ReasonNotInstalled:
 			return "No report. This period ended before AAM Backup was installed"
 		default:
@@ -232,20 +232,20 @@ func Label(s Status, reason string, lockedCount int) string {
 	case Partial:
 		switch reason {
 		case "time_limit":
-			return "Partly done (time limit)"
+			return "Not complete (time limit)"
 		case "first_upload":
-			return "Partly done (first upload)"
+			return "Not complete (first backup)"
 		case "errors":
-			return "Partly done (AAM Backup could not copy some files)"
+			return "Not complete (AAM Backup could not copy some files)"
 		default:
-			return "Partly done"
+			return "Not complete"
 		}
 	case Blocked:
-		return "Stopped for safety: you must decide"
+		return "Stopped to protect your files"
 	case Failed:
 		return "Failed"
 	case CheckFailed:
-		return "Copied. The daily check failed"
+		return "Copied. The daily check found a problem"
 	case Missed:
 		if reason == ReasonClockAhead {
 			return "Did not run (the clock of the main server was ahead)"
@@ -258,13 +258,13 @@ func Label(s Status, reason string, lockedCount int) string {
 		if reason == ReasonClockAhead {
 			return "Did not run (the clock of the main server was ahead)"
 		}
-		return "Stopped before the end"
+		return "Not complete (stopped before the end)"
 	case Retired:
-		return "FY retired, backup kept"
+		return "FY folder closed, backup kept"
 	case Verified:
-		return "Verified"
+		return "Passed"
 	case PendingBackup:
-		return "Verified. Newer files wait for the next backup"
+		return "Passed. Newer files wait for the next backup"
 	case AuditIncomplete:
 		return "Weekly check did not finish"
 	case AuditFailed:
@@ -298,7 +298,7 @@ func TriggerLabel(trigger, reason string, catchup bool) string {
 	case "retry":
 		switch reason {
 		case "transport":
-			return "Try again after a network error"
+			return "Retry after a network error"
 		case "mail":
 			return "Try again after the report email failed"
 		case "after_crash":
