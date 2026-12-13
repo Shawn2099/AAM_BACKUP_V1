@@ -85,3 +85,5 @@ Changed on the trial box on 2026-12-04, against "Test machines" above: the older
 - NAS wake, shutdown and connection on real servers (an unresolved Windows error 1312 was seen before).
 - Free space and existing Windows snapshots on the client's server.
 - Office upload speed, which decides how long the first upload takes.
+
+- 2026-12-14: the client uses Zoho every day. The UI (except the Dashboard layout and animation) and the reports follow Zoho UX patterns and look, so the screens feel familiar. See docs/ui/ZOHO_CASE_STUDY.md.

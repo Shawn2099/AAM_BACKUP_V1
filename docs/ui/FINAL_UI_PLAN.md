@@ -159,3 +159,8 @@ good and easy. Design: docs/ui/REPORT_DESIGN.md and the mockups in docs/ui/repor
 reviewer uses the program as the office person and as the Admin for a normal week (look in the morning, read the
 report email, see a problem, act on it, change a setting) and lists anything slow, unclear or tiring. The fixes
 follow before W10, the click-through test. The Dashboard layout and animation stay.
+
+Owner note (2026-12-14): the client already uses Zoho every day. So W11 and W12 follow Zoho UX patterns where they
+fit (docs/ui/ZOHO_CASE_STUDY.md): the left rail in Settings, list then detail, status chips, toast-style done lines,
+filters above lists, a clear primary button on the right, and calm cards. The W12 reviewer checks each page against
+"would a Zoho user know at once what to do here?". The Dashboard layout and animation stay as they are.
