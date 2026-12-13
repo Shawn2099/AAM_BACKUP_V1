@@ -94,7 +94,7 @@ func PrepareDecision(ctx context.Context, d Deps, r DecisionRequest) (PreparedDe
 			return PreparedDecision{}, fmt.Errorf("%w: %w", ErrNotAllowed, err)
 		}
 		return PreparedDecision{Summary: fmt.Sprintf(
-			"Back up %s for %s until %s.", r.FY, destName(r.Target), ext.FinalDeadline.String())}, nil
+			"Back up %s to %s until %s.", r.FY, destName(r.Target), humanDate(ext.FinalDeadline.String()))}, nil
 
 	case runner.KindCloseOffFaults:
 		if r.FY != "" || r.FromRunID != 0 {

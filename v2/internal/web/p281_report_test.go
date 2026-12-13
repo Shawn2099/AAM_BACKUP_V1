@@ -39,7 +39,7 @@ func TestP281_ReportEmail(t *testing.T) {
 	if got := rec.Header().Get("Location"); got != "/report-email/weekly?run="+hdID(runs[0].ID) {
 		t.Errorf("POST goes to %q, not to the run that was asked for", got)
 	}
-	hstWantContains(t, page(), "Weekly Report Email", ">Waiting<", "by User", `http-equiv="refresh"`, `content="10"`, "This page updates every 10 seconds.")
+	hstWantContains(t, page(), "Weekly Report Email", ">Waiting<", "User asked for it at", `http-equiv="refresh"`, `content="10"`, "This page updates every 10 seconds.")
 	rec = post("weekly")
 	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "already waiting or being sent") {
 		t.Errorf("second POST: %d", rec.Code)

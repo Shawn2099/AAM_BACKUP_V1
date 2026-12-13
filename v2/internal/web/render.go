@@ -65,6 +65,9 @@ type layoutData struct {
 	Role    string // roleAdmin or roleViewer
 }
 
+// IsAdmin reports whether the logged-in person is the Admin.
+func (l layoutData) IsAdmin() bool { return l.Role == roleAdmin }
+
 // RoleName is the role in the top bar: "Admin" or "User".
 func (l layoutData) RoleName() string {
 	if l.Role == roleAdmin {

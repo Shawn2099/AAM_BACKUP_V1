@@ -4,7 +4,7 @@
 <h1>{{.Heading}}</h1>
 {{if .State}}<p>{{template "chip" .Chip}}</p>
 <p role="status">{{.Line}}</p>
-<p class="muted">Asked for on {{.When}}{{if .By}} by {{.By}}{{end}}.</p>
+<p class="muted">{{if .By}}{{.By}} asked for it{{else}}Asked for{{end}} at {{.When}}.</p>
 {{if .Waiting}}<p class="muted">This page updates every 10 seconds.</p>
 {{end}}{{if eq .State "Not Sent"}}<p>{{if .Admin}}Open Settings, then Email. Press Send Test Email.{{else}}Ask the Admin to check the email settings.{{end}}</p>
 {{end}}{{else}}<p>There is no request for this report yet. Press Email {{.Kind}} Report on the Dashboard.</p>

@@ -4,6 +4,8 @@
 <div>
 <h1>Backup History</h1>
 <p class="muted">Newest first. Press a date to see the details.</p>
+{{if not .IsAdmin}}<p class="muted">To get a file back, ask the Admin.</p>
+{{end}}
 </div>
 <nav class="actions history-filter" aria-label="Filter the list">
 {{range .Filters}}<a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>

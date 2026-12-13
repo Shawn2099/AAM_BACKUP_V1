@@ -753,7 +753,7 @@ func TestWEB528_SummaryTexts(t *testing.T) {
 		e := hdEnv(t, cfg, srvNow)
 		hdHeld(t, e, "cloud", hdPrev, "2026-12-31")
 		// Deadline is before today (2027-01-15), so the new deadline is today + 7 days.
-		want := "Back up FY25-26 for the cloud until 2027-01-22."
+		want := "Back up FY25-26 to the cloud until 22 Jan 2027."
 		if got := prep(t, e, DecisionRequest{Kind: runner.KindExtendFinal, Target: "cloud", FY: hdPrev, Actor: "web:admin"}); got != want {
 			t.Errorf("summary = %q, want %q", got, want)
 		}

@@ -293,6 +293,10 @@ func statusPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now ti
 		return closedHidden(settings, runs, p.Key, p.Target, now)
 	})
 	page.Closed = len(page.Prompts) + len(page.Problems) - len(shownPrompts) - len(shownProblems)
+	if page.Closed > 0 && len(shownPrompts)+len(shownProblems) == 0 && page.Head.Sub == subDoSteps {
+		// Every open item is closed, so no step shows: do not point at steps that are not there.
+		page.Head.Sub = subStepsClosed
+	}
 	page.Actions = actionList(shownPrompts, shownProblems, "")
 	page.Map = buildMap(cfg, now, facts, hero.Hero, runs, page.BackupRuns, page.AuditRuns)
 	page.CheckLine = checkLine(page.Map.Dests)

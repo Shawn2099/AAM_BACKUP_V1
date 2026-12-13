@@ -87,6 +87,9 @@ func resultOf(r store.Run, label string) resultChip {
 		if (r.Job != "backup" && r.Job != "weekly_audit") || (reason != "" && reason != "no_changes") {
 			return resultChip{titleWords(label), "ok"}
 		}
+		if r.Job == "weekly_audit" {
+			return resultChip{"Passed", "ok"} // a check passes; a backup is safe
+		}
 		return resultChip{"Safe", "ok"}
 	case status.SkippedFiles:
 		return resultChip{"Safe, Some Files Skipped", "warn"}
@@ -233,6 +236,7 @@ type runPage struct {
 	Locked      []kv
 	LockedPaths []string
 	LockedMore  int
+	LockedCount int64 // the number in the heading of the list of skipped files
 	Audit       []kv     // the weekly_audit verdict and counts (detail.audit)
 	AuditFiles  []string // the first AuditFilesCap differences of the run's diff.txt
 	AuditMore   int      // differences not listed
@@ -483,6 +487,7 @@ func runPageOf(run store.Run, facts runFactsFor) runPage {
 		}
 		if dj.LockedCount > 0 || len(dj.LockedPaths) > 0 {
 			page.Locked = []kv{{"Number Of Files", strconv.FormatInt(dj.LockedCount, 10)}}
+			page.LockedCount = dj.LockedCount
 			shown := dj.LockedPaths
 			if len(shown) > LockedPathsCap {
 				page.LockedMore = len(shown) - LockedPathsCap
@@ -573,7 +578,7 @@ func helpFor(run store.Run, dj runJSON, readable bool) *faultView {
 func runHeading(r store.Run) string {
 	what := "Backup"
 	if r.Job != "backup" {
-		what = capFirst(jobWord(r.Job))
+		what = titleWords(jobWord(r.Job))
 	}
 	at := r.ScheduledFor
 	if r.StartedAt != nil {
@@ -582,7 +587,7 @@ func runHeading(r store.Run) string {
 	return what + " on " + formatIST(at)
 }
 
-// runSubtitle is "The NAS · FY26-27", with the kind for a row that is not a backup.
+// runSubtitle is "The NAS · FY26-27". The heading already names the kind of a row that is not a backup.
 func runSubtitle(r store.Run) string {
 	var parts []string
 	if r.Target != "" {
@@ -590,9 +595,6 @@ func runSubtitle(r store.Run) string {
 	}
 	if r.FY != "" {
 		parts = append(parts, r.FY)
-	}
-	if r.Job != "backup" {
-		parts = append(parts, capFirst(jobWord(r.Job)))
 	}
 	return strings.Join(parts, " · ")
 }

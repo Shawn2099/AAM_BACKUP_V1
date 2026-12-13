@@ -233,7 +233,7 @@ func TestEveryButtonAsAdminAndUser(t *testing.T) {
 		}
 		const pw = "button test words 41"
 		w.do(t, hdAdmin, post, "/users/add", url.Values{"token": {token("/users")}, "name": {"Meera"},
-			"password": {pw}, "confirm": {pw}}, http.StatusSeeOther, "/users?done=added")
+			"password": {pw}, "confirm": {pw}}, http.StatusSeeOther, "/users?done=added&name=Meera")
 		w.do(t, hdAdmin, get, "/users?done=added", nil, http.StatusOK, `class="done"`)
 		w.audited(t, store.ActionUserCreate, "Admin")
 		u, err := w.env.DB.UserByNameKey(context.Background(), "User")
@@ -243,11 +243,11 @@ func TestEveryButtonAsAdminAndUser(t *testing.T) {
 		base := "/users/" + hdID(u.ID)
 		old := hdCookie(w.hdE, hdViewer)
 		w.do(t, hdAdmin, post, base+"/reset", url.Values{"token": {token(base + "/reset")}, "password": {pw}, "confirm": {pw}},
-			http.StatusSeeOther, "/users?done=reset")
+			http.StatusSeeOther, "/users?done=reset&name=User")
 		w.audited(t, store.ActionUserPassword, "Admin")
 		w.withCookie(t, old, get, "/status", http.StatusSeeOther, "why=ended")
 		w.do(t, hdAdmin, post, base+"/rename", url.Values{"token": {token(base + "/rename")}, "name": {"Anil"}},
-			http.StatusSeeOther, "/users?done=renamed")
+			http.StatusSeeOther, "/users?done=renamed&name=Anil")
 		w.audited(t, store.ActionUserRename, "Admin")
 		if _, err := w.env.DB.UserByNameKey(context.Background(), "Anil"); err != nil {
 			t.Errorf("the renamed user is not stored: %v", err)
@@ -289,7 +289,7 @@ func TestEveryButtonAsAdminAndUser(t *testing.T) {
 		w.do(t, hdAdmin, post, "/settings/check", nil, http.StatusOK, "Connection Check")
 		w.audited(t, auditCheckNow, "Admin")
 		w.do(t, hdAdmin, post, "/settings/check", nil, http.StatusTooManyRequests, "Wait 30 seconds")
-		w.do(t, hdAdmin, post, "/settings/testmail", nil, http.StatusOK, "Send Test Email")
+		w.do(t, hdAdmin, post, "/settings/testmail", nil, http.StatusOK, `href="/settings#s-mail"`)
 		w.audited(t, auditTestMail, "Admin")
 		w.do(t, hdAdmin, post, "/settings/testmail", nil, http.StatusTooManyRequests, "Wait 60 seconds")
 		w.do(t, hdAdmin, post, "/settings/restart", nil, http.StatusSeeOther, restartingPath)

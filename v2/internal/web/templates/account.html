@@ -23,7 +23,8 @@
 </div>
 {{if not .MustChange}}<section class="card auth-card" aria-labelledby="appearance-title">
 <h2 id="appearance-title">Appearance</h2>
-<p class="muted">The colours of the pages. This choice is for this browser.</p>
+{{if .ThemeNotice}}<p role="status" class="done">{{.ThemeNotice}}</p>
+{{end}}<p class="muted">The colours of the pages. This choice is for this browser.</p>
 <form method="post" action="/account/theme">
 <div class="theme-choice" role="radiogroup" aria-labelledby="appearance-title">
 <label><input type="radio" name="theme" value="system"{{if eq .Theme ""}} checked{{end}}>Same As This Computer</label>

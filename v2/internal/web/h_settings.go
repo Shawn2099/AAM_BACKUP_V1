@@ -887,7 +887,10 @@ type settingsSection struct {
 
 // settingsLook is one line of "Look At These Settings": a full sentence and the link to its field. Href is empty
 // when the problem has no field on the page.
-type settingsLook struct{ Text, Href string }
+type settingsLook struct {
+	Text, Href string
+	Err        bool // an error that blocks the save (a warning does not)
+}
 
 // settingsSectionTable puts the groups of settingGroupTable into the sections of the page, in page order. The
 // last section (Check And Restart) is not made from groups: the template writes it.
@@ -1214,6 +1217,8 @@ func plainProblem(p config.Problem) string {
 		return "source.path: AAM Backup cannot open this folder now. Make sure that its drive is on."
 	case p.Code == "outside_window":
 		return strings.Replace(p.Msg, "; the backup", ". The backup", 1)
+	case p.Code == "format" && strings.Contains(p.Msg, " contains invalid email address "):
+		return "This is not an email address: " + p.Msg[strings.Index(p.Msg, " contains invalid email address ")+len(" contains invalid email address "):] + "."
 	case p.Code == "format" && p.Key == "nas.path":
 		return `nas.path must be a network folder such as \\nas\backups. Do not use ".." and do not end with a backslash.`
 	}
@@ -1255,7 +1260,7 @@ func collectProblems(ps []config.Problem) problemSet {
 		}
 		out.errorCount++
 		if settingFieldKeys[p.Key] {
-			msg := settingsFieldWords(p.Key, p.Msg)
+			msg := fullStop(settingsFieldWords(p.Key, p.Msg))
 			if !seen[p.Key+"|"+msg] {
 				seen[p.Key+"|"+msg] = true
 				out.byKey[p.Key] = append(out.byKey[p.Key], msg)
@@ -1357,7 +1362,7 @@ func settingsLooks(v settingsView, secs []settingsSection) []settingsLook {
 		for _, g := range sec.Groups {
 			for _, fv := range append(append([]settingsFieldView{}, g.Fields...), g.Advanced...) {
 				if ps := v.problems[fv.Key]; len(ps) > 0 {
-					out = append(out, settingsLook{Text: lookLine(fv.Key, ps[0]), Href: "#field-" + fv.Key})
+					out = append(out, settingsLook{Text: lookLine(fv.Key, ps[0]), Href: "#field-" + fv.Key, Err: true})
 				}
 			}
 		}

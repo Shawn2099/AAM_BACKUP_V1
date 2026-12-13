@@ -22,7 +22,16 @@
 <dl class="fact-cards">
 {{range .Cards}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>
 {{end}}</dl>
-{{if .Catchup}}<p class="note">This backup started more than 5 minutes after its planned time. The main server was probably off at the planned time.</p>
+{{if and .Locked (not .Unreadable)}}<section class="card file-list">
+{{if .LockedPaths}}<h2>Files That Were Skipped ({{.LockedCount}})</h2>
+<ul>
+{{range .LockedPaths}}<li>{{.}}</li>
+{{end}}</ul>
+{{else}}<h2>Files That Were Skipped</h2>
+{{template "kvlist" .Locked}}
+{{end}}{{if .LockedMore}}<p class="muted">and {{.LockedMore}} more</p>
+{{end}}</section>
+{{end}}{{if .Catchup}}<p class="note">This backup started more than 5 minutes after its planned time. The main server was probably off at the planned time.</p>
 {{end}}{{if .Superseded}}<p class="note">A newer backup replaced this one: <a href="/runs/{{.Superseded}}">See the newer backup</a></p>
 {{end}}{{if .Fault}}<section class="card fault" aria-labelledby="fault-title">
 <h2 id="fault-title">{{.Fault.Title}}</h2>
@@ -49,15 +58,7 @@
 {{else if .RunNow}}<section class="card fault" aria-label="Run Backup Now">
 {{template "runnow" .}}</section>
 {{end}}{{if .Unreadable}}<p class="error" role="alert">AAM Backup could not read the details of this backup.</p>
-{{else}}{{if .Locked}}<section class="card file-list">
-<h2>Files Skipped Because They Were Open</h2>
-{{template "kvlist" .Locked}}
-{{if .LockedPaths}}<ul>
-{{range .LockedPaths}}<li>{{.}}</li>
-{{end}}</ul>
-{{end}}{{if .LockedMore}}<p class="muted">and {{.LockedMore}} more</p>
-{{end}}</section>
-{{end}}{{if .Audit}}<section class="card file-list">
+{{else}}{{if .Audit}}<section class="card file-list">
 <h2>Weekly Check Results</h2>
 {{template "kvlist" .Audit}}
 {{if .AuditFiles}}<h3>Files That Are Different</h3>

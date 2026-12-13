@@ -57,6 +57,7 @@ type checkPage struct {
 	layoutData
 	Heading string
 	Summary string // for example "2 Passed, 1 Failed."
+	Back    string // the link back to Settings: the Email section or the check section
 	Rows    []checkRow
 }
 
@@ -123,7 +124,10 @@ func checkHandler(d ServerDeps, event, heading string, cooldown time.Duration,
 		if event == "check_now" {
 			pageHeading = "Connection Check"
 		}
-		page := checkPage{layoutData: layoutFor(r.Context(), pageHeading), Heading: pageHeading}
+		page := checkPage{layoutData: layoutFor(r.Context(), pageHeading), Heading: pageHeading, Back: "/settings#check"}
+		if event == "test_mail" {
+			page.Back = "/settings#s-mail"
+		}
 		for _, c := range results {
 			row := checkRow{ID: c.ID, State: string(c.State), Message: c.Message, Fix: c.Fix, Name: c.ID}
 			if n, ok := checkNames[c.ID]; ok {

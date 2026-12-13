@@ -290,7 +290,8 @@ table.backups td:nth-child(3) { white-space: nowrap; }
 .auth-card, .msg-card { max-width: 30rem; margin: 2rem auto; padding: 2rem; overflow-wrap: anywhere; }
 .auth-form input[type="text"], .auth-form input[type="password"] { max-width: none; }
 .strong-warning { border: 2px solid currentColor; border-radius: 8px; padding: 0.75rem 1rem; font-weight: 700; }
-.who { font-weight: 600; color: inherit; }
+.who { font-weight: 600; color: var(--muted); text-decoration: none; }
+.who:hover, .who[aria-current="page"] { color: var(--fg); text-decoration: underline; }
 .auth-form button { width: 100%; margin-top: 1rem; }
 .msg-icon { display: block; width: 3.5rem; height: 3.5rem; padding: 0.8rem; margin-bottom: 1rem; border-radius: 12px; background: var(--surface-2); color: var(--muted); }
 .msg-icon-warn { background: var(--error-bg); color: var(--error); }
@@ -485,7 +486,7 @@ table.backups td:nth-child(3) { white-space: nowrap; }
 .dash-reports ul { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
 .dash-reports .btn-link { display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 4px 14px; border-color: var(--line); font-size: 0.942rem; font-weight: 500; text-align: left; }
 .dash-reports form { margin: 0; }
-.dash-reports button.btn-link:disabled { cursor: default; color: var(--muted); }
+.dash-reports button.btn-link:disabled { cursor: default; color: var(--muted); border-style: dashed; }
 .dash-reports li > .muted { display: block; font-size: 0.883rem; margin-top: 2px; }
 .dash-reports .icon { width: 20px; height: 20px; color: var(--muted); }
 .dash-reports .btn-link:hover { border-color: var(--line-strong); background: var(--surface-2); }
@@ -547,7 +548,8 @@ table.audit td.when { white-space: nowrap; }
   table.users tr:last-child, table.audit tr:last-child { border-bottom: 0; }
   table.runs.users td, table.runs.audit td { padding: 0.15rem 0; border: 0; overflow-wrap: anywhere; }
   table.audit td.when { font-weight: 600; }
-  table.users td:nth-child(2)::before, table.audit td:nth-child(3)::before { content: "Role: "; color: var(--muted); }
+  table.users td:nth-child(2)::before { content: "Role: "; color: var(--muted); }
+  table.audit td:nth-child(3)::before { content: "Action: "; color: var(--muted); }
   table.users td:nth-child(3)::before { content: "Last Login: "; color: var(--muted); }
   table.audit td:nth-child(2)::before { content: "Person: "; color: var(--muted); }
   table.audit td:nth-child(3):empty { display: none; }
@@ -696,3 +698,13 @@ body.ui2 .restart-needed .done::before { content: none; }
 .auth-form .actions { margin-top: 1rem; }
 .auth-form .actions button { width: auto; margin-top: 0; }
 .auth-form .actions .btn-link { margin-top: 0; }
+
+/* Review fixes (2026-12-14): no stray mark, short phone Save bar, two-column fact cards on a phone */
+.settings-page .look-list::before { content: none; }
+.settings-page .look-list h2::before { content: "\26A0\00a0"; }
+.look-list li.look-err a { color: var(--error); font-weight: 600; }
+.look-list li.look-err::marker { content: "\2715  "; color: var(--error); }
+@media (max-width: 639px) {
+  .settings-page .save-bar p { display: none; }
+  .fact-cards { grid-template-columns: 1fr 1fr; }
+}

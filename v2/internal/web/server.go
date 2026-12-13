@@ -315,13 +315,17 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 			w = &roleWriter{ResponseWriter: w, claims: claims}
 		}
 	}
-	writeMessage(w, message{
+	m := message{
 		Code:     http.StatusNotFound,
 		Title:    "Page Not Found",
 		Lines:    []string{"There is no page at this address."},
 		LinkHref: "/status",
 		LinkText: "Go To Dashboard",
-	})
+	}
+	if _, ok := w.(*roleWriter); !ok {
+		m.LinkText = "Go To Log In" // no session: the Dashboard would lead to Log In
+	}
+	writeMessage(w, m)
 }
 
 // allMethods are the methods probed to build an Allow header. GET patterns also match HEAD in the mux.

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"sync"
@@ -121,11 +122,34 @@ type userActionPage struct {
 	Error   string
 }
 
-var userNotices = map[string]string{
-	"added":   "AAM Backup added the user. The user must change the password at the first login.",
-	"renamed": "AAM Backup changed the name.",
-	"reset":   "AAM Backup set the new password. The user must change it at the next login.",
-	"removed": "AAM Backup removed the user.",
+// userNotice is the done line of /users. It names the person when the redirect carries the name.
+func userNotice(done, name string) string {
+	if len([]rune(name)) > 40 {
+		name = ""
+	}
+	if name == "" {
+		return map[string]string{
+			"added":   "AAM Backup added the user. The user must change the password at the first login.",
+			"renamed": "AAM Backup changed the name.",
+			"reset":   "AAM Backup set the new password. The user must change it at the next login.",
+			"removed": "AAM Backup removed the user.",
+		}[done]
+	}
+	switch done {
+	case "added":
+		return "AAM Backup added " + name + ". " + name + " must change the password at the first login."
+	case "renamed":
+		return "AAM Backup changed the name to " + name + "."
+	case "reset":
+		return "AAM Backup set the new password for " + name + ". " + name + " must change it at the next login."
+	case "removed":
+		return "AAM Backup removed " + name + "."
+	}
+	return ""
+}
+
+func usersDoneHref(done, name string) string {
+	return "/users?done=" + done + "&name=" + url.QueryEscape(name)
 }
 
 var userActions = map[string]struct{ heading, button string }{
@@ -192,7 +216,7 @@ func (h *usersHandlers) render(w http.ResponseWriter, r *http.Request, status in
 
 func (h *usersHandlers) page() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.render(w, r, http.StatusOK, userNotices[r.URL.Query().Get("done")], "", "")
+		h.render(w, r, http.StatusOK, userNotice(r.URL.Query().Get("done"), r.URL.Query().Get("name")), "", "")
 	})
 }
 
@@ -258,7 +282,7 @@ func (h *usersHandlers) add() http.Handler {
 			log.Error("user_add", "err", err.Error())
 			writeMessage(w, programErrorMessage())
 		default:
-			redirect(w, "/users?done=added", http.StatusSeeOther)
+			redirect(w, usersDoneHref("added", name), http.StatusSeeOther)
 		}
 	})
 }
@@ -359,9 +383,10 @@ func (h *usersHandlers) actionPost() http.Handler {
 			writeUsersRefused(w, line)
 			return
 		}
-		done := ""
+		done, shown := "", u.Name
 		switch action {
 		case "rename":
+			shown = name
 			done, err = "renamed", h.d.Store.RenameUser(r.Context(), u.ID, name, actorOf(r))
 		case "reset":
 			done, err = "reset", h.d.Store.SetUserPassword(r.Context(), u.ID, hash, true, actorOf(r))
@@ -377,7 +402,7 @@ func (h *usersHandlers) actionPost() http.Handler {
 			log.Error("user_change", "action", action, "err", err.Error())
 			writeMessage(w, programErrorMessage())
 		default:
-			redirect(w, "/users?done="+done, http.StatusSeeOther)
+			redirect(w, usersDoneHref(done, shown), http.StatusSeeOther)
 		}
 	})
 }

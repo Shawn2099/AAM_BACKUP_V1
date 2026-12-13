@@ -60,7 +60,7 @@ func p281User(t *testing.T, e *shE, name string) (store.User, bool) {
 func TestP281_UsersPage(t *testing.T) {
 	e := p281Env(t)
 	add := url.Values{"token": {p281Token(t, e, "/users")}, "name": {"Priya"}, "password": {p281PW}, "confirm": {p281PW}}
-	p281Want(t, p281Do(t, e, http.MethodPost, "/users/add", add), http.StatusSeeOther, "/users?done=added")
+	p281Want(t, p281Do(t, e, http.MethodPost, "/users/add", add), http.StatusSeeOther, "/users?done=added&name=Priya")
 	p281Want(t, p281Do(t, e, http.MethodPost, "/users/add", add), http.StatusConflict, msgAlreadyDone)
 	u, ok := p281User(t, e, "Priya")
 	if !ok || u.Role != store.RoleUser || !u.MustChange || u.CreatedBy != "Admin" {
@@ -87,9 +87,9 @@ func TestP281_UsersPage(t *testing.T) {
 
 	base := "/users/" + strconv.FormatInt(u.ID, 10)
 	f := url.Values{"token": {p281Token(t, e, base+"/rename")}, "name": {"Priya N"}}
-	p281Want(t, p281Do(t, e, http.MethodPost, base+"/rename", f), http.StatusSeeOther, "/users?done=renamed")
+	p281Want(t, p281Do(t, e, http.MethodPost, base+"/rename", f), http.StatusSeeOther, "/users?done=renamed&name=Priya+N")
 	f = url.Values{"token": {p281Token(t, e, base+"/reset")}, "password": {p281PW + " two"}, "confirm": {p281PW + " two"}}
-	p281Want(t, p281Do(t, e, http.MethodPost, base+"/reset", f), http.StatusSeeOther, "/users?done=reset")
+	p281Want(t, p281Do(t, e, http.MethodPost, base+"/reset", f), http.StatusSeeOther, "/users?done=reset&name=Priya+N")
 	after, _ := p281User(t, e, "Priya N")
 	if after.Epoch <= u.Epoch || !after.MustChange {
 		t.Errorf("after reset = %+v, want a new epoch and must-change", after)
@@ -101,7 +101,7 @@ func TestP281_UsersPage(t *testing.T) {
 	if _, ok := p281User(t, e, "Priya N"); !ok {
 		t.Fatal("the confirm page removed the user")
 	}
-	p281Want(t, p281Do(t, e, http.MethodPost, base+"/remove", f), http.StatusSeeOther, "/users?done=removed")
+	p281Want(t, p281Do(t, e, http.MethodPost, base+"/remove", f), http.StatusSeeOther, "/users?done=removed&name=Priya+N")
 	p281Want(t, p281Do(t, e, http.MethodPost, base+"/remove", f), http.StatusConflict, msgAlreadyDone)
 	if _, ok := p281User(t, e, "Priya N"); ok {
 		t.Error("the user is not removed")

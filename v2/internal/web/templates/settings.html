@@ -12,7 +12,7 @@
 </div>
 {{end}}{{end}}{{range .Errors}}<p class="error" role="alert">{{.}}</p>
 {{end}}{{if .Look}}<div class="note look-list"><h2>Look At These Settings</h2>
-<ul>{{range .Look}}<li>{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}</li>{{end}}</ul></div>
+<ul>{{range .Look}}<li{{if .Err}} class="look-err"{{end}}>{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}</li>{{end}}</ul></div>
 {{end}}<div class="set-layout">
 <nav class="set-nav" aria-label="Sections of this page">{{range .Sections}}<a href="#s-{{.ID}}">{{.Title}}</a>{{end}}<a href="#check">Check And Restart</a></nav>
 <div class="set-main">
@@ -20,7 +20,7 @@
 {{range $sec := .Sections}}<div class="set-section" id="s-{{$sec.ID}}">
 <h2>{{$sec.Title}}</h2>
 {{if $sec.Fold}}<details{{if $sec.Open}} open{{end}}>
-<summary>Advanced Settings</summary>
+<summary>Show Night Window, Limits And More</summary>
 {{end}}{{range .Groups}}<section id="g-{{.ID}}" aria-labelledby="g-{{.ID}}-title">
 <h3 id="g-{{.ID}}-title"{{if eq .Title $sec.Title}} class="visually-hidden"{{end}}>{{.Title}}</h3>
 {{if .Note}}<p class="muted">{{.Note}}</p>

@@ -4,6 +4,7 @@ package web
 // and period, auditPageSize rows per page.
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"slices"
@@ -132,7 +133,7 @@ func auditHandler(d ServerDeps) http.Handler {
 			case store.RoleUser:
 				role = "User"
 			}
-			data.Rows = append(data.Rows, auditRow{formatIST(e.At), report.PersonName(e), role, report.DescribeAction(e)})
+			data.Rows = append(data.Rows, auditRow{formatIST(e.At), report.PersonName(e), role, auditActionText(e)})
 		}
 		if page > 1 {
 			data.Prev = auditHref(person, period, page-1)
@@ -147,4 +148,24 @@ func auditHandler(d ServerDeps) http.Handler {
 		}
 		writeHTMLPage(w, http.StatusOK, body)
 	})
+}
+
+// auditActionText is the sentence of one audit row. A settings change names each field as the Settings page does
+// ("NAS > Backup Schedule"), not by its key in the settings file.
+func auditActionText(e store.AuditEvent) string {
+	text := report.DescribeAction(e)
+	if e.Action != "settings.save" {
+		return text
+	}
+	var d struct {
+		Keys []string `json:"keys"`
+	}
+	if json.Unmarshal([]byte(e.Detail), &d) != nil || len(d.Keys) == 0 {
+		return text
+	}
+	names := make([]string, 0, len(d.Keys))
+	for _, k := range d.Keys {
+		names = append(names, settingsPageWords(k))
+	}
+	return "Changed the settings: " + strings.Join(names, ", ")
 }
