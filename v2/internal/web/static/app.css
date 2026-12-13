@@ -700,7 +700,7 @@ body.ui2 .restart-needed .done::before { content: none; }
 .auth-form .actions .btn-link { margin-top: 0; }
 
 /* Review fixes (2026-12-14): no stray mark, short phone Save bar, two-column fact cards on a phone */
-.settings-page .look-list::before { content: none; }
+body.ui2 .settings-page .look-list::before { content: none; }
 .settings-page .look-list h2::before { content: "\26A0\00a0"; }
 .look-list li.look-err a { color: var(--error); font-weight: 600; }
 .look-list li.look-err::marker { content: "\2715  "; color: var(--error); }

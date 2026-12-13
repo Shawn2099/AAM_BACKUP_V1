@@ -29,7 +29,7 @@ func rvCSS(t *testing.T) string {
 func TestRV_CSSRules(t *testing.T) {
 	css := rvCSS(t)
 	for _, want := range []string{
-		`.settings-page .look-list::before { content: none; }`,
+		`body.ui2 .settings-page .look-list::before { content: none; }`,
 		`table.audit td:nth-child(3)::before { content: "Action: "`,
 		`.look-list li.look-err a`,
 		`.settings-page .save-bar p { display: none; }`,
