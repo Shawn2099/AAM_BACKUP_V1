@@ -181,7 +181,7 @@ func dsStates() []dsState {
 			want: []string{"Manual Only", "Not Planned", "dash-wire manual"}, seed: allGood},
 		{name: "d12_whole_folder", mode: "whole_drive", headline: headSafeTwo, want: []string{"Whole Folder", "dash-n1"},
 			seed: func(d dsEnv) { d.good(3, 1, []string{""}, both...) }},
-		{name: "d13_files_skipped", headline: headAttention, seed: func(d dsEnv) {
+		{name: "d13_files_skipped", headline: headAttention, want: []string{"Needs Action"}, seed: func(d dsEnv) {
 			d.good(3, 2, y, both...)
 			d.good(1, 1, y, "cloud")
 			d.run("nas", "FY26-27", "SKIPPED_FILES", "", "", d.at(1, 20), `{"locked_count":2,"locked_paths":["D:\\Accounts\\FY26-27\\books.dat","D:\\Accounts\\FY26-27\\tally.tsf"]}`)
@@ -378,5 +378,24 @@ func TestHeadlineFor(t *testing.T) {
 				t.Errorf("headline = %q, want %q", got, c.want)
 			}
 		})
+	}
+}
+
+// D2 (user review 2026-12-14): red from an open incident while the backups completed says "Needs Action";
+// a red from a failed run says "Failed".
+func TestDashboardChipWordForIncidentRed(t *testing.T) {
+	read := func(name string) string {
+		b, err := os.ReadFile(filepath.Join("testdata", "dashboard", name+".html"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	d13, d03 := read("d13_files_skipped"), read("d03_nas_failed")
+	if !strings.Contains(d13, ">Needs Action</span>") || strings.Contains(d13, "</svg>Failed</span>") {
+		t.Error("d13: the incident-red NAS card and wire must say Needs Action, not Failed")
+	}
+	if !strings.Contains(d03, "</svg>Failed</span>") || strings.Contains(d03, "Needs Action") {
+		t.Error("d03: a failed run must stay Failed")
 	}
 }

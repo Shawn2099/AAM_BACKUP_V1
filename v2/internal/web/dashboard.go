@@ -48,21 +48,25 @@ func colourChip(c Colour) chip {
 	return chip{"", "off", "Off"}
 }
 
+// needsActionChip is the red chip of a row or card that is red only because of an open ACTION incident.
+var needsActionChip = chip{"bad", "warn", "Needs Action"}
+
 var notYetChip = chip{"", "off", "Not Backed Up Yet"}
 
 // destFacts is what the headline, the cards and the wires read about one destination.
 type destFacts struct {
-	Target     string
-	Off        bool
-	Manual     bool
-	Worst      Colour
-	CurrentRed bool   // the row that receives new files (this year, or the whole folder) was tried and is red
-	GetsNew    bool   // the row that receives new files is not red and has a good backup
-	HasGood    bool   // at least one good backup
-	Tried      bool   // at least one finished backup row
-	Untried    bool   // a folder that no backup has tried yet; its row does not make the destination "Failed"
-	Backup     string // "RUNNING", "QUEUED" or ""
-	Audit      string
+	Target      string
+	Off         bool
+	Manual      bool
+	Worst       Colour
+	IncidentRed bool   // Worst is red and every red row is red only because of an open incident
+	CurrentRed  bool   // the row that receives new files (this year, or the whole folder) was tried and is red
+	GetsNew     bool   // the row that receives new files is not red and has a good backup
+	HasGood     bool   // at least one good backup
+	Tried       bool   // at least one finished backup row
+	Untried     bool   // a folder that no backup has tried yet; its row does not make the destination "Failed"
+	Backup      string // "RUNNING", "QUEUED" or ""
+	Audit       string
 }
 
 // notYet is a destination with no good backup and no failed try either.
@@ -74,6 +78,7 @@ func destFactsOf(t string, cfg *config.Config, now time.Time, hero Hero, runs []
 		f.Manual = mode == schedule.ModeManual
 	}
 	cur := fy.Of(now).Name()
+	sawRunRed, sawIncRed := false, false
 	for _, r := range hero.Rows {
 		if r.Target != t {
 			continue
@@ -87,6 +92,13 @@ func destFactsOf(t string, cfg *config.Config, now time.Time, hero Hero, runs []
 			continue
 		}
 		f.Worst = worseColour(f.Worst, r.Colour)
+		if r.Colour == ColourRed {
+			if r.ByIncident {
+				sawIncRed = true
+			} else {
+				sawRunRed = true
+			}
+		}
 		current := r.Kind == "whole_drive" || r.FY == cur
 		if current && r.Colour != ColourRed &&
 			latestGood(scope{target: t, fy: r.FY, anyFY: r.Kind != "fy"}, runs) != nil {
@@ -117,6 +129,7 @@ func destFactsOf(t string, cfg *config.Config, now time.Time, hero Hero, runs []
 			}
 		}
 	}
+	f.IncidentRed = f.Worst == ColourRed && sawIncRed && !sawRunRed
 	return f
 }
 
@@ -415,6 +428,9 @@ func nextBackup(cfg *config.Config, target string, now time.Time) time.Time {
 
 func destCardOf(cfg *config.Config, now time.Time, f destFacts, hero Hero, runs []store.Run) destCard {
 	c := destCard{Target: f.Target, Name: destHeading(f.Target), Off: f.Off, Chip: colourChip(f.Worst)}
+	if f.IncidentRed {
+		c.Chip = needsActionChip
+	}
 	switch {
 	case f.Off:
 	case f.Backup == string(status.Running):
@@ -431,6 +447,9 @@ func destCardOf(cfg *config.Config, now time.Time, f destFacts, hero Hero, runs 
 			continue
 		}
 		row := destRow{HeroRow: r, Chip: colourChip(r.Colour)}
+		if r.ByIncident {
+			row.Chip = needsActionChip
+		}
 		sc := scope{target: r.Target, fy: r.FY, anyFY: r.Kind != "fy"}
 		if r.Colour != ColourOff && r.Colour != ColourGreen && latestGood(sc, runs) == nil && newestTerminal(sc, runs) == nil {
 			row.Chip = notYetChip

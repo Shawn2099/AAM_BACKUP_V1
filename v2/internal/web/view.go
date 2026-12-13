@@ -82,6 +82,8 @@ type HeroRow struct {
 	Colour  Colour
 	Text    string
 	DataAge string // "Data age 20 h (target: every 24 h)"; "" when no good row
+	// ByIncident: the red comes only from an open ACTION incident; the latest run did not fail.
+	ByIncident bool
 }
 
 // Hero is the status hero.
@@ -144,7 +146,7 @@ func buildHeroFY(in heroFYInput) heroFYResult {
 			results = append(results, res)
 			out.Rows = append(out.Rows, HeroRow{
 				Target: t.Name, Kind: "whole_drive", Label: "Whole Drive (" + t.SourcePath + ")",
-				Colour: res.colour, Text: res.text, DataAge: res.dataAge,
+				Colour: res.colour, Text: res.text, DataAge: res.dataAge, ByIncident: res.byIncident,
 			})
 		}
 
@@ -157,7 +159,7 @@ func buildHeroFY(in heroFYInput) heroFYResult {
 			results = append(results, res)
 			out.Rows = append(out.Rows, HeroRow{
 				Target: t.Name, Kind: "fy", FY: line.name, Label: line.label,
-				Colour: res.colour, Text: res.text, DataAge: res.dataAge,
+				Colour: res.colour, Text: res.text, DataAge: res.dataAge, ByIncident: res.byIncident,
 			})
 		}
 	}
@@ -271,6 +273,7 @@ type rowResult struct {
 	text        string
 	dataAge     string
 	firstUpload bool // amber from rule 1 alone (before any incident)
+	byIncident  bool // red only because of an open ACTION incident (the run itself was not red)
 }
 
 // rowOpts are the per-row facts evalRow needs besides the runs: manual is a destination that only runs on
@@ -404,6 +407,7 @@ func applyIncidents(colour Colour, target, rowFY string, incs []store.Incident, 
 func raiseRow(res *rowResult, target, rowFY string, incs []store.Incident, matched []bool) {
 	was := res.colour
 	res.colour = applyIncidents(was, target, rowFY, incs, matched)
+	res.byIncident = res.colour == ColourRed && was != ColourRed
 	if res.colour == was || res.text != "Protected" {
 		return
 	}
