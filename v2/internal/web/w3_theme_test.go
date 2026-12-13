@@ -107,3 +107,9 @@ func TestW3HeaderNameAndMenu(t *testing.T) {
 		t.Error("the Dashboard must not carry body.ui2")
 	}
 }
+
+// hstGetAdmin is hstGet for the Admin (fresh login).
+func hstGetAdmin(t *testing.T, e *srvEnv, path string) *httptest.ResponseRecorder {
+	t.Helper()
+	return e.do(t, srvReq{method: http.MethodGet, path: path, sess: srvSessFresh})
+}

@@ -1069,7 +1069,7 @@ func TestWEB865_CatchupNote(t *testing.T) {
 	edge := hstAddRun(t, e.env, hstRun{Status: string(status.Success), Sched: sched.Add(-time.Hour), Started: sched.Add(-time.Hour).Add(5 * time.Minute)})
 	manual := hstAddRun(t, e.env, hstRun{Status: string(status.Success), Trigger: "manual", Sched: sched.Add(-2 * time.Hour), Started: sched.Add(-2 * time.Hour).Add(6 * time.Minute)})
 
-	const note = "catch-up"
+	const note = "started more than 5 minutes after its planned time"
 	for _, c := range []struct {
 		id   int64
 		want bool

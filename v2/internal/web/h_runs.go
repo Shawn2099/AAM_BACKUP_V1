@@ -239,6 +239,10 @@ type runPage struct {
 	AuditNote   string   // where the full list is, or why it cannot be shown
 	Other       []kv
 	Fault       *faultView
+	Help        *faultView // text written for the page: Some Files Skipped, Check Found Differences
+	Admin       bool       // the reader is the Admin: the For Support part shows
+	RunNow      string     // the destination of the Run Backup Now button of a failed backup, or ""
+	RunNowName  string     // its name for the line under the button
 }
 
 // kv is one label and value line of a detail list.
@@ -371,6 +375,9 @@ func runDetailHandler(d ServerDeps) http.Handler {
 			return
 		}
 		facts := runFactsFor{role: roleOf(ctx), cfg: configOf(d)}
+		facts.canRun = func(target string) bool {
+			return facts.cfg != nil && triggerAllowed(d, facts.cfg, "backup", target)
+		}
 		if run.Target != "" {
 			if facts.runs, err = d.Store.ListRuns(ctx, store.RunFilter{Target: &run.Target, Limit: RunsListLimit}); err != nil {
 				log.Error("run", "id", id, "err", err.Error())
@@ -420,6 +427,8 @@ type runFactsFor struct {
 	role string
 	cfg  *config.Config
 	runs []store.Run
+	// canRun says whether the destination has a backup that the trigger route accepts. nil means no.
+	canRun func(target string) bool
 }
 
 // runPageOf builds the run detail. The refresh tag is 15 s only while the row is QUEUED or RUNNING (F39).
@@ -441,6 +450,7 @@ func runPageOf(run store.Run, facts runFactsFor) runPage {
 		Catchup:    run.StartedAt != nil && status.IsCatchup(run.Trigger, run.ScheduledFor, *run.StartedAt),
 		Unreadable: !readable,
 		Columns:    runColumns(run),
+		Admin:      facts.role == roleAdmin,
 	}
 	if label := runLabel(run, d); page.Result.Class != "ok" && label != page.Result.Word {
 		page.StatusText = label
@@ -494,6 +504,16 @@ func runPageOf(run store.Run, facts runFactsFor) runPage {
 				Steps: stepsForRole(facts.role, fr.Steps)}
 		}
 	}
+	if page.Fault == nil {
+		page.Help = helpFor(run, dj, readable)
+	}
+	// A failed backup gets Run Backup Now (the existing POST /trigger/backup).
+	if run.Job == "backup" && run.Target != "" && facts.canRun != nil && facts.canRun(run.Target) {
+		switch status.Status(run.Status) {
+		case status.Failed, status.Abandoned, status.Missed:
+			page.RunNow, page.RunNowName = run.Target, destName(run.Target)
+		}
+	}
 	// A run that the clock gate holds stays queued: say why, not only that it waits.
 	if run.Status == string(status.Queued) && readable && dj.Clock != nil && dj.Clock.Result == "SKEWED" {
 		fr := faults.Render(faults.CodeCLK03, nil)
@@ -502,6 +522,51 @@ func runPageOf(run store.Run, facts runFactsFor) runPage {
 		page.Fault = &faultView{Title: fr.Title, What: capFirst(fr.What), Risk: capFirst(fr.Risk), Steps: fr.Steps}
 	}
 	return page
+}
+
+// helpFor is the text of a result that the fault catalogue has no entry for. It is written for the reader and
+// needs no fault code: a backup with skipped files and a check that found differences.
+func helpFor(run store.Run, dj runJSON, readable bool) *faultView {
+	switch status.Status(run.Status) {
+	case status.SkippedFiles:
+		return &faultView{
+			Title: "Some Files Were Skipped",
+			What:  "These files were open in a program during the backup. AAM Backup could not copy them.",
+			Risk:  "All other files are safe in the backup. The skipped files are not up to date in the backup yet.",
+			Steps: []string{
+				"Close the files at the end of the day.",
+				"AAM Backup copies them in the next backup.",
+				"If the same files are skipped for 3 nights, Contact Support.",
+			},
+		}
+	case status.CheckFailed, status.AuditFailed:
+		n := int64(0)
+		if readable {
+			if dj.Verify != nil {
+				n = int64(dj.Verify.DiffTotal)
+			}
+			if dj.Audit != nil && dj.Audit.Differences > n {
+				n = dj.Audit.Differences
+			}
+		}
+		what := "After the copy, AAM Backup compared the backup with the files on the main server. Some files are different."
+		switch {
+		case n == 1:
+			what = "After the copy, AAM Backup compared the backup with the files on the main server. 1 file is different."
+		case n > 1:
+			what = fmt.Sprintf("After the copy, AAM Backup compared the backup with the files on the main server. %d files are different.", n)
+		}
+		return &faultView{
+			Title: "Check Found Differences",
+			What:  what,
+			Risk:  "The backup has the files of the last good backup. AAM Backup copies the different files again in the next backup.",
+			Steps: []string{
+				"Do nothing now.",
+				"If the next backup also shows differences, Contact Support.",
+			},
+		}
+	}
+	return nil
 }
 
 // runHeading says what ran and when: "Backup on 11 Dec 2026 20:00".
@@ -543,19 +608,19 @@ func runCards(r store.Run, dj runJSON) []kv {
 	if r.EndedAt != nil {
 		v := formatIST(*r.EndedAt)
 		if r.StartedAt != nil && r.EndedAt.Sub(*r.StartedAt) >= time.Minute {
-			v += " (" + tookText(r.EndedAt.Sub(*r.StartedAt)) + ")"
+			v += " · Took " + tookText(r.EndedAt.Sub(*r.StartedAt))
 		}
 		cards = append(cards, kv{"Ended", v})
 	}
 	if r.FilesTransferred != nil {
-		v := fmt.Sprintf("%d files copied", *r.FilesTransferred)
-		if *r.FilesTransferred == 1 {
-			v = "1 file copied"
-		}
+		v := strconv.FormatInt(*r.FilesTransferred, 10)
 		if r.BytesTransferred != nil {
 			v += " · " + faults.FormatBytes(*r.BytesTransferred)
 		}
-		cards = append(cards, kv{"Copied", v})
+		cards = append(cards, kv{"Files Copied", v})
+		if r.Job == "backup" && r.FilesDeleted != nil {
+			cards = append(cards, kv{"Files Deleted", strconv.FormatInt(*r.FilesDeleted, 10)})
+		}
 	}
 	if c := dailyCheckText(dj); c != "" {
 		cards = append(cards, kv{"Daily Check", c})
@@ -566,8 +631,11 @@ func runCards(r store.Run, dj runJSON) []kv {
 // tookText is a duration of one minute or more: "7 min" or "1 h 59 min".
 func tookText(d time.Duration) string {
 	m := int(d / time.Minute)
-	if m < 60 {
+	switch {
+	case m < 60:
 		return fmt.Sprintf("%d min", m)
+	case m%60 == 0:
+		return fmt.Sprintf("%d h", m/60)
 	}
 	return fmt.Sprintf("%d h %d min", m/60, m%60)
 }

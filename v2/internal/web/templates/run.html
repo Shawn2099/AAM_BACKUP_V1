@@ -3,6 +3,12 @@
 {{range .}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>
 {{end}}</dl>
 {{end}}
+{{define "runnow"}}{{if .RunNow}}<form method="post" action="/trigger/backup" class="run-now actions">
+<input type="hidden" name="target" value="{{.RunNow}}">
+<button type="submit">Run Backup Now</button>
+<span class="muted">This starts a backup to {{.RunNowName}}.</span>
+</form>
+{{end}}{{end}}
 {{define "body"}}
 <p><a class="back" href="/runs"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Back To Backup History</a></p>
 <div class="card page-head">
@@ -16,8 +22,7 @@
 <dl class="fact-cards">
 {{range .Cards}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>
 {{end}}</dl>
-{{if .Catchup}}<p class="note">This backup started more than 5 minutes after its planned time. It is a catch-up backup.</p>
-{{end}}{{if .NoSnapshot}}<p class="note">Backed up without a snapshot</p>
+{{if .Catchup}}<p class="note">This backup started more than 5 minutes after its planned time. The main server was probably off at the planned time.</p>
 {{end}}{{if .Superseded}}<p class="note">A newer backup replaced this one: <a href="/runs/{{.Superseded}}">See the newer backup</a></p>
 {{end}}{{if .Fault}}<section class="card fault" aria-labelledby="fault-title">
 <h2 id="fault-title">{{.Fault.Title}}</h2>
@@ -29,7 +34,20 @@
 <ol>
 {{range .Fault.Steps}}<li>{{.}}</li>
 {{end}}</ol>
-{{end}}</section>
+{{end}}{{template "runnow" .}}</section>
+{{else if .Help}}<section class="card fault warn-card" aria-labelledby="help-title">
+<h2 id="help-title">{{.Help.Title}}</h2>
+<h3>What Happened</h3>
+<p class="fault-text">{{.Help.What}}</p>
+<h3>Is Data At Risk?</h3>
+<p class="fault-text">{{.Help.Risk}}</p>
+<h3>What To Do</h3>
+<ol>
+{{range .Help.Steps}}<li>{{.}}</li>
+{{end}}</ol>
+</section>
+{{else if .RunNow}}<section class="card fault" aria-label="Run Backup Now">
+{{template "runnow" .}}</section>
 {{end}}{{if .Unreadable}}<p class="error" role="alert">AAM Backup could not read the details of this backup.</p>
 {{else}}{{if .Locked}}<section class="card file-list">
 <h2>Files Skipped Because They Were Open</h2>
@@ -49,9 +67,11 @@
 {{end}}{{if .AuditMore}}<p class="muted">and {{.AuditMore}} more</p>
 {{end}}{{if .AuditNote}}<p class="muted">{{.AuditNote}}</p>
 {{end}}</section>
-{{end}}{{end}}<details class="card file-list">
-<summary>All Details</summary>
-{{if not .Unreadable}}{{if .Checks}}<h2>Checks</h2>
+{{end}}{{end}}{{if .Admin}}<details class="card file-list">
+<summary>For Support</summary>
+<p class="muted">Only the Admin sees this part. Support may ask you to read it.</p>
+{{if .NoSnapshot}}<p class="note">This backup was made without a snapshot.</p>
+{{end}}{{if not .Unreadable}}{{if .Checks}}<h2>Checks</h2>
 <ul>
 {{range .Checks}}<li>{{.}}</li>
 {{end}}</ul>
@@ -66,4 +86,4 @@
 {{end}}{{end}}<h2>Backup Record</h2>
 {{template "kvlist" .Columns}}
 </details>
-{{end}}
+{{end}}{{end}}

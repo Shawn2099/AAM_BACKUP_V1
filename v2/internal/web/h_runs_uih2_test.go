@@ -62,7 +62,7 @@ func TestUIH2_AuditRunDetailReadable(t *testing.T) {
 	get := func(id int64) string {
 		t.Helper()
 		path := fmt.Sprintf("/runs/%d", id)
-		rec := hstGet(t, e, path)
+		rec := hstGetAdmin(t, e, path)
 		hstWantCode(t, rec, path, http.StatusOK)
 		body := rec.Body.String()
 		hstWantAbsent(t, body, "AAM Backup could not read the details of this backup.")

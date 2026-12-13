@@ -691,7 +691,7 @@ func TestWEB712_RunDetailContent(t *testing.T) {
 	f := hstAddRun(t, env, hstRun{Status: string(status.SkippedFiles), Sched: now.Add(-6 * time.Hour), Started: now.Add(-6 * time.Hour), Detail: string(lockedJSON)})
 
 	t.Run("row_a_sections", func(t *testing.T) {
-		rec := hstGet(t, e, fmt.Sprintf("/runs/%d", a))
+		rec := hstGetAdmin(t, e, fmt.Sprintf("/runs/%d", a))
 		hstWantCode(t, rec, fmt.Sprintf("/runs/%d", a), http.StatusOK)
 		body := rec.Body.String()
 		hstWantContains(t, body,
