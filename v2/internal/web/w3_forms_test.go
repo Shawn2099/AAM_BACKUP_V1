@@ -1,0 +1,64 @@
+package web
+
+// W3: forms show each error once and the password rule before the person types.
+
+import (
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+
+	"aam/internal/password"
+)
+
+func TestW3FormsShowErrorOnceAndRuleFirst(t *testing.T) {
+	e := p281Env(t)
+	seedUser(t, e.env.DB, "Admin", roleAdmin, shHash(t, shAdminPW))
+	seedUser(t, e.env.DB, "Priya", roleViewer, shHash(t, p281PW))
+	rule := fmt.Sprintf("At least %d characters.", password.PasswordMinLength)
+	if rule != "At least 10 characters." {
+		t.Fatalf("the template text and password.PasswordMinLength differ: %q", rule)
+	}
+	short := fmt.Sprintf("The password is too short. Type at least %d characters.", password.PasswordMinLength)
+
+	// Add User.
+	body := p281Do(t, e, http.MethodGet, "/users", nil).Body.String()
+	if !strings.Contains(body, rule) || !strings.Contains(body, "Type It Again") {
+		t.Error("Add User: the rule or the label is missing before the person types")
+	}
+	rec := p281Do(t, e, http.MethodPost, "/users/add", url.Values{"token": {p281Token(t, e, "/users")}, "name": {"Ravi"}, "password": {"short"}, "confirm": {"short"}})
+	if n := strings.Count(rec.Body.String(), short); n != 1 {
+		t.Errorf("Add User shows the error %d times, want 1", n)
+	}
+
+	// Reset Password.
+	u, _ := p281User(t, e, "Priya")
+	path := fmt.Sprintf("/users/%d/reset", u.ID)
+	if body := p281Do(t, e, http.MethodGet, path, nil).Body.String(); !strings.Contains(body, rule) {
+		t.Error("Reset Password: the rule is missing")
+	}
+	rec = p281Do(t, e, http.MethodPost, path, url.Values{"token": {p281Token(t, e, path)}, "password": {"short"}, "confirm": {"short"}})
+	if n := strings.Count(rec.Body.String(), short); n != 1 {
+		t.Errorf("Reset Password shows the error %d times, want 1", n)
+	}
+
+	// Remove User: the confirm button has a red outline.
+	rm := p281Do(t, e, http.MethodGet, fmt.Sprintf("/users/%d/remove", u.ID), nil).Body.String()
+	if !strings.Contains(rm, `class="btn-danger"`) {
+		t.Error("Remove User: the button has no btn-danger class")
+	}
+
+	// Account.
+	acc := shDo(t, e, shAdminCookie(t, e), http.MethodGet, "/account", nil).Body.String()
+	if !strings.Contains(acc, rule) || !strings.Contains(acc, "Type It Again") || !strings.Contains(acc, "You are logged in as <strong>Admin</strong>.") {
+		t.Errorf("Account: rule, label or the name line is missing")
+	}
+	if strings.Contains(acc, "(Admin)") {
+		t.Error("Account repeats the role when it equals the name")
+	}
+	rec = shDo(t, e, shAdminCookie(t, e), http.MethodPost, "/account/password", url.Values{"current": {shAdminPW}, "new": {"short"}, "confirm": {"short"}})
+	if n := strings.Count(rec.Body.String(), short); n != 1 {
+		t.Errorf("Account shows the error %d times, want 1", n)
+	}
+}

@@ -1,7 +1,7 @@
 {{define "body"}}
 <div class="card auth-card">
 <h1>{{.Heading}}</h1>
-{{if .Error}}<p class="error" role="alert">{{.Error}}</p>
+{{if and .Error (or (not .Field) (eq .Action "remove"))}}<p class="error" role="alert">{{.Error}}</p>
 {{end}}{{if eq .Action "rename"}}<p>Type the new name of <strong>{{.Target}}</strong>. The name is also the login name.</p>
 {{else if eq .Action "reset"}}<p>Set a new password for <strong>{{.Target}}</strong>. AAM Backup logs this person out. The person must change the password at the next login.</p>
 {{else}}<p>Remove <strong>{{.Target}}</strong>? This person cannot log in after this. The Audit Trail keeps the actions of this person.</p>
@@ -11,12 +11,13 @@
 <input id="name" type="text" name="name" value="{{.Typed}}" maxlength="64" autocomplete="off" required>
 {{if eq .Field "name"}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 {{else if eq .Action "reset"}}<label for="password">New Password</label>
-<input id="password" type="password" name="password" autocomplete="new-password" required>
+<input id="password" type="password" name="password" autocomplete="new-password" aria-describedby="password-hint" required>
+<p class="hint" id="password-hint">At least 10 characters.</p>
 {{if eq .Field "password"}}<p class="error" role="alert">{{.Error}}</p>{{end}}
-<label for="confirm">Type The Password Again</label>
+<label for="confirm">Type It Again</label>
 <input id="confirm" type="password" name="confirm" autocomplete="new-password" required>
 {{if eq .Field "confirm"}}<p class="error" role="alert">{{.Error}}</p>{{end}}
-{{end}}<button type="submit">{{.Button}}</button>
+{{end}}<button type="submit"{{if eq .Action "remove"}} class="btn-danger"{{end}}>{{.Button}}</button>
 <a class="btn-link" href="/users">Cancel</a>
 </form>
 </div>

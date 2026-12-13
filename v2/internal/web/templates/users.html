@@ -2,11 +2,11 @@
 <div class="card page-head">
 <div>
 <h1>Users</h1>
-<p class="muted">There is one Admin. Users cannot open Settings, Users, Audit Trail or Restore.</p>
+<p class="muted">Users can see the Dashboard and Backup History, start backups and make decisions. Only the Admin can open Restore, Settings, Users and Audit Trail.</p>
 </div>
 </div>
 {{if .Notice}}<p class="done" role="status">{{.Notice}}</p>
-{{end}}{{if .Error}}<p class="error" role="alert">{{.Error}}</p>
+{{end}}{{if and .Error (not .Field)}}<p class="error" role="alert">{{.Error}}</p>
 {{end}}<div class="table-wrap">
 <table class="runs users">
 <thead>
@@ -33,9 +33,10 @@
 <input id="name" type="text" name="name" value="{{.Name}}" maxlength="64" autocomplete="off" required>
 {{if eq .Field "name"}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 <label for="password">First Password</label>
-<input id="password" type="password" name="password" autocomplete="new-password" required>
+<input id="password" type="password" name="password" autocomplete="new-password" aria-describedby="password-hint" required>
+<p class="hint" id="password-hint">At least 10 characters.</p>
 {{if eq .Field "password"}}<p class="error" role="alert">{{.Error}}</p>{{end}}
-<label for="confirm">Type The Password Again</label>
+<label for="confirm">Type It Again</label>
 <input id="confirm" type="password" name="confirm" autocomplete="new-password" required>
 {{if eq .Field "confirm"}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 <button type="submit">Add User</button>
