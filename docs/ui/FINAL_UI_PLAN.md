@@ -164,3 +164,12 @@ Owner note (2026-12-14): the client already uses Zoho every day. So W11 and W12 
 fit (docs/ui/ZOHO_CASE_STUDY.md): the left rail in Settings, list then detail, status chips, toast-style done lines,
 filters above lists, a clear primary button on the right, and calm cards. The W12 reviewer checks each page against
 "would a Zoho user know at once what to do here?". The Dashboard layout and animation stay as they are.
+
+## W13: dependency update and trial-box upgrade (owner 2026-12-14)
+
+- "Use latest versions of all lib and stuff we use": Go 1.27.5 pinned (toolchain), all Go modules to latest
+  (x/crypto v0.61.0, x/sys v0.51.0, modernc sqlite v1.64.0, others already latest), rclone v1.76.1 checked against
+  the published SHA256SUMS, pin changed everywhere, real-rclone proofs re-run. Stop and report if anything changes
+  backup behaviour.
+- Trial box: upgrade only after every fix is in, the full manual click-through (W10) passes and we are confident.
+  Then install the final 2.1.1 on the trial box and restart the 14-night count on it.
