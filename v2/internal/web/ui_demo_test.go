@@ -73,6 +73,26 @@ func TestUIDemoServer(t *testing.T) {
 	}
 	hstSetTime(t, env, store.KeyInstalledAt, now.Add(-30*24*time.Hour))
 	state.seed(dsEnv{t: t, env: env, now: now})
+	// File counts on the successful backups, so that the run page shows Files Copied and Files Deleted.
+	hstSQL(t, env, "UPDATE runs SET files_transferred = 12 + (id * 7) % 90, bytes_transferred = (12 + (id * 7) % 90) * 183000, "+
+		"files_deleted = id % 3 WHERE job = 'backup' AND status = 'SUCCESS' AND files_transferred IS NULL")
+	// AAM_UI_DEMO_REPORT is waiting, sending, sent or notsent: the newest weekly report email run is in that state.
+	if st := os.Getenv("AAM_UI_DEMO_REPORT"); st != "" {
+		rr := attRun{vwRun: vwRun{Job: "weekly_report", Target: "", FY: "", Started: now.Add(-20 * time.Minute)}}
+		switch st {
+		case "waiting":
+			rr.Status = "QUEUED"
+		case "sending":
+			rr.Status = "RUNNING"
+		case "sent":
+			rr.Status, rr.Detail = "SUCCESS", `{"report_recipients":2}`
+		case "notsent":
+			rr.Status = "FAILED"
+		default:
+			t.Fatalf("AAM_UI_DEMO_REPORT: waiting, sending, sent or notsent")
+		}
+		attAddRun(t, env, rr)
+	}
 
 	cfg := *env.Config
 	cfg.Dashboard.Listen = addr
@@ -106,12 +126,12 @@ func TestUIDemoServer(t *testing.T) {
 		// Made-up results, so that the two test buttons show their result page.
 		CheckNow: func(context.Context) []setup.CheckResult {
 			return []setup.CheckResult{
-				{ID: "NAS folder", State: "PASS", Message: "AAM Backup can read and write the NAS folder."},
-				{ID: "Cloud bucket", State: "WARN", Message: "The demo does not contact the cloud.", Fix: "No action."},
+				{ID: "nas", State: "PASS", Message: "AAM Backup can read and write the NAS folder."},
+				{ID: "gcs", State: "WARN", Message: "The demo does not contact the cloud.", Fix: "No action."},
 			}
 		},
 		SendTestMail: func(context.Context) []setup.CheckResult {
-			return []setup.CheckResult{{ID: "Email", State: "PASS", Message: "Demo: no email was sent."}}
+			return []setup.CheckResult{{ID: "mail", State: "PASS", Message: "Demo: no email was sent."}}
 		},
 		Now:  time.Now,
 		Log:  logger,

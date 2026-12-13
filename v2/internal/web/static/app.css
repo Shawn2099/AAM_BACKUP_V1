@@ -692,3 +692,7 @@ body.ui2 .restart-needed .done::before { content: none; }
 .set-layout:has(#s-reports:target) .set-nav a[href="#s-reports"],
 .set-layout:has(#s-advanced:target) .set-nav a[href="#s-advanced"],
 .set-layout:has(#check:target) .set-nav a[href="#check"] { border-left: 4px solid var(--accent); font-weight: 700; background: var(--surface-2); }
+
+.auth-form .actions { margin-top: 1rem; }
+.auth-form .actions button { width: auto; margin-top: 0; }
+.auth-form .actions .btn-link { margin-top: 0; }

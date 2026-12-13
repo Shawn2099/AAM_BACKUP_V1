@@ -13,7 +13,7 @@
 <td>{{.Name}}</td>
 <td><span class="status-chip {{.Chip}}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">{{if eq .Chip "ok"}}<path d="M5 12.5l4.5 4.5L19 7.5"/>{{else if eq .Chip "warn"}}<path d="M12 4l9 16H3zM12 10v4M12 17v.5"/>{{else if eq .Chip "bad"}}<path d="M6 6l12 12M18 6L6 18"/>{{else}}<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>{{end}}</svg>{{.Word}}</span></td>
 <td>{{.Message}}</td>
-<td>{{.Fix}}</td>
+<td>{{or .Fix "-"}}</td>
 </tr>
 {{end}}</tbody>
 </table>

@@ -17,8 +17,8 @@
 <label for="confirm">Type It Again</label>
 <input id="confirm" type="password" name="confirm" autocomplete="new-password" required>
 {{if eq .Field "confirm"}}<p class="error" role="alert">{{.Error}}</p>{{end}}
-{{end}}<button type="submit"{{if eq .Action "remove"}} class="btn-danger"{{end}}>{{.Button}}</button>
-<a class="btn-link" href="/users">Cancel</a>
+{{end}}<div class="actions"><button type="submit"{{if eq .Action "remove"}} class="btn-danger"{{end}}>{{.Button}}</button>
+<a class="btn-link" href="/users">Cancel</a></div>
 </form>
 </div>
 {{end}}

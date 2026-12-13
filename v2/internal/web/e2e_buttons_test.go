@@ -286,7 +286,7 @@ func TestEveryButtonAsAdminAndUser(t *testing.T) {
 		w.do(t, hdAdmin, post, "/settings/secret", url.Values{"name": {"smtp_password"}, "value": {"abcd efgh ijkl mnop"}},
 			http.StatusOK, "AAM Backup saved the password.")
 		w.audited(t, auditSecret, "Admin")
-		w.do(t, hdAdmin, post, "/settings/check", nil, http.StatusOK, "Check Now")
+		w.do(t, hdAdmin, post, "/settings/check", nil, http.StatusOK, "Connection Check")
 		w.audited(t, auditCheckNow, "Admin")
 		w.do(t, hdAdmin, post, "/settings/check", nil, http.StatusTooManyRequests, "Wait 30 seconds")
 		w.do(t, hdAdmin, post, "/settings/testmail", nil, http.StatusOK, "Send Test Email")

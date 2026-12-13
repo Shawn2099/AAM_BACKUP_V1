@@ -279,8 +279,8 @@ func TestWEB713_RestoreFYMode(t *testing.T) {
 		`The backup of FY26-27 is in this folder`,
 		`\\nas\b\Data\FY26-27`,
 		`\\nas\b\Data\_versions\`,
-		"AAM Backup removes the folders that are older than 45 days.",
-		"It is not a full copy.",
+		"AAM Backup keeps them for 45 days.",
+		"Earlier copies of changed or deleted files.",
 		"Do not replace the files on the main server before you check the copies.",
 		"Restore from cloud",
 		`C:\Restored\`,
@@ -300,7 +300,7 @@ func TestWEB714_RestoreWholeDrive(t *testing.T) {
 	hstWantContains(t, body,
 		`\\nas\b\_versions\`,
 		`\\nas\b\Data`,
-		"AAM Backup removes the folders that are older than 45 days.",
+		"AAM Backup keeps them for 45 days.",
 		`C:\Restored\`,
 	)
 	hstWantAbsent(t, body, `\\nas\b\Data\_versions\`, "Mirror of FY")

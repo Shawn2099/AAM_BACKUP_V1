@@ -2,7 +2,7 @@
 <div class="card page-head">
 <div>
 <h1>Restore</h1>
-<p class="muted">These are steps to read. This page does not change any file.</p>
+<p class="muted">How to get your files back. This page changes no files.</p>
 </div>
 </div>
 <div class="grid-2 rs-page">
@@ -23,7 +23,7 @@
 {{if .FYMode}}{{range .Mirrors}}<p>The backup of {{.FY}} is in this folder: <code class="rs-path">{{.Path}}</code></p>
 {{end}}{{else}}<p>The backup is in this folder: <code class="rs-path">{{.MirrorPath}}</code></p>
 {{end}}<p>The old versions are in this folder: <code class="rs-path">{{.OlderCopies}}</code></p>
-<p class="rs-info">Each folder there has the date and time of one backup in its name. It holds only the files that this backup changed or deleted, as they were before. It is not a full copy. AAM Backup removes the folders that are older than {{.RetentionDays}} days.</p>
+<p class="rs-info">Earlier copies of changed or deleted files. Each folder name has the date and time of one backup. AAM Backup keeps them for {{.RetentionDays}} days.</p>
 </section>
 {{end}}<section id="cloud-restore" class="card" aria-labelledby="cloud-restore-title">
 <div class="rs-head"><span class="dash-tile"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 18H6a4 4 0 0 1-.5-8 6 6 0 0 1 11.600-1A4.500 4.500 0 0 1 17 18M12 20v-8M9 15l3-3 3 3"/></svg></span><h2 id="cloud-restore-title">Restore From Cloud</h2></div>

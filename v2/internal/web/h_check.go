@@ -36,7 +36,7 @@ type checkRow struct {
 }
 
 // checkNames are the names the page shows for the ids of the check groups. An id that is not here is shown as it is.
-var checkNames = map[string]string{"mail": "Email", "nas": "NAS", "gcs": "Cloud"}
+var checkNames = map[string]string{"mail": "Email", "nas": "NAS", "gcs": "Cloud", "config": "Settings"}
 
 // checkWord is the word and the chip class (ok, warn, bad or idle) of a check state.
 func checkWord(state string) (word, chip string) {
@@ -119,7 +119,11 @@ func checkHandler(d ServerDeps, event, heading string, cooldown time.Duration,
 			action = auditTestMail
 		}
 		audit(r.Context(), d.Store, log, actorOf(r), action, "", nil)
-		page := checkPage{layoutData: layoutFor(r.Context(), heading), Heading: heading}
+		pageHeading := heading
+		if event == "check_now" {
+			pageHeading = "Connection Check"
+		}
+		page := checkPage{layoutData: layoutFor(r.Context(), pageHeading), Heading: pageHeading}
 		for _, c := range results {
 			row := checkRow{ID: c.ID, State: string(c.State), Message: c.Message, Fix: c.Fix, Name: c.ID}
 			if n, ok := checkNames[c.ID]; ok {

@@ -482,7 +482,7 @@ func runPageOf(run store.Run, facts runFactsFor) runPage {
 			}
 		}
 		if dj.LockedCount > 0 || len(dj.LockedPaths) > 0 {
-			page.Locked = []kv{{"Number of files", strconv.FormatInt(dj.LockedCount, 10)}}
+			page.Locked = []kv{{"Number Of Files", strconv.FormatInt(dj.LockedCount, 10)}}
 			shown := dj.LockedPaths
 			if len(shown) > LockedPathsCap {
 				page.LockedMore = len(shown) - LockedPathsCap
@@ -559,9 +559,9 @@ func helpFor(run store.Run, dj runJSON, readable bool) *faultView {
 		return &faultView{
 			Title: "Check Found Differences",
 			What:  what,
-			Risk:  "The backup has the files of the last good backup. AAM Backup copies the different files again in the next backup.",
+			Risk:  "These files can be wrong in the backup. AAM Backup checked all other files and they are correct.",
 			Steps: []string{
-				"Do nothing now.",
+				"AAM Backup copies and checks these files again in the next backup.",
 				"If the next backup also shows differences, Contact Support.",
 			},
 		}

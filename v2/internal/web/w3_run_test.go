@@ -65,7 +65,7 @@ func TestW3RunDetailHelpTexts(t *testing.T) {
 	b := hstGet(t, e, fmt.Sprintf("/runs/%d", skipped)).Body.String()
 	hstWantContains(t, b, "Some Files Were Skipped", "open in a program", "Close the files at the end of the day.", "Contact Support", "Ledger.xlsx", "Cash.xls")
 	b = hstGet(t, e, fmt.Sprintf("/runs/%d", diff)).Body.String()
-	hstWantContains(t, b, "Check Found Differences", "3 files are different.", "Do nothing now.", "last good backup")
+	hstWantContains(t, b, "Check Found Differences", "3 files are different.", "AAM Backup copies and checks these files again in the next backup.", "These files can be wrong in the backup.")
 }
 
 func TestW3RunDetailFilesCopiedAndDeleted(t *testing.T) {
