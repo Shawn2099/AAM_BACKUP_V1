@@ -46,6 +46,7 @@ func routeTable(d ServerDeps) []route {
 		{Pattern: "POST /report-email/{kind}", Access: accessViewer, Handler: reportEmailPostHandler(d)},
 
 		{Pattern: "GET /account", Access: accessAccount, Handler: accountPageHandler()},
+		{Pattern: "POST /account/theme", Access: accessAccount, Handler: themePostHandler()},
 		{Pattern: "POST /account/password", Access: accessAccount, Handler: accountPasswordHandler(d, login)},
 
 		{Pattern: "GET /status", Access: accessViewer, Handler: statusHandler(d)},            // M5-C09

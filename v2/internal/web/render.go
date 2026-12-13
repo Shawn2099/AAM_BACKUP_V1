@@ -107,9 +107,9 @@ func navFor(role string) []navItem {
 			{"Dashboard", "/status"},
 			{"Backup History", "/runs"},
 			{"Restore", "/restore"},
+			{"Settings", "/settings"},
 			{"Users", "/users"},
 			{"Audit Trail", "/audit"},
-			{"Settings", "/settings"},
 		}
 	}
 	return nil
@@ -136,7 +136,7 @@ func renderPage(page string, data any) ([]byte, error) {
 func writeHTMLPage(w http.ResponseWriter, status int, body []byte) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	_, _ = w.Write(body)
+	_, _ = w.Write(applyTheme(body, themeOf(w)))
 }
 
 // messageData is the data of message.html: the shared notice and error page (17 s6.3).

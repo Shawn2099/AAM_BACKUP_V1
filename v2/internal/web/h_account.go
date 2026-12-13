@@ -18,11 +18,12 @@ type accountPage struct {
 	Notice     string
 	Error      string
 	Field      string // the input that Error is about
+	Theme      string // the saved colour theme: "light", "dark" or "" (same as the computer)
 }
 
 func renderAccount(w http.ResponseWriter, r *http.Request, status int, notice, errText string) {
 	c, _ := claimsOf(r.Context())
-	page := accountPage{layoutData: layoutFor(r.Context(), "Account"), MustChange: c.MustChange, Notice: notice, Error: errText, Field: fieldOf(errText, "new")}
+	page := accountPage{layoutData: layoutFor(r.Context(), "Account"), MustChange: c.MustChange, Notice: notice, Error: errText, Field: fieldOf(errText, "new"), Theme: themeFromCookie(r)}
 	if c.MustChange {
 		page.Nav = nil
 	}
@@ -39,6 +40,9 @@ func accountPageHandler() http.Handler {
 		notice := ""
 		if r.URL.Query().Get("why") == "notdone" {
 			notice = "AAM Backup did not do the action. Change your password first."
+		}
+		if r.URL.Query().Get("done") == "theme" {
+			notice = "Saved. AAM Backup shows the pages in the colours you chose."
 		}
 		renderAccount(w, r, http.StatusOK, notice, "")
 	})

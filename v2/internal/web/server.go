@@ -385,7 +385,7 @@ func (t *trackingWriter) Unwrap() http.ResponseWriter {
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		setSecurityHeaders(w.Header(), r.URL.Path)
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(withTheme(w, r), r)
 	})
 }
 

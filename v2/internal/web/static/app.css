@@ -127,7 +127,7 @@ small, .hint, footer { font-size: max(15px, 0.9rem); }
 .top nav a[aria-current="page"] { color: var(--fg); font-weight: 600; border-bottom-color: var(--fg); }
 .logout { margin: 0 0 0 auto; }
 .logout button { gap: 6px; padding: 0 12px; font-size: 0.942rem; font-weight: 500; }
-@media (max-width: 1023px) { .top { padding: 4px 16px; } .top nav a { padding: 0 8px; } }
+@media (max-width: 1023px) { .top { padding: 4px 16px; } .top nav { flex-wrap: wrap; overflow-x: visible; justify-content: flex-start; } .top nav a { padding: 0 8px; } }
 @media (min-width: 1024px) { .top nav { order: 0; width: auto; overflow-x: visible; gap: 0 4px; } .logout { margin: 0; } }
 
 /* ---- cards and layout ---- */
@@ -583,3 +583,89 @@ table.audit td.when { white-space: nowrap; }
 .add-user { margin-left: 0; margin-right: auto; }
 @media (max-width: 639px) { table.runs .status-chip { white-space: normal; } table.runs.backups td { min-width: 0; } }
 @media (max-width: 759px) { .dash-week td.dash-empty { display: none; } }
+
+/* ================= W3 look (docs/ui/ZOHO_CASE_STUDY.md 6.5) =================
+   Every rule below is scoped to body.ui2. layout.html sets that class on every page except the Dashboard, so the
+   Dashboard keeps its colours, radius and shadow. Spacing tokens: 4 8 12 16 24 32 48 px. */
+:root { --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; }
+body.ui2 {
+  --bg: #f4f6f9;
+  --surface-2: #f4f6f9;
+  --fg: #14202e;
+  --muted: #4a5a6e;
+  --line: #d9e0e8;
+  --line-strong: #8493a6;
+  --accent: #1b4f8f;
+  --accent-fg: #ffffff;
+  --link: #1a56b0;
+  --ok: #0b6b3f;
+  --ok-bg: #e4f4ec;
+  --ok-line: #9fcab4;
+  --warn-fg: #7a3b00;
+  --warn-bg: #fff1cc;
+  --warn-line: #e3c36f;
+  --error: #b3261e;
+  --error-bg: #fdecea;
+  --error-line: #e8aaa5;
+  --run: #1a56b0;
+  --run-bg: #e8f0fc;
+  --run-line: #a9c2ea;
+  --step-bg: #fff8e1;
+  --shadow: 0 1px 2px rgba(16, 32, 52, 0.06);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) body.ui2 {
+    --bg: #11161c; --surface: #1a2129; --surface-2: #232c36; --fg: #e7ecf1; --muted: #a9b6c4;
+    --line: #33404d; --line-strong: #6d7c8e; --accent: #7fb2ec; --accent-fg: #0d1216; --link: #8fbdf0;
+    --ok: #7fd3a0; --ok-bg: #10301f; --ok-line: #25583a; --warn-fg: #f5cf72; --warn-bg: #37290a; --warn-line: #6b5518;
+    --error: #ff9a95; --error-bg: #3a1816; --error-line: #6e2c30; --run: #8fbdf0; --run-bg: #13263d; --run-line: #2b4c74;
+    --step-bg: #2a2412; --shadow: none;
+  }
+}
+:root[data-theme="dark"] body.ui2 {
+  --bg: #11161c; --surface: #1a2129; --surface-2: #232c36; --fg: #e7ecf1; --muted: #a9b6c4;
+  --line: #33404d; --line-strong: #6d7c8e; --accent: #7fb2ec; --accent-fg: #0d1216; --link: #8fbdf0;
+  --ok: #7fd3a0; --ok-bg: #10301f; --ok-line: #25583a; --warn-fg: #f5cf72; --warn-bg: #37290a; --warn-line: #6b5518;
+  --error: #ff9a95; --error-bg: #3a1816; --error-line: #6e2c30; --run: #8fbdf0; --run-bg: #13263d; --run-line: #2b4c74;
+  --step-bg: #2a2412; --shadow: none;
+}
+body.ui2 .card, body.ui2 .prompt, body.ui2 .settings-page section { border-radius: 12px; }
+body.ui2 .table-wrap, body.ui2 .fact-cards > div { box-shadow: var(--shadow); }
+body.ui2 .top nav a[aria-current="page"] { border-bottom-color: var(--accent); }
+body.ui2 .history-filter a[aria-current="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+body.ui2 .msg-action a { background: var(--accent); }
+
+/* one banner per page: coloured left edge and an icon */
+body.ui2 .banner-icon { display: flex; align-items: center; gap: var(--s3); border-left-width: 5px; }
+body.ui2 .done, body.ui2 .error, body.ui2 .note { border-left-width: 5px; }
+body.ui2 .done { border-left-color: var(--ok); }
+body.ui2 .error { border-left-color: var(--error); }
+body.ui2 .note { border-left-color: var(--warn-fg); }
+body.ui2 .status-chip.wait { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-fg); }
+body.ui2 .status-chip.neutral { background: var(--surface-2); color: var(--muted); }
+
+/* page head sub-lines, cell sub-lines, hints under fields */
+.cell-sub { display: block; margin-top: var(--s1); color: var(--muted); font-size: max(15px, 0.9rem); white-space: normal; }
+table.backups td > div { min-width: 0; }
+.card.fault.warn-card { border-left-color: var(--warn-fg); }
+.run-now { margin-top: var(--s4); }
+.run-now p { margin: 0 0 var(--s2); }
+.fault ol { padding-left: 1.4rem; }
+body.ui2 details.file-list { margin: 0 0 24px; }
+.hint { margin: var(--s1) 0 0; color: var(--muted); }
+.auth-form .error { margin: var(--s2) 0 0; }
+.btn-danger { border-color: var(--error); color: var(--error); background: var(--surface); }
+.btn-danger:hover { background: var(--error-bg); }
+button.btn-danger { background: var(--surface); }
+.rs-page h3 { margin: 1.25rem 0 0.4rem; font-size: 1.06rem; }
+.rs-page h3.rs-sub { font-size: 1rem; color: var(--muted); }
+.theme-choice { display: flex; flex-direction: column; gap: var(--s2); margin: var(--s3) 0; }
+.theme-choice label { display: flex; align-items: center; gap: var(--s3); min-height: 44px; margin: 0; font-weight: 400; }
+.theme-choice input { width: 1.2rem; height: 1.2rem; margin: 0; flex: none; }
+.check-summary { margin: var(--s3) 0 0; font-weight: 600; }
+.confirm-note { margin: var(--s3) 0 0; }
+.confirm-form button.btn-danger-fill { background: var(--error); border-color: var(--error); color: #fff; }
+body.ui2 .done::before { content: "\2713\00a0"; }
+body.ui2 .error::before { content: "\2715\00a0"; }
+body.ui2 .note::before { content: "\0021\00a0"; font-weight: 700; }
+body.ui2 .restart-needed .done::before { content: none; }

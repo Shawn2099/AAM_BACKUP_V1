@@ -68,6 +68,7 @@ func srvSpecRoutes() []route {
 		{Pattern: "GET /report-email/{kind}", Access: accessViewer},
 		{Pattern: "POST /report-email/{kind}", Access: accessViewer},
 		{Pattern: "GET /account", Access: accessAccount},
+		{Pattern: "POST /account/theme", Access: accessAccount},
 		{Pattern: "POST /account/password", Access: accessAccount},
 		{Pattern: "GET /status", Access: accessViewer},
 		{Pattern: "GET /runs", Access: accessViewer},

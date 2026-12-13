@@ -825,9 +825,9 @@ func TestWEB706_StaticCSSAndNav(t *testing.T) {
 			{"Dashboard", "/status"},
 			{"Backup History", "/runs"},
 			{"Restore", "/restore"},
+			{"Settings", "/settings"},
 			{"Users", "/users"},
 			{"Audit Trail", "/audit"},
-			{"Settings", "/settings"},
 		}
 		cases := []struct {
 			name string
