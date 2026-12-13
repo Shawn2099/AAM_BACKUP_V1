@@ -24,7 +24,7 @@ func TestS1_AdvancedFoldOuts(t *testing.T) {
 			t.Errorf("field %q is not on the page", key)
 		}
 	}
-	for _, w := range []string{"Source Mode (Read Only)", "Weekly Check Nights (Read Only)", "Cloud: Sunday night", "NAS: Saturday night"} {
+	for _, w := range []string{"Backup Mode", "To change this, run the AAM Backup installer again.", "Weekly Check Nights", "Cloud: Sunday night", "NAS: Saturday night"} {
 		if !strings.Contains(body, w) {
 			t.Errorf("the page lacks %q", w)
 		}

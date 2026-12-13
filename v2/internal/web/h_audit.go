@@ -165,7 +165,8 @@ func auditActionText(e store.AuditEvent) string {
 	}
 	names := make([]string, 0, len(d.Keys))
 	for _, k := range d.Keys {
-		names = append(names, settingsPageWords(k))
+		name, _, _ := strings.Cut(settingsPageWords(k), " (") // a label ends in a hint in brackets: leave it out
+		names = append(names, name)
 	}
 	return "Changed the settings: " + strings.Join(names, ", ")
 }

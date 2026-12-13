@@ -217,6 +217,13 @@ func runRowOf(r store.Run) runRow {
 		row.Problem = "1 file skipped"
 	case d.LockedCount > 1:
 		row.Problem = fmt.Sprintf("%d files skipped", d.LockedCount)
+	case row.Result.Class == "ok" && r.Job == "backup" && r.FilesTransferred != nil && *r.FilesTransferred > 0:
+		// The same line as the dashboard row: what the good night did (W-18).
+		noun := " files copied"
+		if *r.FilesTransferred == 1 {
+			noun = " file copied"
+		}
+		row.Problem = faults.FormatCount(*r.FilesTransferred) + noun
 	}
 	return row
 }
@@ -266,6 +273,7 @@ type faultView struct {
 	What  string
 	Risk  string
 	Steps []string
+	Note  string // a plain line after the steps (no step number)
 }
 
 // runJSON is the part of detail_json the run detail shows (17 s6.9). Unknown fields are ignored.
@@ -543,11 +551,8 @@ func helpFor(run store.Run, dj runJSON, readable bool) *faultView {
 			Title: "Some Files Were Skipped",
 			What:  "AAM Backup could not read these files, often because a program had them open.",
 			Risk:  "All other files are safe in the backup. The skipped files are not up to date in the backup yet.",
-			Steps: []string{
-				"Close the program before the backup time.",
-				"AAM Backup copies the files in the next backup.",
-				"If the same files are skipped for 3 nights, AAM Backup sends an email with the steps.",
-			},
+			Steps: []string{"Close the program that has these files open before you leave the office."},
+			Note:  "AAM Backup copies them in the next backup. After 3 nights it sends an email.",
 		}
 	case status.CheckFailed, status.AuditFailed:
 		n := int64(0)
@@ -566,8 +571,12 @@ func helpFor(run store.Run, dj runJSON, readable bool) *faultView {
 		case n > 1:
 			what = fmt.Sprintf("After the copy, AAM Backup compared the backup with the files on the main server. %d files are different.", n)
 		}
+		title := "What The Daily Check Found"
+		if status.Status(run.Status) == status.AuditFailed {
+			title = "What The Weekly Check Found"
+		}
 		return &faultView{
-			Title: "Check Found Differences",
+			Title: title,
 			What:  what,
 			Risk:  "These files can be wrong in the backup. The other files that this backup copied are correct.",
 			Steps: []string{

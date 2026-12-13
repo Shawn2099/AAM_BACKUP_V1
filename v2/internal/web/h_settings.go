@@ -504,7 +504,6 @@ const (
 	hintHours    = "Choose from 1 to 23 hours. AAM Backup stops the backup when this time ends."
 	hintSchedule = "Choose how often. For \"Every Week\", also choose a day of the week. For \"Every Month\", also choose a day from 1 to 28. Then choose the start time (India time)."
 	hintListen   = "Type host:port."
-	hintRestart  = "Restart: a change works only after you restart AAM Backup."
 	hintBWLimit  = "Choose the fastest speed that AAM Backup may use to send data. \"No Limit\" means no speed limit. A value that you set in the file by hand stays in the list."
 )
 
@@ -706,12 +705,7 @@ func init() {
 		for fi := range settingGroupTable[gi].Fields {
 			f := &settingGroupTable[gi].Fields[fi]
 			if settingsRestartKeys[f.Key] {
-				f.Restart = true
-				if f.Hint == "" {
-					f.Hint = hintRestart
-				} else {
-					f.Hint += " " + hintRestart
-				}
+				f.Restart = true // the page shows a small "Restart" mark by the label, not a sentence under every field
 			}
 		}
 	}
@@ -774,6 +768,7 @@ type settingsFieldView struct {
 	Value    string
 	Checked  bool
 	Problems []string
+	Restart  bool // a change works only after a restart: the page marks the label
 	Flag     bool // a warning is about this field: a small marker, the sentence is in the list at the top
 	Min      string
 	Max      string
@@ -816,14 +811,15 @@ var settingsAdvancedKeys = map[string]bool{
 
 // settingsGroupView is one section of the page.
 type settingsGroupView struct {
-	ID       string
-	Title    string
-	Note     string
-	Facts    []kv // read-only facts of the section
-	Fields   []settingsFieldView
-	Advanced []settingsFieldView // inside the fold-out
-	Open     bool                // the fold-out holds a field with a problem or a warning
-	Marked   bool                // a field of the group has a problem or a warning
+	ID        string
+	Title     string
+	Note      string
+	Facts     []kv   // read-only facts of the section
+	FactsNote string // a muted line under the facts
+	Fields    []settingsFieldView
+	Advanced  []settingsFieldView // inside the fold-out
+	Open      bool                // the fold-out holds a field with a problem or a warning
+	Marked    bool                // a field of the group has a problem or a warning
 }
 
 // settingsFacts are the read-only facts of the section id: the source mode, and the night of the weekly check
@@ -833,9 +829,9 @@ func settingsFacts(id string, c *config.Config, now time.Time) []kv {
 	case "source":
 		switch c.Source.Mode {
 		case fy.ModeFY:
-			return []kv{{Label: "Source Mode (Read Only)", Value: "Financial-Year Folders"}}
+			return []kv{{Label: "Backup Mode", Value: "Financial-Year Folders"}}
 		case fy.ModeWholeDrive:
-			return []kv{{Label: "Source Mode (Read Only)", Value: "Whole Drive"}}
+			return []kv{{Label: "Backup Mode", Value: "Whole Drive"}}
 		}
 	case "jobs":
 		var nights []string
@@ -855,7 +851,7 @@ func settingsFacts(id string, c *config.Config, now time.Time) []kv {
 		}
 		add("cloud", "Cloud", c.Cloud.Schedule)
 		if len(nights) > 0 {
-			return []kv{{Label: "Weekly Check Nights (Read Only)", Value: strings.Join(nights, " · ")}}
+			return []kv{{Label: "Weekly Check Nights", Value: strings.Join(nights, " · ")}}
 		}
 	}
 	return nil
@@ -1478,12 +1474,15 @@ func renderSettings(w http.ResponseWriter, d ServerDeps, status int, cfg *config
 	stored := settingsValues(cfg)
 	for _, g := range settingGroupTable {
 		gv := settingsGroupView{ID: g.ID, Title: g.Title, Note: g.Note, Facts: settingsFacts(g.ID, cfg, now)}
+		if g.ID == "source" && len(gv.Facts) > 0 {
+			gv.FactsNote = "To change this, run the AAM Backup installer again."
+		}
 		for _, f := range g.Fields {
 			if !f.visible(cfg) {
 				continue
 			}
 			fv := settingsFieldView{Key: f.Key, Label: f.Label, Hint: f.Hint, Kind: f.Kind,
-				Problems: v.problems[f.Key], Flag: v.fieldWarn[f.Key], Min: f.Min, Max: f.Max, Step: f.Step,
+				Problems: v.problems[f.Key], Restart: f.Restart, Flag: v.fieldWarn[f.Key], Min: f.Min, Max: f.Max, Step: f.Step,
 				InputType: f.InputType, Pattern: f.Pattern, MaxLen: f.MaxLen, Required: f.Required, Placeholder: f.Placeholder}
 			val := v.vals[f.Key]
 			switch f.Kind {

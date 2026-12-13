@@ -708,3 +708,10 @@ body.ui2 .settings-page .look-list::before { content: none; }
   .settings-page .save-bar p { display: none; }
   .fact-cards { grid-template-columns: 1fr 1fr; }
 }
+
+/* Daily-use review fixes (W-10, W-17, W-19). */
+@media (max-width: 639px) { .dash-recent .dash-sep { display: none; } .dash-recent .dash-res { flex-basis: 100%; } }
+.history-filter a[href$="only=problems"] { margin-left: 0.75rem; }
+.field-restart { margin-left: 0.5rem; vertical-align: middle; }
+.btn-link.remove-user { color: var(--error); }
+.btn-link.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }

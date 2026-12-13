@@ -1,9 +1,11 @@
 {{define "body"}}
 <div class="settings-page">
 <div class="card page-head">
+<div>
 <h1>Settings</h1>
-</div>
 <p class="muted">AAM Backup saves the settings only when every field is correct.</p>
+</div>
+</div>
 {{if .Notice}}{{if .NoticeRestart}}<div class="restart-needed">
 {{end}}<p class="done" role="status">{{.Notice}}{{if .NoticeRestart}} <a href="#restart">Go To Restart</a>{{end}}</p>
 {{if .NoticeRestart}}<form method="post" action="/settings/restart" class="inline-restart">
@@ -25,7 +27,8 @@
 <h3 id="g-{{.ID}}-title"{{if eq .Title $sec.Title}} class="visually-hidden"{{end}}>{{.Title}}</h3>
 {{if .Note}}<p class="muted">{{.Note}}</p>
 {{end}}{{if .Facts}}<dl class="facts">{{range .Facts}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>
-{{end}}{{if .Fields}}<div class="grid-2">
+{{if .FactsNote}}<p class="muted">{{.FactsNote}}</p>
+{{end}}{{end}}{{if .Fields}}<div class="grid-2">
 {{range .Fields}}{{template "setting" .}}{{end}}</div>
 {{end}}{{if .Advanced}}<details{{if .Open}} open{{end}}>
 <summary>Advanced Settings</summary>
@@ -97,7 +100,7 @@
 </div>
 {{end}}
 {{define "setting"}}<div class="field" id="field-{{.Key}}">
-{{if eq .Kind "check"}}<label class="check" for="f-{{.Key}}"><input id="f-{{.Key}}" type="checkbox" name="{{.Key}}" value="on"{{if .Checked}} checked{{end}}> {{.Label}}</label>
+{{if eq .Kind "check"}}<label class="check" for="f-{{.Key}}"><input id="f-{{.Key}}" type="checkbox" name="{{.Key}}" value="on"{{if .Checked}} checked{{end}}> {{.Label}}</label>{{if .Restart}} <span class="status-chip field-restart">Restart</span>{{end}}
 {{else if eq .Kind "schedule"}}<span class="label" id="f-{{.Key}}-label">{{.Label}}</span>
 <div class="sched" role="group" aria-labelledby="f-{{.Key}}-label">
 <div class="sched-part"><label for="f-{{.Key}}-kind">How Often</label>
@@ -111,7 +114,7 @@
 <div class="sched-part sched-time"><label for="f-{{.Key}}-minute">Minute</label>
 <select id="f-{{.Key}}-minute" name="{{.Key}}.minute">{{range .Sched.Minutes}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
 </div>
-{{else}}<label for="f-{{.Key}}">{{.Label}}</label>
+{{else}}<label for="f-{{.Key}}">{{.Label}}</label>{{if .Restart}} <span class="status-chip field-restart">Restart</span>{{end}}
 {{if eq .Kind "lines"}}<textarea id="f-{{.Key}}" name="{{.Key}}" rows="3">{{.Value}}</textarea>
 {{else if eq .Kind "select"}}<select id="f-{{.Key}}" name="{{.Key}}">{{range .Options}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
 {{else}}<input id="f-{{.Key}}" type="text"{{if .InputType}} inputmode="{{.InputType}}" autocapitalize="none" spellcheck="false"{{end}} name="{{.Key}}" value="{{.Value}}"{{if .Pattern}} pattern="{{.Pattern}}"{{end}}{{if .MaxLen}} maxlength="{{.MaxLen}}"{{end}}{{if .Required}} required{{end}}{{if .Placeholder}} placeholder="{{.Placeholder}}"{{end}}>

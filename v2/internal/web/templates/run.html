@@ -54,7 +54,8 @@
 <ol>
 {{range .Help.Steps}}<li>{{.}}</li>
 {{end}}</ol>
-</section>
+{{if .Help.Note}}<p class="fault-text">{{.Help.Note}}</p>
+{{end}}</section>
 {{else if .RunNow}}<section class="card fault" aria-label="Run Backup Now">
 {{template "runnow" .}}</section>
 {{end}}{{if .Unreadable}}<p class="error" role="alert">AAM Backup could not read the details of this backup.</p>

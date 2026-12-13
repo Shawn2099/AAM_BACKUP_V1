@@ -4,6 +4,7 @@
 <h1>Users</h1>
 <p class="muted">Users can see the Dashboard, Backup History and Reports. They can press Run Backup Now and Verify Now, and make decisions. Only the Admin can change settings, users and restore files.</p>
 </div>
+<a class="btn-link btn-primary" href="#add-title">Add User</a>
 </div>
 {{if .Notice}}<p class="done" role="status">{{.Notice}}</p>
 {{end}}{{if and .Error (not .Field)}}<p class="error" role="alert">{{.Error}}</p>
@@ -19,7 +20,7 @@
 <td>{{.LastLogin}}</td>
 <td><span class="actions"><a class="btn-link" href="/users/{{.ID}}/rename" aria-label="Rename {{.Name}}">Rename</a>{{if not .Admin}}
 <a class="btn-link" href="/users/{{.ID}}/reset" aria-label="Reset the password of {{.Name}}">Reset Password</a>
-<a class="btn-link" href="/users/{{.ID}}/remove" aria-label="Remove {{.Name}}">Remove User</a>{{end}}</span></td>
+<a class="btn-link remove-user" href="/users/{{.ID}}/remove" aria-label="Remove {{.Name}}">Remove User</a>{{end}}</span></td>
 </tr>
 {{end}}</tbody>
 </table>

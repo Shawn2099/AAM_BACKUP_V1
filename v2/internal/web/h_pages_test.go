@@ -282,7 +282,7 @@ func TestWEB713_RestoreFYMode(t *testing.T) {
 		"AAM Backup keeps them for 45 days.",
 		"Earlier copies of changed or deleted files.",
 		"Do not replace the files on the main server before you check the copies.",
-		"Restore From Cloud",
+		"Restore A Whole Year (NAS Or Cloud)",
 		`C:\Restored\`,
 		"AAM Backup does not overwrite any file",
 		"To restore one file or an older version of a file, contact support.",
@@ -312,7 +312,7 @@ func TestWEB715_RestoreNASOff(t *testing.T) {
 	e := hdEnv(t, pgConfig(t, "fy", "", 0), srvNow)
 	body := pgRestore(t, e)
 	hstWantAbsent(t, body, "Mirror", "Older copies", "_versions", "Folders older than")
-	hstWantContains(t, body, "Restore From Cloud", `C:\Restored\`)
+	hstWantContains(t, body, "Restore A Whole Year (NAS Or Cloud)", `C:\Restored\`)
 	pgWantNoForm(t, body)
 }
 

@@ -138,9 +138,13 @@ func TestU1_PageControls(t *testing.T) {
 			t.Errorf("no plain hint under %s", fieldKey)
 		}
 	}
-	// The proxy needs a restart: its hint says so.
-	if !regexp.MustCompile(`(?s)name="network.proxy".*?<p class="hint">[^<]*restart`).MatchString(body) {
+	// The proxy needs a restart: its label carries the small Restart mark, and the long sentence is not repeated
+	// under the field (daily-use review W-19).
+	if !regexp.MustCompile(`(?s)<label for="f-network.proxy">[^<]*</label> <span class="status-chip field-restart">Restart</span>`).MatchString(body) {
 		t.Errorf("the proxy field does not say a restart is needed")
+	}
+	if strings.Contains(body, "a change works only after you restart AAM Backup") {
+		t.Errorf("the restart sentence is still under the fields")
 	}
 	// No script anywhere (the dashboard CSP allows none).
 	if strings.Contains(strings.ToLower(body), "<script") || strings.Contains(strings.ToLower(body), " on") && regexp.MustCompile(`(?i)\son[a-z]+=`).MatchString(body) {
