@@ -5,7 +5,6 @@ package web
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"aam/internal/config"
@@ -123,14 +122,15 @@ func PrepareDecision(ctx context.Context, d Deps, r DecisionRequest) (PreparedDe
 	}
 }
 
-// destAddress is " (gs://bucket/prefix)" or " (\\server\share)" of a destination, or "" when not known.
+// destAddress is " (the bucket name)" or " (\\server\share)" of a destination, or "" when not known. A User never sees
+// a gs:// address (B-13); the office knows the NAS path.
 func destAddress(cfg *config.Config, target string) string {
 	switch {
 	case cfg == nil:
 	case target == "nas" && cfg.NAS != nil && cfg.NAS.Path != "":
 		return " (" + cfg.NAS.Path + ")"
 	case target == "cloud" && cfg.Cloud.Bucket != "":
-		return " (gs://" + strings.TrimSuffix(cfg.Cloud.Bucket+"/"+cfg.Cloud.Prefix, "/") + ")"
+		return " (the bucket " + cfg.Cloud.Bucket + ")"
 	}
 	return ""
 }

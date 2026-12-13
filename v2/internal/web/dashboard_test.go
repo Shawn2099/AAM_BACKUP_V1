@@ -147,7 +147,7 @@ func dsStates() []dsState {
 				attSet(d.t, d.env, store.KeyFYState("nas", "FY25-26"), string(fy.StateHeld))
 				attSet(d.t, d.env, store.KeyFinalDeadline("nas", "FY25-26"), "2026-12-31")
 			}},
-		{name: "d08_old_year_held", now: dsApril, want: []string{"Try For 7 More Days", "Accept And Stop Backing Up This Folder"},
+		{name: "d08_old_year_held", now: dsApril, want: []string{"Try For 7 More Days", "Stop Backing Up This Folder (Keep The Backup)"},
 			headline: headSomeNot, seed: func(d dsEnv) {
 				d.good(3, 1, []string{"FY27-28"}, both...)
 				d.run("nas", "FY26-27", "FAILED", "fault", "AAM-NAS-01", d.at(1, 20), "")
@@ -168,7 +168,7 @@ func dsStates() []dsState {
 				Detail: `{"first_upload":{"bytes_done":1073741824,"bytes_total":4294967296}}`,
 			}})
 		}},
-		{name: "d11_nas_off", nas: "off", headline: headSafeOne, want: []string{`<div class="group off">`, `dash-wire none`},
+		{name: "d11_nas_off", nas: "off", headline: headSafeOne, want: []string{`<div class="group off">`, `dash-wire none`, "The NAS backup is turned off in Settings."},
 			seed: allGood},
 		{name: "x1_no_nas", noNAS: true, headline: headSafeOne, want: []string{"The NAS is not set up."},
 			seed: func(d dsEnv) { d.good(3, 1, y, "cloud") }},
@@ -181,13 +181,14 @@ func dsStates() []dsState {
 			want: []string{"Manual Only", "Not Planned", "dash-wire manual"}, seed: allGood},
 		{name: "d12_whole_folder", mode: "whole_drive", headline: headSafeTwo, want: []string{"Whole Folder", "dash-n1"},
 			seed: func(d dsEnv) { d.good(3, 1, []string{""}, both...) }},
-		{name: "d13_files_skipped", headline: headSomeNot, want: []string{"Needs Action"}, seed: func(d dsEnv) {
+		{name: "d13_files_skipped", headline: headSomeNot, want: []string{"Needs Action", "Some Files Skipped",
+		"could not read the files in the list below on 3 or more nights in a row", "Files were skipped on 3 or more nights in a row.", `>Note<`}, seed: func(d dsEnv) {
 			d.good(3, 2, y, both...)
 			d.good(1, 1, y, "cloud")
 			d.run("nas", "FY26-27", "SKIPPED_FILES", "", "", d.at(1, 20), `{"locked_count":2,"locked_paths":["D:\\Accounts\\FY26-27\\books.dat","D:\\Accounts\\FY26-27\\tally.tsf"]}`)
 			d.incident("AAM-LCK-01", "nas", "FY26-27", "", `{"count":"1","days":"3","paths":"D:\\Accounts\\FY26-27\\books.dat"}`)
 		}},
-		{name: "d14_email_broken", headline: headSafeTwo, want: []string{"could not send email"}, seed: func(d dsEnv) {
+		{name: "d14_email_broken", headline: headSafeTwo, want: []string{"could not send email", "nobody gets the alert and report emails", "Your backups work. Read the message above."}, seed: func(d dsEnv) {
 			allGood(d)
 			attSet(d.t, d.env, store.KeyMailBanner, `{"code":"AAM-MAIL-02","since":"2026-11-17T08:00:00Z"}`)
 		}},
@@ -216,7 +217,8 @@ func dsStates() []dsState {
 				d.incident("AAM-DST-11", "nas", "FY26-27", "",
 					`{"free":"2.0 GiB","needed":"5.0 GiB","fy":"FY26-27"}`)
 			}},
-		{name: "d20_check_differences", headline: headSomeNot, seed: func(d dsEnv) {
+		{name: "d20_check_differences", headline: headAttention, want: []string{"Needs Attention", "Last good backup",
+		"Copied. The daily check found differences. The weekly check corrects them."}, seed: func(d dsEnv) {
 			d.good(3, 2, y, both...)
 			d.good(1, 1, y, "cloud")
 			d.run("nas", "FY26-27", "CHECK_FAILED", "differences", "", d.at(1, 20), "")

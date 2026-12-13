@@ -38,6 +38,9 @@ type Prompt struct {
 	FY      string
 	Heading string   // fault title
 	Lines   []string // the numbers and notes
+	// SupportLines are facts only the Admin and support read (the marker of a destination): the dashboard puts
+	// them in a "For Support" fold-out that a User does not get (B-13).
+	SupportLines []string
 	Steps   []string // faults.Render steps
 	Buttons []Button
 	Fault   string // the fault code that What and Risk come from
@@ -185,7 +188,7 @@ func adoptPrompts(in PromptInput, inc store.Incident) []Prompt {
 	p.Code = "P2"
 	p.Steps = renderSteps(inc.FaultCode, in, inc.Target, "", nil)
 	if marker := seenMarker(row.DetailJSON); marker != "" {
-		p.Lines = []string{"AAM Backup found this marker on the destination: " + marker}
+		p.SupportLines = []string{"AAM Backup found this marker on the destination: " + marker}
 	}
 	if inc.FaultCode == faults.CodeDST10 {
 		// A destination with files and no marker: support approves it on the command line, never a button (P283).
@@ -261,7 +264,7 @@ func changedPrompts(in PromptInput, inc store.Incident, prev fy.FY) []Prompt {
 func lockedPrompts(in PromptInput, inc store.Incident) []Prompt {
 	p := Prompt{
 		Code: "P7", Target: inc.Target, FY: inc.FY, Heading: faultTitle(inc.FaultCode),
-		Steps: []string{"Close the program that keeps this file open before the next backup."},
+		Steps: []string{"Close the program that has this file open (for example Tally or Excel) before you leave the office. AAM Backup copies the file in the next backup."},
 	}
 	v := incidentVars(in, inc)
 	if v["paths"] != "" {
@@ -307,7 +310,7 @@ func heldPrompts(in PromptInput, prev fy.FY) []Prompt {
 		}
 		p.Buttons = []Button{
 			{Text: "Try For 7 More Days", Kind: runner.KindExtendFinal, Target: target, FY: name},
-			{Text: "Accept And Stop Backing Up This Folder", Kind: runner.KindRetireFolder, Target: target, FY: name},
+			{Text: "Stop Backing Up This Folder (Keep The Backup)", Kind: runner.KindRetireFolder, Target: target, FY: name},
 		}
 		vars := map[string]string{"target": faults.TargetPhrase(target), "fy": name,
 			"deadline": in.Settings[store.KeyFinalDeadline(target, name)]}

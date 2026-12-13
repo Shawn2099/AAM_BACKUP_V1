@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/url"
 	"sort"
+	"strings"
 	"time"
 
 	"aam/internal/buildinfo"
@@ -196,15 +197,21 @@ func buildHeroFY(in heroFYInput) heroFYResult {
 // incidentTitle is the line of an open-problem row: the fault title, else the incident class, with the
 // destination when the incident names one.
 func incidentTitle(inc store.Incident) string {
+	title := incidentTitleBare(inc)
+	if inc.Target != "" {
+		title += " (" + destName(inc.Target) + ")"
+	}
+	return title
+}
+
+// incidentTitleBare is incidentTitle without the destination, for a line that already sits in its card.
+func incidentTitleBare(inc store.Incident) string {
 	title := inc.Class
 	if f, ok := faults.Lookup(inc.FaultCode); ok && f.Title != "" {
 		title = f.Title
 	}
 	if title == "" {
 		title = "see Backup History"
-	}
-	if inc.Target != "" {
-		title += " (" + destName(inc.Target) + ")"
 	}
 	return title
 }
@@ -294,10 +301,14 @@ func evalRow(now time.Time, sc scope, runs []store.Run, firstUpload, held bool, 
 	var res rowResult
 	if good != nil {
 		age := now.Sub(*good.StartedAt)
+		last := "Last backup"
+		if nt := newestTerminal(sc, runs); nt != nil && nt.ID != good.ID {
+			last = "Last good backup" // a newer backup ran, but it was not good: the age counts from the good one
+		}
 		if opt.manual {
-			res.dataAge = fmt.Sprintf("Last backup %s ago (this destination runs only when you press Run Backup Now)", ageWords(age))
+			res.dataAge = fmt.Sprintf("%s %s ago (this destination runs only when you press Run Backup Now)", last, ageWords(age))
 		} else {
-			res.dataAge = fmt.Sprintf("Last backup %s ago (AAM Backup backs up every %s)", ageWords(age), ageWords(period))
+			res.dataAge = fmt.Sprintf("%s %s ago (AAM Backup backs up every %s)", last, ageWords(age), ageWords(period))
 		}
 	}
 
@@ -320,9 +331,16 @@ func evalRow(now time.Time, sc scope, runs []store.Run, firstUpload, held bool, 
 	}
 	// Rule 4: overdue. Age is measured from the started_at of the latest good row.
 	age := now.Sub(*good.StartedAt)
+	// A copy whose daily check found differences did copy the files (the weekly check corrects the rest): it
+	// is a recent backup for this rule, not a missing one. The age of the last good backup stays as it is.
+	fresh := age
+	if nt := newestTerminal(sc, runs); nt != nil && nt.StartedAt != nil && checkFoundDifferences(*nt) && nt.StartedAt.After(*good.StartedAt) {
+		fresh = now.Sub(*nt.StartedAt)
+	}
 	// A manual destination has no period, so it is never overdue (#47); an old copy is a reminder below.
-	if !opt.manual && age > period+maxH+OverdueGrace {
-		res.colour, res.text = ColourRed, "Not backed up for "+ageWords(age)
+	if !opt.manual && fresh > period+maxH+OverdueGrace {
+		res.colour, res.text = ColourRed, "Not backed up for "+ageWords(age)+
+			". Make sure that the main server stays on at night. Then press Run Backup Now."
 		return res
 	}
 	// Rules 5 and 6: category of the newest terminal row.
@@ -330,6 +348,11 @@ func evalRow(now time.Time, sc scope, runs []store.Run, firstUpload, held bool, 
 		d := parseDetail(nt.DetailJSON)
 		switch status.Category(status.Status(nt.Status)) {
 		case status.CatAction:
+			if checkFoundDifferences(*nt) {
+				// The copy worked; the weekly check corrects the differences by itself ("Do nothing"): amber, not red.
+				res.colour, res.text = ColourAmber, "Copied. The daily check found differences. The weekly check corrects them."
+				return res
+			}
 			res.colour, res.text = ColourRed, failureText(*nt, d)
 			return res
 		case status.CatAttention:
@@ -394,6 +417,10 @@ func applyIncidents(colour Colour, target, rowFY string, incs []store.Incident, 
 		}
 		switch inc.Kind {
 		case "ACTION":
+			if inc.FaultCode == faults.CodeCHK01 {
+				colour = worseColour(colour, ColourAmber) // "Do nothing": the weekly check corrects it
+				continue
+			}
 			colour = worseColour(colour, ColourRed)
 		case "WARNING":
 			colour = worseColour(colour, ColourAmber)
@@ -408,13 +435,22 @@ func raiseRow(res *rowResult, target, rowFY string, incs []store.Incident, match
 	was := res.colour
 	res.colour = applyIncidents(was, target, rowFY, incs, matched)
 	res.byIncident = res.colour == ColourRed && was != ColourRed
+	if res.byIncident && res.text != "Safe" {
+		// The card is red because of an open problem, while the row is one night. Say why, in one line (D2).
+		for _, inc := range incs {
+			if inc.FaultCode == faults.CodeLCK01 && applyIncidents(was, target, rowFY, []store.Incident{inc}, nil) == ColourRed {
+				res.text = strings.TrimSuffix(res.text, ".") + ". Files were skipped on 3 or more nights in a row."
+				break
+			}
+		}
+	}
 	if res.colour == was || res.text != "Safe" {
 		return
 	}
 	for i, inc := range incs {
 		one := incs[i : i+1]
 		if applyIncidents(was, target, rowFY, one, nil) == res.colour {
-			res.text = "Open problem: " + incidentTitle(inc)
+			res.text = "Open problem: " + incidentTitleBare(inc)
 			return
 		}
 	}
@@ -601,7 +637,22 @@ func runLabel(r store.Run, d runDetail) string {
 	if r.StatusReason != nil {
 		reason = *r.StatusReason
 	}
+	if status.Status(r.Status) == status.Partial && reason == "time_limit" {
+		return "Not complete: the backup ran out of time. It continues in the next backup."
+	}
 	return status.Label(status.Status(r.Status), reason, int(d.LockedCount))
+}
+
+// checkFoundDifferences reports a daily check that found differences (AAM-CHK-01) after a good copy. A check that
+// did not run (AAM-CHK-02, reason could_not_check) is not one: it stays as it is.
+func checkFoundDifferences(r store.Run) bool {
+	if status.Status(r.Status) != status.CheckFailed {
+		return false
+	}
+	if r.FaultCode != nil && *r.FaultCode == faults.CodeCHK02 {
+		return false
+	}
+	return r.StatusReason == nil || *r.StatusReason != "could_not_check"
 }
 
 // failureText is "<status label>: <fault title>" for an action row; the label alone when the row has no

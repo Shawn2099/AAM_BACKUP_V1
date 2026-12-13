@@ -44,6 +44,7 @@ type statusPage struct {
 	Admin      bool // admin session: the buttons need no password hint
 	Done       string
 	Banners    []Banner
+	ClosedSaid bool // the headline already says when closed items come back
 	Hero       Hero
 	Head       headline
 	Other      []HeroRow // open problems that belong to no destination row
@@ -75,6 +76,7 @@ type promptView struct {
 	Lines   []string
 	Steps   []string
 	Buttons []buttonView
+	Support []string // "For Support" lines: shown to the Admin only
 	Code    string // the fault code of the prompt, or ""
 	Done    bool   // the person approved it already (P2b): nothing is left to do
 	Key     string // names the item in /status?open=
@@ -276,6 +278,9 @@ func statusPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now ti
 	for i := range page.Prompts {
 		p := &page.Prompts[i]
 		p.Steps, p.What = stepsForCard(role, p.Steps, p.Buttons), textForRole(role, p.What)
+		if role != roleAdmin {
+			p.Support = nil
+		}
 	}
 	for i := range page.Problems {
 		p := &page.Problems[i]
@@ -285,6 +290,11 @@ func statusPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now ti
 		for i := range page.Banners {
 			page.Banners[i].Text = strings.Replace(page.Banners[i].Text, mailFixAdmin, "Ask the Admin to fix this.", 1)
 		}
+	}
+	if page.Head.Tone == "ok" && page.Head.Sub == subNothingDo &&
+		slices.ContainsFunc(page.Banners, func(b Banner) bool { return b.Colour == ColourRed }) {
+		// A red banner above "You do not need to do anything." would contradict it (W-02).
+		page.Head.Sub = subReadAbove
 	}
 	shownPrompts := slices.DeleteFunc(slices.Clone(page.Prompts), func(p promptView) bool {
 		return closedHidden(settings, runs, p.Key, p.Target, now)
@@ -296,6 +306,7 @@ func statusPageFor(ctx context.Context, d ServerDeps, cfg *config.Config, now ti
 	if page.Closed > 0 && len(shownPrompts)+len(shownProblems) == 0 && page.Head.Sub == subDoSteps {
 		// Every open item is closed, so no step shows: do not point at steps that are not there.
 		page.Head.Sub = subStepsClosed
+		page.ClosedSaid = true // the headline says it: the line below does not repeat it (W-07)
 	}
 	page.Actions = actionList(shownPrompts, shownProblems, "")
 	page.Map = buildMap(cfg, now, facts, hero.Hero, runs, page.BackupRuns, page.AuditRuns)
@@ -373,6 +384,7 @@ func promptViews(prompts []Prompt) []promptView {
 			Risk:    p.Risk,
 			Lines:   p.Lines,
 			Steps:   p.Steps,
+			Support: p.SupportLines,
 			Code:    p.Fault,
 			Done:    p.Code == "P2b",
 			Target:  p.Target,

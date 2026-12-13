@@ -503,7 +503,7 @@ func TestWEB423_RetireFolderPrompts(t *testing.T) {
 	})
 }
 
-// WEB-424: P5, previous FY held -> "Try For 7 More Days" (extend_final) and "Accept And Stop Backing Up This Folder" (retire_folder).
+// WEB-424: P5, previous FY held -> "Try For 7 More Days" (extend_final) and "Stop Backing Up This Folder (Keep The Backup)" (retire_folder).
 func TestWEB424_HeldPrompt(t *testing.T) {
 	env := vwSetup(t, vwNow)
 	attAddRun(t, env, attRun{vwRun: vwRun{Status: "SUCCESS", FY: vwFY, Started: vwNow.Add(-20 * time.Hour)}})
@@ -515,7 +515,7 @@ func TestWEB424_HeldPrompt(t *testing.T) {
 	p := attPrompt(t, BuildPrompts(attPromptIn(t, env, vwNow)), "P5", "cloud", attFY25)
 	attWantButtons(t, p.Buttons,
 		Button{Text: "Try For 7 More Days", Kind: "extend_final", Target: "cloud", FY: attFY25},
-		Button{Text: "Accept And Stop Backing Up This Folder", Kind: "retire_folder", Target: "cloud", FY: attFY25},
+		Button{Text: "Stop Backing Up This Folder (Keep The Backup)", Kind: "retire_folder", Target: "cloud", FY: attFY25},
 	)
 	if !strings.Contains(attText(p), "27 Nov 2026") {
 		t.Errorf("P5 lines lack the deadline; lines=%q", p.Lines)
@@ -539,14 +539,11 @@ func TestWEB426_ButtonTexts(t *testing.T) {
 	attIncident(t, env, attInc("blocked", "ACTION", faults.CodeSRC03, "nas", attFY25, "G1"))
 	attIncident(t, env, attInc("retired_changed", "WARNING", "AAM-FY-02", "nas", attFY25, "")) // an old incident (P13)
 
-	// P5 and P6 use one word for one action (audit consistency table), so the text comes two times.
+	// P5 and P6 use one word for one action (audit consistency table), so the text comes two times. The stop
+	// button has one name on the P4 and the P5 card (daily-use review).
 	const extendText = "Try For 7 More Days"
-	want := []string{
-		"Use This Destination",
-		"Stop Backing Up This Folder (Keep The Backup)",
-		extendText,
-		"Accept And Stop Backing Up This Folder",
-	}
+	const retireText = "Stop Backing Up This Folder (Keep The Backup)"
+	want := []string{"Use This Destination", retireText, extendText}
 
 	got := map[string]int{}
 	for _, p := range BuildPrompts(attPromptIn(t, env, vwNow)) {
@@ -556,7 +553,7 @@ func TestWEB426_ButtonTexts(t *testing.T) {
 	}
 	for _, w := range want {
 		n := 1
-		if w == extendText {
+		if w == extendText || w == retireText {
 			n = 2
 		}
 		if got[w] != n {
@@ -564,7 +561,7 @@ func TestWEB426_ButtonTexts(t *testing.T) {
 		}
 	}
 	if len(got) != len(want) {
-		t.Errorf("button texts = %v, want exactly the four of s6.7.3", got)
+		t.Errorf("button texts = %v, want exactly the three of s6.7.3", got)
 	}
 }
 
@@ -624,7 +621,7 @@ func TestWEB427_Banners(t *testing.T) {
 		}
 		txt := got[0].Text
 		if !strings.HasPrefix(txt, "AAM Backup could not send email since ") ||
-			!strings.HasSuffix(txt, ". Make sure that the main server has internet. This message goes away after AAM Backup sends an email.") {
+			!strings.Contains(txt, "nobody gets the alert and report emails. Tell the Admin: make sure that the main server has internet. ") || !strings.HasSuffix(txt, "This message goes away after AAM Backup sends an email.") {
 			t.Errorf("MAIL-02 text = %q", txt)
 		}
 	})

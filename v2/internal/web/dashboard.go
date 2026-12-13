@@ -155,13 +155,14 @@ const (
 	headFirstOpen  = "The first backup is not complete yet"
 	headNoCopy     = "AAM Backup does not copy your new files"
 	headAttention  = "Your backups work, but something needs your attention"
-	headSomeNot    = "Some files are not backed up"
+	headSomeNot    = "A backup has a problem"
 	headNotSafe    = "Your files are not safe"
 	headRuns       = "Backup is running now"
 	headCheckRuns  = "Weekly check is running now"
 	headSafeTwo    = "Your files are safe in 2 places"
 	headSafeOne    = "Your files are safe in 1 place"
 	subNothingDo   = "You do not need to do anything."
+	subReadAbove   = "Your backups work. Read the message above."
 	subDoSteps     = "Do the steps below."
 	subStepsClosed = "The steps come back after the next backup or after 24 hours if the problem is still there."
 	subLook        = "Look at the destinations below."
@@ -363,7 +364,7 @@ type destCard struct {
 	Wire     string // state of the line into the card
 	Pill     string // word on a line that is not plainly good, or ""
 	Place    string // "In the office" or "Away from the office"
-	OffText  string // "Off since ..." of a destination that is turned off
+	OffText  string // "The NAS backup is turned off in Settings." (and "Off since ...") of a destination that is turned off
 	ShowRows bool   // a folder row needs attention: the rows show on the card, else under "More details"
 	Progress []progressView
 }
@@ -461,9 +462,21 @@ func destCardOf(cfg *config.Config, now time.Time, f destFacts, hero Hero, runs 
 		c.Rows = append(c.Rows, row)
 		switch r.Colour {
 		case ColourOff:
-			c.OffText, _, _ = strings.Cut(r.Text, ":")
+			since, _, _ := strings.Cut(r.Text, ":")
+			c.OffText = capFirst(destName(f.Target)) + " backup is turned off in Settings."
+			if strings.HasPrefix(since, "Off since ") {
+				c.OffText += " " + since + "."
+			}
 		case ColourAmber, ColourRed:
 			c.ShowRows = true
+		}
+	}
+	if len(c.Rows) > 1 {
+		// The rows show a chip: the chip says "Failed", so the text does not start with it again (W-12).
+		for i := range c.Rows {
+			if rest, ok := strings.CutPrefix(c.Rows[i].Text, "Failed: "); ok && c.Rows[i].Chip.Word == "Failed" {
+				c.Rows[i].Text = capFirst(rest)
+			}
 		}
 	}
 	c.Place = "Away from the office"
@@ -839,6 +852,9 @@ func buildRecent(runs []store.Run) []recentView {
 			}
 		}
 		c, _ := weekResult(status.Status(r.Status))
+		if status.Status(r.Status) == status.SkippedFiles {
+			c.Word = "Some Files Skipped" // the word of Backup History (W-04)
+		}
 		out = append(out, recentView{
 			Href: "/runs/" + strconv.FormatInt(r.ID, 10), Who: who, Text: text, When: shortTime(*r.StartedAt), Chip: c,
 		})

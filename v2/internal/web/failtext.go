@@ -49,7 +49,7 @@ func stepsForRole(role string, steps []string) []string {
 // decisionButtonTexts are the buttons that a fault step can name and that show only with an open decision.
 var decisionButtonTexts = []string{
 	"Use This Destination", "Stop Backing Up This Folder (Keep The Backup)", "Try For 7 More Days",
-	"Accept And Stop Backing Up This Folder", "Close These Problems",
+	"Close These Problems",
 }
 
 // stepsForCard is stepsForRole for a card with these buttons: a step never asks to press a button that the card

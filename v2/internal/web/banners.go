@@ -74,7 +74,8 @@ func mailBanner(raw string, log *slog.Logger) (Banner, bool) {
 	case "AAM-MAIL-02":
 		return Banner{
 			Colour: ColourRed,
-			Text: "AAM Backup could not send email since " + humanTime(v.Since) + ". Make sure that the main server has internet. " +
+			Text: "AAM Backup could not send email since " + humanTime(v.Since) + ". The backups still run, but nobody gets the alert " +
+				"and report emails. Tell the Admin: make sure that the main server has internet. " +
 				"This message goes away after AAM Backup sends an email.",
 		}, true
 	}

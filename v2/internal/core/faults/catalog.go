@@ -93,7 +93,7 @@ var catalog = []Fault{
 	{
 		Code: CodeDST11, Title: "NAS is full", Kind: KindAction, Status: "FAILED", Retry: "no", Class: "run_failed",
 		Who:   []Who{WhoYou, WhoIT},
-		What:  "The NAS has {free} of free space. AAM Backup needs {needed} free before it starts a backup of {fy}. AAM Backup did not start. This prevents the NAS from becoming full.",
+		What:  "Free space on the NAS: {free}. AAM Backup needs {needed} free before it starts a backup of {fy}. AAM Backup did not start. This prevents the NAS from becoming full.",
 		Risk:  "Your backup on the NAS is safe. The NAS does not yet have the changes that you made after {last_good}.",
 		Steps: []string{"Make more free space on the NAS, or add a disk. Do not delete the backup folders (the FY folders and _versions, the folder of old versions). AAM Backup removes old versions in _versions by itself when they are old enough.", "Then press Run Backup Now. If you are not sure what to delete, contact support."},
 		Vars:  []string{"free", "fy", "needed", "last_good"},
@@ -320,7 +320,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou, WhoSupport},
 		What:  "The last {target} of {fy} did not succeed after 1 April. The deadline ({deadline}) is past. AAM Backup stopped the backup of {fy} until you decide.",
 		Risk:  "Changes that you made to {fy} files after {last_good} are not in this backup. AAM Backup backs up everything else as usual.",
-		Steps: []string{`Open the dashboard. Fix the problem that the dashboard shows. Then press "Try For 7 More Days" to try again. Or press "Accept And Stop Backing Up This Folder" if the missing changes are not important.`, "If you are not sure, contact support before you press a button."},
+		Steps: []string{`Open the dashboard. Fix the problem that the dashboard shows. Then press "Try For 7 More Days" to try again. Or press "Stop Backing Up This Folder (Keep The Backup)" if the missing changes are not important.`, "If you are not sure, contact support before you press a button."},
 		Vars:  []string{"fy", "target", "deadline", "last_good"},
 	},
 	{
@@ -330,7 +330,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou, WhoSupport},
 		What:  "The final {target} of {fy} found that the {fy} folder is empty in the source and in the backup. An empty old year is not usual, so AAM Backup does not close it by itself. AAM Backup stopped the backup of {fy} until you decide.",
 		Risk:  "If someone moved or deleted {fy} files by mistake, the backup does not have them. AAM Backup backs up everything else as usual.",
-		Steps: []string{`Find out if the {fy} folder must be empty. Open the dashboard. If the files must be there, move them back first. Then press "Try For 7 More Days". If the year is empty on purpose, press "Accept And Stop Backing Up This Folder".`, "If you are not sure, contact support before you press a button."},
+		Steps: []string{`Find out if the {fy} folder must be empty. Open the dashboard. If the files must be there, move them back first. Then press "Try For 7 More Days". If the year is empty on purpose, press "Stop Backing Up This Folder (Keep The Backup)".`, "If you are not sure, contact support before you press a button."},
 		Vars:  []string{"fy", "target", "deadline", "last_good"},
 	},
 	{
@@ -385,7 +385,7 @@ var catalog = []Fault{
 	{
 		Code: CodeLCK01, Title: "AAM Backup did not back up some files for 3 or more nights", Kind: KindAction, Critical: true, Status: "(SKIPPED_FILES)", Retry: "no", Class: "locked",
 		Who:   []Who{WhoYou},
-		What:  "During the {target} of {fy}, AAM Backup could not read {count} files or folders on 3 or more nights in a row (the longest: {days} nights). The backup does not have their latest versions: {paths}",
+		What:  "During the {target} of {fy}, AAM Backup could not read these files on 3 or more nights in a row. The backup does not have their latest versions: {paths}",
 		Risk:  "The backup does not have the latest versions of these files. AAM Backup backs up all other files.",
 		Steps: []string{"Close the programs that keep these files open (for example Tally or Excel) before the time of the backup.", "If a program must stay open, or no program has the files open, contact support."},
 		Vars:  []string{"count", "target", "fy", "days", "paths"},
@@ -472,7 +472,7 @@ var catalog = []Fault{
 	{
 		Code: CodeSYS05, Title: "The disk of the main server is almost full", Kind: KindAction, Status: "FAILED", Retry: "no", Class: "run_failed",
 		Who:   []Who{WhoIT},
-		What:  "The disk of the main server that holds the AAM Backup records has only {free} of free space. The backup did not start.",
+		What:  "The system disk (C:) of the main server is almost full. Free space: {free}. The backup did not start.",
 		Risk:  "Your existing backups are safe. AAM Backup does not back up new files until there is more free space.",
 		Steps: []string{"Make more free space on the system disk (C:) of the main server.", "If you are not sure what to delete, contact support."},
 		Vars:  []string{"free"},

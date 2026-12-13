@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -253,7 +254,8 @@ func TestWEB402_OverdueBoundary(t *testing.T) {
 		h := vwHero(t, env, now, vwTargets())
 		r := vwFYRow(t, h, "cloud", vwFY)
 		// Age text per 17 s6.7.1 rule: "<n> h" below 48 h, floored.
-		if r.Colour != ColourRed || r.Text != "Not backed up for 32 hours" {
+		if r.Colour != ColourRed || !strings.HasPrefix(r.Text, "Not backed up for 32 hours. ") ||
+			!strings.HasSuffix(r.Text, "Make sure that the main server stays on at night. Then press Run Backup Now.") {
 			t.Errorf("row = %s %q, want red %q", r.Colour, r.Text, "Not backed up for 32 hours")
 		}
 	})

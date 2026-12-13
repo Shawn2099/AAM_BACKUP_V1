@@ -78,7 +78,7 @@ var varFallbacks = map[string]string{
 	"count":          "an unknown number of",
 	"allowance":      "the set number of",
 	"top_folders":    "(see Backup History)",
-	"free":           "an unknown amount",
+	"free":           "not known",
 	"needed":         "enough space",
 	"gb":             "all files",
 	"last_good":      "the last good backup",
@@ -292,6 +292,10 @@ var webPhrases = []struct{ email, web string }{
 	{"Send this email to support", "Contact support"},
 	{"send this email to support", "contact support"},
 	{"for this email", "for this problem"},
+	// The reader is on the dashboard already (W-08): the button is on the card, so the step does not say where.
+	{`" on the dashboard only if`, `" only if`},
+	{`" on the dashboard.`, `".`},
+	{"approve it on the dashboard.", "approve it."},
 }
 
 func forSurface(s string, surface Surface) string {
@@ -356,6 +360,11 @@ func RenderFor(code string, vars map[string]string, surface Surface) Rendered {
 	}
 
 	missingSet := make(map[string]bool)
+	if code == CodeLCK01 && surface == SurfaceWeb {
+		// The dashboard card and Backup History list the paths on their own line (W-03): say it once.
+		f.What = "During the {target} of {fy}, AAM Backup could not read the files in the list below on 3 or more nights in a row. " +
+			"The backup does not have their latest versions."
+	}
 	what := forSurface(substitute(f.What, norm, missingSet), surface)
 	risk := forSurface(substitute(f.Risk, norm, missingSet), surface)
 	steps := make([]string, len(f.Steps))

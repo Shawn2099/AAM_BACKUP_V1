@@ -726,7 +726,7 @@ func TestWEB528_SummaryTexts(t *testing.T) {
 		cfg, _ := hstConfig(t, "fy", false)
 		e := hdEnv(t, cfg, srvNow)
 		hdTargetRow(t, e, faults.CodeDST09, "{}")
-		re := regexp.MustCompile(`^Use .+ \(gs://.+\) as the destination from now on\. The next backup copies your files there\. .+ Press the button only if you expect a new destination\.$`)
+		re := regexp.MustCompile(`^Use .+ \(the bucket test-bucket\) as the destination from now on\. The next backup copies your files there\. .+ Press the button only if you expect a new destination\.$`)
 		if got := prep(t, e, DecisionRequest{Kind: runner.KindAdoptTarget, Target: "cloud", Actor: "web:admin"}); !re.MatchString(got) {
 			t.Errorf("summary = %q, want the adopt write text of s6.9.1", got)
 		}

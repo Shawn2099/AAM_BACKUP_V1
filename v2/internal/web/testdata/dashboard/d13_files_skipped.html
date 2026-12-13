@@ -5,7 +5,7 @@
 <div class="dash-head dash-tone-warn">
 <span class="dash-badge"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17v.5"/></svg></span>
 <div class="dash-answer">
-<h1 id="hero-title">Some files are not backed up</h1>
+<h1 id="hero-title">A backup has a problem</h1>
 <p class="dash-sub">Do the steps below.</p>
 </div>
 <div class="dash-meta">
@@ -16,17 +16,17 @@
 <section class="dash-actions" aria-labelledby="decisions-title">
 <h2 id="decisions-title" class="sr-only">Needs Your Action</h2>
 <article class="prompt" id="open-item">
-<div class="dash-act-head"><p class="dash-eyebrow" aria-hidden="true">Needs Your Action</p><p class="dash-scope">NAS · FY26-27</p></div>
+<div class="dash-act-head"><p class="dash-eyebrow" aria-hidden="true">Note</p><p class="dash-scope">NAS · FY26-27</p></div>
 <h3>AAM Backup did not back up some files for 3 or more nights</h3>
 <div class="dash-pair">
-<p class="dash-box"><strong>What Happened:</strong> During the NAS backup of FY26-27, AAM Backup could not read 1 files or folders on 3 or more nights in a row (the longest: 3 nights). The backup does not have their latest versions: D:\Accounts\FY26-27\books.dat</p>
+<p class="dash-box"><strong>What Happened:</strong> During the NAS backup of FY26-27, AAM Backup could not read the files in the list below on 3 or more nights in a row. The backup does not have their latest versions.</p>
 <p class="dash-box"><strong>Is Your Data At Risk?</strong> The backup does not have the latest versions of these files. AAM Backup backs up all other files.</p>
 </div>
 <div class="dash-box">
 <p>Not backed up for 3 nights: D:\Accounts\FY26-27\books.dat</p>
 </div>
 <ol class="dash-steps">
-<li><strong aria-hidden="true">Step 1:</strong> Close the program that keeps this file open before the next backup.</li>
+<li><strong aria-hidden="true">Step 1:</strong> Close the program that has this file open (for example Tally or Excel) before you leave the office. AAM Backup copies the file in the next backup.</li>
 </ol>
 <div class="dash-act-foot dash-code"><span>Need help? Contact Support.</span> <span>Fault Code AAM-LCK-01</span><form method="post" action="/actions/close" class="inline dash-close"><input type="hidden" name="key" value="p7-nas-fy26-27"><button type="submit" class="btn-secondary">Close</button></form></div>
 </article>
@@ -72,7 +72,7 @@
 <div><dt>Next Backup</dt><dd>18 Nov, 20:00</dd></div>
 </dl>
 <ul class="rows">
-<li class="row red"><span class="row-label">FY26-27 (This Year)</span>: <span class="row-text">Completed. AAM Backup skipped 2 files</span><span class="row-age">Last backup 13 hours ago (AAM Backup backs up every 24 hours)</span></li>
+<li class="row red"><span class="row-label">FY26-27 (This Year)</span>: <span class="row-text">Completed. AAM Backup skipped 2 files. Files were skipped on 3 or more nights in a row.</span><span class="row-age">Last backup 13 hours ago (AAM Backup backs up every 24 hours)</span></li>
 </ul>
 <div class="dash-card-foot">
 <details>
@@ -150,20 +150,20 @@
 <td class=""><a href="/runs?target=nas"><span class="dash-day">Mon 16 Nov</span><span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span></a></td>
 <td class=""><a href="/runs?target=nas"><span class="dash-day">Tue 17 Nov</span><span class="status-chip warn"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17v.5"/></svg>Needs Attention</span></a></td>
 <td class="dash-today"><a href="/runs?target=nas"><span class="dash-day">Wed 18 Nov</span><span class="status-chip run">Next</span></a></td>
-<td class="dash-empty"><a href="/runs?target=nas"><span class="dash-day">Thu 19 Nov</span><span class="status-chip">Not Yet</span></a></td>
-<td class="dash-empty"><a href="/runs?target=nas"><span class="dash-day">Fri 20 Nov</span><span class="status-chip">Not Yet</span></a></td>
-<td class="dash-empty"><a href="/runs?target=nas"><span class="dash-day">Sat 21 Nov</span><span class="status-chip">Not Yet</span></a></td>
-<td class="dash-empty"><a href="/runs?target=nas"><span class="dash-day">Sun 22 Nov</span><span class="status-chip">Not Yet</span></a></td>
+<td class="dash-empty"><a href="/runs?target=nas"><span class="dash-day">Thu 19 Nov</span><span><span aria-hidden="true">–</span><span class="sr-only">Not yet</span></span></a></td>
+<td class="dash-empty"><a href="/runs?target=nas"><span class="dash-day">Fri 20 Nov</span><span><span aria-hidden="true">–</span><span class="sr-only">Not yet</span></span></a></td>
+<td class="dash-empty"><a href="/runs?target=nas"><span class="dash-day">Sat 21 Nov</span><span><span aria-hidden="true">–</span><span class="sr-only">Not yet</span></span></a></td>
+<td class="dash-empty"><a href="/runs?target=nas"><span class="dash-day">Sun 22 Nov</span><span><span aria-hidden="true">–</span><span class="sr-only">Not yet</span></span></a></td>
 </tr>
 <tr>
 <th scope="row">Cloud</th>
 <td class=""><a href="/runs?target=cloud"><span class="dash-day">Mon 16 Nov</span><span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span></a></td>
 <td class=""><a href="/runs?target=cloud"><span class="dash-day">Tue 17 Nov</span><span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span></a></td>
 <td class="dash-today"><a href="/runs?target=cloud"><span class="dash-day">Wed 18 Nov</span><span class="status-chip run">Next</span></a></td>
-<td class="dash-empty"><a href="/runs?target=cloud"><span class="dash-day">Thu 19 Nov</span><span class="status-chip">Not Yet</span></a></td>
-<td class="dash-empty"><a href="/runs?target=cloud"><span class="dash-day">Fri 20 Nov</span><span class="status-chip">Not Yet</span></a></td>
-<td class="dash-empty"><a href="/runs?target=cloud"><span class="dash-day">Sat 21 Nov</span><span class="status-chip">Not Yet</span></a></td>
-<td class="dash-empty"><a href="/runs?target=cloud"><span class="dash-day">Sun 22 Nov</span><span class="status-chip">Not Yet</span></a></td>
+<td class="dash-empty"><a href="/runs?target=cloud"><span class="dash-day">Thu 19 Nov</span><span><span aria-hidden="true">–</span><span class="sr-only">Not yet</span></span></a></td>
+<td class="dash-empty"><a href="/runs?target=cloud"><span class="dash-day">Fri 20 Nov</span><span><span aria-hidden="true">–</span><span class="sr-only">Not yet</span></span></a></td>
+<td class="dash-empty"><a href="/runs?target=cloud"><span class="dash-day">Sat 21 Nov</span><span><span aria-hidden="true">–</span><span class="sr-only">Not yet</span></span></a></td>
+<td class="dash-empty"><a href="/runs?target=cloud"><span class="dash-day">Sun 22 Nov</span><span><span aria-hidden="true">–</span><span class="sr-only">Not yet</span></span></a></td>
 </tr>
 </tbody>
 </table>
@@ -175,8 +175,8 @@
 <a class="dash-all" href="/runs">Backup History</a>
 </div>
 <ul class="dash-recent">
-<li><span class="dash-mark warn"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17v.5"/></svg><span class="sr-only">Needs Attention</span></span><a href="/runs/6"><strong>NAS · FY26-27</strong> — Completed. AAM Backup skipped 2 files · Took 1 h</a><span class="dash-when">17 Nov, 20:00</span></li>
-<li><span class="dash-mark ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="sr-only">Safe</span></span><a href="/runs/5"><strong>Cloud · FY26-27</strong> — Completed · Took 1 h</a><span class="dash-when">17 Nov, 18:00</span></li>
+<li><span class="dash-mark warn"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17v.5"/></svg><span class="sr-only">Some Files Skipped</span></span><a href="/runs/6"><strong>NAS · FY26-27</strong><span class="dash-sep"> — </span><span class="dash-res">Completed. AAM Backup skipped 2 files · Took 1 h</span></a><span class="dash-when">17 Nov, 20:00</span></li>
+<li><span class="dash-mark ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="sr-only">Safe</span></span><a href="/runs/5"><strong>Cloud · FY26-27</strong><span class="dash-sep"> — </span><span class="dash-res">Completed · Took 1 h</span></a><span class="dash-when">17 Nov, 18:00</span></li>
 </ul>
 </section>
 <section class="card dash-reports" aria-labelledby="reports-title">
