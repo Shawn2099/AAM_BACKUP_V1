@@ -39,6 +39,7 @@ import (
 	"time"
 
 	"aam/internal/applog"
+	"aam/internal/buildinfo"
 	"aam/internal/clockcheck"
 	"aam/internal/config"
 	"aam/internal/core/faults"
@@ -106,7 +107,9 @@ func (r *Runner) executeBackupRun(ctx context.Context, first store.Run) {
 		r:     r,
 		batch: &endBatch{},
 		tr:    &tracer{w: r.d.Trace, occ: occKey(first.Target, first.ScheduledFor), target: first.Target},
-		log:   r.d.Log,
+		// F2: every line of the run carries its job, destination and night.
+		log: r.d.Log.With(applog.KeyJob, first.Job, applog.KeyTarget, first.Target,
+			"scheduled_for", buildinfo.TS(first.ScheduledFor), "occ", occKey(first.Target, first.ScheduledFor)),
 	}
 	for _, rw := range r.runnableOccurrenceRows(ctx, first) {
 		b.rows = append(b.rows, &passRow{row: rw})
@@ -209,7 +212,8 @@ func (b *backupRun) run(ctx context.Context) {
 	}
 	lg, done := r.rowLogger(b.firstLive().dir.Path)
 	defer done()
-	b.log = lg
+	b.log = lg.With(applog.KeyJob, b.firstLive().row.Job, applog.KeyTarget, b.firstLive().row.Target,
+		"scheduled_for", buildinfo.TS(b.firstLive().row.ScheduledFor), "occ", b.tr.occ)
 
 	if ctx = b.withClock(ctx); ctx.Err() != nil {
 		b.abandonAll(ctx)
@@ -313,6 +317,7 @@ func (b *backupRun) startRow(ctx context.Context, p *passRow, now time.Time) {
 	}
 	rdir, err := runlog.Create(r.d.Paths.RunLogsDir(), now, p.row.Job, p.row.Target, p.row.FY, p.row.ID)
 	if err != nil {
+		r.logRunFolderErr(p.row, err)
 		code := r.runtimeFreeFault()
 		if code == "" {
 			code = faults.CodeSYS13
@@ -336,7 +341,7 @@ func (b *backupRun) startRow(ctx context.Context, p *passRow, now time.Time) {
 	p.dir = rdir
 	p.started = true
 	if b.rcloneVersion != "" {
-		_ = r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.SetRcloneVersion(ctx, p.row.ID, b.rcloneVersion) })
+		r.warnWrite("rclone_version", p.row.ID, r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.SetRcloneVersion(ctx, p.row.ID, b.rcloneVersion) }))
 	}
 	p.row.Status = string(status.Running)
 	p.row.StartedAt = &now
@@ -649,7 +654,7 @@ func (b *backupRun) prepareStep(ctx context.Context) bool {
 			if !p.started {
 				continue
 			}
-			_ = r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.SetRcloneVersion(ctx, p.row.ID, ver) })
+			r.warnWrite("rclone_version", p.row.ID, r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.SetRcloneVersion(ctx, p.row.ID, ver) }))
 		}
 	}
 	stopped, err := r.prepareWithRetry(ctx, b.log, b.tgt)
@@ -737,10 +742,70 @@ func (b *backupRun) recordPass(ctx context.Context, p *passRow, term store.Termi
 		}
 		traceData["write_error"] = err.Error()
 		s7f.end(flowtrace.Fail, "terminal_write", traceData)
+		b.logPassEnd(p, term, retry, err)
 		return
 	}
 	outcome, reason := passTraceOutcome(term, "")
 	s7f.end(outcome, reason, traceData)
+	b.logPassEnd(p, term, retry, nil)
+}
+
+// logPassEnd writes the one app-log line of a pass result (F2): status, reason, fault, the totals and the facts of
+// the detail that the audit asks for (locked paths, deletions, stats). WARN unless the pass ended well.
+func (b *backupRun) logPassEnd(p *passRow, term store.Terminal, retry bool, werr error) {
+	lg := b.log
+	if lg == nil {
+		lg = b.r.d.Log
+	}
+	attrs := []any{applog.KeyEvent, applog.EvRunEnd, applog.KeyRunID, p.row.ID, applog.KeyFY, p.row.FY,
+		"status", term.Status, "reason", term.StatusReason, "retry", retry}
+	if term.FaultCode != nil {
+		attrs = append(attrs, "fault", *term.FaultCode)
+	}
+	if p.started && p.row.StartedAt != nil && !term.EndedAt.IsZero() {
+		attrs = append(attrs, "duration_s", int64(term.EndedAt.Sub(*p.row.StartedAt)/time.Second))
+	}
+	for _, kv := range []struct {
+		k string
+		v *int64
+	}{{"files_transferred", term.FilesTransferred}, {"bytes_transferred", term.BytesTransferred}, {"files_deleted", term.FilesDeleted},
+		{"planned_deletes", term.PlannedDeletes}, {"dest_files", term.DestFiles}, {"errors", term.Errors}} {
+		if kv.v != nil {
+			attrs = append(attrs, kv.k, *kv.v)
+		}
+	}
+	if term.DetailPatch != "" {
+		var d struct {
+			LockedCount int   `json:"locked_count"`
+			StatsKnown  *bool `json:"stats_known"`
+			Deletions   *struct {
+				Files     int64 `json:"files"`
+				OverLimit bool  `json:"over_limit"`
+			} `json:"deletions"`
+		}
+		if json.Unmarshal([]byte(term.DetailPatch), &d) == nil {
+			if d.LockedCount > 0 {
+				attrs = append(attrs, "locked_count", d.LockedCount)
+			}
+			if d.StatsKnown != nil {
+				attrs = append(attrs, "stats_known", *d.StatsKnown)
+			}
+			if d.Deletions != nil {
+				attrs = append(attrs, "deletions_files", d.Deletions.Files, "deletions_over_limit", d.Deletions.OverLimit)
+			}
+		}
+	}
+	if werr != nil {
+		attrs = append(attrs, "write_error", werr.Error())
+	}
+	switch {
+	case werr != nil:
+		lg.Error("pass end", attrs...)
+	case status.Status(term.Status) == status.Success || status.Status(term.Status) == status.SkippedFiles:
+		lg.Info("pass end", attrs...)
+	default:
+		lg.Warn("pass end", attrs...)
+	}
 }
 
 // passTraceOutcome maps a row's terminal to a trace outcome and reason.

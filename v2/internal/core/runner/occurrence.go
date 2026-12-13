@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"aam/internal/applog"
 	"aam/internal/buildinfo"
 	"aam/internal/config"
 	"aam/internal/core/fy"
@@ -336,13 +337,24 @@ func (r *Runner) EnqueueOccurrence(ctx context.Context, w OccurrenceWrite) (Occu
 		firstNew, err := r.d.Store.GetRun(ctx, res.RowIDs[0])
 		if err == nil {
 			if gapRow != nil {
-				_ = r.d.Notify.OnRunEnd(ctx, *gapRow, notify.RunEndInfo{Followup: &firstNew})
+				if nerr := r.d.Notify.OnRunEnd(ctx, *gapRow, notify.RunEndInfo{Followup: &firstNew}); nerr != nil {
+					r.d.Log.Warn("run end alert failed", applog.KeyEvent, applog.EvIncident, applog.KeyRunID, gapRow.ID, "what", "missed row", "err", nerr.Error())
+				}
+			}
+			if len(supersededRows) > 0 {
+				old := make([]int64, len(supersededRows))
+				for i, sup := range supersededRows {
+					old[i] = sup.ID
+				}
+				r.d.Log.Info("superseded", applog.KeyEvent, applog.EvSuperseded, applog.KeyJob, w.Spec.Job, applog.KeyTarget, w.Spec.Target, "old_rows", old, "new_row", firstNew.ID)
 			}
 			for _, sup := range supersededRows {
 				sup.Status = string(status.Missed)
 				sr := "superseded"
 				sup.StatusReason = &sr
-				_ = r.d.Notify.OnRunEnd(ctx, sup, notify.RunEndInfo{Followup: &firstNew})
+				if nerr := r.d.Notify.OnRunEnd(ctx, sup, notify.RunEndInfo{Followup: &firstNew}); nerr != nil {
+					r.d.Log.Warn("run end alert failed", applog.KeyEvent, applog.EvIncident, applog.KeyRunID, sup.ID, "what", "superseded row", "err", nerr.Error())
+				}
 			}
 		}
 	}

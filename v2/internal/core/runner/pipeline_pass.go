@@ -239,7 +239,7 @@ func (b *backupRun) testWrite(ctx context.Context, p *passRow) *testWriteResult 
 			if derr != nil || del.SpawnErr != nil || del.Killed != "" || del.Exit != 0 {
 				// The test file sits beside the year folders, never inside one; it is reported, not fatal.
 				res.data[d.where] = "written, not deleted"
-				b.log.Warn("test write file not deleted", "where", d.where)
+				b.log.Warn("test write file not deleted", applog.KeyRunID, p.row.ID, "where", d.where)
 			} else {
 				res.data[d.where] = "written and deleted"
 			}
@@ -280,7 +280,7 @@ func (b *backupRun) runPass(ctx context.Context, p *passRow) {
 	s6 := b.tr.start("S6", row.ID, row.FY, map[string]any{"read_path": readSrc})
 	defer s6.endIfOpen(flowtrace.Fail, "aborted")
 	d6 := map[string]any{"source_volume": b.serialStep(ctx)}
-	_ = r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.SetPhase(ctx, row.ID, "guards") })
+	r.warnWrite("phase guards", row.ID, r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.SetPhase(ctx, row.ID, "guards") }))
 	if !r.d.EnableGuards {
 		// Only tests run without guards (production sets EnableGuards). Without the marker guard there is no
 		// proof the destination is ours, so the test write is not made either.
@@ -308,6 +308,8 @@ func (b *backupRun) runPass(ctx context.Context, p *passRow) {
 		}
 		outcome, reason := passTraceOutcome(term, "")
 		s6.end(outcome, reason, d6)
+		b.log.Warn("guards", applog.KeyEvent, applog.EvGuard, applog.KeyRunID, row.ID, applog.KeyFY, row.FY, "proceed", false, "verdicts", gr.Verdicts,
+			"status", term.Status, "reason", term.StatusReason)
 		if status.Status(term.Status) == status.Abandoned {
 			b.abandonAll(ctx)
 			return
@@ -317,8 +319,9 @@ func (b *backupRun) runPass(ctx context.Context, p *passRow) {
 	}
 	b.markerOK = true
 	d6["dest_files"] = gr.DestFiles
+	b.log.Info("guards", applog.KeyEvent, applog.EvGuard, applog.KeyRunID, row.ID, applog.KeyFY, row.FY, "proceed", true, "verdicts", gr.Verdicts, "dest_files", gr.DestFiles)
 	if vb, err := json.Marshal(map[string]any{"verdicts": gr.Verdicts}); err == nil {
-		_ = r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.MergeDetail(ctx, row.ID, string(vb)) })
+		r.warnWrite("guard verdicts detail", row.ID, r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.MergeDetail(ctx, row.ID, string(vb)) }))
 	}
 	tw := b.testWrite(ctx, p)
 	d6["test_write"] = tw.data
@@ -444,8 +447,8 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 			b.recordPass(ctx, p, failTerm(faults.CodeSYS13), false, detail, nil)
 			return
 		}
-		_ = r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.StartTransfer(ctx, row.ID, syncStarted) })
-		_ = r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.SetMode(ctx, row.ID, transferModeSync, nil) })
+		r.warnWrite("sync start", row.ID, r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.StartTransfer(ctx, row.ID, syncStarted) }))
+		r.warnWrite("transfer mode", row.ID, r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.SetMode(ctx, row.ID, transferModeSync, nil) }))
 	}
 
 	remote := passRemote(b.tgt, row, p.yf)
@@ -566,7 +569,7 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 		dels["over_limit"] = over
 		if over {
 			// A notice, never a block (P43): the deletions were applied; notify raises the critical mail.
-			b.log.Warn("large deletion", "files", dc.Files, "limit", limit, "target", row.Target, "fy", row.FY)
+			b.log.Warn("large deletion", applog.KeyRunID, row.ID, "files", dc.Files, "limit", limit, "fy", row.FY)
 		}
 	}
 	detail["deletions"] = dels
@@ -592,6 +595,7 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 			sort.Strings(locked)
 		}
 		if lerr := recordLockedEvidence(detail, p.dir, dedupeFold(locked)); lerr != nil {
+			b.log.Warn("locked list not recorded", applog.KeyRunID, row.ID, "count", len(locked), "err", lerr.Error())
 			delete(detail, "locked_count")
 			delete(detail, "locked_paths")
 		}
@@ -616,7 +620,7 @@ func (b *backupRun) transferPass(ctx context.Context, p *passRow, readSrc string
 
 	// S7d: quick hash check of the files both attempts copied, from the same read path.
 	if st == status.Success || st == status.SkippedFiles {
-		_ = r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.SetPhase(ctx, row.ID, "verify") })
+		r.warnWrite("phase verify", row.ID, r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.SetPhase(ctx, row.ID, "verify") }))
 		dv, aborted := b.quickCheck(ctx, p, copied, evs, readSrc, remote, skipped, syncStarted)
 		if aborted {
 			s7.end(flowtrace.Stop, "stop", nil)
@@ -890,7 +894,7 @@ func (b *backupRun) snapshotAfterAttempt(ctx context.Context, p *passRow, first 
 	b.mergeAll(ctx, map[string]any{"snapshot": b.snap.Facts(), "without_snapshot": true}, 0)
 	if bs, err := json.Marshal(map[string]any{"snapshot_lost": data}); err == nil {
 		id := p.row.ID
-		_ = b.r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.MergeDetail(ctx, id, string(bs)) })
+		b.r.warnWrite("snapshot_lost detail", id, b.r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.MergeDetail(ctx, id, string(bs)) }))
 	}
 	b.log.Warn("snapshot lost during the sync; the run reads the drive from now on (P175)", applog.KeyRunID, p.row.ID,
 		"fy", p.row.FY, "retry_from_drive", dec.Retry, "reason", dec.Reason)
@@ -949,9 +953,9 @@ func (b *backupRun) cleanPartials(ctx context.Context, p *passRow) map[string]an
 	}
 	if out.Err != "" {
 		d["error"] = out.Err
-		b.log.Warn("partial file cleanup failed; the sync goes ahead", "target", p.row.Target, "fy", p.row.FY, "err", out.Err)
+		b.log.Warn("partial file cleanup failed; the sync goes ahead", applog.KeyRunID, p.row.ID, "fy", p.row.FY, "err", out.Err)
 	} else if len(out.Deleted) > 0 {
-		b.log.Info("removed partial files left by an interrupted run", "target", p.row.Target, "fy", p.row.FY, "files", len(out.Deleted))
+		b.log.Info("removed partial files left by an interrupted run", applog.KeyRunID, p.row.ID, "fy", p.row.FY, "files", len(out.Deleted))
 	}
 	return d
 }

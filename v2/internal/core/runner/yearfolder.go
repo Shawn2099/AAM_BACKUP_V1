@@ -68,7 +68,7 @@ func (r *Runner) recordYearFolder(ctx context.Context, id int64, p *fy.PassPlan)
 	if err != nil {
 		return
 	}
-	_ = r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.MergeDetail(ctx, id, string(bs)) })
+	r.warnWrite("year_folder detail", id, r.d.Store.Write(ctx, func(tx *store.Tx) error { return tx.MergeDetail(ctx, id, string(bs)) }))
 }
 
 // rememberYearFolder fixes the year's destination folder name when the pass starts copying (P117): at the year's

@@ -22,6 +22,7 @@ import (
 func (r *Runner) executeMaintenanceRow(ctx context.Context, row store.Run, now time.Time) {
 	rdir, err := runlog.Create(r.d.Paths.RunLogsDir(), now, row.Job, row.Target, row.FY, row.ID)
 	if err != nil {
+		r.logRunFolderErr(row, err)
 		_ = r.finishTerminal(ctx, row, store.Terminal{
 			Status:       string(status.Failed),
 			StatusReason: "fault",
@@ -83,6 +84,7 @@ func (r *Runner) executeReportRow(ctx context.Context, row store.Run, now time.T
 	}
 	rdir, err := runlog.Create(r.d.Paths.RunLogsDir(), now, row.Job, row.Target, row.FY, row.ID)
 	if err != nil {
+		r.logRunFolderErr(row, err)
 		_ = r.finishTerminal(ctx, row, store.Terminal{
 			Status:       string(status.Failed),
 			StatusReason: "fault",

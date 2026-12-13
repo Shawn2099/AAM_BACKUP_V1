@@ -122,6 +122,7 @@ type Runner struct {
 	d         Deps
 	heavyWake chan struct{}
 	lightWake chan struct{}
+	thr       applog.Throttle // rate-limits errors that repeat every worker cycle (F25)
 }
 
 // New validates Deps and constructs a Runner.
@@ -161,7 +162,11 @@ func (r *Runner) runtimeFreeFault() string {
 	free, err := r.d.DiskFree(r.d.Paths.Root)
 	if err != nil || free < MinFreeRuntimeBytes {
 		if r.d.Log != nil {
-			r.d.Log.Warn("runtime_disk_low", applog.KeyEvent, applog.EvRunStart, "free_bytes", free, "min_bytes", MinFreeRuntimeBytes, "err", errString(err))
+			if err != nil {
+				r.d.Log.Warn("runtime disk free unreadable", applog.KeyEvent, "disk", "path", r.d.Paths.Root, "err", err.Error())
+			} else {
+				r.d.Log.Warn("runtime disk low", applog.KeyEvent, "disk", "path", r.d.Paths.Root, "free_bytes", free, "min_bytes", MinFreeRuntimeBytes)
+			}
 		}
 		return faults.CodeSYS05
 	}
@@ -272,7 +277,13 @@ func (r *Runner) workerLoop(ctx context.Context, jobs []string, wake <-chan stru
 
 		if isLight && r.d.Notify != nil && ctx.Err() == nil {
 			r.sweepUnnotified(ctx) // #57
-			_ = r.d.Notify.Flush(ctx)
+			if ferr := r.d.Notify.Flush(ctx); ferr != nil {
+				if logNow, repeats := r.thr.Failed("flush", ferr.Error(), r.now()); logNow {
+					r.d.Log.Warn("mail flush failed", applog.KeyEvent, applog.EvMail, "err", ferr.Error(), "repeats", repeats)
+				}
+			} else if r.thr.OK("flush") {
+				r.d.Log.Info("mail flush works again", applog.KeyEvent, applog.EvMail)
+			}
 		}
 
 		var waitDur = TickInterval
@@ -452,6 +463,7 @@ func (r *Runner) executeRow(ctx context.Context, row store.Run) {
 		// M1 light jobs / audit stub: mark running then complete SUCCESS.
 		rdir, err := runlog.Create(r.d.Paths.RunLogsDir(), now, row.Job, row.Target, row.FY, row.ID)
 		if err != nil {
+			r.logRunFolderErr(row, err)
 			_ = r.finishTerminal(ctx, row, store.Terminal{
 				Status:       string(status.Failed),
 				StatusReason: "fault",
@@ -460,14 +472,14 @@ func (r *Runner) executeRow(ctx context.Context, row store.Run) {
 			}, false)
 			return
 		}
-		_ = r.d.Store.Write(ctx, func(tx *store.Tx) error {
+		r.warnWrite("mark running", row.ID, r.d.Store.Write(ctx, func(tx *store.Tx) error {
 			return tx.MarkRunning(ctx, row.ID, store.RunStart{
 				StartedAt: now,
 				BootID:    r.d.BootID,
 				PID:       int64(r.d.PID),
 				RunDir:    rdir.Path,
 			})
-		})
+		}))
 		// weekly_audit does not end SUCCESS (status.Allowed): with no audit job wired, the stub fails the
 		// row with AAM-SYS-13 instead of writing an illegal terminal that would leave it RUNNING.
 		term := store.Terminal{Status: string(status.Success), EndedAt: r.now()}
@@ -498,4 +510,19 @@ func transferHours(kind rclone.Kind, cfg *config.Config) time.Duration {
 		hours = 6
 	}
 	return time.Duration(hours) * time.Hour
+}
+
+// warnWrite logs a run-detail write that failed and used to be dropped (F22). The row keeps its status; the flow
+// trace still has the fact.
+func (r *Runner) warnWrite(what string, id int64, err error) {
+	if err != nil {
+		r.d.Log.Warn("run detail not written", applog.KeyRunID, id, "what", what, "err", err.Error())
+	}
+}
+
+// logRunFolderErr records why a run folder could not be created: path, permission or disk text (F8). The row ends
+// FAILED as before.
+func (r *Runner) logRunFolderErr(row store.Run, err error) {
+	r.d.Log.Error("run folder not created", applog.KeyEvent, applog.EvRunStart, applog.KeyRunID, row.ID, applog.KeyJob, row.Job,
+		applog.KeyTarget, row.Target, applog.KeyFY, row.FY, "dir", r.d.Paths.RunLogsDir(), "err", err.Error())
 }

@@ -131,7 +131,7 @@ func (r *Runner) logFinish(event string, row store.Run, kv ...any) {
 	if r.d.Log == nil {
 		return
 	}
-	args := append([]any{applog.KeyEvent, applog.EvRunEnd, applog.KeyRunID, row.ID, "event", event}, kv...)
+	args := append([]any{applog.KeyEvent, applog.EvRunEnd, applog.KeyRunID, row.ID, "step", event}, kv...)
 	r.d.Log.Warn("occurrence finish", args...)
 }
 
@@ -236,6 +236,7 @@ func (r *Runner) Start(ctx context.Context, row store.Run) (store.Run, error) {
 	now := r.now()
 	rdir, err := runlog.Create(r.d.Paths.RunLogsDir(), now, row.Job, row.Target, row.FY, row.ID)
 	if err != nil {
+		r.logRunFolderErr(row, err)
 		_ = r.finishTerminal(ctx, row, store.Terminal{
 			Status:       string(status.Failed),
 			StatusReason: "fault",
@@ -306,9 +307,9 @@ func (r *Runner) Prepare(ctx context.Context, row store.Run, tgt target.Target) 
 		return out, nil
 	}
 	if ver != "" {
-		_ = r.d.Store.Write(ctx, func(tx *store.Tx) error {
+		r.warnWrite("rclone_version", row.ID, r.d.Store.Write(ctx, func(tx *store.Tx) error {
 			return tx.SetRcloneVersion(ctx, row.ID, ver)
-		})
+		}))
 	}
 
 	// spec 07 s6.5 step 3: runtime free space before Target.Prepare (AAM-SYS-05 is a local prepare fault).

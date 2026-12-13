@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"aam/internal/applog"
@@ -132,11 +133,36 @@ func (r *Runner) Sweep(ctx context.Context, flagPurpose string) (SweepReport, er
 		return rep, err
 	}
 
-	if r.d.Notify != nil {
-		newly := make(map[int64]bool, len(rep.Abandoned))
-		for _, id := range rep.Abandoned {
-			newly[id] = true
+	newly := make(map[int64]bool, len(rep.Abandoned))
+	for _, id := range rep.Abandoned {
+		newly[id] = true
+	}
+	budgetGone := make(map[int64]bool, len(rep.BudgetGone))
+	for _, id := range rep.BudgetGone {
+		budgetGone[id] = true
+	}
+	// F6: one line per run the sweep looked at, with the reason, the retry row and the crash-loop verdict.
+	for _, it := range items {
+		a := it.abandoned
+		reason := ""
+		if a.StatusReason != nil {
+			reason = *a.StatusReason
 		}
+		attrs := []any{applog.KeyEvent, applog.EvStartupStep, applog.KeyRunID, a.ID, applog.KeyJob, a.Job, applog.KeyTarget, a.Target,
+			applog.KeyFY, a.FY, "scheduled_for", buildinfo.TS(a.ScheduledFor), "reason", reason,
+			"newly_abandoned", newly[a.ID], "crash_loop", it.crashLoop, "budget_gone", budgetGone[a.ID]}
+		if it.followup != nil {
+			attrs = append(attrs, "retry_row", it.followup.ID)
+		}
+		if r.d.Log != nil {
+			if newly[a.ID] || it.crashLoop {
+				r.d.Log.Warn("run abandoned at startup", attrs...)
+			} else {
+				r.d.Log.Info("earlier abandoned run seen at startup", attrs...)
+			}
+		}
+	}
+	if r.d.Notify != nil {
 		for _, it := range items {
 			// A1: an older ABANDONED row with no later row of its occurrence (budget gone, crash loop) comes back
 			// at every start. Its alert was raised by the sweep that abandoned it; raising it again after a good
@@ -146,14 +172,22 @@ func (r *Runner) Sweep(ctx context.Context, flagPurpose string) (SweepReport, er
 			if !newly[it.abandoned.ID] && r.alertedBefore(ctx, it.abandoned.ID) {
 				continue
 			}
-			_ = r.d.Notify.OnRunEnd(ctx, it.abandoned, notify.RunEndInfo{
+			if nerr := r.d.Notify.OnRunEnd(ctx, it.abandoned, notify.RunEndInfo{
 				Followup:  it.followup,
 				CrashLoop: it.crashLoop,
-			})
+			}); nerr != nil && r.d.Log != nil {
+				r.d.Log.Warn("run end alert failed at startup", applog.KeyEvent, applog.EvIncident, applog.KeyRunID, it.abandoned.ID, "err", nerr.Error())
+			}
 		}
 	}
-	if r.d.Log != nil && (len(rep.Abandoned) > 0 || len(rep.CrashLoops) > 0) {
-		r.d.Log.Info("startup sweep complete", applog.KeyEvent, applog.EvStartupStep, "abandoned", len(rep.Abandoned), "retries", len(rep.RetryRows), "crash_loops", len(rep.CrashLoops))
+	if r.d.Log != nil && (len(rep.Abandoned) > 0 || len(rep.CrashLoops) > 0 || len(rep.BudgetGone) > 0 || len(rep.RetryRows) > 0) {
+		lvl := slog.LevelInfo
+		if len(rep.CrashLoops) > 0 {
+			lvl = slog.LevelWarn
+		}
+		r.d.Log.Log(ctx, lvl, "startup sweep complete", applog.KeyEvent, applog.EvStartupStep, "abandoned", len(rep.Abandoned), "abandoned_ids", rep.Abandoned,
+			"retries", len(rep.RetryRows), "retry_ids", rep.RetryRows, "crash_loops", len(rep.CrashLoops), "crash_loop_ids", rep.CrashLoops,
+			"budget_gone", len(rep.BudgetGone))
 	}
 	return rep, nil
 }

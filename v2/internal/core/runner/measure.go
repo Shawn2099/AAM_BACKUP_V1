@@ -201,9 +201,9 @@ func (r *Runner) runGuardsAndPlan(ctx context.Context, row store.Run, tgt target
 		dec := guard.Decide(m, in)
 		if dec.Phase != "" && dec.Phase != curPhase {
 			curPhase = dec.Phase
-			_ = r.d.Store.Write(ctx, func(tx *store.Tx) error {
+			r.warnWrite("phase "+curPhase, row.ID, r.d.Store.Write(ctx, func(tx *store.Tx) error {
 				return tx.SetPhase(ctx, row.ID, curPhase)
-			})
+			}))
 		}
 
 		if dec.Need == "" {

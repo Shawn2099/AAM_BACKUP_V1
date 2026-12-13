@@ -497,6 +497,7 @@ func (t *Tool) finishCommandLog(res *Result, req Request) {
 	dir, err := runlog.Open(req.RunDir)
 	if err != nil {
 		res.CommandLogErr = err
+		t.logger.Warn("command record not written", "event", "rclone", "step", req.Step, "dir", req.RunDir, "err", err.Error())
 		return
 	}
 	err = runlog.AppendCommand(dir, runlog.Command{
@@ -512,6 +513,7 @@ func (t *Tool) finishCommandLog(res *Result, req Request) {
 	}, req.Redact)
 	if err != nil {
 		res.CommandLogErr = err
+		t.logger.Warn("command record not written", "event", "rclone", "step", req.Step, "dir", req.RunDir, "err", err.Error())
 	}
 }
 

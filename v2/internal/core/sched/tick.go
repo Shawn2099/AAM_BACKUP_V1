@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"runtime/debug"
 	"sort"
@@ -73,6 +74,30 @@ type Scheduler struct {
 	auditKeyLogged string
 	// clockPaused: the last tick found backups paused by the clock (logged once per pause).
 	clockPaused bool
+	// thr rate-limits errors that would repeat every minute (F25); lastFlagPaused is the maintenance.flag
+	// CreatedAt already logged as pausing the ticks (F24).
+	thr            applog.Throttle
+	lastFlagPaused time.Time
+}
+
+// failLog logs a per-minute error at ERROR the first time, then at most once an hour with the repeat count.
+func (s *Scheduler) failLog(key, msg string, now time.Time, err error, attrs ...any) {
+	logNow, repeats := s.thr.Failed(key, err.Error(), now)
+	if !logNow {
+		return
+	}
+	a := append([]any{applog.KeyEvent, applog.EvTick, "error", err.Error()}, attrs...)
+	if repeats > 0 {
+		a = append(a, "repeats", repeats)
+	}
+	s.d.Log.Error(msg, a...)
+}
+
+// okLog logs "<what> works again" once after failLog had logged a failure of key.
+func (s *Scheduler) okLog(key, what string) {
+	if s.thr.OK(key) {
+		s.d.Log.Info(what+" works again", applog.KeyEvent, applog.EvTick)
+	}
 }
 
 // New constructs a Scheduler.
@@ -128,7 +153,9 @@ func (s *Scheduler) Tick(ctx context.Context) TickReport {
 	// 1. Heartbeat.
 	if err := WriteHeartbeat(s.d.Paths, now, s.d.PID, s.d.BootID); err != nil {
 		rep.HeartbeatErr = err
-		s.d.Log.Error("heartbeat write failed", applog.KeyEvent, applog.EvTick, "error", err.Error())
+		s.failLog("heartbeat", "heartbeat write failed", now, err)
+	} else {
+		s.okLog("heartbeat", "heartbeat write")
 	}
 
 	// 2. Startup grace.
@@ -140,11 +167,20 @@ func (s *Scheduler) Tick(ctx context.Context) TickReport {
 	// 3. Maintenance flag.
 	flagInfo, ferr := ReadMaintenanceFlag(s.d.Paths, now)
 	if ferr != nil {
-		s.d.Log.Error("maintenance.flag read failed", applog.KeyEvent, applog.EvTick, "error", ferr.Error())
+		s.failLog("maintenance_flag", "maintenance.flag read failed", now, ferr)
 	} else if flagInfo.Fresh {
+		s.okLog("maintenance_flag", "maintenance.flag read")
+		s.mu.Lock()
+		firstPause := !s.lastFlagPaused.Equal(flagInfo.CreatedAt)
+		s.lastFlagPaused = flagInfo.CreatedAt
+		s.mu.Unlock()
+		if firstPause {
+			s.d.Log.Info("ticks paused by maintenance flag", applog.KeyEvent, applog.EvTick, "purpose", flagInfo.Purpose, "created_at", buildinfo.TS(flagInfo.CreatedAt))
+		}
 		rep.Skipped = "maintenance_flag"
 		return rep
 	} else if !flagInfo.CreatedAt.IsZero() {
+		s.okLog("maintenance_flag", "maintenance.flag read")
 		s.mu.Lock()
 		already := s.lastFlagIgnored.Equal(flagInfo.CreatedAt)
 		s.lastFlagIgnored = flagInfo.CreatedAt
@@ -159,7 +195,9 @@ func (s *Scheduler) Tick(ctx context.Context) TickReport {
 	if s.d.Notify != nil {
 		if _, err := s.d.Notify.ReleaseDueHolds(ctx, now); err != nil {
 			rep.Errors = append(rep.Errors, err)
-			s.d.Log.Error("release due holds failed", applog.KeyEvent, applog.EvTick, "error", err.Error())
+			s.failLog("release_holds", "release due holds failed", now, err)
+		} else {
+			s.okLog("release_holds", "release due holds")
 		}
 	}
 
@@ -178,8 +216,12 @@ func (s *Scheduler) Tick(ctx context.Context) TickReport {
 		return rep
 	}
 	s.mu.Lock()
+	wasPaused := s.clockPaused
 	s.clockPaused = false
 	s.mu.Unlock()
+	if wasPaused {
+		s.d.Log.Info("clock pause ended: queueing resumes", applog.KeyEvent, applog.EvTick)
+	}
 
 	// 4c. Rows dated in the future by a clock that was ahead and has been corrected (TIME-5, P160 safety net):
 	// they stop counting before any row is looked up below.
@@ -207,8 +249,10 @@ func (s *Scheduler) Tick(ctx context.Context) TickReport {
 		cand, ok, err := s.evalRow(ctx, cfg, row, idx, now)
 		if err != nil {
 			rep.Errors = append(rep.Errors, err)
+			s.failLog("eval:"+row.Job+":"+row.Target, "schedule row not evaluated", now, err, applog.KeyJob, row.Job, applog.KeyTarget, row.Target)
 			continue
 		}
+		s.okLog("eval:"+row.Job+":"+row.Target, "schedule row "+row.Job+"/"+row.Target)
 		if ok {
 			cands = append(cands, cand)
 		}
@@ -249,7 +293,7 @@ func (s *Scheduler) Tick(ctx context.Context) TickReport {
 				ScheduledFor: c.w.Gap.ScheduledFor,
 			})
 		}
-		s.d.Log.Info("enqueued occurrence", applog.KeyEvent, applog.EvEnqueue, applog.KeyJob, c.row.Job, applog.KeyTarget, c.row.Target, "scheduled_for", buildinfo.TS(c.due), "passes", len(res.RowIDs))
+		s.d.Log.Info("enqueued occurrence", applog.KeyEvent, applog.EvEnqueue, applog.KeyJob, c.row.Job, applog.KeyTarget, c.row.Target, "scheduled_for", buildinfo.TS(c.due), "passes", len(res.RowIDs), "run_ids", res.RowIDs, "trigger", "scheduled")
 	}
 
 	return rep
@@ -266,8 +310,8 @@ func tieRank(r JobRow) int {
 func (s *Scheduler) evalRow(ctx context.Context, cfg *config.Config, row JobRow, idx int, now time.Time) (candidate, bool, error) {
 	spec, err := schedule.Parse(row.Spec(cfg))
 	if err != nil {
-		s.d.Log.Error("invalid schedule", applog.KeyEvent, applog.EvTick, applog.KeyJob, row.Job, applog.KeyTarget, row.Target, "error", err.Error())
-		return candidate{}, false, err
+		// The caller logs it once per hour (F36): it would repeat every minute.
+		return candidate{}, false, fmt.Errorf("invalid schedule %q: %w", row.Spec(cfg), err)
 	}
 	due := schedule.Latest(spec, now)
 
@@ -279,11 +323,14 @@ func (s *Scheduler) evalRow(ctx context.Context, cfg *config.Config, row JobRow,
 		// First sight check: if no prior scheduled row exists, write chg = now.
 		last, lerr := s.d.Store.NewestScheduledFor(ctx, row.Job, row.Target, "scheduled")
 		if lerr == nil && last == nil {
-			_ = s.d.Store.Write(ctx, func(tx *store.Tx) error {
+			if werr := s.d.Store.Write(ctx, func(tx *store.Tx) error {
 				return tx.SetTime(ctx, chgKey, now)
-			})
+			}); werr != nil {
+				s.failLog("first_sight:"+row.Job+":"+row.Target, "first_sight floor not written", now, werr, applog.KeyJob, row.Job, applog.KeyTarget, row.Target)
+			} else {
+				s.d.Log.Info("first_sight floor", applog.KeyEvent, applog.EvEnqueue, applog.KeyJob, row.Job, applog.KeyTarget, row.Target, "floor", buildinfo.TS(now))
+			}
 			chg = &now
-			s.d.Log.Info("first_sight floor", applog.KeyEvent, applog.EvEnqueue, applog.KeyJob, row.Job, applog.KeyTarget, row.Target)
 		}
 	}
 
@@ -321,7 +368,8 @@ func (s *Scheduler) evalRow(ctx context.Context, cfg *config.Config, row JobRow,
 	if nMissed > 0 {
 		if row.HasMissed {
 			gap = &runner.GapRow{ScheduledFor: firstMissed, MissedCount: nMissed}
-			s.d.Log.Warn("missed occurrences", applog.KeyEvent, applog.EvMissed, applog.KeyJob, row.Job, applog.KeyTarget, row.Target, "count", nMissed)
+			s.d.Log.Warn("missed occurrences", applog.KeyEvent, applog.EvMissed, applog.KeyJob, row.Job, applog.KeyTarget, row.Target, "count", nMissed,
+				"first_missed", buildinfo.TS(firstMissed), "from", buildinfo.TS(from), "due", buildinfo.TS(due), "floor", buildinfo.TS(floor))
 		} else {
 			s.d.Log.Info("skipped light occurrences", applog.KeyEvent, applog.EvMissed, applog.KeyJob, row.Job, applog.KeyTarget, row.Target, "count", nMissed)
 		}
@@ -365,9 +413,10 @@ func (s *Scheduler) endClockAhead(ctx context.Context, now time.Time) {
 	limit := schedule.FutureLimit(now)
 	rows, err := s.d.Store.FutureDatedRows(ctx, limit)
 	if err != nil {
-		s.d.Log.Error("clock-ahead rows unreadable", applog.KeyEvent, applog.EvTick, "error", err.Error())
+		s.failLog("clock_ahead_rows", "clock-ahead rows unreadable", now, err)
 		return
 	}
+	s.okLog("clock_ahead_rows", "clock-ahead rows read")
 	patch := store.ClockAheadPatch(now, limit)
 	for _, r := range rows {
 		act := schedule.ClockAheadFor(r.Status)
@@ -428,9 +477,10 @@ func (s *Scheduler) trackDestModes(ctx context.Context, cfg *config.Config, now 
 		mode, configured := cfg.DestMode(target)
 		cur, had, err := s.d.Store.GetDestModeSince(ctx, target)
 		if err != nil {
-			s.d.Log.Error("destination mode unreadable", applog.KeyEvent, applog.EvTick, applog.KeyTarget, target, "error", err.Error())
+			s.failLog("dest_mode:"+target, "destination mode unreadable", now, err, applog.KeyTarget, target)
 			continue
 		}
+		s.okLog("dest_mode:"+target, "destination mode "+target+" read")
 		var werr error
 		switch {
 		case !configured || mode.Scheduled():
