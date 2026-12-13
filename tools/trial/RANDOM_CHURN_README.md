@@ -47,3 +47,6 @@ C:\v2trial\daily_change.ps1, 11:00 and 16:00). daily_change.ps1 stays in the rep
 
 ## Deploy
 Copy random_churn.ps1 and source_manifest.ps1 to C:\v2trial, run register_random_churn.ps1 elevated on the box.
+
+## 2026-12-14 trim
+Owner approved. The FY26-27 source folder was 356.2 MB / 289 files, above the 100 MB cap. At 00:23 box time (outside the backup window) 5 files of 22-48 MB (3 zip, 2 pdf; 176 MB) were deleted and 89 jpg/pdf files were cut to 300 KB (jpg) or 500 KB (pdf), same names. After: 76.6 MB (80,310,924 bytes) / 284 files. Only 5 deletions (guard limit is max(20, 10% of about 289) = 28, cap 500), so no large-deletion alert is expected. Done in one day, no plan over several days needed. Shrunk jpg/pdf files are truncated, so they are no longer valid images/documents (fine for backup tests). Log on the box: C:\v2trial\trim_2026-12-14.log. NAS copy not touched.
