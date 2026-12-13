@@ -142,3 +142,20 @@ would, on the demo server, as Admin and as User, on desktop and phone width, in 
 - Anything that breaks (a 500, a wrong page, a lost value, a wrong word, a missing log line) is fixed at the root
   cause, gets a test, and is re-tested.
 - Output: a test log (action, expected, seen, pass or fail) and the fixes as small local commits.
+
+## W11: new report (owner 2026-12-14: "completely given to you")
+
+The owner wants a professional, simple report with enough information, that a person reading it every day finds
+good and easy. Design: docs/ui/REPORT_DESIGN.md and the mockups in docs/ui/report_design/. Choices made:
+- One "Data protected" tile. Keep the monthly file-count trend. No page 3 text timeline.
+- A first-upload or manual-only destination shows grey "No Night Due" cells and one line saying why.
+- The verdict band and the open-problem box use one level (no amber band over a red box).
+- Status words and dates follow docs/WORDING_AUDIT_2026-12-14.md.
+- Built with gofpdf primitives; the report email in the same style. Every item the old report had stays.
+
+## W12: daily-use pass (owner 2026-12-14)
+
+"The person using it every day shall feel it is good, and it is easily usable also." After W9 to W11, an Opus
+reviewer uses the program as the office person and as the Admin for a normal week (look in the morning, read the
+report email, see a problem, act on it, change a setting) and lists anything slow, unclear or tiring. The fixes
+follow before W10, the click-through test. The Dashboard layout and animation stay.
