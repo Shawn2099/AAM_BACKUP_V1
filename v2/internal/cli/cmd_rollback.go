@@ -28,6 +28,7 @@ func cmdRollback(env Env, args []string) int {
 			return "cli"
 		},
 	})
+	logSetupResult(env, "rollback", res)
 	if res.Report != "" {
 		_, _ = fmt.Fprint(env.Stdout, res.Report)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"log/slog"
 	"time"
 
@@ -47,6 +48,7 @@ func cmdWatchdog(env Env, args []string) int {
 		closer = io.NopCloser(nil)
 	}
 	defer func() { _ = closer.Close() }()
+	log = log.With("pid", os.Getpid(), "proc", "watchdog")
 	labBanner(log)
 
 	if err := watchdogRun(context.Background(), watchdogDeps(env, log)); err != nil {

@@ -70,7 +70,7 @@ const (
 var secretNames = []string{"gcs_key_json", "nas_password", "session_key", "smtp_password"}
 
 // secretKeyWords mark a config or settings key as secret-like (case-insensitive substring match).
-var secretKeyWords = []string{"password", "passwd", "secret", "token", "session_key", "gcs_key", "private_key", "api_key", "_hash"}
+var secretKeyWords = []string{"password", "passwd", "secret", "token", "session_key", "gcs_key", "private_key", "api_key", "_hash", "proxy"}
 
 var (
 	logNameRe      = regexp.MustCompile(`^(aam|watchdog)-(\d{4}-\d{2}-\d{2})\.jsonl$`)

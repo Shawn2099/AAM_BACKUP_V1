@@ -24,6 +24,9 @@ const (
 	KeyFY     = "fy"
 	KeyPhase  = "phase"
 	KeyCode   = "code"
+	// KeyFileOnly: a record with this attribute set to true is written to the log file only, not to the console
+	// copy of a verb. The attribute itself is not written.
+	KeyFileOnly = "file_only"
 )
 
 const (
@@ -116,13 +119,13 @@ func (s *dailySink) openForDay(day string) error {
 	return nil
 }
 
-func (s *dailySink) writeLine(t time.Time, line []byte) {
+func (s *dailySink) writeLine(t time.Time, line []byte, fileOnly bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
 		return
 	}
-	if s.console != nil {
+	if s.console != nil && !fileOnly {
 		_, _ = s.console.Write(line)
 	}
 	day := t.In(buildinfo.IST()).Format("2006-01-02")
@@ -195,7 +198,12 @@ func (h *rotatingHandler) Handle(_ context.Context, r slog.Record) error {
 	for _, a := range h.attrs {
 		rCopy.AddAttrs(a)
 	}
+	fileOnly := false
 	r.Attrs(func(a slog.Attr) bool {
+		if a.Key == KeyFileOnly {
+			fileOnly = a.Value.Bool()
+			return true
+		}
 		rCopy.AddAttrs(a)
 		return true
 	})
@@ -212,7 +220,7 @@ func (h *rotatingHandler) Handle(_ context.Context, r slog.Record) error {
 	if err := hh.Handle(context.Background(), rCopy); err != nil {
 		return nil
 	}
-	h.sink.writeLine(now, buf.Bytes())
+	h.sink.writeLine(now, buf.Bytes(), fileOnly)
 	return nil
 }
 

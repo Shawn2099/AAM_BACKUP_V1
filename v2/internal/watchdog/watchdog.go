@@ -260,7 +260,13 @@ func (p *pass) run() {
 			p.event("WARN", "The watchdog started AAM Backup, which was stopped (one time in 24 hours at most)")
 		}
 	}
-	if plan.Kill && p.kill(plan.KillPID) {
+	if plan.Start || plan.Kill {
+		// F16: the inputs of a pass that acts, in one line.
+		p.info("watchdog acts", "start", plan.Start, "kill", plan.Kill, "kill_pid", plan.KillPID, "alert", string(plan.KillAlert),
+			"service_state", in.Service, "pid", in.PID, "heartbeat_ok", in.HeartbeatOK, "heartbeat_at", buildinfo.TS(in.HeartbeatAt),
+			"heartbeat_age_s", int64(p.now.Sub(in.HeartbeatAt)/time.Second), "maintenance", in.Maintenance)
+	}
+	if plan.Kill && p.kill(plan.KillPID, in, plan) {
 		killed = true
 		// The kill mail is kept in the state until it has gone out, through notify or directly (finding D).
 		if p.st.PendingMail == nil {
@@ -362,10 +368,14 @@ func isAlreadyRunning(err error) bool {
 
 // kill re-reads the service and terminates pid only if it is still the service's process and still running or
 // stopping. It reports whether the kill happened.
-func (p *pass) kill(pid uint32) bool {
+func (p *pass) kill(pid uint32, in Input, plan Plan) bool {
 	info, err := p.d.Win.QueryService(p.d.ServiceName)
-	if err != nil || info.Pid != pid || (info.State != winsys.StateRunning && info.State != winsys.StateStopPending) {
-		p.warn("kill skipped: the service changed since it was read", "pid", pid)
+	if err != nil {
+		p.warn("kill skipped: service state unreadable", "pid", pid, "err", err.Error())
+		return false
+	}
+	if info.Pid != pid || (info.State != winsys.StateRunning && info.State != winsys.StateStopPending) {
+		p.warn("kill skipped: the service changed since it was read", "pid", pid, "now_pid", info.Pid, "now_state", info.State)
 		return false
 	}
 	if err := p.d.Win.TerminateProcess(pid); err != nil {
@@ -373,7 +383,7 @@ func (p *pass) kill(pid uint32) bool {
 		p.event("ERROR", fmt.Sprintf("The watchdog could not stop the frozen AAM Backup process (process id %d): %v", pid, err))
 		return false
 	}
-	p.info("service process killed", "pid", pid)
+	p.info("service process killed", "pid", pid, "alert", string(plan.KillAlert), "heartbeat_at", buildinfo.TS(in.HeartbeatAt), "service_state", in.Service)
 	p.event("WARN", fmt.Sprintf("The watchdog stopped the frozen AAM Backup process (process id %d)", pid))
 	return true
 }

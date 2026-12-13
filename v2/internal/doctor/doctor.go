@@ -260,8 +260,11 @@ func (rs *runState) runRow(parent, totalCtx context.Context, r checkRow, perChec
 	c.Quick = !r.fullOnly
 	c.Message = sanitize(c.Message)
 	if rs.d.Log != nil {
-		rs.d.Log.Debug("doctor check", "check", r.id, "result", string(c.State),
-			"elapsed_ms", time.Since(t0).Milliseconds())
+		// F28: a check that is not a pass is written at INFO with its message (Debug is not written to the log).
+		if c.State != Pass {
+			rs.d.Log.Info("doctor check", "event", "doctor", "check", r.id, "result", string(c.State), "message", c.Message,
+				"elapsed_ms", time.Since(t0).Milliseconds())
+		}
 	}
 	return c
 }

@@ -85,7 +85,7 @@ func (s *SMB) Finish(ctx context.Context, in FinishInput) (FinishResult, error) 
 	// leaves the session for the retry.
 	if res.Skipped != "retry_pending" {
 		if cerr := s.deps.WNet.Cancel(s.shareRoot, true); cerr != nil {
-			s.deps.Log.Warn("nas_shutdown", "result", "cancel_error", "host", s.host, "win32", winCode(cerr))
+			s.deps.Log.Warn("nas_shutdown", "event", "nas_shutdown", "result", "cancel_error", "host", s.host, "win32", winCode(cerr))
 		}
 	}
 
@@ -223,7 +223,7 @@ func (s *SMB) verifyShutdown(ctx context.Context) error {
 // step 6). A missing run folder or a write error is logged and never changes the result.
 func (s *SMB) recordShutdownCommand(runDir string, tr winsys.ToolResult, elapsed time.Duration) {
 	if runDir == "" {
-		s.deps.Log.Warn("nas_shutdown", "result", "no_run_dir", "host", s.host)
+		s.deps.Log.Warn("nas_shutdown", "event", "nas_shutdown", "result", "no_run_dir", "host", s.host)
 		return
 	}
 	cmd := runlog.Command{
@@ -241,7 +241,7 @@ func (s *SMB) recordShutdownCommand(runDir string, tr winsys.ToolResult, elapsed
 		cmd.Killed = "timeout"
 	}
 	if err := runlog.AppendCommand(runlog.Dir{Path: runDir}, cmd, s.RedactValues()); err != nil {
-		s.deps.Log.Warn("nas_shutdown", "result", "commands_write_error", "host", s.host, "error", err.Error())
+		s.deps.Log.Warn("nas_shutdown", "event", "nas_shutdown", "result", "commands_write_error", "host", s.host, "error", err.Error())
 	}
 }
 
@@ -257,11 +257,11 @@ func (s *SMB) logFinish(res FinishResult, elapsed time.Duration) {
 	}
 	switch {
 	case res.Skipped == "host_is_local" || res.Skipped == "host_check_failed":
-		s.deps.Log.Error("nas_shutdown", args...)
+		s.deps.Log.Error("nas_shutdown", append([]any{"event", "nas_shutdown"}, args...)...)
 	case res.Error != "":
-		s.deps.Log.Warn("nas_shutdown", args...)
+		s.deps.Log.Warn("nas_shutdown", append([]any{"event", "nas_shutdown"}, args...)...)
 	default:
-		s.deps.Log.Info("nas_shutdown", args...)
+		s.deps.Log.Info("nas_shutdown", append([]any{"event", "nas_shutdown"}, args...)...)
 	}
 }
 

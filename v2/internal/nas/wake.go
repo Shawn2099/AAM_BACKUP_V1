@@ -104,6 +104,7 @@ func (s *SMB) Prepare(ctx context.Context, log *slog.Logger, o target.PrepareOpt
 // wake is the wake half of Prepare (s6.3). It returns nil once port 445 is open and stable,
 // so the caller can connect.
 func (s *SMB) wake(ctx context.Context, log *slog.Logger, o target.PrepareOptions) error {
+	log = log.With("event", "nas_wake")
 	// Step 1: down check. Any open probe means the NAS is already up; nothing else happens.
 	for i := 0; i < downProbes; i++ {
 		if i > 0 {
@@ -121,7 +122,7 @@ func (s *SMB) wake(ctx context.Context, log *slog.Logger, o target.PrepareOption
 	}
 
 	// Step 2: seen down.
-	log.Info("nas_wake", "action", "down", "host", s.host)
+	log.Info("nas_wake", "action", "down", "host", s.host, "mac_set", s.opts.WoLMAC != "")
 
 	// NoWake (doctor, setup) never wakes the NAS and never touches the flag (R3 G).
 	if o.NoWake {

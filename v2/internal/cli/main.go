@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"os/user"
+	"strings"
 	"time"
 
 	"aam/internal/app"
@@ -124,7 +125,7 @@ func Main(args []string) int {
 }
 
 // Run dispatches a CLI invocation (args without argv[0]) and returns an exit code.
-func Run(env Env, args []string) int {
+func Run(env Env, args []string) (exitCode int) {
 	if env.Win == nil {
 		env.Win = defaultWinOps{}
 	}
@@ -187,6 +188,11 @@ func Run(env Env, args []string) int {
 		log, closeLog = openVerbLog(env, verbLogConsole(env, verb))
 	}
 	defer func() { closeLog() }()
+	// F13: the service, the watchdog and every verb write to the same daily file; each line says which process
+	// wrote it, and a verb leaves a start and an end line.
+	log = log.With("pid", os.Getpid(), "proc", "cli:"+verb)
+	log.Info("cli verb start", applog.KeyFileOnly, true, "event", "cli_verb", "verb", verb, "flags", flagNames(rest))
+	defer func() { log.Info("cli verb end", applog.KeyFileOnly, true, "event", "cli_verb", "verb", verb, "exit", exitCode) }()
 	env.Log = log
 	if r, ok := env.Run.(liveRunOps); ok && r.log == nil {
 		r.log = log
@@ -373,4 +379,20 @@ func printUsage(w io.Writer) {
 		fmt.Fprintf(w, "  %-15s %s\n", v.name, v.summary)
 	}
 	fmt.Fprintln(w, "To see help for one command, type aam <command> --help.")
+}
+
+// flagNames lists the flag names in args (never their values: a value can be a path or a secret file).
+func flagNames(args []string) []string {
+	var out []string
+	for _, a := range args {
+		if !strings.HasPrefix(a, "-") || a == "-" || a == "--" {
+			continue
+		}
+		name := strings.TrimLeft(a, "-")
+		if i := strings.IndexByte(name, '='); i >= 0 {
+			name = name[:i]
+		}
+		out = append(out, name)
+	}
+	return out
 }

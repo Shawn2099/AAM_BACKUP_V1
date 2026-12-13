@@ -83,7 +83,11 @@ func (s *Server) loadGate(w http.ResponseWriter, r *http.Request) (gateState, bo
 	revoked, ok := parseRevoked(rawRevoked)
 	if !ok {
 		// Only a hand edit of the settings table can do this; the next logout rewrites the value.
-		s.log.Error("gate", "state", "revoked_sessions_unreadable")
+		if logNow, repeats := s.thr.Failed("gate:revoked_sessions_unreadable", "", s.now()); logNow {
+			s.log.Error("gate", "state", "revoked_sessions_unreadable", "repeats", repeats)
+		}
+	} else {
+		s.thr.OK("gate:revoked_sessions_unreadable")
 	}
 	return gateState{key: key, revoked: revoked}, true
 }
@@ -122,7 +126,9 @@ func (s *Server) sessionKey() ([]byte, error) {
 // gateBroken logs the cause (no secret value, only the error text) and answers 500 with the page of
 // 17 s5.2: AAM-SYS-14 for the secrets, "The backup database cannot be read" for the settings.
 func (s *Server) gateBroken(w http.ResponseWriter, state string, err error) {
-	s.log.Error("gate", "state", state, "err", err.Error())
+	if logNow, repeats := s.thr.Failed("gate:"+state, err.Error(), s.now()); logNow {
+		s.log.Error("gate", "state", state, "err", err.Error(), "repeats", repeats)
+	}
 	if state == "session_key_unreadable" {
 		writeMessage(w, message{
 			Code:  http.StatusInternalServerError,

@@ -1,14 +1,17 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
 	"strings"
 
+	"aam/internal/applog"
 	"aam/internal/config"
 	"aam/internal/notify"
 	"aam/internal/secrets"
+	"aam/internal/store"
 	"aam/internal/winsys"
 )
 
@@ -82,6 +85,7 @@ func cmdSetSecret(env Env, args []string) int {
 	if name == secrets.NameSMTPPassword {
 		refreshLastGood(env, st)
 	}
+	logSecretSet(env, name)
 	fmt.Fprintf(env.Stdout, "Secret %s updated.\n", name)
 	return ExitOK
 }
@@ -117,7 +121,31 @@ func rotateSessionKey(env Env) int {
 		fmt.Fprintf(env.Stderr, "set-secret did not work: %v\n", err)
 		return ExitFail
 	}
+	logSecretSet(env, "session_key (rotated)")
 	fmt.Fprintln(env.Stdout, "New session key saved. AAM Backup uses the old key until you restart it. "+
 		"After the restart, all users must log in to the dashboard again.")
 	return ExitOK
+}
+
+// logSecretSet records a secret change made at the server (F10): one app-log line and, when the database opens, one
+// audit row, as the dashboard does. Only the secret's name is written, never its value.
+func logSecretSet(env Env, name string) {
+	user := "cli"
+	if env.Win != nil {
+		user = env.Win.CurrentUser()
+	}
+	if env.Log != nil {
+		env.Log.Info("secret_set", applog.KeyFileOnly, true, "event", "secret_set", "name", name, "actor", "cli:"+user)
+	}
+	ctx := context.Background()
+	// Silent when there is no database yet (a secret may be set before the first start): the log line stays.
+	db, _, oerr := store.Open(ctx, store.OpenOptions{Mode: store.ModeTool, Root: env.Paths.Root, Now: env.Now})
+	if oerr != nil || db == nil {
+		return
+	}
+	defer func() { _ = db.Close() }()
+	actor := store.Actor{Kind: store.ActorCLI, Name: user}
+	if err := db.AppendAudit(ctx, actor.Event("secret.set", name, nil)); err != nil && env.Log != nil {
+		env.Log.Warn("secret_set audit not written", "event", "secret_set", "name", name, "err", err.Error())
+	}
 }

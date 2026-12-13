@@ -39,6 +39,7 @@ func (s *SMB) setPassword(pw string) {
 // connect is the connect half of Prepare (s6.4). The password goes only into the
 // WNetAddConnection2W call; it never reaches argv, env, logs or errors.
 func (s *SMB) connect(log *slog.Logger) error {
+	log = log.With("event", "nas_connect", "share", s.shareRoot)
 	explicit := s.opts.Username != ""
 	user, pw := "", ""
 	if explicit {
@@ -48,7 +49,7 @@ func (s *SMB) connect(log *slog.Logger) error {
 		p, err := s.deps.Secrets.Get(secretNASPassword)
 		if err != nil {
 			s.setPassword("")
-			log.Error("nas_connect", "result", "fault", "code", faults.CodeSYS14)
+			log.Error("nas_connect", "result", "fault", "code", faults.CodeSYS14, "err", err.Error())
 			return &target.FaultError{Code: faults.CodeSYS14, Retryable: false, Detail: "NAS password could not be read"}
 		}
 		if p == "" {

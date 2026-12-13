@@ -45,6 +45,7 @@ func cmdUninstall(env Env, args []string) int {
 		KeepData: kd,
 		Purge:    *purge,
 	})
+	logSetupResult(env, "uninstall", res)
 	if res.Report != "" {
 		_, _ = fmt.Fprint(env.Stdout, res.Report)
 	}

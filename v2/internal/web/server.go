@@ -24,6 +24,7 @@ import (
 	"sync"
 	"time"
 
+	"aam/internal/applog"
 	"aam/internal/config"
 	"aam/internal/core/faults"
 	"aam/internal/core/runner"
@@ -95,6 +96,8 @@ type Server struct {
 	now     func() time.Time
 	mux     *http.ServeMux
 	handler http.Handler
+	// thr keeps a gate fault that repeats on every request out of the log (F25): first, then once an hour.
+	thr applog.Throttle
 }
 
 // New builds the production server from the production route table (17 s3.2).

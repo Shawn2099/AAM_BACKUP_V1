@@ -54,6 +54,11 @@ func cmdInstall(env Env, args []string) int {
 		})
 	}
 
+	installVerb := "install"
+	if *upgrade {
+		installVerb = "upgrade"
+	}
+	logSetupResult(env, installVerb, res)
 	if res.Report != "" {
 		_, _ = fmt.Fprint(env.Stdout, res.Report)
 		if *reportPath != "" {

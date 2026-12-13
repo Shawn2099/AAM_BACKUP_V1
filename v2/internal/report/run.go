@@ -130,7 +130,7 @@ func run(ctx context.Context, d Deps, kind Kind, scheduledFor time.Time, note *s
 	msg := notify.ComposeReportMailWithPDF(string(kind), p.ID(), Subject(m), html, "", csvBody, pdfBody, runIDFrom(ctx))
 	res, err := d.Sender.SendReport(ctx, msg)
 	if err != nil {
-		log.Error("report_run", "kind", string(kind), "period", p.ID(), "err", err.Error())
+		log.Error("report_run", "event", "report_run", "kind", string(kind), "period", p.ID(), "err", err.Error())
 		return "FAILED", faults.CodeMAIL02
 	}
 	switch {
@@ -143,12 +143,13 @@ func run(ctx context.Context, d Deps, kind Kind, scheduledFor time.Time, note *s
 				log.Warn("report_run", "kind", string(kind), "err", err.Error())
 			}
 		}
+		log.Info("report_run", "event", "report_run", "kind", string(kind), "period", p.ID(), "outcome", "SENT", "recipients", res.Recipients)
 		return "SUCCESS", ""
 	case res.AuthRejected:
-		log.Error("report_run", "kind", string(kind), "period", p.ID(), "outcome", res.Outcome, "smtp_code", res.SMTPCode)
+		log.Error("report_run", "event", "report_run", "kind", string(kind), "period", p.ID(), "outcome", res.Outcome, "smtp_code", res.SMTPCode, "err", res.Err)
 		return "FAILED", faults.CodeMAIL01
 	default:
-		log.Error("report_run", "kind", string(kind), "period", p.ID(), "outcome", res.Outcome, "smtp_code", res.SMTPCode)
+		log.Error("report_run", "event", "report_run", "kind", string(kind), "period", p.ID(), "outcome", res.Outcome, "smtp_code", res.SMTPCode, "err", res.Err)
 		return "FAILED", faults.CodeMAIL02
 	}
 }
