@@ -270,7 +270,7 @@ func TestRPT022Run_SendsWeeklyMailWithCSVThroughSMTP(t *testing.T) {
 		t.Fatalf("SMTP sink got %d mails, want 1", len(mails))
 	}
 	m := mails[0]
-	if want := "[AAM Backup REPORT] Firm - Weekly backup report 2026-11-16..2026-11-22"; m.Subject != want {
+	if want := "[AAM Backup REPORT] Firm - Weekly backup report 16 Nov to 22 Nov 2026"; m.Subject != want {
 		t.Errorf("subject = %q, want %q", m.Subject, want)
 	}
 	found := false
@@ -392,7 +392,7 @@ func TestRPT027Run_WeeklyPeriodSubjectAttachmentAndLinks(t *testing.T) {
 		t.Fatalf("Run = (%q, %q), want (SUCCESS, \"\")", st, fault)
 	}
 	m := runOneMail(t, s)
-	if want := "[AAM Backup REPORT] Firm - Weekly backup report 2026-11-16..2026-11-22"; m.Subject != want {
+	if want := "[AAM Backup REPORT] Firm - Weekly backup report 16 Nov to 22 Nov 2026"; m.Subject != want {
 		t.Errorf("subject = %q, want %q", m.Subject, want)
 	}
 	if len(m.Attachments) != 2 {
@@ -475,7 +475,7 @@ func TestRPT030Run_EmptyPeriodStillSendsAReport(t *testing.T) {
 		t.Fatalf("Run = (%q, %q), want (SUCCESS, \"\")", st, fault)
 	}
 	m := runOneMail(t, s)
-	if want := "[AAM Backup REPORT] Firm - ATTENTION: Weekly backup report 2026-11-16..2026-11-22"; m.Subject != want {
+	if want := "[AAM Backup REPORT] Firm - Needs Attention: Weekly backup report 16 Nov to 22 Nov 2026"; m.Subject != want {
 		t.Errorf("subject = %q, want %q", m.Subject, want)
 	}
 	if !strings.Contains(m.HTML, "AAM-RPT-01") {
@@ -543,8 +543,8 @@ func TestRPT032Run_MailLineCountsOnlyThePeriodsMails(t *testing.T) {
 	if want := "Email problems: AAM Backup could not send 1 of 2 emails in this period."; !strings.Contains(m.HTML, want) {
 		t.Errorf("HTML has no %q line", want)
 	}
-	if !strings.Contains(m.Subject, "ATTENTION: ") {
-		t.Errorf("subject = %q, want the ATTENTION prefix (mail failed in the period)", m.Subject)
+	if !strings.Contains(m.Subject, "Needs Attention: ") {
+		t.Errorf("subject = %q, want the Needs Attention prefix (mail failed in the period)", m.Subject)
 	}
 }
 
@@ -559,8 +559,8 @@ func TestRPT033Run_FirstUploadFromBaselineAndGoodRuns(t *testing.T) {
 		if st, _ := Run(context.Background(), runDeps(env, cfg, s), KindWeekly, ist(2026, 11, 23, 8, 0)); st != "SUCCESS" {
 			t.Fatalf("Run status = %q, want SUCCESS", st)
 		}
-		if m := runOneMail(t, s); !strings.Contains(m.Subject, "ATTENTION: ") {
-			t.Errorf("subject = %q, want the ATTENTION prefix (first upload, no good run)", m.Subject)
+		if m := runOneMail(t, s); !strings.Contains(m.Subject, "Needs Attention: ") {
+			t.Errorf("subject = %q, want the Needs Attention prefix (first upload, no good run)", m.Subject)
 		}
 	})
 	t.Run("baseline set, good run after it", func(t *testing.T) {
@@ -574,7 +574,7 @@ func TestRPT033Run_FirstUploadFromBaselineAndGoodRuns(t *testing.T) {
 		if st, _ := Run(context.Background(), runDeps(env, cfg, s), KindWeekly, ist(2026, 11, 23, 8, 0)); st != "SUCCESS" {
 			t.Fatalf("Run status = %q, want SUCCESS", st)
 		}
-		if m := runOneMail(t, s); strings.Contains(m.Subject, "ATTENTION") {
+		if m := runOneMail(t, s); strings.Contains(m.Subject, "Needs Attention") {
 			t.Errorf("subject = %q, want no prefix (PROTECTED: a good run exists since baseline)", m.Subject)
 		}
 	})

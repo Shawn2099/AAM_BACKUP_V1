@@ -35,7 +35,7 @@ func TestLastCheckIsNewerOfAuditAndCheckNight(t *testing.T) {
 		want []string // "FY: label"
 	}{
 		{"check night newer than the audit", []store.Run{audit, night}, []string{"FY26-27: AAM Backup repaired 3 files"}},
-		{"audit newer than the check night", []store.Run{night, modelAudit(101, "VERIFIED", ist(2026, 11, 23, 6, 0))}, []string{"FY26-27: Correct"}},
+		{"audit newer than the check night", []store.Run{night, modelAudit(101, "VERIFIED", ist(2026, 11, 23, 6, 0))}, []string{"FY26-27: Passed"}},
 		{"one line per year, a check that waited is no check", []store.Run{night, oldYear, waited},
 			[]string{"FY25-26: Not finished", "FY26-27: AAM Backup repaired 3 files"}},
 		{"differences left", []store.Run{checkBackup(8, "FY26-27", `{"ran":true,"result":"differences","remaining":2}`, ist(2026, 11, 22, 21, 0))},

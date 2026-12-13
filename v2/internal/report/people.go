@@ -30,7 +30,7 @@ func PersonName(e store.AuditEvent) string {
 	case e.ActorName != "" && e.ActorKind == store.ActorWeb:
 		return e.ActorName
 	case e.ActorKind == store.ActorCLI:
-		return "Command Line"
+		return "Command line (support)"
 	case e.ActorKind == store.ActorSetup:
 		return "Setup"
 	case e.ActorKind == store.ActorSystem:
@@ -87,21 +87,21 @@ func DescribeAction(e store.AuditEvent) string {
 		return "Pressed Verify Now" + to(" for ", e.Target)
 	case "decision":
 		what := map[string]string{
-			"adopt_target":     "Use the new destination",
-			"retire_folder":    "Stop the backup of the folder",
-			"extend_final":     "Try for 7 more days",
-			"close_off_faults": "Close the problems of the destination that is off",
+			"adopt_target":     "Use This Destination",
+			"retire_folder":    "Stop Backing Up This Folder",
+			"extend_final":     "Try For 7 More Days",
+			"close_off_faults": "Close These Problems",
 		}[d.Kind]
 		if what == "" {
 			what = d.Kind
 		}
-		s := "Approved: " + what + to(" on ", e.Target)
+		s := "Chose: " + what + to(" on ", e.Target)
 		if d.FY != "" {
 			s += " (" + d.FY + ")"
 		}
 		return s
 	case "notice.close":
-		return "Closed the notice: " + d.Title + to(" on ", e.Target)
+		return "Closed the item: " + d.Title + to(" on ", e.Target)
 	case "report.email":
 		return "Asked for the " + e.Target + " report by email"
 	case "report.download":
@@ -111,13 +111,13 @@ func DescribeAction(e store.AuditEvent) string {
 	case "secret.set":
 		switch e.Target {
 		case "smtp_password":
-			return "Saved a new Gmail app password"
+			return "Saved a new email password"
 		case "nas_password":
 			return "Saved a new NAS password"
 		case "gcs_key_json":
 			return "Saved a new Google Cloud key"
 		}
-		return "Saved a new secret"
+		return "Saved a new password or key"
 	case "check.now":
 		return "Ran Check Now"
 	case "test.mail":

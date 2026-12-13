@@ -19,12 +19,12 @@ import (
 type Badge string
 
 const (
-	BadgeProtected       Badge = "PROTECTED"
-	BadgeAttentionNeeded Badge = "ATTENTION NEEDED"
-	BadgeAtRisk          Badge = "AT RISK"
+	BadgeProtected       Badge = "Safe"
+	BadgeAttentionNeeded Badge = "Needs Attention"
+	BadgeAtRisk          Badge = "At Risk"
 	// BadgeNotInstalled is a period that ended before the install (UI-M1): nothing could be backed up in it, so
 	// it is neither at risk nor protected.
-	BadgeNotInstalled Badge = "NOT INSTALLED YET"
+	BadgeNotInstalled Badge = "Not Set Up Yet"
 )
 
 // Input is everything Build reads. run.go fills it from the store; Build does no I/O (16 s3).
@@ -51,6 +51,8 @@ type Input struct {
 	WholeFolder bool
 	// Audit are the audit rows of the period, for "Who Did What" (P281).
 	Audit []store.AuditEvent
+	// WeeklyReportOn says that jobs.weekly_report is on, so that the footer may promise the weekly report.
+	WeeklyReportOn bool
 }
 
 // OffTargetInput is one destination that is turned off (P165). Since is when the service first saw it off
@@ -82,16 +84,17 @@ type TargetInput struct {
 
 // Model is the pure report model (16 s3).
 type Model struct {
-	Kind          Kind
-	Period        Period
-	FirmName      string
-	GeneratedAt   time.Time
-	AppVersion    string
-	Badge         Badge
-	BadgeReasons  []string
-	NoBackups     bool
-	Targets       []TargetSummary
-	OpenDecisions []OpenItem
+	Kind           Kind
+	Period         Period
+	WeeklyReportOn bool // jobs.weekly_report is on: the footer promises the weekly report
+	FirmName       string
+	GeneratedAt    time.Time
+	AppVersion     string
+	Badge          Badge
+	BadgeReasons   []string
+	NoBackups      bool
+	Targets        []TargetSummary
+	OpenDecisions  []OpenItem
 	// OpenFaults are the incidents still open at GeneratedAt that OpenDecisions does not list, oldest first
 	// (P164: open faults are listed in the weekly report rather than mailed again).
 	OpenFaults []OpenItem
@@ -197,7 +200,7 @@ const (
 	reasonNoBackups = "No backups recorded in this period"
 	// reasonNotInstalled is followed by the install date (UI-M1).
 	reasonNotInstalled = "AAM Backup was not installed in this period. Install date: "
-	mailWorkingText    = "The alert email works. You are reading this report."
+	mailWorkingText    = "No email failed in this period."
 	mailProblemsFmt    = "Email problems: AAM Backup could not send %d of %s in this period. Open the dashboard."
 	noNightCell        = "-"
 )
@@ -259,7 +262,7 @@ type taggedRun struct {
 func Build(in Input) Model {
 	loc := buildinfo.IST()
 	m := Model{
-		Kind: in.Kind, Period: in.Period, FirmName: in.FirmName,
+		Kind: in.Kind, Period: in.Period, FirmName: in.FirmName, WeeklyReportOn: in.WeeklyReportOn,
 		GeneratedAt: in.GeneratedAt, AppVersion: in.AppVersion, DashboardURL: in.DashboardURL,
 	}
 
@@ -447,7 +450,7 @@ func Build(in Input) Model {
 		}
 	}
 	if len(parts) > 0 {
-		add("The first upload is not finished: "+strings.Join(parts, "; "), false)
+		add("The first backup is not finished: "+strings.Join(parts, "; "), false)
 	}
 
 	// Rule 11 (P165): a destination that is not off has had no finished full check for 14 days.
@@ -458,12 +461,12 @@ func Build(in Input) Model {
 		}
 		last := "never"
 		if c.sum.LastFinishedCheck != nil {
-			last = "last on " + c.sum.LastFinishedCheck.In(loc).Format("2006-01-02")
+			last = "last on " + faults.FormatDate(*c.sum.LastFinishedCheck)
 		}
 		parts = append(parts, c.sum.Label+" ("+last+")")
 	}
 	if len(parts) > 0 {
-		add("AAM Backup did not make a full check for 14 days or more: "+strings.Join(parts, "; "), false)
+		add("AAM Backup had no weekly check for 14 days or more: "+strings.Join(parts, "; "), false)
 	}
 
 	// Rule 12 (#36): the current year's folder was empty on the newest finished night, as the status page shows.
@@ -837,9 +840,9 @@ func checkOf(r store.Run) (CheckLine, bool) {
 func checkLabel(rec verify.FullCheckRecord) string {
 	switch rec.Result {
 	case verify.FullVerified:
-		return "Correct"
+		return "Passed"
 	case verify.FullNothingToCompare:
-		return "Correct, nothing to compare"
+		return "Passed, nothing to compare"
 	case verify.FullRepaired:
 		return "AAM Backup repaired " + filesText(rec.Repaired)
 	case verify.FullDifferences:

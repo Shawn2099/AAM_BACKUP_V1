@@ -51,11 +51,12 @@ func htmlRichInput() Input {
 	decision := modelIncident("WARNING", "locked", faults.CodeCLD03, ist(2026, 11, 19, 2, 0))
 
 	return Input{
-		Kind:        KindWeekly,
-		Period:      modelPeriod(),
-		FirmName:    htmlTestFirm,
-		GeneratedAt: ist(2026, 11, 23, 8, 0),
-		AppVersion:  "test",
+		Kind:           KindWeekly,
+		Period:         modelPeriod(),
+		FirmName:       htmlTestFirm,
+		WeeklyReportOn: true,
+		GeneratedAt:    ist(2026, 11, 23, 8, 0),
+		AppVersion:     "test",
 		Targets: []TargetInput{{
 			Target:          modelTarget,
 			BackupRows:      []store.Run{night1, night2, night3},
@@ -117,17 +118,17 @@ func TestRPT015_SubjectExactStrings(t *testing.T) {
 		{
 			name: "weekly PROTECTED has no prefix",
 			m:    Model{Kind: KindWeekly, Period: weekly, FirmName: htmlTestFirm, Badge: BadgeProtected},
-			want: "[AAM Backup REPORT] Test Firm - Weekly backup report 2026-11-16..2026-11-22",
+			want: "[AAM Backup REPORT] Test Firm - Weekly backup report 16 Nov to 22 Nov 2026",
 		},
 		{
 			name: "weekly ATTENTION NEEDED gets the ATTENTION prefix",
 			m:    Model{Kind: KindWeekly, Period: weekly, FirmName: htmlTestFirm, Badge: BadgeAttentionNeeded},
-			want: "[AAM Backup REPORT] Test Firm - ATTENTION: Weekly backup report 2026-11-16..2026-11-22",
+			want: "[AAM Backup REPORT] Test Firm - Needs Attention: Weekly backup report 16 Nov to 22 Nov 2026",
 		},
 		{
 			name: "weekly AT RISK gets the ATTENTION prefix",
 			m:    Model{Kind: KindWeekly, Period: weekly, FirmName: htmlTestFirm, Badge: BadgeAtRisk},
-			want: "[AAM Backup REPORT] Test Firm - ATTENTION: Weekly backup report 2026-11-16..2026-11-22",
+			want: "[AAM Backup REPORT] Test Firm - Needs Attention: Weekly backup report 16 Nov to 22 Nov 2026",
 		},
 		{
 			name: "monthly PROTECTED has no prefix",
@@ -137,7 +138,7 @@ func TestRPT015_SubjectExactStrings(t *testing.T) {
 		{
 			name: "monthly ATTENTION NEEDED gets the prefix (16 s6.6; EC-RPT-1 open)",
 			m:    Model{Kind: KindMonthly, Period: monthly, FirmName: htmlTestFirm, Badge: BadgeAttentionNeeded},
-			want: "[AAM Backup REPORT] Test Firm - ATTENTION: Monthly backup report Nov 2026",
+			want: "[AAM Backup REPORT] Test Firm - Needs Attention: Monthly backup report Nov 2026",
 		},
 	}
 	for _, c := range cases {
@@ -270,12 +271,12 @@ func TestRPT017_SectionOrder(t *testing.T) {
 	doc := stdhtml.UnescapeString(htmlRender(t, htmlRichInput()))
 	anchors := []string{
 		htmlTestFirm,
-		"ATTENTION NEEDED",
+		"Needs Attention",
 		"cloud backup",
 		"You must decide on these in the dashboard",
 		"Cannot reach Google Cloud",
 		"Email problems:",
-		"If you do not get the weekly report on Monday, call us.",
+		"You get the weekly report each Monday morning. If it does not come, contact support.",
 	}
 	last := -1
 	for _, a := range anchors {
@@ -322,7 +323,7 @@ func TestRPT018_EmptyPeriodHTMLGolden(t *testing.T) {
 // RPT-018 (structure): an empty period shows the AAM-RPT-01 line and the AT RISK badge (16 s6.5, s6.7).
 func TestRPT018_EmptyPeriodShowsRPT01LineAndAtRisk(t *testing.T) {
 	doc := stdhtml.UnescapeString(htmlRender(t, htmlEmptyInput()))
-	for _, want := range []string{"AAM-RPT-01", "No backups recorded in this period", "AT RISK"} {
+	for _, want := range []string{"AAM-RPT-01", "No backups recorded in this period", "At Risk"} {
 		if !strings.Contains(doc, want) {
 			t.Errorf("empty-period report does not contain %q", want)
 		}
@@ -340,5 +341,18 @@ func TestRPT021_HTMLEscapesFirmName(t *testing.T) {
 	}
 	if !strings.Contains(out, "&lt;b&gt;&amp;") {
 		t.Errorf("escaped firm name &lt;b&gt;&amp; not found in the report")
+	}
+}
+
+// The report footer promises the weekly report only when jobs.weekly_report is on (audit H-12).
+func TestFooterWeeklyLineFollowsSetting(t *testing.T) {
+	const line = "You get the weekly report each Monday morning."
+	in := htmlRichInput()
+	if doc := htmlRender(t, in); !strings.Contains(doc, line) {
+		t.Errorf("weekly report on: the footer lacks %q", line)
+	}
+	in.WeeklyReportOn = false
+	if doc := htmlRender(t, in); strings.Contains(doc, line) {
+		t.Errorf("weekly report off: the footer still promises the weekly report")
 	}
 }

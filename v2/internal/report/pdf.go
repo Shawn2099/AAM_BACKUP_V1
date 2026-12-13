@@ -57,7 +57,7 @@ func RenderPDF(m Model) ([]byte, error) {
 	p1.Add(
 		pdfLine(pdfHeaderTitle(m), props.Text{Size: 11, Color: pdfGrey()}),
 		pdfLine(reportTitle(m), props.Text{Size: 18, Style: fontstyle.Bold}),
-		pdfLine(fmt.Sprintf("%s  |  Period: %s (%s)", m.FirmName, m.Period.ID(), pdfKindLabel(m.Kind)),
+		pdfLine(fmt.Sprintf("%s  |  Period: %s (%s)", m.FirmName, m.Period.Label(), pdfKindLabel(m.Kind)),
 			props.Text{Size: 10, Color: pdfGrey()}),
 		pdfGap(),
 		pdfBoxed(verdict(m), props.Text{Size: 14, Style: fontstyle.Bold, Color: pdfBadgeColor(m.Badge)}),
@@ -70,26 +70,26 @@ func RenderPDF(m Model) ([]byte, error) {
 		card := noBackup(m)
 		bold := props.Text{Size: 10, Style: fontstyle.Bold}
 		p1.Add(pdfGap(), pdfBoxed("No backups recorded in this period", props.Text{Size: 12, Style: fontstyle.Bold}),
-			pdfLine("What happened", bold))
+			pdfLine("What Happened", bold))
 		for _, line := range card.What {
 			p1.Add(pdfLine(line, props.Text{Size: 9}))
 		}
-		p1.Add(pdfLine("Is data at risk?", bold))
+		p1.Add(pdfLine("Is Your Data At Risk?", bold))
 		for _, line := range card.Risk {
 			p1.Add(pdfLine(line, props.Text{Size: 9}))
 		}
-		p1.Add(pdfLine("Step 1", bold), pdfLine("Call support now.", props.Text{Size: 9}),
-			pdfLine("Fault code AAM-RPT-01", props.Text{Size: 9, Color: pdfGrey()}))
+		p1.Add(pdfLine("Step 1", bold), pdfLine("Contact support now.", props.Text{Size: 9}),
+			pdfLine("Fault Code AAM-RPT-01", props.Text{Size: 9, Color: pdfGrey()}))
 	}
 
-	p1.Add(pdfGap(), pdfHeading("Backup summary"))
+	p1.Add(pdfGap(), pdfHeading("Backup Summary"))
 	for _, tgt := range m.Targets {
-		label := "The " + tgt.Label
+		label := headName(tgt.Target)
 		if tgt.ManualOnly {
 			label += " (manual only)"
 		}
 		if tgt.FirstUpload {
-			label += " (first upload not finished)"
+			label += " (first backup not finished)"
 		}
 		lastGood := "never"
 		if tgt.LastGoodAt != nil {
@@ -129,14 +129,14 @@ func RenderPDF(m Model) ([]byte, error) {
 	}
 
 	if len(m.OffTargets) > 0 {
-		p1.Add(pdfHeading("Turned off"))
+		p1.Add(pdfHeading("Turned Off"))
 		for _, off := range m.OffTargets {
 			p1.Add(pdfLine(offLine(off.Label, off.Since), props.Text{Size: 9}))
 		}
 		p1.Add(pdfGap())
 	}
 
-	p1.Add(pdfHeading("Open problems"))
+	p1.Add(pdfHeading("Open Problems"))
 	if len(m.OpenFaults) == 0 && len(m.OpenDecisions) == 0 {
 		p1.Add(pdfLine("No open problems.", props.Text{Size: 9}))
 	}
@@ -150,16 +150,16 @@ func RenderPDF(m Model) ([]byte, error) {
 		}
 	}
 
-	p1.Add(pdfGap(), pdfHeading("Email delivery"), pdfLine(m.Mail.Text, props.Text{Size: 9}))
+	p1.Add(pdfGap(), pdfHeading("Email Delivery"), pdfLine(m.Mail.Text, props.Text{Size: 9}))
 
 	// Page 2: exceptions and timeline.
 	p2 := page.New()
-	p2.Add(pdfHeading("Runs and weekly checks that need attention"))
+	p2.Add(pdfHeading("Backups And Weekly Checks That Need Attention"))
 	if len(m.Exceptions) == 0 {
 		p2.Add(pdfLine("AAM Backup found no problems in this period.", props.Text{Size: 9}))
 	}
 	for _, ex := range m.Exceptions {
-		p2.Add(pdfLine(fmt.Sprintf("%s  %s %s  [%s] %s: %s", ex.Date, faults.TargetPhrase(ex.Target), ex.FY,
+		p2.Add(pdfLine(fmt.Sprintf("%s  %s %s  [%s] %s: %s", dayText(ex.Date), faults.TargetPhrase(ex.Target), ex.FY,
 			ex.StatusLabel, ex.Code, ex.Title), props.Text{Size: 8}))
 	}
 
@@ -188,7 +188,7 @@ func RenderPDF(m Model) ([]byte, error) {
 		}
 		head := make([]string, len(m.Targets))
 		for i, tgt := range m.Targets {
-			head[i] = tgt.Label
+			head[i] = headName(tgt.Target)
 		}
 		p2.Add(timelineRow("Date", head, props.Text{Size: 9, Style: fontstyle.Bold, Top: 1, Bottom: 1}))
 		for _, day := range m.Timeline {
@@ -199,7 +199,7 @@ func RenderPDF(m Model) ([]byte, error) {
 					cells[i] = noNightCell
 				}
 			}
-			p2.Add(timelineRow(day.Date, cells, props.Text{Size: 8, Top: 0.7, Bottom: 0.7}))
+			p2.Add(timelineRow(dayText(day.Date), cells, props.Text{Size: 8, Top: 0.7, Bottom: 0.7}))
 		}
 	default:
 		p2.Add(pdfLine("No destination is turned on.", props.Text{Size: 9}))
@@ -215,9 +215,9 @@ func RenderPDF(m Model) ([]byte, error) {
 
 func pdfHeaderTitle(m Model) string {
 	if m.Kind == KindMonthly {
-		return "AAM Backup Monthly Backup Report"
+		return "AAM Backup Monthly Report"
 	}
-	return "AAM Backup Weekly Backup Report"
+	return "AAM Backup Weekly Report"
 }
 
 func pdfKindLabel(k Kind) string {
@@ -300,7 +300,7 @@ func pdfFooterText(m Model) string {
 		for _, l := range tgt.LastChecks {
 			if l.At.After(newest) {
 				newest = l.At
-				lastCheck = l.At.In(buildinfo.IST()).Format("2006-01-02")
+				lastCheck = faults.FormatDate(l.At)
 			}
 		}
 	}

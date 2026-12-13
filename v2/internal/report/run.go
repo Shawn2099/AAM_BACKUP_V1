@@ -177,13 +177,14 @@ func (d Deps) logger() *slog.Logger {
 // Build filters the rows again, so the store reads only need to be right in the period's window.
 func LoadInput(ctx context.Context, db *store.DB, cfg *config.Config, p Period, dashboardURL string, now time.Time, appVersion string) (Input, []store.Run, error) {
 	in := Input{
-		Kind:         p.Kind,
-		Period:       p,
-		FirmName:     cfg.FirmName,
-		GeneratedAt:  now,
-		AppVersion:   appVersion,
-		DashboardURL: dashboardURL,
-		WholeFolder:  cfg.Source.Mode == fy.ModeWholeDrive,
+		Kind:           p.Kind,
+		Period:         p,
+		FirmName:       cfg.FirmName,
+		GeneratedAt:    now,
+		AppVersion:     appVersion,
+		DashboardURL:   dashboardURL,
+		WholeFolder:    cfg.Source.Mode == fy.ModeWholeDrive,
+		WeeklyReportOn: cfg.Jobs.WeeklyReport,
 	}
 	var rows []store.Run
 	currentFY := fy.Of(now).Name()

@@ -463,7 +463,7 @@ func TestRPT014_MailLine(t *testing.T) {
 			name:     "no failed mail; HELD and SUPPRESSED ignored",
 			outcomes: append(modelRepeat("SENT", 3), "HELD", "SUPPRESSED"),
 			wantSent: 3, wantFailed: 0,
-			wantText: "The alert email works. You are reading this report.",
+			wantText: "No email failed in this period.",
 		},
 		{
 			name:     "2 of 10 failed",

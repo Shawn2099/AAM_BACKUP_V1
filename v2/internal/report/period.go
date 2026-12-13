@@ -96,13 +96,16 @@ func (p Period) ID() string {
 	}
 }
 
-// Label returns the human label: "2026-11-17..2026-11-23" for weekly, "Nov 2026" for monthly.
+// Label returns the human label: "17 Nov to 23 Nov 2026" for weekly, "Nov 2026" for monthly.
 func (p Period) Label() string {
 	switch p.Kind {
 	case KindWeekly:
 		first := p.Start.In(buildinfo.IST())
 		last := first.AddDate(0, 0, lastDayOffset)
-		return first.Format(dateLayout) + ".." + last.Format(dateLayout)
+		if first.Year() != last.Year() {
+			return first.Format("2 Jan 2006") + " to " + last.Format("2 Jan 2006")
+		}
+		return first.Format("2 Jan") + " to " + last.Format("2 Jan 2006")
 	case KindMonthly:
 		return p.Start.In(buildinfo.IST()).Format(monthLabelLayout)
 	default:

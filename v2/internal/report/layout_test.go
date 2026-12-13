@@ -33,7 +33,7 @@ func TestLayout_NASFirstAndHumanSizes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RenderHTML: %v", err)
 	}
-	nas, cloud := strings.Index(out, "The NAS backup"), strings.Index(out, "The cloud backup")
+	nas, cloud := strings.Index(out, ">NAS<"), strings.Index(out, ">Cloud<")
 	if nas < 0 || cloud < 0 || nas > cloud {
 		t.Errorf("NAS section at %d, cloud section at %d: want the NAS first", nas, cloud)
 	}
@@ -70,7 +70,7 @@ func TestLayout_NoBackupCard(t *testing.T) {
 		t.Fatalf("RenderHTML: %v", err)
 	}
 	for _, want := range []string{"No backups recorded in this period", "did not record a cloud backup in the week of 16 Nov.",
-		"AAM Backup has no record of a good cloud backup.", "Call support now.", "Fault code AAM-RPT-01"} {
+		"AAM Backup has no record of a good cloud backup.", "Contact support now.", "Fault Code AAM-RPT-01"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("report lacks %q", want)
 		}

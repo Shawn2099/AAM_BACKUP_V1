@@ -46,7 +46,7 @@ func TestUIM1_BuildNotInstalledPeriod(t *testing.T) {
 			}
 			subj := Subject(m)
 			if !tc.want {
-				if m.Badge != BadgeAtRisk || !strings.Contains(subj, "ATTENTION") {
+				if m.Badge != BadgeAtRisk || !strings.Contains(subj, "Needs Attention") {
 					t.Errorf("badge %s, subject %q: want the normal AT RISK report", m.Badge, subj)
 				}
 				return
@@ -57,14 +57,14 @@ func TestUIM1_BuildNotInstalledPeriod(t *testing.T) {
 			if len(m.BadgeReasons) != 1 || !strings.HasPrefix(m.BadgeReasons[0], "AAM Backup was not installed in this period") {
 				t.Errorf("reasons = %q", m.BadgeReasons)
 			}
-			if strings.Contains(subj, "ATTENTION") {
+			if strings.Contains(subj, "Needs Attention") {
 				t.Errorf("subject %q has ATTENTION", subj)
 			}
 			html, err := RenderHTML(m)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !strings.Contains(html, "NOT INSTALLED YET") || strings.Contains(html, "AT RISK") || strings.Contains(html, "AAM-RPT-01") {
+			if !strings.Contains(html, "Not Set Up Yet") || strings.Contains(html, "At Risk") || strings.Contains(html, "AAM-RPT-01") {
 				t.Errorf("HTML does not read as not installed")
 			}
 			if _, err := RenderPDF(m); err != nil {

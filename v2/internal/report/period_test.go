@@ -59,7 +59,7 @@ func TestRPT001_WeeklyFromMondayEightAM(t *testing.T) {
 	mustWeekday(t, sched, time.Monday)
 	checkPeriod(t, Weekly(sched), "weekly",
 		ist(2026, 11, 16, 0, 0), ist(2026, 11, 23, 0, 0),
-		"2026-11-23", "2026-11-16..2026-11-22")
+		"2026-11-23", "16 Nov to 22 Nov 2026")
 }
 
 // RPT-001: year rollover. Report Monday 2027-01-04 covers Mon 2026-12-28 .. Sun 2027-01-03.
@@ -68,7 +68,7 @@ func TestRPT001_WeeklyYearRollover(t *testing.T) {
 	mustWeekday(t, sched, time.Monday)
 	checkPeriod(t, Weekly(sched), "weekly",
 		ist(2026, 12, 28, 0, 0), ist(2027, 1, 4, 0, 0),
-		"2027-01-04", "2026-12-28..2027-01-03")
+		"2027-01-04", "28 Dec 2026 to 3 Jan 2027")
 }
 
 // RPT-002: boundaries of the week. The report Monday is the most recent Monday on or before the instant (IST
@@ -87,43 +87,43 @@ func TestRPT002_WeeklyBoundaries(t *testing.T) {
 			name:      "Sunday 23:59:59.999999999 IST still belongs to the report of the Monday before",
 			sched:     istNano(2026, 11, 15, 23, 59, 59, 999999999),
 			wantStart: s09.AddDate(0, 0, -7), wantEnd: s09,
-			wantID: "2026-11-09", wantLabel: "2026-11-02..2026-11-08",
+			wantID: "2026-11-09", wantLabel: "2 Nov to 8 Nov 2026",
 		},
 		{
 			name:      "Monday 00:00 IST opens the report Monday",
 			sched:     ist(2026, 11, 16, 0, 0),
 			wantStart: s09, wantEnd: e16,
-			wantID: "2026-11-16", wantLabel: "2026-11-09..2026-11-15",
+			wantID: "2026-11-16", wantLabel: "9 Nov to 15 Nov 2026",
 		},
 		{
 			name:      "Monday 08:00 IST (the scheduled_for of the Monday report)",
 			sched:     ist(2026, 11, 23, 8, 0),
 			wantStart: s16, wantEnd: e23,
-			wantID: "2026-11-23", wantLabel: "2026-11-16..2026-11-22",
+			wantID: "2026-11-23", wantLabel: "16 Nov to 22 Nov 2026",
 		},
 		{
 			name:      "Sunday 23:59:59.999999999 IST is still the Monday-16 report",
 			sched:     istNano(2026, 11, 22, 23, 59, 59, 999999999),
 			wantStart: s09, wantEnd: e16,
-			wantID: "2026-11-16", wantLabel: "2026-11-09..2026-11-15",
+			wantID: "2026-11-16", wantLabel: "9 Nov to 15 Nov 2026",
 		},
 		{
 			name:      "Tuesday 00:00 IST catch-up still reports the Monday before",
 			sched:     ist(2026, 11, 24, 0, 0),
 			wantStart: s16, wantEnd: e23,
-			wantID: "2026-11-23", wantLabel: "2026-11-16..2026-11-22",
+			wantID: "2026-11-23", wantLabel: "16 Nov to 22 Nov 2026",
 		},
 		{
 			name:      "Sun 2026-11-22 20:00 UTC is Mon 01:30 IST: the IST date decides",
 			sched:     time.Date(2026, 11, 22, 20, 0, 0, 0, time.UTC),
 			wantStart: s16, wantEnd: e23,
-			wantID: "2026-11-23", wantLabel: "2026-11-16..2026-11-22",
+			wantID: "2026-11-23", wantLabel: "16 Nov to 22 Nov 2026",
 		},
 		{
 			name:      "Sun 2026-11-22 18:29:59 UTC is Sun 23:59:59 IST: still the previous report",
 			sched:     time.Date(2026, 11, 22, 18, 29, 59, 0, time.UTC),
 			wantStart: s09, wantEnd: e16,
-			wantID: "2026-11-16", wantLabel: "2026-11-09..2026-11-15",
+			wantID: "2026-11-16", wantLabel: "9 Nov to 15 Nov 2026",
 		},
 	}
 	for _, tc := range cases {
@@ -293,7 +293,7 @@ func TestRPT004_ParsePeriod(t *testing.T) {
 			t.Fatalf("ParsePeriod(weekly, 2026-11-23): unexpected error %v", err)
 		}
 		checkPeriod(t, got, "weekly", ist(2026, 11, 16, 0, 0), ist(2026, 11, 23, 0, 0),
-			"2026-11-23", "2026-11-16..2026-11-22")
+			"2026-11-23", "16 Nov to 22 Nov 2026")
 	})
 
 	t.Run("weekly ID round-trips for Weekly periods", func(t *testing.T) {

@@ -32,7 +32,7 @@ func reportTitle(m Model) string {
 	if m.Kind == KindMonthly {
 		return "Monthly report, " + start.Format("January 2006")
 	}
-	return "Weekly report, " + start.Format("2 Jan") + " to " + start.AddDate(0, 0, lastDayOffset).Format("2 Jan")
+	return "Weekly report, " + m.Period.Label()
 }
 
 // verdict is the one line at the top of the report. When it counts what needs attention, the number is the
@@ -83,6 +83,26 @@ func sizeText(p *int64) string {
 		v, unit = v/1024, unit+1
 	}
 	return fmt.Sprintf("%.1f %s", v, units[unit])
+}
+
+// headName is the heading of a destination: "NAS" or "Cloud".
+func headName(target string) string {
+	switch target {
+	case "nas":
+		return "NAS"
+	case "cloud":
+		return "Cloud"
+	}
+	return "Backup"
+}
+
+// dayText shows a timeline day "2026-12-07" as "7 Dec 2026". Another text stays as it is.
+func dayText(key string) string {
+	t, err := time.Parse(dateLayout, key)
+	if err != nil {
+		return key
+	}
+	return t.Format("2 Jan 2006")
 }
 
 // offLine says that a destination is turned off, and since when if known.

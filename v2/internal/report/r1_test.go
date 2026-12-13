@@ -79,7 +79,7 @@ func TestR1_42_RunWithMissedYearIsNotProtected(t *testing.T) {
 		t.Fatalf("Run = (%q, %q)", st, fault)
 	}
 	m := runOneMail(t, s)
-	if !strings.Contains(m.HTML, "AT RISK") || !strings.Contains(m.HTML, "1 of 1 nights were not good") {
+	if !strings.Contains(m.HTML, "At Risk") || !strings.Contains(m.HTML, "1 of 1 nights were not good") {
 		t.Errorf("subject %q: a night with a MISSED year must be AT RISK, not good", m.Subject)
 	}
 }
@@ -260,7 +260,7 @@ func TestR1_36_RunShowsEmptyCurrentYear(t *testing.T) {
 		t.Fatalf("Run = (%q, %q)", st, fault)
 	}
 	m := runOneMail(t, s)
-	if !strings.Contains(m.HTML, "ATTENTION NEEDED") || !strings.Contains(m.HTML, "Nothing to back up yet. The folder FY26-27 is empty.") {
+	if !strings.Contains(m.HTML, "Needs Attention") || !strings.Contains(m.HTML, "Nothing to back up yet. The folder FY26-27 is empty.") {
 		t.Errorf("subject %q: an empty current-year folder must show ATTENTION NEEDED with the empty-year text", m.Subject)
 	}
 }
@@ -326,7 +326,7 @@ func TestR1_98_RunShowsWholeFolderEmptySource(t *testing.T) {
 		t.Fatalf("Run = (%q, %q)", st, fault)
 	}
 	m := runOneMail(t, s)
-	if !strings.Contains(m.HTML, "ATTENTION NEEDED") || !strings.Contains(m.HTML, "Nothing to back up yet. The source folder is empty.") {
+	if !strings.Contains(m.HTML, "Needs Attention") || !strings.Contains(m.HTML, "Nothing to back up yet. The source folder is empty.") {
 		t.Errorf("subject %q: an empty whole-folder source must show ATTENTION NEEDED with the source-folder text", m.Subject)
 	}
 }

@@ -31,6 +31,8 @@ var badgeStyles = map[Badge]template.CSS{
 // htmlFuncs are the helpers the templates call. They only format values; nothing here reads I/O.
 var htmlFuncs = template.FuncMap{
 	"htmlTime":    htmlTime,
+	"headName":    headName,
+	"dayText":     dayText,
 	"htmlTimePtr": htmlTimePtr,
 	"targetName":  faults.TargetPhrase,
 	"badgeStyle":  badgeStyle,
@@ -73,8 +75,8 @@ func RenderHTML(m Model) (string, error) {
 }
 
 // Subject returns the mail subject (16 s6.6, 03 s7.1): "[AAM Backup REPORT] <firm> - Weekly backup report
-// <label>", with "ATTENTION: " before the kind name when the badge is AT RISK or ATTENTION NEEDED (not for
-// PROTECTED or NOT INSTALLED YET, UI-M1). The monthly
+// <label>", with "Needs Attention: " before the kind name when the badge is At Risk or Needs Attention (not for
+// Safe or Not Set Up Yet, UI-M1). The monthly
 // prefix follows s6.6 (EC-RPT-1 is open, see the report).
 func Subject(m Model) string {
 	kind := "Weekly"
@@ -83,14 +85,14 @@ func Subject(m Model) string {
 	}
 	prefix := ""
 	if m.Badge == BadgeAtRisk || m.Badge == BadgeAttentionNeeded {
-		prefix = "ATTENTION: "
+		prefix = "Needs Attention: "
 	}
 	return fmt.Sprintf("[AAM Backup REPORT] %s - %s%s backup report %s", m.FirmName, prefix, kind, m.Period.Label())
 }
 
 // htmlTime formats a time in IST for the report.
 func htmlTime(t time.Time) string {
-	return t.In(buildinfo.IST()).Format("2006-01-02 15:04 MST")
+	return t.In(buildinfo.IST()).Format("2 Jan 2006 15:04")
 }
 
 // htmlTimePtr is htmlTime for an optional time; nil reads "never".
