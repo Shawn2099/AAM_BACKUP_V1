@@ -453,7 +453,7 @@ func runPageOf(run store.Run, facts runFactsFor) runPage {
 		Admin:      facts.role == roleAdmin,
 	}
 	if label := runLabel(run, d); page.Result.Class != "ok" && label != page.Result.Word {
-		page.StatusText = label
+		page.StatusText = fullStop(label)
 	}
 	if readable {
 		page.NoSnapshot = dj.WithoutSnapshot

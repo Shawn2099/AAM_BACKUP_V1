@@ -1241,7 +1241,7 @@ func collectProblems(ps []config.Problem) problemSet {
 			if errKeys[p.Key] {
 				continue
 			}
-			text := warningSentence(orig)
+			text := lookLine(p.Key, warningSentence(orig))
 			if !seen["w|"+p.Key+"|"+text] {
 				seen["w|"+p.Key+"|"+text] = true
 				look := settingsLook{Text: text}
@@ -1357,12 +1357,37 @@ func settingsLooks(v settingsView, secs []settingsSection) []settingsLook {
 		for _, g := range sec.Groups {
 			for _, fv := range append(append([]settingsFieldView{}, g.Fields...), g.Advanced...) {
 				if ps := v.problems[fv.Key]; len(ps) > 0 {
-					out = append(out, settingsLook{Text: fullStop(ps[0]), Href: "#field-" + fv.Key})
+					out = append(out, settingsLook{Text: lookLine(fv.Key, ps[0]), Href: "#field-" + fv.Key})
 				}
 			}
 		}
 	}
 	return append(out, v.warnings...)
+}
+
+// lookLine is one line of "Look At These Settings": the sentence, named by its section ("NAS > Backup Schedule:
+// choose a time."). A sentence that starts with the field label gets the section in front of that label. The
+// line always ends with a full stop.
+func lookLine(key, msg string) string {
+	msg = strings.TrimSpace(msg)
+	page := ""
+	for _, n := range settingsKeyNames {
+		if n.key != key {
+			continue
+		}
+		if strings.HasPrefix(msg, n.label+" ") {
+			return fullStop(n.page + strings.TrimPrefix(msg, n.label))
+		}
+		page = n.page
+		break
+	}
+	if page == "" && strings.HasPrefix(key, "jobs.") {
+		page = "Reports And Weekly Check"
+	}
+	if page == "" || strings.HasPrefix(msg, page) {
+		return fullStop(msg)
+	}
+	return fullStop(page + ": " + msg)
 }
 
 // fullStop ends a sentence with a full stop when it has none.

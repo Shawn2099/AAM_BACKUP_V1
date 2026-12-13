@@ -302,7 +302,7 @@ func TestU1_OutsideWindowWarningNextToField(t *testing.T) {
 	if !re.MatchString(body) {
 		t.Errorf("no warning marker next to the cloud schedule")
 	}
-	if !strings.Contains(body, `<a href="#field-cloud.schedule">The cloud backup starts outside the night window (23:00 to 06:00). It can run only until the night window ends.</a>`) {
+	if !strings.Contains(body, `<a href="#field-cloud.schedule">Cloud &gt; Backup Schedule: The cloud backup starts outside the night window (23:00 to 06:00). It can run only until the night window ends.</a>`) {
 		t.Errorf("no outside-window sentence in Look At These Settings")
 	}
 	if strings.Count(body, "starts outside the night window") != 2 {

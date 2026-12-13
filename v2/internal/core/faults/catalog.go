@@ -269,7 +269,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoSupport},
 		What:  "The check after the {target} of {fy} found {count} files that are different in {source} and in the backup.",
 		Risk:  "These files can be wrong in the backup. AAM Backup checked all other files and they are correct.",
-		Steps: []string{phraseNext + " The next backup copies and checks the files again.", "If you get this email again, send it to support. The list of files is on the dashboard."},
+		Steps: []string{phraseNext + " The next backup copies and checks the files again.", "If you get this email again, send it to support. The list of files is in Backup History."},
 		Vars:  []string{"target", "fy", "count", "source"},
 	},
 	{

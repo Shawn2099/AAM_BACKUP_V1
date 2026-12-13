@@ -81,7 +81,7 @@ func TestUIL6_CollectProblemsWords(t *testing.T) {
 		{Key: "cloud.max_hours", Severity: config.SevError, Msg: "cloud.max_hours must be 1..24"},
 		{Key: "notifications.alerts", Severity: config.SevError, Msg: "notifications.alerts and notifications.reports cannot both be empty"},
 	})
-	if len(ps.warnings) != 1 || ps.warnings[0].Text != "The cloud backup and the NAS backup can run at the same time. Change the start time of one of them." || ps.warnings[0].Href != "#field-nas.schedule" {
+	if len(ps.warnings) != 1 || ps.warnings[0].Text != "NAS > Backup Schedule: The cloud backup and the NAS backup can run at the same time. Change the start time of one of them." || ps.warnings[0].Href != "#field-nas.schedule" {
 		t.Errorf("warnings = %q", ps.warnings)
 	}
 	if got := ps.byKey["cloud.max_hours"]; len(got) != 1 || got[0] != "Time Limit must be 1..24" {

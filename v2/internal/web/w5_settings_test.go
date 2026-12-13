@@ -44,6 +44,9 @@ func TestW5_LookListHasEveryProblemAndEveryLinkHasATarget(t *testing.T) {
 			if !strings.HasSuffix(txt, ".") {
 				t.Errorf("%s: item without a full stop: %q", name, txt)
 			}
+			if !strings.Contains(txt, " > ") {
+				t.Errorf("%s: item does not name its section: %q", name, txt)
+			}
 		}
 		if strings.Contains(body, `<p class="note">`) {
 			t.Errorf("%s: a separate warning banner is left", name)
