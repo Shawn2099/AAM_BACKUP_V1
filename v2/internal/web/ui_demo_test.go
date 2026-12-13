@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"aam/internal/config"
+	"aam/internal/core/runner"
 	"aam/internal/core/sched"
 	"aam/internal/password"
 	"aam/internal/setup"
@@ -120,7 +121,7 @@ func TestUIDemoServer(t *testing.T) {
 		Config:    func() *config.Config { return &cfg },
 		SetConfig: func(c *config.Config) { cfg = *c },
 		Secrets:   env.Secrets,
-		Runner:    &srvRunner{},
+		Runner:    &demoRunner{},
 		Jobs:      sched.Jobs,
 		Restart:   func() error { return nil },
 		// Made-up results, so that the two test buttons show their result page.
@@ -177,4 +178,11 @@ func demoPeople(t *testing.T, db *store.DB, now time.Time, adminHash, userHash s
 			t.Fatal(err)
 		}
 	}
+}
+
+// demoRunner is the runner of the demo server: a decision ends on its done page, because it changes nothing.
+type demoRunner struct{ srvRunner }
+
+func (r *demoRunner) ApplyDecision(context.Context, runner.DecisionRequest) (runner.ApplyResult, error) {
+	return runner.ApplyResult{}, nil
 }

@@ -184,7 +184,7 @@ func dsStates() []dsState {
 		{name: "d13_files_skipped", headline: headAttention, seed: func(d dsEnv) {
 			d.good(3, 2, y, both...)
 			d.good(1, 1, y, "cloud")
-			d.run("nas", "FY26-27", "SKIPPED_FILES", "", "", d.at(1, 20), `{"locked_count":2}`)
+			d.run("nas", "FY26-27", "SKIPPED_FILES", "", "", d.at(1, 20), `{"locked_count":2,"locked_paths":["D:\\Accounts\\FY26-27\\books.dat","D:\\Accounts\\FY26-27\\tally.tsf"]}`)
 			d.incident("AAM-LCK-01", "nas", "FY26-27", "", `{"count":"1","days":"3","paths":"D:\\Accounts\\FY26-27\\books.dat"}`)
 		}},
 		{name: "d14_email_broken", headline: headSafeTwo, want: []string{"could not send email"}, seed: func(d dsEnv) {
