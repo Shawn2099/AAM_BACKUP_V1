@@ -151,7 +151,7 @@ type messageData struct {
 // rendered, the status code and the title still go out as plain text.
 func writeMessage(w http.ResponseWriter, m message) {
 	if m.LinkHref == "" {
-		m.LinkHref, m.LinkText = "/status", "Back to the dashboard"
+		m.LinkHref, m.LinkText = "/status", "Back To Dashboard"
 	}
 	layout := layoutData{Title: m.Title} // no nav for a visitor who is not logged in
 	if rw, ok := w.(*roleWriter); ok {

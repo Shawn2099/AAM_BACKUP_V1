@@ -104,3 +104,11 @@ func TestW3RestoreStepsFirstAuditNoRole(t *testing.T) {
 		t.Error("the Audit Trail has a Role column, or lost Person")
 	}
 }
+
+func TestW3EmailAndURLInputsAreText(t *testing.T) {
+	body := u1Page(t, c14Env(t))
+	if strings.Contains(body, `type="email"`) || strings.Contains(body, `type="url"`) {
+		t.Error("an email or URL box has a browser type: the browser would check it in its own words")
+	}
+	hstWantContains(t, body, `type="text" inputmode="email"`, `type="text" inputmode="url"`)
+}

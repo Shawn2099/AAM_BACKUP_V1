@@ -465,9 +465,10 @@ type message struct {
 // programErrorMessage is the AAM-SYS-13 page of 17 s6.3 step 1.
 func programErrorMessage() message {
 	return message{
-		Code:  http.StatusInternalServerError,
-		Title: faultTitle(faults.CodeSYS13) + " (" + faults.CodeSYS13 + ")",
-		Lines: []string{"AAM Backup keeps running."},
+		Code:     http.StatusInternalServerError,
+		Title:    faultTitle(faults.CodeSYS13) + " (" + faults.CodeSYS13 + ")",
+		Lines:    []string{"AAM Backup keeps running.", "If this comes again, Contact Support. Tell them the code " + faults.CodeSYS13 + "."},
+		LinkHref: "/status", LinkText: "Back To Dashboard",
 	}
 }
 

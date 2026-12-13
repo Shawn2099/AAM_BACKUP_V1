@@ -92,7 +92,7 @@ type settingField struct {
 	Options        []settingOption
 	// Browser checks of a free-text field (P286). They only help the person: each must accept every value that
 	// config.Validate accepts, or a saved value could block the form. The server checks every value again.
-	InputType   string // "text" when empty; "email" or "url"
+	InputType   string // the inputmode of a text box: "email" or "url"; empty for none
 	Pattern     string // HTML pattern attribute (JavaScript regular expression, whole value)
 	MaxLen      int
 	Required    bool
