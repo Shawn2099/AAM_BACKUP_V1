@@ -5,79 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{template "kind" .}}, {{.Period.Label}} - {{.FirmName}}</title>
 </head>
-<body style="margin:0;padding:0;background:#f6f8fc;font-family:system-ui,'Segoe UI',Arial,Helvetica,sans-serif;font-size:17px;line-height:1.45;color:#12151b;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6f8fc;">
+<body style="margin:0;padding:0;background:#f1f4f8;" bgcolor="#f1f4f8">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#f1f4f8" style="background:#f1f4f8;">
 <tr><td align="center" style="padding:16px 8px;">
-<table role="presentation" width="720" cellpadding="0" cellspacing="0" style="max-width:720px;width:100%;background:#ffffff;border:1px solid #c5c9d3;border-radius:12px;">
-<tr><td style="padding:24px;">
-
-<h1 style="font-size:25px;margin:0 0 4px 0;color:#16283f;">{{reportTitle .}}</h1>
-<p style="margin:0 0 16px 0;">{{.FirmName}}</p>
-<div style="margin:0 0 12px 0;padding:14px 16px;border-radius:10px;{{badgeStyle .Badge}}">
-<div style="font-size:20px;font-weight:bold;">{{verdict .}}</div>
-<div style="font-size:15px;margin-top:2px;">Status: <strong>{{.Badge}}</strong></div>
-</div>
-{{if .BadgeReasons}}<ul style="margin:0 0 12px 0;padding-left:22px;">{{range .BadgeReasons}}<li>{{.}}</li>{{end}}</ul>{{end}}
-{{if .NoBackups}}<div style="margin:0 0 12px 0;padding:14px 16px;border:2px solid #f0a0a0;border-radius:10px;">
-<h2 style="font-size:20px;margin:0;color:#8a1c1c;">No backups recorded in this period</h2>
-{{with noBackup .}}<p style="margin:10px 0 2px 0;font-weight:bold;">What Happened</p>{{range .What}}<p style="margin:0;">{{.}}</p>{{end}}
-<p style="margin:10px 0 2px 0;font-weight:bold;">Is Your Data At Risk?</p>{{range .Risk}}<p style="margin:0;">{{.}}</p>{{end}}{{end}}
-<p style="margin:10px 0 2px 0;font-weight:bold;">Step 1</p><p style="margin:0;">Contact support now.</p>
-<p style="margin:10px 0 0 0;font-size:15px;color:#4a515d;">Fault Code AAM-RPT-01</p>
-</div>{{end}}
-
-<h2 style="font-size:20px;margin:28px 0 12px 0;">Backup Summary</h2>
-{{range .Targets}}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 12px 0;background:#f8f9fb;border:1px solid #c5c9d3;border-radius:10px;">
-<tr><td style="padding:14px 16px;">
-<h3 style="font-size:18px;margin:0 0 8px 0;padding:0 0 8px 0;border-bottom:1px solid #d9dce3;color:#16283f;">{{headName .Target}}{{if .ManualOnly}} (manual only){{end}}{{if .FirstUpload}} (first backup not finished){{end}}</h3>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:17px;">
-<tr style="vertical-align:top;"><td width="40%" style="padding:6px 12px 6px 0;color:#3d434d;">Last good backup</td><td align="right" style="padding:6px 0;font-weight:bold;">{{htmlTimePtr .LastGoodAt}}</td></tr>
-<tr style="vertical-align:top;"><td width="40%" style="padding:6px 12px 6px 0;color:#3d434d;">Good nights</td><td align="right" style="padding:6px 0;font-weight:bold;">{{.NightsGood}} of {{.NightsTotal}}</td></tr>
-<tr style="vertical-align:top;"><td width="40%" style="padding:6px 12px 6px 0;color:#3d434d;">Nights not good</td><td align="right" style="padding:6px 0;font-weight:bold;">{{notGood .}}</td></tr>
-<tr style="vertical-align:top;"><td width="40%" style="padding:6px 12px 6px 0;color:#3d434d;">Last check</td><td align="right" style="padding:6px 0;font-weight:bold;">{{range .LastChecks}}<div>{{.FY}}: {{.Label}} ({{htmlTime .At}})</div>{{else}}No check yet{{end}}</td></tr>
-<tr style="vertical-align:top;"><td width="40%" style="padding:6px 12px 6px 0;color:#3d434d;">Files</td><td align="right" style="padding:6px 0;font-weight:bold;">{{range .Data}}<div>{{.FY}}: about {{.Files}} files at the last good backup{{with sizeText .Bytes}} ({{.}}){{end}}</div>{{else}}none yet{{end}}</td></tr>
-</table>
-</td></tr>
-</table>
-{{end}}
-{{- if .OffTargets}}
-<h2 style="font-size:20px;margin:28px 0 12px 0;">Turned Off</h2>
-<ul style="margin:0 0 12px 0;padding-left:22px;">{{range .OffTargets}}<li>{{offLine .Label .Since}}</li>{{end}}</ul>{{end}}
-
-<h2 style="font-size:20px;margin:28px 0 12px 0;">Open Problems</h2>
-{{if not (or .OpenFaults .OpenDecisions)}}<p style="margin:0;padding:12px 16px;background:#f8f9fb;border:1px solid #c5c9d3;border-radius:10px;">No open problems.</p>{{end}}
-{{- if .OpenFaults}}
-<ul style="margin:0 0 12px 0;padding-left:22px;">{{range .OpenFaults}}<li>{{.Title}}{{with .Code}} ({{.}}){{end}}{{with .Target}}, {{targetName .}}{{end}}{{with .FY}}, {{.}}{{end}}, open since {{htmlTime .Since}}</li>{{end}}</ul>{{end}}
-{{- if .OpenDecisions}}
-<h3 style="font-size:17px;margin:8px 0;">You must decide on these in the dashboard</h3>
-<ul style="margin:0 0 12px 0;padding-left:22px;">{{range .OpenDecisions}}<li>{{.Title}}, {{targetName .Target}}{{with .FY}}, {{.}}{{end}}, open since {{htmlTime .Since}}</li>{{end}}</ul>{{end}}
-
-{{if .Exceptions}}<h2 style="font-size:20px;margin:28px 0 12px 0;">Backups And Weekly Checks That Need Attention</h2>
-<table role="presentation" width="100%" cellpadding="8" cellspacing="0" style="border-collapse:collapse;font-size:15px;border:1px solid #c5c9d3;">
-<tr style="background:#eef1f6;text-align:left;vertical-align:top;"><th>Date</th><th>Destination</th><th>Status</th><th>Problem</th></tr>
-{{range .Exceptions}}<tr style="border-top:1px solid #d9dce3;vertical-align:top;"><td>{{dayText .Date}}</td><td>{{targetName .Target}}</td><td>{{.StatusLabel}}</td><td>{{.Title}}{{with .Code}} ({{.}}){{end}}</td></tr>
-{{end}}</table>{{end}}{{- if .People}}
-
-<h2 style="font-size:20px;margin:28px 0 12px 0;">Who Did What</h2>
-<table role="presentation" width="100%" cellpadding="8" cellspacing="0" style="border-collapse:collapse;font-size:15px;border:1px solid #c5c9d3;">
-<tr style="background:#eef1f6;text-align:left;vertical-align:top;"><th>Date And Time</th><th>Person</th><th>Action</th></tr>
-{{range .People}}<tr style="border-top:1px solid #d9dce3;vertical-align:top;"><td>{{htmlTime .At}}</td><td>{{.Who}}</td><td>{{.What}}</td></tr>
-{{end}}</table>{{if .PeopleMore}}<p style="margin:8px 0 0 0;">and {{.PeopleMore}} more</p>{{end}}{{end}}
-
-<h2 style="font-size:20px;margin:28px 0 12px 0;">Timeline</h2>
-<table role="presentation" width="100%" cellpadding="8" cellspacing="0" style="border-collapse:collapse;font-size:15px;border:1px solid #c5c9d3;">
-<tr style="background:#eef1f6;text-align:left;vertical-align:top;"><th>Date</th>{{range .Targets}}<th>{{headName .Target}}</th>{{end}}</tr>
-{{range $day := .Timeline}}<tr style="border-top:1px solid #d9dce3;vertical-align:top;"><td>{{dayText $day.Date}}</td>{{range $t := $.Targets}}<td>{{index $day.Cells $t.Target}}</td>{{end}}</tr>
-{{end}}</table>
-
-<p style="margin:24px 0 0 0;">{{.Mail.Text}}</p>
-
-<hr style="border:0;border-top:1px solid #d9dce3;margin:20px 0 12px 0;">
-<p style="margin:0 0 6px 0;font-size:15px;color:#4a515d;">AAM Backup made this report at {{htmlTime .GeneratedAt}}{{with serverName .DashboardURL}} on {{.}}{{end}}. AAM Backup version {{.AppVersion}}.</p>
-{{with statusLink .DashboardURL}}<p style="margin:0 0 6px 0;font-size:15px;color:#4a515d;">Dashboard: <a href="{{.}}" style="color:#16283f;">{{.}}</a></p>{{end}}
-{{if .WeeklyReportOn}}<p style="margin:0;font-size:15px;color:#4a515d;">You get the weekly report each Monday morning. If it does not come, contact support.</p>{{end}}
-
-</td></tr>
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="width:600px;max-width:100%;background:#ffffff;border:1px solid #d5dde8;border-radius:12px;">
+{{emHeader .}}
+{{emVerdict .}}
+{{emKPIs .}}
+{{emDestinations .}}
+{{emLegend .}}
+{{emProblems .}}
+{{emOff .}}
+{{emExceptions .}}
+{{emPeople .}}
+{{emButton .}}
+{{emFooter .}}
 </table>
 </td></tr>
 </table>

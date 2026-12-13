@@ -95,7 +95,7 @@ func TestBuildOffManualAndOpenFaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"(manual only)", "Turned Off", "is turned off since 10 Nov 2026 09:30", "Open Problems", "AAM-CLD-03"} {
+	for _, want := range []string{"Manual Only", "Turned Off", "is turned off since 10 Nov 2026 09:30", "Open Problems", "AAM-CLD-03"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("HTML lacks %q", want)
 		}

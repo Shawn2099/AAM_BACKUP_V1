@@ -75,6 +75,9 @@ func targetLevel(m Model, t TargetSummary) Level {
 	if !t.FirstUpload && t.NightsTotal > 0 && t.NightsGood == 0 {
 		return LevelError
 	}
+	if m.NoBackups && !t.FirstUpload && !t.ManualOnly {
+		return LevelError // the badge says At Risk because of this
+	}
 	for _, c := range t.LastChecks {
 		if c.State == CheckDifferences {
 			return LevelError
@@ -87,7 +90,8 @@ func targetLevel(m Model, t TargetSummary) Level {
 	}
 	level := LevelOK
 	switch {
-	case t.NightsGood < t.NightsTotal, t.CheckOverdue, t.EmptyYear != "", t.FirstUpload:
+	case t.NightsGood < t.NightsTotal, t.CheckOverdue, t.EmptyYear != "", t.FirstUpload,
+		t.LastGoodAt == nil && !t.ManualOnly: // no good backup yet
 		level = LevelWarn
 	}
 	for _, c := range t.LastChecks {

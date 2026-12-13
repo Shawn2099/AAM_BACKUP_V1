@@ -55,7 +55,7 @@ var kindTemplates = map[Kind]*template.Template{
 // parseKindTemplate parses the shared layout and one kind file. It panics on a broken template,
 // which the tests catch at start-up.
 func parseKindTemplate(kindFile string) *template.Template {
-	return template.Must(template.New("layout.html.tmpl").Funcs(htmlFuncs).
+	return template.Must(template.New("layout.html.tmpl").Funcs(htmlFuncs).Funcs(emailFuncs).
 		ParseFS(templatesFS, "templates/layout.html.tmpl", "templates/"+kindFile))
 }
 

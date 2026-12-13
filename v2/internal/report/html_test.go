@@ -229,10 +229,14 @@ func TestRPT016_EachFYHasItsOwnCount(t *testing.T) {
 	}
 }
 
-// RPT-016 (HTML): the section labels the count as "about N files at the last good backup" (16 s6.3, s6.7).
+// RPT-016 (HTML): the destination card shows the count of files protected per year (16 s6.3, s6.7; W11: "Files
+// protected, FY26-27: 102"), and the Data protected tile says that the size is not known when it is not.
 func TestRPT016_HTMLLabelsFilesAsAboutN(t *testing.T) {
 	doc := stdhtml.UnescapeString(htmlRender(t, htmlRichInput()))
-	want := "about 102 files at the last good backup"
+	if !strings.Contains(doc, "FY26-27, size not known") {
+		t.Errorf("report does not contain the tile note %q", "FY26-27, size not known")
+	}
+	want := "FY26-27: 102"
 	if !strings.Contains(doc, want) {
 		t.Errorf("report does not contain %q", want)
 	}
@@ -273,10 +277,10 @@ func TestRPT017_SectionOrder(t *testing.T) {
 		htmlTestFirm,
 		"Needs Attention",
 		"cloud backup",
-		"You must decide on these in the dashboard",
+		"You must decide on this in the dashboard",
 		"Cannot reach Google Cloud",
-		"Email problems:",
 		"You get the weekly report each Monday morning. If it does not come, contact support.",
+		"Email problems:",
 	}
 	last := -1
 	for _, a := range anchors {

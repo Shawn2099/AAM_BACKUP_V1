@@ -70,7 +70,7 @@ func TestLayout_NoBackupCard(t *testing.T) {
 		t.Fatalf("RenderHTML: %v", err)
 	}
 	for _, want := range []string{"No backups recorded in this period", "did not record a cloud backup in the week of 16 Nov.",
-		"AAM Backup has no record of a good cloud backup.", "Contact support now.", "Fault Code AAM-RPT-01"} {
+		"AAM Backup has no record of a good cloud backup.", "Contact Support now.", "Fault Code AAM-RPT-01"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("report lacks %q", want)
 		}
