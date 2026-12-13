@@ -26,6 +26,10 @@ const reportEmailCooldown = 10 * time.Minute
 type reportMailPage struct {
 	layoutData
 	Heading string
+	Kind    string // "Weekly" or "Monthly"
+	Chip    resultChip
+	Admin   bool
+	Waiting bool   // the page refreshes itself
 	State   string // Waiting, Sending, Sent, Not Sent, or "" when there is no request yet
 	Line    string
 	When    string
@@ -184,6 +188,19 @@ func reportMailState(run store.Run) (state, line string) {
 	return "Not Sent", "AAM Backup could not send the report."
 }
 
+// reportMailChip is the chip of a report state: colour, icon and word (the chip template picks the icon).
+func reportMailChip(state string) resultChip {
+	switch state {
+	case "Sending":
+		return resultChip{state, "run"}
+	case "Sent":
+		return resultChip{state, "ok"}
+	case "Not Sent":
+		return resultChip{state, "bad"}
+	}
+	return resultChip{state, "idle"}
+}
+
 func reportEmailPageHandler(d ServerDeps) http.Handler {
 	log := logOf(d)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -203,17 +220,20 @@ func reportEmailPageHandler(d ServerDeps) http.Handler {
 			writeMessage(w, programErrorMessage())
 			return
 		}
-		heading := "Email Weekly Report"
+		word := "Weekly"
 		if kind == string(report.KindMonthly) {
-			heading = "Email Monthly Report"
+			word = "Monthly"
 		}
-		page := reportMailPage{layoutData: layoutFor(r.Context(), "Reports"), Heading: heading}
+		page := reportMailPage{layoutData: layoutFor(r.Context(), "Reports"), Heading: word + " Report Email", Kind: word,
+			Admin: roleOf(r.Context()) == roleAdmin}
 		if run != nil {
 			page.State, page.Line = reportMailState(*run)
 			page.When = formatIST(run.EnqueuedAt)
 			page.By = actorName(runActor(run.DetailJSON))
+			page.Chip = reportMailChip(page.State)
 			if page.State == "Waiting" || page.State == "Sending" {
-				page.Refresh = "5"
+				page.Refresh = "10"
+				page.Waiting = true
 			}
 		}
 		body, err := renderPage("reportmail", page)

@@ -25,7 +25,7 @@ func TestP281_ReportEmail(t *testing.T) {
 	page := func() string {
 		return hdDo(t, e, hdViewer, http.MethodGet, "/report-email/weekly", nil, "").Body.String()
 	}
-	hstWantContains(t, page(), "AAM Backup did not send this report yet.")
+	hstWantContains(t, page(), "There is no request for this report yet. Press Email Weekly Report on the Dashboard.", "<h1>Weekly Report Email</h1>")
 
 	rec := post("weekly")
 	if rec.Code != http.StatusSeeOther || !strings.HasPrefix(rec.Header().Get("Location"), "/report-email/weekly?run=") {
@@ -39,7 +39,7 @@ func TestP281_ReportEmail(t *testing.T) {
 	if got := rec.Header().Get("Location"); got != "/report-email/weekly?run="+hdID(runs[0].ID) {
 		t.Errorf("POST goes to %q, not to the run that was asked for", got)
 	}
-	hstWantContains(t, page(), "Email Weekly Report", ">Waiting<", "by User", `http-equiv="refresh"`)
+	hstWantContains(t, page(), "Weekly Report Email", ">Waiting<", "by User", `http-equiv="refresh"`, `content="10"`, "This page updates every 10 seconds.")
 	rec = post("weekly")
 	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "already waiting or being sent") {
 		t.Errorf("second POST: %d", rec.Code)

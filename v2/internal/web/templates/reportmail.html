@@ -1,10 +1,13 @@
+{{define "chip"}}<span class="status-chip {{.Class}}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">{{if eq .Class "ok"}}<path d="M5 12.5l4.5 4.5L19 7.5"/>{{else if eq .Class "warn"}}<path d="M12 4l9 16H3zM12 10v4M12 17v.5"/>{{else if eq .Class "bad"}}<path d="M6 6l12 12M18 6L6 18"/>{{else if eq .Class "run"}}<path d="M8 5l11 7-11 7z"/>{{else}}<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>{{end}}</svg>{{.Word}}</span>{{end}}
 {{define "body"}}
 <div class="card msg-card">
 <h1>{{.Heading}}</h1>
-{{if .State}}<p><span class="status-chip">{{.State}}</span></p>
+{{if .State}}<p>{{template "chip" .Chip}}</p>
 <p role="status">{{.Line}}</p>
 <p class="muted">Asked for on {{.When}}{{if .By}} by {{.By}}{{end}}.</p>
-{{else}}<p>AAM Backup did not send this report yet.</p>
+{{if .Waiting}}<p class="muted">This page updates every 10 seconds.</p>
+{{end}}{{if eq .State "Not Sent"}}<p>{{if .Admin}}Open Settings, then Email. Press Send Test Email.{{else}}Ask the Admin to check the email settings.{{end}}</p>
+{{end}}{{else}}<p>There is no request for this report yet. Press Email {{.Kind}} Report on the Dashboard.</p>
 {{end}}<p class="actions"><a class="btn-link" href="/status">Back To Dashboard</a></p>
 </div>
 {{end}}
