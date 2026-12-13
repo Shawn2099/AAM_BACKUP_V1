@@ -97,6 +97,6 @@ func writeDestinations(ctx context.Context, env Env, db *store.DB, cfg *config.C
 		if inc, err := db.OpenIncidents(ctx, &tt); err == nil {
 			open = fmt.Sprint(len(inc))
 		}
-		fmt.Fprintf(env.Stdout, "%s: %s\n  last run: %s\n  next due: %s\n  open incidents: %s\n", t, state, last, next, open)
+		fmt.Fprintf(env.Stdout, "%s: %s\n  last run: %s\n  next backup: %s\n  open problems: %s\n", t, state, last, next, open)
 	}
 }

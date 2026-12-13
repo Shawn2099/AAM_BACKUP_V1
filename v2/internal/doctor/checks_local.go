@@ -269,7 +269,7 @@ func checkRuntimeDisk(_ context.Context, rs *runState) Check {
 	if err != nil {
 		return warnf("AAM Backup could not read the free space on the drive of the data folder (%v)", err)
 	}
-	human := fmt.Sprintf("%.1f GiB", float64(free)/float64(1<<30))
+	human := fmt.Sprintf("%.1f GB", float64(free)/float64(1<<30))
 	switch {
 	case free >= 2*MinFreeRuntimeBytes:
 		return passf("%s is free on the drive of the data folder", human)

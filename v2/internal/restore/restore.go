@@ -53,8 +53,8 @@ const (
 	stepSize            = "size"         // rclone row 4
 	stepRestore         = "restore"      // rclone row 15
 	modeWholeDrive      = "whole_drive"  // source.mode
-	wholeYearNotice     = "This copies back one whole financial-year folder with the latest copy of its files. To restore one file or an older version of a file, call support."
-	mismatchMessage     = "The copy program (rclone) is the wrong version (AAM-TOOL-01)."
+	wholeYearNotice     = "This copies back one whole financial-year folder with the latest copy of its files. To restore one file or an older version of a file, contact support."
+	mismatchMessage     = "The copy tool (rclone) is the wrong version (AAM-TOOL-01)."
 	nasOffMessage       = "The NAS is off, or AAM Backup cannot connect to it. Turn on the NAS, or restore from the cloud."
 	liveDataMessage     = "Do not restore into the live data folder. Live files can be lost."
 	notDriveMessage     = "Type a folder on the main server, for example D:\\Restore\\Jan. Do not use a network path."
@@ -348,7 +348,7 @@ func (s *session) checkVersion() error {
 	case "AAM-TOOL-01":
 		fmt.Fprintln(s.out, mismatchMessage)
 	default:
-		fmt.Fprintf(s.out, "The copy program (rclone) did not run (%s).\n", fault)
+		fmt.Fprintf(s.out, "The copy tool (rclone) did not run (%s).\n", fault)
 	}
 	return errAbort
 }
@@ -647,7 +647,7 @@ func (s *session) copy(dest, copyLog string, size rclone.SizeOut) error {
 		Handler:       &progress{out: s.out, total: size.Bytes},
 	})
 	if err != nil {
-		fmt.Fprintln(s.out, "The copy program (rclone) did not run.")
+		fmt.Fprintln(s.out, "The copy tool (rclone) did not run.")
 		return errAbort
 	}
 	if s.ctx.Err() != nil || res.Killed == "stop" {
@@ -655,11 +655,11 @@ func (s *session) copy(dest, copyLog string, size rclone.SizeOut) error {
 		return errAbort
 	}
 	if res.SpawnErr != nil {
-		fmt.Fprintln(s.out, "The copy program (rclone) did not start (AAM-TOOL-03).")
+		fmt.Fprintln(s.out, "The copy tool (rclone) did not start (AAM-TOOL-03).")
 		return errAbort
 	}
 	if res.Killed == "stall" {
-		fmt.Fprintln(s.out, "The copy program (rclone) made no progress (AAM-TOOL-02).")
+		fmt.Fprintln(s.out, "The copy tool (rclone) made no progress (AAM-TOOL-02).")
 		return errAbort
 	}
 	if res.Exit == 0 && res.Summary.FinalErrorCount == 0 {
@@ -689,7 +689,7 @@ func (s *session) listDirs(remote string) ([]entry, error) {
 		Step: stepRestoreList, Args: args, Env: s.env, RunDir: s.logDir, Limit: rclone.StepLimitProbe, Redact: s.redact,
 	})
 	if err != nil || res.SpawnErr != nil || res.Killed != "" {
-		fmt.Fprintln(s.out, "The copy program (rclone) did not answer. AAM Backup restored nothing.")
+		fmt.Fprintln(s.out, "The copy tool (rclone) did not answer. AAM Backup restored nothing.")
 		return nil, errAbort
 	}
 	if res.Exit == 3 {
@@ -986,7 +986,7 @@ func volumeLabel(p string) string {
 }
 
 func gib(n int64) string {
-	return fmt.Sprintf("%.2f GiB", float64(n)/float64(int64(1)<<30))
+	return fmt.Sprintf("%.2f GB", float64(n)/float64(int64(1)<<30))
 }
 
 // progress prints one line per rclone stats tick (spec 23 s6.9).

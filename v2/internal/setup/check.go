@@ -702,7 +702,7 @@ func gcsFault(code, bucket, rcloneExe string) (msg, fix string) {
 	case faults.CodeCLD07:
 		return "Google Cloud did not accept the request (account or quota).", "Check the Google Cloud account and its billing."
 	case faults.CodeTOOL03:
-		return fmt.Sprintf("AAM Backup could not start the copy program %s.", filepath.Base(rcloneExe)), "Reinstall AAM Backup."
+		return fmt.Sprintf("AAM Backup could not start the copy tool %s.", filepath.Base(rcloneExe)), "Reinstall AAM Backup."
 	}
 	return "AAM Backup could not connect to Google Cloud.", "Check the internet connection and the proxy setting."
 }

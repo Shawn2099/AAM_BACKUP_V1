@@ -475,7 +475,7 @@ func TestI2_GCS(t *testing.T) {
 	})
 	t.Run("rclone missing", func(t *testing.T) {
 		got, _ := run(t, okGCSRules(), func(r *chkRig) { r.d.Probe.RcloneExe = filepath.Join(r.base, "no-rclone.exe") })
-		if got.State != setup.CheckFail || !strings.Contains(got.Message, "could not start the copy program") {
+		if got.State != setup.CheckFail || !strings.Contains(got.Message, "could not start the copy tool") {
 			t.Errorf("gcs = %s %q", got.State, got.Message)
 		}
 	})

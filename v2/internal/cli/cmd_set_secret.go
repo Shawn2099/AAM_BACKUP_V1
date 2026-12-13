@@ -58,7 +58,7 @@ func cmdSetSecret(env Env, args []string) int {
 			err = rerr
 			raw = cleanSecretText(string(b))
 		} else {
-			raw, err = winsys.ReadHidden("Enter secret value: ", os.Stdin, env.Stderr)
+			raw, err = winsys.ReadHidden("Type the value: ", os.Stdin, env.Stderr)
 		}
 		if err != nil {
 			fmt.Fprintf(env.Stderr, "AAM Backup could not read the secret: %v\n", err)

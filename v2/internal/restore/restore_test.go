@@ -505,7 +505,7 @@ func TestRST016_VersionMismatchBeforePrompts(t *testing.T) {
 	if code := f.run(); code != 1 {
 		t.Fatalf("exit = %d, want 1; out:\n%s", code, f.out.String())
 	}
-	if !strings.Contains(f.out.String(), "The copy program (rclone) is the wrong version (AAM-TOOL-01)") {
+	if !strings.Contains(f.out.String(), "The copy tool (rclone) is the wrong version (AAM-TOOL-01)") {
 		t.Errorf("missing version mismatch message; out:\n%s", f.out.String())
 	}
 	if f.in.Len() != before {

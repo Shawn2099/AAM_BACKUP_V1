@@ -67,12 +67,12 @@ alerts = ["ops@example.test"]
 		"cloud | FY26-27 (This Year): ",
 		"cloud: enabled (daily 22:00)",
 		"last run: SUCCESS (scheduled), scheduled 2026-12-03 22:00 IST, ended 2026-12-03 23:15 IST",
-		"next due: 2026-12-04 22:00 IST",
-		"open incidents: 2",
+		"next backup: 2026-12-04 22:00 IST",
+		"open problems: 2",
 		"nas: manual",
 		"last run: none yet",
-		"next due: none (manual: use Run Backup Now)",
-		"open incidents: 0",
+		"next backup: none (manual: use Run Backup Now)",
+		"open problems: 0",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("status output lacks %q:\n%s", want, got)

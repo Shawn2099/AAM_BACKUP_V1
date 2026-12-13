@@ -77,7 +77,7 @@ func cmdInstall(env Env, args []string) int {
 	if res.Exit == ExitOK {
 		if res.Warned {
 			// P197: installed, but a check failed; exit stays 0 (no "installed with warnings" code exists).
-			_, _ = fmt.Fprintln(env.Stdout, "Done, WITH WARNINGS. Read the warning above.")
+			_, _ = fmt.Fprintln(env.Stdout, "Done, with warnings. Read the warning above.")
 		} else {
 			_, _ = fmt.Fprintln(env.Stdout, "Done.")
 		}
