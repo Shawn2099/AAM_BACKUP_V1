@@ -1,5 +1,15 @@
 # Progress: the live pick-up page
 
+## Session end, 2026-12-14: 2.1.1 UI finished, pick up here (branch `2.1.1-fixes`, local, not pushed)
+
+- UI state: W1 to W5 of `docs/ui/FINAL_UI_PLAN.md` are done (P286, P287). Zoho-inspired look on all pages except the Dashboard (unchanged); top menu stays; Settings in 7 sections with one Save bar and one "Look At These Settings" list whose lines name their section; theme cookie; new Backup History and Backup details; Confirm page names the decision. Last commits: `07f7ddac` (Look list, CHK-01 text), `e6b9c9b5`. Gates: build, vet, livebox vet and `go test ./...` pass.
+- Next 1: build the rc with Go 1.27.5 or newer (`GOTOOLCHAIN=go1.27.5`). govulncheck on go1.27.4 reports 6 standard library vulnerabilities (net/http, encoding/json and others, all fixed in 1.27.5); on 1.27.5 it reports none. Do not change the go line in go.mod. `tools\build.ps1` needs `v2\third_party\rclone\v1.76.0\rclone.exe` (not in git; not on this PC at the time of writing).
+- Next 2: install on the trial box only with the owner's OK. Ask the owner before push and before the rc build.
+- Trial box random churn (`tools/trial`, W8): scheduled tasks `AAMTrialChurn`, `AAMTrialManifest` and `AAMTrialCompare` (07:30) on the dev PC change the source files at random each day and compare the next morning. See `tools/trial/RANDOM_CHURN_README.md`.
+- On 2026-12-14 the FY folder of the trial source was trimmed to 76.6 MB (note in the churn README).
+- Not touched: untracked `ui_audit_*`, `stitch_*` and `docs/ui/tools/__pycache__`.
+
+
 ## 2026-12-08 23:58: trial box upgraded to 2.1.1-rc1 (owner: do it now)
 
 - Share recreated (UAC, `recreate_dev_nas_share.ps1`). Schedule restored from the 5 Dec `.orig`. Near NAS run 23:43 BLOCKED AAM-DST-09 (empty place, correct); `aam decide adopt_target --target nas --yes` (decision 1); near run 23:53 SUCCESS, 291 files on the NAS; NAS-01, NAS-07, DST-09 closed.

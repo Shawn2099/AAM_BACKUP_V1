@@ -108,3 +108,11 @@ change between pages. The Zoho left rail is used inside Settings only, as the ca
 14. Email and URL inputs use type=text with inputmode (finding from W1).
 
 **Not done:** any change to backup logic, the scheduler, the guards, the store schema, mails or reports.
+
+## Status 2026-12-14: W1 to W5 done (local commits on `2.1.1-fixes`, not pushed)
+
+- W1 and W2 (Settings, P286): `bfe3f936`.
+- W3 (the other pages): `81c67c59` to `63556dd0` (look tokens, Backup History, Backup details, Confirm Decision, report email page, forms, Settings in 7 sections, Restore, Audit Trail, fault texts, inputmode).
+- W4 and W5 (verify, combined review and fixes): `44af458a`, `b85214b8`, `095cb5e4`; review in `W5_REVIEW_2026-12-14.md`.
+- Finish: Look At These Settings lines name their section, CHK-01 text, run page full stop (`07f7ddac`); decision P287 in `DECISIONS.md`.
+- Not done: W6 and W8 run on the trial box and dev PC (see `PROGRESS.md`). No push, no rc build, no install without the owner's OK.
