@@ -12,15 +12,19 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"aam/internal/config"
 	"aam/internal/core/runner"
 	"aam/internal/core/sched"
+	"aam/internal/core/target"
+	"aam/internal/notify"
 	"aam/internal/password"
 	"aam/internal/setup"
 	"aam/internal/store"
+	"aam/internal/testsupport/diskfree"
 	"aam/internal/testsupport/tempenv"
 )
 
@@ -97,19 +101,7 @@ func TestUIDemoServer(t *testing.T) {
 
 	cfg := *env.Config
 	cfg.Dashboard.Listen = addr
-	// A folder name like a real one, for display only: the demo reads and writes nothing there.
-	cfg.Source.Path = `D:\Accounts`
-	if cfg.NAS != nil && state.nas != "" {
-		nas := *cfg.NAS
-		nas.Schedule = state.nas
-		cfg.NAS = &nas
-	}
-	// A temporary folder is no network path, so every Settings save would be refused.
-	if cfg.NAS != nil {
-		nas := *cfg.NAS
-		nas.Path = `\\nas\backups`
-		cfg.NAS = &nas
-	}
+	demoShapeConfig(t, &cfg, state.nas)
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	cert, err := EnsureCert(env.Paths, now, intWebNames(), logger)
 	if err != nil {
@@ -121,7 +113,7 @@ func TestUIDemoServer(t *testing.T) {
 		Config:    func() *config.Config { return &cfg },
 		SetConfig: func(c *config.Config) { cfg = *c },
 		Secrets:   env.Secrets,
-		Runner:    &demoRunner{},
+		Runner:    demoRunnerOf(t, env, &cfg, now),
 		Jobs:      sched.Jobs,
 		Restart:   func() error { return nil },
 		// Made-up results, so that the two test buttons show their result page.
@@ -180,9 +172,64 @@ func demoPeople(t *testing.T, db *store.DB, now time.Time, adminHash, userHash s
 	}
 }
 
-// demoRunner is the runner of the demo server: a decision ends on its done page, because it changes nothing.
-type demoRunner struct{ srvRunner }
+// demoRunner is the runner of the demo server. A decision is applied by the real runner over the demo database,
+// so its card changes as it does on a real install (the P2b "approved" card, or the card gone). The report email
+// buttons queue a real report row, so that the page shows Waiting. A backup is not queued: nothing runs here.
+type demoRunner struct {
+	srvRunner
+	real *runner.Runner
+}
 
-func (r *demoRunner) ApplyDecision(context.Context, runner.DecisionRequest) (runner.ApplyResult, error) {
-	return runner.ApplyResult{}, nil
+// demoRunnerOf builds the real runner over the demo database. It is never started: it only writes rows.
+func demoRunnerOf(t *testing.T, env *tempenv.Env, cfg *config.Config, now time.Time) *demoRunner {
+	t.Helper()
+	targets := map[string]target.Target{"cloud": nil}
+	if cfg.NAS != nil {
+		targets["nas"] = nil
+	}
+	real, err := runner.New(runner.Deps{
+		DiskFree: diskfree.Fake, Store: env.DB, Targets: targets,
+		Notify: notify.New(notify.Deps{DB: env.DB, Config: func() *config.Config { return cfg }, Paths: env.Paths, Now: time.Now}),
+		Config: func() *config.Config { return cfg }, Paths: env.Paths, Now: time.Now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &demoRunner{real: real}
+}
+
+func (r *demoRunner) Enqueue(ctx context.Context, m runner.ManualRequest) ([]runner.OccurrenceResult, error) {
+	if m.Job == "weekly_report" || m.Job == "monthly_report" {
+		return r.real.Enqueue(ctx, m)
+	}
+	return r.srvRunner.Enqueue(ctx, m)
+}
+
+func (r *demoRunner) ApplyDecision(ctx context.Context, q runner.DecisionRequest) (runner.ApplyResult, error) {
+	return r.real.ApplyDecision(ctx, q)
+}
+
+// demoShapeConfig makes the demo config look like a real install. The source folder is a real, empty folder named
+// Accounts (Settings checks that it exists; a made-up D:\ path would show a warning that a real install does not
+// have). The schedules are the real defaults: the cloud and the NAS backup both start at 23:00, the first minute of
+// the night window. A temporary folder is no network path, so the NAS path is a made-up one. nasSchedule overrides
+// the NAS schedule ("off" or "manual") for a state.
+func demoShapeConfig(t *testing.T, cfg *config.Config, nasSchedule string) {
+	t.Helper()
+	cfg.Source.Path = filepath.Join(t.TempDir(), "Accounts")
+	if err := os.MkdirAll(cfg.Source.Path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	def := config.Default()
+	cfg.Cloud.Schedule, cfg.Cloud.MaxHours = def.Cloud.Schedule, def.Cloud.MaxHours
+	if cfg.NAS != nil {
+		nas := *cfg.NAS
+		nd := config.DefaultNAS()
+		nas.Schedule, nas.MaxHours = nd.Schedule, nd.MaxHours
+		if nasSchedule != "" {
+			nas.Schedule = nasSchedule
+		}
+		nas.Path = `\\nas\backups`
+		cfg.NAS = &nas
+	}
 }

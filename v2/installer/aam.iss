@@ -426,7 +426,7 @@ begin
   if P = '' then Exit;
   if (Length(P) > 200) or HasControlChar(P) or (Pos('\', P) > 0) or (Copy(P, 1, 1) = '/') or
      (Copy(P, Length(P), 1) = '/') or (Pos('/../', '/' + P + '/') > 0) or (Pos('//', P) > 0) then
-    Result := 'The folder in the bucket "' + P + '" is not valid. Write it like backups/client1. Use forward slashes only. ' +
+    Result := 'The folder in the bucket "' + P + '" is not valid. Type it like backups/client1. Use forward slashes only. ' +
       'Do not put a slash at the start or at the end. Do not use "..". Use 200 characters at most. To use the bucket root, leave it empty.';
 end;
 
@@ -549,7 +549,7 @@ begin
     N := N + 1;
     if Part = '' then
     begin
-      Result := 'The NAS path has an empty part. Write it like \\nas\share\backup. Use one backslash between the parts. Do not put a backslash at the end.';
+      Result := 'The NAS path has an empty part. Type it like \\nas\share\backup. Use one backslash between the parts. Do not put a backslash at the end.';
       Exit;
     end;
     for I := 1 to Length(Part) do
@@ -1967,7 +1967,7 @@ begin
   else if Trim(SmtpPassword()) = '' then
     Result := 'Type the app password of the email account. For Gmail, make one in the Google account: Security, App passwords.'
   else if (Sender() <> '') and (not ValidEmail(Sender())) then
-    Result := 'The sender address "' + Sender() + '" is not an email address. Write it like name@example.com. Or leave it empty to use the account.'
+    Result := 'The sender address "' + Sender() + '" is not an email address. Type it like name@example.com. Or leave it empty to use the account.'
   else if IsGmailHost() and (Sender() <> '') and (CompareText(Sender(), SmtpUser()) <> 0) then
     Result := 'Gmail sends email only as the account. Make the sender address the same as the account (' + SmtpUser() +
       '). Or leave it empty.'
@@ -2067,7 +2067,7 @@ begin
   else if (NasUser() <> '') and (NasPassword() = '') then
     Result := 'Type the NAS password for the NAS user. Or clear the NAS user to use the Windows login.'
   else if (NasUser() = '') and (NasPassword() <> '') then
-    Result := 'Type the NAS user for the NAS password. Write it like NASNAME\user.';
+    Result := 'Type the NAS user for the NAS password. Type it like NASNAME\user.';
 end;
 
 function CheckWakePage(): String;

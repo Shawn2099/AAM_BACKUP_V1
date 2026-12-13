@@ -178,7 +178,7 @@ func cmdSetPassword(env Env, args []string) int {
 			return failed(err)
 		}
 		if same {
-			fmt.Fprintln(env.Stderr, "set-password: the Admin password and the User password must not be the same")
+			fmt.Fprintln(env.Stderr, "set-password: the Admin password must not be the same as the old shared User password")
 			return ExitFail
 		}
 	}
