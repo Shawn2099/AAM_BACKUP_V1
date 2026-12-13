@@ -74,14 +74,14 @@ func TestUIL6_SettingsProblemsOnceWithLabels(t *testing.T) {
 // are dropped, and identical texts are listed once.
 func TestUIL6_CollectProblemsWords(t *testing.T) {
 	ps := collectProblems([]config.Problem{
-		{Key: "nas.schedule", Severity: config.SevWarning, Msg: "cloud.schedule window overlaps with nas.schedule"},
-		{Key: "nas.schedule", Severity: config.SevWarning, Msg: "cloud.schedule window overlaps with nas.schedule"},
+		{Key: "nas.schedule", Code: "schedule_overlap", Severity: config.SevWarning, Msg: "cloud.schedule window overlaps with nas.schedule"},
+		{Key: "nas.schedule", Code: "schedule_overlap", Severity: config.SevWarning, Msg: "cloud.schedule window overlaps with nas.schedule"},
 		{Key: "source.path", Severity: config.SevWarning, Msg: "source.path does not exist now"},
 		{Key: "source.path", Severity: config.SevError, Msg: "Source folder: this folder does not exist."},
 		{Key: "cloud.max_hours", Severity: config.SevError, Msg: "cloud.max_hours must be 1..24"},
 		{Key: "notifications.alerts", Severity: config.SevError, Msg: "notifications.alerts and notifications.reports cannot both be empty"},
 	})
-	if len(ps.warnings) != 1 || ps.warnings[0] != "Cloud Backup > Backup Schedule window overlaps with NAS Backup > Backup Schedule" {
+	if len(ps.warnings) != 1 || ps.warnings[0].Text != "The cloud backup and the NAS backup can run at the same time. Change the start time of one of them." || ps.warnings[0].Href != "#field-nas.schedule" {
 		t.Errorf("warnings = %q", ps.warnings)
 	}
 	if got := ps.byKey["cloud.max_hours"]; len(got) != 1 || got[0] != "Time Limit must be 1..24" {

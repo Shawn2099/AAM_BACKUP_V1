@@ -75,10 +75,10 @@ func TestW3SettingsSevenSections(t *testing.T) {
 	if strings.Join(titles, "|") != strings.Join(want, "|") {
 		t.Errorf("sections = %v, want %v", titles, want)
 	}
-	hstWantContains(t, body, `class="set-nav"`, `href="#check"`, `class="actions save-bar"`, "in emails and in reports",
-		"Change the settings here, then press Save Settings.")
-	if strings.Contains(body, "Look At These Settings") {
-		t.Error("the problem list shows with no problem")
+	hstWantContains(t, body, `class="set-nav"`, `href="#check"`, `class="actions save-bar"`, "AAM Backup uses this name in emails and reports.", "AAM Backup saves the settings only when every field is correct.",
+		"Changes in fields marked Restart work after you press Restart AAM Backup.")
+	if strings.Contains(body, "Look At These Settings") && !strings.Contains(body, "starts outside the night window") {
+		t.Error("the list shows with no problem and no warning")
 	}
 }
 

@@ -53,7 +53,7 @@ func TestSettingsBoundaryValues(t *testing.T) {
 			if !strings.Contains(body, "AAM Backup saved nothing. Correct the settings in the list below.") {
 				t.Error("no summary at the top")
 			}
-			if !strings.Contains(body, "Look At These Settings") || !strings.Contains(body, `<a href="#f-`+c.key+`">`) {
+			if !strings.Contains(body, "Look At These Settings") || !strings.Contains(body, `<a href="#field-`+c.key+`">`) {
 				t.Errorf("no link to the field %s in the list of problems", c.key)
 			}
 			if m := formsRaw.FindString(html.UnescapeString(body)); m != "" {
@@ -103,12 +103,12 @@ func TestSettingsWarningsArePlain(t *testing.T) {
 		{Key: "cloud.schedule", Code: "outside_window", Severity: config.SevWarning,
 			Msg: "cloud.schedule starts outside the night window (23:00 to 06:00); the backup gets time only until the window ends"},
 	})
-	all := strings.Join(ps.warnings, " ")
-	for _, w := range ps.fieldWarn {
-		all += " " + strings.Join(w, " ")
+	all := ""
+	for _, w := range ps.warnings {
+		all += " " + w.Text
 	}
-	if !strings.Contains(all, "cannot open this folder now") || !strings.Contains(all, ". The backup gets time") ||
-		strings.Contains(all, "CreateFile") || strings.Contains(all, ";") {
+	if !strings.Contains(all, "cannot open the source folder now") || !strings.Contains(all, "It can run only until the night window ends.") ||
+		!strings.Contains(all, "(23:00 to 06:00)") || strings.Contains(all, "CreateFile") || strings.Contains(all, ";") {
 		t.Errorf("warnings = %q", all)
 	}
 }

@@ -90,7 +90,7 @@ func settingsSecretHandler(d ServerDeps) http.Handler {
 		renderSettings(w, d, http.StatusOK, cfg, settingsView{
 			vals:     settingsValues(cfg),
 			notice:   out.notice,
-			warnings: out.warnings,
+			warnings: secretLooks(out.warnings),
 		})
 	})
 }
@@ -165,4 +165,13 @@ func saveGCSSecret(d ServerDeps, r *http.Request) (secretOutcome, error) {
 		return secretOutcome{}, err
 	}
 	return secretOutcome{notice: "AAM Backup saved the key for " + email + "."}, nil
+}
+
+// secretLooks puts the warnings of a secret save into the list at the top of the settings page.
+func secretLooks(warnings []string) []settingsLook {
+	var out []settingsLook
+	for _, w := range warnings {
+		out = append(out, settingsLook{Text: fullStop(w)})
+	}
+	return out
 }

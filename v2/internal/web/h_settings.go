@@ -29,7 +29,7 @@ import (
 )
 
 // nasInstallerNote is the read-only line of the NAS table (17 s6.11).
-const nasInstallerNote = "To add or remove the NAS backup, or to change the backup mode, run the AAM Backup installer again. AAM Backup runs the backup to the NAS in the night window (see the Night window section)."
+const nasInstallerNote = "To add or remove the NAS backup, or to change the backup mode, run the AAM Backup installer again. AAM Backup runs the backup to the NAS in the night window (Advanced > Night Window)."
 
 // settingsIgnoredKeys are the keys the web never saves (17 s6.11 POST step 1). A submitted one is logged WARN.
 // Every other config key has a control on the page (P286). source.mode cannot change in place (P266: a new,
@@ -503,8 +503,8 @@ func inNAS(c *config.Config) bool { return c.NAS != nil }
 const (
 	hintHours    = "Choose from 1 to 23 hours. AAM Backup stops the backup when this time ends."
 	hintSchedule = "Choose how often. For \"Every Week\", also choose a day of the week. For \"Every Month\", also choose a day from 1 to 28. Then choose the start time (India time)."
-	hintListen   = "Type host:port. After a change, you must restart AAM Backup."
-	hintRestart  = "A change starts to work after you restart AAM Backup."
+	hintListen   = "Type host:port."
+	hintRestart  = "Restart: a change works only after you restart AAM Backup."
 	hintBWLimit  = "Choose the fastest speed that AAM Backup may use to send data. \"No Limit\" means no speed limit. A value that you set in the file by hand stays in the list."
 )
 
@@ -531,10 +531,10 @@ const (
 
 // settingGroupTable is the editable table of 17 s6.11, in page order.
 var settingGroupTable = []settingGroup{
-	{ID: "firm", Title: "Firm", Fields: []settingField{
+	{ID: "firm", Title: "Files To Back Up", Fields: []settingField{
 		withInput(hint(textField("firm_name", "Firm Name",
 			func(c *config.Config) string { return c.FirmName },
-			func(c *config.Config, v string) { c.FirmName = v }), "AAM Backup shows this name at the top of the pages, in emails and in reports."), "", "", 80, true, ""),
+			func(c *config.Config, v string) { c.FirmName = v }), "AAM Backup uses this name in emails and reports."), "", "", 80, true, ""),
 	}},
 	{ID: "source", Title: "Files To Back Up", Fields: []settingField{
 		withInput(hint(textField("source.path", "Source Folder",
@@ -551,7 +551,7 @@ var settingGroupTable = []settingGroup{
 			func(c *config.Config) config.MMDD { return c.FY.OldYearDeadline },
 			func(c *config.Config, v config.MMDD) { c.FY.OldYearDeadline = v }), inFY),
 	}},
-	{ID: "cloud", Title: "Cloud Backup", Fields: []settingField{
+	{ID: "cloud", Title: "Cloud", Fields: []settingField{
 		withInput(hint(textField("cloud.bucket", "Cloud Bucket Name",
 			func(c *config.Config) string { return c.Cloud.Bucket },
 			func(c *config.Config, v string) { c.Cloud.Bucket = v }), "The name of the Google Cloud bucket (the storage place in the cloud). Use 3 to 63 small letters, numbers, dashes or dots."), "", patBucket, 63, true, ""),
@@ -569,7 +569,7 @@ var settingGroupTable = []settingGroup{
 			func(c *config.Config, v string) { c.Cloud.BWLimit = v }),
 		// The Google Cloud key upload sits here (the form is outside the settings form: see settings.html).
 	}},
-	{ID: "nas", Title: "NAS Backup", Note: nasInstallerNote, Fields: []settingField{
+	{ID: "nas", Title: "NAS", Note: nasInstallerNote, Fields: []settingField{
 		when(withInput(hint(textField("nas.path", "NAS Folder Path",
 			func(c *config.Config) string { return c.NAS.Path },
 			func(c *config.Config, v string) { c.NAS.Path = v }), "The network folder on the NAS, for example \\\\nas\\backups."), "", patUNC, 0, true, `\\nas\backups`), inNAS),
@@ -612,7 +612,7 @@ var settingGroupTable = []settingGroup{
 			func(c *config.Config) string { return c.NightWindow.End },
 			func(c *config.Config, v string) { c.NightWindow.End = v }),
 	}},
-	{ID: "jobs", Title: "Weekly Check And Reports", Fields: []settingField{
+	{ID: "jobs", Title: "Reports And Weekly Check", Fields: []settingField{
 		intPick("jobs.audit_max_hours", "Weekly Check: Time Limit", "Choose from 1 to 23 hours. AAM Backup stops the weekly check when this time ends.", hourOptions,
 			func(c *config.Config) int { return c.Jobs.AuditMaxHours },
 			func(c *config.Config, v int) { c.Jobs.AuditMaxHours = v }),
@@ -623,7 +623,7 @@ var settingGroupTable = []settingGroup{
 			func(c *config.Config) bool { return c.Jobs.MonthlyReport },
 			func(c *config.Config, v bool) { c.Jobs.MonthlyReport = v }), "AAM Backup sends the monthly report by email to the report recipients."),
 	}},
-	{ID: "safety", Title: "Safety Limits", Note: "AAM Backup never stops a backup because of deletions. When one backup deletes more files than the limit, AAM Backup sends an alert email. The limit is a percent of the files in the backup. It is never less than the minimum and never more than the maximum.", Fields: []settingField{
+	{ID: "safety", Title: "Large Deletion Alert", Note: "AAM Backup never stops a backup because of deletions. When one backup deletes more files than the limit, AAM Backup sends an alert email. The limit is a percent of the files in the backup. It is never less than the minimum and never more than the maximum.", Fields: []settingField{
 		percentPick("guards.max_delete_percent", "Large Deletion: Percent Of Files",
 			"AAM Backup sends the alert when one backup deletes more than this percent of the files in the backup.", percentOptions,
 			func(c *config.Config) config.Hundredths { return c.Guards.MaxDeletePercent },
@@ -636,6 +636,8 @@ var settingGroupTable = []settingGroup{
 			"The limit is never more than this number of files. \"No Maximum\" means that only the percent counts.", maxDeleteOptions,
 			func(c *config.Config) int64 { return c.Guards.MaxDeleteFiles },
 			func(c *config.Config, v int64) { c.Guards.MaxDeleteFiles = v }),
+	}},
+	{ID: "stall", Title: "Stuck Copy", Fields: []settingField{
 		intPick("rclone.no_output_minutes", "Stop A Copy With No Progress After",
 			"If a copy shows no progress for this time, AAM Backup stops it.", noOutputOptions,
 			func(c *config.Config) int { return c.Rclone.NoOutputMinutes },
@@ -757,10 +759,10 @@ func cloneConfig(c *config.Config) *config.Config {
 type settingsView struct {
 	vals      map[string]string
 	problems  map[string][]string
-	fieldWarn map[string][]string // warnings shown next to their field (outside_window)
+	fieldWarn map[string]bool // a warning is about this field: the field shows a small marker
 	errors    []string
 	notice    string
-	warnings  []string
+	warnings  []settingsLook // every warning as a sentence, listed in "Look At These Settings"
 }
 
 // settingsFieldView is one input of the page.
@@ -772,7 +774,7 @@ type settingsFieldView struct {
 	Value    string
 	Checked  bool
 	Problems []string
-	Warnings []string
+	Flag     bool // a warning is about this field: a small marker, the sentence is in the list at the top
 	Min      string
 	Max      string
 	Step     string
@@ -806,14 +808,10 @@ type settingScheduleView struct {
 // settingsAdvancedKeys are the keys the page shows inside the closed "Advanced settings" fold-out of their
 // section (2.1.1, S1). It changes the layout only: a field in a closed fold-out is posted like any other.
 var settingsAdvancedKeys = map[string]bool{
-	"fy.overlap_activate_on": true, "fy.old_year_deadline": true,
 	"cloud.max_hours": true, "cloud.bwlimit": true,
-	"nas.max_hours": true, "nas.bwlimit": true, "nas.versions_retention_days": true,
-	"nas.wol.enabled": true, "nas.wol.mac": true, "nas.wol.broadcast": true, "nas.shutdown_after_backup": true,
+	"nas.max_hours": true, "nas.bwlimit": true,
 	"notifications.time_limit_nights": true, "notifications.healthcheck_url": true, "notifications.support": true,
-	"rclone.no_output_minutes": true,
-	"network.proxy":            true, "dashboard.listen": true, "dashboard.public_url": true,
-	"window.start": true, "window.end": true, "jobs.audit_max_hours": true,
+	"jobs.audit_max_hours": true,
 }
 
 // settingsGroupView is one section of the page.
@@ -825,6 +823,7 @@ type settingsGroupView struct {
 	Fields   []settingsFieldView
 	Advanced []settingsFieldView // inside the fold-out
 	Open     bool                // the fold-out holds a field with a problem or a warning
+	Marked   bool                // a field of the group has a problem or a warning
 }
 
 // settingsFacts are the read-only facts of the section id: the source mode, and the night of the weekly check
@@ -867,11 +866,10 @@ type settingsPage struct {
 	layoutData
 	Groups        []settingsGroupView
 	Sections      []settingsSection // the seven sections of the page (W3 item 7)
-	Look          []settingsLook    // fields with a problem, as links
+	Look          []settingsLook    // errors and warnings, as sentences with a link to their field
 	Notice        string
 	NoticeRestart bool // the notice is a restart notice: link to #restart
 	Errors        []string
-	Warnings      []string
 	NASShown      bool
 	SMTPSet       bool
 	NASSet        bool
@@ -883,10 +881,13 @@ type settingsSection struct {
 	ID     string
 	Title  string
 	Groups []settingsGroupView
+	Fold   bool // the whole section is one closed fold-out (Advanced)
+	Open   bool // the fold-out holds a field with a problem or a warning
 }
 
-// settingsLook is a link to a field that has a problem ("Look At These Settings").
-type settingsLook struct{ Label, Href string }
+// settingsLook is one line of "Look At These Settings": a full sentence and the link to its field. Href is empty
+// when the problem has no field on the page.
+type settingsLook struct{ Text, Href string }
 
 // settingsSectionTable puts the groups of settingGroupTable into the sections of the page, in page order. The
 // last section (Check And Restart) is not made from groups: the template writes it.
@@ -894,12 +895,12 @@ var settingsSectionTable = []struct {
 	ID, Title string
 	Groups    []string
 }{
-	{"files", "Files To Back Up", []string{"source", "fy"}},
+	{"files", "Files To Back Up", []string{"firm", "source"}},
 	{"nas", "NAS", []string{"nas"}},
 	{"cloud", "Cloud", []string{"cloud"}},
 	{"mail", "Email", []string{"mail"}},
-	{"reports", "Reports And Weekly Check", []string{"firm", "jobs"}},
-	{"advanced", "Advanced", []string{"window", "safety", "network", "dashboard"}},
+	{"reports", "Reports And Weekly Check", []string{"jobs"}},
+	{"advanced", "Advanced", []string{"fy", "window", "safety", "stall", "network", "dashboard"}},
 }
 
 // settingsSections groups the group views by settingsSectionTable. A section with no group is left out.
@@ -913,6 +914,10 @@ func settingsSections(groups []settingsGroupView) []settingsSection {
 					sec.Groups = append(sec.Groups, g)
 				}
 			}
+		}
+		sec.Fold = st.ID == "advanced"
+		for _, g := range sec.Groups {
+			sec.Open = sec.Open || g.Marked
 		}
 		if len(sec.Groups) > 0 {
 			out = append(out, sec)
@@ -1196,9 +1201,9 @@ func submittedValue(r *http.Request, f settingField) (string, bool, error) {
 // no field, the number of errors, and the warnings.
 type problemSet struct {
 	byKey      map[string][]string
-	fieldWarn  map[string][]string // an outside_window warning, shown next to its field
+	fieldWarn  map[string]bool // a warning is about this field (a marker next to it)
 	page       []string
-	warnings   []string
+	warnings   []settingsLook // the warnings as full sentences with a link to the field
 	errorCount int
 }
 
@@ -1221,7 +1226,7 @@ func plainProblem(p config.Problem) string {
 // error is left out (the bad source folder showed "source.path does not exist now" above the field's own
 // error); the same text is not repeated. config keeps its key-based messages for the CLI and doctor.
 func collectProblems(ps []config.Problem) problemSet {
-	out := problemSet{byKey: map[string][]string{}, fieldWarn: map[string][]string{}}
+	out := problemSet{byKey: map[string][]string{}, fieldWarn: map[string]bool{}}
 	errKeys := map[string]bool{}
 	for _, p := range ps {
 		if p.Severity != config.SevWarning && settingFieldKeys[p.Key] {
@@ -1230,23 +1235,21 @@ func collectProblems(ps []config.Problem) problemSet {
 	}
 	seen := map[string]bool{}
 	for _, p := range ps {
+		orig := p
 		p.Msg = plainProblem(p)
 		if p.Severity == config.SevWarning {
 			if errKeys[p.Key] {
 				continue
 			}
-			if p.Code == "outside_window" && settingFieldKeys[p.Key] {
-				msg := settingsPageWords(p.Msg) // with the section name: two schedule fields would show the same text
-				if !seen[p.Key+"|w|"+msg] {
-					seen[p.Key+"|w|"+msg] = true
-					out.fieldWarn[p.Key] = append(out.fieldWarn[p.Key], msg)
+			text := warningSentence(orig)
+			if !seen["w|"+p.Key+"|"+text] {
+				seen["w|"+p.Key+"|"+text] = true
+				look := settingsLook{Text: text}
+				if settingFieldKeys[p.Key] {
+					look.Href = "#field-" + p.Key
+					out.fieldWarn[p.Key] = true
 				}
-				continue
-			}
-			msg := settingsPageWords(p.Msg)
-			if !seen["w|"+msg] {
-				seen["w|"+msg] = true
-				out.warnings = append(out.warnings, msg)
+				out.warnings = append(out.warnings, look)
 			}
 			continue
 		}
@@ -1266,6 +1269,43 @@ func collectProblems(ps []config.Problem) problemSet {
 		}
 	}
 	return out
+}
+
+var windowTimesRe = regexp.MustCompile(`\((\d\d:\d\d) to (\d\d:\d\d)\)`)
+
+// warningSentence is the sentence of a config warning in the words of the page (STE, with a full stop). The
+// config text is for the log and the CLI and stays as it is; the web layer maps the problem code to its own text.
+func warningSentence(p config.Problem) string {
+	switch p.Code {
+	case "schedule_overlap":
+		return "The cloud backup and the NAS backup can run at the same time. Change the start time of one of them."
+	case "outside_window":
+		who := "The cloud backup"
+		if strings.HasPrefix(p.Key, "nas.") {
+			who = "The NAS backup"
+		}
+		window := ""
+		if m := windowTimesRe.FindStringSubmatch(p.Msg); m != nil {
+			window = " (" + m[1] + " to " + m[2] + ")"
+		}
+		return who + " starts outside the night window" + window + ". It can run only until the night window ends."
+	case "path_missing":
+		if strings.Contains(p.Msg, "check failed") {
+			return "AAM Backup cannot open the source folder now. Make sure that its drive is on."
+		}
+		return "The source folder does not exist now. Check the path, or turn on its drive."
+	case "path_not_folder":
+		return "The source path is a file, not a folder. Choose a folder."
+	case "wol_shutdown":
+		return "AAM Backup turns off the NAS only when it turned the NAS on. With Wake-On-LAN off, the NAS stays on."
+	case "ignored":
+		return "The settings file has the old key jobs.weekly_audit. AAM Backup ignores it. Ask Support to remove it."
+	}
+	msg := strings.TrimSpace(settingsPageWords(p.Msg))
+	if msg != "" && !strings.HasSuffix(msg, ".") {
+		msg += "."
+	}
+	return msg
 }
 
 // settingsKeyNames are the config keys of the settings table, longest first (so that no key is replaced inside
@@ -1303,23 +1343,35 @@ func settingsPageWords(msg string) string {
 // settingsSummary is the errors at the top of the page. When a field is wrong, the first line names every wrong
 // field, so that a person sees it without a search (also a field in Advanced Settings, which then opens).
 func settingsSummary(v settingsView) []string {
-	if len(settingsLooks(v)) == 0 {
+	if len(v.problems) == 0 {
 		return v.errors
 	}
 	return append([]string{"AAM Backup saved nothing. Correct the settings in the list below."}, v.errors...)
 }
 
-// settingsLooks is the list of fields with a problem, each with a link to the field.
-func settingsLooks(v settingsView) []settingsLook {
+// settingsLooks is "Look At These Settings": first the errors, then the warnings, each a full sentence with a
+// link to its field. The fields come in page order (secs), the error text is the text under the field.
+func settingsLooks(v settingsView, secs []settingsSection) []settingsLook {
 	var out []settingsLook
-	for _, g := range settingGroupTable {
-		for _, f := range g.Fields {
-			if len(v.problems[f.Key]) > 0 {
-				out = append(out, settingsLook{Label: g.Title + ": " + f.Label, Href: "#f-" + f.Key})
+	for _, sec := range secs {
+		for _, g := range sec.Groups {
+			for _, fv := range append(append([]settingsFieldView{}, g.Fields...), g.Advanced...) {
+				if ps := v.problems[fv.Key]; len(ps) > 0 {
+					out = append(out, settingsLook{Text: fullStop(ps[0]), Href: "#field-" + fv.Key})
+				}
 			}
 		}
 	}
-	return out
+	return append(out, v.warnings...)
+}
+
+// fullStop ends a sentence with a full stop when it has none.
+func fullStop(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" || strings.HasSuffix(s, ".") || strings.HasSuffix(s, "!") || strings.HasSuffix(s, "?") {
+		return s
+	}
+	return s + "."
 }
 
 // renderSettings writes the settings page with status. The secret states come from the secrets file; an
@@ -1336,7 +1388,6 @@ func renderSettings(w http.ResponseWriter, d ServerDeps, status int, cfg *config
 		Notice:        v.notice,
 		NoticeRestart: strings.Contains(v.notice, "Restart section below"),
 		Errors:        settingsSummary(v),
-		Warnings:      v.warnings,
 		NASShown:      cfg.NAS != nil,
 		SMTPSet:       smtp,
 		NASSet:        nas,
@@ -1355,7 +1406,7 @@ func renderSettings(w http.ResponseWriter, d ServerDeps, status int, cfg *config
 				continue
 			}
 			fv := settingsFieldView{Key: f.Key, Label: f.Label, Hint: f.Hint, Kind: f.Kind,
-				Problems: v.problems[f.Key], Warnings: v.fieldWarn[f.Key], Min: f.Min, Max: f.Max, Step: f.Step,
+				Problems: v.problems[f.Key], Flag: v.fieldWarn[f.Key], Min: f.Min, Max: f.Max, Step: f.Step,
 				InputType: f.InputType, Pattern: f.Pattern, MaxLen: f.MaxLen, Required: f.Required, Placeholder: f.Placeholder}
 			val := v.vals[f.Key]
 			switch f.Kind {
@@ -1378,9 +1429,11 @@ func renderSettings(w http.ResponseWriter, d ServerDeps, status int, cfg *config
 			}
 			if settingsAdvancedKeys[f.Key] {
 				gv.Advanced = append(gv.Advanced, fv)
-				gv.Open = gv.Open || len(fv.Problems) > 0 || len(fv.Warnings) > 0
+				gv.Open = gv.Open || len(fv.Problems) > 0 || fv.Flag
+				gv.Marked = gv.Marked || len(fv.Problems) > 0 || fv.Flag
 				continue
 			}
+			gv.Marked = gv.Marked || len(fv.Problems) > 0 || fv.Flag
 			gv.Fields = append(gv.Fields, fv)
 		}
 		if len(gv.Fields) == 0 && len(gv.Advanced) == 0 && gv.Note == "" {
@@ -1389,7 +1442,7 @@ func renderSettings(w http.ResponseWriter, d ServerDeps, status int, cfg *config
 		page.Groups = append(page.Groups, gv)
 	}
 	page.Sections = settingsSections(page.Groups)
-	page.Look = settingsLooks(v)
+	page.Look = settingsLooks(v, page.Sections)
 	body, err := renderPage("settings", page)
 	if err != nil {
 		logOf(d).Error("render", "page", "settings", "err", err.Error())

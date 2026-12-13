@@ -218,8 +218,9 @@ func TestU1_BadFieldSavesNothing(t *testing.T) {
 			rec := shSave(t, e, f)
 			shWantCode(t, rec, http.StatusUnprocessableEntity)
 			// The message sits inside the field's own block, not only at the top.
-			blocks := strings.Split(rec.Body.String(), `<div class="field">`)
-			if strings.Contains(blocks[0], tc.wantMsg) {
+			blocks := strings.Split(rec.Body.String(), `<div class="field" id="field-`)
+			top := regexp.MustCompile(`(?s)<div class="note look-list">.*?</div>`).ReplaceAllString(blocks[0], "")
+			if strings.Contains(top, tc.wantMsg) {
 				t.Errorf("message %q is at the top of the page, not next to a field", tc.wantMsg)
 			}
 			next := false
@@ -297,9 +298,15 @@ func TestU1_DeadKeysIgnored(t *testing.T) {
 func TestU1_OutsideWindowWarningNextToField(t *testing.T) {
 	e := c14Env(t) // cloud at 18:00 and nas at 20:00, default window 23:00 to 06:00
 	body := u1Page(t, e)
-	re := regexp.MustCompile(`(?s)name="cloud.schedule.minute".*?<p class="note">[^<]*starts outside the night window`)
+	re := regexp.MustCompile(`(?s)name="cloud.schedule.minute".*?<p class="field-flag">`)
 	if !re.MatchString(body) {
-		t.Errorf("no outside-window warning next to the cloud schedule")
+		t.Errorf("no warning marker next to the cloud schedule")
+	}
+	if !strings.Contains(body, `<a href="#field-cloud.schedule">The cloud backup starts outside the night window (23:00 to 06:00). It can run only until the night window ends.</a>`) {
+		t.Errorf("no outside-window sentence in Look At These Settings")
+	}
+	if strings.Count(body, "starts outside the night window") != 2 {
+		t.Errorf("the outside-window sentence must show only in the list (cloud and NAS once each)")
 	}
 	shWantLoc(t, shSave(t, e, shWith(shForm(e.cur), "window.start", "18:00")), "/settings?done=saved")
 	if strings.Contains(u1Page(t, e), "starts outside the night window") {

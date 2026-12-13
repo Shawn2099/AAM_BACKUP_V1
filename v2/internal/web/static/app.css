@@ -678,3 +678,17 @@ body.ui2 .restart-needed .done::before { content: none; }
   .set-layout .set-nav a { border: 1px solid var(--line); background: var(--surface); }
   .settings-page .set-section { padding: 16px; }
 }
+
+/* W5 fixes: warning marker, save bar line, current section mark, secret hints */
+.settings-page .field-flag { margin: var(--s1) 0 0; color: var(--warn-fg); font-weight: 600; }
+.settings-page .save-bar { justify-content: space-between; }
+.settings-page .save-bar p { margin: 0; flex: 1 1 16rem; }
+.settings-page .set-section > details { margin-top: 0; }
+.settings-page .set-section > details > section:first-of-type > h3 { margin-top: var(--s4); }
+.set-layout:has(#s-files:target) .set-nav a[href="#s-files"],
+.set-layout:has(#s-nas:target) .set-nav a[href="#s-nas"],
+.set-layout:has(#s-cloud:target) .set-nav a[href="#s-cloud"],
+.set-layout:has(#s-mail:target) .set-nav a[href="#s-mail"],
+.set-layout:has(#s-reports:target) .set-nav a[href="#s-reports"],
+.set-layout:has(#s-advanced:target) .set-nav a[href="#s-advanced"],
+.set-layout:has(#check:target) .set-nav a[href="#check"] { border-left: 4px solid var(--accent); font-weight: 700; background: var(--surface-2); }

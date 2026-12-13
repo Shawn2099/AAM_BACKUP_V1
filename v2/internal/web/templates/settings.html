@@ -3,6 +3,7 @@
 <div class="card page-head">
 <h1>Settings</h1>
 </div>
+<p class="muted">AAM Backup saves the settings only when every field is correct.</p>
 {{if .Notice}}{{if .NoticeRestart}}<div class="restart-needed">
 {{end}}<p class="done" role="status">{{.Notice}}{{if .NoticeRestart}} <a href="#restart">Go To Restart</a>{{end}}</p>
 {{if .NoticeRestart}}<form method="post" action="/settings/restart" class="inline-restart">
@@ -11,16 +12,16 @@
 </div>
 {{end}}{{end}}{{range .Errors}}<p class="error" role="alert">{{.}}</p>
 {{end}}{{if .Look}}<div class="note look-list"><h2>Look At These Settings</h2>
-<ul>{{range .Look}}<li><a href="{{.Href}}">{{.Label}}</a></li>{{end}}</ul></div>
-{{end}}{{range .Warnings}}<p class="note">{{.}}</p>
-{{end}}<p class="muted">Change the settings here, then press Save Settings. AAM Backup saves nothing unless every field is correct.</p>
-<div class="set-layout">
+<ul>{{range .Look}}<li>{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}</li>{{end}}</ul></div>
+{{end}}<div class="set-layout">
 <nav class="set-nav" aria-label="Sections of this page">{{range .Sections}}<a href="#s-{{.ID}}">{{.Title}}</a>{{end}}<a href="#check">Check And Restart</a></nav>
 <div class="set-main">
 <form method="post" action="/settings">
 {{range $sec := .Sections}}<div class="set-section" id="s-{{$sec.ID}}">
 <h2>{{$sec.Title}}</h2>
-{{range .Groups}}<section id="g-{{.ID}}" aria-labelledby="g-{{.ID}}-title">
+{{if $sec.Fold}}<details{{if $sec.Open}} open{{end}}>
+<summary>Advanced Settings</summary>
+{{end}}{{range .Groups}}<section id="g-{{.ID}}" aria-labelledby="g-{{.ID}}-title">
 <h3 id="g-{{.ID}}-title"{{if eq .Title $sec.Title}} class="visually-hidden"{{end}}>{{.Title}}</h3>
 {{if .Note}}<p class="muted">{{.Note}}</p>
 {{end}}{{if .Facts}}<dl class="facts">{{range .Facts}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>
@@ -37,6 +38,7 @@
 <input type="hidden" form="secret-smtp-form" name="name" value="smtp_password">
 <label for="smtp-value">New App Password (AAM Backup removes the spaces)</label>
 <input id="smtp-value" form="secret-smtp-form" type="password" name="value" autocomplete="off">
+<p class="hint">Save Settings does not save this password. Press Save App Password.</p>
 <button type="submit" form="secret-smtp-form" class="btn-secondary">Save App Password</button>
 </div>
 <div class="secret-box">
@@ -50,6 +52,7 @@
 <input type="hidden" form="secret-nas-form" name="name" value="nas_password">
 <label for="nas-value">New NAS Password</label>
 <input id="nas-value" form="secret-nas-form" type="password" name="value" autocomplete="off">
+<p class="hint">Save Settings does not save this password. Press Save NAS Password.</p>
 <button type="submit" form="secret-nas-form" class="btn-secondary">Save NAS Password</button>
 </div>
 {{end}}{{if eq .ID "cloud"}}<div class="secret-box">
@@ -58,11 +61,13 @@
 <input type="hidden" form="secret-gcs-form" name="name" value="gcs_key_json">
 <label for="gcs-file">Key File (.json)</label>
 <input id="gcs-file" form="secret-gcs-form" type="file" name="file" accept=".json,application/json">
+<p class="hint">Save Settings does not save this key. Press Upload Key.</p>
 <button type="submit" form="secret-gcs-form" class="btn-secondary">Upload Key</button>
 </div>
 {{end}}</section>
+{{end}}{{if $sec.Fold}}</details>
 {{end}}</div>
-{{end}}<div class="actions save-bar"><button type="submit">Save Settings</button></div>
+{{end}}<div class="actions save-bar"><p class="muted">Changes in fields marked Restart work after you press Restart AAM Backup.</p><button type="submit">Save Settings</button></div>
 </form>
 {{/* Forms of the buttons and secrets inside the sections above. A form cannot sit inside another form, so these are empty forms here and each control names its form with the form attribute. */}}
 <form id="testmail-form" method="post" action="/settings/testmail"></form>
@@ -91,7 +96,7 @@
 </div>
 </div>
 {{end}}
-{{define "setting"}}<div class="field">
+{{define "setting"}}<div class="field" id="field-{{.Key}}">
 {{if eq .Kind "check"}}<label class="check" for="f-{{.Key}}"><input id="f-{{.Key}}" type="checkbox" name="{{.Key}}" value="on"{{if .Checked}} checked{{end}}> {{.Label}}</label>
 {{else if eq .Kind "schedule"}}<span class="label" id="f-{{.Key}}-label">{{.Label}}</span>
 <div class="sched" role="group" aria-labelledby="f-{{.Key}}-label">
@@ -112,7 +117,7 @@
 {{else}}<input id="f-{{.Key}}" type="text"{{if .InputType}} inputmode="{{.InputType}}" autocapitalize="none" spellcheck="false"{{end}} name="{{.Key}}" value="{{.Value}}"{{if .Pattern}} pattern="{{.Pattern}}"{{end}}{{if .MaxLen}} maxlength="{{.MaxLen}}"{{end}}{{if .Required}} required{{end}}{{if .Placeholder}} placeholder="{{.Placeholder}}"{{end}}>
 {{end}}{{end}}{{if .Hint}}<p class="hint">{{.Hint}}</p>
 {{end}}{{if eq .Key "source.path"}}<p class="hint"><a href="/settings/folder">Browse For A Folder</a>. Save your changes first. AAM Backup loses the changes that you did not save.</p>
-{{end}}{{range .Warnings}}<p class="note">{{.}}</p>
+{{end}}{{if .Flag}}<p class="field-flag"><span aria-hidden="true">&#9888;</span> See Look At These Settings.</p>
 {{end}}{{range .Problems}}<p class="error" role="alert">{{.}}</p>
 {{end}}</div>
 {{end}}
