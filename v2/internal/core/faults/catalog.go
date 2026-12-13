@@ -121,7 +121,7 @@ var catalog = []Fault{
 		// #19, P260: a destination that holds one source layout blocks backups in the other.
 		Code: CodeDST15, Title: "The source layout is different", Kind: KindAction, Status: "BLOCKED target", Retry: "no", Class: "blocked",
 		Who:   []Who{WhoYou, WhoSupport},
-		What:  "Someone changed the source layout from year folders to the whole folder (or the reverse). {dest} has the other layout. AAM Backup did not change anything.",
+		What:  "Someone changed the source layout from FY folders to the whole folder (or the reverse). {dest} has the other layout. AAM Backup did not change anything.",
 		Risk:  "AAM Backup did not copy or delete anything. AAM Backup keeps the backup that is at {dest}.",
 		Steps: []string{"If the change is a mistake, change the layout back to the first layout. The next backup then runs as before.", "If you want the change, set this destination to a new, empty folder or prefix (the folder name in a cloud bucket). Then approve it on the dashboard. If you are not sure, call support."},
 		Vars:  []string{"dest"},
@@ -360,7 +360,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoSupport},
 		What:  "The weekly check compared every file of {fy}. It found {count} files that are different in {source} and in the {target}.",
 		Risk:  "These files can be wrong in the backup. Do not delete anything.",
-		Steps: []string{phraseFwd + " The list of files is on the dashboard (run details)."},
+		Steps: []string{phraseFwd + " The list of files is in Backup History."},
 		Vars:  []string{"fy", "count", "source", "target"},
 	},
 	{
@@ -457,7 +457,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou, WhoSupport},
 		What:  "AAM Backup has not made a good {target} since {last_good}. This is longer than the schedule allows.",
 		Risk:  "The backup can miss the changes that you made after {last_good}.",
-		Steps: []string{"Open the dashboard. Look at the latest runs of the {target}.", phraseFwd},
+		Steps: []string{"Open the dashboard. Look at the {target} in Backup History.", phraseFwd},
 		Vars:  []string{"target", "last_good"},
 	},
 	{
