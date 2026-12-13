@@ -327,7 +327,14 @@ func decisionsPostHandler(d ServerDeps) http.Handler {
 			return
 		}
 		audit(ctx, d.Store, log, actorOf(r), auditDecision, form.Target, map[string]any{"kind": form.Kind, "target": form.Target, "fy": form.FY})
-		redirect(w, "/status?done="+decisionDone(req), http.StatusSeeOther)
+		loc := "/status?done=" + decisionDone(req)
+		if form.Target != "" {
+			loc += "&target=" + url.QueryEscape(form.Target)
+		}
+		if form.FY != "" {
+			loc += "&fy=" + url.QueryEscape(form.FY)
+		}
+		redirect(w, loc, http.StatusSeeOther)
 	})
 }
 

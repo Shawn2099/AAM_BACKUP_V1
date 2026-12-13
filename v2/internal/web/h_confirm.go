@@ -8,11 +8,16 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"aam/internal/core/faults"
+	"aam/internal/core/runner"
 )
 
 // confirmPage is the data of confirm.html.
 type confirmPage struct {
 	layoutData
+	Heading string // names the decision, a question: "Stop Backing Up FY25-26 On The NAS?"
+	Button  string // names the decision: "Stop Backing Up FY25-26"
 	Summary string
 	Warning string // the strong warning of AAM-DST-10
 	Form    buttonView
@@ -27,6 +32,38 @@ func confirmToken(key []byte, userID int64, f decisionForm) string {
 
 func validConfirmToken(key []byte, userID int64, f decisionForm, token string) bool {
 	return hmac.Equal([]byte(confirmToken(key, userID, f)), []byte(token))
+}
+
+// titleDest is the destination in a heading: "The NAS" or "The Cloud".
+func titleDest(target string) string {
+	switch target {
+	case "nas":
+		return "The NAS"
+	case "cloud":
+		return "The Cloud"
+	}
+	return "The Destination"
+}
+
+// confirmWords is the heading and the button of the confirm page for a decision kind (W3 item 3). The heading
+// asks the question and the button repeats the answer, so that the person knows what Approve would do.
+// empty says the destination is new and empty (AAM-DST-08).
+func confirmWords(f decisionForm, empty bool) (heading, button string) {
+	switch f.Kind {
+	case runner.KindExtendFinal:
+		return "Try The Final Backup Of " + f.FY + " For 7 More Days?", "Try For 7 More Days"
+	case runner.KindRetireFolder:
+		return "Stop Backing Up " + f.FY + " On " + titleDest(f.Target) + "?", "Stop Backing Up " + f.FY
+	case runner.KindAdoptTarget:
+		what := titleDest(f.Target)
+		if empty {
+			what = "The Empty " + strings.TrimPrefix(titleDest(f.Target), "The ")
+		}
+		return "Use " + what + " As The Backup Destination?", "Use This Destination"
+	case runner.KindCloseOffFaults:
+		return "Close The Open Problems Of " + titleDest(f.Target) + "?", "Close The Problems"
+	}
+	return "Confirm Decision", "Confirm"
 }
 
 const warnDST10 = "Stop and check first. If this is the wrong destination, the backup can overwrite or delete files there. " +
@@ -74,11 +111,16 @@ func decisionConfirmHandler(d ServerDeps) http.Handler {
 			writeMessage(w, programErrorMessage())
 			return
 		}
+		empty := false
 		for _, inc := range incs {
 			if form.Kind == "adopt_target" && inc.FaultCode == "AAM-DST-10" {
 				page.Warning = warnDST10
 			}
+			if form.Kind == "adopt_target" && inc.FaultCode == faults.CodeDST09 {
+				empty = true
+			}
 		}
+		page.Heading, page.Button = confirmWords(form, empty)
 		body, err := renderPage("confirm", page)
 		if err != nil {
 			log.Error("render", "page", "confirm", "err", err.Error())

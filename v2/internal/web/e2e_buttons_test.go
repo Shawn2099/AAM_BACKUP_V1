@@ -116,7 +116,7 @@ func TestEveryButtonAsAdminAndUser(t *testing.T) {
 			w := e2eNew(t)
 			// Run Backup Now and Verify Now, then the same press again.
 			for _, job := range []struct{ job, action, done, msg string }{
-				{"backup", auditRunBackup, "run_now", "AAM Backup started the run."},
+				{"backup", auditRunBackup, "run_now", "AAM Backup started the backup."},
 				{"weekly_audit", auditRunVerify, "verify_now", "AAM Backup started the weekly check."},
 			} {
 				w.do(t, p.sess, post, "/trigger/"+job.job, cloud, http.StatusSeeOther, "/status?done="+job.done)
@@ -146,7 +146,7 @@ func TestEveryButtonAsAdminAndUser(t *testing.T) {
 			cur := fy.Of(w.now).Prev().Name()
 			hdHeld(t, w.hdE, "cloud", cur, "2026-12-31")
 			w.do(t, p.sess, get, "/status", nil, http.StatusOK, "Try For 7 More Days")
-			w.do(t, p.sess, get, "/decisions/confirm?kind=extend_final&target=cloud&fy="+cur, nil, http.StatusOK, "Approve")
+			w.do(t, p.sess, get, "/decisions/confirm?kind=extend_final&target=cloud&fy="+cur, nil, http.StatusOK, "Try For 7 More Days")
 			form := hdForm("extend_final", "cloud", cur, "", "false")
 			w.do(t, p.sess, post, "/decisions", form, http.StatusSeeOther, "/status?done=extend_final")
 			w.audited(t, auditDecision, p.name)

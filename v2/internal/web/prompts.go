@@ -339,11 +339,47 @@ func DoneMessage(done string) string {
 	case runner.KindCloseOffFaults:
 		return "Saved. The open problems of the turned-off destination are closed."
 	case "run_now":
-		return "AAM Backup started the run."
+		return "AAM Backup started the backup."
 	case "verify_now":
 		return "AAM Backup started the weekly check."
 	}
 	return ""
+}
+
+// DoneMessageFor is DoneMessage with the destination and the FY folder that the button named (W3 item 4).
+// The redirect carries them as target= and fy=. A value that is empty gives the message without it.
+func DoneMessageFor(done, target, fyName string) string {
+	where := ""
+	if target != "" {
+		where = destName(target)
+	}
+	switch done {
+	case "adopt_target":
+		if where != "" {
+			return "Saved. AAM Backup uses " + where + " as the backup destination from the next backup."
+		}
+	case "retire_folder":
+		if where != "" && fyName != "" {
+			return "Saved. AAM Backup no longer backs up " + fyName + " on " + where + ". The backup is kept."
+		}
+	case "extend_final":
+		if where != "" && fyName != "" {
+			return "Saved. AAM Backup backs up " + fyName + " on " + where + " for 7 more days."
+		}
+	case runner.KindCloseOffFaults:
+		if where != "" {
+			return "Saved. The open problems of " + where + " are closed."
+		}
+	case "run_now":
+		if where != "" {
+			return "AAM Backup started the backup to " + where + "."
+		}
+	case "verify_now":
+		if where != "" {
+			return "AAM Backup started the weekly check of " + where + "."
+		}
+	}
+	return DoneMessage(done)
 }
 
 // hasOpenDecision reports whether an OPEN decision of kind exists for (target, fy).

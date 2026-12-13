@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 
 	"aam/internal/config"
 	"aam/internal/core/runner"
@@ -66,7 +67,7 @@ func triggerHandler(d ServerDeps) http.Handler {
 				done, action = "verify_now", auditRunVerify
 			}
 			audit(r.Context(), d.Store, log, actorOf(r), action, target, nil)
-			redirect(w, "/status?done="+done, http.StatusSeeOther)
+			redirect(w, "/status?done="+done+"&target="+url.QueryEscape(target), http.StatusSeeOther)
 		}
 	})
 }

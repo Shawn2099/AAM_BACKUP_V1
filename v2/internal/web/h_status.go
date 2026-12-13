@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,6 +27,9 @@ import (
 	"aam/internal/report"
 	"aam/internal/store"
 )
+
+// fyNameRe is the shape of an FY folder name in a done redirect: "FY25-26".
+var fyNameRe = regexp.MustCompile(`^FY[0-9]{2}-[0-9]{2}$`)
 
 // statusRefresh is the meta refresh of /status in seconds (17 s6.7, F39).
 const statusRefresh = "30"
@@ -172,6 +176,20 @@ func statusHandler(d ServerDeps) http.Handler {
 		}
 		ctx := r.Context()
 		page, err := statusPageFor(ctx, d, cfg, now(), log, roleOf(ctx), r.URL.Query().Get("done"))
+		if err == nil {
+			// The redirect after a button names the destination and the FY folder (W3 item 4). Only a known
+			// destination and a well-formed FY name are used; anything else is ignored.
+			t, y := r.URL.Query().Get("target"), r.URL.Query().Get("fy")
+			if !contains(targetNames(cfg), t) {
+				t = ""
+			}
+			if !fyNameRe.MatchString(y) {
+				y = ""
+			}
+			if m := DoneMessageFor(r.URL.Query().Get("done"), t, y); m != "" {
+				page.Done = m
+			}
+		}
 		if who := layoutFor(ctx, ""); err == nil {
 			page.Who, page.Role = who.Who, who.Role
 		}

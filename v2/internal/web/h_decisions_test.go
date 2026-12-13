@@ -252,8 +252,10 @@ func hdID(id int64) string { return strconv.FormatInt(id, 10) }
 // hdWantDone checks a 303 to /status?done=<done> (17 s6.9 step 7).
 func hdWantDone(t *testing.T, rec *httptest.ResponseRecorder, done string) {
 	t.Helper()
+	// W3: the redirect also names the destination and the FY folder (&target=..&fy=..).
 	want := "/status?done=" + done
-	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != want {
+	loc := rec.Header().Get("Location")
+	if rec.Code != http.StatusSeeOther || (loc != want && !strings.HasPrefix(loc, want+"&target=")) {
 		t.Fatalf("answer = %d Location %q, want 303 %q; body starts %.200q",
 			rec.Code, rec.Header().Get("Location"), want, rec.Body.String())
 	}
@@ -868,7 +870,15 @@ func TestDecisionConfirmPage(t *testing.T) {
 		rec := hdDo(t, e, hdViewer, http.MethodGet, path, nil, "")
 		hstWantCode(t, rec, path, http.StatusOK)
 		body := rec.Body.String()
-		hstWantContains(t, body, "Confirm Decision", `method="post" action="/decisions"`, `name="confirm_token" value="`, "Approve", "Cancel")
+		wantHead, wantBtn := "Try The Final Backup Of "+hdPrev+" For 7 More Days?", ">Try For 7 More Days<"
+		if dst10 {
+			wantHead, wantBtn = "Use The Cloud As The Backup Destination?", ">Use This Destination<"
+		}
+		hstWantContains(t, body, "Confirm Decision", `method="post" action="/decisions"`, `name="confirm_token" value="`,
+			"<h1>"+wantHead+"</h1>", wantBtn, "Cancel", "AAM Backup can ask for your password again before it saves this.")
+		if strings.Contains(body, ">Approve<") {
+			t.Error("the button must name the decision, not say Approve")
+		}
 		if got := strings.Contains(body, warnDST10); got != dst10 {
 			t.Errorf("strong warning shown = %v, want %v", got, dst10)
 		}

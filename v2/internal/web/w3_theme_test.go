@@ -113,3 +113,52 @@ func hstGetAdmin(t *testing.T, e *srvEnv, path string) *httptest.ResponseRecorde
 	t.Helper()
 	return e.do(t, srvReq{method: http.MethodGet, path: path, sess: srvSessFresh})
 }
+
+func TestW3ConfirmWordsPerKind(t *testing.T) {
+	for _, c := range []struct {
+		f        decisionForm
+		empty    bool
+		head, bt string
+	}{
+		{decisionForm{Kind: "extend_final", Target: "nas", FY: "FY25-26"}, false, "Try The Final Backup Of FY25-26 For 7 More Days?", "Try For 7 More Days"},
+		{decisionForm{Kind: "retire_folder", Target: "nas", FY: "FY25-26"}, false, "Stop Backing Up FY25-26 On The NAS?", "Stop Backing Up FY25-26"},
+		{decisionForm{Kind: "adopt_target", Target: "cloud"}, true, "Use The Empty Cloud As The Backup Destination?", "Use This Destination"},
+		{decisionForm{Kind: "adopt_target", Target: "cloud"}, false, "Use The Cloud As The Backup Destination?", "Use This Destination"},
+		{decisionForm{Kind: "close_off_faults", Target: "nas"}, false, "Close The Open Problems Of The NAS?", "Close The Problems"},
+	} {
+		h, b := confirmWords(c.f, c.empty)
+		if h != c.head || b != c.bt {
+			t.Errorf("%+v: got %q / %q, want %q / %q", c.f, h, b, c.head, c.bt)
+		}
+	}
+}
+
+func TestW3DoneMessagesNameTargetAndFY(t *testing.T) {
+	for _, c := range []struct{ done, target, fy, want string }{
+		{"run_now", "nas", "", "AAM Backup started the backup to the NAS."},
+		{"verify_now", "cloud", "", "AAM Backup started the weekly check of the cloud."},
+		{"extend_final", "nas", "FY25-26", "Saved. AAM Backup backs up FY25-26 on the NAS for 7 more days."},
+		{"retire_folder", "cloud", "FY25-26", "Saved. AAM Backup no longer backs up FY25-26 on the cloud. The backup is kept."},
+		{"adopt_target", "cloud", "", "Saved. AAM Backup uses the cloud as the backup destination from the next backup."},
+		{"run_now", "", "", "AAM Backup started the backup."},
+		{"extend_final", "", "", "Saved. AAM Backup backs up this year for 7 more days."},
+		{"nonsense", "nas", "", ""},
+	} {
+		if got := DoneMessageFor(c.done, c.target, c.fy); got != c.want {
+			t.Errorf("DoneMessageFor(%q,%q,%q) = %q, want %q", c.done, c.target, c.fy, got, c.want)
+		}
+	}
+}
+
+func TestW3DoneBannerOnDashboard(t *testing.T) {
+	e := w3Env(t)
+	admin := shAdminCookie(t, e)
+	body := w3Get(t, e, "/status?done=run_now&target=nas", admin).Body.String()
+	if !strings.Contains(body, "AAM Backup started the backup to the NAS.") {
+		t.Error("the Dashboard line does not name the destination")
+	}
+	body = w3Get(t, e, "/status?done=run_now&target=evil%3Cb%3E", admin).Body.String()
+	if strings.Contains(body, "evil") || !strings.Contains(body, "AAM Backup started the backup.") {
+		t.Error("an unknown destination must be ignored")
+	}
+}
