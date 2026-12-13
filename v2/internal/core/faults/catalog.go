@@ -13,7 +13,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou, WhoSupport},
 		What:  "AAM Backup cannot find {source} on the main server. The {target} of {fy} did not run.",
 		Risk:  "Your backup is safe. AAM Backup did not copy or delete anything. Files that you save after {last_good} are not backed up until you fix this.",
-		Steps: []string{"Make sure that {source} opens in File Explorer on the main server. If a drive is not connected, connect it. If someone renamed or moved the folder, give it its first name and move it to its first place.", "Then press Run Backup Now on the dashboard. Or wait for the next backup. If you cannot find the folder, send this email to support."},
+		Steps: []string{"Make sure that {source} opens in File Explorer on the main server. If a drive is not connected, connect it. If someone renamed or moved the folder, give it its first name and move it to its first place.", "Then press Run Backup Now. Or wait for the next backup. If you cannot find the folder, send this email to support."},
 		Vars:  []string{"source", "target", "fy", "last_good"},
 	},
 	{
@@ -88,7 +88,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou, WhoIT},
 		What:  "The NAS has {free} of free space. AAM Backup needs at least {needed} free before it starts a backup of {fy}. AAM Backup did not start. This prevents the NAS from becoming full.",
 		Risk:  "Your backup on the NAS is safe. The NAS does not yet have the changes that you made after {last_good}.",
-		Steps: []string{"Make more free space on the NAS, or add a disk. Do not delete the backup folders (the FY folders and _versions). AAM Backup removes old versions in _versions by itself when they are old enough.", "Then press Run Backup Now on the dashboard. If you are not sure what to delete, call support."},
+		Steps: []string{"Make more free space on the NAS, or add a disk. Do not delete the backup folders (the FY folders and _versions). AAM Backup removes old versions in _versions by itself when they are old enough.", "Then press Run Backup Now. If you are not sure what to delete, call support."},
 		Vars:  []string{"free", "fy", "needed", "last_good"},
 	},
 	{
@@ -133,7 +133,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou},
 		What:  "The NAS ({nas_host}) did not answer on the network. The NAS backup of {fy} did not run.",
 		Risk:  "Your backup on the NAS is safe. The NAS does not yet have the changes that you made after {last_good}. The cloud backup is not affected.",
-		Steps: []string{"Make sure that the NAS is turned on and that its network cable is connected.", "Then press Run Backup Now on the dashboard. If it fails again, send this email to support."},
+		Steps: []string{"Make sure that the NAS is turned on and that its network cable is connected.", "Then press Run Backup Now. If it fails again, send this email to support."},
 		Vars:  []string{"nas_host", "fy", "last_good"},
 	},
 	{
@@ -141,7 +141,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou, WhoSupport},
 		What:  "AAM Backup sent the wake-up signal (Wake-on-LAN) to the NAS ({nas_host}). The NAS did not start in 15 minutes.",
 		Risk:  "Your backup on the NAS is safe. The NAS does not yet have the changes that you made after {last_good}.",
-		Steps: []string{"Turn on the NAS by hand. Then press Run Backup Now on the dashboard.", "Tell support that the automatic wake-up must be checked."},
+		Steps: []string{"Turn on the NAS by hand. Then press Run Backup Now.", "Tell support that the automatic wake-up must be checked."},
 		Vars:  []string{"nas_host", "last_good"},
 	},
 	{
@@ -191,7 +191,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou, WhoIT},
 		What:  "AAM Backup cannot connect to Google Cloud. The reason can be no internet, a DNS problem (a name lookup problem) or a firewall. The cloud backup of {fy} did not run.",
 		Risk:  "Your backup in the cloud is safe. The cloud does not yet have the changes that you made after {last_good}. The NAS backup is not affected.",
-		Steps: []string{"Make sure that the main server has internet. Open a web page on the main server to test it.", "Then press Run Backup Now on the dashboard. If it fails again, send this email to support."},
+		Steps: []string{"Make sure that the main server has internet. Open a web page on the main server to test it.", "Then press Run Backup Now. If it fails again, send this email to support."},
 		Vars:  []string{"fy", "last_good"},
 	},
 	{
@@ -199,7 +199,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoIT},
 		What:  "Your firewall or antivirus (for example HTTPS or web protection) examines the secure connection to Google. Google does not accept it.",
 		Risk:  "Your backup in the cloud is safe. The cloud does not yet have the changes that you made after {last_good}.",
-		Steps: []string{"Your IT person must exclude storage.googleapis.com and oauth2.googleapis.com from HTTPS inspection for the main server.", "Then press Run Backup Now on the dashboard."},
+		Steps: []string{"Your IT person must exclude storage.googleapis.com and oauth2.googleapis.com from HTTPS inspection for the main server.", "Then press Run Backup Now."},
 		Vars:  []string{"last_good"},
 	},
 	{
@@ -407,7 +407,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou},
 		What:  "During the {target} of {fy}, AAM Backup could not copy {count} files. AAM Backup copied all other files. AAM Backup deleted no files from the backup.",
 		Risk:  "The backup does not have the latest versions of those files yet.",
-		Steps: []string{phraseNext + " The next backup tries to copy them again.", "If you get this email again, send it to support. The list is on the dashboard."},
+		Steps: []string{phraseNext + " The next backup tries to copy them again.", "If you get this email again, send it to support. The list is in Backup History."},
 		Vars:  []string{"target", "fy", "count"},
 	},
 	{

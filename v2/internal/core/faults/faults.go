@@ -73,7 +73,7 @@ var varFallbacks = map[string]string{
 	"fy":            "the financial year",
 	"count":         "an unknown number of",
 	"allowance":     "the set number of",
-	"top_folders":   "(the list is on the dashboard)",
+	"top_folders":   "(the list is in Backup History)",
 	"free":          "an unknown amount",
 	"needed":        "more space",
 	"gb":            "all files",
@@ -82,7 +82,7 @@ var varFallbacks = map[string]string{
 	"retired_at":    "when it stopped",
 	"hours":         "the set number of",
 	"path":          "a file",
-	"paths":         "(the list is on the dashboard)",
+	"paths":         "(the list is in Backup History)",
 	"days":          "several",
 	"nas_host":      "the NAS",
 	"missed":        "one or more",
@@ -93,7 +93,7 @@ var varFallbacks = map[string]string{
 	"dashboard_url": "the dashboard",
 	"faults":        "(the list is on the dashboard)",
 	"folder":        "as it was",
-	"folders":       "(the list is on the dashboard)",
+	"folders":       "(the list is in Backup History)",
 	"port":          "8443",
 }
 
