@@ -102,7 +102,7 @@ func folderPageHandler(d ServerDeps) http.Handler {
 			clean, err := cleanFolderPath(raw)
 			if err != nil {
 				writeMessage(w, message{Code: http.StatusBadRequest, Title: "AAM Backup did not accept the folder",
-					Lines: []string{"That folder cannot be browsed: " + err.Error() + "."}, LinkHref: "/settings/folder", LinkText: "Back To Drives"})
+					Lines: []string{"AAM Backup cannot open that folder. Choose a full path on a drive of the main server, such as D:\\Data."}, LinkHref: "/settings/folder", LinkText: "Back To Drives"})
 				return
 			}
 			page.Here = clean
@@ -146,7 +146,7 @@ func folderPageHandler(d ServerDeps) http.Handler {
 func chosenFolder(raw string) (path, problem string) {
 	clean, err := cleanFolderPath(raw)
 	if err != nil {
-		return "", "AAM Backup did not use the folder: " + err.Error() + "."
+		return "", "AAM Backup did not use the folder. Choose a full path on a drive of the main server, such as D:\\Data."
 	}
 	if st, err := os.Stat(clean); err != nil || !st.IsDir() {
 		return "", "AAM Backup did not use the folder: " + clean + " does not exist now."

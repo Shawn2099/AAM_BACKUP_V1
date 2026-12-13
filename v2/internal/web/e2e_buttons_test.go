@@ -116,8 +116,8 @@ func TestEveryButtonAsAdminAndUser(t *testing.T) {
 			w := e2eNew(t)
 			// Run Backup Now and Verify Now, then the same press again.
 			for _, job := range []struct{ job, action, done, msg string }{
-				{"backup", auditRunBackup, "run_now", "AAM Backup started the backup."},
-				{"weekly_audit", auditRunVerify, "verify_now", "AAM Backup started the weekly check."},
+				{"backup", auditRunBackup, "run_now", "AAM Backup put the backup in the queue."},
+				{"weekly_audit", auditRunVerify, "verify_now", "AAM Backup put the weekly check in the queue."},
 			} {
 				w.do(t, p.sess, post, "/trigger/"+job.job, cloud, http.StatusSeeOther, "/status?done="+job.done)
 				w.do(t, p.sess, get, "/status?done="+job.done, nil, http.StatusOK, job.msg)

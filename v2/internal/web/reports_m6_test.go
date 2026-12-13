@@ -199,7 +199,7 @@ func TestWEB809_ReportHTML(t *testing.T) {
 	cases := []struct {
 		path, label string
 	}{
-		{"/reports/weekly/2026-11-23.html", "2026-11-16..2026-11-22"},
+		{"/reports/weekly/2026-11-23.html", "16 Nov to 22 Nov 2026"},
 		{"/reports/monthly/2026-10.html", "Oct 2026"},
 	}
 	e, _ := rpmEnv(t)

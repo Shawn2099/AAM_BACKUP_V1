@@ -726,7 +726,7 @@ func TestWEB528_SummaryTexts(t *testing.T) {
 		cfg, _ := hstConfig(t, "fy", false)
 		e := hdEnv(t, cfg, srvNow)
 		hdTargetRow(t, e, faults.CodeDST09, "{}")
-		re := regexp.MustCompile(`^Use .+ \(gs://.+\) as the destination from now on\. The next backup copies your files there\. .+ Approve this only if you expect a new destination\.$`)
+		re := regexp.MustCompile(`^Use .+ \(gs://.+\) as the destination from now on\. The next backup copies your files there\. .+ Press the button only if you expect a new destination\.$`)
 		if got := prep(t, e, DecisionRequest{Kind: runner.KindAdoptTarget, Target: "cloud", Actor: "web:admin"}); !re.MatchString(got) {
 			t.Errorf("summary = %q, want the adopt write text of s6.9.1", got)
 		}
@@ -735,7 +735,7 @@ func TestWEB528_SummaryTexts(t *testing.T) {
 		cfg, _ := hstConfig(t, "fy", false)
 		e := hdEnv(t, cfg, srvNow)
 		hdTargetRow(t, e, faults.CodeDST08, fmt.Sprintf(`{"seen_marker_id":%q}`, hdUUID))
-		re := regexp.MustCompile(`^Use .+ as the destination from now on\. AAM Backup found an earlier backup there\. .+\(Backup marker ` + hdUUID + `\)$`)
+		re := regexp.MustCompile(`^Use .+ as the destination from now on\. AAM Backup found an earlier backup there\. .+Press the button only if you expect this destination\.$`)
 		if got := prep(t, e, DecisionRequest{Kind: runner.KindAdoptTarget, Target: "cloud", Actor: "web:admin"}); !re.MatchString(got) {
 			t.Errorf("summary = %q, want the adopt read text of s6.9.1 with the seen id", got)
 		}

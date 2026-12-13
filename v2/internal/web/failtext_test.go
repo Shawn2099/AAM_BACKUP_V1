@@ -40,7 +40,8 @@ func TestEveryFaultTextIsFilledAndFitsTheRole(t *testing.T) {
 	cfg := &config.Config{
 		Source: config.Source{Mode: "fy", Path: `D:\Accounts`},
 		Cloud:  config.Cloud{Bucket: "firm-bucket", Schedule: "daily 21:00"},
-		NAS:    &config.NAS{Path: `\\officenas\backups`, Schedule: "daily 20:00"},
+		NAS:    &config.NAS{Path: `\\officenas\backups`, Schedule: "daily 20:00", VersionsRetentionDays: 90},
+		Rclone: config.Rclone{NoOutputMinutes: 30},
 	}
 	goodAt := now.Add(-48 * time.Hour)
 	for _, f := range faults.All() {

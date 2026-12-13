@@ -193,22 +193,22 @@ func TestU1_BadFieldSavesNothing(t *testing.T) {
 		wantMsg string // text next to the field
 	}{
 		{"number not a number", []string{"cloud.max_hours", "abc"}, "Time Limit: must be a whole number"},
-		{"number out of range", []string{"cloud.max_hours", "99"}, "Time Limit must be between 1 and 23"},
-		{"nights too many", []string{"notifications.time_limit_nights", "15"}, "must be between 1 and 14"},
-		{"retention too small", []string{"nas.versions_retention_days", "3"}, "must be between 7 and 3650"},
+		{"number out of range", []string{"cloud.max_hours", "99"}, "Choose from 1 to 23 hours for Time Limit"},
+		{"nights too many", []string{"notifications.time_limit_nights", "15"}, "Type a number of nights from 1 to 14"},
+		{"retention too small", []string{"nas.versions_retention_days", "3"}, "Type a number of days from 7 to 3650"},
 		{"port not in the list", []string{"notifications.smtp_port", "0"}, "Email Server Port (SMTP Port): choose one from the list"},
-		{"window start too early", []string{"window.start", "10:00"}, "must be a time HH:MM from 18:00 to 23:30"},
-		{"window end too late", []string{"window.end", "09:00"}, "must be a time HH:MM from 03:00 to 07:00"},
+		{"window start too early", []string{"window.start", "10:00"}, "Choose a time from 18:00 to 23:30"},
+		{"window end too late", []string{"window.end", "09:00"}, "Choose a time from 03:00 to 07:00"},
 		{"window not a time", []string{"window.start", "late"}, "must be a time. Choose one from the list"},
 		{"calendar not a date", []string{"fy.overlap_activate_on", "soon"}, "must be a date. Choose one from the list"},
-		{"calendar outside the allowed days", []string{"fy.old_year_deadline", "2027-08-15"}, "must be in 04-02..06-30"},
+		{"calendar outside the allowed days", []string{"fy.old_year_deadline", "2027-08-15"}, "Type a date from 2 Apr to 30 Jun"},
 		{"schedule no kind", []string{"cloud.schedule.kind", ""}, "Backup Schedule: choose how often from the list"},
 		{"schedule weekly without a day", []string{"nas.schedule.kind", "weekly", "nas.schedule.weekday", ""}, "Backup Schedule: choose a day of the week"},
 		{"schedule no time", []string{"cloud.schedule.hour", "", "cloud.schedule.minute", ""}, "Backup Schedule: choose a time"},
 		{"schedule monthly without a day", []string{"nas.schedule.kind", "monthly", "nas.schedule.monthday", "31"}, "Backup Schedule: choose a day of the month"},
 		{"old schedule controls still read", []string{"cloud.schedule.kind", "weekly", "cloud.schedule.day", "", "cloud.schedule.time", "21:00"}, "Backup Schedule: choose a day of the week"},
-		{"proxy with a login", []string{"network.proxy", "http://user:pw@proxy.example.test:3128"}, "must be empty or http://host:port"},
-		{"proxy not http", []string{"network.proxy", "socks5://proxy.example.test:1080"}, "must be empty or http://host:port"},
+		{"proxy with a login", []string{"network.proxy", "http://user:pw@proxy.example.test:3128"}, "Type the proxy as http://name:port"},
+		{"proxy not http", []string{"network.proxy", "socks5://proxy.example.test:1080"}, "Type the proxy as http://name:port"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

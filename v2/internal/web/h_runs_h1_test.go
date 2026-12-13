@@ -16,19 +16,19 @@ func TestH1_ResultWords(t *testing.T) {
 	want := map[status.Status]resultChip{
 		status.Success:         {"Safe", "ok"},
 		status.Verified:        {"Safe", "ok"},
-		status.SkippedFiles:    {"Safe, Some Files Skipped", "warn"},
+		status.SkippedFiles:    {"Some Files Skipped", "warn"},
 		status.Partial:         {"Not Complete", "warn"},
 		status.AuditIncomplete: {"Check Did Not Finish", "warn"},
 		status.CheckFailed:     {"Check Found Differences", "warn"},
 		status.AuditFailed:     {"Check Found Differences", "warn"},
 		status.Blocked:         {"Stopped To Protect Your Files", "bad"},
 		status.Failed:          {"Failed", "bad"},
-		status.Abandoned:       {"Stopped Before The End", "bad"},
+		status.Abandoned:       {"Not Complete", "bad"},
 		status.Missed:          {"Did Not Run", "bad"},
-		status.Queued:          {"Waits", "idle"},
-		status.PendingBackup:   {"Waits", "idle"},
-		status.Running:         {"Runs Now", "run"},
-		status.Retired:         {"Closed, Kept Safe", "idle"},
+		status.Queued:          {"Waiting", "idle"},
+		status.PendingBackup:   {"Passed, Waiting For Backup", "idle"},
+		status.Running:         {"Running Now", "run"},
+		status.Retired:         {"Closed, Backup Kept", "idle"},
 	}
 	for _, st := range status.All() {
 		if got := resultOf(store.Run{Job: "backup", Status: string(st)}, "Label"); got != want[st] {

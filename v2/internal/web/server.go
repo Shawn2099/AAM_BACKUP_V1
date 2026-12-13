@@ -323,7 +323,7 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 		Title:    "Page Not Found",
 		Lines:    []string{"There is no page at this address."},
 		LinkHref: "/status",
-		LinkText: "Go To Dashboard",
+		LinkText: "Back To Dashboard",
 	}
 	if _, ok := w.(*roleWriter); !ok {
 		m.LinkText = "Go To Log In" // no session: the Dashboard would lead to Log In

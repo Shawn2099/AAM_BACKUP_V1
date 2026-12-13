@@ -124,7 +124,7 @@ func TestW3ConfirmWordsPerKind(t *testing.T) {
 		{decisionForm{Kind: "retire_folder", Target: "nas", FY: "FY25-26"}, false, "Stop Backing Up FY25-26 On The NAS?", "Stop Backing Up FY25-26"},
 		{decisionForm{Kind: "adopt_target", Target: "cloud"}, true, "Use The Empty Cloud As The Backup Destination?", "Use This Destination"},
 		{decisionForm{Kind: "adopt_target", Target: "cloud"}, false, "Use The Cloud As The Backup Destination?", "Use This Destination"},
-		{decisionForm{Kind: "close_off_faults", Target: "nas"}, false, "Close The Open Problems Of The NAS?", "Close The Problems"},
+		{decisionForm{Kind: "close_off_faults", Target: "nas"}, false, "Close These Problems Of The NAS?", "Close These Problems"},
 	} {
 		h, b := confirmWords(c.f, c.empty)
 		if h != c.head || b != c.bt {
@@ -135,12 +135,12 @@ func TestW3ConfirmWordsPerKind(t *testing.T) {
 
 func TestW3DoneMessagesNameTargetAndFY(t *testing.T) {
 	for _, c := range []struct{ done, target, fy, want string }{
-		{"run_now", "nas", "", "AAM Backup started the backup to the NAS."},
-		{"verify_now", "cloud", "", "AAM Backup started the weekly check of the cloud."},
+		{"run_now", "nas", "", "AAM Backup put the backup to the NAS in the queue. It starts in about 1 minute, or after the backup that runs now ends. Backup History shows the result."},
+		{"verify_now", "cloud", "", "AAM Backup put the weekly check of the cloud in the queue. It starts in about 1 minute, or after the backup that runs now ends."},
 		{"extend_final", "nas", "FY25-26", "Saved. AAM Backup backs up FY25-26 on the NAS for 7 more days."},
 		{"retire_folder", "cloud", "FY25-26", "Saved. AAM Backup no longer backs up FY25-26 on the cloud. The backup is kept."},
 		{"adopt_target", "cloud", "", "Saved. AAM Backup uses the cloud as the backup destination from the next backup."},
-		{"run_now", "", "", "AAM Backup started the backup."},
+		{"run_now", "", "", "AAM Backup put the backup in the queue. It starts in about 1 minute, or after the backup that runs now ends. Backup History shows the result."},
 		{"extend_final", "", "", "Saved. AAM Backup backs up this year for 7 more days."},
 		{"nonsense", "nas", "", ""},
 	} {
@@ -154,11 +154,11 @@ func TestW3DoneBannerOnDashboard(t *testing.T) {
 	e := w3Env(t)
 	admin := shAdminCookie(t, e)
 	body := w3Get(t, e, "/status?done=run_now&target=nas", admin).Body.String()
-	if !strings.Contains(body, "AAM Backup started the backup to the NAS.") {
+	if !strings.Contains(body, "AAM Backup put the backup to the NAS in the queue. It starts in about 1 minute, or after the backup that runs now ends. Backup History shows the result.") {
 		t.Error("the Dashboard line does not name the destination")
 	}
 	body = w3Get(t, e, "/status?done=run_now&target=evil%3Cb%3E", admin).Body.String()
-	if strings.Contains(body, "evil") || !strings.Contains(body, "AAM Backup started the backup.") {
+	if strings.Contains(body, "evil") || !strings.Contains(body, "AAM Backup put the backup in the queue.") {
 		t.Error("an unknown destination must be ignored")
 	}
 }

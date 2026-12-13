@@ -7,7 +7,7 @@
 {{if .Notice}}{{if .NoticeRestart}}<div class="restart-needed">
 {{end}}<p class="done" role="status">{{.Notice}}{{if .NoticeRestart}} <a href="#restart">Go To Restart</a>{{end}}</p>
 {{if .NoticeRestart}}<form method="post" action="/settings/restart" class="inline-restart">
-<button type="submit">Restart AAM Backup Now</button>
+<button type="submit">Restart AAM Backup</button>
 </form>
 </div>
 {{end}}{{end}}{{range .Errors}}<p class="error" role="alert">{{.}}</p>
@@ -33,13 +33,13 @@
 {{range .Advanced}}{{template "setting" .}}{{end}}</div>
 </details>
 {{end}}{{if eq .ID "mail"}}<div class="secret-box">
-<h4 id="mail-secret-title">Gmail App Password</h4>
+<h4 id="mail-secret-title">Email Password (For Gmail: App Password)</h4>
 <p>Status: {{if $.SMTPSet}}<span class="status-chip ok">Set</span>{{else}}<span class="status-chip warn">Not Set</span>{{end}}</p>
 <input type="hidden" form="secret-smtp-form" name="name" value="smtp_password">
-<label for="smtp-value">New App Password (AAM Backup removes the spaces)</label>
+<label for="smtp-value">New Password (For Gmail, AAM Backup removes the spaces)</label>
 <input id="smtp-value" form="secret-smtp-form" type="password" name="value" autocomplete="off">
-<p class="hint">Save Settings does not save this password. Press Save App Password.</p>
-<button type="submit" form="secret-smtp-form" class="btn-secondary">Save App Password</button>
+<p class="hint">Save Settings does not save this password. Press Save Password.</p>
+<button type="submit" form="secret-smtp-form" class="btn-secondary">Save Password</button>
 </div>
 <div class="secret-box">
 <h4>Send Test Email</h4>

@@ -653,7 +653,7 @@ var settingGroupTable = []settingGroup{
 			func(c *config.Config, v string) { c.Notifications.SMTPPort, _ = strconv.Atoi(v) }),
 		withInput(hint(textField("notifications.smtp_username", "Email Server User Name",
 			func(c *config.Config) string { return c.Notifications.SMTPUsername },
-			func(c *config.Config, v string) { c.Notifications.SMTPUsername = v }), "The user name for the email server. Type the password in the \"Gmail App Password\" part of this section."), "", "", 254, true, ""),
+			func(c *config.Config, v string) { c.Notifications.SMTPUsername = v }), "The user name for the email server. Type the password in the \"Email Password\" part of this section."), "", "", 254, true, ""),
 		withInput(hint(textField("notifications.sender", "Sender Address",
 			func(c *config.Config) string { return c.Notifications.Sender },
 			func(c *config.Config, v string) { c.Notifications.Sender = v }), "The From address of the emails. With smtp.gmail.com, use the Gmail account itself."), "email", "", 254, true, ""),
@@ -1104,7 +1104,7 @@ func settingsSaveHandler(d ServerDeps) http.Handler {
 			log.Error("config_save_failed", "actor", actorString(r), "err", err.Error())
 			renderSettings(w, d, http.StatusInternalServerError, cfg, settingsView{
 				vals:     vals,
-				errors:   []string{"AAM Backup could not save the settings file. Nothing changed. Try again. If it fails again, call support."},
+				errors:   []string{"AAM Backup could not save the settings file. Nothing changed. Try again. If it fails again, contact support."},
 				warnings: ps.warnings, fieldWarn: ps.fieldWarn,
 			})
 			return
@@ -1215,14 +1215,61 @@ func plainProblem(p config.Problem) string {
 	switch {
 	case p.Code == "path_missing" && p.Key == "source.path" && strings.Contains(p.Msg, "check failed"):
 		return "source.path: AAM Backup cannot open this folder now. Make sure that its drive is on."
+	case p.Code == "cross" && p.Key == "nas.path" && strings.Contains(p.Msg, "whole_drive"):
+		return `Add a folder name to nas.path, for example \\nas\backup\aam.`
+	case p.Code == "format" && p.Key == "nas.path":
+		return `nas.path must be a network folder such as \\nas\backups. Do not use ".." and do not end with a backslash.`
 	case p.Code == "outside_window":
 		return strings.Replace(p.Msg, "; the backup", ". The backup", 1)
 	case p.Code == "format" && strings.Contains(p.Msg, " contains invalid email address "):
 		return "This is not an email address: " + p.Msg[strings.Index(p.Msg, " contains invalid email address ")+len(" contains invalid email address "):] + "."
-	case p.Code == "format" && p.Key == "nas.path":
-		return `nas.path must be a network folder such as \\nas\backups. Do not use ".." and do not end with a backslash.`
+	}
+	if msg, ok := plainConfigMsgs[p.Key+"|"+p.Code]; ok {
+		return msg
 	}
 	return p.Msg
+}
+
+// plainConfigMsgs are the messages of config/validate.go in the words of the page: one plain sentence that names
+// the field (its key becomes the field label) and says what to type. validate.go keeps its programmer text for
+// the CLI, the doctor and the log. A message that is not here shows as validate.go wrote it.
+var plainConfigMsgs = map[string]string{
+	"schema_version|bound":                  "The settings file has a version that this AAM Backup does not know. Ask support.",
+	"firm_name|bound":                       "firm_name must have 1 to 80 characters.",
+	"firm_name|format":                      "firm_name must not have special control characters. Type letters, numbers and spaces.",
+	"source.mode|format":                    "source.mode must be one of two choices: year folders, or the whole folder. Choose one.",
+	"source.path|format":                    `Type the source.path as a full path that starts with a drive letter, for example D:\Data. Do not use "/" or "..", and do not end it with a backslash.`,
+	"fy.overlap_activate_on|bound":          "Type a date from 1 Oct to 31 Dec, or from 1 Jan to 31 Mar.",
+	"fy.old_year_deadline|bound":            "Type a date from 2 Apr to 30 Jun.",
+	"cloud.bucket|format":                   "The bucket name must be 3 to 63 small letters, numbers, dots, dashes or underscores. It must not look like an IP address.",
+	"cloud.prefix|format":                   `Type the cloud.prefix with at most 200 characters. Do not start or end it with "/", and do not use "\" or "..".`,
+	"cloud.schedule|format":                 "cloud.schedule must be a choice from the list.",
+	"cloud.max_hours|bound":                 "Choose from 1 to 23 hours for cloud.max_hours.",
+	"nas.username|format":                   `Type the nas.username as a user name, DOMAIN\user or HOST\user, with at most 104 characters. Or leave it empty.`,
+	"nas.schedule|format":                   "nas.schedule must be a choice from the list.",
+	"nas.max_hours|bound":                   "Choose from 1 to 23 hours for nas.max_hours.",
+	"nas.versions_retention_days|bound":     "Type a number of days from 7 to 3650 for nas.versions_retention_days.",
+	"nas.wol.mac|format":                    "Type the MAC address of the NAS as 6 pairs of letters and numbers, for example 00:11:22:33:44:55.",
+	"nas.wol.broadcast|format":              "Type the broadcast address as 4 numbers with dots, for example 192.168.1.255.",
+	"guards.max_delete_files|bound":         "Type a number from 0 to 100,000,000 for guards.max_delete_files.",
+	"guards.max_delete_percent|bound":       "Type a number from 0 to 100 for guards.max_delete_percent.",
+	"guards.min_delete_floor_files|bound":   "Type a number from 0 to 100,000 for guards.min_delete_floor_files.",
+	"rclone.no_output_minutes|bound":        "Type a number of minutes from 10 to 240 for rclone.no_output_minutes.",
+	"jobs.audit_max_hours|bound":            "Choose from 1 to 23 hours for jobs.audit_max_hours.",
+	"notifications.smtp_host|format":        "Type the name of the email server, for example smtp.gmail.com.",
+	"notifications.smtp_port|bound":         "Type a port number from 1 to 65535 for notifications.smtp_port, for example 587.",
+	"notifications.smtp_username|format":    "Type the user name of the email server without spaces at the start or the end. Gmail uses the full email address.",
+	"notifications.sender|format":           "Type one email address, for example backup@yourfirm.com.",
+	"notifications.sender|cross":            "The Sender Address must be the same as the Email Server User Name. Gmail sends only from the account that logs in.",
+	"notifications.alerts|cross":            "Type at least one email address in Alert Recipients or Report Recipients.",
+	"notifications.healthcheck_url|format":  "Type the address that starts with https://, without a user name, a password or a # part. Or leave it empty.",
+	"dashboard.listen|format":               "Type the dashboard address as name:port, for example 0.0.0.0:8443. The port is a number from 1 to 65535.",
+	"dashboard.public_url|format":           "Type the address that starts with https://, for example https://server:8443. Do not add a folder, a ? part or a # part. Or leave it empty.",
+	"window.start|bound":                    "Choose a time from 18:00 to 23:30 for window.start.",
+	"window.end|bound":                      "Choose a time from 03:00 to 07:00 for window.end.",
+	"notifications.time_limit_nights|bound": "Type a number of nights from 1 to 14 for notifications.time_limit_nights.",
+	"network.proxy|format":                  "Type the proxy as http://name:port, for example http://proxy:3128. Do not add a user name, a password or a folder. Or leave it empty.",
+	"nas.path|cross":                        "nas.path points to this server. Type the path of a folder on the NAS.",
 }
 
 // collectProblems splits ps. A Problem with a key of the table is shown next to that field. Each problem is

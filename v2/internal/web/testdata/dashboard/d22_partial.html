@@ -5,7 +5,7 @@
 <div class="dash-head dash-tone-warn">
 <span class="dash-badge"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17v.5"/></svg></span>
 <div class="dash-answer">
-<h1 id="hero-title">Your files are safe, but something needs your attention</h1>
+<h1 id="hero-title">Some files are not backed up</h1>
 <p class="dash-sub">Look at the destinations below.</p>
 </div>
 <div class="dash-meta">
@@ -54,7 +54,7 @@
 <div><dt>Next Backup</dt><dd>18 Nov, 20:00</dd></div>
 </dl>
 <ul class="rows">
-<li class="row red"><span class="row-label">FY26-27 (This Year)</span>: <span class="row-text">Not backed up for 37 h</span><span class="row-age">Last backup 37 h ago (a backup runs every 24 h)</span></li>
+<li class="row red"><span class="row-label">FY26-27 (This Year)</span>: <span class="row-text">Not backed up for 37 hours</span><span class="row-age">Last backup 37 hours ago (AAM Backup backs up every 24 hours)</span></li>
 </ul>
 <div class="dash-card-foot">
 <details>
@@ -96,7 +96,7 @@
 <summary>More Details <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
 <div class="dash-more">
 <ul class="rows">
-<li class="row green"><span class="row-label">FY26-27 (This Year)</span>: <span class="row-text">Protected</span><span class="row-age">Last backup 15 h ago (a backup runs every 24 h)</span></li>
+<li class="row green"><span class="row-label">FY26-27 (This Year)</span>: <span class="row-text">Safe</span><span class="row-age">Last backup 15 hours ago (AAM Backup backs up every 24 hours)</span></li>
 </ul>
 <p>No weekly check yet.</p>
 </div>
@@ -130,7 +130,7 @@
 <tr>
 <th scope="row">NAS</th>
 <td class=""><a href="/runs?target=nas"><span class="dash-day">Mon 16 Nov</span><span class="status-chip ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Safe</span></a></td>
-<td class=""><a href="/runs?target=nas"><span class="dash-day">Tue 17 Nov</span><span class="status-chip warn"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17v.5"/></svg>Attention</span></a></td>
+<td class=""><a href="/runs?target=nas"><span class="dash-day">Tue 17 Nov</span><span class="status-chip warn"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17v.5"/></svg>Needs Attention</span></a></td>
 <td class="dash-today"><a href="/runs?target=nas"><span class="dash-day">Wed 18 Nov</span><span class="status-chip run">Next</span></a></td>
 <td class="dash-empty"><a href="/runs?target=nas"><span class="dash-day">Thu 19 Nov</span><span class="status-chip">Not Yet</span></a></td>
 <td class="dash-empty"><a href="/runs?target=nas"><span class="dash-day">Fri 20 Nov</span><span class="status-chip">Not Yet</span></a></td>
@@ -154,10 +154,10 @@
 <section class="card" aria-labelledby="recent-title">
 <div class="page-head">
 <h2 id="recent-title">Last Backups &amp; Weekly Check</h2>
-<a class="dash-all" href="/runs">See All Backups</a>
+<a class="dash-all" href="/runs">Backup History</a>
 </div>
 <ul class="dash-recent">
-<li><span class="dash-mark warn"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17v.5"/></svg><span class="sr-only">Attention</span></span><a href="/runs/6"><strong>NAS · FY26-27</strong> — Partly done (time limit) · Took 1 h</a><span class="dash-when">17 Nov, 20:00</span></li>
+<li><span class="dash-mark warn"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17v.5"/></svg><span class="sr-only">Needs Attention</span></span><a href="/runs/6"><strong>NAS · FY26-27</strong> — Not complete (time limit) · Took 1 h</a><span class="dash-when">17 Nov, 20:00</span></li>
 <li><span class="dash-mark ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="sr-only">Safe</span></span><a href="/runs/5"><strong>Cloud · FY26-27</strong> — Completed · Took 1 h</a><span class="dash-when">17 Nov, 18:00</span></li>
 </ul>
 </section>
@@ -166,7 +166,7 @@
 <ul>
 <li><form method="post" action="/report-email/weekly"><button type="submit" class="btn-link">Email Weekly Report <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M13 4h7v7M20 4l-9 9M10 5H5v14h14v-5"/></svg></button></form></li>
 <li><button type="button" class="btn-link" disabled>Email Monthly Report <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M13 4h7v7M20 4l-9 9M10 5H5v14h14v-5"/></svg></button></li>
-<li><a class="btn-link" href="/reports/weekly/2026-11-16.pdf" title="2026-11-09..2026-11-15">Download Weekly Report <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14"/></svg></a></li>
+<li><a class="btn-link" href="/reports/weekly/2026-11-16.pdf" title="9 Nov to 15 Nov 2026">Download Weekly Report <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14"/></svg></a></li>
 <li><button type="button" class="btn-link" disabled>Download Monthly Report <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14"/></svg></button>
 <span class="muted">You can get this report after the first complete month.</span></li>
 </ul>

@@ -39,7 +39,7 @@ func BuildBanners(in BannerInput, log *slog.Logger) []Banner {
 		out = append(out, Banner{
 			Colour: ColourAmber,
 			Text: "AAM Backup restored the backup history from " + file + " when it started. A few recent entries can be " +
-				"missing. Save the settings once to hide this message.",
+				"missing. To hide this message, open Settings, change a setting and save it. Or ask support.",
 		})
 	}
 	if in.CertNotice != "" {
@@ -49,7 +49,7 @@ func BuildBanners(in BannerInput, log *slog.Logger) []Banner {
 }
 
 // mailFixAdmin is the part of the mail banner that only the Admin can do.
-const mailFixAdmin = "Make a new app password. Type it in the settings."
+const mailFixAdmin = "Ask your IT person for the correct password. For Gmail, make a new app password. Type it in Settings."
 
 // mailBanner reads the mail_banner setting: AAM-MAIL-01 (login rejected) or AAM-MAIL-02 (send failed).
 func mailBanner(raw string, log *slog.Logger) (Banner, bool) {
@@ -68,13 +68,13 @@ func mailBanner(raw string, log *slog.Logger) (Banner, bool) {
 	case "AAM-MAIL-01":
 		return Banner{
 			Colour: ColourRed,
-			Text:   "Email does not work. Gmail did not accept the app password. " + mailFixAdmin,
+			Text:   "Email does not work. The email server did not accept the user name or password. " + mailFixAdmin,
 			Link:   "/settings#g-mail",
 		}, true
 	case "AAM-MAIL-02":
 		return Banner{
 			Colour: ColourRed,
-			Text: "AAM Backup could not send email since " + humanTime(v.Since) + ". Check the internet connection. " +
+			Text: "AAM Backup could not send email since " + humanTime(v.Since) + ". Make sure that the main server has internet. " +
 				"This message goes away after AAM Backup sends an email.",
 		}, true
 	}
@@ -108,14 +108,14 @@ func clockBanner(raw string, log *slog.Logger) (Banner, bool) {
 		}
 		return Banner{
 			Colour: ColourRed,
-			Text: fmt.Sprintf("The clock of the main server is wrong by about %d s. AAM Backup does not run backups or year changes "+
-				"until you correct the clock.", v.SkewS),
+			Text: fmt.Sprintf("The clock of the main server is wrong by about %s. AAM Backup does not run backups or year changes "+
+				"until you correct the clock.", skewWords(v.SkewS)),
 		}, true
 	case "OFF":
 		return Banner{
 			Colour: ColourAmber,
-			Text: fmt.Sprintf("The clock of the main server is different from internet time by about %d s. AAM Backup still runs backups. "+
-				"Year changes wait until you correct the clock.", v.SkewS),
+			Text: fmt.Sprintf("The clock of the main server is different from internet time by about %s. AAM Backup still runs backups. "+
+				"Year changes wait until you correct the clock.", skewWords(v.SkewS)),
 		}, true
 	case "OK", "UNVERIFIED":
 		return Banner{}, false
@@ -130,4 +130,26 @@ func warnBanner(log *slog.Logger, key, why string) {
 		return
 	}
 	log.Warn("banner setting unreadable: no banner shown", "setting", key, "reason", why)
+}
+
+// skewWords says a clock error in words: "30 seconds", "5 minutes", "15 hours", "2 days". The sign does not matter.
+func skewWords(sec int64) string {
+	if sec < 0 {
+		sec = -sec
+	}
+	unit := func(n int64, one string) string {
+		if n == 1 {
+			return "1 " + one
+		}
+		return fmt.Sprintf("%d %ss", n, one)
+	}
+	switch {
+	case sec < 90:
+		return unit(sec, "second")
+	case sec < 90*60:
+		return unit((sec+30)/60, "minute")
+	case sec < 36*3600:
+		return unit((sec+1800)/3600, "hour")
+	}
+	return unit((sec+43200)/86400, "day")
 }

@@ -14,10 +14,10 @@ import (
 var userSteps = []struct{ has, say string }{
 	{`open Settings on the dashboard. Type the new password`,
 		"If someone changed the NAS password, ask the Admin to type the new password in AAM Backup."},
-	{`turn on the schedule again in Settings`, "If not, ask the Admin to turn on the schedule again. Or call support."},
+	{`turn on the schedule again in Settings`, "If not, ask the Admin to turn on the schedule again. Or contact support."},
 	{`presses "Upload Key" in Settings`, "Ask the Admin to send this email to support. Support installs the key again."},
-	{`press "Save App Password"`,
-		"Ask the Admin to make a new Gmail app password and save it in AAM Backup."},
+	{`press "Save Password"`,
+		"Ask the Admin to type the correct email password in AAM Backup. For Gmail, make a new app password."},
 }
 
 var settingsClause = regexp.MustCompile(`that you set in Settings, Email, "[^"]+"`)
@@ -60,7 +60,7 @@ func stepsForCard(role string, steps []string, buttons []buttonView) []string {
 		for _, name := range decisionButtonTexts {
 			if strings.Contains(s, `"`+name+`"`) && !strings.Contains(s, "Do not") &&
 				!slices.ContainsFunc(buttons, func(b buttonView) bool { return b.Text == name }) {
-				out[i] = "Call support. The button for this step is not available now."
+				out[i] = "Contact support. This button is not on the dashboard now."
 			}
 		}
 	}

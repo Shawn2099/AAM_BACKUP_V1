@@ -159,7 +159,7 @@ func TestRV_ThemeNoticeInAppearanceCard(t *testing.T) {
 // F19, F20, F22, F23.
 func TestRV_SmallTexts(t *testing.T) {
 	e := w3RunEnv(t)
-	if b := hstGet(t, e, "/nothing-here").Body.String(); strings.Contains(b, "Go To Dashboard") != true {
+	if b := hstGet(t, e, "/nothing-here").Body.String(); strings.Contains(b, "Back To Dashboard") != true {
 		t.Error("a logged-in visitor must get the Dashboard link on Page Not Found")
 	}
 	rec := e.do(t, srvReq{method: http.MethodGet, path: "/nothing-here", sess: srvSessNone})

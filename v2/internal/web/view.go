@@ -95,10 +95,10 @@ type Hero struct {
 // Overall answers above the hero rows (17 s6.7.1).
 const (
 	overallAllGreen      = "Yes. All backups are up to date."
-	overallFirstUpload   = "Not yet. AAM Backup is still making the first copy of your files."
+	overallFirstUpload   = "Not yet. AAM Backup is still making the first backup of your files."
 	overallAmber         = "Yes, but something needs your attention. Read the rows below."
 	overallRed           = "No. You must do something. Read the rows below."
-	firstUploadStartText = "AAM Backup starts the first copy soon"
+	firstUploadStartText = "AAM Backup starts the first backup soon"
 	overallAllOff        = "No. All destinations (NAS and cloud) are turned off."
 )
 
@@ -201,7 +201,7 @@ func incidentTitle(inc store.Incident) string {
 		title = f.Title
 	}
 	if title == "" {
-		title = "see the Runs page"
+		title = "see Backup History"
 	}
 	if inc.Target != "" {
 		title += " (" + destName(inc.Target) + ")"
@@ -295,9 +295,9 @@ func evalRow(now time.Time, sc scope, runs []store.Run, firstUpload, held bool, 
 	if good != nil {
 		age := now.Sub(*good.StartedAt)
 		if opt.manual {
-			res.dataAge = fmt.Sprintf("Last backup %s ago (this destination runs only when you press Run Backup Now)", ageText(age))
+			res.dataAge = fmt.Sprintf("Last backup %s ago (this destination runs only when you press Run Backup Now)", ageWords(age))
 		} else {
-			res.dataAge = fmt.Sprintf("Last backup %s ago (a backup runs every %s)", ageText(age), ageText(period))
+			res.dataAge = fmt.Sprintf("Last backup %s ago (AAM Backup backs up every %s)", ageWords(age), ageWords(period))
 		}
 	}
 
@@ -310,7 +310,7 @@ func evalRow(now time.Time, sc scope, runs []store.Run, firstUpload, held bool, 
 	}
 	// Rule 2: the previous FY is held; its final backup never succeeded.
 	if held {
-		res.colour, res.text = ColourRed, "The final backup of "+sc.fy+" never worked. You must decide what to do."
+		res.colour, res.text = ColourRed, "The final backup of "+sc.fy+" did not succeed. You must decide what to do."
 		return res
 	}
 	// Rule 3: no good row for this (target, fy).
@@ -322,7 +322,7 @@ func evalRow(now time.Time, sc scope, runs []store.Run, firstUpload, held bool, 
 	age := now.Sub(*good.StartedAt)
 	// A manual destination has no period, so it is never overdue (#47); an old copy is a reminder below.
 	if !opt.manual && age > period+maxH+OverdueGrace {
-		res.colour, res.text = ColourRed, "Not backed up for "+ageText(age)
+		res.colour, res.text = ColourRed, "Not backed up for "+ageWords(age)
 		return res
 	}
 	// Rules 5 and 6: category of the newest terminal row.
@@ -349,11 +349,11 @@ func evalRow(now time.Time, sc scope, runs []store.Run, firstUpload, held bool, 
 		}
 	}
 	if opt.manual && age > manualOldAfter {
-		res.colour, res.text = ColourAmber, "The last copy is "+ageText(age)+" old. Press Run Backup Now."
+		res.colour, res.text = ColourAmber, "The last backup is "+ageWords(age)+" old. Press Run Backup Now."
 		return res
 	}
 	// Rule 7.
-	res.colour, res.text = ColourGreen, "Protected"
+	res.colour, res.text = ColourGreen, "Safe"
 	return res
 }
 
@@ -403,12 +403,12 @@ func applyIncidents(colour Colour, target, rowFY string, incs []store.Incident, 
 }
 
 // raiseRow applies the open incidents to a row. A row that an incident makes amber or red does not still say
-// "Protected": it names the open problem.
+// "Safe": it names the open problem.
 func raiseRow(res *rowResult, target, rowFY string, incs []store.Incident, matched []bool) {
 	was := res.colour
 	res.colour = applyIncidents(was, target, rowFY, incs, matched)
 	res.byIncident = res.colour == ColourRed && was != ColourRed
-	if res.colour == was || res.text != "Protected" {
+	if res.colour == was || res.text != "Safe" {
 		return
 	}
 	for i, inc := range incs {
@@ -427,7 +427,7 @@ func firstUploadText(sc scope, runs []store.Run) string {
 	if !ok {
 		return firstUploadStartText
 	}
-	return "AAM Backup is making the first copy. " + faults.FormatBytes(left) + " is left."
+	return "AAM Backup is making the first backup. " + faults.FormatBytes(left) + " is left to copy."
 }
 
 func firstUploadLeft(sc scope, runs []store.Run) (int64, bool) {
@@ -628,6 +628,24 @@ func ageText(d time.Duration) string {
 		return fmt.Sprintf("%d h", int(d/time.Hour))
 	}
 	return fmt.Sprintf("%d days", int(d/(24*time.Hour)))
+}
+
+// ageWords is ageText in full words for a sentence: "1 minute", "5 hours", "3 days".
+func ageWords(d time.Duration) string {
+	if d < 0 {
+		d = 0
+	}
+	n, unit := int(d/(24*time.Hour)), "day"
+	switch {
+	case d < time.Hour:
+		n, unit = int(d/time.Minute), "minute"
+	case d < 48*time.Hour:
+		n, unit = int(d/time.Hour), "hour"
+	}
+	if n == 1 {
+		return "1 " + unit
+	}
+	return fmt.Sprintf("%d %ss", n, unit)
 }
 
 // BoxState is the state of one strip box.

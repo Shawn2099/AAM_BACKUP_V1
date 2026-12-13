@@ -5,7 +5,7 @@
 <div class="dash-head dash-tone-warn">
 <span class="dash-badge"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17v.5"/></svg></span>
 <div class="dash-answer">
-<h1 id="hero-title">Your files are safe, but something needs your attention</h1>
+<h1 id="hero-title">Some files are not backed up</h1>
 <p class="dash-sub">Do the steps below.</p>
 </div>
 <div class="dash-meta">
@@ -20,11 +20,11 @@
 <h3>The disk of the main server is almost full</h3>
 <div class="dash-pair">
 <p class="dash-box"><strong>What Happened:</strong> The disk of the main server that holds the AAM Backup records has only an unknown amount of free space. The backup did not start.</p>
-<p class="dash-box"><strong>Is Data At Risk?</strong> Your existing backups are safe. AAM Backup does not back up new files until there is more free space.</p>
+<p class="dash-box"><strong>Is Your Data At Risk?</strong> Your existing backups are safe. AAM Backup does not back up new files until there is more free space.</p>
 </div>
 <ol class="dash-steps">
 <li><strong aria-hidden="true">Step 1:</strong> Make more free space on the system disk (C:) of the main server.</li>
-<li><strong aria-hidden="true">Step 2:</strong> If you are not sure what to delete, call support.</li>
+<li><strong aria-hidden="true">Step 2:</strong> If you are not sure what to delete, contact support.</li>
 </ol>
 <div class="dash-act-foot dash-code"><span>Need help? Contact Support.</span> <span>Fault Code AAM-SYS-05</span><form method="post" action="/actions/close" class="inline dash-close"><input type="hidden" name="key" value="run_failed|nas|FY26-27|AAM-SYS-05|"><button type="submit" class="btn-secondary">Close</button></form></div>
 </article>
@@ -70,7 +70,7 @@
 <div><dt>Next Backup</dt><dd>18 Nov, 20:00</dd></div>
 </dl>
 <ul class="rows">
-<li class="row red"><span class="row-label">FY26-27 (This Year)</span>: <span class="row-text">Not backed up for 37 h</span><span class="row-age">Last backup 37 h ago (a backup runs every 24 h)</span></li>
+<li class="row red"><span class="row-label">FY26-27 (This Year)</span>: <span class="row-text">Not backed up for 37 hours</span><span class="row-age">Last backup 37 hours ago (AAM Backup backs up every 24 hours)</span></li>
 </ul>
 <div class="dash-card-foot">
 <details>
@@ -112,7 +112,7 @@
 <summary>More Details <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
 <div class="dash-more">
 <ul class="rows">
-<li class="row green"><span class="row-label">FY26-27 (This Year)</span>: <span class="row-text">Protected</span><span class="row-age">Last backup 15 h ago (a backup runs every 24 h)</span></li>
+<li class="row green"><span class="row-label">FY26-27 (This Year)</span>: <span class="row-text">Safe</span><span class="row-age">Last backup 15 hours ago (AAM Backup backs up every 24 hours)</span></li>
 </ul>
 <p>No weekly check yet.</p>
 </div>
@@ -170,7 +170,7 @@
 <section class="card" aria-labelledby="recent-title">
 <div class="page-head">
 <h2 id="recent-title">Last Backups &amp; Weekly Check</h2>
-<a class="dash-all" href="/runs">See All Backups</a>
+<a class="dash-all" href="/runs">Backup History</a>
 </div>
 <ul class="dash-recent">
 <li><span class="dash-mark bad"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="sr-only">Failed</span></span><a href="/runs/6"><strong>NAS · FY26-27</strong> — Failed · Took 1 h</a><span class="dash-when">17 Nov, 20:00</span></li>
@@ -182,7 +182,7 @@
 <ul>
 <li><form method="post" action="/report-email/weekly"><button type="submit" class="btn-link">Email Weekly Report <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M13 4h7v7M20 4l-9 9M10 5H5v14h14v-5"/></svg></button></form></li>
 <li><button type="button" class="btn-link" disabled>Email Monthly Report <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M13 4h7v7M20 4l-9 9M10 5H5v14h14v-5"/></svg></button></li>
-<li><a class="btn-link" href="/reports/weekly/2026-11-16.pdf" title="2026-11-09..2026-11-15">Download Weekly Report <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14"/></svg></a></li>
+<li><a class="btn-link" href="/reports/weekly/2026-11-16.pdf" title="9 Nov to 15 Nov 2026">Download Weekly Report <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14"/></svg></a></li>
 <li><button type="button" class="btn-link" disabled>Download Monthly Report <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14"/></svg></button>
 <span class="muted">You can get this report after the first complete month.</span></li>
 </ul>

@@ -115,7 +115,7 @@ func TestW5_SectionsAndHeadings(t *testing.T) {
 		t.Error("the NAS note names a section that does not exist")
 	}
 	for _, w := range []string{"Save Settings does not save this password. Press Save NAS Password.",
-		"Save Settings does not save this password. Press Save App Password.",
+		"Save Settings does not save this password. Press Save Password.",
 		"Changes in fields marked Restart work after you press Restart AAM Backup."} {
 		if !strings.Contains(body, w) {
 			t.Errorf("the page lacks %q", w)

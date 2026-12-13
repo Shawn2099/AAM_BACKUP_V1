@@ -708,7 +708,7 @@ func TestWEB712_RunDetailContent(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		fr := faults.Render(faults.CodeRUN02, notify.RunVars(row, faults.CodeRUN02, e.env.Config))
+		fr := faults.RenderFor(faults.CodeRUN02, notify.RunVars(row, faults.CodeRUN02, e.env.Config), faults.SurfaceWeb)
 		hstWantContains(t, body, html.EscapeString(fr.What), html.EscapeString(fr.Risk))
 		for _, s := range fr.Steps {
 			hstWantContains(t, body, html.EscapeString(s))
@@ -799,7 +799,7 @@ func TestWEB429_StatusPageSeededComponent(t *testing.T) {
 	body := rec.Body.String()
 	hstWantContains(t, body,
 		`<section class="hero red"`,
-		headAttention,
+		headSomeNot,
 		"Use This Destination",
 		"Last Updated 13:30:00",
 		buildinfo.Version,

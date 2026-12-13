@@ -31,13 +31,13 @@
 {{template "kvlist" .Locked}}
 {{end}}{{if .LockedMore}}<p class="muted">and {{.LockedMore}} more</p>
 {{end}}</section>
-{{end}}{{if .Catchup}}<p class="note">This backup started more than 5 minutes after its planned time. The main server was probably off at the planned time.</p>
+{{end}}{{if .Catchup}}<p class="note">This backup started more than 5 minutes after its planned time. The main server was off or busy at the planned time, so AAM Backup ran this backup later.</p>
 {{end}}{{if .Superseded}}<p class="note">A newer backup replaced this one: <a href="/runs/{{.Superseded}}">See the newer backup</a></p>
 {{end}}{{if .Fault}}<section class="card fault" aria-labelledby="fault-title">
 <h2 id="fault-title">{{.Fault.Title}}</h2>
 <h3>What Happened</h3>
 <p class="fault-text">{{.Fault.What}}</p>
-<h3>Is Data At Risk?</h3>
+<h3>Is Your Data At Risk?</h3>
 <p class="fault-text">{{.Fault.Risk}}</p>
 {{if .Fault.Steps}}<h3>What To Do</h3>
 <ol>
@@ -48,7 +48,7 @@
 <h2 id="help-title">{{.Help.Title}}</h2>
 <h3>What Happened</h3>
 <p class="fault-text">{{.Help.What}}</p>
-<h3>Is Data At Risk?</h3>
+<h3>Is Your Data At Risk?</h3>
 <p class="fault-text">{{.Help.Risk}}</p>
 <h3>What To Do</h3>
 <ol>

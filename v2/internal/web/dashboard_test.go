@@ -112,7 +112,7 @@ func dsStates() []dsState {
 			want: []string{`<section class="hero green"`, "Run Backup Now", "Verify Now"}},
 		{name: "d02_two_fy_folders", now: dsJan, headline: headSafeTwo, want: []string{"FY27-28", "dash-n2"},
 			seed: func(d dsEnv) { d.good(3, 1, two, both...) }},
-		{name: "d03_nas_failed", headline: headAttention, want: []string{"AAM-NAS-02", "Needs Your Action"},
+		{name: "d03_nas_failed", headline: headSomeNot, want: []string{"AAM-NAS-02", "Needs Your Action"},
 			seed: failed("AAM-NAS-02", "FAILED", "fault", "")},
 		{name: "d04_cloud_solved", headline: headSafeTwo, seed: func(d dsEnv) {
 			d.good(3, 2, y, both...)
@@ -132,7 +132,7 @@ func dsStates() []dsState {
 				`{"paused":true,"since":"2026-11-18T02:00:00Z","kind":"SKEWED","last_check":"2026-11-18T03:00:00Z"}`)
 			attSet(d.t, d.env, store.KeyClockLast, `{"result":"SKEWED","skew_s":7200}`)
 		}},
-		{name: "d07_first_april", now: dsApril, headline: headAttention, want: []string{"FY26-27"}, seed: allGood},
+		{name: "d07_first_april", now: dsApril, headline: headSomeNot, want: []string{"FY26-27"}, seed: allGood},
 		// Several things wait at once: the list at the top of the dashboard.
 		{name: "d27_many_pending", headline: headNoCopy, want: []string{"Needs Your Action (4)", "The NAS did not start", "Your Decision", "Show"},
 			seed: func(d dsEnv) {
@@ -148,12 +148,12 @@ func dsStates() []dsState {
 				attSet(d.t, d.env, store.KeyFinalDeadline("nas", "FY25-26"), "2026-12-31")
 			}},
 		{name: "d08_old_year_held", now: dsApril, want: []string{"Try For 7 More Days", "Accept And Stop Backing Up This Folder"},
-			headline: headAttention, seed: func(d dsEnv) {
+			headline: headSomeNot, seed: func(d dsEnv) {
 				d.good(3, 1, []string{"FY27-28"}, both...)
 				d.run("nas", "FY26-27", "FAILED", "fault", "AAM-NAS-01", d.at(1, 20), "")
 				attSet(d.t, d.env, store.KeyFYState("nas", "FY26-27"), string(fy.StateHeld))
 			}},
-		{name: "d09_backup_runs", headline: headRuns, want: []string{"Runs Now", "Running Now", "Do not turn off"},
+		{name: "d09_backup_runs", headline: headRuns, want: []string{"Running Now", "Do not turn off"},
 			seed: func(d dsEnv) {
 				allGood(d)
 				attAddRun(d.t, d.env, attRun{Phase: "transfer", vwRun: vwRun{
@@ -181,7 +181,7 @@ func dsStates() []dsState {
 			want: []string{"Manual Only", "Not Planned", "dash-wire manual"}, seed: allGood},
 		{name: "d12_whole_folder", mode: "whole_drive", headline: headSafeTwo, want: []string{"Whole Folder", "dash-n1"},
 			seed: func(d dsEnv) { d.good(3, 1, []string{""}, both...) }},
-		{name: "d13_files_skipped", headline: headAttention, want: []string{"Needs Action"}, seed: func(d dsEnv) {
+		{name: "d13_files_skipped", headline: headSomeNot, want: []string{"Needs Action"}, seed: func(d dsEnv) {
 			d.good(3, 2, y, both...)
 			d.good(1, 1, y, "cloud")
 			d.run("nas", "FY26-27", "SKIPPED_FILES", "", "", d.at(1, 20), `{"locked_count":2,"locked_paths":["D:\\Accounts\\FY26-27\\books.dat","D:\\Accounts\\FY26-27\\tally.tsf"]}`)
@@ -200,7 +200,7 @@ func dsStates() []dsState {
 				d.incident("AAM-SRC-01", tg, "FY26-27", "", "")
 			}
 		}},
-		{name: "d18_new_destination", headline: headAttention, want: []string{"Use This Destination"}, seed: func(d dsEnv) {
+		{name: "d18_new_destination", headline: headSomeNot, want: []string{"Use This Destination"}, seed: func(d dsEnv) {
 			d.good(3, 2, y, both...)
 			d.good(1, 1, y, "cloud")
 			d.run("nas", "", "BLOCKED", "target", "AAM-DST-09", d.at(1, 20),
@@ -208,7 +208,7 @@ func dsStates() []dsState {
 			inc := attInc("blocked", "ACTION", "AAM-DST-09", "nas", "", "TARGET")
 			attIncident(d.t, d.env, inc)
 		}},
-		{name: "d19_nas_full", headline: headAttention, want: []string{"AAM-DST-11"},
+		{name: "d19_nas_full", headline: headSomeNot, want: []string{"AAM-DST-11"},
 			seed: func(d dsEnv) {
 				d.good(3, 2, y, both...)
 				d.good(1, 1, y, "cloud")
@@ -216,7 +216,7 @@ func dsStates() []dsState {
 				d.incident("AAM-DST-11", "nas", "FY26-27", "",
 					`{"free":"2.0 GiB","needed":"5.0 GiB","fy":"FY26-27"}`)
 			}},
-		{name: "d20_check_differences", headline: headAttention, seed: func(d dsEnv) {
+		{name: "d20_check_differences", headline: headSomeNot, seed: func(d dsEnv) {
 			d.good(3, 2, y, both...)
 			d.good(1, 1, y, "cloud")
 			d.run("nas", "FY26-27", "CHECK_FAILED", "differences", "", d.at(1, 20), "")
@@ -228,16 +228,16 @@ func dsStates() []dsState {
 				d.incident("AAM-FY-05", tg, "FY27-28", "", "")
 			}
 		}},
-		{name: "d22_partial", headline: headAttention, seed: func(d dsEnv) {
+		{name: "d22_partial", headline: headSomeNot, seed: func(d dsEnv) {
 			d.good(3, 2, y, both...)
 			d.good(1, 1, y, "cloud")
 			d.run("nas", "FY26-27", "PARTIAL", "time_limit", "", d.at(1, 20), "")
 		}},
 		{name: "d23_overdue", headline: headNoCopy, want: []string{"Not backed up for"},
 			seed: func(d dsEnv) { d.good(10, 8, y, both...) }},
-		{name: "d24_program_problem", headline: headAttention, want: []string{"AAM-SYS-05"},
+		{name: "d24_program_problem", headline: headSomeNot, want: []string{"AAM-SYS-05"},
 			seed: failed("AAM-SYS-05", "FAILED", "fault", "")},
-		{name: "d26_many_deleted", headline: headAttention, seed: func(d dsEnv) {
+		{name: "d26_many_deleted", headline: headSomeNot, seed: func(d dsEnv) {
 			allGood(d)
 			d.incident("AAM-DEL-01", "nas", "FY26-27", "",
 				`{"count":"1,250","allowance":"500","top_folders":"Invoices (900), Scans (350)","fy":"FY26-27"}`)
@@ -362,7 +362,7 @@ func TestHeadlineFor(t *testing.T) {
 		{overallAllGreen, []destFacts{good, good}, false, headSafeTwo},
 		{overallAllGreen, []destFacts{good, off}, false, headSafeOne},
 		{overallAllOff, []destFacts{off, off}, false, headAllOff},
-		{overallRed, []destFacts{good, red}, false, headAttention},
+		{overallRed, []destFacts{good, red}, false, headSomeNot},
 		{overallRed, []destFacts{red, red}, false, headNoCopy},
 		{overallRed, []destFacts{off, red}, false, headNoCopy},
 		{overallAmber, []destFacts{good, good}, false, headAttention},

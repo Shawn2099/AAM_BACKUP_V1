@@ -63,9 +63,9 @@ func TestW3RunDetailHelpTexts(t *testing.T) {
 	diff := hstAddRun(t, e.env, hstRun{Status: string(status.CheckFailed), Reason: "differences", Started: srvNow.Add(-7 * time.Hour),
 		Detail: `{"verify":{"Pass":false,"Reason":"differences","DiffTotal":3}}`})
 	b := hstGet(t, e, fmt.Sprintf("/runs/%d", skipped)).Body.String()
-	hstWantContains(t, b, "Some Files Were Skipped", "open in a program", "Close the files at the end of the day.", "Contact Support", "Ledger.xlsx", "Cash.xls")
+	hstWantContains(t, b, "Some Files Were Skipped", "AAM Backup could not read these files", "Close the program before the backup time.", "Ledger.xlsx", "Cash.xls")
 	b = hstGet(t, e, fmt.Sprintf("/runs/%d", diff)).Body.String()
-	hstWantContains(t, b, "Check Found Differences", "3 files are different.", "AAM Backup copies and checks these files again in the next backup.", "These files can be wrong in the backup.")
+	hstWantContains(t, b, "Check Found Differences", "3 files are different.", "The next weekly check compares every file and copies the different files again.", "These files can be wrong in the backup.")
 }
 
 func TestW3RunDetailFilesCopiedAndDeleted(t *testing.T) {

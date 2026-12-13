@@ -282,10 +282,10 @@ func TestWEB713_RestoreFYMode(t *testing.T) {
 		"AAM Backup keeps them for 45 days.",
 		"Earlier copies of changed or deleted files.",
 		"Do not replace the files on the main server before you check the copies.",
-		"Restore from cloud",
+		"Restore From Cloud",
 		`C:\Restored\`,
 		"AAM Backup does not overwrite any file",
-		"To restore one file or an older version of a file, Contact Support.",
+		"To restore one file or an older version of a file, contact support.",
 	)
 	// The whole_drive form of the older-copies folder must not appear in fy mode.
 	hstWantAbsent(t, body, `\\nas\b\_versions\`, `http-equiv="refresh"`)
@@ -312,7 +312,7 @@ func TestWEB715_RestoreNASOff(t *testing.T) {
 	e := hdEnv(t, pgConfig(t, "fy", "", 0), srvNow)
 	body := pgRestore(t, e)
 	hstWantAbsent(t, body, "Mirror", "Older copies", "_versions", "Folders older than")
-	hstWantContains(t, body, "Restore from cloud", `C:\Restored\`)
+	hstWantContains(t, body, "Restore From Cloud", `C:\Restored\`)
 	pgWantNoForm(t, body)
 }
 

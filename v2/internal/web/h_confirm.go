@@ -46,7 +46,7 @@ func titleDest(target string) string {
 }
 
 // confirmWords is the heading and the button of the confirm page for a decision kind (W3 item 3). The heading
-// asks the question and the button repeats the answer, so that the person knows what Approve would do.
+// asks the question and the button repeats the answer, so that the person knows what the button would do.
 // empty says the destination is new and empty (AAM-DST-08).
 func confirmWords(f decisionForm, empty bool) (heading, button string) {
 	switch f.Kind {
@@ -61,13 +61,13 @@ func confirmWords(f decisionForm, empty bool) (heading, button string) {
 		}
 		return "Use " + what + " As The Backup Destination?", "Use This Destination"
 	case runner.KindCloseOffFaults:
-		return "Close The Open Problems Of " + titleDest(f.Target) + "?", "Close The Problems"
+		return "Close These Problems Of " + titleDest(f.Target) + "?", "Close These Problems"
 	}
 	return "Confirm Decision", "Confirm"
 }
 
 const warnDST10 = "Stop and check first. If this is the wrong destination, the backup can overwrite or delete files there. " +
-	"Approve only if you know why the destination changed."
+	"Press the button only if you know why the destination changed."
 
 func decisionConfirmHandler(d ServerDeps) http.Handler {
 	log := logOf(d)

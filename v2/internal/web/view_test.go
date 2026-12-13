@@ -209,7 +209,7 @@ func vwSetup(t *testing.T, now time.Time) *tempenv.Env {
 	return env
 }
 
-// WEB-401: good row 20 h ago, daily 18:00, max 6 h -> green "Protected".
+// WEB-401: good row 20 h ago, daily 18:00, max 6 h -> green "Safe".
 func TestWEB401_HeroGreen(t *testing.T) {
 	now := vwNow
 	env := vwSetup(t, now)
@@ -217,11 +217,11 @@ func TestWEB401_HeroGreen(t *testing.T) {
 
 	h := vwHero(t, env, now, vwTargets())
 	r := vwFYRow(t, h, "cloud", vwFY)
-	vwWantRow(t, r, vwFYLabel, ColourGreen, "Protected", "Last backup 20 h ago (a backup runs every 24 h)")
+	vwWantRow(t, r, vwFYLabel, ColourGreen, "Safe", "Last backup 20 hours ago (AAM Backup backs up every 24 hours)")
 
 	w := vwWholeRow(t, h, "cloud")
-	if w.Colour != ColourGreen || w.Text != "Protected" {
-		t.Errorf("whole drive row = %s %q, want green Protected", w.Colour, w.Text)
+	if w.Colour != ColourGreen || w.Text != "Safe" {
+		t.Errorf("whole drive row = %s %q, want green Safe", w.Colour, w.Text)
 	}
 }
 
@@ -234,7 +234,7 @@ func TestWEB402_OverdueBoundary(t *testing.T) {
 		env := vwSetup(t, now)
 		vwAddRun(t, env, vwRun{Status: "SUCCESS", Started: now.Add(-limit)})
 		h := vwHero(t, env, now, vwTargets())
-		vwWantRow(t, vwFYRow(t, h, "cloud", vwFY), vwFYLabel, ColourGreen, "Protected", "Last backup 32 h ago (a backup runs every 24 h)")
+		vwWantRow(t, vwFYRow(t, h, "cloud", vwFY), vwFYLabel, ColourGreen, "Safe", "Last backup 32 hours ago (AAM Backup backs up every 24 hours)")
 	})
 
 	t.Run("one_second_under_is_green", func(t *testing.T) {
@@ -242,8 +242,8 @@ func TestWEB402_OverdueBoundary(t *testing.T) {
 		vwAddRun(t, env, vwRun{Status: "SUCCESS", Started: now.Add(-limit + time.Second)})
 		h := vwHero(t, env, now, vwTargets())
 		r := vwFYRow(t, h, "cloud", vwFY)
-		if r.Colour != ColourGreen || r.Text != "Protected" {
-			t.Errorf("row = %s %q, want green Protected", r.Colour, r.Text)
+		if r.Colour != ColourGreen || r.Text != "Safe" {
+			t.Errorf("row = %s %q, want green Safe", r.Colour, r.Text)
 		}
 	})
 
@@ -253,8 +253,8 @@ func TestWEB402_OverdueBoundary(t *testing.T) {
 		h := vwHero(t, env, now, vwTargets())
 		r := vwFYRow(t, h, "cloud", vwFY)
 		// Age text per 17 s6.7.1 rule: "<n> h" below 48 h, floored.
-		if r.Colour != ColourRed || r.Text != "Not backed up for 32 h" {
-			t.Errorf("row = %s %q, want red %q", r.Colour, r.Text, "Not backed up for 32 h")
+		if r.Colour != ColourRed || r.Text != "Not backed up for 32 hours" {
+			t.Errorf("row = %s %q, want red %q", r.Colour, r.Text, "Not backed up for 32 hours")
 		}
 	})
 }
@@ -268,7 +268,7 @@ func TestWEB403_WeeklyPeriod(t *testing.T) {
 	targets := []HeroTarget{{Name: "cloud", SourcePath: `D:\Data`, Schedule: "weekly sun 06:00", MaxHours: 6}}
 
 	h := vwHero(t, env, now, targets)
-	vwWantRow(t, vwFYRow(t, h, "cloud", vwFY), vwFYLabel, ColourGreen, "Protected", "Last backup 5 days ago (a backup runs every 7 days)")
+	vwWantRow(t, vwFYRow(t, h, "cloud", vwFY), vwFYLabel, ColourGreen, "Safe", "Last backup 5 days ago (AAM Backup backs up every 7 days)")
 }
 
 // WEB-404: monthly period is Next - Latest, so 28 days in Feb 2027 and 29 days in Feb 2028.
@@ -281,7 +281,7 @@ func TestWEB404_MonthlyPeriod(t *testing.T) {
 		vwBaseline(t, env, now.Add(-60*24*time.Hour))
 		vwAddRun(t, env, vwRun{Status: "SUCCESS", Started: now.Add(-24 * time.Hour)})
 		h := vwHero(t, env, now, targets)
-		vwWantRow(t, vwFYRow(t, h, "cloud", vwFY), vwFYLabel, ColourGreen, "Protected", "Last backup 24 h ago (a backup runs every 28 days)")
+		vwWantRow(t, vwFYRow(t, h, "cloud", vwFY), vwFYLabel, ColourGreen, "Safe", "Last backup 24 hours ago (AAM Backup backs up every 28 days)")
 	})
 
 	t.Run("feb_2028_is_29_days", func(t *testing.T) {
@@ -290,7 +290,7 @@ func TestWEB404_MonthlyPeriod(t *testing.T) {
 		vwBaseline(t, env, now.Add(-60*24*time.Hour))
 		vwAddRun(t, env, vwRun{FY: "FY27-28", Status: "SUCCESS", Started: now.Add(-24 * time.Hour)})
 		h := vwHero(t, env, now, targets)
-		vwWantRow(t, vwFYRow(t, h, "cloud", "FY27-28"), "FY27-28 (This Year)", ColourGreen, "Protected", "Last backup 24 h ago (a backup runs every 29 days)")
+		vwWantRow(t, vwFYRow(t, h, "cloud", "FY27-28"), "FY27-28 (This Year)", ColourGreen, "Safe", "Last backup 24 hours ago (AAM Backup backs up every 29 days)")
 	})
 }
 
@@ -308,7 +308,7 @@ func TestWEB405_FirstUploadNumbers(t *testing.T) {
 	vwAddRun(t, env, vwRun{Status: "FAILED", Reason: "fault", Fault: "AAM-SRC-02", Started: now.Add(-2 * time.Hour)})
 
 	h := vwHero(t, env, now, vwTargets())
-	vwWantRow(t, vwFYRow(t, h, "cloud", vwFY), vwFYLabel, ColourAmber, "AAM Backup is making the first copy. 62.4 GiB is left.", "")
+	vwWantRow(t, vwFYRow(t, h, "cloud", vwFY), vwFYLabel, ColourAmber, "AAM Backup is making the first backup. 62.4 GB is left to copy.", "")
 }
 
 // WEB-406: no terminal first-upload numbers; a RUNNING row's progress gives 10 GiB total, 4 GiB done -> "6.0 GiB left".
@@ -320,7 +320,7 @@ func TestWEB406_FirstUploadFromProgress(t *testing.T) {
 	vwAddRun(t, env, vwRun{Status: "RUNNING", Started: now.Add(-10 * time.Minute), Detail: patch})
 
 	h := vwHero(t, env, now, vwTargets())
-	vwWantRow(t, vwFYRow(t, h, "cloud", vwFY), vwFYLabel, ColourAmber, "AAM Backup is making the first copy. 6.0 GiB is left.", "")
+	vwWantRow(t, vwFYRow(t, h, "cloud", vwFY), vwFYLabel, ColourAmber, "AAM Backup is making the first backup. 6.0 GB is left to copy.", "")
 }
 
 // WEB-407: first upload with no numbers anywhere.
@@ -329,7 +329,7 @@ func TestWEB407_FirstUploadNoNumbers(t *testing.T) {
 	env := vwSetup(t, now)
 
 	h := vwHero(t, env, now, vwTargets())
-	vwWantRow(t, vwFYRow(t, h, "cloud", vwFY), vwFYLabel, ColourAmber, "AAM Backup starts the first copy soon", "")
+	vwWantRow(t, vwFYRow(t, h, "cloud", vwFY), vwFYLabel, ColourAmber, "AAM Backup starts the first backup soon", "")
 }
 
 // WEB-408: a good row started 1 s before baseline_since does not count, so the target is in first-upload state.
@@ -343,7 +343,7 @@ func TestWEB408_BaselineBoundary(t *testing.T) {
 		vwBaseline(t, env, baseline)
 		vwAddRun(t, env, vwRun{Status: "SUCCESS", Started: baseline.Add(-time.Second)})
 		h := vwHero(t, env, now, vwTargets())
-		vwWantRow(t, vwFYRow(t, h, "cloud", vwFY), vwFYLabel, ColourAmber, "AAM Backup starts the first copy soon", "")
+		vwWantRow(t, vwFYRow(t, h, "cloud", vwFY), vwFYLabel, ColourAmber, "AAM Backup starts the first backup soon", "")
 	})
 
 	t.Run("exactly_at_baseline_counts", func(t *testing.T) {
@@ -351,7 +351,7 @@ func TestWEB408_BaselineBoundary(t *testing.T) {
 		vwBaseline(t, env, baseline)
 		vwAddRun(t, env, vwRun{Status: "SUCCESS", Started: baseline})
 		h := vwHero(t, env, now, vwTargets())
-		vwWantRow(t, vwFYRow(t, h, "cloud", vwFY), vwFYLabel, ColourGreen, "Protected", "Last backup 2 h ago (a backup runs every 24 h)")
+		vwWantRow(t, vwFYRow(t, h, "cloud", vwFY), vwFYLabel, ColourGreen, "Safe", "Last backup 2 hours ago (AAM Backup backs up every 24 hours)")
 	})
 }
 

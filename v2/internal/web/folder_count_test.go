@@ -17,7 +17,7 @@ func TestFolderCount(t *testing.T) {
 	sc := scope{fy: "FY26-27"}
 	facts := []destFacts{{Target: "nas"}}
 	got := folderCount(sc, facts, []store.Run{run})
-	if want := "14,820 files · 2.0 GiB"; got != want {
+	if want := "14,820 files · 2.0 GB"; got != want {
 		t.Errorf("with a size: %q, want %q", got, want)
 	}
 	run.DetailJSON = "{}"

@@ -174,11 +174,11 @@ func TestP281_AuditTrail(t *testing.T) {
 
 	body := p281Do(t, e, http.MethodGet, "/audit?person=Priya", nil).Body.String()
 	hstWantContains(t, body, "Audit Trail", "Showing 25 of 30 actions.", "Pressed Run Backup Now for the NAS", "page=2", `aria-current="true">Priya`)
-	hstWantAbsent(t, body, "Pressed Verify Now", "Saved a new Gmail app password", secret)
+	hstWantAbsent(t, body, "Pressed Verify Now", "Saved a new email password", secret)
 	body = p281Do(t, e, http.MethodGet, "/audit?person=Priya&page=2", nil).Body.String()
 	hstWantContains(t, body, "Showing 5 of 30 actions.", "Previous")
 	body = p281Do(t, e, http.MethodGet, "/audit?person=Priya&period=30&page=2", nil).Body.String()
 	hstWantContains(t, body, "Showing 6 of 31 actions.", "Pressed Verify Now for the cloud")
 	body = p281Do(t, e, http.MethodGet, "/audit?period=all", nil).Body.String()
-	hstWantContains(t, body, "Saved a new Gmail app password", "Added the user Priya", "Setup")
+	hstWantContains(t, body, "Saved a new email password", "Added the user Priya", "Setup")
 }

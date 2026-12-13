@@ -92,27 +92,32 @@ func resultOf(r store.Run, label string) resultChip {
 		}
 		return resultChip{"Safe", "ok"}
 	case status.SkippedFiles:
-		return resultChip{"Safe, Some Files Skipped", "warn"}
+		return resultChip{"Some Files Skipped", "warn"}
 	case status.Partial:
 		return resultChip{"Not Complete", "warn"}
 	case status.AuditIncomplete:
 		return resultChip{"Check Did Not Finish", "warn"}
 	case status.CheckFailed, status.AuditFailed:
+		if r.FaultCode != nil && *r.FaultCode == faults.CodeCHK02 {
+			return resultChip{"Check Did Not Run", "warn"}
+		}
 		return resultChip{"Check Found Differences", "warn"}
 	case status.Blocked:
 		return resultChip{"Stopped To Protect Your Files", "bad"}
 	case status.Failed:
 		return resultChip{"Failed", "bad"}
 	case status.Abandoned:
-		return resultChip{"Stopped Before The End", "bad"}
+		return resultChip{"Not Complete", "bad"}
 	case status.Missed:
 		return resultChip{"Did Not Run", "bad"}
-	case status.Queued, status.PendingBackup:
-		return resultChip{"Waits", "idle"}
+	case status.Queued:
+		return resultChip{"Waiting", "idle"}
+	case status.PendingBackup:
+		return resultChip{"Passed, Waiting For Backup", "idle"}
 	case status.Running:
-		return resultChip{"Runs Now", "run"}
+		return resultChip{"Running Now", "run"}
 	case status.Retired:
-		return resultChip{"Closed, Kept Safe", "idle"}
+		return resultChip{"Closed, Backup Kept", "idle"}
 	}
 	return resultChip{label, "idle"}
 }
@@ -504,7 +509,7 @@ func runPageOf(run store.Run, facts runFactsFor) runPage {
 		if _, ok := faults.Lookup(*run.FaultCode); ok {
 			vars := notify.RunVars(run, *run.FaultCode, facts.cfg)
 			notify.FillVars(vars, *run.FaultCode, facts.cfg, run.Target, run.FY, facts.runs)
-			fr := faults.Render(*run.FaultCode, vars)
+			fr := faults.RenderFor(*run.FaultCode, vars, faults.SurfaceWeb)
 			page.Fault = &faultView{Title: fr.Title, What: textForRole(facts.role, capFirst(fr.What)), Risk: capFirst(fr.Risk),
 				Steps: stepsForRole(facts.role, fr.Steps)}
 		}
@@ -521,7 +526,7 @@ func runPageOf(run store.Run, facts runFactsFor) runPage {
 	}
 	// A run that the clock gate holds stays queued: say why, not only that it waits.
 	if run.Status == string(status.Queued) && readable && dj.Clock != nil && dj.Clock.Result == "SKEWED" {
-		fr := faults.Render(faults.CodeCLK03, nil)
+		fr := faults.RenderFor(faults.CodeCLK03, nil, faults.SurfaceWeb)
 		page.Result = resultChip{"Paused", "warn"}
 		page.StatusText = "Backups are paused because the clock of the main server is wrong. This backup waits."
 		page.Fault = &faultView{Title: fr.Title, What: capFirst(fr.What), Risk: capFirst(fr.Risk), Steps: fr.Steps}
@@ -536,12 +541,12 @@ func helpFor(run store.Run, dj runJSON, readable bool) *faultView {
 	case status.SkippedFiles:
 		return &faultView{
 			Title: "Some Files Were Skipped",
-			What:  "These files were open in a program during the backup. AAM Backup could not copy them.",
+			What:  "AAM Backup could not read these files, often because a program had them open.",
 			Risk:  "All other files are safe in the backup. The skipped files are not up to date in the backup yet.",
 			Steps: []string{
-				"Close the files at the end of the day.",
-				"AAM Backup copies them in the next backup.",
-				"If the same files are skipped for 3 nights, Contact Support.",
+				"Close the program before the backup time.",
+				"AAM Backup copies the files in the next backup.",
+				"If the same files are skipped for 3 nights, AAM Backup sends an email with the steps.",
 			},
 		}
 	case status.CheckFailed, status.AuditFailed:
@@ -564,10 +569,10 @@ func helpFor(run store.Run, dj runJSON, readable bool) *faultView {
 		return &faultView{
 			Title: "Check Found Differences",
 			What:  what,
-			Risk:  "These files can be wrong in the backup. AAM Backup checked all other files and they are correct.",
+			Risk:  "These files can be wrong in the backup. The other files that this backup copied are correct.",
 			Steps: []string{
-				"AAM Backup copies and checks these files again in the next backup.",
-				"If the next backup also shows differences, Contact Support.",
+				"Do nothing. The next weekly check compares every file and copies the different files again.",
+				"If the next daily check also shows differences, contact support.",
 			},
 		}
 	}

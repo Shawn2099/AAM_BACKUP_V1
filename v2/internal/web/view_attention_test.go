@@ -282,11 +282,11 @@ func TestWEB409_HeldPreviousFY(t *testing.T) {
 	res := attHeroFY(t, env, vwNow, attCfg(t), attOldInstall)
 	row := vwFYRow(t, res.Hero, "cloud", attFY25)
 	vwWantRow(t, row, "FY25-26 (Last Year)", ColourRed,
-		"The final backup of FY25-26 never worked. You must decide what to do.", "")
+		"The final backup of FY25-26 did not succeed. You must decide what to do.", "")
 }
 
 // WEB-412: fy mode, 31 Dec 2026 with the overlap on 31 Dec. Rows are current, previous, next, in that
-// order after the whole-drive row. All three have a good row, so all are green and "Protected".
+// order after the whole-drive row. All three have a good row, so all are green and "Safe".
 func TestWEB412_FYRowsOrder(t *testing.T) {
 	now := vwIST(2026, time.December, 31, 10, 0, 0)
 	env := vwEnv(t, now)
@@ -305,8 +305,8 @@ func TestWEB412_FYRowsOrder(t *testing.T) {
 			continue
 		}
 		labels = append(labels, r.Label)
-		if r.Colour != ColourGreen || r.Text != "Protected" {
-			t.Errorf("row %q = %s %q, want green Protected", r.Label, r.Colour, r.Text)
+		if r.Colour != ColourGreen || r.Text != "Safe" {
+			t.Errorf("row %q = %s %q, want green Safe", r.Label, r.Colour, r.Text)
 		}
 	}
 	want := []string{"FY26-27 (This Year)", "FY25-26 (Last Year)", "FY27-28 (Next Year)"}
@@ -358,7 +358,7 @@ func TestHeroYearModeHasNoWholeDriveRow(t *testing.T) {
 func TestWEB414_OverallAnswer(t *testing.T) {
 	const (
 		allGreen  = "Yes. All backups are up to date."
-		firstUp   = "Not yet. AAM Backup is still making the first copy of your files."
+		firstUp   = "Not yet. AAM Backup is still making the first backup of your files."
 		amberOnly = "Yes, but something needs your attention. Read the rows below."
 		anyRed    = "No. You must do something. Read the rows below."
 	)
@@ -539,13 +539,15 @@ func TestWEB426_ButtonTexts(t *testing.T) {
 	attIncident(t, env, attInc("blocked", "ACTION", faults.CodeSRC03, "nas", attFY25, "G1"))
 	attIncident(t, env, attInc("retired_changed", "WARNING", "AAM-FY-02", "nas", attFY25, "")) // an old incident (P13)
 
+	// P5 and P6 use one word for one action (audit consistency table), so the text comes two times.
+	const extendText = "Try For 7 More Days"
 	want := []string{
 		"Use This Destination",
 		"Stop Backing Up This Folder (Keep The Backup)",
-		"Try For 7 More Days",
+		extendText,
 		"Accept And Stop Backing Up This Folder",
-		"Back Up This FY Folder For 7 More Days",
 	}
+
 	got := map[string]int{}
 	for _, p := range BuildPrompts(attPromptIn(t, env, vwNow)) {
 		for _, b := range p.Buttons {
@@ -553,12 +555,16 @@ func TestWEB426_ButtonTexts(t *testing.T) {
 		}
 	}
 	for _, w := range want {
-		if got[w] != 1 {
-			t.Errorf("button %q rendered %d times, want 1", w, got[w])
+		n := 1
+		if w == extendText {
+			n = 2
+		}
+		if got[w] != n {
+			t.Errorf("button %q rendered %d times, want %d", w, got[w], n)
 		}
 	}
 	if len(got) != len(want) {
-		t.Errorf("button texts = %v, want exactly the five of s6.7.3", got)
+		t.Errorf("button texts = %v, want exactly the four of s6.7.3", got)
 	}
 }
 
@@ -589,9 +595,9 @@ func attPromptIn(t *testing.T, env *tempenv.Env, now time.Time) PromptInput {
 // WEB-427: mail, clock and restore banners, each on its own, the garbage cases, and the order.
 func TestWEB427_Banners(t *testing.T) {
 	const (
-		mailText = "Email does not work. Gmail did not accept the app password. Make a new app password. Type it in the settings."
-		mailSkew = "The clock of the main server is wrong by about 3700 s. AAM Backup does not run backups or year changes until you correct the clock."
-		restored = "AAM Backup restored the backup history from aam.pre-003.db when it started. A few recent entries can be missing. Save the settings once to hide this message."
+		mailText = "Email does not work. The email server did not accept the user name or password. Ask your IT person for the correct password. For Gmail, make a new app password. Type it in Settings."
+		mailSkew = "The clock of the main server is wrong by about 62 minutes. AAM Backup does not run backups or year changes until you correct the clock."
+		restored = "AAM Backup restored the backup history from aam.pre-003.db when it started. A few recent entries can be missing. To hide this message, open Settings, change a setting and save it. Or ask support."
 	)
 	const since = "2026-11-27T10:00:00+05:30"
 	mail01 := `{"code":"AAM-MAIL-01","since":"` + since + `"}`
@@ -618,7 +624,7 @@ func TestWEB427_Banners(t *testing.T) {
 		}
 		txt := got[0].Text
 		if !strings.HasPrefix(txt, "AAM Backup could not send email since ") ||
-			!strings.HasSuffix(txt, ". Check the internet connection. This message goes away after AAM Backup sends an email.") {
+			!strings.HasSuffix(txt, ". Make sure that the main server has internet. This message goes away after AAM Backup sends an email.") {
 			t.Errorf("MAIL-02 text = %q", txt)
 		}
 	})
@@ -707,8 +713,8 @@ func TestWEB430_DoneMessages(t *testing.T) {
 		{"adopt_target", "Saved. AAM Backup uses this destination in the next backup."},
 		{"retire_folder", "Saved. AAM Backup no longer backs up this folder. The backup is kept."},
 		{"extend_final", "Saved. AAM Backup backs up this year for 7 more days."},
-		{"run_now", "AAM Backup started the backup."},
-		{"verify_now", "AAM Backup started the weekly check."},
+		{"run_now", "AAM Backup put the backup in the queue. It starts in about 1 minute, or after the backup that runs now ends. Backup History shows the result."},
+		{"verify_now", "AAM Backup put the weekly check in the queue. It starts in about 1 minute, or after the backup that runs now ends."},
 	}
 	for _, c := range known {
 		if got := DoneMessage(c.done); got != c.want {

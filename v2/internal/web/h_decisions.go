@@ -279,7 +279,7 @@ func decisionsPostHandler(d ServerDeps) http.Handler {
 			writeMessage(w, message{
 				Code:     http.StatusBadRequest,
 				Title:    "AAM Backup did not accept the decision",
-				Lines:    []string{"AAM Backup could not read the form. Reload the status page. Then try again."},
+				Lines:    []string{"AAM Backup could not read the form. Reload the dashboard. Then try again."},
 				LinkHref: "/status",
 				LinkText: "Back To Dashboard",
 			})
@@ -306,7 +306,7 @@ func decisionsPostHandler(d ServerDeps) http.Handler {
 			writeMessage(w, message{
 				Code:     http.StatusBadRequest,
 				Title:    "Confirm the decision first",
-				Lines:    []string{"Open the dashboard. Press the button of the decision. Then press Approve."},
+				Lines:    []string{"Open the dashboard. Press the button of the decision again. Then press the button on the Confirm page."},
 				LinkHref: "/status",
 				LinkText: "Back To Dashboard",
 			})
@@ -363,7 +363,7 @@ func writeDecisionError(w http.ResponseWriter, log *slog.Logger, err error) {
 		log.Info("decision_refused", "status", http.StatusBadRequest, "err", err.Error())
 		writeMessage(w, message{
 			Code: http.StatusBadRequest, Title: "AAM Backup did not accept the decision",
-			Lines:    []string{"The form does not match what AAM Backup allows. Reload the status page. Then try again."},
+			Lines:    []string{"The form does not match what AAM Backup allows. Reload the dashboard. Then try again."},
 			LinkHref: back, LinkText: backText,
 		})
 	case errors.Is(err, runner.ErrClockWrong):
@@ -377,7 +377,7 @@ func writeDecisionError(w http.ResponseWriter, log *slog.Logger, err error) {
 		log.Info("decision_refused", "status", http.StatusConflict, "err", err.Error())
 		writeMessage(w, message{
 			Code: http.StatusConflict, Title: "Something changed before your decision",
-			Lines:    []string{"A backup or another decision changed this folder first. Reload the status page. Then check it again."},
+			Lines:    []string{"A backup or another decision changed this folder first. Reload the dashboard. Then check it again."},
 			LinkHref: back, LinkText: backText,
 		})
 	case errors.Is(err, runner.ErrNotAllowed):

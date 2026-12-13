@@ -154,15 +154,16 @@ const (
 	headFirstRuns  = "The first backup runs now"
 	headFirstOpen  = "The first backup is not complete yet"
 	headNoCopy     = "AAM Backup does not copy your new files"
-	headAttention  = "Your files are safe, but something needs your attention"
+	headAttention  = "Your backups work, but something needs your attention"
+	headSomeNot    = "Some files are not backed up"
 	headNotSafe    = "Your files are not safe"
-	headRuns       = "Backup runs now"
-	headCheckRuns  = "Weekly check runs now"
+	headRuns       = "Backup is running now"
+	headCheckRuns  = "Weekly check is running now"
 	headSafeTwo    = "Your files are safe in 2 places"
 	headSafeOne    = "Your files are safe in 1 place"
 	subNothingDo   = "You do not need to do anything."
 	subDoSteps     = "Do the steps below."
-	subStepsClosed = "The steps come back after the next backup if the problem is still there."
+	subStepsClosed = "The steps come back after the next backup or after 24 hours if the problem is still there."
 	subLook        = "Look at the destinations below."
 	subKeepOn      = "Do not turn off the main server during the backup."
 )
@@ -206,12 +207,15 @@ func headlineFor(overall string, dests []destFacts, paused, steps bool) headline
 		return headline{headNoCopy, "The backup that you have stays safe. " + do, "bad"}
 	case overall == overallRed || overall == overallAmber:
 		// Red with a destination that still gets new files is "needs attention" (SCENARIOS.md section 3).
+		if overall == overallRed {
+			return headline{headSomeNot, do, "warn"}
+		}
 		return headline{headAttention, do, "warn"}
 	case overall == overallFirstUpload:
 		if backupRuns {
 			return headline{headFirstRuns, subKeepOn, "run"}
 		}
-		return headline{headFirstOpen, "AAM Backup continues the first copy in the next backup.", "warn"}
+		return headline{headFirstOpen, "AAM Backup continues the first backup in the next backup.", "warn"}
 	case overall != overallAllGreen:
 		return headline{headNotSafe, do, "bad"}
 	case backupRuns:
@@ -313,7 +317,7 @@ func problemOf(in PromptInput, inc store.Incident) problemView {
 	p.Scope = dotted(who, inc.FY, since)
 	if f, ok := faults.Lookup(inc.FaultCode); ok {
 		// The same variables and texts as the email of the incident.
-		r := faults.Render(inc.FaultCode, incidentVars(in, inc))
+		r := faults.RenderFor(inc.FaultCode, incidentVars(in, inc), faults.SurfaceWeb)
 		p.Title, p.Code, p.Steps = r.Title, f.Code, r.Steps
 		p.What, p.Risk = capFirst(r.What), capFirst(r.Risk)
 	}
@@ -434,11 +438,11 @@ func destCardOf(cfg *config.Config, now time.Time, f destFacts, hero Hero, runs 
 	switch {
 	case f.Off:
 	case f.Backup == string(status.Running):
-		c.Chip = chip{"run", "run", "Runs Now"}
+		c.Chip = chip{"run", "run", "Running Now"}
 	case f.Backup == string(status.Queued):
-		c.Chip = chip{"run", "run", "Waits"}
+		c.Chip = chip{"run", "run", "Waiting"}
 	case f.Audit == string(status.Running):
-		c.Chip = chip{"run", "run", "Check Runs Now"}
+		c.Chip = chip{"run", "run", "Check Running Now"}
 	case f.notYet() || (f.Untried && f.Worst == ColourGreen):
 		c.Chip = notYetChip
 	}
@@ -697,7 +701,7 @@ func weekResult(s status.Status) (chip, int) {
 	case status.Success, status.Verified:
 		return chip{"ok", "ok", "Safe"}, 1
 	case status.SkippedFiles, status.Partial, status.AuditIncomplete, status.CheckFailed, status.AuditFailed:
-		return chip{"warn", "warn", "Attention"}, 2
+		return chip{"warn", "warn", "Needs Attention"}, 2
 	case status.Retired:
 		return chip{}, 0
 	case status.PendingBackup:
@@ -759,9 +763,9 @@ func buildWeek(cfg *config.Config, now time.Time, facts []destFacts, runs []stor
 			cell := weekCell{Day: w.Days[i]}
 			switch {
 			case active == string(status.Running):
-				cell.Chip = chip{"run", "run", "Runs Now"}
+				cell.Chip = chip{"run", "run", "Running Now"}
 			case active == string(status.Queued):
-				cell.Chip = chip{"run", "run", "Waits"}
+				cell.Chip = chip{"run", "run", "Waiting"}
 			case rank >= 0:
 				cell.Chip = worst
 			case d.Before(today):

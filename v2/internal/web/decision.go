@@ -57,7 +57,7 @@ func PrepareDecision(ctx context.Context, d Deps, r DecisionRequest) (PreparedDe
 		if src == nil {
 			return PreparedDecision{}, fmt.Errorf("%w: no target block for %s to adopt", ErrStale, r.Target)
 		}
-		action, seen, err := runner.AdoptParams(src.DetailJSON)
+		action, _, err := runner.AdoptParams(src.DetailJSON)
 		if err != nil {
 			return PreparedDecision{}, err
 		}
@@ -68,11 +68,11 @@ func PrepareDecision(ctx context.Context, d Deps, r DecisionRequest) (PreparedDe
 		if action == "write" {
 			return PreparedDecision{Summary: fmt.Sprintf(
 				"Use %s%s as the destination from now on. The next backup copies your files there. This can take several nights. "+
-					"AAM Backup does not delete your older backup. Approve this only if you expect a new destination.", destName(r.Target), where)}, nil
+					"AAM Backup does not delete your older backup. Press the button only if you expect a new destination.", destName(r.Target), where)}, nil
 		}
 		return PreparedDecision{Summary: fmt.Sprintf(
 			"Use %s%s as the destination from now on. AAM Backup found an earlier backup there. The next backup updates it to match "+
-				"your source folder. Approve this only if you expect this destination. (Backup marker %s)", destName(r.Target), where, seen)}, nil
+				"your source folder. Press the button only if you expect this destination.", destName(r.Target), where)}, nil
 
 	case runner.KindRetireFolder:
 		if err := runner.CheckPrevFY(r.FY, now); err != nil {

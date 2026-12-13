@@ -510,7 +510,7 @@ func TestSET704_ValidationError(t *testing.T) {
 	var want string
 	for _, p := range config.Validate(bad, config.DefaultEnv()) {
 		if p.Key == "cloud.max_hours" && p.Severity == config.SevError {
-			want = settingsFieldWords(p.Key, p.Msg) // the field label, not the raw key (UI-L6)
+			want = settingsFieldWords(p.Key, plainProblem(p)) // the field label, not the raw key (UI-L6)
 		}
 	}
 	if want == "" {
@@ -1022,7 +1022,7 @@ func TestWEB862_RunDetail(t *testing.T) {
 	body := rec.Body.String()
 	vars := map[string]string{}
 	notify.FillVars(vars, code, e.cur, "cloud", "", nil)
-	f := faults.Render(code, vars)
+	f := faults.RenderFor(code, vars, faults.SurfaceWeb)
 	for _, want := range append([]string{f.Title, f.What, f.Risk, "Ledger 2026.xlsx", "Cash Book.xls"}, f.Steps...) {
 		if want != "" && !strings.Contains(body, want) {
 			t.Errorf("run detail lacks %q", want)

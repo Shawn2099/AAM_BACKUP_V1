@@ -19,17 +19,17 @@
 <div class="dash-act-head"><p class="dash-scope">NAS · FY26-27 · Since 17 Nov</p></div>
 <h3>The NAS did not start</h3>
 <div class="dash-pair">
-<p class="dash-box"><strong>What Happened:</strong> AAM Backup sent the wake-up signal (Wake-on-LAN) to the NAS. The NAS did not start in 15 minutes.</p>
-<p class="dash-box"><strong>Is Data At Risk?</strong> Your backup on the NAS is safe. The NAS does not yet have the changes that you made after 16 Nov 2026 20:00.</p>
+<p class="dash-box"><strong>What Happened:</strong> AAM Backup tried to turn on the NAS with Wake-on-LAN. The NAS did not start.</p>
+<p class="dash-box"><strong>Is Your Data At Risk?</strong> Your backup on the NAS is safe. The NAS does not yet have the changes that you made after 16 Nov 2026 20:00.</p>
 </div>
 <ol class="dash-steps">
 <li><strong aria-hidden="true">Step 1:</strong> Turn on the NAS by hand. Then press Run Backup Now.</li>
-<li><strong aria-hidden="true">Step 2:</strong> Tell support that the automatic wake-up must be checked.</li>
+<li><strong aria-hidden="true">Step 2:</strong> Contact support. The automatic wake-up must be checked.</li>
 </ol>
 <div class="dash-act-foot dash-code"><span>Need help? Contact Support.</span> <span>Fault Code AAM-NAS-02</span><form method="post" action="/actions/close" class="inline dash-close"><input type="hidden" name="key" value="run_failed|nas|FY26-27|AAM-NAS-02|"><button type="submit" class="btn-secondary">Close</button></form></div>
 </article>
 <a class="dash-row" href="/status?open=p2-cloud-#open-item"><span class="status-chip warn">Your Decision</span><span class="dash-row-title">New empty destination</span><span class="dash-row-scope">Cloud</span><span class="dash-row-show">Show</span></a>
-<a class="dash-row" href="/status?open=p5-nas-fy25-26#open-item"><span class="status-chip warn">Your Decision</span><span class="dash-row-title">The final backup of FY25-26 never worked</span><span class="dash-row-scope">NAS · FY25-26</span><span class="dash-row-show">Show</span></a>
+<a class="dash-row" href="/status?open=p5-nas-fy25-26#open-item"><span class="status-chip warn">Your Decision</span><span class="dash-row-title">The final backup of FY25-26 did not succeed</span><span class="dash-row-scope">NAS · FY25-26</span><span class="dash-row-show">Show</span></a>
 <a class="dash-row" href="/status?open=p7-nas-fy26-27#open-item"><span class="status-chip warn">Note</span><span class="dash-row-title">AAM Backup did not back up some files for 3 or more nights</span><span class="dash-row-scope">NAS · FY26-27</span><span class="dash-row-show">Show</span></a>
 </section>
 <section class="dash-map" aria-label="Where your files go">
@@ -76,8 +76,8 @@
 <div><dt>Next Backup</dt><dd>18 Nov, 20:00</dd></div>
 </dl>
 <ul class="rows">
-<li class="row red"><span class="row-label">FY26-27 (This Year)</span>: <span class="row-text">Not backed up for 37 h</span><span class="row-age">Last backup 37 h ago (a backup runs every 24 h)</span> <span class="status-chip bad"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Failed</span></li>
-<li class="row red"><span class="row-label">FY25-26 (Last Year)</span>: <span class="row-text">The final backup of FY25-26 never worked. You must decide what to do.</span> <span class="status-chip "><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 12h12"/></svg>Not Backed Up Yet</span></li>
+<li class="row red"><span class="row-label">FY26-27 (This Year)</span>: <span class="row-text">Not backed up for 37 hours</span><span class="row-age">Last backup 37 hours ago (AAM Backup backs up every 24 hours)</span> <span class="status-chip bad"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Failed</span></li>
+<li class="row red"><span class="row-label">FY25-26 (Last Year)</span>: <span class="row-text">The final backup of FY25-26 did not succeed. You must decide what to do.</span> <span class="status-chip "><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 12h12"/></svg>Not Backed Up Yet</span></li>
 </ul>
 <div class="dash-card-foot">
 <details>
@@ -115,7 +115,7 @@
 <div><dt>Next Backup</dt><dd>18 Nov, 18:00</dd></div>
 </dl>
 <ul class="rows">
-<li class="row red"><span class="row-label">FY26-27 (This Year)</span>: <span class="row-text">Open problem: New empty destination (the cloud)</span><span class="row-age">Last backup 15 h ago (a backup runs every 24 h)</span></li>
+<li class="row red"><span class="row-label">FY26-27 (This Year)</span>: <span class="row-text">Open problem: New empty destination (the cloud)</span><span class="row-age">Last backup 15 hours ago (AAM Backup backs up every 24 hours)</span></li>
 </ul>
 <div class="dash-card-foot">
 <details>
@@ -177,11 +177,11 @@
 <section class="card" aria-labelledby="recent-title">
 <div class="page-head">
 <h2 id="recent-title">Last Backups &amp; Weekly Check</h2>
-<a class="dash-all" href="/runs">See All Backups</a>
+<a class="dash-all" href="/runs">Backup History</a>
 </div>
 <ul class="dash-recent">
 <li><span class="dash-mark bad"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="sr-only">Failed</span></span><a href="/runs/6"><strong>NAS · FY26-27</strong> — Failed · Took 1 h</a><span class="dash-when">17 Nov, 20:00</span></li>
-<li><span class="dash-mark bad"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="sr-only">Failed</span></span><a href="/runs/7"><strong>Cloud</strong> — Stopped for safety: you must decide · Took 1 h</a><span class="dash-when">17 Nov, 18:00</span></li>
+<li><span class="dash-mark bad"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="sr-only">Failed</span></span><a href="/runs/7"><strong>Cloud</strong> — Stopped to protect your files · Took 1 h</a><span class="dash-when">17 Nov, 18:00</span></li>
 <li><span class="dash-mark ok"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="sr-only">Safe</span></span><a href="/runs/5"><strong>Cloud · FY26-27</strong> — Completed · Took 1 h</a><span class="dash-when">17 Nov, 18:00</span></li>
 </ul>
 </section>
@@ -190,7 +190,7 @@
 <ul>
 <li><form method="post" action="/report-email/weekly"><button type="submit" class="btn-link">Email Weekly Report <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M13 4h7v7M20 4l-9 9M10 5H5v14h14v-5"/></svg></button></form></li>
 <li><button type="button" class="btn-link" disabled>Email Monthly Report <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M13 4h7v7M20 4l-9 9M10 5H5v14h14v-5"/></svg></button></li>
-<li><a class="btn-link" href="/reports/weekly/2026-11-16.pdf" title="2026-11-09..2026-11-15">Download Weekly Report <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14"/></svg></a></li>
+<li><a class="btn-link" href="/reports/weekly/2026-11-16.pdf" title="9 Nov to 15 Nov 2026">Download Weekly Report <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14"/></svg></a></li>
 <li><button type="button" class="btn-link" disabled>Download Monthly Report <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14"/></svg></button>
 <span class="muted">You can get this report after the first complete month.</span></li>
 </ul>

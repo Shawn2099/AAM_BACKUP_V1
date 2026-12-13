@@ -32,7 +32,7 @@ import (
 // ---- WEB-425: P6 and P6b (17 s6.7.3) ---------------------------------------
 
 // TestWEB425_P6Prompt is spec WEB-425. An open retired_changed incident on the previous FY gives P6: the
-// button "Back Up This FY Folder For 7 More Days" (extend_final, from_run_id 0). The same incident on an FY older
+// button "Try For 7 More Days" (extend_final, from_run_id 0). The same incident on an FY older
 // than the previous one gives P6b: the support sentence and no button.
 func TestWEB425_P6Prompt(t *testing.T) {
 	t.Run("previous FY gives P6 with the extend button", func(t *testing.T) {
@@ -40,7 +40,7 @@ func TestWEB425_P6Prompt(t *testing.T) {
 		attIncident(t, env, attInc("retired_changed", "WARNING", "AAM-FY-02", "cloud", attFY25, ""))
 		p := attPrompt(t, BuildPrompts(attPromptIn(t, env, vwNow)), "P6", "cloud", attFY25)
 		attWantButtons(t, p.Buttons,
-			Button{Text: "Back Up This FY Folder For 7 More Days", Kind: "extend_final", Target: "cloud", FY: attFY25})
+			Button{Text: "Try For 7 More Days", Kind: "extend_final", Target: "cloud", FY: attFY25})
 		if !strings.Contains(attText(p), "changed after") {
 			t.Errorf("P6 lines = %q, want the sentence \"Files in ... changed after ...\"", p.Lines)
 		}
@@ -52,7 +52,7 @@ func TestWEB425_P6Prompt(t *testing.T) {
 		attIncident(t, env, attInc("retired_changed", "WARNING", "AAM-FY-02", "cloud", older, ""))
 		p := attPrompt(t, BuildPrompts(attPromptIn(t, env, vwNow)), "P6b", "cloud", older)
 		attNoButtons(t, p)
-		if !strings.Contains(attText(p), "This year is older than last year") || !strings.Contains(attText(p), "Call support.") {
+		if !strings.Contains(attText(p), "This year is older than last year") || !strings.Contains(attText(p), "Contact support.") {
 			t.Errorf("P6b lines = %q, want the support sentence of 17 s6.7.3", p.Lines)
 		}
 	})

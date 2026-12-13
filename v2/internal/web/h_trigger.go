@@ -27,7 +27,7 @@ func triggerHandler(d ServerDeps) http.Handler {
 				Title:    "Page Not Found",
 				Lines:    []string{"There is no page at this address."},
 				LinkHref: "/status",
-				LinkText: "Go To Dashboard",
+				LinkText: "Back To Dashboard",
 			})
 			return
 		}
@@ -37,12 +37,12 @@ func triggerHandler(d ServerDeps) http.Handler {
 			return
 		}
 		if err := r.ParseForm(); err != nil {
-			writeTriggerRefused(w, "AAM Backup could not read the form. Reload the status page. Then try again.")
+			writeTriggerRefused(w, "AAM Backup could not read the form. Reload the dashboard. Then try again.")
 			return
 		}
 		target := r.PostForm.Get("target")
 		if !triggerAllowed(d, cfg, job, target) {
-			writeTriggerRefused(w, "The form does not match a destination of this server. Reload the status page. Then try again.")
+			writeTriggerRefused(w, "The form does not match a destination of this server. Reload the dashboard. Then try again.")
 			return
 		}
 		// The actor says which role started the run, so the history never names an Admin for a User's run.
@@ -52,7 +52,7 @@ func triggerHandler(d ServerDeps) http.Handler {
 		case errors.Is(err, runner.ErrBusy):
 			writeMessage(w, message{
 				Code:     http.StatusConflict,
-				Title:    "AAM Backup did not start the run",
+				Title:    "AAM Backup did not start the backup",
 				Lines:    []string{triggerBusyLine(job, target), "AAM Backup did not start it again."},
 				LinkHref: "/status",
 				LinkText: "Back To Dashboard",

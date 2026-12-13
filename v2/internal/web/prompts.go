@@ -42,7 +42,7 @@ type Prompt struct {
 	Buttons []Button
 	Fault   string // the fault code that What and Risk come from
 	What    string // What Happened
-	Risk    string // Is Data At Risk?
+	Risk    string // Is Your Data At Risk?
 }
 
 // PromptInput is the snapshot the prompts are built from.
@@ -103,7 +103,7 @@ func offPrompts(in PromptInput) []Prompt {
 			Code: "P8", Target: target,
 			Heading: capFirst(destName(target)) + " is turned off. Close its open problems?",
 			Lines:   append([]string{OffSinceText(since) + ". These problems are still open:"}, lines...),
-			Steps:   []string{"If you turned it off on purpose, approve the closing of these problems. Until then they stay open."},
+			Steps:   []string{"If you turned it off on purpose, press Close These Problems. Until then they stay open."},
 			Buttons: []Button{{Text: "Close These Problems", Kind: runner.KindCloseOffFaults, Target: target}},
 		}
 		var codes []string
@@ -124,7 +124,7 @@ func offPrompts(in PromptInput) []Prompt {
 // withFacts gives a prompt the What Happened and Is Data At Risk texts of its fault.
 func withFacts(p Prompt, code string, vars map[string]string) Prompt {
 	if _, ok := faults.Lookup(code); ok {
-		r := faults.Render(code, vars)
+		r := faults.RenderFor(code, vars, faults.SurfaceWeb)
 		p.Fault, p.What, p.Risk = code, capFirst(r.What), capFirst(r.Risk)
 	}
 	return p
@@ -220,7 +220,7 @@ func retirePrompts(in PromptInput, inc store.Incident, prev fy.FY) []Prompt {
 		return nil
 	}
 	p.Code = "P4"
-	extra := map[string]string{}
+	extra := map[string]string{"retire_button": "yes"}
 	if row.DestFiles != nil {
 		p.Lines = append(p.Lines, fmt.Sprintf("Files in the backup: %d", *row.DestFiles))
 		extra["count"] = fmt.Sprint(*row.DestFiles)
@@ -246,12 +246,12 @@ func changedPrompts(in PromptInput, inc store.Incident, prev fy.FY) []Prompt {
 		p.Lines = []string{fmt.Sprintf("Files in %s changed after %s.", folderOf(in, inc.Target, inc.FY), when)}
 		p.Steps = renderSteps(inc.FaultCode, in, inc.Target, inc.FY, map[string]string{"retired_at": when})
 		p.Buttons = []Button{{
-			Text: "Back Up This FY Folder For 7 More Days", Kind: runner.KindExtendFinal, Target: inc.Target, FY: inc.FY,
+			Text: "Try For 7 More Days", Kind: runner.KindExtendFinal, Target: inc.Target, FY: inc.FY,
 		}}
 		return []Prompt{p}
 	case olderFY(inc.FY, prev):
 		p.Code = "P6b"
-		p.Lines = []string{"This year is older than last year. AAM Backup cannot back it up again by itself. Call support."}
+		p.Lines = []string{"This year is older than last year. AAM Backup cannot back it up again by itself. Contact support."}
 		return []Prompt{p}
 	}
 	return nil
@@ -295,7 +295,7 @@ func heldPrompts(in PromptInput, prev fy.FY) []Prompt {
 		}
 		p := Prompt{
 			Code: "P5", Target: target, FY: name,
-			Heading: "The final backup of " + name + " never worked",
+			Heading: "The final backup of " + name + " did not succeed",
 		}
 		if dl := in.Settings[store.KeyFinalDeadline(target, name)]; dl != "" {
 			p.Lines = append(p.Lines, "Deadline for the final backup: "+humanDate(dl))
@@ -339,9 +339,9 @@ func DoneMessage(done string) string {
 	case runner.KindCloseOffFaults:
 		return "Saved. The open problems of the turned-off destination are closed."
 	case "run_now":
-		return "AAM Backup started the backup."
+		return "AAM Backup put the backup in the queue. It starts in about 1 minute, or after the backup that runs now ends. Backup History shows the result."
 	case "verify_now":
-		return "AAM Backup started the weekly check."
+		return "AAM Backup put the weekly check in the queue. It starts in about 1 minute, or after the backup that runs now ends."
 	}
 	return ""
 }
@@ -372,11 +372,11 @@ func DoneMessageFor(done, target, fyName string) string {
 		}
 	case "run_now":
 		if where != "" {
-			return "AAM Backup started the backup to " + where + "."
+			return "AAM Backup put the backup to " + where + " in the queue. It starts in about 1 minute, or after the backup that runs now ends. Backup History shows the result."
 		}
 	case "verify_now":
 		if where != "" {
-			return "AAM Backup started the weekly check of " + where + "."
+			return "AAM Backup put the weekly check of " + where + " in the queue. It starts in about 1 minute, or after the backup that runs now ends."
 		}
 	}
 	return DoneMessage(done)
@@ -429,7 +429,7 @@ func renderSteps(code string, in PromptInput, target, fyName string, extra map[s
 	for k, v := range extra {
 		vars[k] = v
 	}
-	return faults.Render(code, vars).Steps
+	return faults.RenderFor(code, vars, faults.SurfaceWeb).Steps
 }
 
 // folderOf is the source folder of a FY: "<source.path>\<fy>", or the FY name alone when the path is unknown.

@@ -31,7 +31,7 @@
 <h3>{{.Heading}}</h3>
 {{if or .What .Risk}}<div class="dash-pair">
 {{if .What}}<p class="dash-box"><strong>What Happened:</strong> {{.What}}</p>
-{{end}}{{if .Risk}}<p class="dash-box"><strong>Is Data At Risk?</strong> {{.Risk}}</p>
+{{end}}{{if .Risk}}<p class="dash-box"><strong>Is Your Data At Risk?</strong> {{.Risk}}</p>
 {{end}}</div>
 {{end}}{{if .Lines}}<div class="dash-box">
 {{range .Lines}}<p>{{.}}</p>
@@ -55,7 +55,7 @@
 <h3>{{.Title}}</h3>
 {{if or .What .Risk}}<div class="dash-pair">
 {{if .What}}<p class="dash-box"><strong>What Happened:</strong> {{.What}}</p>
-{{end}}{{if .Risk}}<p class="dash-box"><strong>Is Data At Risk?</strong> {{.Risk}}</p>
+{{end}}{{if .Risk}}<p class="dash-box"><strong>Is Your Data At Risk?</strong> {{.Risk}}</p>
 {{end}}</div>
 {{end}}{{if .Steps}}<ol class="dash-steps">
 {{range .Numbered}}<li><strong aria-hidden="true">Step {{.N}}:</strong> {{.Text}}</li>
@@ -64,7 +64,7 @@
 </article>
 {{end}}{{else}}<a class="dash-row" href="/status?open={{.Key}}#open-item"><span class="status-chip {{.Chip}}">{{.Tag}}</span><span class="dash-row-title">{{.Title}}</span>{{if .Scope}}<span class="dash-row-scope">{{.Scope}}</span>{{end}}<span class="dash-row-show">Show</span></a>
 {{end}}{{end}}</section>
-{{end}}{{if .Closed}}<p class="dash-closed">Closed items: {{.Closed}}. Each one comes back if the problem is still there after the next backup.</p>
+{{end}}{{if .Closed}}<p class="dash-closed">Closed items: {{.Closed}}. Each one comes back after the next backup or after 24 hours if the problem is still there.</p>
 {{end}}{{if .Progress}}<section class="card" aria-labelledby="progress-title">
 <h2 id="progress-title">Running Now</h2>
 <ul class="dash-progress">
@@ -118,7 +118,7 @@
 <details>
 <summary>More Details {{template "dash-svg" "down"}}</summary>
 <div class="dash-more">
-{{if not .ShowRows}}{{template "dash-rows" .}}{{end}}<p>{{if .Check}}Last Weekly Check: {{.Check}}{{else}}No weekly check yet.{{end}}</p>
+{{if not .ShowRows}}{{template "dash-rows" .}}{{end}}<p>{{if .Check}}Last Weekly Check · {{.Check}}{{else}}No weekly check yet.{{end}}</p>
 </div>
 </details>
 {{if or .Backup .Verify}}<div class="actions">
@@ -164,7 +164,7 @@
 <section class="card" aria-labelledby="recent-title">
 <div class="page-head">
 <h2 id="recent-title">Last Backups &amp; Weekly Check</h2>
-<a class="dash-all" href="/runs">See All Backups</a>
+<a class="dash-all" href="/runs">Backup History</a>
 </div>
 {{if .Recent}}<ul class="dash-recent">
 {{range .Recent}}<li><span class="dash-mark {{.Chip.Tone}}">{{template "dash-icon" .Chip.Icon}}<span class="sr-only">{{.Chip.Word}}</span></span><a href="{{.Href}}"><strong>{{.Who}}</strong> — {{.Text}}</a><span class="dash-when">{{.When}}</span></li>

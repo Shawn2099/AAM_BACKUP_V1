@@ -2,7 +2,7 @@ package web
 
 // UI-M1 (UI flow findings 2026-12-04): GET /reports/monthly/2026-11.html on an install of 2026-12-04 answered an
 // "AT RISK, AAM-RPT-01 No backups recorded" report whose "Last good backup" was 2026-12-04. The page now renders
-// it as "NOT INSTALLED YET" without the AT RISK badge or the AAM-RPT-01 line, and the last good backup is the
+// it as "Not Set Up Yet" without the AT RISK badge or the AAM-RPT-01 line, and the last good backup is the
 // newest one scheduled inside the period ("never" here).
 
 import (
@@ -27,7 +27,7 @@ func TestUIM1_ReportBeforeInstallIsNotInstalled(t *testing.T) {
 		rec := rpmGet(t, e, hdViewer, path)
 		rpmWantStatus(t, rec, path, http.StatusOK)
 		body := rec.Body.String()
-		if !strings.Contains(body, "NOT INSTALLED YET") || !strings.Contains(body, "AAM Backup was not installed in this period") {
+		if !strings.Contains(body, "Not Set Up Yet") || !strings.Contains(body, "AAM Backup was not installed in this period") {
 			t.Errorf("%s: body lacks the not-installed badge and line", path)
 		}
 		for _, bad := range []string{"AT RISK", "AAM-RPT-01", "2026-12-04 23:26"} {
