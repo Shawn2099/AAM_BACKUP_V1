@@ -48,7 +48,7 @@ type settingsRecorder struct {
 func (r settingsRecorder) RecordConfigChange(ctx context.Context, rc config.ConfigChangeRecord) error {
 	changes := make([]store.Change, 0, len(rc.Diff))
 	for _, c := range rc.Diff {
-		changes = append(changes, store.Change{Key: c.Key, OldValue: c.Old, NewValue: c.New})
+		changes = append(changes, store.Change{Key: c.Key, OldValue: config.ReduceForLog(c.Key, c.Old), NewValue: config.ReduceForLog(c.Key, c.New)})
 	}
 	jobs := make([]store.JobTarget, 0, len(rc.ScheduleJobs))
 	for _, jt := range rc.ScheduleJobs {

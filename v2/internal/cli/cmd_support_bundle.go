@@ -67,6 +67,7 @@ func cmdSupportBundle(env Env, args []string) int {
 		Secrets:       func() (map[string]string, error) { return supportSecrets(env.Paths) },
 		Store:         func(ctx context.Context) (*store.DB, error) { return supportStore(ctx, env) },
 		RcloneVersion: doc.rcloneVersion,
+		EventLog:      winsys.ReadEventLog,
 		Log:           logger,
 	}
 

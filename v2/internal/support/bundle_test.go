@@ -132,11 +132,16 @@ func runStart(i int) time.Time {
 
 // seedRuns inserts n runs (ids returned oldest first). Each run gets a run folder holding run.jsonl = payload.
 func (f *fixture) seedRuns(n int, payload []byte) []int64 {
+	return f.seedRunsAt(n, payload, runStart)
+}
+
+// seedRunsAt is seedRuns with the start time of run i (1-based) chosen by startOf.
+func (f *fixture) seedRunsAt(n int, payload []byte, startOf func(i int) time.Time) []int64 {
 	f.t.Helper()
 	ctx := context.Background()
 	var ids []int64
 	for i := 1; i <= n; i++ {
-		start := runStart(i)
+		start := startOf(i)
 		var id int64
 		err := f.env.DB.Write(ctx, func(tx *store.Tx) error {
 			var err error
@@ -385,7 +390,14 @@ func TestSUP001_FullBundleEntriesLogWindowAndRunFolders(t *testing.T) {
 	f.writeAppLog("watchdog", 0, []byte("{\"msg\":\"watchdog tick\"}\n"))
 	f.setSetting("admin_hash", testAdminHash)
 	f.setSetting("viewer_hash", testViewerHash)
-	ids := f.seedRuns(15, []byte("{\"event\":\"run\"}\n"))
+	// Runs 1..5 are on five different older days, runs 6..15 on the test day. The newest 3 run days are the test
+	// day and the days of runs 5 and 4 (F27): 10 + 2 folders; runs 1..3 are left out.
+	ids := f.seedRunsAt(15, []byte("{\"event\":\"run\"}\n"), func(i int) time.Time {
+		if i <= 5 {
+			return runStart(i).AddDate(0, 0, -(20 - i))
+		}
+		return runStart(i)
+	})
 
 	path, err := Build(context.Background(), f.baseEnv(), Options{})
 	if err != nil {
@@ -419,17 +431,17 @@ func TestSUP001_FullBundleEntriesLogWindowAndRunFolders(t *testing.T) {
 	}
 
 	leaves := runFolderLeaves(b)
-	if len(leaves) != supBundleRunFolders {
-		t.Errorf("run folders in bundle = %d, want %d", len(leaves), supBundleRunFolders)
+	if len(leaves) != supBundleRunFolders+2 {
+		t.Errorf("run folders in bundle = %d, want %d", len(leaves), supBundleRunFolders+2)
 	}
-	for _, id := range ids[len(ids)-supBundleRunFolders:] {
+	for _, id := range ids[3:] {
 		if !hasLeafForID(leaves, id) {
-			t.Errorf("newest run %d folder missing from bundle", id)
+			t.Errorf("run %d folder missing from bundle", id)
 		}
 	}
-	for _, id := range ids[:len(ids)-supBundleRunFolders] {
+	for _, id := range ids[:3] {
 		if hasLeafForID(leaves, id) {
-			t.Errorf("old run %d folder included; only the newest %d should be", id, supBundleRunFolders)
+			t.Errorf("old run %d folder included; its day is not one of the newest 3 run days", id)
 		}
 	}
 }

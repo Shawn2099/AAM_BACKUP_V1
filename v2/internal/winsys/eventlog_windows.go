@@ -3,7 +3,10 @@
 package winsys
 
 import (
+	"context"
 	"fmt"
+	"strings"
+	"time"
 
 	"golang.org/x/sys/windows/svc/eventlog"
 )
@@ -53,3 +56,23 @@ func (EventLogAdapter) Warning(id int, msg string) error { return EventLog(id, "
 
 // Error writes an Error Event Log entry.
 func (EventLogAdapter) Error(id int, msg string) error { return EventLog(id, "ERROR", msg) }
+
+// ReadEventLog returns the newest max Application Event Log entries of the AAM source (newest first) as text,
+// for the support bundle. It only reads: wevtutil qe. An error names why the entries could not be read.
+func ReadEventLog(ctx context.Context, max int) (string, error) {
+	if max <= 0 {
+		max = 200
+	}
+	q := fmt.Sprintf("*[System[Provider[@Name='%s']]]", EventSource)
+	res := RunSystemTool(ctx, "wevtutil", []string{"qe", "Application", "/q:" + q, fmt.Sprintf("/c:%d", max), "/rd:true", "/f:text"}, 45*time.Second)
+	if res.SpawnErr != nil {
+		return "", res.SpawnErr
+	}
+	if res.TimedOut {
+		return "", fmt.Errorf("wevtutil: no answer in time")
+	}
+	if res.Exit != 0 {
+		return "", fmt.Errorf("wevtutil exit %d: %s", res.Exit, strings.TrimSpace(res.Stderr))
+	}
+	return res.Stdout, nil
+}

@@ -315,3 +315,17 @@ func scanIncident(s interface{ Scan(dest ...any) error }) (Incident, error) {
 	inc.RootMessageID = nullStrPtr(rootMsgID)
 	return inc, nil
 }
+
+// IncidentsSince returns the incidents that were opened or closed at or after since, and every open one, oldest
+// first. It is a read for the support bundle (F1).
+func (d *DB) IncidentsSince(ctx context.Context, since time.Time) ([]Incident, error) {
+	ts := buildinfo.TS(since)
+	rows, err := d.r.QueryContext(ctx, `
+		SELECT `+incidentCols+`
+		FROM incidents WHERE closed_at IS NULL OR closed_at >= ? OR opened_at >= ? ORDER BY opened_at`, ts, ts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanIncidents(rows)
+}

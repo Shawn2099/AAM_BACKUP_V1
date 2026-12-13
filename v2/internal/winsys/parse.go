@@ -50,6 +50,7 @@ var systemTools = map[string]string{
 	"vssadmin":    `vssadmin.exe`,
 	"powershell":  `WindowsPowerShell\v1.0\powershell.exe`,
 	"w32tm":       `w32tm.exe`, // read-only status query (timesvc.go)
+	"wevtutil":    `wevtutil.exe`, // read-only query of the AAM Event Log entries (support bundle, F1)
 }
 
 // AllowedTool reports whether name is in the RunSystemTool allow-list.

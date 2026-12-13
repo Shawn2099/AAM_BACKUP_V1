@@ -185,3 +185,6 @@ func RunElevated(string, []string) error { return errNotWindows }
 
 // NotifyConsoleClose is the non-Windows stand-in: nothing is ever delivered, stop is a no-op.
 func NotifyConsoleClose(func()) (stop func()) { return func() {} }
+
+// ReadEventLog has no Event Log off Windows.
+func ReadEventLog(context.Context, int) (string, error) { return "", errNotWindows }

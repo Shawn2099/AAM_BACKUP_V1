@@ -125,3 +125,35 @@ func (d *DB) SkippedPaths(ctx context.Context, target, fy string) ([]SkippedPath
 	}
 	return out, rows.Err()
 }
+
+// AllSkippedPaths lists every skipped-path row of every target and year, newest night first. It is a read for the
+// support bundle (F1); limit caps the rows (0 = 2000).
+func (d *DB) AllSkippedPaths(ctx context.Context, limit int) ([]SkippedPath, error) {
+	if limit <= 0 {
+		limit = 2000
+	}
+	rows, err := d.r.QueryContext(ctx, `SELECT target, fy, path, kind, msg, first_night, last_night, nights, streak, first_run_id, last_run_id
+		FROM skipped_paths ORDER BY last_night DESC, path_key LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []SkippedPath
+	for rows.Next() {
+		var s SkippedPath
+		var first, last sql.NullInt64
+		if err := rows.Scan(&s.Target, &s.FY, &s.Path, &s.Kind, &s.Msg, &s.FirstNight, &s.LastNight, &s.Nights, &s.Streak, &first, &last); err != nil {
+			return nil, err
+		}
+		if first.Valid {
+			v := first.Int64
+			s.FirstRunID = &v
+		}
+		if last.Valid {
+			v := last.Int64
+			s.LastRunID = &v
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}

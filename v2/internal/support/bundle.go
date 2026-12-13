@@ -24,6 +24,7 @@ import (
 
 	"aam/internal/applog"
 	"aam/internal/buildinfo"
+	"aam/internal/config"
 	"aam/internal/doctor"
 	"aam/internal/paths"
 	"aam/internal/rclone"
@@ -35,8 +36,20 @@ import (
 const (
 	// SupportBundleDays is the number of IST days, today included, whose app and watchdog logs are bundled.
 	SupportBundleDays = 7
-	// SupportBundleRunFolders is the number of newest run folders bundled.
+	// SupportBundleRunFolders is the least number of newest run folders bundled (F27).
 	SupportBundleRunFolders = 10
+	// SupportBundleRunDays: every run folder of the newest this many run days is bundled, even past
+	// SupportBundleRunFolders, so a night with three year passes and two destinations is whole (F27).
+	SupportBundleRunDays = 3
+	// SupportBundleTraceTail is the most bytes kept from one flow-trace day (F1).
+	SupportBundleTraceTail = 1 << 20
+	// supportNotifRows, supportAuditRows and supportChangeRows are the newest rows of the history tables.
+	supportNotifRows  = 500
+	supportAuditRows  = 500
+	supportChangeRows = 200
+	// supportIncidentDays is how far back incidents_recent.json goes.
+	supportIncidentDays = 30
+	supportEventLogRows = 200
 	// SupportBundleMaxBytes caps the sum of entry sizes after redaction (spec 24 s6 step 5).
 	SupportBundleMaxBytes = 25 << 20
 	// SupportBundleFileTail is the most bytes kept from one oversized file (spec 24 s6 step 5).
@@ -44,7 +57,8 @@ const (
 )
 
 const (
-	supportRunRows       = 200 // runs_recent.json rows; also the window searched for run folders
+	supportRunRows       = 200 // runs_recent.json rows
+	supportRunFolderRows = 600 // the window of run rows searched for run folders (3 days of 3 passes x 2 destinations fit)
 	supportRcloneTimeout = 30 * time.Second
 	supportDoctorTimeout = 2 * time.Minute
 	supportMinNeedle     = 8 // shorter secret values are not scrubbed (too many false hits)
@@ -60,6 +74,8 @@ var secretKeyWords = []string{"password", "passwd", "secret", "token", "session_
 
 var (
 	logNameRe      = regexp.MustCompile(`^(aam|watchdog)-(\d{4}-\d{2}-\d{2})\.jsonl$`)
+	traceNameRe    = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})\.jsonl$`)
+	crashNameRe    = regexp.MustCompile(`^crash-(\d{4}-\d{2}-\d{2})-\d{6}-\d+\.txt$`)
 	dayDirRe       = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 	healthcheckRe  = regexp.MustCompile(`^(\s*healthcheck_url\s*=\s*)(["'])(https?://[^/"'\s]+)[^"']*(["'])`)
 	pemBlockRe     = regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----`)
@@ -85,7 +101,9 @@ type Env struct {
 	Secrets       func() (map[string]string, error)
 	Store         func(ctx context.Context) (*store.DB, error)
 	RcloneVersion func(ctx context.Context) (string, error)
-	Log           *slog.Logger
+	// EventLog returns the newest AAM Application Event Log entries as text (winsys.ReadEventLog). Nil: noted.
+	EventLog func(ctx context.Context, max int) (string, error)
+	Log      *slog.Logger
 }
 
 // gcsKeyFile holds the fields of a service-account key that Build needs (client_email is shown, the rest scrubbed).
@@ -231,9 +249,14 @@ func writeContent(ctx context.Context, w *bundleWriter, e Env, now time.Time, db
 			}
 			w.addDetailJSON("incidents_open.json", incidents, names)
 		}
+		addHistory(ctx, w, db, now)
 	} else {
-		w.note("runs_recent.json, incidents_open.json: not included (there is no database)")
+		w.note("runs_recent.json, incidents_open.json, incidents_recent.json, notifications_recent.json, config_changes.json, audit_recent.json, skipped_paths.json: not included (there is no database)")
 	}
+	w.addPlainFile("run/heartbeat", e.Paths.Heartbeat())
+	w.addPlainFile("run/watchdog_state.json", e.Paths.WatchdogState())
+	addEventLog(ctx, w, e.EventLog)
+	w.addTrace(now, e.Paths.TraceDir())
 	w.addLogs(now, e.Paths.LogsDir())
 	folders, note := newestRunFolders(ctx, db, e.Paths.RunLogsDir())
 	if note != "" {
@@ -577,6 +600,8 @@ func (w *bundleWriter) addLogs(now time.Time, dir string) {
 		}
 		w.add(entry, data, false)
 	}
+	// F7: what a Go crash printed (crash-<stamp>.txt), for the same days.
+	w.addDatedFiles(now, dir, "logs/", crashNameRe, SupportBundleFileTail)
 }
 
 // readTail returns the last limit bytes of a file and the file size.
@@ -616,13 +641,13 @@ type runFolder struct {
 func newestRunFolders(ctx context.Context, db *store.DB, runLogsDir string) ([]runFolder, string) {
 	note := ""
 	if db != nil {
-		runs, err := db.ListRuns(ctx, store.RunFilter{Limit: supportRunRows})
+		runs, err := db.ListRuns(ctx, store.RunFilter{Limit: supportRunFolderRows})
 		if err == nil {
+			// Newest first. Every folder of the newest SupportBundleRunDays run days is taken (F27), and at least
+			// SupportBundleRunFolders folders.
 			var out []runFolder
+			days := map[string]bool{}
 			for _, r := range runs {
-				if len(out) == SupportBundleRunFolders {
-					break
-				}
 				if r.RunDir == nil || *r.RunDir == "" {
 					continue
 				}
@@ -630,8 +655,15 @@ func newestRunFolders(ctx context.Context, db *store.DB, runLogsDir string) ([]r
 				if fi, sErr := os.Stat(dir); sErr != nil || !fi.IsDir() {
 					continue
 				}
+				day := filepath.Base(filepath.Dir(dir))
+				if !days[day] && len(days) < SupportBundleRunDays {
+					days[day] = true
+				}
+				if !days[day] && len(out) >= SupportBundleRunFolders {
+					continue
+				}
 				out = append(out, runFolder{
-					prefix: "run_logs/" + filepath.Base(filepath.Dir(dir)) + "/" + filepath.Base(dir),
+					prefix: "run_logs/" + day + "/" + filepath.Base(dir),
 					dir:    dir,
 				})
 			}
@@ -897,4 +929,170 @@ func (s *scrubber) apply(b []byte) []byte {
 		}
 	}
 	return b
+}
+
+// ---------------------------------------------------------------------------
+// history tables, trace, Event Log, small state files (F1)
+// ---------------------------------------------------------------------------
+
+// addHistory adds the tables that record what happened: every mail attempt, the incidents of the last 30 days, the
+// settings history (secret-like values reduced, F21), who did what, and the skipped paths.
+func addHistory(ctx context.Context, w *bundleWriter, db *store.DB, now time.Time) {
+	if notes, err := db.ListNotifications(ctx, supportNotifRows); err != nil {
+		w.note("database: notifications_recent.json is not available: " + err.Error())
+	} else {
+		if notes == nil {
+			notes = []store.Notification{}
+		}
+		w.addJSON("notifications_recent.json", notes)
+	}
+
+	if incs, err := db.IncidentsSince(ctx, now.AddDate(0, 0, -supportIncidentDays)); err != nil {
+		w.note("database: incidents_recent.json is not available: " + err.Error())
+	} else {
+		if incs == nil {
+			incs = []store.Incident{}
+		}
+		names := false
+		for i := range incs {
+			names = names || incs[i].DetailJSON != ""
+			if w.noFileNames && incs[i].DetailJSON != "" {
+				incs[i].DetailJSON = ""
+			}
+		}
+		w.addDetailJSON("incidents_recent.json", incs, names)
+	}
+
+	if chg, err := db.ListConfigChanges(ctx, supportChangeRows); err != nil {
+		w.note("database: config_changes.json is not available: " + err.Error())
+	} else {
+		if chg == nil {
+			chg = []store.ConfigChange{}
+		}
+		for i := range chg {
+			chg[i].DiffJSON = reduceDiffJSON(chg[i].DiffJSON)
+		}
+		w.addJSON("config_changes.json", chg)
+	}
+
+	if aud, err := db.ListAudit(ctx, store.AuditFilter{Limit: supportAuditRows}); err != nil {
+		w.note("database: audit_recent.json is not available: " + err.Error())
+	} else {
+		if aud == nil {
+			aud = []store.AuditEvent{}
+		}
+		names := false
+		for i := range aud {
+			names = names || aud[i].Detail != ""
+			if w.noFileNames && aud[i].Detail != "" {
+				aud[i].Detail = ""
+			}
+		}
+		w.addDetailJSON("audit_recent.json", aud, names)
+	}
+
+	if w.noFileNames {
+		w.events = append(w.events, "skipped_paths.json: skipped: file names")
+	} else if sp, err := db.AllSkippedPaths(ctx, 0); err != nil {
+		w.note("database: skipped_paths.json is not available: " + err.Error())
+	} else {
+		if sp == nil {
+			sp = []store.SkippedPath{}
+		}
+		js, _ := json.MarshalIndent(sp, "", "  ")
+		w.add("skipped_paths.json", append(js, '\n'), len(sp) > 0)
+	}
+}
+
+// reduceDiffJSON reduces the values of secret-like settings in a config_changes diff (the healthcheck URL and the
+// proxy, F21), also in rows stored before the writer reduced them. An unreadable diff is replaced by a marker.
+func reduceDiffJSON(raw string) string {
+	var changes []store.Change
+	if err := json.Unmarshal([]byte(raw), &changes); err != nil {
+		return "<diff not readable: left out>"
+	}
+	for i := range changes {
+		changes[i].OldValue = config.ReduceForLog(changes[i].Key, changes[i].OldValue)
+		changes[i].NewValue = config.ReduceForLog(changes[i].Key, changes[i].NewValue)
+	}
+	b, err := json.Marshal(changes)
+	if err != nil {
+		return "<diff not readable: left out>"
+	}
+	return string(b)
+}
+
+// addPlainFile adds one small state file as it is (secrets are scrubbed by add). A missing file is noted.
+func (w *bundleWriter) addPlainFile(name, path string) {
+	data, err := os.ReadFile(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		w.note(name + ": missing")
+	case err != nil:
+		w.note(name + ": unreadable: " + err.Error())
+	default:
+		w.add(name, data, false)
+	}
+}
+
+func addEventLog(ctx context.Context, w *bundleWriter, fn func(context.Context, int) (string, error)) {
+	if fn == nil {
+		w.note("eventlog.txt: not included (no Event Log reader)")
+		return
+	}
+	txt, err := guard(ctx, supportRcloneTimeout*2, func(c context.Context) (string, error) { return fn(c, supportEventLogRows) })
+	if err != nil {
+		w.note("eventlog.txt: not included: " + err.Error())
+		return
+	}
+	w.add("eventlog.txt", []byte(txt), false)
+}
+
+// addTrace includes the flow trace files of the newest SupportBundleDays IST days, newest first, each cut to its
+// last SupportBundleTraceTail bytes. The trace holds counts and verdicts, not file names.
+func (w *bundleWriter) addTrace(now time.Time, dir string) {
+	w.addDatedFiles(now, dir, "trace/", traceNameRe, SupportBundleTraceTail)
+}
+
+func (w *bundleWriter) addDatedFiles(now time.Time, dir, prefix string, re *regexp.Regexp, tail int64) {
+	listing, err := os.ReadDir(dir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			w.note(prefix + ": folder missing")
+		} else {
+			w.note(prefix + ": " + err.Error())
+		}
+		return
+	}
+	today := now.In(buildinfo.IST())
+	days := map[string]bool{}
+	for back := 0; back < SupportBundleDays; back++ {
+		days[today.AddDate(0, 0, -back).Format("2006-01-02")] = true
+	}
+	var names []string
+	for _, de := range listing {
+		if de.IsDir() {
+			continue
+		}
+		if m := re.FindStringSubmatch(de.Name()); m != nil && days[m[1]] {
+			names = append(names, de.Name())
+		}
+	}
+	sort.Sort(sort.Reverse(sort.StringSlice(names)))
+	for _, n := range names {
+		entry := prefix + n
+		data, size, rErr := readTail(filepath.Join(dir, n), tail)
+		if rErr != nil {
+			w.note(entry + ": unreadable: " + rErr.Error())
+			continue
+		}
+		if size == 0 {
+			continue
+		}
+		if size > tail {
+			data = append([]byte(fmt.Sprintf("...truncated, original size %d bytes\n", size)), data...)
+			w.events = append(w.events, fmt.Sprintf("%s: truncated, original size %d bytes", entry, size))
+		}
+		w.add(entry, data, false)
+	}
 }

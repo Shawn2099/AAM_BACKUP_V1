@@ -75,3 +75,22 @@ func TestLOG108_111_PurgeOlderThan(t *testing.T) {
 		}
 	}
 }
+
+func TestPurgeRemovesOldCrashFiles(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, buildinfo.IST())
+	oldName := "crash-2026-08-01-100000-12.txt"
+	newName := "crash-2026-12-13-100000-12.txt"
+	for _, n := range []string{oldName, newName} {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte("x"), 0o640); err != nil {
+			t.Fatal(err)
+		}
+	}
+	removed, err := runlog.PurgeOlderThan(dir, 90*24*time.Hour, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(removed) != 1 || removed[0] != oldName {
+		t.Fatalf("removed %v, want only %s", removed, oldName)
+	}
+}
