@@ -175,12 +175,12 @@
 <section class="card dash-reports" aria-labelledby="reports-title">
 <h2 id="reports-title">Reports</h2>
 <ul>
-<li><form method="post" action="/report-email/weekly"><button type="submit" class="btn-link">Email Weekly Report {{template "dash-svg" "open"}}</button></form></li>
-<li><form method="post" action="/report-email/monthly"><button type="submit" class="btn-link">Email Monthly Report {{template "dash-svg" "open"}}</button></form></li>
+<li>{{if .Weekly}}<form method="post" action="/report-email/weekly"><button type="submit" class="btn-link">Email Weekly Report {{template "dash-svg" "open"}}</button></form>{{else}}<button type="button" class="btn-link" disabled>Email Weekly Report {{template "dash-svg" "open"}}</button>{{end}}</li>
+<li>{{if .Monthly}}<form method="post" action="/report-email/monthly"><button type="submit" class="btn-link">Email Monthly Report {{template "dash-svg" "open"}}</button></form>{{else}}<button type="button" class="btn-link" disabled>Email Monthly Report {{template "dash-svg" "open"}}</button>{{end}}</li>
 <li>{{with .Weekly}}<a class="btn-link" href="/reports/weekly/{{.ID}}.pdf" title="{{.Label}}">Download Weekly Report {{template "dash-svg" "load"}}</a>{{else}}<button type="button" class="btn-link" disabled>Download Weekly Report {{template "dash-svg" "load"}}</button>
-<span class="muted">You can download this report after the first complete week.</span>{{end}}</li>
+<span class="muted">You can get this report after the first complete week.</span>{{end}}</li>
 <li>{{with .Monthly}}<a class="btn-link" href="/reports/monthly/{{.ID}}.pdf" title="{{.Label}}">Download Monthly Report {{template "dash-svg" "load"}}</a>{{else}}<button type="button" class="btn-link" disabled>Download Monthly Report {{template "dash-svg" "load"}}</button>
-<span class="muted">You can download this report after the first complete month.</span>{{end}}</li>
+<span class="muted">You can get this report after the first complete month.</span>{{end}}</li>
 </ul>
 </section>
 </div>

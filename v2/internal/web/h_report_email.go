@@ -44,6 +44,24 @@ func reportKindOf(r *http.Request) (kind, job string, ok bool) {
 	return kind, kind + "_report", true
 }
 
+// reportReady is the one rule of the report buttons (W9): a report exists for a complete week or month. The
+// dashboard uses it for the Email and the Download button, and POST /report-email/{kind} uses it too.
+func reportReady(kind string, now, installedAt time.Time) bool {
+	weekly, monthly := completedReportPeriods(now, installedAt)
+	if kind == string(report.KindMonthly) {
+		return len(monthly) > 0
+	}
+	return len(weekly) > 0
+}
+
+// reportNotReadyText is the line shown for both report buttons of a kind before the first complete period.
+func reportNotReadyText(kind string) string {
+	if kind == string(report.KindMonthly) {
+		return "You can get this report after the first complete month."
+	}
+	return "You can get this report after the first complete week."
+}
+
 func writeReportMailRefused(w http.ResponseWriter, code int, kind, line string) {
 	writeMessage(w, message{Code: code, Title: "AAM Backup did not send the " + kind + " report",
 		Lines: []string{line}, LinkHref: "/status", LinkText: "Back To Dashboard"})
@@ -69,6 +87,17 @@ func reportEmailPostHandler(d ServerDeps) http.Handler {
 		cfg := configOf(d)
 		if cfg == nil || d.Store == nil || d.Runner == nil {
 			writeMessage(w, programErrorMessage())
+			return
+		}
+		// W9: the email follows the same rule as the download. A report for a complete week or month must exist.
+		raw, _, err := d.Store.GetSetting(r.Context(), store.KeyInstalledAt)
+		if err != nil {
+			log.Error("report_email", "kind", kind, "err", err.Error())
+			writeMessage(w, programErrorMessage())
+			return
+		}
+		if !reportReady(kind, now(), parseInstalledAt(raw)) {
+			writeReportMailRefused(w, http.StatusUnprocessableEntity, kind, reportNotReadyText(kind))
 			return
 		}
 		if len(notify.Recipients(cfg, "reports")) == 0 {
