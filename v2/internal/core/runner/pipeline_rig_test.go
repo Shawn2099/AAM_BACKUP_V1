@@ -274,6 +274,7 @@ type pipeOpts struct {
 	flag       func() string                                                                           // runner.Deps.FlagPurpose (maintenance.flag purpose)
 	source     runner.SourceFS                                                                         // overrides the device-mapped source view
 	traceWrap  func(now func() time.Time) func() time.Time                                             // wraps the flow trace's clock (a hook at each record)
+	log        *slog.Logger // runner.Deps.Log (nil: discarded)
 	audit      func(env *tempenv.Env, cfg *config.Config, targets map[string]target.Target) *audit.Job // the real audit driver (weekly_audit rows)
 }
 
@@ -385,6 +386,7 @@ func newPipeRig(t *testing.T, o pipeOpts) *pipeRig {
 		Trace:        flowtrace.New(traceDir, "boot1", traceNow, nil),
 		ProbeSource:  o.probe,
 		FlagPurpose:  o.flag,
+		Log:          o.log,
 	}
 	if o.source != nil {
 		d.Source = o.source
