@@ -87,3 +87,5 @@ Changed on the trial box on 2026-12-04, against "Test machines" above: the older
 - Office upload speed, which decides how long the first upload takes.
 
 - 2026-12-14: the client uses Zoho every day. The UI (except the Dashboard layout and animation) and the reports follow Zoho UX patterns and look, so the screens feel familiar. See docs/ui/ZOHO_CASE_STUDY.md.
+
+- 2026-12-14: branch flow. Push work branches to GitHub regularly. A finished branch goes by pull request into `staging` (made from `main` on 2026-12-14; the old `development` branch is stale and not used). `staging` goes to `main` only when the owner is fully satisfied. 2.1.1 is PR #154 (2.1.1-fixes to staging), draft until the manual click-through test passes.
