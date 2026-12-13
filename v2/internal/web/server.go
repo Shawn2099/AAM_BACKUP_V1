@@ -307,6 +307,14 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	// A logged-in visitor gets the normal header with the menu (W3 item 10). A visitor with no valid session gets
+	// the plain page, and the cookie of a dead session stays as it is.
+	if g, ok := gateFrom(r.Context()); ok && s.deps.Store != nil {
+		probe := &discardCookieWriter{ResponseWriter: w}
+		if claims, valid, _, err := s.sessionFrom(probe, r, g); err == nil && valid {
+			w = &roleWriter{ResponseWriter: w, claims: claims}
+		}
+	}
 	writeMessage(w, message{
 		Code:     http.StatusNotFound,
 		Title:    "Page Not Found",
@@ -476,3 +484,9 @@ func clockOf(d ServerDeps) func() time.Time {
 	}
 	return time.Now
 }
+
+// discardCookieWriter lets sessionFrom run without sending its Set-Cookie header: the 404 page only reads the
+// session, and must not end it.
+type discardCookieWriter struct{ http.ResponseWriter }
+
+func (w *discardCookieWriter) Header() http.Header { return http.Header{} }

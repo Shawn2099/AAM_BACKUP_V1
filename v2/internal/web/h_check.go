@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -55,7 +56,27 @@ func checkWord(state string) (word, chip string) {
 type checkPage struct {
 	layoutData
 	Heading string
+	Summary string // for example "2 Passed, 1 Failed."
 	Rows    []checkRow
+}
+
+// checkSummary is the count of each result word, in the order Passed, Warning, Failed, Not Tested. A word with no
+// row is left out.
+func checkSummary(rows []checkRow) string {
+	count := map[string]int{}
+	for _, r := range rows {
+		count[r.Word]++
+	}
+	var parts []string
+	for _, w := range []string{"Passed", "Warning", "Failed", "Not Tested"} {
+		if n := count[w]; n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, w))
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return strings.Join(parts, ", ") + "."
 }
 
 func checkNowHandler(d ServerDeps) http.Handler {
@@ -107,6 +128,7 @@ func checkHandler(d ServerDeps, event, heading string, cooldown time.Duration,
 			row.Word, row.Chip = checkWord(row.State)
 			page.Rows = append(page.Rows, row)
 		}
+		page.Summary = checkSummary(page.Rows)
 		body, err := renderPage("check", page)
 		if err != nil {
 			log.Error("render", "page", "check", "err", err.Error())

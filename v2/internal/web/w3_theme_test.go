@@ -162,3 +162,19 @@ func TestW3DoneBannerOnDashboard(t *testing.T) {
 		t.Error("an unknown destination must be ignored")
 	}
 }
+
+func TestW3NotFoundHeader(t *testing.T) {
+	e := w3Env(t)
+	rec := w3Get(t, e, "/nosuchpage", shAdminCookie(t, e))
+	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), `href="/runs"`) || !strings.Contains(rec.Body.String(), "Page Not Found") {
+		t.Errorf("a logged-in 404 must show the menu: %d", rec.Code)
+	}
+	rec = w3Get(t, e, "/nosuchpage")
+	if rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), `href="/runs"`) {
+		t.Errorf("an anonymous 404 must not show the menu: %d", rec.Code)
+	}
+	rec = w3Get(t, e, "/nosuchpage", &http.Cookie{Name: sessionCookieName, Value: "junk"})
+	if len(rec.Result().Cookies()) != 0 {
+		t.Error("a 404 must not touch the session cookie")
+	}
+}

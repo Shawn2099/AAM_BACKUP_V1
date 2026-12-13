@@ -281,7 +281,7 @@ func TestWEB713_RestoreFYMode(t *testing.T) {
 		`\\nas\b\Data\_versions\`,
 		"AAM Backup removes the folders that are older than 45 days.",
 		"It is not a full copy.",
-		"Do not copy over the live files before you check them.",
+		"Do not replace the files on the main server before you check the copies.",
 		"Restore from cloud",
 		`C:\Restored\`,
 		"AAM Backup does not overwrite any file",

@@ -288,7 +288,7 @@ table.backups td:nth-child(3) { white-space: nowrap; }
 .rs-page li { margin-bottom: 0.5rem; }
 .rs-path, .msg-command code { display: block; margin-top: 0.35rem; padding: 0.6rem 0.8rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); user-select: all; }
 /* A path stays on one line and scrolls, so that no name breaks in the middle. */
-.rs-path { white-space: pre; overflow-x: auto; overflow-wrap: normal; }
+.rs-path { white-space: pre-wrap; overflow-wrap: anywhere; }
 .rs-warn { display: flex; gap: 0.6rem; align-items: center; margin: 1rem 0 0; background: var(--error-bg); border-color: var(--error-line); color: var(--error); font-weight: 600; }
 .rs-warn p { margin: 0; }
 .auth-card, .msg-card { max-width: 30rem; margin: 2rem auto; padding: 2rem; overflow-wrap: anywhere; }

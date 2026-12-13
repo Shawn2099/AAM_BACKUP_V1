@@ -81,3 +81,26 @@ func TestW3SettingsSevenSections(t *testing.T) {
 		t.Error("the problem list shows with no problem")
 	}
 }
+
+func TestW3CheckSummary(t *testing.T) {
+	rows := []checkRow{{Word: "Passed"}, {Word: "Passed"}, {Word: "Failed"}, {Word: "Not Tested"}}
+	if got := checkSummary(rows); got != "2 Passed, 1 Failed, 1 Not Tested." {
+		t.Errorf("summary = %q", got)
+	}
+	if got := checkSummary(nil); got != "" {
+		t.Errorf("summary of no rows = %q", got)
+	}
+}
+
+func TestW3RestoreStepsFirstAuditNoRole(t *testing.T) {
+	e := hdEnv(t, pgConfig(t, "fy", `\\nas\b\Data`, 45), srvNow)
+	body := pgRestore(t, e)
+	steps, paths := strings.Index(body, "How To Restore"), strings.Index(body, "Where The Files Are")
+	if steps < 0 || paths < 0 || steps > paths || strings.Index(body, `class="rs-path"`) < steps {
+		t.Errorf("the steps must come before the paths: %d %d", steps, paths)
+	}
+	rec := hdDo(t, e, hdAdmin, http.MethodGet, "/audit", nil, "")
+	if strings.Contains(rec.Body.String(), `>Role</th>`) || !strings.Contains(rec.Body.String(), ">Person</th>") {
+		t.Error("the Audit Trail has a Role column, or lost Person")
+	}
+}
