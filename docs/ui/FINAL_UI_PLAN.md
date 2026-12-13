@@ -116,3 +116,29 @@ change between pages. The Zoho left rail is used inside Settings only, as the ca
 - W4 and W5 (verify, combined review and fixes): `44af458a`, `b85214b8`, `095cb5e4`; review in `W5_REVIEW_2026-12-14.md`.
 - Finish: Look At These Settings lines name their section, CHK-01 text, run page full stop (`07f7ddac`); decision P287 in `DECISIONS.md`.
 - Not done: W6 and W8 run on the trial box and dev PC (see `PROGRESS.md`). No push, no rc build, no install without the owner's OK.
+
+## W9: report buttons follow one rule (owner 2026-12-14)
+
+"If download is not possible, email shall also not be possible."
+- Email Weekly Report and Download Weekly Report are available under the same condition. The same holds for the
+  two monthly buttons.
+- The condition is the truthful one: a report exists for a complete week or month. Find what the report job needs
+  and what makes the download link appear; both buttons use that rule.
+- Before the first complete week or month, both buttons are greyed out with one line: "You can get this report
+  after the first complete month."
+- POST /report-email/{kind} refuses with the same text, because a typed address must not get around the rule.
+- Web layer only. A test covers each state (no report, report ready) for both kinds.
+- This touches the Dashboard reports panel. It is the owner's request: the layout and animation stay the same.
+
+## W10: manual click-through test (owner 2026-12-14)
+
+Runs after every UI fix round (wording, logs, W9) is done, on the final UI. One agent tests the program as a person
+would, on the demo server, as Admin and as User, on desktop and phone width, in light and dark.
+- It clicks every link and button and submits every form: Settings field by field (every dropdown value, odd
+  values, empty values, wrong values, saving while a backup runs, every secret form, Send Test Email, Check Now,
+  Restart), users (add, rename, reset, remove, lock-out), decisions, report email and download, Run Backup Now,
+  Verify Now, the filters, the theme, log out and log in, the 404 pages and the expired session.
+- After each action it checks the result page, the saved config file, the Audit Trail line and the log line.
+- Anything that breaks (a 500, a wrong page, a lost value, a wrong word, a missing log line) is fixed at the root
+  cause, gets a test, and is re-tested.
+- Output: a test log (action, expected, seen, pass or fail) and the fixes as small local commits.
