@@ -172,6 +172,11 @@ func dsStates() []dsState {
 			seed: allGood},
 		{name: "x1_no_nas", noNAS: true, headline: headSafeOne, want: []string{"The NAS is not set up."},
 			seed: func(d dsEnv) { d.good(3, 1, y, "cloud") }},
+		// W3 item 11: a weekly check ran on the NAS last night, so Backup History shows a Weekly Check line.
+		{name: "x3_weekly_check", headline: headSafeTwo, seed: func(d dsEnv) {
+			d.good(3, 1, y, both...)
+			attAddRun(d.t, d.env, attRun{vwRun: vwRun{Job: "weekly_audit", Target: "nas", FY: "FY26-27", Status: "SUCCESS", Started: d.at(1, 23)}})
+		}},
 		{name: "x2_nas_manual", nas: "manual", headline: headSafeTwo,
 			want: []string{"Manual Only", "Not Planned", "dash-wire manual"}, seed: allGood},
 		{name: "d12_whole_folder", mode: "whole_drive", headline: headSafeTwo, want: []string{"Whole Folder", "dash-n1"},
