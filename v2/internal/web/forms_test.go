@@ -50,8 +50,11 @@ func TestSettingsBoundaryValues(t *testing.T) {
 			if after, _ := os.ReadFile(e.env.Paths.Config()); string(after) != string(before) || e.sets != 0 {
 				t.Error("a refused form changed the settings")
 			}
-			if !strings.Contains(body, "AAM Backup saved nothing. Correct these fields.") {
+			if !strings.Contains(body, "AAM Backup saved nothing. Correct the settings in the list below.") {
 				t.Error("no summary at the top")
+			}
+			if !strings.Contains(body, "Look At These Settings") || !strings.Contains(body, `<a href="#f-`+c.key+`">`) {
+				t.Errorf("no link to the field %s in the list of problems", c.key)
 			}
 			if m := formsRaw.FindString(html.UnescapeString(body)); m != "" {
 				t.Errorf("the page shows internal error text %q", m)

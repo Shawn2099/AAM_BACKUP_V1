@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -60,5 +61,23 @@ func TestW3FormsShowErrorOnceAndRuleFirst(t *testing.T) {
 	rec = shDo(t, e, shAdminCookie(t, e), http.MethodPost, "/account/password", url.Values{"current": {shAdminPW}, "new": {"short"}, "confirm": {"short"}})
 	if n := strings.Count(rec.Body.String(), short); n != 1 {
 		t.Errorf("Account shows the error %d times, want 1", n)
+	}
+}
+
+func TestW3SettingsSevenSections(t *testing.T) {
+	e := c14Env(t)
+	body := u1Page(t, e)
+	var titles []string
+	for _, m := range regexp.MustCompile(`<div class="set-section" id="[a-z-]+">\s*<h2>([^<]+)</h2>`).FindAllStringSubmatch(body, -1) {
+		titles = append(titles, m[1])
+	}
+	want := []string{"Files To Back Up", "NAS", "Cloud", "Email", "Reports And Weekly Check", "Advanced", "Check And Restart"}
+	if strings.Join(titles, "|") != strings.Join(want, "|") {
+		t.Errorf("sections = %v, want %v", titles, want)
+	}
+	hstWantContains(t, body, `class="set-nav"`, `href="#check"`, `class="actions save-bar"`, "in emails and in reports",
+		"Change the settings here, then press Save Settings.")
+	if strings.Contains(body, "Look At These Settings") {
+		t.Error("the problem list shows with no problem")
 	}
 }

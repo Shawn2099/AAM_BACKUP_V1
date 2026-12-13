@@ -10,12 +10,18 @@
 </form>
 </div>
 {{end}}{{end}}{{range .Errors}}<p class="error" role="alert">{{.}}</p>
+{{end}}{{if .Look}}<div class="note look-list"><h2>Look At These Settings</h2>
+<ul>{{range .Look}}<li><a href="{{.Href}}">{{.Label}}</a></li>{{end}}</ul></div>
 {{end}}{{range .Warnings}}<p class="note">{{.}}</p>
-{{end}}<nav class="set-nav" aria-label="Sections of this page">{{range .Groups}}<a href="#g-{{.ID}}">{{.Title}}</a>{{end}}<a href="#checks">Check The Connections</a><a href="#restart-title">Restart</a></nav>
-<p class="muted">Each control offers only values that work. AAM Backup saves nothing unless every field is correct. Some fields say that they need a restart. A change in these fields starts to work only after you save and restart AAM Backup. The Restart section is at the end of this page.</p>
+{{end}}<p class="muted">Change the settings here, then press Save Settings. AAM Backup saves nothing unless every field is correct.</p>
+<div class="set-layout">
+<nav class="set-nav" aria-label="Sections of this page">{{range .Sections}}<a href="#s-{{.ID}}">{{.Title}}</a>{{end}}<a href="#check">Check And Restart</a></nav>
+<div class="set-main">
 <form method="post" action="/settings">
+{{range $sec := .Sections}}<div class="set-section" id="s-{{$sec.ID}}">
+<h2>{{$sec.Title}}</h2>
 {{range .Groups}}<section id="g-{{.ID}}" aria-labelledby="g-{{.ID}}-title">
-<h2 id="g-{{.ID}}-title">{{.Title}}</h2>
+<h3 id="g-{{.ID}}-title"{{if eq .Title $sec.Title}} class="visually-hidden"{{end}}>{{.Title}}</h3>
 {{if .Note}}<p class="muted">{{.Note}}</p>
 {{end}}{{if .Facts}}<dl class="facts">{{range .Facts}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>
 {{end}}{{if .Fields}}<div class="grid-2">
@@ -26,7 +32,7 @@
 {{range .Advanced}}{{template "setting" .}}{{end}}</div>
 </details>
 {{end}}{{if eq .ID "mail"}}<div class="secret-box">
-<h3 id="mail-secret-title">Gmail App Password</h3>
+<h4 id="mail-secret-title">Gmail App Password</h4>
 <p>Status: {{if $.SMTPSet}}<span class="status-chip ok">Set</span>{{else}}<span class="status-chip warn">Not Set</span>{{end}}</p>
 <input type="hidden" form="secret-smtp-form" name="name" value="smtp_password">
 <label for="smtp-value">New App Password (AAM Backup removes the spaces)</label>
@@ -34,12 +40,12 @@
 <button type="submit" form="secret-smtp-form" class="btn-secondary">Save App Password</button>
 </div>
 <div class="secret-box">
-<h3>Send Test Email</h3>
+<h4>Send Test Email</h4>
 <p class="hint">AAM Backup sends one email to the alert recipients with the saved settings. Save your changes first.</p>
 <button type="submit" form="testmail-form" class="btn-secondary">Send Test Email</button>
 </div>
 {{end}}{{if and (eq .ID "nas") $.NASShown}}<div class="secret-box">
-<h3 id="nas-secret-title">NAS Password</h3>
+<h4 id="nas-secret-title">NAS Password</h4>
 <p>Status: {{if $.NASSet}}<span class="status-chip ok">Set</span>{{else}}<span class="status-chip warn">Not Set</span>{{end}}</p>
 <input type="hidden" form="secret-nas-form" name="name" value="nas_password">
 <label for="nas-value">New NAS Password</label>
@@ -47,7 +53,7 @@
 <button type="submit" form="secret-nas-form" class="btn-secondary">Save NAS Password</button>
 </div>
 {{end}}{{if eq .ID "cloud"}}<div class="secret-box">
-<h3 id="cloud-secret-title">Google Cloud Key (Service-Account Key)</h3>
+<h4 id="cloud-secret-title">Google Cloud Key (Service-Account Key)</h4>
 <p>Status: {{if $.GCSSet}}<span class="status-chip ok">Set</span>{{else}}<span class="status-chip warn">Not Set</span>{{end}}</p>
 <input type="hidden" form="secret-gcs-form" name="name" value="gcs_key_json">
 <label for="gcs-file">Key File (.json)</label>
@@ -55,6 +61,7 @@
 <button type="submit" form="secret-gcs-form" class="btn-secondary">Upload Key</button>
 </div>
 {{end}}</section>
+{{end}}</div>
 {{end}}<div class="actions save-bar"><button type="submit">Save Settings</button></div>
 </form>
 {{/* Forms of the buttons and secrets inside the sections above. A form cannot sit inside another form, so these are empty forms here and each control names its form with the form attribute. */}}
@@ -63,20 +70,25 @@
 <form id="secret-nas-form" method="post" action="/settings/secret"></form>
 <form id="secret-gcs-form" method="post" action="/settings/secret" enctype="multipart/form-data"></form>
 
+<div class="set-section" id="check">
+<h2>Check And Restart</h2>
 <section id="checks" aria-labelledby="checks-title">
-<h2 id="checks-title">Check The Connections</h2>
+<h3 id="checks-title">Check The Connections</h3>
 <p class="muted">Press "Check Now" to test the connection to the NAS and to the cloud with the saved settings. Each test takes up to 20 seconds. This button does not change or save anything. The Email section has its own button to send a test email.</p>
 <form method="post" action="/settings/check" class="stack">
 <button type="submit" class="btn-secondary">Check Now</button>
 </form>
 </section>
 <section id="restart" aria-labelledby="restart-title">
-<h2 id="restart-title">Restart</h2>
+<h3 id="restart-title">Restart</h3>
 <p class="muted">This restarts AAM Backup. If a backup is running, AAM Backup does not restart. Wait for the backup to end.</p>
 <form method="post" action="/settings/restart" class="stack">
 <button type="submit" class="btn-secondary">Restart AAM Backup</button>
 </form>
 </section>
+</div>
+</div>
+</div>
 </div>
 {{end}}
 {{define "setting"}}<div class="field">

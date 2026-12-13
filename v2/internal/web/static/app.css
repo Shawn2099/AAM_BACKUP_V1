@@ -251,7 +251,7 @@ table.backups td:nth-child(3) { white-space: nowrap; }
 .sched:not(:has(.sched-kind option[value="monthly"]:checked)) .sched-mday { display: none; }
 .sched:has(.sched-kind option[value="manual"]:checked) .sched-time, .sched:has(.sched-kind option[value="off"]:checked) .sched-time { display: none; }
 .secret-box { margin-top: 1rem; padding-top: 0.5rem; border-top: 1px solid var(--line); }
-.secret-box h3 { margin: 0.5rem 0 0.25rem; }
+.secret-box h3, .secret-box h4 { margin: 0.5rem 0 0.25rem; }
 .secret-box input[type="password"], .secret-box input[type="file"] { display: block; max-width: 28rem; margin: 0.25rem 0 0.75rem; }
 .settings-page .field .error, .settings-page .field .note { margin: 0.4rem 0 0; }
 .settings-page .field:has(.error) input, .settings-page .field:has(.error) select, .settings-page .field:has(.error) textarea { border-color: var(--error); }
@@ -668,3 +668,25 @@ body.ui2 .done::before { content: "\2713\00a0"; }
 body.ui2 .error::before { content: "\2715\00a0"; }
 body.ui2 .note::before { content: "\0021\00a0"; font-weight: 700; }
 body.ui2 .restart-needed .done::before { content: none; }
+
+/* Settings: seven sections, category list on the left (wraps on a phone), one sticky Save bar */
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.set-layout { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: var(--s5); align-items: start; }
+.set-layout .set-nav { position: sticky; top: var(--s3); display: flex; flex-direction: column; gap: var(--s1); margin: 0; }
+.set-layout .set-nav a { display: block; padding: 0.7rem var(--s3); min-height: 44px; border: 0; background: none; border-radius: 8px; text-decoration: none; }
+.set-layout .set-nav a:hover, .set-layout .set-nav a:focus-visible { background: var(--surface-2); }
+.set-main { min-width: 0; }
+.settings-page .set-section { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius, 12px); box-shadow: var(--shadow); padding: 24px; margin: 0 0 24px; scroll-margin-top: var(--s3); }
+.settings-page .set-section > h2 { margin-top: 0; padding-bottom: 0.6rem; border-bottom: 1px solid var(--line); }
+.settings-page .set-section section { background: none; border: 0; box-shadow: none; padding: 0; margin: 0 0 var(--s4); border-radius: 0; }
+.settings-page .set-section section > h3 { margin: var(--s4) 0 var(--s2); }
+.settings-page .set-section section > h3.visually-hidden { margin: 0; }
+.settings-page .look-list h2 { margin: 0 0 var(--s2); font-size: 1.1rem; }
+.settings-page .look-list ul { margin: 0; padding-left: 1.2rem; }
+.settings-page .save-bar { position: sticky; bottom: 0; z-index: 5; margin: 0 0 24px; padding: var(--s3) var(--s4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius, 12px); box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.08); }
+@media (max-width: 899px) {
+  .set-layout { grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
+  .set-layout .set-nav { position: static; flex-direction: row; flex-wrap: wrap; }
+  .set-layout .set-nav a { border: 1px solid var(--line); background: var(--surface); }
+  .settings-page .set-section { padding: 16px; }
+}

@@ -534,7 +534,7 @@ var settingGroupTable = []settingGroup{
 	{ID: "firm", Title: "Firm", Fields: []settingField{
 		withInput(hint(textField("firm_name", "Firm Name",
 			func(c *config.Config) string { return c.FirmName },
-			func(c *config.Config, v string) { c.FirmName = v }), "AAM Backup shows this name at the top of the pages and in emails."), "", "", 80, true, ""),
+			func(c *config.Config, v string) { c.FirmName = v }), "AAM Backup shows this name at the top of the pages, in emails and in reports."), "", "", 80, true, ""),
 	}},
 	{ID: "source", Title: "Files To Back Up", Fields: []settingField{
 		withInput(hint(textField("source.path", "Source Folder",
@@ -866,6 +866,8 @@ func settingsFacts(id string, c *config.Config, now time.Time) []kv {
 type settingsPage struct {
 	layoutData
 	Groups        []settingsGroupView
+	Sections      []settingsSection // the seven sections of the page (W3 item 7)
+	Look          []settingsLook    // fields with a problem, as links
 	Notice        string
 	NoticeRestart bool // the notice is a restart notice: link to #restart
 	Errors        []string
@@ -874,6 +876,49 @@ type settingsPage struct {
 	SMTPSet       bool
 	NASSet        bool
 	GCSSet        bool
+}
+
+// settingsSection is one of the seven sections of the page. It holds one or more groups of the table.
+type settingsSection struct {
+	ID     string
+	Title  string
+	Groups []settingsGroupView
+}
+
+// settingsLook is a link to a field that has a problem ("Look At These Settings").
+type settingsLook struct{ Label, Href string }
+
+// settingsSectionTable puts the groups of settingGroupTable into the sections of the page, in page order. The
+// last section (Check And Restart) is not made from groups: the template writes it.
+var settingsSectionTable = []struct {
+	ID, Title string
+	Groups    []string
+}{
+	{"files", "Files To Back Up", []string{"source", "fy"}},
+	{"nas", "NAS", []string{"nas"}},
+	{"cloud", "Cloud", []string{"cloud"}},
+	{"mail", "Email", []string{"mail"}},
+	{"reports", "Reports And Weekly Check", []string{"firm", "jobs"}},
+	{"advanced", "Advanced", []string{"window", "safety", "network", "dashboard"}},
+}
+
+// settingsSections groups the group views by settingsSectionTable. A section with no group is left out.
+func settingsSections(groups []settingsGroupView) []settingsSection {
+	var out []settingsSection
+	for _, st := range settingsSectionTable {
+		sec := settingsSection{ID: st.ID, Title: st.Title}
+		for _, id := range st.Groups {
+			for _, g := range groups {
+				if g.ID == id {
+					sec.Groups = append(sec.Groups, g)
+				}
+			}
+		}
+		if len(sec.Groups) > 0 {
+			out = append(out, sec)
+		}
+	}
+	return out
 }
 
 // settingsNotices maps the done parameter of the redirects to the notice text (17 s6.11 POST steps 2, 9).
@@ -1258,18 +1303,23 @@ func settingsPageWords(msg string) string {
 // settingsSummary is the errors at the top of the page. When a field is wrong, the first line names every wrong
 // field, so that a person sees it without a search (also a field in Advanced Settings, which then opens).
 func settingsSummary(v settingsView) []string {
-	var names []string
+	if len(settingsLooks(v)) == 0 {
+		return v.errors
+	}
+	return append([]string{"AAM Backup saved nothing. Correct the settings in the list below."}, v.errors...)
+}
+
+// settingsLooks is the list of fields with a problem, each with a link to the field.
+func settingsLooks(v settingsView) []settingsLook {
+	var out []settingsLook
 	for _, g := range settingGroupTable {
 		for _, f := range g.Fields {
 			if len(v.problems[f.Key]) > 0 {
-				names = append(names, g.Title+": "+f.Label)
+				out = append(out, settingsLook{Label: g.Title + ": " + f.Label, Href: "#f-" + f.Key})
 			}
 		}
 	}
-	if len(names) == 0 {
-		return v.errors
-	}
-	return append([]string{"AAM Backup saved nothing. Correct these fields. " + strings.Join(names, ". ") + "."}, v.errors...)
+	return out
 }
 
 // renderSettings writes the settings page with status. The secret states come from the secrets file; an
@@ -1338,6 +1388,8 @@ func renderSettings(w http.ResponseWriter, d ServerDeps, status int, cfg *config
 		}
 		page.Groups = append(page.Groups, gv)
 	}
+	page.Sections = settingsSections(page.Groups)
+	page.Look = settingsLooks(v)
 	body, err := renderPage("settings", page)
 	if err != nil {
 		logOf(d).Error("render", "page", "settings", "err", err.Error())
