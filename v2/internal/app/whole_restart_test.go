@@ -52,7 +52,7 @@ func TestP219_WholeModeRestartAfterCutRun(t *testing.T) {
 	env.WriteSource(t, "Clients/a.txt", "content", schedFor.Add(-48*time.Hour)) // whole mode: no year folder at all
 	cut := p219WholeRunningRow(t, env, schedFor, "scheduled", p219EarlierBoot(t))
 	c20cInstallFakeRclone(t, env, []testsupport.Rule{
-		{Cmd: "version", Exit: 0, Stdout: "rclone v1.76.0\n"},
+		{Cmd: "version", Exit: 0, Stdout: "rclone v1.76.1\n"},
 		{Cmd: "lsjson", Exit: 0, Stdout: `[{"Name":".AAM_TARGET_MOUNTED","IsDir":false}]`},
 		{Cmd: "cat", Exit: 0, Stdout: `{"marker_id":"m1"}`},
 		{Cmd: "size", Exit: 0, Stdout: `{"count":5,"bytes":50}`},

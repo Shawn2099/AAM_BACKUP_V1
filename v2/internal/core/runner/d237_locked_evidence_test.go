@@ -65,7 +65,7 @@ func (f *d237Tool) CheckVersion(_ context.Context, _ string) (string, string) {
 	if f.versionFault != "" {
 		return "", f.versionFault
 	}
-	return "v1.76.0", ""
+	return "v1.76.1", ""
 }
 
 // d237Summary feeds locked-file error lines through the real rclone scanner and returns its Summary.

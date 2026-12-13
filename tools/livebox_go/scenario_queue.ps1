@@ -22,7 +22,7 @@ Lane evidence: C:\AAMLivebox\<q1_name>\<lane>\ev (run.json, days.jsonl, snapshot
 param(
     [string]$Exe = "C:\AAMLivebox\lbq.test.exe",
     [string]$Root = "C:\AAMLivebox",
-    [string]$Rclone = "C:\Users\malliath\Desktop\aam_rc\v2\third_party\rclone\v1.76.0\rclone.exe",
+    [string]$Rclone = "C:\Users\malliath\Desktop\aam_rc\v2\third_party\rclone\v1.76.1\rclone.exe",
     [string]$ProdRoot = "C:\AAMBackup",
     [string]$Stamp = "",
     [string]$TrialBoxIp = "10.10.153.208",

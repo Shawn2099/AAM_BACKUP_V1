@@ -173,7 +173,7 @@ func cmdRun(args []string) error {
 	labRoot := fs.String("lab-root", labfile.DefaultRoots.Lab, "harness and program-data root")
 	srcRoot := fs.String("src-root", labfile.DefaultRoots.Src, "source root")
 	destRoot := fs.String("dest-root", labfile.DefaultRoots.Dest, "NAS share and bucket stand-in root")
-	rclone := fs.String("rclone", "", "rclone.exe 1.76.0 to copy into the lane (product or stand-in)")
+	rclone := fs.String("rclone", "", "rclone.exe 1.76.1 to copy into the lane (product or stand-in)")
 	aam := fs.String("aam", "", "the lab build of aam.exe (go build -tags testseams) to copy into the lane and install")
 	untilDay := fs.Int("until-day", 0, "stop after judging this lab day (0: the whole lane)")
 	near := fs.Duration("near", timelapse.DefaultNear, "real-speed margin before schedule points and events (lab time); shorter only for quick dry checks")

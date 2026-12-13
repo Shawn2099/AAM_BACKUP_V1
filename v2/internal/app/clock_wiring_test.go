@@ -30,7 +30,7 @@ func clockAuditRow(t *testing.T, env *tempenv.Env) (int64, string) {
 	})
 	day, leaf := runlog.Name(now, "weekly_audit", "cloud", c20cAuditFY, id)
 	diffPath := filepath.Join(env.Paths.RunLogsDir(), day, leaf, "diff.txt")
-	calls := c20cInstallFakeRclone(t, env, []testsupport.Rule{{Cmd: "version", Exit: 0, Stdout: "rclone v1.76.0\n"}, {
+	calls := c20cInstallFakeRclone(t, env, []testsupport.Rule{{Cmd: "version", Exit: 0, Stdout: "rclone v1.76.1\n"}, {
 		Cmd: "check", Exit: 0, WriteFiles: []testsupport.FileSpec{{Path: diffPath, Body: "= a.txt\n"}},
 	}})
 	return id, calls

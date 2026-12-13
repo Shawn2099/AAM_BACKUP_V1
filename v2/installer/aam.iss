@@ -29,7 +29,7 @@
 #ifndef DistDir
   #define DistDir AddBackslash(SourcePath) + "..\..\dist"
 #endif
-#define RcloneExe AddBackslash(SourcePath) + "..\third_party\rclone\v1.76.0\rclone.exe"
+#define RcloneExe AddBackslash(SourcePath) + "..\third_party\rclone\v1.76.1\rclone.exe"
 #define MyAppPublisher "Innovizta Technologies"
 #define MyAppExeName "aam.exe"
 ; Minimum dashboard password length (password.PasswordMinLength).

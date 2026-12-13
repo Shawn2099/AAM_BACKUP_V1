@@ -301,7 +301,7 @@ func newLongPathRig(t *testing.T, exe string) *realRig {
 func TestRealRclone_LongPaths(t *testing.T) {
 	exe := os.Getenv("AAM_TEST_RCLONE")
 	if exe == "" {
-		t.Skip("needs real rclone v1.76.0: set AAM_TEST_RCLONE to its rclone.exe path")
+		t.Skip("needs real rclone v1.76.1: set AAM_TEST_RCLONE to its rclone.exe path")
 	}
 	for _, mode := range []string{"as_is", "go_prefix_mode"} {
 		for _, tg := range []string{"nas", "cloud"} {

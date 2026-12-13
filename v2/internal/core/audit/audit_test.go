@@ -1048,7 +1048,7 @@ func TestVER117_WholeDriveNoWatch(t *testing.T) {
 func TestINTVER001_RealRcloneDestOnlyFile(t *testing.T) {
 	exe := os.Getenv("AAM_TEST_RCLONE")
 	if exe == "" {
-		t.Skip("INT-VER-001 needs real rclone v1.76.0: set AAM_TEST_RCLONE to its rclone.exe path")
+		t.Skip("INT-VER-001 needs real rclone v1.76.1: set AAM_TEST_RCLONE to its rclone.exe path")
 	}
 	fx := newFixture(t, fixtureOpt{sourceMode: "whole_drive", exe: exe, stopGrace: time.Second})
 	dst := t.TempDir()

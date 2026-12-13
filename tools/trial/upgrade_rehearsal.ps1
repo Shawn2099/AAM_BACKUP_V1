@@ -9,7 +9,7 @@
 #
 # Builds: KitA and KitB are LAB builds (-tags testseams) made on the dev PC, never on the box:
 #   KitA = commit 45bbd4d (the build of the installed 14-night release, deploy doc), KitB = the commit of the
-#   night-7 release installer. Each kit folder holds aam.exe, rclone.exe (pinned v1.76.0) and, if built,
+#   night-7 release installer. Each kit folder holds aam.exe, rclone.exe (pinned v1.76.1) and, if built,
 #   THIRD_PARTY_LICENSES.txt.
 #
 # What it does (stages S0 to S8):

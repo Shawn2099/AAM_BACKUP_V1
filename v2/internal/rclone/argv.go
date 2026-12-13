@@ -21,7 +21,7 @@ const (
 )
 
 const (
-	RcloneVersion  = "v1.76.0"
+	RcloneVersion  = "v1.76.1"
 	TransfersCloud = "4"
 	CheckersCloud  = "8"
 	TransfersNAS   = "4"

@@ -68,7 +68,7 @@ var (
 	lbScale     = flag.Int("lb.scale", 300, "files of the seed tree of each FY folder")
 	lbSeed      = flag.String("lb.seed", "livebox", "churn seed")
 	lbResume    = flag.Bool("lb.resume", false, "continue an existing lane after its last complete day")
-	lbRcloneSrc = flag.String("lb.rclone-src", "", "path of the pinned rclone.exe to copy into the lane (default: v2\\third_party\\rclone\\v1.76.0)")
+	lbRcloneSrc = flag.String("lb.rclone-src", "", "path of the pinned rclone.exe to copy into the lane (default: v2\\third_party\\rclone\\v1.76.1)")
 	lbInject    = flag.String("lb.inject", "", "guard events, comma separated YYYY-MM-DD=kind (mass_delete, shrink, wipe), applied to the configured FY folder")
 	lbDrainMin  = flag.Int("lb.drain-minutes", 10, "real-time cap of one drain; longer is a harness FAIL")
 	lbMode      = flag.String("lb.mode", "fy", "source.mode of the lane: fy (year folders, the S14 lane) or whole_drive (the whole-drive lane, six days)")
@@ -76,7 +76,7 @@ var (
 )
 
 const (
-	lbRcloneSHA256 = "acd80683e23151e93bbe0d6ffa74d26e542ec510332f630beecb9944f8d1a623" // rclone v1.76.0 windows/amd64
+	lbRcloneSHA256 = "a85e45ea173c71fba29698c784a2af6173a3baafc522e67b409c3de6c4ad80c7" // rclone v1.76.1 windows/amd64
 	lbSMTPUser     = "alerts@aam-lane.invalid"
 	lbSMTPPass     = "lane-smtp-pass"
 	lbReportsAddr  = "reports@aam-lane.invalid"
@@ -308,7 +308,7 @@ func lbCopyFile(src, dst string) error {
 	return out.Close()
 }
 
-// lbFindRcloneSrc locates the pinned rclone: the flag, else v2\third_party\rclone\v1.76.0 above the package dir.
+// lbFindRcloneSrc locates the pinned rclone: the flag, else v2\third_party\rclone\v1.76.1 above the package dir.
 func lbFindRcloneSrc(flagVal string) (string, error) {
 	if flagVal != "" {
 		return flagVal, nil
@@ -318,7 +318,7 @@ func lbFindRcloneSrc(flagVal string) (string, error) {
 		return "", err
 	}
 	for i := 0; i < 6; i++ {
-		cand := filepath.Join(dir, "third_party", "rclone", "v1.76.0", "rclone.exe")
+		cand := filepath.Join(dir, "third_party", "rclone", "v1.76.1", "rclone.exe")
 		if _, err := os.Stat(cand); err == nil {
 			return cand, nil
 		}

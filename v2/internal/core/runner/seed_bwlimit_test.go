@@ -28,7 +28,7 @@ type sbwTool struct {
 }
 
 func (f *sbwTool) CheckVersion(context.Context, string) (string, string) {
-	return "v1.76.0", ""
+	return "v1.76.1", ""
 }
 
 func (f *sbwTool) Run(_ context.Context, req rclone.Request) (rclone.Result, error) {

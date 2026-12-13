@@ -93,7 +93,7 @@ func (p *pipeTool) on(step string, s ...pStep) *pipeTool {
 	return p
 }
 
-func (p *pipeTool) CheckVersion(context.Context, string) (string, string) { return "v1.76.0", "" }
+func (p *pipeTool) CheckVersion(context.Context, string) (string, string) { return "v1.76.1", "" }
 
 func (p *pipeTool) steps(name string) []rclone.Request {
 	p.mu.Lock()

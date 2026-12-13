@@ -34,7 +34,7 @@ func (c *controller) installProduct() error {
 	rc := filepath.Join(p.Bin, "rclone.exe")
 	if _, err := os.Stat(rc); err != nil {
 		if c.rclone == "" {
-			return errors.New("lab build: --rclone <rclone.exe 1.76.0> is needed")
+			return errors.New("lab build: --rclone <rclone.exe 1.76.1> is needed")
 		}
 		if err := copyFile(c.rclone, rc); err != nil {
 			return err

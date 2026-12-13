@@ -338,7 +338,7 @@ func TestSTO052_And_M0RunLifecycle(t *testing.T) {
 		if err := tx.SetMode(ctx, id, "SYNC", nil); err != nil {
 			return err
 		}
-		if err := tx.SetRcloneVersion(ctx, id, "v1.76.0"); err != nil {
+		if err := tx.SetRcloneVersion(ctx, id, "v1.76.1"); err != nil {
 			return err
 		}
 		if err := tx.MergeDetail(ctx, id, `{"exit_code":0}`); err != nil {

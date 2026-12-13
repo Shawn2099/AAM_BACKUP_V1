@@ -158,7 +158,7 @@ func proofQuickCheck(t *testing.T, exe string, kind rclone.Kind, readSrc, dst, r
 func TestProofOpenGrownFileQuickCheck(t *testing.T) {
 	exe := os.Getenv("AAM_TEST_RCLONE")
 	if exe == "" {
-		t.Skip("needs real rclone v1.76.0: set AAM_TEST_RCLONE to its rclone.exe path")
+		t.Skip("needs real rclone v1.76.1: set AAM_TEST_RCLONE to its rclone.exe path")
 	}
 	vss := os.Getenv("AAM_TEST_VSS") == "1"
 	base := t.TempDir()

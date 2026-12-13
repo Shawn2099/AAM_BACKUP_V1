@@ -839,7 +839,7 @@ function Test-Preflight {
         Assert-That ($PSVersionTable.PSVersion.Major -ge 5) 'Windows PowerShell 5.1 or newer'
         foreach ($f in 'aam.exe', 'rclone.exe') { Assert-That (Test-Path (Pj $tc.Kit $f)) "kit file $(Pj $tc.Kit $f) exists (build with tools\harness\build_labkit.ps1, see the README)" }
         $rv = (& (Pj $tc.Kit 'rclone.exe') version | Select-Object -First 1)
-        Assert-That ($rv -match 'v1\.76\.0') "kit rclone is v1.76.0 (got: $rv)"
+        Assert-That ($rv -match 'v1\.76\.1') "kit rclone is v1.76.1 (got: $rv)"
         Assert-That (Test-FreeSpace $tc.DataTop $DataNeed) "free space on the data drive of $($tc.DataTop) is at least $([int]($DataNeed/1MB)) MB"
         Assert-That (Test-FreeSpace $tc.CloudTop $CloudNeed) "free space on the drive of $($tc.CloudTop) is at least $([int]($CloudNeed/1MB)) MB"
         foreach ($p in $Ports) { Assert-That (Test-PortFree $p) "lab dashboard port $p is free" }

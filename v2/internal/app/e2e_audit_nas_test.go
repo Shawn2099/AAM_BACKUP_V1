@@ -253,7 +253,7 @@ func e2eCRclonePass(t *testing.T) []testsupport.Rule {
 	t.Helper()
 	listing := `[{"Name":"` + target.MarkerName + `","IsDir":false,"Size":40},{"Name":"a.txt","IsDir":false,"Size":1}]`
 	return []testsupport.Rule{
-		{Cmd: "version", Exit: 0, Stdout: "rclone v1.76.0\n"},
+		{Cmd: "version", Exit: 0, Stdout: "rclone v1.76.1\n"},
 		{Cmd: "lsjson", Exit: 0, Stdout: listing},
 		{Cmd: "cat", Exit: 0, Stdout: e2eCMarkerJSON(t)},
 		{Cmd: "size", Exit: 0, Stdout: `{"count":10,"bytes":1000}`},
@@ -459,7 +459,7 @@ func TestE2E_157_AuditBudget(t *testing.T) {
 	sink := c20cSink(t)
 	cfg := e2eCConfig(env, sink)
 	c20cInstallFakeRclone(t, env, []testsupport.Rule{
-		{Cmd: "version", Exit: 0, Stdout: "rclone v1.76.0\n"},
+		{Cmd: "version", Exit: 0, Stdout: "rclone v1.76.1\n"},
 		{Cmd: "lsjson", Exit: 0, Stdout: `[{"Name":"` + target.MarkerName + `","IsDir":false,"Size":40},{"Name":"a.txt","IsDir":false,"Size":1}]`},
 		{Cmd: "cat", Exit: 0, Stdout: e2eCMarkerJSON(t)},
 		{Cmd: "size", Exit: 0, Stdout: `{"count":10,"bytes":1000}`},
