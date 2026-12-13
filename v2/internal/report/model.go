@@ -129,6 +129,45 @@ type TargetSummary struct {
 	// EmptyYear is status.EmptyYearText when the newest finished row of the current year found its folder empty
 	// (status.EmptyCurrentYear, #36); "" otherwise.
 	EmptyYear string
+	// FilesSeries is the number of files protected at the end of each day of the period that had a good backup
+	// (the monthly trend). Built from the run rows only (dest_files + transferred - deleted, summed over the years).
+	FilesSeries []FilesPoint
+	// PeriodChecks is every weekly check that ended in the period, oldest first (Week By Week).
+	PeriodChecks []CheckLine
+}
+
+// FilesPoint is the files protected on one IST day ("2006-01-02").
+type FilesPoint struct {
+	Date  string
+	Files int64
+}
+
+// CheckState is the result of a weekly check as a state for the renderers (pill colour and icon).
+type CheckState string
+
+const (
+	CheckPassed      CheckState = "passed"      // the copy matched, or AAM Backup repaired the differences
+	CheckDifferences CheckState = "differences" // differences remain
+	CheckNotFinished CheckState = "notfinished" // the check did not finish, could not run, or the row failed
+)
+
+// NightState is what one night of one destination looks like in the strips and the calendar. Four shapes: circle
+// with a tick, triangle, circle with a cross, dash.
+type NightState string
+
+const (
+	NightSafe    NightState = "safe"    // a good night
+	NightSkipped NightState = "skipped" // a good night, but AAM Backup skipped some files (SKIPPED_FILES)
+	NightNotGood NightState = "notgood" // not good: did not run (a gap) or ran and did not end good (failed, partial...)
+	NightNone    NightState = "none"    // no night was due, or none was recorded
+)
+
+// Night is one cell of the timeline: the state, how many nights the cell stands for (a gap row can stand for
+// several, but Build has no schedule to place them on other days) and the status label.
+type Night struct {
+	State NightState
+	Count int
+	Label string
 }
 
 // OffTarget is one destination that is turned off (P165).
@@ -152,6 +191,7 @@ type CheckLine struct {
 	At     time.Time // when the row ended
 	Result string    // a verify.Full* result; "" for a weekly_audit status without one (FAILED, MISSED)
 	RunID  int64
+	State  CheckState
 }
 
 // OpenItem is one open decision (16 s3).
@@ -166,6 +206,9 @@ type Exception struct {
 	Date                                 string
 	Target, FY, StatusLabel, Code, Title string
 	RunID                                int64
+	// Action is true for a row that needs action (failed, missed, stopped...), false for one that needs attention
+	// (some files skipped, not complete...). The renderers draw a cross for the first and a triangle for the second.
+	Action bool
 }
 
 // MailLine is the mail-delivery line (16 s3).
@@ -178,6 +221,8 @@ type MailLine struct {
 type TimelineDay struct {
 	Date  string
 	Cells map[string]string
+	// Nights has the state of each destination's night, next to the label in Cells.
+	Nights map[string]Night
 }
 
 // Vocabulary of the rows and incidents Build reads (03 s3.2, s3.4, s7.3).
@@ -240,6 +285,7 @@ type nightGroup struct {
 	count        int
 	good         bool
 	label        string
+	state        NightState
 }
 
 // targetCheck is what Build keeps per target for the badge rules and the timeline.
@@ -304,6 +350,8 @@ func Build(in Input) Model {
 			sum.LastGoodAt = &at
 		}
 		sum.LastChecks = newestChecks(ti.CheckRows)
+		sum.PeriodChecks = periodChecks(audits, backup)
+		sum.FilesSeries = filesSeries(backup, loc)
 		sum.ManualOnly = ti.ManualOnly
 		sum.LastFinishedCheck = newestFinishedCheck(ti.CheckRows)
 		checkSince := in.InstalledAt
@@ -343,6 +391,7 @@ func Build(in Input) Model {
 			Code:        code,
 			Title:       faultTitle(code),
 			RunID:       r.ID,
+			Action:      status.Category(status.Status(r.Status)) == status.CatAction,
 		})
 	}
 
@@ -486,6 +535,68 @@ func Build(in Input) Model {
 	}
 	m.BadgeReasons = reasons
 	return m
+}
+
+// periodChecks is every weekly check among the rows, oldest first.
+func periodChecks(audits, backup []store.Run) []CheckLine {
+	var out []CheckLine
+	for _, r := range append(append([]store.Run(nil), audits...), backup...) {
+		if c, ok := checkOf(r); ok {
+			out = append(out, c)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].At.Equal(out[j].At) {
+			return out[i].RunID < out[j].RunID
+		}
+		return out[i].At.Before(out[j].At)
+	})
+	return out
+}
+
+// filesSeries is the files protected at the end of each day that had a good backup row: per year the newest good
+// row of the day (highest id), with each year's last value carried to the next days, summed over the years.
+func filesSeries(backup []store.Run, loc *time.Location) []FilesPoint {
+	type dayFY struct {
+		day, fy string
+	}
+	best := map[dayFY]store.Run{}
+	var days []string
+	seenDay := map[string]bool{}
+	for _, r := range backup {
+		if r.Job != jobBackup || !status.IsGood(jobBackup, status.Status(r.Status)) {
+			continue
+		}
+		k := dayFY{day: dayKey(runAt(r), loc), fy: r.FY}
+		if cur, ok := best[k]; !ok || r.ID > cur.ID {
+			best[k] = r
+		}
+		if !seenDay[k.day] {
+			seenDay[k.day] = true
+			days = append(days, k.day)
+		}
+	}
+	sort.Strings(days)
+	current := map[string]int64{}
+	var out []FilesPoint
+	for _, day := range days {
+		for k, r := range best {
+			if k.day != day {
+				continue
+			}
+			files := derefInt64(r.DestFiles) + derefInt64(r.FilesTransferred) - derefInt64(r.FilesDeleted)
+			if files < 0 {
+				files = 0
+			}
+			current[k.fy] = files
+		}
+		var sum int64
+		for _, v := range current {
+			sum += v
+		}
+		out = append(out, FilesPoint{Date: day, Files: sum})
+	}
+	return out
 }
 
 // emptyCurrentYear returns status.EmptyYearText(cur) when the newest finished backup row of year cur ("": the
@@ -650,7 +761,7 @@ func buildNights(rows []store.Run) []nightGroup {
 			for _, g := range gaps {
 				n += missedCount(parseDetail(g.DetailJSON))
 			}
-			out = append(out, nightGroup{scheduledFor: at, count: n, label: missedLabel(n)})
+			out = append(out, nightGroup{scheduledFor: at, count: n, label: missedLabel(n), state: NightNotGood})
 			continue
 		}
 
@@ -662,12 +773,15 @@ func buildNights(rows []store.Run) []nightGroup {
 				latestPerFY[r.FY] = r
 			}
 		}
-		allOK, anyGood := true, false
+		allOK, anyGood, skipped := true, false, false
 		for _, p := range latestPerFY {
 			st := status.Status(p.Status)
 			switch {
 			case status.IsGood(jobBackup, st):
 				anyGood = true
+				if st == status.SkippedFiles {
+					skipped = true
+				}
 			case st == status.Retired:
 			default:
 				allOK = false
@@ -681,11 +795,20 @@ func buildNights(rows []store.Run) []nightGroup {
 			allOK = false
 			label = rowLabel(latestRun(gaps))
 		}
+		good := allOK && anyGood
+		state := NightNotGood
+		switch {
+		case good && skipped:
+			state = NightSkipped
+		case good:
+			state = NightSafe
+		}
 		out = append(out, nightGroup{
 			scheduledFor: at,
 			count:        1,
-			good:         allOK && anyGood,
+			good:         good,
 			label:        label,
+			state:        state,
 		})
 	}
 	return out
@@ -716,13 +839,16 @@ func fyData(rows []store.Run) []FYData {
 // scheduled_for falls on that date (the last one if there are several), or "-" if there is none.
 func timeline(p Period, checks []targetCheck, loc *time.Location) []TimelineDay {
 	labels := map[string]map[string]string{}
+	nights := map[string]map[string]Night{}
 	for _, c := range checks {
 		for _, g := range c.groups {
 			key := dayKey(g.scheduledFor, loc)
 			if labels[key] == nil {
 				labels[key] = map[string]string{}
+				nights[key] = map[string]Night{}
 			}
 			labels[key][c.sum.Target] = g.label
+			nights[key][c.sum.Target] = Night{State: g.state, Count: g.count, Label: g.label}
 		}
 	}
 
@@ -735,14 +861,18 @@ func timeline(p Period, checks []targetCheck, loc *time.Location) []TimelineDay 
 		}
 		key := day.Format(dateLayout)
 		cells := make(map[string]string, len(checks))
+		ns := make(map[string]Night, len(checks))
 		for _, c := range checks {
 			lbl, ok := labels[key][c.sum.Target]
 			if !ok {
 				lbl = noNightCell
+				ns[c.sum.Target] = Night{State: NightNone, Label: noNightCell}
+			} else {
+				ns[c.sum.Target] = nights[key][c.sum.Target]
 			}
 			cells[c.sum.Target] = lbl
 		}
-		days = append(days, TimelineDay{Date: key, Cells: cells})
+		days = append(days, TimelineDay{Date: key, Cells: cells, Nights: ns})
 	}
 	return days
 }
@@ -823,6 +953,7 @@ func checkOf(r store.Run) (CheckLine, bool) {
 		} else {
 			line.Label = rowLabel(r)
 		}
+		line.State = checkStateOf(line.Result)
 		return line, true
 	case jobBackup:
 		rec, ok := verify.ParseFullCheckRecord(r.ScheduledFor, r.DetailJSON)
@@ -831,9 +962,22 @@ func checkOf(r store.Run) (CheckLine, bool) {
 		}
 		line.Result = rec.Result
 		line.Label = checkLabel(rec)
+		line.State = checkStateOf(rec.Result)
 		return line, true
 	}
 	return CheckLine{}, false
+}
+
+// checkStateOf maps a verify.Full* result to the state a renderer draws. "" (a failed or missed weekly_audit row)
+// and every result that is not a finished, matching check are "not finished".
+func checkStateOf(result string) CheckState {
+	switch result {
+	case verify.FullVerified, verify.FullNothingToCompare, verify.FullRepaired:
+		return CheckPassed
+	case verify.FullDifferences:
+		return CheckDifferences
+	}
+	return CheckNotFinished
 }
 
 // checkLabel is the report wording of a full check result.
