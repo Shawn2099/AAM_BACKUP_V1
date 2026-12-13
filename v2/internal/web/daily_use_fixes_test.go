@@ -231,7 +231,7 @@ func demoEnvFor(t *testing.T, state string) (*tempenv.Env, time.Time) {
 
 func TestDailyUse_DemoApplyDecisionChangesTheCard(t *testing.T) {
 	env, now := demoEnvFor(t, "d18_new_destination")
-	dr := demoRunnerOf(t, env, env.Config, now)
+	dr := demoRunnerOf(t, env, env.Config, now, slog.Default())
 	prompts := BuildPrompts(attPromptIn(t, env, now))
 	p := attPrompt(t, prompts, "P2", "nas", "")
 	if len(p.Buttons) != 1 || p.Buttons[0].Text != "Use This Destination" {
@@ -251,7 +251,7 @@ func TestDailyUse_DemoApplyDecisionChangesTheCard(t *testing.T) {
 
 func TestDailyUse_DemoReportEmailMakesAWaitingRun(t *testing.T) {
 	env, now := demoEnvFor(t, "d01_all_good")
-	dr := demoRunnerOf(t, env, env.Config, now)
+	dr := demoRunnerOf(t, env, env.Config, now, slog.Default())
 	if _, err := dr.Enqueue(context.Background(), runner.ManualRequest{Job: "weekly_report", Actor: "web:admin"}); err != nil {
 		t.Fatal(err)
 	}

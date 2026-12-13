@@ -570,6 +570,7 @@ table.audit td.when { white-space: nowrap; }
 .set-nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--fg); font-weight: 600; text-decoration: none; }
 .settings-page .save-bar { position: sticky; bottom: 0; z-index: 2; margin: 0 0 24px; padding: 12px 0; background: var(--bg); border-top: 1px solid var(--line); }
 .settings-page section, .settings-page .page-head { scroll-margin-top: 12px; }
+.settings-page .field { scroll-margin-top: 16px; }
 .add-user { margin-left: 0; margin-right: auto; }
 @media (max-width: 639px) { table.runs .status-chip { white-space: normal; } table.runs.backups td { min-width: 0; } }
 @media (max-width: 759px) { .dash-week td.dash-empty { display: none; } }

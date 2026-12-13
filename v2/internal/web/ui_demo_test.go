@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -76,7 +77,13 @@ func TestUIDemoServer(t *testing.T) {
 	for _, tg := range targetNames(env.Config) {
 		attBaseline(t, env, tg, now)
 	}
-	hstSetTime(t, env, store.KeyInstalledAt, now.Add(-30*24*time.Hour))
+	// AAM_UI_DEMO_INSTALLED_DAYS moves the install date back, so that a complete month exists and both monthly
+	// report buttons are on (the default is 30 days: no complete month yet).
+	installedDays := 30
+	if v, err := strconv.Atoi(os.Getenv("AAM_UI_DEMO_INSTALLED_DAYS")); err == nil && v > 0 {
+		installedDays = v
+	}
+	hstSetTime(t, env, store.KeyInstalledAt, now.Add(-time.Duration(installedDays)*24*time.Hour))
 	state.seed(dsEnv{t: t, env: env, now: now})
 	// File counts on the successful backups, so that the run page shows Files Copied and Files Deleted.
 	hstSQL(t, env, "UPDATE runs SET files_transferred = 12 + (id * 7) % 90, bytes_transferred = (12 + (id * 7) % 90) * 183000, "+
@@ -113,7 +120,7 @@ func TestUIDemoServer(t *testing.T) {
 		Config:    func() *config.Config { return &cfg },
 		SetConfig: func(c *config.Config) { cfg = *c },
 		Secrets:   env.Secrets,
-		Runner:    demoRunnerOf(t, env, &cfg, now),
+		Runner:    demoRunnerOf(t, env, &cfg, now, logger),
 		Jobs:      sched.Jobs,
 		Restart:   func() error { return nil },
 		// Made-up results, so that the two test buttons show their result page.
@@ -133,6 +140,7 @@ func TestUIDemoServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	fmt.Printf("demo files: %s\n", env.Paths.Root)
 	fmt.Printf("\nOpen https://%s  (state %s)\nlog in as Admin:         %s\nlog in as User or Priya: %s\nPress Ctrl+C to stop.\n\n",
 		addr, name, demoPW, demoPW)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -181,7 +189,7 @@ type demoRunner struct {
 }
 
 // demoRunnerOf builds the real runner over the demo database. It is never started: it only writes rows.
-func demoRunnerOf(t *testing.T, env *tempenv.Env, cfg *config.Config, now time.Time) *demoRunner {
+func demoRunnerOf(t *testing.T, env *tempenv.Env, cfg *config.Config, now time.Time, log *slog.Logger) *demoRunner {
 	t.Helper()
 	targets := map[string]target.Target{"cloud": nil}
 	if cfg.NAS != nil {
@@ -190,7 +198,7 @@ func demoRunnerOf(t *testing.T, env *tempenv.Env, cfg *config.Config, now time.T
 	real, err := runner.New(runner.Deps{
 		DiskFree: diskfree.Fake, Store: env.DB, Targets: targets,
 		Notify: notify.New(notify.Deps{DB: env.DB, Config: func() *config.Config { return cfg }, Paths: env.Paths, Now: time.Now}),
-		Config: func() *config.Config { return cfg }, Paths: env.Paths, Now: time.Now,
+		Config: func() *config.Config { return cfg }, Paths: env.Paths, Now: time.Now, Log: log,
 	})
 	if err != nil {
 		t.Fatal(err)

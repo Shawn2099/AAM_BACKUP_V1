@@ -1142,7 +1142,17 @@ func settingsSaveHandler(d ServerDeps) http.Handler {
 // settingsBusyLine is the 409 sentence of step 4 (17 s6.11). The time is the IST HH:MM of until, the latest
 // deadline_at of the busy occurrences; keys are the risky keys of the change.
 func settingsBusyLine(until *time.Time, keys []string) string {
-	list := strings.Join(keys, ", ")
+	names := make([]string, len(keys))
+	for i, k := range keys {
+		names[i] = k
+		for _, n := range settingsKeyNames {
+			if n.key == k {
+				names[i] = n.label
+				break
+			}
+		}
+	}
+	list := strings.Join(names, ", ")
 	if until == nil {
 		return fmt.Sprintf("A backup is running. You can change the safety settings (%s) after it ends.", list)
 	}
@@ -1425,6 +1435,10 @@ func lookLine(key, msg string) string {
 		}
 		if strings.HasPrefix(msg, n.label+" ") {
 			return fullStop(n.page + strings.TrimPrefix(msg, n.label))
+		}
+		// "Source folder: this folder does not exist.": the label with a colon, in any letter case, is not said twice.
+		if len(msg) > len(n.label)+2 && strings.EqualFold(msg[:len(n.label)+2], n.label+": ") {
+			return fullStop(n.page + ": " + msg[len(n.label)+2:])
 		}
 		page = n.page
 		break
