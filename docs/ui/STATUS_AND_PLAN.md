@@ -1,5 +1,7 @@
 # UI 2.1.1: where we are and the plan (paused 2026-12-05)
 
+> **2026-12-13: this page is history.** The Stitch phase ended. The UI was built in the program (PR #139, P285 dashboard, P286 settings). Current state: dashboard done (P285); Settings shows every setting with pick lists (P286). Next, after owner review: Backup History and backup details, check page and menu, fault wording, weekday schedule (needs the owner's answer on monthly backups).
+
 Start here when work resumes. Related files: `DESIGN_PLAN.md` (screens and rules), `OWNER_DECISIONS.md`,
 `CODE_NEEDS.md`, `SCREENS.md`, **`SCENARIOS.md` (every screen, result and fault)**, brief `docs/UI_DESIGN_PROMPT.md`, wording `docs/GLOSSARY.md`.
 

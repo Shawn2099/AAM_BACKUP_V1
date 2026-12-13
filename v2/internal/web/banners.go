@@ -69,7 +69,7 @@ func mailBanner(raw string, log *slog.Logger) (Banner, bool) {
 		return Banner{
 			Colour: ColourRed,
 			Text:   "Email does not work. Gmail did not accept the app password. " + mailFixAdmin,
-			Link:   "/settings#mail",
+			Link:   "/settings#g-mail",
 		}, true
 	case "AAM-MAIL-02":
 		return Banner{

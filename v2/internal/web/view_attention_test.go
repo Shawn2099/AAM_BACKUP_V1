@@ -607,8 +607,8 @@ func TestWEB427_Banners(t *testing.T) {
 
 	t.Run("MAIL-01", func(t *testing.T) {
 		got, _ := run(t, map[string]string{"mail_banner": mail01})
-		if len(got) != 1 || got[0].Colour != ColourRed || got[0].Text != mailText || got[0].Link != "/settings#mail" {
-			t.Errorf("banners = %+v, want one red MAIL-01 banner linking /settings#mail", got)
+		if len(got) != 1 || got[0].Colour != ColourRed || got[0].Text != mailText || got[0].Link != "/settings#g-mail" {
+			t.Errorf("banners = %+v, want one red MAIL-01 banner linking /settings#g-mail", got)
 		}
 	})
 	t.Run("MAIL-02", func(t *testing.T) {

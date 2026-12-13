@@ -11,7 +11,7 @@
 </div>
 {{end}}{{end}}{{range .Errors}}<p class="error" role="alert">{{.}}</p>
 {{end}}{{range .Warnings}}<p class="note">{{.}}</p>
-{{end}}<nav class="set-nav" aria-label="Sections of this page">{{range .Groups}}<a href="#g-{{.ID}}">{{.Title}}</a>{{end}}<a href="#mail">Passwords And Key</a><a href="#checks">Check The Connections</a><a href="#restart-title">Restart</a></nav>
+{{end}}<nav class="set-nav" aria-label="Sections of this page">{{range .Groups}}<a href="#g-{{.ID}}">{{.Title}}</a>{{end}}<a href="#checks">Check The Connections</a><a href="#restart-title">Restart</a></nav>
 <p class="muted">Each control offers only values that work. AAM Backup saves nothing unless every field is correct. Some fields say that they need a restart. A change in these fields starts to work only after you save and restart AAM Backup. The Restart section is at the end of this page.</p>
 <form method="post" action="/settings">
 {{range .Groups}}<section id="g-{{.ID}}" aria-labelledby="g-{{.ID}}-title">
@@ -25,53 +25,49 @@
 <div class="grid-2">
 {{range .Advanced}}{{template "setting" .}}{{end}}</div>
 </details>
+{{end}}{{if eq .ID "mail"}}<div class="secret-box">
+<h3 id="mail-secret-title">Gmail App Password</h3>
+<p>Status: {{if $.SMTPSet}}<span class="status-chip ok">Set</span>{{else}}<span class="status-chip warn">Not Set</span>{{end}}</p>
+<input type="hidden" form="secret-smtp-form" name="name" value="smtp_password">
+<label for="smtp-value">New App Password (AAM Backup removes the spaces)</label>
+<input id="smtp-value" form="secret-smtp-form" type="password" name="value" autocomplete="off">
+<button type="submit" form="secret-smtp-form" class="btn-secondary">Save App Password</button>
+</div>
+<div class="secret-box">
+<h3>Send Test Email</h3>
+<p class="hint">AAM Backup sends one email to the alert recipients with the saved settings. Save your changes first.</p>
+<button type="submit" form="testmail-form" class="btn-secondary">Send Test Email</button>
+</div>
+{{end}}{{if and (eq .ID "nas") $.NASShown}}<div class="secret-box">
+<h3 id="nas-secret-title">NAS Password</h3>
+<p>Status: {{if $.NASSet}}<span class="status-chip ok">Set</span>{{else}}<span class="status-chip warn">Not Set</span>{{end}}</p>
+<input type="hidden" form="secret-nas-form" name="name" value="nas_password">
+<label for="nas-value">New NAS Password</label>
+<input id="nas-value" form="secret-nas-form" type="password" name="value" autocomplete="off">
+<button type="submit" form="secret-nas-form" class="btn-secondary">Save NAS Password</button>
+</div>
+{{end}}{{if eq .ID "cloud"}}<div class="secret-box">
+<h3 id="cloud-secret-title">Google Cloud Key (Service-Account Key)</h3>
+<p>Status: {{if $.GCSSet}}<span class="status-chip ok">Set</span>{{else}}<span class="status-chip warn">Not Set</span>{{end}}</p>
+<input type="hidden" form="secret-gcs-form" name="name" value="gcs_key_json">
+<label for="gcs-file">Key File (.json)</label>
+<input id="gcs-file" form="secret-gcs-form" type="file" name="file" accept=".json,application/json">
+<button type="submit" form="secret-gcs-form" class="btn-secondary">Upload Key</button>
+</div>
 {{end}}</section>
 {{end}}<div class="actions save-bar"><button type="submit">Save Settings</button></div>
 </form>
+{{/* Forms of the buttons and secrets inside the sections above. A form cannot sit inside another form, so these are empty forms here and each control names its form with the form attribute. */}}
+<form id="testmail-form" method="post" action="/settings/testmail"></form>
+<form id="secret-smtp-form" method="post" action="/settings/secret"></form>
+<form id="secret-nas-form" method="post" action="/settings/secret"></form>
+<form id="secret-gcs-form" method="post" action="/settings/secret" enctype="multipart/form-data"></form>
 
-<div class="grid-2 secrets">
-<section id="mail" aria-labelledby="mail-secret-title">
-<h2 id="mail-secret-title">Gmail App Password</h2>
-<p>Status: {{if .SMTPSet}}<span class="status-chip ok">Set</span>{{else}}<span class="status-chip warn">Not Set</span>{{end}}</p>
-<form method="post" action="/settings/secret" class="stack">
-<input type="hidden" name="name" value="smtp_password">
-<label for="smtp-value">New App Password (AAM Backup removes the spaces)</label>
-<input id="smtp-value" type="password" name="value" autocomplete="off">
-<button type="submit" class="btn-secondary">Save App Password</button>
-</form>
-</section>
-
-{{if .NASShown}}<section id="nas" aria-labelledby="nas-secret-title">
-<h2 id="nas-secret-title">NAS Password</h2>
-<p>Status: {{if .NASSet}}<span class="status-chip ok">Set</span>{{else}}<span class="status-chip warn">Not Set</span>{{end}}</p>
-<form method="post" action="/settings/secret" class="stack">
-<input type="hidden" name="name" value="nas_password">
-<label for="nas-value">New NAS Password</label>
-<input id="nas-value" type="password" name="value" autocomplete="off">
-<button type="submit" class="btn-secondary">Save NAS Password</button>
-</form>
-</section>
-{{end}}
-<section id="cloud" aria-labelledby="cloud-secret-title">
-<h2 id="cloud-secret-title">Google Cloud Key (Service-Account Key)</h2>
-<p>Status: {{if .GCSSet}}<span class="status-chip ok">Set</span>{{else}}<span class="status-chip warn">Not Set</span>{{end}}</p>
-<form method="post" action="/settings/secret" enctype="multipart/form-data" class="stack">
-<input type="hidden" name="name" value="gcs_key_json">
-<label for="gcs-file">Key File (.json)</label>
-<input id="gcs-file" type="file" name="file" accept=".json,application/json">
-<button type="submit" class="btn-secondary">Upload Key</button>
-</form>
-</section>
-
-</div>
 <section id="checks" aria-labelledby="checks-title">
 <h2 id="checks-title">Check The Connections</h2>
-<p class="muted">Press "Check Now" to test the connection to the NAS and to the cloud with the saved settings. Each test takes up to 20 seconds. Press "Send Test Email" to send one test email. These buttons do not change or save anything.</p>
+<p class="muted">Press "Check Now" to test the connection to the NAS and to the cloud with the saved settings. Each test takes up to 20 seconds. This button does not change or save anything. The Email section has its own button to send a test email.</p>
 <form method="post" action="/settings/check" class="stack">
 <button type="submit" class="btn-secondary">Check Now</button>
-</form>
-<form method="post" action="/settings/testmail" class="stack">
-<button type="submit" class="btn-secondary">Send Test Email</button>
 </form>
 </section>
 <section id="restart" aria-labelledby="restart-title">
@@ -87,20 +83,21 @@
 {{if eq .Kind "check"}}<label class="check" for="f-{{.Key}}"><input id="f-{{.Key}}" type="checkbox" name="{{.Key}}" value="on"{{if .Checked}} checked{{end}}> {{.Label}}</label>
 {{else if eq .Kind "schedule"}}<span class="label" id="f-{{.Key}}-label">{{.Label}}</span>
 <div class="sched" role="group" aria-labelledby="f-{{.Key}}-label">
-<div><label for="f-{{.Key}}-kind">How Often</label>
-<select id="f-{{.Key}}-kind" name="{{.Key}}.kind">{{if .Sched.NoKind}}<option value="" selected>Choose...</option>{{end}}{{range .Sched.Kinds}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
-<div><label for="f-{{.Key}}-day">Day (For Weekly Or Monthly)</label>
-<select id="f-{{.Key}}-day" name="{{.Key}}.day"><option value=""{{if .Sched.NoDay}} selected{{end}}>Not Used</option><optgroup label="Day Of The Week">{{range .Sched.Weekdays}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</optgroup><optgroup label="Day Of The Month">{{range .Sched.MonthDays}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</optgroup></select></div>
-<div><label for="f-{{.Key}}-time">Time</label>
-<input id="f-{{.Key}}-time" type="time" name="{{.Key}}.time" value="{{.Sched.Time}}"></div>
+<div class="sched-part"><label for="f-{{.Key}}-kind">How Often</label>
+<select id="f-{{.Key}}-kind" class="sched-kind" name="{{.Key}}.kind">{{if .Sched.NoKind}}<option value="" selected>Choose...</option>{{end}}{{range .Sched.Kinds}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+<div class="sched-part sched-wday"><label for="f-{{.Key}}-weekday">Day Of The Week</label>
+<select id="f-{{.Key}}-weekday" name="{{.Key}}.weekday">{{range .Sched.Weekdays}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+<div class="sched-part sched-mday"><label for="f-{{.Key}}-monthday">Day Of The Month</label>
+<select id="f-{{.Key}}-monthday" name="{{.Key}}.monthday">{{range .Sched.MonthDays}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+<div class="sched-part sched-time"><label for="f-{{.Key}}-hour">Hour</label>
+<select id="f-{{.Key}}-hour" name="{{.Key}}.hour">{{range .Sched.Hours}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+<div class="sched-part sched-time"><label for="f-{{.Key}}-minute">Minute</label>
+<select id="f-{{.Key}}-minute" name="{{.Key}}.minute">{{range .Sched.Minutes}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
 </div>
 {{else}}<label for="f-{{.Key}}">{{.Label}}</label>
 {{if eq .Kind "lines"}}<textarea id="f-{{.Key}}" name="{{.Key}}" rows="3">{{.Value}}</textarea>
 {{else if eq .Kind "select"}}<select id="f-{{.Key}}" name="{{.Key}}">{{range .Options}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
-{{else if eq .Kind "number"}}<input id="f-{{.Key}}" type="number" name="{{.Key}}" value="{{.Value}}" min="{{.Min}}" max="{{.Max}}" step="1" inputmode="numeric">
-{{else if eq .Kind "time"}}<input id="f-{{.Key}}" type="time" name="{{.Key}}" value="{{.Value}}"{{if .Min}} min="{{.Min}}"{{end}}{{if .Max}} max="{{.Max}}"{{end}}{{if .Step}} step="{{.Step}}"{{end}}>
-{{else if eq .Kind "date"}}<input id="f-{{.Key}}" type="date" name="{{.Key}}" value="{{.Value}}" min="{{.Min}}" max="{{.Max}}">
-{{else}}<input id="f-{{.Key}}" type="text" name="{{.Key}}" value="{{.Value}}">
+{{else}}<input id="f-{{.Key}}" type="{{or .InputType "text"}}" name="{{.Key}}" value="{{.Value}}"{{if .Pattern}} pattern="{{.Pattern}}"{{end}}{{if .MaxLen}} maxlength="{{.MaxLen}}"{{end}}{{if .Required}} required{{end}}{{if .Placeholder}} placeholder="{{.Placeholder}}"{{end}}>
 {{end}}{{end}}{{if .Hint}}<p class="hint">{{.Hint}}</p>
 {{end}}{{if eq .Key "source.path"}}<p class="hint"><a href="/settings/folder">Browse For A Folder</a>. Save your changes first. AAM Backup loses the changes that you did not save.</p>
 {{end}}{{range .Warnings}}<p class="note">{{.}}</p>

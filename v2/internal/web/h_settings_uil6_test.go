@@ -84,7 +84,7 @@ func TestUIL6_CollectProblemsWords(t *testing.T) {
 	if len(ps.warnings) != 1 || ps.warnings[0] != "Cloud Backup > Backup Schedule window overlaps with NAS Backup > Backup Schedule" {
 		t.Errorf("warnings = %q", ps.warnings)
 	}
-	if got := ps.byKey["cloud.max_hours"]; len(got) != 1 || got[0] != "Time Limit (Hours) must be 1..24" {
+	if got := ps.byKey["cloud.max_hours"]; len(got) != 1 || got[0] != "Time Limit must be 1..24" {
 		t.Errorf("cloud.max_hours = %q", got)
 	}
 	if got := ps.byKey["source.path"]; len(got) != 1 {

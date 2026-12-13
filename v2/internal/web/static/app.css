@@ -244,9 +244,16 @@ table.backups td:nth-child(3) { white-space: nowrap; }
 .hint { margin: 0.25rem 0 0; color: var(--muted); }
 .hint a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
 .sched { display: grid; gap: 0 1rem; grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 640px) { .sched { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 640px) { .sched { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); } }
 .sched label { margin-top: 0.25rem; font-weight: 400; font-size: max(15px, 0.9rem); }
-.sched input[type="time"] { max-width: 100%; }
+.sched select { max-width: 100%; min-height: 44px; font-size: max(15px, 1rem); }
+/* P286: show only the parts that the chosen kind uses. A browser without :has() ignores these rules and shows every part. */
+.sched:not(:has(.sched-kind option[value="weekly"]:checked)) .sched-wday { display: none; }
+.sched:not(:has(.sched-kind option[value="monthly"]:checked)) .sched-mday { display: none; }
+.sched:has(.sched-kind option[value="manual"]:checked) .sched-time, .sched:has(.sched-kind option[value="off"]:checked) .sched-time { display: none; }
+.secret-box { margin-top: 1rem; padding-top: 0.5rem; border-top: 1px solid var(--line); }
+.secret-box h3 { margin: 0.5rem 0 0.25rem; }
+.secret-box input[type="password"], .secret-box input[type="file"] { display: block; max-width: 28rem; margin: 0.25rem 0 0.75rem; }
 .settings-page .field .error, .settings-page .field .note { margin: 0.4rem 0 0; }
 .settings-page .field:has(.error) input, .settings-page .field:has(.error) select, .settings-page .field:has(.error) textarea { border-color: var(--error); }
 .settings-page details { margin-top: 1rem; }

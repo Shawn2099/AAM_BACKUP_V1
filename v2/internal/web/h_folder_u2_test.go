@@ -218,7 +218,7 @@ func TestU2_ButtonsCallFakesAndSaveNothing(t *testing.T) {
 		t.Fatalf("check: code %d, check calls %d, mail calls %d", rec.Code, e.checkCalls.Load(), e.mailCalls.Load())
 	}
 	body := rec.Body.String()
-	for _, w := range []string{"FAIL", "check the cable", "bucket ok", "no &lt;b&gt;share&lt;/b&gt;"} {
+	for _, w := range []string{"Failed", "Passed", "NAS", "Cloud", "check the cable", "bucket ok", "no &lt;b&gt;share&lt;/b&gt;"} {
 		if !strings.Contains(body, w) {
 			t.Errorf("result page lacks %q", w)
 		}

@@ -204,6 +204,11 @@ func shForm(c *config.Config) url.Values {
 	put("notifications.reports", strings.Join(c.Notifications.Reports, "\n"))
 	put("notifications.healthcheck_url", c.Notifications.HealthcheckURL)
 	put("notifications.time_limit_nights", strconv.Itoa(c.Notifications.TimeLimitNights))
+	put("notifications.support", strings.Join(c.Notifications.Support, "\n"))
+	put("guards.max_delete_files", strconv.FormatInt(c.Guards.MaxDeleteFiles, 10))
+	put("guards.max_delete_percent", c.Guards.MaxDeletePercent.String())
+	put("guards.min_delete_floor_files", strconv.FormatInt(c.Guards.MinDeleteFloorFiles, 10))
+	put("rclone.no_output_minutes", strconv.Itoa(c.Rclone.NoOutputMinutes))
 	put("window.start", c.NightWindow.Start)
 	put("window.end", c.NightWindow.End)
 	put("network.proxy", c.Network.Proxy)
@@ -404,8 +409,8 @@ func TestSET701_SettingsGET(t *testing.T) {
 			t.Errorf("no input named %q on the page", name)
 		}
 		want := value[0]
-		if strings.HasPrefix(name, "fy.") { // a calendar shows the next occurrence of the stored month and day
-			want = calendarValue(want[len("2027-"):], srvNow.In(buildinfo.IST()))
+		if strings.HasPrefix(name, "fy.") { // the pick list shows the stored month and day
+			want = want[len("2027-"):] // a pick list of month and day: the year is dropped
 		}
 		if len(value) == 1 && want != "" && want != "on" && !shInputRe(name, want).MatchString(body) {
 			t.Errorf("input %q does not hold its current value %q", name, want)
@@ -1081,12 +1086,26 @@ func TestWEB865_CatchupNote(t *testing.T) {
 // month and day only (2.1, B3).
 func shDate(m config.MMDD) string { return "2027-" + m.String() }
 
-// shSchedule puts the three controls of a schedule (key.kind, key.day, key.time) for the stored text spec.
+// shSchedule puts the controls of a schedule (key.kind, key.weekday, key.monthday, key.hour, key.minute) for the
+// stored text spec, the way the page posts them: every part is always posted, an unused one with its default.
 func shSchedule(v url.Values, key, spec string) {
 	kind, day, tm := splitSchedule(spec)
+	weekday, monthday := "mon", "1"
+	switch kind {
+	case "weekly":
+		weekday = day
+	case "monthly":
+		monthday = day
+	}
+	hour, minute := "23", "00"
+	if tm != "" {
+		hour, minute = tm[:2], tm[3:]
+	}
 	v.Set(key+".kind", kind)
-	v.Set(key+".day", day)
-	v.Set(key+".time", tm)
+	v.Set(key+".weekday", weekday)
+	v.Set(key+".monthday", monthday)
+	v.Set(key+".hour", hour)
+	v.Set(key+".minute", minute)
 }
 
 // shWithSchedule returns a copy of base with the three schedule controls of key set for the text spec.

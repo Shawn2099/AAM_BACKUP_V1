@@ -31,6 +31,25 @@ const (
 
 type checkRow struct {
 	ID, State, Message, Fix string
+	Name, Word, Chip        string // what the page shows: a name, a word and a chip class for ID and State
+}
+
+// checkNames are the names the page shows for the ids of the check groups. An id that is not here is shown as it is.
+var checkNames = map[string]string{"mail": "Email", "nas": "NAS", "gcs": "Cloud"}
+
+// checkWord is the word and the chip class (ok, warn, bad or idle) of a check state.
+func checkWord(state string) (word, chip string) {
+	switch state {
+	case string(setup.CheckPass):
+		return "Passed", "ok"
+	case string(setup.CheckWarn):
+		return "Warning", "warn"
+	case string(setup.CheckFail):
+		return "Failed", "bad"
+	case string(setup.CheckNotTested):
+		return "Not Tested", "idle"
+	}
+	return state, "idle"
 }
 
 type checkPage struct {
@@ -81,7 +100,12 @@ func checkHandler(d ServerDeps, event, heading string, cooldown time.Duration,
 		audit(r.Context(), d.Store, log, actorOf(r), action, "", nil)
 		page := checkPage{layoutData: layoutFor(r.Context(), heading), Heading: heading}
 		for _, c := range results {
-			page.Rows = append(page.Rows, checkRow{ID: c.ID, State: string(c.State), Message: c.Message, Fix: c.Fix})
+			row := checkRow{ID: c.ID, State: string(c.State), Message: c.Message, Fix: c.Fix, Name: c.ID}
+			if n, ok := checkNames[c.ID]; ok {
+				row.Name = n
+			}
+			row.Word, row.Chip = checkWord(row.State)
+			page.Rows = append(page.Rows, row)
 		}
 		body, err := renderPage("check", page)
 		if err != nil {

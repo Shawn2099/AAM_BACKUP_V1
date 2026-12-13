@@ -9,8 +9,8 @@
 </thead>
 <tbody>
 {{range .Rows}}<tr>
-<td>{{.ID}}</td>
-<td><span class="status-chip{{if eq .State "PASS"}} ok{{else if eq .State "WARN"}} warn{{else if eq .State "FAIL"}} bad{{end}}">{{.State}}</span></td>
+<td>{{.Name}}</td>
+<td><span class="status-chip {{.Chip}}">{{.Word}}</span></td>
 <td>{{.Message}}</td>
 <td>{{.Fix}}</td>
 </tr>

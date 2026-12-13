@@ -9,7 +9,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
+	"net/url"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,10 +32,10 @@ import (
 const nasInstallerNote = "To add or remove the NAS backup, or to change the backup mode, run the AAM Backup installer again. AAM Backup runs the backup to the NAS in the night window (see the Night window section)."
 
 // settingsIgnoredKeys are the keys the web never saves (17 s6.11 POST step 1). A submitted one is logged WARN.
-var settingsIgnoredKeys = []string{
-	"source.mode", "schema_version",
-	"guards.max_delete_files", "guards.max_delete_percent", "guards.min_delete_floor_files", "jobs.weekly_audit",
-}
+// Every other config key has a control on the page (P286). source.mode cannot change in place (P266: a new,
+// empty destination is needed), schema_version is the file format, and jobs.weekly_audit is ignored by the
+// program (P118, P120).
+var settingsIgnoredKeys = []string{"source.mode", "schema_version", "jobs.weekly_audit"}
 
 // settingsRecorder is the config.Recorder of a settings save (01 s3.2): it writes the change through
 // store.RecordConfigChange in one transaction. config and store are both L1 and config may not import
@@ -63,8 +66,9 @@ func (r settingsRecorder) RecordConfigChange(ctx context.Context, rc config.Conf
 // Parse errors of a submitted value. The label is put in front of them in the Problem text.
 var (
 	errWholeNumber = errors.New("must be a whole number")
-	errDate        = errors.New("must be a date. Choose one in the calendar")
-	errTime        = errors.New("must be a time. Choose one with the time control")
+	errDate        = errors.New("must be a date. Choose one from the list")
+	errTime        = errors.New("must be a time. Choose one from the list")
+	errNumber      = errors.New("must be a number")
 )
 
 // settingOption is one entry of a pick list.
@@ -86,9 +90,19 @@ type settingField struct {
 	// "select". They help the person; the server checks every value again.
 	Min, Max, Step string
 	Options        []settingOption
-	show           func(*config.Config) bool
-	get            func(*config.Config) string
-	set            func(*config.Config, string) error
+	// Browser checks of a free-text field (P286). They only help the person: each must accept every value that
+	// config.Validate accepts, or a saved value could block the form. The server checks every value again.
+	InputType   string // "text" when empty; "email" or "url"
+	Pattern     string // HTML pattern attribute (JavaScript regular expression, whole value)
+	MaxLen      int
+	Required    bool
+	Placeholder string
+	show        func(*config.Config) bool
+	get         func(*config.Config) string
+	set         func(*config.Config, string) error
+	// normalize, when set, maps a posted value to the pick-list value before the list is shown (a date posted as
+	// YYYY-MM-DD is shown as MM-DD).
+	normalize func(string) string
 }
 
 // visible reports whether the field is on the page for c.
@@ -115,12 +129,12 @@ func textField(key, label string, get func(*config.Config) string, set func(*con
 	}
 }
 
-// intField is a whole number in a number control limited to min..max (the config validation checks the same
-// range again and says so next to the field).
-func intField[T int | int64](key, label, hint string, min, max int, get func(*config.Config) T, set func(*config.Config, T)) settingField {
+// intPick is a whole number chosen from a pick list (P286): the person cannot type a wrong value. A value the
+// file holds that is not in the list stays on the page as an extra entry (optionViews), so a save never changes
+// it unasked. The server reads any whole number; config.Validate checks the range and says so at the field.
+func intPick[T int | int64](key, label, hint string, opts []settingOption, get func(*config.Config) T, set func(*config.Config, T)) settingField {
 	return settingField{
-		Key: key, Label: label, Hint: hint, Kind: "number",
-		Min: strconv.Itoa(min), Max: strconv.Itoa(max),
+		Key: key, Label: label, Hint: hint, Kind: "select", Options: opts,
 		get: func(c *config.Config) string { return strconv.FormatInt(int64(get(c)), 10) },
 		set: func(c *config.Config, raw string) error {
 			n, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
@@ -133,19 +147,42 @@ func intField[T int | int64](key, label, hint string, min, max int, get func(*co
 	}
 }
 
-// dateField is a calendar control. The page shows the next occurrence of the stored month and day within
-// the coming year; the server keeps only month and day. A plain MM-DD is accepted too.
-func dateField(key, label, hint string, get func(*config.Config) config.MMDD, set func(*config.Config, config.MMDD)) settingField {
+// percentPick is a percentage chosen from a pick list. The file keeps hundredths of a percent (15.5 is legal);
+// such a value stays as an extra entry.
+func percentPick(key, label, hint string, opts []settingOption, get func(*config.Config) config.Hundredths, set func(*config.Config, config.Hundredths)) settingField {
 	return settingField{
-		Key: key, Label: label, Hint: hint, Kind: "date",
+		Key: key, Label: label, Hint: hint, Kind: "select", Options: opts,
 		get: func(c *config.Config) string { return get(c).String() },
 		set: func(c *config.Config, raw string) error {
-			raw = strings.TrimSpace(raw)
-			t, err := time.Parse("2006-01-02", raw)
-			if err != nil {
-				t, err = time.Parse("01-02", raw)
+			f, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
+			if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || math.Abs(f) > 1e6 {
+				return errNumber
 			}
-			if err != nil {
+			set(c, config.Hundredths(math.Round(f*100)))
+			return nil
+		},
+	}
+}
+
+// textPick is a text value chosen from a pick list (bandwidth limits). A value the file holds that is not in the
+// list (for example a timetable) stays as an extra entry. config.Validate checks the value.
+func textPick(key, label, hint string, opts []settingOption, get func(*config.Config) string, set func(*config.Config, string)) settingField {
+	return settingField{
+		Key: key, Label: label, Hint: hint, Kind: "select", Options: opts, get: get,
+		set: func(c *config.Config, raw string) error { set(c, strings.TrimSpace(raw)); return nil },
+	}
+}
+
+// dateField is a pick list of every allowed month and day (P286), so no wrong date can be chosen and no year
+// is shown (the server keeps only month and day). A plain MM-DD or a YYYY-MM-DD is read too.
+func dateField(key, label, hint string, opts []settingOption, get func(*config.Config) config.MMDD, set func(*config.Config, config.MMDD)) settingField {
+	return settingField{
+		Key: key, Label: label, Hint: hint, Kind: "select", Options: opts,
+		get:       func(c *config.Config) string { return get(c).String() },
+		normalize: mmddOf,
+		set: func(c *config.Config, raw string) error {
+			t, ok := parseMonthDay(raw)
+			if !ok {
 				return errDate
 			}
 			set(c, config.MMDD{Month: int(t.Month()), Day: t.Day()})
@@ -154,10 +191,46 @@ func dateField(key, label, hint string, get func(*config.Config) config.MMDD, se
 	}
 }
 
-// timeField is a time control (HH:MM, 24 hours). min, max and step narrow what the control offers.
-func timeField(key, label, hint, min, max, step string, get func(*config.Config) string, set func(*config.Config, string)) settingField {
+// parseMonthDay reads "MM-DD" or "YYYY-MM-DD".
+func parseMonthDay(raw string) (time.Time, bool) {
+	raw = strings.TrimSpace(raw)
+	t, err := time.Parse("2006-01-02", raw)
+	if err != nil {
+		t, err = time.Parse("01-02", raw)
+	}
+	return t, err == nil
+}
+
+// mmddOf is the "MM-DD" of a posted date value, so the pick list shows it selected after a refused save. A value
+// that is not a date is returned as it is.
+func mmddOf(raw string) string {
+	if t, ok := parseMonthDay(raw); ok {
+		return t.Format("01-02")
+	}
+	return raw
+}
+
+// dateOptions lists every day from the month and day first to last, crossing the new year when last is earlier
+// in the year. A year without 29 February is used: the file format refuses that day.
+func dateOptions(firstMonth, firstDay, lastMonth, lastDay int) []settingOption {
+	const year = 2025
+	d := time.Date(year, time.Month(firstMonth), firstDay, 0, 0, 0, 0, time.UTC)
+	end := time.Date(year, time.Month(lastMonth), lastDay, 0, 0, 0, 0, time.UTC)
+	if end.Before(d) {
+		end = end.AddDate(1, 0, 0)
+	}
+	var out []settingOption
+	for ; !d.After(end); d = d.AddDate(0, 0, 1) {
+		out = append(out, settingOption{Value: d.Format("01-02"), Label: d.Format("2 January")})
+	}
+	return out
+}
+
+// timeField is a pick list of times (HH:MM, 24 hours) from first to last in steps of step minutes (P286). A time
+// the file holds that is not on a step stays as an extra entry.
+func timeField(key, label, hint string, opts []settingOption, get func(*config.Config) string, set func(*config.Config, string)) settingField {
 	return settingField{
-		Key: key, Label: label, Hint: hint, Kind: "time", Min: min, Max: max, Step: step, get: get,
+		Key: key, Label: label, Hint: hint, Kind: "select", Options: opts, get: get,
 		set: func(c *config.Config, raw string) error {
 			raw = strings.TrimSpace(raw)
 			if _, err := time.Parse("15:04", raw); err != nil {
@@ -167,6 +240,77 @@ func timeField(key, label, hint, min, max, step string, get func(*config.Config)
 			return nil
 		},
 	}
+}
+
+// timeOptions lists the times from first to last (minutes of the day) in steps of step minutes.
+func timeOptions(first, last, step int) []settingOption {
+	var out []settingOption
+	for m := first; m <= last; m += step {
+		s := fmt.Sprintf("%02d:%02d", m/60, m%60)
+		out = append(out, settingOption{Value: s, Label: s})
+	}
+	return out
+}
+
+// countOptions lists whole numbers with a unit word: "1 Hour", "2 Hours".
+func countOptions(one, many string, values ...int) []settingOption {
+	out := make([]settingOption, 0, len(values))
+	for _, n := range values {
+		w := many
+		if n == 1 {
+			w = one
+		}
+		out = append(out, settingOption{Value: strconv.Itoa(n), Label: strconv.Itoa(n) + " " + w})
+	}
+	return out
+}
+
+// rangeInts is lo..hi.
+func rangeInts(lo, hi int) []int {
+	out := make([]int, 0, hi-lo+1)
+	for n := lo; n <= hi; n++ {
+		out = append(out, n)
+	}
+	return out
+}
+
+// The pick lists of the settings page (P286). Each list holds only values that config.Validate accepts.
+var (
+	hourOptions      = countOptions("Hour", "Hours", rangeInts(1, 23)...)
+	nightOptions     = countOptions("Night", "Nights", rangeInts(1, 14)...)
+	retentionOptions = []settingOption{
+		{"7", "7 Days"}, {"14", "14 Days"}, {"30", "30 Days"}, {"60", "60 Days"}, {"90", "90 Days"},
+		{"180", "180 Days"}, {"365", "365 Days (1 Year)"}, {"730", "730 Days (2 Years)"},
+		{"1095", "1095 Days (3 Years)"}, {"1825", "1825 Days (5 Years)"}, {"3650", "3650 Days (10 Years)"},
+	}
+	bwLimitOptions = []settingOption{
+		{"", "No Limit"}, {"512K", "0.5 MB Each Second"}, {"1M", "1 MB Each Second"}, {"2M", "2 MB Each Second"},
+		{"5M", "5 MB Each Second"}, {"10M", "10 MB Each Second"}, {"20M", "20 MB Each Second"},
+		{"50M", "50 MB Each Second"}, {"100M", "100 MB Each Second"},
+	}
+	maxDeleteOptions = append([]settingOption{{"0", "No Maximum"}},
+		countOptions("File", "Files", 100, 200, 500, 1000, 2000, 5000, 10000, 50000)...)
+	percentOptions = func() []settingOption {
+		var out []settingOption
+		for _, p := range []int{1, 2, 5, 10, 15, 20, 25, 30, 50} {
+			out = append(out, settingOption{Value: config.Hundredths(p * 100).String(), Label: strconv.Itoa(p) + "%"})
+		}
+		return out
+	}()
+	floorOptions    = append([]settingOption{{"0", "No Minimum"}}, countOptions("File", "Files", 10, 20, 50, 100, 200, 500)...)
+	noOutputOptions = countOptions("Minute", "Minutes", 10, 15, 20, 30, 45, 60, 90, 120, 180, 240)
+	// fy.overlap_activate_on: 1 October to 31 March; fy.old_year_deadline: 2 April to 30 June (config.Validate).
+	overlapDateOptions  = dateOptions(10, 1, 3, 31)
+	deadlineDateOptions = dateOptions(4, 2, 6, 30)
+	// window.start: 18:00 to 23:30; window.end: 03:00 to 07:00 (config.Validate), every 30 minutes.
+	windowStartOptions = timeOptions(18*60, 23*60+30, 30)
+	windowEndOptions   = timeOptions(3*60, 7*60, 30)
+)
+
+// withInput sets the browser checks of a free-text field (see settingField).
+func withInput(f settingField, inputType, pattern string, maxLen int, required bool, placeholder string) settingField {
+	f.InputType, f.Pattern, f.MaxLen, f.Required, f.Placeholder = inputType, pattern, maxLen, required, placeholder
+	return f
 }
 
 // selectField is a pick list of known values. A posted value that is not in the list is refused.
@@ -207,7 +351,13 @@ var errNotInList = errors.New("choose one from the list")
 
 // Schedule parts, as posted: key + these suffixes.
 const (
-	schedKind = ".kind"
+	schedKind     = ".kind"
+	schedWeekday  = ".weekday"
+	schedMonthday = ".monthday"
+	schedHour     = ".hour"
+	schedMinute   = ".minute"
+	// schedDay and schedTime are the controls of the page before P286 (one day list, one time box). A post with
+	// them is still read, and they win, so a page that was open during an upgrade still saves.
 	schedDay  = ".day"
 	schedTime = ".time"
 )
@@ -225,7 +375,7 @@ var scheduleWeekdays = []settingOption{
 	{"fri", "Friday"}, {"sat", "Saturday"}, {"sun", "Sunday"},
 }
 
-// scheduleField is a backup schedule shown as three controls (how often, which day, what time).
+// scheduleField is a backup schedule shown as pick lists (how often, which day, hour and minute).
 func scheduleField(key, label string, get func(*config.Config) string, set func(*config.Config, string)) settingField {
 	return settingField{
 		Key: key, Label: label, Kind: "schedule", Hint: hintSchedule, get: get,
@@ -351,11 +501,11 @@ func inFY(c *config.Config) bool { return c.Source.Mode == "fy" }
 func inNAS(c *config.Config) bool { return c.NAS != nil }
 
 const (
-	hintHours    = "Use a whole number of hours from 1 to 23. AAM Backup stops the backup when this time ends."
-	hintSchedule = "Choose how often. For \"Every Week\", choose a day of the week. For \"Every Month\", choose a day from 1 to 28. \"Every Day\" does not use the day. The time is the start time (India time)."
+	hintHours    = "Choose from 1 to 23 hours. AAM Backup stops the backup when this time ends."
+	hintSchedule = "Choose how often. For \"Every Week\", also choose a day of the week. For \"Every Month\", also choose a day from 1 to 28. Then choose the start time (India time)."
 	hintListen   = "Type host:port. After a change, you must restart AAM Backup."
 	hintRestart  = "A change starts to work after you restart AAM Backup."
-	hintBWLimit  = "Leave empty for no limit. Type a number and a unit, for example 5M (5 megabytes each second)."
+	hintBWLimit  = "Choose the fastest speed that AAM Backup may use to send data. \"No Limit\" means no speed limit. A value that you set in the file by hand stays in the list."
 )
 
 // smtpPortOptions are the two ports the mail client supports (B11): 587 starts plain and upgrades to TLS
@@ -366,90 +516,104 @@ var smtpPortOptions = []settingOption{
 	{"465", "465 (TLS from the start)"},
 }
 
+// Whole-value patterns of the free-text fields (P286). They are loose on purpose: each must accept every value
+// that config.Validate accepts. They are JavaScript patterns, so inside a character class a dash is escaped.
+const (
+	patSourcePath = `[A-Za-z]:\\.*`
+	patBucket     = `[a-z0-9._\-]{3,63}`
+	patUNC        = `\\\\.+`
+	patMAC        = `([0-9A-Fa-f]{2}[:\-]){5}[0-9A-Fa-f]{2}`
+	patIPv4       = `\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}`
+	patHTTPS      = `[Hh][Tt][Tt][Pp][Ss]://.*`
+	patHTTP       = `[Hh][Tt][Tt][Pp]://.+`
+	patListen     = `.*:\d+`
+)
+
 // settingGroupTable is the editable table of 17 s6.11, in page order.
 var settingGroupTable = []settingGroup{
 	{ID: "firm", Title: "Firm", Fields: []settingField{
-		hint(textField("firm_name", "Firm Name",
+		withInput(hint(textField("firm_name", "Firm Name",
 			func(c *config.Config) string { return c.FirmName },
-			func(c *config.Config, v string) { c.FirmName = v }), "AAM Backup shows this name at the top of the pages and in emails."),
+			func(c *config.Config, v string) { c.FirmName = v }), "AAM Backup shows this name at the top of the pages and in emails."), "", "", 80, true, ""),
 	}},
 	{ID: "source", Title: "Files To Back Up", Fields: []settingField{
-		hint(textField("source.path", "Source Folder",
+		withInput(hint(textField("source.path", "Source Folder",
 			func(c *config.Config) string { return c.Source.Path },
-			func(c *config.Config, v string) { c.Source.Path = v }), "The folder that AAM Backup backs up. Type the full path on the main server, for example D:\\Data. The folder must exist."),
+			func(c *config.Config, v string) { c.Source.Path = v }), "The folder that AAM Backup backs up. Type the full path on the main server, for example D:\\Data. The folder must exist."), "", patSourcePath, 0, true, `D:\Data`),
 	}},
 	{ID: "fy", Title: "Financial Year", Fields: []settingField{
 		when(dateField("fy.overlap_activate_on", "Back Up The Next FY Folder From",
-			"From this day AAM Backup also backs up the next financial-year folder. Choose a day from 1 October to 31 March. AAM Backup uses only the month and the day.",
+			"From this day AAM Backup also backs up the next financial-year folder. Choose a day from 1 October to 31 March. AAM Backup uses only the month and the day.", overlapDateOptions,
 			func(c *config.Config) config.MMDD { return c.FY.OverlapActivateOn },
 			func(c *config.Config, v config.MMDD) { c.FY.OverlapActivateOn = v }), inFY),
 		when(dateField("fy.old_year_deadline", "Last Day For The Old FY Folder",
-			"After this day AAM Backup no longer backs up the old financial-year folder. Choose a day from 2 April to 30 June. AAM Backup uses only the month and the day.",
+			"After this day AAM Backup no longer backs up the old financial-year folder. Choose a day from 2 April to 30 June. AAM Backup uses only the month and the day.", deadlineDateOptions,
 			func(c *config.Config) config.MMDD { return c.FY.OldYearDeadline },
 			func(c *config.Config, v config.MMDD) { c.FY.OldYearDeadline = v }), inFY),
 	}},
 	{ID: "cloud", Title: "Cloud Backup", Fields: []settingField{
-		hint(textField("cloud.bucket", "Cloud Bucket Name",
+		withInput(hint(textField("cloud.bucket", "Cloud Bucket Name",
 			func(c *config.Config) string { return c.Cloud.Bucket },
-			func(c *config.Config, v string) { c.Cloud.Bucket = v }), "The name of the Google Cloud bucket (the storage place in the cloud). Use 3 to 63 small letters, numbers, dashes or dots."),
-		hint(textField("cloud.prefix", "Folder In The Bucket (Prefix)",
+			func(c *config.Config, v string) { c.Cloud.Bucket = v }), "The name of the Google Cloud bucket (the storage place in the cloud). Use 3 to 63 small letters, numbers, dashes or dots."), "", patBucket, 63, true, ""),
+		withInput(hint(textField("cloud.prefix", "Folder In The Bucket (Prefix)",
 			func(c *config.Config) string { return c.Cloud.Prefix },
-			func(c *config.Config, v string) { c.Cloud.Prefix = v }), "The name of a folder inside the bucket. Leave this empty to use the top of the bucket."),
+			func(c *config.Config, v string) { c.Cloud.Prefix = v }), "The name of a folder inside the bucket. Leave this empty to use the top of the bucket."), "", "", 200, false, ""),
 		scheduleField("cloud.schedule", "Backup Schedule",
 			func(c *config.Config) string { return c.Cloud.Schedule },
 			func(c *config.Config, v string) { c.Cloud.Schedule = v }),
-		intField("cloud.max_hours", "Time Limit (Hours)", hintHours, 1, 23,
+		intPick("cloud.max_hours", "Time Limit", hintHours, hourOptions,
 			func(c *config.Config) int { return c.Cloud.MaxHours },
 			func(c *config.Config, v int) { c.Cloud.MaxHours = v }),
-		hint(textField("cloud.bwlimit", "Bandwidth Limit",
+		textPick("cloud.bwlimit", "Bandwidth Limit", hintBWLimit, bwLimitOptions,
 			func(c *config.Config) string { return c.Cloud.BWLimit },
-			func(c *config.Config, v string) { c.Cloud.BWLimit = v }), hintBWLimit),
+			func(c *config.Config, v string) { c.Cloud.BWLimit = v }),
+		// The Google Cloud key upload sits here (the form is outside the settings form: see settings.html).
 	}},
 	{ID: "nas", Title: "NAS Backup", Note: nasInstallerNote, Fields: []settingField{
-		when(hint(textField("nas.path", "NAS Folder Path",
+		when(withInput(hint(textField("nas.path", "NAS Folder Path",
 			func(c *config.Config) string { return c.NAS.Path },
-			func(c *config.Config, v string) { c.NAS.Path = v }), "The network folder on the NAS, for example \\\\nas\\backups."), inNAS),
-		when(hint(textField("nas.username", "NAS User Name",
+			func(c *config.Config, v string) { c.NAS.Path = v }), "The network folder on the NAS, for example \\\\nas\\backups."), "", patUNC, 0, true, `\\nas\backups`), inNAS),
+		when(withInput(hint(textField("nas.username", "NAS User Name",
 			func(c *config.Config) string { return c.NAS.Username },
-			func(c *config.Config, v string) { c.NAS.Username = v }), "The user name for the NAS folder. Type the password in the \"NAS Password\" section below."), inNAS),
+			func(c *config.Config, v string) { c.NAS.Username = v }), "The user name for the NAS folder. Type the password in the \"NAS Password\" part of this section."), "", "", 104, false, ""), inNAS),
 		when(scheduleField("nas.schedule", "Backup Schedule",
 			func(c *config.Config) string { return c.NAS.Schedule },
 			func(c *config.Config, v string) { c.NAS.Schedule = v }), inNAS),
-		when(intField("nas.max_hours", "Time Limit (Hours)", hintHours, 1, 23,
+		when(intPick("nas.max_hours", "Time Limit", hintHours, hourOptions,
 			func(c *config.Config) int { return c.NAS.MaxHours },
 			func(c *config.Config, v int) { c.NAS.MaxHours = v }), inNAS),
-		when(hint(textField("nas.bwlimit", "Bandwidth Limit",
+		when(textPick("nas.bwlimit", "Bandwidth Limit", hintBWLimit, bwLimitOptions,
 			func(c *config.Config) string { return c.NAS.BWLimit },
-			func(c *config.Config, v string) { c.NAS.BWLimit = v }), hintBWLimit), inNAS),
-		when(intField("nas.versions_retention_days", "Keep Old Versions (Days)",
-			"How long the NAS keeps the old versions of files that changed or that AAM Backup deleted. Use 7 to 3650 days.", 7, 3650,
+			func(c *config.Config, v string) { c.NAS.BWLimit = v }), inNAS),
+		when(intPick("nas.versions_retention_days", "Keep Old Versions",
+			"How long the NAS keeps the old versions of files that changed or that AAM Backup deleted.", retentionOptions,
 			func(c *config.Config) int { return c.NAS.VersionsRetentionDays },
 			func(c *config.Config, v int) { c.NAS.VersionsRetentionDays = v }), inNAS),
 		when(checkField("nas.wol.enabled", "Turn On The NAS Before The Backup (Wake-On-LAN)",
 			func(c *config.Config) bool { return c.NAS.WOL.Enabled },
 			func(c *config.Config, v bool) { c.NAS.WOL.Enabled = v }), inNAS),
-		when(hint(textField("nas.wol.mac", "Wake-On-LAN MAC Address",
+		when(withInput(hint(textField("nas.wol.mac", "Wake-On-LAN MAC Address",
 			func(c *config.Config) string { return c.NAS.WOL.MAC },
-			func(c *config.Config, v string) { c.NAS.WOL.MAC = v }), "Six pairs of letters or numbers, for example 00:11:22:33:44:55. AAM Backup needs this only to turn on the NAS."), inNAS),
-		when(hint(textField("nas.wol.broadcast", "Wake-On-LAN Broadcast Address",
+			func(c *config.Config, v string) { c.NAS.WOL.MAC = v }), "Six pairs of letters or numbers, for example 00:11:22:33:44:55. AAM Backup needs this only to turn on the NAS."), "", patMAC, 0, false, "00:11:22:33:44:55"), inNAS),
+		when(withInput(hint(textField("nas.wol.broadcast", "Wake-On-LAN Broadcast Address",
 			func(c *config.Config) string { return c.NAS.WOL.Broadcast },
-			func(c *config.Config, v string) { c.NAS.WOL.Broadcast = v }), "Usually the network address that ends in .255, for example 192.168.1.255."), inNAS),
+			func(c *config.Config, v string) { c.NAS.WOL.Broadcast = v }), "Usually the network address that ends in .255, for example 192.168.1.255."), "", patIPv4, 0, false, "192.168.1.255"), inNAS),
 		when(checkField("nas.shutdown_after_backup", "Turn Off The NAS After The Backup",
 			func(c *config.Config) bool { return c.NAS.ShutdownAfterBackup },
 			func(c *config.Config, v bool) { c.NAS.ShutdownAfterBackup = v }), inNAS),
 	}},
 	{ID: "window", Title: "Night Window", Note: "AAM Backup runs backups in the night window. AAM Backup stops a backup when the window ends. The daily cleanup (05:00) and the reports (08:00) always run at these times.", Fields: []settingField{
 		timeField("window.start", "Night Window Starts",
-			"Choose a time from 18:00 to 23:30. Set the backup schedules to start inside the window.", "18:00", "23:30", "1800",
+			"Choose a time from 18:00 to 23:30. Set the backup schedules to start inside the window.", windowStartOptions,
 			func(c *config.Config) string { return c.NightWindow.Start },
 			func(c *config.Config, v string) { c.NightWindow.Start = v }),
 		timeField("window.end", "Night Window Ends",
-			"Choose a time from 03:00 to 07:00, in the next morning.", "03:00", "07:00", "1800",
+			"Choose a time from 03:00 to 07:00, in the next morning.", windowEndOptions,
 			func(c *config.Config) string { return c.NightWindow.End },
 			func(c *config.Config, v string) { c.NightWindow.End = v }),
 	}},
 	{ID: "jobs", Title: "Weekly Check And Reports", Fields: []settingField{
-		intField("jobs.audit_max_hours", "Weekly Check: Time Limit (Hours)", "Use a whole number of hours from 1 to 23. AAM Backup stops the weekly check when this time ends.", 1, 23,
+		intPick("jobs.audit_max_hours", "Weekly Check: Time Limit", "Choose from 1 to 23 hours. AAM Backup stops the weekly check when this time ends.", hourOptions,
 			func(c *config.Config) int { return c.Jobs.AuditMaxHours },
 			func(c *config.Config, v int) { c.Jobs.AuditMaxHours = v }),
 		hint(checkField("jobs.weekly_report", "Send The Weekly Report",
@@ -459,47 +623,68 @@ var settingGroupTable = []settingGroup{
 			func(c *config.Config) bool { return c.Jobs.MonthlyReport },
 			func(c *config.Config, v bool) { c.Jobs.MonthlyReport = v }), "AAM Backup sends the monthly report by email to the report recipients."),
 	}},
+	{ID: "safety", Title: "Safety Limits", Note: "AAM Backup never stops a backup because of deletions. When one backup deletes more files than the limit, AAM Backup sends an alert email. The limit is a percent of the files in the backup. It is never less than the minimum and never more than the maximum.", Fields: []settingField{
+		percentPick("guards.max_delete_percent", "Large Deletion: Percent Of Files",
+			"AAM Backup sends the alert when one backup deletes more than this percent of the files in the backup.", percentOptions,
+			func(c *config.Config) config.Hundredths { return c.Guards.MaxDeletePercent },
+			func(c *config.Config, v config.Hundredths) { c.Guards.MaxDeletePercent = v }),
+		intPick("guards.min_delete_floor_files", "Large Deletion: Minimum Files",
+			"The limit is never less than this number of files. This stops alerts for a few deleted files in a small backup.", floorOptions,
+			func(c *config.Config) int64 { return c.Guards.MinDeleteFloorFiles },
+			func(c *config.Config, v int64) { c.Guards.MinDeleteFloorFiles = v }),
+		intPick("guards.max_delete_files", "Large Deletion: Maximum Files",
+			"The limit is never more than this number of files. \"No Maximum\" means that only the percent counts.", maxDeleteOptions,
+			func(c *config.Config) int64 { return c.Guards.MaxDeleteFiles },
+			func(c *config.Config, v int64) { c.Guards.MaxDeleteFiles = v }),
+		intPick("rclone.no_output_minutes", "Stop A Copy With No Progress After",
+			"If a copy shows no progress for this time, AAM Backup stops it.", noOutputOptions,
+			func(c *config.Config) int { return c.Rclone.NoOutputMinutes },
+			func(c *config.Config, v int) { c.Rclone.NoOutputMinutes = v }),
+	}},
 	{ID: "mail", Title: "Email", Fields: []settingField{
-		hint(textField("notifications.smtp_host", "Email Server (SMTP Host)",
+		withInput(hint(textField("notifications.smtp_host", "Email Server (SMTP Host)",
 			func(c *config.Config) string { return c.Notifications.SMTPHost },
-			func(c *config.Config, v string) { c.Notifications.SMTPHost = v }), "The name of the email server, for example smtp.gmail.com."),
+			func(c *config.Config, v string) { c.Notifications.SMTPHost = v }), "The name of the email server, for example smtp.gmail.com."), "", "", 253, true, "smtp.gmail.com"),
 		portSelectField("notifications.smtp_port", "Email Server Port (SMTP Port)",
 			"Port 587 starts a plain connection and then makes it secure. Port 465 is secure from the start. AAM Backup never sends email without TLS.", smtpPortOptions,
 			func(c *config.Config) string { return strconv.Itoa(c.Notifications.SMTPPort) },
 			func(c *config.Config, v string) { c.Notifications.SMTPPort, _ = strconv.Atoi(v) }),
-		hint(textField("notifications.smtp_username", "Email Server User Name",
+		withInput(hint(textField("notifications.smtp_username", "Email Server User Name",
 			func(c *config.Config) string { return c.Notifications.SMTPUsername },
-			func(c *config.Config, v string) { c.Notifications.SMTPUsername = v }), "The user name for the email server. Type the password in the \"Gmail App Password\" section below."),
-		hint(textField("notifications.sender", "Sender Address",
+			func(c *config.Config, v string) { c.Notifications.SMTPUsername = v }), "The user name for the email server. Type the password in the \"Gmail App Password\" part of this section."), "", "", 254, true, ""),
+		withInput(hint(textField("notifications.sender", "Sender Address",
 			func(c *config.Config) string { return c.Notifications.Sender },
-			func(c *config.Config, v string) { c.Notifications.Sender = v }), "The From address of the emails. With smtp.gmail.com, use the Gmail account itself."),
+			func(c *config.Config, v string) { c.Notifications.Sender = v }), "The From address of the emails. With smtp.gmail.com, use the Gmail account itself."), "email", "", 254, true, ""),
 		hint(linesField("notifications.alerts", "Alert Recipients (One Email Address On Each Line)",
 			func(c *config.Config) []string { return c.Notifications.Alerts },
 			func(c *config.Config, v []string) { c.Notifications.Alerts = v }), "These people get an email when a backup needs attention."),
 		hint(linesField("notifications.reports", "Report Recipients (One Email Address On Each Line)",
 			func(c *config.Config) []string { return c.Notifications.Reports },
 			func(c *config.Config, v []string) { c.Notifications.Reports = v }), "These people get the weekly and monthly reports."),
-		intField("notifications.time_limit_nights", "Nights At The Time Limit Before An Email",
-			"If a backup stops at its time limit, AAM Backup sends an email only after this number of nights in a row. Use 1 to 14.", 1, 14,
+		hint(linesField("notifications.support", "Support Recipients (One Email Address On Each Line)",
+			func(c *config.Config) []string { return c.Notifications.Support },
+			func(c *config.Config, v []string) { c.Notifications.Support = v }), "These people also get the emails when the AAM Backup service itself stops working. Leave this empty if you do not need it."),
+		intPick("notifications.time_limit_nights", "Nights At The Time Limit Before An Email",
+			"If a backup stops at its time limit, AAM Backup sends an email only after this number of nights in a row.", nightOptions,
 			func(c *config.Config) int { return c.Notifications.TimeLimitNights },
 			func(c *config.Config, v int) { c.Notifications.TimeLimitNights = v }),
-		hint(textField("notifications.healthcheck_url", "Healthcheck URL",
+		withInput(hint(textField("notifications.healthcheck_url", "Healthcheck URL",
 			func(c *config.Config) string { return c.Notifications.HealthcheckURL },
-			func(c *config.Config, v string) { c.Notifications.HealthcheckURL = v }), "Optional. A web address that AAM Backup calls after each backup. A monitoring service can use it to see that the main server is on."),
+			func(c *config.Config, v string) { c.Notifications.HealthcheckURL = v }), "Optional. A web address that AAM Backup calls after each backup. A monitoring service can use it to see that the main server is on."), "url", patHTTPS, 0, false, "https://"),
 	}},
 	{ID: "network", Title: "Network", Fields: []settingField{
-		hint(textField("network.proxy", "Proxy",
+		withInput(hint(textField("network.proxy", "Proxy",
 			func(c *config.Config) string { return c.Network.Proxy },
 			func(c *config.Config, v string) { c.Network.Proxy = v }),
-			"Leave empty for no proxy. Or type http://host:port, with no user name or password. The cloud backup, the clock check and the healthcheck use it. Email does not use it."),
+			"Leave empty for no proxy. Or type http://host:port, with no user name or password. The cloud backup, the clock check and the healthcheck use it. Email does not use it."), "", patHTTP, 0, false, "http://proxy:3128"),
 	}},
 	{ID: "dashboard", Title: "Dashboard", Fields: []settingField{
-		restartKey(hint(textField("dashboard.listen", "Dashboard Address (Host:Port)",
+		withInput(restartKey(hint(textField("dashboard.listen", "Dashboard Address (Host:Port)",
 			func(c *config.Config) string { return c.Dashboard.Listen },
-			func(c *config.Config, v string) { c.Dashboard.Listen = v }), hintListen)),
-		hint(textField("dashboard.public_url", "Public Address (AAM Backup Shows It On The Restart Page)",
+			func(c *config.Config, v string) { c.Dashboard.Listen = v }), hintListen)), "", patListen, 0, true, "0.0.0.0:8443"),
+		withInput(hint(textField("dashboard.public_url", "Public Address (AAM Backup Shows It On The Restart Page)",
 			func(c *config.Config) string { return c.Dashboard.PublicURL },
-			func(c *config.Config, v string) { c.Dashboard.PublicURL = v }), "How other computers open this dashboard, for example https://server:8443."),
+			func(c *config.Config, v string) { c.Dashboard.PublicURL = v }), "How other computers open this dashboard, for example https://server:8443."), "url", patHTTPS, 0, false, "https://server:8443"),
 	}},
 }
 
@@ -592,7 +777,13 @@ type settingsFieldView struct {
 	Max      string
 	Step     string
 	Options  []settingOptionView  // select: the pick list
-	Sched    *settingScheduleView // schedule: the three controls
+	Sched    *settingScheduleView // schedule: the controls
+	// Browser checks of a text input (see settingField).
+	InputType   string
+	Pattern     string
+	MaxLen      int
+	Required    bool
+	Placeholder string
 }
 
 // settingOptionView is one entry of a pick list on the page.
@@ -601,15 +792,15 @@ type settingOptionView struct {
 	Selected     bool
 }
 
-// settingScheduleView is the three controls of a schedule: how often, which day (weekdays and days of the
-// month in one list) and the time.
+// settingScheduleView is the controls of a schedule: how often, the weekday and the day of the month (each is
+// shown only for its kind), and the hour and minute.
 type settingScheduleView struct {
 	Kinds     []settingOptionView
 	Weekdays  []settingOptionView
 	MonthDays []settingOptionView
-	NoDay     bool // no day is chosen: the blank entry is selected
+	Hours     []settingOptionView
+	Minutes   []settingOptionView
 	NoKind    bool
-	Time      string
 }
 
 // settingsAdvancedKeys are the keys the page shows inside the closed "Advanced settings" fold-out of their
@@ -619,8 +810,9 @@ var settingsAdvancedKeys = map[string]bool{
 	"cloud.max_hours": true, "cloud.bwlimit": true,
 	"nas.max_hours": true, "nas.bwlimit": true, "nas.versions_retention_days": true,
 	"nas.wol.enabled": true, "nas.wol.mac": true, "nas.wol.broadcast": true, "nas.shutdown_after_backup": true,
-	"notifications.time_limit_nights": true, "notifications.healthcheck_url": true,
-	"network.proxy": true, "dashboard.listen": true, "dashboard.public_url": true,
+	"notifications.time_limit_nights": true, "notifications.healthcheck_url": true, "notifications.support": true,
+	"rclone.no_output_minutes": true,
+	"network.proxy":            true, "dashboard.listen": true, "dashboard.public_url": true,
 	"window.start": true, "window.end": true, "jobs.audit_max_hours": true,
 }
 
@@ -768,8 +960,8 @@ func settingsSaveHandler(d ServerDeps) http.Handler {
 				}
 				vals[f.Key] = raw
 				if f.Kind == "schedule" {
-					// The page shows the three controls as the person left them, also when a part is wrong.
-					for _, sfx := range []string{schedKind, schedDay, schedTime} {
+					// The page shows the controls as the person left them, also when a part is wrong.
+					for _, sfx := range []string{schedKind, schedWeekday, schedMonthday, schedHour, schedMinute, schedDay, schedTime} {
 						vals[f.Key+sfx] = r.PostForm.Get(f.Key + sfx)
 					}
 				}
@@ -909,8 +1101,29 @@ func settingsBusyLine(until *time.Time, keys []string) string {
 		until.In(buildinfo.IST()).Format("15:04"), list)
 }
 
+// postedScheduleParts is the day and the time of a posted schedule. The day is the weekday of a weekly kind and
+// the day of the month of a monthly kind; the time is hour:minute. The controls of the page before P286 (key.day,
+// key.time) win when they are present.
+func postedScheduleParts(form url.Values, key, kind string) (day, tm string) {
+	switch {
+	case form.Has(key + schedDay):
+		day = form.Get(key + schedDay)
+	case kind == string(schedule.KindWeekly):
+		day = form.Get(key + schedWeekday)
+	case kind == string(schedule.KindMonthly):
+		day = form.Get(key + schedMonthday)
+	}
+	switch {
+	case form.Has(key + schedTime):
+		tm = form.Get(key + schedTime)
+	case form.Get(key+schedHour) != "" || form.Get(key+schedMinute) != "":
+		tm = form.Get(key+schedHour) + ":" + form.Get(key+schedMinute)
+	}
+	return day, tm
+}
+
 // submittedValue is the form value of f: a check is "on" or "" (absent is false, 17 s6.11); a schedule is
-// composed from its three controls (the error is the plain sentence for the field); any other key is present
+// composed from its controls (the error is the plain sentence for the field); any other key is present
 // or not. A key that is not in the form is left as it is.
 func submittedValue(r *http.Request, f settingField) (string, bool, error) {
 	if f.Kind == "check" {
@@ -923,7 +1136,9 @@ func submittedValue(r *http.Request, f settingField) (string, bool, error) {
 		if !r.PostForm.Has(f.Key + schedKind) {
 			return "", false, nil
 		}
-		raw, err := composeSchedule(r.PostForm.Get(f.Key+schedKind), r.PostForm.Get(f.Key+schedDay), r.PostForm.Get(f.Key+schedTime))
+		kind := r.PostForm.Get(f.Key + schedKind)
+		day, tm := postedScheduleParts(r.PostForm, f.Key, kind)
+		raw, err := composeSchedule(kind, day, tm)
 		return raw, true, err
 	}
 	if !r.PostForm.Has(f.Key) {
@@ -1082,6 +1297,7 @@ func renderSettings(w http.ResponseWriter, d ServerDeps, status int, cfg *config
 		now = d.Now()
 	}
 	now = now.In(buildinfo.IST())
+	stored := settingsValues(cfg)
 	for _, g := range settingGroupTable {
 		gv := settingsGroupView{ID: g.ID, Title: g.Title, Note: g.Note, Facts: settingsFacts(g.ID, cfg, now)}
 		for _, f := range g.Fields {
@@ -1089,21 +1305,26 @@ func renderSettings(w http.ResponseWriter, d ServerDeps, status int, cfg *config
 				continue
 			}
 			fv := settingsFieldView{Key: f.Key, Label: f.Label, Hint: f.Hint, Kind: f.Kind,
-				Problems: v.problems[f.Key], Warnings: v.fieldWarn[f.Key], Min: f.Min, Max: f.Max, Step: f.Step}
+				Problems: v.problems[f.Key], Warnings: v.fieldWarn[f.Key], Min: f.Min, Max: f.Max, Step: f.Step,
+				InputType: f.InputType, Pattern: f.Pattern, MaxLen: f.MaxLen, Required: f.Required, Placeholder: f.Placeholder}
 			val := v.vals[f.Key]
 			switch f.Kind {
 			case "check":
 				fv.Checked = val == "on"
 			case "select":
+				if f.normalize != nil {
+					val = f.normalize(val)
+				}
 				fv.Options = optionViews(f.Options, val, true)
-			case "date":
-				fv.Value = calendarValue(val, now)
-				fv.Min = now.Format("2006-01-02")
-				fv.Max = now.AddDate(1, 0, -1).Format("2006-01-02")
 			case "schedule":
 				fv.Sched = scheduleView(f.Key, val, v.vals)
 			default:
 				fv.Value = val
+				// A pattern must never block a value that the file already holds (config.Validate may accept more than
+				// the loose browser check). Only a value that the person has just typed is checked.
+				if fv.Pattern != "" && val != "" && val == stored[f.Key] && !matchesWhole(fv.Pattern, val) {
+					fv.Pattern = ""
+				}
 			}
 			if settingsAdvancedKeys[f.Key] {
 				gv.Advanced = append(gv.Advanced, fv)
@@ -1156,51 +1377,72 @@ func optionViews(opts []settingOption, value string, keep bool) []settingOptionV
 	return out
 }
 
-// calendarValue is the value of a calendar control for a stored month and day ("MM-DD"): its next occurrence
-// on or after today, so it lies inside the control's range (today to one year). A value that is not MM-DD is
-// shown as it is (a bad value the person typed stays visible next to its message).
-func calendarValue(mmdd string, now time.Time) string {
-	t, err := time.Parse("01-02", mmdd)
-	if err != nil {
-		if _, err2 := time.Parse("2006-01-02", mmdd); err2 == nil {
-			return mmdd
-		}
-		return ""
-	}
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
-	for y := now.Year(); y <= now.Year()+1; y++ {
-		c := time.Date(y, t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
-		if c.Month() == t.Month() && !c.Before(today) {
-			return c.Format("2006-01-02")
-		}
-	}
-	return ""
+// matchesWhole reports whether the whole of val matches the pattern. A pattern that Go cannot compile counts as
+// a match, so it stays on the page.
+func matchesWhole(pattern, val string) bool {
+	re, err := regexp.Compile(`^(?:` + pattern + `)$`)
+	return err != nil || re.MatchString(val)
 }
 
-// scheduleView is the three controls of a schedule field. After a refused save the posted parts (in vals,
-// under key.kind, key.day, key.time) win over the stored text.
+// scheduleView is the controls of a schedule field. After a refused save the posted parts (in vals, under
+// key.kind, key.weekday, key.monthday, key.hour, key.minute, or the older key.day and key.time) win over the
+// stored text. A schedule that is manual, off or not readable shows 23:00 as the time.
 func scheduleView(key, stored string, vals map[string]string) *settingScheduleView {
 	kind, day, tm := splitSchedule(stored)
-	if k, ok := vals[key+schedKind]; ok {
-		kind, day, tm = k, vals[key+schedDay], vals[key+schedTime]
+	weekday, monthday := "mon", "1"
+	switch kind {
+	case string(schedule.KindWeekly):
+		weekday = day
+	case string(schedule.KindMonthly):
+		monthday = day
 	}
-	sv := &settingScheduleView{Time: tm, NoKind: true}
+	if k, ok := vals[key+schedKind]; ok {
+		kind = k
+		posted := func(sfx string) (string, bool) { s, ok := vals[key+sfx]; return s, ok && s != "" }
+		if s, ok := posted(schedWeekday); ok {
+			weekday = s
+		}
+		if s, ok := posted(schedMonthday); ok {
+			monthday = s
+		}
+		if s, ok := posted(schedDay); ok {
+			if kind == string(schedule.KindMonthly) {
+				monthday = s
+			} else {
+				weekday = s
+			}
+		}
+		tm = ""
+		if s, ok := posted(schedTime); ok {
+			tm = s
+		} else if h, ok := posted(schedHour); ok {
+			tm = h + ":" + vals[key+schedMinute]
+		}
+	}
+	hour, minute := "23", "00"
+	if t, err := time.Parse("15:04", tm); err == nil {
+		hour, minute = fmt.Sprintf("%02d", t.Hour()), fmt.Sprintf("%02d", t.Minute())
+	}
+	sv := &settingScheduleView{NoKind: true}
 	for _, o := range scheduleKinds {
 		sel := o.Value == kind
 		sv.NoKind = sv.NoKind && !sel
 		sv.Kinds = append(sv.Kinds, settingOptionView{Value: o.Value, Label: o.Label, Selected: sel})
 	}
-	sv.NoDay = true
 	for _, o := range scheduleWeekdays {
-		sel := o.Value == day
-		sv.NoDay = sv.NoDay && !sel
-		sv.Weekdays = append(sv.Weekdays, settingOptionView{Value: o.Value, Label: o.Label, Selected: sel})
+		sv.Weekdays = append(sv.Weekdays, settingOptionView{Value: o.Value, Label: o.Label, Selected: o.Value == weekday})
 	}
 	for i := 1; i <= 28; i++ {
 		s := strconv.Itoa(i)
-		sel := s == day
-		sv.NoDay = sv.NoDay && !sel
-		sv.MonthDays = append(sv.MonthDays, settingOptionView{Value: s, Label: s, Selected: sel})
+		sv.MonthDays = append(sv.MonthDays, settingOptionView{Value: s, Label: s, Selected: s == monthday})
+	}
+	for i := 0; i < 24; i++ {
+		s := fmt.Sprintf("%02d", i)
+		sv.Hours = append(sv.Hours, settingOptionView{Value: s, Label: s, Selected: s == hour})
+	}
+	for i := 0; i < 60; i++ {
+		s := fmt.Sprintf("%02d", i)
+		sv.Minutes = append(sv.Minutes, settingOptionView{Value: s, Label: s, Selected: s == minute})
 	}
 	return sv
 }

@@ -1,0 +1,110 @@
+# Final UI plan for the 2.1.1 production release (2026-12-13)
+
+Owner's instructions for this session:
+- Finish the UI. No change to program logic. The UI must work fully, be easy to read and show only what a person needs.
+- Dashboard (P285) and Settings are the fixed pages. Other pages may be removed, merged or added; nothing redundant.
+- Subagents do all the work: Sonnet builds, Haiku does small work, Opus reviews. Work is done only as this plan says.
+- Check the trial box nights on 2.1.1-rc1 and say if it is ready for production.
+
+Rules for every step: no JavaScript; ASD-STE100 wording; Title Case for names, buttons and headings; normal text 17px,
+nothing under 15px, buttons at least 44px; colour + icon + word for each status; never delete a test unless its code is
+deleted; commit locally after the review; no change on the trial box.
+
+## Steps
+
+| # | Work | Who | Depends on | Done when |
+|---|---|---|---|---|
+| W1 | **Settings (P286).** Every customisable config key on the page; pick lists for every bounded value (dates without a year, times, hours, days, bandwidth, limits); a value in the file that is not in a list is kept; loose browser checks on free text; Send Test Email in the Email section; passwords and the cloud key in their own sections; readable check result page. Tests: every config key has a control; a round trip of odd values saves nothing. | Sonnet | - | `go test ./...` passes |
+| W2 | Docs: P286 in `DECISIONS.md`, `CODE_NEEDS.md` states, `STATUS_AND_PLAN.md` marked as history. | Haiku | - | diff shown |
+| R1 | **Human-eye page review** (owner 2026-12-13): every page seen in the demo as Admin and User, desktop and phone, with screenshots; what to remove, add, change and expect. Output `docs/ui/PAGE_REVIEW_2026-12-13.md`. | Opus | - (clean snapshot of HEAD) | review written |
+| R2 | Discuss the review with the owner; if useful, show improved screens made in Stitch (default Stitch agent, no model named). The owner approves the final design. The list "W3: the other pages" below is then replaced by the approved list. | main session + owner | R1 | owner approves |
+| R3 | **Stitch preview of every main screen except the Dashboard** (owner 2026-12-13: the Dashboard stays as it is). Built from the review's numbered list 1-31 in project `1613888672443770506`, default Stitch agent, no model named. Images saved for the owner. | Sonnet | R1 | owner sees each screen |
+| R4 | **Zoho-style look** (owner 2026-12-13: "follow Zoho fully"; source `ZOHO_CASE_STUDY.md` sec. 6). Stitch preview in project `16664890458603723276` (made via MCP; the MCP cannot create projects and the remixed project refuses new screens), screens titled "Zoho – ...", own design system, default Stitch agent. Static preview of today's look: scratchpad `ui_preview/`. | Sonnet | R1 | owner approves the look |
+| W3 | **The other pages** (the approved list). | Sonnet | W1, R2 | `go test ./...` passes |
+| W4 | **Verify.** `go vet ./...`, livebox vet, `go test ./...`, `tools/ci.ps1`. Render every page for Admin and for User from the demo state, and save the HTML. A Haiku check of the HTML against the rules above (words, casing, no script, every page reachable from the menu or a button, no dead link). | Sonnet + Haiku | W3 | all pass, no finding open |
+| W5 | **One combined review** of the full diff (W1 + W3): correctness, no logic change, no lost config value, wording. Fixes from it go through Sonnet, then W4 again. | Opus | W4 | review says merge |
+| W6 | **Trial box check (read-only).** Nights 9 to 13 December on 2.1.1-rc1: every planned run recorded, results, open problems, emails sent, weekly checks (NAS Saturday 12, cloud Sunday 13), maintenance and database copies, errors in the logs. Verdict: ready for production or not, with evidence. | Sonnet | - (runs now) | report with evidence |
+| W8 | **Random daily changes on the trial source** (owner 2026-12-13). Replace the fixed churn (`AAMTrialChurn`, always 2 adds, 2 edits, 1 rename) with a random one in the active FY folder: add, replace, edit, rename, move and delete files and folders, mixed types and sizes, several runs a day before 21:00. Deletions stay below the large-deletion limit. Size is capped at 100 MB for the FY folder (owner). Every action logged with its random seed. Before the backup, a manifest of the source (path, size, SHA-256). Each morning a compare of that manifest with the NAS copy; the result goes to a log. Scripts kept in `tools/trial/`, README for a cold pickup. | Sonnet | - | first random run and first compare logged |
+| W7 | Commit locally; update `docs/PROGRESS.md`; ask the owner before push, before a new rc build and before any install on the trial box. | main session | W5, W6 | owner informed |
+
+## W3: the other pages (approved by the owner 2026-12-14)
+
+Owner decisions on 2026-12-13 and 2026-12-14:
+- "Keep the current dashboard; the rest all we can adapt from Zoho."
+- "Follow Zoho fully."
+- Confirm page: the heading and the button name the decision.
+- Settings: 7 sections.
+
+Sources:
+- `PAGE_REVIEW_2026-12-13.md` (content of each page).
+- `ZOHO_CASE_STUDY.md` sec. 6 (look).
+- The previews: scratchpad `ui_preview/` (content) and `zoho_preview/` (look; Stitch project 16664890458603723276, screens "Zoho – ...").
+
+**The Dashboard is not changed.** `/status` keeps its template, its words and its current colours exactly. The new
+colour tokens apply to the other pages only (scoped, so the Dashboard renders pixel-identical). The Dashboard
+review items (25-29, 17) are not done.
+
+**Shell.** The top menu bar stays on every page, the same as on the Dashboard, so that the navigation does not
+change between pages. The Zoho left rail is used inside Settings only, as the category list. The case study
+(sec. 6.4) also says not to use a left sidebar as the main menu.
+- The phone menu wraps onto two lines.
+- Menu order: Dashboard, Backup History, Restore, Settings, Users, Audit Trail.
+- The name only is shown when the name equals the role ("Admin", not "Admin [Admin]").
+
+**Look (case study 6.2, 6.5), on every page except the Dashboard:**
+- Colour tokens: accent #1b4f8f, muted #4a5a6e, warn #7a3b00 on #fff1cc, plus the dark tokens.
+- Card radius 12px, light shadow; borders carry the structure.
+- A fixed chip set: ok, warn, bad, run, neutral, and "Waiting For You" in amber.
+- One banner per page, with a coloured left edge and an icon.
+- Named spacing tokens.
+
+**Theme choice (A7):** an Appearance card on Account with Same As This Computer / Light / Dark.
+- It is stored in a cookie and set by the server as `data-theme`. There is no JS and no database change.
+- It applies to all pages, the Dashboard included. The Dashboard already has light and dark tokens, so its
+  design does not change.
+
+**Pages: review items 1-16 and 18-24, and 30-31.**
+1. Backup History:
+   - Columns Date And Time, Destination, FY Folder, Result.
+   - "Weekly Check" shows under the destination.
+   - The problem line shows under the chip.
+   - The 200 line shows only when the list is full.
+   - There is no footer.
+   - A Problems Only filter: web-side filter of the rows already loaded; no new SQL.
+2. Backup details:
+   - "For Support" is for the Admin only.
+   - A failed backup gets Run Backup Now (the existing POST /trigger/backup).
+   - Help text for Some Files Skipped and for Check Found Differences, written in the template. No new fault code.
+   - Files Copied and Files Deleted on success.
+   - "Took ..." and plain words.
+3. Confirm Decision: the heading and the button name the decision, for each kind, plus a line that AAM Backup can ask for the password again.
+4. Done messages name the destination and the FY folder. This is a web handler change only.
+5. Report email page:
+   - The title is "Weekly/Monthly Report Email".
+   - The chip uses colour, icon and word.
+   - The page refreshes every 10 s while waiting or sending.
+   - Clearer empty text.
+6. Account, Add User, Reset Password:
+   - Each error shows once, under its field.
+   - "At least 10 characters." shows before the person types.
+   - "Type It Again".
+   - "You are logged in as X. Role: Y."
+   - The Remove User confirm button has a red outline.
+7. Settings:
+   - 7 sections: Files To Back Up, NAS, Cloud, Email, Reports And Weekly Check, Advanced, Check And Restart.
+   - The Zoho left category list on desktop; it wraps on the phone.
+   - One sticky Save bar.
+   - Secrets stay in their sections (`form=`).
+   - "Look At These Settings": full sentences, each linked to its field.
+   - The intro is one sentence.
+   - The firm name hint says emails and reports.
+8. Restore: steps first, STE wording, paths wrap. Audit Trail: no Role column.
+9. Check Result: Passed / Warning / Failed / Not Tested, with a summary line.
+10. Logged-in "Page Not Found" uses the normal header.
+11. A demo state with a weekly check run (test seed only).
+12. Fault texts: "run details" and "latest runs" become "Backup History"; "year folders" becomes "FY folders".
+    `core/faults/catalog.go`, text only.
+13. Leftovers from the pages removed in P285 go.
+14. Email and URL inputs use type=text with inputmode (finding from W1).
+
+**Not done:** any change to backup logic, the scheduler, the guards, the store schema, mails or reports.

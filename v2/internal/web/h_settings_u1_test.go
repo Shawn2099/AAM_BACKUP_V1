@@ -12,9 +12,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
-
-	"aam/internal/buildinfo"
 )
 
 func TestU1_ComposeSchedule(t *testing.T) {
@@ -69,19 +66,26 @@ func TestU1_SplitScheduleRoundTrip(t *testing.T) {
 	}
 }
 
-func TestU1_CalendarValue(t *testing.T) {
-	now := time.Date(2026, 12, 5, 10, 0, 0, 0, buildinfo.IST())
-	cases := []struct{ in, want string }{
-		{"12-31", "2026-12-31"},
-		{"12-05", "2026-12-05"}, // today is inside the range
-		{"01-01", "2027-01-01"}, // already past this year: next year
-		{"04-30", "2027-04-30"},
-		{"2027-02-03", "2027-02-03"}, // a posted calendar value stays as it is
-		{"junk", ""},
+// P286: a date is a pick list of every allowed month and day, with no year and no 29 February.
+func TestU1_DateOptions(t *testing.T) {
+	o := overlapDateOptions
+	if len(o) != 182 || o[0].Value != "10-01" || o[len(o)-1].Value != "03-31" {
+		t.Fatalf("overlap list has %d entries, first %v, last %v; want 182 from 10-01 to 03-31", len(o), o[0], o[len(o)-1])
 	}
-	for _, tc := range cases {
-		if got := calendarValue(tc.in, now); got != tc.want {
-			t.Errorf("calendarValue(%q) = %q, want %q", tc.in, got, tc.want)
+	for _, e := range o {
+		if e.Value == "02-29" {
+			t.Errorf("overlap list holds 02-29")
+		}
+	}
+	d := deadlineDateOptions
+	if d[0].Value != "04-02" || d[len(d)-1].Value != "06-30" || len(d) != 90 {
+		t.Errorf("deadline list = %d entries from %v to %v, want 90 from 04-02 to 06-30", len(d), d[0], d[len(d)-1])
+	}
+	for _, tc := range []struct{ in, want string }{
+		{"2027-11-15", "11-15"}, {"11-15", "11-15"}, {"junk", "junk"},
+	} {
+		if got := mmddOf(tc.in); got != tc.want {
+			t.Errorf("mmddOf(%q) = %q, want %q", tc.in, got, tc.want)
 		}
 	}
 }
@@ -103,20 +107,27 @@ func TestU1_PageControls(t *testing.T) {
 			t.Errorf("%s: no match for %s", what, re)
 		}
 	}
-	mustMatch("number with a range", `<input[^>]*type="number"[^>]*name="cloud.max_hours"[^>]*min="1"[^>]*max="23"`)
-	mustMatch("retention range", `<input[^>]*type="number"[^>]*name="nas.versions_retention_days"[^>]*min="7"[^>]*max="3650"`)
-	mustMatch("time limit nights", `<input[^>]*type="number"[^>]*name="notifications.time_limit_nights"[^>]*value="3"[^>]*min="1"[^>]*max="14"`)
-	mustMatch("window start", `<input[^>]*type="time"[^>]*name="window.start"[^>]*value="23:00"[^>]*min="18:00"[^>]*max="23:30"`)
-	mustMatch("window end", `<input[^>]*type="time"[^>]*name="window.end"[^>]*value="06:00"[^>]*min="03:00"[^>]*max="07:00"`)
-	mustMatch("calendar", `<input[^>]*type="date"[^>]*name="fy.overlap_activate_on"[^>]*value="`+calendarValue("01-01", srvNow.In(buildinfo.IST()))+`" min="2027-01-15" max="2028-01-14"`)
-	mustMatch("calendar", `<input[^>]*type="date"[^>]*name="fy.old_year_deadline"`)
+	mustMatch("hours pick list", `<select[^>]*name="cloud.max_hours">.*?<option value="6" selected>6 Hours</option>`)
+	mustMatch("retention pick list", `<select[^>]*name="nas.versions_retention_days">.*?<option value="3650">`)
+	mustMatch("time limit nights", `<select[^>]*name="notifications.time_limit_nights">.*?<option value="3" selected>3 Nights</option>`)
+	mustMatch("window start", `<select[^>]*name="window.start">.*?<option value="23:00" selected>`)
+	mustMatch("window end", `<select[^>]*name="window.end">.*?<option value="06:00" selected>`)
+	mustMatch("date pick list", `<select[^>]*name="fy.overlap_activate_on">.*?<option value="01-01" selected>1 January</option>`)
+	mustMatch("date pick list", `<select[^>]*name="fy.old_year_deadline">`)
 	mustMatch("port pick list", `<select[^>]*name="notifications.smtp_port">.*<option value="465">`)
 	mustMatch("schedule kind pick list", `<select[^>]*name="cloud.schedule.kind">.*<option value="daily" selected>`)
-	mustMatch("schedule day pick list", `<select[^>]*name="cloud.schedule.day">`)
-	mustMatch("schedule time", `<input[^>]*type="time"[^>]*name="cloud.schedule.time"[^>]*value="18:00"`)
-	mustMatch("nas schedule time", `<input[^>]*type="time"[^>]*name="nas.schedule.time"[^>]*value="20:00"`)
+	mustMatch("schedule weekday", `<select[^>]*name="cloud.schedule.weekday">`)
+	mustMatch("schedule month day", `<select[^>]*name="cloud.schedule.monthday">`)
+	mustMatch("schedule hour", `<select[^>]*name="cloud.schedule.hour">.*?<option value="18" selected>`)
+	mustMatch("schedule minute", `<select[^>]*name="cloud.schedule.minute">.*?<option value="00" selected>`)
+	mustMatch("nas schedule hour", `<select[^>]*name="nas.schedule.hour">.*?<option value="20" selected>`)
 	mustMatch("proxy", `<input[^>]*type="text"[^>]*name="network.proxy"`)
-	for _, gone := range []string{"guards.max_delete_files", "guards.max_delete_percent", "guards.min_delete_floor_files", "jobs.weekly_audit", `name="cloud.schedule"`, `name="nas.schedule"`} {
+	mustMatch("guards", `<select[^>]*name="guards.max_delete_percent">.*?<option value="10" selected>10%</option>`)
+	mustMatch("guards files", `<select[^>]*name="guards.max_delete_files">.*?<option value="500" selected>`)
+	mustMatch("guards floor", `<select[^>]*name="guards.min_delete_floor_files">.*?<option value="20" selected>`)
+	mustMatch("no output minutes", `<select[^>]*name="rclone.no_output_minutes">`)
+	mustMatch("support recipients", `<textarea[^>]*name="notifications.support"`)
+	for _, gone := range []string{`name="jobs.weekly_audit"`, `name="source.mode"`, `name="schema_version"`, `name="cloud.schedule"`, `name="nas.schedule"`, `name="cloud.schedule.day"`, `name="cloud.schedule.time"`, `type="number"`, `type="date"`, `type="time"`} {
 		if strings.Contains(body, gone) {
 			t.Errorf("the page still has %q", gone)
 		}
@@ -154,11 +165,11 @@ func TestU1_SaveEachKind(t *testing.T) {
 		"cloud.max_hours", "7", // number
 		"notifications.smtp_port", "465", // pick list
 		"window.start", "22:30", "window.end", "05:30", // time
-		"fy.overlap_activate_on", "2027-11-15", // calendar: the year is dropped
+		"fy.overlap_activate_on", "11-15", // date pick list: month and day only
 		"notifications.time_limit_nights", "5",
 		"network.proxy", "http://proxy.example.test:3128",
 	)
-	shSchedule(f, "cloud.schedule", "weekly sun 22:45") // schedule as three controls
+	shSchedule(f, "cloud.schedule", "weekly sun 22:45") // schedule as pick lists
 	f.Set("nas.schedule.kind", "manual")
 	rec := shSave(t, e, f)
 	shWantLoc(t, rec, "/settings?done=restart_settings") // the proxy needs a restart
@@ -181,19 +192,21 @@ func TestU1_BadFieldSavesNothing(t *testing.T) {
 		kv      []string
 		wantMsg string // text next to the field
 	}{
-		{"number not a number", []string{"cloud.max_hours", "abc"}, "Time Limit (Hours): must be a whole number"},
-		{"number out of range", []string{"cloud.max_hours", "99"}, "Time Limit (Hours) must be between 1 and 23"},
+		{"number not a number", []string{"cloud.max_hours", "abc"}, "Time Limit: must be a whole number"},
+		{"number out of range", []string{"cloud.max_hours", "99"}, "Time Limit must be between 1 and 23"},
 		{"nights too many", []string{"notifications.time_limit_nights", "15"}, "must be between 1 and 14"},
 		{"retention too small", []string{"nas.versions_retention_days", "3"}, "must be between 7 and 3650"},
 		{"port not in the list", []string{"notifications.smtp_port", "0"}, "Email Server Port (SMTP Port): choose one from the list"},
 		{"window start too early", []string{"window.start", "10:00"}, "must be a time HH:MM from 18:00 to 23:30"},
 		{"window end too late", []string{"window.end", "09:00"}, "must be a time HH:MM from 03:00 to 07:00"},
-		{"window not a time", []string{"window.start", "late"}, "must be a time. Choose one with the time control"},
-		{"calendar not a date", []string{"fy.overlap_activate_on", "soon"}, "must be a date. Choose one in the calendar"},
+		{"window not a time", []string{"window.start", "late"}, "must be a time. Choose one from the list"},
+		{"calendar not a date", []string{"fy.overlap_activate_on", "soon"}, "must be a date. Choose one from the list"},
 		{"calendar outside the allowed days", []string{"fy.old_year_deadline", "2027-08-15"}, "must be in 04-02..06-30"},
 		{"schedule no kind", []string{"cloud.schedule.kind", ""}, "Backup Schedule: choose how often from the list"},
-		{"schedule weekly without a day", []string{"nas.schedule.kind", "weekly", "nas.schedule.day", ""}, "Backup Schedule: choose a day of the week"},
-		{"schedule no time", []string{"cloud.schedule.time", ""}, "Backup Schedule: choose a time"},
+		{"schedule weekly without a day", []string{"nas.schedule.kind", "weekly", "nas.schedule.weekday", ""}, "Backup Schedule: choose a day of the week"},
+		{"schedule no time", []string{"cloud.schedule.hour", "", "cloud.schedule.minute", ""}, "Backup Schedule: choose a time"},
+		{"schedule monthly without a day", []string{"nas.schedule.kind", "monthly", "nas.schedule.monthday", "31"}, "Backup Schedule: choose a day of the month"},
+		{"old schedule controls still read", []string{"cloud.schedule.kind", "weekly", "cloud.schedule.day", "", "cloud.schedule.time", "21:00"}, "Backup Schedule: choose a day of the week"},
 		{"proxy with a login", []string{"network.proxy", "http://user:pw@proxy.example.test:3128"}, "must be empty or http://host:port"},
 		{"proxy not http", []string{"network.proxy", "socks5://proxy.example.test:1080"}, "must be empty or http://host:port"},
 	}
@@ -235,13 +248,14 @@ func TestU1_BadFieldSavesNothing(t *testing.T) {
 // After a refused save the page shows what the person chose (the three schedule controls too).
 func TestU1_RefusedSaveKeepsChoices(t *testing.T) {
 	e := c14Env(t)
-	f := shWith(shForm(e.cur), "cloud.schedule.kind", "weekly", "cloud.schedule.day", "", "cloud.schedule.time", "21:15")
+	f := shWith(shForm(e.cur), "cloud.schedule.kind", "weekly", "cloud.schedule.weekday", "", "cloud.schedule.hour", "21", "cloud.schedule.minute", "15")
 	rec := shSave(t, e, f)
 	shWantCode(t, rec, http.StatusUnprocessableEntity)
 	body := rec.Body.String()
 	for _, re := range []string{
 		`<select[^>]*name="cloud.schedule.kind">.*?<option value="weekly" selected>`,
-		`<input[^>]*name="cloud.schedule.time"[^>]*value="21:15"`,
+		`<select[^>]*name="cloud.schedule.hour">.*?<option value="21" selected>`,
+		`<select[^>]*name="cloud.schedule.minute">.*?<option value="15" selected>`,
 	} {
 		if !regexp.MustCompile(`(?s)` + re).MatchString(body) {
 			t.Errorf("the refused page lost the choice: no match for %s", re)
@@ -249,29 +263,29 @@ func TestU1_RefusedSaveKeepsChoices(t *testing.T) {
 	}
 }
 
-// guards.* and jobs.weekly_audit have no control. A posted value is ignored and the file keeps its value; a
-// form that changes only those is a no-change save.
+// P286: guards.* have controls and are saved. jobs.weekly_audit and source.mode have none: a posted value is
+// ignored (and logged) and the file keeps its value.
 func TestU1_DeadKeysIgnored(t *testing.T) {
 	e := c14Env(t)
 	before := shFile(t, e)
-	f := shWith(shForm(e.cur),
-		"guards.max_delete_files", "999", "guards.max_delete_percent", "55", "guards.min_delete_floor_files", "77",
-		"jobs.weekly_audit", "daily 03:00")
+	f := shWith(shForm(e.cur), "jobs.weekly_audit", "daily 03:00", "source.mode", "whole_drive", "schema_version", "7")
 	rec := shSave(t, e, f)
 	shWantLoc(t, rec, "/settings?done=nochange")
 	if !bytes.Equal(before, shFile(t, e)) {
 		t.Errorf("config file changed by posted dead keys")
 	}
 
-	// Together with a real change the real change is saved and the dead values stay as they were.
-	rec = shSave(t, e, shWith(f, "firm_name", "Renamed Firm"))
+	// Guard keys are saved when posted.
+	rec = shSave(t, e, shWith(f, "guards.max_delete_files", "1000", "guards.max_delete_percent", "15", "guards.min_delete_floor_files", "50", "rclone.no_output_minutes", "45",
+		"notifications.support", "help@example.test\n"))
 	shWantLoc(t, rec, "/settings?done=saved")
 	c := shLoad(t, e)
-	if c.FirmName != "Renamed Firm" {
-		t.Errorf("firm name = %q, want Renamed Firm", c.FirmName)
+	if c.Guards.MaxDeleteFiles != 1000 || c.Guards.MaxDeletePercent.String() != "15" || c.Guards.MinDeleteFloorFiles != 50 || c.Rclone.NoOutputMinutes != 45 ||
+		len(c.Notifications.Support) != 1 || c.Notifications.Support[0] != "help@example.test" {
+		t.Errorf("guards or support not saved: guards %+v rclone %+v support %v", c.Guards, c.Rclone, c.Notifications.Support)
 	}
-	if c.Guards.MaxDeleteFiles != 500 || c.Guards.MaxDeletePercent.String() != "10" || c.Guards.MinDeleteFloorFiles != 20 || c.Jobs.WeeklyAudit != "" {
-		t.Errorf("dead keys changed: guards %+v weekly_audit %q", c.Guards, c.Jobs.WeeklyAudit)
+	if c.Jobs.WeeklyAudit != "" || c.Source.Mode != "fy" || c.SchemaVersion != 1 {
+		t.Errorf("dead keys changed: weekly_audit %q mode %q schema %d", c.Jobs.WeeklyAudit, c.Source.Mode, c.SchemaVersion)
 	}
 	if !strings.Contains(e.logs.String(), "config_field_ignored") {
 		t.Errorf("no config_field_ignored log line for a posted dead key")
@@ -283,7 +297,7 @@ func TestU1_DeadKeysIgnored(t *testing.T) {
 func TestU1_OutsideWindowWarningNextToField(t *testing.T) {
 	e := c14Env(t) // cloud at 18:00 and nas at 20:00, default window 23:00 to 06:00
 	body := u1Page(t, e)
-	re := regexp.MustCompile(`(?s)name="cloud.schedule.time".*?<p class="note">[^<]*starts outside the night window`)
+	re := regexp.MustCompile(`(?s)name="cloud.schedule.minute".*?<p class="note">[^<]*starts outside the night window`)
 	if !re.MatchString(body) {
 		t.Errorf("no outside-window warning next to the cloud schedule")
 	}
