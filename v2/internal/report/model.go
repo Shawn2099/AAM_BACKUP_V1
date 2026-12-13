@@ -457,8 +457,17 @@ func Build(in Input) Model {
 	parts = nil
 	for _, c := range checks {
 		if c.sum.NightsGood < c.sum.NightsTotal {
-			parts = append(parts, fmt.Sprintf("%s: %d of %d nights were not good",
-				c.sum.Label, c.sum.NightsTotal-c.sum.NightsGood, c.sum.NightsTotal))
+			bad := c.sum.NightsTotal - c.sum.NightsGood
+			verb := "were"
+			if bad == 1 {
+				verb = "was"
+			}
+			noun := "nights"
+			if c.sum.NightsTotal == 1 {
+				noun = "night"
+			}
+			parts = append(parts, fmt.Sprintf("%s: %d of %d %s %s not good",
+				destCapital(c.sum.Target), bad, c.sum.NightsTotal, noun, verb))
 		}
 	}
 	if len(parts) > 0 {
@@ -473,12 +482,12 @@ func Build(in Input) Model {
 		}
 	}
 	if len(parts) > 0 {
-		add("A decision or a warning is open: "+strings.Join(parts, "; "), false)
+		add("Open problem: "+strings.Join(parts, "; "), false)
 	}
 
 	// Rule 7: any exception row in the period.
 	if n := len(m.Exceptions); n > 0 {
-		add(runsAttentionText(n), false)
+		add(runsAttentionText(n, m.Kind), false)
 	}
 
 	// Rule 8: the newest full check of a year in the period did not finish.
@@ -1011,11 +1020,26 @@ func countText(n int, one, many string) string {
 }
 
 // runsAttentionText is the badge reason for n exception rows.
-func runsAttentionText(n int) string {
-	if n == 1 {
-		return "1 run or weekly check needs attention in this period"
+func runsAttentionText(n int, kind Kind) string {
+	span := "this week"
+	if kind == KindMonthly {
+		span = "this month"
 	}
-	return fmt.Sprintf("%d runs or weekly checks need attention in this period", n)
+	if n == 1 {
+		return "1 backup or weekly check needs attention " + span
+	}
+	return fmt.Sprintf("%d backups or weekly checks need attention %s", n, span)
+}
+
+// destCapital is "NAS" or "Cloud" for a target name.
+func destCapital(target string) string {
+	switch target {
+	case "nas":
+		return "NAS"
+	case "cloud":
+		return "Cloud"
+	}
+	return "Backup"
 }
 
 func filesText(n int) string {

@@ -79,7 +79,7 @@ func TestR1_42_RunWithMissedYearIsNotProtected(t *testing.T) {
 		t.Fatalf("Run = (%q, %q)", st, fault)
 	}
 	m := runOneMail(t, s)
-	if !strings.Contains(m.HTML, "At Risk") || !strings.Contains(m.HTML, "1 of 1 nights were not good") {
+	if !strings.Contains(m.HTML, "At Risk") || !strings.Contains(m.HTML, "Cloud: 1 of 1 night was not good") {
 		t.Errorf("subject %q: a night with a MISSED year must be AT RISK, not good", m.Subject)
 	}
 }

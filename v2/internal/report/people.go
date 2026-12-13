@@ -88,7 +88,7 @@ func DescribeAction(e store.AuditEvent) string {
 	case "decision":
 		what := map[string]string{
 			"adopt_target":     "Use This Destination",
-			"retire_folder":    "Stop Backing Up This Folder",
+			"retire_folder":    "Stop Backing Up This Folder (Keep The Backup)",
 			"extend_final":     "Try For 7 More Days",
 			"close_off_faults": "Close These Problems",
 		}[d.Kind]

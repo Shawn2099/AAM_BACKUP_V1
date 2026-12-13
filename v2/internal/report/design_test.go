@@ -1,6 +1,9 @@
 package report
 
 import (
+	"strings"
+
+	"aam/internal/core/faults"
 	"testing"
 	"time"
 
@@ -280,5 +283,35 @@ func TestNoNightsWhy(t *testing.T) {
 	}
 	if noNightsWhy(TargetSummary{NightsTotal: 3}) != "" {
 		t.Error("a normal destination has no why line")
+	}
+}
+
+// TestOpenDecisionHeadFollowsKind: the bold line of an open problem follows its kind (decision prompt, action
+// with a first step, warning).
+func TestOpenDecisionHeadFollowsKind(t *testing.T) {
+	cases := []struct {
+		code, want string
+	}{
+		{faults.CodeDST09, "Decide on the dashboard"},
+		{faults.CodeFY01, "Decide on the dashboard"},
+		{faults.CodeLCK01, "Close the programs that keep these files open"},
+		{faults.CodeDST14, "Look at the dashboard"},
+		{"AAM-XXX-99", "Decide on the dashboard"},
+	}
+	for _, c := range cases {
+		got := openDecisionHead(OpenItem{Code: c.code, Target: "nas", FY: "FY26-27"})
+		if !strings.HasPrefix(got, c.want) {
+			t.Errorf("%s: head %q, want prefix %q", c.code, got, c.want)
+		}
+	}
+}
+
+// TestRunsAttentionTextSpan: the week or the month, singular and plural.
+func TestRunsAttentionTextSpan(t *testing.T) {
+	if got := runsAttentionText(1, KindWeekly); got != "1 backup or weekly check needs attention this week" {
+		t.Errorf("got %q", got)
+	}
+	if got := runsAttentionText(2, KindMonthly); got != "2 backups or weekly checks need attention this month" {
+		t.Errorf("got %q", got)
 	}
 }

@@ -476,8 +476,29 @@ func periodTitle(m Model) string {
 	return m.Period.Label()
 }
 
+// openDecisionHead is the bold line of a problem in the open-problem box. It follows the kind of the problem: a
+// decision prompt says "Decide on the dashboard"; an action problem says its first What To Do step; a warning
+// (or a problem with no known steps) says "Look at the dashboard".
+func openDecisionHead(o OpenItem) string {
+	f, ok := faults.Lookup(o.Code)
+	if !ok {
+		return "Decide on the dashboard"
+	}
+	switch {
+	case f.Kind == faults.KindWarning:
+		return "Look at the dashboard"
+	case f.Class == "blocked" || f.Class == "final":
+		return "Decide on the dashboard"
+	}
+	steps := faults.Render(o.Code, map[string]string{"target": o.Target, "fy": o.FY}).Steps
+	if len(steps) > 0 && steps[0] != "" && !strings.ContainsAny(steps[0], "{}") {
+		return steps[0]
+	}
+	return "Look at the dashboard"
+}
+
 // openLines is one open problem as two parts: the bold line and the text under it. A decision starts with
-// "You must decide on this in the dashboard".
+// the line of openDecisionHead.
 func openLines(o OpenItem, decision bool) (head, body string) {
 	body = o.Title
 	if o.Code != "" {
@@ -495,7 +516,7 @@ func openLines(o OpenItem, decision bool) (head, body string) {
 	where = append(where, "open since "+htmlTime(o.Since))
 	body += " " + strings.Join(where, ", ") + "."
 	if decision {
-		return "You must decide on this in the dashboard", body
+		return openDecisionHead(o), body
 	}
 	return o.Title, strings.TrimPrefix(body, o.Title)
 }
