@@ -219,9 +219,8 @@ table.backups td:nth-child(3) { white-space: nowrap; }
   table.backups td.when { font-weight: 600; }
   table.backups td:nth-child(2)::before { content: "Destination"; }
   table.backups td:nth-child(3)::before { content: "FY Folder"; }
-  table.backups td:nth-child(4)::before { content: "Kind"; }
-  table.backups td:nth-child(5)::before { content: "Result"; }
-  table.backups td:nth-child(6)::before { content: "Problem"; }
+  table.backups td:nth-child(4)::before { content: "Result"; }
+  table.backups td:nth-child(4) { flex-wrap: wrap; }
 }
 
 /* ---- problems ---- */

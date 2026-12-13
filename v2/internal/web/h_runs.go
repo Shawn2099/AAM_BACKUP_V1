@@ -42,11 +42,11 @@ const dash = "-"
 // runsPage is the data of runs.html.
 type runsPage struct {
 	layoutData
-	Filters []runsFilter
-	Limit   int
-	Rows    []runRow
-	Version string
-	Updated string // "13:30:00 IST"
+	Filters  []runsFilter
+	Limit    int
+	Full     bool // the list has Limit rows, so older backups are not shown
+	Problems bool // the Problems Only filter is on
+	Rows     []runRow
 }
 
 // runsFilter is one link of the target filter.
@@ -63,9 +63,13 @@ type runRow struct {
 	Target  string
 	FY      string
 	Kind    string
+	Weekly  bool // a weekly check: the destination cell says so under the name
 	Result  resultChip
 	Problem string
 }
+
+// isProblem reports whether the result needs a look: a chip that is amber or red.
+func (r runRow) isProblem() bool { return r.Result.Class == "warn" || r.Result.Class == "bad" }
 
 // resultChip is the result word of a row and its chip class: "ok", "warn", "bad", "run" or "idle".
 type resultChip struct {
@@ -142,19 +146,26 @@ func runsHandler(d ServerDeps) http.Handler {
 			return
 		}
 
+		onlyProblems := r.URL.Query().Get("only") == "problems"
 		page := runsPage{layoutData: layoutFor(ctx, "Backup History"), Limit: RunsListLimit,
-			Version: buildinfo.Version, Updated: clockOf(d)().In(buildinfo.IST()).Format("15:04:05") + " IST"}
-		page.Filters = append(page.Filters, runsFilter{Label: "All", Href: "/runs", Current: filter == nil})
+			Full: len(runs) >= RunsListLimit, Problems: onlyProblems}
+		page.Filters = append(page.Filters, runsFilter{Label: "All", Href: "/runs", Current: filter == nil && !onlyProblems})
 		ordered := slices.Clone(names)
 		slices.SortStableFunc(ordered, func(a, b string) int { return strings.Compare(b, a) }) // "nas" before "cloud"
 		for _, n := range ordered {
 			page.Filters = append(page.Filters, runsFilter{Label: destHeading(n), Href: targetFilterHref(n),
-				Current: filter != nil && *filter == n})
+				Current: filter != nil && *filter == n && !onlyProblems})
 		}
+		page.Filters = append(page.Filters, runsFilter{Label: "Problems Only", Href: "/runs?only=problems", Current: onlyProblems && filter == nil})
 		// The store lists by id. A missed backup is written later than its time, so order by the time shown.
 		slices.SortStableFunc(runs, func(a, b store.Run) int { return shownTime(b).Compare(shownTime(a)) })
 		for _, run := range runs {
-			page.Rows = append(page.Rows, runRowOf(run))
+			row := runRowOf(run)
+			// Problems Only is a filter of the rows already loaded: no other query.
+			if onlyProblems && !row.isProblem() {
+				continue
+			}
+			page.Rows = append(page.Rows, row)
 		}
 		body, err := renderPage("runs", page)
 		if err != nil {
@@ -185,6 +196,7 @@ func runRowOf(r store.Run) runRow {
 		Target: orText(destHeading(r.Target)),
 		FY:     orText(r.FY),
 		Kind:   titleWords(jobWord(r.Job)),
+		Weekly: r.Job == "weekly_audit",
 		Result: resultOf(r, runLabel(r, d)),
 	}
 	switch {

@@ -547,13 +547,15 @@ func TestMessagePageMenu(t *testing.T) {
 	}
 }
 
-// The runs list ends with the version footer, like the dashboard.
+// The runs list has no version footer (W3: the Dashboard keeps it).
 func TestRunsListFooter(t *testing.T) {
 	cfg, _ := hstConfig(t, "fy", true)
 	e := hstEnv(t, cfg, srvNow.Add(-48*time.Hour))
 	rec := hstGet(t, e, "/runs")
 	hstWantCode(t, rec, "/runs", http.StatusOK)
-	hstWantContains(t, rec.Body.String(), "AAM Backup "+buildinfo.Version, "Last Updated ")
+	if body := rec.Body.String(); strings.Contains(body, "Last Updated") || strings.Contains(body, "<footer") {
+		t.Error("the runs list must have no footer")
+	}
 }
 
 // ---- WEB-710: runs list target filter ---------------------------------------
