@@ -282,6 +282,7 @@ func (h *usersHandlers) add() http.Handler {
 			log.Error("user_add", "err", err.Error())
 			writeMessage(w, programErrorMessage())
 		default:
+			log.Info("user_added", "user", name, "actor", actorString(r))
 			redirect(w, usersDoneHref("added", name), http.StatusSeeOther)
 		}
 	})
@@ -402,6 +403,7 @@ func (h *usersHandlers) actionPost() http.Handler {
 			log.Error("user_change", "action", action, "err", err.Error())
 			writeMessage(w, programErrorMessage())
 		default:
+			log.Info("user_changed", "action", action, "user", shown, "actor", actorString(r))
 			redirect(w, usersDoneHref(done, shown), http.StatusSeeOther)
 		}
 	})

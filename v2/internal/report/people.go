@@ -101,6 +101,10 @@ func DescribeAction(e store.AuditEvent) string {
 		}
 		return s
 	case "notice.close":
+		// The title often names the destination already ("The NAS did not start"): do not say it twice.
+		if w := destinationWords(e.Target); w != "" && strings.Contains(strings.ToLower(d.Title), strings.ToLower(strings.TrimPrefix(w, "the "))) {
+			return "Closed the item: " + d.Title
+		}
 		return "Closed the item: " + d.Title + to(" on ", e.Target)
 	case "report.email":
 		return "Asked for the " + e.Target + " report by email"

@@ -55,3 +55,16 @@ func TestP281_WhoDidWhat(t *testing.T) {
 		t.Errorf("PDF: %d bytes, %v", len(body), err)
 	}
 }
+
+// W10: a closed item whose title names the destination does not say it twice.
+func TestDescribeActionCloseNoRepeat(t *testing.T) {
+	by := store.Actor{Kind: store.ActorWeb, ID: 1, Name: "Admin", Role: store.RoleAdmin}
+	got := DescribeAction(by.Event("notice.close", "nas", map[string]any{"title": "The NAS did not start"}))
+	if got != "Closed the item: The NAS did not start" {
+		t.Errorf("got %q", got)
+	}
+	got = DescribeAction(by.Event("notice.close", "nas", map[string]any{"title": "Some files were skipped"}))
+	if got != "Closed the item: Some files were skipped on the NAS" {
+		t.Errorf("got %q", got)
+	}
+}

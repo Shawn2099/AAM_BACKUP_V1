@@ -6,6 +6,7 @@ package web
 import (
 	"context"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -37,6 +38,11 @@ func audit(ctx context.Context, db *store.DB, log *slog.Logger, by store.Actor, 
 	}
 	if err := db.AppendAudit(context.WithoutCancel(ctx), by.Event(action, target, detail)); err != nil {
 		log.Error("audit", "action", action, "err", err.Error())
+	}
+	// The actions that write no log line of their own get one here, so that the app log and the Audit Trail agree.
+	switch action {
+	case auditClose, auditLogout, auditReportDl:
+		log.Info(strings.ReplaceAll(action, ".", "_"), "target", target, "actor", webActorPrefix+by.Name)
 	}
 }
 
