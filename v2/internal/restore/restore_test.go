@@ -86,7 +86,7 @@ func nasFYRules() []testsupport.Rule {
 // defaultRules are appended after the test rules, so a test rule with the same Cmd wins.
 func defaultRules() []testsupport.Rule {
 	return []testsupport.Rule{
-		{Cmd: "version", Stdout: "rclone v1.76.0\n"},
+		{Cmd: "version", Stdout: "rclone v1.76.1\n"},
 		{Cmd: "size", Stdout: fmt.Sprintf(`{"count":3,"bytes":%d}`, restoreSizeBytes)},
 		{Cmd: "copy"},
 		{Cmd: "lsjson", Stdout: jsonEmpty},
@@ -645,7 +645,7 @@ func TestRST019_EnvAndArgvNoSecret(t *testing.T) {
 func TestINTRST001_RealRcloneCopyNeverOverwrites(t *testing.T) {
 	exe := os.Getenv("AAM_INT_RCLONE")
 	if exe == "" {
-		t.Skip("INT-RST-001 needs AAM_INT_RCLONE (path to rclone.exe v1.76.0)")
+		t.Skip("INT-RST-001 needs AAM_INT_RCLONE (path to rclone.exe v1.76.1)")
 	}
 	base := t.TempDir()
 	src := filepath.Join(base, "src")

@@ -192,7 +192,7 @@ func proofComposedPass(t *testing.T, exe string, kind rclone.Kind, src, dst, wor
 func TestProofSkippedUnreadableSourceFiles(t *testing.T) {
 	exe := os.Getenv("AAM_TEST_RCLONE")
 	if exe == "" {
-		t.Skip("needs real rclone v1.76.0: set AAM_TEST_RCLONE to its rclone.exe path")
+		t.Skip("needs real rclone v1.76.1: set AAM_TEST_RCLONE to its rclone.exe path")
 	}
 	cases := []struct {
 		name string

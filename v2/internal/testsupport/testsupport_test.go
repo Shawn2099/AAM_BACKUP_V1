@@ -48,7 +48,7 @@ func TestTSU_FakeClockAndTempenvAndFakerclone(t *testing.T) {
 	callsPath := filepath.Join(dir, "calls.jsonl")
 	scriptPath := testsupport.Script{
 		Rules: []testsupport.Rule{
-			{Cmd: "version", Exit: 0, Stdout: "rclone v1.76.0\n", Times: 1},
+			{Cmd: "version", Exit: 0, Stdout: "rclone v1.76.1\n", Times: 1},
 			{Cmd: "version", Exit: 1, Stderr: "second call\n"},
 		},
 	}.Write(t, dir)
@@ -56,7 +56,7 @@ func TestTSU_FakeClockAndTempenvAndFakerclone(t *testing.T) {
 	cmd1 := exec.Command(exe, "version")
 	cmd1.Env = append(cmd1.Environ(), "AAM_FAKERCLONE_SCRIPT="+scriptPath, "AAM_FAKERCLONE_CALLS="+callsPath)
 	out1, err := cmd1.CombinedOutput()
-	if err != nil || string(out1) != "rclone v1.76.0\n" {
+	if err != nil || string(out1) != "rclone v1.76.1\n" {
 		t.Fatalf("fakerclone call 1: err=%v out=%q", err, out1)
 	}
 

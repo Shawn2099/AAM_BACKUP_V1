@@ -25,13 +25,13 @@ func TestRCL027_028_ChildEnv(t *testing.T) {
 }
 
 func TestRCL077_ParseVersion(t *testing.T) {
-	if v, ok := rclone.ParseVersion([]byte("rclone v1.76.0\r\n- os/version: windows")); !ok || v != "v1.76.0" {
+	if v, ok := rclone.ParseVersion([]byte("rclone v1.76.1\r\n- os/version: windows")); !ok || v != "v1.76.1" {
 		t.Errorf("got (%q, %v)", v, ok)
 	}
-	if v, ok := rclone.ParseVersion([]byte("rclone v1.76.0-beta")); !ok || v != "v1.76.0-beta" {
+	if v, ok := rclone.ParseVersion([]byte("rclone v1.76.1-beta")); !ok || v != "v1.76.1-beta" {
 		t.Errorf("got (%q, %v)", v, ok)
 	}
-	if _, ok := rclone.ParseVersion([]byte("rclone  v1.76.0")); ok {
+	if _, ok := rclone.ParseVersion([]byte("rclone  v1.76.1")); ok {
 		t.Error("expected double space to fail")
 	}
 	if _, ok := rclone.ParseVersion(nil); ok {
@@ -60,18 +60,18 @@ func TestRCL078_079_080_ParsersAndCheckVersion(t *testing.T) {
 	runDir := t.TempDir()
 	scriptPath := testsupport.Script{
 		Rules: []testsupport.Rule{
-			{Cmd: "version", Exit: 0, Stdout: "rclone v1.76.0\n", Times: 1},
 			{Cmd: "version", Exit: 0, Stdout: "rclone v1.76.1\n", Times: 1},
+			{Cmd: "version", Exit: 0, Stdout: "rclone v1.76.0\n", Times: 1},
 			{Cmd: "version", Exit: 1, Times: 1},
 		},
 	}.Write(t, t.TempDir())
 	t.Setenv("AAM_FAKERCLONE_SCRIPT", scriptPath)
 
 	tool := rclone.NewTool(exe, time.Now, time.Second, nil)
-	if ver, fault := tool.CheckVersion(context.Background(), runDir); fault != "" || ver != "v1.76.0" {
+	if ver, fault := tool.CheckVersion(context.Background(), runDir); fault != "" || ver != "v1.76.1" {
 		t.Errorf("CheckVersion 1 = (%q, %q)", ver, fault)
 	}
-	if ver, fault := tool.CheckVersion(context.Background(), runDir); fault != "AAM-TOOL-01" || ver != "v1.76.1" {
+	if ver, fault := tool.CheckVersion(context.Background(), runDir); fault != "AAM-TOOL-01" || ver != "v1.76.0" {
 		t.Errorf("CheckVersion 2 = (%q, %q)", ver, fault)
 	}
 	if _, fault := tool.CheckVersion(context.Background(), runDir); fault != "AAM-TOOL-03" {

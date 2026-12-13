@@ -40,7 +40,7 @@ type stepFakeTool struct {
 }
 
 func (f *stepFakeTool) CheckVersion(_ context.Context, _ string) (string, string) {
-	return "v1.76.0", ""
+	return "v1.76.1", ""
 }
 
 func (f *stepFakeTool) Run(_ context.Context, req rclone.Request) (rclone.Result, error) {

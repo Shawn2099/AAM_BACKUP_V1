@@ -9,7 +9,7 @@
 //	AAM_TEST_GCS_BUCKET    aam-backup-demo-innovizta
 //	AAM_TEST_GCS_PREFIX    must start with "aam-v2-test" (e.g. aam-v2-test-proof-20261204). The 14-night test's
 //	                       `v2trial/` prefix is never touched: the test refuses any other prefix.
-//	AAM_TEST_RCLONE        the pinned rclone.exe v1.76.0 (v2\third_party\rclone\v1.76.0\rclone.exe)
+//	AAM_TEST_RCLONE        the pinned rclone.exe v1.76.1 (v2\third_party\rclone\v1.76.1\rclone.exe)
 //
 //	go test -tags integration -run TestINT_CLD_006 ./internal/cloud/ -v
 //

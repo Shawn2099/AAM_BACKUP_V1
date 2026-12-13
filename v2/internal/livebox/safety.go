@@ -390,7 +390,7 @@ func safetyCheckS5(c SafetyContext) error {
 		return fmt.Errorf("lane rclone exe %q is not under the lane root", c.LaneRcloneExePath)
 	}
 	if !strings.EqualFold(strings.TrimSpace(c.RcloneSHA256), strings.TrimSpace(c.ExpectedRcloneSHA256)) {
-		return errors.New("rclone sha256 does not match the pinned v1.76.0 hash")
+		return errors.New("rclone sha256 does not match the pinned v1.76.1 hash")
 	}
 	return nil
 }

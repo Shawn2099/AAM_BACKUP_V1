@@ -155,7 +155,7 @@ func failing(r *judge.Result) []string {
 func TestEndToEndRealRclone(t *testing.T) {
 	rc := os.Getenv("AAM_TEST_RCLONE")
 	if rc == "" {
-		t.Skip("set AAM_TEST_RCLONE to rclone.exe (v2\\third_party\\rclone\\v1.76.0\\rclone.exe)")
+		t.Skip("set AAM_TEST_RCLONE to rclone.exe (v2\\third_party\\rclone\\v1.76.1\\rclone.exe)")
 	}
 	sc, err := scenario.Parse([]byte(e2eLane))
 	if err != nil {

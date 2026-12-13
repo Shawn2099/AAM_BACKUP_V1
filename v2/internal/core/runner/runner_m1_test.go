@@ -48,7 +48,7 @@ func (f fakeTool) Run(_ context.Context, _ rclone.Request) (rclone.Result, error
 	return rclone.Result{Exit: f.exit}, nil
 }
 func (f fakeTool) CheckVersion(_ context.Context, _ string) (string, string) {
-	return "v1.76.0", ""
+	return "v1.76.1", ""
 }
 
 type fakeNotifier struct {

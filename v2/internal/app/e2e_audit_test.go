@@ -102,7 +102,7 @@ func e2eAInsertAudit(t *testing.T, env *tempenv.Env) (int64, string) {
 // e2eARules is the fakerclone script of an audit: the Prepare version call first (spec 07 s6.5), then
 // the given check rule.
 func e2eARules(check testsupport.Rule) []testsupport.Rule {
-	return []testsupport.Rule{{Cmd: "version", Exit: 0, Stdout: "rclone v1.76.0\n"}, check}
+	return []testsupport.Rule{{Cmd: "version", Exit: 0, Stdout: "rclone v1.76.1\n"}, check}
 }
 
 // e2eACheckArgv returns the argv of every fakerclone "check" call, in order.
