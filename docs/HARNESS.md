@@ -6,7 +6,7 @@ A new harness that runs the real program as an office would, for days, while a s
 
 ## 1. Rules
 
-1. **Nothing faked.** The harness runs the real `aam.exe` as an installed Windows service, the real watchdog task, the real rclone 1.76.0, real VSS snapshots, real files, real file locks, a real SMB share, real SMTP and HTTPS on the machine, and a real database. It talks to the program only the way people and Windows do: files, the dashboard, the command line, the service manager, the network.
+1. **Nothing faked.** The harness runs the real `aam.exe` as an installed Windows service, the real watchdog task, the real rclone 1.76.1, real VSS snapshots, real files, real file locks, a real SMB share, real SMTP and HTTPS on the machine, and a real database. It talks to the program only the way people and Windows do: files, the dashboard, the command line, the service manager, the network.
 2. **Local addresses only.** Every address is on the test machine. No packet leaves it, except the internet time check in real-time lanes.
 3. **Wake and shutdown are invoked, not performed.** The program runs its full wake and shutdown code. The wake packet goes to a local address where the NAS actor listens. The shutdown command goes to a lab stand-in that tells the NAS actor to power off. No real machine is ever woken or shut down.
 4. **It behaves like people and a server room.** Staff work office hours, leave files open, make mistakes and work late before deadlines. The server loses power, restarts for updates, runs slowly, fills its disks and loses its internet line.

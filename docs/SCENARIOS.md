@@ -19,7 +19,7 @@ Evidence tags:
 **Test** kinds:
 
 - **Unit**: pure-package or component test with fakes.
-- **Local rclone**: real rclone 1.76.0 on local or loopback folders, product flags.
+- **Local rclone**: real rclone 1.76.1 on local or loopback folders, product flags.
 - **Trial box**: the Windows Server 2016 trial box (VSS, service as Local System, `aam_lab` folders only, never `C:\AAMBackup`).
 - **Hardware**: needs two real machines, a real NAS server, a real bucket or the client's network.
 

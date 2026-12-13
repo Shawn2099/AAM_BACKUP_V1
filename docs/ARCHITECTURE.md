@@ -38,7 +38,7 @@ Windows server (source drive, also a file share)
 **Code:** kept:
 
 - one service, no scheduler library;
-- rclone 1.76.0 as a child process in a kill-on-close job object (`winsys/jobobject_windows.go`);
+- rclone 1.76.1 as a child process in a kill-on-close job object (`winsys/jobobject_windows.go`);
 - pure decision packages (`core/guard`, `core/fy`, `core/schedule`);
 - the import layers (`paths/imports_test.go`).
 
@@ -553,7 +553,7 @@ Rule: do not reinvent; prefer Windows and rclone features; keep it simple; swap 
 | Crash restart | Windows service recovery (3 restarts, then none) | one setup entry | none | documented; Proof 15 | same API |
 | Watchdog | Task Scheduler task (`schtasks /XML`) running `aam watchdog` | start, freeze and morning-check rules (`watchdog/`) | `watchdog/overdue.go` period math | Proof 15 | untested |
 | Scheduling | own minute tick and `runs` table (no library; Task Scheduler cannot see runs, V6) | `core/sched`, `core/schedule` | catch-up-at-any-hour path in `core/sched/tick.go` | built | untested |
-| Copy engine | rclone 1.76.0 child process, kill-on-close job object | argv builder, JSON log reader, exclude-list builder, statuses | dry run (`rclone/argv.go:258`, `core/runner/measure.go`), `--max-delete` and hold (`core/guard/g3.go`, `core/runner/decision.go`), COPY_ONLY mode, retired-year watch (`core/verify/retiredwatch.go`) | rclone 1.76.0 on 2016 [exp] | untested |
+| Copy engine | rclone 1.76.1 child process, kill-on-close job object | argv builder, JSON log reader, exclude-list builder, statuses | dry run (`rclone/argv.go:258`, `core/runner/measure.go`), `--max-delete` and hold (`core/guard/g3.go`, `core/runner/decision.go`), COPY_ONLY mode, retired-year watch (`core/verify/retiredwatch.go`) | rclone 1.76.0 on 2016 [exp] | untested |
 | Window stop | rclone `--max-duration --cutoff-mode SOFT` | budget and time sharing (pure) | daytime session and bandwidth schedule (`core/runner/firstupload.go`, `config/defaults.go`) | [exp A11] | untested |
 | Source snapshot | Windows VSS, WMI `Win32_ShadowCopy` via PowerShell 5.1 CIM; delete via CIM or `vssadmin delete shadows` | create, delete, list and ID ledger (`winsys`, `store`) | none (new) | [exp B1–B5] | **untested; docs say unsupported** (Proof 1) |
 | NAS connection | `WNetAddConnection2` (fallback: rclone SMB backend) | 1219 retry, fault mapping | none | loopback only [exp]; Proof 5 | untested |

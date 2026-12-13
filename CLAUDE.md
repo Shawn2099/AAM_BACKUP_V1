@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-AAM Backup v2: one Windows service (`aam.exe`, Go module `aam` in `v2/`) that mirrors a source folder to a NAS (SMB) and a Google Cloud Storage bucket using a pinned `rclone.exe` v1.76.0. It adds safety guards, financial-year handling (Indian FY, April–March, IST), email alerts, reports and an HTTPS dashboard. Targets: Windows Server 2016 and Windows 10/11. Ransomware protection is out of scope.
+AAM Backup v2: one Windows service (`aam.exe`, Go module `aam` in `v2/`) that mirrors a source folder to a NAS (SMB) and a Google Cloud Storage bucket using a pinned `rclone.exe` v1.76.1. It adds safety guards, financial-year handling (Indian FY, April–March, IST), email alerts, reports and an HTTPS dashboard. Targets: Windows Server 2016 and Windows 10/11. Ransomware protection is out of scope.
 
 ## Commands
 
@@ -29,7 +29,7 @@ From the repo root:
 .\tools\build.ps1   # dist\aam.exe (windows/amd64, CGO off); also regenerates the tracked dist\THIRD_PARTY_LICENSES.txt
 ```
 
-- `build.ps1` needs `v2\third_party\rclone\v1.76.0\rclone.exe` (not in git).
+- `build.ps1` needs `v2\third_party\rclone\v1.76.1\rclone.exe` (not in git).
 - Golden files: `-update` rewrites them (refused when `CI=1`). Only packages that import `testsupport/goldens` or define the flag accept it.
 - Tests needing real things are gated and otherwise skip or are not compiled: build tag `integration` (network, GCS, NAS; `AAM_INT_*` / `AAM_TEST_*` variables, listed at the top of each test file), or `AAM_TEST_RCLONE=<path to rclone.exe>`.
 - Build tag `testseams` enables the `AAM_HOME` and `AAM_TOOL_RCLONE` overrides on Windows. Release builds must ignore them.

@@ -11,7 +11,7 @@ $dist = Join-Path $root $OutDir
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 
 # Verify pinned rclone.exe exists.
-$rclone = Join-Path $root "v2\third_party\rclone\v1.76.0\rclone.exe"
+$rclone = Join-Path $root "v2\third_party\rclone\v1.76.1\rclone.exe"
 if (-not (Test-Path $rclone)) { throw "Pinned rclone.exe not found: $rclone" }
 $hash = (Get-FileHash $rclone -Algorithm SHA256).Hash
 "rclone.exe SHA256: $hash"

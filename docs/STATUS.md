@@ -246,7 +246,7 @@ Committed so far: pure rules (`19a0623`), Local System service (`8488aff`). Both
 
 | Area | State |
 |---|---|
-| NAS and cloud backup with rclone 1.76.0, scheduled and manual runs, catch-up, retry, crash recovery | Built |
+| NAS and cloud backup with rclone 1.76.1, scheduled and manual runs, catch-up, retry, crash recovery | Built |
 | After-backup check (cloud: sizes only; NAS: checksums of copied files) and weekly full audit | Built, see R4 |
 | Weekly and monthly reports, mailed and downloadable | Built, see R8 |
 | Financial-year folders, overlap, retirement, April deadline | Built, see R5 |

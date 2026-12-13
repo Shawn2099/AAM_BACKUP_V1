@@ -114,7 +114,7 @@ Every step writes its start, end, outcome and reason to the flow trace (P142, `S
 
 ## 5. Testing (P124, P125)
 
-- **Real rclone.** Every test of the run pipeline, the checks and the repair uses the real rclone 1.76.0, started from the composed app. Only the clock, mail and install paths are substituted.
+- **Real rclone.** Every test of the run pipeline, the checks and the repair uses the real rclone 1.76.1, started from the composed app. Only the clock, mail and install paths are substituted.
 - **Real VSS.** Snapshot tests create, read and delete real snapshots. They need administrator or SYSTEM rights, so they run on the trial box (and on a Windows 10/11 machine for Proof 1).
 - **Destinations.** Day-to-day lanes use stand-ins: the NAS is a share on the same machine and the cloud is a local folder, through test-only settings that release builds ignore.
 - **Real destinations are now available for tests (P145, P146):**

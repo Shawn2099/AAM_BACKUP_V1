@@ -17,7 +17,7 @@ $lines = @(
     "Generated: $(Get-Date -Format 'yyyy-MM-dd')",
     "",
     "Bundled external binary:",
-    "- rclone v1.76.0 (MIT License) - https://rclone.org/",
+    "- rclone v1.76.1 (MIT License) - https://rclone.org/",
     "",
     "Go module dependencies:"
 ) + ($mods | ForEach-Object { "- $_" })

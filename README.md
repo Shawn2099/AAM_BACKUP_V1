@@ -1,6 +1,6 @@
 # AAM Backup
 
-AAM Backup v2 is a single Windows service (`aam.exe`, written in Go) that mirrors a source folder to a NAS (SMB) and to a Google Cloud Storage bucket, using a pinned `rclone.exe` v1.76.0. It adds safety guards, Indian financial-year handling (April to March, IST), e-mail alerts, reports and an HTTPS dashboard. Targets: Windows Server 2016 and Windows 10/11.
+AAM Backup v2 is a single Windows service (`aam.exe`, written in Go) that mirrors a source folder to a NAS (SMB) and to a Google Cloud Storage bucket, using a pinned `rclone.exe` v1.76.1. It adds safety guards, Indian financial-year handling (April to March, IST), e-mail alerts, reports and an HTTPS dashboard. Targets: Windows Server 2016 and Windows 10/11.
 
 ## Versions
 
@@ -36,7 +36,7 @@ From the repository root:
 
 ```powershell
 .\tools\ci.ps1      # vet, livebox vet, tests, govulncheck if installed
-.\tools\build.ps1   # dist\aam.exe (windows/amd64); needs v2\third_party\rclone\v1.76.0\rclone.exe
+.\tools\build.ps1   # dist\aam.exe (windows/amd64); needs v2\third_party\rclone\v1.76.1\rclone.exe
 ```
 
 ## Documents
