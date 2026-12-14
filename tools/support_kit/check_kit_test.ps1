@@ -1,6 +1,6 @@
 # Test of "0 - CHECK THIS KIT.cmd" of a built AAM Support Kit. Build the kit for it with a FAKE gcloud:
 #   .\tools\support_kit\make_fake_gcloud.ps1 -Out <dir>; .\tools\support_kit\build_kit.ps1 -Version <v> -TestGcloudDir <dir> -NoZip
-# It copies the kit into a temp folder whose path has spaces and brackets and proves that the check:
+# It copies the kit into a temp folder whose path has spaces, brackets and & and proves that the check:
 #   - says NOT READY and names the TEST KIT (fake gcloud zip, test build of AAMCloudSetup.exe); it stays NOT READY when
 #     only the marker is gone (the fake zip is not the pinned one); only with the test override of the pinned SHA256
 #     (AAM_TEST_GCLOUD_SHA256, which only a test build reads) does it say KIT IS READY;
@@ -18,7 +18,7 @@ $root = Split-Path -Parent (Split-Path -Parent $here)
 $fail = 0
 function Check($name, $ok, $detail) { if ($ok) { "PASS  $name" } else { "FAIL  $name`n$detail"; $script:fail++ } }
 $tmp = Join-Path $env:TEMP ("aam_checkkit_" + [guid]::NewGuid().ToString('N').Substring(0, 8))
-$k = Join-Path $tmp "pen drive (E)\AAM Support Kit (copy)"
+$k = Join-Path $tmp "pen drive (E) & Co\AAM Support Kit (copy)"  # spaces, brackets and & (cmd runs text after an unquoted & as a command)
 New-Item -ItemType Directory -Force (Split-Path $k) | Out-Null
 Copy-Item -Recurse (Resolve-Path $Kit) $k
 $checkName = "0 - CHECK THIS KIT.cmd"
@@ -51,6 +51,8 @@ try {
     $r = Run $k
     Check "With the test pin: KIT IS READY (exit 0), Google tools not prepared yet (a note)" ($r.Code -eq 0 -and $r.Text -match $ready -and $r.Text.Contains('Cloud Setup check: OK') -and $r.Text -match 'not prepared yet' -and $r.Text -match "gcloud zip is Google's gcloud") $r.Text
 
+    Check "The kit path with & is shown whole (not run as a command)" ($r.Text.Contains("  $k\") -and $r.Text -notmatch 'is not recognized as an internal or external command') $r.Text
+
     # 3. a changed file
     $f = "$k\Docs\FIELD_NAMES.html"
     $orig = [IO.File]::ReadAllBytes($f)
@@ -82,7 +84,7 @@ try {
     # 7. leftover client files, then CLEAN UP.cmd
     foreach ($p in @("AAM Cloud values.txt", "sole-aam-key.json", "AAM Cloud people.txt", "AAM Cloud Setup.log", "NAS\AAM NAS values.txt", "NAS\NAS Prepare.log")) { [IO.File]::WriteAllText("$k\$p", "x") }
     $r = Run $k
-    Check "Leftover client files: [LEFTOVER] each, fix says CLEAN UP.cmd" ($r.Code -eq 1 -and ([regex]::Matches($r.Text, '\[LEFTOVER\]')).Count -eq 6 -and $r.Text -match 'run CLEAN UP.cmd' -and $r.Text -notmatch '\[EXTRA\]') $r.Text
+    Check "Leftover client files: [LEFTOVER] each, fix says CLEAN UP.cmd" ($r.Code -eq 1 -and ([regex]::Matches($r.Text, '\[LEFTOVER\]')).Count -eq 6 -and $r.Text.Contains("[LEFTOVER] $k\AAM Cloud values.txt") -and $r.Text -notmatch 'is not recognized as an internal' -and $r.Text -match 'run CLEAN UP.cmd' -and $r.Text -notmatch '\[EXTRA\]') $r.Text
     $null = cmd /c "echo Y| call `"$k\CLEAN UP.cmd`"" 2>&1
     $r = Run $k
     Check "After CLEAN UP.cmd: KIT IS READY again" ($r.Code -eq 0 -and $r.Text -match $ready) $r.Text

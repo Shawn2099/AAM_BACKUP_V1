@@ -187,13 +187,17 @@ if ($strayNas.Count) { throw "Stray file(s) in ${nasSrc}: $($strayNas.FullName -
 foreach ($f in $nasFiles) { Copy-Item -LiteralPath (Join-Path $nasSrc $f) -Destination (Join-Path $kit "NAS") }
 
 # 4 launchers (plain batch files)
-$l1 = "@echo off`r`ntitle AAM Cloud Setup`r`ncd /d `"%~dp0`"`r`nAAMCloudSetup.exe`r`necho.`r`npause`r`n"
+# Full quoted paths (%~dp0 inside quotes): a kit folder with spaces, &, ( or ) in its name must work. A path is never
+# echoed unquoted (cmd would run the part after & as a command). Test: tools\support_kit\check_kit_test.ps1.
+$l1 = "@echo off`r`ntitle AAM Cloud Setup`r`ncd /d `"%~dp0`"`r`n`"%~dp0AAMCloudSetup.exe`"`r`necho.`r`npause`r`n"
 [IO.File]::WriteAllText((Join-Path $kit "1 - Run AAM Cloud Setup.cmd"), $l1, [Text.Encoding]::ASCII)
-$l3 = "@echo off`r`ntitle Install AAM Backup`r`ncd /d `"%~dp0`"`r`nstart `"`" /wait `"$setupName`"`r`n"
+$l3 = "@echo off`r`ntitle Install AAM Backup`r`ncd /d `"%~dp0`"`r`nstart `"`" /wait `"%~dp0$setupName`"`r`n"
 [IO.File]::WriteAllText((Join-Path $kit "3 - Install AAM Backup.cmd"), $l3, [Text.Encoding]::ASCII)
 
 # 4b CLEAN UP.cmd: after the install it deletes the per-client files (the values files, the key file, the setup summary,
 # the NAS log, the Cloud Setup log and people list) from the kit folder and its NAS folder, clears the clipboard and
+# cancels and deletes a sign-in that a Cloud Setup window closed with X left in %TEMP% (AAMCloudSetup.exe -clean-sign-ins;
+# without the exe it deletes %TEMP%\aam-gcloud-*), and
 # removes the Google tools that AAM Cloud Setup prepared on this PC (AAMCloudSetup.exe -remove-google-tools: it refuses
 # while a Cloud Setup window still uses them), after asking Y/N. It names exactly those
 # files, always with the full path of its own folder, and checks each delete. It refuses to run from a network share or a
@@ -212,8 +216,9 @@ $cl = @(
     'echo   AAM NAS values.txt, AAM Cloud values.txt, the key file (*-aam-key*.json),',
     'echo   the setup summary (*-aam-setup-summary.txt), NAS Prepare.log,',
     'echo   AAM Cloud people.txt, AAM Cloud Setup.log',
-    'echo Kit folder: %~dp0',
-    'echo It also clears the clipboard and removes the Google tools that AAM Cloud Setup prepared on this PC',
+    'for %%k in ("%~dp0") do echo Kit folder: %%~k',
+    'echo It also clears the clipboard, cancels and deletes a Google sign-in that an AAM Cloud Setup window left',
+    'echo   (closed with X), and removes the Google tools that AAM Cloud Setup prepared on this PC',
     'echo   (in %LOCALAPPDATA%\AAMCloudSetup or %SystemDrive%\AAMgcloud). Cloud Setup prepares them again next time.',
     'echo Do it after the install. Do the same in the kit folder on the pen drive if you copied the kit there.',
     'echo It does not touch the folder "AAM Keys (keep safe)" on the pen drive (outside the kit folder).',
@@ -242,10 +247,13 @@ $cl = @(
     'cmd /c "echo off | clip"',
     'echo The clipboard is cleared.',
     'if exist "%~dp0AAMCloudSetup.exe" goto :tools',
+    'for /d %%d in ("%TEMP%\aam-gcloud-*") do rd /s /q "%%~d"',
     'if exist "%LOCALAPPDATA%\AAMCloudSetup\" rd /s /q "%LOCALAPPDATA%\AAMCloudSetup"',
     'if exist "%SystemDrive%\AAMgcloud\" rd /s /q "%SystemDrive%\AAMgcloud"',
     'goto :toolsdone',
     ':tools',
+    '"%~dp0AAMCloudSetup.exe" -clean-sign-ins',
+    'if errorlevel 1 set /a BAD+=1',
     '"%~dp0AAMCloudSetup.exe" -remove-google-tools',
     'if errorlevel 1 set /a BAD+=1',
     ':toolsdone',
@@ -268,7 +276,7 @@ $cl = @(
     'pause',
     'exit /b 3',
     ':nofolder',
-    'echo The kit folder %~dp0 cannot be opened. Nothing was deleted.',
+    'for %%k in ("%~dp0") do echo The kit folder %%~k cannot be opened. Nothing was deleted.',
     'pause',
     'exit /b 1'
 ) -join "`r`n"

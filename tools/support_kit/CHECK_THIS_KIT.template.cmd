@@ -11,7 +11,8 @@ set "AUTO=0"
 if /i "%~1"=="/nopause" set "AUTO=1"
 set "KIT=%~dp0"
 echo AAM Support Kit {{VERSION}}: check of this kit folder
-echo   %KIT%
+rem A path is never echoed with %...% (a kit folder with & in its name would run the rest as a command).
+for %%k in ("%KIT%") do echo   %%~k
 for /f "tokens=*" %%v in ('ver') do echo   %%v
 echo.
 
@@ -182,7 +183,7 @@ for /f "delims=" %%s in ('call "%KIT%AAMCloudSetup.exe" -check 2^>^&1') do (
     if "%%s"=="Cloud Setup check: OK" set "CSOK=1"
 )
 if "!CSOK!"=="1" (
-    echo [OK] Cloud Setup check: the gcloud zip is Google's gcloud {{GVERSION}}, unchanged. AAM Cloud Setup unpacks it the first time ^(about 1-2 minutes^).
+    echo [OK] Cloud Setup check: the gcloud zip is Google's gcloud {{GVERSION}}, unchanged. AAM Cloud Setup unpacks it the first time ^(about 1-3 minutes^).
     exit /b 0
 )
 echo [FAILED] Cloud Setup check ^(the lines above^).
@@ -190,7 +191,8 @@ call :addfix "AAMCloudSetup.exe or the gcloud zip is missing or changed (the lin
 exit /b 0
 
 :leftover
-echo [LEFTOVER] %~1
+set "P=%~1"
+echo [LEFTOVER] !P!
 set /a LEFT+=1
 exit /b 0
 
@@ -198,7 +200,8 @@ exit /b 0
 rem the files of a client that CLEAN UP.cmd deletes are counted as LEFTOVER already
 echo(%~nx1| findstr /i /r /c:"-aam-key.*\.json$" /c:"-aam-setup-summary\.txt$" /c:"^AAM NAS values\.txt$" /c:"^AAM Cloud values\.txt$" /c:"^NAS Prepare\.log$" /c:"^AAM Cloud people\.txt$" /c:"^AAM Cloud Setup\.log$" >nul
 if not errorlevel 1 exit /b 0
-echo [EXTRA] %~1
+set "P=%~1"
+echo [EXTRA] !P!
 set /a EXTRA+=1
 exit /b 0
 

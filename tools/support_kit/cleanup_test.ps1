@@ -11,15 +11,20 @@ $fail = 0
 function Check($name, $ok, $detail) { if ($ok) { "PASS  $name" } else { "FAIL  $name  $detail"; $script:fail++ } }
 function W($p) { [IO.File]::WriteAllText($p, "x") }
 $root = Join-Path $env:TEMP ("aam_cleanup_" + [guid]::NewGuid().ToString('N').Substring(0, 8))
-$pen = Join-Path $root "pen drive (E)"
+$pen = Join-Path $root "pen drive (E) & Co"   # spaces, brackets and & (cmd runs text after an unquoted & as a command)
 $k = Join-Path $pen "AAM Support Kit (copy)"
 New-Item -ItemType Directory -Force $pen | Out-Null
 Copy-Item -Recurse (Resolve-Path $Kit) $k
 $keys = Join-Path $pen "AAM Keys (keep safe)"
 New-Item -ItemType Directory -Force $keys | Out-Null
 W "$keys\sole-aam-key.json"
-$oldLad = $env:LOCALAPPDATA; $oldFb = $env:AAM_TEST_TOOLS_FALLBACK
+$oldLad = $env:LOCALAPPDATA; $oldFb = $env:AAM_TEST_TOOLS_FALLBACK; $oldTmp = $env:TMP; $oldTemp = $env:TEMP
 $env:LOCALAPPDATA = Join-Path $root "lad"; $env:AAM_TEST_TOOLS_FALLBACK = Join-Path $root "fb"
+# A sign-in that a Cloud Setup window closed with X left in TEMP (its owner lock is free): CLEAN UP.cmd deletes it.
+$env:TMP = Join-Path $root "tmp"; $env:TEMP = $env:TMP
+$signin = Join-Path $env:TMP "aam-gcloud-left"
+New-Item -ItemType Directory -Force $signin | Out-Null
+W "$signin\credentials.db"; W "$signin\aam-owner.lock"
 $tools = Join-Path $env:LOCALAPPDATA "AAMCloudSetup\gcloud-595.0.0\lib"
 New-Item -ItemType Directory -Force $tools | Out-Null
 W "$tools\gcloud.py"
@@ -40,6 +45,8 @@ $left = @($client | Where-Object { Test-Path -LiteralPath (Join-Path $k $_) })
 Check "Y deletes every per-client file" ($r.Code -eq 0 -and $left.Count -eq 0) ("left: " + ($left -join ', ') + "`n" + $r.Text)
 Check "Each delete is named with the kit path" (([regex]::Matches($r.Text, 'Deleted: ')).Count -eq $client.Count -and $r.Text.Contains("Deleted: $k\AAM Cloud values.txt")) $r.Text
 Check "Y removes the prepared Google tools" (-not (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA "AAMCloudSetup")) -and $r.Text -match 'The Google tools are removed from') $r.Text
+Check "Y deletes a sign-in left in TEMP by a closed window, and says it" ((-not (Test-Path -LiteralPath $signin)) -and $r.Text -match 'An earlier run left') $r.Text
+Check "The kit path with & is shown whole (not run as a command)" ($r.Text.Contains("Kit folder: $k\") -and $r.Text -notmatch 'is not recognized as an internal or external command') $r.Text
 Check "The keys folder outside the kit stays" (Test-Path -LiteralPath "$keys\sole-aam-key.json") ""
 Check "Other files of the kit stay" ((Test-Path -LiteralPath "$k\notes.txt") -and (Test-Path -LiteralPath "$k\START HERE.html") -and (Test-Path -LiteralPath "$k\NAS\nas_common.cmd") -and (@(Get-ChildItem -LiteralPath "$k\gcloud" -Filter *.zip).Count -eq 1)) ""
 
@@ -66,6 +73,13 @@ if ($mapped) {
     } finally { $null = & net use "${free}:" /delete /y 2>&1 }
 } else { "SKIP  mapped drive: net use of the admin share failed or no free letter" }
 
-$env:LOCALAPPDATA = $oldLad; $env:AAM_TEST_TOOLS_FALLBACK = $oldFb
+# Without AAMCloudSetup.exe in the kit (deleted by hand or by an antivirus): the left sign-in folder is still deleted.
+New-Item -ItemType Directory -Force $signin | Out-Null
+W "$signin\credentials.db"
+Remove-Item -LiteralPath "$k\AAMCloudSetup.exe"
+$r = Run $k "Y"
+Check "Without AAMCloudSetup.exe: the left sign-in folder is still deleted" ($r.Code -eq 0 -and -not (Test-Path -LiteralPath $signin)) $r.Text
+
+$env:LOCALAPPDATA = $oldLad; $env:AAM_TEST_TOOLS_FALLBACK = $oldFb; $env:TMP = $oldTmp; $env:TEMP = $oldTemp
 Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
 if ($fail) { "FAILED: $fail"; exit 1 } else { "All CLEAN UP checks passed."; exit 0 }

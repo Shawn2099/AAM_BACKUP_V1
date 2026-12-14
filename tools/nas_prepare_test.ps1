@@ -284,8 +284,18 @@ $r = Run-NasFrom $bang $top "/preview LocalSubnet"
 Check "A path with ! stops with the plain message and exit 3" ($r.Code -eq 3 -and $r.Text.Contains("Move the kit to a folder without ! in its name")) $r.Text
 Check "A path with ! changes and writes nothing" (-not (Test-Path (Join-Path $bang "NAS Prepare.log"))) ""
 
+# A kit folder with spaces, brackets and & in its path (cmd runs text after an unquoted & as a command).
+$amp = Join-Path $copyRoot "pen drive (E) & Co\NAS"
+New-Item -ItemType Directory -Force $amp | Out-Null
+Copy-Item (Join-Path $dir "*") $amp
+$env:AAM_NAS_SELFTEST_NONET = "1"
+$r = Run-NasFrom $amp $top "/preview LocalSubnet"
+Remove-Item Env:\AAM_NAS_SELFTEST_NONET -ErrorAction SilentlyContinue
+Check "A path with spaces, ( ) and &: the preview runs (exit 0), nothing is run as a command" ($r.Code -eq 0 -and $r.Text -notmatch 'is not recognized as an internal or external command' -and $r.Text -notmatch 'was unexpected at this time') $r.Text
+Remove-Item (Join-Path $env:TEMP "AAM NAS values.txt"), $tmpLog -ErrorAction SilentlyContinue
+
 $driveLetter = $dir.Substring(0, 1)
-$unc = "\\localhost\" + $driveLetter + '$' + $dir.Substring(2)
+$unc ="\\localhost\" + $driveLetter + '$' + $dir.Substring(2)
 if (Test-Path -LiteralPath (Join-Path $unc $top)) {
     $r = Run-NasFrom $unc $top "/preview LocalSubnet"
     Check "A start from a network path (UNC) stops: copy the folder to this PC's disk or a pen drive" ($r.Code -eq 3 -and $r.Text.Contains("Copy the NAS folder to this PC's disk or a pen drive, then run it from there.")) $r.Text
