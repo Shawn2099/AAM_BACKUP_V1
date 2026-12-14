@@ -1,5 +1,8 @@
 # Client prerequisites and install-day checklist
 
+> **Superseded for 2.1.1 (2026-12-14):** use `docs/handover/BEFORE_YOU_INSTALL.md`. This page is the 2026-12-04 draft: it still says year folders are required and Gmail port 465 is refused; 2.1.1 offers "The whole folder or drive" (P248) and accepts port 465.
+
+
 Draft 1, 2026-12-04. For us, the support team. It gathers what `RUNBOOK.md`, `DECISIONS.md` (to P245), `V1_READINESS.md` and the trial install (`experiments/2026-12-04_trial_14night_deploy.md`) say. Where they differ, the newest decision wins. The detail of each step stays in `RUNBOOK.md`.
 
 **Not yet shown** means not yet proven on a real machine (`V1_READINESS.md`, `ACCEPTANCE.md`). Version 1 is not released: no release gate is met yet. Do not install at a client before the gates say so.
