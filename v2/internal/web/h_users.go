@@ -214,9 +214,28 @@ func (h *usersHandlers) render(w http.ResponseWriter, r *http.Request, status in
 	writeHTMLPage(w, status, body)
 }
 
+// knownName returns the name query value only when a user of that name exists (removed users included, for
+// "removed"). Any other text is never shown on the page.
+func (h *usersHandlers) knownName(r *http.Request) string {
+	name := r.URL.Query().Get("name")
+	if name == "" || h.d.Store == nil {
+		return ""
+	}
+	list, err := h.d.Store.ListUsers(r.Context(), true)
+	if err != nil {
+		return ""
+	}
+	for _, u := range list {
+		if u.Name == name {
+			return name
+		}
+	}
+	return ""
+}
+
 func (h *usersHandlers) page() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.render(w, r, http.StatusOK, userNotice(r.URL.Query().Get("done"), r.URL.Query().Get("name")), "", "")
+		h.render(w, r, http.StatusOK, userNotice(r.URL.Query().Get("done"), h.knownName(r)), "", "")
 	})
 }
 

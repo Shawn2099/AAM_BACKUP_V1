@@ -182,3 +182,21 @@ func TestP281_AuditTrail(t *testing.T) {
 	body = p281Do(t, e, http.MethodGet, "/audit?period=all", nil).Body.String()
 	hstWantContains(t, body, "Saved a new email password", "Added the user Priya", "Setup")
 }
+
+// The done line on /users names a person only when a user of that name exists. Other text in the name query is
+// never shown.
+func TestUsersNoticeOnlyKnownNames(t *testing.T) {
+	e := p281Env(t)
+	seedUser(t, e.env.DB, "Priya", store.RoleUser, "fake$x")
+	body := p281Do(t, e, http.MethodGet, "/users?done=added&name=Priya", nil).Body.String()
+	if !strings.Contains(body, "AAM Backup added Priya.") {
+		t.Errorf("a known name is not shown")
+	}
+	body = p281Do(t, e, http.MethodGet, "/users?done=added&name="+url.QueryEscape("Call 99999 now"), nil).Body.String()
+	if strings.Contains(body, "Call 99999") {
+		t.Errorf("an unknown name is shown")
+	}
+	if !strings.Contains(body, "AAM Backup added the user.") {
+		t.Errorf("the generic done line is missing")
+	}
+}
