@@ -26,6 +26,8 @@ type fakeCloud struct {
 	failN             int    // how many times it fails before working
 	calls             []string
 	bucketSettingsSet int
+	liens             map[string]bool
+	lienErr           error
 }
 
 func newFake() *fakeCloud {
@@ -118,6 +120,19 @@ func (f *fakeCloud) CreateKey(_ context.Context, e string) ([]byte, error) {
 	return []byte(fmt.Sprintf(`{"private_key_id":"kid-%d","private_key":"SECRET-KEY-%d"}`, f.keys, f.keys)), nil
 }
 
+func (f *fakeCloud) EnsureLien(_ context.Context, p string) (bool, error) {
+	f.calls = append(f.calls, "EnsureLien")
+	if f.lienErr != nil {
+		return false, f.lienErr
+	}
+	if f.liens == nil {
+		f.liens = map[string]bool{}
+	}
+	c := !f.liens[p]
+	f.liens[p] = true
+	return c, nil
+}
+
 func (f *fakeCloud) DeleteKey(_ context.Context, e, id string) error {
 	f.calls = append(f.calls, "DeleteKey")
 	if f.deleteKeyErr != nil {
@@ -168,7 +183,7 @@ func newHarness() *harness {
 	h := &harness{f: newFake(), store: &fakeStore{objs: map[string][]byte{}}, out: &bytes.Buffer{}, files: map[string][]byte{}}
 	h.r = &Runner{
 		Cloud: h.f,
-		Store: func(_ context.Context, key []byte, b, p string) (ObjectStore, error) {
+		Store: func(_ context.Context, key []byte, _, b, p string) (ObjectStore, error) {
 			h.opened = append(h.opened, string(key))
 			return h.store, nil
 		},
@@ -191,7 +206,7 @@ func TestRunHappyPath(t *testing.T) {
 	if !res.OK || res.Failure != "" {
 		t.Fatalf("not ok: %+v\n%s", res, h.out)
 	}
-	want := []string{"Project", "Billing", "Services (storage, iam)", "Cloud storage", "Service account", "Role on the cloud storage only", "Key file", "Check with the new key"}
+	want := []string{"Project", "Billing", "Services (storage, iam)", "Cloud storage", "Service account", "Role on the cloud storage only", "Key file", "Check with the new key", "Delete protection"}
 	if len(res.Steps) != len(want) {
 		t.Fatalf("steps %v", res.Steps)
 	}
@@ -246,7 +261,7 @@ func TestRunIdempotent(t *testing.T) {
 		t.Errorf("duplicates: %d %d %d %d", len(h.f.projects), len(h.f.buckets), len(h.f.sas), len(h.f.bindings))
 	}
 	o := h.out.String()
-	for _, s := range []string{"using sole-copy-aam-abc123", "already linked", "existed; settings checked", "already granted"} {
+	for _, s := range []string{"using sole-copy-aam-abc123", "already linked", "existed; settings checked", "already granted", "was already set"} {
 		if !strings.Contains(o, s) {
 			t.Errorf("re-run output lacks %q:\n%s", s, o)
 		}
@@ -373,7 +388,7 @@ func TestCheckUsesPrefix(t *testing.T) {
 	p := testPlan()
 	p.Prefix = "aam/main"
 	var seen string
-	h.r.Store = func(context.Context, []byte, string, string) (ObjectStore, error) {
+	h.r.Store = func(context.Context, []byte, string, string, string) (ObjectStore, error) {
 		return &nameStore{h.store, &seen}, nil
 	}
 	if r := h.r.Run(context.Background(), p); !r.OK {
@@ -524,5 +539,18 @@ func TestYesTakesDefaults(t *testing.T) {
 	pl, err := GatherPlan(context.Background(), p, nil, Defaults{Firm: "Sole Copy", Suffix: "abc123"})
 	if err != nil || pl.Bucket == "" {
 		t.Fatalf("%v %+v", err, pl)
+	}
+}
+
+func TestLienFailureIsOnlyAWarning(t *testing.T) {
+	h := newHarness()
+	h.f.lienErr = errors.New("HTTPError 403: Permission denied on resource project")
+	res := h.r.Run(context.Background(), testPlan())
+	if !res.OK {
+		t.Fatalf("a missing delete protection must not make NOT READY:\n%s", h.out)
+	}
+	last := res.Steps[len(res.Steps)-1]
+	if last.Name != "Delete protection" || last.Passed || !strings.Contains(h.out.String(), "Check and repair") {
+		t.Errorf("%+v\n%s", last, h.out)
 	}
 }

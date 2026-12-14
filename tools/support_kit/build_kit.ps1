@@ -1,31 +1,76 @@
 # Builds the AAM Support Kit: dist\AAM_Support_Kit_<version>\ (and a .zip).
-#   .\tools\support_kit\build_kit.ps1 -Version 2.1.2 [-OAuthClient <oauth_client.json>] [-SetupExe <exe>] [-NoZip] [-AllowDummy]
-# The kit holds: the installer, AAMCloudSetup.exe (OAuth client built in), the NAS folder (the 4 NAS files), START HERE.html,
-# the hand-over documents as offline HTML, two double-click launchers, CLEAN UP.cmd, 0 - CHECK THIS KIT.cmd and SHA256SUMS.txt.
-# The build REFUSES an OAuth client that is a test (dummy) client: a client_id that does not end in
-# .apps.googleusercontent.com or that has "dummy" in it (the rule is AAMCloudSetup.exe -check). Such a kit cannot sign in
-# to Google, so it must never reach a client. -AllowDummy builds it anyway, for tests only: START HERE.html then says
-# TEST KIT and 0 - CHECK THIS KIT.cmd says NOT READY.
-# Needs: the installer already built (tools\build.ps1 -Version <v> -Installer), Go, and the OAuth client JSON
-# (default tools\cloudsetup\oauth_client.json, not in git). Everything works offline once built.
+#   .\tools\support_kit\build_kit.ps1 -Version 2.1.2 [-SetupExe <exe>] [-GcloudZip <zip>] [-NoZip] [-TestGcloudDir <dir>]
+# The kit holds: the installer, AAMCloudSetup.exe, the gcloud folder (Google's own command line tool, P309), the NAS
+# folder (the NAS files), START HERE.html, the hand-over documents as offline HTML, two double-click launchers,
+# CLEAN UP.cmd, 0 - CHECK THIS KIT.cmd, GCLOUD_FILES.txt (SHA256 of every gcloud file) and SHA256SUMS.txt.
+# gcloud: the Windows x86_64 zip with bundled Python, pinned by version and SHA256 in tools\cloudsetup\gcloud.pin.
+# The build downloads it once into tools\support_kit\gcloud_cache\ (not in git), checks the SHA256 every time and
+# unpacks it into the kit's gcloud folder. -GcloudZip <zip> uses a copy you already have (the SHA256 must match).
+# -TestGcloudDir <dir> uses a small FAKE gcloud (tools\support_kit\make_fake_gcloud.ps1) for the kit tests: such a kit
+# is a TEST KIT (START HERE says so, it holds "TEST KIT - NOT FOR A CLIENT.txt" and 0 - CHECK THIS KIT.cmd says NOT
+# READY). A real build never takes a folder: only the pinned zip.
+# Needs: the installer already built (tools\build.ps1 -Version <v> -Installer), Go, and the internet once (gcloud).
 param(
     [Parameter(Mandatory = $true)][string]$Version,
-    [string]$OAuthClient = "",
     [string]$SetupExe = "",
     [string]$OutRoot = "",
-    [switch]$NoZip,
-    [switch]$AllowDummy
+    [string]$GcloudZip = "",
+    [string]$TestGcloudDir = "",
+    [switch]$NoZip
 )
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent (Split-Path -Parent $here)
 if (-not $OutRoot) { $OutRoot = Join-Path $root "dist" }
 if (-not $SetupExe) { $SetupExe = Join-Path $root "dist\AAMBackupSetup-$Version.exe" }
 . (Join-Path $here "md2html.ps1")
+Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 if (-not (Test-Path $SetupExe)) {
     throw "Installer not found: $SetupExe`nBuild it first: tools\build.ps1 -Version $Version -Installer"
 }
+# The gcloud pin (one source with AAMCloudSetup.exe, which has the same file built in)
+$pin = @{}
+foreach ($l in Get-Content (Join-Path $root "tools\cloudsetup\gcloud.pin")) { if ($l -match '^([a-z0-9]+)=(.+)$') { $pin[$Matches[1]] = $Matches[2].Trim() } }
+foreach ($k in 'version', 'url', 'sha256', 'bytes') { if (-not $pin[$k]) { throw "tools\cloudsetup\gcloud.pin has no $k" } }
+$testKit = [bool]$TestGcloudDir
+if ($testKit -and $GcloudZip) { throw "Give -GcloudZip or -TestGcloudDir, not both." }
+
+function Get-Sha256Hex([string]$path) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $fs = [IO.File]::OpenRead($path)
+    try { return ([BitConverter]::ToString($sha.ComputeHash($fs))).Replace('-', '').ToLower() } finally { $fs.Dispose(); $sha.Dispose() }
+}
+
+# The pinned gcloud zip: the cache, a given copy, or a download. Its SHA256 is checked on every build.
+function Get-GcloudZip {
+    $cache = Join-Path $here "gcloud_cache"
+    New-Item -ItemType Directory -Force -Path $cache | Out-Null
+    $name = [IO.Path]::GetFileName(([Uri]$pin['url']).AbsolutePath)
+    $zip = Join-Path $cache $name
+    if ($GcloudZip) {
+        if ((Get-Sha256Hex $GcloudZip) -ne $pin['sha256']) { throw "$GcloudZip is not the pinned gcloud $($pin['version']) (SHA256 differs)." }
+        Copy-Item -LiteralPath $GcloudZip -Destination $zip -Force
+    }
+    if ((Test-Path -LiteralPath $zip) -and (Get-Sha256Hex $zip) -ne $pin['sha256']) {
+        Write-Warning "The cached gcloud zip has a wrong SHA256: downloading it again."
+        Remove-Item -LiteralPath $zip -Force
+    }
+    if (-not (Test-Path -LiteralPath $zip)) {
+        "Downloading gcloud $($pin['version']) ($([math]::Round([int64]$pin['bytes'] / 1MB)) MB) once: $($pin['url'])"
+        $part = "$zip.part"
+        if (Test-Path -LiteralPath $part) { Remove-Item -LiteralPath $part -Force }
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        Invoke-WebRequest -UseBasicParsing -Uri $pin['url'] -OutFile $part
+        $got = Get-Sha256Hex $part
+        if ($got -ne $pin['sha256']) { Remove-Item -LiteralPath $part -Force; throw "The downloaded gcloud zip has SHA256 $got, the pin says $($pin['sha256']). Not used." }
+        Move-Item -LiteralPath $part -Destination $zip
+    }
+    if ((Get-Item -LiteralPath $zip).Length -ne [int64]$pin['bytes']) { throw "The gcloud zip has the right SHA256 but not the pinned size: check gcloud.pin." }
+    return $zip
+}
+
 $kit = Join-Path $OutRoot "AAM_Support_Kit_$Version"
 $full = [IO.Path]::GetFullPath($kit)
 if (-not $full.StartsWith([IO.Path]::GetFullPath($OutRoot), [StringComparison]::OrdinalIgnoreCase)) { throw "Bad kit folder $full" }
@@ -36,23 +81,66 @@ New-Item -ItemType Directory -Force -Path $kit, (Join-Path $kit "NAS"), (Join-Pa
 $setupName = "AAMBackupSetup-$Version.exe"
 Copy-Item $SetupExe (Join-Path $kit $setupName)
 
-# 2 Cloud Setup, with the OAuth client built in (fails with a clear message when the JSON is missing)
-$cs = Join-Path $root "tools\cloudsetup\build.ps1"
-if ($OAuthClient) { & $cs -OAuthClient $OAuthClient -OutDir $kit } else { & $cs -OutDir $kit }
+# 2 Cloud Setup (no sign-in ID built in: it signs in through gcloud)
+& (Join-Path $root "tools\cloudsetup\build.ps1") -OutDir $kit
 if (-not (Test-Path (Join-Path $kit "AAMCloudSetup.exe"))) { throw "AAMCloudSetup.exe was not built" }
-# The sign-in ID gate: the same rule as 0 - CHECK THIS KIT.cmd (AAMCloudSetup.exe -check, no network).
-$signIn = (& (Join-Path $kit "AAMCloudSetup.exe") -check) -join ' '
-$signInRC = $LASTEXITCODE
-$testKit = $false
-if ($signInRC -ne 0) {
-    if ($AllowDummy -and $signIn -match 'DUMMY') {
-        Write-Warning "TEST KIT: $signIn  (-AllowDummy). Never take this kit to a client."
-        $testKit = $true
-    } else {
-        Remove-Item -Recurse -Force $kit
-        throw "$signIn`nThe kit was NOT built. Use the real OAuth client (docs\handover\CLOUD_SETUP_TOOL.md, section 3; saved as tools\cloudsetup\oauth_client.json). A test build with a dummy client needs -AllowDummy."
-    }
-} else { "AAMCloudSetup.exe: $signIn" }
+
+# 2b gcloud: unpacked flat into the gcloud folder (no google-cloud-sdk folder in between)
+$gdir = Join-Path $kit "gcloud"
+if ($testKit) {
+    if (-not (Test-Path -LiteralPath (Join-Path $TestGcloudDir "lib\gcloud.py"))) { throw "$TestGcloudDir is not a (fake) gcloud folder: make one with tools\support_kit\make_fake_gcloud.ps1" }
+    Write-Warning "TEST KIT: the gcloud folder is a FAKE ($TestGcloudDir). Never take this kit to a client."
+    Copy-Item -Recurse -LiteralPath $TestGcloudDir -Destination $gdir
+    [IO.File]::WriteAllText((Join-Path $kit "TEST KIT - NOT FOR A CLIENT.txt"), "This kit was built with a FAKE gcloud for tests (build_kit.ps1 -TestGcloudDir). AAM Cloud Setup cannot work with it. Never take this kit to a client.`r`n", [Text.Encoding]::ASCII)
+} else {
+    $zip = Get-GcloudZip
+    $stage = Join-Path $OutRoot ("gcloud_unpack_" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    try {
+        "Unpacking gcloud $($pin['version']) ..."
+        [IO.Compression.ZipFile]::ExtractToDirectory($zip, $stage)
+        $top = @(Get-ChildItem -LiteralPath $stage)
+        if ($top.Count -ne 1 -or $top[0].Name -ne 'google-cloud-sdk') { throw "The gcloud zip does not have the one folder google-cloud-sdk at the top." }
+        Move-Item -LiteralPath $top[0].FullName -Destination $gdir
+    } finally { if (Test-Path -LiteralPath $stage) { Remove-Item -Recurse -Force -LiteralPath $stage } }
+    $v = (Get-Content -LiteralPath (Join-Path $gdir "VERSION") -TotalCount 1).Trim()
+    if ($v -ne $pin['version']) { throw "The gcloud folder says version $v, the pin says $($pin['version'])." }
+}
+# GCLOUD_FILES.txt: the SHA256 of every gcloud file. SHA256SUMS.txt has the hash of this list (not 34,000 lines), and
+# AAMCloudSetup.exe -check (in 0 - CHECK THIS KIT.cmd) checks every gcloud file against it.
+"Hashing the gcloud files ..."
+$gfull = [IO.Path]::GetFullPath($gdir)
+$gfiles = @(Get-ChildItem -LiteralPath $gdir -Recurse -File -Force | Sort-Object FullName)
+$gbytes = [int64]0
+$gsb = New-Object Text.StringBuilder
+[void]$gsb.Append("# The files of the gcloud folder and their SHA256. Made by build_kit.ps1. AAMCloudSetup.exe -check uses it.`n")
+[void]$gsb.Append("version $(if ($testKit) { 'FAKE-' })$((Get-Content -LiteralPath (Join-Path $gdir 'VERSION') -TotalCount 1).Trim())`n")
+[void]$gsb.Append("files $($gfiles.Count)`n")
+$lines = New-Object Text.StringBuilder
+foreach ($f in $gfiles) {
+    $gbytes += $f.Length
+    [void]$lines.Append((Get-Sha256Hex $f.FullName) + "  " + $f.FullName.Substring($gfull.Length + 1) + "`n")
+}
+[void]$gsb.Append("bytes $gbytes`n").Append($lines.ToString())
+[IO.File]::WriteAllText((Join-Path $kit "GCLOUD_FILES.txt"), $gsb.ToString(), (New-Object Text.UTF8Encoding($false)))
+$gnote = @"
+The folder "gcloud" holds the Google Cloud CLI (gcloud) version $($pin['version']) for Windows x86_64 with bundled Python,
+unchanged, from $($pin['url'])
+(SHA256 $($pin['sha256'])).
+AAM Cloud Setup uses it to sign in to Google and to make the cloud storage. It is Google's program, not ours.
+Copyright Google LLC. Licence: Apache License 2.0 (see gcloud\LICENSE; parts have their own licence files in the folder).
+"@
+[IO.File]::WriteAllText((Join-Path $kit "gcloud - licence note.txt"), ($gnote -replace "`r?`n", "`r`n") + "`r`n", [Text.Encoding]::ASCII)
+"gcloud: $($gfiles.Count) files, $([math]::Round($gbytes / 1MB)) MB"
+
+# 2c the gate: AAMCloudSetup.exe -check (the same check as 0 - CHECK THIS KIT.cmd): gcloud found, the pinned version,
+# every file against GCLOUD_FILES.txt, and gcloud starts (gcloud version, no sign-in, no change outside a temp folder).
+$chk = & (Join-Path $kit "AAMCloudSetup.exe") -check
+$chkRC = $LASTEXITCODE
+$chk | ForEach-Object { "  $_" }
+if ($chkRC -ne 0 -and -not $testKit) {
+    Remove-Item -Recurse -Force $kit
+    throw "AAMCloudSetup.exe -check FAILED (above). The kit was NOT built."
+}
 # The site problem card must be what the sources make (one source for every error text).
 $cardOut = & (Join-Path $here "make_problem_card.ps1") -CloudSetupExe (Join-Path $kit "AAMCloudSetup.exe") -Check
 if ($LASTEXITCODE -ne 0) { Remove-Item -Recurse -Force $kit; throw ($cardOut -join "`n") }
@@ -83,7 +171,7 @@ $l3 = "@echo off`r`ntitle Install AAM Backup`r`ncd /d `"%~dp0`"`r`nstart `"`" /w
 [IO.File]::WriteAllText((Join-Path $kit "3 - Install AAM Backup.cmd"), $l3, [Text.Encoding]::ASCII)
 
 # 4b CLEAN UP.cmd: after the install it deletes the per-client files (the values files, the key file, the setup summary,
-# the NAS log) from the kit folder and its NAS folder, and clears the clipboard, after asking Y/N. It names exactly those
+# the NAS log, the Cloud Setup log and people list) from the kit folder and its NAS folder, and clears the clipboard, after asking Y/N. It names exactly those
 # files, always with the full path of its own folder, and checks each delete. It refuses to run from a network share or a
 # mapped network drive (like the NAS files). It never touches the folder "AAM Keys (keep safe)" on the pen drive, which
 # is outside the kit folder. Test: tools\support_kit\cleanup_test.ps1.
@@ -98,7 +186,8 @@ $cl = @(
     'pushd "%~dp0" || goto :nofolder',
     'echo This deletes these files from this kit folder and from its NAS folder:',
     'echo   AAM NAS values.txt, AAM Cloud values.txt, the key file (*-aam-key*.json),',
-    'echo   the setup summary (*-aam-setup-summary.txt), NAS Prepare.log',
+    'echo   the setup summary (*-aam-setup-summary.txt), NAS Prepare.log,',
+    'echo   AAM Cloud people.txt, AAM Cloud Setup.log',
     'echo Kit folder: %~dp0',
     'echo It also clears the clipboard.',
     'echo Do it after the install. Do the same in the kit folder on the pen drive if you copied the kit there.',
@@ -110,7 +199,7 @@ $cl = @(
     'if /i not "%ANS%"=="Y" goto :no',
     'set /a N=0',
     'set /a BAD=0',
-    'for %%f in ("AAM NAS values.txt" "AAM Cloud values.txt" "NAS Prepare.log" "*-aam-key*.json" "*-aam-setup-summary.txt" "NAS\AAM NAS values.txt" "NAS\NAS Prepare.log" "NAS\*-aam-key*.json" "NAS\*-aam-setup-summary.txt") do (',
+    'for %%f in ("AAM NAS values.txt" "AAM Cloud values.txt" "NAS Prepare.log" "AAM Cloud people.txt" "AAM Cloud Setup.log" "*-aam-key*.json" "*-aam-setup-summary.txt" "NAS\AAM NAS values.txt" "NAS\NAS Prepare.log" "NAS\*-aam-key*.json" "NAS\*-aam-setup-summary.txt") do (',
     '    for %%g in ("%~dp0%%~f") do (',
     '        if exist "%%~g" (',
     '            del /f /q "%%~g" >nul 2>&1',
@@ -179,32 +268,38 @@ if ($fnRows.Count -lt 15) { throw "FIELD_NAMES.md has no field table" }
 $fieldTable = "<table>`n" + ($fnRows -join "`n") + "`n</table>"
 $tpl = Get-Content -Raw -Encoding UTF8 -Path (Join-Path $here "START_HERE.template.html")
 $testBanner = ''
-if ($testKit) { $testBanner = '<p class="note" style="background:#fde2e2;border-left-color:#c62828;font-size:20px"><strong>TEST KIT: the Google sign-in ID in this kit is a dummy. AAM Cloud Setup cannot sign in to Google. Never take this kit to a client.</strong></p>' }
+if ($testKit) { $testBanner = '<p class="note" style="background:#fde2e2;border-left-color:#c62828;font-size:20px"><strong>TEST KIT: the gcloud folder in this kit is a fake for tests. AAM Cloud Setup cannot sign in to Google. Never take this kit to a client.</strong></p>' }
 $start = $tpl.Replace('{{TESTKIT}}', $testBanner).Replace('{{CSS}}', $css).Replace('{{VERSION}}', $Version).Replace('{{DATE}}', (Get-Date -Format 'yyyy-MM-dd')).Replace('{{FIELD_TABLE}}', $fieldTable).Replace('{{CLOUD_PROBLEMS}}', ($rows -join "`n"))
 if ($start -match '\{\{[A-Z_]+\}\}') { throw "START HERE.html still has a placeholder: $($Matches[0])" }
 [IO.File]::WriteAllText((Join-Path $kit "START HERE.html"), $start, (New-Object Text.UTF8Encoding($false)))
 
-# 7 safety: no JSON (key or OAuth client), no log and no values file may be in the kit
-$bad = Get-ChildItem $kit -Recurse -File -Include *.json
+# 7 safety: no JSON (a key file), no log and no values file may be in the kit. gcloud has its own JSON files: there only
+# a key file name is refused.
+$own = @(Get-ChildItem $kit -Recurse -File -Force | Where-Object { -not $_.FullName.StartsWith($gfull + '\', [StringComparison]::OrdinalIgnoreCase) })
+$bad = @($own | Where-Object { $_.Extension -eq '.json' }) + @(Get-ChildItem -LiteralPath $gdir -Recurse -File -Force -Filter "*-aam-key*.json")
 if ($bad) { throw "A JSON file is in the kit: $($bad.FullName -join ', ')" }
-$stray = Get-ChildItem $kit -Recurse -File | Where-Object { $_.Name -like "*.log" -or $_.Name -like "*values.txt" -or $_.Name -like "*-aam-setup-summary.txt" }
+$stray = Get-ChildItem $kit -Recurse -File -Force | Where-Object { $_.Name -like "*.log" -or $_.Name -like "*values.txt" -or $_.Name -like "*-aam-setup-summary.txt" -or $_.Name -like "AAM Cloud people.txt" }
 if ($stray) { throw "A log or a values file is in the kit: $($stray.FullName -join ', ')" }
 
 # 7b 0 - CHECK THIS KIT.cmd (from CHECK_THIS_KIT.template.cmd): the list of every file of the kit is put into it, so that
 # it finds a missing file even when SHA256SUMS.txt lost a line. It is written before SHA256SUMS.txt, so its own hash is in it.
 $checkName = "0 - CHECK THIS KIT.cmd"
-$rels = @(Get-ChildItem $kit -Recurse -File | ForEach-Object { $_.FullName.Substring($full.Length + 1) }) + @($checkName, "SHA256SUMS.txt") | Sort-Object
+$marker = "TEST KIT - NOT FOR A CLIENT.txt"
+$rels = @($own | ForEach-Object { $_.FullName.Substring($full.Length + 1) } | Where-Object { $_ -ne $marker }) + @($checkName, "SHA256SUMS.txt") | Sort-Object
 foreach ($r in $rels) { if ($r -match '[!%^&"]') { throw "A kit file name has a character that a batch file cannot use: $r" } }
 $need = ($rels | ForEach-Object { 'call :need "' + $_ + '"' }) -join "`r`n"
 $ck = Get-Content -Raw -Path (Join-Path $here "CHECK_THIS_KIT.template.cmd")
-$ck = ($ck -replace "`r`n", "`n" -replace "`n", "`r`n").Replace('{{NEED}}', $need).Replace('{{NFILES}}', [string]$rels.Count).Replace('{{NSUMS}}', [string]($rels.Count - 1)).Replace('{{VERSION}}', $Version).Replace('{{SETUP}}', $setupName)
+$ck = ($ck -replace "`r`n", "`n" -replace "`n", "`r`n").Replace('{{NEED}}', $need).Replace('{{NFILES}}', [string]$rels.Count).Replace('{{NSUMS}}', [string]($rels.Count - 1)).Replace('{{VERSION}}', $Version).Replace('{{SETUP}}', $setupName).Replace('{{GFILES}}', [string]$gfiles.Count).Replace('{{GVERSION}}', $pin['version'])
 if ($ck -match '\{\{[A-Z]+\}\}') { throw "0 - CHECK THIS KIT.cmd still has a placeholder: $($Matches[0])" }
 if ($ck -match '[^\x00-\x7F]') { throw "CHECK_THIS_KIT.template.cmd must be ASCII only" }
 [IO.File]::WriteAllText((Join-Path $kit $checkName), $ck, [Text.Encoding]::ASCII)
 
 # 8 SHA256SUMS.txt
 $sb = New-Object Text.StringBuilder
-foreach ($f in (Get-ChildItem $kit -Recurse -File | Sort-Object FullName)) {
+# The gcloud files are not listed here: GCLOUD_FILES.txt (listed here) has their SHA256. The TEST KIT marker is not
+# listed either, so that 0 - CHECK THIS KIT.cmd names it on its own.
+$own = @(Get-ChildItem $kit -Recurse -File -Force | Where-Object { -not $_.FullName.StartsWith($gfull + '\', [StringComparison]::OrdinalIgnoreCase) })
+foreach ($f in ($own | Where-Object { $_.Name -ne $marker } | Sort-Object FullName)) {
     $rel = $f.FullName.Substring($full.Length + 1).Replace('\', '/')
     [void]$sb.Append((Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower() + " *" + $rel + "`n")
 }
@@ -213,9 +308,12 @@ foreach ($f in (Get-ChildItem $kit -Recurse -File | Sort-Object FullName)) {
 if (-not $NoZip) {
     $zip = "$kit.zip"
     if (Test-Path $zip) { Remove-Item -Force $zip }
-    Compress-Archive -Path $kit -DestinationPath $zip
+    [IO.Compression.ZipFile]::CreateFromDirectory($kit, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)
     "Zip: $zip"
 }
 "Kit: $kit"
-if ($testKit) { "TEST KIT (dummy sign-in ID): 0 - CHECK THIS KIT.cmd says NOT READY. Never take it to a client." }
-Get-ChildItem $kit -Recurse -File | ForEach-Object { "  " + $_.FullName.Substring($full.Length + 1) }
+if ($testKit) { "TEST KIT (fake gcloud): 0 - CHECK THIS KIT.cmd says NOT READY. Never take it to a client." }
+$own | ForEach-Object { "  " + $_.FullName.Substring($full.Length + 1) }
+"  gcloud\ ($($gfiles.Count) files, $([math]::Round($gbytes / 1MB)) MB)"
+$kb = (Get-ChildItem $kit -Recurse -File -Force | Measure-Object Length -Sum).Sum
+"Kit size: $([math]::Round($kb / 1MB)) MB" + $(if (-not $NoZip) { ", zip $([math]::Round((Get-Item $zip).Length / 1MB)) MB" })

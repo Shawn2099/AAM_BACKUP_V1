@@ -3,8 +3,9 @@ package main
 import (
 	"encoding/json"
 	"errors"
-
-	"cloud.google.com/go/storage"
+	"reflect"
+	"strconv"
+	"strings"
 )
 
 // Retention holds the bucket policy numbers (P205). The defaults equal
@@ -77,44 +78,57 @@ func LifecycleJSON(rules []Rule) ([]byte, error) {
 	return json.MarshalIndent(map[string]any{"rule": rules}, "", "  ")
 }
 
-// ToStorage converts the rules for the Google client library.
-func ToStorage(rules []Rule) storage.Lifecycle {
-	var out storage.Lifecycle
-	for _, r := range rules {
-		lr := storage.LifecycleRule{Action: storage.LifecycleAction{Type: r.Action.Type, StorageClass: r.Action.StorageClass}}
-		c := r.Condition
-		if c.Age != nil {
-			lr.Condition.AgeInDays = int64(*c.Age)
-		}
-		if c.NumNewerVersions != nil {
-			lr.Condition.NumNewerVersions = int64(*c.NumNewerVersions)
-		}
-		if c.DaysSinceNoncurrentTime != nil {
-			lr.Condition.DaysSinceNoncurrentTime = int64(*c.DaysSinceNoncurrentTime)
-		}
-		lr.Condition.MatchesStorageClasses = c.MatchesStorageClass
-		out.Rules = append(out.Rules, lr)
+// SameRules says whether a cloud storage has exactly these rules (the order counts not).
+func SameRules(have, want []Rule) bool {
+	if len(have) != len(want) {
+		return false
 	}
-	return out
+	used := make([]bool, len(have))
+	for _, w := range want {
+		found := false
+		for i, h := range have {
+			if !used[i] && reflect.DeepEqual(normRule(h), normRule(w)) {
+				used[i], found = true, true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
 }
 
-// FromStorage converts back, to compare what a bucket has.
-func FromStorage(l storage.Lifecycle) []Rule {
-	var out []Rule
-	for _, lr := range l.Rules {
-		r := Rule{Action: RuleAction{lr.Action.Type, lr.Action.StorageClass}}
-		c := lr.Condition
-		if c.AgeInDays != 0 {
-			r.Condition.Age = ip(int(c.AgeInDays))
-		}
-		if c.NumNewerVersions != 0 {
-			r.Condition.NumNewerVersions = ip(int(c.NumNewerVersions))
-		}
-		if c.DaysSinceNoncurrentTime != 0 {
-			r.Condition.DaysSinceNoncurrentTime = ip(int(c.DaysSinceNoncurrentTime))
-		}
-		r.Condition.MatchesStorageClass = c.MatchesStorageClasses
-		out = append(out, r)
+func normRule(r Rule) Rule {
+	if len(r.Condition.MatchesStorageClass) == 0 {
+		r.Condition.MatchesStorageClass = nil
 	}
-	return out
+	return r
 }
+
+// RuleText says one rule in plain words.
+func RuleText(r Rule) string {
+	c := r.Condition
+	var cond []string
+	if c.Age != nil {
+		cond = append(cond, "age "+itoa(*c.Age)+" days")
+	}
+	if c.NumNewerVersions != nil {
+		cond = append(cond, itoa(*c.NumNewerVersions)+" newer versions")
+	}
+	if c.DaysSinceNoncurrentTime != nil {
+		cond = append(cond, itoa(*c.DaysSinceNoncurrentTime)+" days old version")
+	}
+	if len(c.MatchesStorageClass) > 0 {
+		cond = append(cond, "class "+join(c.MatchesStorageClass))
+	}
+	a := r.Action.Type
+	if r.Action.StorageClass != "" {
+		a += " " + r.Action.StorageClass
+	}
+	return a + " (" + join(cond) + ")"
+}
+
+func itoa(n int) string { return strconv.Itoa(n) }
+
+func join(s []string) string { return strings.Join(s, ", ") }

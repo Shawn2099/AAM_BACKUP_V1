@@ -17,28 +17,31 @@ The tool's own table of known problems (`AAMCloudSetup.exe -problems`):
 | Billing account closed, or not linked to the project | In the window: open the billing account, press Reopen account (or make a new one), then link the project to it. |
 | No right to use the billing account | Sign in as the owner of the billing account, or ask the owner to add the role Billing Account User. Then run the tool again. |
 | Not every permission box was ticked at sign-in | Run the tool again and press Allow on the Google permission screen. Leave every box ticked. |
+| The sign-in did not finish (the window was closed, Cancel was pressed, or the time ran out) | Run the tool again. Sign in with the client's Google account and press Allow. If no window opens, copy the address that the tool shows into a private window. |
 | The service account already has 10 keys | In the window: open the service account aam-backup, open the tab Keys, delete the old keys, then press Enter here. |
 | The Google organization blocks service account keys | Ask the Google administrator to set "Disable service account key creation" to Not enforced for this project. Then run the tool again: it only makes the key. |
 | An organization policy of the client's Google Workspace blocks this step | Ask the Google administrator of the organization to allow it for this project, or use a personal Gmail account. Then run the tool again. |
 | The cloud storage name is taken by someone else | The tool asks for another name. Type a new name, or press Enter to use the suggestion. |
 | The project ID is taken by someone else | The tool asks for another ID. Type a new ID, or press Enter to use the suggestion. |
-| A Google service is not turned on yet (API not enabled) | Nothing to do: the tool waits and tries again by itself (up to 1 minute). If it still fails, an API is off in the SUPPORT project of the OAuth client: turn it on there (CLOUD_SETUP_TOOL.md, section 3, step 2). |
+| A Google service is not turned on yet (API not enabled) | Nothing to do: the tool waits and tries again by itself (up to 1 minute). If it still fails, run the tool again: Set up turns the services on again. |
 | Google says too many calls per minute (rate limit) | Nothing to do: the tool waits a little and tries again by itself. |
 | This Google account reached a Google limit (too many projects, or a quota) | Run the tool again and choose "Use the existing project". Or ask the client which old project can be deleted. |
 | The project is shut down (pending deletion) | Run the tool again and make a new project with a new ID. |
-| The sign-in is not valid any more | Close the private window and run the tool again. |
+| The sign-in is not valid any more | Choose Sign out, close the private window and run the tool again. |
 | No internet, or Google cannot be reached | Check the internet on this PC. The tool tries again by itself. If it keeps failing, a firewall or proxy blocks googleapis.com on port 443. |
-| This Google account does not have the right (permission denied) | Wrong account. Close the private window, run the tool again and sign in with the client's own Gmail (the one that owns the project). Sign out of other Google accounts first. |
+| The e-mail address is not a Google account (People) | Ask the person for the address of their Google account (for example their Gmail), or ask them to make a Google account with this address at https://accounts.google.com/signup. Then add them again. |
+| This Google account does not have the right (permission denied) | Wrong account. Choose Sign out, close the private window, run the tool again and sign in with the client's own Gmail (the one that owns the project and the billing account). |
 
 Other texts of Cloud Setup and of the kit check:
 
 | You see | Do this |
 |---|---|
-| Sign-in ID: missing / Sign-in ID: DUMMY test ID (in 0 - CHECK THIS KIT.cmd) | This kit cannot sign in to Google. Build the kit again at the office with the real oauth_client.json (OWNER_REHEARSAL, step 2). Never take a kit that is not READY to a client. |
-| I cannot find the OAuth client: ... | Same: the kit was built without our sign-in ID. Use a kit that 0 - CHECK THIS KIT.cmd calls READY. |
-| AAM Cloud Setup needs Google Chrome or Microsoft Edge, and none was found. | Run Cloud Setup on a PC that has Chrome or Edge (your own laptop is fine; then copy BOTH the key .json and AAM Cloud values.txt into the kit folder on the main server), or install Microsoft Edge. |
-| Sign-in failed: ... (for example a timeout after 15 minutes) | Close the private window and run 1 - Run AAM Cloud Setup.cmd again. Sign in within 15 minutes and press Allow. |
-| In the browser: Sign-in stopped: access_denied | Someone pressed Cancel. Run the tool again and press Allow (leave every box ticked). |
+| [FAILED] This is a TEST KIT (in 0 - CHECK THIS KIT.cmd) | The gcloud folder of this kit is a fake for tests. Build the kit again at the office without -TestGcloudDir (OWNER_REHEARSAL, step 1). Never take a kit that is not READY to a client. |
+| [FAILED] Cloud Setup check (in 0 - CHECK THIS KIT.cmd) | AAMCloudSetup.exe or its gcloud folder is not complete (the lines above it say which file). Extract the kit again from the original zip, or copy it again from the office. |
+| [FAILED] The path of the kit folder is longer than 100 characters. (in 0 - CHECK THIS KIT.cmd) | Move the kit folder to a short path, for example C:\AAMKit or the top of the pen drive. gcloud has deep folders. |
+| The folder "gcloud" is not next to AAMCloudSetup.exe. | Copy the WHOLE kit folder again (the gcloud folder too), then run 0 - CHECK THIS KIT.cmd. |
+| Chrome or Edge was not found: the sign-in opens in the default browser. | Sign in there. When the tool is done, sign out of Google in that browser and close it: it is not a private window. |
+| Sign-in failed: ... (for example a timeout after 15 minutes) | Do the Fix: line under it. Close the private window and run 1 - Run AAM Cloud Setup.cmd again. Sign in within 15 minutes and press Allow. |
 | NOT READY. | Read the Fix: line above it, do it, then run the tool again with the same answers. It makes no duplicates. Do not install until it says READY. |
 | An app password has 16 letters (a to z), and you typed [n] characters. | Copy the 16 letters from the Google App passwords page again (not the Google password). Spaces do not matter. |
 | E-mail test: Failed: Login ... Google refused the login. | 2-Step Verification must be ON for this Gmail; paste the APP password, not the Google password; if the Google password was changed after, make a new app password. |

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -44,13 +45,28 @@ func TestLifecycleCustomValues(t *testing.T) {
 	}
 }
 
-func TestStorageRoundTrip(t *testing.T) {
-	rules := BuildLifecycle(DefaultRetention())
-	if !reflect.DeepEqual(rules, FromStorage(ToStorage(rules))) {
-		t.Error("round trip through the storage type changed the rules")
+// The cloud storage as gcloud describes it (--raw: the JSON API shape) compares equal to our rules, in any order.
+func TestDescribedLifecycleComparesWithOurs(t *testing.T) {
+	docs, err := os.ReadFile("../../docs/gcs_lifecycle.json")
+	if err != nil {
+		t.Fatal(err)
 	}
-	s := ToStorage(rules)
-	if s.Rules[4].Action.Type != "AbortIncompleteMultipartUpload" || s.Rules[4].Condition.AgeInDays != 7 {
-		t.Error("abort rule wrong")
+	var b BucketInfo
+	if err := json.Unmarshal([]byte(`{"name":"x","lifecycle":`+string(docs)+`}`), &b); err != nil {
+		t.Fatal(err)
+	}
+	if !SameRules(b.Rules(), BuildLifecycle(DefaultRetention())) {
+		t.Fatal("docs file does not compare equal")
+	}
+	rev := append([]Rule{}, b.Rules()...)
+	rev[0], rev[4] = rev[4], rev[0]
+	if !SameRules(rev, BuildLifecycle(DefaultRetention())) {
+		t.Error("order should not count")
+	}
+	if SameRules(rev[:4], BuildLifecycle(DefaultRetention())) || SameRules(BuildLifecycle(Retention{2, 2, 92, 365, 7}), BuildLifecycle(DefaultRetention())) {
+		t.Error("different rules compare equal")
+	}
+	if !strings.Contains(RuleText(BuildLifecycle(DefaultRetention())[0]), "SetStorageClass COLDLINE") {
+		t.Error(RuleText(BuildLifecycle(DefaultRetention())[0]))
 	}
 }

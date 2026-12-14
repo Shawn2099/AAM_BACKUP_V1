@@ -1,12 +1,11 @@
-# Test of "0 - CHECK THIS KIT.cmd" of a built AAM Support Kit (build_kit.ps1 -AllowDummy with a dummy client is enough).
+# Test of "0 - CHECK THIS KIT.cmd" of a built AAM Support Kit. Build the kit for it with a FAKE gcloud:
+#   .\tools\support_kit\make_fake_gcloud.ps1 -Out <dir>; .\tools\support_kit\build_kit.ps1 -Version <v> -TestGcloudDir <dir> -NoZip
 # It copies the kit into a temp folder whose path has spaces and brackets and proves that the check:
-#   - says NOT READY and names the DUMMY sign-in ID of a test kit;
-#   - says KIT IS READY for a kit whose AAMCloudSetup.exe has a real-shaped client ID (built here from a fake JSON in
-#     temp, SHA256SUMS.txt line rewritten) - the only way to see READY without our real client;
+#   - says NOT READY and names the TEST KIT (fake gcloud), and says KIT IS READY once the test marker is gone;
 #   - catches a changed file (hash), a missing file, a lost SHA256SUMS.txt line, a changed AAMCloudSetup.exe (not started),
-#     leftover client files (then CLEAN UP.cmd makes it READY again), an extra file, a missing sign-in ID (a -NoEmbed exe
-#     with its SHA256SUMS line rewritten, so only the sign-in check can fire), the "downloaded from the internet" mark,
-#     a start from a network share, and a ! in the kit path.
+#     a missing or changed gcloud file and a missing gcloud folder (AAMCloudSetup.exe -check), leftover client files
+#     (then CLEAN UP.cmd makes it READY again), an extra file, the "downloaded from the internet" mark, a start from a
+#     network share, a ! in the kit path and a kit path that is too long.
 #   .\tools\support_kit\check_kit_test.ps1 -Kit <kit folder>
 param([Parameter(Mandatory = $true)][string]$Kit)
 $ErrorActionPreference = 'Stop'
@@ -30,29 +29,24 @@ function Set-SumLine($kitDir, $rel) {
     $lines = ([IO.File]::ReadAllText($sums)).TrimEnd("`n").Split("`n") | ForEach-Object { if ($_.EndsWith(" *" + $rel.Replace('\', '/'))) { "$h *" + $rel.Replace('\', '/') } else { $_ } }
     [IO.File]::WriteAllText($sums, (($lines -join "`n") + "`n"))
 }
-function Build-CloudSetup($outDir, $json, [switch]$NoEmbed) {
-    $cs = Join-Path $root "tools\cloudsetup\build.ps1"
-    if ($NoEmbed) { & $cs -NoEmbed -OutDir $outDir | Out-Null } else { & $cs -OAuthClient $json -OutDir $outDir | Out-Null }
-    return (Join-Path $outDir "AAMCloudSetup.exe")
-}
 $ready = "KIT IS READY"
 try {
-    # 1. the dummy test kit as built
+    # 1. the test kit as built: NOT READY (the marker, and -check refuses the FAKE list of gcloud files)
+    $marker = "TEST KIT - NOT FOR A CLIENT.txt"
+    if (-not (Test-Path -LiteralPath "$k\$marker")) { throw "Build the kit for this test with -TestGcloudDir (a fake gcloud)." }
     $r = Run $k
-    Check "Dummy kit: NOT READY, names the DUMMY sign-in ID" ($r.Code -eq 1 -and $r.Text -match 'Sign-in ID: DUMMY' -and $r.Text -notmatch $ready -and $r.Text -match '\[OK\] Every file matches SHA256SUMS.txt') $r.Text
+    Check "Test kit: NOT READY, names the TEST KIT and the FAKE gcloud list" ($r.Code -eq 1 -and $r.Text -match 'This is a TEST KIT' -and $r.Text -match 'version FAKE-' -and $r.Text -notmatch $ready -and $r.Text -match '\[OK\] Every file matches SHA256SUMS.txt' -and $r.Text -match '\[OK\] The gcloud folder has all') $r.Text
 
-    # 2. a real-shaped client ID: READY (the fake JSON lives only in temp)
-    $json = Join-Path $tmp "fake_client.json"
-    '{"installed":{"client_id":"123456789012-abcdefghk3j9.apps.googleusercontent.com","client_secret":"GOCSPX-fake"}}' | Set-Content -Encoding ascii $json
-    $realExe = Build-CloudSetup (Join-Path $tmp "real") $json
-    Remove-Item $json
-    $noExe = Build-CloudSetup (Join-Path $tmp "noembed") "" -NoEmbed
-    $dummyExe = Join-Path $tmp "dummy.exe"
-    Copy-Item "$k\AAMCloudSetup.exe" $dummyExe
-    Copy-Item $realExe "$k\AAMCloudSetup.exe" -Force
-    Set-SumLine $k "AAMCloudSetup.exe"
+    # 2. made to look like a real kit (marker gone, the list says the pinned version, its SHA256SUMS line rewritten):
+    # READY. Only this deliberate change of three things turns a test kit into READY.
+    Remove-Item -LiteralPath "$k\$marker"
     $r = Run $k
-    Check "Real-shaped client ID: KIT IS READY (exit 0)" ($r.Code -eq 0 -and $r.Text -match $ready -and $r.Text.Contains('[OK] Sign-in ID: built in (client id ends ...k3j9)')) $r.Text
+    Check "Marker gone, FAKE list kept: still NOT READY" ($r.Code -eq 1 -and $r.Text -match '\[FAILED\] Cloud Setup check') $r.Text
+    $gl = "$k\GCLOUD_FILES.txt"
+    [IO.File]::WriteAllText($gl, ([IO.File]::ReadAllText($gl) -replace '(?m)^version FAKE-', 'version '))
+    Set-SumLine $k "GCLOUD_FILES.txt"
+    $r = Run $k
+    Check "Looks like a real kit: KIT IS READY (exit 0)" ($r.Code -eq 0 -and $r.Text -match $ready -and $r.Text.Contains('Cloud Setup check: OK')) $r.Text
 
     # 3. a changed file
     $f = "$k\Docs\FIELD_NAMES.html"
@@ -83,26 +77,36 @@ try {
     [IO.File]::WriteAllBytes("$k\AAMCloudSetup.exe", $exeOrig)
 
     # 7. leftover client files, then CLEAN UP.cmd
-    foreach ($p in @("AAM Cloud values.txt", "sole-aam-key.json", "NAS\AAM NAS values.txt", "NAS\NAS Prepare.log")) { [IO.File]::WriteAllText("$k\$p", "x") }
+    foreach ($p in @("AAM Cloud values.txt", "sole-aam-key.json", "AAM Cloud people.txt", "AAM Cloud Setup.log", "NAS\AAM NAS values.txt", "NAS\NAS Prepare.log")) { [IO.File]::WriteAllText("$k\$p", "x") }
     $r = Run $k
-    Check "Leftover client files: [LEFTOVER] each, fix says CLEAN UP.cmd" ($r.Code -eq 1 -and ([regex]::Matches($r.Text, '\[LEFTOVER\]')).Count -eq 4 -and $r.Text -match 'run CLEAN UP.cmd' -and $r.Text -notmatch '\[EXTRA\]') $r.Text
+    Check "Leftover client files: [LEFTOVER] each, fix says CLEAN UP.cmd" ($r.Code -eq 1 -and ([regex]::Matches($r.Text, '\[LEFTOVER\]')).Count -eq 6 -and $r.Text -match 'run CLEAN UP.cmd' -and $r.Text -notmatch '\[EXTRA\]') $r.Text
     $null = cmd /c "echo Y| call `"$k\CLEAN UP.cmd`"" 2>&1
     $r = Run $k
     Check "After CLEAN UP.cmd: KIT IS READY again" ($r.Code -eq 0 -and $r.Text -match $ready) $r.Text
 
     # 8. an extra file that CLEAN UP does not delete
-    [IO.File]::WriteAllText("$k\oauth_client.json", "{}")
+    [IO.File]::WriteAllText("$k\old.json", "{}")
     $r = Run $k
     Check "Extra file: [EXTRA], delete by hand" ($r.Code -eq 1 -and $r.Text.Contains('[EXTRA]') -and $r.Text -match 'Delete them by hand') $r.Text
-    Remove-Item "$k\oauth_client.json"
+    Remove-Item "$k\old.json"
 
-    # 9. no sign-in ID (hash line rewritten, so only the sign-in check can fire)
-    Copy-Item $noExe "$k\AAMCloudSetup.exe" -Force
-    Set-SumLine $k "AAMCloudSetup.exe"
+    # 9. gcloud: a changed file, a missing file, no gcloud folder (AAMCloudSetup.exe -check and the file count)
+    $g = "$k\gcloud\lib\gcloud.py"
+    $gOrig = [IO.File]::ReadAllBytes($g)
+    [IO.File]::WriteAllBytes($g, $gOrig + [byte[]](35))
     $r = Run $k
-    Check "Missing sign-in ID: NOT READY, says missing, no hash problem" ($r.Code -eq 1 -and $r.Text -match 'Sign-in ID: missing' -and $r.Text -notmatch '\[CHANGED\]' -and $r.Text -match 'no real Google sign-in ID') $r.Text
-    Copy-Item $realExe "$k\AAMCloudSetup.exe" -Force
-    Set-SumLine $k "AAMCloudSetup.exe"
+    Check "Changed gcloud file: Cloud Setup check FAILED, names it" ($r.Code -eq 1 -and $r.Text -match 'changed or unreadable: gcloud\\lib\\gcloud.py' -and $r.Text -match '\[FAILED\] Cloud Setup check' -and $r.Text -match 'gcloud folder is not complete') $r.Text
+    [IO.File]::WriteAllBytes($g, $gOrig)
+    Move-Item "$k\gcloud\VERSION" "$tmp\VERSION"
+    $r = Run $k
+    Check "Missing gcloud file: count and Cloud Setup check FAILED" ($r.Code -eq 1 -and $r.Text -match '\[FAILED\] The gcloud folder has' -and $r.Text -match '\[FAILED\] Cloud Setup check') $r.Text
+    Move-Item "$tmp\VERSION" "$k\gcloud\VERSION"
+    Rename-Item "$k\gcloud" "gcloud.away"
+    $r = Run $k
+    Check "No gcloud folder: NOT READY, says it is not next to AAMCloudSetup.exe" ($r.Code -eq 1 -and $r.Text -match 'gcloud: NOT FOUND' -and $r.Text -match 'The gcloud folder has 0 files') $r.Text
+    Rename-Item "$k\gcloud.away" "gcloud"
+    $r = Run $k
+    Check "gcloud back: KIT IS READY" ($r.Code -eq 0 -and $r.Text -match $ready) $r.Text
 
     # 10. Mark of the Web
     Set-Content -Path "$k\AAMCloudSetup.exe" -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"
@@ -119,11 +123,19 @@ try {
         Check "Network share: NOT READY with the copy-to-local-disk fix" ($r.Code -eq 1 -and $r.Text -match 'network share or a mapped network drive') $r.Text
     } else { "SKIP  UNC start: the admin share cannot be read as this user" }
 
-    # 12. a ! in the path
+    # 12. a ! in the path (the check stops before it reads any other file: only the check file is copied)
     $bang = Join-Path $tmp "kit!bang"
-    Copy-Item -Recurse $k $bang
+    New-Item -ItemType Directory -Force $bang | Out-Null
+    Copy-Item -LiteralPath "$k\$checkName" -Destination $bang
     $r = Run $bang
     Check "A ! in the path: stops at once with the fix" ($r.Code -eq 1 -and $r.Text -match 'has a ! in it' -and $r.Text -notmatch $ready) $r.Text
+
+    # 13. a kit path longer than 100 characters (gcloud has deep folders)
+    $long = Join-Path $tmp ("long" + ("x" * (100 - $tmp.Length)) + "\kit")
+    New-Item -ItemType Directory -Force $long | Out-Null
+    Copy-Item -LiteralPath "$k\$checkName", "$k\SHA256SUMS.txt" -Destination $long
+    $r = Run $long
+    Check "A long kit path: NOT READY with the short-path fix" ($r.Code -eq 1 -and $r.Text -match 'longer than 100 characters' -and $r.Text -match 'short path') $r.Text
 } finally {
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
 }

@@ -2,64 +2,71 @@
 
 Do this once, at home or in the office, before the first client. It runs the whole site visit with a spare Google account and spare PCs, so that nothing on site is seen for the first time. It takes about 3 hours.
 
-How to use this page: print it. Do the steps in order. Tick each box. Each step has a **PASS when you see** line with the exact text of the screen. If the screen shows something else, do the **If not** line, or find the text on the card "If something goes wrong on site" (SITE_PROBLEM_CARD.html in the kit's Docs folder), then do the step again. Do not take the kit to a client until every box is ticked. The texts of our programs on this page are copied from the code; texts of Google and Windows (for example "Windows protected your PC" or "Google hasn't verified this app") can change a little when Google or Microsoft change their pages.
+How to use this page: print it. Do the steps in order. Tick each box. Each step has a **PASS when you see** line with the exact text of the screen. If the screen shows something else, do the **If not** line, or find the text on the card "If something goes wrong on site" (SITE_PROBLEM_CARD.html in the kit's Docs folder), then do the step again. Do not take the kit to a client until every box is ticked. The texts of our programs on this page are copied from the code; texts of Google and Windows (for example "Windows protected your PC" or the Google Cloud SDK sign-in page) can change a little when Google or Microsoft change their pages.
 
 You need:
 
 - a spare Gmail (not a client's), with a card added for Google billing, and its phone nearby;
 - a spare Gmail for sending alerts (optional; the spare Gmail above can send too);
-- the dev PC (this repository, Go, Inno Setup);
-- a spare Windows 10 or 11 PC, or a Windows Server 2016 or newer: it plays the **main server**. It needs Chrome or Edge;
+- the dev PC (this repository, Go, Inno Setup) with internet (the first kit build downloads gcloud, about 107 MB);
+- a spare Windows 10 or 11 PC, or a Windows Server 2016 or newer: it plays the **main server**. It needs Chrome or Edge and about 1 GB free for the kit;
+- a second spare Gmail (optional): it plays a client's employee who may see the backups (People).
 - a second spare PC: it plays the **NAS**. An old Windows (7, 8 or Server 2008) is best, because client NAS PCs are often old;
 - a pen drive;
 - a test folder with a few files on the spare main server, for example `C:\RehearsalData`.
 
-Write down here: kit version ________ , client ID ends ________ , date ________ .
+Write down here: kit version ________ , gcloud version ________ , date ________ .
 
-## Step 1. Make our OAuth client and set it In production (once)
+## Step 1. Build the kit, then run 0 - CHECK THIS KIT
 
-The full steps are in CLOUD_SETUP_TOOL.md, section 3.
-
-- [ ] Open https://console.cloud.google.com signed in as OUR support Google account. Use or make the project "AAM Support Tools".
-- [ ] APIs and Services, Library: enable Cloud Resource Manager API, Cloud Billing API, Service Usage API, Identity and Access Management (IAM) API, Cloud Storage JSON API.
-- [ ] OAuth consent screen (Google Auth Platform): User type **External**, app name `AAM Cloud Setup`, our support and developer e-mail, scope `https://www.googleapis.com/auth/cloud-platform`.
-- [ ] Audience: press **Publish app**.
-- [ ] Clients: Create client, type **Desktop app**, name `AAM Cloud Setup`. Download the JSON.
-- [ ] Save the JSON as `tools\cloudsetup\oauth_client.json` on the dev PC. It is not in git; never commit it.
-
-**PASS when you see:** on the Audience page, Publishing status **In production**; the client ID in the JSON ends with `.apps.googleusercontent.com`. Write down the 4 characters before `.apps.googleusercontent.com`.
-
-**If not:** Publishing status says Testing: press Publish app. No Desktop app client: make it again with type Desktop app (not Web application).
-
-## Step 2. Build the kit, then run 0 - CHECK THIS KIT
+There is no Google set-up of ours to do first: AAM Cloud Setup signs in with Google's own tool gcloud, which is in the kit (P309).
 
 - [ ] On the dev PC, in PowerShell in the repository folder: `.\tools\build.ps1 -Version 2.1.2 -Installer` (skip it if `dist\AAMBackupSetup-2.1.2.exe` is already built from the current commit).
-- [ ] `.\tools\support_kit\build_kit.ps1 -Version 2.1.2` (never with `-AllowDummy` for a real kit).
-- [ ] Put the zip on the spare main server the way you will take it to a client (pen drive, or a shared Google Drive and download).
+- [ ] `.\tools\support_kit\build_kit.ps1 -Version 2.1.2` (never with `-TestGcloudDir` for a real kit). The first build downloads gcloud once.
+- [ ] Put the zip on the spare main server the way you will take it to a client (pen drive, or a shared Google Drive and download). Extract it to a short path, for example `C:\AAMKit`.
 - [ ] First a test of the Unblock check: right-click the zip, Extract All, WITHOUT Unblock. Double-click `0 - CHECK THIS KIT.cmd` in the extracted folder. If the zip came from the internet or Google Drive, it must say `[MARKED]` and the fix `Delete this kit folder. Right-click the zip file, Properties, tick Unblock at the bottom, OK.` (A zip copied only from a pen drive has no mark: then it says `[OK] The files are not marked as downloaded from the internet.`) Delete that folder.
 - [ ] Right-click the zip, Properties, tick **Unblock**, OK. Extract All. Double-click `0 - CHECK THIS KIT.cmd`.
 
-**PASS when you see:** in the build output `AAMCloudSetup.exe: Sign-in ID: built in (client id ends ...xxxx)` with the 4 characters of step 1, then `Zip:` and `Kit:`; in the check window `[OK] Sign-in ID: built in (client id ends ...xxxx)`, `[OK] Every file matches SHA256SUMS.txt` and at the end `KIT IS READY`.
+**PASS when you see:** in the build output `gcloud version: 595.0.0 (pinned: 595.0.0)`, `gcloud files: all <n> match GCLOUD_FILES.txt`, `gcloud start: OK (gcloud version says 595.0.0)`, `Cloud Setup check: OK`, then `Zip:` and `Kit:`; in the check window `[OK] The gcloud folder has all <n> files.`, `[OK] Every file matches SHA256SUMS.txt`, `[OK] Cloud Setup check: gcloud 595.0.0 is complete and starts.` and at the end `KIT IS READY`.
 
-**If not:** `Sign-in ID: DUMMY test ID`: the build used a test JSON; save the real one (step 1) and build again. `oauth_client.json not found`: step 1, last box. `SITE_PROBLEM_CARD.md is not what the sources make`: run `.\tools\support_kit\make_problem_card.ps1`, commit the card, build again. `NOT READY` in the check: do its numbered fixes.
+**If not:** the download fails: check the internet of the dev PC, or give the zip with `-GcloudZip <file>` (the SHA256 must be the one in `tools\cloudsetup\gcloud.pin`). `SITE_PROBLEM_CARD.md is not what the sources make`: run `.\tools\support_kit\make_problem_card.ps1`, commit the card, build again. `The path of the kit folder is longer than 100 characters`: extract to `C:\AAMKit`. `NOT READY` in the check: do its numbered fixes.
 
-## Step 3. AAM Cloud Setup with the spare Gmail, through to READY
+## Step 2. AAM Cloud Setup with the spare Gmail, through to READY
 
 On the spare main server, in the extracted kit folder.
 
 - [ ] Double-click `1 - Run AAM Cloud Setup.cmd`. If Windows shows "Windows protected your PC", write it down, press More info, Run anyway.
 - [ ] A private window (Chrome Incognito or Edge InPrivate) opens on the Google sign-in. Sign in with the spare Gmail. A code goes to its phone.
-- [ ] Google shows "Google hasn't verified this app": press Advanced, Go to AAM Cloud Setup (unsafe), Continue, Allow (leave every box ticked).
-- [ ] The tool says `Signed in.` If the account is new, it opens the Terms of Service or the billing page and says what to click: do it, press Enter.
+- [ ] Google asks to allow **Google Cloud SDK**: press Allow (tick every box if Google shows boxes). The page says that you are signed in. Write down the exact Google texts of these pages.
+- [ ] The tool says `Signed in as <the spare Gmail>.` and shows the menu. Choose `1` (Set up a new client). If the account is new, it opens the Terms of Service or the billing page and says what to click: do it, press Enter.
 - [ ] `Firm name (the client's firm)`: type `Rehearsal Test`. Press Enter for every other answer.
-- [ ] The tool prints `Plan:`, then `Start now? (yes or no)`: press Enter. Every step says `Passed`; the key check says `list: Passed`, `write: Passed`, `read: Passed`, `delete: Passed`.
+- [ ] The tool prints `Plan:`, then `Start now? (yes or no)`: press Enter. Every step says `Passed`; the key check says `list: Passed`, `write: Passed`, `read: Passed`, `delete: Passed`; the delete protection says `Passed (set: nobody can delete the project by mistake)`.
 - [ ] `Set up the e-mail account now? (yes or no)`: Enter. Choose the sender. Turn on 2-Step Verification if asked. On the App passwords page name it `AAM Backup`, press Create, copy the 16 letters, paste them into the tool (nothing shows).
 - [ ] `Send the test e-mail to which address?`: Enter (or type your own address).
 - [ ] `Copy the app password to the clipboard, to paste it in the installer? (yes or no)`: Enter. Do not copy anything else until the installer has the app password (step 5). Leave the Cloud Setup window open.
+- [ ] The tool offers to add people: add the second spare Gmail as a **viewer** (or say no and do it in step 3).
 
 **PASS when you see:** `READY. Type these values in the AAM Backup installer:`; `The installer fills its boxes from: <kit folder>\AAM Cloud values.txt (no secrets in it)`; in the e-mail step `Passed. Look in the inbox of ... for "AAM Cloud Setup test email".` AND that e-mail is in the inbox (look in Spam too); `Copied, with the marks that keep it out of the clipboard history and the cloud clipboard.` The kit folder now has `rehearsal-test-aam-key.json` (or similar), `AAM Cloud values.txt` and the setup summary. `AAM Cloud values.txt` starts with `AAM Cloud values (made <date> on <PC>)` and has no password.
 
-**If not:** `NOT READY.`: read the Fix: line above it, then run the tool again with the same answers. "Access blocked": the app is still in Testing (step 1, Publish app). Other texts: card, section 1.
+**If not:** `NOT READY.`: read the Fix: line above it, then run the tool again with the same answers. Other texts: card, section 1.
+
+## Step 3. People, backup key, check and repair, budget (the later-visit choices)
+
+Still in AAM Cloud Setup, from the menu. Each choice finds the rehearsal project and cloud storage by itself.
+
+- [ ] `2` People: the list shows the spare Gmail first (you, the owner) and the service account. Add the second spare Gmail as a viewer if not done. Then change it to admin, then back to viewer. The list is saved in `AAM Cloud people.txt` in the kit folder.
+- [ ] Sign in with the SECOND spare Gmail in another private window and open the link of `AAM Cloud people.txt` (`https://console.cloud.google.com/storage/browser/<name>`). As a viewer it must see the folders and files, and must NOT be able to delete a file.
+- [ ] People: add an address that has no Google account (for example a made-up address at your own domain). Write down what Google answers.
+- [ ] `3` Backup key: `1` test the key file, `2` list the keys, then `3` make a new key and remove the old ones: answer yes.
+- [ ] `4` Check and repair: read every line. Then in the Google console change one setting by hand (for example turn soft delete on), run `4` again, choose `1` Repair, run `4` again.
+- [ ] `5` Budget alert: type `500`. Run `5` again: it says the budget is already there; type `600`.
+- [ ] `6` Sign out and clean up.
+
+**PASS when you see:** People: `<gmail>: is now viewer.` / `is now admin.`; `Saved: <kit folder>\AAM Cloud people.txt`; the viewer sees the files in the console and gets a refusal on delete. Key: `The key works: AAM Backup can write, read and delete in <name>.`, then `Done: the new key works and <n> old key(s) are removed.` Check: every line `OK`, a line `Space used: ...` and `Rough cost: about US$... a month for the storage.`; after the change by hand one line says `DIFFERENT`, Repair ends with `Repair done.`, and the next check is all `OK` again. Budget: `Budget saved: 500 INR a month for the project <id>. Alerts at 50%, 90% and 100%.` (your currency), then `The budget "AAM Backup <id>" is already there: 500 INR a month.`. Sign out: `Signed out: the sign-in is cancelled at Google.` and `The gcloud settings folder is deleted. Nothing of the sign-in stays on this PC.`
+
+**If not:** the viewer cannot open the cloud storage page in the console: write down the Google text and tell development (the roles are in CLOUD_SETUP_TOOL.md, section 2). The new key test fails: the old keys stay; wait one minute and test again. The budget fails: write down the text (the Billing Budget API may need some minutes after it is turned on: run `5` again). After the key change: AAM Backup needs the new key (step 5 uses the NEW key file).
+
+
 
 ## Step 4. The NAS: the admin test on the dev PC, then the real NAS file on a spare PC
 
@@ -109,7 +116,7 @@ On the spare main server, in the extracted kit folder.
 - [ ] In the kit folder: double-click `CLEAN UP.cmd`. At `Delete these files now? (Y/N):` type Y.
 - [ ] Double-click `0 - CHECK THIS KIT.cmd` again.
 - [ ] On the NAS PC (spare only), in a Command Prompt as administrator: `net share aam_backup /delete`, `net user aambackup /delete`, `netsh advfirewall firewall delete rule name="AAM Backup NAS SMB-In"`, and if you answered Y to the shutdown: `netsh advfirewall firewall delete rule name="AAM Backup NAS Shutdown RPC-EP-In"` and `netsh advfirewall firewall delete rule name="AAM Backup NAS Shutdown RPC-In"`. Delete `C:\aam_backup` and the NAS folder copy.
-- [ ] Google (CLOUD_SETUP_TOOL.md, section 7): in the Google Cloud console of the spare Gmail open IAM and Admin, Settings, press **Shut down** for the project "AAM Backup Rehearsal Test". Remove the app access at https://myaccount.google.com/permissions. Delete the app password at https://myaccount.google.com/apppasswords.
+- [ ] Google (CLOUD_SETUP_TOOL.md, section 9): run AAM Cloud Setup, sign in with the spare Gmail, choose `4`, then `2` (Remove the delete protection), type the project ID; then `6`. In the Google Cloud console of the spare Gmail open IAM and Admin, Settings, press **Shut down** for the project "AAM Backup Rehearsal Test". Delete the app password at https://myaccount.google.com/apppasswords. Open https://myaccount.google.com/permissions: Google Cloud SDK must not be in the list (the tool signed out).
 - [ ] Delete the key file copy in `AAM Keys (keep safe)` on the pen drive, if you made one for the rehearsal.
 
 **PASS when you see:** the service AAM Backup is gone from Services; CLEAN UP says `Deleted:` for each file, then `The clipboard is cleared.` and `Done.`; the check says `KIT IS READY` again; the Google project list shows no "AAM Backup Rehearsal Test" (Google keeps it 30 days as "pending deletion", then removes it).
@@ -120,4 +127,4 @@ On the spare main server, in the extracted kit folder.
 
 - [ ] Every box above is ticked. Keep this page with the kit. Write down what was different from this page and tell development, so the page and the programs agree.
 
-What only this rehearsal can prove: the real Google sign-in with our OAuth client In production, Google's pages and the unverified-app warning; the app password and the test e-mails; the NAS file as administrator on a real (old) Windows; Wake-on-LAN and remote shutdown on real hardware; SmartScreen and the "downloaded from the internet" mark on the real zip; certutil on the Windows you use.
+What only this rehearsal can prove: the real Google sign-in through gcloud in the private window, Google's pages and texts, and the sign-out at Google; the viewer role in the real console; the delete protection, the budget and the key change at Google; the app password and the test e-mails; the NAS file as administrator on a real (old) Windows; Wake-on-LAN and remote shutdown on real hardware; SmartScreen and the "downloaded from the internet" mark on the real zip; certutil on the Windows you use.

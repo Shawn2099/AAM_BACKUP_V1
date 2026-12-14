@@ -1,18 +1,42 @@
 # AAM Cloud Setup (support tool)
 
-AAM Cloud Setup prepares a client's Google Cloud for AAM Backup, and (optionally) the Gmail app password for the alert e-mails. Support runs it, signed in as the CLIENT's Google account. It is a separate program (P297). AAM Backup does not include it and uses no Google SDK: AAM Backup talks to the cloud storage only through rclone with the key file.
+AAM Cloud Setup prepares a client's Google Cloud for AAM Backup, and (optionally) the Gmail app password for the alert e-mails. Later it is also the one place where support manages the client's Google side: people, the backup key, check and repair, and a budget alert. Nobody needs the Google console. Support runs it, signed in as the CLIENT's Google account. It is a separate program (P297). AAM Backup does not include it and uses no Google SDK: AAM Backup talks to the cloud storage only through rclone with the key file.
 
 On site there is no AI help and no searching (P300). So the tool opens every Google page it needs by itself, and says in one line what to click.
 
-Program: `AAMCloudSetup.exe`, in the AAM Support Kit (build the kit with `tools\support_kit\build_kit.ps1`). Source and tests: `tools/cloudsetup/` (its own Go module). The program has the Google OAuth client **built in**. It needs no file next to it.
+Program: `AAMCloudSetup.exe`, in the AAM Support Kit (build the kit with `tools\support_kit\build_kit.ps1`). Source and tests: `tools/cloudsetup/` (its own Go module).
 
-Run it **on the main server or on your own Windows PC**. It needs Google Chrome (tried first, Incognito window) or Microsoft Edge (InPrivate window). If neither is installed, the tool stops with a message: run it on a PC that has Chrome or Edge, or install Microsoft Edge. It never uses Internet Explorer.
+**gcloud (P309).** The tool does its Google work with Google's own command line tool, gcloud. The kit carries it in the folder `gcloud` next to `AAMCloudSetup.exe` (Windows x86_64 with bundled Python, version pinned in `tools/cloudsetup/gcloud.pin`, Apache License 2.0, about 400 MB and 34,000 files). Nothing is installed. There is no OAuth client of ours, no app to verify and no test-user list: the sign-in page says **Google Cloud SDK**, Google's own app.
 
-## 1. What it does
+Run it **on the main server or on your own Windows PC** (Windows 10 / Server 2016 or newer), from the kit folder. Keep the kit path short (under 100 characters, for example `C:\AAMKit`): gcloud has deep folders.
 
-Each client has one Google account, one firm and one cloud storage (Google calls it a bucket). The tool signs in, **checks the account first**, asks questions (every answer has a default: press Enter), then does these steps. Each step shows Passed or Failed. Each step is safe to run again.
+## 1. What happens in one run
 
-Checks before any change (the tool opens the Google page in the same private window, says what to click, waits for Enter, then checks again):
+1. The tool makes a new, empty gcloud settings folder in TEMP (`aam-gcloud-...`) only for this run. gcloud prompts, usage reporting and the survey are off. If an earlier run was killed, the tool first signs that old folder out and deletes it.
+2. **Sign-in.** `gcloud auth login` opens the Google sign-in page in a private window: Chrome Incognito, else Edge InPrivate, else the default browser (then the tool says to sign out there at the end). Sign in with the client's Gmail. Google asks to allow **Google Cloud SDK**: press Allow. The tool then shows **Signed in as** and the Gmail.
+3. The **menu** (below). Choose 6 at the end.
+4. **Sign out and clean up**: `gcloud auth revoke --all` (Google cancels the sign-in), then the settings folder is deleted. This also happens after an error and after Ctrl+C. Close the private window.
+
+Every gcloud command is written to `AAM Cloud Setup.log` in the kit folder, with OK or FAILED and the time. Keys, tokens and passwords are never written to the log or the screen.
+
+## 2. The menu
+
+```
+1. Set up a new client (project, billing, cloud storage, backup key, e-mail)
+2. People: who can see or manage the backups
+3. Backup key: test the key file, list the keys, make a new key
+4. Check and repair the cloud storage (settings, space used, rough cost)
+5. Budget alert: an e-mail when the monthly cost reaches an amount
+6. Sign out and clean up
+```
+
+Choices 2 to 5 find the client's project and cloud storage by our label `aam=backup`, or by the name (`...-aam-...` project, `...-aam-backup-...` cloud storage). If there is more than one, the tool asks which.
+
+### 1. Set up a new client
+
+Each client has one Google account, one firm and one cloud storage (Google calls it a bucket). The tool **checks the account first**, asks questions (every answer has a default: press Enter), shows the plan, then does the steps. Each step shows Passed or Failed. Each step is safe to run again.
+
+Checks before any change (the tool opens the Google page in the private window, says what to click, waits for Enter, then checks again):
 
 | Check | If it is not met |
 |---|---|
@@ -22,17 +46,19 @@ Checks before any change (the tool opens the Google page in the same private win
 
 Steps:
 
-1. Makes the project "AAM Backup <firm>", or uses the project you pick.
+1. Makes the project "AAM Backup <firm>" with the label `aam=backup`, or uses the project you pick.
 2. Links the billing account you pick, and checks that Google linked it.
 3. Turns on the storage and iam services (waits and tries again by itself if Google is slow).
-4. Makes the cloud storage: uniform access, public access blocked, versioning on, soft delete off, and the lifecycle rules of `docs/gcs_lifecycle.json` (P205).
+4. Makes the cloud storage: uniform access, public access blocked, versioning on, soft delete off, label `aam=backup`, and the lifecycle rules of `docs/gcs_lifecycle.json` (P205).
 5. Makes the service account (default `aam-backup`).
 6. Gives it `Storage Object Admin` on THIS CLOUD STORAGE ONLY. It never gives a role on the project.
-7. Makes a JSON key and saves it (default: the folder of `AAMCloudSetup.exe`, that is the kit folder: `<firm>-aam-key.json`) so that only your Windows user can read it.
+7. Makes a JSON key and saves it (default: the kit folder, `<firm>-aam-key.json`) so that only your Windows user can read it.
 8. Checks with the new key, as AAM Backup uses it: list, write a small test file, read it, delete it.
-9. **E-mail step** (optional, default yes), see section 2.
+9. **Delete protection**: a lien on the project, so that nobody can delete the project (and with it all backups) by mistake. If this fails, it is only a warning: run Check and repair later.
+10. **E-mail step** (optional, default yes), see section 4.
+11. Offers to add **people** (choice 2).
 
-At the end it prints the values for the AAM Backup installer (cloud storage name, folder inside the cloud storage, key file path) saves `<firm>-aam-setup-summary.txt` next to the key, and writes `AAM Cloud values.txt` there too. The installer reads that file and fills its boxes (P304, `FIELD_NAMES.md`). The values file has the same labels as the installer boxes and no secrets: the app password line is a comment. The summary has no secrets (also no app password). The tool never prints or logs the key, the app password or the sign-in tokens. Tokens stay in memory.
+At the end it prints the values for the AAM Backup installer, saves `<firm>-aam-setup-summary.txt` next to the key, and writes `AAM Cloud values.txt` there too. The installer reads that file and fills its boxes (P304, `FIELD_NAMES.md`). The values file has the same labels as the installer boxes and no secrets.
 
 Questions and defaults:
 
@@ -52,103 +78,138 @@ Questions and defaults:
 | Service account name | aam-backup |
 | Key file | `<firm>-aam-key.json` in the folder of the exe (the kit folder) |
 
-Options: `-dry-run` (print the plan only: no sign-in, no change), `-yes` (take every default; no e-mail step), `-firm "<name>"`, `-out <folder>`, `-no-mail` (skip the e-mail step), `-oauth-client <file>` (use this client file instead of the built-in client), `-client-id` and `-client-secret`, `-problems` (print the table of known problems; with `-html` as HTML rows), `-check` (no network: prints `Sign-in ID: built in (client id ends ...xxxx)` and exits 0, or `Sign-in ID: missing` / `Sign-in ID: DUMMY test ID` and exits 1; `0 - CHECK THIS KIT.cmd` uses it).
+### 2. People
 
-## 2. The e-mail step (Gmail app password)
+Shows who has access to the cloud storage, with the role. The signed-in Gmail (the client's own, the owner of the project) is shown first and is **never removed**. The service account of AAM Backup is shown too and cannot be removed here.
+
+- **Add viewers** or **add admins**: type one or more Gmail addresses, separated by commas or one per line, then an empty line. Each address is checked. If Google says an address is not a Google account, the tool says so: that person must first make a Google account with that e-mail address.
+- **Remove a person**, after a yes/no question.
+- The roles are given **on the cloud storage only, never on the project**:
+
+| Kind | Google roles (on the cloud storage) | What the person can do |
+|---|---|---|
+| Viewer | `roles/storage.objectViewer` and `roles/storage.legacyBucketReader` | See the files and folders in the Google console and download them. Cannot change or delete anything. The second role lets the console open the cloud storage page. |
+| Admin | `roles/storage.admin` | Everything on this cloud storage: change settings and people, delete files. Use it only for the client's own IT person. The delete protection protects the project, not single files. |
+
+The tool saves the list in `AAM Cloud people.txt` (kit folder) with the console link `https://console.cloud.google.com/storage/browser/<name>`. Give that link to the people: they sign in with their own Gmail.
+
+**Download cost.** Looking at the list is free. Downloading costs money: data out of Google to India is about US$0.12 per GB, and old versions in Coldline or Archive cost a retrieval fee on top (about US$0.02 or US$0.05 per GB). A restore should normally be done with AAM Backup, not by download in the console.
+
+### 3. Backup key
+
+- **Test the key file**: finds `*-aam-key.json` in the kit folder (or asks for the path) and does the same check as AAM Backup: list, write, read, delete a test file.
+- **List the keys** of the service account, with their dates. The key in the kit folder is marked.
+- **Make a new key and remove the old ones**: after a yes/no question it makes a new key, saves it, tests it, and only when the test passes deletes the old keys. If saving fails, the new key is deleted again in Google. Then **AAM Backup needs the new key**: on the dashboard Settings, Cloud, Google Cloud Key, Upload Key (or install AAM Backup again). Until then the backup to the cloud fails.
+
+### 4. Check and repair
+
+Compares the cloud storage with our settings and prints one line for each: location, versioning, soft delete, public access, uniform access, the lifecycle rules (against ours), the service account and its role, the delete protection, the people, the space used (current files and old versions) and a **rough monthly cost**. The cost uses these list prices (USD per GB a month, they change; the live page is https://cloud.google.com/storage/pricing): Standard 0.023 for the current files, Coldline 0.006 for old versions (Archive 0.0025 after 365 days). Mumbai prices are a little higher. The line says "about".
+
+Then: **1 Repair** (puts our settings, the rules, the role of the service account and the delete protection back; people are not changed), **2 Remove the delete protection** (you must type the project ID; only when the client wants to delete the project), **3 Back**.
+
+### 5. Budget alert
+
+Asks a monthly amount in the currency of the client's billing account (for example INR). Makes or updates a budget "AAM Backup <project>" for this project only, with e-mails at **50%, 90% and 100%** of the amount. Google sends them to the billing administrators of the billing account (the client). A budget only warns: it never stops the backup or the billing. The tool turns on the Cloud Billing Budget API in the project first.
+
+## 3. The gcloud commands (for development and the log)
+
+| Action | Commands |
+|---|---|
+| Sign-in | `auth login --brief`, `config get account` |
+| Account checks | `projects list`, `billing accounts list` |
+| Project | `projects describe`, `projects create ID --name= --labels=aam=backup` |
+| Billing | `billing projects describe`, `billing projects link --billing-account=`, `billing accounts describe` |
+| Services | `services enable storage.googleapis.com iam.googleapis.com` (budget: `billingbudgets.googleapis.com`) |
+| Cloud storage | `storage buckets describe --raw`, `storage buckets create` (location, STANDARD, uniform access, public access prevention, soft delete 0, lifecycle file, label), `storage buckets update` (versioning, lifecycle, soft delete, uniform, public access, label), `storage buckets list --raw`, `storage du --summarize [--all-versions]` |
+| Service account | `iam service-accounts describe / create` |
+| Roles (people and the service account) | `storage buckets get-iam-policy`, `add-iam-policy-binding`, `remove-iam-policy-binding` (on `gs://<name>` only) |
+| Keys | `iam service-accounts keys create - --key-file-type=json` (the key goes to the program, never to a file of gcloud), `keys list --managed-by=user`, `keys delete --quiet` |
+| Key test | `storage objects list`, `storage cp`, `storage cat`, `storage rm`, run with the key file through `CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE` (as the service account, not as the client) |
+| Budget | `billing budgets list`, `billing budgets create` / `update` (`--threshold-rule=percent=0.5/0.9/1.0`, `--filter-projects`) |
+| Sign out | `auth revoke --all` |
+
+**The one exception: the delete protection (lien).** gcloud has liens only in its alpha part, which the kit does not carry. So the tool calls the Resource Manager API (`https://cloudresourcemanager.googleapis.com/v3/liens`) itself, with the token from `gcloud auth print-access-token`. The token stays in memory. The log line says "(Resource Manager API, token from gcloud)".
+
+## 4. The e-mail step (Gmail app password)
 
 AAM Backup sends alerts and reports through Gmail with an **app password** (16 letters that Google makes for one program). After the key step the tool offers to make and test it. Default: yes.
 
 1. **Sender.** The tool explains the choice: alerts from the client's own Gmail, or from a **separate sender Gmail** (recommended). Reason: when the owner of a Gmail changes the Google password, Google cancels its app passwords and the alerts stop. A sender Gmail that only AAM Backup uses is not touched when the client changes their own password.
 2. **2-Step Verification.** The tool asks if it is on. If not, it opens https://myaccount.google.com/signinoptions/two-step-verification and says the code goes to the phone of the Gmail owner (for the client's Gmail: the client's phone). For a separate sender Gmail the tool first opens Google's "add account" page, so the person signs in with the sender Gmail in the same private window.
 3. **App password.** The tool opens https://myaccount.google.com/apppasswords and says: name it "AAM Backup", press Create, copy the 16 letters. The person pastes them into the tool (nothing shows on the screen). Spaces do not matter. A text that is not 16 letters is refused with a fix line.
-4. **SMTP test.** The tool logs in to smtp.gmail.com port 587 (STARTTLS, PLAIN login) and sends a test e-mail "AAM Cloud Setup test email" to an address that the person types (default: the sender Gmail). It shows Passed or Failed with a plain fix (wrong or cancelled app password, 2-Step Verification off, port 587 blocked, address refused). On Failed the person can try again, paste the password again, or skip.
-5. **The password is not saved.** It is not in the summary file and not in any file. The tool prints it once, masked except the last 4 letters, and offers to copy it to the clipboard (default yes) so it can be pasted in the installer. The tool uses the Windows clipboard API, not `clip.exe`, and sets the marks `ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory` (0) and `CanUploadToCloudClipboard` (0), so the password stays out of the clipboard history and the cloud clipboard. At the end it says "Paste it in the installer, then press Enter here to clear the clipboard." It clears the clipboard on Enter, on Ctrl+C and on exit, but only if the clipboard still holds the password. Run the tool on the main server, so the clipboard is there. The installer fills the rest (see `AAM Cloud values.txt`): Email Server page = Gmail; Email Account page = the Gmail address and the app password, Sender Address empty; Email Recipients page = the alert addresses, then Send Test Email.
+4. **SMTP test.** The tool logs in to smtp.gmail.com port 587 (STARTTLS, PLAIN login) and sends a test e-mail "AAM Cloud Setup test email" to an address that the person types (default: the sender Gmail). It shows Passed or Failed with a plain fix. On Failed the person can try again, paste the password again, or skip.
+5. **The password is not saved.** It is not in the summary file and not in any file. The tool prints it once, masked except the last 4 letters, and offers to copy it to the clipboard (default yes). The tool uses the Windows clipboard API and sets the marks that keep it out of the clipboard history and the cloud clipboard. At the end it says "Paste it in the installer, then press Enter here to clear the clipboard." It clears the clipboard on Enter, on Ctrl+C and on exit, but only if the clipboard still holds the password. Run the tool on the main server, so the clipboard is there.
 
-**Why there is no answers file.** The installer can read an answers file only as the whole first install (`/ANSWERS=<file>`: the wizard pages are skipped, and the file must have every first-install answer, such as the firm name, the source folder and the Admin password; `aam.exe` deletes the file after reading it). Cloud Setup does not know those answers, so a partial file would be refused. A file with a plain password is also not wanted on the PC. So the e-mail password is typed (or pasted) in the installer.
+**Why there is no answers file.** The installer can read an answers file only as the whole first install (`/ANSWERS=<file>`). Cloud Setup does not know those answers, so a partial file would be refused. A file with a plain password is also not wanted on the PC. So the e-mail password is typed (or pasted) in the installer.
 
-## 3. One-time set-up of the OAuth client (the owner does this once, in OUR support Google project)
+## 5. Options
 
-The tool needs an OAuth client so that the client can sign in. The client ID and secret are NOT in the repo. They are put INTO the exe when the kit is built.
+`-dry-run` (print the plan only: no sign-in, no change), `-yes` (sign in, then Set up with every default; no menu, no e-mail step), `-firm "<name>"`, `-out <folder>`, `-no-mail` (skip the e-mail step), `-gcloud <folder>` (use this gcloud folder instead of the one next to the exe), `-problems` (print the table of known problems; with `-html` as HTML rows), `-check` (no sign-in, no network: says if gcloud is found, its version and the pinned version, checks every gcloud file against `GCLOUD_FILES.txt`, runs `gcloud version` in a temporary settings folder; ends with `Cloud Setup check: OK` and exit 0, or `FAILED` and exit 1; `0 - CHECK THIS KIT.cmd` uses it).
 
-1. Open https://console.cloud.google.com signed in as the support account. Use (or make) a support project, for example "AAM Support Tools".
-2. In that project open APIs and Services, then Library. Enable these five APIs. The tool's calls are counted on this project, so they must be on here:
-   - Cloud Resource Manager API
-   - Cloud Billing API
-   - Service Usage API
-   - Identity and Access Management (IAM) API
-   - Cloud Storage JSON API (Google Cloud Storage JSON API)
-3. Open APIs and Services, then OAuth consent screen (Google Auth Platform, Branding and Audience). User type: **External**. App name "AAM Cloud Setup", support e-mail and developer e-mail: our address. Add the scope `https://www.googleapis.com/auth/cloud-platform`.
-4. **Publishing status: set it to "In production" (recommended).** Under Audience press **Publish app**. The app stays *unverified*, but then **client Gmail accounts do NOT need to be added as test users first**. An unverified app in production can have up to 100 users; Google shows the "Google hasn't verified this app" warning (Advanced, Go to AAM Cloud Setup (unsafe)). The tool is run by support, not published to the public, so verification is not needed.
-   The other option is to keep the status **Testing**. Then only listed accounts can sign in: add each client's Gmail under Audience, Test users, BEFORE the session (up to 100 users). A Gmail that is not listed gets "Access blocked: AAM Cloud Setup has not completed the Google verification process", and Google ends the sign-in after 7 days. This list was a hiccup on site, so use "In production".
-5. Open Clients (Credentials), then Create client. Type: **Desktop app**. Name "AAM Cloud Setup". Download the JSON.
-6. Save the JSON as `tools\cloudsetup\oauth_client.json`. It is not in git (`tools/cloudsetup/.gitignore`). Then build the kit (section 4). The build embeds the client in `AAMCloudSetup.exe` and **fails with a clear message when the file is missing**. The secret belongs to a public-type (Desktop) client: it only starts a sign-in, it does not give access. Still, treat the exe like a normal internal tool.
+## 6. Build the program and the kit
 
-After the session, the client can remove the access at https://myaccount.google.com/permissions.
-
-## 4. Build the program and the kit
-
-- Only the program: `tools\cloudsetup\build.ps1` (reads `tools\cloudsetup\oauth_client.json`; `-OAuthClient <file>` for another file; `-OutDir <folder>`). `-NoEmbed` makes a developer build without a client: never use it for the kit.
-- The whole kit: `tools\build.ps1 -Version <v> -Installer`, then `tools\support_kit\build_kit.ps1 -Version <v>`. The result is `dist\AAM_Support_Kit_<v>\` and a `.zip`. See START HERE.html in the kit.
-- The build refuses a test (dummy) OAuth client: a client_id that does not end in `.apps.googleusercontent.com` or that has "dummy" in it. `-AllowDummy` builds it for tests only; START HERE then says TEST KIT and `0 - CHECK THIS KIT.cmd` says NOT READY. The build also refuses when `SITE_PROBLEM_CARD.md` is not what the sources make (run `tools\support_kit\make_problem_card.ps1`).
+- Only the program: `tools\cloudsetup\build.ps1` (`-OutDir <folder>`). It needs no file of ours: there is no sign-in ID to build in.
+- The whole kit: `tools\build.ps1 -Version <v> -Installer`, then `tools\support_kit\build_kit.ps1 -Version <v>`. The first build downloads the pinned gcloud zip (about 107 MB) once into `tools\support_kit\gcloud_cache\` (not in git) and checks its SHA256 on every build; `-GcloudZip <zip>` uses a copy you already have. The build unpacks it into `gcloud\`, writes `GCLOUD_FILES.txt` (the SHA256 of every gcloud file; its own hash is in `SHA256SUMS.txt`) and `gcloud - licence note.txt`, and runs `AAMCloudSetup.exe -check`. The result is `dist\AAM_Support_Kit_<v>\` (about 420 MB) and a `.zip` (about 135 MB).
+- A test kit: `tools\support_kit\make_fake_gcloud.ps1 -Out <dir>`, then `build_kit.ps1 ... -TestGcloudDir <dir>`. It has a small fake gcloud: START HERE says TEST KIT and `0 - CHECK THIS KIT.cmd` says NOT READY. A real build never takes a folder, only the pinned zip.
+- The build also refuses when `SITE_PROBLEM_CARD.md` is not what the sources make (run `tools\support_kit\make_problem_card.ps1`).
 - Then run `0 - CHECK THIS KIT.cmd` in the kit: it must end with KIT IS READY. The one-time home rehearsal is OWNER_REHEARSAL.md.
+- **A newer gcloud:** change the four lines of `tools/cloudsetup/gcloud.pin` (version, url, sha256, bytes), build the kit, run the smoke test (section 9) and the owner rehearsal again.
 
-## 5. How to run it with the client
+## 7. How to run it with the client
 
-Before: the client has a Google account (Gmail) with a card ready, and the client's phone is nearby (BEFORE_YOU_INSTALL.md, the first section). The PC has Chrome or Edge.
+Before: the client has a Google account (Gmail) with a card ready, and the client's phone is nearby (BEFORE_YOU_INSTALL.md, the first section).
 
-1. Double-click `1 - Run AAM Cloud Setup.cmd` in the kit folder (or run `AAMCloudSetup.exe`). Optional: run `AAMCloudSetup.exe -dry-run` first and read the plan with the client.
-2. A private browser window opens (Chrome Incognito, or Edge InPrivate) on the Google sign-in page. Sign in with the client's Gmail: the client types the password, or you type it if the client gave it to you (owner decision P299). Then accept the warning: Advanced, Go to AAM Cloud Setup (unsafe), Continue, Allow (leave every box ticked).
+1. Double-click `1 - Run AAM Cloud Setup.cmd` in the kit folder. Optional: run `AAMCloudSetup.exe -dry-run` first and read the plan with the client.
+2. A private browser window opens on the Google sign-in page. Sign in with the client's Gmail: the client types the password, or you type it if the client gave it to you (owner decision P299). Then press Allow for Google Cloud SDK.
    - If Google asks for a code or a phone check ("Verify it's you"), it goes to the client's phone.
-   - The private window keeps nothing: close it after the run and the client is signed out of this PC. The tool keeps the sign-in only in memory and never sees or stores the password.
-3. If a check fails (Terms of Service, billing), the tool opens the Google page in the same window. Do what the line says, then press Enter in the tool.
+3. Choose 1. If a check fails (Terms of Service, billing), the tool opens the Google page in the window. Do what the line says, then press Enter in the tool.
 4. Answer the questions. Press Enter to take a default. Read the plan, then answer yes.
-5. Wait for READY. Write the three installer values into the install checklist or keep the summary file.
-6. Do the e-mail step (section 2).
-7. The key file and `AAM Cloud values.txt` must be in the kit folder on the main server, next to the installer. If Cloud Setup ran on another PC (or the key went to the fallback folder `Desktop\AAM Kit Output`), copy BOTH files into the AAM Support Kit folder on the main server; the final screen says so. Any folder or drive works: the installer looks for the key by its file name next to itself, not by the path Cloud Setup saw (P305). After the install, delete `AAM NAS values.txt`, `AAM Cloud values.txt`, the key file, the setup summary (`<firm>-aam-setup-summary.txt`) and `NAS Prepare.log` from the kit folder (on the server and on the pen drive), and clear the clipboard. `CLEAN UP.cmd` in the kit folder does this after a Y/N question. An old values file must not reach the next client. Keep the one backup copy of the key file in the folder `AAM Keys (keep safe)` on the support pen drive, OUTSIDE the kit folder: CLEAN UP.cmd never touches that folder. (The installer keeps the key encrypted.)
+5. Wait for READY. Do the e-mail step (section 4). Add people if the client wants.
+6. Choose 6, Sign out and clean up. Close the private window.
+7. The key file and `AAM Cloud values.txt` must be in the kit folder on the main server, next to the installer. If Cloud Setup ran on another PC (or the key went to the fallback folder `Desktop\AAM Kit Output`), copy BOTH files into the AAM Support Kit folder on the main server; the final screen says so (P305). After the install, run `CLEAN UP.cmd` in the kit folder: it deletes `AAM NAS values.txt`, `AAM Cloud values.txt`, the key file, the setup summary, `NAS Prepare.log`, `AAM Cloud people.txt` and `AAM Cloud Setup.log`, and clears the clipboard, after a Y/N question. An old values file must not reach the next client. Keep the one backup copy of the key file in the folder `AAM Keys (keep safe)` on the support pen drive, OUTSIDE the kit folder: CLEAN UP.cmd never touches that folder.
 8. If the client gave you the password: give the account back. Tell the client the setup is done and ask them to change the password. (This cancels app passwords made with that Gmail: this is why a separate sender Gmail is recommended.)
 
-If the run stops, read the message, fix the cause and run the tool again with the same answers. It uses what is already there and does not make duplicates. One exception: every full run makes a **new key**. The old key stays valid until you delete it (Google Cloud console, IAM and Admin, Service Accounts, the service account, Keys).
+If the run stops, read the message, fix the cause and run the tool again with the same answers. It uses what is already there and does not make duplicates. One exception: every full Set up makes a **new key**. The old key stays valid until you remove it: choice 3, make a new key and remove the old ones.
 
-## 6. If a step fails
+**A later visit** (people, a new key, a check, a budget): run the tool, sign in with the client's Gmail, choose 2 to 5, then 6.
 
-The tool prints a "Fix:" line itself. The table of known problems is in the program (`AAMCloudSetup.exe -problems`) and is copied into START HERE.html. The main ones:
+## 8. If a step fails
+
+The tool prints a "Fix:" line itself. The table of known problems is in the program (`AAMCloudSetup.exe -problems`) and is copied into START HERE.html and the site problem card. The main ones:
 
 | Message or sign | Cause | What the tool does, or what to do |
 |---|---|---|
 | Terms of Service not accepted | A new Google account must accept the Google Cloud terms | Opens https://console.cloud.google.com/ and waits for Enter |
 | No billing account, or the account is closed | The client has no (open) billing account | Opens the billing page and waits for Enter |
-| "...API has not been used" | Google is turning a service on, or an API is off in OUR support project (section 3, step 2) | Waits and tries again by itself (up to 1 minute). If it keeps failing, turn the API on in the support project. |
+| "...API has not been used" | Google is turning a service on | Waits and tries again by itself (up to 1 minute). If it keeps failing, run the tool again. |
 | The cloud storage name is used by someone else | Names are unique in the world | Asks for a new name (suggests one) |
 | The project ID is used by someone else | Same | Asks for a new ID |
-| Permission denied (403) | Wrong Google account, or not the owner | Stops. Close the private window, run again, sign in with the client's own Gmail. |
-| "Request had insufficient authentication scopes" | A permission box was not ticked at sign-in | Stops. Run again and press Allow with every box ticked. |
-| "Your Google organization blocks service account keys" | Organization policy `iam.disableServiceAccountKeyCreation` (Workspace) | Stops. The project, cloud storage, service account and role stay. Ask the Google administrator to set "Disable service account key creation" to Not enforced for the project. Run again: it only makes the key. A personal Gmail has no such policy. |
-| Another organization policy | Workspace policy | Stops. Ask the Google administrator, or use a personal Gmail. |
-| "Maximum number of keys" | The service account has 10 keys | Opens the service accounts page: delete old keys, press Enter |
+| Permission denied (403) | Wrong Google account, or not the owner | Stops. Choose Sign out, run again, sign in with the client's own Gmail. |
+| Sign-in failed (Cancel pressed, a timeout, the window closed) | The sign-in did not finish | Run again, sign in within 15 minutes and press Allow |
+| "is not a Google account" (People) | The e-mail address has no Google account | The person makes a Google account with that address first |
+| "Your Google organization blocks service account keys" | Organization policy (Workspace) | Stops. Ask the Google administrator to set "Disable service account key creation" to Not enforced for the project. Run again: it only makes the key. |
+| "Maximum number of keys" | The service account has 10 keys | Choice 3 removes old keys, or the tool opens the service accounts page |
 | The cloud storage exists in another location | A location cannot change | Use the same location, or another name |
-| Key file: "the file could not be saved" | The folder is not writable | Cloud Setup tests the output folder before the sign-in with a probe file (same ACL path as the key) and asks for another folder (default `%USERPROFILE%\Desktop\AAM Kit Output`). If saving still fails after Google made the key, the tool deletes that key in Google again and says so; if that delete fails too, delete it in the Keys tab |
-| Check with the new key fails | The key or the role is not yet known everywhere | The tool waits and tries again. If it keeps failing, do not install. Keep the message and tell development. |
-| No internet, or `googleapis.com` unreachable | Network, proxy, firewall | Waits and tries again. Check the internet and port 443. |
-| "Access blocked" / "has not completed the Google verification" in the browser | The support app is in Testing mode and the Gmail is not a test user | Set the app to In production (section 3, step 4), or add the Gmail as a test user. |
-| "Sign-in stopped: access_denied" | The client pressed Cancel | Run again and press Allow |
-| E-mail test: login refused | App password wrong or cancelled, 2-Step Verification off, or the Google password was changed after the app password was made | Make a new app password; paste it again |
-| No Chrome and no Edge | The PC has neither | Run the tool on a PC that has Chrome or Edge, or install Microsoft Edge |
+| Key file: "the file could not be saved" | The folder is not writable | The tool tests the folder before the sign-in and asks for another folder. If saving still fails after Google made the key, the tool deletes that key in Google again. |
+| Check with the new key fails | The key or the role is not yet known everywhere | The tool waits and tries again. If it keeps failing, do not install. |
+| No internet, or `googleapis.com` unreachable | Network, proxy, firewall | Check the internet and port 443. gcloud uses the proxy of `HTTPS_PROXY` if set. |
+| The folder "gcloud" is not next to AAMCloudSetup.exe | The kit was copied without it | Copy the whole kit folder again, then run `0 - CHECK THIS KIT.cmd` |
 
 The summary file says NOT READY when a step failed. Do not install AAM Backup until it says READY.
 
-## 7. Delete everything again (a test client)
+## 9. Delete everything again (a test client)
 
 Use this only for a test account.
 
-1. Easiest: delete the project. Google Cloud console, IAM and Admin, Settings, Shut down. Or `gcloud projects delete <project-id>`. Google keeps it 30 days, then removes the cloud storage, the service account and the keys. Billing stops with the project.
-2. Without deleting the project, in this order:
-   - Delete the cloud storage and ALL versions: `gcloud storage rm --recursive --all-versions gs://<name>` and then `gcloud storage buckets delete gs://<name>`.
-   - Delete the service account: IAM and Admin, Service Accounts, select, Delete (its keys go with it).
-3. Delete the key file and the summary from the PC.
-4. Remove the app access at https://myaccount.google.com/permissions and, if the app is in Testing mode, remove the account from the test users.
-5. Cancel the app password: https://myaccount.google.com/apppasswords.
-6. A re-run of the tool then starts clean (it makes a new project, unless you pick the old one).
+1. Remove the delete protection: the tool, choice 4, then 2 (type the project ID).
+2. Delete the project: Google Cloud console, IAM and Admin, Settings, Shut down. Google keeps it 30 days, then removes the cloud storage, the service account and the keys. Billing stops with the project.
+3. Delete the key file, the summary, the values file, the people list and the log from the PC (`CLEAN UP.cmd`).
+4. Cancel the app password: https://myaccount.google.com/apppasswords.
 
-## 8. Tests
+## 10. Tests
 
-Run from `tools/cloudsetup/`: `go vet ./...` and `go test ./...`. The tests use fake Google calls and a fake mail server: names, the lifecycle (equal to `docs/gcs_lifecycle.json`), input checks, the step order, re-runs, failures, the checks before any change (Terms of Service, billing), the table of known problems, the e-mail step, the built-in OAuth client and the browser search. They never call real Google. The first live run is done by the owner, signed in.
+Run from `tools/cloudsetup/`: `go vet ./...` and `go test ./...`. The tests never call real Google. A FAKE gcloud (the test program itself, `fakegcloud_test.go`) keeps a small Google state and checks, for each action, the gcloud commands and flags, the mapping of Google errors to the known problems, that a second run changes nothing, that the sign-out and the delete of the settings folder happen also after an error, that no key or token reaches the log or the screen, and that the labels of the values file do not change.
+
+The real smoke test of the pinned gcloud (no sign-in, nothing at Google): `$env:AAM_TEST_GCLOUD = "<kit>\gcloud"; go test -run TestRealGcloud -v .` It runs `gcloud version` and `gcloud config list` with the private settings folder and proves that nothing is written outside it (not in the gcloud folder, `%APPDATA%\gcloud`, the user profile or TEMP).
+
+The kit tests: `tools\support_kit\check_kit_test.ps1 -Kit <test kit>` and `cleanup_test.ps1 -Kit <kit>` (build the test kit with `-TestGcloudDir`, section 6), and `problem_card_test.ps1`. The first live run is done by the owner, signed in (OWNER_REHEARSAL.md).

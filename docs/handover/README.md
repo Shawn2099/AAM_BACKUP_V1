@@ -6,7 +6,7 @@ Three short documents for the people who install and use AAM Backup 2.1.1.
 |---|---|---|
 | [BEFORE_YOU_INSTALL.md](BEFORE_YOU_INSTALL.md) | Before the install. What to prepare: Google Cloud, email, NAS, source folder, recipients, logins. It has a checklist to fill in. | Beta testers and the client |
 | [INSTALL_AND_FIRST_DAY.md](INSTALL_AND_FIRST_DAY.md) | On install day. The install pages, what each test button proves, the checks after the install, how to change settings and how to upgrade. | Beta testers and the client |
-| [CLOUD_SETUP_TOOL.md](CLOUD_SETUP_TOOL.md) | Before the install, for support. How to run AAM Cloud Setup, which prepares the client's Google Cloud, and the one-time OAuth set-up. | Support only |
+| [CLOUD_SETUP_TOOL.md](CLOUD_SETUP_TOOL.md) | Before the install, for support. How to run AAM Cloud Setup, which prepares the client's Google Cloud, and later visits: people, backup key, check and repair, budget alert. | Support only |
 | [FIELD_NAMES.md](FIELD_NAMES.md) | Any time. The one table of field names: what the values files fill in the installer, and which Settings field changes it later. | Support |
 | [OWNER_REHEARSAL.md](OWNER_REHEARSAL.md) | Once, before the first client visit. The home rehearsal of the whole visit, with tick boxes and the exact screen texts. | The owner (support) |
 | [SITE_PROBLEM_CARD.md](SITE_PROBLEM_CARD.md) | On site, when something fails. Every error text of Cloud Setup, the NAS file and the installer with its fix. Made by `tools\support_kit\make_problem_card.ps1`: do not edit by hand. | Support |

@@ -62,7 +62,11 @@ var KnownProblems = []Problem{
 	{Key: "scopes", Class: ClassFatal,
 		Title: "Not every permission box was ticked at sign-in",
 		Fix:   "Run the tool again and press Allow on the Google permission screen. Leave every box ticked.",
-		Match: []string{"insufficient authentication scopes", "access_token_scope_insufficient"}},
+		Match: []string{"insufficient authentication scopes", "access_token_scope_insufficient", "did not consent", "required scope"}},
+	{Key: "signin-failed", Class: ClassFatal,
+		Title: "The sign-in did not finish (the window was closed, Cancel was pressed, or the time ran out)",
+		Fix:   "Run the tool again. Sign in with the client's Google account and press Allow. If no window opens, copy the address that the tool shows into a private window.",
+		Match: []string{"access_denied", "localservertimeout", "timed out waiting", "web authentication", "authorization code"}},
 	{Key: "key-limit", Class: ClassPage, URL: URLServiceAccts,
 		Title: "The service account already has 10 keys",
 		Fix:   "In the window: open the service account aam-backup, open the tab Keys, delete the old keys, then press Enter here.",
@@ -78,14 +82,14 @@ var KnownProblems = []Problem{
 	{Key: "bucket-taken", Class: ClassRename, Kind: "bucket",
 		Title: "The cloud storage name is taken by someone else",
 		Fix:   "The tool asks for another name. Type a new name, or press Enter to use the suggestion.",
-		Match: nil}, // returned by google.go with the hint already attached
+		Match: nil}, // returned by cloud_gcloud.go with the hint already attached
 	{Key: "project-taken", Class: ClassRename, Kind: "project",
 		Title: "The project ID is taken by someone else",
 		Fix:   "The tool asks for another ID. Type a new ID, or press Enter to use the suggestion.",
-		Match: nil}, // returned by google.go with the hint already attached
+		Match: nil}, // returned by cloud_gcloud.go with the hint already attached
 	{Key: "api-off", Class: ClassWait,
 		Title: "A Google service is not turned on yet (API not enabled)",
-		Fix:   "Nothing to do: the tool waits and tries again by itself (up to 1 minute). If it still fails, an API is off in the SUPPORT project of the OAuth client: turn it on there (CLOUD_SETUP_TOOL.md, section 3, step 2).",
+		Fix:   "Nothing to do: the tool waits and tries again by itself (up to 1 minute). If it still fails, run the tool again: Set up turns the services on again.",
 		Match: []string{"has not been used in project", "api has not been used", "accessnotconfigured", "service_disabled", "it is disabled", "enable it by visiting"}},
 	{Key: "rate-limit", Class: ClassWait,
 		Title: "Google says too many calls per minute (rate limit)",
@@ -94,22 +98,26 @@ var KnownProblems = []Problem{
 	{Key: "quota", Class: ClassFatal,
 		Title: "This Google account reached a Google limit (too many projects, or a quota)",
 		Fix:   "Run the tool again and choose \"Use the existing project\". Or ask the client which old project can be deleted.",
-		Match: []string{"project creation", "too many projects", "projects quota", "limit of projects", "maximum number of projects"}},
+		Match: []string{"project quota", "too many projects", "projects quota", "limit of projects", "maximum number of projects", "allotted"}},
 	{Key: "deleted", Class: ClassFatal,
 		Title: "The project is shut down (pending deletion)",
 		Fix:   "Run the tool again and make a new project with a new ID.",
 		Match: []string{"pending deletion", "delete_requested", "has been deleted"}},
 	{Key: "signin-expired", Class: ClassFatal, Code: 401,
 		Title: "The sign-in is not valid any more",
-		Fix:   "Close the private window and run the tool again.",
-		Match: []string{"invalid_grant", "invalid credentials", "unauthenticated"}},
+		Fix:   "Choose Sign out, close the private window and run the tool again.",
+		Match: []string{"invalid_grant", "invalid credentials", "unauthenticated", "reauthentication", "token has been expired or revoked", "run: $ gcloud auth login", "gcloud auth login` to obtain"}},
 	{Key: "network", Class: ClassWait,
 		Title: "No internet, or Google cannot be reached",
 		Fix:   "Check the internet on this PC. The tool tries again by itself. If it keeps failing, a firewall or proxy blocks googleapis.com on port 443.",
 		Match: []string{"no such host", "dial tcp", "connection refused", "connection reset", "i/o timeout", "tls handshake", "unexpected eof", "context deadline exceeded", "unavailable", "backenderror", "internal error"}},
+	{Key: "not-google-account", Class: ClassFatal,
+		Title: "The e-mail address is not a Google account (People)",
+		Fix:   "Ask the person for the address of their Google account (for example their Gmail), or ask them to make a Google account with this address at https://accounts.google.com/signup. Then add them again.",
+		Match: nil}, // returned by people.go with the hint already attached
 	{Key: "permission", Class: ClassFatal, Code: 403,
 		Title: "This Google account does not have the right (permission denied)",
-		Fix:   "Wrong account. Close the private window, run the tool again and sign in with the client's own Gmail (the one that owns the project). Sign out of other Google accounts first.",
+		Fix:   "Wrong account. Choose Sign out, close the private window, run the tool again and sign in with the client's own Gmail (the one that owns the project and the billing account).",
 		Match: []string{"permission denied", "does not have permission", "the caller does not have", "forbidden"}},
 }
 
@@ -132,7 +140,7 @@ func Classify(err error) *Problem {
 	if errors.As(err, &h) {
 		return h.P
 	}
-	s := strings.ToLower(err.Error())
+	s := strings.ToLower(errMessage(err))
 	for i := range KnownProblems {
 		p := &KnownProblems[i]
 		for _, m := range p.Match {
@@ -148,6 +156,17 @@ func Classify(err error) *Problem {
 		}
 	}
 	return nil
+}
+
+// errMessage is the error text without the gcloud command line: a command line (a project ID, a cloud storage name,
+// "gcloud auth login" itself) must not decide which problem it is.
+func errMessage(err error) string {
+	s := err.Error()
+	var ge *GcloudError
+	if errors.As(err, &ge) {
+		s = strings.Replace(s, ge.Cmd+": ", "", 1)
+	}
+	return s
 }
 
 // HintedError carries the plain fix with the error.

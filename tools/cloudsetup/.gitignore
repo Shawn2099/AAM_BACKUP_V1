@@ -1,5 +1,6 @@
 dist/
-oauth_client.json
 *-aam-key.json
 *.exe
 *-aam-setup-summary.txt
+AAM Cloud people.txt
+AAM Cloud Setup.log

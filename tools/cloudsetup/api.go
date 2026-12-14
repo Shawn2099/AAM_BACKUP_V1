@@ -39,8 +39,8 @@ type BucketSpec struct {
 	Ret            Retention
 }
 
-// Cloud is the set of Google calls that the tool needs. The real version is
-// in google.go. Tests use a fake.
+// Cloud is the set of Google calls that the setup needs. The real version is
+// in cloud_gcloud.go (gcloud commands). Tests use a fake.
 type Cloud interface {
 	ListProjects(ctx context.Context) ([]ProjectInfo, error)
 	ListBillingAccounts(ctx context.Context) ([]BillingAccount, error) // open accounts only
@@ -64,6 +64,8 @@ type Cloud interface {
 	// DeleteKey deletes one key of the service account again (keyID is "private_key_id" of the key file). It is used
 	// when the key was made but the key file could not be saved, so that no key is left in Google without a copy.
 	DeleteKey(ctx context.Context, saEmail, keyID string) error
+	// EnsureLien puts the delete protection (a lien) on the project. It reports whether it made one.
+	EnsureLien(ctx context.Context, project string) (bool, error)
 }
 
 // ObjectStore is the bucket as AAM Backup sees it: with the new key only.
@@ -74,8 +76,8 @@ type ObjectStore interface {
 	Delete(ctx context.Context, name string, generation int64) error
 }
 
-// StoreFactory opens a bucket with a service-account key.
-type StoreFactory func(ctx context.Context, keyJSON []byte, bucket, prefix string) (ObjectStore, error)
+// StoreFactory opens a bucket with a service-account key. keyPath is the saved key file (gcloud reads it there).
+type StoreFactory func(ctx context.Context, keyJSON []byte, keyPath, bucket, prefix string) (ObjectStore, error)
 
 // FileWriter saves the key file with a user-only ACL.
 type FileWriter func(path string, data []byte) error
@@ -83,6 +85,12 @@ type FileWriter func(path string, data []byte) error
 var (
 	RequiredServices = []string{"storage.googleapis.com", "iam.googleapis.com"}
 	RoleObjectAdmin  = "roles/storage.objectAdmin"
+
+	// The roles for people (P309), all on THIS cloud storage only, never on the project.
+	// A viewer can see and download: objectViewer (list and read the files) and legacyBucketReader (read the cloud
+	// storage itself, which the Google Cloud console needs to open it). An admin has full control of this cloud storage.
+	RolesViewer = []string{"roles/storage.objectViewer", "roles/storage.legacyBucketReader"}
+	RolesAdmin  = []string{"roles/storage.admin"}
 )
 
 // IsKeyCreationBlocked finds the organization policy

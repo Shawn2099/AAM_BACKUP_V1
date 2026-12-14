@@ -138,6 +138,7 @@ func PlanLines(p Plan) []string {
 		"6. Give it " + RoleObjectAdmin + " on the cloud storage " + p.Bucket + " only (no role on the project).",
 		"7. Make a JSON key and save it to " + p.KeyPath + " (only your Windows user can read it).",
 		"8. Check with the new key: list, write a test file, read it, delete it.",
+		"9. Put a delete protection (lien) on the project, so nobody can delete it by mistake.",
 		"Folder in the cloud storage for AAM Backup: " + folder,
 	}
 }
@@ -352,13 +353,29 @@ func (r *Runner) run(ctx context.Context, p *Plan, resp *Result) {
 		return
 	}
 	res.OK = true
+
+	// 9 delete protection. The backup works without it, so a failure here is a warning, not NOT READY.
+	r.say("  Delete protection on the project ...")
+	made, err := r.Cloud.EnsureLien(ctx, p.ProjectID)
+	switch {
+	case err != nil:
+		r.say("    Not set: %s", errText(err))
+		r.say("    The backup works without it. Run the tool again later and choose Check and repair.")
+		res.Steps = append(res.Steps, StepResult{"Delete protection", false, "not set: " + errText(err)})
+	case made:
+		r.say("    Passed (set: nobody can delete the project by mistake)")
+		res.Steps = append(res.Steps, StepResult{"Delete protection", true, "set"})
+	default:
+		r.say("    Passed (was already set)")
+		res.Steps = append(res.Steps, StepResult{"Delete protection", true, "already set"})
+	}
 }
 
 func (r *Runner) check(ctx context.Context, p Plan, key []byte) (string, error) {
 	// A new key and a new role need a short time to work everywhere.
 	var store ObjectStore
 	if err := r.retry(func() error {
-		s, err := r.Store(ctx, key, p.Bucket, p.Prefix)
+		s, err := r.Store(ctx, key, p.KeyPath, p.Bucket, p.Prefix)
 		if err != nil {
 			return err
 		}

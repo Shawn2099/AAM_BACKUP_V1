@@ -16,7 +16,7 @@
 <div class="file"><span class="fname"><a href="Docs/OWNER_REHEARSAL.html">Before your first client visit</a></span><span class="where">The one-time rehearsal at home, step by step, with what the screen must show.</span></div>
 <div class="file"><span class="fname">0 - CHECK THIS KIT.cmd</span><span class="where">Double-click it at home before you leave, and again on site. It must end with <strong>KIT IS READY</strong>. If not, it lists the fixes.</span></div>
 <p class="lead">This page works offline. Nobody needs to search the internet or ask an AI. Do the steps in order. Every Google page that a tool needs opens by itself. If something fails, look in the problem tables at the end of this page.</p>
-<p class="small">Kit built {{DATE}}. If you got this kit as a zip file: right-click the zip, Properties, tick <strong>Unblock</strong>, OK, and only then extract it (otherwise Windows warns about every program in it). To check the files: double-click <code>0 - CHECK THIS KIT.cmd</code>. It checks every file against <code>SHA256SUMS.txt</code>, the Google sign-in ID, leftover client files, the Unblock mark and the free space, and ends with KIT IS READY or a numbered list of fixes.</p>
+<p class="small">Kit built {{DATE}}. If you got this kit as a zip file: right-click the zip, Properties, tick <strong>Unblock</strong>, OK, and only then extract it (otherwise Windows warns about every program in it). To check the files: double-click <code>0 - CHECK THIS KIT.cmd</code>. It checks every file against <code>SHA256SUMS.txt</code>, the <code>gcloud</code> folder (Google's own tool, about 34,000 files: AAM Cloud Setup needs it), leftover client files, the Unblock mark and the free space, and ends with KIT IS READY or a numbered list of fixes.</p>
 
 <div class="jump">
 <a class="btn" href="Docs/SITE_PROBLEM_CARD.html">Problem card</a>
@@ -69,16 +69,18 @@
 <p>The installer also makes these (no login to give): the Windows service AAM Backup (runs as Local System, so no Windows account is made), a watchdog task, a Windows Firewall rule for the dashboard port on the main server, the dashboard's own certificate, and the encrypted store for the passwords. <strong>Nothing else is created.</strong></p>
 
 <h2 id="cloud">1. Cloud Setup: the client's Google Cloud</h2>
-<p>Run it <strong>on the main server</strong>, from the kit folder. It needs Google Chrome (best) or Microsoft Edge. The tool opens every Google page in one private window, so the client's login is not kept on the PC.</p>
+<p>Run it <strong>on the main server</strong>, from the kit folder. Keep the <code>gcloud</code> folder next to the tool: the tool signs in to Google with it (Google's own command line tool). Google Chrome (best) or Microsoft Edge is needed for a private window. The tool keeps the sign-in in a temporary folder only and deletes it at the end, so the client's login is not kept on the PC.</p>
 <div class="file"><span class="fname">1 - Run AAM Cloud Setup.cmd</span><span class="where">Double-click it in this kit folder.</span></div>
 <ol>
 <li>A private browser window opens on the Google sign-in page. Sign in with the client's Gmail. If Google asks for a code, it goes to the client's phone.</li>
-<li>Google shows <strong>"Google hasn't verified this app"</strong>. This is normal. Press <strong>Advanced</strong>, then <strong>Go to AAM Cloud Setup (unsafe)</strong>, then <strong>Continue</strong>, then <strong>Allow</strong> (leave every box ticked).</li>
+<li>Google asks to let <strong>Google Cloud SDK</strong> use the account. This is normal: it is Google's own tool. Press <strong>Allow</strong> (if Google shows boxes, tick them all). The page then says that you are signed in. Go back to the tool: it shows <strong>Signed in as</strong> and the Gmail.</li>
+<li>The tool shows a menu. For a new client choose <strong>1 (Set up a new client)</strong>. The other choices are for later visits: 2 People (who can see the backup in the Google console), 3 Backup key, 4 Check and repair, 5 Budget alert (see CLOUD_SETUP_TOOL.html).</li>
 <li>The tool checks the Google account first. If the Terms of Service are not accepted, or there is no billing account, or the billing account is closed, the tool <strong>opens the right Google page by itself</strong> and prints one line that says what to click. Do it, then press Enter in the tool. It checks again.</li>
 <li>Answer the questions. <strong>Press Enter to accept every answer in [brackets].</strong> Type only the firm name. Read the plan. Answer yes.</li>
 <li>Wait for <strong>READY</strong>. The tool saves the key file, the summary and <strong>AAM Cloud values.txt</strong> in the kit folder (next to the tool, not on the Desktop). The installer fills its boxes from that values file. You do not need to write the values down.</li>
 <li><strong>E-mail step</strong> (optional, default yes). The tool explains the sender choice, opens the Google pages for 2-Step Verification and for App passwords, and tells you what to click: name the app password <em>AAM Backup</em>, press Create, copy the 16 letters. Paste them into the tool (they do not show). The tool sends a test e-mail and shows Passed or Failed with a fix. It does <strong>not</strong> save the password anywhere. It can copy the password to the clipboard. Then the tool says: <strong>Now run the installer and paste with Ctrl+V on the Email page.</strong></li>
-<li>Close the private window. The client is then signed out of this PC.</li>
+<li>The tool offers to add <strong>people</strong>: other Google accounts of the client that may see the backup (viewers) or manage it (admins). It saves the list in <strong>AAM Cloud people.txt</strong> with the console link.</li>
+<li>Choose <strong>6 (Sign out and clean up)</strong>. The tool signs out of Google and deletes its temporary sign-in folder. Close the private window. The client is then signed out of this PC.</li>
 </ol>
 <p>If the tool stops, read its last lines, do the fix, and run it again with the same answers. It does not make duplicates. Each full run makes a new key file.</p>
 <p class="note">Google's own pages used by the tool:
@@ -166,13 +168,12 @@ Open these in the private window of the tool, not in a normal window.</p>
 <h3>B. In the Google browser pages</h3>
 <table>
 <tr><th>You see</th><th>What to do</th></tr>
-<tr><td>"Google hasn't verified this app"</td><td>Normal. Press Advanced, Go to AAM Cloud Setup (unsafe), Continue, Allow.</td></tr>
-<tr><td>"Access blocked: AAM Cloud Setup has not completed the Google verification process"</td><td>The support Google app is still in Testing mode and this Gmail is not a test user. The owner sets the app to <strong>In production</strong> (CLOUD_SETUP_TOOL.md, section 3, step 4), or adds this Gmail as a test user. Then run the tool again.</td></tr>
+<tr><td>"Google Cloud SDK wants to access your Google Account"</td><td>Normal: this is Google's own tool that AAM Cloud Setup uses. Press Allow.</td></tr>
 <tr><td>"Verify it's you", or a code request</td><td>The code goes to the client's phone. Have the client enter it.</td></tr>
 <tr><td>"This browser or app may not be secure"</td><td>Use the private window that the tool opened (Chrome or Edge), not another program.</td></tr>
 <tr><td>Wrong Google account shown</td><td>Click the round picture at the top right. Choose Add another account, or sign out in the private window, and sign in with the right Gmail.</td></tr>
 <tr><td>The App passwords page says the setting "is not available for your account"</td><td>2-Step Verification is off (turn it on first), or the account uses Advanced Protection, or a Google Workspace administrator turned app passwords off. Use a personal Gmail as the sender.</td></tr>
-<tr><td>"Sign-in stopped: access_denied"</td><td>Someone pressed Cancel. Run the tool again and press Allow.</td></tr>
+<tr><td>Someone pressed Cancel on the Google page</td><td>The tool says Sign-in failed. Run the tool again and press Allow.</td></tr>
 <tr><td>No Chrome and no Edge on this PC</td><td>The tool stops with a message. Run it on the main server or on a Windows PC that has Chrome or Edge, or install Microsoft Edge.</td></tr>
 </table>
 

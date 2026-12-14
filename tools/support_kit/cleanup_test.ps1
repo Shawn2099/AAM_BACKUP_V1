@@ -21,7 +21,7 @@ function Run($dir, $answer) {
     $o = cmd /c "echo $answer| `"$dir\CLEAN UP.cmd`"" 2>&1
     return @{ Code = $LASTEXITCODE; Text = ($o -join "`n") }
 }
-$client = @("AAM NAS values.txt", "AAM Cloud values.txt", "NAS Prepare.log", "sole-aam-key.json", "sole-aam-setup-summary.txt",
+$client = @("AAM NAS values.txt", "AAM Cloud values.txt", "NAS Prepare.log", "sole-aam-key.json", "sole-aam-setup-summary.txt", "AAM Cloud people.txt", "AAM Cloud Setup.log",
     "NAS\AAM NAS values.txt", "NAS\NAS Prepare.log", "NAS\other-aam-key.json", "NAS\sole-aam-setup-summary.txt")
 foreach ($f in $client) { W (Join-Path $k $f) }
 W "$k\notes.txt"
@@ -34,7 +34,7 @@ $left = @($client | Where-Object { Test-Path -LiteralPath (Join-Path $k $_) })
 Check "Y deletes every per-client file" ($r.Code -eq 0 -and $left.Count -eq 0) ("left: " + ($left -join ', ') + "`n" + $r.Text)
 Check "Each delete is named with the kit path" (([regex]::Matches($r.Text, 'Deleted: ')).Count -eq $client.Count -and $r.Text.Contains("Deleted: $k\AAM Cloud values.txt")) $r.Text
 Check "The keys folder outside the kit stays" (Test-Path -LiteralPath "$keys\sole-aam-key.json") ""
-Check "Other files of the kit stay" ((Test-Path -LiteralPath "$k\notes.txt") -and (Test-Path -LiteralPath "$k\START HERE.html") -and (Test-Path -LiteralPath "$k\NAS\nas_common.cmd")) ""
+Check "Other files of the kit stay" ((Test-Path -LiteralPath "$k\notes.txt") -and (Test-Path -LiteralPath "$k\START HERE.html") -and (Test-Path -LiteralPath "$k\NAS\nas_common.cmd") -and (Test-Path -LiteralPath "$k\gcloud\lib\gcloud.py")) ""
 
 $r = Run $k "Y"
 Check "A second run says Nothing was found" ($r.Code -eq 0 -and $r.Text.Contains("Nothing was found")) $r.Text

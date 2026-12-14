@@ -29,3 +29,7 @@ dist/AAM_Support_Kit_*
 **/AAM Cloud values.txt
 *-aam-key*.json
 NAS Prepare.log
+**/AAM Cloud people.txt
+**/AAM Cloud Setup.log
+# The downloaded gcloud zip (build_kit.ps1 caches it here; Google's file, about 107 MB)
+tools/support_kit/gcloud_cache/

@@ -1,0 +1,7 @@
+# The Google Cloud CLI that the AAM Support Kit carries (P309). One source for build_kit.ps1 and AAMCloudSetup.exe.
+# Windows x86_64 with bundled Python, the portable zip (not the installer). Licence: Apache 2.0.
+# To move to a newer gcloud: change all four lines, build the kit, run the smoke test and the owner rehearsal again.
+version=595.0.0
+url=https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-sdk-595.0.0-windows-x86_64-bundled-python.zip
+sha256=1e01afa1a85cb6da45faa6625cd218dd6de1e2a34509e52e536c431eef144f2f
+bytes=107077943

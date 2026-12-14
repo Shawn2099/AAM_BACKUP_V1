@@ -1,8 +1,9 @@
 @echo off
 rem 0 - CHECK THIS KIT.cmd: made by tools\support_kit\build_kit.ps1 from CHECK_THIS_KIT.template.cmd. Do not edit the copy in a kit.
-rem Checks the AAM Support Kit before a client visit: files present, SHA256 against SHA256SUMS.txt (certutil), the sign-in ID
-rem built into AAMCloudSetup.exe, no files of a client left in the kit, the "downloaded from the internet" mark, the kit
-rem path and the free disk space. No PowerShell, no network, writes nothing. Windows 7 / Server 2008 and newer.
+rem Checks the AAM Support Kit before a client visit: files present, SHA256 against SHA256SUMS.txt (certutil), the gcloud
+rem folder (AAMCloudSetup.exe -check: version, every file against GCLOUD_FILES.txt, gcloud starts), no files of a client
+rem left in the kit, the "downloaded from the internet" mark, the kit path and the free disk space. No PowerShell, no
+rem network, no sign-in. Windows 7 / Server 2008 and newer (the gcloud check needs Windows 10 / Server 2016 or newer).
 rem Ends with KIT IS READY (exit 0) or a numbered list of fixes (exit 1). Option /nopause (tests): no pause at the end.
 setlocal DisableDelayedExpansion
 title Check the AAM Support Kit
@@ -37,6 +38,15 @@ if "!ONNET!"=="1" (
     echo [FAILED] The kit runs from a network share or a mapped network drive.
     call :addfix "Copy the whole kit folder to this PC's own disk or to a pen drive, and run it from there. The NAS files and CLEAN UP.cmd refuse a network folder too."
 ) else echo [OK] The kit is on a local disk or a pen drive.
+rem gcloud has deep folders: a long kit path makes Windows fail on them (a path is at most 260 characters).
+if not "!KIT:~100,1!"=="" (
+    echo [FAILED] The path of the kit folder is longer than 100 characters.
+    call :addfix "Move the kit folder to a short path, for example C:\AAMKit or the top of the pen drive. Then run this check again."
+)
+if exist "%KIT%TEST KIT - NOT FOR A CLIENT.txt" (
+    echo [FAILED] This is a TEST KIT: its gcloud folder is a fake for tests.
+    call :addfix "Never take a test kit to a client. Build the kit again at the office without -TestGcloudDir (OWNER_REHEARSAL, step 1)."
+)
 
 rem ---- 2. every file of the kit is there
 if not exist "%KIT%SHA256SUMS.txt" if not exist "%KIT%START HERE.html" (
@@ -49,6 +59,13 @@ if not exist "%KIT%SHA256SUMS.txt" if not exist "%KIT%START HERE.html" (
 )
 {{NEED}}
 if !MISS!==0 (echo [OK] All {{NFILES}} files of the kit are there.) else echo [FAILED] !MISS! file^(s^) of the kit are missing ^(listed above^).
+rem the gcloud folder: count its files (each SHA256 is checked by AAMCloudSetup.exe -check, step 4)
+set "GN=0"
+if exist "%KIT%gcloud\" for /f %%n in ('dir /s /b /a-d "%KIT%gcloud" 2^>nul ^| find /c /v ""') do set "GN=%%n"
+if "!GN!"=="{{GFILES}}" (echo [OK] The gcloud folder has all {{GFILES}} files.) else (
+    echo [FAILED] The gcloud folder has !GN! files, the kit was built with {{GFILES}}.
+    set /a MISS+=1
+)
 
 rem ---- 3. SHA256 of each file against SHA256SUMS.txt
 set "SETUPOK=1"
@@ -67,18 +84,18 @@ if not !MISS!==0 set "SETUPOK=0"
 if not !BAD!==0 set "SETUPOK=0"
 if "!SETUPOK!"=="0" call :addfix "Files of the kit are missing or changed (listed above). Delete this kit folder. Extract the kit again from the original zip, or copy it again from the office. Then run this check again."
 
-rem ---- 4. the Google sign-in ID built into AAMCloudSetup.exe (no network)
+rem ---- 4. Cloud Setup and gcloud: AAMCloudSetup.exe -check (no network, no sign-in)
 set "WMAJ="
 for /f "tokens=2 delims=[]" %%v in ('ver') do for /f "tokens=2 delims=. " %%m in ("%%v") do set "WMAJ=%%m"
 if not exist "%KIT%AAMCloudSetup.exe" (
-    echo [FAILED] Sign-in ID: not checked, AAMCloudSetup.exe is missing.
+    echo [FAILED] Cloud Setup check: not done, AAMCloudSetup.exe is missing.
 ) else if "!CSBAD!"=="1" (
-    echo [FAILED] Sign-in ID: not checked, AAMCloudSetup.exe is changed, so it is not started.
-) else call :signin
+    echo [FAILED] Cloud Setup check: not done, AAMCloudSetup.exe is changed, so it is not started.
+) else call :cscheck
 
 rem ---- 5. no files of a client in the kit
 rem Full paths only: a wildcard in a plain for list is matched against the CURRENT folder, not the kit.
-for %%r in ("" "NAS\") do for %%g in ("%KIT%%%~rAAM NAS values.txt" "%KIT%%%~rAAM Cloud values.txt" "%KIT%%%~rNAS Prepare.log" "%KIT%%%~r*-aam-key*.json" "%KIT%%%~r*-aam-setup-summary.txt") do if exist "%%~g" call :leftover "%%~g"
+for %%r in ("" "NAS\") do for %%g in ("%KIT%%%~rAAM NAS values.txt" "%KIT%%%~rAAM Cloud values.txt" "%KIT%%%~rNAS Prepare.log" "%KIT%%%~r*-aam-key*.json" "%KIT%%%~r*-aam-setup-summary.txt" "%KIT%%%~rAAM Cloud people.txt" "%KIT%%%~rAAM Cloud Setup.log") do if exist "%%~g" call :leftover "%%~g"
 for %%r in ("" "NAS\") do for %%g in ("%KIT%%%~r*.json" "%KIT%%%~r*.log" "%KIT%%%~r*values.txt" "%KIT%%%~r*summary.txt") do if exist "%%~g" call :extra "%%~g"
 if !LEFT!==0 if !EXTRA!==0 echo [OK] No files of a client are in the kit.
 if not !LEFT!==0 call :addfix "Files of a client are in the kit (LEFTOVER above). If they are from an EARLIER client: run CLEAN UP.cmd, answer Y, then run this check again. (Run this check before Cloud Setup: during a visit these files are expected.)"
@@ -148,26 +165,27 @@ set /a BAD+=1
 if /i "!REL!"=="AAMCloudSetup.exe" set "CSBAD=1"
 exit /b 0
 
-:signin
+:cscheck
 rem Go programs need Windows 10 or Server 2016 or newer (version 10.0).
-if "!WMAJ!"=="" goto :signin_run
+if "!WMAJ!"=="" goto :cscheck_run
 if "!WMAJ:~1!"=="" (
-    echo [NOTE] Sign-in ID: not checked. AAMCloudSetup.exe needs Windows 10 or Server 2016 or newer.
-    call :addfix "Run this check again on the main server or on a Windows 10 or 11 PC, to check the sign-in ID of AAMCloudSetup.exe."
+    echo [NOTE] Cloud Setup check: not done. AAMCloudSetup.exe needs Windows 10 or Server 2016 or newer.
+    call :addfix "Run this check again on the main server or on a Windows 10 or 11 PC, to check AAMCloudSetup.exe and the gcloud folder."
     exit /b 0
 )
-:signin_run
-set "SIGN="
-for /f "delims=" %%s in ('call "%KIT%AAMCloudSetup.exe" -check 2^>nul') do if not defined SIGN set "SIGN=%%s"
-"%KIT%AAMCloudSetup.exe" -check >nul 2>&1
-set "SIGNRC=!errorlevel!"
-if "!SIGNRC!"=="0" if "!SIGN:~0,20!"=="Sign-in ID: built in" (
-    echo [OK] !SIGN!
+:cscheck_run
+echo Checking the gcloud folder ^(about 34,000 files, this takes a minute^) ...
+set "CSOK=0"
+for /f "delims=" %%s in ('call "%KIT%AAMCloudSetup.exe" -check 2^>^&1') do (
+    echo   %%s
+    if "%%s"=="Cloud Setup check: OK" set "CSOK=1"
+)
+if "!CSOK!"=="1" (
+    echo [OK] Cloud Setup check: gcloud {{GVERSION}} is complete and starts.
     exit /b 0
 )
-if not defined SIGN set "SIGN=Sign-in ID: AAMCloudSetup.exe did not answer (exit code !SIGNRC!)."
-echo [FAILED] !SIGN!
-call :addfix "AAMCloudSetup.exe has no real Google sign-in ID, so it cannot sign in to Google. Build the kit again at the office with the real oauth_client.json (OWNER_REHEARSAL step 2, without -AllowDummy). Never take this kit to a client."
+echo [FAILED] Cloud Setup check ^(the lines above^).
+call :addfix "AAMCloudSetup.exe or the gcloud folder is not complete (the lines above say what). Delete this kit folder. Extract the kit again from the original zip, or copy it again from the office. Then run this check again."
 exit /b 0
 
 :leftover
@@ -177,7 +195,7 @@ exit /b 0
 
 :extra
 rem the files of a client that CLEAN UP.cmd deletes are counted as LEFTOVER already
-echo(%~nx1| findstr /i /r /c:"-aam-key.*\.json$" /c:"-aam-setup-summary\.txt$" /c:"^AAM NAS values\.txt$" /c:"^AAM Cloud values\.txt$" /c:"^NAS Prepare\.log$" >nul
+echo(%~nx1| findstr /i /r /c:"-aam-key.*\.json$" /c:"-aam-setup-summary\.txt$" /c:"^AAM NAS values\.txt$" /c:"^AAM Cloud values\.txt$" /c:"^NAS Prepare\.log$" /c:"^AAM Cloud people\.txt$" /c:"^AAM Cloud Setup\.log$" >nul
 if not errorlevel 1 exit /b 0
 echo [EXTRA] %~1
 set /a EXTRA+=1
