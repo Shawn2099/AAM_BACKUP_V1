@@ -4,6 +4,11 @@ Box: innoviztawinserver2016 (Server 2016, build 14393, PowerShell 5.1). Build un
 Evidence on the box: `C:\aam_trial_evidence\final_tests_20261214_1300\` (not committed). Tools: `tools/trial/final_tests/`.
 Config hash `8CB01C78...8633` at start and at end (equal). Defender exclusions at the end equal the start (`rclone.exe`, `robocopy.exe`).
 
+## Gate impact and lasting changes (read first)
+
+- Night 1 of P293 is tonight. The box goes into it with 3 open problems (a critical DEL-01 on each target, and AAM-AUD-01 on the NAS) and three mails that the tests caused (2 CRITICAL, 1 ACTION). DEL-01 cannot close before the 15 Dec night run (tonight's run has the same night key). So night 1 will not read clean by status. The coordinator decides how to count it.
+- `C:\v2trial\random_churn.ps1` on the box is my edited copy (`-LiteralPath` to `-Path`; backup `C:\v2trial\random_churn.ps1.before_newitem_fix`). `AAMTrialChurn` is enabled again and runs it, so the nightly churn no longer crashes about 1 run in 4. This is a lasting change to the test environment. Coordinator to keep or revert.
+
 ## Result table
 
 | # | Test | Result |
@@ -53,17 +58,17 @@ Source added: `FY26-27\ScaleTest`, 20,120 files, 1033.5 MB (20 x 50 MB, 20,000 s
 | rclone peak WS | 199 MB | 499 MB (private 518 MB) |
 | MsMpEng CPU during run | about 17.6 s | about 54.3 s |
 
-Dashboard probe during both runs (234 requests, all HTTP 200, 0 errors): login 0.59 s; `/health` avg 11 ms, p95 24 ms; `/status` avg 16 ms, p95 31 ms, max 45 ms; `/runs` avg 9 ms, p95 22 ms. Independent check with rclone: NAS `check --download` 20,120 equal, 0 differ (97 s); cloud MD5 20,120 equal, 0 differ (5 s). This includes the deep paths over 260 characters and the Unicode names. NAS side grew about 1.1 GB (dev PC C: 16.5 to 15.4 GB). Cloud cost is cents (versioned, noncurrent copies deleted after 92 days).
+Dashboard probe during both runs (234 iterations of 3 GETs, all HTTP 200, 0 errors): login 0.59 s; `/health` avg 11 ms, p95 24 ms; `/status` avg 16 ms, p95 31 ms, max 45 ms; `/runs` avg 9 ms, p95 22 ms. Independent check with rclone: NAS `check --download` 20,120 equal, 0 differ (97 s); cloud MD5 20,120 equal, 0 differ (5 s). This includes the deep paths over 260 characters and the Unicode names. NAS side grew about 1.1 GB (dev PC C: 16.5 to 15.4 GB). Cloud cost is cents (versioned, noncurrent copies deleted after 92 days).
 
 ### Deletion (DEL-01)
 
 At 13:35 `ScaleTest` and the four `DefenderTest_*` folders were deleted from the source (20,649 to 332 files). Then Run Backup Now, NAS then cloud.
 
-- NAS row 11: status SUCCESS in 38 s. Log: WARN "large deletion", files 20,317, limit 500. 20,317 files were removed from the NAS copy in that same run (they went to `_versions`). Nothing was blocked and nothing asked.
+- NAS row 11: status SUCCESS in 38 s. Log: WARN "large deletion", files 20,317, limit 500. 20,317 files were removed from the NAS copy in that same run (they went to `_versions`: `C:\AAM_NAS\v2trial\_versions` now holds 20,524 files, 1435.8 MB, which includes older versions from earlier churn). Nothing was blocked and nothing asked.
 - Incident `deletion:nas:FY26-27:AAM-DEL-01:2026-12-14`, critical, opened 13:36:36. Mail `[AAM Backup CRITICAL] AAM Trial - Many files were deleted from the backup (NAS)` SENT 13:36:41, 1 send.
 - Cloud row 12: SUCCESS, 215 s, same warning (20,317), same incident type, mail for cloud SENT 13:40:21.
 - Dashboard `/status`: headline "AAM Backup does not copy your new files", card "Many files were deleted from the backup (NAS)" with count, limit, top folders (ScaleTest 20,120 and the four Defender folders), "Is your data at risk? No, not yet", the 90-day (NAS) and 92-day (cloud) retention text, steps, Fault Code AAM-DEL-01, and a Close button. `aam status`: "Am I protected? No. You must do something."
-- Product path to finish: the Close button (`POST /actions/close`) for both items. Close only hides: the item came back, as the page says, after the next backup. I ran a backup of each (rows 13 and 14, both SUCCESS, `no_changes`); the incidents stayed open (`closed_at` empty) and `aam status` still shows them. There is no approve step and no decision for this fault.
+- Product path to finish: the Close button (`POST /actions/close`) for both items. Close only hides. After rows 13 and 14 I read `/status` again (`dash\after_runs_status.txt`): both DEL-01 cards were back ("Needs Your Action (3)": NAS DEL-01, cloud DEL-01, NAS weekly check), as the page text says they would be. I ran a backup of each (rows 13 and 14, both SUCCESS, `no_changes`); the incidents stayed open (`closed_at` empty) and `aam status` still shows them. There is no approve step and no decision for this fault.
 - By code (`closeDeletionNotices`, P255(3)) the notice closes, with one RESOLVED mail, only on a later night's run. That is the night of 15 Dec, so the RESOLVED mail was not seen in this session.
 
 O1. The brief expected DEL-01 to "block or ask". The product (ARCHITECTURE section 9, P43/P45/P164/P286) applies deletions in the same run and sends a notice. This is not a bug against the documents. If the owner wants a block, that is a new decision. Recorded as it happened.
@@ -81,4 +86,5 @@ O1. The brief expected DEL-01 to "block or ask". The product (ARCHITECTURE secti
 1. Test tool bug (not product): `tools/trial/random_churn.ps1` used `New-Item -LiteralPath`, which Windows PowerShell 5.1 does not have. About 1 run in 4 crashed (seed 101) when it picked a new folder. Changed to `-Path` (backup on the box: `C:\v2trial\random_churn.ps1.before_newitem_fix`). This is in the tool only; the coordinator may revert it.
 2. Test scripts: PowerShell alias `lp`, read-only `$Home` and a variable clash cost time. All were only in my scripts. `ft_scale_run.ps1` hung once after its last log line (cause unproven, in the script's JSON step; removed).
 3. `aam run backup` only queues a row (picked up in 36 to 60 s). Timing must come from DB rows. Normal behaviour.
-4. Product observations (no defect proven): N1, N2, O1. Also the dashboard has no way to approve a large deletion, and a closed DEL-01 item returns after the next backup although nothing changed.
+4. REPORTED BUG (not fixed): after DEL-01 the dashboard headline is wrong. `/status` says "AAM Backup does not copy your new files" and `aam status` says "Am I protected? No. You must do something." Rows 11 to 14 are all SUCCESS, the deletions were applied, new files are copied, and the card's own Step 1 says "If they did, do nothing." Mechanism (`v2/internal/web/dashboard.go`): the open incident makes the current FY row red (`ByIncident`), so `GetsNew` is false and `anyCurrentRed` is true, and the headline switch picks `headNoCopy` (about line 208). Evidence: `dash\after_del_status.txt`, `dash\after_runs_status.txt`, `scale\after_close_aam_status.txt`, runs 11 to 14, incidents `deletion:nas|cloud:FY26-27:AAM-DEL-01:2026-12-14`. A DEL-01 notice that needs no action therefore reads as a failure to copy.
+5. Observations, no defect proven: N1, N2, O1. There is no approve step for a large deletion; Close hides the item only and it returns after the next backup.
