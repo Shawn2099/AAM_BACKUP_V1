@@ -209,6 +209,16 @@ func dsStates() []dsState {
 			inc := attInc("blocked", "ACTION", "AAM-DST-09", "nas", "", "TARGET")
 			attIncident(d.t, d.env, inc)
 		}},
+		// In year-folder mode the blocked row names the year folder of the pass that was blocked; the button must
+		// show for it too (found by the manual-resolution check, 2026-12-14).
+		{name: "d18b_new_destination_year_row", headline: headSomeNot, want: []string{"Use This Destination"}, seed: func(d dsEnv) {
+			d.good(3, 2, y, both...)
+			d.good(1, 1, y, "cloud")
+			d.run("nas", "FY26-27", "BLOCKED", "target", "AAM-DST-09", d.at(1, 20),
+				`{"verdicts":[{"guard":"TARGET","code":"AAM-DST-09","metrics":{}}]}`)
+			inc := attInc("blocked", "ACTION", "AAM-DST-09", "nas", "", "TARGET")
+			attIncident(d.t, d.env, inc)
+		}},
 		{name: "d19_nas_full", headline: headSomeNot, want: []string{"AAM-DST-11"},
 			seed: func(d dsEnv) {
 				d.good(3, 2, y, both...)

@@ -173,10 +173,11 @@ func incidentPrompts(in PromptInput, inc store.Incident, prev fy.FY) []Prompt {
 }
 
 // adoptPrompts is P2 (the target can be adopted) or P2b (an adopt_target decision is already OPEN). The
-// target is the server-wide one, so FY is always "".
+// target is the server-wide one, so the decision takes no FY. The block row is of any year: in year-folder mode
+// the pass that met the block has its year, and the runner reads the newest row of the destination (any FY).
 func adoptPrompts(in PromptInput, inc store.Incident) []Prompt {
 	row := newestRun(in.Runs, func(r store.Run) bool {
-		return r.Job == "backup" && r.Target == inc.Target && r.FY == "" && r.Status == "BLOCKED" &&
+		return r.Job == "backup" && r.Target == inc.Target && r.Status == "BLOCKED" &&
 			r.FaultCode != nil && *r.FaultCode == inc.FaultCode
 	})
 	if row == nil {
