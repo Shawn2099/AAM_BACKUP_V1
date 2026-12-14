@@ -459,7 +459,7 @@ begin
   Result := '';
   if B = '' then
   begin
-    Result := 'Enter the cloud bucket name. It is the name of the bucket in the Google Cloud console (Cloud Storage, Buckets).';
+    Result := 'Enter the cloud storage name. AAM Cloud Setup shows it at the end. In the Google Cloud console, Google calls it a bucket.';
     Exit;
   end;
   N := Length(B);
@@ -475,7 +475,7 @@ begin
     if not (IsLowerC(Ord(B[N])) or IsDigitC(Ord(B[N]))) then Bad := True;
   end;
   if Bad then
-    Result := 'The bucket name "' + B + '" is not valid. A bucket name has 3 to 63 characters. It can have small letters, digits, ' +
+    Result := 'The cloud storage name "' + B + '" is not valid. The name has 3 to 63 characters. It can have small letters, digits, ' +
       'dashes, dots and underscores. It cannot have spaces or capital letters. It must start and end with a letter or a digit. ' +
       'Copy the name from the Google Cloud console.';
 end;
@@ -486,8 +486,8 @@ begin
   if P = '' then Exit;
   if (Length(P) > 200) or HasControlChar(P) or (Pos('\', P) > 0) or (Copy(P, 1, 1) = '/') or
      (Copy(P, Length(P), 1) = '/') or (Pos('/../', '/' + P + '/') > 0) or (Pos('//', P) > 0) then
-    Result := 'The folder in the bucket "' + P + '" is not valid. Type it like backups/client1. Use forward slashes only. ' +
-      'Do not put a slash at the start or at the end. Do not use "..". Use 200 characters at most. To use the bucket root, leave it empty.';
+    Result := 'The folder in the cloud storage "' + P + '" is not valid. Type it like backups/client1. Use forward slashes only. ' +
+      'Do not put a slash at the start or at the end. Do not use "..". Use 200 characters at most. To use the top level, leave it empty.';
 end;
 
 function SourceProblem(const P: String): String;
@@ -1783,7 +1783,7 @@ end;
 function SlotLabel(Slot: Integer): String;
 begin
   Result := '';
-  if Slot = SlotCloud then Result := 'Cloud Key, Bucket, Write'
+  if Slot = SlotCloud then Result := 'Cloud Key, Storage, Write'
   else if Slot = SlotMail then Result := 'Test Email'
   else if Slot = SlotNas then Result := 'NAS Login And Write'
   else if Slot = SlotWake then Result := 'NAS Wake-Up'
@@ -1952,11 +1952,11 @@ begin
   // The question pages follow the install folder page: Welcome, Before You Start, Install Folder, the questions,
   // Checks Before Install, Ready To Install.
   FirmPage := CreateInputQueryPage(wpSelectDir, 'Firm And Cloud',
-    'Firm name and the Google Cloud Storage bucket.',
-    'The firm name shows in email and on the dashboard. The bucket belongs to the client. You can leave the folder in the bucket empty.');
+    'Firm name and the Google cloud storage.',
+    'The firm name shows in email and on the dashboard. The cloud storage belongs to the client. You can leave the folder empty.');
   FirmPage.Add('Firm Name:', False);
-  FirmPage.Add('Cloud Bucket Name (small letters, digits, dashes):', False);
-  FirmPage.Add('Folder In The Bucket (optional, like backups/client1):', False);
+  FirmPage.Add('Cloud Storage Name (small letters, digits, dashes):', False);
+  FirmPage.Add('Folder In The Cloud Storage (optional, like backups/client1):', False);
 
   // Mode 3 (reinstall on kept data): the only page. It sits right after the welcome page; the install folder page and the question pages are skipped in that mode.
   KeptPage := CreateOutputMsgPage(wpWelcome, 'Earlier Settings Found',
@@ -2568,7 +2568,7 @@ end;
 
 function CloudSetText(): String;
 begin
-  Result := 'Cloud bucket: ' + CloudBucket();
+  Result := 'Cloud storage: ' + CloudBucket();
   if CloudPrefix() <> '' then Result := Result + ' (folder ' + CloudPrefix() + ')';
 end;
 

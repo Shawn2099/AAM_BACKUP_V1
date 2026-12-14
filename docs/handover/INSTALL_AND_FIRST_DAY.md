@@ -4,7 +4,7 @@ Use this page with the filled-in checklist from "Before You Install AAM Backup 2
 
 The setup file is `AAMBackupSetup-2.1.1.exe`. Compare its SHA-256 with the value that you got with it. The file is not signed, so Windows can show a warning or can mark it as downloaded. If it does, open the file properties and choose Unblock. Run it as administrator (right-click, Run as administrator).
 
-Setup does not download anything. (The installer box for the cloud storage may still say "Cloud Bucket Name" and "Folder In The Bucket": it is the same thing as "Cloud Storage Name" in these documents.) Every answer can be changed later in Settings on the dashboard. A test button never blocks the Next button: after a failed test, Next asks "Do you want to continue?" (the default is No).
+Setup does not download anything. Every answer can be changed later in Settings on the dashboard. A test button never blocks the Next button: after a failed test, Next asks "Do you want to continue?" (the default is No).
 
 ## 1. The install pages, in order
 

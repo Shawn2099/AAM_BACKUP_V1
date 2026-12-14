@@ -554,7 +554,7 @@ var settingGroupTable = []settingGroup{
 		withInput(hint(textField("cloud.bucket", "Cloud Storage Name",
 			func(c *config.Config) string { return c.Cloud.Bucket },
 			func(c *config.Config, v string) { c.Cloud.Bucket = v }), "The name of your cloud storage in Google Cloud (Google calls it a bucket). Use 3 to 63 small letters, numbers, dashes or dots."), "", patBucket, 63, true, ""),
-		withInput(hint(textField("cloud.prefix", "Folder In The Bucket (Prefix)",
+		withInput(hint(textField("cloud.prefix", "Folder In The Cloud Storage",
 			func(c *config.Config) string { return c.Cloud.Prefix },
 			func(c *config.Config, v string) { c.Cloud.Prefix = v }), "The name of a folder inside the bucket. Leave this empty to use the top of the bucket."), "", "", 200, false, ""),
 		scheduleField("cloud.schedule", "Backup Schedule",
