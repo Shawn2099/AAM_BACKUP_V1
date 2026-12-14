@@ -273,6 +273,15 @@ func TestProblemTable(t *testing.T) {
 		"The caller does not have permission":                              "permission",
 		"You have reached the limit of projects for this account":          "quota",
 		"Quota exceeded for quota metric x per minute":                     "rate-limit",
+		// a wrong PC clock: the key's token, and Go's or Python's TLS certificate check
+		"invalid_grant: Invalid JWT: Token must be a short-lived token (60 minutes) and in a reasonable timeframe": "clock",
+		"tls: failed to verify certificate: x509: certificate has expired or is not yet valid: current time":       "clock",
+	}
+	if ProblemByKey("no-browser") == nil || !strings.Contains(ProblemByKey("no-browser").Fix, "AAM Cloud values.txt") {
+		t.Error("no-browser must say to move the key file and AAM Cloud values.txt")
+	}
+	if !IsClockError("x509: certificate has expired or is not yet valid") || IsClockError("connection refused") {
+		t.Error("IsClockError")
 	}
 	for text, key := range cases {
 		if p := Classify(errors.New(text)); p == nil || p.Key != key {

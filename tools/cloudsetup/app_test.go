@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -230,6 +231,11 @@ func TestErrorsMapToProblems(t *testing.T) {
 			func(c *GcloudCloud) error { _, err := c.CreateKey(context.Background(), tSA); return err }},
 		{"projects list", "ERROR: (gcloud.projects.list) There was a problem refreshing your current auth tokens: ('invalid_grant: Token has been expired or revoked.')", "signin-expired",
 			func(c *GcloudCloud) error { _, err := c.ListProjects(context.Background()); return err }},
+		// A wrong PC clock: Google refuses the key's token. The fix is the clock, not "sign out and run again".
+		{"projects list", "ERROR: (gcloud.projects.list) There was a problem refreshing your current auth tokens: ('invalid_grant: Invalid JWT: Token must be a short-lived token (60 minutes) and in a reasonable timeframe. Check your iat and exp values in the JWT claim.', {'error': 'invalid_grant'})", "clock",
+			func(c *GcloudCloud) error { _, err := c.ListProjects(context.Background()); return err }},
+		{"projects list", "ERROR: gcloud crashed (SSLError): HTTPSConnectionPool(host='oauth2.googleapis.com', port=443): Max retries exceeded (Caused by SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: certificate is not yet valid (_ssl.c:1032)')))", "clock",
+			func(c *GcloudCloud) error { _, err := c.ListProjects(context.Background()); return err }},
 		{"projects list", "ERROR: gcloud crashed (ConnectionError): HTTPSConnectionPool(host='cloudresourcemanager.googleapis.com', port=443): Max retries exceeded (Caused by NewConnectionError: [Errno 11001] getaddrinfo failed / no such host)", "network",
 			func(c *GcloudCloud) error { _, err := c.ListProjects(context.Background()); return err }},
 		{"projects list", "ERROR: (gcloud.projects.list) RESOURCE_EXHAUSTED: Quota exceeded: rateLimitExceeded", "rate-limit",
@@ -393,6 +399,21 @@ func TestStaleSessionsAreCleanedAtStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	os.WriteFile(filepath.Join(stale, ownerFile), []byte(strconv.Itoa(ended.ProcessState.Pid())), 0o600)
+	// The owner lock decides when it is there: a folder whose lock nobody holds is from a killed run, even when its
+	// process id is now used by another running program (process ids are used again).
+	reused := filepath.Join(tmp, SessionPrefix+"reused")
+	os.MkdirAll(reused, 0o700)
+	os.WriteFile(filepath.Join(reused, "credentials.db"), []byte("x"), 0o600)
+	os.WriteFile(filepath.Join(reused, ownerFile), []byte(strconv.Itoa(live.Process.Pid)), 0o600)
+	os.WriteFile(filepath.Join(reused, ownerLock), nil, 0o600)
+	// A folder whose owner lock is held (a window that runs now): kept, whatever its process id file says.
+	held := filepath.Join(tmp, SessionPrefix+"held")
+	os.MkdirAll(held, 0o700)
+	hl, ok, err := tryLockFile(filepath.Join(held, ownerLock), true)
+	if err != nil || !ok {
+		t.Fatal("lock", err)
+	}
+	defer hl.Unlock()
 	lines := CleanStaleSessions(func(cfg string) *Gcloud {
 		return &Gcloud{Exe: f.G.Exe, Root: f.dir, Config: cfg, Log: f.G.Log, ExtraEnv: f.G.ExtraEnv}
 	}, f.G.Log, "")
@@ -405,12 +426,85 @@ func TestStaleSessionsAreCleanedAtStart(t *testing.T) {
 	if _, err := os.Stat(busy); err != nil {
 		t.Errorf("the folder of a run that still runs was cleaned")
 	}
+	if _, err := os.Stat(held); err != nil {
+		t.Errorf("the folder of a run that holds its owner lock was cleaned")
+	}
+	if _, err := os.Stat(reused); !os.IsNotExist(err) {
+		t.Errorf("a folder of a killed run whose process id is used again was not cleaned")
+	}
 	calls := f.calls()
-	if len(calls) != 1 || strings.Join(calls[0].Args, " ") != "auth revoke --all" || calls[0].Env["CLOUDSDK_CONFIG"] != stale {
-		t.Errorf("calls %+v", calls)
+	var cfgs []string
+	for _, c := range calls {
+		if strings.Join(c.Args, " ") != "auth revoke --all" {
+			t.Errorf("call %v", c.Args)
+		}
+		cfgs = append(cfgs, filepath.Base(c.Env["CLOUDSDK_CONFIG"]))
+	}
+	sort.Strings(cfgs)
+	if strings.Join(cfgs, ",") != SessionPrefix+"12345,"+SessionPrefix+"reused" {
+		t.Errorf("revoked in %v", cfgs)
 	}
 	if !strings.Contains(strings.Join(lines, " "), "An earlier run left") {
 		t.Errorf("%v", lines)
+	}
+}
+
+// CLEAN UP.cmd runs AAMCloudSetup.exe -clean-sign-ins: a sign-in left by a window that was closed with X is deleted
+// even when the Google tools are not on this PC (then it cannot be cancelled at Google, and the line says so). A folder
+// of a window that still runs is kept. A session folder of this program holds its owner lock until Close.
+func TestCleanSignInsWithoutTools(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMP", tmp)
+	t.Setenv("TEMP", tmp)
+	tl := &Tools{Pin: GcloudPin(), Bases: []string{filepath.Join(tmp, "no-tools")}}
+	var out strings.Builder
+	if code := CleanSignIns(tl, &out); code != 0 || !strings.Contains(out.String(), "No sign-in of AAM Cloud Setup is left") {
+		t.Errorf("empty: %d %s", code, out.String())
+	}
+	left := filepath.Join(tmp, SessionPrefix+"left")
+	os.MkdirAll(left, 0o700)
+	os.WriteFile(filepath.Join(left, "credentials.db"), []byte("x"), 0o600)
+	os.WriteFile(filepath.Join(left, ownerLock), nil, 0o600)
+	s, err := NewSession(filepath.Join(tmp, "root"), nil) // a window that runs now
+	if err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	code := CleanSignIns(tl, &out)
+	o := out.String()
+	if code != 0 || !strings.Contains(o, "An earlier run left") || !strings.Contains(o, "myaccount.google.com/permissions") || !strings.Contains(o, "Nothing of the sign-in stays") {
+		t.Errorf("%d %s", code, o)
+	}
+	if _, err := os.Stat(left); !os.IsNotExist(err) {
+		t.Error("the left sign-in is still there")
+	}
+	if _, err := os.Stat(s.Dir); err != nil {
+		t.Error("the folder of the running window was deleted")
+	}
+	out.Reset()
+	if code := CleanSignIns(tl, &out); code != 0 || !strings.Contains(out.String(), "1 AAM Cloud Setup window(s) still run") {
+		t.Errorf("running: %d %s", code, out.String())
+	}
+	s.owner.Unlock() // as Close does before the delete; then the folder is free to clean
+	out.Reset()
+	if code := CleanSignIns(tl, &out); code != 0 {
+		t.Errorf("after: %d %s", code, out.String())
+	}
+	if _, err := os.Stat(s.Dir); !os.IsNotExist(err) {
+		t.Error("a folder without a holder was not cleaned")
+	}
+}
+
+// A closed console window (X) leaves only about 5 seconds: the revoke then has a short limit, so the folder with the
+// sign-in is deleted in time.
+func TestRevokeLimitShortWhenWindowCloses(t *testing.T) {
+	if revokeLimit() != RevokeLimit {
+		t.Error("normal limit")
+	}
+	WindowClosing.Store(true)
+	defer WindowClosing.Store(false)
+	if l := revokeLimit(); l > 3*time.Second {
+		t.Errorf("limit %v when the window closes", l)
 	}
 }
 

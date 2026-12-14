@@ -9,7 +9,7 @@ import (
 )
 
 // ErrNoBrowser is the message when neither Chrome nor Edge is found.
-var ErrNoBrowser = errors.New("AAM Cloud Setup needs Google Chrome or Microsoft Edge, and none was found. Run AAM Cloud Setup on the main server or on your own Windows PC that has Chrome or Edge, or install Microsoft Edge first.")
+var ErrNoBrowser = errors.New("AAM Cloud Setup needs Google Chrome or Microsoft Edge, and none was found. It does not use another browser: the sign-in must be in a private window, so that the client is signed out of this PC after.")
 
 // Browser opens pages in ONE private window: Chrome Incognito first, then
 // Edge InPrivate. The first page opens the window; later pages open as tabs

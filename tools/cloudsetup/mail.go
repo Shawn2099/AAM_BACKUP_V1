@@ -115,6 +115,9 @@ func SendTestMail(dial SMTPDialer, host string, port int, user, pass, to string,
 		return fail("Secure login", fmt.Sprintf("The server did not offer a secure login. Use the server %s and port %d.", GmailHost, GmailPort), errors.New("no STARTTLS"))
 	}
 	if err := c.StartTLS(&tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}); err != nil {
+		if IsClockError(err.Error()) {
+			return fail("Secure login", ProblemByKey("clock").Fix, err)
+		}
 		return fail("Secure login", "The secure connection failed. A proxy or an antivirus program may be changing the connection. Try on another network.", err)
 	}
 	if err := c.Auth(smtp.PlainAuth("", user, pass, host)); err != nil {

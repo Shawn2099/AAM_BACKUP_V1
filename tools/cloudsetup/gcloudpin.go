@@ -144,7 +144,7 @@ func RunGcloudVersion(root string) (string, error) {
 		return "", err
 	}
 	defer removeAllRetry(dir)
-	markOwner(dir)
+	defer markOwner(dir).Unlock() // let go of the owner lock before the delete above (defers run last first)
 	g := NewGcloud(root, dir, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()

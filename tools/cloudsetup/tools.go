@@ -49,7 +49,7 @@ const (
 	useLockName    = "use.lock"
 	tmpPrefix      = "t-" // a temporary unpack folder
 	trashPrefix    = "x-" // a folder that is being deleted
-	PrepareText    = "Preparing Google tools (one time, about 1-2 minutes)..."
+	PrepareText    = "Preparing Google tools (one time, about 1-3 minutes)..."
 )
 
 // ZipName is the file name of the pinned zip (the last part of its URL).
@@ -120,7 +120,7 @@ type Tools struct {
 	Bases   []string // see DefaultToolBases
 	Out     io.Writer
 	Log     *Log
-	Free    func(path string) (uint64, error)  // diskFree
+	Free    func(path string) (uint64, error) // diskFree
 	Version func(root string) (string, error) // RunGcloudVersion
 	Wait    time.Duration                     // how long to wait for another window (0 = 15 minutes)
 	Retry   time.Duration                     // how long a rename or delete is tried again (0 = 60 seconds)
@@ -348,11 +348,29 @@ func (t *Tools) Status() string {
 			continue
 		}
 		if why := t.quickCheck(root); why != "" {
-			return fmt.Sprintf("Google tools on this PC: %s is %s. AAM Cloud Setup deletes it and prepares the tools again (about 1-2 minutes).", root, why)
+			return fmt.Sprintf("Google tools on this PC: %s is %s. AAM Cloud Setup deletes it and prepares the tools again (about 1-3 minutes).", root, why)
 		}
 		return fmt.Sprintf("Google tools on this PC: prepared and complete in %s.", root)
 	}
-	return "Google tools on this PC: not prepared yet. AAM Cloud Setup prepares them the first time (about 1-2 minutes, about 1 GB free space needed)."
+	return "Google tools on this PC: not prepared yet. AAM Cloud Setup prepares them the first time (about 1-3 minutes, about 1 GB free space needed)."
+}
+
+// Complete finds a complete prepared copy (marker, files and bytes; it does not start gcloud and never unpacks) and
+// marks it as in use, so that no other window deletes it meanwhile. CLEAN UP.cmd uses it to cancel a sign-in that a
+// closed window left behind. ok=false: there is no complete copy (or it cannot be marked).
+func (t *Tools) Complete() (root string, release func(), ok bool) {
+	for _, b := range t.Bases {
+		r := filepath.Join(b, ToolsFolderName(t.Pin))
+		if t.quickCheck(r) != "" {
+			continue
+		}
+		use, got, err := tryLockFile(filepath.Join(b, useLockName), false)
+		if err != nil || !got {
+			continue
+		}
+		return r, use.Unlock, true
+	}
+	return "", nil, false
 }
 
 // Prepare checks the zip, then makes sure that a complete unpacked gcloud is there (it unpacks it when needed), and
@@ -693,7 +711,7 @@ func (t *Tools) Remove() ([]string, error) {
 			_ = os.Remove(filepath.Join(b, n))
 		}
 		_ = os.Remove(b) // only when empty: a folder given with -tools-dir keeps everything that is not ours
-		lines = append(lines, "The Google tools are removed from "+b+". AAM Cloud Setup prepares them again next time (about 1-2 minutes).")
+		lines = append(lines, "The Google tools are removed from "+b+". AAM Cloud Setup prepares them again next time (about 1-3 minutes).")
 	}
 	if len(lines) == 0 {
 		lines = append(lines, "No Google tools on this PC: nothing to remove.")

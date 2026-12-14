@@ -136,7 +136,7 @@ func PlanLines(p Plan) []string {
 			r.ColdlineAfterNoncurrentDays, r.KeepNewerVersions, r.DeleteNoncurrentAfterDays, r.ArchiveAfterAgeDays, r.AbortUploadsAfterDays),
 		"5. Create the service account " + SAEmail(p.SAName, p.ProjectID) + ".",
 		"6. Give it " + RoleObjectAdmin + " on the cloud storage " + p.Bucket + " only (no role on the project).",
-		"7. Make a JSON key and save it to " + p.KeyPath + " (only your Windows user can read it).",
+		"7. Make a JSON key and save it to " + p.KeyPath + " (only your Windows user and the administrators of this PC can read it).",
 		"8. Check with the new key: list, write a test file, read it, delete it.",
 		"9. Put a delete protection (lien) on the project, so nobody can delete it by mistake.",
 		"Folder in the cloud storage for AAM Backup: " + folder,
@@ -347,7 +347,11 @@ func (r *Runner) run(ctx context.Context, p *Plan, resp *Result) {
 
 	// 8 check with the new key
 	if !step("Check with the new key", func() (string, error) {
-		return r.check(ctx, *p, keyJSON)
+		d, err := r.check(ctx, *p, keyJSON)
+		if pr := Classify(err); pr != nil && pr.Key == "clock" {
+			err = hint(err, pr) // a wrong clock: running again does not help, so say the real fix
+		}
+		return d, err
 	}) {
 		fail("Everything was made, but the check with the key failed. Do not install yet. Read the message above, wait one minute and run the program again (it makes a new key).")
 		return

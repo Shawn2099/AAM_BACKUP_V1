@@ -103,18 +103,27 @@ var KnownProblems = []Problem{
 		Title: "The project is shut down (pending deletion)",
 		Fix:   "Run the tool again and make a new project with a new ID.",
 		Match: []string{"pending deletion", "delete_requested", "has been deleted"}},
+	// Before signin-expired: a wrong clock makes Google answer "invalid_grant" too (the key test), and the fix is the clock.
+	{Key: "clock", Class: ClassFatal,
+		Title: "The clock of this PC is wrong (Google refuses the time of the sign-in or of the key)",
+		Fix:   "Set the date, the time and the time zone of this PC right (Settings, Time and language, Date and time: Set time automatically; or ask the IT person), then run the tool again.",
+		Match: ClockErrorTexts},
 	{Key: "signin-expired", Class: ClassFatal, Code: 401,
 		Title: "The sign-in is not valid any more",
 		Fix:   "Choose Sign out, close the private window and run the tool again.",
 		Match: []string{"invalid_grant", "invalid credentials", "unauthenticated", "reauthentication", "token has been expired or revoked", "run: $ gcloud auth login", "gcloud auth login` to obtain"}},
 	{Key: "network", Class: ClassWait,
 		Title: "No internet, or Google cannot be reached",
-		Fix:   "Check the internet on this PC. The tool tries again by itself. If it keeps failing, a firewall or proxy blocks googleapis.com on port 443.",
+		Fix:   "Check the internet on this PC. The tool tries again by itself. If it keeps failing, a firewall or proxy blocks googleapis.com on port 443: run AAM Cloud Setup on another PC with open internet, then copy BOTH the key file and AAM Cloud values.txt into the kit folder on the main server.",
 		Match: []string{"no such host", "dial tcp", "connection refused", "connection reset", "i/o timeout", "tls handshake", "unexpected eof", "context deadline exceeded", "unavailable", "backenderror", "internal error"}},
 	{Key: "not-google-account", Class: ClassFatal,
 		Title: "The e-mail address is not a Google account (People)",
 		Fix:   "Ask the person for the address of their Google account (for example their Gmail), or ask them to make a Google account with this address at https://accounts.google.com/signup. Then add them again.",
 		Match: nil}, // returned by people.go with the hint already attached
+	{Key: "no-browser", Class: ClassFatal,
+		Title: "Google Chrome or Microsoft Edge is not on this PC (AAM Cloud Setup stops at the start)",
+		Fix:   "Install Google Chrome or Microsoft Edge on this PC (or ask the IT person), then run the tool again. Or run AAM Cloud Setup on another Windows 10 or 11 PC that has Chrome or Edge, then copy BOTH the key file and AAM Cloud values.txt into the kit folder on the main server.",
+		Match: nil}, // returned by main.go with the hint already attached
 	{Key: "gcloud-zip-missing", Class: ClassFatal,
 		Title: "The Google tools file (the gcloud zip in the kit folder gcloud) is not there",
 		Fix:   "Copy the WHOLE support kit folder again from the office (with its gcloud folder), then run 0 - CHECK THIS KIT.cmd.",
@@ -143,6 +152,21 @@ var KnownProblems = []Problem{
 		Title: "This Google account does not have the right (permission denied)",
 		Fix:   "Wrong account. Choose Sign out, close the private window, run the tool again and sign in with the client's own Gmail (the one that owns the project and the billing account).",
 		Match: []string{"permission denied", "does not have permission", "the caller does not have", "forbidden"}},
+}
+
+// ClockErrorTexts are pieces of the errors that a wrong PC clock gives: Google refuses the time in the key's sign-in
+// token (JWT, "iat" and "exp"), and a TLS certificate looks not yet valid or expired (Python's OpenSSL, Go's x509).
+var ClockErrorTexts = []string{"invalid jwt", "reasonable timeframe", "iat and exp", "certificate is not yet valid", "is not yet valid", "certificate has expired"}
+
+// IsClockError says whether an error text looks like a wrong PC clock.
+func IsClockError(s string) bool {
+	s = strings.ToLower(s)
+	for _, m := range ClockErrorTexts {
+		if strings.Contains(s, m) {
+			return true
+		}
+	}
+	return false
 }
 
 // ProblemByKey returns the table entry with this key.

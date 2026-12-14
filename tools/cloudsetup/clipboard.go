@@ -37,6 +37,7 @@ var privacyFormats = []clipFormat{
 func WaitAndClearClipboard(ctx context.Context, pr *Prompter, out io.Writer, clear func()) {
 	fmt.Fprintln(out, "\nThe app password is on the clipboard. Run the installer (3 - Install AAM Backup.cmd) and paste it with Ctrl+V on the Email page.")
 	fmt.Fprintln(out, "Paste it in the installer, then press Enter here to clear the clipboard.")
+	fmt.Fprintln(out, "If you install on another PC, the clipboard does not go there: type the 16 letters in the installer there (from the Google App passwords page, before you close it), or make a new app password there.")
 	done := make(chan struct{})
 	go func() {
 		_, _ = pr.In.ReadString('\n')

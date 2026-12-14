@@ -27,9 +27,11 @@ The tool's own table of known problems (`AAMCloudSetup.exe -problems`):
 | Google says too many calls per minute (rate limit) | Nothing to do: the tool waits a little and tries again by itself. |
 | This Google account reached a Google limit (too many projects, or a quota) | Run the tool again and choose "Use the existing project". Or ask the client which old project can be deleted. |
 | The project is shut down (pending deletion) | Run the tool again and make a new project with a new ID. |
+| The clock of this PC is wrong (Google refuses the time of the sign-in or of the key) | Set the date, the time and the time zone of this PC right (Settings, Time and language, Date and time: Set time automatically; or ask the IT person), then run the tool again. |
 | The sign-in is not valid any more | Choose Sign out, close the private window and run the tool again. |
-| No internet, or Google cannot be reached | Check the internet on this PC. The tool tries again by itself. If it keeps failing, a firewall or proxy blocks googleapis.com on port 443. |
+| No internet, or Google cannot be reached | Check the internet on this PC. The tool tries again by itself. If it keeps failing, a firewall or proxy blocks googleapis.com on port 443: run AAM Cloud Setup on another PC with open internet, then copy BOTH the key file and AAM Cloud values.txt into the kit folder on the main server. |
 | The e-mail address is not a Google account (People) | Ask the person for the address of their Google account (for example their Gmail), or ask them to make a Google account with this address at https://accounts.google.com/signup. Then add them again. |
+| Google Chrome or Microsoft Edge is not on this PC (AAM Cloud Setup stops at the start) | Install Google Chrome or Microsoft Edge on this PC (or ask the IT person), then run the tool again. Or run AAM Cloud Setup on another Windows 10 or 11 PC that has Chrome or Edge, then copy BOTH the key file and AAM Cloud values.txt into the kit folder on the main server. |
 | The Google tools file (the gcloud zip in the kit folder gcloud) is not there | Copy the WHOLE support kit folder again from the office (with its gcloud folder), then run 0 - CHECK THIS KIT.cmd. |
 | The Google tools file (the gcloud zip) is changed or broken | Delete this kit folder. Extract the kit again from the original zip, or copy it again from the office. Then run 0 - CHECK THIS KIT.cmd. |
 | Too little free disk space to prepare the Google tools (about 1 GB is needed) | Make at least 1 GB free on the drive named above (empty the Recycle Bin, delete old files in the temp folder), then run the tool again. |
@@ -45,8 +47,7 @@ Other texts of Cloud Setup and of the kit check:
 | [FAILED] This is a TEST KIT (in 0 - CHECK THIS KIT.cmd) | The gcloud zip of this kit is a fake for tests. Build the kit again at the office without -TestGcloudDir (OWNER_REHEARSAL, step 1). Never take a kit that is not READY to a client. |
 | [FAILED] Cloud Setup check (in 0 - CHECK THIS KIT.cmd) | AAMCloudSetup.exe or the gcloud zip in the kit folder gcloud is missing or changed (the lines above it say which). Extract the kit again from the original zip, or copy it again from the office. |
 | [FAILED] The path of the kit folder is longer than 150 characters. (in 0 - CHECK THIS KIT.cmd) | Move the kit folder to a short path, for example C:\AAMKit or the top of the pen drive. |
-| The Google tools could not be prepared: ... (when AAM Cloud Setup starts) | Do the Fix: line under it (the table above has each one). The first start on a PC unpacks the Google tools: about 1-2 minutes, about 1 GB free space. |
-| Chrome or Edge was not found: the sign-in opens in the default browser. | Sign in there. When the tool is done, sign out of Google in that browser and close it: it is not a private window. |
+| The Google tools could not be prepared: ... (when AAM Cloud Setup starts) | Do the Fix: line under it (the table above has each one). The first start on a PC unpacks the Google tools: about 1-3 minutes, about 1 GB free space. |
 | Sign-in failed: ... (for example a timeout after 15 minutes) | Do the Fix: line under it. Close the private window and run 1 - Run AAM Cloud Setup.cmd again. Sign in within 15 minutes and press Allow. |
 | NOT READY. | Read the Fix: line above it, do it, then run the tool again with the same answers. It makes no duplicates. Do not install until it says READY. |
 | An app password has 16 letters (a to z), and you typed [n] characters. | Copy the 16 letters from the Google App passwords page again (not the Google password). Spaces do not matter. |
@@ -121,7 +122,7 @@ The installer shows "Failed." and then the text below, with its own fix. A faile
 | A test button: Not tested. The test did not run: [reason]. | Press the test button again. You can skip it and test later on the dashboard: Settings, Check The Connections. |
 | Test Cloud: This is not a Google service account key file (JSON). | Choose the [firm]-aam-key.json that Cloud Setup saved in the kit folder (not AAM Cloud values.txt). |
 | Test Cloud: Google did not accept the key. The key can be deleted or turned off. | Run AAM Cloud Setup again with the same answers (it makes a new key). Choose the new key file and test again. |
-| Test Cloud: AAM Backup did not find the bucket [name]. | Copy the Cloud Storage Name exactly from AAM Cloud values.txt (small letters, no spaces). Wait one minute after Cloud Setup, then test again. |
+| Test Cloud: AAM Backup did not find the cloud storage [name]. | Copy the Cloud Storage Name exactly from AAM Cloud values.txt (small letters, no spaces). Wait one minute after Cloud Setup, then test again. |
 | Test Cloud: The key works, but it cannot write to [name]. | Wait one minute and test again. If it repeats, run AAM Cloud Setup again with the same answers: it gives the role again. |
 | Test Cloud: Google Cloud did not accept the request (account or quota). | The billing of the Google account is closed or the card failed. Open console.cloud.google.com/billing in the private window and fix it. |
 | Test Cloud: AAM Backup could not start the copy tool rclone.exe. | An antivirus program may block it. Run 0 - CHECK THIS KIT.cmd; if the kit is good, allow the setup in the antivirus and try again. |
