@@ -174,7 +174,11 @@ func hasCredentials(dir string) bool {
 // removeAllRetry deletes the folder. gcloud's database files can stay open for a moment after gcloud ends.
 func removeAllRetry(dir string) error {
 	var err error
-	for i := 0; i < 10; i++ {
+	tries := 10 // 3 s at most
+	if WindowClosing.Load() {
+		tries = 6 // the revoke (2.5 s) and this must fit in the about 5 s that Windows gives a closed window
+	}
+	for i := 0; i < tries; i++ {
 		if err = os.RemoveAll(dir); err == nil {
 			if _, serr := os.Stat(dir); os.IsNotExist(serr) {
 				return nil

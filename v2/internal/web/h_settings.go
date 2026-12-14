@@ -1247,7 +1247,7 @@ var plainConfigMsgs = map[string]string{
 	"source.path|format":                    `Type the source.path as a full path that starts with a drive letter, for example D:\Data. Do not use "/" or "..", and do not end it with a backslash.`,
 	"fy.overlap_activate_on|bound":          "Type a date from 1 Oct to 31 Dec, or from 1 Jan to 31 Mar.",
 	"fy.old_year_deadline|bound":            "Type a date from 2 Apr to 30 Jun.",
-	"cloud.bucket|format":                   "The bucket name must be 3 to 63 small letters, numbers, dots, dashes or underscores. It must not look like an IP address.",
+	"cloud.bucket|format":                   "The cloud storage name must be 3 to 63 small letters, numbers, dots, dashes or underscores. It must not look like an IP address.",
 	"cloud.prefix|format":                   `Type the cloud.prefix with at most 200 characters. Do not start or end it with "/", and do not use "\" or "..".`,
 	"cloud.schedule|format":                 "cloud.schedule must be a choice from the list.",
 	"cloud.max_hours|bound":                 "Choose from 1 to 23 hours for cloud.max_hours.",

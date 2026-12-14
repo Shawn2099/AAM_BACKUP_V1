@@ -25,7 +25,7 @@ $checkName = "0 - CHECK THIS KIT.cmd"
 $pin = @{}
 foreach ($l in Get-Content (Join-Path $root "tools\cloudsetup\gcloud.pin")) { if ($l -match '^([a-z0-9]+)=(.+)$') { $pin[$Matches[1]] = $Matches[2].Trim() } }
 $zipRel = "gcloud\" + [IO.Path]::GetFileName(([Uri]$pin['url']).AbsolutePath)
-$old = @{ LOCALAPPDATA = $env:LOCALAPPDATA; SHA = $env:AAM_TEST_GCLOUD_SHA256; FB = $env:AAM_TEST_TOOLS_FALLBACK }
+$old = @{ LOCALAPPDATA = $env:LOCALAPPDATA; SHA = $env:AAM_TEST_GCLOUD_SHA256; FB = $env:AAM_TEST_TOOLS_FALLBACK; TMP = $env:TMP; TEMP = $env:TEMP }
 $env:LOCALAPPDATA = Join-Path $tmp "lad"
 $env:AAM_TEST_TOOLS_FALLBACK = Join-Path $tmp "fb"
 $env:AAM_TEST_GCLOUD_SHA256 = ""
@@ -159,7 +159,7 @@ try {
     $r = Run $mid
     Check "A kit path of about 135 characters: no path failure" ($r.Text -notmatch 'longer than 150 characters') $r.Text
 } finally {
-    $env:LOCALAPPDATA = $old.LOCALAPPDATA; $env:AAM_TEST_GCLOUD_SHA256 = $old.SHA; $env:AAM_TEST_TOOLS_FALLBACK = $old.FB
+    $env:LOCALAPPDATA = $old.LOCALAPPDATA; $env:AAM_TEST_GCLOUD_SHA256 = $old.SHA; $env:AAM_TEST_TOOLS_FALLBACK = $old.FB; $env:TMP = $old.TMP; $env:TEMP = $old.TEMP
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
 }
 if ($fail) { "FAILED: $fail"; exit 1 } else { "All CHECK THIS KIT checks passed."; exit 0 }
