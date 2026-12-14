@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>AAM Backup — RP2 (Weekly Report)</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-tertiary-fixed": "#001551",
+            "primary-fixed": "#d3e4ff",
+            "surface-tint": "#4d607a",
+            "primary-container": "#162a42",
+            "on-surface-variant": "#44474d",
+            "on-secondary": "#ffffff",
+            "outline-variant": "#c4c6ce",
+            "surface-bright": "#f6fafe",
+            "tertiary-fixed-dim": "#b7c4ff",
+            "surface-container-highest": "#dfe3e7",
+            "surface": "#f6fafe",
+            "secondary-fixed": "#9ef5c1",
+            "secondary-fixed-dim": "#83d8a6",
+            "error-container": "#ffdad6",
+            "on-tertiary": "#ffffff",
+            "surface-container-lowest": "#ffffff",
+            "surface-dim": "#d6dade",
+            "on-error-container": "#93000a",
+            "on-surface": "#171c1f",
+            "tertiary": "#000f42",
+            "surface-container-high": "#e4e9ed",
+            "surface-variant": "#dfe3e7",
+            "on-error": "#ffffff",
+            "inverse-on-surface": "#edf1f5",
+            "secondary-container": "#9ef5c1",
+            "on-primary-fixed": "#061c34",
+            "on-primary": "#ffffff",
+            "on-primary-fixed-variant": "#354861",
+            "on-secondary-fixed": "#002111",
+            "on-tertiary-container": "#6989ff",
+            "on-background": "#171c1f",
+            "on-primary-container": "#7e92ae",
+            "tertiary-fixed": "#dce1ff",
+            "inverse-surface": "#2c3134",
+            "tertiary-container": "#002071",
+            "error": "#ba1a1a",
+            "secondary": "#096c43",
+            "surface-container-low": "#f0f4f8",
+            "inverse-primary": "#b4c8e7",
+            "on-tertiary-fixed-variant": "#0039b5",
+            "outline": "#74777e",
+            "on-secondary-container": "#167349",
+            "primary-fixed-dim": "#b4c8e7",
+            "on-secondary-fixed-variant": "#005231",
+            "surface-container": "#eaeef2",
+            "primary": "#00152d",
+            "background": "#f6fafe"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-xs": "0.25rem",
+            "gutter": "1.25rem",
+            "space-sm": "0.5rem",
+            "margin": "1.5rem",
+            "space-xl": "2rem",
+            "space-md": "1rem",
+            "space-lg": "1.5rem"
+          },
+          "fontFamily": {
+            "label-lg": [
+              "Inter"
+            ],
+            "body-lg": [
+              "Inter"
+            ],
+            "body-md": [
+              "Inter"
+            ],
+            "body-sm": [
+              "Inter"
+            ],
+            "label-md": [
+              "Inter"
+            ],
+            "headline-lg-mobile": [
+              "Inter"
+            ],
+            "headline-lg": [
+              "Inter"
+            ],
+            "title-lg": [
+              "Inter"
+            ],
+            "headline-md": [
+              "Inter"
+            ],
+            "headline-sm": [
+              "Inter"
+            ]
+          },
+          "fontSize": {
+            "label-lg": [
+              "16px",
+              {
+                "lineHeight": "22px",
+                "fontWeight": "500"
+              }
+            ],
+            "body-lg": [
+              "17px",
+              {
+                "lineHeight": "26px",
+                "fontWeight": "400"
+              }
+            ],
+            "body-md": [
+              "16px",
+              {
+                "lineHeight": "24px",
+                "fontWeight": "400"
+              }
+            ],
+            "body-sm": [
+              "15px",
+              {
+                "lineHeight": "22px",
+                "fontWeight": "400"
+              }
+            ],
+            "label-md": [
+              "15px",
+              {
+                "lineHeight": "20px",
+                "fontWeight": "500"
+              }
+            ],
+            "headline-lg-mobile": [
+              "28px",
+              {
+                "lineHeight": "36px",
+                "letterSpacing": "-0.02em",
+                "fontWeight": "600"
+              }
+            ],
+            "headline-lg": [
+              "36px",
+              {
+                "lineHeight": "44px",
+                "letterSpacing": "-0.02em",
+                "fontWeight": "600"
+              }
+            ],
+            "title-lg": [
+              "18px",
+              {
+                "lineHeight": "26px",
+                "fontWeight": "600"
+              }
+            ],
+            "headline-md": [
+              "24px",
+              {
+                "lineHeight": "32px",
+                "letterSpacing": "-0.015em",
+                "fontWeight": "600"
+              }
+            ],
+            "headline-sm": [
+              "20px",
+              {
+                "lineHeight": "28px",
+                "letterSpacing": "-0.01em",
+                "fontWeight": "600"
+              }
+            ]
+          }
+        },
+      },
+    }
+  </script>
+<style>
+    @media print {
+      .no-print {
+        display: none !important;
+      }
+      body {
+        background-color: #ffffff !important;
+      }
+      .print-card {
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        max-width: 100% !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body-lg text-body-lg antialiased min-h-screen flex flex-col">
+<!-- TopNavBar -->
+<header class="no-print docked full-width top-0 sticky z-30 bg-surface-container-lowest dark:bg-inverse-surface shadow-sm dark:shadow-none">
+<div class="flex justify-between items-center w-full max-w-7xl mx-auto px-6 h-16">
+<!-- Brand Logo -->
+<a class="flex items-center gap-2.5 min-h-[44px] px-2 -ml-2 rounded-lg hover:bg-surface-container-low transition-colors duration-150" href="#">
+<span class="flex items-center justify-center w-9 h-9 rounded-lg bg-primary-container text-on-primary">
+<span class="material-symbols-outlined text-[20px]">shield_lock</span>
+</span>
+<span class="text-title-lg font-title-lg font-bold tracking-tight text-primary dark:text-inverse-primary">AAM Backup</span>
+</a>
+<!-- Center Navigation -->
+<nav aria-label="Primary Navigation" class="hidden md:flex items-center gap-1">
+<a class="px-3 min-h-[44px] flex items-center text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:text-on-surface dark:hover:text-inverse-on-surface hover:bg-surface-container-low dark:hover:bg-primary-container rounded-lg transition-colors duration-150" href="#">Dashboard</a>
+<a class="px-3 min-h-[44px] flex items-center text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:text-on-surface dark:hover:text-inverse-on-surface hover:bg-surface-container-low dark:hover:bg-primary-container rounded-lg transition-colors duration-150" href="#">Backup history</a>
+<a class="px-3 min-h-[44px] flex items-center text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:text-on-surface dark:hover:text-inverse-on-surface hover:bg-surface-container-low dark:hover:bg-primary-container rounded-lg transition-colors duration-150" href="#">Problems</a>
+<a class="px-3 min-h-[44px] flex items-center text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:text-on-surface dark:hover:text-inverse-on-surface hover:bg-surface-container-low dark:hover:bg-primary-container rounded-lg transition-colors duration-150" href="#">Restore</a>
+<a aria-current="page" class="px-3 min-h-[44px] flex items-center text-label-lg font-label-lg text-primary dark:text-inverse-primary font-semibold border-b-2 border-primary dark:border-inverse-primary pb-1" href="#">Reports</a>
+<a class="px-3 min-h-[44px] flex items-center text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:text-on-surface dark:hover:text-inverse-on-surface hover:bg-surface-container-low dark:hover:bg-primary-container rounded-lg transition-colors duration-150" href="#">Settings</a>
+</nav>
+<!-- Trailing Secondary Action -->
+<div class="flex items-center">
+<a class="px-3 min-h-[44px] flex items-center text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:text-on-surface dark:hover:text-inverse-on-surface hover:bg-surface-container-low dark:hover:bg-primary-container rounded-lg transition-colors duration-150" href="#">Log out</a>
+</div>
+</div>
+</header>
+<!-- Main Content -->
+<main class="flex-1 w-full max-w-4xl mx-auto px-6 py-8">
+<!-- Back link & Action row -->
+<div class="no-print flex flex-wrap items-center justify-between gap-4 mb-6">
+<a class="inline-flex items-center gap-2 min-h-[44px] px-3 -ml-3 rounded-lg text-label-lg font-label-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">arrow_back</span>
+<span>Back to Dashboard</span>
+</a>
+<div class="flex flex-wrap items-center gap-3">
+<button class="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface text-label-lg font-label-lg hover:bg-surface-container-low transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant">download</span>
+<span>Download PDF</span>
+</button>
+<button class="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-lg bg-primary-container text-on-primary text-label-lg font-label-lg hover:bg-primary transition-colors duration-150 shadow-sm" type="button">
+<span class="material-symbols-outlined text-[20px]">mail</span>
+<span>Email weekly report</span>
+</button>
+</div>
+</div>
+<!-- Report Document Card -->
+<article class="print-card bg-surface-container-lowest border border-outline-variant rounded-xl shadow-sm p-8 md:p-10 space-y-8">
+<!-- Document Header -->
+<header class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 pb-6 border-b border-outline-variant/60">
+<div class="space-y-1">
+<h1 class="font-headline-md text-headline-md text-on-surface">Weekly report, 23 Nov to 29 Nov</h1>
+<p class="font-body-lg text-body-lg text-on-surface-variant">AAM Associates</p>
+</div>
+<div class="inline-flex items-center gap-2 self-start px-3.5 py-2 rounded-full bg-secondary-container/40 border border-secondary/30 text-secondary font-label-md text-label-md">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span>All backups were good.</span>
+</div>
+</header>
+<!-- Section: Backup summary -->
+<section aria-labelledby="backup-summary-heading" class="space-y-4">
+<h2 class="font-headline-sm text-headline-sm text-on-surface" id="backup-summary-heading">Backup summary</h2>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-gutter">
+<!-- Card 1: The NAS -->
+<div class="bg-surface-container-low/50 border border-outline-variant rounded-lg p-6 space-y-4">
+<div class="flex items-center justify-between gap-2 pb-3 border-b border-outline-variant/60">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-[22px] text-primary">storage</span>
+<h3 class="font-title-lg text-title-lg text-on-surface">The NAS · FY26-27</h3>
+</div>
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-secondary-container/40 text-secondary font-label-md text-label-md">Safe</span>
+</div>
+<dl class="space-y-3 font-body-md text-body-md">
+<div class="flex items-center justify-between gap-4">
+<dt class="text-on-surface-variant">Last good backup</dt>
+<dd class="font-medium text-on-surface tabular-nums">29 Nov, 21:52</dd>
+</div>
+<div class="flex items-center justify-between gap-4">
+<dt class="text-on-surface-variant">Good nights</dt>
+<dd class="font-medium text-secondary tabular-nums">7</dd>
+</div>
+<div class="flex items-center justify-between gap-4">
+<dt class="text-on-surface-variant">Failed nights</dt>
+<dd class="font-medium text-on-surface tabular-nums">0</dd>
+</div>
+<div class="flex items-center justify-between gap-4">
+<dt class="text-on-surface-variant">Last check</dt>
+<dd class="font-medium text-on-surface text-right">All files are the same.</dd>
+</div>
+<div class="flex items-center justify-between gap-4">
+<dt class="text-on-surface-variant">Files copied or fixed</dt>
+<dd class="font-medium text-on-surface tabular-nums">3</dd>
+</div>
+</dl>
+</div>
+<!-- Card 2: The cloud -->
+<div class="bg-surface-container-low/50 border border-outline-variant rounded-lg p-6 space-y-4">
+<div class="flex items-center justify-between gap-2 pb-3 border-b border-outline-variant/60">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-[22px] text-primary">cloud_done</span>
+<h3 class="font-title-lg text-title-lg text-on-surface">The cloud · FY26-27</h3>
+</div>
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-secondary-container/40 text-secondary font-label-md text-label-md">Safe</span>
+</div>
+<dl class="space-y-3 font-body-md text-body-md">
+<div class="flex items-center justify-between gap-4">
+<dt class="text-on-surface-variant">Last good backup</dt>
+<dd class="font-medium text-on-surface tabular-nums">29 Nov, 22:04</dd>
+</div>
+<div class="flex items-center justify-between gap-4">
+<dt class="text-on-surface-variant">Good nights</dt>
+<dd class="font-medium text-secondary tabular-nums">7</dd>
+</div>
+<div class="flex items-center justify-between gap-4">
+<dt class="text-on-surface-variant">Failed nights</dt>
+<dd class="font-medium text-on-surface tabular-nums">0</dd>
+</div>
+<div class="flex items-center justify-between gap-4">
+<dt class="text-on-surface-variant">Last check</dt>
+<dd class="font-medium text-on-surface text-right">All files are the same.</dd>
+</div>
+</dl>
+</div>
+</div>
+</section>
+<!-- Section: Open problems · Solved problems -->
+<section aria-labelledby="problems-heading" class="space-y-3">
+<h2 class="font-headline-sm text-headline-sm text-on-surface" id="problems-heading">Open problems · Solved problems</h2>
+<div class="bg-surface-container-low/50 border border-outline-variant rounded-lg px-5 py-4">
+<p class="font-body-md text-body-md text-on-surface-variant">No open problems. No problems solved in this period.</p>
+</div>
+</section>
+<!-- Section: Who did what -->
+<section aria-labelledby="audit-heading" class="space-y-3">
+<h2 class="font-headline-sm text-headline-sm text-on-surface" id="audit-heading">Who did what</h2>
+<div class="border border-outline-variant rounded-lg overflow-hidden">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface-container-low border-b border-outline-variant">
+<th class="py-3 px-4 font-label-md text-label-md text-on-surface-variant w-44" scope="col">Date &amp; time</th>
+<th class="py-3 px-4 font-label-md text-label-md text-on-surface-variant w-36" scope="col">Person</th>
+<th class="py-3 px-4 font-label-md text-label-md text-on-surface-variant" scope="col">Action</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant/60 font-body-md text-body-md">
+<tr class="min-h-[52px]">
+<td class="py-3.5 px-4 text-on-surface tabular-nums whitespace-nowrap">28 Nov, 14:15</td>
+<td class="py-3.5 px-4 font-medium text-on-surface whitespace-nowrap">Shawn</td>
+<td class="py-3.5 px-4 text-on-surface">Added user Anu (Admin)</td>
+</tr>
+<tr class="min-h-[52px]">
+<td class="py-3.5 px-4 text-on-surface tabular-nums whitespace-nowrap">25 Nov, 17:30</td>
+<td class="py-3.5 px-4 font-medium text-on-surface whitespace-nowrap">Anu</td>
+<td class="py-3.5 px-4 text-on-surface">Sent test email (Passed)</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+</article>
+</main>
+</body></html>

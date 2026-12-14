@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>AAM Backup — S2 (Settings Helpers: Folder Picker &amp; Check Result)</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "error-container": "#ffdad6",
+            "surface-container-high": "#e4e9ed",
+            "on-error": "#ffffff",
+            "on-surface-variant": "#44474d",
+            "on-primary-container": "#7e92ae",
+            "on-background": "#171c1f",
+            "inverse-on-surface": "#edf1f5",
+            "on-secondary-container": "#167349",
+            "surface": "#f6fafe",
+            "on-tertiary-container": "#6989ff",
+            "surface-dim": "#d6dade",
+            "tertiary-fixed": "#dce1ff",
+            "on-tertiary-fixed-variant": "#0039b5",
+            "tertiary-container": "#002071",
+            "surface-tint": "#4d607a",
+            "error": "#ba1a1a",
+            "background": "#f6fafe",
+            "inverse-primary": "#b4c8e7",
+            "surface-bright": "#f6fafe",
+            "on-secondary-fixed": "#002111",
+            "primary-container": "#162a42",
+            "tertiary-fixed-dim": "#b7c4ff",
+            "on-secondary": "#ffffff",
+            "primary": "#00152d",
+            "on-primary": "#ffffff",
+            "surface-variant": "#dfe3e7",
+            "on-primary-fixed": "#061c34",
+            "on-primary-fixed-variant": "#354861",
+            "primary-fixed-dim": "#b4c8e7",
+            "on-error-container": "#93000a",
+            "surface-container-low": "#f0f4f8",
+            "outline": "#74777e",
+            "surface-container-lowest": "#ffffff",
+            "primary-fixed": "#d3e4ff",
+            "surface-container-highest": "#dfe3e7",
+            "secondary": "#096c43",
+            "secondary-fixed-dim": "#83d8a6",
+            "secondary-fixed": "#9ef5c1",
+            "on-tertiary-fixed": "#001551",
+            "surface-container": "#eaeef2",
+            "outline-variant": "#c4c6ce",
+            "on-surface": "#171c1f",
+            "inverse-surface": "#2c3134",
+            "on-secondary-fixed-variant": "#005231",
+            "on-tertiary": "#ffffff",
+            "secondary-container": "#9ef5c1",
+            "tertiary": "#000f42"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "margin": "1.5rem",
+            "gutter": "1.25rem",
+            "space-xl": "2rem",
+            "space-md": "1rem",
+            "space-sm": "0.5rem",
+            "space-xs": "0.25rem",
+            "space-lg": "1.5rem"
+          },
+          "fontFamily": {
+            "title-lg": [
+              "Inter"
+            ],
+            "body-sm": [
+              "Inter"
+            ],
+            "headline-lg": [
+              "Inter"
+            ],
+            "body-lg": [
+              "Inter"
+            ],
+            "label-md": [
+              "Inter"
+            ],
+            "headline-lg-mobile": [
+              "Inter"
+            ],
+            "label-lg": [
+              "Inter"
+            ],
+            "body-md": [
+              "Inter"
+            ],
+            "headline-md": [
+              "Inter"
+            ],
+            "headline-sm": [
+              "Inter"
+            ]
+          },
+          "fontSize": {
+            "title-lg": [
+              "18px",
+              {
+                "lineHeight": "26px",
+                "fontWeight": "600"
+              }
+            ],
+            "body-sm": [
+              "15px",
+              {
+                "lineHeight": "22px",
+                "fontWeight": "400"
+              }
+            ],
+            "headline-lg": [
+              "36px",
+              {
+                "lineHeight": "44px",
+                "letterSpacing": "-0.02em",
+                "fontWeight": "600"
+              }
+            ],
+            "body-lg": [
+              "17px",
+              {
+                "lineHeight": "26px",
+                "fontWeight": "400"
+              }
+            ],
+            "label-md": [
+              "15px",
+              {
+                "lineHeight": "20px",
+                "fontWeight": "500"
+              }
+            ],
+            "headline-lg-mobile": [
+              "28px",
+              {
+                "lineHeight": "36px",
+                "letterSpacing": "-0.02em",
+                "fontWeight": "600"
+              }
+            ],
+            "label-lg": [
+              "16px",
+              {
+                "lineHeight": "22px",
+                "fontWeight": "500"
+              }
+            ],
+            "body-md": [
+              "16px",
+              {
+                "lineHeight": "24px",
+                "fontWeight": "400"
+              }
+            ],
+            "headline-md": [
+              "24px",
+              {
+                "lineHeight": "32px",
+                "letterSpacing": "-0.015em",
+                "fontWeight": "600"
+              }
+            ],
+            "headline-sm": [
+              "20px",
+              {
+                "lineHeight": "28px",
+                "letterSpacing": "-0.01em",
+                "fontWeight": "600"
+              }
+            ]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body-lg text-body-lg antialiased min-h-screen flex flex-col">
+<!-- TopNavBar -->
+<header class="bg-surface-container-lowest dark:bg-inverse-surface docked full-width top-0 sticky z-30 shadow-sm dark:shadow-none">
+<div class="flex justify-between items-center w-full max-w-7xl mx-auto px-6 h-16">
+<!-- Left: Shield-lock badge + AAM Backup -->
+<a class="flex items-center gap-3 min-h-[44px] pr-2 rounded-lg focus:outline-none" href="#">
+<span class="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-primary-container text-on-primary">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">shield_lock</span>
+</span>
+<span class="text-title-lg font-title-lg text-primary dark:text-inverse-primary font-bold tracking-tight">AAM Backup</span>
+</a>
+<!-- Center nav: 3-tab Admin nav -->
+<nav aria-label="Primary Navigation" class="hidden md:flex items-center gap-2">
+<a class="text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:text-on-surface dark:hover:text-inverse-on-surface hover:bg-surface-container-low dark:hover:bg-primary-container rounded-lg transition-colors duration-150 min-h-[44px] px-4 inline-flex items-center" href="#">
+          Dashboard
+        </a>
+<a class="text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:text-on-surface dark:hover:text-inverse-on-surface hover:bg-surface-container-low dark:hover:bg-primary-container rounded-lg transition-colors duration-150 min-h-[44px] px-4 inline-flex items-center" href="#">
+          Backup history
+        </a>
+<a aria-current="page" class="text-label-lg font-label-lg text-primary dark:text-inverse-primary font-semibold border-b-2 border-primary dark:border-inverse-primary pb-1 hover:bg-surface-container-low dark:hover:bg-primary-container rounded-t-lg transition-colors duration-150 min-h-[44px] px-4 inline-flex items-center" href="#">
+          Settings
+        </a>
+</nav>
+<!-- Right: Log out -->
+<div class="flex items-center">
+<a class="text-label-lg font-label-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low rounded-lg transition-colors duration-150 min-h-[44px] px-3 inline-flex items-center gap-2" href="#">
+<span class="material-symbols-outlined text-[20px]">logout</span>
+<span>Log out</span>
+</a>
+</div>
+</div>
+</header>
+<!-- Main Content Container -->
+<main class="w-full max-w-5xl mx-auto px-6 py-8 flex flex-col gap-6 flex-1">
+<!-- Card 1: Choose a folder (/settings/folder) -->
+<section aria-labelledby="folder-picker-heading" class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 md:p-8 shadow-sm">
+<!-- Header Row -->
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-outline-variant/60">
+<div class="flex flex-wrap items-center gap-3">
+<h1 class="font-headline-md text-headline-md text-on-surface" id="folder-picker-heading">Choose a folder</h1>
+<span class="inline-flex items-center gap-1.5 bg-surface-container-low border border-outline-variant text-on-surface font-label-md text-label-md px-3 py-1.5 rounded-lg tabular-nums">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">folder_open</span>
+<span>D:\Office</span>
+</span>
+</div>
+<a class="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface font-label-lg text-label-lg hover:bg-surface-container-low transition-colors duration-150 shrink-0" href="#">
+<span class="material-symbols-outlined text-[20px]">arrow_back</span>
+<span>Back to the settings</span>
+</a>
+</div>
+<!-- Action Bar -->
+<div class="flex flex-wrap items-center justify-between gap-3 py-5">
+<div class="flex flex-wrap items-center gap-3">
+<button class="min-h-[44px] inline-flex items-center gap-2 px-4 rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface font-label-lg text-label-lg hover:bg-surface-container-low transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant">drive_folder_upload</span>
+<span>Up one level</span>
+</button>
+<button class="min-h-[44px] inline-flex items-center gap-2 px-4 rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface font-label-lg text-label-lg hover:bg-surface-container-low transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant">hard_drive</span>
+<span>All drives</span>
+</button>
+</div>
+<button class="min-h-[44px] inline-flex items-center gap-2 px-5 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-primary transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[20px]">check</span>
+<span>Use this folder</span>
+</button>
+</div>
+<!-- Folder List Rows -->
+<div class="border border-outline-variant rounded-xl overflow-hidden divide-y divide-outline-variant/70">
+<a class="min-h-[52px] px-4 py-3 flex items-center justify-between bg-surface-container-lowest hover:bg-surface-container-low transition-colors duration-150 group" href="#">
+<span class="flex items-center gap-3 font-body-lg text-body-lg text-on-surface tabular-nums">
+<span class="material-symbols-outlined text-[22px] text-primary-container" style="font-variation-settings: 'FILL' 1;">folder</span>
+<span>FY25-26</span>
+</span>
+<span class="material-symbols-outlined text-[22px] text-on-surface-variant group-hover:text-on-surface transition-colors">chevron_right</span>
+</a>
+<a class="min-h-[52px] px-4 py-3 flex items-center justify-between bg-surface-container-lowest hover:bg-surface-container-low transition-colors duration-150 group" href="#">
+<span class="flex items-center gap-3 font-body-lg text-body-lg text-on-surface tabular-nums">
+<span class="material-symbols-outlined text-[22px] text-primary-container" style="font-variation-settings: 'FILL' 1;">folder</span>
+<span>FY26-27</span>
+</span>
+<span class="material-symbols-outlined text-[22px] text-on-surface-variant group-hover:text-on-surface transition-colors">chevron_right</span>
+</a>
+<a class="min-h-[52px] px-4 py-3 flex items-center justify-between bg-surface-container-lowest hover:bg-surface-container-low transition-colors duration-150 group" href="#">
+<span class="flex items-center gap-3 font-body-lg text-body-lg text-on-surface tabular-nums">
+<span class="material-symbols-outlined text-[22px] text-primary-container" style="font-variation-settings: 'FILL' 1;">folder</span>
+<span>FY27-28</span>
+</span>
+<span class="material-symbols-outlined text-[22px] text-on-surface-variant group-hover:text-on-surface transition-colors">chevron_right</span>
+</a>
+<a class="min-h-[52px] px-4 py-3 flex items-center justify-between bg-surface-container-lowest hover:bg-surface-container-low transition-colors duration-150 group" href="#">
+<span class="flex items-center gap-3 font-body-lg text-body-lg text-on-surface">
+<span class="material-symbols-outlined text-[22px] text-primary-container" style="font-variation-settings: 'FILL' 1;">folder</span>
+<span>Scans</span>
+</span>
+<span class="material-symbols-outlined text-[22px] text-on-surface-variant group-hover:text-on-surface transition-colors">chevron_right</span>
+</a>
+</div>
+</section>
+<!-- Card 2: Result of the check (/check) -->
+<section aria-labelledby="check-result-heading" class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 md:p-8 shadow-sm">
+<!-- Header Row -->
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-outline-variant/60">
+<h2 class="font-headline-md text-headline-md text-on-surface" id="check-result-heading">Result of the check</h2>
+<div class="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-full bg-secondary-container/40 border border-secondary/30 text-secondary font-label-md text-label-md tabular-nums self-start sm:self-auto">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span>Safe · 2 checks passed, 1 needs attention</span>
+</div>
+</div>
+<!-- Check Results Table -->
+<div class="mt-6 overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="border-b border-outline-variant text-on-surface-variant font-label-md text-label-md">
+<th class="py-3 pr-4 font-medium" scope="col">Check</th>
+<th class="py-3 px-4 font-medium" scope="col">Result</th>
+<th class="py-3 px-4 font-medium" scope="col">What was found</th>
+<th class="py-3 pl-4 font-medium" scope="col">What to do</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant/70 font-body-md text-body-md text-on-surface">
+<tr class="min-h-[52px]">
+<td class="py-4 pr-4 font-medium text-on-surface whitespace-nowrap">Source folder</td>
+<td class="py-4 px-4 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary-container/40 border border-secondary/30 text-secondary font-label-md text-label-md">
+<span class="material-symbols-outlined text-[17px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span>Safe</span>
+</span>
+</td>
+<td class="py-4 px-4 text-on-surface tabular-nums">D:\ exists and can be read.</td>
+<td class="py-4 pl-4 text-on-surface-variant">—</td>
+</tr>
+<tr class="min-h-[52px]">
+<td class="py-4 pr-4 font-medium text-on-surface whitespace-nowrap">The NAS</td>
+<td class="py-4 px-4 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary-container/40 border border-secondary/30 text-secondary font-label-md text-label-md">
+<span class="material-symbols-outlined text-[17px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span>Safe</span>
+</span>
+</td>
+<td class="py-4 px-4 text-on-surface tabular-nums">\\nas\backups is reachable.</td>
+<td class="py-4 pl-4 text-on-surface-variant">—</td>
+</tr>
+<tr class="min-h-[52px]">
+<td class="py-4 pr-4 font-medium text-on-surface whitespace-nowrap">The cloud</td>
+<td class="py-4 px-4 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-error-container/50 border border-error/25 text-on-error-container font-label-md text-label-md">
+<span class="material-symbols-outlined text-[17px]" style="font-variation-settings: 'FILL' 1;">warning</span>
+<span>Attention</span>
+</span>
+</td>
+<td class="py-4 px-4 text-on-surface">Test upload was slow.</td>
+<td class="py-4 pl-4 text-on-surface">Check internet speed if backups take too long.</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+</main>
+</body></html>

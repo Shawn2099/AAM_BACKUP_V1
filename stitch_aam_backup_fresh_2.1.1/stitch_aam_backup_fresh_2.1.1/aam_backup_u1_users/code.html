@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>AAM Backup — Users</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "error": "#ba1a1a",
+            "on-primary": "#ffffff",
+            "on-tertiary-fixed": "#001551",
+            "tertiary-container": "#002071",
+            "primary": "#00152d",
+            "on-secondary-fixed-variant": "#005231",
+            "on-secondary-container": "#167349",
+            "on-error": "#ffffff",
+            "surface-container": "#eaeef2",
+            "tertiary": "#000f42",
+            "on-tertiary": "#ffffff",
+            "secondary-container": "#9ef5c1",
+            "surface-container-lowest": "#ffffff",
+            "primary-container": "#162a42",
+            "on-secondary-fixed": "#002111",
+            "on-surface": "#171c1f",
+            "on-background": "#171c1f",
+            "surface-bright": "#f6fafe",
+            "error-container": "#ffdad6",
+            "secondary-fixed": "#9ef5c1",
+            "surface": "#f6fafe",
+            "inverse-primary": "#b4c8e7",
+            "tertiary-fixed": "#dce1ff",
+            "secondary-fixed-dim": "#83d8a6",
+            "on-error-container": "#93000a",
+            "outline-variant": "#c4c6ce",
+            "on-secondary": "#ffffff",
+            "inverse-surface": "#2c3134",
+            "inverse-on-surface": "#edf1f5",
+            "surface-variant": "#dfe3e7",
+            "on-tertiary-fixed-variant": "#0039b5",
+            "outline": "#74777e",
+            "primary-fixed": "#d3e4ff",
+            "on-surface-variant": "#44474d",
+            "on-tertiary-container": "#6989ff",
+            "on-primary-fixed": "#061c34",
+            "surface-container-high": "#e4e9ed",
+            "surface-container-low": "#f0f4f8",
+            "secondary": "#096c43",
+            "tertiary-fixed-dim": "#b7c4ff",
+            "surface-dim": "#d6dade",
+            "surface-container-highest": "#dfe3e7",
+            "surface-tint": "#4d607a",
+            "background": "#f6fafe",
+            "primary-fixed-dim": "#b4c8e7",
+            "on-primary-container": "#7e92ae",
+            "on-primary-fixed-variant": "#354861"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "gutter": "1.25rem",
+            "space-md": "1rem",
+            "space-xl": "2rem",
+            "space-sm": "0.5rem",
+            "margin": "1.5rem",
+            "space-lg": "1.5rem",
+            "space-xs": "0.25rem"
+          },
+          "fontFamily": {
+            "headline-lg-mobile": [
+              "Inter"
+            ],
+            "label-md": [
+              "Inter"
+            ],
+            "title-lg": [
+              "Inter"
+            ],
+            "headline-md": [
+              "Inter"
+            ],
+            "body-lg": [
+              "Inter"
+            ],
+            "body-sm": [
+              "Inter"
+            ],
+            "headline-lg": [
+              "Inter"
+            ],
+            "headline-sm": [
+              "Inter"
+            ],
+            "body-md": [
+              "Inter"
+            ],
+            "label-lg": [
+              "Inter"
+            ]
+          },
+          "fontSize": {
+            "headline-lg-mobile": [
+              "28px",
+              {
+                "lineHeight": "36px",
+                "letterSpacing": "-0.02em",
+                "fontWeight": "600"
+              }
+            ],
+            "label-md": [
+              "15px",
+              {
+                "lineHeight": "20px",
+                "fontWeight": "500"
+              }
+            ],
+            "title-lg": [
+              "18px",
+              {
+                "lineHeight": "26px",
+                "fontWeight": "600"
+              }
+            ],
+            "headline-md": [
+              "24px",
+              {
+                "lineHeight": "32px",
+                "letterSpacing": "-0.015em",
+                "fontWeight": "600"
+              }
+            ],
+            "body-lg": [
+              "17px",
+              {
+                "lineHeight": "26px",
+                "fontWeight": "400"
+              }
+            ],
+            "body-sm": [
+              "15px",
+              {
+                "lineHeight": "22px",
+                "fontWeight": "400"
+              }
+            ],
+            "headline-lg": [
+              "36px",
+              {
+                "lineHeight": "44px",
+                "letterSpacing": "-0.02em",
+                "fontWeight": "600"
+              }
+            ],
+            "headline-sm": [
+              "20px",
+              {
+                "lineHeight": "28px",
+                "letterSpacing": "-0.01em",
+                "fontWeight": "600"
+              }
+            ],
+            "body-md": [
+              "16px",
+              {
+                "lineHeight": "24px",
+                "fontWeight": "400"
+              }
+            ],
+            "label-lg": [
+              "16px",
+              {
+                "lineHeight": "22px",
+                "fontWeight": "500"
+              }
+            ]
+          }
+        },
+      },
+    }
+  </script>
+</head>
+<body class="bg-surface-container-low text-on-surface font-body-lg text-body-lg min-h-screen antialiased">
+<header class="sticky top-0 z-30 w-full bg-surface-container-lowest shadow-sm">
+<div class="flex justify-between items-center w-full max-w-7xl mx-auto px-6 h-16">
+<a class="flex items-center gap-3 min-h-[44px] focus:outline-none" href="#">
+<span class="w-9 h-9 rounded-lg bg-primary-container text-on-primary flex items-center justify-center">
+<span class="material-symbols-outlined text-[20px]">shield_lock</span>
+</span>
+<span class="text-title-lg font-title-lg text-primary font-bold tracking-tight">AAM Backup</span>
+</a>
+<nav aria-label="Primary navigation" class="hidden md:flex items-center gap-2">
+<a class="min-h-[44px] px-3 flex items-center text-label-lg font-label-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low rounded-lg transition-colors duration-150" href="#">Dashboard</a>
+<a class="min-h-[44px] px-3 flex items-center text-label-lg font-label-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low rounded-lg transition-colors duration-150" href="#">Backup history</a>
+<a aria-current="page" class="min-h-[44px] px-3 flex items-center text-label-lg font-label-lg text-primary font-semibold border-b-2 border-primary pb-1" href="#">Settings</a>
+</nav>
+<div class="flex items-center">
+<a class="min-h-[44px] px-3 flex items-center gap-2 text-label-lg font-label-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low rounded-lg transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">logout</span>
+<span>Log out</span>
+</a>
+</div>
+</div>
+</header>
+<main class="max-w-7xl mx-auto px-4 sm:px-6 py-space-lg space-y-space-lg">
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-space-lg shadow-sm">
+<div class="flex flex-col md:flex-row md:items-center md:justify-between gap-space-md">
+<div class="flex items-start sm:items-center gap-space-md">
+<div class="w-12 h-12 rounded-xl bg-surface-container text-primary-container flex items-center justify-center shrink-0 border border-outline-variant">
+<span class="material-symbols-outlined text-[24px]">group</span>
+</div>
+<div>
+<h1 class="font-headline-md text-headline-md text-primary">Users</h1>
+<p class="font-body-md text-body-md text-on-surface-variant mt-0.5">Manage who can view backups or change settings.</p>
+</div>
+</div>
+<div class="flex flex-wrap items-center gap-3">
+<a class="min-h-[44px] px-4 inline-flex items-center justify-center rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface font-label-lg text-label-lg hover:bg-surface-container-low transition-colors duration-150" href="#">
+            General settings
+          </a>
+<a aria-current="page" class="min-h-[44px] px-4 inline-flex items-center justify-center rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg shadow-sm" href="#">
+            Users
+          </a>
+</div>
+</div>
+</section>
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl shadow-sm overflow-hidden">
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="border-b border-outline-variant bg-surface-container-low">
+<th class="py-3.5 px-space-lg font-label-md text-label-md text-on-surface-variant" scope="col">Name</th>
+<th class="py-3.5 px-space-lg font-label-md text-label-md text-on-surface-variant" scope="col">Role</th>
+<th class="py-3.5 px-space-lg font-label-md text-label-md text-on-surface-variant" scope="col">Last login</th>
+<th class="py-3.5 px-space-lg font-label-md text-label-md text-on-surface-variant text-right" scope="col">Actions</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant">
+<tr class="hover:bg-surface-container-low transition-colors duration-150">
+<td class="py-3.5 px-space-lg font-body-lg text-body-lg text-on-surface font-medium whitespace-nowrap">Shawn</td>
+<td class="py-3.5 px-space-lg whitespace-nowrap">
+<span class="inline-flex items-center px-3 py-1 rounded-full bg-primary-fixed text-on-primary-fixed-variant font-label-md text-label-md">
+                  Admin
+                </span>
+</td>
+<td class="py-3.5 px-space-lg font-body-md text-body-md text-on-surface-variant tabular-nums whitespace-nowrap">5 Dec, 17:10</td>
+<td class="py-3.5 px-space-lg whitespace-nowrap text-right">
+<div class="inline-flex items-center justify-end gap-2">
+<button class="min-h-[44px] px-4 inline-flex items-center justify-center rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface font-label-lg text-label-lg hover:bg-surface-container-low transition-colors duration-150" type="button">
+                    Reset password
+                  </button>
+<button class="min-h-[44px] px-4 inline-flex items-center justify-center rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface font-label-lg text-label-lg hover:bg-error-container hover:text-on-error-container hover:border-error transition-colors duration-150" type="button">
+                    Remove user
+                  </button>
+</div>
+</td>
+</tr>
+<tr class="hover:bg-surface-container-low transition-colors duration-150">
+<td class="py-3.5 px-space-lg font-body-lg text-body-lg text-on-surface font-medium whitespace-nowrap">Anu</td>
+<td class="py-3.5 px-space-lg whitespace-nowrap">
+<span class="inline-flex items-center px-3 py-1 rounded-full bg-primary-fixed text-on-primary-fixed-variant font-label-md text-label-md">
+                  Admin
+                </span>
+</td>
+<td class="py-3.5 px-space-lg font-body-md text-body-md text-on-surface-variant tabular-nums whitespace-nowrap">5 Dec, 10:12</td>
+<td class="py-3.5 px-space-lg whitespace-nowrap text-right">
+<div class="inline-flex items-center justify-end gap-2">
+<button class="min-h-[44px] px-4 inline-flex items-center justify-center rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface font-label-lg text-label-lg hover:bg-surface-container-low transition-colors duration-150" type="button">
+                    Reset password
+                  </button>
+<button class="min-h-[44px] px-4 inline-flex items-center justify-center rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface font-label-lg text-label-lg hover:bg-error-container hover:text-on-error-container hover:border-error transition-colors duration-150" type="button">
+                    Remove user
+                  </button>
+</div>
+</td>
+</tr>
+<tr class="hover:bg-surface-container-low transition-colors duration-150">
+<td class="py-3.5 px-space-lg font-body-lg text-body-lg text-on-surface font-medium whitespace-nowrap">Office Desk</td>
+<td class="py-3.5 px-space-lg whitespace-nowrap">
+<span class="inline-flex items-center px-3 py-1 rounded-full bg-surface-container text-on-surface-variant font-label-md text-label-md">
+                  Viewer
+                </span>
+</td>
+<td class="py-3.5 px-space-lg font-body-md text-body-md text-on-surface-variant tabular-nums whitespace-nowrap">4 Dec, 19:00</td>
+<td class="py-3.5 px-space-lg whitespace-nowrap text-right">
+<div class="inline-flex items-center justify-end gap-2">
+<button class="min-h-[44px] px-4 inline-flex items-center justify-center rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface font-label-lg text-label-lg hover:bg-surface-container-low transition-colors duration-150" type="button">
+                    Reset password
+                  </button>
+<button class="min-h-[44px] px-4 inline-flex items-center justify-center rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface font-label-lg text-label-lg hover:bg-error-container hover:text-on-error-container hover:border-error transition-colors duration-150" type="button">
+                    Remove user
+                  </button>
+</div>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="px-space-lg py-4 bg-surface-container-low border-t border-outline-variant flex items-start sm:items-center gap-3">
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0 mt-0.5 sm:mt-0">info</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+          You cannot remove the last admin. Viewers can read the dashboard and backup history, and cannot change settings.
+        </p>
+</div>
+</section>
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-space-lg shadow-sm">
+<h2 class="font-headline-sm text-headline-sm text-primary mb-space-md">Add user</h2>
+<form action="#" class="space-y-space-md" method="post">
+<div class="grid grid-cols-1 md:grid-cols-3 gap-gutter">
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-2" for="user-name">Name</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface font-body-md text-body-md placeholder:text-on-surface-variant focus:outline-none focus:ring-2 focus:ring-tertiary-fixed-dim focus:border-primary" id="user-name" name="name" placeholder="e.g. Jordan" type="text"/>
+</div>
+<div>
+<span class="block font-label-md text-label-md text-on-surface mb-2">Role</span>
+<div class="grid grid-cols-2 gap-2">
+<label class="cursor-pointer">
+<input checked="" class="peer sr-only" name="role" type="radio" value="admin"/>
+<span class="min-h-[44px] px-4 rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface font-label-lg text-label-lg flex items-center justify-center peer-checked:bg-primary-container peer-checked:text-on-primary peer-checked:border-primary-container transition-colors duration-150">
+                  Admin
+                </span>
+</label>
+<label class="cursor-pointer">
+<input class="peer sr-only" name="role" type="radio" value="viewer"/>
+<span class="min-h-[44px] px-4 rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface font-label-lg text-label-lg flex items-center justify-center peer-checked:bg-primary-container peer-checked:text-on-primary peer-checked:border-primary-container transition-colors duration-150">
+                  Viewer
+                </span>
+</label>
+</div>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-2" for="user-password">Password</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface font-body-md text-body-md placeholder:text-on-surface-variant focus:outline-none focus:ring-2 focus:ring-tertiary-fixed-dim focus:border-primary" id="user-password" name="password" placeholder="Enter password" type="password"/>
+</div>
+</div>
+<div class="pt-1">
+<button class="min-h-[44px] px-5 inline-flex items-center justify-center rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-primary transition-colors duration-150 shadow-sm" type="submit">
+            Add user
+          </button>
+</div>
+</form>
+</section>
+</main>
+</body></html>
