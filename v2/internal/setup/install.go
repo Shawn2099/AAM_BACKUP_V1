@@ -395,7 +395,7 @@ func checkModeSwitch(ctx context.Context, root string, oldCfg, newCfg *config.Co
 		d      DestLayout
 	}
 	dests := []dest{{"cloud", DestLayout{
-		Where: "the cloud bucket " + strings.TrimSuffix(oldCfg.Cloud.Bucket+"/"+oldCfg.Cloud.Prefix, "/"),
+		Where: "the cloud storage " + strings.TrimSuffix(oldCfg.Cloud.Bucket+"/"+oldCfg.Cloud.Prefix, "/"),
 		Moved: oldCfg.Cloud.Bucket != newCfg.Cloud.Bucket || oldCfg.Cloud.Prefix != newCfg.Cloud.Prefix,
 	}}}
 	if oldCfg.NAS != nil && newCfg.NAS != nil {

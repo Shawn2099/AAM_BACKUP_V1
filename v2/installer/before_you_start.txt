@@ -5,7 +5,7 @@ Setup asks for the items below. You can press Next on a page to keep its default
 You need:
 
 1. The source folder or drive to back up (for example E:\ or D:\Data).
-2. The Google Cloud Storage bucket name and the service-account key file (JSON) for the cloud copy.
+2. The cloud storage name (Google calls it a bucket) and the key file (JSON) for the cloud copy. AAM Cloud Setup makes both and writes the name in AAM Cloud values.txt.
 3. An email account that sends alerts and reports. For Gmail, make an app password first (Google account, Security, App passwords).
 4. The email addresses that get the alerts and the reports.
 5. A password for the Admin login of the dashboard (at least 10 characters). A User login is optional.

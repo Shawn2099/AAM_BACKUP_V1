@@ -656,7 +656,7 @@ func (k gcsKey) Get(name string) (string, error) {
 func checkGCS(ctx context.Context, d CheckDeps, in CheckInput) CheckResult {
 	c := in.Cfg.Cloud
 	if strings.TrimSpace(c.Bucket) == "" {
-		return chk("gcs", CheckNotTested, "", "No cloud bucket is set")
+		return chk("gcs", CheckNotTested, "", "No cloud storage name is set")
 	}
 	if strings.TrimSpace(in.Secrets.GCSKeyJSON) == "" {
 		return chk("gcs", CheckNotTested, "Choose the Google Cloud key file.", "No cloud key is given")
@@ -681,10 +681,10 @@ func checkGCS(ctx context.Context, d CheckDeps, in CheckInput) CheckResult {
 		return chk("gcs", CheckFail, fix, "%s", msg)
 	}
 	if res.Warn != "" {
-		return chk("gcs", CheckWarn, "Delete the test file from the bucket by hand.",
-			"The key file is good. AAM Backup found the bucket. AAM Backup wrote a test file but could not delete it")
+		return chk("gcs", CheckWarn, "Delete the test file from the cloud storage by hand.",
+			"The key file is good. AAM Backup found the cloud storage. AAM Backup wrote a test file but could not delete it")
 	}
-	return chk("gcs", CheckPass, "", "The key file is good. AAM Backup found the bucket. AAM Backup wrote and deleted a test file")
+	return chk("gcs", CheckPass, "", "The key file is good. AAM Backup found the cloud storage. AAM Backup wrote and deleted a test file")
 }
 
 // gcsFault turns a cloud probe fault into plain words (plan 4.5).
@@ -695,10 +695,10 @@ func gcsFault(code, bucket, rcloneExe string) (msg, fix string) {
 	case faults.CodeCLD03:
 		return "Google did not accept the key. The key can be deleted or turned off.", "Make a new key for the service account."
 	case faults.CodeCLD06:
-		return fmt.Sprintf("AAM Backup did not find the bucket %s.", bucket), "Check the spelling. A bucket name has no spaces and no capital letters."
+		return fmt.Sprintf("AAM Backup did not find the cloud storage %s.", bucket), "Check the spelling. A cloud storage name has no spaces and no capital letters."
 	case faults.CodeCLD05:
 		return fmt.Sprintf("The key works, but it cannot write to %s.", bucket),
-			"Give the service account the role Storage Object Admin on the bucket."
+			"Give the service account the role Storage Object Admin on the cloud storage."
 	case faults.CodeCLD07:
 		return "Google Cloud did not accept the request (account or quota).", "Check the Google Cloud account and its billing."
 	case faults.CodeTOOL03:

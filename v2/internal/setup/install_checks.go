@@ -40,8 +40,8 @@ var cloudFaultClasses = map[string]string{
 	faults.CodeCLD02:  "network/TLS (a firewall or an antivirus program blocks the secure connection)",
 	faults.CodeCLD03:  "key (Google Cloud does not accept the login)",
 	faults.CodeCLD04:  "key (missing or not valid)",
-	faults.CodeCLD05:  "bucket permission (the key can lack the right to write in the bucket)",
-	faults.CodeCLD06:  "bucket (does not exist)",
+	faults.CodeCLD05:  "cloud storage permission (the key can lack the right to write in the cloud storage)",
+	faults.CodeCLD06:  "cloud storage (does not exist)",
 	faults.CodeCLD07:  "Google Cloud account or quota",
 	faults.CodeTOOL03: "rclone is missing (the backup tool cannot start)",
 }
@@ -58,7 +58,7 @@ func cloudFaultClass(code string) string {
 func cloudWarning(code string) string {
 	return "\n!!! WARNING: the Google Cloud check FAILED (" + code + ": " + cloudFaultClass(code) + ").\n" +
 		"!!! The install continued. Setup made config.toml, the database, the Windows service and the task. AAM Backup does not copy files to the cloud until you fix this.\n" +
-		"!!! To fix it, correct the key or the bucket in an answers file and run `aam install --answers <file>` again. Or fix it in the dashboard (it shows the problem).\n\n"
+		"!!! To fix it, correct the key or the cloud storage name in an answers file and run `aam install --answers <file>` again. Or fix it in the dashboard (it shows the problem).\n\n"
 }
 
 // runInstallProbes runs the NAS and cloud probes on the answers and the stored secrets. cloudFault is the

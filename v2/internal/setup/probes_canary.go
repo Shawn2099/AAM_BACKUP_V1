@@ -282,7 +282,7 @@ func RunGCSProbe(ctx context.Context, d ProbeDeps, g *cloud.GCS, scratch string)
 		deleted = derr == nil && dres.SpawnErr == nil && dres.Killed == "" && dres.Exit == 0
 	}
 	if !deleted {
-		res.Warn = fmt.Sprintf("AAM Backup wrote the test file %s but could not delete it. Delete it from the bucket.", dst)
+		res.Warn = fmt.Sprintf("AAM Backup wrote the test file %s but could not delete it. Delete it from the cloud storage.", dst)
 	}
 	return res
 }
