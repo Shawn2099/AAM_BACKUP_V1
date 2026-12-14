@@ -2,7 +2,7 @@
 
 Do this once, at home or in the office, before the first client. It runs the whole site visit with a spare Google account and spare PCs, so that nothing on site is seen for the first time. It takes about 3 hours.
 
-How to use this page: print it. Do the steps in order. Tick each box. Each step has a **PASS when you see** line with the exact text of the screen. If the screen shows something else, do the **If not** line, or find the text on the card "If something goes wrong on site" (SITE_PROBLEM_CARD.html in the kit's Docs folder), then do the step again. Do not take the kit to a client until every box is ticked.
+How to use this page: print it. Do the steps in order. Tick each box. Each step has a **PASS when you see** line with the exact text of the screen. If the screen shows something else, do the **If not** line, or find the text on the card "If something goes wrong on site" (SITE_PROBLEM_CARD.html in the kit's Docs folder), then do the step again. Do not take the kit to a client until every box is ticked. The texts of our programs on this page are copied from the code; texts of Google and Windows (for example "Windows protected your PC" or "Google hasn't verified this app") can change a little when Google or Microsoft change their pages.
 
 You need:
 
