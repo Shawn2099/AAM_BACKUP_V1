@@ -94,3 +94,21 @@ func TestPurgeRemovesOldCrashFiles(t *testing.T) {
 		t.Fatalf("removed %v, want only %s", removed, oldName)
 	}
 }
+
+// An old crash file that the running service still holds open (an uptime longer than the retention) cannot be
+// removed on Windows. The purge must not report that as an error: housekeeping would end the maintenance row
+// FAILED (AAM-SYS-13) every day until the next restart.
+func TestPurgeOpenCrashFileIsNotAnError(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, buildinfo.IST())
+	openName := "crash-2026-08-01-100000-12.txt"
+	f, err := os.OpenFile(filepath.Join(dir, openName), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := runlog.PurgeOlderThan(dir, 90*24*time.Hour, now); err != nil {
+		t.Fatalf("purge with an open crash file: %v", err)
+	}
+	// Other old files still report a failed removal; only crash files are exempt.
+}

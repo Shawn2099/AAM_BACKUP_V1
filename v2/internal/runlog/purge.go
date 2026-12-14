@@ -52,7 +52,7 @@ func PurgeOlderThan(dir string, age time.Duration, now time.Time) ([]string, err
 	for _, ent := range entries {
 		name := ent.Name()
 		var dateStr string
-		var isDir bool
+		var isDir, isCrash bool
 
 		if ent.IsDir() {
 			m := reDayDir.FindStringSubmatch(name)
@@ -69,6 +69,7 @@ func PurgeOlderThan(dir string, age time.Duration, now time.Time) ([]string, err
 			dateStr = m[1]
 			if dateStr == "" {
 				dateStr = m[2]
+				isCrash = true
 			}
 			isDir = false
 		} else {
@@ -89,7 +90,10 @@ func PurgeOlderThan(dir string, age time.Duration, now time.Time) ([]string, err
 			err = root.Remove(name)
 		}
 		if err != nil {
-			if firstErr == nil && !errors.Is(err, os.ErrNotExist) {
+			// A running service keeps its own crash file open for its whole life (applog.OpenCrashFile), so after
+			// an uptime longer than age that file cannot be removed. That is not a purge failure: the file goes at
+			// a later purge, after the service has stopped.
+			if firstErr == nil && !errors.Is(err, os.ErrNotExist) && !isCrash {
 				firstErr = err
 			}
 			continue
