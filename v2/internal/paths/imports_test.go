@@ -87,6 +87,7 @@ var l4Order = map[string]int{
 var l1AllowedPeers = map[string]map[string]bool{
 	"secrets": {"winsys": true},
 	"source":  {"winsys": true}, // the probe's byte-range lock test (#53, winsys.RangeLocked)
+	"runlog":  {"winsys": true}, // crash-file purge skips only the sharing violation (winsys.IsFileInUse)
 	"store":   {"config": true},
 	"config":  {"lab": true}, // the lab's NAS-address exception in config.DefaultEnv (testseams builds only)
 }

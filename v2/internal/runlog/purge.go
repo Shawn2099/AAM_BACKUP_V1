@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"aam/internal/buildinfo"
+	"aam/internal/winsys"
 )
 
 var (
@@ -91,9 +92,9 @@ func PurgeOlderThan(dir string, age time.Duration, now time.Time) ([]string, err
 		}
 		if err != nil {
 			// A running service keeps its own crash file open for its whole life (applog.OpenCrashFile), so after
-			// an uptime longer than age that file cannot be removed. That is not a purge failure: the file goes at
+			// an uptime longer than age that file cannot be removed (sharing violation only; other errors still count). That is not a purge failure: the file goes at
 			// a later purge, after the service has stopped.
-			if firstErr == nil && !errors.Is(err, os.ErrNotExist) && !isCrash {
+			if firstErr == nil && !errors.Is(err, os.ErrNotExist) && !skipCrashErr(isCrash, err) {
 				firstErr = err
 			}
 			continue
@@ -102,4 +103,10 @@ func PurgeOlderThan(dir string, age time.Duration, now time.Time) ([]string, err
 	}
 
 	return removed, firstErr
+}
+
+// skipCrashErr reports whether a failed removal is the one case that is not a purge failure: a crash file
+// that another handle (the running service) holds open.
+func skipCrashErr(isCrash bool, err error) bool {
+	return isCrash && winsys.IsFileInUse(err)
 }
