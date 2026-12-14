@@ -1969,6 +1969,8 @@ var
   FilledFrom: String;   // names of the values files that were read
   PendMac, PendBc, PendPort: String;
   WakeWanted: Integer;  // "NAS Turns On By Itself": 1 Yes, 0 No, -1 not in the file
+  KeyNotFound: String;  // the file name of "Cloud Key File" when that file is not next to setup (P312)
+  KeyFilesFound: Integer; // how many *-aam-key*.json PickKeyFile saw next to setup
 
 function YesNoText(const V: String; var B: Boolean): Boolean;
 begin
@@ -1978,24 +1980,26 @@ begin
   else Result := False;
 end;
 
-procedure ApplyValue(const Lbl, V, BaseDir: String);
+// True when the value was used (a box was filled). The note says when a file had nothing that could be used (P312).
+function ApplyValue(const Lbl, V, BaseDir: String): Boolean;
 var
   Key, F: String;
   B: Boolean;
 begin
+  Result := False;
   if (V = '') or (Copy(V, 1, 1) = '(') or (Length(V) > 300) or HasControlChar(V) then Exit;
   Key := Lowercase(Lbl);
   if Key = 'firm name' then
   begin
-    if Length(V) <= 80 then FirmPage.Values[0] := V;
+    if Length(V) <= 80 then begin FirmPage.Values[0] := V; Result := True; end;
   end
   else if Key = 'cloud storage name' then
   begin
-    if BucketProblem(V) = '' then FirmPage.Values[1] := V;
+    if BucketProblem(V) = '' then begin FirmPage.Values[1] := V; Result := True; end;
   end
   else if Key = 'folder in the cloud storage' then
   begin
-    if PrefixProblem(V) = '' then FirmPage.Values[2] := V;
+    if PrefixProblem(V) = '' then begin FirmPage.Values[2] := V; Result := True; end;
   end
   else if Key = 'cloud key file' then
   begin
@@ -2006,7 +2010,14 @@ begin
     F := AddBackslash(BaseDir) + ExtractFileName(V);
     if KeyProblem(F) <> '' then F := AddBackslash(ExpandConstant('{src}')) + ExtractFileName(V);
     if KeyProblem(F) = '' then KeyPage.Values[0] := F
-    else if ((Pos(':', V) > 0) or (Copy(V, 1, 2) = '\\')) and (KeyProblem(V) = '') then KeyPage.Values[0] := V;
+    else if ((Pos(':', V) > 0) or (Copy(V, 1, 2) = '\\')) and (KeyProblem(V) = '') then KeyPage.Values[0] := V
+    else
+    begin
+      KeyNotFound := ExtractFileName(V);
+      Exit;
+    end;
+    KeyNotFound := '';
+    Result := True;
   end
   else if Key = 'email service' then
   begin
@@ -2014,6 +2025,7 @@ begin
     else if Copy(Lowercase(V), 1, 9) = 'microsoft' then ProviderBox.ItemIndex := 1
     else Exit;
     ProviderChanged(nil);
+    Result := True;
   end
   else if Key = 'email server name' then
   begin
@@ -2024,59 +2036,110 @@ begin
       ProviderBox.ItemIndex := 2;
       ProviderChanged(nil);
       HostEdit.Text := V;
+      Result := True;
       Exit;
     end
     else Exit;
     ProviderChanged(nil);
+    Result := True;
   end
   else if Key = 'email port' then
   begin
-    if ParsePortText(V) > 0 then PendPort := V;
+    if ParsePortText(V) > 0 then begin PendPort := V; Result := True; end;
   end
   else if Key = 'email account' then
   begin
-    if ValidEmail(V) then MailPage.Values[0] := V;
+    if ValidEmail(V) then begin MailPage.Values[0] := V; Result := True; end;
   end
   else if Key = 'sender address' then
   begin
-    if ValidEmail(V) then MailPage.Values[2] := V;
+    if ValidEmail(V) then begin MailPage.Values[2] := V; Result := True; end;
   end
   else if Key = 'alerts go to' then
   begin
-    if FirstBadAddress(V) = '' then RecipPage.Values[0] := V;
+    if FirstBadAddress(V) = '' then begin RecipPage.Values[0] := V; Result := True; end;
   end
   else if Key = 'reports go to' then
   begin
-    if FirstBadAddress(V) = '' then RecipPage.Values[1] := V;
+    if FirstBadAddress(V) = '' then begin RecipPage.Values[1] := V; Result := True; end;
   end
   else if Key = 'nas path' then
   begin
-    if NasPathProblem(V) = '' then NasPage.Values[0] := V;
+    if NasPathProblem(V) = '' then begin NasPage.Values[0] := V; Result := True; end;
   end
   else if Key = 'nas user' then
   begin
-    if not NasUserProblem(V) then NasPage.Values[1] := V;
+    if not NasUserProblem(V) then begin NasPage.Values[1] := V; Result := True; end;
   end
   else if Key = 'nas turns on by itself' then
   begin
     if YesNoText(V, B) then
     begin
       if B then WakeWanted := 1 else WakeWanted := 0;
+      Result := True;
     end;
   end
   else if Key = 'nas mac address' then
   begin
-    if MacProblem(V) = '' then PendMac := V;
+    if MacProblem(V) = '' then begin PendMac := V; Result := True; end;
   end
   else if Key = 'nas broadcast address' then
   begin
-    if BroadcastProblem(V) = '' then PendBc := V;
+    if BroadcastProblem(V) = '' then begin PendBc := V; Result := True; end;
   end
   else if Key = 'nas shuts down after backup' then
   begin
-    if YesNoText(V, B) then NasShutdownBox.Checked := B;
+    if YesNoText(V, B) then begin NasShutdownBox.Checked := B; Result := True; end;
   end;
   // "NAS IP Address", "NAS Password", "App Password" and every unknown label: ignored.
+end;
+
+// Reads the lines of a values file. LoadStringsFromFile reads ANSI and UTF-8 (with or without BOM). A file saved as
+// UTF-16 ("Unicode" in Notepad, or "> file" in Windows PowerShell 5) has a BOM FF FE or FE FF: it is decoded here, so
+// that it is not read as empty lines (P312). A values file is small: more than 64 KB is not a values file.
+function LoadValuesLines(const FileName: String; var Lines: TArrayOfString): Boolean;
+var
+  Raw: AnsiString;
+  T, Cur: String;
+  I, C, N: Integer;
+  BE: Boolean;
+begin
+  Result := False;
+  if not LoadStringFromFile(FileName, Raw) then Exit;
+  if Length(Raw) > 65536 then Exit;
+  if (Length(Raw) < 2) or not (((Ord(Raw[1]) = $FF) and (Ord(Raw[2]) = $FE)) or ((Ord(Raw[1]) = $FE) and (Ord(Raw[2]) = $FF))) then
+  begin
+    Result := LoadStringsFromFile(FileName, Lines);
+    Exit;
+  end;
+  BE := Ord(Raw[1]) = $FE;
+  T := '';
+  I := 3;
+  while I + 1 <= Length(Raw) do
+  begin
+    if BE then C := Ord(Raw[I]) * 256 + Ord(Raw[I + 1]) else C := Ord(Raw[I]) + Ord(Raw[I + 1]) * 256;
+    T := T + Chr(C);
+    I := I + 2;
+  end;
+  N := 0;
+  Cur := '';
+  SetArrayLength(Lines, 0);
+  for I := 1 to Length(T) + 1 do
+  begin
+    if (I > Length(T)) or (T[I] = #10) or (T[I] = #13) then
+    begin
+      // #13#10 is one line end; the end of the text ends the last line only when it has text
+      if (I <= Length(T)) and (T[I] = #10) and (I > 1) and (T[I - 1] = #13) then Continue;
+      if (I > Length(T)) and (Cur = '') then Break;
+      SetArrayLength(Lines, N + 1);
+      Lines[N] := Cur;
+      N := N + 1;
+      Cur := '';
+    end
+    else
+      Cur := Cur + T[I];
+  end;
+  Result := True;
 end;
 
 // Adds "name (title line of the file)" to FilledFrom, so the person sees which client the file was made for
@@ -2084,12 +2147,13 @@ end;
 function ReadValuesFileNote(const FileName, Note: String): Boolean;
 var
   Lines: TArrayOfString;
-  I, Q: Integer;
+  I, Q, Used: Integer;
   Lbl, V, Title: String;
 begin
   Result := False;
   if not FileExists(FileName) then Exit;
-  if not LoadStringsFromFile(FileName, Lines) then Exit;
+  if not LoadValuesLines(FileName, Lines) then Exit;
+  Used := 0;
   PendMac := '';
   PendBc := '';
   PendPort := '';
@@ -2101,7 +2165,7 @@ begin
     begin
       Lbl := Trim(Copy(Lines[I], 1, Q - 1));
       V := Trim(Copy(Lines[I], Q + 1, Length(Lines[I])));
-      ApplyValue(Lbl, V, ExtractFileDir(FileName));
+      if ApplyValue(Lbl, V, ExtractFileDir(FileName)) then Used := Used + 1;
     end;
   end;
   if (PendPort <> '') and (ProviderBox.ItemIndex = 2) then PortBox.Text := PendPort;
@@ -2123,6 +2187,8 @@ begin
   FilledFrom := FilledFrom + ExtractFileName(FileName);
   if Title <> '' then FilledFrom := FilledFrom + ' [' + Title + ']';
   if Note <> '' then FilledFrom := FilledFrom + ' ' + Note;
+  // An empty or broken file must not look as if it filled the boxes.
+  if Used = 0 then FilledFrom := FilledFrom + ' (nothing in it could be used: type the values)';
   Result := True;
 end;
 
@@ -2139,6 +2205,7 @@ var
   Src, One: String;
   N: Integer;
 begin
+  KeyFilesFound := 0;
   if KeyPage.Values[0] <> '' then Exit;
   Src := ExpandConstant('{src}');
   N := 0;
@@ -2156,6 +2223,7 @@ begin
       FindClose(R);
     end;
   end;
+  KeyFilesFound := N;
   if (N = 1) and (KeyProblem(One) = '') then KeyPage.Values[0] := One;
 end;
 
@@ -2172,6 +2240,11 @@ begin
   // The key JSON does not hold the cloud storage name: say where it is (P304, Cloud Setup run on another PC).
   if (KeyFile() <> '') and (CloudBucket() = '') then
     T := T + #13#10 + 'Cloud Storage Name: type it. It is in AAM Cloud values.txt or in the Cloud Setup summary.';
+  // No key file in the box: say why (P312).
+  if (KeyFile() = '') and (KeyFilesFound > 1) then
+    T := T + #13#10 + 'Cloud Key File: ' + IntToStr(KeyFilesFound) + ' key files (*-aam-key*.json) are next to setup. Choose the right one on the key page.'
+  else if (KeyFile() = '') and (KeyNotFound <> '') then
+    T := T + #13#10 + 'Cloud Key File: ' + KeyNotFound + ' is not next to setup. Copy it into the kit folder, next to setup, or choose it on the key page.';
   FillNote.Caption := T;
 end;
 
@@ -2281,7 +2354,8 @@ begin
     'NAS Shuts Down After Backup=' + YesNoOf(NasShutdownBox.Checked) + #13#10 +
     'NAS MAC Address=' + WakeMAC() + #13#10 +
     'NAS Broadcast Address=' + WakeBroadcast() + #13#10;
-  SaveStringToFile(FileName, T, False);
+  // UTF-8, so that a test sees a non-ASCII value as it is (SaveStringToFile alone writes the ANSI code page).
+  SaveStringToFile(FileName, UTF8Encode(T), False);
 end;
 #endif
 
