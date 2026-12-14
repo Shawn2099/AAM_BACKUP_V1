@@ -3,7 +3,7 @@
 {{define "dash-svg"}}<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="{{if eq . "folder"}}M3 6h6l2 2h10v11H3z{{else if eq . "info"}}M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v6M12 7.500v.5{{else if eq . "nas"}}M4 4h16v7H4zM4 13h16v7H4zM7 7.500h2M7 16.500h2{{else if eq . "cloud"}}M7 18H6a4 4 0 0 1-.5-8 6 6 0 0 1 11.600-1A4.500 4.500 0 0 1 17 18M12 20v-8M9 15l3-3 3 3{{else if eq . "down"}}M6 9l6 6 6-6{{else if eq . "load"}}M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14{{else if eq . "open"}}M13 4h7v7M20 4l-9 9M10 5H5v14h14v-5{{else}}M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8 12.500l3 3 5-6{{end}}"/></svg>{{end}}
 {{define "dash-progress"}}<li><strong>{{.Heading}}</strong>{{if .Detail}} <span>{{.Detail}}</span>{{end}}{{if .Max}} <progress value="{{.Value}}" max="{{.Max}}" aria-label="{{.Heading}}"></progress>{{end}}</li>
 {{end}}{{define "dash-rows"}}<ul class="rows">
-{{$many := gt (len .Rows) 1}}{{range .Rows}}<li class="row {{.Colour}}"><span class="row-label">{{.Label}}</span>: <span class="row-text">{{.Text}}</span>{{if .DataAge}}<span class="row-age">{{.DataAge}}</span>{{end}}{{if $many}} {{template "dash-chip" .Chip}}{{end}}</li>
+{{$many := gt (len .Rows) 1}}{{range .Rows}}<li class="row {{.Colour}}"><span class="row-label">{{.Label}}</span>: {{if and $many (eq .Text .Chip.Word)}}{{template "dash-chip" .Chip}}{{if .DataAge}}<span class="row-age">{{.DataAge}}</span>{{end}}{{else}}<span class="row-text">{{.Text}}</span>{{if .DataAge}}<span class="row-age">{{.DataAge}}</span>{{end}}{{if $many}} {{template "dash-chip" .Chip}}{{end}}{{end}}</li>
 {{end}}</ul>
 {{end}}{{define "body"}}
 {{if .Done}}<p class="done" role="status">{{.Done}}</p>
