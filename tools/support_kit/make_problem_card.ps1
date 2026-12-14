@@ -36,6 +36,10 @@ $CloudExtra = @(
 )
 
 $Installer = @(
+    # The first page: the note on the values files (P312)
+    @{ See = 'First page note: AAM Cloud values.txt (nothing in it could be used: type the values)'; Do = 'The file is empty or is not a values file (or it was changed by hand). Copy it again from where AAM Cloud Setup or the NAS file saved it, then press Load Values File... on that page. Or type the values.'; File = 'v2\installer\aam.iss'; Src = 'nothing in it could be used: type the values' },
+    @{ See = 'First page note: Cloud Key File: [name] is not next to setup.'; Do = 'Copy that key file into the kit folder, next to 3 - Install AAM Backup.cmd (not into the NAS folder). Or choose it on the Cloud Key page.'; File = 'v2\installer\aam.iss'; Src = ' is not next to setup. Copy it into the kit folder' },
+    @{ See = 'First page note: Cloud Key File: [n] key files (*-aam-key*.json) are next to setup.'; Do = 'A key of another client may be left in the kit folder. On the Cloud Key page choose the key of this client (its name starts with the firm name). Run CLEAN UP.cmd after the install.'; File = 'v2\installer\aam.iss'; Src = ' key files (*-aam-key*.json) are next to setup.' },
     # Checks Before Install (group preinstall)
     @{ See = 'Checks Before Install: Setup does not run with administrator rights'; Do = 'Close the setup. Right-click 3 - Install AAM Backup.cmd or the setup file, Run as administrator.'; File = 'v2\internal\setup\check.go'; Src = 'Setup does not run with administrator rights' },
     @{ See = 'Checks Before Install: [Windows] is too old for AAM Backup / is not 64-bit'; Do = 'The main server needs Windows Server 2016 or Windows 10 (64-bit) or newer. Stop: tell the office.'; File = 'v2\internal\setup\check.go'; Src = '%s is too old for AAM Backup' },

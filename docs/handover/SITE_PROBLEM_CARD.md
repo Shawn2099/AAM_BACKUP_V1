@@ -111,6 +111,9 @@ The installer shows "Failed." and then the text below, with its own fix. A faile
 
 | You see | Do this |
 |---|---|
+| First page note: AAM Cloud values.txt (nothing in it could be used: type the values) | The file is empty or is not a values file (or it was changed by hand). Copy it again from where AAM Cloud Setup or the NAS file saved it, then press Load Values File... on that page. Or type the values. |
+| First page note: Cloud Key File: [name] is not next to setup. | Copy that key file into the kit folder, next to 3 - Install AAM Backup.cmd (not into the NAS folder). Or choose it on the Cloud Key page. |
+| First page note: Cloud Key File: [n] key files (*-aam-key*.json) are next to setup. | A key of another client may be left in the kit folder. On the Cloud Key page choose the key of this client (its name starts with the firm name). Run CLEAN UP.cmd after the install. |
 | Checks Before Install: Setup does not run with administrator rights | Close the setup. Right-click 3 - Install AAM Backup.cmd or the setup file, Run as administrator. |
 | Checks Before Install: [Windows] is too old for AAM Backup / is not 64-bit | The main server needs Windows Server 2016 or Windows 10 (64-bit) or newer. Stop: tell the office. |
 | Checks Before Install: Only [n] MB free on C: | Make free space on the system drive (500 MB at least, 2 GB is better). Then press Check Again. |
