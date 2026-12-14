@@ -141,9 +141,9 @@ func checkGCSAccess(ctx context.Context, rs *runState) Check {
 		if cfg != nil {
 			bucket = cfg.Cloud.Bucket
 		}
-		return failf("The bucket %s does not exist. Check cloud.bucket in config.toml.", bucket)
+		return failf("The cloud storage %s does not exist. Check cloud.bucket in config.toml.", bucket)
 	case err != nil:
-		return failf("AAM Backup cannot list the folder in the bucket. Check the key, the bucket and the network.")
+		return failf("AAM Backup cannot list the folder in the cloud storage. Check the key, the cloud storage name and the network.")
 	}
 	// #51: doctor predicts the guard. The states the target guard blocks are warned about here, from the same
 	// facts and the same function, so a clean doctor is not followed by a blocked backup.
@@ -151,10 +151,10 @@ func checkGCSAccess(ctx context.Context, rs *runState) Check {
 		return warn
 	}
 	if list.Empty {
-		return passf("the folder in the bucket is empty and has no marker (a new cloud destination)")
+		return passf("the folder in the cloud storage is empty and has no marker (a new cloud destination)")
 	}
 	if !list.MarkerPresent {
-		return passf("the folder in the bucket has data but no marker (AAM Backup did not adopt it yet)")
+		return passf("the folder in the cloud storage has data but no marker (AAM Backup did not adopt it yet)")
 	}
 	adopted, err := rs.adoptedMarkerID(ctx)
 	if err != nil {
@@ -198,11 +198,11 @@ func (rs *runState) predictTargetBlock(ctx context.Context, list ListResult) (Ch
 		return warnf("The marker id is not the same as the adopted id (%s). Check the destination before the next backup.", v.Code), true
 	case faults.CodeDST09:
 		if adopted != "" {
-			return warnf("The folder in the bucket is empty, but AAM Backup used it before (%s). The next backup does not run until a person adopts the destination again.", v.Code), true
+			return warnf("The folder in the cloud storage is empty, but AAM Backup used it before (%s). The next backup does not run until a person adopts the destination again.", v.Code), true
 		}
-		return warnf("The folder in the bucket is empty and has no new-destination marker (%s). The next backup does not run until a person adopts the destination.", v.Code), true
+		return warnf("The folder in the cloud storage is empty and has no new-destination marker (%s). The next backup does not run until a person adopts the destination.", v.Code), true
 	case faults.CodeDST10:
-		return warnf("The folder in the bucket has data but no backup marker (%s). The next backup does not run until a person adopts the destination.", v.Code), true
+		return warnf("The folder in the cloud storage has data but no backup marker (%s). The next backup does not run until a person adopts the destination.", v.Code), true
 	}
 	return warnf("The safety guard stops the next backup (%s)", v.Code), true
 }
@@ -251,7 +251,7 @@ func checkGCSBucketSettings(ctx context.Context, rs *runState) Check {
 	case errors.Is(err, ErrSettingsDenied):
 		return skipf("AAM Backup cannot check this with this key. Check versioning and lifecycle in the Cloud Console.")
 	case err != nil:
-		return warnf("AAM Backup could not read the bucket settings. Check versioning and lifecycle in the Cloud Console.")
+		return warnf("AAM Backup could not read the cloud storage settings. Check versioning and lifecycle in the Cloud Console.")
 	case !s.VersioningOn:
 		return warnf("Object versioning is off. Files can be lost. Turn it on in the Cloud Console.")
 	case s.SoftDeleteDays == 0:
@@ -277,11 +277,11 @@ func checkGCSRole(ctx context.Context, rs *runState) Check {
 	res, err := rs.d.Cloud.RoleProbe(ctx)
 	switch {
 	case errors.Is(err, ErrWriteDenied):
-		return failf("The key cannot write in the folder in the bucket. Check the bucket role of the key in the Cloud Console.")
+		return failf("The key cannot write in the folder in the cloud storage. Check the role of the key on the cloud storage in the Cloud Console.")
 	case err != nil:
 		return failf("The test write did not work. Check the key and the network.")
 	case !res.Deleted:
 		return warnf("AAM Backup wrote the test file %s but could not delete it. Delete it in the Cloud Console.", res.Object)
 	}
-	return passf("the key can write and delete in the folder in the bucket")
+	return passf("the key can write and delete in the folder in the cloud storage")
 }
