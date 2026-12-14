@@ -17,13 +17,22 @@ rem      through these files. It is never a default and it is never printed, log
 rem   3. Makes (or checks) the folder. Only that user (Modify), Administrators and SYSTEM have rights.
 rem   4. Shares the folder. Only that user can change files (share right CHANGE). Everyone has none.
 rem   5. Adds one firewall rule: TCP 445 in, on Private and Domain networks only, never on Public.
-rem Then it shows what to type on the NAS page of AAM Backup Setup.
+rem   6. Optional, only if you answer Y: Wake-on-LAN readiness (steps for the network card and the BIOS,
+rem      Fast startup off), and remote shutdown readiness (the right "Force shutdown from a remote
+rem      system" for the backup user only, and one narrow firewall rule for the main server only).
+rem Then it shows every value to type in AAM Backup Setup: NAS Path, NAS User, NAS Password, the MAC
+rem address and the broadcast address of this PC, and which tick boxes to use. It also saves them
+rem (never the password) in the text file "AAM NAS values.txt" next to the log.
 rem You can run it again at any time. It does not make anything twice.
 rem
+rem Preview mode (changes nothing, no administrator): "NAS - ....cmd" /preview [serverip] [logfile]
+rem   shows the network card, the Wake-on-LAN steps and the value block for a sample user and share.
 rem Test mode (our own tests only):
 rem   "NAS - ....cmd" /selftest user share folder serverip logfile
 rem It asks no questions and does not elevate. For a new user it reads the password from the
 rem environment variable AAM_NAS_SELFTEST_PW. Normal mode has no password parameter.
+rem The optional answers come from AAM_NAS_SELFTEST_WOL, AAM_NAS_SELFTEST_SHUT and AAM_NAS_SELFTEST_FAST
+rem (Y for yes; anything else is no).
 rem =======================================================================
 setlocal EnableExtensions EnableDelayedExpansion
 
@@ -42,6 +51,17 @@ set "F="
 set "IP="
 set "VBS=%TEMP%\aam_nas_user.vbs"
 set "EV=%TEMP%\aam_nas_elevate.vbs"
+set "NETVBS=%~dp0nas_net.vbs"
+set "WANTWOL=N"
+set "WANTSHUT=N"
+set "NMAC="
+set "NIP="
+set "NMASK="
+set "NBC="
+set "NDESC="
+set "NHOW="
+set "SHUTOK=-"
+set "SHUTFW=-"
 
 if /i "%~1"=="/selftest" (
     set "SELFTEST=1"
@@ -50,6 +70,16 @@ if /i "%~1"=="/selftest" (
     set "F=%~4"
     set "IP=%~5"
     if not "%~6"=="" set "LOG=%~6"
+)
+set "PREVIEW=0"
+if /i "%~1"=="/preview" (
+    set "SELFTEST=1"
+    set "PREVIEW=1"
+    set "U=aambackup"
+    set "S=aam_backup"
+    set "IP=%~2"
+    if "%~2"=="" set "IP=LocalSubnet"
+    if not "%~3"=="" set "LOG=%~3"
 )
 (>>"!LOG!" echo Start) 2>nul || set "LOG=%TEMP%\NAS Prepare.log"
 >>"!LOG!" echo ---- Start %DATE% %TIME% on %COMPUTERNAME%. File family !FAMILY!.
@@ -110,6 +140,19 @@ set "NETFIX=Change the network to Private. Windows 10 and 11: Settings, Network 
 if "!FAMILY!"=="CLI78" set "NETFIX=Change the network to Private or Work. Windows 7: Network and Sharing Center, click Public network, choose Work network. Windows 8 and 8.1: PC settings, Network, the connection, turn on Find devices and content."
 if "!FAMILY!"=="SRV08" set "NETFIX=Change the network to Work or Domain. Network and Sharing Center, click Public network, choose Work network. A server in a domain is usually on the Domain network: check that this PC can reach its domain controller."
 if "!FAMILY!"=="SRV12" set "NETFIX=Change the network to Private or Domain. Open PowerShell as administrator and run Get-NetConnectionProfile, then run Set-NetConnectionProfile -InterfaceAlias NAME -NetworkCategory Private with the name from the first command. A server in a domain is usually on the Domain network: check that this PC can reach its domain controller."
+
+rem ---------- preview mode: changes nothing, needs no administrator (our own tests, and a quick look) ----------
+if "!PREVIEW!"=="1" (
+    set "UFULL=%COMPUTERNAME%\!U!"
+    call :setvalues
+    if /i "!AAM_NAS_SELFTEST_WOL!"=="Y" set "WANTWOL=Y"
+    if /i "!AAM_NAS_SELFTEST_SHUT!"=="Y" set "WANTSHUT=Y"
+    call :netinfo
+    if "!WANTWOL!"=="Y" call :wolsteps
+    call :values
+    echo PREVIEW MAC=!NMAC! IP=!NIP! MASK=!NMASK! BCAST=!NBC!
+    goto :end
+)
 
 rem ---------- administrator check, interactive mode ----------
 call :isadmin
@@ -194,6 +237,21 @@ if errorlevel 1 (
 )
 >>"!LOG!" echo User !U!. Share !S!. Folder !F!. Server IP !IP!.
 set "UFULL=%COMPUTERNAME%\!U!"
+call :setvalues
+
+rem ---------- optional questions ----------
+if "!SELFTEST!"=="1" (
+    if /i "!AAM_NAS_SELFTEST_WOL!"=="Y" set "WANTWOL=Y"
+    if /i "!AAM_NAS_SELFTEST_SHUT!"=="Y" set "WANTSHUT=Y"
+) else (
+    echo.
+    echo Two optional questions. If you are not sure, answer N. You can run this file again later.
+    call :askyn "Will AAM Backup turn this NAS on by itself?" N
+    if not errorlevel 1 set "WANTWOL=Y"
+    call :askyn "Will AAM Backup shut this NAS down after its backup?" N
+    if not errorlevel 1 set "WANTSHUT=Y"
+)
+>>"!LOG!" echo Wake-on-LAN readiness !WANTWOL!. Remote shutdown readiness !WANTSHUT!.
 
 rem ---------- checks that change nothing ----------
 set "SHARE_SAME=0"
@@ -379,19 +437,25 @@ if "!FWBAD!"=="0" (
     call :fail "The firewall rule is not as planned." "Delete the rule by hand and run this file again."
 )
 
-rem ---------- 7. Result ----------
+rem ---------- 7. The network card (always: the values need it) ----------
+call :netinfo
+
+rem ---------- 8. Wake-on-LAN readiness (only if you answered Y) ----------
+if "!WANTWOL!"=="Y" call :wolsteps
+
+rem ---------- 9. Remote shutdown readiness (only if you answered Y) ----------
+if "!WANTSHUT!"=="Y" call :shutsteps
+
+rem ---------- 10. Result ----------
 :result
 echo.
 if not "!FAILS!"=="0" (
     echo Not finished: !FAILS! step^(s^) failed. Read the fix lines above. Then run this file again. It is safe to run it again.
     goto :end
 )
-echo Done. Type this in AAM Backup Setup, on the NAS page:
-echo   NAS Path:      \\%COMPUTERNAME%\!S!
-echo   NAS User:      !UFULL!
-echo   NAS Password:  the password you typed
-echo Then press Test NAS.
->>"!LOG!" echo NAS Path \\%COMPUTERNAME%\!S!  NAS User !UFULL!  NAS Password: not logged.
+echo Done.
+call :values
+>>"!LOG!" echo NAS Path \\%COMPUTERNAME%\!S!  NAS User !UFULL!  NAS Password: not logged. MAC !NMAC!  Broadcast !NBC!.
 goto :end
 
 :end
@@ -557,4 +621,265 @@ exit /b 0
 >>"!VBS!" echo u.SetInfo
 >>"!VBS!" echo If Err.Number ^<^> 0 Then WScript.Echo "ERROR" : WScript.Quit 4
 >>"!VBS!" echo If (u.UserFlags And 65536) = 65536 Then WScript.Echo "NEVEREXPIRES=YES"
+exit /b 0
+
+rem ---------- network card, Wake-on-LAN, remote shutdown, values ----------
+:netinfo
+rem Finds the network card of this PC that has the IP address the main server uses (same network as the
+rem main server if its IP was given, else the card with the default gateway). Sets NMAC NIP NMASK NBC NDESC NHOW.
+if "!SELFTEST!"=="1" if "!AAM_NAS_SELFTEST_NONET!"=="1" set "NETVBS=%TEMP%\aam_nas_does_not_exist.vbs"
+if not exist "!NETVBS!" (
+    call :note "The file nas_net.vbs is not next to this file, or it does not run. The MAC address and the broadcast address are not found. Copy the whole nas folder to the NAS PC and run this file again."
+    goto :netfallback
+)
+set "SRVARG="
+if /i not "!IP!"=="LocalSubnet" set "SRVARG=!IP!"
+cscript //nologo "!NETVBS!" pick !SRVARG! > "%TEMP%\aam_nas_pick.txt" 2>nul
+for /f "usebackq tokens=1,* delims==" %%a in ("%TEMP%\aam_nas_pick.txt") do (
+    if "%%a"=="MAC" set "NMAC=%%b"
+    if "%%a"=="IP" set "NIP=%%b"
+    if "%%a"=="MASK" set "NMASK=%%b"
+    if "%%a"=="BCAST" set "NBC=%%b"
+    if "%%a"=="DESC" set "NDESC=%%b"
+    if "%%a"=="HOW" set "NHOW=%%b"
+)
+del "%TEMP%\aam_nas_pick.txt" >nul 2>&1
+if "!NMAC!"=="" (
+    call :note "No network card with an IPv4 address was found by the helper."
+    goto :netfallback
+)
+set "NHOWTXT=the first card with an address. Check that this is the card the main server reaches."
+if "!NHOW!"=="gateway" set "NHOWTXT=the card with the default gateway."
+if "!NHOW!"=="subnet" set "NHOWTXT=the card in the same network as the main server."
+call :ok "Network card of this PC: !NDESC!. IP !NIP!, mask !NMASK!, MAC !NMAC!, broadcast !NBC!. Chosen because it is !NHOWTXT!"
+exit /b 0
+:netfallback
+echo Find the values by hand. The next lines list every card of this PC. Use the card that has the IP address the main server uses.
+getmac /v /fo csv 2>nul
+ipconfig /all 2>nul | findstr /i /c:"adapter" /c:"Physical" /c:"IPv4" /c:"Subnet" /c:"Gateway"
+echo The broadcast address: write the IP address of the card and change each number to 255 where the mask has 0. For the mask 255.255.255.0, only the last number changes to 255.
+exit /b 0
+
+:wolsteps
+echo.
+echo --- Wake-on-LAN readiness: do these steps on this PC (the NAS) ---
+echo The file cannot change the settings of the network card driver or the BIOS. You do it by hand.
+if not "!NDESC!"=="" echo The network card to set: !NDESC!   MAC !NMAC!
+echo 1. Network card. Press the Windows key and R, type devmgmt.msc, press Enter. Open Network adapters,
+echo    double-click the card. On the Power Management tab tick "Allow this device to wake the computer"
+echo    and tick "Only allow a magic packet to wake the computer". On the Advanced tab set
+echo    "Wake on Magic Packet" to Enabled. If you see "Shutdown Wake-On-Lan", set it to Enabled too.
+echo 2. BIOS or UEFI. Restart this PC and open the BIOS setup. Turn on "Wake on LAN" (also named
+echo    "Power On By PCI-E" or "Wake on PCI-E"). Turn off "ErP", "EuP" or "Deep Sleep" if you see them:
+echo    they cut the power to the network card when the PC is off.
+echo 3. Use a network cable, not Wi-Fi, and keep the cable in a switch or router that is on.
+echo 4. Fast startup (Windows 8 and later) stops the wake from a full shutdown. It must be off.
+call :readhb
+if "!HB!"=="" (
+    call :note "This Windows version has no Fast startup. Nothing to turn off."
+) else if "!HB!"=="0x0" (
+    call :ok "Fast startup is already off."
+) else (
+    set "DOFAST=N"
+    if "!SELFTEST!"=="1" (
+        if /i "!AAM_NAS_SELFTEST_FAST!"=="Y" set "DOFAST=Y"
+    ) else (
+        call :askyn "Fast startup is on. Turn it off now? The file sets the registry value HiberbootEnabled to 0. Hibernate stays as it is." Y
+        if not errorlevel 1 set "DOFAST=Y"
+    )
+    if "!DOFAST!"=="Y" (
+        reg add "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power" /v HiberbootEnabled /t REG_DWORD /d 0 /f >nul 2>&1
+        call :readhb
+        if "!HB!"=="0x0" (call :ok "Fast startup is off now.") else call :fail "Fast startup could not be turned off." "Do it by hand: Control Panel, Power Options, Choose what the power buttons do, Change settings that are currently unavailable, clear Turn on fast startup. Or run powercfg /h off in a command window as administrator. A group policy can also force it on."
+    ) else (
+        call :note "Fast startup stays on. To turn it off by hand: Control Panel, Power Options, Choose what the power buttons do, Change settings that are currently unavailable, clear Turn on fast startup. Or run powercfg /h off as administrator."
+    )
+)
+if not "!NDESC!"=="" (
+    powercfg /devicequery wake_armed > "%TEMP%\aam_nas_wake.txt" 2>nul
+    if not errorlevel 1 (
+        "%SystemRoot%\System32\find.exe" /i "!NDESC!" "%TEMP%\aam_nas_wake.txt" >nul
+        if errorlevel 1 (call :note "Windows does not list this card as allowed to wake the PC. Do step 1.") else call :ok "Windows lists this card as allowed to wake the PC."
+    )
+    del "%TEMP%\aam_nas_wake.txt" >nul 2>&1
+)
+echo 5. Test: turn this PC off fully. On the main server, in AAM Backup Setup, press Test Wake-Up.
+exit /b 0
+
+:readhb
+set "HB="
+for /f "tokens=3" %%a in ('reg query "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power" /v HiberbootEnabled 2^>nul ^| "%SystemRoot%\System32\find.exe" "HiberbootEnabled"') do set "HB=%%a"
+exit /b 0
+
+:shutsteps
+echo.
+echo --- Remote shutdown readiness ---
+echo AAM Backup runs shutdown.exe /m \\%COMPUTERNAME% /s /t 60 /f on the main server. It uses the NAS User
+echo and the password you type in AAM Backup Setup. This PC accepts it only if that user has the user
+echo right "Force shutdown from a remote system". This file gives that one right to !UFULL!. It
+echo gives no other right and does not make the user an administrator.
+set "USID="
+cscript //nologo "!NETVBS!" sid "!U!" > "%TEMP%\aam_nas_sid.txt" 2>nul
+for /f "usebackq tokens=1,* delims==" %%a in ("%TEMP%\aam_nas_sid.txt") do if "%%a"=="SID" set "USID=%%b"
+del "%TEMP%\aam_nas_sid.txt" >nul 2>&1
+if "!USID!"=="" (
+    call :fail "The SID of the user !U! was not found." "Check that the user exists and that nas_net.vbs is next to this file. Then run this file again."
+    exit /b 0
+)
+set "ISADM=NO"
+cscript //nologo "!NETVBS!" ingroup "!U!" 2>nul | "%SystemRoot%\System32\find.exe" "ADMIN=YES" >nul
+if not errorlevel 1 set "ISADM=YES"
+if "!ISADM!"=="YES" (
+    call :note "The user !U! is a member of Administrators on this PC. This file did not do that. An administrator can be used for remote shutdown, but a normal user is safer: remove the user from Administrators if you can."
+) else (
+    call :ok "The user !U! is not an administrator."
+)
+set "SECEXP=%TEMP%\aam_nas_sec_exp.inf"
+set "SECINF=%TEMP%\aam_nas_sec_set.inf"
+set "SECDB=%TEMP%\aam_nas_sec.sdb"
+set "SECTXT=%TEMP%\aam_nas_sec.txt"
+secedit /export /cfg "!SECEXP!" /areas USER_RIGHTS >nul 2>&1
+if errorlevel 1 (
+    call :fail "The user rights of this PC could not be read (secedit /export)." "Run this file as administrator. If it fails again, give the right by hand: Local Security Policy, Local Policies, User Rights Assignment, Force shutdown from a remote system, add !UFULL!."
+    goto :shutclean
+)
+cscript //nologo "!NETVBS!" privinf "!SECEXP!" "!SECINF!" !USID! > "!SECTXT!" 2>nul
+"%SystemRoot%\System32\find.exe" "HAD=YES" "!SECTXT!" >nul
+if not errorlevel 1 (
+    call :ok "!UFULL! already has the right Force shutdown from a remote system."
+    set "SHUTOK=1"
+    goto :shutfw
+)
+"%SystemRoot%\System32\find.exe" "HAD=NO" "!SECTXT!" >nul
+if errorlevel 1 (
+    call :fail "The user right list could not be built." "Give the right by hand: Local Security Policy, Local Policies, User Rights Assignment, Force shutdown from a remote system, add !UFULL!."
+    goto :shutclean
+)
+secedit /configure /db "!SECDB!" /cfg "!SECINF!" /areas USER_RIGHTS /quiet >nul 2>&1
+secedit /export /cfg "!SECEXP!" /areas USER_RIGHTS >nul 2>&1
+cscript //nologo "!NETVBS!" privinf "!SECEXP!" "!SECINF!" !USID! > "!SECTXT!" 2>nul
+"%SystemRoot%\System32\find.exe" "HAD=YES" "!SECTXT!" >nul
+if errorlevel 1 (
+    call :fail "The right Force shutdown from a remote system was not set." "Give the right by hand: Local Security Policy, Local Policies, User Rights Assignment, Force shutdown from a remote system, add !UFULL!. On a PC in a domain, a group policy can override a local setting: ask the domain administrator."
+    goto :shutclean
+)
+call :ok "!UFULL! has the right Force shutdown from a remote system now. Only this one right was changed."
+set "SHUTOK=1"
+:shutfw
+rem The shutdown call is an RPC call to the program wininit.exe. Windows has the rule group Remote Shutdown for it:
+rem the RPC endpoint mapper (TCP 135) and the RPC ports. Same narrow scope as the SMB rule: Private and Domain only.
+set "RULE2=AAM Backup NAS Shutdown RPC-EP-In"
+set "RULE3=AAM Backup NAS Shutdown RPC-In"
+netsh advfirewall firewall delete rule name="!RULE2!" >nul 2>&1
+netsh advfirewall firewall delete rule name="!RULE3!" >nul 2>&1
+netsh advfirewall firewall add rule name="!RULE2!" dir=in action=allow protocol=TCP localport=RPC-EPMap program="%SystemRoot%\System32\wininit.exe" profile=private,domain remoteip=!IP! enable=yes >nul 2>&1
+set "FW2=!errorlevel!"
+netsh advfirewall firewall add rule name="!RULE3!" dir=in action=allow protocol=TCP localport=RPC program="%SystemRoot%\System32\wininit.exe" profile=private,domain remoteip=!IP! enable=yes >nul 2>&1
+set "FW3=!errorlevel!"
+if not "!FW2!!FW3!"=="00" (
+    netsh advfirewall firewall delete rule name="!RULE2!" >nul 2>&1
+    netsh advfirewall firewall delete rule name="!RULE3!" >nul 2>&1
+    call :fail "The firewall rules for remote shutdown could not be made." "Open Windows Firewall with Advanced Security, Inbound Rules, and turn on the two rules of the group Remote Shutdown. Set their scope to the main server IP address and their profile to Private and Domain only."
+    goto :shutclean
+)
+set "FWBAD=0"
+for %%r in ("!RULE2!" "!RULE3!") do (
+    netsh advfirewall firewall show rule name=%%r verbose > "%TEMP%\aam_nas_fw2.txt" 2>&1
+    "%SystemRoot%\System32\find.exe" /i "Public" "%TEMP%\aam_nas_fw2.txt" >nul
+    if not errorlevel 1 set "FWBAD=1"
+    "%SystemRoot%\System32\find.exe" /i "Private" "%TEMP%\aam_nas_fw2.txt" >nul
+    if errorlevel 1 set "FWBAD=1"
+)
+del "%TEMP%\aam_nas_fw2.txt" >nul 2>&1
+if "!FWBAD!"=="1" (
+    call :fail "The firewall rules for remote shutdown are not as planned." "Delete the rules !RULE2! and !RULE3! by hand and run this file again."
+) else (
+    set "SHUTFW=1"
+    call :ok "Firewall rules for remote shutdown: wininit.exe, RPC endpoint mapper and RPC ports, for !IP!, on Private and Domain networks only (not Public)."
+)
+call :note "The remote UAC filter (LocalAccountTokenFilterPolicy) changes only the token of administrator accounts. This user is a normal user, so the filter does not touch this right. Not tested on every Windows version."
+call :note "On a PC in a domain, a group policy that sets Force shutdown from a remote system replaces this local setting. If the shutdown test fails with Access denied, ask the domain administrator to give !UFULL! that right in the policy."
+:shutclean
+del "!SECEXP!" "!SECINF!" "!SECDB!" "!SECTXT!" >nul 2>&1
+exit /b 0
+
+:setvalues
+rem The values file goes in the folder of the file that was double-clicked (the NAS folder of the kit).
+rem If that folder is read-only (a write-protected pen drive), it goes on the Desktop, then in TEMP.
+rem Test mode: the folder of the log, so tests do not write into the kit.
+set "VDIR=!TOPDIR!"
+if "!SELFTEST!"=="1" for %%l in ("!LOG!") do set "VDIR=%%~dpl"
+set "VFALL=0"
+(>"!VDIR!aam_nas_w.tmp" echo x) 2>nul || set "VFALL=1"
+if "!VFALL!"=="1" (
+    set "VDIR=%USERPROFILE%\Desktop\"
+    (>"!VDIR!aam_nas_w.tmp" echo x) 2>nul || set "VDIR=%TEMP%\"
+)
+del "!VDIR!aam_nas_w.tmp" >nul 2>&1
+set "VALUES=!VDIR!AAM NAS values.txt"
+exit /b 0
+
+:out
+rem Prints one line and appends it to the values file. Never used for a password.
+set "_L=%~1"
+echo(!_L!
+>>"!VALUES!" echo(!_L!
+exit /b 0
+
+:say
+rem Prints one line on the screen only.
+set "_L=%~1"
+echo(!_L!
+exit /b 0
+
+:values
+set "YNW=No"
+if "!WANTWOL!"=="Y" set "YNW=Yes"
+set "YNS=No"
+if "!WANTSHUT!"=="Y" set "YNS=Yes"
+call :say ""
+call :say "=== Type these in the AAM Backup installer ==="
+call :say "(The installer can read the same lines from the file AAM NAS values.txt.)"
+set "_L=AAM NAS values (made %DATE% %TIME% on %COMPUTERNAME%)"
+echo(!_L!
+>"!VALUES!" echo(!_L!
+if errorlevel 1 (
+    call :fail "The values file could not be written: !VALUES!" "Copy the values from this window by hand."
+    exit /b 0
+)
+call :out "NAS Path: \\%COMPUTERNAME%\!S!"
+call :out "NAS User: !UFULL!"
+call :out "NAS Password: (type the password you chose. It is not saved here.)"
+call :out "NAS Turns On By Itself: !YNW!"
+if not "!NMAC!"=="" call :out "NAS MAC Address: !NMAC!"
+if not "!NBC!"=="" call :out "NAS Broadcast Address: !NBC!"
+if not "!NIP!"=="" call :out "NAS IP Address: !NIP!"
+call :out "NAS Shuts Down After Backup: !YNS!"
+call :say ""
+if "!NMAC!"=="" call :say "The MAC address and the broadcast address are not in the list: the network card was not found. Read them in the list above (Physical Address of the card) and type them by hand."
+call :say "In the installer, page NAS (Optional): NAS Path, NAS User, NAS Password."
+if "!WANTSHUT!"=="Y" (
+    call :say "  Tick the box 'Shut The NAS Down After Its Backup' (you answered Y)."
+) else (
+    call :say "  Leave the box 'Shut The NAS Down After Its Backup' clear (you answered N)."
+)
+if "!WANTWOL!"=="Y" (
+    call :say "In the installer, page NAS Wake-Up (Optional): type NAS MAC Address and Broadcast Address (you answered Y). Do the card and BIOS steps above first."
+) else (
+    call :say "In the installer, page NAS Wake-Up (Optional): leave both empty (you answered N). Type them only if you set up Wake-on-LAN later."
+)
+if "!WANTSHUT!"=="Y" (
+    call :say "  The box 'Shut Down The NAS Now To Do This Test': tick it only to test the shutdown. The NAS turns off. It works only if 'Shut The NAS Down After Its Backup' is ticked."
+) else (
+    call :say "  The box 'Shut Down The NAS Now To Do This Test': do not tick it."
+)
+if not "!NIP!"=="" call :say "AAM Backup has no field for the NAS IP. If the main server cannot find this PC by its name, type the IP in NAS Path instead of the name: \\!NIP!\!S!"
+call :say "Then press Test NAS, and Test Wake-Up or Test Shutdown if you use them."
+if "!VDIR!"=="!TOPDIR!" (
+    call :say "The values file is saved here: !VALUES!"
+) else if not "!SELFTEST!"=="1" (
+    call :say "The folder of this file is read-only. The values file went to: !VALUES!"
+    call :say "Copy it back to the NAS folder of the kit."
+)
+call :say "Bring AAM NAS values.txt back to the kit folder on the main server, in the NAS folder."
 exit /b 0
