@@ -185,6 +185,13 @@ func (s *Sink) FailNext(n int, code int, text string) {
 	s.FailCommand(cmd, n, code, text)
 }
 
+// ClearFails drops every scripted failure that is left: the mail server is well again.
+func (s *Sink) ClearFails() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fails = nil
+}
+
 // FailCommand scripts the next n occurrences of cmd ("AUTH", "MAIL", "RCPT", "DATA") to reply with code and text.
 func (s *Sink) FailCommand(cmd string, n int, code int, text string) {
 	if n <= 0 {

@@ -33,6 +33,9 @@ type composeSeams struct {
 	// mono is the running-time clock of the clock watcher (nil = this process's monotonic clock). A lab
 	// service passes lab.MonoFunc() through Options.Mono, paired with lab.NowFunc() (H2).
 	mono func() time.Duration
+	// sleep replaces the runner's waits between the connection tries of a NAS backup (nil = real time). A test
+	// passes a sleep that moves its fake clock.
+	sleep func(ctx context.Context, d time.Duration) error
 }
 
 // maintSourceFS is the production maint.MaintSourceFS: it creates FY folders with the source package

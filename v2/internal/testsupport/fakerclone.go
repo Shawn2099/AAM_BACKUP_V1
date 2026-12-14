@@ -39,6 +39,14 @@ type Rule struct {
 	Hang        bool             `json:"hang"`
 	WriteFiles  []FileSpec       `json:"write_files"`
 	DeleteFiles []string         `json:"delete_files"`
+	// IfExists and IfMissing make the rule match only while the file exists (or is missing): the state of a fake
+	// destination, for example its marker file.
+	IfExists  string `json:"if_exists"`
+	IfMissing string `json:"if_missing"`
+	// CopyArg1To copies the file named by the first argument after the command to this path (a fake copyto).
+	CopyArg1To string `json:"copy_arg1_to"`
+	// StdoutFile is written to stdout after Stdout.
+	StdoutFile string `json:"stdout_file"`
 }
 
 // Script is an ordered list of fakerclone rules.

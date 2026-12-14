@@ -58,6 +58,17 @@ func main() {
 	if rule.Stdout != "" {
 		_, _ = os.Stdout.WriteString(rule.Stdout)
 	}
+	if rule.StdoutFile != "" {
+		if b, err := os.ReadFile(rule.StdoutFile); err == nil {
+			_, _ = os.Stdout.Write(b)
+		}
+	}
+	if rule.CopyArg1To != "" && len(args) > 1 {
+		if b, err := os.ReadFile(args[1]); err == nil {
+			_ = os.MkdirAll(filepath.Dir(rule.CopyArg1To), 0o750)
+			_ = os.WriteFile(rule.CopyArg1To, b, 0o644)
+		}
+	}
 	if rule.Stderr != "" {
 		_, _ = os.Stderr.WriteString(rule.Stderr)
 	}
