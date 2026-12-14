@@ -100,7 +100,7 @@ New test `TestSiteFlowKitFilesNotNeededAfterInstall` (v2/internal/setup/site_flo
 ## How to run it again
 
 1. `tools\build.ps1 -Version <v>`; ISCC `/DPrefillTest=1 /DMyAppVersion=<v> /DDistDir=<repo>\dist /O%TEMP%\aam_reh /FAAMBackupSetup-<v>`.
-2. `tools\support_kit\build_kit.ps1 -Version <v> -SetupExe %TEMP%\aam_reh\AAMBackupSetup-<v>.exe -OAuthClient <dummy JSON in TEMP> -OutRoot %TEMP%\aam_reh\out -NoZip -AllowDummy`.
+2. `tools\support_kit\build_kit.ps1 -Version <v> -SetupExe %TEMP%\aam_reh\AAMBackupSetup-<v>.exe -OAuthClient <dummy JSON in TEMP> -OutRoot %TEMP%\aam_reh\out -NoZip -AllowDummy`. (Since P309 there is no OAuth client: use `-TestGcloudDir <dir>` from `tools\support_kit\make_fake_gcloud.ps1` instead of `-OAuthClient` and `-AllowDummy`.)
 3. Cloud values: in `tools\cloudsetup`, `AAM_REHEARSAL_OUT=%TEMP%\aam_reh\src` and `go test -run TestRehearsalValuesFile -v .`
 4. NAS values: `"NAS - Windows 10 and 11.cmd" /preview LocalSubnet "<folder in TEMP>\NAS Prepare.log"` (with `AAM_NAS_SELFTEST_WOL=Y` and `AAM_NAS_SELFTEST_SHUT=Y`); the values file is next to the log.
 5. `tools\site_rehearsal\rehearse_prefill.ps1 -NasValues <that file> [-Version <v>]`: the scenario dumps.

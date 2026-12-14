@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -376,6 +378,21 @@ func TestStaleSessionsAreCleanedAtStart(t *testing.T) {
 	os.WriteFile(filepath.Join(stale, "credentials.db"), []byte("x"), 0o600)
 	other := filepath.Join(tmp, "not-ours")
 	os.MkdirAll(other, 0o700)
+	// A folder of a run that still runs (another window): kept. A folder whose run has ended: cleaned.
+	live := exec.Command(os.Args[0], "-test.run=^$")
+	live.Env = append(os.Environ(), "AAM_TEST_SLEEP=1")
+	if err := live.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer live.Process.Kill()
+	busy := filepath.Join(tmp, SessionPrefix+"busy")
+	os.MkdirAll(busy, 0o700)
+	os.WriteFile(filepath.Join(busy, ownerFile), []byte(strconv.Itoa(live.Process.Pid)), 0o600)
+	ended := exec.Command(os.Args[0], "-test.run=^$")
+	if err := ended.Run(); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(stale, ownerFile), []byte(strconv.Itoa(ended.ProcessState.Pid())), 0o600)
 	lines := CleanStaleSessions(func(cfg string) *Gcloud {
 		return &Gcloud{Exe: f.G.Exe, Root: f.dir, Config: cfg, Log: f.G.Log, ExtraEnv: f.G.ExtraEnv}
 	}, f.G.Log, "")
@@ -384,6 +401,9 @@ func TestStaleSessionsAreCleanedAtStart(t *testing.T) {
 	}
 	if _, err := os.Stat(other); err != nil {
 		t.Errorf("a folder that is not ours was touched")
+	}
+	if _, err := os.Stat(busy); err != nil {
+		t.Errorf("the folder of a run that still runs was cleaned")
 	}
 	calls := f.calls()
 	if len(calls) != 1 || strings.Join(calls[0].Args, " ") != "auth revoke --all" || calls[0].Env["CLOUDSDK_CONFIG"] != stale {

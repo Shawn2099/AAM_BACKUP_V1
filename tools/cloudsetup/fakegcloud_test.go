@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 const fakeEnv = "AAM_FAKE_GCLOUD_DIR"
@@ -23,6 +24,10 @@ const fakeEnv = "AAM_FAKE_GCLOUD_DIR"
 func TestMain(m *testing.M) {
 	if d := os.Getenv(fakeEnv); d != "" {
 		os.Exit(fakeGcloud(d, os.Args[1:]))
+	}
+	if os.Getenv("AAM_TEST_SLEEP") != "" { // a process that runs until it is killed (stale-session test)
+		time.Sleep(2 * time.Minute)
+		os.Exit(0)
 	}
 	os.Exit(m.Run())
 }

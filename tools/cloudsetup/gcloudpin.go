@@ -257,6 +257,7 @@ func RunGcloudVersion(root string) (string, error) {
 		return "", err
 	}
 	defer removeAllRetry(dir)
+	markOwner(dir)
 	g := NewGcloud(root, dir, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()

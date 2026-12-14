@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -32,7 +33,26 @@ func NewSession(root string, log *Log) (*Session, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot make the gcloud settings folder in the temp folder: %w", err)
 	}
+	markOwner(dir)
 	return &Session{G: NewGcloud(root, dir, log), Dir: dir}, nil
+}
+
+// ownerFile holds the process id of the run that uses a gcloud settings folder, so that a second Cloud Setup window
+// (or a running CHECK THIS KIT) never cleans up a folder that is still in use.
+const ownerFile = "aam-owner-pid.txt"
+
+func markOwner(dir string) {
+	_ = os.WriteFile(filepath.Join(dir, ownerFile), []byte(strconv.Itoa(os.Getpid())), 0o600)
+}
+
+// inUse says whether the run that made the folder still runs. A folder without the file is from a killed run.
+func inUse(dir string) bool {
+	b, err := os.ReadFile(filepath.Join(dir, ownerFile))
+	if err != nil {
+		return false
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	return err == nil && pid != os.Getpid() && processAlive(pid)
 }
 
 // Login runs gcloud auth login. gcloud opens the sign-in page itself, with the browser in Gcloud.Browser (a private
@@ -121,6 +141,9 @@ func CleanStaleSessions(newG func(cfg string) *Gcloud, log *Log, keep string) []
 		}
 		if fi, err := os.Stat(d); err != nil || !fi.IsDir() {
 			continue
+		}
+		if inUse(d) {
+			continue // another Cloud Setup window or a CHECK THIS KIT that still runs
 		}
 		lines = append(lines, "An earlier run left a gcloud settings folder: "+d+". It is cleaned up now.")
 		lines = append(lines, closeConfig(newG(d), d)...)

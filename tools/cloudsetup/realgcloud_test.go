@@ -4,9 +4,9 @@ package main
 // AAM_TEST_GCLOUD names an unpacked gcloud folder (for example the gcloud folder of a built kit):
 //   $env:AAM_TEST_GCLOUD = "<kit>\gcloud"; go test -run TestRealGcloud -v .
 // It proves: the version is the pinned one; "gcloud version" and "gcloud config list" run with the private configuration
-// folder of a session; the configuration has prompts, usage reporting and the survey off; and nothing is written outside
-// that folder: not in the gcloud folder itself, not in %APPDATA%\gcloud, not in the user profile, not at the top of
-// TEMP (apart from the session folder, which Close deletes).
+// folder of a session; gcloud reads prompts, usage reporting, the survey and the update check as off (config get); and
+// nothing is written outside that folder: not in the gcloud folder itself, not in %APPDATA%\gcloud, not at the top of
+// %APPDATA%, %LOCALAPPDATA%, the user profile or TEMP (apart from the session folder, which Close deletes).
 
 import (
 	"bytes"
@@ -86,6 +86,8 @@ func TestRealGcloudRunsIsolated(t *testing.T) {
 	_, profErr := os.Stat(profileG)
 	beforeTree := snapTree(t, root)
 	beforeProfile := snapTop(t, os.Getenv("USERPROFILE"))
+	beforeAppData := snapTop(t, os.Getenv("APPDATA"))
+	beforeLocal := snapTop(t, os.Getenv("LOCALAPPDATA"))
 	beforeTemp := snapTop(t, os.TempDir())
 
 	var logBuf bytes.Buffer
@@ -103,15 +105,15 @@ func TestRealGcloudRunsIsolated(t *testing.T) {
 	if !strings.Contains(string(out), `"Google Cloud SDK": "`+GcloudPin().Version+`"`) {
 		t.Errorf("gcloud version is not the pinned %s: %s", GcloudPin().Version, out)
 	}
-	cfg, err := s.G.Run(ctx, []string{"config", "list", "--all", "--format=json"}, RunOpt{})
-	if err != nil {
+	if _, err := s.G.Run(ctx, []string{"config", "list", "--format=json"}, RunOpt{}); err != nil {
 		t.Fatalf("gcloud config list: %v", err)
 	}
-	c := string(cfg)
-	// The environment settings must show as gcloud's own settings.
-	for _, want := range []string{"disable_usage_reporting", "disable_prompts"} {
-		if !strings.Contains(c, want) {
-			t.Errorf("config list has no %s: %s", want, c)
+	// gcloud itself must see prompts, usage reporting and the survey as off (from the environment of the session).
+	for _, prop := range []string{"core/disable_prompts", "core/disable_usage_reporting", "survey/disable_prompts", "component_manager/disable_update_check"} {
+		v, err := s.G.Run(ctx, []string{"config", "get", prop}, RunOpt{})
+		got := strings.ToLower(strings.TrimSpace(string(v)))
+		if err != nil || (got != "true" && got != "1") {
+			t.Errorf("gcloud config get %s = %q (%v), want true", prop, got, err)
 		}
 	}
 	acct, _ := s.G.Run(ctx, []string{"config", "get", "account"}, RunOpt{})
@@ -138,6 +140,12 @@ func TestRealGcloudRunsIsolated(t *testing.T) {
 	}
 	if d := diffKeys(beforeProfile, snapTop(t, os.Getenv("USERPROFILE"))); len(d) > 0 {
 		t.Errorf("new names at the top of the user profile: %v", d)
+	}
+	if d := diffKeys(beforeAppData, snapTop(t, os.Getenv("APPDATA"))); len(d) > 0 {
+		t.Errorf("new names at the top of %%APPDATA%%: %v", d)
+	}
+	if d := diffKeys(beforeLocal, snapTop(t, os.Getenv("LOCALAPPDATA"))); len(d) > 0 {
+		t.Errorf("new names at the top of %%LOCALAPPDATA%%: %v", d)
 	}
 	var newTemp []string
 	for k := range snapTop(t, os.TempDir()) {
