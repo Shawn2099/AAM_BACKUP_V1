@@ -444,7 +444,7 @@ if (-not $isAdmin) {
         if ($hbBefore -eq 1) { Check "Fast startup was turned off" ((Get-ItemProperty $hbKey).HiberbootEnabled -eq 0) "" }
         Check "Output has no password" (-not $r.Text.Contains($pw)) "password printed"
         Check "Log has no password" (-not ([IO.File]::ReadAllText($log)).Contains($pw)) "password logged"
-        Check "Output shows the installer values" ($r.Text.Contains("\\$comp\aamnastest$") -and $r.Text.Contains("$comp\aamnastest") -and $r.Text.Contains("the password you typed")) $r.Text
+        Check "Output shows the installer values" ($r.Text.Contains("\\$comp\aamnastest$") -and $r.Text.Contains("$comp\aamnastest") -and $r.Text.Contains("type the password you chose")) $r.Text
 
         $ue = [ADSI]("WinNT://$comp/$u,user")
         $fl = [int]$ue.UserFlags.Value
