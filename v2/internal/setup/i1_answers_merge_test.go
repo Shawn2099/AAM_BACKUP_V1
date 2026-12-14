@@ -108,6 +108,13 @@ func TestI1_ApplyTable(t *testing.T) {
 			c.NightWindow = config.WindowConfig{Start: "23:30", End: "07:00"}
 			c.Notifications.TimeLimitNights = 5
 		}, ""},
+		{"backup times (P291)", `{"cloud_schedule":"daily 22:30","cloud_max_hours":8,"nas_schedule":"daily 22:00","nas_max_hours":2,"weekly_report":false,"monthly_report":false}`,
+			func(c *config.Config) {
+				c.Cloud.Schedule, c.Cloud.MaxHours = "daily 22:30", 8
+				c.NAS.Schedule, c.NAS.MaxHours = "daily 22:00", 2
+				c.Jobs.WeeklyReport, c.Jobs.MonthlyReport = false, false
+			}, ""},
+		{"reports null keeps", `{"weekly_report":null,"monthly_report":null}`, func(*config.Config) {}, ""},
 		{"port 465 and own sender", `{"smtp_host":"mail.example.test","smtp_port":465,"sender":"backup@example.test"}`, func(c *config.Config) {
 			c.Notifications.SMTPHost, c.Notifications.SMTPPort, c.Notifications.Sender = "mail.example.test", 465, "backup@example.test"
 		}, ""},
@@ -578,5 +585,34 @@ func TestI1_ModeSwitchAfter203Upgrade(t *testing.T) {
 	if res.Exit != 1 || !strings.Contains(res.Report, "source_mode: failed (Someone changed the source layout") ||
 		!strings.Contains(res.Report, `Set source_mode to "whole_drive" again`) {
 		t.Fatalf("exit %d:\n%s", res.Exit, res.Report)
+	}
+}
+
+// TestP291_DefaultTimesChangeNothing: the wizard's Backup Times page writes a key only when its value is not the
+// program's default, and an explicit default gives the same config as a missing key (a first install with the
+// default values gives the same config.toml as before the page existed).
+func TestP291_DefaultTimesChangeNothing(t *testing.T) {
+	base := `{"firm_name":"F","source_path":"E:\\Data\\","cloud_bucket":"example-bucket","smtp_username":"a@example.test","alerts":["a@example.test"],` +
+		`"nas_path":"\\\\nas\\share\\x"`
+	plain := parse(t, base+`}`)
+	explicit := parse(t, base+`,"cloud_schedule":"daily 23:00","cloud_max_hours":7,"nas_schedule":"daily 23:00","nas_max_hours":3,`+
+		`"window_start":"23:00","window_end":"06:00","weekly_report":true,"monthly_report":true}`)
+	want, err := plain.Apply(config.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := explicit.Apply(config.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := config.Diff(&want, &got); len(d) != 0 {
+		t.Errorf("explicit defaults differ from missing keys: %+v", d)
+	}
+	if errs := config.Validate(&got, config.Env{}); len(errs) > 0 {
+		for _, p := range errs {
+			if p.Severity != config.SevWarning {
+				t.Errorf("explicit defaults do not validate: %+v", p)
+			}
+		}
 	}
 }

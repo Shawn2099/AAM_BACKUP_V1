@@ -32,6 +32,8 @@
   "nas_shutdown_after_backup": false,
   "window_start": "23:00",
   "window_end": "06:00",
+  "weekly_report": true,
+  "monthly_report": true,
   "time_limit_nights": 3,
   "proxy": ""
 }

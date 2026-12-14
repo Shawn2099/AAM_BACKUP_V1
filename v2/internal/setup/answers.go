@@ -72,6 +72,10 @@ type Answers struct {
 	TimeLimitNights int    `json:"time_limit_nights"` // notifications.time_limit_nights, 1..14; 0 keeps
 	Proxy           string `json:"proxy"`             // network.proxy, http://host:port; "" clears it
 
+	// P291: the wizard's Backup Times page. false is a real value, so a key given as false switches the report off.
+	WeeklyReport  bool `json:"weekly_report"`  // jobs.weekly_report
+	MonthlyReport bool `json:"monthly_report"` // jobs.monthly_report
+
 	// present holds the keys the JSON gave with a value other than null (ParseAnswers). It is nil for answers
 	// built in code; a field then counts as given when it is not empty, zero or false.
 	present map[string]bool
@@ -89,6 +93,8 @@ const (
 	keyNASWakeMAC    = "nas_wake_mac"
 	keyNASWakeBcast  = "nas_wake_broadcast"
 	keyNASShutdown   = "nas_shutdown_after_backup"
+	keyWeeklyReport  = "weekly_report"
+	keyMonthlyReport = "monthly_report"
 	requiredKeysText = "firm_name, source_path, cloud_bucket"
 )
 
@@ -386,6 +392,12 @@ func (a Answers) Apply(base config.Config) (config.Config, error) {
 	set(&cfg.NightWindow.Start, a.WindowStart)
 	set(&cfg.NightWindow.End, a.WindowEnd)
 	setClear(&cfg.Network.Proxy, keyProxy, a.Proxy)
+	if a.given(keyWeeklyReport, a.WeeklyReport) {
+		cfg.Jobs.WeeklyReport = a.WeeklyReport
+	}
+	if a.given(keyMonthlyReport, a.MonthlyReport) {
+		cfg.Jobs.MonthlyReport = a.MonthlyReport
+	}
 	return cfg, a.applyNAS(&cfg)
 }
 

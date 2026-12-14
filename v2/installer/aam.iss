@@ -41,7 +41,13 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\AAM Backup
+; auto: a first install shows the folder page (the person can choose the folder); a later run of this setup
+; finds the earlier install (same AppId) and does not ask again. An upgrade always keeps the folder the service uses.
 DisableDirPage=auto
+UsePreviousAppDir=yes
+DisableWelcomePage=no
+; Windows 10 1607 and Windows Server 2016 are the oldest systems the Go program supports (Go 1.27 needs them).
+MinVersion=10.0.14393
 DisableProgramGroupPage=yes
 DefaultGroupName={#MyAppName}
 PrivilegesRequired=admin
@@ -51,12 +57,40 @@ OutputBaseFilename=AAMBackupSetup-{#MyAppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+InfoBeforeFile=before_you_start.txt
+UninstallDisplayIcon={app}\{#MyAppExeName}
+SetupLogging=yes
+ShowLanguageDialog=no
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Messages]
+WelcomeLabel1=Welcome To AAM Backup Setup
+WelcomeLabel2=This setup installs AAM Backup %2 on this main server.%n%nAAM Backup copies the source folder to the NAS and to the cloud. Setup asks a few questions. You can press Next on every page and change every answer later in Settings on the dashboard.%n%nClose other programs before you continue.
+WizardInfoBefore=Before You Start
+InfoBeforeLabel=Read what you need. Then press Next.
+InfoBeforeClickLabel=When you are ready, press Next.
+WizardSelectDir=Install Folder
+SelectDirDesc=Where does setup put the program files?
+SelectDirLabel3=Setup puts the program files in this folder. The settings and the history stay in ProgramData\AAM, not in this folder.
+SelectDirBrowseLabel=To continue, press Next. To choose a different folder, press Browse.
+WizardReady=Ready To Install
+ReadyLabel1=Setup is ready to install AAM Backup on this main server.
+ReadyLabel2a=Read the list. To change an answer, press Back. To install, press Install.
+ReadyLabel2b=To install, press Install.
+FinishedHeadingLabel=AAM Backup Setup Is Complete
+FinishedLabelNoIcons=Setup is complete. Read the report on the previous page.
+FinishedLabel=Setup is complete. Read the report on the previous page.
+ClickFinish=Press Finish to close setup.
 
 [Files]
 ; First install: straight into {app}.
 Source: "{#DistDir}\aam.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: not IsUpgrade
 Source: "{#RcloneExe}"; DestDir: "{app}"; Flags: ignoreversion; Check: not IsUpgrade
 Source: "{#DistDir}\THIRD_PARTY_LICENSES.txt"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist; Check: not IsUpgrade
+; Helper for a Windows PC that is the NAS: the person copies it to the NAS and runs it there as administrator.
+Source: "tools\nas_prepare_windows.ps1"; DestDir: "{app}\tools"; Flags: ignoreversion
 ; Upgrade: staged. The running service keeps {app}\aam.exe until `aam install --upgrade` swaps the files.
 Source: "{#DistDir}\aam.exe"; DestDir: "{tmp}\aam-newbin"; Flags: ignoreversion; Check: IsUpgrade
 Source: "{#RcloneExe}"; DestDir: "{tmp}\aam-newbin"; Flags: ignoreversion; Check: IsUpgrade
@@ -70,6 +104,11 @@ Source: "{#RcloneExe}"; Flags: dontcopy
 Name: "{group}\Restore AAM Backup"; Filename: "{app}\{#MyAppExeName}"; Parameters: "restore"
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 
+[Run]
+; The finish page offers to open the dashboard. The dashboard uses its own certificate, so the browser shows a warning
+; the first time: choose Advanced, then continue to the site.
+Filename: "{code:DashboardUrl}"; Description: "Open The Dashboard"; Flags: postinstall shellexec skipifsilent nowait; Check: DashboardOffer
+
 [UninstallRun]
 Filename: "{app}\{#MyAppExeName}"; Parameters: "uninstall --keep-data"; Flags: runhidden waituntilterminated; RunOnceId: "AamUninstall"
 
@@ -79,6 +118,7 @@ function GetTickCount(): Cardinal;
 external 'GetTickCount@kernel32.dll stdcall';
 
 var
+  InstallGood: Boolean;     // aam.exe install ended with exit code 0 (the finish page offers the dashboard)
   UpgradeMode: Boolean;     // config.toml exists and the program is installed (mode 2, upgrade)
   KeptMode: Boolean;        // config.toml exists and the program is gone (mode 3, reinstall on kept data)
   AnswersParam: String;     // /ANSWERS=<file>: a ready answers file, no wizard pages
@@ -98,6 +138,12 @@ var
   PortPage: TInputQueryWizardPage;
   RecipPage: TInputQueryWizardPage;
   DashPage: TInputQueryWizardPage;
+  UserPage: TInputQueryWizardPage;
+  TimesPage: TInputQueryWizardPage;   // P291: Backup Times (cloud and NAS time and time limit)
+  WindowPage: TInputQueryWizardPage;  // P291: Night Window And Reports
+  WeeklyBox: TNewCheckBox;
+  NasHelpBtn: TNewButton;
+  MonthlyBox: TNewCheckBox;
   NasPage: TInputQueryWizardPage;
   NasShutdownBox: TNewCheckBox;
   WakePage: TInputQueryWizardPage;
@@ -643,11 +689,18 @@ function SmtpPassword(): String;  begin Result := MailPage.Values[1]; end;
 function Sender(): String;        begin Result := Trim(MailPage.Values[2]); end;
 function Alerts(): String;        begin Result := RecipPage.Values[0]; end;
 function Reports(): String;       begin Result := RecipPage.Values[1]; end;
-function AdminPw(): String;       begin Result := DashPage.Values[0]; end;
-function AdminPw2(): String;      begin Result := DashPage.Values[1]; end;
-function ViewerPw(): String;      begin Result := DashPage.Values[2]; end;
-function ViewerPw2(): String;     begin Result := DashPage.Values[3]; end;
+function AdminName(): String;     begin Result := Trim(DashPage.Values[0]); end;
+function AdminPw(): String;       begin Result := DashPage.Values[1]; end;
+function AdminPw2(): String;      begin Result := DashPage.Values[2]; end;
+function ViewerPw(): String;      begin Result := UserPage.Values[0]; end;
+function ViewerPw2(): String;     begin Result := UserPage.Values[1]; end;
 function DashPortText(): String;  begin Result := Trim(PortPage.Values[0]); end;
+function CloudTime(): String;     begin Result := Trim(TimesPage.Values[0]); end;
+function CloudHoursText(): String; begin Result := Trim(TimesPage.Values[1]); end;
+function NasTime(): String;       begin Result := Trim(TimesPage.Values[2]); end;
+function NasHoursText(): String;  begin Result := Trim(TimesPage.Values[3]); end;
+function WinStart(): String;      begin Result := Trim(WindowPage.Values[0]); end;
+function WinEnd(): String;        begin Result := Trim(WindowPage.Values[1]); end;
 function NasPath(): String;       begin Result := Trim(NasPage.Values[0]); end;
 function NasUser(): String;       begin Result := Trim(NasPage.Values[1]); end;
 function NasPassword(): String;   begin Result := NasPage.Values[2]; end;
@@ -691,13 +744,24 @@ begin
   JAddStrOpt(J, 'sender', Sender());
   JAddArr(J, 'alerts', Alerts());
   JAddArr(J, 'reports', Reports());
+  JAddStr(J, 'admin_name', AdminName());
   JAddStr(J, 'admin_password', AdminPw());
   JAddStrOpt(J, 'viewer_password', ViewerPw());
   Listen := '';
   if DashPortText() <> '8443' then Listen := '0.0.0.0:' + DashPortText();
   JAddStrOpt(J, 'dashboard_listen', Listen);
+  // P291: a key is written only when the value is not the program's default (P193), so a first install with the
+  // defaults gives the same answers file, and the same config.toml, as before the page existed.
+  if CloudTime() <> '23:00' then JAddStr(J, 'cloud_schedule', 'daily ' + CloudTime());
+  if CloudHoursText() <> '7' then JAddInt(J, 'cloud_max_hours', StrToIntDef(CloudHoursText(), 7));
+  if WinStart() <> '23:00' then JAddStr(J, 'window_start', WinStart());
+  if WinEnd() <> '06:00' then JAddStr(J, 'window_end', WinEnd());
+  if not WeeklyBox.Checked then JAddBool(J, 'weekly_report', False);
+  if not MonthlyBox.Checked then JAddBool(J, 'monthly_report', False);
   if NasPath() <> '' then
   begin
+    if NasTime() <> '23:00' then JAddStr(J, 'nas_schedule', 'daily ' + NasTime());
+    if NasHoursText() <> '3' then JAddInt(J, 'nas_max_hours', StrToIntDef(NasHoursText(), 3));
     JAddStr(J, 'nas_path', NasPath());
     JAddStrOpt(J, 'nas_username', NasUser());
     JAddStrOpt(J, 'nas_password', NasPassword());
@@ -822,12 +886,12 @@ procedure CreateMailServerPage(AfterID: Integer);
 var
   L: TNewStaticText;
 begin
-  MailSrvPage := CreateCustomPage(AfterID, 'Email server',
+  MailSrvPage := CreateCustomPage(AfterID, 'Email Server',
     'Which email server sends the alerts and reports?');
 
   L := TNewStaticText.Create(MailSrvPage);
   L.Parent := MailSrvPage.Surface;
-  L.Caption := 'Email service:';
+  L.Caption := 'Email Service:';
   L.Top := 0;
   ProviderBox := TNewComboBox.Create(MailSrvPage);
   ProviderBox.Parent := MailSrvPage.Surface;
@@ -841,7 +905,7 @@ begin
 
   L := TNewStaticText.Create(MailSrvPage);
   L.Parent := MailSrvPage.Surface;
-  L.Caption := 'Email server name:';
+  L.Caption := 'Email Server Name:';
   L.Top := ProviderBox.Top + ProviderBox.Height + ScaleY(12);
   HostEdit := TNewEdit.Create(MailSrvPage);
   HostEdit.Parent := MailSrvPage.Surface;
@@ -946,20 +1010,23 @@ end;
 function CheckLabel(const Id: String): String;
 begin
   Result := Id;
-  if Id = 'admin' then Result := 'Administrator rights'
-  else if Id = 'windows' then Result := 'Windows version'
-  else if Id = 'disk' then Result := 'Free disk space'
-  else if Id = 'port' then Result := 'Dashboard port'
-  else if Id = 'source' then Result := 'Source folder'
+  if Id = 'admin' then Result := 'Administrator Rights'
+  else if Id = 'windows' then Result := 'Windows Version'
+  else if Id = 'disk' then Result := 'Free Disk Space'
+  else if Id = 'port' then Result := 'Dashboard Port'
+  else if Id = 'source' then Result := 'Source Folder'
   else if Id = 'clock' then Result := 'Clock'
-  else if Id = 'longpaths' then Result := 'Long paths'
-  else if Id = 'vss' then Result := 'Volume Shadow Copy service';
+  else if Id = 'longpaths' then Result := 'Long Paths'
+  else if Id = 'vss' then Result := 'Volume Shadow Copy';
 end;
 
 function StateWord(const State: String): String;
 begin
   Result := State;
-  if State = 'NOT_TESTED' then Result := 'NOT TESTED';
+  if State = 'NOT_TESTED' then Result := 'Not Tested'
+  else if State = 'PASS' then Result := 'Passed'
+  else if State = 'WARN' then Result := 'Warning'
+  else if State = 'FAIL' then Result := 'Failed';
 end;
 
 // TakeLine cuts the first line off S (without its line break).
@@ -1085,8 +1152,8 @@ end;
 
 function CheckRowText(const Id, State, Msg: String): String;
 begin
-  Result := PadRight(CheckLabel(Id), 28) + StateWord(State);
-  if Msg <> '' then Result := Result + '  ' + Msg;
+  Result := PadRight(CheckLabel(Id), 24) + PadRight(StateWord(State), 12);
+  if Msg <> '' then Result := Result + Msg;
 end;
 
 procedure RunCheckPage();
@@ -1132,7 +1199,7 @@ begin
     begin
       PreReason := Reason;
       CheckSummary.Font.Color := clMaroon;
-      CheckSummary.Caption := 'The checks did not run (' + Reason + '). To try again, press Check again. To continue, press Next. ' +
+      CheckSummary.Caption := 'The checks did not run (' + Reason + '). To try again, press Check Again. To continue, press Next. ' +
         'Setup checks again during the install.';
       Exit;
     end;
@@ -1150,14 +1217,14 @@ begin
           Warns := Warns + 1;
           if Fix <> '' then PreWarnFixes := PreWarnFixes + CheckLabel(Id) + ': ' + Fix + #13#10;
         end;
-        if (Fix <> '') and (State <> 'PASS') then MemoText := MemoText + '    What to do: ' + Fix + #13#10;
+        if (Fix <> '') and (State <> 'PASS') then MemoText := MemoText + '    What To Do: ' + Fix + #13#10;
       end;
     CheckMemo.Text := MemoText;
     if CheckFailCount > 0 then
     begin
       CheckSummary.Font.Color := clMaroon;
       CheckSummary.Caption := 'Setup cannot continue. Number of problems to fix first: ' + IntToStr(CheckFailCount) + '. Read ' +
-        '"What to do" under each FAIL. Fix the problem. Then press Check again.';
+        '"What To Do" under each Failed row. Fix the problem. Then press Check Again.';
     end
     else if Warns > 0 then
       CheckSummary.Caption := 'Nothing stops the install. Number of warnings: ' + IntToStr(Warns) + '. ' +
@@ -1203,8 +1270,8 @@ begin
   else if St = 'WARN' then Result := 'Warning. ' + JoinText(Sentence(RMsg[Slot]), RFix[Slot])
   else if St = 'FAIL' then Result := 'Failed. ' + JoinText(Sentence(RMsg[Slot]), RFix[Slot])
   else if St = 'NOTT' then Result := 'Not tested. ' + JoinText(Sentence(RMsg[Slot]), RFix[Slot])
-  else if St = 'SKIP' then Result := 'Skipped. The install report says "not tested".'
-  else if St = 'CANCEL' then Result := 'Stopped. The install report says "not tested".'
+  else if St = 'SKIP' then Result := 'Skipped. The install report says "Not Tested".'
+  else if St = 'CANCEL' then Result := 'Stopped. The install report says "Not Tested".'
   else if St = 'STALE' then Result := 'The values changed after the last test. Do the test again, or skip it.';
 end;
 
@@ -1453,7 +1520,7 @@ begin
       else
       begin
         // Packet sent: wait for the NAS to answer on port 445.
-        W := WaitForNas(AnsFile, 'Wait for the NAS to wake up', True, Secs, Reason);
+        W := WaitForNas(AnsFile, 'Wait For The NAS To Wake Up', True, Secs, Reason);
         if W = 1 then
           SetResult(SlotWake, 'PASS', 'The NAS woke up after ' + IntToStr(Secs) + ' seconds.', '')
         else if W = 0 then
@@ -1487,7 +1554,7 @@ var
 begin
   if (not NasShutdownBox.Checked) or (not WakeShutTick.Checked) then
   begin
-    MsgBox('Tick "Shut the NAS down after its backup" on the NAS page. Tick "Shut down the NAS now to do this test. Make sure that no one uses it." ' +
+    MsgBox('Tick "Shut The NAS Down After Its Backup" on the NAS page. Tick "Shut Down The NAS Now To Do This Test" ' +
       'below. Without both ticks, setup does not shut down the NAS.', mbError, MB_OK);
     Exit;
   end;
@@ -1521,7 +1588,7 @@ begin
       else
       begin
         // The NAS took the command: wait for port 445 to stop answering.
-        W := WaitForNas(AnsFile, 'Wait for the NAS to turn off', False, Secs, Reason);
+        W := WaitForNas(AnsFile, 'Wait For The NAS To Turn Off', False, Secs, Reason);
         if W = 1 then
           SetResult(SlotShut, 'PASS', 'The NAS turned off after ' + IntToStr(Secs) + ' seconds. The NAS is off after the ' +
             'shutdown test, so setup does not check it again.', '')
@@ -1570,7 +1637,7 @@ begin
   TestBtn[Slot].Height := ScaleY(25);
   SkipBtn[Slot] := TNewButton.Create(Page);
   SkipBtn[Slot].Parent := Page.Surface;
-  SkipBtn[Slot].Caption := 'Skip this test';
+  SkipBtn[Slot].Caption := 'Skip This Test';
   SkipBtn[Slot].Left := TestBtn[Slot].Width + ScaleX(8);
   SkipBtn[Slot].Top := Top;
   SkipBtn[Slot].Width := ScaleX(110);
@@ -1591,7 +1658,7 @@ end;
 
 procedure CreateCheckPage(AfterID: Integer);
 begin
-  CheckPage := CreateCustomPage(AfterID, 'Checks before install',
+  CheckPage := CreateCustomPage(AfterID, 'Checks Before Install',
     'Setup checks the main server before it copies files.');
   CheckSummary := TNewStaticText.Create(CheckPage);
   CheckSummary.Parent := CheckPage.Surface;
@@ -1615,7 +1682,7 @@ begin
   CheckMemo.Font.Name := 'Consolas';
   CheckAgainBtn := TNewButton.Create(CheckPage);
   CheckAgainBtn.Parent := CheckPage.Surface;
-  CheckAgainBtn.Caption := 'Check again';
+  CheckAgainBtn.Caption := 'Check Again';
   CheckAgainBtn.Width := ScaleX(110);
   CheckAgainBtn.Height := ScaleY(25);
   CheckAgainBtn.Left := 0;
@@ -1624,28 +1691,49 @@ begin
   CheckAgainBtn.OnClick := @CheckAgainClick;
 end;
 
+procedure NasHelpClick(Sender: TObject);
+begin
+  MsgBox('How To Prepare The NAS' + #13#10 + #13#10 +
+    '1. On the NAS, make one user for the backup, for example aambackup. Use a strong password.' + #13#10 +
+    '2. Make a shared folder for the backup, for example aam_backup. Give only this user Read, Write and Delete (Modify) on it.' + #13#10 +
+    '3. Make sure that this main server can reach the NAS. Both must be in the same network. If the NAS is a Windows PC, ' +
+    'set its network to Private and turn on "File and Printer Sharing".' + #13#10 +
+    '4. Type the path (\\NAS-name\aam_backup), the user (NAS-name\aambackup) and the password on this page. Then press Test NAS.' + #13#10 + #13#10 +
+    'If the NAS is a Windows PC, copy (after the install) ' + ExpandConstant('{app}') + '\tools\nas_prepare_windows.ps1 to it and run it as administrator. ' +
+    'The script does steps 1 to 3 on that PC.' + #13#10 +
+    'Setup does not make accounts on the NAS.', mbInformation, MB_OK);
+end;
+
 procedure CreateTestControls();
 var
   B: Integer;
   W: TNewStaticText;
 begin
   // Cloud: below the key file edit.
-  B := AddTestRow(KeyPage, SlotCloud, KeyPage.Edits[0].Top + KeyPage.Edits[0].Height + ScaleY(20), 'Test cloud');
+  B := AddTestRow(KeyPage, SlotCloud, KeyPage.Edits[0].Top + KeyPage.Edits[0].Height + ScaleY(20), 'Test Cloud');
   TestBtn[SlotCloud].OnClick := @TestCloudClick;
   SkipBtn[SlotCloud].OnClick := @SkipCloudClick;
 
   // Mail: below the two address edits.
-  B := AddTestRow(RecipPage, SlotMail, RecipPage.Edits[1].Top + RecipPage.Edits[1].Height + ScaleY(20), 'Send test email');
+  B := AddTestRow(RecipPage, SlotMail, RecipPage.Edits[1].Top + RecipPage.Edits[1].Height + ScaleY(20), 'Send Test Email');
   TestBtn[SlotMail].OnClick := @TestMailClick;
   SkipBtn[SlotMail].OnClick := @SkipMailClick;
 
   // NAS: below the shutdown box.
   B := AddTestRow(NasPage, SlotNas, NasShutdownBox.Top + NasShutdownBox.Height + ScaleY(10), 'Test NAS');
   TestBtn[SlotNas].OnClick := @TestNasClick;
+  NasHelpBtn := TNewButton.Create(NasPage);
+  NasHelpBtn.Parent := NasPage.Surface;
+  NasHelpBtn.Caption := 'How To Prepare The NAS';
+  NasHelpBtn.Left := TestBtn[SlotNas].Width + SkipBtn[SlotNas].Width + ScaleX(24);
+  NasHelpBtn.Top := TestBtn[SlotNas].Top;
+  NasHelpBtn.Width := ScaleX(170);
+  NasHelpBtn.Height := ScaleY(25);
+  NasHelpBtn.OnClick := @NasHelpClick;
   SkipBtn[SlotNas].OnClick := @SkipNasClick;
 
   // Wake-up and shutdown: below the two edits.
-  B := AddTestRow(WakePage, SlotWake, WakePage.Edits[1].Top + WakePage.Edits[1].Height + ScaleY(14), 'Test wake-up');
+  B := AddTestRow(WakePage, SlotWake, WakePage.Edits[1].Top + WakePage.Edits[1].Height + ScaleY(14), 'Test Wake-Up');
   TestBtn[SlotWake].OnClick := @TestWakeClick;
   SkipBtn[SlotWake].OnClick := @SkipWakeClick;
   W := TNewStaticText.Create(WakePage);
@@ -1657,21 +1745,21 @@ begin
   W.Width := WakePage.SurfaceWidth;
   W.Height := ScaleY(30);
   W.Font.Color := clMaroon;
-  W.Caption := 'WARNING: The shutdown test shuts down the NAS. Do this test only if you use "Shut the NAS down after ' +
+  W.Caption := 'WARNING: The shutdown test shuts down the NAS. Do this test only if you use "Shut The NAS Down After ' +
     'its backup". The test runs only if you tick the box.';
   WakeShutTick := TNewCheckBox.Create(WakePage);
   WakeShutTick.Parent := WakePage.Surface;
   WakeShutTick.Left := 0;
   WakeShutTick.Top := W.Top + W.Height + ScaleY(2);
   WakeShutTick.Width := WakePage.SurfaceWidth;
-  WakeShutTick.Caption := 'Shut down the NAS now to do this test. Make sure that no one uses it.';
+  WakeShutTick.Caption := 'Shut Down The NAS Now To Do This Test (make sure that no one uses it)';
   WakeShutTick.Checked := False;
   WakeShutTick.OnClick := @WakeShutTickClick;
-  B := AddTestRow(WakePage, SlotShut, WakeShutTick.Top + WakeShutTick.Height + ScaleY(6), 'Test shutdown');
+  B := AddTestRow(WakePage, SlotShut, WakeShutTick.Top + WakeShutTick.Height + ScaleY(6), 'Test Shutdown');
   TestBtn[SlotShut].OnClick := @TestShutClick;
   SkipBtn[SlotShut].OnClick := @SkipShutClick;
   TestBtn[SlotShut].Enabled := False;
-  ResLabel[SlotShut].Caption := 'Not tested. To do this test, tick "Shut the NAS down after its backup" on the NAS page. Tick "Shut down the NAS now to do this test. Make sure that no one uses it." above. ' +
+  ResLabel[SlotShut].Caption := 'Not tested. To do this test, tick "Shut The NAS Down After Its Backup" on the NAS page. Tick "Shut Down The NAS Now To Do This Test" above. ' +
     'Or skip the test.';
 end;
 
@@ -1680,11 +1768,11 @@ end;
 function SlotLabel(Slot: Integer): String;
 begin
   Result := '';
-  if Slot = SlotCloud then Result := 'Cloud key, bucket, write'
-  else if Slot = SlotMail then Result := 'Mail trial'
-  else if Slot = SlotNas then Result := 'NAS login and write'
-  else if Slot = SlotWake then Result := 'Wake-on-LAN'
-  else if Slot = SlotShut then Result := 'NAS shutdown';
+  if Slot = SlotCloud then Result := 'Cloud Key, Bucket, Write'
+  else if Slot = SlotMail then Result := 'Test Email'
+  else if Slot = SlotNas then Result := 'NAS Login And Write'
+  else if Slot = SlotWake then Result := 'NAS Wake-Up'
+  else if Slot = SlotShut then Result := 'NAS Shutdown';
 end;
 
 // SlotNotApplicable: the item was never asked for (no NAS, no wake-up address, shutdown not chosen), so it needs
@@ -1703,17 +1791,17 @@ var
   St: String;
 begin
   St := RState[Slot];
-  Result := 'NOT TESTED (not run)';
-  if St = 'PASS' then Result := JoinText('PASS ', RMsg[Slot])
-  else if St = 'WARN' then Result := JoinText('WARN ', RMsg[Slot])
-  else if St = 'FAIL' then Result := 'FAILED, continued: ' + RMsg[Slot]
-  else if St = 'NOTT' then Result := 'NOT TESTED (' + RMsg[Slot] + ')'
-  else if St = 'SKIP' then Result := 'NOT TESTED (skipped)'
-  else if St = 'CANCEL' then Result := 'NOT TESTED (stopped while waiting)'
-  else if St = 'STALE' then Result := 'NOT TESTED (the values changed after the test)'
-  else if (Slot <> SlotCloud) and (Slot <> SlotMail) and (NasPath() = '') then Result := 'NOT TESTED (no NAS chosen)'
-  else if (Slot = SlotWake) and (WakeMAC() = '') then Result := 'NOT TESTED (not set)'
-  else if (Slot = SlotShut) and (not NasShutdownBox.Checked) then Result := 'NOT TESTED (not chosen)';
+  Result := 'Not Tested (not run)';
+  if St = 'PASS' then Result := JoinText('Passed.', RMsg[Slot])
+  else if St = 'WARN' then Result := JoinText('Warning.', RMsg[Slot])
+  else if St = 'FAIL' then Result := 'Failed, continued. ' + RMsg[Slot]
+  else if St = 'NOTT' then Result := 'Not Tested (' + RMsg[Slot] + ')'
+  else if St = 'SKIP' then Result := 'Not Tested (skipped)'
+  else if St = 'CANCEL' then Result := 'Not Tested (stopped while waiting)'
+  else if St = 'STALE' then Result := 'Not Tested (the values changed after the test)'
+  else if (Slot <> SlotCloud) and (Slot <> SlotMail) and (NasPath() = '') then Result := 'Not Tested (no NAS chosen)'
+  else if (Slot = SlotWake) and (WakeMAC() = '') then Result := 'Not Tested (not set)'
+  else if (Slot = SlotShut) and (not NasShutdownBox.Checked) then Result := 'Not Tested (not chosen)';
 end;
 
 // ChecksReportBlock is "Checks before install": the preinstall rows and, after a first wizard install, one line
@@ -1743,9 +1831,9 @@ end;
 function SlotNextStep(Slot: Integer): String;
 begin
   Result := '';
-  if Slot = SlotCloud then Result := 'On the dashboard, open Settings. In the section "Check the connections", press "Check now".'
-  else if Slot = SlotMail then Result := 'On the dashboard, open Settings. In the section "Check the connections", press "Send test email".'
-  else if Slot = SlotNas then Result := 'On the dashboard, open Settings. In the section "Check the connections", press "Check now".'
+  if Slot = SlotCloud then Result := 'On the Dashboard, open Settings. In the section "Check The Connections", press "Check Now".'
+  else if Slot = SlotMail then Result := 'On the Dashboard, open Settings. In the section "Check The Connections", press "Send Test Email".'
+  else if Slot = SlotNas then Result := 'On the Dashboard, open Settings. In the section "Check The Connections", press "Check Now".'
   else if Slot = SlotWake then Result := 'Look at Status the next morning. The first nightly backup shows if the wake-up works.'
   else if Slot = SlotShut then Result := 'Look at Status the next morning. The first nightly backup shows if the shutdown works.';
 end;
@@ -1775,7 +1863,7 @@ begin
   S := PreWarnFixes;
   while TakeLine(S, L) do AddStep(Result, N, L);
   if (PreReason <> '') and (AnswersParam = '') then
-    AddStep(Result, N, 'The checks before the install did not run (' + PreReason + '). On the dashboard, open Settings and press "Check now".');
+    AddStep(Result, N, 'The checks before the install did not run (' + PreReason + '). On the Dashboard, open Settings and press "Check Now".');
   if IsFirstInstallWizard() then
   begin
     RefreshSlots();
@@ -1787,105 +1875,157 @@ begin
         AddStep(Result, N, JoinText(L, SlotNextStep(Slot)));
       end;
   end;
-  AddStep(Result, N, 'On Status, press "Run backup now" and watch the first backup.');
+  AddStep(Result, N, 'On the Dashboard, press "Run Backup Now" and watch the first backup.');
 end;
 
 procedure InitializeWizard();
+var
+  Img: String;
 begin
-  FirmPage := CreateInputQueryPage(wpWelcome, 'Firm and cloud',
+  if UpgradeMode then
+  begin
+    // The upgrade replaces the files of the program the service runs, wherever that folder is.
+    Img := ServiceImageFile();
+    if Img <> '' then WizardForm.DirEdit.Text := ExtractFileDir(Img);
+  end;
+  // The question pages follow the install folder page: Welcome, Before You Start, Install Folder, the questions,
+  // Checks Before Install, Ready To Install.
+  FirmPage := CreateInputQueryPage(wpSelectDir, 'Firm And Cloud',
     'Firm name and the Google Cloud Storage bucket.',
     'The firm name shows in email and on the dashboard. The bucket belongs to the client. You can leave the folder in the bucket empty.');
-  FirmPage.Add('Firm name:', False);
-  FirmPage.Add('Cloud bucket name (small letters, digits, dashes):', False);
-  FirmPage.Add('Folder in the bucket (optional, like backups/client1):', False);
+  FirmPage.Add('Firm Name:', False);
+  FirmPage.Add('Cloud Bucket Name (small letters, digits, dashes):', False);
+  FirmPage.Add('Folder In The Bucket (optional, like backups/client1):', False);
 
-  // Mode 3 (reinstall on kept data): the only page. Created after FirmPage so it sits right after the welcome page (Inno puts a page
-  // directly after the one it names), and before the check page Z2 adds at the end of the chain.
-  KeptPage := CreateOutputMsgPage(wpWelcome, 'Earlier settings found',
+  // Mode 3 (reinstall on kept data): the only page. It sits right after the welcome page; the install folder page and the question pages are skipped in that mode.
+  KeptPage := CreateOutputMsgPage(wpWelcome, 'Earlier Settings Found',
     'AAM Backup was installed here before, and its data was kept.',
     'Setup found the settings and the history of the earlier install. Setup keeps them.' + #13#10 + #13#10 +
     'Setup installs the program files again. Then it starts AAM Backup with those settings. Setup does not ask questions ' +
     'and does not change the settings. To change a setting later, use Settings on the dashboard.');
 
-  SourcePage := CreateInputDirPage(FirmPage.ID, 'Source folder',
+  SourcePage := CreateInputDirPage(FirmPage.ID, 'Source Folder',
     'The folder or drive to back up.',
     'Choose the source folder or drive (for example E:\). It must exist on the main server. You can change it later on the dashboard.',
     False, '');
   SourcePage.Add('');
 
-  ModePage := CreateInputOptionPage(SourcePage.ID, 'Source layout',
+  ModePage := CreateInputOptionPage(SourcePage.ID, 'Source Layout',
     'What does AAM Backup copy from the source?', '', True, False);
   ModePage.Add('Year folders only (FY 26-27, FY 27-28, ...)');
   ModePage.Add('The whole folder or drive');
   ModePage.Values[0] := True;
 
-  KeyPage := CreateInputFilePage(ModePage.ID, 'Cloud key',
+  KeyPage := CreateInputFilePage(ModePage.ID, 'Cloud Key',
     'The Google Cloud service-account key file.',
     'Select the key file (JSON). Setup reads the file and saves the key in encrypted form. Setup does not move or change the file.');
-  KeyPage.Add('Key file:', 'Key files (*.json)|*.json|All files|*.*', '.json');
+  KeyPage.Add('Key File:', 'Key files (*.json)|*.json|All files|*.*', '.json');
 
   ProxyPage := CreateInputQueryPage(KeyPage.ID, 'Internet',
     'Does the main server use a proxy to connect to the internet? (optional)',
     'Most main servers do not need a proxy. Leave it empty. If your office uses a proxy server, write it as http://host:port, for example http://proxy.office.local:3128.');
-  ProxyPage.Add('Proxy (optional):', False);
+  ProxyPage.Add('Proxy (Optional):', False);
 
   CreateMailServerPage(ProxyPage.ID);
 
-  MailPage := CreateInputQueryPage(MailSrvPage.ID, 'Email account',
+  MailPage := CreateInputQueryPage(MailSrvPage.ID, 'Email Account',
     'The account that sends alerts and reports.',
     'For Gmail, use an app password (16 letters). Do not use the account password. You can leave the sender address empty. Then setup uses the account.');
-  MailPage.Add('Email account (user name):', False);
-  MailPage.Add('App password:', True);
-  MailPage.Add('Sender address (optional):', False);
+  MailPage.Add('Email Account (User Name):', False);
+  MailPage.Add('App Password:', True);
+  MailPage.Add('Sender Address (Optional):', False);
 
-  RecipPage := CreateInputQueryPage(MailPage.ID, 'Email recipients',
+  RecipPage := CreateInputQueryPage(MailPage.ID, 'Email Recipients',
     'Who gets the email.',
     'Separate addresses with commas.');
-  RecipPage.Add('Alerts go to:', False);
-  RecipPage.Add('Reports go to (optional):', False);
+  RecipPage.Add('Alerts Go To:', False);
+  RecipPage.Add('Reports Go To (Optional):', False);
 
-  DashPage := CreateInputQueryPage(RecipPage.ID, 'Dashboard logins',
-    'Passwords for the dashboard.',
-    'The Admin password is necessary. It must have at least {#MinPasswordLength} characters. The User login is optional. A User can see the dashboard, run a backup and run a check. To have no User login, leave it empty.');
-  DashPage.Add('Admin password:', True);
-  DashPage.Add('Admin password again:', True);
-  DashPage.Add('User Password (Optional):', True);
-  DashPage.Add('User Password Again:', True);
+  DashPage := CreateInputQueryPage(RecipPage.ID, 'Dashboard Logins',
+    'The Admin login for the dashboard.',
+    'The Admin can use every page, also Settings, Users, Audit Trail and Restore. The Admin password must have at least {#MinPasswordLength} characters. ' +
+    'After the install, the Admin can change the password and can make more Users on the Users page.');
+  DashPage.Add('Admin Name:', False);
+  DashPage.Add('Admin Password:', True);
+  DashPage.Add('Admin Password Again:', True);
+  DashPage.Values[0] := 'Admin';
 
-  // The port has its own short page: five edits do not fit on one page.
-  PortPage := CreateInputQueryPage(DashPage.ID, 'Dashboard port',
+  UserPage := CreateInputQueryPage(DashPage.ID, 'Dashboard User (Optional)',
+    'A second login for staff who only look and press buttons.',
+    'The login name is User. A User can see the Dashboard and Backup History, press Run Backup Now and Verify Now, and read Reports. ' +
+    'A User cannot use Settings, Users, Audit Trail or Restore. To have no User login now, leave both boxes empty.');
+  UserPage.Add('User Password (Optional):', True);
+  UserPage.Add('User Password Again:', True);
+
+  // The port has its own short page.
+  PortPage := CreateInputQueryPage(UserPage.ID, 'Dashboard Port',
     'The port the dashboard listens on.',
     'Keep 8443, unless another program on the main server uses it. Use a number from 1024 to 65535.');
-  PortPage.Add('Dashboard port:', False);
+  PortPage.Add('Dashboard Port:', False);
+  PortPage.Add('Dashboard Port:', False);
   PortPage.Values[0] := '8443';
 
-  NasPage := CreateInputQueryPage(PortPage.ID, 'NAS (optional)',
+  TimesPage := CreateInputQueryPage(PortPage.ID, 'Backup Times',
+    'When do the backups start, and how long can they run?',
+    'The values are the usual ones. Press Next to keep them. Write a time as HH:MM (24 hours), for example 23:00. ' +
+    'A time limit is a number of hours from 1 to 23. You can change all of this later in Settings on the dashboard.');
+  TimesPage.Add('Cloud Backup Starts At:', False);
+  TimesPage.Add('Cloud Time Limit (hours):', False);
+  TimesPage.Add('NAS Backup Starts At (used only if you set a NAS):', False);
+  TimesPage.Add('NAS Time Limit (hours):', False);
+  TimesPage.Values[0] := '23:00';
+  TimesPage.Values[1] := '7';
+  TimesPage.Values[2] := '23:00';
+  TimesPage.Values[3] := '3';
+
+  WindowPage := CreateInputQueryPage(TimesPage.ID, 'Night Window And Reports',
+    'AAM Backup stops a backup when the night window ends.',
+    'Night Window Starts: a time from 18:00 to 23:30 in steps of 30 minutes. Night Window Ends: a time from 03:00 to 07:00 in steps of 30 minutes. ' +
+    'The backup times above must be inside the window. You can change all of this later in Settings on the dashboard.');
+  WindowPage.Add('Night Window Starts:', False);
+  WindowPage.Add('Night Window Ends:', False);
+  WindowPage.Values[0] := '23:00';
+  WindowPage.Values[1] := '06:00';
+  WeeklyBox := TNewCheckBox.Create(WindowPage);
+  WeeklyBox.Parent := WindowPage.Surface;
+  WeeklyBox.Top := WindowPage.Edits[1].Top + WindowPage.Edits[1].Height + ScaleY(14);
+  WeeklyBox.Width := WindowPage.SurfaceWidth;
+  WeeklyBox.Caption := 'Send The Weekly Report';
+  WeeklyBox.Checked := True;
+  MonthlyBox := TNewCheckBox.Create(WindowPage);
+  MonthlyBox.Parent := WindowPage.Surface;
+  MonthlyBox.Top := WeeklyBox.Top + WeeklyBox.Height + ScaleY(6);
+  MonthlyBox.Width := WindowPage.SurfaceWidth;
+  MonthlyBox.Caption := 'Send The Monthly Report';
+  MonthlyBox.Checked := True;
+
+  NasPage := CreateInputQueryPage(WindowPage.ID, 'NAS (Optional)',
     'A second copy on a network share (the NAS).',
     'To use no NAS, leave the path empty. Write the path like this: \\server\share\folder');
-  NasPage.Add('NAS path:', False);
-  NasPage.Add('NAS user (for example server\aambackup):', False);
-  NasPage.Add('NAS password:', True);
+  NasPage.Add('NAS Path:', False);
+  NasPage.Add('NAS User (for example server\aambackup):', False);
+  NasPage.Add('NAS Password:', True);
   NasShutdownBox := TNewCheckBox.Create(NasPage);
   NasShutdownBox.Parent := NasPage.Surface;
   NasShutdownBox.Top := NasPage.Edits[2].Top + NasPage.Edits[2].Height + ScaleY(12);
   NasShutdownBox.Width := NasPage.SurfaceWidth;
-  NasShutdownBox.Caption := 'Shut the NAS down after its backup';
+  NasShutdownBox.Caption := 'Shut The NAS Down After Its Backup';
   NasShutdownBox.Checked := False;
 
-  WakePage := CreateInputQueryPage(NasPage.ID, 'NAS wake-up (optional)',
+  WakePage := CreateInputQueryPage(NasPage.ID, 'NAS Wake-Up (Optional)',
     'Wake the NAS before its backup (Wake-on-LAN).',
     'Leave both empty if the NAS is always on.');
-  WakePage.Add('NAS network card MAC address (for example 00:11:22:33:44:55):', False);
-  WakePage.Add('Broadcast address (for example 192.168.1.255):', False);
+  WakePage.Add('NAS MAC Address (for example 00:11:22:33:44:55):', False);
+  WakePage.Add('Broadcast Address (for example 192.168.1.255):', False);
 
   // The pre-install check page is the last page before the files are copied. First install: the whole preinstall
   // group with the answers so far. Upgrade and reinstall on kept data: the preinstall group only (ShouldSkipPage
   // lets it through).
   CreateCheckPage(WakePage.ID);
   CreateTestControls();
-  WaitPage := CreateOutputProgressPage('Wait for the NAS', 'Setup asks the NAS every 5 seconds.');
+  WaitPage := CreateOutputProgressPage('Wait For The NAS', 'Setup asks the NAS every 5 seconds.');
 
-  ReportPage := CreateOutputMsgMemoPage(wpInstalling, 'Install report',
+  ReportPage := CreateOutputMsgMemoPage(wpInstalling, 'Install Report',
     'Result of the AAM Backup setup.',
     'The report is also saved in ' + ExpandConstant('{commonappdata}') + '\AAM.', '');
   ReportPage.RichEditViewer.Font.Name := 'Consolas';
@@ -1898,7 +2038,7 @@ function IsWizardPage(PageID: Integer): Boolean;
 begin
   Result := (PageID = FirmPage.ID) or (PageID = SourcePage.ID) or (PageID = ModePage.ID) or
     (PageID = KeyPage.ID) or (PageID = ProxyPage.ID) or (PageID = MailSrvPage.ID) or (PageID = MailPage.ID) or
-    (PageID = RecipPage.ID) or (PageID = DashPage.ID) or (PageID = PortPage.ID) or (PageID = NasPage.ID) or (PageID = WakePage.ID) or
+    (PageID = RecipPage.ID) or (PageID = DashPage.ID) or (PageID = UserPage.ID) or (PageID = TimesPage.ID) or (PageID = WindowPage.ID) or (PageID = PortPage.ID) or (PageID = NasPage.ID) or (PageID = WakePage.ID) or
     (PageID = CheckPage.ID);
 end;
 
@@ -1907,8 +2047,10 @@ begin
   Result := False;
   if PageID = KeptPage.ID then
     Result := not KeptMode
-  else if (PageID = wpSelectDir) and KeptMode then
-    Result := True  // B2: one page only; the files go to the default folder
+  else if (PageID = wpSelectDir) and (KeptMode or UpgradeMode) then
+    Result := True  // B2: one page only; an upgrade keeps the folder the service uses
+  else if (PageID = wpInfoBefore) and (not IsFirstInstallWizard()) then
+    Result := True
   else if PageID = CheckPage.ID then
     Result := AnswersParam <> ''  // first install, upgrade and reinstall all show it (preinstall group); an answers file skips it
   else if IsWizardPage(PageID) and (UpgradeMode or KeptMode or (AnswersParam <> '')) then
@@ -2013,19 +2155,127 @@ begin
   end;
 end;
 
-function CheckDashPage(): String;
+// NameProblem follows password.CheckUserName: 1 to 40 characters; letters of any script, digits, spaces and . - _ '
+// (letters beyond ASCII are accepted here; aam.exe checks them again).
+function NameProblem(const N: String): String;
+var
+  I, C: Integer;
 begin
   Result := '';
-  if Length(AdminPw()) < {#MinPasswordLength} then
-    Result := 'The admin password must have at least {#MinPasswordLength} characters. Use a longer one.'
-  else if AdminPw() <> AdminPw2() then
-    Result := 'The two admin passwords are not the same. Type the same password in both boxes.'
-  else if ViewerPw() <> ViewerPw2() then
-    Result := 'The two User passwords are not the same. Type the same password in both boxes. Or clear both boxes.'
-  else if (ViewerPw() <> '') and (Length(ViewerPw()) < {#MinPasswordLength}) then
-    Result := 'The User password must have at least {#MinPasswordLength} characters. Or leave it empty.'
-  else if (ViewerPw() <> '') and (ViewerPw() = AdminPw()) then
-    Result := 'The User password must not be the same as the Admin password.';
+  if (Length(N) < 1) or (Length(N) > 40) then
+    Result := 'The Admin name must have 1 to 40 characters.'
+  else
+    for I := 1 to Length(N) do
+    begin
+      C := Ord(N[I]);
+      if not ((C > 127) or IsDigitC(C) or IsLowerC(C) or IsUpperC(C) or (C = 32) or (C = 46) or (C = 45) or (C = 95) or (C = 39)) then
+      begin
+        Result := 'The Admin name can have only letters, digits, spaces and the characters . - _ ' + #39;
+        Exit;
+      end;
+    end;
+end;
+
+function CheckDashPage(CurPageID: Integer): String;
+begin
+  Result := '';
+  if CurPageID = DashPage.ID then
+  begin
+    Result := NameProblem(AdminName());
+    if Result <> '' then Exit;
+    if Length(AdminPw()) < {#MinPasswordLength} then
+      Result := 'The Admin password must have at least {#MinPasswordLength} characters. Use a longer one.'
+    else if AdminPw() <> AdminPw2() then
+      Result := 'The two Admin passwords are not the same. Type the same password in both boxes.'
+    else if CompareText(AdminPw(), AdminName()) = 0 then
+      Result := 'The Admin password must not be the same as the Admin name.'
+    else if HasControlChar(AdminPw()) then
+      Result := 'The Admin password must not have control characters.';
+  end else
+  begin
+    if ViewerPw() <> ViewerPw2() then
+      Result := 'The two User passwords are not the same. Type the same password in both boxes. Or clear both boxes.'
+    else if (ViewerPw() <> '') and (Length(ViewerPw()) < {#MinPasswordLength}) then
+      Result := 'The User password must have at least {#MinPasswordLength} characters. Or leave it empty.'
+    else if (ViewerPw() <> '') and (ViewerPw() = AdminPw()) then
+      Result := 'The User password must not be the same as the Admin password.'
+    else if (ViewerPw() <> '') and (CompareText(AdminName(), 'User') = 0) then
+      Result := 'The Admin name must not be "User" when there is a User login. Go back and choose a different Admin name.'
+    else if HasControlChar(ViewerPw()) then
+      Result := 'The User password must not have control characters.';
+  end;
+end;
+
+// TimeMin returns the minutes of a time written HH:MM (two digits each, 00:00 to 23:59), or -1.
+function TimeMin(const T: String): Integer;
+var
+  H, M: Integer;
+begin
+  Result := -1;
+  if (Length(T) <> 5) or (Copy(T, 3, 1) <> ':') then Exit;
+  if not (AllDigits(Copy(T, 1, 2)) and AllDigits(Copy(T, 4, 2))) then Exit;
+  H := StrToInt(Copy(T, 1, 2));
+  M := StrToInt(Copy(T, 4, 2));
+  if (H > 23) or (M > 59) then Exit;
+  Result := H * 60 + M;
+end;
+
+function HoursProblem(const Name, T: String): String;
+var
+  N: Integer;
+begin
+  Result := '';
+  N := StrToIntDef(T, 0);
+  if (not AllDigits(T)) or (Length(T) > 2) or (N < 1) or (N > 23) then
+    Result := 'Type a number of hours from 1 to 23 for the ' + Name + ' time limit.';
+end;
+
+// Same limits as Settings: window.start 18:00 to 23:30, window.end 03:00 to 07:00, in steps of 30 minutes.
+function CheckTimesPage(): String;
+begin
+  Result := '';
+  if TimeMin(CloudTime()) < 0 then Result := 'Write the cloud backup time as HH:MM, from 00:00 to 23:59, for example 23:00.'
+  else Result := HoursProblem('cloud', CloudHoursText());
+  if Result <> '' then Exit;
+  if TimeMin(NasTime()) < 0 then Result := 'Write the NAS backup time as HH:MM, from 00:00 to 23:59, for example 23:00.'
+  else Result := HoursProblem('NAS', NasHoursText());
+end;
+
+function CheckWindowPage(): String;
+var
+  S, E: Integer;
+begin
+  Result := '';
+  S := TimeMin(WinStart());
+  E := TimeMin(WinEnd());
+  if (S < 18 * 60) or (S > 23 * 60 + 30) or ((S mod 30) <> 0) then
+    Result := 'Choose a start time from 18:00 to 23:30 in steps of 30 minutes, for example 23:00.'
+  else if (E < 3 * 60) or (E > 7 * 60) or ((E mod 30) <> 0) then
+    Result := 'Choose an end time from 03:00 to 07:00 in steps of 30 minutes, for example 06:00.';
+end;
+
+// InsideWindow: the night window always crosses midnight (start is later than end).
+function InsideWindow(T: Integer): Boolean;
+begin
+  Result := (T >= TimeMin(WinStart())) or (T < TimeMin(WinEnd()));
+end;
+
+// Settings only warns when a backup starts outside the window; the wizard asks once.
+function WindowConfirmed(CurPageID: Integer): Boolean;
+var
+  Bad: String;
+begin
+  Result := True;
+  if CurPageID <> WindowPage.ID then Exit;
+  Bad := '';
+  if not InsideWindow(TimeMin(CloudTime())) then Bad := 'The cloud backup time ' + CloudTime();
+  if (NasPath() <> '') and (not InsideWindow(TimeMin(NasTime()))) then
+  begin
+    if Bad <> '' then Bad := Bad + ' and the NAS backup time ' + NasTime() else Bad := 'The NAS backup time ' + NasTime();
+  end;
+  if Bad <> '' then
+    Result := MsgBox(Bad + ' is outside the night window (' + WinStart() + ' to ' + WinEnd() + '). The backup then gets time only until the window ends.' + #13#10 + #13#10 +
+      'Do you want to continue?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
 end;
 
 function CheckPortPage(): String;
@@ -2093,12 +2343,44 @@ begin
         mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
 end;
 
+// TestFailConfirmed: a test that ended Failed does not stop the install, but the person must say so. Next asks once.
+function TestFailConfirmed(CurPageID: Integer): Boolean;
+var
+  Slot: Integer;
+  Name: String;
+begin
+  Result := True;
+  Slot := -1;
+  if CurPageID = KeyPage.ID then begin Slot := SlotCloud; Name := 'cloud'; end
+  else if CurPageID = RecipPage.ID then begin Slot := SlotMail; Name := 'email'; end
+  else if CurPageID = NasPage.ID then begin Slot := SlotNas; Name := 'NAS'; end
+  else if CurPageID = WakePage.ID then
+  begin
+    if RState[SlotWake] = 'FAIL' then begin Slot := SlotWake; Name := 'NAS wake-up'; end
+    else if RState[SlotShut] = 'FAIL' then begin Slot := SlotShut; Name := 'NAS shutdown'; end;
+  end;
+  if Slot < 0 then Exit;
+  RefreshSlots();
+  if RState[Slot] <> 'FAIL' then Exit;
+  Result := MsgBox('The ' + Name + ' test failed:' + #13#10 + #13#10 + Sentence(RMsg[Slot]) + #13#10 + #13#10 +
+    'You can continue. Setup then shows "Failed" in the install report, and you can fix it later in Settings on the dashboard. ' +
+    'Or press No, change the values and test again.' + #13#10 + #13#10 + 'Do you want to continue?',
+    mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+end;
+
 function NextButtonClick(CurPageID: Integer): Boolean;
 var
   Msg: String;
 begin
   Result := True;
   Msg := '';
+  if CurPageID = wpSelectDir then
+  begin
+    if (Copy(WizardDirValue, 1, 2) = '\\') or (Copy(WizardDirValue, 2, 1) <> ':') then
+      Msg := 'Choose a folder on a local drive of the main server, for example C:\Program Files\AAM Backup. ' +
+        'Do not use a network folder.';
+    if Msg <> '' then begin Result := Fail(Msg); Exit; end;
+  end;
   if CurPageID = FirmPage.ID then Msg := CheckFirmPage()
   else if CurPageID = SourcePage.ID then Msg := SourceProblem(SourcePath())
   else if CurPageID = KeyPage.ID then Msg := KeyProblem(KeyFile())
@@ -2106,19 +2388,23 @@ begin
   else if CurPageID = MailSrvPage.ID then Msg := CheckMailServerPage()
   else if CurPageID = MailPage.ID then Msg := CheckMailPage()
   else if CurPageID = RecipPage.ID then Msg := CheckRecipPage()
-  else if CurPageID = DashPage.ID then Msg := CheckDashPage()
+  else if (CurPageID = DashPage.ID) or (CurPageID = UserPage.ID) then Msg := CheckDashPage(CurPageID)
   else if CurPageID = PortPage.ID then Msg := CheckPortPage()
+  else if CurPageID = TimesPage.ID then Msg := CheckTimesPage()
+  else if CurPageID = WindowPage.ID then Msg := CheckWindowPage()
   else if CurPageID = NasPage.ID then Msg := CheckNasPage()
   else if CurPageID = WakePage.ID then Msg := CheckWakePage();
   if CurPageID = CheckPage.ID then
   begin
     if CheckFailCount > 0 then
-      Msg := 'Setup cannot continue. Number of checks that failed: ' + IntToStr(CheckFailCount) + '. Read "What to do" ' +
-        'under each FAIL. Fix the problem. Then press Check again.';
+      Msg := 'Setup cannot continue. Number of checks that failed: ' + IntToStr(CheckFailCount) + '. Read "What To Do" ' +
+        'under each Failed row. Fix the problem. Then press Check Again.';
   end;
   if Msg <> '' then Result := Fail(Msg)
   else if not MailPortConfirmed(CurPageID) then Result := False
-  else if not GmailPasswordConfirmed(CurPageID) then Result := False;
+  else if not GmailPasswordConfirmed(CurPageID) then Result := False
+  else if not WindowConfirmed(CurPageID) then Result := False
+  else if not TestFailConfirmed(CurPageID) then Result := False;
 end;
 
 // ---------------------------------------------------------------- answers file
@@ -2166,6 +2452,168 @@ begin
     Exit;
   end;
   Result := True;
+end;
+
+// ---------------------------------------------------------------- dashboard address, ready list, finish page
+
+// ConfiguredPort reads the dashboard port from the earlier config.toml (upgrade, reinstall on kept data): the
+// first line `listen = "host:port"`. 8443 is the default and the answer when the file cannot be read.
+function ConfiguredPort(): String;
+var
+  Data: AnsiString;
+  S, L, V: String;
+  P: Integer;
+begin
+  Result := '8443';
+  if not LoadStringFromFile(ExpandConstant('{commonappdata}\AAM\config.toml'), Data) then Exit;
+  S := String(Data);
+  while TakeLine(S, L) do
+  begin
+    L := Trim(L);
+    if (Copy(L, 1, 6) = 'listen') and (Pos('=', L) > 0) then
+    begin
+      V := Trim(Copy(L, Pos('=', L) + 1, Length(L)));
+      StringChangeEx(V, '"', '', True);
+      P := Length(V);
+      while (P > 0) and (V[P] <> ':') do P := P - 1;
+      if P > 0 then V := Copy(V, P + 1, Length(V));
+      if (V <> '') and AllDigits(V) then Result := V;
+      Exit;
+    end;
+  end;
+end;
+
+// DashboardUrl is the address the finish page opens: this main server, the port the program uses.
+function DashboardUrl(Param: String): String;
+begin
+  if IsFirstInstallWizard() and (ParsePortText(DashPortText()) > 0) then
+    Result := 'https://localhost:' + DashPortText() + '/'
+  else
+    Result := 'https://localhost:' + ConfiguredPort() + '/';
+end;
+
+// DashboardOffer: the finish page offers "Open The Dashboard" only when the install worked.
+function DashboardOffer(): Boolean;
+begin
+  Result := InstallGood;
+end;
+
+function MaskedText(const S: String): String;
+begin
+  if S = '' then Result := 'not set' else Result := 'set (hidden)';
+end;
+
+function CloudSetText(): String;
+begin
+  Result := 'Cloud bucket: ' + CloudBucket();
+  if CloudPrefix() <> '' then Result := Result + ' (folder ' + CloudPrefix() + ')';
+end;
+
+// UpdateReadyMemo is the "Ready To Install" list: every answer, no password. Upgrade and reinstall show what setup does.
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo,
+  MemoGroupInfo, MemoTasksInfo: String): String;
+var
+  T, Ind, Slot, Mode, Sh: String;
+  I: Integer;
+  Order: array[0..4] of Integer;
+begin
+  Ind := Space;
+  T := 'Install folder:' + NewLine + Ind + WizardDirValue + NewLine + NewLine;
+  if UpgradeMode then
+  begin
+    T := T + 'Upgrade:' + NewLine +
+      Ind + 'Setup keeps the settings, the history and the dashboard logins.' + NewLine +
+      Ind + 'Setup stops AAM Backup, replaces the program files and starts it again.' + NewLine +
+      Ind + 'If the new version does not stay running, setup puts the old version back.' + NewLine +
+      Ind + 'The dashboard port stays ' + ConfiguredPort() + '.' + NewLine;
+    Result := T;
+    Exit;
+  end;
+  if KeptMode then
+  begin
+    T := T + 'Earlier settings and history are kept:' + NewLine +
+      Ind + 'Setup installs the program files again and starts AAM Backup with those settings.' + NewLine;
+    Result := T;
+    Exit;
+  end;
+  if AnswersParam <> '' then
+  begin
+    T := T + 'Answers file:' + NewLine + Ind + AnswersParam + NewLine;
+    Result := T;
+    Exit;
+  end;
+  T := T + 'Firm:' + NewLine + Ind + FirmName() + NewLine + NewLine;
+  if ModePage.Values[0] then Mode := 'year folders only' else Mode := 'the whole folder or drive';
+  T := T + 'Source:' + NewLine + Ind + SourcePath() + ' (' + Mode + ')' + NewLine + NewLine;
+  T := T + 'Cloud:' + NewLine + Ind + CloudSetText() + NewLine + Ind + 'Key file: ' + KeyFile() + NewLine;
+  if ProxyText() <> '' then T := T + Ind + 'Proxy: ' + ProxyText() + NewLine;
+  T := T + NewLine;
+  T := T + 'Email:' + NewLine + Ind + 'Server: ' + SmtpHost() + ', port ' + SmtpPortText() + NewLine +
+    Ind + 'Account: ' + SmtpUser() + ' (password ' + MaskedText(SmtpPassword()) + ')' + NewLine;
+  if Sender() <> '' then T := T + Ind + 'Sender: ' + Sender() + NewLine;
+  T := T + Ind + 'Alerts go to: ' + Alerts() + NewLine;
+  if Trim(Reports()) <> '' then T := T + Ind + 'Reports go to: ' + Reports() + NewLine;
+  T := T + NewLine;
+  T := T + 'Backup times (night window ' + WinStart() + ' to ' + WinEnd() + '):' + NewLine +
+    Ind + 'Cloud: every day at ' + CloudTime() + ', time limit ' + CloudHoursText() + ' hours' + NewLine;
+  if NasPath() <> '' then
+    T := T + Ind + 'NAS: every day at ' + NasTime() + ', time limit ' + NasHoursText() + ' hours' + NewLine;
+  if WeeklyBox.Checked then Sh := 'on' else Sh := 'off';
+  T := T + Ind + 'Weekly report: ' + Sh + NewLine;
+  if MonthlyBox.Checked then Sh := 'on' else Sh := 'off';
+  T := T + Ind + 'Monthly report: ' + Sh + NewLine + NewLine;
+  T := T + 'Dashboard:' + NewLine + Ind + 'Port: ' + DashPortText() + NewLine +
+    Ind + 'Admin: ' + AdminName() + ' (password ' + MaskedText(AdminPw()) + ')' + NewLine;
+  if ViewerPw() <> '' then
+    T := T + Ind + 'User: User (password ' + MaskedText(ViewerPw()) + ')' + NewLine
+  else
+    T := T + Ind + 'User: no User login now' + NewLine;
+  T := T + NewLine;
+  if NasPath() <> '' then
+  begin
+    T := T + 'NAS:' + NewLine + Ind + 'Path: ' + NasPath() + NewLine;
+    if NasUser() <> '' then
+      T := T + Ind + 'User: ' + NasUser() + ' (password ' + MaskedText(NasPassword()) + ')' + NewLine
+    else
+      T := T + Ind + 'Login: the Windows login of the main server' + NewLine;
+    if WakeMAC() <> '' then
+      T := T + Ind + 'Wake-on-LAN: MAC ' + WakeMAC() + ', broadcast ' + WakeBroadcast() + NewLine
+    else
+      T := T + Ind + 'Wake-on-LAN: not used' + NewLine;
+    if NasShutdownBox.Checked then Sh := 'yes' else Sh := 'no';
+    T := T + Ind + 'Shut the NAS down after its backup: ' + Sh + NewLine + NewLine;
+  end else
+    T := T + 'NAS:' + NewLine + Ind + 'No NAS. The backup goes to the cloud only.' + NewLine + NewLine;
+  RefreshSlots();
+  T := T + 'Tests in this setup:' + NewLine;
+  Order[0] := SlotMail;
+  Order[1] := SlotNas;
+  Order[2] := SlotWake;
+  Order[3] := SlotShut;
+  Order[4] := SlotCloud;
+  for I := 0 to 4 do
+  begin
+    Slot := SlotReportText(Order[I]);
+    T := T + Ind + SlotLabel(Order[I]) + ': ' + Slot + NewLine;
+  end;
+  T := T + NewLine + 'Change any of these later in Settings on the dashboard.' + NewLine;
+  Result := T;
+end;
+
+// TimesReportBlock lists the backup times chosen in the wizard, for the install report (first wizard install only).
+function TimesReportBlock(): String;
+var
+  R: String;
+begin
+  Result := '';
+  if not IsFirstInstallWizard() then Exit;
+  R := '  Night window: ' + WinStart() + ' to ' + WinEnd() + #13#10 +
+    '  Cloud: every day at ' + CloudTime() + ', time limit ' + CloudHoursText() + ' hours' + #13#10;
+  if NasPath() <> '' then
+    R := R + '  NAS: every day at ' + NasTime() + ', time limit ' + NasHoursText() + ' hours' + #13#10;
+  if WeeklyBox.Checked then R := R + '  Weekly report: on' + #13#10 else R := R + '  Weekly report: off' + #13#10;
+  if MonthlyBox.Checked then R := R + '  Monthly report: on' + #13#10 else R := R + '  Monthly report: off' + #13#10;
+  Result := R;
 end;
 
 // ---------------------------------------------------------------- run aam.exe install
@@ -2246,6 +2694,7 @@ begin
   end
   else if RC = 0 then
   begin
+    InstallGood := True;
     Head := 'AAM Backup is installed.';
     if KeptMode then Head := Head + ' Setup kept the earlier settings and history.';
   end
@@ -2278,8 +2727,9 @@ begin
   OutText := String(Output);
   if (OutText <> '') and (Copy(OutText, Length(OutText), 1) <> #10) then OutText := OutText + #13#10;
   Full := Head + #13#10 + #13#10;
-  if ChecksReportBlock() <> '' then Full := Full + 'Checks before install' + #13#10 + ChecksReportBlock() + #13#10;
-  Full := Full + 'Install' + #13#10 + OutText + #13#10 + 'What to do next' + #13#10 + NextStepsBlock(Ran and (RC = 0));
+  if ChecksReportBlock() <> '' then Full := Full + 'Checks Before Install' + #13#10 + ChecksReportBlock() + #13#10;
+  if TimesReportBlock() <> '' then Full := Full + 'Backup Times' + #13#10 + TimesReportBlock() + #13#10;
+  Full := Full + 'Install' + #13#10 + OutText + #13#10 + 'What To Do Next' + #13#10 + NextStepsBlock(Ran and (RC = 0));
   if (Kept <> '') and (not SaveStringToFile(Kept, Full, False)) then
     Log('WARNING: could not save the install report ' + Kept);
   ShowReport(Full);
@@ -2287,6 +2737,16 @@ end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
+  if CurPageID = wpFinished then
+  begin
+    if InstallGood then
+      WizardForm.FinishedLabel.Caption := 'AAM Backup is installed and runs. Setup saved the report in ' +
+        ExpandConstant('{commonappdata}') + '\AAM. To open the dashboard now, keep the tick and press Finish. ' +
+        'The browser can warn about the certificate. This is normal: choose Advanced, then continue to the site.'
+    else
+      WizardForm.FinishedLabel.Caption := 'Setup did not finish without a problem. Read the install report that setup showed and saved in ' +
+        ExpandConstant('{commonappdata}') + '\AAM. Fix the cause. Then run this setup again.';
+  end;
   if CurPageID = CheckPage.ID then RunCheckPage()
   else if CurPageID = WakePage.ID then UpdateShutButtons();
   if IsFirstInstallWizard() then RefreshSlots();

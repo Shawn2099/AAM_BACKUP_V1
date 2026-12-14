@@ -88,9 +88,9 @@ The wizard calls `aam.exe check` from its temp folder (the program and rclone ar
 | # | Scenario | Expected |
 |---|---|---|
 | A | First install, every test button with good values | check page: 8 rows (Administrator rights, Windows version, Free disk space, Dashboard port, Source folder, Clock, Long paths, Volume Shadow Copy service), no FAIL. Each test says Passed in plain words. Wake-up: NAS off first; the wait shows a progress bar; Cancel stops only the wait. Shutdown: the button stays off until the NAS-page box and the wake-page box are both ticked; a warning with Yes/No (default No) comes first. The report page and `install-report-<time>.txt` hold the same text: Checks before install, Install, What to do next |
-| B | Press Skip on all five tests | each shows Skipped; the report says `NOT TESTED (skipped)`; What to do next has one line for each |
-| C | Wrong NAS password | Test NAS says Failed with the plain message (login refused); Next still works; the report says `FAILED, continued: ...` |
-| D | Wrong bucket | Test cloud says Failed (bucket not found); the report says `FAILED, continued: ...` |
+| B | Press Skip on all five tests | each shows Skipped; the report says `Not Tested (skipped)`; What to do next has one line for each |
+| C | Wrong NAS password | Test NAS says Failed with the plain message (login refused); Next still works; the report says `Failed, continued. ...` |
+| D | Wrong bucket | Test cloud says Failed (bucket not found); the report says `Failed, continued. ...` |
 | E | Port 8443 held by another program | the check page shows FAIL on Dashboard port with what to do; Next is refused; after freeing the port, Check again passes and Next works |
 | F | Edit a tested value (NAS path) after its test | the result turns to "The values changed after the last test"; the report says `NOT TESTED (the values changed after the test)` |
 | G | Upgrade from the 2.0.3 setup | only the check page shows (preinstall group, `--upgrade`: port row not tested); no other page; settings kept |

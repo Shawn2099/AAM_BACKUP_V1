@@ -46,7 +46,7 @@ func TestInstallerWizardKeysMatchAnswers(t *testing.T) {
 	}
 	for _, k := range []string{
 		"firm_name", "source_mode", "source_path", "cloud_bucket", "gcs_key_file",
-		"proxy", "smtp_host", "smtp_port", "smtp_username", "smtp_password", "alerts", "admin_password",
+		"proxy", "smtp_host", "smtp_port", "smtp_username", "smtp_password", "alerts", "admin_name", "admin_password", "cloud_schedule", "window_start", "weekly_report",
 	} {
 		if !found[k] {
 			t.Errorf("aam.iss does not write the answers key %q", k)
@@ -54,8 +54,9 @@ func TestInstallerWizardKeysMatchAnswers(t *testing.T) {
 	}
 	// Schedules and hours stay with the program's defaults (P193); the wizard must not send them. Nor the night
 	// window and the time-limit nights: they have good defaults and are set on the dashboard (2.1 plan 4.2).
-	for _, k := range []string{"cloud_schedule", "cloud_max_hours", "nas_schedule", "nas_max_hours", "gcs_key_json",
-		"window_start", "window_end", "time_limit_nights"} {
+	// P291: the Backup Times page now writes the schedule, time limit and window keys, but only when a value is not
+	// the program's default; time_limit_nights stays with the default.
+	for _, k := range []string{"gcs_key_json", "time_limit_nights"} {
 		if found[k] {
 			t.Errorf("aam.iss writes %q; the wizard leaves it to the program's default", k)
 		}
@@ -171,8 +172,10 @@ func TestInstallerCheckWiring(t *testing.T) {
 	// The page and the report parts are hooked in.
 	for _, s := range []string{
 		"CheckPage := CreateCustomPage(AfterID", "(PageID = CheckPage.ID)", "PageID = CheckPage.ID then",
-		"CurPageID = CheckPage.ID", "CheckFailCount > 0", "'Checks before install'", "'What to do next'",
+		"CurPageID = CheckPage.ID", "CheckFailCount > 0", "'Checks Before Install'", "'What To Do Next'",
 		"SaveStringToFile(Kept, Full", "--only ' + Group", "--upgrade",
+		// 2.1.1 final: the ready list, the finish-page dashboard link, the oldest supported Windows (Server 2016).
+		"function UpdateReadyMemo(", "{code:DashboardUrl}", "Open The Dashboard", "MinVersion=10.0.14393", "InfoBeforeFile=",
 	} {
 		if !strings.Contains(iss, s) {
 			t.Errorf("aam.iss lacks %q", s)
