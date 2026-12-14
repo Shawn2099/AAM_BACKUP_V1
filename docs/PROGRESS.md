@@ -1,5 +1,14 @@
 # Progress: the live pick-up page
 
+## 2026-12-14 12:30: 2.1.1 released; fresh install on the trial box; night count starts tonight (P293)
+
+- **Release:** 2.1.1, built from commit 53ac7b74. `AAMBackupSetup-2.1.1.exe` SHA256 69F378F8F0C4442A894F7D67F66DF9FF57A12F50389A92072D6101B591C35B70; `aam.exe` SHA256 BF4BC0E49EF5B818B696E61C80273A80937890873BDAE2F147F2268A186ED489. Tag v2.1.1, GitHub release, merged 2.1.1-fixes -> staging -> main.
+- **Checks before release:** CI and govulncheck clean; combined reviews GO after fixes; manual-resolution end-to-end tests (docs/ui/MANUAL_RESOLUTION_CHECK_2026-12-14.md, 3 bugs found and fixed); installer final (docs/ui/INSTALLER_2026-12-14.md, P291 Backup Times pages, P292 NAS help and helper script).
+- **Fresh click-through install on the trial box** (owner: uninstall, keep the data, install through the wizard): run 1 failed at the source-parent icacls (it walked all of E:\, root cause fixed in 53ac7b74); run 2 PASSED. Test cloud, Send Test Email, Test NAS passed; both near-schedule runs SUCCESS; times set back to 21:45 / 21:46 in Settings. Evidence: C:\aam_trial_evidence\fresh_install_20261214_1055\; result sheet docs/ui/FRESH_INSTALL_2026-12-14.md. The old rc4 data is kept in that folder (old_install, old_programdata_moved).
+- **New dashboard Admin password** of the trial box: only on the box, C:\v2trial_stage\fresh_secrets\admin_password.dpapi (LocalMachine DPAPI). The owner can set their own with `aam set-password admin`.
+- **Night count (P293):** night 1 = 2026-12-14. 3 clean nights -> beta testers; 14 clean nights -> client.
+- **Known, not blocking:** the uninstall-leftover fix is not yet seen on a real uninstall; PowerShell 5.1 on Server 2016 cannot TLS-handshake the dashboard (browsers can); Settings warns that the 21:45 cloud (7 h) and 21:46 NAS (3 h) runs can overlap (the trial schedule, as before); after the planned DC promotion the dashboard certificate needs remaking (doctor flags it).
+
 ## Session end, 2026-12-14: 2.1.1 UI finished, pick up here (branch `2.1.1-fixes`, local, not pushed)
 
 - UI state: W1 to W5 of `docs/ui/FINAL_UI_PLAN.md` are done (P286, P287). Zoho-inspired look on all pages except the Dashboard (unchanged); top menu stays; Settings in 7 sections with one Save bar and one "Look At These Settings" list whose lines name their section; theme cookie; new Backup History and Backup details; Confirm page names the decision. Last commits: `07f7ddac` (Look list, CHK-01 text), `e6b9c9b5`. Gates: build, vet, livebox vet and `go test ./...` pass.
