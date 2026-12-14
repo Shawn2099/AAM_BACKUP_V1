@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -624,5 +625,97 @@ func TestRunMorningCheckBefore7(t *testing.T) {
 	r.run()
 	if len(r.ntf.raised) != 0 || r.state().LastMorningCheck != "" {
 		t.Fatalf("morning check ran before 07:00: %+v", r.ntf.raised)
+	}
+}
+
+// P306 (2.1.2): a database that does not answer in time is not "unreadable". After the domain-controller
+// promotion the disk was saturated and one pass alerted AAM-SYS-11 "store: quick_check: context deadline
+// exceeded". A timeout alerts only when it keeps failing (DBTimeoutAlertPasses passes in a row, or
+// DBTimeoutAlertAfter); a corrupt database alerts at once.
+func (r *rig) healthyPassAt(at time.Time) {
+	r.t.Helper()
+	r.now = at
+	if err := sched.WriteHeartbeat(r.env.Paths, at.Add(-time.Minute), 999, "b1"); err != nil {
+		r.t.Fatal(err)
+	}
+	r.win.info = winsys.ServiceInfo{State: winsys.StateRunning, StartType: "automatic", Pid: 999}
+	r.run()
+}
+
+// sys11 counts the SYS11 alerts so far: the "watchdog alert: db_unreadable" events (one per alerting pass).
+// Each alert also went out as a direct mail when the daily limit allowed it.
+func (r *rig) sys11() int {
+	n := 0
+	for _, m := range r.win.eventMsgs {
+		if strings.Contains(m, "watchdog alert: "+string(watchdog.AlertDBUnreadable)) {
+			n++
+		}
+	}
+	return n
+}
+
+var errDBTimeout = fmt.Errorf("store: quick_check: %w", context.DeadlineExceeded)
+
+func TestRunDatabaseTimeoutOnceIsNoAlarm(t *testing.T) {
+	r := newRig(t)
+	r.markMorningDone()
+	good := r.db
+	r.db = func(context.Context) (*store.DB, error) { return nil, errDBTimeout }
+	r.healthyPassAt(base)
+	if n := r.sys11(); n != 0 {
+		t.Fatalf("one timeout alerted SYS11 (fallback %v, events %v)", r.fb.sent, r.win.eventMsgs)
+	}
+	if st := r.state(); st.DBTimeouts != 1 || !st.DBTimeoutSince.Equal(base) {
+		t.Fatalf("state after one timeout = %d since %v, want 1 since %v", st.DBTimeouts, st.DBTimeoutSince, base)
+	}
+	r.db = good
+	r.healthyPassAt(base.Add(10 * time.Minute))
+	if n := r.sys11(); n != 0 {
+		t.Fatalf("SYS11 after the database answered again (fallback %v)", r.fb.sent)
+	}
+	if st := r.state(); st.DBTimeouts != 0 || !st.DBTimeoutSince.IsZero() {
+		t.Fatalf("a good open must reset the count: %d since %v", st.DBTimeouts, st.DBTimeoutSince)
+	}
+}
+
+func TestRunDatabaseTimeoutKeepsFailingAlarms(t *testing.T) {
+	r := newRig(t)
+	r.markMorningDone()
+	r.db = func(context.Context) (*store.DB, error) { return nil, errDBTimeout }
+	for i := 0; i < watchdog.DBTimeoutAlertPasses; i++ {
+		r.healthyPassAt(base.Add(time.Duration(i) * 10 * time.Minute))
+		n := r.sys11()
+		if i < watchdog.DBTimeoutAlertPasses-1 && n != 0 {
+			t.Fatalf("pass %d: SYS11 before %d timeouts in a row (fallback %v)", i+1, watchdog.DBTimeoutAlertPasses, r.fb.sent)
+		}
+		if i == watchdog.DBTimeoutAlertPasses-1 && (n != 1 || !slices.Contains(r.fb.sent, faults.CodeSYS11)) {
+			t.Fatalf("pass %d: SYS11 alerts = %d, want 1, mailed (fallback %v, events %v)", i+1, n, r.fb.sent, r.win.eventMsgs)
+		}
+	}
+}
+
+func TestRunDatabaseCorruptAlarmsAtOnce(t *testing.T) {
+	r := newRig(t)
+	r.markMorningDone()
+	r.db = func(context.Context) (*store.DB, error) { return nil, store.ErrCorruptNoBackup }
+	r.healthyPassAt(base)
+	if n := r.sys11(); n != 1 || !slices.Contains(r.fb.sent, faults.CodeSYS11) {
+		t.Fatalf("corrupt database: SYS11 alerts = %d, want 1 at once, mailed (fallback %v)", n, r.fb.sent)
+	}
+}
+
+// A timeout that follows an earlier one after a long gap (the server was off) starts a new count.
+func TestRunDatabaseTimeoutAfterLongGapStartsAgain(t *testing.T) {
+	r := newRig(t)
+	r.markMorningDone()
+	r.db = func(context.Context) (*store.DB, error) { return nil, errDBTimeout }
+	r.healthyPassAt(base)
+	r.healthyPassAt(base.Add(10 * time.Minute))
+	r.healthyPassAt(base.Add(10 * time.Hour)) // a boot pass the next morning
+	if n := r.sys11(); n != 0 {
+		t.Fatalf("SYS11 although the timeouts were not in a row (fallback %v)", r.fb.sent)
+	}
+	if st := r.state(); st.DBTimeouts != 1 {
+		t.Fatalf("count after the gap = %d, want 1", st.DBTimeouts)
 	}
 }

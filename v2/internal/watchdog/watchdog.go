@@ -287,10 +287,9 @@ func (p *pass) run() {
 	if cfgErr != nil {
 		p.warn("settings unreadable", "err", cfgErr.Error())
 		p.addAlert(AlertConfigInvalid)
-	} else if opened, err := p.d.OpenDB(p.ctx); err != nil {
+	} else if opened, timedOut, err := p.openDB(); err != nil {
 		if DBOpenAlert(errors.Is(err, store.ErrNotMigrated), in.Maintenance) {
-			p.warn("database unreadable", "err", err.Error())
-			p.addAlert(AlertDBUnreadable)
+			p.dbFailed(err, timedOut)
 		} else {
 			// Upgrade in progress, or a new program whose migration the service has not run yet (finding J).
 			p.info("database not opened: upgrade in progress or not yet migrated by the service; database work skipped", "err", err.Error())
@@ -315,7 +314,11 @@ func (p *pass) run() {
 				Log:      p.d.Log,
 			})
 		}
-		p.databaseWork(db, ntf, cfg, plan)
+		if readErr := p.databaseWork(db, ntf, cfg, plan); readErr != nil {
+			p.dbFailed(readErr, store.IsTimeout(readErr) || p.ctx.Err() != nil)
+		} else {
+			p.st.DBTimeouts, p.st.DBTimeoutSince = 0, time.Time{} // the database answered (P306)
+		}
 	}
 	p.deliver(db, ntf)
 	p.deliverPending(ntf)
@@ -401,8 +404,42 @@ const (
 	stateExtra  = "watchdog_state"
 )
 
-// databaseWork closes resolved watchdog incidents and runs the morning check.
-func (p *pass) databaseWork(db *store.DB, ntf Notifier, cfg *config.Config, plan Plan) {
+// openDB opens the database within DBOpenLimit. timedOut says that it did not answer in time (P306): a
+// timeout error, or the limit ran out, and the database was not found missing or damaged.
+func (p *pass) openDB() (db *store.DB, timedOut bool, err error) {
+	ctx, cancel := context.WithTimeout(p.ctx, DBOpenLimit)
+	defer cancel()
+	db, err = p.d.OpenDB(ctx)
+	if err == nil {
+		return db, false, nil
+	}
+	damaged := errors.Is(err, store.ErrCorruptNoBackup) || errors.Is(err, store.ErrNoDatabase)
+	return nil, store.IsTimeout(err) || (ctx.Err() != nil && !damaged), err
+}
+
+// dbFailed handles a database that could not be opened or read this pass (SYS11). A timeout alerts only when
+// it keeps failing (DBTimeoutAlert, P306); any other failure alerts at once. Without a writable state the
+// timeouts cannot be counted, so a timeout then alerts at once too.
+func (p *pass) dbFailed(err error, timedOut bool) {
+	if timedOut && p.writable {
+		st, alert := DBTimeoutAlert(p.st, p.prevRun, p.now)
+		p.st = st
+		if !alert {
+			p.warn("database did not answer in time: no alert yet, the next pass tries again", "err", err.Error(),
+				"timeouts_in_a_row", st.DBTimeouts, "since", buildinfo.TS(st.DBTimeoutSince))
+			return
+		}
+		p.warn("database unreadable: it did not answer in time on several passes in a row", "err", err.Error(),
+			"timeouts_in_a_row", st.DBTimeouts, "since", buildinfo.TS(st.DBTimeoutSince))
+	} else {
+		p.warn("database unreadable", "err", err.Error(), "timeout", timedOut)
+	}
+	p.addAlert(AlertDBUnreadable)
+}
+
+// databaseWork closes resolved watchdog incidents and runs the morning check. It returns the first error of a
+// database read that the work needed (the caller alerts SYS11 for it), or nil.
+func (p *pass) databaseWork(db *store.DB, ntf Notifier, cfg *config.Config, plan Plan) error {
 	if plan.ServiceHealthy {
 		for _, k := range []string{keySVC01, keySVC03} {
 			if err := ntf.CloseKey(p.ctx, k, "service_ok"); err != nil {
@@ -424,7 +461,7 @@ func (p *pass) databaseWork(db *store.DB, ntf Notifier, cfg *config.Config, plan
 	}
 	if MorningGated(cs.EpisodeOpen(), csErr == nil, plan.ServiceHealthy) {
 		p.info("clock episode open: morning check deferred until the clock is right")
-		return
+		return nil
 	}
 	// A recorded due time dated in the future was written while the clock was ahead: it is dropped (PB2). The
 	// morning check below closes the alert when nothing else is missed.
@@ -435,7 +472,7 @@ func (p *pass) databaseWork(db *store.DB, ntf Notifier, cfg *config.Config, plan
 
 	// Only scheduled destinations can stay missed: one switched to "manual" or "off" leaves the record (P165).
 	configured := map[string]bool{"cloud": cfg.DestScheduled("cloud"), "nas": cfg.DestScheduled("nas")}
-	readFailed := false
+	var readErr error
 
 	// Resolve the open missed alert once every destination it named has a good run since its due time.
 	if len(p.st.MissedDue) > 0 {
@@ -447,12 +484,12 @@ func (p *pass) databaseWork(db *store.DB, ntf Notifier, cfg *config.Config, plan
 			r, err := db.BackupRowsSince(p.ctx, name, due)
 			if err != nil {
 				p.warn("reading runs failed", "target", name, "err", err.Error())
-				readFailed = true
+				readErr = err
 				break
 			}
 			rows[name] = toRunRows(r)
 		}
-		if !readFailed {
+		if readErr == nil {
 			p.st.MissedDue = StillMissed(p.st.MissedDue, rows, configured)
 			if len(p.st.MissedDue) == 0 {
 				p.info("missed backups resolved")
@@ -463,11 +500,11 @@ func (p *pass) databaseWork(db *store.DB, ntf Notifier, cfg *config.Config, plan
 		}
 	}
 
-	if !readFailed && MorningDue(p.now, p.st.LastMorningCheck, p.window) {
+	if readErr == nil && MorningDue(p.now, p.st.LastMorningCheck, p.window) {
 		results, err := p.morningCheck(db, cfg, plan.ServiceHealthy)
 		if err != nil {
 			p.warn("morning check could not read the database", "err", err.Error())
-			readFailed = true
+			readErr = err
 		} else {
 			p.morningRan = true
 			for _, r := range results {
@@ -485,9 +522,7 @@ func (p *pass) databaseWork(db *store.DB, ntf Notifier, cfg *config.Config, plan
 			}
 		}
 	}
-	if readFailed {
-		p.addAlert(AlertDBUnreadable)
-	}
+	return readErr
 }
 
 // morningCheck evaluates every scheduled destination (cloud; NAS if configured).
