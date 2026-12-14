@@ -424,14 +424,30 @@ func (r *pdfR) drawFooter() {
 	r.draw(colLine)
 	r.f.SetLineWidth(0.3)
 	r.f.Line(pgML, 284.5, pgML+pgCW, 284.5)
-	r.txt(pgML, 288.4, pdfFooterText(r.m), 7.5, false, colMuted, "L")
 	n := r.f.PageNo()
+	r.f.SetFont("Helvetica", "", 7.5)
+	s := fmt.Sprintf("Page %d of {nb}", n)
+	w := r.f.GetStringWidth(strings.ReplaceAll(s, "{nb}", "00"))
+	r.txt(pgML, 288.4, r.footerFit(pgCW-w-4), 7.5, false, colMuted, "L")
 	r.rec("Page")
 	r.f.SetFont("Helvetica", "", 7.5)
 	r.ink(colMuted)
-	s := fmt.Sprintf("Page %d of {nb}", n)
-	w := r.f.GetStringWidth(strings.ReplaceAll(s, "{nb}", "00"))
 	r.f.Text(pgML+pgCW-w, 288.4, s)
+}
+
+// footerFit is the footer text, with the firm name cut short ("...") when the line would run into the page
+// number: a long firm name must not print over "Page 1 of 2".
+func (r *pdfR) footerFit(maxW float64) string {
+	r.font(7.5, false)
+	text := pdfFooterText(r.m)
+	firm := []rune(r.m.FirmName)
+	for len(firm) > 0 && r.f.GetStringWidth(r.t(text)) > maxW {
+		firm = firm[:len(firm)-1]
+		m := r.m
+		m.FirmName = strings.TrimSpace(string(firm)) + "..."
+		text = pdfFooterText(m)
+	}
+	return text
 }
 
 // newPage starts a continuation page.
