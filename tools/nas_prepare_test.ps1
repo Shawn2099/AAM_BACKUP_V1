@@ -32,8 +32,10 @@ function Run-Nas($file, $argText, $mode = "/selftest") {
     $psi.UseShellExecute = $false
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
+    $psi.RedirectStandardInput = $true
     $psi.CreateNoWindow = $true
     $p = [Diagnostics.Process]::Start($psi)
+    $p.StandardInput.Close()
     $o = $p.StandardOutput.ReadToEnd() + $p.StandardError.ReadToEnd()
     $p.WaitForExit()
     return @{ Code = $p.ExitCode; Text = $o }
@@ -253,8 +255,9 @@ function Run-NasFrom($folder, $file, $argText) {
     $psi = New-Object Diagnostics.ProcessStartInfo
     $psi.FileName = "cmd.exe"
     $psi.Arguments = '/c ""' + (Join-Path $folder $file) + '" ' + $argText + '"'
-    $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.CreateNoWindow = $true
+    $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.RedirectStandardInput = $true; $psi.CreateNoWindow = $true
     $p = [Diagnostics.Process]::Start($psi)
+    $p.StandardInput.Close()
     $o = $p.StandardOutput.ReadToEnd() + $p.StandardError.ReadToEnd()
     $p.WaitForExit()
     return @{ Code = $p.ExitCode; Text = $o }
@@ -370,7 +373,8 @@ if (-not $isAdmin) {
     $u = "aamnastest"; $sh = 'aamnastest$'; $fo = Join-Path $env:SystemDrive "aamnastest"
     $comp = $env:COMPUTERNAME
     $rule = "AAM Backup NAS SMB-In"
-    $pw = "Tst-" + [Guid]::NewGuid().ToString("N").Substring(0, 16) + "A1"
+    # 14 characters at most: "net user" asks a hidden Y/N question for a longer password and the test would wait forever.
+    $pw = "Tst-" + [Guid]::NewGuid().ToString("N").Substring(0, 8) + "A1"
     $sys = "$env:windir\System32"
     function Clean-All {
         & "$sys\net.exe" share $sh /delete /y 2>&1 | Out-Null

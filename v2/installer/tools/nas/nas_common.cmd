@@ -368,6 +368,7 @@ if "!SELFTEST!"=="1" (
     echo.
     echo Windows asks for the password of the new user now. It does not show it. Type it twice.
     echo Use 10 characters or more. You type the same password again in AAM Backup Setup.
+    echo If Windows says the password is longer than 14 characters, type Y and press Enter.
     net user "!U!" * /add /fullname:"!FULLNAME!" /comment:"AAM Backup NAS user" /passwordchg:no /expires:never /active:yes
 )
 if errorlevel 1 (
