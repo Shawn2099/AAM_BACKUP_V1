@@ -112,6 +112,7 @@ func AccountSID(string) (string, error)                               { return "
 func SetKeyACL(string) error                                          { return nil }
 func ACLText(string) (string, error)                                  { return "", nil }
 func OwnerSID(string) (string, error)                                 { return "", nil }
+func SystemCanCreateFolders(string) (bool, error)                     { return false, nil }
 func EventLog(int, string, string) error                              { return nil }
 func RegisterEventSource(string) error                                { return nil }
 func RemoveEventSource(string) error                                  { return nil }

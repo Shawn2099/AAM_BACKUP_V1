@@ -3,6 +3,7 @@ package setup
 import (
 	"context"
 	"path/filepath"
+	"time"
 
 	"aam/internal/winsys"
 )
@@ -35,10 +36,34 @@ func applyRootACL(ctx context.Context, w WinOps, root string) (owner StepResult,
 
 // ApplyParentACL lets SYSTEM create folders in source's parent directory. The grant is not inherited by
 // subfolders (STATUS I6).
+//
+// When SYSTEM may already create folders there (the usual case: a drive root or a folder with the Windows
+// default ACL), nothing is changed. This matters: icacls re-applies inheritance to every child object even for
+// a grant that is not inherited, so on a large drive root it ran for minutes and hit the time limit (fresh
+// install on the trial box, 2026-12-14: E:\ with several big trees, about 5.5 minutes). When the grant is
+// needed, it gets a long limit (parentACLLimit) and a timeout names itself.
 func ApplyParentACL(ctx context.Context, w WinOps, sourcePath string) error {
 	parent := filepath.Dir(filepath.Clean(sourcePath))
 	if parent == "" || parent == "." || parent == sourcePath {
 		return nil
 	}
-	return w.ApplyACL(ctx, [][]string{winsys.ACLSourceParentArgv(parent)})
+	argvs := [][]string{winsys.ACLSourceParentArgv(parent)}
+	pw, ok := w.(parentACLWin)
+	if !ok {
+		return w.ApplyACL(ctx, argvs)
+	}
+	if can, err := pw.SystemCanCreateFolders(parent); err == nil && can {
+		return nil
+	}
+	return pw.ApplyACLLimit(ctx, argvs, parentACLLimit)
+}
+
+// parentACLLimit is the time limit of the source-parent grant when it is needed.
+const parentACLLimit = 30 * time.Minute
+
+// parentACLWin is the part of WinOps that ApplyParentACL uses when it is there (RealWin has it; older test
+// fakes do not, and then the grant runs as before).
+type parentACLWin interface {
+	SystemCanCreateFolders(path string) (bool, error)
+	ApplyACLLimit(ctx context.Context, argvs [][]string, limit time.Duration) error
 }

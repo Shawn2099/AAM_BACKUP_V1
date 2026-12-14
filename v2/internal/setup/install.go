@@ -45,9 +45,15 @@ type RealWin struct{}
 
 func (RealWin) IsElevated() bool                               { return winsys.IsElevated() }
 func (RealWin) ApplyACL(c context.Context, a [][]string) error { return winsys.ApplyACL(c, a) }
-func (RealWin) RegisterEventSource(s string) error             { return winsys.RegisterEventSource(s) }
-func (RealWin) RemoveEventSource(s string) error               { return winsys.RemoveEventSource(s) }
-func (RealWin) InstallService(sp winsys.InstallSpec) error     { return winsys.InstallService(sp) }
+func (RealWin) ApplyACLLimit(c context.Context, a [][]string, l time.Duration) error {
+	return winsys.ApplyACLLimit(c, a, l)
+}
+func (RealWin) SystemCanCreateFolders(p string) (bool, error) {
+	return winsys.SystemCanCreateFolders(p)
+}
+func (RealWin) RegisterEventSource(s string) error         { return winsys.RegisterEventSource(s) }
+func (RealWin) RemoveEventSource(s string) error           { return winsys.RemoveEventSource(s) }
+func (RealWin) InstallService(sp winsys.InstallSpec) error { return winsys.InstallService(sp) }
 func (RealWin) SetRecovery(n string, a []winsys.RecoveryAction, r time.Duration, b bool) error {
 	return winsys.SetRecovery(n, a, r, b)
 }

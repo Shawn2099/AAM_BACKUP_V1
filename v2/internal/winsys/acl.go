@@ -9,6 +9,7 @@ import (
 
 const (
 	sidSystem         = "*S-1-5-18"
+	sidSystemString   = "S-1-5-18" // sidSystem without the icacls "*" prefix
 	sidAdministrators = "*S-1-5-32-544"
 	sidUsers          = "*S-1-5-32-545"
 	sidAuthenticated  = "*S-1-5-11"
@@ -76,10 +77,19 @@ func ACLPrivateDirArgv(dir, userSID string) [][]string {
 
 // ApplyACL executes each icacls argv via RunSystemTool.
 func ApplyACL(ctx context.Context, argvs [][]string) error {
+	return ApplyACLLimit(ctx, argvs, 30*time.Second)
+}
+
+// ApplyACLLimit is ApplyACL with a time limit for each icacls call. A call that does not end in time is an
+// error that says so (before, it was an exit code with no text).
+func ApplyACLLimit(ctx context.Context, argvs [][]string, limit time.Duration) error {
 	for _, argv := range argvs {
-		res := RunSystemTool(ctx, "icacls", argv, 30*time.Second)
+		res := RunSystemTool(ctx, "icacls", argv, limit)
 		if res.SpawnErr != nil {
 			return fmt.Errorf("icacls spawn: %w", res.SpawnErr)
+		}
+		if res.TimedOut {
+			return fmt.Errorf("icacls %s did not finish in %s", argv[0], limit)
 		}
 		if res.Exit != 0 {
 			first := strings.SplitN(strings.TrimSpace(res.Stderr), "\n", 2)[0]
@@ -111,4 +121,37 @@ func FirewallDeleteArgv(ruleName string) []string {
 		"advfirewall", "firewall", "delete", "rule",
 		"name=" + ruleName,
 	}
+}
+
+// ACE is one access control entry of a DACL, as SystemCanCreateFolders reads it.
+type ACE struct {
+	Allow bool   // true for an access-allowed ACE, false for an access-denied ACE
+	Flags uint8  // ACE_HEADER flags
+	Mask  uint32 // access mask
+	SID   string // string SID of the trustee
+}
+
+const (
+	aceInheritOnly     = 0x08       // INHERIT_ONLY_ACE: applies to children only, not to this folder
+	rightAddSubdir     = 0x00000004 // FILE_ADD_SUBDIRECTORY
+	rightGenericAll    = 0x10000000
+	rightGenericWrite  = 0x40000000
+	createFolderRights = rightAddSubdir | rightGenericAll | rightGenericWrite
+)
+
+// SystemMayCreateFolders reports whether a DACL already lets Local System (the service) create subfolders
+// in the folder itself: an allow ACE for SYSTEM with FILE_ADD_SUBDIRECTORY (or generic all/write) that is not
+// inherit-only, and no deny ACE for SYSTEM on those rights. Pure, so it is table-tested on every OS.
+func SystemMayCreateFolders(aces []ACE) bool {
+	allowed := false
+	for _, a := range aces {
+		if a.SID != sidSystemString || a.Flags&aceInheritOnly != 0 || a.Mask&createFolderRights == 0 {
+			continue
+		}
+		if !a.Allow {
+			return false
+		}
+		allowed = true
+	}
+	return allowed
 }
