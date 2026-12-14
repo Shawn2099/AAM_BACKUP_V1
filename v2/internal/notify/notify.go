@@ -1183,6 +1183,17 @@ func (n *Notifier) closeIncident(ctx context.Context, inc store.Incident, note s
 	if inc.FirstMailedAt == nil || !shouldSendResolved(inc.Class, note) {
 		return nil
 	}
+	// The closed incident has no RESOLVED mail yet until this send is recorded, so flushResolved would send the
+	// same mail from another goroutine (the light worker) at the same time. One sender at a time: take the same
+	// claim flushResolved takes. If it holds the claim, it sends the mail.
+	ok, token, err := n.d.DB.ClaimClosedIncidentSend(ctx, inc.Key, inc.Sends, n.now(), store.IncidentClaimTTL)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return nil
+	}
+	defer func() { _ = n.d.DB.ReleaseIncidentSend(context.WithoutCancel(ctx), inc.Key, token) }()
 	return ignoreNotSent(n.sendIncident(ctx, inc, "RESOLVED", "", runID))
 }
 
