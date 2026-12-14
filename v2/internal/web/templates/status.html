@@ -184,8 +184,8 @@
 <span class="muted">You can get this report after the first complete week.</span>{{end}}</li>
 <li>{{with .Monthly}}<a class="btn-link" href="/reports/monthly/{{.ID}}.pdf" title="{{.Label}}">Download Monthly Report {{template "dash-svg" "load"}}</a>{{else}}<button type="button" class="btn-link" disabled>Download Monthly Report {{template "dash-svg" "load"}}</button>
 <span class="muted">You can get this report after the first complete month.</span>{{end}}</li>
-{{if .HasCloud}}<li><a class="btn-link" href="https://console.cloud.google.com/storage/browser" target="_blank" rel="noopener noreferrer">Open Cloud Bucket In Google {{template "dash-svg" "open"}}</a>
-<span class="muted">Opens the Google Cloud console in a new tab. Sign in with the Google account of the bucket.</span></li>
+{{if .HasCloud}}<li><a class="btn-link" href="https://console.cloud.google.com/storage/browser" target="_blank" rel="noopener noreferrer">Open Cloud Storage In Google {{template "dash-svg" "open"}}</a>
+<span class="muted">Opens the Google Cloud console in a new tab. Sign in with the Google account that holds your backup.</span></li>
 {{end}}</ul>
 </section>
 </div>

@@ -13,7 +13,7 @@ func TestCloudConsoleLink(t *testing.T) {
 	}
 	for _, w := range []string{
 		`href="https://console.cloud.google.com/storage/browser" target="_blank" rel="noopener noreferrer"`,
-		"Open Cloud Bucket In Google",
+		"Open Cloud Storage In Google",
 	} {
 		if !strings.Contains(string(body), w) {
 			t.Errorf("page lacks %q", w)
@@ -23,7 +23,7 @@ func TestCloudConsoleLink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(body), "Open Cloud Bucket") {
+	if strings.Contains(string(body), "Open Cloud Storage") {
 		t.Error("link shown with no bucket")
 	}
 }
