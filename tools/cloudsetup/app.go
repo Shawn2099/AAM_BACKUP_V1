@@ -254,17 +254,18 @@ func (a *App) Setup(ctx context.Context) bool {
 	a.say("\nSummary (no secrets): %s", plan.SummaryPath)
 	a.say("Values for the installer (no secrets): %s", filepath.Join(filepath.Dir(plan.KeyPath), CloudValuesFile))
 	fmt.Fprintln(a.Out)
-	for _, l := range FinalLines(plan.KeyPath, inKit) {
+	for _, l := range FinalLines(plan.KeyPath, inKit, res.Mail.Copied) {
 		a.say("%s", l)
-	}
-	if res.Mail.Copied {
-		WaitAndClearClipboard(ctx, a.Pr, a.Out, ClearOurClipboard)
 	}
 	if !a.Pr.Yes {
 		ans, err := a.Pr.Ask("\nAdd people who may see or manage the backups now? (yes or no)", "no")
 		if err == nil && strings.HasPrefix(strings.ToLower(ans), "y") {
 			a.PeopleMenu(ctx)
 		}
+	}
+	// The clipboard wait is the last step: the installer runs during it, and nothing is asked after it.
+	if res.Mail.Copied {
+		WaitAndClearClipboard(ctx, a.Pr, a.Out, res.Mail.copyAgain, ClearOurClipboard)
 	}
 	return true
 }

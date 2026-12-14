@@ -152,7 +152,7 @@ func SendTestMail(dial SMTPDialer, host string, port int, user, pass, to string,
 	return nil
 }
 
-// MailResult is what the e-mail step did. It holds no secret.
+// MailResult is what the e-mail step did. It saves and prints no secret (copyAgain keeps the app password in memory).
 type MailResult struct {
 	Asked    bool // the step ran (not skipped)
 	Skipped  bool
@@ -162,6 +162,10 @@ type MailResult struct {
 	Passed   bool
 	Tries    int
 	Copied   bool // the app password is on the clipboard (see WaitAndClearClipboard)
+
+	// copyAgain puts the app password on the clipboard again (C at the clipboard wait). The password stays in
+	// this program's memory only: it is never written to a file. nil when nothing was copied.
+	copyAgain func() error
 }
 
 // MailDeps are the things the e-mail step needs. Tests give fakes.

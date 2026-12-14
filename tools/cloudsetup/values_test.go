@@ -76,14 +76,27 @@ func TestSaveValuesNextToKey(t *testing.T) {
 	}
 }
 
+// The clipboard is named only when the app password was copied (the wait that clears it follows only then).
+func TestFinalLinesClipboardOnlyWhenCopied(t *testing.T) {
+	k := filepath.Join(`C:\kit`, "s-aam-key.json")
+	for _, inKit := range []bool{true, false} {
+		if s := strings.Join(FinalLines(k, inKit, false), "\n"); strings.Contains(s, "clipboard") {
+			t.Errorf("nothing copied, but the clipboard is named:\n%s", s)
+		}
+		if s := strings.Join(FinalLines(k, inKit, true), "\n"); !strings.Contains(s, "The clipboard is cleared below.") {
+			t.Errorf("copied, but the clipboard line is missing:\n%s", s)
+		}
+	}
+}
+
 func TestFinalLinesKitOrNot(t *testing.T) {
 	k := filepath.Join(`C:\kit`, "s-aam-key.json")
-	in := strings.Join(FinalLines(k, true), "\n") + KeySavedLine(k, true)
+	in := strings.Join(FinalLines(k, true, false), "\n") + KeySavedLine(k, true)
 	if !strings.Contains(in, "run the installer from this folder") || !strings.Contains(in, "next to the installer") {
 		t.Errorf("in kit:\n%s", in)
 	}
 	o := filepath.Join(`C:\Users\x\Desktop\AAM Kit Output`, "s-aam-key.json")
-	out := strings.Join(FinalLines(o, false), "\n") + KeySavedLine(o, false)
+	out := strings.Join(FinalLines(o, false, true), "\n") + KeySavedLine(o, false)
 	for _, w := range []string{"Copy BOTH files from " + filepath.Dir(o), "s-aam-key.json and AAM Cloud values.txt", `next to "3 - Install AAM Backup.cmd"`, "NOT the kit folder"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("fallback folder lacks %q:\n%s", w, out)

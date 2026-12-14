@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -38,16 +39,55 @@ func TestPrivacyFormats(t *testing.T) {
 
 func TestWaitAndClearClipboardOnEnter(t *testing.T) {
 	var out bytes.Buffer
-	cleared := 0
+	cleared, copies := 0, 0
 	pr := NewPrompter(strings.NewReader("\n"), &out)
-	WaitAndClearClipboard(context.Background(), pr, &out, func() { cleared++ })
-	if cleared != 1 {
-		t.Errorf("cleared %d times", cleared)
+	WaitAndClearClipboard(context.Background(), pr, &out, func() error { copies++; return nil }, func() { cleared++ })
+	if cleared != 1 || copies != 0 {
+		t.Errorf("cleared %d times, copied %d times", cleared, copies)
 	}
-	for _, w := range []string{"Paste it in the installer, then press Enter here to clear the clipboard.", "The clipboard is cleared."} {
+	for _, w := range []string{ClipOnLine, ClipNoCopy, ClipKeysLine, ClipClearLine, "on the Email Account page"} {
 		if !strings.Contains(out.String(), w) {
 			t.Errorf("missing %q:\n%s", w, out.String())
 		}
+	}
+}
+
+// The installer runs during the wait, and a copy in Explorer replaces the app password on the clipboard.
+// C puts it there again, as often as needed; the input after the wait is not read.
+func TestWaitAndClearClipboardCopyAgain(t *testing.T) {
+	var out bytes.Buffer
+	cleared, copies := 0, 0
+	in := strings.NewReader("c\n C \n\nlater answer\n")
+	pr := NewPrompter(in, &out)
+	WaitAndClearClipboard(context.Background(), pr, &out, func() error { copies++; return nil }, func() { cleared++ })
+	if copies != 2 || cleared != 1 {
+		t.Errorf("copied %d times (want 2), cleared %d times (want 1)", copies, cleared)
+	}
+	if strings.Count(out.String(), ClipAgainLine) != 2 || strings.Count(out.String(), ClipKeysLine) != 3 {
+		t.Errorf("texts:\n%s", out.String())
+	}
+	if rest, _ := pr.In.ReadString('\n'); rest != "later answer\n" {
+		t.Errorf("the wait read past its Enter: next input is %q", rest)
+	}
+}
+
+func TestWaitAndClearClipboardCopyAgainFails(t *testing.T) {
+	var out bytes.Buffer
+	cleared := 0
+	pr := NewPrompter(strings.NewReader("c\n\n"), &out)
+	WaitAndClearClipboard(context.Background(), pr, &out, func() error { return errors.New("busy") }, func() { cleared++ })
+	if cleared != 1 || !strings.Contains(out.String(), ClipFailLine) || strings.Contains(out.String(), ClipAgainLine) {
+		t.Errorf("cleared %d:\n%s", cleared, out.String())
+	}
+}
+
+func TestWaitAndClearClipboardEndOfInput(t *testing.T) {
+	var out bytes.Buffer
+	cleared := 0
+	pr := NewPrompter(strings.NewReader("c"), &out) // window closed: the input ends
+	WaitAndClearClipboard(context.Background(), pr, &out, func() error { return nil }, func() { cleared++ })
+	if cleared != 1 {
+		t.Errorf("cleared %d times", cleared)
 	}
 }
 
@@ -57,7 +97,7 @@ func TestWaitAndClearClipboardOnInterrupt(t *testing.T) {
 	pr := NewPrompter(blockingReader{}, &out) // no Enter ever
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	WaitAndClearClipboard(ctx, pr, &out, func() { cleared++ })
+	WaitAndClearClipboard(ctx, pr, &out, func() error { return nil }, func() { cleared++ })
 	if cleared != 1 {
 		t.Errorf("cleared %d times", cleared)
 	}

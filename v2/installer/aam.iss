@@ -1863,9 +1863,9 @@ end;
 function SlotNextStep(Slot: Integer): String;
 begin
   Result := '';
-  if Slot = SlotCloud then Result := 'On the Dashboard, open Settings. In the section "Check The Connections", press "Check Now".'
-  else if Slot = SlotMail then Result := 'On the Dashboard, open Settings. In the section "Check The Connections", press "Send Test Email".'
-  else if Slot = SlotNas then Result := 'On the Dashboard, open Settings. In the section "Check The Connections", press "Check Now".'
+  if Slot = SlotCloud then Result := 'On the Dashboard, open Settings. In the section "Check And Restart", press "Check Now".'
+  else if Slot = SlotMail then Result := 'On the Dashboard, open Settings. In the section "Email", press "Send Test Email".'
+  else if Slot = SlotNas then Result := 'On the Dashboard, open Settings. In the section "Check And Restart", press "Check Now".'
   else if Slot = SlotWake then Result := 'Look at Status the next morning. The first nightly backup shows if the wake-up works.'
   else if Slot = SlotShut then Result := 'Look at Status the next morning. The first nightly backup shows if the shutdown works.';
 end;

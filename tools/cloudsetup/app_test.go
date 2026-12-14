@@ -824,3 +824,29 @@ func TestNoBucketWordInTexts(t *testing.T) {
 		}
 	}
 }
+
+// The people question comes before the clipboard wait: the installer runs during the wait, so the wait is the
+// last step, and C at the wait copies the app password again (P312, review of the hand-over docs).
+func TestSetupClipboardWaitIsTheLastStep(t *testing.T) {
+	h := newApp(t, strings.Repeat("\n", 60))
+	h.app.NoMail = false
+	copies := 0
+	h.app.Mail = func() MailResult {
+		return MailResult{Asked: true, Account: "s@gmail.com", TestTo: "s@gmail.com", Passed: true, Copied: true,
+			copyAgain: func() error { copies++; return nil }}
+	}
+	if !h.app.Setup(context.Background()) {
+		t.Fatalf("setup failed:\n%s\n%s", h.out, h.f.log)
+	}
+	o := h.out.String()
+	people, wait := strings.Index(o, "Add people who may see"), strings.Index(o, ClipKeysLine)
+	if people < 0 || wait < 0 || people > wait {
+		t.Errorf("people question at %d, clipboard wait at %d: the wait must be last:\n%s", people, wait, o)
+	}
+	if strings.Contains(o[wait:], "(yes or no)") {
+		t.Errorf("a question after the clipboard wait:\n%s", o[wait:])
+	}
+	if !strings.Contains(o, "The clipboard is cleared below.") || !strings.HasSuffix(strings.TrimSpace(o), ClipClearLine) {
+		t.Errorf("clipboard lines:\n%s", o)
+	}
+}

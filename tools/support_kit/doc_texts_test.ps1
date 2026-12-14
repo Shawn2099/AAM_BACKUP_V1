@@ -181,12 +181,14 @@ $Pinned = @(
     'Cloud Storage Name: type it. It is in AAM Cloud values.txt or in the Cloud Setup summary.',
     'No values files found: type the values by hand',
     'Load Values File...',
-    'Paste it in the installer, then press Enter here to clear the clipboard.',
+    'Press C and Enter to copy the app password again. Press Enter when it is pasted in the installer.',
+    'Do not copy other text or files until you have pasted it in the installer (or press C to copy it again).',
+    'The app password is on the clipboard again.',
     'AAM Cloud Setup test email',
     'Cloud Setup check: OK',
     'Signed in as',
     # START_HERE.template.html, CLOUD_SETUP_TOOL.md, BEFORE_YOU_INSTALL.md, INSTALL_AND_FIRST_DAY.md (2026-12-14 audit)
-    'The app password is on the clipboard. Run the installer (3 - Install AAM Backup.cmd) and paste it with Ctrl+V on the Email page.',
+    'The app password is on the clipboard. Run the installer (3 - Install AAM Backup.cmd) and paste it with Ctrl+V on the Email Account page.',
     'Add people who may see or manage the backups now? (yes or no)',
     'The user aambackup exists. Change the password? [Y/N, default N]',
     'Copy the NAS folder to this PC''s disk or a pen drive, then run it from there.',
@@ -249,7 +251,7 @@ foreach ($d in $kitDocs) {
         if ($l -match 'about 1-2 minutes') { $bad += "$($d.Name):$i old time (the tool says about 1-3 minutes): $($l.Trim())" }
         # Old screen texts that were wrong in the documents (2026-12-14 audit): the history chip says Safe; the clipboard
         # lines of clipboard.go; the NAS question has the user name and [Y/N, default N]; the fill note is on Firm And Cloud.
-        if ($l -match 'say Success|Now run the installer and paste|"Change the password\? Y/N"|first page of the installer says|First page: `Filled from') { $bad += "$($d.Name):$i old screen text: $($l.Trim())" }
+        if ($l -match 'say Success|Now run the installer and paste|Ctrl\+V on the Email page|press Enter here to clear the clipboard|"Change the password\? Y/N"|first page of the installer says|First page: `Filled from') { $bad += "$($d.Name):$i old screen text: $($l.Trim())" }
         # Cloud Setup waits with the app password on the clipboard while the NAS file runs: the NAS values file is
         # dragged, never copied (Copy replaces the clipboard).
         if ($l -match '(?i)\bcopy\b[^.]{0,20}AAM NAS values\.txt') { $bad += "$($d.Name):$i copies AAM NAS values.txt (drag it: the app password is on the clipboard): $($l.Trim())" }

@@ -33,6 +33,8 @@ if "%ONNET%"=="0" if not errorlevel 1 set "ONNET=1"
 rem From here on the kit path is only used as !KIT! and never passed through call. %KIT% on a line with a ! loses
 rem every ^ of the path (delayed expansion), and call doubles ^ and expands % again. A kit folder named "a^b" or
 rem "50% off" must work (test: check_kit_test.ps1).
+rem One case no .cmd file can handle: a folder name with a word between two % signs, such as %TEMP%. Windows itself
+rem changes the path before this file starts, so no file of the kit starts there (SITE_PROBLEM_CARD: kit folder name with two % signs).
 setlocal EnableDelayedExpansion
 set /a NF=0, MISS=0, BAD=0, NSUM=0, CERTBAD=0, LEFT=0, EXTRA=0
 set "CSBAD=0"

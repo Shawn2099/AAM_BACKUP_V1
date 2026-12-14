@@ -19,7 +19,7 @@ Setup does not download anything. Every answer can be changed later in Settings 
 | 7 | Cloud Key | Choose the JSON key file. Press **Test Cloud**. |
 | 8 | Internet | A proxy, if the office uses one (`http://host:port`). Most do not. |
 | 9 | Email Server | Gmail, Microsoft 365 or Other email server. |
-| 10 | Email Account | The account, the app password and (optional) the sender address. App Password: press Ctrl+V if AAM Cloud Setup put it on the clipboard. Then press Enter in the Cloud Setup window: it clears the clipboard. |
+| 10 | Email Account | The account, the app password and (optional) the sender address. App Password: press Ctrl+V if AAM Cloud Setup put it on the clipboard. If Ctrl+V pastes something else, press C and Enter in the Cloud Setup window and paste again. Then press Enter in the Cloud Setup window: it clears the clipboard. |
 | 11 | Email Recipients | Alerts Go To and Reports Go To. Press **Send Test Email**. |
 | 12 | Dashboard Logins | Admin Name, Admin Password (two times). |
 | 13 | Dashboard User (Optional) | Password for the login `User`. Leave empty for no User. |

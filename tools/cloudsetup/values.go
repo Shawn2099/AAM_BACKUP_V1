@@ -101,7 +101,8 @@ func KeySavedLine(keyPath string, inKit bool) string {
 }
 
 // FinalLines are the last lines of a READY run.
-func FinalLines(keyPath string, inKit bool) []string {
+// copied: the app password is on the clipboard (the clipboard wait follows).
+func FinalLines(keyPath string, inKit, copied bool) []string {
 	var l []string
 	if inKit {
 		l = append(l, "Now run the installer from this folder: 3 - Install AAM Backup.cmd. It fills the boxes from the values file.")
@@ -111,7 +112,10 @@ func FinalLines(keyPath string, inKit bool) []string {
 	}
 	l = append(l, OtherPCLine(keyPath),
 		"Close the private browser window now: the client is then signed out of this PC.",
-		"After the install, clean up: run CLEAN UP.cmd in the kit folder. It deletes AAM NAS values.txt, AAM Cloud values.txt, the key file, the setup summary, NAS Prepare.log, "+PeopleFile+" and "+LogFile+" in the kit folder, and the Google tools and any sign-in of AAM Cloud Setup on this PC. It does not touch the folder \""+KeysFolder+"\". The clipboard is cleared below.")
+		"After the install, clean up: run CLEAN UP.cmd in the kit folder. It deletes AAM NAS values.txt, AAM Cloud values.txt, the key file, the setup summary, NAS Prepare.log, "+PeopleFile+" and "+LogFile+" in the kit folder, and the Google tools and any sign-in of AAM Cloud Setup on this PC. It does not touch the folder \""+KeysFolder+"\".")
+	if copied {
+		l[len(l)-1] += " The clipboard is cleared below."
+	}
 	if !inKit {
 		l = append(l, "Also delete the files in "+filepath.Dir(keyPath)+" after the install.")
 	}

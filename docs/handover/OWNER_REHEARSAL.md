@@ -45,11 +45,12 @@ On the spare main server, in the extracted kit folder.
 - [ ] `Set up the e-mail account now? (yes or no)`: Enter. Choose the sender. Turn on 2-Step Verification if asked. On the App passwords page name it `AAM Backup`, press Create, copy the 16 letters, paste them into the tool (nothing shows).
 - [ ] `Send the test e-mail to which address?`: Enter (or type your own address).
 - [ ] `Copy the app password to the clipboard, to paste it in the installer? (yes or no)`: Enter. Do not copy anything else until the installer has the app password (step 4).
-- [ ] The tool prints the values, then `The app password is on the clipboard. Run the installer (3 - Install AAM Backup.cmd) and paste it with Ctrl+V on the Email page.` and `Paste it in the installer, then press Enter here to clear the clipboard.` The tool now waits. Do NOT press Enter and do NOT close this window. Do step 3 and step 4 first.
+- [ ] The tool prints the values and asks `Add people who may see or manage the backups now? (yes or no)`: press Enter (no). You do People in step 5.
+- [ ] Then `The app password is on the clipboard. Run the installer (3 - Install AAM Backup.cmd) and paste it with Ctrl+V on the Email Account page.` and `Press C and Enter to copy the app password again. Press Enter when it is pasted in the installer.` The tool now waits. Do NOT press Enter and do NOT close this window. Do step 3 and step 4 first. If something else was copied in between, press C and Enter here: the app password is on the clipboard again (`The app password is on the clipboard again.`).
 
 **PASS when you see:** `READY. Type these values in the AAM Backup installer:`; `The installer fills its boxes from: <kit folder>\AAM Cloud values.txt (no secrets in it)`; in the e-mail step `Passed. Look in the inbox of <address> (and in Spam) for "AAM Cloud Setup test email".` AND that e-mail is in the inbox (look in Spam too); `Copied, with the marks that keep it out of the clipboard history and the cloud clipboard.` The kit folder now has `rehearsal-test-aam-key.json` (or similar), `AAM Cloud values.txt` and the setup summary. `AAM Cloud values.txt` starts with `AAM Cloud values (made <date> on <PC>)` and has no password.
 
-**If not:** `NOT READY.`: read the Fix: line above it, then run the tool again with the same answers. Other texts: card, section 1. The window closed before step 4: the clipboard is empty. In the installer, type the 16 letters of the app password, or make a new app password.
+**If not:** `NOT READY.`: read the Fix: line above it, then run the tool again with the same answers. Other texts: card, section 1. The window closed before step 4: the app password is gone (the tool keeps it in memory only). In the installer, type the 16 letters of the app password, or make a new app password.
 
 ## Step 3. The NAS: the admin test on the dev PC, then the real NAS file on a spare PC
 
@@ -77,7 +78,7 @@ The Cloud Setup window on the spare main server still waits (step 2). Leave it o
 - [ ] NAS Wake-Up (Optional): shut down the NAS PC (Start, Shut down), wait one minute, press **Test Wake-Up**.
 - [ ] Still on NAS Wake-Up: tick `Shut Down The NAS Now To Do This Test (make sure that no one uses it)`, press **Test Shutdown**, answer Yes to the warning. Then turn on the NAS PC again (press its power button, or Test Wake-Up).
 - [ ] Checks Before Install: wait for the result. Install.
-- [ ] Go back to the Cloud Setup window of step 2 and press Enter: it says `The clipboard is cleared.` Then it asks `Add people who may see or manage the backups now? (yes or no)`: press Enter (no). You do People in step 5. The menu shows again.
+- [ ] Go back to the Cloud Setup window of step 2 and press Enter: it says `The clipboard is cleared.` The menu shows again.
 
 **PASS when you see:** under Test Cloud `Passed. The key file is good. AAM Backup found the cloud storage. AAM Backup wrote and deleted a test file.`; under Send Test Email `Passed. SENT to 1 email address.` (or the number of addresses) and the e-mail arrived; under Test NAS `Passed. Login accepted. Test file written and removed.`; under Test Wake-Up `Passed. The NAS woke up after <n> seconds.`; under Test Shutdown `Passed. The NAS turned off after <n> seconds.`; on Checks Before Install `All checks passed. Press Next to continue.` (or `Nothing stops the install.` with warnings that say what to do); on the last page `AAM Backup is installed and runs.`
 

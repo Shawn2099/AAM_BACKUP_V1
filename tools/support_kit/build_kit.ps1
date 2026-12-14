@@ -34,6 +34,13 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 if (-not (Test-Path $SetupExe)) {
     throw "Installer not found: $SetupExe`nBuild it first: tools\build.ps1 -Version $Version -Installer"
 }
+# The documents of the kit quote screen texts. On site there is no AI and no search: a quoted text that the programs
+# do not show is a dead end. So no kit is built while the documents and the sources differ (doc_texts_test.ps1).
+$docOut = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here "doc_texts_test.ps1") 2>&1
+if ($LASTEXITCODE -ne 0) {
+    $docOut | Where-Object { "$_" -match '^(FAIL|    )' } | ForEach-Object { "$_" }
+    throw "doc_texts_test.ps1 FAILED (above): the kit documents do not match the programs. The kit was NOT built."
+}
 # The gcloud pin (one source with AAMCloudSetup.exe, which has the same file built in)
 $pin = @{}
 foreach ($l in Get-Content (Join-Path $root "tools\cloudsetup\gcloud.pin")) { if ($l -match '^([a-z0-9]+)=(.+)$') { $pin[$Matches[1]] = $Matches[2].Trim() } }
