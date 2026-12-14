@@ -83,8 +83,21 @@ $common = [IO.File]::ReadAllText((Join-Path $dir "nas_common.cmd"))
 $readme = [IO.File]::ReadAllText((Join-Path $dir "README - Which file do I run.txt"))
 $iss = [IO.File]::ReadAllText((Join-Path $root "v2\installer\aam.iss"))
 foreach ($lab in @("NAS Path", "NAS User", "NAS Password", "NAS MAC Address", "NAS Broadcast Address", "NAS IP Address", "NAS Turns On By Itself", "NAS Shuts Down After Backup", "Shut The NAS Down After Its Backup", "Shut Down The NAS Now To Do This Test")) {
-    if ($lab -notmatch "^NAS (Broadcast|IP|Turns|Shuts)") { Check ("Installer label exists in aam.iss: " + $lab) ($iss.Contains($lab)) "" }
+    if ($lab -notmatch "^NAS (Turns|Shuts)") { Check ("Installer label exists in aam.iss: " + $lab) ($iss.Contains($lab)) "" }
     Check ("Installer label is in the value block and the README: " + $lab) ($common.Contains($lab) -and $readme.Contains($lab)) ""
+}
+# P304: every label of the values files (NAS file, AAM Cloud values.txt) is read by the installer's pre-fill (aam.iss) and
+# is the label of a wizard box, so the three tools cannot drift apart.
+$valuesLabels = @("NAS Path", "NAS User", "NAS Password", "NAS Turns On By Itself", "NAS MAC Address", "NAS Broadcast Address", "NAS IP Address", "NAS Shuts Down After Backup",
+    "Firm Name", "Cloud Storage Name", "Folder In The Cloud Storage", "Cloud Key File", "Email Service", "Email Server Name", "Email Port", "Email Account", "App Password", "Alerts Go To")
+$issLow = $iss.ToLower()
+foreach ($lab in $valuesLabels) { Check ("Values-file label is read by the installer pre-fill: " + $lab) ($issLow.Contains("'" + $lab.ToLower() + "'") -or $issLow.Contains($lab.ToLower())) "" }
+foreach ($lab in @("Firm Name", "Cloud Storage Name", "Folder In The Cloud Storage", "Cloud Key File", "Email Service", "Email Server Name", "Email Port", "Email Account", "App Password", "Alerts Go To")) {
+    Check ("Installer shows the box label: " + $lab) ($iss.Contains($lab)) ""
+}
+$goValues = [IO.File]::ReadAllText((Join-Path $root "tools\cloudsetup\values.go"))
+foreach ($lab in @("Firm Name", "Cloud Storage Name", "Folder In The Cloud Storage", "Cloud Key File", "Email Service", "Email Server Name", "Email Port", "Email Account", "App Password", "Alerts Go To")) {
+    Check ("AAM Cloud Setup writes the label: " + $lab) ($goValues.Contains('"' + $lab + '"')) ""
 }
 Check "Two optional questions are asked with the planned words" ($common.Contains("Will AAM Backup turn this NAS on by itself?") -and $common.Contains("Will AAM Backup shut this NAS down after its backup?")) ""
 Check "Both optional questions default to N" ($common -match 'turn this NAS on by itself\?" N' -and $common -match 'shut this NAS down after its backup\?" N') ""

@@ -50,7 +50,12 @@ DisableWelcomePage=no
 MinVersion=10.0.14393
 DisableProgramGroupPage=yes
 DefaultGroupName={#MyAppName}
+#ifdef PrefillTest
+; Test build only (tools\installer_prefill_test.ps1): no administrator question, so a harness can run it. Never shipped.
+PrivilegesRequired=lowest
+#else
 PrivilegesRequired=admin
+#endif
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputBaseFilename=AAMBackupSetup-{#MyAppVersion}
@@ -928,7 +933,7 @@ begin
 
   L := TNewStaticText.Create(MailSrvPage);
   L.Parent := MailSrvPage.Surface;
-  L.Caption := 'Port (587 uses STARTTLS, 465 uses TLS):';
+  L.Caption := 'Email Port (587 uses STARTTLS, 465 uses TLS):';
   L.Top := HostEdit.Top + HostEdit.Height + ScaleY(12);
   PortBox := TNewComboBox.Create(MailSrvPage);
   PortBox.Parent := MailSrvPage.Surface;
@@ -1939,6 +1944,250 @@ begin
   AddStep(Result, N, 'On the Dashboard, press "Run Backup Now" and watch the first backup.');
 end;
 
+// ---------------------------------------------------------------- values files (P304)
+// AAM Cloud Setup writes "AAM Cloud values.txt" and the NAS file writes "AAM NAS values.txt". Both are lines of
+// "Label: value" after a title line. The labels are the labels of the wizard boxes (FIELD_NAMES.md). The wizard reads
+// the files from the folder of this setup (and its NAS folder) and fills the boxes. A value that fails the check of
+// its own box is ignored, an unknown line is ignored, and a password is never read or written (App Password and
+// NAS Password lines are comments). Every box stays editable.
+
+var
+  FillNote: TNewStaticText;
+  LoadValuesBtn: TNewButton;
+  FilledFrom: String;   // names of the values files that were read
+  PendMac, PendBc, PendPort: String;
+  WakeWanted: Integer;  // "NAS Turns On By Itself": 1 Yes, 0 No, -1 not in the file
+
+function YesNoText(const V: String; var B: Boolean): Boolean;
+begin
+  Result := True;
+  if (CompareText(V, 'Yes') = 0) or (CompareText(V, 'Y') = 0) or (CompareText(V, 'True') = 0) then B := True
+  else if (CompareText(V, 'No') = 0) or (CompareText(V, 'N') = 0) or (CompareText(V, 'False') = 0) then B := False
+  else Result := False;
+end;
+
+procedure ApplyValue(const Lbl, V, BaseDir: String);
+var
+  Key, F: String;
+  B: Boolean;
+begin
+  if (V = '') or (Copy(V, 1, 1) = '(') or (Length(V) > 300) or HasControlChar(V) then Exit;
+  Key := Lowercase(Lbl);
+  if Key = 'firm name' then
+  begin
+    if Length(V) <= 80 then FirmPage.Values[0] := V;
+  end
+  else if Key = 'cloud storage name' then
+  begin
+    if BucketProblem(V) = '' then FirmPage.Values[1] := V;
+  end
+  else if Key = 'folder in the cloud storage' then
+  begin
+    if PrefixProblem(V) = '' then FirmPage.Values[2] := V;
+  end
+  else if Key = 'cloud key file' then
+  begin
+    F := V;
+    if (Pos(':', F) = 0) and (Copy(F, 1, 2) <> '\\') then F := AddBackslash(BaseDir) + F;
+    if KeyProblem(F) = '' then KeyPage.Values[0] := F;
+  end
+  else if Key = 'email service' then
+  begin
+    if Copy(Lowercase(V), 1, 5) = 'gmail' then ProviderBox.ItemIndex := 0
+    else if Copy(Lowercase(V), 1, 9) = 'microsoft' then ProviderBox.ItemIndex := 1
+    else Exit;
+    ProviderChanged(nil);
+  end
+  else if Key = 'email server name' then
+  begin
+    if Lowercase(V) = 'smtp.gmail.com' then ProviderBox.ItemIndex := 0
+    else if Lowercase(V) = 'smtp.office365.com' then ProviderBox.ItemIndex := 1
+    else if ValidHostName(V) then
+    begin
+      ProviderBox.ItemIndex := 2;
+      ProviderChanged(nil);
+      HostEdit.Text := V;
+      Exit;
+    end
+    else Exit;
+    ProviderChanged(nil);
+  end
+  else if Key = 'email port' then
+  begin
+    if ParsePortText(V) > 0 then PendPort := V;
+  end
+  else if Key = 'email account' then
+  begin
+    if ValidEmail(V) then MailPage.Values[0] := V;
+  end
+  else if Key = 'sender address' then
+  begin
+    if ValidEmail(V) then MailPage.Values[2] := V;
+  end
+  else if Key = 'alerts go to' then
+  begin
+    if FirstBadAddress(V) = '' then RecipPage.Values[0] := V;
+  end
+  else if Key = 'reports go to' then
+  begin
+    if FirstBadAddress(V) = '' then RecipPage.Values[1] := V;
+  end
+  else if Key = 'nas path' then
+  begin
+    if NasPathProblem(V) = '' then NasPage.Values[0] := V;
+  end
+  else if Key = 'nas user' then
+  begin
+    if not NasUserProblem(V) then NasPage.Values[1] := V;
+  end
+  else if Key = 'nas turns on by itself' then
+  begin
+    if YesNoText(V, B) then
+    begin
+      if B then WakeWanted := 1 else WakeWanted := 0;
+    end;
+  end
+  else if Key = 'nas mac address' then
+  begin
+    if MacProblem(V) = '' then PendMac := V;
+  end
+  else if Key = 'nas broadcast address' then
+  begin
+    if BroadcastProblem(V) = '' then PendBc := V;
+  end
+  else if Key = 'nas shuts down after backup' then
+  begin
+    if YesNoText(V, B) then NasShutdownBox.Checked := B;
+  end;
+  // "NAS IP Address", "NAS Password", "App Password" and every unknown label: ignored.
+end;
+
+function ReadValuesFile(const FileName: String): Boolean;
+var
+  Lines: TArrayOfString;
+  I, Q: Integer;
+  Lbl, V: String;
+begin
+  Result := False;
+  if not FileExists(FileName) then Exit;
+  if not LoadStringsFromFile(FileName, Lines) then Exit;
+  PendMac := '';
+  PendBc := '';
+  PendPort := '';
+  WakeWanted := -1;
+  for I := 0 to GetArrayLength(Lines) - 1 do
+  begin
+    Q := Pos(':', Lines[I]);
+    if Q > 1 then
+    begin
+      Lbl := Trim(Copy(Lines[I], 1, Q - 1));
+      V := Trim(Copy(Lines[I], Q + 1, Length(Lines[I])));
+      ApplyValue(Lbl, V, ExtractFileDir(FileName));
+    end;
+  end;
+  if (PendPort <> '') and (ProviderBox.ItemIndex = 2) then PortBox.Text := PendPort;
+  if WakeWanted <> 0 then
+  begin
+    if PendMac <> '' then WakePage.Values[0] := PendMac;
+    if PendBc <> '' then WakePage.Values[1] := PendBc;
+  end;
+  if FilledFrom <> '' then FilledFrom := FilledFrom + ', ';
+  FilledFrom := FilledFrom + ExtractFileName(FileName);
+  Result := True;
+end;
+
+// When no values file names the key file: exactly one *-aam-key.json next to this setup is the key.
+procedure PickKeyFile();
+var
+  R: TFindRec;
+  Src, One: String;
+  N: Integer;
+begin
+  if KeyPage.Values[0] <> '' then Exit;
+  Src := ExpandConstant('{src}');
+  N := 0;
+  if FindFirst(AddBackslash(Src) + '*-aam-key.json', R) then
+  begin
+    try
+      repeat
+        if (R.Attributes and FILE_ATTRIBUTE_DIRECTORY) = 0 then
+        begin
+          N := N + 1;
+          One := AddBackslash(Src) + R.Name;
+        end;
+      until not FindNext(R);
+    finally
+      FindClose(R);
+    end;
+  end;
+  if (N = 1) and (KeyProblem(One) = '') then KeyPage.Values[0] := One;
+end;
+
+procedure UpdateFillNote();
+begin
+  if FilledFrom <> '' then
+    FillNote.Caption := 'Filled from: ' + FilledFrom + ' (check each page)'
+  else
+    FillNote.Caption := 'No values files found: type the values by hand';
+end;
+
+procedure PrefillFromFiles();
+var
+  Src: String;
+begin
+  Src := ExpandConstant('{src}');
+  ReadValuesFile(AddBackslash(Src) + 'AAM Cloud values.txt');
+  ReadValuesFile(AddBackslash(Src) + 'NAS\AAM NAS values.txt');
+  ReadValuesFile(AddBackslash(Src) + 'AAM NAS values.txt');
+  PickKeyFile();
+  UpdateFillNote();
+end;
+
+procedure LoadValuesClick(Sender: TObject);
+var
+  F: String;
+begin
+  F := '';
+  if GetOpenFileName('Choose a values file', F, ExpandConstant('{src}'),
+    'Values files (*.txt)|*.txt|All files|*.*', 'txt') then
+  begin
+    if not ReadValuesFile(F) then
+      MsgBox('Setup cannot read this file. Choose a file like "AAM Cloud values.txt" or "AAM NAS values.txt".', mbError, MB_OK);
+    PickKeyFile();
+    UpdateFillNote();
+  end;
+end;
+
+function YesNoOf(B: Boolean): String;
+begin
+  if B then Result := 'Yes' else Result := 'No';
+end;
+
+// Hidden test switch /DUMPPREFILL=<file>: write the filled boxes (never a password) and end setup.
+procedure DumpPrefill(const FileName: String);
+var
+  T: String;
+begin
+  T := 'Filled from=' + FilledFrom + #13#10 +
+    'Firm Name=' + FirmName() + #13#10 +
+    'Cloud Storage Name=' + CloudBucket() + #13#10 +
+    'Folder In The Cloud Storage=' + CloudPrefix() + #13#10 +
+    'Cloud Key File=' + KeyFile() + #13#10 +
+    'Email Service=' + ProviderBox.Text + #13#10 +
+    'Email Server Name=' + SmtpHost() + #13#10 +
+    'Email Port=' + SmtpPortText() + #13#10 +
+    'Email Account=' + SmtpUser() + #13#10 +
+    'Sender Address=' + Sender() + #13#10 +
+    'Alerts Go To=' + Alerts() + #13#10 +
+    'Reports Go To=' + Reports() + #13#10 +
+    'NAS Path=' + NasPath() + #13#10 +
+    'NAS User=' + NasUser() + #13#10 +
+    'NAS Shuts Down After Backup=' + YesNoOf(NasShutdownBox.Checked) + #13#10 +
+    'NAS MAC Address=' + WakeMAC() + #13#10 +
+    'NAS Broadcast Address=' + WakeBroadcast() + #13#10;
+  SaveStringToFile(FileName, T, False);
+end;
+
 procedure InitializeWizard();
 var
   Img: String;
@@ -1957,6 +2206,21 @@ begin
   FirmPage.Add('Firm Name:', False);
   FirmPage.Add('Cloud Storage Name (small letters, digits, dashes):', False);
   FirmPage.Add('Folder In The Cloud Storage (optional, like backups/client1):', False);
+
+  FillNote := TNewStaticText.Create(FirmPage);
+  FillNote.Parent := FirmPage.Surface;
+  FillNote.AutoSize := False;
+  FillNote.WordWrap := True;
+  FillNote.Width := FirmPage.SurfaceWidth;
+  FillNote.Height := ScaleY(32);
+  FillNote.Top := FirmPage.Edits[2].Top + FirmPage.Edits[2].Height + ScaleY(14);
+  LoadValuesBtn := TNewButton.Create(FirmPage);
+  LoadValuesBtn.Parent := FirmPage.Surface;
+  LoadValuesBtn.Caption := 'Load Values File...';
+  LoadValuesBtn.Width := ScaleX(140);
+  LoadValuesBtn.Height := ScaleY(26);
+  LoadValuesBtn.Top := FillNote.Top + FillNote.Height + ScaleY(4);
+  LoadValuesBtn.OnClick := @LoadValuesClick;
 
   // Mode 3 (reinstall on kept data): the only page. It sits right after the welcome page; the install folder page and the question pages are skipped in that mode.
   KeptPage := CreateOutputMsgPage(wpWelcome, 'Earlier Settings Found',
@@ -1980,7 +2244,7 @@ begin
   KeyPage := CreateInputFilePage(ModePage.ID, 'Cloud Key',
     'The Google Cloud service-account key file.',
     'Select the key file (JSON). Setup reads the file and saves the key in encrypted form. Setup does not move or change the file.');
-  KeyPage.Add('Key File:', 'Key files (*.json)|*.json|All files|*.*', '.json');
+  KeyPage.Add('Cloud Key File:', 'Key files (*.json)|*.json|All files|*.*', '.json');
 
   ProxyPage := CreateInputQueryPage(KeyPage.ID, 'Internet',
     'Does the main server use a proxy to connect to the internet? (optional)',
@@ -2077,7 +2341,7 @@ begin
     'Wake the NAS before its backup (Wake-on-LAN).',
     'Leave both empty if the NAS is always on.');
   WakePage.Add('NAS MAC Address (for example 00:11:22:33:44:55):', False);
-  WakePage.Add('Broadcast Address (for example 192.168.1.255):', False);
+  WakePage.Add('NAS Broadcast Address (for example 192.168.1.255):', False);
 
   // The pre-install check page is the last page before the files are copied. First install: the whole preinstall
   // group with the answers so far. Upgrade and reinstall on kept data: the preinstall group only (ShouldSkipPage
@@ -2090,6 +2354,14 @@ begin
     'Result of the AAM Backup setup.',
     'The report is also saved in ' + ExpandConstant('{commonappdata}') + '\AAM.', '');
   ReportPage.RichEditViewer.Font.Name := 'Consolas';
+
+  FilledFrom := '';
+  if IsFirstInstallWizard() or (Trim(ExpandConstant('{param:DUMPPREFILL|}')) <> '') then PrefillFromFiles();
+  if Trim(ExpandConstant('{param:DUMPPREFILL|}')) <> '' then
+  begin
+    DumpPrefill(ExpandFileName(Trim(ExpandConstant('{param:DUMPPREFILL|}'))));
+    Abort;
+  end;
 
   // The test buttons may need more room than the pages have: make the whole wizard taller (once, for every page).
   if GrowBy > 0 then WizardForm.Height := WizardForm.Height + GrowBy;

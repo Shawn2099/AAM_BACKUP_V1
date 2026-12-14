@@ -28,11 +28,11 @@ Steps:
 4. Makes the cloud storage: uniform access, public access blocked, versioning on, soft delete off, and the lifecycle rules of `docs/gcs_lifecycle.json` (P205).
 5. Makes the service account (default `aam-backup`).
 6. Gives it `Storage Object Admin` on THIS CLOUD STORAGE ONLY. It never gives a role on the project.
-7. Makes a JSON key and saves it (default `Desktop\<firm>-aam-key.json`) so that only your Windows user can read it.
+7. Makes a JSON key and saves it (default: the folder of `AAMCloudSetup.exe`, that is the kit folder: `<firm>-aam-key.json`) so that only your Windows user can read it.
 8. Checks with the new key, as AAM Backup uses it: list, write a small test file, read it, delete it.
 9. **E-mail step** (optional, default yes), see section 2.
 
-At the end it prints the values for the AAM Backup installer (cloud storage name, folder inside the cloud storage, key file path) and saves `<firm>-aam-setup-summary.txt` next to the key. The summary has no secrets (also no app password). The tool never prints or logs the key, the app password or the sign-in tokens. Tokens stay in memory.
+At the end it prints the values for the AAM Backup installer (cloud storage name, folder inside the cloud storage, key file path) saves `<firm>-aam-setup-summary.txt` next to the key, and writes `AAM Cloud values.txt` there too. The installer reads that file and fills its boxes (P304, `FIELD_NAMES.md`). The values file has the same labels as the installer boxes and no secrets: the app password line is a comment. The summary has no secrets (also no app password). The tool never prints or logs the key, the app password or the sign-in tokens. Tokens stay in memory.
 
 Questions and defaults:
 
@@ -50,7 +50,7 @@ Questions and defaults:
 | Archive after | 365 days |
 | Stop unfinished uploads after | 7 days |
 | Service account name | aam-backup |
-| Key file | `Desktop\<firm>-aam-key.json` |
+| Key file | `<firm>-aam-key.json` in the folder of the exe (the kit folder) |
 
 Options: `-dry-run` (print the plan only: no sign-in, no change), `-yes` (take every default; no e-mail step), `-firm "<name>"`, `-out <folder>`, `-no-mail` (skip the e-mail step), `-oauth-client <file>` (use this client file instead of the built-in client), `-client-id` and `-client-secret`, `-problems` (print the table of known problems; with `-html` as HTML rows).
 
@@ -62,7 +62,7 @@ AAM Backup sends alerts and reports through Gmail with an **app password** (16 l
 2. **2-Step Verification.** The tool asks if it is on. If not, it opens https://myaccount.google.com/signinoptions/two-step-verification and says the code goes to the phone of the Gmail owner (for the client's Gmail: the client's phone). For a separate sender Gmail the tool first opens Google's "add account" page, so the person signs in with the sender Gmail in the same private window.
 3. **App password.** The tool opens https://myaccount.google.com/apppasswords and says: name it "AAM Backup", press Create, copy the 16 letters. The person pastes them into the tool (nothing shows on the screen). Spaces do not matter. A text that is not 16 letters is refused with a fix line.
 4. **SMTP test.** The tool logs in to smtp.gmail.com port 587 (STARTTLS, PLAIN login) and sends a test e-mail "AAM Cloud Setup test email" to an address that the person types (default: the sender Gmail). It shows Passed or Failed with a plain fix (wrong or cancelled app password, 2-Step Verification off, port 587 blocked, address refused). On Failed the person can try again, paste the password again, or skip.
-5. **The password is not saved.** It is not in the summary file and not in any file. The tool prints it once, masked except the last 4 letters, and offers to copy it to the clipboard (default yes) so it can be pasted in the installer. It then prints what to type in the installer: Email Server page = Gmail; Email Account page = the Gmail address and the app password, Sender Address empty; Email Recipients page = the alert addresses, then Send Test Email.
+5. **The password is not saved.** It is not in the summary file and not in any file. The tool prints it once, masked except the last 4 letters, and offers to copy it to the clipboard (default yes) so it can be pasted in the installer. It then says "Now run the installer and paste with Ctrl+V on the Email page." Run the tool on the main server, so the clipboard is there. The installer fills the rest (see `AAM Cloud values.txt`): Email Server page = Gmail; Email Account page = the Gmail address and the app password, Sender Address empty; Email Recipients page = the alert addresses, then Send Test Email.
 
 **Why there is no answers file.** The installer can read an answers file only as the whole first install (`/ANSWERS=<file>`: the wizard pages are skipped, and the file must have every first-install answer, such as the firm name, the source folder and the Admin password; `aam.exe` deletes the file after reading it). Cloud Setup does not know those answers, so a partial file would be refused. A file with a plain password is also not wanted on the PC. So the e-mail password is typed (or pasted) in the installer.
 

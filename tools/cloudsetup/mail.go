@@ -313,11 +313,11 @@ func RunMailStep(d MailDeps) MailResult {
 		}
 	}
 	out("\nIn the AAM Backup installer:")
-	out("  Email Server page:    choose Gmail")
-	out("  Email Account page:   Email Account (User Name) = %s", res.Account)
-	out("                        App Password = the 16 letters (paste). Do not use the Google password.")
+	out("  Email Server page:    Gmail (the installer fills it from AAM Cloud values.txt)")
+	out("  Email Account page:   Email Account = %s", res.Account)
+	out("                        App Password = paste the 16 letters with Ctrl+V. Do not use the Google password.")
 	out("                        Sender Address = leave empty")
-	out("  Email Recipients page: the alert addresses, then press Send Test Email")
+	out("  Email Recipients page: Alerts Go To (add the support address), then press Send Test Email")
 	return res
 }
 

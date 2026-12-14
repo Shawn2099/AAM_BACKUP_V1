@@ -61,8 +61,21 @@ foreach ($md in Get-ChildItem (Join-Path $root "docs\handover") -Filter *.md) {
 # 6 START HERE.html (the Cloud Setup problem table comes from the program itself, so there is one list)
 $rows = & (Join-Path $kit "AAMCloudSetup.exe") -problems -html
 if ($LASTEXITCODE -ne 0 -or -not $rows) { throw "AAMCloudSetup.exe -problems failed" }
+# The field-name table is the table of docs\handover\FIELD_NAMES.md (one source), as HTML rows.
+$fnLines = Get-Content -Encoding UTF8 -Path (Join-Path $root "docs\handover\FIELD_NAMES.md") | Where-Object { $_ -match '^\|' }
+$fnRows = New-Object Collections.Generic.List[string]
+$first = $true
+foreach ($l in $fnLines) {
+    $cells = $l.Trim().Trim('|').Split('|') | ForEach-Object { [Net.WebUtility]::HtmlEncode($_.Trim()).Replace('&#39;', "'") }
+    if ($cells[0] -match '^-+$') { continue }
+    $tag = if ($first) { 'th' } else { 'td' }
+    $fnRows.Add("<tr>" + (($cells | ForEach-Object { "<$tag>$_</$tag>" }) -join '') + "</tr>")
+    $first = $false
+}
+if ($fnRows.Count -lt 15) { throw "FIELD_NAMES.md has no field table" }
+$fieldTable = "<table>`n" + ($fnRows -join "`n") + "`n</table>"
 $tpl = Get-Content -Raw -Encoding UTF8 -Path (Join-Path $here "START_HERE.template.html")
-$start = $tpl.Replace('{{CSS}}', $css).Replace('{{VERSION}}', $Version).Replace('{{DATE}}', (Get-Date -Format 'yyyy-MM-dd')).Replace('{{CLOUD_PROBLEMS}}', ($rows -join "`n"))
+$start = $tpl.Replace('{{CSS}}', $css).Replace('{{VERSION}}', $Version).Replace('{{DATE}}', (Get-Date -Format 'yyyy-MM-dd')).Replace('{{FIELD_TABLE}}', $fieldTable).Replace('{{CLOUD_PROBLEMS}}', ($rows -join "`n"))
 if ($start -match '\{\{[A-Z_]+\}\}') { throw "START HERE.html still has a placeholder: $($Matches[0])" }
 [IO.File]::WriteAllText((Join-Path $kit "START HERE.html"), $start, (New-Object Text.UTF8Encoding($false)))
 

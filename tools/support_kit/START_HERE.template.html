@@ -16,12 +16,26 @@
 
 <div class="jump">
 <a class="btn" href="#give">0. What the client gives</a>
+<a class="btn" href="#flow">The order</a>
 <a class="btn" href="#cloud">1. Cloud Setup</a>
 <a class="btn" href="#nas">2. NAS</a>
 <a class="btn" href="#install">3. Install</a>
 <a class="btn" href="#after">4. After the install</a>
 <a class="btn" href="#problems">Problems</a>
 </div>
+
+<h2 id="flow">The order on site (P304)</h2>
+<ol>
+<li><strong>Copy this whole kit to ONE folder on the client's main server</strong> (from a pen drive or a shared Google Drive). Keep the folder together: the tools find each other's files there.</li>
+<li><strong>Run AAM Cloud Setup on the main server</strong>, from that folder (<code>1 - Run AAM Cloud Setup.cmd</code>). It saves the key file and <code>AAM Cloud values.txt</code> in the same folder. It has no passwords in it.</li>
+<li><strong>On the NAS PC</strong>, run the NAS file from the kit (from the pen drive or a shared folder). It writes <code>AAM NAS values.txt</code> next to itself, in the <code>NAS</code> folder. Bring that file back into the <code>NAS</code> folder of the kit on the main server.</li>
+<li><strong>Run the installer from the same kit folder</strong> (<code>3 - Install AAM Backup.cmd</code>). It fills every box from the values files, except the source folder and the passwords. Check each page, choose the source folder, type the passwords and press the test buttons.</li>
+</ol>
+<p>The first page of the installer says <em>Filled from: ...</em>. If it says <em>No values files found</em>, the files are not in the kit folder: press <strong>Load Values File...</strong> or type the values by hand.</p>
+
+<h3>One name in every tool</h3>
+<p>The values files use the labels of the installer boxes. This table is the same list as <code>Docs/FIELD_NAMES.html</code>.</p>
+{{FIELD_TABLE}}
 
 <h2 id="give">0. What the client must give, and which accounts are needed</h2>
 <p>The client gives only these things:</p>
@@ -49,15 +63,15 @@
 <p>The installer also makes these (no login to give): the Windows service AAM Backup (runs as Local System, so no Windows account is made), a watchdog task, a Windows Firewall rule for the dashboard port on the main server, the dashboard's own certificate, and the encrypted store for the passwords. <strong>Nothing else is created.</strong></p>
 
 <h2 id="cloud">1. Cloud Setup: the client's Google Cloud</h2>
-<p>Run it <strong>on the main server or on your own Windows PC</strong>. It needs Google Chrome (best) or Microsoft Edge. The tool opens every Google page in one private window, so the client's login is not kept on the PC.</p>
+<p>Run it <strong>on the main server</strong>, from the kit folder. It needs Google Chrome (best) or Microsoft Edge. The tool opens every Google page in one private window, so the client's login is not kept on the PC.</p>
 <div class="file"><span class="fname">1 - Run AAM Cloud Setup.cmd</span><span class="where">Double-click it in this kit folder.</span></div>
 <ol>
 <li>A private browser window opens on the Google sign-in page. Sign in with the client's Gmail. If Google asks for a code, it goes to the client's phone.</li>
 <li>Google shows <strong>"Google hasn't verified this app"</strong>. This is normal. Press <strong>Advanced</strong>, then <strong>Go to AAM Cloud Setup (unsafe)</strong>, then <strong>Continue</strong>, then <strong>Allow</strong> (leave every box ticked).</li>
 <li>The tool checks the Google account first. If the Terms of Service are not accepted, or there is no billing account, or the billing account is closed, the tool <strong>opens the right Google page by itself</strong> and prints one line that says what to click. Do it, then press Enter in the tool. It checks again.</li>
 <li>Answer the questions. <strong>Press Enter to accept every answer in [brackets].</strong> Type only the firm name. Read the plan. Answer yes.</li>
-<li>Wait for <strong>READY</strong>. Write down the three values (Cloud Storage Name, Folder inside the cloud storage, Cloud key file). They are also in the summary file next to the key file on the Desktop.</li>
-<li><strong>E-mail step</strong> (optional, default yes). The tool explains the sender choice, opens the Google pages for 2-Step Verification and for App passwords, and tells you what to click: name the app password <em>AAM Backup</em>, press Create, copy the 16 letters. Paste them into the tool (they do not show). The tool sends a test e-mail and shows Passed or Failed with a fix. It does <strong>not</strong> save the password anywhere. It can copy the password to the clipboard for the installer.</li>
+<li>Wait for <strong>READY</strong>. The tool saves the key file, the summary and <strong>AAM Cloud values.txt</strong> in the kit folder (next to the tool, not on the Desktop). The installer fills its boxes from that values file. You do not need to write the values down.</li>
+<li><strong>E-mail step</strong> (optional, default yes). The tool explains the sender choice, opens the Google pages for 2-Step Verification and for App passwords, and tells you what to click: name the app password <em>AAM Backup</em>, press Create, copy the 16 letters. Paste them into the tool (they do not show). The tool sends a test e-mail and shows Passed or Failed with a fix. It does <strong>not</strong> save the password anywhere. It can copy the password to the clipboard. Then the tool says: <strong>Now run the installer and paste with Ctrl+V on the Email page.</strong></li>
 <li>Close the private window. The client is then signed out of this PC.</li>
 </ol>
 <p>If the tool stops, read its last lines, do the fix, and run it again with the same answers. It does not make duplicates. Each full run makes a new key file.</p>
@@ -78,31 +92,32 @@ Open these in the private window of the tool, not in a normal window.</p>
 <tr><td>Windows 10 or 11 (not a server)</td><td><strong>NAS - Windows 10 and 11.cmd</strong></td></tr>
 </table>
 <ol>
-<li>Copy the whole <code>NAS</code> folder to the NAS PC (for example to its Desktop). Do not run it from a network path. Do not run <code>nas_common.cmd</code> by itself.</li>
+<li>Copy the whole <code>NAS</code> folder of the kit to the NAS PC (pen drive or shared folder). Do not run it from a network path. Do not run <code>nas_common.cmd</code> by itself.</li>
 <li>Right-click the right file and choose <strong>Run as administrator</strong>. A wrong file stops before it changes anything and names the right file.</li>
 <li>Answer the questions: the backup user name (the default is <code>aambackup</code>), the share name, the folder to share (for example <code>D:\aam_backup</code>) and the <strong>IP address of the main server</strong> (the NAS opens port 445 for that address only). Windows asks for the password and hides it: choose one (10 characters or more) and write it down.</li>
-<li>At the end the file shows the three values for the installer: NAS Path, NAS User and the password you chose. If it says the network is Public, do the fix line it prints (change the network to Private) and run the file again.</li>
+<li>At the end the file shows the NAS values and saves them in <strong>AAM NAS values.txt</strong> next to itself (no password in it). <strong>Bring that file back into the <code>NAS</code> folder of the kit on the main server.</strong> The installer fills the NAS boxes from it. If it says the network is Public, do the fix line it prints (change the network to Private) and run the file again.</li>
 </ol>
 <p class="small">Windows XP and Server 2003 are not supported. A domain controller cannot be the NAS. Windows 7, 8 and Server 2008 get no more security updates: use a newer Windows for the NAS if you can.</p>
 
 <h2 id="install">3. Install on the main server</h2>
 <ol>
-<li>Copy the key file (from step 1) to the main server. Copy the setup file <strong>AAMBackupSetup-{{VERSION}}.exe</strong> from this kit.</li>
+<li>Everything is in the kit folder on the main server: the setup file <strong>AAMBackupSetup-{{VERSION}}.exe</strong>, the key file and the values files. Do not move them apart.</li>
 <li>Double-click <strong>3 - Install AAM Backup.cmd</strong> (or the setup file). Allow the administrator question. If Windows shows a warning, open the file properties and choose Unblock.</li>
-<li>Go through the pages. Use this table:</li>
+<li>Go through the pages. The boxes are filled from the values files. <strong>Check each page.</strong> You type only the things in the table below that are marked "type".</li>
 </ol>
 <table>
-<tr><th>Installer page</th><th>Type or choose</th></tr>
-<tr><td>Firm And Cloud</td><td>Firm Name. Cloud Storage Name: the value from Cloud Setup. Folder inside the cloud storage: leave empty unless Cloud Setup showed one.</td></tr>
-<tr><td>Source Folder, Source Layout</td><td>The source folder. "Year folders only" (FY 26-27) or "The whole folder or drive".</td></tr>
-<tr><td>Cloud Key</td><td>The key file. Press <strong>Test Cloud</strong>.</td></tr>
+<tr><th>Installer page</th><th>Check, or type</th></tr>
+<tr><td>Firm And Cloud</td><td>Filled: Firm Name, Cloud Storage Name, Folder In The Cloud Storage. Check them.</td></tr>
+<tr><td>Source Folder, Source Layout</td><td><strong>Type (choose):</strong> the source folder. "Year folders only" (FY 26-27) or "The whole folder or drive". Never filled.</td></tr>
+<tr><td>Cloud Key</td><td>Filled: Cloud Key File (the file in the kit folder). Press <strong>Test Cloud</strong>.</td></tr>
 <tr><td>Internet</td><td>Leave empty unless the office uses a proxy.</td></tr>
-<tr><td>Email Server</td><td>Gmail.</td></tr>
-<tr><td>Email Account</td><td>Email Account (User Name): the Gmail that owns the app password. App Password: paste the 16 letters (Ctrl+V if Cloud Setup copied them). Sender Address: leave empty.</td></tr>
-<tr><td>Email Recipients</td><td>Alerts Go To (at least one address, add support). Reports Go To (optional). Press <strong>Send Test Email</strong>.</td></tr>
-<tr><td>Dashboard Logins, Dashboard User, Dashboard Port</td><td>Admin name and password (10 characters or more, twice). Optional User password. Port 8443 unless it is used.</td></tr>
+<tr><td>Email Server</td><td>Filled: Gmail, smtp.gmail.com, port 587.</td></tr>
+<tr><td>Email Account</td><td>Filled: Email Account. <strong>Type:</strong> App Password: paste with Ctrl+V (Cloud Setup put it on the clipboard on this server). Sender Address: leave empty.</td></tr>
+<tr><td>Email Recipients</td><td>Filled: Alerts Go To, if it was typed in Cloud Setup. Add the support address. Reports Go To (optional). Press <strong>Send Test Email</strong>.</td></tr>
+<tr><td>Dashboard Logins, Dashboard User, Dashboard Port</td><td><strong>Type:</strong> Admin name and password (10 characters or more, twice). Optional User password. Port 8443 unless it is used.</td></tr>
 <tr><td>Backup Times, Night Window And Reports</td><td>Press Next to keep the defaults (23:00, window 23:00 to 06:00, both reports on).</td></tr>
-<tr><td>NAS (Optional)</td><td>NAS Path, NAS User, NAS Password from step 2. Press <strong>Test NAS</strong>. Empty if no NAS.</td></tr>
+<tr><td>NAS (Optional)</td><td>Filled: NAS Path, NAS User, the tick box for the shutdown. <strong>Type:</strong> NAS Password. Press <strong>Test NAS</strong>. Empty if no NAS.</td></tr>
+<tr><td>NAS Wake-Up (Optional)</td><td>Filled: NAS MAC Address and NAS Broadcast Address, if the NAS file says it turns on by itself.</td></tr>
 <tr><td>Checks Before Install, Ready To Install</td><td>A Failed row blocks Next: read its fix line and press Check Again.</td></tr>
 </table>
 <p>The Install Report ends with "Done." Keep "Open The Dashboard" ticked. The browser warns about the certificate (AAM Backup makes its own): press Advanced, then continue.</p>
@@ -118,7 +133,7 @@ Open these in the private window of the tool, not in a normal window.</p>
 </ol>
 <h3>Clean up before you leave</h3>
 <ul>
-<li>Delete the key file and the summary from the main server and from the PC where Cloud Setup ran. Keep one copy on the support pen drive.</li>
+<li>The key file, the summary and the two values files are in the kit folder on the main server. After the install and the first successful runs, delete the key file, the summary and the values files from that folder and from every other PC. Keep one copy of the key file on the support pen drive. (The values files have no passwords, but they have the client's names.)</li>
 <li>Delete any app password you wrote down. Close the private browser window.</li>
 <li>If the client gave you the Google password: give the account back and ask the client to <strong>change the password</strong>. (Changing the Google password cancels app passwords. This is why a separate sender Gmail is recommended.)</li>
 <li>Give the client the document "Daily Use And Problems" (Docs folder).</li>
@@ -130,6 +145,7 @@ Open these in the private window of the tool, not in a normal window.</p>
 <a class="btn" href="Docs/INSTALL_AND_FIRST_DAY.html">Install And First Day</a>
 <a class="btn" href="Docs/CLOUD_SETUP_TOOL.html">Cloud Setup Tool (support)</a>
 <a class="btn" href="Docs/DAILY_USE_AND_PROBLEMS.html">Daily Use And Problems</a>
+<a class="btn" href="Docs/FIELD_NAMES.html">Field Names (values files)</a>
 </div>
 
 <h2 id="problems">Problem tables</h2>

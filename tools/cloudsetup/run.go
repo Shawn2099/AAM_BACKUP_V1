@@ -458,7 +458,7 @@ func InstallerValues(p Plan) string {
 	if folder == "" {
 		folder = "(leave empty)"
 	}
-	return fmt.Sprintf("  Cloud Storage Name:               %s\r\n  Folder inside the cloud storage:  %s\r\n  Cloud key file:                   %s\r\n", p.Bucket, folder, p.KeyPath)
+	return fmt.Sprintf("  %s:  %s\r\n  %s:  %s\r\n  %s:  %s\r\n", LblBucket, p.Bucket, LblPrefix, folder, LblKeyFile, p.KeyPath)
 }
 
 // SaveSummary writes the summary next to the key file.

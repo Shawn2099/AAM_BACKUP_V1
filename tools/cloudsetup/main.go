@@ -28,7 +28,7 @@ func run(args []string) int {
 	clientSecret := fs.String("client-secret", "", "OAuth client secret (instead of the file)")
 	yes := fs.Bool("yes", false, "use every default without asking (no e-mail step)")
 	firm := fs.String("firm", "", "firm name (default for the first question)")
-	outDir := fs.String("out", "", "folder for the key file and the summary (default: Desktop)")
+	outDir := fs.String("out", "", "folder for the key file, the summary and AAM Cloud values.txt (default: the folder of this program)")
 	noMail := fs.Bool("no-mail", false, "skip the Gmail app password step")
 	problems := fs.Bool("problems", false, "print the table of known problems and their fixes, then stop")
 	asHTML := fs.Bool("html", false, "with -problems: print HTML table rows")
@@ -49,8 +49,13 @@ func run(args []string) int {
 	}
 	od := *outDir
 	if od == "" {
-		home, _ := os.UserHomeDir()
-		od = filepath.Join(home, "Desktop")
+		// The kit folder: the key file and the values file go next to the installer, so that it finds them.
+		if exe, err := os.Executable(); err == nil {
+			od = filepath.Dir(exe)
+		} else {
+			home, _ := os.UserHomeDir()
+			od = filepath.Join(home, "Desktop")
+		}
 	}
 	pr := NewPrompter(os.Stdin, out)
 	pr.Yes = *yes
@@ -139,7 +144,12 @@ func run(args []string) int {
 	}
 	fmt.Fprintln(out, "READY. Type these values in the AAM Backup installer:")
 	fmt.Fprint(out, strings.ReplaceAll(InstallerValues(plan), "\r\n", "\n"))
-	fmt.Fprintf(out, "\nThe key file is secret. Copy it to the main server for the install, keep a copy on the support pen drive, and delete other copies.\n")
+	fmt.Fprintf(out, "\nThe key file is secret. It is saved in this folder (%s), next to the installer. Keep a copy on the support pen drive and delete other copies.\n", filepath.Dir(plan.KeyPath))
+	if vp, err := SaveValues(plan, MailResult{}); err != nil {
+		fmt.Fprintf(out, "Could not save the values file: %v\n", err)
+	} else {
+		fmt.Fprintf(out, "The installer fills its boxes from: %s (no secrets in it)\n", vp)
+	}
 	if err := SaveSummary(plan, res, time.Now()); err != nil { // saved now, and again after the e-mail step
 		fmt.Fprintf(out, "Could not save the summary file: %v\n", err)
 	}
@@ -150,7 +160,15 @@ func run(args []string) int {
 	if err := SaveSummary(plan, res, time.Now()); err != nil {
 		fmt.Fprintf(out, "Could not save the summary file: %v\n", err)
 	}
+	if _, err := SaveValues(plan, res.Mail); err != nil {
+		fmt.Fprintf(out, "Could not save the values file: %v\n", err)
+	}
 	fmt.Fprintf(out, "\nSummary (no secrets): %s\n", plan.SummaryPath)
+	fmt.Fprintf(out, "Values for the installer (no secrets): %s\n", filepath.Join(filepath.Dir(plan.KeyPath), CloudValuesFile))
+	fmt.Fprintln(out, "\nNow run the installer from this folder: 3 - Install AAM Backup.cmd. It fills the boxes from the values file.")
+	if res.Mail.Asked && !res.Mail.Skipped {
+		fmt.Fprintln(out, "Now run the installer and paste with Ctrl+V on the Email page.")
+	}
 	fmt.Fprintln(out, "Close the private browser window now: the client is then signed out of this PC.")
 	return 0
 }

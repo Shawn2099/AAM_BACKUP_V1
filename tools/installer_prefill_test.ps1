@@ -1,0 +1,79 @@
+# Test of the installer's values-file pre-fill (P304). Builds the installer (or uses -SetupExe), copies it into temp
+# kit folders with sample "AAM Cloud values.txt" / "AAM NAS values.txt" files, runs it with the hidden switch
+# /DUMPPREFILL=<file> (it fills the boxes, writes them to the file and ends) and compares the result.
+# Needs Inno Setup 6 and dist\aam.exe (tools\build.ps1 -Version x). It builds with /DPrefillTest=1 (no administrator question).
+param([string]$SetupExe = "") # -SetupExe must be a PrefillTest build
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$tmp = Join-Path $env:TEMP ("aam_prefill_" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Force $tmp | Out-Null
+$fail = 0
+function Check($name, $ok, $detail) { if ($ok) { "PASS  $name" } else { "FAIL  $name  $detail"; $script:fail++ } }
+
+if (-not $SetupExe) {
+    $cands = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe")
+    $iscc = $cands | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+    if (-not $iscc) { throw "ISCC.exe not found" }
+    & $iscc /Q "/DMyAppVersion=0.0.0" "/DPrefillTest=1" "/DDistDir=$root\dist" "/O$tmp" /FtestSetup (Join-Path $root "v2\installer\aam.iss")
+    if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+    $SetupExe = Join-Path $tmp "testSetup.exe"
+}
+Check "Installer compiled" (Test-Path $SetupExe) ""
+
+function Run-Case($name, [scriptblock]$prepare) {
+    $dir = Join-Path $tmp $name
+    New-Item -ItemType Directory -Force $dir, (Join-Path $dir "NAS") | Out-Null
+    Copy-Item $SetupExe (Join-Path $dir "setup.exe")
+    & $prepare $dir
+    $dump = Join-Path $dir "dump.txt"
+    $p = Start-Process -FilePath (Join-Path $dir "setup.exe") -ArgumentList "/DUMPPREFILL=`"$dump`"" -PassThru
+    if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "$name : setup did not end" }
+    if (-not (Test-Path $dump)) { throw "$name : no dump file (exit $($p.ExitCode))" }
+    $h = @{}
+    foreach ($l in (Get-Content $dump)) { $i = $l.IndexOf('='); if ($i -gt 0) { $h[$l.Substring(0, $i)] = $l.Substring($i + 1) } }
+    return @{ Dir = $dir; V = $h }
+}
+function W($path, $text) { [IO.File]::WriteAllText($path, $text, (New-Object Text.UTF8Encoding($false))) }
+$key = '{"client_email":"a@b.iam.gserviceaccount.com","private_key":"x"}'
+
+# A: the kit layout. Cloud values in the kit folder, key file there, NAS values in NAS\.
+$a = Run-Case "A" {
+    param($d)
+    W "$d\AAM Cloud values.txt" ("AAM Cloud values`r`nFirm Name: Sole Copy & Co`r`nCloud Storage Name: sole-copy-abc123`r`nFolder In The Cloud Storage: main/c1`r`nCloud Key File: sole-aam-key.json`r`nEmail Service: Gmail`r`nEmail Server Name: smtp.gmail.com`r`nEmail Port: 587`r`nEmail Account: sender@gmail.com`r`nApp Password: (paste the app password. It is not saved here.)`r`nAlerts Go To: a@x.in, b@x.in`r`n")
+    W "$d\sole-aam-key.json" $key
+    W "$d\NAS\AAM NAS values.txt" ("AAM NAS values (made 14-12-2026 on PC1)`r`nNAS Path: \\PC1\aam_backup`r`nNAS User: PC1\aambackup`r`nNAS Password: (type the password you chose. It is not saved here.)`r`nNAS Turns On By Itself: Yes`r`nNAS MAC Address: 00:11:22:33:44:55`r`nNAS Broadcast Address: 192.168.1.255`r`nNAS IP Address: 192.168.1.20`r`nNAS Shuts Down After Backup: Yes`r`n")
+}
+$v = $a.V
+Check "A firm" ($v['Firm Name'] -eq 'Sole Copy & Co') $v['Firm Name']
+Check "A bucket" ($v['Cloud Storage Name'] -eq 'sole-copy-abc123') ""
+Check "A prefix" ($v['Folder In The Cloud Storage'] -eq 'main/c1') ""
+Check "A key file is {src}\name" ($v['Cloud Key File'] -eq (Join-Path $a.Dir 'sole-aam-key.json')) $v['Cloud Key File']
+Check "A mail" ($v['Email Service'] -like 'Gmail*' -and $v['Email Server Name'] -eq 'smtp.gmail.com' -and $v['Email Port'] -eq '587' -and $v['Email Account'] -eq 'sender@gmail.com') ""
+Check "A alerts" ($v['Alerts Go To'] -eq 'a@x.in, b@x.in') $v['Alerts Go To']
+Check "A NAS" ($v['NAS Path'] -eq '\\PC1\aam_backup' -and $v['NAS User'] -eq 'PC1\aambackup' -and $v['NAS Shuts Down After Backup'] -eq 'Yes') ""
+Check "A wake" ($v['NAS MAC Address'] -eq '00:11:22:33:44:55' -and $v['NAS Broadcast Address'] -eq '192.168.1.255') ""
+Check "A filled-from names both files" ($v['Filled from'] -match 'AAM Cloud values.txt' -and $v['Filled from'] -match 'AAM NAS values.txt') $v['Filled from']
+Check "A no password in the dump" (-not ((Get-Content (Join-Path $a.Dir 'dump.txt') -Raw) -match '(?i)password')) ""
+
+# B: an odd file. Bad values are ignored, wake off keeps the wake boxes empty, unknown lines and a BOM do not matter.
+$b = Run-Case "B" {
+    param($d)
+    $bom = [byte[]](0xEF, 0xBB, 0xBF)
+    $t = [Text.Encoding]::UTF8.GetBytes("AAM Cloud values`r`n   Firm Name  :   Padded Firm  `r`nCloud Storage Name: BAD NAME`r`nnonsense line`r`n: no label`r`nFolder In The Cloud Storage: /bad/`r`nCloud Key File: missing.json`r`nEmail Account: not-an-address`r`nEmail Port: 99999`r`nSomething Else: 1`r`nNAS Path: \\only`r`n")
+    [IO.File]::WriteAllBytes("$d\AAM Cloud values.txt", $bom + $t)
+    W "$d\AAM NAS values.txt" ("title`r`nNAS Turns On By Itself: No`r`nNAS MAC Address: 00:11:22:33:44:55`r`nNAS Broadcast Address: 192.168.1.255`r`nNAS MAC Address: not found`r`n")
+}
+$v = $b.V
+Check "B trimmed firm" ($v['Firm Name'] -eq 'Padded Firm') "[$($v['Firm Name'])]"
+Check "B bad bucket, prefix, key, account, NAS path ignored" ($v['Cloud Storage Name'] -eq '' -and $v['Folder In The Cloud Storage'] -eq '' -and $v['Cloud Key File'] -eq '' -and $v['Email Account'] -eq '' -and $v['NAS Path'] -eq '') ""
+Check "B wake off: wake boxes empty" ($v['NAS MAC Address'] -eq '' -and $v['NAS Broadcast Address'] -eq '') ""
+
+# C: no values file; one key file is picked; two key files are not.
+$c = Run-Case "C" { param($d) W "$d\only-aam-key.json" $key }
+Check "C no files" ($c.V['Filled from'] -eq '' -and $c.V['Firm Name'] -eq '') ""
+Check "C single key file picked" ($c.V['Cloud Key File'] -eq (Join-Path $c.Dir 'only-aam-key.json')) $c.V['Cloud Key File']
+$d2 = Run-Case "D" { param($d) W "$d\a-aam-key.json" $key; W "$d\b-aam-key.json" $key }
+Check "D two key files: none picked" ($d2.V['Cloud Key File'] -eq '') ""
+
+Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+if ($fail) { "FAILED: $fail"; exit 1 } else { "All prefill checks passed." }

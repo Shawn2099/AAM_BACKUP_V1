@@ -250,7 +250,7 @@ func GatherPlan(ctx context.Context, p *Prompter, cloud Cloud, d Defaults) (Plan
 		break
 	}
 
-	pl.Prefix, err = p.AskValid("Folder inside the cloud storage (leave empty for none)", d.Prefix, ValidatePrefix)
+	pl.Prefix, err = p.AskValid("Folder In The Cloud Storage (leave empty for none)", d.Prefix, ValidatePrefix)
 	if err != nil {
 		return pl, err
 	}
