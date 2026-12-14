@@ -49,7 +49,7 @@ var catalog = []Fault{
 	},
 	{
 		// P147: reported, never a block. One mail per new serial; the dashboard notice stays until acknowledged.
-		Code: CodeSRC05, Title: "The source drive is different", Kind: KindAction, Critical: true, Status: "(any; report only)", Retry: "no", Class: "serial",
+		Code: CodeSRC05, Notice: true, Title: "The source drive is different", Kind: KindAction, Critical: true, Status: "(any; report only)", Retry: "no", Class: "serial",
 		Who:   []Who{WhoYou, WhoSupport},
 		What:  "The disk that holds {source} is not the disk that AAM Backup saved at setup. Windows shows it as a different disk. This is normal after someone replaces the disk or restores it from a backup. The backup continued as usual.",
 		Risk:  "No, if someone changed the disk on purpose. If nobody changed it, AAM Backup can read a different disk than before.",
@@ -252,7 +252,7 @@ var catalog = []Fault{
 
 	// Deletions (P43, P45, SAFE-4): applied and reported, never held.
 	{
-		Code: CodeDEL01, Title: "Many files were deleted from the backup", TitleDest: true, Kind: KindAction, Critical: true, Status: "(any; report only)", Retry: "no", Class: "deletion",
+		Code: CodeDEL01, Notice: true, Title: "Many files were deleted from the backup", TitleDest: true, Kind: KindAction, Critical: true, Status: "(any; report only)", Retry: "no", Class: "deletion",
 		Who:        []Who{WhoYou},
 		What:       "The {target} of {fy} removed {count} files from the backup. This is more than the limit of {allowance}. Someone deleted, moved or renamed the files on the main server. Folders with the most deletions: {top_folders}",
 		Risk:       "No, not yet. The NAS keeps the removed files for {retention_days} days in the old versions (_versions). Support can get them back.",
@@ -274,7 +274,7 @@ var catalog = []Fault{
 
 	// Checks
 	{
-		Code: CodeCHK01, Title: "Daily check found differences after the copy", Kind: KindAction, Status: "CHECK_FAILED", Retry: "no", Class: "run_failed",
+		Code: CodeCHK01, Notice: true, Title: "Daily check found differences after the copy", Kind: KindAction, Status: "CHECK_FAILED", Retry: "no", Class: "run_failed",
 		Who:   []Who{WhoSupport},
 		What:  "The check after the {target} of {fy} found {count} files that are different in {source} and in the backup.",
 		Risk:  "These files can be wrong in the backup. The other files that this backup copied are correct.",

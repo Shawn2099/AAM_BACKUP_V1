@@ -54,6 +54,17 @@ type Fault struct {
 	// TitleDest adds the destination ("NAS" / "cloud") to the title, so the subject of a mail tells the
 	// destinations apart (P212).
 	TitleDest bool
+	// Notice marks a fault that is raised about a backup that did copy the files: it asks the person to check
+	// something ("if it was on purpose, do nothing"), it does not say that the backup fails (P306). An open
+	// incident of such a fault makes its dashboard row amber ("needs your attention"), never red, whatever its
+	// Kind; its mail (Kind, Critical) does not change.
+	Notice bool
+}
+
+// IsNotice reports whether code is a notice fault (Fault.Notice). An unknown code is not a notice.
+func IsNotice(code string) bool {
+	f, ok := Lookup(code)
+	return ok && f.Notice
 }
 
 // Rendered is the plain-English rendered text for a fault.
