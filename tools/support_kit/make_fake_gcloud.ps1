@@ -1,5 +1,5 @@
-# Makes a small FAKE gcloud folder for the support kit tests (build_kit.ps1 -TestGcloudDir). It has the shape that
-# AAMCloudSetup.exe looks for (lib\gcloud.py and platform\bundledpython\python.exe), the pinned VERSION and a LICENSE.
+# Makes a small FAKE gcloud folder for the support kit tests (build_kit.ps1 -TestGcloudDir, which zips it like Google's
+# zip, with the top folder google-cloud-sdk). It has the shape that AAMCloudSetup.exe looks for (lib\gcloud.py and platform\bundledpython\python.exe), the pinned VERSION and a LICENSE.
 # Its python.exe is tools\cloudsetup\testtools\fakepython: it answers "gcloud version" and nothing else of use. A kit
 # built with it says TEST KIT and can never set up a client.
 #   .\tools\support_kit\make_fake_gcloud.ps1 -Out <empty folder>

@@ -132,8 +132,8 @@ var KnownProblems = []Problem{
 		Fix:   "Finish or close the other AAM Cloud Setup window, then run the tool again.",
 		Match: nil}, // returned by tools.go with the hint already attached
 	{Key: "tools-folder", Class: ClassFatal,
-		Title: "No folder for the Google tools on this PC (the path of the user folder is too long, and C:\\AAMgcloud cannot be made)",
-		Fix:   "Close the tool. Right-click 1 - Run AAM Cloud Setup.cmd and choose Run as administrator: then the tool can make C:\\AAMgcloud.",
+		Title: "No folder for the Google tools on this PC (the path of the user folder is too long, and the folder AAMgcloud on drive C: cannot be made)",
+		Fix:   "Close the tool. Right-click 1 - Run AAM Cloud Setup.cmd and choose Run as administrator: then the tool can make the folder AAMgcloud on drive C:.",
 		Match: nil}, // returned by tools.go with the hint already attached
 	{Key: "tools-unpack", Class: ClassFatal,
 		Title: "The Google tools could not be prepared on this PC (an antivirus program or a locked file)",
