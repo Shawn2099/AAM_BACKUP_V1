@@ -405,15 +405,7 @@ loop:
 	case <-timer.C:
 		clean = false
 		attrs := []any{applog.KeyEvent, applog.EvServiceStop, "reason", stopReason, "budget_s", int(budget / time.Second)}
-		if rows, rerr := db.Running(context.Background()); rerr != nil {
-			attrs = append(attrs, "running_rows_err", rerr.Error())
-		} else {
-			ids := make([]int64, 0, len(rows))
-			for _, rw := range rows {
-				ids = append(ids, rw.ID)
-			}
-			attrs = append(attrs, "running_rows", ids)
-		}
+		attrs = append(attrs, runningRowsAttrs(db, stopDBTimeout)...)
 		log.Warn("stop budget elapsed with work still running", attrs...)
 	}
 
@@ -474,4 +466,24 @@ func guardGo(wg *sync.WaitGroup, log *slog.Logger, el eventErrorLog, panicCh cha
 		}()
 		fn()
 	}()
+}
+
+// stopDBTimeout bounds the one database read of the stop path, so a stuck database cannot hold the stop.
+const stopDBTimeout = 5 * time.Second
+
+// runningRowsAttrs reads the still-running rows for the stop log line. The read has its own short timeout.
+func runningRowsAttrs(db interface {
+	Running(context.Context) ([]store.Run, error)
+}, timeout time.Duration) []any {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	rows, err := db.Running(ctx)
+	if err != nil {
+		return []any{"running_rows_err", err.Error()}
+	}
+	ids := make([]int64, 0, len(rows))
+	for _, rw := range rows {
+		ids = append(ids, rw.ID)
+	}
+	return []any{"running_rows", ids}
 }
