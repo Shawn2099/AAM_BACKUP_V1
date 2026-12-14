@@ -106,7 +106,8 @@ func TestEveryLinkAndFormFitsTheRole(t *testing.T) {
 					for _, m := range rrHref.FindAllStringSubmatch(body, -1) {
 						link := html.UnescapeString(m[1])
 						if !strings.HasPrefix(link, "/") {
-							if link != "" && !strings.HasPrefix(link, "#") && !strings.HasPrefix(link, "?") {
+							if link != "" && !strings.HasPrefix(link, "#") && !strings.HasPrefix(link, "?") &&
+							link != "https://console.cloud.google.com/storage/browser" { // P298
 								t.Errorf("%s: unexpected link %q", page, link)
 							}
 							continue
