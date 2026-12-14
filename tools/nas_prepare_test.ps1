@@ -335,6 +335,17 @@ $expText2 = $expText.Replace("*S-1-5-32-549", "*S-1-5-32-549,*$sidNew")
 [IO.File]::WriteAllText($expFile, $expText2, [Text.Encoding]::Unicode)
 $r = Run-Vbs @("privinf", $expFile, $outFile, $sidNew)
 Check "INF build: SID already there gives HAD=YES and no second copy" ($r.Text -match "HAD=YES" -and (([regex]::Matches($r.Text, [regex]::Escape($sidNew))).Count -eq 2)) $r.Text
+# Windows 11 secedit /export lists a local user by NAME, not *SID: that is HAD=YES too, no second copy
+$expText4 = $expText.Replace("*S-1-5-32-549", "*S-1-5-32-549,aamtestname")
+[IO.File]::WriteAllText($expFile, $expText4, [Text.Encoding]::Unicode)
+$r = Run-Vbs @("privinf", $expFile, $outFile, $sidNew, "AamTestName")
+Check "INF build: user listed by name (as Windows 11 exports it) gives HAD=YES and no SID added" ($r.Text -match "HAD=YES" -and -not $r.Text.Contains($sidNew)) $r.Text
+$expText5 = $expText.Replace("*S-1-5-32-549", "*S-1-5-32-549," + $env:COMPUTERNAME + "\aamtestname")
+[IO.File]::WriteAllText($expFile, $expText5, [Text.Encoding]::Unicode)
+$r = Run-Vbs @("privinf", $expFile, $outFile, $sidNew, "aamtestname")
+Check "INF build: user listed as PC\name gives HAD=YES" ($r.Text -match "HAD=YES") $r.Text
+$r = Run-Vbs @("privinf", $expFile, $outFile, $sidNew, "aamtestnam")
+Check "INF build: a different name is not taken as the user" ($r.Text -match "HAD=NO") $r.Text
 # the right has no entry: only the new SID (nobody had it before; nothing is widened)
 $expText3 = $expText.Replace("SeRemoteShutdownPrivilege = *S-1-5-32-544,*S-1-5-32-549`r`n", "")
 [IO.File]::WriteAllText($expFile, $expText3, [Text.Encoding]::Unicode)
@@ -421,8 +432,11 @@ if (-not $isAdmin) {
         & "$sys\secedit.exe" /export /cfg $secNow /areas USER_RIGHTS | Out-Null
         $rightNow = (([IO.File]::ReadAllText($secNow, [Text.Encoding]::Unicode) -split "`r?`n") | Where-Object { $_ -match "^SeRemoteShutdownPrivilege" } | Select-Object -First 1)
         $uSid0 = (New-Object Security.Principal.NTAccount($comp, $u)).Translate([Security.Principal.SecurityIdentifier]).Value
-        Check "Remote shutdown right: the user has it now" ($rightNow -and $rightNow.Contains($uSid0)) $rightNow
-        Check "Remote shutdown right: the old list is still there, only the user was added" (($rightNow.Replace("," + "*" + $uSid0, "").Replace("*" + $uSid0, "").Trim(" =,")) -eq ($rightLineBefore.Trim(" =,")) -or $rightNow.Replace("," + "*" + $uSid0, "") -eq $rightLineBefore) ($rightLineBefore + " -> " + $rightNow)
+        $rnParts = @(); if ($rightNow) { $rnParts = @(($rightNow -split "=", 2)[1].Split(",") | ForEach-Object { $_.Trim() }) }
+        $isUser = { param($e) ($e -ieq ("*" + $uSid0)) -or ($e -ieq $u) -or ($e -ieq ("$comp\$u")) }
+        $rbParts = @(); if ($rightLineBefore) { $rbParts = @(($rightLineBefore -split "=", 2)[1].Split(",") | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+        Check "Remote shutdown right: the user has it now (by SID or by name)" (@($rnParts | Where-Object { & $isUser $_ }).Count -eq 1) $rightNow
+        Check "Remote shutdown right: the old list is still there, only the user was added" ((@($rnParts | Where-Object { -not (& $isUser $_) }) -join ",") -eq ($rbParts -join ",")) ($rightLineBefore + " -> " + $rightNow)
         $adm = & "$sys\net.exe" localgroup "*S-1-5-32-544" 2>$null
         Check "The user is not an administrator" (-not (& "$sys\net.exe" localgroup Administrators | Select-String -SimpleMatch $u)) ""
         $s2 = @(Get-FwRules2)
@@ -485,9 +499,8 @@ if (-not $isAdmin) {
         Clean-Rights
         Remove-Item (Join-Path $env:TEMP "aamnastest_other") -Recurse -Force -ErrorAction SilentlyContinue
     }
-    $x = $null
-    try { $x = [ADSI]("WinNT://$comp/$u,user"); $null = $x.Name } catch { $x = $null }
-    Check "Cleanup: user removed" ($x -eq $null) ""
+    & "$sys\net.exe" user $u 2>&1 | Out-Null
+    Check "Cleanup: user removed" ($LASTEXITCODE -ne 0) "net user still finds $u"
     Check "Cleanup: share removed" ($null -eq (Get-WmiObject Win32_Share -Filter ("Name='aamnastest" + '$' + "'"))) ""
     Check "Cleanup: firewall rule as before" (@(Get-FwRules).Count -eq $ruleBefore -or $ruleBefore -gt 0) ""
     Check "Cleanup: folder removed" (-not (Test-Path $fo)) ""

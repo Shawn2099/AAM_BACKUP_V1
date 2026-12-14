@@ -774,7 +774,7 @@ if errorlevel 1 (
     call :fail "The user rights of this PC could not be read (secedit /export)." "Run this file as administrator. If it fails again, give the right by hand: Local Security Policy, Local Policies, User Rights Assignment, Force shutdown from a remote system, add !UFULL!."
     goto :shutclean
 )
-cscript //nologo "!NETVBS!" privinf "!SECEXP!" "!SECINF!" !USID! > "!SECTXT!" 2>nul
+cscript //nologo "!NETVBS!" privinf "!SECEXP!" "!SECINF!" !USID! "!U!" > "!SECTXT!" 2>nul
 "%SystemRoot%\System32\find.exe" "HAD=YES" "!SECTXT!" >nul
 if not errorlevel 1 (
     call :ok "!UFULL! already has the right Force shutdown from a remote system."
@@ -788,7 +788,7 @@ if errorlevel 1 (
 )
 secedit /configure /db "!SECDB!" /cfg "!SECINF!" /areas USER_RIGHTS /quiet >nul 2>&1
 secedit /export /cfg "!SECEXP!" /areas USER_RIGHTS >nul 2>&1
-cscript //nologo "!NETVBS!" privinf "!SECEXP!" "!SECINF!" !USID! > "!SECTXT!" 2>nul
+cscript //nologo "!NETVBS!" privinf "!SECEXP!" "!SECINF!" !USID! "!U!" > "!SECTXT!" 2>nul
 "%SystemRoot%\System32\find.exe" "HAD=YES" "!SECTXT!" >nul
 if errorlevel 1 (
     call :fail "The right Force shutdown from a remote system was not set." "Give the right by hand: Local Security Policy, Local Policies, User Rights Assignment, Force shutdown from a remote system, add !UFULL!. On a PC in a domain, a group policy can override a local setting: ask the domain administrator."

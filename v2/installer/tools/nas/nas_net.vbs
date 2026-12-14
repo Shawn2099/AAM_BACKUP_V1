@@ -7,7 +7,7 @@
 '   cscript //nologo nas_net.vbs pickdata FILE [SERVERIP]   the same, rows from a text file (tests)
 '   cscript //nologo nas_net.vbs sid USER                   prints SID=... of a local user
 '   cscript //nologo nas_net.vbs ingroup USER               prints ADMIN=YES if the local user is in Administrators
-'   cscript //nologo nas_net.vbs privinf EXPORT OUT SID     builds the INF for the remote shutdown right
+'   cscript //nologo nas_net.vbs privinf EXPORT OUT SID [USER]  builds the INF for the remote shutdown right
 '
 ' A row of card data is: IP|MASK|GATEWAY|MAC|DESCRIPTION
 Option Explicit
@@ -189,7 +189,7 @@ End Function
 
 ' Reads a secedit export (Unicode or ANSI), writes an INF that holds ONLY the line
 ' SeRemoteShutdownPrivilege with the old list plus *SID.
-Sub PrivInf(exportFile, outFile, sid)
+Sub PrivInf(exportFile, outFile, sid, uname)
     Dim fso, ts, line, cur, had, list, fmt, t, out, pos
     Set fso = CreateObject("Scripting.FileSystemObject")
     cur = "": had = False
@@ -216,6 +216,11 @@ Sub PrivInf(exportFile, outFile, sid)
         parts = Split(cur, ",")
         For i = 0 To UBound(parts)
             If LCase(Trim(Replace(parts(i), "*", ""))) = LCase(sid) Then found = True
+            ' secedit /export lists a local user by name, not by *SID (seen on Windows 11)
+            If Len(uname) > 0 Then
+                If LCase(Trim(parts(i))) = LCase(uname) Then found = True
+                If LCase(Trim(parts(i))) = LCase(CreateObject("WScript.Network").ComputerName & "\" & uname) Then found = True
+            End If
         Next
     End If
     If found Then
@@ -278,7 +283,7 @@ Select Case LCase(a(0))
         If InAdmins(a(1)) Then WScript.Echo "ADMIN=YES" Else WScript.Echo "ADMIN=NO"
     Case "privinf"
         If a.Count < 4 Then WScript.Echo "ERROR usage": WScript.Quit 2
-        PrivInf a(1), a(2), a(3)
+        If a.Count >= 5 Then PrivInf a(1), a(2), a(3), a(4) Else PrivInf a(1), a(2), a(3), ""
     Case Else
         WScript.Echo "ERROR usage": WScript.Quit 2
 End Select
