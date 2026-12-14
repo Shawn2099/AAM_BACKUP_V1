@@ -1714,7 +1714,7 @@ begin
     'set its network to Private and turn on "File and Printer Sharing".' + #13#10 +
     '4. Type the path (\\NAS-name\aam_backup), the user (NAS-name\aambackup) and the password on this page. Then press Test NAS.' + #13#10 + #13#10 +
     'If the NAS is a Windows PC, copy (after the install) ' + ExpandConstant('{app}') + '\tools\nas_prepare_windows.ps1 to it and run it as administrator. ' +
-    'The script does steps 1 to 3 on that PC.' + #13#10 +
+    'The script makes the user, the folder rights, the share and one firewall rule on that PC. You type the password.' + #13#10 +
     'Setup does not make accounts on the NAS.', mbInformation, MB_OK);
 end;
 

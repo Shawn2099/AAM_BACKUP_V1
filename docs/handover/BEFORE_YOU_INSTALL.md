@@ -117,17 +117,26 @@ What you type in the installer (page "NAS (Optional)"):
 | Field | Example |
 |---|---|
 | NAS Path | `\\NAS-NAME\aam_backup` (not the main server) |
-| NAS User | `NAS-NAME\aambackup` (the NAS name, then the user) |
+| NAS User | `NAS-NAME\aambackup` (the NAS name, then the login name; the script prints it) |
 | NAS Password | the password of the backup user |
 
 Help in the installer: press the button **How To Prepare The NAS**. It shows four steps. Then press **Test NAS**.
 
-If the NAS is a Windows PC, use the helper script. Setup copies it to `C:\Program Files\AAM Backup\tools\nas_prepare_windows.ps1`.
+If the NAS is a Windows PC, use the helper script. Setup copies it to `C:\Program Files\AAM Backup\tools\nas_prepare_windows.ps1`. It works on Windows Server 2008 R2 SP1, 2012, 2012 R2, 2016, 2019, 2022 and on Windows 7, 8.1, 10 and 11. It does not work on Windows Server 2003 or XP (no SMB2).
 
 1. Copy the script to the NAS PC.
 2. Right-click it and choose Run with PowerShell. Accept the administrator question.
-3. The script sets the network to Private, adds one firewall rule (TCP 445, Private network only), makes the backup user (you type the password, 10 characters or more), and shares the folder. It does not save the password.
-4. Type the path, user and password in the installer.
+3. Answer the questions:
+   - **Login name.** The default is `aambackup`. The account is named "AAM Backup" (its Full Name), but the login name has no space, because a space causes quoting trouble in SMB logins. If you type a name, use 1 to 20 characters: letters, digits, dot, dash or underscore.
+   - **Password.** You type it, twice (10 characters or more). There is no default. The script does not show, log or save it. Write it down in the checklist. You type it again in the installer.
+   - **Share name** (default `aam_backup`) and **folder**. The folder must be new or empty. The script refuses a drive root and warns if the folder holds other data.
+   - **IP address of the main server.** The firewall opens port 445 for this address only. Press Enter for LocalSubnet (every PC in the NAS network).
+4. The script prints [OK] or [FAILED] for each step, with a fix line. It makes the user (the password never expires, so the backup does not stop), gives only that user Modify on the folder (Administrators and SYSTEM have Full control, nobody else), shares the folder for that user only, and adds one firewall rule (TCP 445, Private and Domain networks only, never Public).
+5. If the network of the NAS is **Public**, the script says so and does not open the port. Change the network to Private, then run the script again.
+6. If the script says SMB2 is off, turn it on as the fix line says. Never turn SMB1 on.
+7. At the end the script prints the three values for the installer: `NAS Path` (`\\NAS-NAME\aam_backup`), `NAS User` (`NAS-NAME\aambackup`) and "NAS Password: the password you typed".
+
+You can run the script again at any time. It keeps the share, makes nothing twice, and asks "Change the password? Y/N". It keeps a log next to the script (no passwords in it).
 
 Setup does not make accounts on the NAS. You must do it by hand or with the script.
 

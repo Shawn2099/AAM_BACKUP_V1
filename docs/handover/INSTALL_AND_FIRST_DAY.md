@@ -26,7 +26,7 @@ Setup does not download anything. Every answer can be changed later in Settings 
 | 14 | Dashboard Port | Default 8443. |
 | 15 | Backup Times | Cloud and NAS start time and time limit (default 23:00; 7 and 3 hours). |
 | 16 | Night Window And Reports | Night window (default 23:00 to 06:00). Weekly and monthly report on or off. |
-| 17 | NAS (Optional) | NAS Path, NAS User, NAS Password, shutdown tick. Buttons: **Test NAS**, **How To Prepare The NAS**. |
+| 17 | NAS (Optional) | NAS Path, NAS User, NAS Password, shutdown tick. Buttons: **Test NAS**, **How To Prepare The NAS**. If the NAS is a Windows PC, run `tools\nas_prepare_windows.ps1` on it first (see BEFORE_YOU_INSTALL.md). It prints the NAS Path, the NAS User (`NAS-NAME\aambackup`) and reminds you that the NAS Password is the one you typed. |
 | 18 | NAS Wake-Up (Optional) | MAC and broadcast address. Buttons: **Test Wake-Up**, **Test Shutdown**. Skipped when there is no NAS. |
 | 19 | Checks Before Install | Setup tests the main server. Press **Check Again** after a fix. |
 | 20 | Ready To Install | The list of all answers. Passwords show as "set (hidden)". |
