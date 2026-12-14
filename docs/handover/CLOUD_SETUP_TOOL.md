@@ -65,7 +65,7 @@ Before: the client has a Google account (Gmail) with a billing account (BEFORE_Y
 
 1. Copy `AAMCloudSetup.exe` and `oauth_client.json` to a folder on your PC (the one you use for the session, not the client's server).
 2. Optional: run `AAMCloudSetup.exe -dry-run` first and read the plan with the client.
-3. Run `AAMCloudSetup.exe`. A private Edge window (InPrivate) opens on the Google sign-in page. Sign in with the client's Gmail and password: the client types them, or you type them if the client gave them to you (owner decision P299). Then accept the warning (section 2): Advanced, Go to AAM Cloud Setup, Continue, Allow.
+3. Run `AAMCloudSetup.exe`. A private browser window opens (Chrome Incognito, or Edge InPrivate if Chrome is not installed) on the Google sign-in page. Sign in with the client's Gmail and password: the client types them, or you type them if the client gave them to you (owner decision P299). Then accept the warning (section 2): Advanced, Go to AAM Cloud Setup, Continue, Allow.
    - If Google asks for a code or a phone check ("Verify it's you"), it goes to the client's phone. Have the client on the phone during this step.
    - The private window keeps nothing: close it after READY and the client is signed out of your PC. The tool keeps the sign-in only in memory and never sees or stores the password.
 4. Answer the questions. Press Enter to take a default. Read the plan, then answer yes.
