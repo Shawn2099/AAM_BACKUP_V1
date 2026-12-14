@@ -601,7 +601,7 @@ func (w *bundleWriter) addLogs(now time.Time, dir string) {
 		w.add(entry, data, false)
 	}
 	// F7: what a Go crash printed (crash-<stamp>.txt), for the same days.
-	w.addDatedFiles(now, dir, "logs/", crashNameRe, SupportBundleFileTail)
+	w.addDatedFiles(now, dir, "logs/", crashNameRe, SupportBundleFileTail, nil)
 }
 
 // readTail returns the last limit bytes of a file and the file size.
@@ -1049,12 +1049,77 @@ func addEventLog(ctx context.Context, w *bundleWriter, fn func(context.Context, 
 }
 
 // addTrace includes the flow trace files of the newest SupportBundleDays IST days, newest first, each cut to its
-// last SupportBundleTraceTail bytes. The trace holds counts and verdicts, not file names.
+// last SupportBundleTraceTail bytes. The trace holds counts and verdicts; its facts also hold source folder paths
+// (read_path), so with NoFileNames every path-like field is redacted and a line that is not whole JSON is dropped.
 func (w *bundleWriter) addTrace(now time.Time, dir string) {
-	w.addDatedFiles(now, dir, "trace/", traceNameRe, SupportBundleTraceTail)
+	var xf func([]byte) []byte
+	if w.noFileNames {
+		xf = redactTracePaths
+	}
+	w.addDatedFiles(now, dir, "trace/", traceNameRe, SupportBundleTraceTail, xf)
 }
 
-func (w *bundleWriter) addDatedFiles(now time.Time, dir, prefix string, re *regexp.Regexp, tail int64) {
+// redactTracePaths keeps each whole JSON line of a trace tail and replaces every string value whose key holds
+// "path" (at any depth) with "<redacted>". A line that does not parse (the cut first line) is dropped.
+func redactTracePaths(data []byte) []byte {
+	var out bytes.Buffer
+	for _, line := range bytes.Split(data, []byte("\n")) {
+		line = bytes.TrimSpace(line)
+		if len(line) == 0 {
+			continue
+		}
+		var v any
+		if json.Unmarshal(line, &v) != nil {
+			continue
+		}
+		enc := json.NewEncoder(&out)
+		enc.SetEscapeHTML(false)
+		if enc.Encode(redactPathFields(v)) != nil {
+			continue
+		}
+	}
+	return out.Bytes()
+}
+
+func redactPathFields(v any) any {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, x := range t {
+			if strings.Contains(strings.ToLower(k), "path") {
+				t[k] = redactAll(x)
+			} else {
+				t[k] = redactPathFields(x)
+			}
+		}
+		return t
+	case []any:
+		for i := range t {
+			t[i] = redactPathFields(t[i])
+		}
+	}
+	return v
+}
+
+// redactAll replaces every string below x; numbers and booleans stay.
+func redactAll(x any) any {
+	switch t := x.(type) {
+	case string:
+		return "<redacted>"
+	case []any:
+		for i := range t {
+			t[i] = redactAll(t[i])
+		}
+		return t
+	case map[string]any:
+		for k := range t {
+			t[k] = redactAll(t[k])
+		}
+		return t
+	}
+	return x
+}
+
+func (w *bundleWriter) addDatedFiles(now time.Time, dir, prefix string, re *regexp.Regexp, tail int64, xf func([]byte) []byte) {
 	listing, err := os.ReadDir(dir)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -1088,6 +1153,12 @@ func (w *bundleWriter) addDatedFiles(now time.Time, dir, prefix string, re *rege
 		}
 		if size == 0 {
 			continue
+		}
+		if xf != nil {
+			data = xf(data)
+			if len(data) == 0 {
+				continue
+			}
 		}
 		if size > tail {
 			data = append([]byte(fmt.Sprintf("...truncated, original size %d bytes\n", size)), data...)
