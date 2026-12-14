@@ -27,5 +27,5 @@ dist/*.exe
 dist/AAM_Support_Kit_*
 **/AAM NAS values.txt
 **/AAM Cloud values.txt
-*-aam-key.json
+*-aam-key*.json
 NAS Prepare.log

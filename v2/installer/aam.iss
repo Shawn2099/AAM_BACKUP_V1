@@ -2126,7 +2126,8 @@ begin
   Result := ReadValuesFileNote(FileName, '');
 end;
 
-// When no values file names the key file: exactly one *-aam-key.json next to this setup is the key.
+// When no values file names the key file: exactly one *-aam-key*.json next to this setup is the key
+// (the * after "key" also takes a browser-renamed copy such as x-aam-key (1).json).
 procedure PickKeyFile();
 var
   R: TFindRec;
@@ -2136,7 +2137,7 @@ begin
   if KeyPage.Values[0] <> '' then Exit;
   Src := ExpandConstant('{src}');
   N := 0;
-  if FindFirst(AddBackslash(Src) + '*-aam-key.json', R) then
+  if FindFirst(AddBackslash(Src) + '*-aam-key*.json', R) then
   begin
     try
       repeat
