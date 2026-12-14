@@ -9,7 +9,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . 'C:\v2trial_stage\fresh_install\fi_lib.ps1'
 if (-not $Evidence) { $Evidence = (Get-Content C:\v2trial_stage\fresh_evidence_path.txt).Trim() }
-$Run = Join-Path $Evidence 'run'; $Shots = Join-Path $Run 'shots'
+$Run = Join-Path $Evidence 'run2'; $Shots = Join-Path $Run 'shots'
 New-Item -ItemType Directory -Force $Shots | Out-Null
 $LogFile = Join-Path $Run 'driver.log'
 $Sec = 'C:\v2trial_stage\fresh_secrets'
@@ -131,7 +131,7 @@ function Run-Test([string]$btnText, [string]$key) {
 Get-Process | ? { $_.Name -like 'AAMBackupSetup*' } | Stop-Process -Force -ErrorAction SilentlyContinue
 $hash = (Get-FileHash $Setup -Algorithm SHA256).Hash
 Log "setup file $Setup sha256 $hash"
-if ($hash -ne '55545CDE6DAEC640176AE591289EE47BA4D24F0A10960A2FA422E84DDC650AF2') { Fail 'setup hash differs' }
+if ($hash -ne '69F378F8F0C4442A894F7D67F66DF9FF57A12F50389A92072D6101B591C35B70') { Fail 'setup hash differs' }
 
 # New dashboard Admin password: random, 16 letters and digits; saved only as machine DPAPI; never logged.
 $chars = [char[]]('abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789')

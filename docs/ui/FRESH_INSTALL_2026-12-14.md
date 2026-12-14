@@ -66,3 +66,38 @@ Fixed on branch 2.1.1-fixes. The source-parent ACL timeout (the install failure 
 4. NAS lines in the install report: when the answers hold a NAS user, the report no longer says "nas.username stays empty". A MAC found by setup now reads "Setup found this NAS MAC address: X (broadcast address Y). This is only information. Setup did not turn on wake-up. To use wake-up, type it in Settings." (`setup/probes.go`).
 5. NAS page: the "Shut The NAS Down After Its Backup" box now has a fixed height (`ScaleY(24)`) and the test buttons start 14 scaled pixels below it.
 6. Uninstall: `[UninstallDelete]` removes `*.prev`, `*.prev.*`, `*.new-discard`, `*.new`, `*.old` and the `tools` folder in the program folder, then the folder if empty. It does not touch ProgramData (the uninstall still runs `aam uninstall --keep-data`).
+
+
+---
+
+# Run 2 (new installer 53ac7b74, same day)
+
+Result: **PASS.** The service runs with the 21:45 (cloud) and 21:46 (NAS) schedule. Installer SHA256 `69F378F8...C35B70` (checked). Pictures: `docs/ui/installer/fresh_install_2026-12-14/run2/` (setup pages 01 to 24, `dash_*` for the dashboard). Evidence on the box: `...\fresh_install_20261214_1055\run2\` (driver.log, results.json, install_report.txt, post\, dash\); `clean_failed_attempt.txt`; `failed_2.1.1_programdata\`.
+
+| Step | Result |
+|---|---|
+| Clean the failed attempt | PASS. The registered uninstaller ran (exit 0); `C:\ProgramData\AAM` of the failed attempt moved to `failed_2.1.1_programdata\`; no service, task or rule of the failed attempt existed. Leftovers in Program Files\AAM Backup (5 files `aam.exe.prev`, `aam.exe.new-discard`, `aam.exe.prev.rc2upg-...`, `rclone.exe.prev`, `rclone.exe.new-discard`) are from the old rc upgrades, not from the failed attempt; the old (rc4-era) uninstaller did not remove them. I deleted the folder by hand (copies are in `old_install\`). The new uninstaller was not run, so "no .prev files after uninstall" is not tested here. |
+| Pages 1 to 20 | PASS, each with a picture. No "folder exists" question this time. |
+| Test Cloud | `Passed. The key file is good. AAM Backup found the bucket. AAM Backup wrote and deleted a test file.` |
+| Send Test Email | `Passed. SENT to 2 email addresses.` |
+| Test NAS | `Passed. Login accepted. Test file written and removed.` |
+| Backup times | typed at 11:39: cloud 11:48, NAS 11:49 (now+8 and +9, rounded up). Two "outside the night window" questions (pictures 17 and 19), answered Yes. |
+| Checks Before Install | all 8 rows Passed |
+| Install, report, finish | PASS. The report ends with `Done.`; Finish page has "Open The Dashboard" ticked (picture 24). Install took 7 seconds. |
+| Post-checks | `aam version` is 2.1.1, commit 53ac7b74; service Running, LocalSystem, Auto (delayed); task `\AAM\Watchdog` Ready; port 8443 listening and the dashboard answers (pages and pictures through a headless browser); `aam doctor`: 0 FAIL, 3 WARN (night window vs the trial times, watchdog never run at first look, DHCP address), no FAIL |
+| Scheduled runs | both SUCCESS, no "Use This Destination" decision was needed, no adopt block (see below) |
+| Times back | PASS. Set in the real Settings form as Admin (picture `dash_settings_after_save`). `aam status`: next backup cloud 2026-12-14 21:45, NAS 2026-12-14 21:46 |
+
+Run rows (Backup History, run pages `dash_run_1.png`, `dash_run_2.png`):
+- Cloud, FY26-27, 14 Dec 11:48, SUCCESS (scheduled), 108 files copied (38.6 MB), 11 deleted, "Daily check: all files are the same."
+- NAS, FY26-27, 14 Dec 11:49, SUCCESS (scheduled), 106 files copied (38.3 MB), 11 deleted, "Daily check: all files are the same."
+The source tree changed since the old backups (churn task), so some files were copied and 11 removed; the run adopted the existing data (no decision card, no first full upload message).
+
+Visible fixes: Welcome page now says "AAM Backup version 2.1.1" (picture 01); the NAS tick box is fully visible (picture 18); the report URL is `https://innovizta-server:8443/`; the NAS lines read "Setup wrote the NAS user that you typed to config.toml anyway" and the MAC line says it is information only; config.toml has the typed NAS user and wake-up off.
+
+New observations:
+- The installer's cleanup removed other services on the box: `AamBackupAgent`, `AamChaosAgent`, `AamChaosServer`, `AamPrefectServer`, `AamWatchdog` (kept `AamF4Rig`, it is not AAM Backup) and the task `\AAM Seed Test Files`. These were old lab leftovers, but a client box could hold something similar. Check that the cleanup is meant to match only AAM Backup names.
+- Settings shows a note that the cloud (7 h) and NAS (3 h) schedules 21:45 and 21:46 can run at the same time.
+- .NET (PowerShell 5.1) on Server 2016 cannot complete a TLS handshake with the dashboard ("unexpected error on a send"); a browser can. Possibly a cipher mismatch; not looked into.
+- The dashboard's content security policy blocks `fetch()` from its own pages (so tools must submit forms).
+- The tools: the dashboard is driven with headless Brave over DevTools (`dash_lib.ps1`, `dash_shot.ps1`, `dash_runs.ps1`, `dash_set_times.ps1`).
