@@ -216,7 +216,9 @@ function Set-CloudBwLimit([string]$Value) {
         if ($hdr -lt 0) { throw 'config.toml has no [cloud] table' }
         $lines.Insert($hdr + 1, "bwlimit = '$Value'")
     }
-    Write-UpgUtf8 $cfg (($lines -join "`r`n") + "`r`n")
+    # LF, UTF-8 without BOM: the way the product's config.Save writes it. A CRLF file made `aam rollback` (which
+    # re-saves config.toml, keeping config.toml.bak) look like a changed config in the S4/S6 hash check.
+    Write-UpgUtf8 $cfg (($lines -join "`n") + "`n")
     Log "cloud.bwlimit set to '$Value'"
 }
 function New-SourceFiles([string]$Dir, [int]$Count, [int]$SizeKB, [string]$Prefix) {

@@ -129,11 +129,15 @@ function Get-UpgRealPrint {
 
 function Format-UpgPrint($p) { return (($p.Keys | ForEach-Object { "$_=$($p[$_])" }) -join '; ') }
 
-# Get-UpgRcloneProcs lists rclone.exe processes started from a given folder.
+# Get-UpgRcloneProcs lists rclone.exe processes started from a given folder. It returns the array as ONE object
+# (", @(...)"): a function that returns @(x) unrolls a single process into a bare CimInstance, whose .Count is
+# $null in Windows PowerShell 5.1, so "(Get-UpgRcloneProcs ...).Count -gt 0" was false for exactly one rclone
+# (the S5 root cause, 2026-12-14; and a fail-open for the "backup running" no-go of the real-install script).
 function Get-UpgRcloneProcs([string]$BinDir) {
     $want = (Join-Path $BinDir 'rclone.exe').ToLowerInvariant()
-    return @(Get-CimInstance Win32_Process -Filter "Name='rclone.exe'" -ErrorAction SilentlyContinue |
+    $p = @(Get-CimInstance Win32_Process -Filter "Name='rclone.exe'" -ErrorAction SilentlyContinue |
             Where-Object { $_.ExecutablePath -and $_.ExecutablePath.ToLowerInvariant() -eq $want })
+    return , $p
 }
 
 function Write-UpgUtf8([string]$Path, [string]$Text) {
