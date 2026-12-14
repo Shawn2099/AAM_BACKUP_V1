@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -36,5 +37,37 @@ func TestBrowserOpensOneWindowThenTabs(t *testing.T) {
 	b.Open("https://b")
 	if strings.Join(calls[0], " ") != "--incognito --new-window https://a" || strings.Join(calls[1], " ") != "--incognito https://b" {
 		t.Errorf("%v", calls)
+	}
+}
+
+// P312: Python's webbrowser cannot start a BROWSER path with ";" or "%s" (proved with gcloud's bundled Python); every
+// other odd kit path is used as it is, and for those two a copy in the session folder is used.
+func TestBrowserForGcloudOddKitPaths(t *testing.T) {
+	var copied []string
+	cp := func(src, dst string) error { copied = append(copied, src+">"+dst); return nil }
+	dir := `C:\Users\x\AppData\Local\Temp\aam-gcloud-123`
+	for _, p := range []string{`E:\AAM Kit\AAMCloudSetup.exe`, `E:\50% off\AAMCloudSetup.exe`, `E:\a&b (c) d'e f^g\AAMCloudSetup.exe`, `E:\K` + "\u00eft \u00dcn" + `\AAMCloudSetup.exe`, `E:\5%S\AAMCloudSetup.exe`} {
+		if got := browserForGcloud(p, dir, cp); got != p {
+			t.Errorf("%s: got %q", p, got)
+		}
+	}
+	if len(copied) != 0 {
+		t.Fatalf("copied for a usable path: %v", copied)
+	}
+	for _, p := range []string{`E:\a;b\AAMCloudSetup.exe`, `E:\5%sale\AAMCloudSetup.exe`} {
+		want := filepath.Join(dir, "aam-browser.exe")
+		if got := browserForGcloud(p, dir, cp); got != want {
+			t.Errorf("%s: got %q, want the copy %q", p, got, want)
+		}
+	}
+	if len(copied) != 2 {
+		t.Errorf("copies: %v", copied)
+	}
+	if got := browserForGcloud(`E:\a;b\AAMCloudSetup.exe`, `C:\T;emp\aam-gcloud-1`, cp); got != "" {
+		t.Errorf("a session folder with ; too: got %q, want the default browser", got)
+	}
+	fail := func(src, dst string) error { return errors.New("disk full") }
+	if got := browserForGcloud(`E:\a;b\AAMCloudSetup.exe`, dir, fail); got != "" {
+		t.Errorf("a failed copy: got %q", got)
 	}
 }

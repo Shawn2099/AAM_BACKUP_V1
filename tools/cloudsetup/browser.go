@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 // ErrNoBrowser is the message when neither Chrome nor Edge is found.
@@ -69,4 +70,33 @@ func (b *Browser) Open(url string) error {
 	}
 	b.started = true
 	return nil
+}
+
+// browserForGcloud is the BROWSER value that makes gcloud open the sign-in page through this program (so in the
+// private window). Python's webbrowser splits BROWSER at ";" and treats a value with "%s" as a command line, so a
+// program path with either one would not start: then a copy of this program in the session folder (dir, in TEMP) is
+// used. Any other character works, also %, &, ^, ', brackets, spaces and non-ASCII letters (proved with the bundled
+// Python, P312). "" when no usable path can be made: gcloud then opens the default browser and prints the address.
+func browserForGcloud(self, dir string, copyFile func(src, dst string) error) string {
+	ok := func(p string) bool { return p != "" && !strings.Contains(p, ";") && !strings.Contains(p, "%s") }
+	if ok(self) {
+		return self
+	}
+	if dir == "" {
+		return ""
+	}
+	dst := filepath.Join(dir, "aam-browser.exe")
+	if !ok(dst) || copyFile(self, dst) != nil {
+		return ""
+	}
+	return dst
+}
+
+// copyExe copies a program file.
+func copyExe(src, dst string) error {
+	b, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(dst, b, 0o700)
 }

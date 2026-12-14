@@ -200,9 +200,11 @@ func signedIn(ctx context.Context, sess *Session, b *Browser, pr *Prompter, out 
 		}
 	}()
 	open := b.Open
-	if self, err := os.Executable(); err == nil && !strings.ContainsAny(self, ";%") {
-		sess.G.Browser = self
-		sess.G.ExtraEnv = append(sess.G.ExtraEnv, browserEnv+"=1")
+	if self, err := os.Executable(); err == nil {
+		if bw := browserForGcloud(self, sess.Dir, copyExe); bw != "" {
+			sess.G.Browser = bw
+			sess.G.ExtraEnv = append(sess.G.ExtraEnv, browserEnv+"=1")
+		}
 	}
 	sess.G.Console = out
 	guide := &Guide{Pr: pr, Out: out, Open: open, MaxPages: 6}
