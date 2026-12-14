@@ -81,6 +81,7 @@ function Get-DcBusyReasons {
     if ($svc) { $svcPid = [int]$svc.ProcessId }
     foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='rclone.exe'" -ErrorAction SilentlyContinue)) { [void]$why.Add("rclone.exe is running (pid $($p.ProcessId))") }
     foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='aam.exe'" -ErrorAction SilentlyContinue)) {
+        if ([string]$p.CommandLine -match 'aam\.exe"?\s+watchdog\b') { continue }   # the 10-minute Watchdog task: a short health check, not a backup
         if ([int]$p.ProcessId -ne $svcPid) { [void]$why.Add("aam.exe is running outside the service (pid $($p.ProcessId): $($p.CommandLine))") }
     }
     # 3. Another test: its scripts (restore, Defender, scale, churn, lab) or a Defender scan.
@@ -88,6 +89,7 @@ function Get-DcBusyReasons {
         if ([int]$p.ProcessId -eq $PID) { continue }
         $cl = [string]$p.CommandLine
         if ($p.Name -eq 'MpCmdRun.exe' -and $cl -match '-Scan') { [void]$why.Add("a Defender scan is running (pid $($p.ProcessId))"); continue }
+        if ($p.Name -eq 'MpCmdRun.exe') { continue }   # Defender cloud-protection helper (SpyNetServiceDss): not a test, not a scan
         if ($p.Name -eq 'robocopy.exe') { [void]$why.Add("robocopy is running (pid $($p.ProcessId))"); continue }
         if ($cl -match '0[1-8]_(precheck|static_ip|install_features|promote|post_promotion|post_checks|remake_cert|rollback)\.ps1') { continue }
         if ($cl -match 'ft_|final_tests|aam_scale|scale|defender|restore|upgrade_|churn') {

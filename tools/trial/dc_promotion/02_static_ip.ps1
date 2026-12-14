@@ -28,7 +28,7 @@ if (-not (Test-Path $backup)) {
 if ($n.dhcp) {
     # netsh keeps the same address, so the ssh session survives (it may stall for a second).
     netsh interface ip set address name="$alias" source=static address=$($n.ip) mask=$($n.mask) gateway=$($n.gateway) gwmetric=1 | Out-Null
-    netsh interface ip set dnsservers name="$alias" source=static address=$($dns[0]) register=none validate=no | Out-Null
+    netsh interface ip set dnsservers name="$alias" source=static address=$($dns[0]) register=primary validate=no | Out-Null
     for ($i = 1; $i -lt $dns.Count; $i++) { netsh interface ip add dnsservers name="$alias" address=$($dns[$i]) index=$($i + 1) validate=no | Out-Null }
     Write-DcLog 'static address applied'
 }

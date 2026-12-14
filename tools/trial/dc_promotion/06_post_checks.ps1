@@ -27,8 +27,11 @@ Add-Result $R 'aam_version' $(if ($ver -eq [string]$s.aam_version) { 'PASS' } el
 $ds = Join-Path $PSScriptRoot 'doctor_as_system.ps1'
 if (Test-Path $ds) {
     $o = (& $ds 2>&1 | Out-String)
+    # doctor_as_system.ps1 stops waiting after 60 s; on a busy box (first hour of a DC) the task still runs. Wait for it, then read the whole output file.
+    $t0 = Get-Date; while ((Get-ScheduledTask AAMTrialDoctor).State -ne 'Ready' -and ((Get-Date) - $t0).TotalMinutes -lt 5) { Start-Sleep -Seconds 3 }
+    if ($o -match 'output:\s*(\S+\.txt)' -and (Test-Path $Matches[1])) { $o = Get-Content -LiteralPath $Matches[1] -Raw }
     Set-Content -LiteralPath (Join-Path $script:EvidDir 'doctor_system.txt') -Value $o -Encoding UTF8
-    $fails = @(Get-UpgDoctorFails $o)
+    $fails = @((Get-UpgDoctorFails $o) | ForEach-Object { $_ })   # the helper returns ,$names (one nested array): flatten it
     Add-Result $R 'doctor_system' $(if ($fails.Count -eq 0) { 'PASS' } else { 'FAIL' }) $(if ($fails.Count -eq 0) { 'no FAIL line (WARN lines are in doctor_system.txt; expected: certificate SAN until 07 has run)' } else { ($fails -join ' | ') })
     $dcLine = @($o -split "`r?`n" | Where-Object { $_ -match '(?i)domain|sysvol|time' }) -join ' | '
     Add-Result $R 'doctor_dc_rows' 'INFO' $dcLine

@@ -26,13 +26,14 @@ Import-Module DnsServer, ActiveDirectory
 # DNS server: forwarders, listen address
 Set-DnsServerForwarder -IPAddress $fwd -UseRootHint $true
 Add-Result $R 'forwarders' 'PASS' ((Get-DnsServerForwarder).IPAddress -join ',')
-try { Set-DnsServerSetting -ListenAddresses $ip; Add-Result $R 'dns_listen' 'PASS' "listens on $ip" } catch { Add-Result $R 'dns_listen' 'WARN' $_.Exception.Message }
+try { $dl = (dnscmd /ResetListenAddresses $ip | Out-String); if ($LASTEXITCODE -ne 0) { throw $dl }; Restart-Service DNS -Force; Start-Sleep -Seconds 10; Add-Result $R "dns_listen" "PASS" "listens on $ip (dnscmd; Set-DnsServerSetting has no -ListenAddresses on Server 2016)" } catch { Add-Result $R 'dns_listen' 'WARN' $_.Exception.Message }
 # DNS client of this box: itself
 Set-DnsClientServerAddress -InterfaceAlias $alias -ServerAddresses $ip
 Add-Result $R 'dns_client' 'PASS' ((Get-DnsClientServerAddress -InterfaceAlias $alias -AddressFamily IPv4).ServerAddresses -join ',')
 Clear-DnsClientCache
 ipconfig /registerdns | Out-Null
-try { nltest /dsregdns | Out-Null } catch { }
+Set-DnsClient -InterfaceAlias $alias -RegisterThisConnectionsAddress $true   # 02 of the first run set register=none, which stops Netlogon registering its SRV records
+try { nltest /dsregdns | Out-Null; Restart-Service Netlogon -Force; Start-Sleep -Seconds 45 } catch { }
 # time: the first DC is the PDC emulator and must have a real source, or its clock free-runs (the product never changes the clock, P188)
 w32tm /config /manualpeerlist:"time.windows.com,0x8" /syncfromflags:manual /reliable:yes /update | Out-Null
 Restart-Service w32time

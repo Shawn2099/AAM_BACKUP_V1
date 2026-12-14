@@ -24,7 +24,11 @@ if ((Get-CimInstance Win32_NetworkAdapterConfiguration -Filter 'IPEnabled=true' 
 if (-not $Child) {
     $self = $MyInvocation.MyCommand.Path
     $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $self + '"'), '-Execute', '-OtherTestsFinished', '-Child', '-Latest', $Latest)
-    $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $a -WindowStyle Hidden -PassThru
+    # Start-Process children die with the ssh session (its job object): the first attempt left no child log. WMI creates the process outside that job.
+    $cmd = 'powershell.exe ' + ($a -join ' ')
+    $cr = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd }
+    if ($cr.ReturnValue -ne 0) { throw ('Could not launch the detached child (Win32_Process.Create returned ' + $cr.ReturnValue + ').') }
+    $p = [pscustomobject]@{ Id = $cr.ProcessId }
     Write-DcLog "launched detached (pid $($p.Id)). Watch: Get-Content '$($script:LogFile -replace '04_promote\.log','04_promote_child.log')' -Wait. Expect the ssh session to drop at the restart."
     exit 0
 }
