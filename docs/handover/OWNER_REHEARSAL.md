@@ -9,7 +9,7 @@ You need:
 - a spare Gmail (not a client's), with a card added for Google billing, and its phone nearby;
 - a spare Gmail for sending alerts (optional; the spare Gmail above can send too);
 - the dev PC (this repository, Go, Inno Setup) with internet (the first kit build downloads gcloud, about 107 MB);
-- a spare Windows 10 or 11 PC, or a Windows Server 2016 or newer: it plays the **main server**. It needs Chrome or Edge and about 1 GB free for the kit;
+- a spare Windows 10 or 11 PC, or a Windows Server 2016 or newer: it plays the **main server**. It needs Chrome or Edge and about 1 GB free for the kit. **Use a Windows Server 2016 if you can** (most client servers are 2016): only a real 2016 proves that Google's gcloud (its Python 3.14) starts there. If the PC has long paths turned off (the default on Server 2016), that is good too: it proves the Google tools unpack within the 260-character limit;
 - a second spare Gmail (optional): it plays a client's employee who may see the backups (People).
 - a second spare PC: it plays the **NAS**. An old Windows (7, 8 or Server 2008) is best, because client NAS PCs are often old;
 - a pen drive;
@@ -36,7 +36,7 @@ There is no Google set-up of ours to do first: AAM Cloud Setup signs in with Goo
 On the spare main server, in the extracted kit folder.
 
 - [ ] Double-click `1 - Run AAM Cloud Setup.cmd`. If Windows shows "Windows protected your PC", write it down, press More info, Run anyway.
-- [ ] The first time on this PC the tool says `Preparing Google tools (one time, about 1-2 minutes)... N%`, then `Google tools ready (gcloud 595.0.0 in ...)`. Write down how long it took (with the antivirus of this PC): ________ . A second run says `Google tools: ready in ...` at once.
+- [ ] The first time on this PC the tool says `Preparing Google tools (one time, about 1-3 minutes)... N%`, then `Google tools ready (gcloud 595.0.0 in ...)`. Write down how long it took (with the antivirus of this PC): ________ . A second run says `Google tools: ready in ...` at once.
 - [ ] A private window (Chrome Incognito or Edge InPrivate) opens on the Google sign-in. Sign in with the spare Gmail. A code goes to its phone.
 - [ ] Google asks to allow **Google Cloud SDK**: press Allow (tick every box if Google shows boxes). The page says that you are signed in. Write down the exact Google texts of these pages.
 - [ ] The tool says `Signed in as <the spare Gmail>.` and shows the menu. Choose `1` (Set up a new client). If the account is new, it opens the Terms of Service or the billing page and says what to click: do it, press Enter.
@@ -62,6 +62,7 @@ Still in AAM Cloud Setup, from the menu. Each choice finds the rehearsal project
 - [ ] `4` Check and repair: read every line. Then in the Google console change one setting by hand (for example turn soft delete on), run `4` again, choose `1` Repair, run `4` again.
 - [ ] `5` Budget alert: type `500`. Run `5` again: it says the budget is already there; type `600`.
 - [ ] `6` Sign out and clean up.
+- [ ] The closed-window test (P311): start `1 - Run AAM Cloud Setup.cmd` again, sign in, and at the menu close the black window with its X (not `6`). Press Windows key + R, type `%TEMP%`, Enter: look for a folder `aam-gcloud-...`. Write down if there is one. Then double-click `CLEAN UP.cmd` later in step 7 (it cancels and deletes such a folder).
 
 **PASS when you see:** People: `<gmail>: is now viewer.` / `is now admin.`; `Saved: <kit folder>\AAM Cloud people.txt`; the viewer sees the files in the console and gets a refusal on delete. Key: `The key works: AAM Backup can write, read and delete in <name>.`, then `Done: the new key works and <n> old key(s) are removed.` Check: every line `OK`, a line `Space used: ...` and `Rough cost: about US$... a month for the storage.`; after the change by hand one line says `DIFFERENT`, Repair ends with `Repair done.`, and the next check is all `OK` again. Budget: `Budget saved: 500 INR a month for the project <id>. Alerts at 50%, 90% and 100%.` (your currency), then `The budget "AAM Backup <id>" is already there: 500 INR a month.`. Sign out: `Signed out: the sign-in is cancelled at Google.` and `The gcloud settings folder is deleted. Nothing of the sign-in stays on this PC.`
 
@@ -95,7 +96,7 @@ Still in AAM Cloud Setup, from the menu. Each choice finds the rehearsal project
 - [ ] Checks Before Install: wait for the result. Install.
 - [ ] In the Cloud Setup window, press Enter: it says `The clipboard is cleared.`
 
-**PASS when you see:** under Test Cloud `Passed. The key file is good. AAM Backup found the bucket. AAM Backup wrote and deleted a test file.`; under Send Test Email `Passed. SENT to 1 email address.` (or the number of addresses) and the e-mail arrived; under Test NAS `Passed. Login accepted. Test file written and removed.`; under Test Wake-Up `Passed. The NAS woke up after <n> seconds.`; under Test Shutdown `Passed. The NAS turned off after <n> seconds.`; on Checks Before Install `All checks passed. Press Next to continue.` (or `Nothing stops the install.` with warnings that say what to do); on the last page `AAM Backup is installed and runs.`
+**PASS when you see:** under Test Cloud `Passed. The key file is good. AAM Backup found the cloud storage. AAM Backup wrote and deleted a test file.`; under Send Test Email `Passed. SENT to 1 email address.` (or the number of addresses) and the e-mail arrived; under Test NAS `Passed. Login accepted. Test file written and removed.`; under Test Wake-Up `Passed. The NAS woke up after <n> seconds.`; under Test Shutdown `Passed. The NAS turned off after <n> seconds.`; on Checks Before Install `All checks passed. Press Next to continue.` (or `Nothing stops the install.` with warnings that say what to do); on the last page `AAM Backup is installed and runs.`
 
 **If not:** every `Failed.` text with its fix is on the card, section 3. `Filled from` is missing a file: the file is not in the kit folder (cloud) or not in its `NAS` folder (NAS). Wake-Up fails: Wake-on-LAN in the BIOS and the network card of the NAS (the NAS file printed the steps). Shutdown fails: run the NAS file again and answer Y to the shutdown question.
 
@@ -120,7 +121,7 @@ Still in AAM Cloud Setup, from the menu. Each choice finds the rehearsal project
 - [ ] Google (CLOUD_SETUP_TOOL.md, section 9): run AAM Cloud Setup, sign in with the spare Gmail, choose `4`, then `2` (Remove the delete protection), type the project ID; then `6`. In the Google Cloud console of the spare Gmail open IAM and Admin, Settings, press **Shut down** for the project "AAM Backup Rehearsal Test". Delete the app password at https://myaccount.google.com/apppasswords. Open https://myaccount.google.com/permissions: Google Cloud SDK must not be in the list (the tool signed out).
 - [ ] Delete the key file copy in `AAM Keys (keep safe)` on the pen drive, if you made one for the rehearsal.
 
-**PASS when you see:** the service AAM Backup is gone from Services; CLEAN UP says `Deleted:` for each file, then `The clipboard is cleared.`, `The Google tools are removed from ...` and `Done.`; the check says `KIT IS READY` again; the Google project list shows no "AAM Backup Rehearsal Test" (Google keeps it 30 days as "pending deletion", then removes it).
+**PASS when you see:** the service AAM Backup is gone from Services; CLEAN UP says `Deleted:` for each file, then `The clipboard is cleared.`, for the closed-window test of step 3 `An earlier run left ...` (or `No sign-in of AAM Cloud Setup is left on this PC.` when the window cleaned up itself), `The Google tools are removed from ...` and `Done.`; no `aam-gcloud-...` folder is left in `%TEMP%`; the check says `KIT IS READY` again; the Google project list shows no "AAM Backup Rehearsal Test" (Google keeps it 30 days as "pending deletion", then removes it).
 
 **If not:** CLEAN UP says `NOT deleted:`: close the programs that use the file, run it again. The check says `LEFTOVER`: run CLEAN UP.cmd again.
 
