@@ -113,7 +113,7 @@ try {
     if (Chance 0.25) {
         $rel = Pick $newFolders
         $newDir = Join-Path $fyRoot $rel
-        if (-not (Test-Path -LiteralPath $newDir)) { New-Item -ItemType Directory -Force -LiteralPath $newDir | Out-Null; A 'MKDIR' $newDir 0 }
+        if (-not (Test-Path -LiteralPath $newDir)) { New-Item -ItemType Directory -Force -Path $newDir | Out-Null; A 'MKDIR' $newDir 0 }
     }
     $addN = RInt 3 15
     if ($over) { $addN = 3 }
