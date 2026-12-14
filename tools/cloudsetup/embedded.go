@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // The OAuth client is put into the program when it is built:
@@ -50,5 +51,40 @@ func ResolveOAuthClient(flagID, flagSecret, flagFile, exeDir string) (id, secret
 }
 
 func noClientHelp(err error) string {
-	return fmt.Sprintf("I cannot find the OAuth client: %v\nThis is a build problem, not a client problem. Get the AAM Support Kit that was built with tools\\cloudsetup\\oauth_client.json (see CLOUD_SETUP_TOOL.md, section 2), or use -oauth-client <file>.", err)
+	return fmt.Sprintf("I cannot find the OAuth client: %v\nThis is a build problem, not a client problem. Get the AAM Support Kit that was built with tools\\cloudsetup\\oauth_client.json (see CLOUD_SETUP_TOOL.md, section 3), or use -oauth-client <file>.", err)
+}
+
+// IsDummyClientID says whether a client ID is a test (dummy) ID that cannot sign in to Google: it does not end in
+// .apps.googleusercontent.com, or it has the word dummy in it. build_kit.ps1 refuses such a kit unless -AllowDummy.
+func IsDummyClientID(id string) bool {
+	l := strings.ToLower(strings.TrimSpace(id))
+	return !strings.HasSuffix(l, googleClientSuffix) || strings.Contains(l, "dummy")
+}
+
+const googleClientSuffix = ".apps.googleusercontent.com"
+
+// SignInCheck is the -check mode: it says whether the program has a REAL sign-in ID (OAuth client) built in.
+// It uses no network and no file: only the client built into the program. Exit code 0 = real ID, 1 = missing or dummy.
+// The texts are ASCII, so that an old console (code page 437) shows them right. "0 - CHECK THIS KIT.cmd" reads them.
+func SignInCheck(id string) (line string, code int) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return "Sign-in ID: missing. This AAMCloudSetup.exe was built without the Google sign-in ID. It cannot sign in to Google.", 1
+	}
+	if IsDummyClientID(id) {
+		return "Sign-in ID: DUMMY test ID (client id ends ..." + idEnd(id) + "). This kit is for tests only. It cannot sign in to Google.", 1
+	}
+	return "Sign-in ID: built in (client id ends ..." + idEnd(id) + ")", 0
+}
+
+// idEnd is the last 4 characters of the client ID before .apps.googleusercontent.com (to compare with the Google console).
+func idEnd(id string) string {
+	s := id
+	if strings.HasSuffix(strings.ToLower(s), googleClientSuffix) {
+		s = s[:len(s)-len(googleClientSuffix)]
+	}
+	if len(s) > 4 {
+		s = s[len(s)-4:]
+	}
+	return s
 }

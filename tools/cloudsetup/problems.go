@@ -85,7 +85,7 @@ var KnownProblems = []Problem{
 		Match: nil}, // returned by google.go with the hint already attached
 	{Key: "api-off", Class: ClassWait,
 		Title: "A Google service is not turned on yet (API not enabled)",
-		Fix:   "Nothing to do: the tool waits and tries again by itself (up to 1 minute). If it still fails, an API is off in the SUPPORT project of the OAuth client: turn it on there (CLOUD_SETUP_TOOL.md, section 2).",
+		Fix:   "Nothing to do: the tool waits and tries again by itself (up to 1 minute). If it still fails, an API is off in the SUPPORT project of the OAuth client: turn it on there (CLOUD_SETUP_TOOL.md, section 3, step 2).",
 		Match: []string{"has not been used in project", "api has not been used", "accessnotconfigured", "service_disabled", "it is disabled", "enable it by visiting"}},
 	{Key: "rate-limit", Class: ClassWait,
 		Title: "Google says too many calls per minute (rate limit)",

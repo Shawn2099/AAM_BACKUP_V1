@@ -13,3 +13,4 @@ a.btn:hover{background:#17479a}
 .fname{font-size:20px;font-weight:700;font-family:Consolas,monospace}.where{color:#35543d}
 .nav a{font-weight:600}li{margin:5px 0}
 @media print{.jump{display:none}.btn{border:1px solid #000;color:#000;background:#fff}}
+.box{font-size:20px;line-height:1}

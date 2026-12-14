@@ -1,7 +1,11 @@
 # Builds the AAM Support Kit: dist\AAM_Support_Kit_<version>\ (and a .zip).
-#   .\tools\support_kit\build_kit.ps1 -Version 2.1.2 [-OAuthClient <oauth_client.json>] [-SetupExe <exe>] [-NoZip]
+#   .\tools\support_kit\build_kit.ps1 -Version 2.1.2 [-OAuthClient <oauth_client.json>] [-SetupExe <exe>] [-NoZip] [-AllowDummy]
 # The kit holds: the installer, AAMCloudSetup.exe (OAuth client built in), the NAS folder (the 4 NAS files), START HERE.html,
-# the hand-over documents as offline HTML, three double-click launchers, CLEAN UP.cmd and SHA256SUMS.txt.
+# the hand-over documents as offline HTML, two double-click launchers, CLEAN UP.cmd, 0 - CHECK THIS KIT.cmd and SHA256SUMS.txt.
+# The build REFUSES an OAuth client that is a test (dummy) client: a client_id that does not end in
+# .apps.googleusercontent.com or that has "dummy" in it (the rule is AAMCloudSetup.exe -check). Such a kit cannot sign in
+# to Google, so it must never reach a client. -AllowDummy builds it anyway, for tests only: START HERE.html then says
+# TEST KIT and 0 - CHECK THIS KIT.cmd says NOT READY.
 # Needs: the installer already built (tools\build.ps1 -Version <v> -Installer), Go, and the OAuth client JSON
 # (default tools\cloudsetup\oauth_client.json, not in git). Everything works offline once built.
 param(
@@ -9,7 +13,8 @@ param(
     [string]$OAuthClient = "",
     [string]$SetupExe = "",
     [string]$OutRoot = "",
-    [switch]$NoZip
+    [switch]$NoZip,
+    [switch]$AllowDummy
 )
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -35,6 +40,22 @@ Copy-Item $SetupExe (Join-Path $kit $setupName)
 $cs = Join-Path $root "tools\cloudsetup\build.ps1"
 if ($OAuthClient) { & $cs -OAuthClient $OAuthClient -OutDir $kit } else { & $cs -OutDir $kit }
 if (-not (Test-Path (Join-Path $kit "AAMCloudSetup.exe"))) { throw "AAMCloudSetup.exe was not built" }
+# The sign-in ID gate: the same rule as 0 - CHECK THIS KIT.cmd (AAMCloudSetup.exe -check, no network).
+$signIn = (& (Join-Path $kit "AAMCloudSetup.exe") -check) -join ' '
+$signInRC = $LASTEXITCODE
+$testKit = $false
+if ($signInRC -ne 0) {
+    if ($AllowDummy -and $signIn -match 'DUMMY') {
+        Write-Warning "TEST KIT: $signIn  (-AllowDummy). Never take this kit to a client."
+        $testKit = $true
+    } else {
+        Remove-Item -Recurse -Force $kit
+        throw "$signIn`nThe kit was NOT built. Use the real OAuth client (docs\handover\CLOUD_SETUP_TOOL.md, section 3; saved as tools\cloudsetup\oauth_client.json). A test build with a dummy client needs -AllowDummy."
+    }
+} else { "AAMCloudSetup.exe: $signIn" }
+# The site problem card must be what the sources make (one source for every error text).
+$cardOut = & (Join-Path $here "make_problem_card.ps1") -CloudSetupExe (Join-Path $kit "AAMCloudSetup.exe") -Check
+if ($LASTEXITCODE -ne 0) { Remove-Item -Recurse -Force $kit; throw ($cardOut -join "`n") }
 
 # 3 NAS folder: an EXPLICIT list of files (never a wildcard copy). A log or a values file of an earlier test or client
 # in the source folder must never get into a kit, so the build also fails when one is there.
@@ -157,7 +178,9 @@ foreach ($l in $fnLines) {
 if ($fnRows.Count -lt 15) { throw "FIELD_NAMES.md has no field table" }
 $fieldTable = "<table>`n" + ($fnRows -join "`n") + "`n</table>"
 $tpl = Get-Content -Raw -Encoding UTF8 -Path (Join-Path $here "START_HERE.template.html")
-$start = $tpl.Replace('{{CSS}}', $css).Replace('{{VERSION}}', $Version).Replace('{{DATE}}', (Get-Date -Format 'yyyy-MM-dd')).Replace('{{FIELD_TABLE}}', $fieldTable).Replace('{{CLOUD_PROBLEMS}}', ($rows -join "`n"))
+$testBanner = ''
+if ($testKit) { $testBanner = '<p class="note" style="background:#fde2e2;border-left-color:#c62828;font-size:20px"><strong>TEST KIT: the Google sign-in ID in this kit is a dummy. AAM Cloud Setup cannot sign in to Google. Never take this kit to a client.</strong></p>' }
+$start = $tpl.Replace('{{TESTKIT}}', $testBanner).Replace('{{CSS}}', $css).Replace('{{VERSION}}', $Version).Replace('{{DATE}}', (Get-Date -Format 'yyyy-MM-dd')).Replace('{{FIELD_TABLE}}', $fieldTable).Replace('{{CLOUD_PROBLEMS}}', ($rows -join "`n"))
 if ($start -match '\{\{[A-Z_]+\}\}') { throw "START HERE.html still has a placeholder: $($Matches[0])" }
 [IO.File]::WriteAllText((Join-Path $kit "START HERE.html"), $start, (New-Object Text.UTF8Encoding($false)))
 
@@ -166,6 +189,18 @@ $bad = Get-ChildItem $kit -Recurse -File -Include *.json
 if ($bad) { throw "A JSON file is in the kit: $($bad.FullName -join ', ')" }
 $stray = Get-ChildItem $kit -Recurse -File | Where-Object { $_.Name -like "*.log" -or $_.Name -like "*values.txt" -or $_.Name -like "*-aam-setup-summary.txt" }
 if ($stray) { throw "A log or a values file is in the kit: $($stray.FullName -join ', ')" }
+
+# 7b 0 - CHECK THIS KIT.cmd (from CHECK_THIS_KIT.template.cmd): the list of every file of the kit is put into it, so that
+# it finds a missing file even when SHA256SUMS.txt lost a line. It is written before SHA256SUMS.txt, so its own hash is in it.
+$checkName = "0 - CHECK THIS KIT.cmd"
+$rels = @(Get-ChildItem $kit -Recurse -File | ForEach-Object { $_.FullName.Substring($full.Length + 1) }) + @($checkName, "SHA256SUMS.txt") | Sort-Object
+foreach ($r in $rels) { if ($r -match '[!%^&"]') { throw "A kit file name has a character that a batch file cannot use: $r" } }
+$need = ($rels | ForEach-Object { 'call :need "' + $_ + '"' }) -join "`r`n"
+$ck = Get-Content -Raw -Path (Join-Path $here "CHECK_THIS_KIT.template.cmd")
+$ck = ($ck -replace "`r`n", "`n" -replace "`n", "`r`n").Replace('{{NEED}}', $need).Replace('{{NFILES}}', [string]$rels.Count).Replace('{{NSUMS}}', [string]($rels.Count - 1)).Replace('{{VERSION}}', $Version).Replace('{{SETUP}}', $setupName)
+if ($ck -match '\{\{[A-Z]+\}\}') { throw "0 - CHECK THIS KIT.cmd still has a placeholder: $($Matches[0])" }
+if ($ck -match '[^\x00-\x7F]') { throw "CHECK_THIS_KIT.template.cmd must be ASCII only" }
+[IO.File]::WriteAllText((Join-Path $kit $checkName), $ck, [Text.Encoding]::ASCII)
 
 # 8 SHA256SUMS.txt
 $sb = New-Object Text.StringBuilder
@@ -182,4 +217,5 @@ if (-not $NoZip) {
     "Zip: $zip"
 }
 "Kit: $kit"
+if ($testKit) { "TEST KIT (dummy sign-in ID): 0 - CHECK THIS KIT.cmd says NOT READY. Never take it to a client." }
 Get-ChildItem $kit -Recurse -File | ForEach-Object { "  " + $_.FullName.Substring($full.Length + 1) }

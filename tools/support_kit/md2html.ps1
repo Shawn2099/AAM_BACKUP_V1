@@ -1,5 +1,6 @@
 # A small Markdown to HTML converter for the hand-over documents (offline, no tools needed).
-# Handles: headings, paragraphs, fenced code, tables, bullet and numbered lists (flat), bold, `code`, [links](url).
+# Handles: headings, paragraphs, fenced code, tables, bullet and numbered lists (flat), bold, `code`, [links](url),
+# and tick boxes (- [ ] item) as a printable square.
 # Links to other .md files are changed to .html. Works in Windows PowerShell 5.1 and later.
 function ConvertTo-InlineHtml([string]$Text) {
     $t = [System.Net.WebUtility]::HtmlEncode($Text)
@@ -77,8 +78,13 @@ function ConvertTo-AamHtml {
                 if ($ordered -and $x -match '^\s*\d+\.\s+(.*)$') { $item = $Matches[1] }
                 elseif ((-not $ordered) -and $x -match '^\s*[-*]\s+(.*)$') { $item = $Matches[1] }
                 else { break }
-                $item = $item -replace '^\[( |x)\]\s*', ''
-                [void]$o.AppendLine('<li>' + (ConvertTo-InlineHtml $item) + '</li>')
+                $box = ''
+                if ($item -match '^\[( |x)\]\s*') {
+                    # a tick box: printed as an empty (or ticked) square, so the page can be printed and ticked by hand
+                    $box = if ($Matches[1] -eq 'x') { '<span class="box">&#9745;</span> ' } else { '<span class="box">&#9744;</span> ' }
+                    $item = $item -replace '^\[( |x)\]\s*', ''
+                }
+                [void]$o.AppendLine('<li>' + $box + (ConvertTo-InlineHtml $item) + '</li>')
                 $i++
             }
             [void]$o.AppendLine($(if ($ordered) { '</ol>' } else { '</ul>' }))

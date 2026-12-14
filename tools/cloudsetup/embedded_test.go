@@ -100,3 +100,43 @@ func TestBrowserOpensOneWindowThenTabs(t *testing.T) {
 		t.Errorf("%v", calls)
 	}
 }
+
+func TestSignInCheck(t *testing.T) {
+	cases := []struct {
+		id, want string
+		code     int
+	}{
+		{"123456789012-abcdefghk3j9.apps.googleusercontent.com", "Sign-in ID: built in (client id ends ...k3j9)", 0},
+		{"  123-X9.apps.googleusercontent.com ", "Sign-in ID: built in (client id ends ...3-X9)", 0},
+		{"", "Sign-in ID: missing.", 1},
+		{"dummy-client.apps.googleusercontent.com", "Sign-in ID: DUMMY test ID (client id ends ...ient)", 1},
+		{"abc.example.com", "Sign-in ID: DUMMY test ID", 1},
+		{"emb.id", "Sign-in ID: DUMMY test ID (client id ends ...b.id)", 1},
+	}
+	for _, c := range cases {
+		line, code := SignInCheck(c.id)
+		if code != c.code || !strings.HasPrefix(line, c.want) {
+			t.Errorf("%q: got %d %q, want %d %q", c.id, code, line, c.code, c.want)
+		}
+		for _, r := range line {
+			if r > 126 {
+				t.Errorf("%q: not ASCII: %q", c.id, line)
+				break
+			}
+		}
+	}
+}
+
+func TestCheckFlagUsesOnlyTheBuiltInClient(t *testing.T) {
+	// -check never signs in and never reads a file next to the program: with nothing built in it says missing.
+	withEmbedded("", "", func() {
+		if code := run([]string{"-check"}); code != 1 {
+			t.Errorf("no client: exit %d, want 1", code)
+		}
+	})
+	withEmbedded("123-abcd.apps.googleusercontent.com", "s", func() {
+		if code := run([]string{"-check"}); code != 0 {
+			t.Errorf("real-shaped client: exit %d, want 0", code)
+		}
+	})
+}

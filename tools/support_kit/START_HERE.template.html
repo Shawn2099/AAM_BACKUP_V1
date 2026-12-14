@@ -11,10 +11,15 @@
 <body>
 <main>
 <h1>AAM Support Kit {{VERSION}}: Start Here</h1>
+{{TESTKIT}}
+<div class="file" style="background:#fdecea;border-color:#c62828"><span class="fname"><a href="Docs/SITE_PROBLEM_CARD.html">If something goes wrong on site</a></span><span class="where">One page: every error text of Cloud Setup, the NAS file and the installer, with its fix. Print it and keep it with the kit.</span></div>
+<div class="file"><span class="fname"><a href="Docs/OWNER_REHEARSAL.html">Before your first client visit</a></span><span class="where">The one-time rehearsal at home, step by step, with what the screen must show.</span></div>
+<div class="file"><span class="fname">0 - CHECK THIS KIT.cmd</span><span class="where">Double-click it at home before you leave, and again on site. It must end with <strong>KIT IS READY</strong>. If not, it lists the fixes.</span></div>
 <p class="lead">This page works offline. Nobody needs to search the internet or ask an AI. Do the steps in order. Every Google page that a tool needs opens by itself. If something fails, look in the problem tables at the end of this page.</p>
-<p class="small">Kit built {{DATE}}. If you got this kit as a zip file: right-click the zip, Properties, tick <strong>Unblock</strong>, OK, and only then extract it (otherwise Windows warns about every program in it). To check the files: open a Command Prompt in the kit folder and run <code>certutil -hashfile AAMBackupSetup-{{VERSION}}.exe SHA256</code>; the result must be the same as the line for that file in <code>SHA256SUMS.txt</code>.</p>
+<p class="small">Kit built {{DATE}}. If you got this kit as a zip file: right-click the zip, Properties, tick <strong>Unblock</strong>, OK, and only then extract it (otherwise Windows warns about every program in it). To check the files: double-click <code>0 - CHECK THIS KIT.cmd</code>. It checks every file against <code>SHA256SUMS.txt</code>, the Google sign-in ID, leftover client files, the Unblock mark and the free space, and ends with KIT IS READY or a numbered list of fixes.</p>
 
 <div class="jump">
+<a class="btn" href="Docs/SITE_PROBLEM_CARD.html">Problem card</a>
 <a class="btn" href="#give">0. What the client gives</a>
 <a class="btn" href="#flow">The order</a>
 <a class="btn" href="#cloud">1. Cloud Setup</a>
@@ -26,7 +31,7 @@
 
 <h2 id="flow">The order on site (P304)</h2>
 <ol>
-<li><strong>Copy this whole kit to ONE folder on the client's main server</strong> (from a pen drive or a shared Google Drive). Keep the folder together: the tools find each other's files there.</li>
+<li><strong>Copy this whole kit to ONE folder on the client's main server</strong> (from a pen drive or a shared Google Drive). Keep the folder together: the tools find each other's files there. Double-click <code>0 - CHECK THIS KIT.cmd</code> there: it must say <strong>KIT IS READY</strong>.</li>
 <li><strong>Run AAM Cloud Setup on the main server</strong>, from that folder (<code>1 - Run AAM Cloud Setup.cmd</code>). It saves the key file and <code>AAM Cloud values.txt</code> in the same folder. It has no passwords in it.</li>
 <li><strong>On the NAS PC</strong>, run the NAS file from the kit. Run it from a pen drive or from a copy of the <code>NAS</code> folder on the NAS PC's own disk. <strong>Do not run it from a network share or a mapped network drive</strong> (it stops and tells you). It writes <code>AAM NAS values.txt</code> next to itself, in the <code>NAS</code> folder. Bring that file back into the <code>NAS</code> folder of the kit on the main server.</li>
 <li><strong>Run the installer from the same kit folder</strong> (<code>3 - Install AAM Backup.cmd</code>). It fills every box from the values files, except the source folder and the passwords. Check each page, choose the source folder, type the passwords and press the test buttons.</li>
@@ -143,6 +148,8 @@ Open these in the private window of the tool, not in a normal window.</p>
 
 <h2>Documents in this kit (offline)</h2>
 <div class="docs">
+<a class="btn" href="Docs/SITE_PROBLEM_CARD.html">If Something Goes Wrong On Site</a>
+<a class="btn" href="Docs/OWNER_REHEARSAL.html">Before Your First Client Visit</a>
 <a class="btn" href="Docs/BEFORE_YOU_INSTALL.html">Before You Install</a>
 <a class="btn" href="Docs/INSTALL_AND_FIRST_DAY.html">Install And First Day</a>
 <a class="btn" href="Docs/CLOUD_SETUP_TOOL.html">Cloud Setup Tool (support)</a>
@@ -160,7 +167,7 @@ Open these in the private window of the tool, not in a normal window.</p>
 <table>
 <tr><th>You see</th><th>What to do</th></tr>
 <tr><td>"Google hasn't verified this app"</td><td>Normal. Press Advanced, Go to AAM Cloud Setup (unsafe), Continue, Allow.</td></tr>
-<tr><td>"Access blocked: AAM Cloud Setup has not completed the Google verification process"</td><td>The support Google app is still in Testing mode and this Gmail is not a test user. The owner sets the app to <strong>In production</strong> (CLOUD_SETUP_TOOL.md, section 2), or adds this Gmail as a test user. Then run the tool again.</td></tr>
+<tr><td>"Access blocked: AAM Cloud Setup has not completed the Google verification process"</td><td>The support Google app is still in Testing mode and this Gmail is not a test user. The owner sets the app to <strong>In production</strong> (CLOUD_SETUP_TOOL.md, section 3, step 4), or adds this Gmail as a test user. Then run the tool again.</td></tr>
 <tr><td>"Verify it's you", or a code request</td><td>The code goes to the client's phone. Have the client enter it.</td></tr>
 <tr><td>"This browser or app may not be secure"</td><td>Use the private window that the tool opened (Chrome or Edge), not another program.</td></tr>
 <tr><td>Wrong Google account shown</td><td>Click the round picture at the top right. Choose Add another account, or sign out in the private window, and sign in with the right Gmail.</td></tr>

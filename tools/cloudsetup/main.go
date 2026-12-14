@@ -33,8 +33,14 @@ func run(args []string) int {
 	noMail := fs.Bool("no-mail", false, "skip the Gmail app password step")
 	problems := fs.Bool("problems", false, "print the table of known problems and their fixes, then stop")
 	asHTML := fs.Bool("html", false, "with -problems: print HTML table rows")
+	check := fs.Bool("check", false, "say whether a real Google sign-in ID is built in (no network), then stop: exit 0 = yes, 1 = missing or dummy")
 	if err := fs.Parse(args); err != nil {
 		return 2
+	}
+	if *check {
+		line, code := SignInCheck(embeddedClientID)
+		fmt.Println(line)
+		return code
 	}
 	if *problems {
 		fmt.Print(ProblemTable(*asHTML))
