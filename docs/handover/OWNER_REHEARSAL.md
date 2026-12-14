@@ -27,15 +27,16 @@ There is no Google set-up of ours to do first: AAM Cloud Setup signs in with Goo
 - [ ] First a test of the Unblock check: right-click the zip, Extract All, WITHOUT Unblock. Double-click `0 - CHECK THIS KIT.cmd` in the extracted folder. If the zip came from the internet or Google Drive, it must say `[MARKED]` and the fix `Delete this kit folder. Right-click the zip file, Properties, tick Unblock at the bottom, OK.` (A zip copied only from a pen drive has no mark: then it says `[OK] The files are not marked as downloaded from the internet.`) Delete that folder.
 - [ ] Right-click the zip, Properties, tick **Unblock**, OK. Extract All. Double-click `0 - CHECK THIS KIT.cmd`.
 
-**PASS when you see:** in the build output `gcloud version: 595.0.0 (pinned: 595.0.0)`, `gcloud files: all <n> match GCLOUD_FILES.txt`, `gcloud start: OK (gcloud version says 595.0.0)`, `Cloud Setup check: OK`, then `Zip:` and `Kit:`; in the check window `[OK] The gcloud folder has all <n> files.`, `[OK] Every file matches SHA256SUMS.txt`, `[OK] Cloud Setup check: gcloud 595.0.0 is complete and starts.` and at the end `KIT IS READY`.
+**PASS when you see:** in the build output `gcloud zip: OK (... is the pinned gcloud 595.0.0, SHA256 checked)`, `Google tools ready (gcloud 595.0.0 in ...)`, `gcloud start: OK (gcloud version says 595.0.0 ...)`, `The Google tools are removed from ...`, then `Zip:` and `Kit:`; in the check window `[OK] Every file matches SHA256SUMS.txt`, `[OK] Cloud Setup check: the gcloud zip is Google's gcloud 595.0.0, unchanged.` and at the end `KIT IS READY`.
 
-**If not:** the download fails: check the internet of the dev PC, or give the zip with `-GcloudZip <file>` (the SHA256 must be the one in `tools\cloudsetup\gcloud.pin`). `SITE_PROBLEM_CARD.md is not what the sources make`: run `.\tools\support_kit\make_problem_card.ps1`, commit the card, build again. `The path of the kit folder is longer than 100 characters`: extract to `C:\AAMKit`. `NOT READY` in the check: do its numbered fixes.
+**If not:** the download fails: check the internet of the dev PC, or give the zip with `-GcloudZip <file>` (the SHA256 must be the one in `tools\cloudsetup\gcloud.pin`). `SITE_PROBLEM_CARD.md is not what the sources make`: run `.\tools\support_kit\make_problem_card.ps1`, commit the card, build again. `The path of the kit folder is longer than 150 characters`: extract to `C:\AAMKit`. `NOT READY` in the check: do its numbered fixes.
 
 ## Step 2. AAM Cloud Setup with the spare Gmail, through to READY
 
 On the spare main server, in the extracted kit folder.
 
 - [ ] Double-click `1 - Run AAM Cloud Setup.cmd`. If Windows shows "Windows protected your PC", write it down, press More info, Run anyway.
+- [ ] The first time on this PC the tool says `Preparing Google tools (one time, about 1-2 minutes)... N%`, then `Google tools ready (gcloud 595.0.0 in ...)`. Write down how long it took (with the antivirus of this PC): ________ . A second run says `Google tools: ready in ...` at once.
 - [ ] A private window (Chrome Incognito or Edge InPrivate) opens on the Google sign-in. Sign in with the spare Gmail. A code goes to its phone.
 - [ ] Google asks to allow **Google Cloud SDK**: press Allow (tick every box if Google shows boxes). The page says that you are signed in. Write down the exact Google texts of these pages.
 - [ ] The tool says `Signed in as <the spare Gmail>.` and shows the menu. Choose `1` (Set up a new client). If the account is new, it opens the Terms of Service or the billing page and says what to click: do it, press Enter.
@@ -119,7 +120,7 @@ Still in AAM Cloud Setup, from the menu. Each choice finds the rehearsal project
 - [ ] Google (CLOUD_SETUP_TOOL.md, section 9): run AAM Cloud Setup, sign in with the spare Gmail, choose `4`, then `2` (Remove the delete protection), type the project ID; then `6`. In the Google Cloud console of the spare Gmail open IAM and Admin, Settings, press **Shut down** for the project "AAM Backup Rehearsal Test". Delete the app password at https://myaccount.google.com/apppasswords. Open https://myaccount.google.com/permissions: Google Cloud SDK must not be in the list (the tool signed out).
 - [ ] Delete the key file copy in `AAM Keys (keep safe)` on the pen drive, if you made one for the rehearsal.
 
-**PASS when you see:** the service AAM Backup is gone from Services; CLEAN UP says `Deleted:` for each file, then `The clipboard is cleared.` and `Done.`; the check says `KIT IS READY` again; the Google project list shows no "AAM Backup Rehearsal Test" (Google keeps it 30 days as "pending deletion", then removes it).
+**PASS when you see:** the service AAM Backup is gone from Services; CLEAN UP says `Deleted:` for each file, then `The clipboard is cleared.`, `The Google tools are removed from ...` and `Done.`; the check says `KIT IS READY` again; the Google project list shows no "AAM Backup Rehearsal Test" (Google keeps it 30 days as "pending deletion", then removes it).
 
 **If not:** CLEAN UP says `NOT deleted:`: close the programs that use the file, run it again. The check says `LEFTOVER`: run CLEAN UP.cmd again.
 
@@ -127,4 +128,4 @@ Still in AAM Cloud Setup, from the menu. Each choice finds the rehearsal project
 
 - [ ] Every box above is ticked. Keep this page with the kit. Write down what was different from this page and tell development, so the page and the programs agree.
 
-What only this rehearsal can prove: the real Google sign-in through gcloud in the private window, Google's pages and texts, and the sign-out at Google; the viewer role in the real console; the delete protection, the budget and the key change at Google; the app password and the test e-mails; the NAS file as administrator on a real (old) Windows; Wake-on-LAN and remote shutdown on real hardware; SmartScreen and the "downloaded from the internet" mark on the real zip; certutil on the Windows you use.
+What only this rehearsal can prove: the time to prepare the Google tools with the antivirus of a real server, and the folder it uses there; the real Google sign-in through gcloud in the private window, Google's pages and texts, and the sign-out at Google; the viewer role in the real console; the delete protection, the budget and the key change at Google; the app password and the test e-mails; the NAS file as administrator on a real (old) Windows; Wake-on-LAN and remote shutdown on real hardware; SmartScreen and the "downloaded from the internet" mark on the real zip; certutil on the Windows you use.
