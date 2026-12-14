@@ -8,7 +8,7 @@
 #   -Folder the folder to share           (asked if you do not give it)
 # What it does, and nothing else:
 #   1. Sets the active network to Private. File sharing is allowed on Private networks only.
-#   2. Turns on "File and Printer Sharing" in the firewall for Private networks.
+#   2. Adds one firewall rule: SMB (TCP 445) in, on Private networks only. Built-in rules are not changed.
 #   3. Makes a local user. You type the password (10 characters at least). The script never saves it.
 #   4. Shares the folder. Only this user can change files in it (Modify).
 # Then type in AAM Backup Setup (NAS page):
@@ -41,9 +41,11 @@ if (-not $Folder -or $Folder -notmatch '^[A-Za-z]:\\') { Write-Host "Type a full
 # 1 + 2: Private network and file sharing for Private only
 $profile = Get-NetConnectionProfile | Where-Object { $_.IPv4Connectivity -ne "Disconnected" } | Select-Object -First 1
 Set-NetConnectionProfile -InterfaceIndex $profile.InterfaceIndex -NetworkCategory Private
-Enable-NetFirewallRule -DisplayGroup "File and Printer Sharing" -ErrorAction SilentlyContinue
-Get-NetFirewallRule -DisplayGroup "File and Printer Sharing" | Where-Object { $_.Profile -notmatch "Private" } |
-    Disable-NetFirewallRule -ErrorAction SilentlyContinue
+# Our own rule: SMB (TCP 445) in, Private profile only. The built-in "File and Printer Sharing" rules are not changed:
+# several of them cover Private AND Public in one rule, so enabling the group would open port 445 on Public networks.
+$ruleName = "AAM Backup NAS SMB-In (Private)"
+Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+New-NetFirewallRule -DisplayName $ruleName -Direction Inbound -Protocol TCP -LocalPort 445 -Profile Private -Action Allow | Out-Null
 Write-Host "[OK] Network '$($profile.Name)' is Private. File sharing is allowed on Private networks only."
 
 # 3: the backup user. The password is typed here and never saved.
@@ -57,6 +59,7 @@ if ($p1 -ne $p2 -or $p1.Length -lt 10) {
     exit 1
 }
 $p1 = $null; $p2 = $null
+[GC]::Collect()
 if (Get-LocalUser -Name $User -ErrorAction SilentlyContinue) {
     Set-LocalUser -Name $User -Password $pw1 -PasswordNeverExpires $true
     Write-Host "[OK] User $User existed. The password is changed."

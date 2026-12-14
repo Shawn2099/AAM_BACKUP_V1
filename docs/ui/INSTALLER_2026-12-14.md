@@ -127,3 +127,9 @@ The Finish page and the Install Report page are not in the pictures (they come a
 - The Welcome text says "installs" also for an upgrade.
 - Images (banner, side picture) are the Inno defaults; no branded images.
 - The Admin name check accepts any non-ASCII character; `aam.exe` checks letters and marks again at install.
+
+## Review fixes (combined review 2026-12-14, NO-GO then fixed)
+
+- `nas_prepare_windows.ps1` no longer enables the built-in "File and Printer Sharing" group (several of its rules cover Private and Public in one rule, so port 445 stayed open on Public networks, and the old disable step also turned off Domain rules). It now adds its own rule "AAM Backup NAS SMB-In (Private)": TCP 445 in, Private profile only, and changes no built-in rule.
+- The Dashboard Port page had the port box twice (only the first was read). The second box is removed.
+- The NAS backup time is now also checked against the night window on the NAS page (the NAS page comes after the window page, so the old check almost never ran).

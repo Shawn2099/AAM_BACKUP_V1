@@ -1962,7 +1962,6 @@ begin
     'The port the dashboard listens on.',
     'Keep 8443, unless another program on the main server uses it. Use a number from 1024 to 65535.');
   PortPage.Add('Dashboard Port:', False);
-  PortPage.Add('Dashboard Port:', False);
   PortPage.Values[0] := '8443';
 
   TimesPage := CreateInputQueryPage(PortPage.ID, 'Backup Times',
@@ -2266,9 +2265,11 @@ var
   Bad: String;
 begin
   Result := True;
-  if CurPageID <> WindowPage.ID then Exit;
+  // The cloud time is checked on the night-window page. The NAS time is checked there only when a NAS path is
+  // already typed (Back from a later page), else on the NAS page, which comes after the window page.
+  if (CurPageID <> WindowPage.ID) and (CurPageID <> NasPage.ID) then Exit;
   Bad := '';
-  if not InsideWindow(TimeMin(CloudTime())) then Bad := 'The cloud backup time ' + CloudTime();
+  if (CurPageID = WindowPage.ID) and (not InsideWindow(TimeMin(CloudTime()))) then Bad := 'The cloud backup time ' + CloudTime();
   if (NasPath() <> '') and (not InsideWindow(TimeMin(NasTime()))) then
   begin
     if Bad <> '' then Bad := Bad + ' and the NAS backup time ' + NasTime() else Bad := 'The NAS backup time ' + NasTime();
