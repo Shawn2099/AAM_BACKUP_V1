@@ -250,6 +250,9 @@ foreach ($d in $kitDocs) {
         # Old screen texts that were wrong in the documents (2026-12-14 audit): the history chip says Safe; the clipboard
         # lines of clipboard.go; the NAS question has the user name and [Y/N, default N]; the fill note is on Firm And Cloud.
         if ($l -match 'say Success|Now run the installer and paste|"Change the password\? Y/N"|first page of the installer says|First page: `Filled from') { $bad += "$($d.Name):$i old screen text: $($l.Trim())" }
+        # Cloud Setup waits with the app password on the clipboard while the NAS file runs: the NAS values file is
+        # dragged, never copied (Copy replaces the clipboard).
+        if ($l -match '(?i)\bcopy\b[^.]{0,20}AAM NAS values\.txt') { $bad += "$($d.Name):$i copies AAM NAS values.txt (drag it: the app password is on the clipboard): $($l.Trim())" }
         # "bucket" only where Google's own word is explained, as Google's console menu name ("Cloud Storage, then
         # Buckets" in the manual fallback), or as a code name, flag or command.
         $plain = [regex]::Replace($l, '`[^`]*`', '')

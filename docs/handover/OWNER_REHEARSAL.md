@@ -59,7 +59,7 @@ The Cloud Setup window on the spare main server still waits (step 2). Leave it o
 - [ ] On the spare main server: `ipconfig`. Write down its IPv4 address: ________ .
 - [ ] Copy the kit's `NAS` folder to the NAS PC's own disk (or run it from the pen drive). Press Windows key + R, type `winver`: choose the file for that Windows (`README - Which file do I run.txt`).
 - [ ] Right-click that file, Run as administrator. Answers: `Login name of the backup user [aambackup]`: Enter; `Name of the shared folder [aam_backup]`: Enter; `Folder to share (for example D:\aam_backup)`: `C:\aam_backup` (or a folder on D:); `IP address of the main server [LocalSubnet]`: the address above; `Will AAM Backup turn this NAS on by itself?`: Y; `Will AAM Backup shut this NAS down after its backup?`: Y. Windows asks for the password twice: choose one, write it down.
-- [ ] Copy `AAM NAS values.txt` from next to the NAS file into the `NAS` folder of the kit on the spare main server.
+- [ ] Bring `AAM NAS values.txt` from next to the NAS file into the `NAS` folder of the kit on the spare main server. **Drag it with the mouse** (pen drive window to the kit's `NAS` folder). Do NOT use Copy and Paste (Ctrl+C, Ctrl+V or right-click Copy): that replaces the app password on the clipboard.
 
 **PASS when you see:** on the dev PC `Result: <n> passed, 0 failed, 0 skipped.` (as administrator nothing is skipped); on the NAS PC only `[OK]` and `[NOTE]` lines, then `Done.`, then `=== Type these in the AAM Backup installer ===`, and `AAM NAS values.txt` next to the file with the first line `AAM NAS values (made <date> on <NAS PC>)`.
 
@@ -81,7 +81,7 @@ The Cloud Setup window on the spare main server still waits (step 2). Leave it o
 
 **PASS when you see:** under Test Cloud `Passed. The key file is good. AAM Backup found the cloud storage. AAM Backup wrote and deleted a test file.`; under Send Test Email `Passed. SENT to 1 email address.` (or the number of addresses) and the e-mail arrived; under Test NAS `Passed. Login accepted. Test file written and removed.`; under Test Wake-Up `Passed. The NAS woke up after <n> seconds.`; under Test Shutdown `Passed. The NAS turned off after <n> seconds.`; on Checks Before Install `All checks passed. Press Next to continue.` (or `Nothing stops the install.` with warnings that say what to do); on the last page `AAM Backup is installed and runs.`
 
-**If not:** every `Failed.` text with its fix is on the card, section 3. `Filled from` is missing a file: the file is not in the kit folder (cloud) or not in its `NAS` folder (NAS). Wake-Up fails: Wake-on-LAN in the BIOS and the network card of the NAS (the NAS file printed the steps). Shutdown fails: run the NAS file again and answer Y to the shutdown question.
+**If not:** Ctrl+V pastes nothing in App Password: type the 16 letters if the Google App passwords page is still open; if it is closed, make a new app password at https://myaccount.google.com/apppasswords in the private window and type it. Then still press Enter in Cloud Setup. Every `Failed.` text with its fix is on the card, section 3. `Filled from` is missing a file: the file is not in the kit folder (cloud) or not in its `NAS` folder (NAS). Wake-Up fails: Wake-on-LAN in the BIOS and the network card of the NAS (the NAS file printed the steps). Shutdown fails: run the NAS file again and answer Y to the shutdown question.
 
 ## Step 5. People, backup key, check and repair, budget (the later-visit choices)
 

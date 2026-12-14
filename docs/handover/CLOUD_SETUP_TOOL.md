@@ -58,10 +58,10 @@ Steps:
 8. Checks with the new key, as AAM Backup uses it: list, write a small test file, read it, delete it.
 9. **Delete protection**: a lien on the project, so that nobody can delete the project (and with it all backups) by mistake. If this fails, it is only a warning: run Check and repair later.
 10. **E-mail step** (optional, default yes), see section 4.
-11. Prints the values for the AAM Backup installer. If the app password is on the clipboard, the tool **waits** here: "Paste it in the installer, then press Enter here to clear the clipboard." Leave the window open, do the NAS and the install, paste the app password in the installer, then press Enter. The tool says "The clipboard is cleared."
+11. Saves `<firm>-aam-setup-summary.txt` and `AAM Cloud values.txt` next to the key (both are there before the wait below), and prints the values for the AAM Backup installer. If the app password is on the clipboard, the tool **waits** here: "Paste it in the installer, then press Enter here to clear the clipboard." Leave the window open, do the NAS and the install, paste the app password in the installer, then press Enter. The tool says "The clipboard is cleared."
 12. Asks "Add people who may see or manage the backups now? (yes or no)" (choice 2). Then the menu shows again.
 
-At the end it saves `<firm>-aam-setup-summary.txt` next to the key, and writes `AAM Cloud values.txt` there too. The installer reads that file and fills its boxes (P304, `FIELD_NAMES.md`). The values file has the same labels as the installer boxes and no secrets.
+The installer reads `AAM Cloud values.txt` and fills its boxes that file and fills its boxes (P304, `FIELD_NAMES.md`). The values file has the same labels as the installer boxes and no secrets.
 
 Questions and defaults:
 
@@ -168,7 +168,7 @@ Before: the client has a Google account (Gmail) with a card ready, and the clien
 3. Choose 1. If a check fails (Terms of Service, billing), the tool opens the Google page in the window. Do what the line says, then press Enter in the tool.
 4. Answer the questions. Press Enter to take a default. Read the plan, then answer yes.
 5. Wait for READY. Do the e-mail step (section 4). Answer yes to copy the app password to the clipboard.
-6. The tool waits at "Paste it in the installer, then press Enter here to clear the clipboard." Do NOT close the window and do NOT press Enter yet. Prepare the NAS PC (BEFORE_YOU_INSTALL.md, the NAS section) and run the installer from the kit folder (INSTALL_AND_FIRST_DAY.md). On the installer page Email Account, paste the app password with Ctrl+V. Then press Enter in the Cloud Setup window: "The clipboard is cleared."
+6. The tool waits at "Paste it in the installer, then press Enter here to clear the clipboard." Do NOT close the window and do NOT press Enter yet. Prepare the NAS PC (BEFORE_YOU_INSTALL.md, the NAS section). Drag `AAM NAS values.txt` into the kit's `NAS` folder with the mouse: Copy and Paste would replace the app password on the clipboard. Run the installer from the kit folder (INSTALL_AND_FIRST_DAY.md). On the installer page Email Account, paste the app password with Ctrl+V. Then press Enter in the Cloud Setup window: "The clipboard is cleared." If Ctrl+V pasted nothing, type the 16 letters, or make a new app password at https://myaccount.google.com/apppasswords in the private window.
 7. The tool asks "Add people who may see or manage the backups now? (yes or no)". Add people if the client wants.
 8. Choose 6, Sign out and clean up. Close the private window.
 9. The key file and `AAM Cloud values.txt` must be in the kit folder on the main server, next to the installer. If Cloud Setup ran on another PC (or the key went to the fallback folder `Desktop\AAM Kit Output`), copy BOTH files into the AAM Support Kit folder on the main server; the final screen says so (P305). After the install, run `CLEAN UP.cmd` in the kit folder: it deletes `AAM NAS values.txt`, `AAM Cloud values.txt`, the key file, the setup summary, `NAS Prepare.log`, `AAM Cloud people.txt` and `AAM Cloud Setup.log`, and clears the clipboard, after a Y/N question. An old values file must not reach the next client. Keep the one backup copy of the key file in the folder `AAM Keys (keep safe)` on the support pen drive, OUTSIDE the kit folder: CLEAN UP.cmd never touches that folder.

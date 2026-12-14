@@ -40,7 +40,8 @@ window says so. The installer can read this file to fill in the NAS fields. Form
 
 Run this file from the AAM Support Kit folder on a pen drive, or from a copy of the NAS folder on the
 local disk of the NAS PC (never from a network share). Bring AAM NAS values.txt back to the kit folder
-on the main server, in the NAS folder.
+on the main server, in the NAS folder. Drag it with the mouse. Do not use Copy and Paste: AAM Cloud
+Setup may have the app password on the clipboard, and Copy replaces it.
 
 CLEAN UP after the install: delete AAM NAS values.txt, AAM Cloud values.txt, the key file and
 NAS Prepare.log from the pen drive and from the kit folder (the kit has "CLEAN UP.cmd" for this).
