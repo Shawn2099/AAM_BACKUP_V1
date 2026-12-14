@@ -23,6 +23,7 @@ import (
 	"aam/internal/core/target"
 	"aam/internal/core/verify"
 	"aam/internal/flowtrace"
+	"aam/internal/mail"
 	"aam/internal/notify"
 	"aam/internal/paths"
 	"aam/internal/rclone"
@@ -46,6 +47,8 @@ const (
 
 // App holds the composed long-lived service components.
 type App struct {
+	// mailSend is the send function of the notifier, also used by the dashboard's Send Test Email (nil = mail.Send).
+	mailSend func(context.Context, mail.Settings, string, mail.Mail) mail.Result
 	Paths   paths.Paths
 	DB      *store.DB
 	Secrets *secrets.Store
@@ -140,6 +143,7 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 	if mailSend == nil {
 		mailSend = MailSend() // nil (mail.Send) unless a lab names mail_ca
 	}
+	a.mailSend = mailSend
 	a.Notify = notify.New(notify.Deps{
 		DB:       db,
 		Config:   a.Config,
@@ -284,6 +288,7 @@ func compose(p paths.Paths, cfg *config.Config, s *secrets.Store, log *slog.Logg
 		Report:     reportRun,
 		// nil keeps the real free-space call; tests inject seams.diskFree.
 		DiskFree: seams.diskFree,
+		Sleep:    seams.sleep,
 		// Phase B: one source snapshot per run (core/snap over Windows VSS), the flow trace and the check nights.
 		Snapshots:  runner.SnapManager(snapMgr),
 		Trace:      trace,

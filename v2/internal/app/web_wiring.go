@@ -54,7 +54,7 @@ func (a *App) webDeps() web.ServerDeps {
 			}
 		},
 		CheckNow:     func(ctx context.Context) []setup.CheckResult { return a.dashboardChecks(ctx, dashCheckNowGroups) },
-		SendTestMail: func(ctx context.Context) []setup.CheckResult { return a.dashboardChecks(ctx, dashTestMailGroups) },
+		SendTestMail: a.dashboardTestMail,
 		Now:          a.Now,
 		Log:          a.Log,
 		Rand:         rand.Reader,
@@ -72,6 +72,19 @@ var dashCheckLimit = 20 * time.Second
 
 // dashboardChecks runs groups for the dashboard buttons (2.1 U2): the input is the live config and the stored
 // secrets, each group has its own limit, and nothing is saved (setup.RunChecks writes no config, secret or row).
+// dashboardTestMail is the Send Test Email button: the mail check. A test mail that went out clears the mail banner,
+// as an alert or a report that went out does (notify.updateBannerFromResult). Without this the banner stayed after the
+// person had fixed the cause and the test passed, until the next alert or report.
+func (a *App) dashboardTestMail(ctx context.Context) []setup.CheckResult {
+	res := a.dashboardChecks(ctx, dashTestMailGroups)
+	for _, r := range res {
+		if r.ID == "mail" && r.State == setup.CheckPass && a.Notify != nil {
+			a.Notify.MailWorks(ctx)
+		}
+	}
+	return res
+}
+
 func (a *App) dashboardChecks(ctx context.Context, groups []string) []setup.CheckResult {
 	cfg := a.Config()
 	if cfg == nil {
@@ -88,7 +101,7 @@ func (a *App) dashboardChecks(ctx context.Context, groups []string) []setup.Chec
 		Clock: func(ctx context.Context) clockcheck.Result {
 			return ClockChecker(a.Now, proxy).Check(ctx, a.Now(), time.Time{}, clockcheck.ForBackup)
 		},
-		SendMail: MailSend(),
+		SendMail: a.mailSend,
 	}
 	if a.Log != nil {
 		deps.Probe.Log = a.Log

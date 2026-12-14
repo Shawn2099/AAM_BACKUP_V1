@@ -80,6 +80,10 @@ func (n *Notifier) setBanner(ctx context.Context, code string) {
 	}
 }
 
+// MailWorks clears the mail banner after a mail that is not one of the notifier's own went out: the Send Test
+// Email button of the dashboard. A banner says the last mail did not go out; a test mail that did go out says it does.
+func (n *Notifier) MailWorks(ctx context.Context) { n.clearBanner(ctx) }
+
 func (n *Notifier) clearBanner(ctx context.Context) {
 	if n.d.DB == nil {
 		return
