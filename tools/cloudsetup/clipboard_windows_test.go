@@ -3,7 +3,9 @@
 package main
 
 import (
+	"runtime"
 	"testing"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -15,8 +17,23 @@ var (
 )
 
 // readClipboardText reads CF_UNICODETEXT, or "" when there is none (a headless test machine may have no clipboard).
+// readClipboardTextSettled reads the clipboard until it holds want, for at most 1 s. Right after a copy,
+// Windows 11 (clipboard history service) can give an empty read for a moment; a person pastes seconds later.
+func readClipboardTextSettled(t *testing.T, want string) string {
+	t.Helper()
+	got := readClipboardText(t)
+	for i := 0; i < 20 && got != want; i++ {
+		time.Sleep(50 * time.Millisecond)
+		got = readClipboardText(t)
+	}
+	return got
+}
+
 func readClipboardText(t *testing.T) string {
 	t.Helper()
+	// The clipboard is opened for one OS thread: keep the whole read on it, as the program does.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	if err := openClipboard(); err != nil {
 		t.Skip("no clipboard in this session: " + err.Error())
 	}
@@ -55,7 +72,7 @@ func TestCopySecretAndClear(t *testing.T) {
 	if err := CopySecret(pw); err != nil {
 		t.Fatal(err)
 	}
-	if got := readClipboardText(t); got != pw {
+	if got := readClipboardTextSettled(t, pw); got != pw {
 		t.Errorf("clipboard text %q", got)
 	}
 	for _, f := range privacyFormats {
@@ -64,7 +81,7 @@ func TestCopySecretAndClear(t *testing.T) {
 		}
 	}
 	ClearOurClipboard()
-	if got := readClipboardText(t); got != "" {
+	if got := readClipboardTextSettled(t, ""); got != "" {
 		t.Errorf("clipboard not cleared: %q", got)
 	}
 	ClearOurClipboard() // twice is safe
@@ -82,7 +99,7 @@ func TestClearLeavesOtherContent(t *testing.T) {
 		t.Fatal(err)
 	}
 	ClearOurClipboard()
-	if got := readClipboardText(t); got != "something else the person copied" {
+	if got := readClipboardTextSettled(t, "something else the person copied"); got != "something else the person copied" {
 		t.Errorf("foreign clipboard content was deleted: %q", got)
 	}
 	// clean up the test content

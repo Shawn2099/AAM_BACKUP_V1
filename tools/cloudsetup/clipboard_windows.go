@@ -25,6 +25,8 @@ var (
 	procSetClipboardData           = user32.NewProc("SetClipboardData")
 	procRegisterClipboardFormatW   = user32.NewProc("RegisterClipboardFormatW")
 	procGetClipboardSequenceNumber = user32.NewProc("GetClipboardSequenceNumber")
+	procCreateWindowExW            = user32.NewProc("CreateWindowExW")
+	procDestroyWindow              = user32.NewProc("DestroyWindow")
 
 	kernel32         = windows.NewLazySystemDLL("kernel32.dll")
 	procGlobalAlloc  = kernel32.NewProc("GlobalAlloc")
@@ -36,15 +38,31 @@ var (
 // ourSequence is the clipboard sequence number right after this program set the text. 0 = nothing was set.
 var ourSequence uint32
 
-func openClipboard() error {
+func openClipboard() error { return openClipboardFor(0) }
+
+// openClipboardFor opens the clipboard for the window hwnd (0 = no window: only for reading).
+func openClipboardFor(hwnd uintptr) error {
 	// Another program may hold the clipboard for a moment: try a few times.
 	for i := 0; i < 20; i++ {
-		if r, _, _ := procOpenClipboard.Call(0); r != 0 {
+		if r, _, _ := procOpenClipboard.Call(hwnd); r != 0 {
 			return nil
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
 	return errors.New("the clipboard is busy")
+}
+
+// ownerWindow makes a hidden message-only window on the calling thread. Windows needs an owner window to write
+// the clipboard: with OpenClipboard(NULL), EmptyClipboard sets the owner to NULL and SetClipboardData can fail
+// ("Thread does not have a clipboard open"; Microsoft documents this). Seen about 1 time in 3 on Windows 11.
+func ownerWindow() (uintptr, error) {
+	cls, _ := windows.UTF16PtrFromString("STATIC")
+	const hwndMessage = ^uintptr(2) // HWND_MESSAGE = (HWND)-3
+	h, _, e := procCreateWindowExW.Call(0, uintptr(unsafe.Pointer(cls)), 0, 0, 0, 0, 0, 0, hwndMessage, 0, 0, 0)
+	if h == 0 {
+		return 0, fmt.Errorf("CreateWindowEx: %v", e)
+	}
+	return h, nil
 }
 
 func closeClipboard() { procCloseClipboard.Call() }
@@ -84,9 +102,26 @@ func registerFormat(name string) (uintptr, error) {
 
 // CopyToClipboard puts the text on the clipboard as CF_UNICODETEXT with the three privacy formats.
 func CopyToClipboard(s string) error {
+	// Windows or a clipboard monitor can be busy for a moment: try the whole copy again before giving up.
+	var err error
+	for i := 0; i < 5; i++ {
+		if err = copyToClipboardOnce(s); err == nil {
+			return nil
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	return err
+}
+
+func copyToClipboardOnce(s string) error {
 	// The clipboard is opened for the calling thread: the whole open-use-close must stay on one OS thread.
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
+	hwnd, err := ownerWindow()
+	if err != nil {
+		return err
+	}
+	defer procDestroyWindow.Call(hwnd)
 	u, err := windows.UTF16FromString(s)
 	if err != nil {
 		return err
@@ -95,7 +130,7 @@ func CopyToClipboard(s string) error {
 	for i, c := range u {
 		text[2*i], text[2*i+1] = byte(c), byte(c>>8)
 	}
-	if err := openClipboard(); err != nil {
+	if err := openClipboardFor(hwnd); err != nil {
 		return err
 	}
 	defer closeClipboard()
