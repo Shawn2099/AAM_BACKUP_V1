@@ -1,8 +1,8 @@
-# Before You Install AAM Backup 2.1.1
+# Before You Install AAM Backup
 
 Read this page before you run the installer on a new main server. It tells you what to prepare. When you have all items in the checklist at the end, the install takes about 15 minutes.
 
-"Main server" is the Windows server that has the files. "NAS" is the second computer that keeps the local copy. "Cloud" is the Google Cloud Storage cloud storage.
+"Main server" is the Windows server that has the files. "NAS" is the second computer that keeps the local copy. "Cloud" is the cloud storage of the client in Google Cloud Storage.
 
 ## What the client must give, and which accounts are needed
 
@@ -28,7 +28,7 @@ The network must allow: the main server reaches the NAS on TCP port 445; the mai
 
 | What is created | By what | Where |
 |---|---|---|
-| Google Cloud project, cloud storage (Google calls it a cloud storage), service account `aam-backup` and its key file | AAM Cloud Setup | The client's Google account. The key file is on the PC where the tool ran. |
+| Google Cloud project, cloud storage (Google calls it a bucket), service account `aam-backup` and its key file | AAM Cloud Setup | The client's Google account. The key file is on the PC where the tool ran. |
 | App password (16 letters) for the alert e-mails | The Gmail owner, guided by AAM Cloud Setup | The Gmail that sends the alerts |
 | NAS local backup user (default `aambackup`) and the shared folder `aam_backup`; the NAS file checks that the network is not Public and adds one Windows Firewall rule (TCP 445, only for the main server, Private and Domain networks) | The NAS file for that Windows (`NAS - ... .cmd`) | The NAS PC |
 | AAM dashboard **Admin** login, and the optional **User** login | The installer | The main server |
@@ -67,11 +67,11 @@ The layout is a fixed fact of the install. Settings does not change it. If you c
 
 You need: a Google Cloud project with billing on, a cloud storage, a service account and a key file (JSON).
 
-**Use AAM Cloud Setup.** Support runs the program AAM Cloud Setup, on the main server or on their own Windows PC (it needs Google Chrome or Microsoft Edge), signed in as the client's Google account in a private window. It makes the project, the cloud storage (with versioning, lifecycle rules and soft delete off), the service account, the access on the cloud storage only, the key file and a delete protection on the project, and it tests them. Before it changes anything it checks the Google account: if the Google Cloud Terms of Service are not accepted, or there is no billing account, or the billing account is closed, it opens the exact Google page by itself and says in one line what to click. At the end it gives you the three values for the installer: cloud storage name, folder inside the cloud storage and key file. It can also make the Gmail app password for the alert e-mails (section 4). What you do before the session: have the Google account (Gmail), the card, and the phone for Google codes. The sign-in page asks to allow "Google Cloud SDK" (Google's own tool, which the kit carries): press Allow. Later visits use the same program for people, a new key, a check and a budget alert. See `CLOUD_SETUP_TOOL.md`. If you use AAM Cloud Setup, you can skip A to E below.
+**Use AAM Cloud Setup.** Support runs the program AAM Cloud Setup, on the main server or on their own Windows PC (it needs Google Chrome or Microsoft Edge), signed in as the client's Google account in a private window. It makes the project, the cloud storage (with versioning, lifecycle rules and soft delete off), the service account, the access on the cloud storage only, the key file and a delete protection on the project, and it tests them. Before it changes anything it checks the Google account: if the Google Cloud Terms of Service are not accepted, or there is no billing account, or the billing account is closed, it opens the exact Google page by itself and says in one line what to click. At the end it saves the key file and `AAM Cloud values.txt` in the kit folder. The installer fills its boxes from that file (cloud storage name, folder inside the cloud storage, key file and the e-mail values): you do not type them. It can also make the Gmail app password for the alert e-mails (section 4). What you do before the session: have the Google account (Gmail), the card, and the phone for Google codes. The sign-in page asks to allow "Google Cloud SDK" (Google's own tool, which the kit carries): press Allow. Later visits use the same program for people, a new key, a check and a budget alert. See `CLOUD_SETUP_TOOL.md`. If you use AAM Cloud Setup, you can skip A to E below.
 
 **Fallback: the manual path.** Use A to E only if AAM Cloud Setup cannot be used. The screen names in the Google Cloud console can change. The steps below are the usual path.
 
-**A. Make the cloud storage** (Google calls it a cloud storage)
+**A. Make the cloud storage** (Google calls it a bucket)
 
 1. Open https://console.cloud.google.com and choose your project.
 2. Open the menu, then Cloud Storage, then Buckets (Google's name for a cloud storage). Press Create.
@@ -102,7 +102,7 @@ Storage Object Admin on the cloud storage is the role that we tested. The smalle
 3. The browser saves a `.json` file. This is the key file. Keep it safe. Copy it to the main server for the install.
 4. If the console does not let you make a key, your Google organization blocks it by policy. Ask your Google administrator.
 
-After the install, delete the key file from the main server. Setup saves the key in an encrypted form. After the install, delete `AAM NAS values.txt`, `AAM Cloud values.txt`, the key file, the setup summary (`<firm>-aam-setup-summary.txt`) and `NAS Prepare.log` from the kit folder (on the server and on the pen drive), and clear the clipboard. `CLEAN UP.cmd` in the kit folder does this after a Y/N question. An old values file must not reach the next client. Keep the one backup copy of the key file in the folder `AAM Keys (keep safe)` on the support pen drive, OUTSIDE the kit folder: CLEAN UP.cmd never touches that folder.
+After the install, delete the key file from the main server. Setup saves the key in an encrypted form. After the install, delete `AAM NAS values.txt`, `AAM Cloud values.txt`, the key file, the setup summary (`<firm>-aam-setup-summary.txt`), `NAS Prepare.log`, `AAM Cloud people.txt` and `AAM Cloud Setup.log` from the kit folder (on the server and on the pen drive), and clear the clipboard. `CLEAN UP.cmd` in the kit folder does this after a Y/N question. It also cancels a Google sign-in that a Cloud Setup window closed with X left on the PC, and removes the Google tools that AAM Cloud Setup unpacked. An old values file must not reach the next client. Keep the one backup copy of the key file in the folder `AAM Keys (keep safe)` on the support pen drive, OUTSIDE the kit folder: CLEAN UP.cmd never touches that folder.
 
 **E. Cloud storage settings (support does this)**
 
@@ -150,7 +150,7 @@ What you type in the installer (page "NAS (Optional)"):
 | Field | Example |
 |---|---|
 | NAS Path | `\\NAS-NAME\aam_backup` (not the main server) |
-| NAS User | `NAS-NAME\aambackup` (the NAS name, then the login name; the script prints it) |
+| NAS User | `NAS-NAME\aambackup` (the NAS name, then the login name; the NAS file prints it) |
 | NAS Password | the password of the backup user |
 
 Help in the installer: press the button **How To Prepare The NAS**. It shows four steps. Then press **Test NAS**.
@@ -167,11 +167,11 @@ If the NAS is a Windows PC, use the helpers in the AAM Support Kit: the folder `
 1. Copy the whole `NAS` folder to the NAS PC (for example to its Desktop), or put it on a pen drive. Run it from the PC's own disk or the pen drive, never from a network share or a mapped network drive: the file stops with "Copy the NAS folder to this PC's disk or a pen drive, then run it from there." If the path of the folder has a `!` in it, the file stops: move the kit to a folder without `!` in its name. Do not run `nas_common.cmd` by itself.
 2. Right-click the right file and choose Run as administrator. A wrong file stops before it changes anything and names the right file.
 3. Answer the questions: the backup user name (default `aambackup`), the share name, the folder to share, and the IP address of the main server. Windows asks for the password and hides it (10 characters or more). The file makes or updates the user, shares the folder, checks that the network is not Public and opens TCP 445 for the main server only. It does not save the password.
-4. At the end the file shows the three values: type them on the NAS page of the installer.
+4. At the end the file says `Done.`, shows the NAS values and saves them in `AAM NAS values.txt` next to itself (no password in it). Bring that file back into the `NAS` folder of the kit on the main server. The installer fills the NAS boxes from it. You type only the NAS Password.
 
 Windows XP and Server 2003 are not supported. A domain controller cannot be the NAS.
 
-You can run the file again at any time. It makes nothing twice, and asks "Change the password? Y/N" when the user exists. It keeps a log next to the files (`NAS Prepare.log`, no passwords in it). It never turns on SMB1. Windows 7, Windows 8 and Windows Server 2008 get no more security updates from Microsoft: use a newer Windows for the NAS if you can.
+You can run the file again at any time. It makes nothing twice. When the user exists, it asks "The user aambackup exists. Change the password? [Y/N, default N]". It keeps a log next to the files (`NAS Prepare.log`, no passwords in it). It never turns on SMB1. Windows 7, Windows 8 and Windows Server 2008 get no more security updates from Microsoft: use a newer Windows for the NAS if you can.
 
 Setup does not make accounts on the NAS. You must do it by hand or with these files.
 

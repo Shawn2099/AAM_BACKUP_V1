@@ -83,7 +83,7 @@ Every card in "Needs Your Action" has a **Close** button. **Close only hides the
 - The card comes back after 24 hours, if no backup ran.
 - When the cause is gone, the problem closes by itself, and you get the Fixed email.
 
-The card for "Destination turned off" (AAM-DST-14) is different: use **Close These Problems** and confirm. That one approves.
+The card "The destination is turned off and has open problems" (AAM-DST-14) is different: use **Close These Problems** and confirm. That one approves.
 
 ### The Confirm page
 
@@ -100,7 +100,7 @@ Do not restore over the live files. Restore to a new folder, and check the copie
 3. Type the number of the year from the list (the newest is first).
 4. Type the full path of a **new or empty** folder outside the source folder, for example `E:\Restore\FY26-27`. Use another drive if it has room. It needs the size of the year, plus 1 GiB free.
 5. Type `YES` to start. Anything else stops. Type `q` at any question to cancel. Nothing is restored then.
-6. At the end it says "Done. N files restored to <folder>." AAM Backup does not overwrite any file. The restore log is in `C:\Restored` and beside the destination folder.
+6. At the end it says "Done. <n> files restored to <folder>." AAM Backup does not overwrite any file. The restore log is in `C:\Restored` and beside the destination folder.
 
 **One file, or an older version of a file**
 

@@ -1,6 +1,6 @@
-# AAM Backup 2.1.1: Hand-Over Documents
+# AAM Backup: Hand-Over Documents
 
-Three short documents for the people who install and use AAM Backup 2.1.1.
+The documents for the people who install, support and use AAM Backup (2.1.1 and later). The kit has them as offline HTML in its `Docs` folder.
 
 | Document | Read it | Who gets it |
 |---|---|---|
@@ -14,8 +14,8 @@ Three short documents for the people who install and use AAM Backup 2.1.1.
 
 ## Who gets them, and when (P293)
 
-- **Beta testers:** after 3 clean nights of 2.1.1 on the trial box. Give them all three documents. Ask them to tell us where a document and the program disagree.
-- **The client:** after 14 clean nights. Give them all three documents, with the support contact filled in (DAILY_USE_AND_PROBLEMS.md, section 6).
+- **Beta testers:** after 3 clean nights of 2.1.1 on the trial box. Give them BEFORE_YOU_INSTALL, INSTALL_AND_FIRST_DAY and DAILY_USE_AND_PROBLEMS. Ask them to tell us where a document and the program disagree.
+- **The client:** after 14 clean nights. Give them the same three documents, with the support contact filled in (DAILY_USE_AND_PROBLEMS.md, section 6).
 
 A fault found in the nights is fixed and released as 2.1.2. The night count then starts again. Change these documents too if the fix changes a screen or a text.
 
@@ -27,4 +27,4 @@ A fault found in the nights is fixed and released as 2.1.2. The night count then
 
 ## The AAM Support Kit (P300)
 
-On site there is no AI help and no searching. Support takes one folder, `AAM_Support_Kit_<version>`: the installer, `AAMCloudSetup.exe`, the `NAS` folder with the double-click NAS preparation, `START HERE.html` (the steps in order and the problem tables, offline), these documents as offline HTML in `Docs`, `0 - CHECK THIS KIT.cmd` (run it at home and on site: it must say KIT IS READY) and `SHA256SUMS.txt`. Build it with `tools\support_kit\build_kit.ps1 -Version <v>` (see CLOUD_SETUP_TOOL.md, section 4).
+On site there is no AI help and no searching. Support takes one folder, `AAM_Support_Kit_<version>`: the installer, `1 - Run AAM Cloud Setup.cmd` with `AAMCloudSetup.exe`, the `gcloud` folder (Google's gcloud zip, unchanged) with `gcloud - licence note.txt`, `3 - Install AAM Backup.cmd`, the `NAS` folder with the double-click NAS preparation, `START HERE.html` (the steps in order and the problem tables, offline), these documents as offline HTML in `Docs`, `0 - CHECK THIS KIT.cmd` (run it at home and on site: it must say KIT IS READY) `CLEAN UP.cmd` (run it after the install: it deletes the files of the client from the kit folder) and `SHA256SUMS.txt`. Build it with `tools\support_kit\build_kit.ps1 -Version <v>` (see CLOUD_SETUP_TOOL.md, section 6).
