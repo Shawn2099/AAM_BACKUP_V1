@@ -158,6 +158,25 @@ try {
     Copy-Item -LiteralPath "$k\$checkName", "$k\SHA256SUMS.txt" -Destination $mid
     $r = Run $mid
     Check "A kit path of about 135 characters: no path failure" ($r.Text -notmatch 'longer than 150 characters') $r.Text
+
+    # 14. ^ and % in the kit path, started the way Explorer starts it (cmd /c ""<file>" ", no call: call itself doubles
+    # ^). Before P312 a ^ made every SHA256 check pass without checking (the file "did not exist") and the Cloud Setup
+    # check failed; a % hid the free space of the kit drive.
+    $odd = Join-Path $tmp "odd a^b 50% off (x)\kit"
+    New-Item -ItemType Directory -Force (Split-Path $odd) | Out-Null
+    Copy-Item -Recurse -LiteralPath $k -Destination $odd
+    function RunDirect($dir) {
+        $psi = New-Object Diagnostics.ProcessStartInfo "cmd.exe", ("/d /c `"`"" + $dir + "\" + $checkName + "`" /nopause`"")
+        $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+        $p = [Diagnostics.Process]::Start($psi); $so = $p.StandardOutput.ReadToEnd(); $se = $p.StandardError.ReadToEnd(); $p.WaitForExit()
+        return @{ Code = $p.ExitCode; Text = ($so + $se) }
+    }
+    $r = RunDirect $odd
+    Check "A kit path with ^ and %: KIT IS READY, free space of the kit drive read" ($r.Code -eq 0 -and $r.Text -match $ready -and $r.Text -match 'Cloud Setup check: OK' -and $r.Text -notmatch 'could not be read' -and $r.Text -notmatch 'cannot find the path') $r.Text
+    $f = "$odd\Docs\FIELD_NAMES.html"; $b = [IO.File]::ReadAllBytes($f); $b[100] = $b[100] -bxor 1; [IO.File]::WriteAllBytes($f, $b)
+    [IO.File]::WriteAllText("$odd\NAS\AAM NAS values.txt", "x")
+    $r = RunDirect $odd
+    Check "A kit path with ^ and %: a changed file and a leftover are still found" ($r.Code -eq 1 -and $r.Text.Contains('[CHANGED] Docs\FIELD_NAMES.html') -and $r.Text.Contains("[LEFTOVER] $odd\NAS\AAM NAS values.txt")) $r.Text
 } finally {
     $env:LOCALAPPDATA = $old.LOCALAPPDATA; $env:AAM_TEST_GCLOUD_SHA256 = $old.SHA; $env:AAM_TEST_TOOLS_FALLBACK = $old.FB; $env:TMP = $old.TMP; $env:TEMP = $old.TEMP
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue

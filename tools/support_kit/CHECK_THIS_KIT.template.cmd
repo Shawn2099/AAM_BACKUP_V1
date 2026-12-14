@@ -30,6 +30,9 @@ if "%KIT:~0,2%"=="\\" set "ONNET=1"
 if "%ONNET%"=="0" net use "%~d0" >nul 2>&1
 if "%ONNET%"=="0" if not errorlevel 1 set "ONNET=1"
 
+rem From here on the kit path is only used as !KIT! and never passed through call. %KIT% on a line with a ! loses
+rem every ^ of the path (delayed expansion), and call doubles ^ and expands % again. A kit folder named "a^b" or
+rem "50% off" must work (test: check_kit_test.ps1).
 setlocal EnableDelayedExpansion
 set /a NF=0, MISS=0, BAD=0, NSUM=0, CERTBAD=0, LEFT=0, EXTRA=0
 set "CSBAD=0"
@@ -44,13 +47,13 @@ if not "!KIT:~150,1!"=="" (
     echo [FAILED] The path of the kit folder is longer than 150 characters.
     call :addfix "Move the kit folder to a short path, for example C:\AAMKit or the top of the pen drive. Then run this check again."
 )
-if exist "%KIT%TEST KIT - NOT FOR A CLIENT.txt" (
+if exist "!KIT!TEST KIT - NOT FOR A CLIENT.txt" (
     echo [FAILED] This is a TEST KIT: its gcloud zip is a fake for tests.
     call :addfix "Never take a test kit to a client. Build the kit again at the office without -TestGcloudDir (OWNER_REHEARSAL, step 1)."
 )
 
 rem ---- 2. every file of the kit is there
-if not exist "%KIT%SHA256SUMS.txt" if not exist "%KIT%START HERE.html" (
+if not exist "!KIT!SHA256SUMS.txt" if not exist "!KIT!START HERE.html" (
     echo [FAILED] This file is not in a kit folder.
     echo.
     echo ======== NOT READY: do this fix, then run this check again ========
@@ -62,16 +65,16 @@ if not exist "%KIT%SHA256SUMS.txt" if not exist "%KIT%START HERE.html" (
 if !MISS!==0 (echo [OK] All {{NFILES}} files of the kit are there.) else echo [FAILED] !MISS! file^(s^) of the kit are missing ^(listed above^).
 rem the gcloud folder holds only the pinned zip: anything else in it is not from the build
 set "GN=0"
-if exist "%KIT%gcloud\" for /f %%n in ('dir /s /b /a-d "%KIT%gcloud" 2^>nul ^| find /c /v ""') do set "GN=%%n"
-if not "!GN!"=="1" if exist "%KIT%gcloud\" (
+if exist "!KIT!gcloud\" for /f %%n in ('dir /s /b /a-d "!KIT!gcloud" 2^>nul ^| find /c /v ""') do set "GN=%%n"
+if not "!GN!"=="1" if exist "!KIT!gcloud\" (
     echo [EXTRA] The gcloud folder has !GN! files, the kit was built with 1 ^(the gcloud zip^).
     set /a EXTRA+=1
 )
 
 rem ---- 3. SHA256 of each file against SHA256SUMS.txt
 set "SETUPOK=1"
-if exist "%KIT%SHA256SUMS.txt" (
-    for /f "usebackq tokens=1,* delims= " %%a in ("%KIT%SHA256SUMS.txt") do call :hashone "%%a" "%%b"
+if exist "!KIT!SHA256SUMS.txt" (
+    for /f "usebackq tokens=1,* delims= " %%a in ("!KIT!SHA256SUMS.txt") do call :hashone "%%a" "%%b"
     if not !NSUM!=={{NSUMS}} (
         echo [CHANGED] SHA256SUMS.txt has !NSUM! lines, the kit was built with {{NSUMS}}.
         set /a BAD+=1
@@ -88,7 +91,7 @@ if "!SETUPOK!"=="0" call :addfix "Files of the kit are missing or changed (liste
 rem ---- 4. Cloud Setup and the gcloud zip: AAMCloudSetup.exe -check (no network, no sign-in, no unpack)
 set "WMAJ="
 for /f "tokens=2 delims=[]" %%v in ('ver') do for /f "tokens=2 delims=. " %%m in ("%%v") do set "WMAJ=%%m"
-if not exist "%KIT%AAMCloudSetup.exe" (
+if not exist "!KIT!AAMCloudSetup.exe" (
     echo [FAILED] Cloud Setup check: not done, AAMCloudSetup.exe is missing.
 ) else if "!CSBAD!"=="1" (
     echo [FAILED] Cloud Setup check: not done, AAMCloudSetup.exe is changed, so it is not started.
@@ -96,8 +99,8 @@ if not exist "%KIT%AAMCloudSetup.exe" (
 
 rem ---- 5. no files of a client in the kit
 rem Full paths only: a wildcard in a plain for list is matched against the CURRENT folder, not the kit.
-for %%r in ("" "NAS\") do for %%g in ("%KIT%%%~rAAM NAS values.txt" "%KIT%%%~rAAM Cloud values.txt" "%KIT%%%~rNAS Prepare.log" "%KIT%%%~r*-aam-key*.json" "%KIT%%%~r*-aam-setup-summary.txt" "%KIT%%%~rAAM Cloud people.txt" "%KIT%%%~rAAM Cloud Setup.log") do if exist "%%~g" call :leftover "%%~g"
-for %%r in ("" "NAS\") do for %%g in ("%KIT%%%~r*.json" "%KIT%%%~r*.log" "%KIT%%%~r*values.txt" "%KIT%%%~r*summary.txt") do if exist "%%~g" call :extra "%%~g"
+for %%r in ("" "NAS\") do for %%g in ("!KIT!%%~rAAM NAS values.txt" "!KIT!%%~rAAM Cloud values.txt" "!KIT!%%~rNAS Prepare.log" "!KIT!%%~r*-aam-key*.json" "!KIT!%%~r*-aam-setup-summary.txt" "!KIT!%%~rAAM Cloud people.txt" "!KIT!%%~rAAM Cloud Setup.log") do if exist "%%~g" call :leftover "%%~r%%~nxg"
+for %%r in ("" "NAS\") do for %%g in ("!KIT!%%~r*.json" "!KIT!%%~r*.log" "!KIT!%%~r*values.txt" "!KIT!%%~r*summary.txt") do if exist "%%~g" call :extra "%%~r%%~nxg"
 if !LEFT!==0 if !EXTRA!==0 echo [OK] No files of a client are in the kit.
 if not !LEFT!==0 call :addfix "Files of a client are in the kit (LEFTOVER above). If they are from an EARLIER client: run CLEAN UP.cmd, answer Y, then run this check again. (Run this check before Cloud Setup: during a visit these files are expected.)"
 if not !EXTRA!==0 call :addfix "Files that are not part of the kit are in it (EXTRA above). Delete them by hand, then run this check again."
@@ -112,8 +115,9 @@ if "!MOTW!"=="0" (echo [OK] The files are not marked as downloaded from the inte
 
 rem ---- 7. free disk space (the kit drive; the system drive, where the installer runs)
 rem the system drive: the installer (500 MB at least) and the Google tools that AAM Cloud Setup unpacks there (about 1 GB)
-call :space "%KIT%" "the kit drive" 200 "Make at least 200 MB free on the drive of the kit folder (AAM Cloud Setup writes its files there)."
-call :space "%SystemDrive%\" "drive %SystemDrive%" 2000 "Make at least 2 GB free on drive %SystemDrive%: the installer stops below 500 MB and AAM Cloud Setup needs about 1 GB there for the Google tools. This matters on the main server."
+call :space KIT "the kit drive" 200 "Make at least 200 MB free on the drive of the kit folder (AAM Cloud Setup writes its files there)."
+set "SYSD=%SystemDrive%\"
+call :space SYSD "drive %SystemDrive%" 2000 "Make at least 2 GB free on drive %SystemDrive%: the installer stops below 500 MB and AAM Cloud Setup needs about 1 GB there for the Google tools. This matters on the main server."
 
 rem ---- the result
 echo.
@@ -138,7 +142,7 @@ set "FIX!NF!=%~1"
 exit /b 0
 
 :need
-if exist "%KIT%%~1" exit /b 0
+if exist "!KIT!%~1" exit /b 0
 echo [MISSING] %~1
 set /a MISS+=1
 exit /b 0
@@ -149,9 +153,9 @@ set "WANT=%~1"
 set "REL=%~2"
 if "!REL:~0,1!"=="*" set "REL=!REL:~1!"
 set "REL=!REL:/=\!"
-if not exist "%KIT%!REL!" exit /b 0
+if not exist "!KIT!!REL!" exit /b 0
 set "GOT="
-for /f "skip=1 delims=" %%h in ('certutil -hashfile "%KIT%!REL!" SHA256 2^>nul') do if not defined GOT set "GOT=%%h"
+for /f "skip=1 delims=" %%h in ('certutil -hashfile "!KIT!!REL!" SHA256 2^>nul') do if not defined GOT set "GOT=%%h"
 if defined GOT set "GOT=!GOT: =!"
 set "HEX=0"
 if defined GOT echo(!GOT!| findstr /r /i "^[0-9a-f][0-9a-f]*$" >nul && set "HEX=1"
@@ -178,7 +182,7 @@ if "!WMAJ:~1!"=="" (
 :cscheck_run
 echo Checking the gcloud zip ^(a few seconds^) ...
 set "CSOK=0"
-for /f "delims=" %%s in ('call "%KIT%AAMCloudSetup.exe" -check 2^>^&1') do (
+for /f "delims=" %%s in ('""!KIT!AAMCloudSetup.exe" -check 2^>^&1"') do (
     echo   %%s
     if "%%s"=="Cloud Setup check: OK" set "CSOK=1"
 )
@@ -191,7 +195,7 @@ call :addfix "AAMCloudSetup.exe or the gcloud zip is missing or changed (the lin
 exit /b 0
 
 :leftover
-set "P=%~1"
+set "P=!KIT!%~1"
 echo [LEFTOVER] !P!
 set /a LEFT+=1
 exit /b 0
@@ -200,25 +204,25 @@ exit /b 0
 rem the files of a client that CLEAN UP.cmd deletes are counted as LEFTOVER already
 echo(%~nx1| findstr /i /r /c:"-aam-key.*\.json$" /c:"-aam-setup-summary\.txt$" /c:"^AAM NAS values\.txt$" /c:"^AAM Cloud values\.txt$" /c:"^NAS Prepare\.log$" /c:"^AAM Cloud people\.txt$" /c:"^AAM Cloud Setup\.log$" >nul
 if not errorlevel 1 exit /b 0
-set "P=%~1"
+set "P=!KIT!%~1"
 echo [EXTRA] !P!
 set /a EXTRA+=1
 exit /b 0
 
 :motw
-if not exist "%KIT%%~1" exit /b 0
+if not exist "!KIT!%~1" exit /b 0
 rem A failed input redirection does not set ERRORLEVEL, but it does run the part after ||.
 set "HAS=1"
-(more < "%KIT%%~1:Zone.Identifier") >nul 2>&1 || set "HAS=0"
+(more < "!KIT!%~1:Zone.Identifier") >nul 2>&1 || set "HAS=0"
 if "!HAS!"=="0" exit /b 0
 echo [MARKED] %~1
 set "MOTW=1"
 exit /b 0
 
 :space
-rem %1 = folder, %2 = name, %3 = MB needed, %4 = fix. dir prints the free bytes in its last line (3rd word).
+rem %1 = the NAME of the variable that holds the folder (a path is never passed through call: it doubles ^ and expands %), %2 = name, %3 = MB needed, %4 = fix. dir prints the free bytes in its last line (3rd word).
 set "FREE="
-for /f "tokens=3" %%f in ('dir /-c "%~1" 2^>nul') do set "FREE=%%f"
+for /f "tokens=3" %%f in ('dir /-c "!%~1!" 2^>nul') do set "FREE=%%f"
 set "NUM=0"
 if defined FREE echo(!FREE!| findstr /r "^[0-9][0-9]*$" >nul && set "NUM=1"
 if "!NUM!"=="0" (
