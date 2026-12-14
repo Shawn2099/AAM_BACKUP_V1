@@ -294,6 +294,19 @@ Remove-Item Env:\AAM_NAS_SELFTEST_NONET -ErrorAction SilentlyContinue
 Check "A path with spaces, ( ) and &: the preview runs (exit 0), nothing is run as a command" ($r.Code -eq 0 -and $r.Text -notmatch 'is not recognized as an internal or external command' -and $r.Text -notmatch 'was unexpected at this time') $r.Text
 Remove-Item (Join-Path $env:TEMP "AAM NAS values.txt"), $tmpLog -ErrorAction SilentlyContinue
 
+# P312: a ^ or a % in the path. The launchers called "%~dp0nas_common.cmd": call doubles ^ and expands % again, so
+# nas_common.cmd was "not found". Every launcher is run (the wrong-family ones stop with "run <the right file>").
+$odd = Join-Path $copyRoot "odd a^b 50% off\NAS"
+New-Item -ItemType Directory -Force $odd | Out-Null
+Copy-Item (Join-Path $dir "*") $odd
+$env:AAM_NAS_SELFTEST_NONET = "1"
+foreach ($lf in (Get-ChildItem -LiteralPath $odd -Filter "NAS - *.cmd")) {
+    $r = Run-NasFrom $odd $lf.Name "/preview LocalSubnet"
+    Check ("A path with ^ and %: nas_common.cmd starts from " + $lf.Name) ($r.Text -match '=== Prepare this PC as the NAS for AAM Backup ===' -and $r.Text -notmatch 'cannot find the path specified' -and $r.Text -notmatch 'is not recognized as an internal or external command') $r.Text
+}
+Remove-Item Env:\AAM_NAS_SELFTEST_NONET -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $env:TEMP "AAM NAS values.txt"), $tmpLog -ErrorAction SilentlyContinue
+
 $driveLetter = $dir.Substring(0, 1)
 $unc ="\\localhost\" + $driveLetter + '$' + $dir.Substring(2)
 if (Test-Path -LiteralPath (Join-Path $unc $top)) {

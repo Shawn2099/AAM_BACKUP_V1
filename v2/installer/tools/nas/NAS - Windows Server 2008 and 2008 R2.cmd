@@ -16,5 +16,7 @@ if not exist "%~dp0nas_common.cmd" (
     pause
     exit /b 1
 )
-call "%~dp0nas_common.cmd" %*
+rem The kit path is never passed through call: call doubles a caret and expands a percent sign again (P312).
+cd /d "%~dp0"
+call .\nas_common.cmd %*
 exit /b %errorlevel%
