@@ -68,3 +68,24 @@ func TestHumanDuration(t *testing.T) {
 		}
 	}
 }
+
+// The watchdog's overdue mail (SYS-03) fills last_good with a phrase about the scheduled time. It is not a last
+// good backup, so no "Last Good Backup" tile may show it; real dates still make a tile.
+func TestLastGoodTileOnlyForDates(t *testing.T) {
+	for _, c := range []struct {
+		in, want string
+		ok       bool
+	}{
+		{"14 Dec 2026 21:00", "14 Dec 2026, 21:00", true},
+		{"30 Apr 2027", "30 Apr 2027", true},
+		{"its scheduled time (14 Dec 2026 21:00 IST)", "", false},
+		{"their scheduled times (NAS: 14 Dec 2026 21:46 IST; cloud: 14 Dec 2026 21:45 IST)", "", false},
+		{"its scheduled time (its schedule could not be read)", "", false},
+		{"", "", false},
+	} {
+		got, ok := lastGoodTile(c.in)
+		if got != c.want || ok != c.ok {
+			t.Errorf("lastGoodTile(%q) = %q, %v; want %q, %v", c.in, got, ok, c.want, c.ok)
+		}
+	}
+}

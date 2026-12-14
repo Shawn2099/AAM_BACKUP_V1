@@ -374,10 +374,7 @@ func composeAlertMail(cfg *config.Config, env URLEnv, audience, kind string, cri
 	if fy != "" {
 		facts = append(facts, alertFact{"FY Folder", fy})
 	}
-	if lg := vars["last_good"]; lg != "" && !resolved {
-		if t, err := time.ParseInLocation("2 Jan 2006 15:04", lg, buildinfo.IST()); err == nil {
-			lg = t.Format("2 Jan 2006, 15:04")
-		}
+	if lg, ok := lastGoodTile(vars["last_good"]); ok && !resolved {
 		facts = append(facts, alertFact{"Last Good Backup", lg})
 	}
 	if firstReported != "" {
@@ -514,4 +511,20 @@ func eventLogForRun(runID int64, job, target, fy, st, code string) (id int, leve
 		parts = append(parts, code)
 	}
 	return id, level, strings.Join(parts, " ")
+}
+
+// lastGoodTile formats the last_good var for the "Last Good Backup" tile. Only a real date (with or without a
+// time) makes a tile: some faults fill last_good with a phrase (the watchdog's overdue mail says "its scheduled
+// time (...)"), which is the missed due time, not a last good backup, and must not appear under that label.
+func lastGoodTile(lg string) (string, bool) {
+	if lg == "" {
+		return "", false
+	}
+	if t, err := time.ParseInLocation("2 Jan 2006 15:04", lg, buildinfo.IST()); err == nil {
+		return t.Format("2 Jan 2006, 15:04"), true
+	}
+	if t, err := time.ParseInLocation("2 Jan 2006", lg, buildinfo.IST()); err == nil {
+		return t.Format("2 Jan 2006"), true
+	}
+	return "", false
 }
