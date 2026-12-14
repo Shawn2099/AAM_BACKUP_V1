@@ -78,6 +78,7 @@ set "S="
 set "F="
 set "IP="
 set "VBS=%TEMP%\aam_nas_user.vbs"
+set "CHK=%TEMP%\aam_nas_check.txt"
 set "EV=%TEMP%\aam_nas_elevate.vbs"
 set "NETVBS=%~dp0nas_net.vbs"
 set "WANTWOL=N"
@@ -491,6 +492,7 @@ goto :end
 
 :end
 del "!VBS!" >nul 2>&1
+del "!CHK!" >nul 2>&1
 >>"!LOG!" echo ---- End. Failed steps: !FAILS!
 set "RC=0"
 if not "!FAILS!"=="0" set "RC=1"
@@ -558,10 +560,14 @@ echo Type Y or N.
 goto :askyn2
 
 :checkuser
-echo(!U!| findstr /r /c:"^[A-Za-z0-9._-][A-Za-z0-9._-]*$" >nul
+rem The value is checked from a file, never through a pipe: a pipe runs its left side in a new cmd, which runs
+rem the text after a typed & (or expands a typed %%) as a command. A typed D:\Tally & Data must just be refused (P312).
+rem A findstr line with ^ in its pattern names the file as %%CHK%%: on a line with a ! the ^ would be removed.
+>"!CHK!" echo(!U!
+findstr /r /c:"^[A-Za-z0-9._-][A-Za-z0-9._-]*$" "%CHK%" >nul
 if errorlevel 1 goto :baduser
 if not "!U:~20,1!"=="" goto :baduser
-echo(!U!| findstr /r /c:"^\.*$" >nul
+findstr /r /c:"^\.*$" "%CHK%" >nul
 if not errorlevel 1 goto :baduser
 for %%r in (administrator guest system users administrators everyone defaultaccount krbtgt none) do if /i "!U!"=="%%r" (
     call :fail "The name !U! is a Windows name already. This file must not change it." "Run this file again and use another name, for example aambackup."
@@ -577,10 +583,11 @@ call :fail "The login name is not valid." "Use 1 to 20 characters: letters, digi
 exit /b 1
 
 :checkshare
-echo(!S!| findstr /r /c:"^[A-Za-z0-9._-][A-Za-z0-9._-]*[$]*$" >nul
+>"!CHK!" echo(!S!
+findstr /r /c:"^[A-Za-z0-9._-][A-Za-z0-9._-]*[$]*$" "%CHK%" >nul
 if errorlevel 1 goto :badshare
 for %%r in (ADMIN$ IPC$ PRINT$ FAX$) do if /i "!S!"=="%%r" goto :badshare
-echo(!S!| findstr /r /c:"^[A-Za-z]\$$" >nul
+findstr /r /c:"^[A-Za-z]\$$" "%CHK%" >nul
 if not errorlevel 1 goto :badshare
 exit /b 0
 :badshare
@@ -595,18 +602,19 @@ if "!F:~-1!"=="\" (
     set "F=!F:~0,-1!"
     goto :trimf
 )
-echo(!F!| findstr /r /c:"^[A-Za-z]:$" >nul
+>"!CHK!" echo(!F!
+findstr /r /c:"^[A-Za-z]:$" "%CHK%" >nul
 if not errorlevel 1 (
     call :fail "The folder is a drive root." "Use a folder on the drive, for example D:\aam_backup. Do not share a whole drive."
     exit /b 1
 )
-echo(!F!| findstr /r /c:"^[A-Za-z]:\\[-A-Za-z0-9 ._()\\]*$" >nul
+findstr /r /c:"^[A-Za-z]:\\[-A-Za-z0-9 ._()\\]*$" "%CHK%" >nul
 if errorlevel 1 goto :badfolder
 for %%v in ("%SystemRoot%" "%ProgramFiles%" "%ProgramFiles(x86)%" "%ProgramData%" "%SystemDrive%\Users") do (
     if /i "!F!"=="%%~v" goto :sysfolder
     set "VR=%%~v"
     set "VR=!VR:\=\\!"
-    echo(!F!| findstr /i /b /r /c:"!VR!\\." >nul
+    findstr /i /b /r /c:"!VR!\\." "!CHK!" >nul
     if not errorlevel 1 goto :sysfolder
 )
 exit /b 0
@@ -619,7 +627,8 @@ exit /b 1
 
 :checkip
 if /i "!IP!"=="LocalSubnet" exit /b 0
-echo(!IP!| findstr /r /c:"^[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*$" >nul
+>"!CHK!" echo(!IP!
+findstr /r /c:"^[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*$" "%CHK%" >nul
 if errorlevel 1 (
     call :fail "The IP address is not valid." "Type an IPv4 address such as 192.168.1.10, or LocalSubnet."
     exit /b 1
@@ -913,4 +922,5 @@ if "!VDIR!"=="!TOPDIR!" (
     call :say "Copy it back to the NAS folder of the kit."
 )
 call :say "Bring AAM NAS values.txt back to the kit folder on the main server, in the NAS folder."
+call :say "Drag it with the mouse. Do not use Copy and Paste: AAM Cloud Setup may have the app password on the clipboard."
 exit /b 0

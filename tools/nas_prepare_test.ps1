@@ -104,6 +104,7 @@ foreach ($lab in @("Firm Name", "Cloud Storage Name", "Folder In The Cloud Stora
 Check "Two optional questions are asked with the planned words" ($common.Contains("Will AAM Backup turn this NAS on by itself?") -and $common.Contains("Will AAM Backup shut this NAS down after its backup?")) ""
 Check "Both optional questions default to N" ($common -match 'turn this NAS on by itself\?" N' -and $common -match 'shut this NAS down after its backup\?" N') ""
 Check "Value block title" ($common.Contains("=== Type these in the AAM Backup installer ===")) ""
+Check "The values file is dragged back, never copied (Cloud Setup may hold the app password on the clipboard)" ($common.Contains('call :say "Drag it with the mouse. Do not use Copy and Paste: AAM Cloud Setup may have the app password on the clipboard."')) ""
 Check "Password never written to the values file or the console (only the note 'type the password you chose')" (([regex]::Matches($common, '(?i)call :out ".*password[^"]*"') | Where-Object { $_.Value -notmatch 'type the password you chose. It is not saved here' }).Count -eq 0) ""
 Check "Remote shutdown grants only SeRemoteShutdownPrivilege (no other right in the INF)" ((([regex]::Matches($vtext, '(?i)Se\w+Privilege|Se\w+Right')) | ForEach-Object { $_.Value.ToLower() } | Select-Object -Unique) -join "," -eq "seremoteshutdownprivilege") ""
 Check "Remote shutdown never adds the user to Administrators" (-not ($common -match '(?i)localgroup\s+"?administrators"?\s+.*\/add')) ""
@@ -141,7 +142,15 @@ $bad = @(
     @("a drive root", 'aambackup aam_backup D:\ LocalSubnet', "drive root"),
     @("a system folder", 'aambackup aam_backup C:\Windows\x LocalSubnet', "system folder"),
     @("a relative folder", 'aambackup aam_backup backup LocalSubnet', "folder path is not valid"),
-    @("a bad IP address", 'aambackup aam_backup D:\aam_backup 1.2.3', "IP address is not valid")
+    @("a bad IP address", 'aambackup aam_backup D:\aam_backup 1.2.3', "IP address is not valid"),
+    @("an IP address with a space after it", 'aambackup aam_backup D:\aam_backup "10.0.0.5 "', "IP address is not valid"),
+    # P312: the checks once piped the value (echo !F!| findstr). The pipe ran the text after & as a command, and the
+    # output of that command was checked instead, so these passed.
+    @("a name with & (the text after & is not run)", '"a&echo aambackup" aam_backup D:\aam_backup LocalSubnet', "login name is not valid"),
+    @("a share name with &", 'aambackup "s&echo aam_backup" D:\aam_backup LocalSubnet', "share name is not valid"),
+    @("a folder with &", 'aambackup aam_backup "D:\Tally&echo D:\aam_backup" LocalSubnet', "folder path is not valid"),
+    # A % in a typed value cannot be tested here: /selftest takes its values as arguments, and cmd expands % in them.
+    @("an IP address with &", 'aambackup aam_backup D:\aam_backup "10.0.0.5&echo 10.0.0.6"', "IP address is not valid")
 )
 foreach ($b in $bad) {
     $r = Run-Nas $top ($b[1] + ' "' + $log + '"')
