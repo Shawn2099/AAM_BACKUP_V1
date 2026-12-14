@@ -12,10 +12,11 @@ import (
 
 // The order of the list.
 const (
-	rankFailure  = iota // a backup problem, and a prompt that only support can end
-	rankDecision        // a prompt with a button
-	rankNote            // a warning, and the open-file note (P7)
-	rankApproved        // approved already (P2b): nothing is left to do
+	rankFailure   = iota // a backup problem, and a prompt that only support can end
+	rankDecision         // a prompt with a button
+	rankAttention        // an ACTION prompt the person ends without a button: files skipped for 3 nights (LCK-01)
+	rankNote             // a warning or information item (an ACTION incident is never a note)
+	rankApproved         // approved already (P2b): nothing is left to do
 )
 
 // actionItem is one item of the list. Exactly one of Prompt and Problem is set.
@@ -45,6 +46,8 @@ func actionList(prompts []promptView, problems []problemView, open string) []act
 			it.rank, it.Chip, it.Tag = rankDecision, "warn", "Your Decision"
 		case p.Note:
 			it.rank, it.Chip, it.Tag = rankNote, "warn", "Note"
+		case p.Attention:
+			it.rank, it.Chip, it.Tag = rankAttention, "bad", "Needs Action"
 		default:
 			it.rank, it.Chip, it.Tag = rankFailure, "bad", "Problem"
 		}

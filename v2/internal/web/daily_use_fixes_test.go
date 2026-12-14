@@ -293,3 +293,51 @@ func TestDailyUse_B13_MarkerOnlyForAdmin(t *testing.T) {
 		}
 	}
 }
+
+// AAM-LCK-01 is an ACTION fault (the person must close the program): its card says "Needs Your Action" and its
+// one-line row is a red "Needs Action" chip (the word of the card in P287 (8)) (P287 (8)). Only a warning or information item
+// says the amber "Note" (release review 2026-12-14).
+func TestLockedPromptNoteFollowsIncidentKind(t *testing.T) {
+	act := lockedPrompts(PromptInput{}, store.Incident{FaultCode: faults.CodeLCK01, Kind: "ACTION", Target: "nas"})[0]
+	warn := lockedPrompts(PromptInput{}, store.Incident{FaultCode: faults.CodeLCK01, Kind: "WARNING", Target: "nas"})[0]
+	if act.Note || !warn.Note {
+		t.Fatalf("Note: ACTION %v (want false), WARNING %v (want true)", act.Note, warn.Note)
+	}
+	views := promptViews([]Prompt{act, warn})
+	items := actionList(views, []problemView{{Key: "w", Tone: "warn"}}, "")
+	tags := map[string]string{}
+	for _, it := range items {
+		tags[it.Key] = it.Chip + " " + it.Tag
+	}
+	if got := tags[views[0].Key]; got != "bad Needs Action" {
+		t.Errorf("ACTION LCK-01 row = %q, want bad Needs Action", got)
+	}
+	if got := tags["w"]; got != "warn Note" {
+		t.Errorf("warning problem row = %q, want warn Note", got)
+	}
+	b, err := os.ReadFile(filepath.Join("testdata", "dashboard", "d13_files_skipped.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), `aria-hidden="true">Note</p>`) {
+		t.Error("d13: the LCK-01 card must not carry the Note eyebrow")
+	}
+}
+
+// The card of an open problem follows the same rule: a warning or information incident says "Note", an ACTION
+// incident that is the only item says "Needs Your Action".
+func TestProblemCardEyebrowFollowsKind(t *testing.T) {
+	for _, c := range []struct{ tone, want, not string }{
+		{"warn", `aria-hidden="true">Note</p>`, "Needs Your Action</p>"},
+		{"bad", `aria-hidden="true">Needs Your Action</p>`, ">Note</p>"},
+	} {
+		page := statusPage{Actions: actionList(nil, []problemView{{Key: "k", Title: "T", Tone: c.tone}}, "")}
+		b, err := renderPage("status", page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s := string(b); !strings.Contains(s, c.want) || strings.Contains(s, c.not) {
+			t.Errorf("tone %s: want %q and not %q", c.tone, c.want, c.not)
+		}
+	}
+}

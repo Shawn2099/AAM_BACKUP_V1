@@ -182,7 +182,7 @@ func dsStates() []dsState {
 		{name: "d12_whole_folder", mode: "whole_drive", headline: headSafeTwo, want: []string{"Whole Folder", "dash-n1"},
 			seed: func(d dsEnv) { d.good(3, 1, []string{""}, both...) }},
 		{name: "d13_files_skipped", headline: headSomeNot, want: []string{"Needs Action", "Some Files Skipped",
-		"could not read the files in the list below on 3 or more nights in a row", "Files were skipped on 3 or more nights in a row.", `>Note<`}, seed: func(d dsEnv) {
+			"could not read the files in the list below on 3 or more nights in a row", "Files were skipped on 3 or more nights in a row.", `<p class="dash-eyebrow" aria-hidden="true">Needs Your Action</p>`}, seed: func(d dsEnv) {
 			d.good(3, 2, y, both...)
 			d.good(1, 1, y, "cloud")
 			d.run("nas", "FY26-27", "SKIPPED_FILES", "", "", d.at(1, 20), `{"locked_count":2,"locked_paths":["D:\\Accounts\\FY26-27\\books.dat","D:\\Accounts\\FY26-27\\tally.tsf"]}`)
@@ -218,7 +218,7 @@ func dsStates() []dsState {
 					`{"free":"2.0 GiB","needed":"5.0 GiB","fy":"FY26-27"}`)
 			}},
 		{name: "d20_check_differences", headline: headAttention, want: []string{"Needs Attention", "Last good backup",
-		"Copied. The daily check found differences. The weekly check corrects them."}, seed: func(d dsEnv) {
+			"Copied. The daily check found differences. The weekly check corrects them."}, seed: func(d dsEnv) {
 			d.good(3, 2, y, both...)
 			d.good(1, 1, y, "cloud")
 			d.run("nas", "FY26-27", "CHECK_FAILED", "differences", "", d.at(1, 20), "")

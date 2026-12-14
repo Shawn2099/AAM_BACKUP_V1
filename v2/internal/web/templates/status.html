@@ -54,7 +54,7 @@
 {{end}}<div class="dash-act-foot dash-code">{{if not .Done}}<span>{{if .Buttons}}Not sure? Do not press the button. {{else}}Need help? {{end}}Contact Support.</span>{{if .Code}} <span>Fault Code {{.Code}}</span>{{end}}{{end}}<form method="post" action="/actions/close" class="inline dash-close"><input type="hidden" name="key" value="{{.Key}}"><button type="submit" class="btn-secondary">Close</button></form></div>
 </article>
 {{end}}{{with .Problem}}<article id="open-item" class="card dash-problem dash-tone-{{.Tone}}">
-<div class="dash-act-head">{{if eq (len $.Actions) 1}}<p class="dash-eyebrow" aria-hidden="true">Needs Your Action</p>{{end}}{{if .Scope}}<p class="dash-scope">{{.Scope}}</p>{{end}}</div>
+<div class="dash-act-head">{{if eq .Tone "warn"}}<p class="dash-eyebrow" aria-hidden="true">Note</p>{{else if eq (len $.Actions) 1}}<p class="dash-eyebrow" aria-hidden="true">Needs Your Action</p>{{end}}{{if .Scope}}<p class="dash-scope">{{.Scope}}</p>{{end}}</div>
 <h3>{{.Title}}</h3>
 {{if or .What .Risk}}<div class="dash-pair">
 {{if .What}}<p class="dash-box"><strong>What Happened:</strong> {{.What}}</p>

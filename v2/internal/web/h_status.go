@@ -69,19 +69,20 @@ type statusPage struct {
 
 // promptView is a Prompt with its buttons as form values (17 s6.7.3).
 type promptView struct {
-	Heading string
-	Scope   string
-	What    string
-	Risk    string
-	Lines   []string
-	Steps   []string
-	Buttons []buttonView
-	Support []string // "For Support" lines: shown to the Admin only
-	Code    string // the fault code of the prompt, or ""
-	Done    bool   // the person approved it already (P2b): nothing is left to do
-	Key     string // names the item in /status?open=
-	Target  string
-	Note    bool // the open-file note (P7): information only
+	Heading   string
+	Scope     string
+	What      string
+	Risk      string
+	Lines     []string
+	Steps     []string
+	Buttons   []buttonView
+	Support   []string // "For Support" lines: shown to the Admin only
+	Code      string   // the fault code of the prompt, or ""
+	Done      bool     // the person approved it already (P2b): nothing is left to do
+	Key       string   // names the item in /status?open=
+	Target    string
+	Note      bool // a warning or information prompt (Prompt.Note): "Note", not "Needs Your Action"
+	Attention bool // an ACTION prompt with no button (LCK-01): a red "Needs Action" row, listed after the decisions
 }
 
 // buttonView is one form button; every value is a string so the template only prints it.
@@ -389,7 +390,10 @@ func promptViews(prompts []Prompt) []promptView {
 			Done:    p.Code == "P2b",
 			Target:  p.Target,
 			Key:     strings.ToLower(p.Code + "-" + p.Target + "-" + p.FY),
-			Note:    p.Code == "P7",
+			Note:    p.Note,
+			// The skipped-files prompt keeps its place in the list (after failures and decisions); only its
+			// words follow the kind.
+			Attention: p.Code == "P7" && !p.Note,
 		}
 		for _, b := range p.Buttons {
 			pv.Buttons = append(pv.Buttons, buttonView{

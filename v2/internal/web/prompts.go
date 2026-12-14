@@ -41,11 +41,14 @@ type Prompt struct {
 	// SupportLines are facts only the Admin and support read (the marker of a destination): the dashboard puts
 	// them in a "For Support" fold-out that a User does not get (B-13).
 	SupportLines []string
-	Steps   []string // faults.Render steps
-	Buttons []Button
-	Fault   string // the fault code that What and Risk come from
-	What    string // What Happened
-	Risk    string // Is Your Data At Risk?
+	Steps        []string // faults.Render steps
+	Buttons      []Button
+	Fault        string // the fault code that What and Risk come from
+	What         string // What Happened
+	Risk         string // Is Your Data At Risk?
+	// Note: the prompt is a warning or information, not a problem the person must act on. The dashboard then
+	// says "Note" (amber); an ACTION incident says "Needs Your Action" like every other problem (P287 (8)).
+	Note bool
 }
 
 // PromptInput is the snapshot the prompts are built from.
@@ -260,10 +263,11 @@ func changedPrompts(in PromptInput, inc store.Incident, prev fy.FY) []Prompt {
 	return nil
 }
 
-// lockedPrompts is P7: an open file that a program keeps open (info only).
+// lockedPrompts is P7: files that a program kept open on 3 or more nights (AAM-LCK-01). The person must close
+// the program, so it is a note only when the incident is not of kind ACTION.
 func lockedPrompts(in PromptInput, inc store.Incident) []Prompt {
 	p := Prompt{
-		Code: "P7", Target: inc.Target, FY: inc.FY, Heading: faultTitle(inc.FaultCode),
+		Code: "P7", Target: inc.Target, FY: inc.FY, Heading: faultTitle(inc.FaultCode), Note: inc.Kind != "ACTION",
 		Steps: []string{"Close the program that has this file open (for example Tally or Excel) before you leave the office. AAM Backup copies the file in the next backup."},
 	}
 	v := incidentVars(in, inc)
