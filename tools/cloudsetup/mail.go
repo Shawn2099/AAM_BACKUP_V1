@@ -321,7 +321,7 @@ func MailSummaryLines(m MailResult) string {
 		return ""
 	}
 	if m.Skipped {
-		return "\r\nE-mail account: skipped (type the account in the installer).\r\n"
+		return "\r\nEmail Account: skipped (type the account in the installer).\r\n"
 	}
 	st := "test FAILED"
 	if m.Passed {
@@ -331,5 +331,6 @@ func MailSummaryLines(m MailResult) string {
 	if m.Separate {
 		kind = "a separate sender Gmail"
 	}
-	return fmt.Sprintf("\r\nE-mail account: %s (%s), %s, test mail sent to %s.\r\nThe app password is NOT saved. Type it in the installer (Email Account page).\r\n", m.Account, kind, st, m.TestTo)
+	// The labels are the installer box labels (FIELD_NAMES.md).
+	return fmt.Sprintf("\r\nEmail Account: %s (%s), %s.\r\nAlerts Go To: %s (the test mail went there).\r\nApp Password: NOT saved. Paste or type it in the installer (Email Account page).\r\n", m.Account, kind, st, m.TestTo)
 }

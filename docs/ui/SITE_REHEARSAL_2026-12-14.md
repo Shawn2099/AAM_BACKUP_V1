@@ -75,7 +75,11 @@ Every label reads well. Nothing is cut off after fix 1. The Cloud Key File box s
 
 ## Cross-check of labels
 
-Installer box (without the hint in brackets) = values-file label = Cloud Setup screen and summary (`InstallerValues`) = NAS file screen block = FIELD_NAMES.md = START HERE.html table (made from FIELD_NAMES.md by build_kit). All identical: Firm Name, Cloud Storage Name, Folder In The Cloud Storage, Cloud Key File, Email Service, Email Server Name, Email Port, Email Account, App Password, Sender Address, Alerts Go To, Reports Go To, NAS Path, NAS User, NAS Password, NAS MAC Address, NAS Broadcast Address. `tools/nas_prepare_test.ps1` checks this by machine (181 pass, 2 skipped for administrator).
+Installer box (without the hint in brackets) = values-file label = FIELD_NAMES.md = START HERE.html table (made from FIELD_NAMES.md by build_kit), for all of: Firm Name, Cloud Storage Name, Folder In The Cloud Storage, Cloud Key File, Email Service, Email Server Name, Email Port, Email Account, App Password, Sender Address, Alerts Go To, Reports Go To, NAS Path, NAS User, NAS Password, NAS MAC Address, NAS Broadcast Address.
+
+- Cloud Setup screen: READY block (`InstallerValues`): Cloud Storage Name, Folder In The Cloud Storage, Cloud Key File (full path). Mail step: Email Server page, Email Account, App Password, Sender Address (leave empty), Alerts Go To: identical. Cloud Setup never writes Reports Go To.
+- Cloud Setup summary file: the same READY block. Its mail lines said "E-mail account: ..., test mail sent to ..."; fixed to `Email Account:`, `Alerts Go To:` and `App Password: NOT saved`.
+- NAS file screen block: identical to its values file (NAS Path, NAS User, NAS Password, NAS Turns On By Itself, NAS MAC Address, NAS Broadcast Address, NAS IP Address, NAS Shuts Down After Backup). `tools/nas_prepare_test.ps1` checks this by machine (181 pass, 2 skipped for administrator).
 Known, documented difference (not renamed): the values line `NAS Shuts Down After Backup` fills the tick box `Shut The NAS Down After Its Backup`; `NAS Turns On By Itself` has no box (it decides whether the wake boxes are filled); `NAS IP Address` has no box (information only). FIELD_NAMES.md and the NAS screen say so.
 
 ## Product check: the product works without the kit files
@@ -90,7 +94,26 @@ New test `TestSiteFlowKitFilesNotNeededAfterInstall` (v2/internal/setup/site_flo
 3. **Only the JSON: contradicting note** and no hint where the cloud storage name is. Fixed (case c).
 4. Not a bug: NAS values made on the main server itself are refused on the NAS page ("This path is on the main server. The backup must go to a different computer."). The real NAS is another PC, so the screenshots use `NAS-PC`.
 5. **Cloud Setup final screen**: new line `If you install on another PC: copy BOTH <key>.json and AAM Cloud values.txt into the AAM Support Kit folder on the main server.` When the output folder is not the kit folder (fallback `Desktop\AAM Kit Output`), it names both files and says to copy them next to `3 - Install AAM Backup.cmd`; it no longer claims they are next to the installer.
-6. Reviewer items in the same batch: CLEAN UP.cmd hardened (refuses UNC and mapped drives, `pushd`, full-path deletes, checks each delete, counts, `Nothing was found`, also deletes `*-aam-setup-summary.txt`; new test `tools/support_kit/cleanup_test.ps1`, 7 pass); pen-drive wording: the backup key copy lives in `AAM Keys (keep safe)` outside the kit, in every text; clipboard calls locked to one OS thread and the sequence number checked again after OpenClipboard; SIGTERM (console closed) clears the clipboard; `*-aam-setup-summary.txt` in .gitignore and in the kit stray-file checks; equal NAS file times do not say "newer"; a live mapped-drive case in `tools/nas_prepare_test.ps1` (passed with `R:`).
+6. Cloud Setup summary mail lines used other words than the installer ("E-mail account", "test mail sent to"): fixed.
+7. Reviewer items in the same batch: CLEAN UP.cmd hardened (refuses UNC and mapped drives, `pushd`, full-path deletes, checks each delete, counts, `Nothing was found`, also deletes `*-aam-setup-summary.txt`; new test `tools/support_kit/cleanup_test.ps1`, 8 pass); pen-drive wording: the backup key copy lives in `AAM Keys (keep safe)` outside the kit, in every text; clipboard calls locked to one OS thread and the sequence number checked again after OpenClipboard; SIGTERM (console closed) cancels the wait and clears the clipboard (by code reading: `WaitAndClearClipboard` selects on the context; not tested live); `*-aam-setup-summary.txt` in .gitignore and in the kit stray-file checks; equal NAS file times do not say "newer"; a live mapped-drive case in `tools/nas_prepare_test.ps1` (passed with `R:`).
+
+## How to run it again
+
+1. `tools\build.ps1 -Version <v>`; ISCC `/DPrefillTest=1 /DMyAppVersion=<v> /DDistDir=<repo>\dist /O%TEMP%\aam_reh /FAAMBackupSetup-<v>`.
+2. `tools\support_kit\build_kit.ps1 -Version <v> -SetupExe %TEMP%\aam_reh\AAMBackupSetup-<v>.exe -OAuthClient <dummy JSON in TEMP> -OutRoot %TEMP%\aam_reh\out -NoZip`.
+3. Cloud values: in `tools\cloudsetup`, `AAM_REHEARSAL_OUT=%TEMP%\aam_reh\src` and `go test -run TestRehearsalValuesFile -v .`
+4. NAS values: `"NAS - Windows 10 and 11.cmd" /preview LocalSubnet "<folder in TEMP>\NAS Prepare.log"` (with `AAM_NAS_SELFTEST_WOL=Y` and `AAM_NAS_SELFTEST_SHUT=Y`); the values file is next to the log.
+5. `tools\site_rehearsal\rehearse_prefill.ps1 -NasValues <that file> [-Version <v>]`: the scenario dumps.
+6. `tools\site_rehearsal\installer_screenshots.ps1 -Kit <a case folder whose NAS values name another PC> -OutDir <folder>`.
+7. Tests: `tools\installer_prefill_test.ps1`, `tools\support_kit\cleanup_test.ps1 -Kit <kit>`, `tools\nas_prepare_test.ps1`, `go test .` in tools\cloudsetup, `tools\ci.ps1`.
+
+## Test results (this run)
+
+- `tools\installer_prefill_test.ps1`: 33 pass (both ISCC compiles: PrefillTest and release).
+- `tools\support_kit\cleanup_test.ps1`: 8 pass (including a UNC start and a live mapped-drive start).
+- `tools\nas_prepare_test.ps1`: 181 pass, 0 fail, 2 skipped (administrator only); the new mapped-drive case passed live with `R:`.
+- `tools\cloudsetup`: `go vet`, `go test` pass.
+- `tools\ci.ps1` (vet, livebox vet, all v2 tests, govulncheck): passed.
 
 ## Only provable live
 

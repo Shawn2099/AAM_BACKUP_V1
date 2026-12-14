@@ -46,5 +46,18 @@ if (Test-Path -LiteralPath "$unc\CLEAN UP.cmd") {
     Check "A start from a network share stops (exit 3) and deletes nothing" ($r.Code -eq 3 -and (Test-Path -LiteralPath "$k\AAM Cloud values.txt")) $r.Text
 } else { "SKIP  UNC start: the admin share cannot be read as this user" }
 
+# A start from a mapped network drive (a free letter mapped to the admin share of this drive), removed after.
+$used = @(Get-PSDrive -PSProvider FileSystem | ForEach-Object { $_.Name.ToUpper() })
+$free = @('R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y') | Where-Object { $used -notcontains $_ } | Select-Object -First 1
+$mapped = $false
+if ($free) { $null = & net use "${free}:" ("\\localhost\" + $k.Substring(0, 1) + '$') 2>&1; $mapped = ($LASTEXITCODE -eq 0) }
+if ($mapped) {
+    try {
+        W "$k\AAM Cloud values.txt"
+        $r = Run ("${free}:" + $k.Substring(2)) "Y"
+        Check "A start from a mapped network drive stops (exit 3) and deletes nothing" ($r.Code -eq 3 -and (Test-Path -LiteralPath "$k\AAM Cloud values.txt")) $r.Text
+    } finally { $null = & net use "${free}:" /delete /y 2>&1 }
+} else { "SKIP  mapped drive: net use of the admin share failed or no free letter" }
+
 Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
 if ($fail) { "FAILED: $fail"; exit 1 } else { "All CLEAN UP checks passed."; exit 0 }
