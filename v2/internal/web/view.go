@@ -423,8 +423,8 @@ func applyIncidents(colour Colour, target, rowFY string, incs []store.Incident, 
 		case "ACTION":
 			if faults.IsNotice(inc.FaultCode) {
 				// A notice about a backup that copied (CHK-01: the weekly check corrects it; DEL-01: deletions
-				// applied as designed; SRC-05: the backup continued): amber, so the destination still counts
-				// as getting the new files (P306).
+				// applied as designed): amber, so the destination still counts as getting the new files (P306).
+				// SRC-05 is not a notice and stays red (P307).
 				colour = worseColour(colour, ColourAmber)
 				continue
 			}

@@ -219,6 +219,11 @@ const (
 	// leaves the pass time to save its state and send a mail. The 2026-12-14 open used up the whole pass, and the
 	// alert mail after it failed with the same expired deadline.
 	DBOpenLimit = 90 * time.Second
+	// DeliverReserve is the end of the pass that the database part (open, closing, morning check) never uses: the
+	// alerts and the state save always have it, also when every database read hangs on a slow disk. Without it a
+	// slow read after a fast open used up the pass, and the SYS11 mail of the third timeout failed on the same
+	// expired deadline. It is at most a quarter of the pass (a shorter MaxRuntime in tests).
+	DeliverReserve = 45 * time.Second
 )
 
 // DBTimeoutAlert records one pass whose database did not answer in time and reports whether SYS11 is alerted

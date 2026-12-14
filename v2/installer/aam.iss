@@ -112,6 +112,11 @@ Source: "{#DistDir}\THIRD_PARTY_LICENSES.txt"; DestDir: "{tmp}\aam-newbin"; Flag
 Source: "{#DistDir}\aam.exe"; Flags: dontcopy
 Source: "{#RcloneExe}"; Flags: dontcopy
 
+[InstallDelete]
+; 2.1.1 and older shipped the NAS helper as one PowerShell script. 2.1.2 replaces it with the batch files in
+; {app}\tools\nas (P301). An upgrade removes the old script, so nobody copies an old helper to the NAS.
+Type: files; Name: "{app}\tools\nas_prepare_windows.ps1"
+
 [Icons]
 Name: "{group}\Restore AAM Backup"; Filename: "{app}\{#MyAppExeName}"; Parameters: "restore"
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
