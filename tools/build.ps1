@@ -19,7 +19,8 @@ $hash = (Get-FileHash $rclone -Algorithm SHA256).Hash
 # Version stamp, taken before the licence file is regenerated (it is tracked): short commit, "-dirty" when the
 # worktree has changes, and the commit date. `aam version` prints both.
 $commit = (git -C $root rev-parse --short HEAD).Trim()
-if (git -C $root status --porcelain) { $commit += "-dirty" }
+# Untracked files do not change the build (tracked sources only), so they do not make it "dirty".
+if (git -C $root status --porcelain --untracked-files=no) { $commit += "-dirty" }
 $buildDate = (git -C $root log -1 --format=%cI).Trim()
 
 # Generate THIRD_PARTY_LICENSES.txt

@@ -102,14 +102,16 @@ Script and screens: scratchpad `release_review/rr.py`, `release_review/shots/` (
 - Admin: Settings save without change ("There is no change to save."); save with an empty Firm Name ("AAM Backup saved nothing", Look At These Settings, field error); Users add (done line names the user).
 - User: `/settings`, `/users`, `/audit` give 403.
 
-## Shoulds (not blocking)
+## Shoulds (not blocking) and their state
 
-1. Log key `event` renamed to `step` in `runner` `logFinish`: anything on the trial box that greps the app log for `event=` on that line must change.
-2. M1 fix: `isCrash` skips every removal error on a crash file, not only "held open" (for example an ACL denial). Later, limit the skip to the sharing violation.
-3. Stop path: `db.Running(context.Background())` after the stop budget. It uses the WAL read pool (busy_timeout 10 s), so a writer does not block it, but a short timeout context is better.
-4. `userNotice` reflects the `name` query value on the Users page (escaped, at most 40 runes, Admin only): low content spoofing.
-5. Support bundle: trace tails are included even when `noFileNames` is set (the trace holds read_path roots only).
-6. Devanagari prints as "?" in the PDF (built-in Helvetica; accepted).
-7. An empty period with no runs shows "No night due" cells (artificial case).
-8. 1.76.0 is left in code comments and `docs/experiments` scripts.
-9. `origin/main` has no `v2/`, so it cannot be a diff baseline; use `30a759f3`.
+1. Log key `event` -> `step` in `runner` `logFinish`: FIXED/no consumer. No script, tool, sim, harness or doc reads the old values (grep of the step names). The line keeps one `event` key (`run_end`); the step is in `step`. Test `TestLogFinishHasOneEventKey`.
+2. Crash-file purge: FIXED. Only the Windows sharing violation is skipped (`winsys.IsFileInUse`, `errors.Is` with `ERROR_SHARING_VIOLATION`); every other error is returned. Tests `TestSkipCrashErr`, `TestIsFileInUse` (real open file), `TestPurgeOpenCrashFileIsNotAnError`.
+3. Stop path `db.Running`: FIXED. 5 s timeout context (`runningRowsAttrs`). Test `TestRunningRowsAttrsIsBounded`.
+4. Users page `name` echo: FIXED. The name is shown only when a user of that name exists (removed users included). Test `TestUsersNoticeOnlyKnownNames`.
+5. Support bundle trace tails with `noFileNames`: FIXED. Every `*path*` field is redacted to `<redacted>`; a line that is not whole JSON is dropped. Test `TestTraceTailRedactsPathsWithNoFileNames`.
+6. Devanagari prints as "?" in the PDF: SKIPPED, known limit (built-in Helvetica).
+7. Empty period shows "No night due" cells: SKIPPED, known limit (artificial case).
+8. 1.76.0 in comments: FIXED for comments that describe current behaviour or the gated real-rclone tests. Left as 1.76.0: recorded evidence (real-log fixtures and their comments, `docs/experiments`, archives), and version-string test data.
+9. `origin/main` has no `v2/`: note only; use `30a759f3` as baseline.
+
+Also: `tools/build.ps1` decided "-dirty" with `git status --porcelain`, which counts untracked files. It now uses `--untracked-files=no`, so the known untracked audit and stitch folders do not stamp the build.
