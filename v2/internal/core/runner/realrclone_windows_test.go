@@ -2,7 +2,7 @@
 
 package runner_test
 
-// The run pipeline with the real rclone 1.76.0 (gated: AAM_TEST_RCLONE=<path to rclone.exe>). Both destinations
+// The run pipeline with the real rclone 1.76.1 (gated: AAM_TEST_RCLONE=<path to rclone.exe>). Both destinations
 // are local folders: the NAS stand-in is a folder used with --backup-dir, the bucket stand-in is a folder used
 // with the cloud flags (rclone ignores the gcs flags on a local path). Real VSS needs administrator rights, so the
 // snapshot is a stand-in that copies the source to a folder at acquire time: the run must read that copy, and a

@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Snapshot names (pipeline_real_vss_trialbox experiment, case 6c): rclone 1.76.0 cannot list the root of a
+// Snapshot names (pipeline_real_vss_trialbox experiment, case 6c): rclone 1.76.1 cannot list the root of a
 // snapshot device path (\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopyN\ gives "directory not found" in
 // every spelling), while it lists \\?\<name>\ when <name> is a DOS device name whose target is the snapshot
 // device. So each snapshot this program makes gets one drive-less DOS device name, AAMSNAP_<GUID>, derived

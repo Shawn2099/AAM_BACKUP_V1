@@ -2,7 +2,7 @@
 
 package runner_test
 
-// Long paths end to end with the real rclone 1.76.0 (gated: AAM_TEST_RCLONE=<path to rclone.exe>).
+// Long paths end to end with the real rclone 1.76.1 (gated: AAM_TEST_RCLONE=<path to rclone.exe>).
 // Write-up: docs/experiments/2026-12-04_long_paths.md.
 //
 // The client's folders reach 202 characters and 14 levels, and a file name on top can pass 260

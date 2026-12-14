@@ -208,7 +208,7 @@ func BuildProbe(k Kind, root, runDir string) ([]string, error) {
 		return nil, fmt.Errorf("%w: empty root", ErrBadArgs)
 	}
 	if k == KindSMB && isUNCShareRoot(root) {
-		// rclone v1.76.0 lsjson hangs on a bare \\host\share UNC root without a trailing backslash.
+		// rclone v1.76.1 lsjson hangs on a bare \\host\share UNC root without a trailing backslash.
 		root += `\`
 	}
 	args := []string{"lsjson", root, "--max-depth", "1", "--no-mimetype"}

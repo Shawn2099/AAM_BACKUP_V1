@@ -2,7 +2,7 @@
 
 package runner_test
 
-// Production review 1 with the real rclone 1.76.0 (gated: AAM_TEST_RCLONE=<path to rclone.exe>).
+// Production review 1 with the real rclone 1.76.1 (gated: AAM_TEST_RCLONE=<path to rclone.exe>).
 //
 // Run: AAM_TEST_RCLONE=...\rclone.exe go test ./internal/core/runner/ -run TestRealRclone_R1 -v
 

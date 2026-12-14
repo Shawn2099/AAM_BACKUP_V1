@@ -213,7 +213,7 @@ func (s *SMB) Kind() string { return "smb" }
 func (s *SMB) Root() string { return s.root }
 
 // Remote returns Root() + `\` + p.FY, or Root() when p.FY is empty (spec 03 s13.1). A bare share
-// root (\\host\share) gets a trailing backslash: rclone v1.76.0 on Windows hangs on the bare UNC
+// root (\\host\share) gets a trailing backslash: rclone v1.76.1 on Windows hangs on the bare UNC
 // share root (lsjson prints "[" and never returns) while \\host\share\ lists normally. Folder
 // roots are left as they are.
 func (s *SMB) Remote(p target.Pass) string {

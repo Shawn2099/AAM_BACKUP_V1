@@ -26,7 +26,7 @@ func lockExclusive(t *testing.T, path string) func() {
 	return func() { _ = syscall.CloseHandle(h) }
 }
 
-// TestINTVER001_RealRcloneExclusivelyLockedSourceFile runs the real rclone v1.76.0 (local to local, two-way)
+// TestINTVER001_RealRcloneExclusivelyLockedSourceFile runs the real rclone v1.76.1 (local to local, two-way)
 // while b.txt in the source is held with an exclusive Windows lock. Source a.txt and b.txt and destination
 // a.txt and b.txt are identical in content, so the only difference rclone can report is the unreadable
 // source file, which must come out as a '!' entry (error reading). Spec 13 s6.5 / VER-070: a '!' is never
@@ -45,7 +45,7 @@ func lockExclusive(t *testing.T, path string) func() {
 //
 // So the '!' symbol is real for an exclusively locked source file, with exit 1 (not 2).
 //
-// Gated by AAM_TEST_RCLONE (path to rclone.exe v1.76.0).
+// Gated by AAM_TEST_RCLONE (path to rclone.exe v1.76.1).
 func TestINTVER001_RealRcloneExclusivelyLockedSourceFile(t *testing.T) {
 	exe := os.Getenv("AAM_TEST_RCLONE")
 	if exe == "" {

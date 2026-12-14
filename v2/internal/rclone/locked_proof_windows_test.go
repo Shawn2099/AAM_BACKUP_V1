@@ -2,7 +2,7 @@
 
 package rclone_test
 
-// End-to-end proof of P70 with the real rclone v1.76.0: a source file that cannot be read during a run is
+// End-to-end proof of P70 with the real rclone v1.76.1: a source file that cannot be read during a run is
 // skipped and named, everything else (other edits, new files, deletions) goes on as normal, and the pass ends
 // SKIPPED_FILES. The pass is composed from the product's own pieces in the order the runner uses them
 // (core/runner pipeline_pass.go S7a-S7c): BuildTransfer, Tool.Run, ParseRunEvidence, ClassifyDetailed, the
@@ -10,7 +10,7 @@ package rclone_test
 // ClassifyPass. Only the destination is a local folder (the NAS flag set keeps old versions in a local folder,
 // the cloud flag set is used as is). The source is the live drive: no snapshot, so SnapshotInUse is false.
 //
-// Gated by AAM_TEST_RCLONE (path to rclone.exe v1.76.0). Temp folders only.
+// Gated by AAM_TEST_RCLONE (path to rclone.exe v1.76.1). Temp folders only.
 //
 // No ACL-deny case: the service enables SeBackupPrivilege and the rclone it starts inherits it, so a deny cannot
 // stop the backup reader (F6, docs/reviews/2026-12-04_L20_stage1_triage.md). A denied file is backed up.

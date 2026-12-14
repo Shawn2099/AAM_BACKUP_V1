@@ -301,7 +301,7 @@ func (m *Manager) acquire(ctx context.Context, src string, runID *int64) (*Lease
 }
 
 // readPath checks the source is on the snapshot's volume, then names the snapshot and returns the source
-// read through that name. rclone 1.76.0 cannot list the root of \\?\GLOBALROOT\Device\...\ but lists
+// read through that name. rclone 1.76.1 cannot list the root of \\?\GLOBALROOT\Device\...\ but lists
 // \\?\AAMSNAP_<GUID>\ (experiment 2026-12-03, case 6c), so a whole-drive source and a folder source are
 // read the same way. The ID is already in the ledger, so cleanup can always remove the name.
 func (m *Manager) readPath(snap winsys.Snapshot, vi winsys.VolumeInfo) (string, error) {

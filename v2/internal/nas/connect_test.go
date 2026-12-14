@@ -464,7 +464,7 @@ func TestINT_NAS_002_SessionInheritedByRclone(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	// The product passes Remote (not Root) to rclone; for a bare share root that carries the
-	// trailing backslash rclone 1.76.0 needs on Windows.
+	// trailing backslash rclone 1.76.1 needs on Windows.
 	remote := s.Remote(target.Pass{})
 	out, err := exec.CommandContext(ctx, rclone, "lsjson", remote).CombinedOutput()
 	if err != nil {

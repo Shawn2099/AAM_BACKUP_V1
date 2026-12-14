@@ -6,7 +6,7 @@ import (
 )
 
 // MatchTreeRule reports whether one rclone --exclude rule of the backup tree filter (rclone.appendTree) matches the
-// entry rel, a '/'-separated path relative to the sync root, as rclone v1.76.0 with --ignore-case reads it:
+// entry rel, a '/'-separated path relative to the sync root, as rclone v1.76.1 with --ignore-case reads it:
 //
 //   - a rule without '/' ("~$*", "Thumbs.db") matches a file whose name matches, at any depth;
 //   - "/x" matches the file x at the root only;

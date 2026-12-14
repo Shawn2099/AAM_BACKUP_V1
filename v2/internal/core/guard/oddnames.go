@@ -8,7 +8,7 @@ import (
 // Names Windows cannot hand to rclone (P159, experiment E4 in docs/experiments/2026-12-03_rclone_flags_trialbox.md).
 //
 // A file or folder whose name ends in a dot or a space can exist on NTFS (created through a \\?\ path) but rclone
-// v1.76.0 cannot open it: the copy fails with `Failed to copy: failed to open source object: ...` and a folder
+// v1.76.1 cannot open it: the copy fails with `Failed to copy: failed to open source object: ...` and a folder
 // with `error reading source directory: ...`, the run exits 1 and rclone applies no deletions that night. The
 // program skips such names with the exclude rerun, lists them in one mail and does not count them as locked files.
 //
@@ -22,7 +22,7 @@ import (
 //     partial file: `partial file rename failed: CreateFile \\?\UNC\...\NUL: Access is denied.`, a destination
 //     line that rclone/skiperrors.go turns into a candidate. With an extension (`CON.txt`) it copies everywhere.
 
-// Source-read message prefixes of rclone v1.76.0 that name such a path in the log's object field. Only the prefix
+// Source-read message prefixes of rclone v1.76.1 that name such a path in the log's object field. Only the prefix
 // is matched: the Windows error text after it depends on the system language.
 const (
 	oddMsgOpenSource = "Failed to copy: failed to open source object:"
@@ -90,7 +90,7 @@ func UnsupportedNameError(level, msg, object string) bool {
 	return UnsupportedName(object)
 }
 
-// LoggedName is one source name (as os.ReadDir gives it) in the form rclone v1.76.0 logs it and matches it in an
+// LoggedName is one source name (as os.ReadDir gives it) in the form rclone v1.76.1 logs it and matches it in an
 // exclude rule: each byte that is not valid UTF-8 becomes U+FFFD. A lone surrogate comes from os.ReadDir as its
 // three WTF-8 bytes, so it becomes the three U+FFFD that UnsupportedName matches (#61, #97). A valid name is
 // returned as it is.

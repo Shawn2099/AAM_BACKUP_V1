@@ -2,7 +2,7 @@
 
 package runner_test
 
-// A NAS sync killed in the middle of a transfer (power cut) and the next night with the real rclone 1.76.0
+// A NAS sync killed in the middle of a transfer (power cut) and the next night with the real rclone 1.76.1
 // (gated: AAM_TEST_RCLONE=<path to rclone.exe>). Trial box lane L00d, night 2: rclone left
 // `<name>.<8 hex>.partial` files in NAS main; the next sync failed to move them into `_versions` ("Couldn't move
 // into backup dir ... cannot find the file") and the pass ended PARTIAL (docs/experiments/2026-12-04_partial_leftovers.md).

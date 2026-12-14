@@ -66,7 +66,7 @@ func checkVersion(ctx context.Context, rs *runState) Check {
 	return passf("aam %s, %s, rclone %s", buildinfo.Version, rs.d.Win.OSVersion(), got)
 }
 
-// normalizeRcloneVersion accepts both "v1.76.0" and the raw "rclone v1.76.0 ..." output.
+// normalizeRcloneVersion accepts both "v1.76.1" and the raw "rclone v1.76.1 ..." output.
 func normalizeRcloneVersion(s string) string {
 	f := strings.Fields(s)
 	if len(f) == 0 {

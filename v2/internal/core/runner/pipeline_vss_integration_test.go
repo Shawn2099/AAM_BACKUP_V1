@@ -3,14 +3,14 @@
 package runner_test
 
 // The run pipeline with REAL VSS snapshots on Windows Server 2016 (run elevated or as SYSTEM) and the real rclone
-// 1.76.0. Both destinations are local folders. No path mapping: the guard walk, Mtimes, ProbeReadable, the
+// 1.76.1. Both destinations are local folders. No path mapping: the guard walk, Mtimes, ProbeReadable, the
 // measure walk and rclone all read the snapshot through its DOS device name, \\?\AAMSNAP_<GUID>\... (its target
 // is \Device\HarddiskVolumeShadowCopyN; rclone cannot list the root of the GLOBALROOT device path itself).
 //
 // Environment (all required, the tests skip without them):
 //
 //	AAM_TEST_VSS=1            enable
-//	AAM_TEST_RCLONE           path to rclone.exe 1.76.0
+//	AAM_TEST_RCLONE           path to rclone.exe 1.76.1
 //	AAM_TEST_VSS_BASE         lab folder on the volume to snapshot, e.g. E:\aam_lab\pipe_vss (everything is made below it)
 //	AAM_TEST_VSS_ROOT         case 6c only: the root of a small lab volume made for the test (a VHD), e.g. Q:\
 //	                          (it is synced as a whole drive; never a real drive)
@@ -573,7 +573,7 @@ func TestVSS_6b_SourceThroughJunction(t *testing.T) {
 }
 
 // TestVSS_6c_WholeDriveRoot: a whole-drive source at the root of a small lab volume (a VHD made for the test,
-// AAM_TEST_VSS_ROOT). rclone 1.76.0 cannot list \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopyN\ (experiment
+// AAM_TEST_VSS_ROOT). rclone 1.76.1 cannot list \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopyN\ (experiment
 // 2026-12-03), so the lease reads through the snapshot's DOS device name \\?\AAMSNAP_<GUID>\. Part 1 checks
 // the lease, every Go reader and rclone on that root, and that removing the name leaves the snapshot and the
 // live drive as they were. Part 2 runs the pipeline in whole_drive mode: sync and quick check, then a check

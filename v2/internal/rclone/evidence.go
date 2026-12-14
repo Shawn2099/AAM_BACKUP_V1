@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// Messages of rclone v1.76.0 that the run rules rely on. They are not documented as stable; the pinned
+// Messages of rclone v1.76.1 that the run rules rely on. They are not documented as stable; the pinned
 // version and the golden logs in testdata/real are the authority (docs/experiments/2026-12-03_local_rclone.md).
 const (
 	msgMovedIntoBackupDir = "Moved into backup dir" // NAS deletion (operations.go:590)
