@@ -30,16 +30,22 @@ The tool's own table of known problems (`AAMCloudSetup.exe -problems`):
 | The sign-in is not valid any more | Choose Sign out, close the private window and run the tool again. |
 | No internet, or Google cannot be reached | Check the internet on this PC. The tool tries again by itself. If it keeps failing, a firewall or proxy blocks googleapis.com on port 443. |
 | The e-mail address is not a Google account (People) | Ask the person for the address of their Google account (for example their Gmail), or ask them to make a Google account with this address at https://accounts.google.com/signup. Then add them again. |
+| The Google tools file (the gcloud zip in the kit folder gcloud) is not there | Copy the WHOLE support kit folder again from the office (with its gcloud folder), then run 0 - CHECK THIS KIT.cmd. |
+| The Google tools file (the gcloud zip) is changed or broken | Delete this kit folder. Extract the kit again from the original zip, or copy it again from the office. Then run 0 - CHECK THIS KIT.cmd. |
+| Too little free disk space to prepare the Google tools (about 1 GB is needed) | Make at least 1 GB free on the drive named above (empty the Recycle Bin, delete old files in the temp folder), then run the tool again. |
+| Another AAM Cloud Setup window uses the Google tools | Finish or close the other AAM Cloud Setup window, then run the tool again. |
+| No folder for the Google tools on this PC (the path of the user folder is too long, and C:\AAMgcloud cannot be made) | Close the tool. Right-click 1 - Run AAM Cloud Setup.cmd and choose Run as administrator: then the tool can make C:\AAMgcloud. |
+| The Google tools could not be prepared on this PC (an antivirus program or a locked file) | Wait one minute and run the tool again: it starts the preparation again from the beginning. If it repeats, restart the PC, or allow AAMCloudSetup.exe in the antivirus program, and run the tool again. |
 | This Google account does not have the right (permission denied) | Wrong account. Choose Sign out, close the private window, run the tool again and sign in with the client's own Gmail (the one that owns the project and the billing account). |
 
 Other texts of Cloud Setup and of the kit check:
 
 | You see | Do this |
 |---|---|
-| [FAILED] This is a TEST KIT (in 0 - CHECK THIS KIT.cmd) | The gcloud folder of this kit is a fake for tests. Build the kit again at the office without -TestGcloudDir (OWNER_REHEARSAL, step 1). Never take a kit that is not READY to a client. |
-| [FAILED] Cloud Setup check (in 0 - CHECK THIS KIT.cmd) | AAMCloudSetup.exe or its gcloud folder is not complete (the lines above it say which file). Extract the kit again from the original zip, or copy it again from the office. |
-| [FAILED] The path of the kit folder is longer than 100 characters. (in 0 - CHECK THIS KIT.cmd) | Move the kit folder to a short path, for example C:\AAMKit or the top of the pen drive. gcloud has deep folders. |
-| The folder "gcloud" is not next to AAMCloudSetup.exe. | Copy the WHOLE kit folder again (the gcloud folder too), then run 0 - CHECK THIS KIT.cmd. |
+| [FAILED] This is a TEST KIT (in 0 - CHECK THIS KIT.cmd) | The gcloud zip of this kit is a fake for tests. Build the kit again at the office without -TestGcloudDir (OWNER_REHEARSAL, step 1). Never take a kit that is not READY to a client. |
+| [FAILED] Cloud Setup check (in 0 - CHECK THIS KIT.cmd) | AAMCloudSetup.exe or the gcloud zip in the kit folder gcloud is missing or changed (the lines above it say which). Extract the kit again from the original zip, or copy it again from the office. |
+| [FAILED] The path of the kit folder is longer than 150 characters. (in 0 - CHECK THIS KIT.cmd) | Move the kit folder to a short path, for example C:\AAMKit or the top of the pen drive. |
+| The Google tools could not be prepared: ... (when AAM Cloud Setup starts) | Do the Fix: line under it (the table above has each one). The first start on a PC unpacks the Google tools: about 1-2 minutes, about 1 GB free space. |
 | Chrome or Edge was not found: the sign-in opens in the default browser. | Sign in there. When the tool is done, sign out of Google in that browser and close it: it is not a private window. |
 | Sign-in failed: ... (for example a timeout after 15 minutes) | Do the Fix: line under it. Close the private window and run 1 - Run AAM Cloud Setup.cmd again. Sign in within 15 minutes and press Allow. |
 | NOT READY. | Read the Fix: line above it, do it, then run the tool again with the same answers. It makes no duplicates. Do not install until it says READY. |

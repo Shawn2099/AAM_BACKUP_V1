@@ -39,13 +39,39 @@ func run(args []string) int {
 	noMail := fs.Bool("no-mail", false, "skip the Gmail app password step")
 	problems := fs.Bool("problems", false, "print the table of known problems and their fixes, then stop")
 	asHTML := fs.Bool("html", false, "with -problems: print HTML table rows")
-	check := fs.Bool("check", false, "check the gcloud folder of the kit (no sign-in, no network), then stop: exit 0 = good, 1 = a problem")
-	gdir := fs.String("gcloud", "", "the gcloud folder (default: the folder \"gcloud\" next to this program)")
+	check := fs.Bool("check", false, "check the gcloud zip of the kit against the built-in pin and say whether the Google tools are prepared on this PC (no sign-in, no network, no unpack), then stop: exit 0 = good, 1 = a problem")
+	gdir := fs.String("gcloud", "", "use this UNPACKED gcloud folder (tests; default: the kit's gcloud zip, prepared on this PC)")
+	toolsDir := fs.String("tools-dir", "", "the folder for the prepared Google tools (default: %LOCALAPPDATA%\\AAMCloudSetup, or %SystemDrive%\\AAMgcloud when that path is too long)")
+	prepare := fs.Bool("prepare-google-tools", false, "prepare the Google tools on this PC now (check the zip, unpack it if needed, gcloud version), then stop. No sign-in.")
+	remove := fs.Bool("remove-google-tools", false, "delete the prepared Google tools from this PC, then stop (CLEAN UP.cmd does this). AAM Cloud Setup prepares them again next time.")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if *check {
-		return CheckKit(*gdir, exeDir(), os.Stdout)
+		return CheckKit(NewTools(exeDir(), *toolsDir, nil, nil), *gdir, os.Stdout)
+	}
+	if *remove {
+		lines, err := NewTools(exeDir(), *toolsDir, nil, nil).Remove()
+		for _, l := range lines {
+			fmt.Println(l)
+		}
+		if err != nil {
+			fmt.Println("The Google tools could not be removed: " + errText(err))
+			return 1
+		}
+		return 0
+	}
+	if *prepare {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		root, release, err := NewTools(exeDir(), *toolsDir, os.Stdout, nil).Prepare(ctx)
+		if err != nil {
+			fmt.Println("The Google tools could not be prepared: " + errText(err))
+			return 1
+		}
+		release()
+		fmt.Println("Google tools: OK in " + root)
+		return 0
 	}
 	if *problems {
 		fmt.Print(ProblemTable(*asHTML))
@@ -90,11 +116,6 @@ func run(args []string) int {
 		return 0
 	}
 
-	root, err := FindGcloud(*gdir, exeDir())
-	if err != nil {
-		fmt.Fprintln(out, err.Error())
-		return 2
-	}
 	// The key file is saved with a user-only ACL. Check the folder now, before the sign-in and before anything is made in
 	// Google, so that a read-only folder or a FAT pen drive is found at the start.
 	checked, err := CheckOutputFolder(pr, od, DefaultFallbackFolder(), WriteSecretFile)
@@ -110,6 +131,23 @@ func run(args []string) int {
 		log = nil
 	}
 	defer log.Close()
+	// The Google tools: the kit's gcloud zip, checked against the pin and unpacked on this PC the first time (P310).
+	var root string
+	if *gdir != "" {
+		if root, err = FindGcloud(*gdir); err != nil {
+			fmt.Fprintln(out, err.Error())
+			return 2
+		}
+	} else {
+		r, release, err := NewTools(exeDir(), *toolsDir, out, log).Prepare(ctx)
+		if err != nil {
+			fmt.Fprintln(out, "The Google tools could not be prepared: "+errText(err))
+			return 1
+		}
+		defer release() // the tools are in use until the end: no other window deletes them meanwhile
+		root = r
+		defer fmt.Fprintf(out, "\nThe Google tools stay in %s for the next run. CLEAN UP.cmd removes them.\n", root)
+	}
 	log.Printf("AAM Cloud Setup %s started, gcloud %s in %s", version, GcloudVersionFile(root), root)
 	for _, l := range CleanStaleSessions(func(cfg string) *Gcloud { return NewGcloud(root, cfg, log) }, log, "") {
 		fmt.Fprintln(out, l)

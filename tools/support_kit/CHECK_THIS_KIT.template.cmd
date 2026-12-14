@@ -1,7 +1,7 @@
 @echo off
 rem 0 - CHECK THIS KIT.cmd: made by tools\support_kit\build_kit.ps1 from CHECK_THIS_KIT.template.cmd. Do not edit the copy in a kit.
 rem Checks the AAM Support Kit before a client visit: files present, SHA256 against SHA256SUMS.txt (certutil), the gcloud
-rem folder (AAMCloudSetup.exe -check: version, every file against GCLOUD_FILES.txt, gcloud starts), no files of a client
+rem zip (AAMCloudSetup.exe -check: the zip against the pin built into the program; no unpack), no files of a client
 rem left in the kit, the "downloaded from the internet" mark, the kit path and the free disk space. No PowerShell, no
 rem network, no sign-in. Windows 7 / Server 2008 and newer (the gcloud check needs Windows 10 / Server 2016 or newer).
 rem Ends with KIT IS READY (exit 0) or a numbered list of fixes (exit 1). Option /nopause (tests): no pause at the end.
@@ -38,13 +38,13 @@ if "!ONNET!"=="1" (
     echo [FAILED] The kit runs from a network share or a mapped network drive.
     call :addfix "Copy the whole kit folder to this PC's own disk or to a pen drive, and run it from there. The NAS files and CLEAN UP.cmd refuse a network folder too."
 ) else echo [OK] The kit is on a local disk or a pen drive.
-rem gcloud has deep folders: a long kit path makes Windows fail on them (a path is at most 260 characters).
-if not "!KIT:~100,1!"=="" (
-    echo [FAILED] The path of the kit folder is longer than 100 characters.
+rem The longest kit file is about 70 characters (the gcloud zip); a path is at most 260 characters on Windows.
+if not "!KIT:~150,1!"=="" (
+    echo [FAILED] The path of the kit folder is longer than 150 characters.
     call :addfix "Move the kit folder to a short path, for example C:\AAMKit or the top of the pen drive. Then run this check again."
 )
 if exist "%KIT%TEST KIT - NOT FOR A CLIENT.txt" (
-    echo [FAILED] This is a TEST KIT: its gcloud folder is a fake for tests.
+    echo [FAILED] This is a TEST KIT: its gcloud zip is a fake for tests.
     call :addfix "Never take a test kit to a client. Build the kit again at the office without -TestGcloudDir (OWNER_REHEARSAL, step 1)."
 )
 
@@ -59,12 +59,12 @@ if not exist "%KIT%SHA256SUMS.txt" if not exist "%KIT%START HERE.html" (
 )
 {{NEED}}
 if !MISS!==0 (echo [OK] All {{NFILES}} files of the kit are there.) else echo [FAILED] !MISS! file^(s^) of the kit are missing ^(listed above^).
-rem the gcloud folder: count its files (each SHA256 is checked by AAMCloudSetup.exe -check, step 4)
+rem the gcloud folder holds only the pinned zip: anything else in it is not from the build
 set "GN=0"
 if exist "%KIT%gcloud\" for /f %%n in ('dir /s /b /a-d "%KIT%gcloud" 2^>nul ^| find /c /v ""') do set "GN=%%n"
-if "!GN!"=="{{GFILES}}" (echo [OK] The gcloud folder has all {{GFILES}} files.) else (
-    echo [FAILED] The gcloud folder has !GN! files, the kit was built with {{GFILES}}.
-    set /a MISS+=1
+if not "!GN!"=="1" if exist "%KIT%gcloud\" (
+    echo [EXTRA] The gcloud folder has !GN! files, the kit was built with 1 ^(the gcloud zip^).
+    set /a EXTRA+=1
 )
 
 rem ---- 3. SHA256 of each file against SHA256SUMS.txt
@@ -84,7 +84,7 @@ if not !MISS!==0 set "SETUPOK=0"
 if not !BAD!==0 set "SETUPOK=0"
 if "!SETUPOK!"=="0" call :addfix "Files of the kit are missing or changed (listed above). Delete this kit folder. Extract the kit again from the original zip, or copy it again from the office. Then run this check again."
 
-rem ---- 4. Cloud Setup and gcloud: AAMCloudSetup.exe -check (no network, no sign-in)
+rem ---- 4. Cloud Setup and the gcloud zip: AAMCloudSetup.exe -check (no network, no sign-in, no unpack)
 set "WMAJ="
 for /f "tokens=2 delims=[]" %%v in ('ver') do for /f "tokens=2 delims=. " %%m in ("%%v") do set "WMAJ=%%m"
 if not exist "%KIT%AAMCloudSetup.exe" (
@@ -110,8 +110,9 @@ if "!MOTW!"=="0" (echo [OK] The files are not marked as downloaded from the inte
 )
 
 rem ---- 7. free disk space (the kit drive; the system drive, where the installer runs)
-call :space "%KIT%" "the kit drive" 1000 "Make at least 1 GB free on the drive of the kit folder."
-call :space "%SystemDrive%\" "drive %SystemDrive%" 2000 "Make at least 2 GB free on drive %SystemDrive% (the installer stops below 500 MB). This matters on the main server, where you install."
+rem the system drive: the installer (500 MB at least) and the Google tools that AAM Cloud Setup unpacks there (about 1 GB)
+call :space "%KIT%" "the kit drive" 200 "Make at least 200 MB free on the drive of the kit folder (AAM Cloud Setup writes its files there)."
+call :space "%SystemDrive%\" "drive %SystemDrive%" 2000 "Make at least 2 GB free on drive %SystemDrive%: the installer stops below 500 MB and AAM Cloud Setup needs about 1 GB there for the Google tools. This matters on the main server."
 
 rem ---- the result
 echo.
@@ -170,22 +171,22 @@ rem Go programs need Windows 10 or Server 2016 or newer (version 10.0).
 if "!WMAJ!"=="" goto :cscheck_run
 if "!WMAJ:~1!"=="" (
     echo [NOTE] Cloud Setup check: not done. AAMCloudSetup.exe needs Windows 10 or Server 2016 or newer.
-    call :addfix "Run this check again on the main server or on a Windows 10 or 11 PC, to check AAMCloudSetup.exe and the gcloud folder."
+    call :addfix "Run this check again on the main server or on a Windows 10 or 11 PC, to check AAMCloudSetup.exe and the gcloud zip."
     exit /b 0
 )
 :cscheck_run
-echo Checking the gcloud folder ^(about 34,000 files, this takes a minute^) ...
+echo Checking the gcloud zip ^(a few seconds^) ...
 set "CSOK=0"
 for /f "delims=" %%s in ('call "%KIT%AAMCloudSetup.exe" -check 2^>^&1') do (
     echo   %%s
     if "%%s"=="Cloud Setup check: OK" set "CSOK=1"
 )
 if "!CSOK!"=="1" (
-    echo [OK] Cloud Setup check: gcloud {{GVERSION}} is complete and starts.
+    echo [OK] Cloud Setup check: the gcloud zip is Google's gcloud {{GVERSION}}, unchanged. AAM Cloud Setup unpacks it the first time ^(about 1-2 minutes^).
     exit /b 0
 )
 echo [FAILED] Cloud Setup check ^(the lines above^).
-call :addfix "AAMCloudSetup.exe or the gcloud folder is not complete (the lines above say what). Delete this kit folder. Extract the kit again from the original zip, or copy it again from the office. Then run this check again."
+call :addfix "AAMCloudSetup.exe or the gcloud zip is missing or changed (the lines above say what). Delete this kit folder. Extract the kit again from the original zip, or copy it again from the office. Then run this check again."
 exit /b 0
 
 :leftover

@@ -115,6 +115,30 @@ var KnownProblems = []Problem{
 		Title: "The e-mail address is not a Google account (People)",
 		Fix:   "Ask the person for the address of their Google account (for example their Gmail), or ask them to make a Google account with this address at https://accounts.google.com/signup. Then add them again.",
 		Match: nil}, // returned by people.go with the hint already attached
+	{Key: "gcloud-zip-missing", Class: ClassFatal,
+		Title: "The Google tools file (the gcloud zip in the kit folder gcloud) is not there",
+		Fix:   "Copy the WHOLE support kit folder again from the office (with its gcloud folder), then run 0 - CHECK THIS KIT.cmd.",
+		Match: nil}, // returned by tools.go with the hint already attached
+	{Key: "gcloud-zip-wrong", Class: ClassFatal,
+		Title: "The Google tools file (the gcloud zip) is changed or broken",
+		Fix:   "Delete this kit folder. Extract the kit again from the original zip, or copy it again from the office. Then run 0 - CHECK THIS KIT.cmd.",
+		Match: nil}, // returned by tools.go with the hint already attached
+	{Key: "tools-space", Class: ClassFatal,
+		Title: "Too little free disk space to prepare the Google tools (about 1 GB is needed)",
+		Fix:   "Make at least 1 GB free on the drive named above (empty the Recycle Bin, delete old files in the temp folder), then run the tool again.",
+		Match: nil}, // returned by tools.go with the hint already attached
+	{Key: "tools-busy", Class: ClassFatal,
+		Title: "Another AAM Cloud Setup window uses the Google tools",
+		Fix:   "Finish or close the other AAM Cloud Setup window, then run the tool again.",
+		Match: nil}, // returned by tools.go with the hint already attached
+	{Key: "tools-folder", Class: ClassFatal,
+		Title: "No folder for the Google tools on this PC (the path of the user folder is too long, and C:\\AAMgcloud cannot be made)",
+		Fix:   "Close the tool. Right-click 1 - Run AAM Cloud Setup.cmd and choose Run as administrator: then the tool can make C:\\AAMgcloud.",
+		Match: nil}, // returned by tools.go with the hint already attached
+	{Key: "tools-unpack", Class: ClassFatal,
+		Title: "The Google tools could not be prepared on this PC (an antivirus program or a locked file)",
+		Fix:   "Wait one minute and run the tool again: it starts the preparation again from the beginning. If it repeats, restart the PC, or allow AAMCloudSetup.exe in the antivirus program, and run the tool again.",
+		Match: nil}, // returned by tools.go with the hint already attached
 	{Key: "permission", Class: ClassFatal, Code: 403,
 		Title: "This Google account does not have the right (permission denied)",
 		Fix:   "Wrong account. Choose Sign out, close the private window, run the tool again and sign in with the client's own Gmail (the one that owns the project and the billing account).",

@@ -25,6 +25,9 @@ func TestMain(m *testing.M) {
 	if d := os.Getenv(fakeEnv); d != "" {
 		os.Exit(fakeGcloud(d, os.Args[1:]))
 	}
+	if os.Getenv("AAM_TEST_HOLD_LOCK") != "" { // a process that holds the tools lock until it is killed (tools_test.go)
+		holdLockForTest()
+	}
 	if os.Getenv("AAM_TEST_SLEEP") != "" { // a process that runs until it is killed (stale-session test)
 		time.Sleep(2 * time.Minute)
 		os.Exit(0)

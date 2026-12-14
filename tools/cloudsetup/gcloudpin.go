@@ -1,13 +1,11 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"crypto/sha256"
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -48,34 +46,16 @@ func GcloudPin() Pin {
 	return p
 }
 
-// GcloudFolder is the folder of gcloud in the kit, next to AAMCloudSetup.exe.
+// GcloudFolder is the folder of the kit, next to AAMCloudSetup.exe, that holds the pinned gcloud zip (P310: the zip
+// only, unchanged; AAM Cloud Setup unpacks it on this PC, see tools.go).
 const GcloudFolder = "gcloud"
 
-// ManifestFile lists every file of the gcloud folder with its SHA256 (made by build_kit.ps1). SHA256SUMS has the hash
-// of this list, so the 34,000 gcloud files are checked without 34,000 lines in SHA256SUMS.
-const ManifestFile = "GCLOUD_FILES.txt"
-
-// ErrNoGcloud is said when the gcloud folder is missing.
-var ErrNoGcloud = errors.New("The folder \"gcloud\" is not next to AAMCloudSetup.exe. AAM Cloud Setup needs it (Google's own command line tool). Copy the WHOLE support kit folder again, then run CHECK THIS KIT.cmd.")
-
-// FindGcloud returns the gcloud root: the folder given with -gcloud, or "gcloud" next to the program.
-func FindGcloud(flagDir, exeDir string) (string, error) {
-	dirs := []string{flagDir}
-	if flagDir == "" {
-		dirs = []string{filepath.Join(exeDir, GcloudFolder)}
+// FindGcloud checks a folder given with -gcloud: an unpacked gcloud with bundled Python (tests and the smoke test).
+func FindGcloud(dir string) (string, error) {
+	if fileExists(filepath.Join(dir, "lib", "gcloud.py")) && fileExists(filepath.Join(dir, "platform", "bundledpython", "python.exe")) {
+		return dir, nil
 	}
-	for _, d := range dirs {
-		if d == "" {
-			continue
-		}
-		if fileExists(filepath.Join(d, "lib", "gcloud.py")) && fileExists(filepath.Join(d, "platform", "bundledpython", "python.exe")) {
-			return d, nil
-		}
-		if flagDir != "" {
-			return "", fmt.Errorf("%s is not a gcloud folder with bundled Python (lib\\gcloud.py and platform\\bundledpython\\python.exe are needed)", d)
-		}
-	}
-	return "", ErrNoGcloud
+	return "", fmt.Errorf("%s is not a gcloud folder with bundled Python (lib\\gcloud.py and platform\\bundledpython\\python.exe are needed)", dir)
 }
 
 func fileExists(p string) bool { fi, err := os.Stat(p); return err == nil && !fi.IsDir() }
@@ -87,95 +67,6 @@ func GcloudVersionFile(root string) string {
 		return ""
 	}
 	return strings.TrimSpace(string(b))
-}
-
-// Manifest is GCLOUD_FILES.txt.
-type Manifest struct {
-	Version string
-	Files   int
-	Bytes   int64
-	Hash    map[string]string // relative path (backslashes, lower case) -> sha256
-}
-
-// ReadManifest reads GCLOUD_FILES.txt.
-func ReadManifest(path string) (Manifest, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return Manifest{}, err
-	}
-	defer f.Close()
-	m := Manifest{Hash: map[string]string{}}
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 64*1024), 1024*1024)
-	for sc.Scan() {
-		l := strings.TrimRight(sc.Text(), "\r")
-		switch {
-		case l == "" || strings.HasPrefix(l, "#"):
-		case strings.HasPrefix(l, "version "):
-			m.Version = strings.TrimPrefix(l, "version ")
-		case strings.HasPrefix(l, "files "):
-			m.Files, _ = strconv.Atoi(strings.TrimPrefix(l, "files "))
-		case strings.HasPrefix(l, "bytes "):
-			m.Bytes, _ = strconv.ParseInt(strings.TrimPrefix(l, "bytes "), 10, 64)
-		default:
-			h, p, ok := strings.Cut(l, "  ")
-			if !ok || len(h) != 64 {
-				return m, fmt.Errorf("%s: a line cannot be read: %q", filepath.Base(path), l)
-			}
-			m.Hash[strings.ToLower(p)] = strings.ToLower(h)
-		}
-	}
-	if err := sc.Err(); err != nil {
-		return m, err
-	}
-	if m.Files != len(m.Hash) {
-		return m, fmt.Errorf("%s says %d files but lists %d", filepath.Base(path), m.Files, len(m.Hash))
-	}
-	return m, nil
-}
-
-// VerifyGcloud compares the gcloud folder with the manifest. It returns plain problem lines (none = all good) and the
-// number of files that match.
-func VerifyGcloud(root string, m Manifest) (problems []string, matched int) {
-	seen := map[string]bool{}
-	var extra []string
-	_ = filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
-		if err != nil {
-			problems = append(problems, "cannot read "+p+": "+err.Error())
-			return nil
-		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, _ := filepath.Rel(root, p)
-		key := strings.ToLower(rel)
-		want, ok := m.Hash[key]
-		if !ok {
-			extra = append(extra, rel)
-			return nil
-		}
-		seen[key] = true
-		got, herr := sha256File(p)
-		if herr != nil || got != want {
-			problems = append(problems, "changed or unreadable: gcloud\\"+rel)
-			return nil
-		}
-		matched++
-		return nil
-	})
-	var missing []string
-	for k := range m.Hash {
-		if !seen[k] {
-			missing = append(missing, k)
-		}
-	}
-	if len(missing) > 0 {
-		problems = append(problems, fmt.Sprintf("%d gcloud file(s) missing, for example gcloud\\%s", len(missing), missing[0]))
-	}
-	if len(extra) > 0 {
-		problems = append(problems, fmt.Sprintf("%d file(s) in the gcloud folder that do not belong there, for example gcloud\\%s", len(extra), extra[0]))
-	}
-	return problems, matched
 }
 
 func sha256File(p string) (string, error) {
@@ -191,53 +82,49 @@ func sha256File(p string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// CheckKit is AAMCloudSetup.exe -check: no sign-in, no network. It says whether gcloud is there, which version it is
-// against the pinned one, whether every gcloud file matches GCLOUD_FILES.txt, and whether gcloud starts (gcloud
-// version, with a private configuration folder that is deleted again). Exit 0 = all good, 1 = a problem.
-func CheckKit(flagDir, exeDir string, out io.Writer) int {
-	pin := GcloudPin()
-	bad := 0
+// CheckKit is AAMCloudSetup.exe -check: no sign-in, no network, no unpack (so it stays fast). It checks the gcloud zip
+// of the kit against the pin built into this program (size and SHA256) and says whether an unpacked copy is on this PC
+// and whether it is complete. Only the zip decides the result: a missing or incomplete unpacked copy is simply prepared
+// (again) by AAM Cloud Setup. Exit 0 = good, 1 = a problem. With -gcloud <folder>: that unpacked folder must be the
+// pinned version and start (gcloud version).
+func CheckKit(t *Tools, flagDir string, out io.Writer) int {
 	say := func(f string, a ...any) { fmt.Fprintf(out, f+"\n", a...) }
-	root, err := FindGcloud(flagDir, exeDir)
+	if testBuild {
+		say("NOTE: this is a TEST build of AAMCloudSetup.exe (test kit).")
+	}
+	if flagDir != "" {
+		return checkFolder(flagDir, t.Pin, say)
+	}
+	if err := CheckZip(t.Zip, t.Pin); err != nil {
+		say("gcloud zip: FAILED. %s", errText(err))
+		say("Cloud Setup check: FAILED")
+		return 1
+	}
+	say("gcloud zip: OK (%s is the pinned gcloud %s, SHA256 checked)", t.Zip, t.Pin.Version)
+	say("%s", t.Status())
+	say("Cloud Setup check: OK")
+	return 0
+}
+
+// checkFolder checks an unpacked gcloud folder: the pinned version, and gcloud starts.
+func checkFolder(dir string, pin Pin, say func(string, ...any)) int {
+	root, err := FindGcloud(dir)
 	if err != nil {
 		say("gcloud: NOT FOUND. %s", err.Error())
 		say("Cloud Setup check: FAILED")
 		return 1
 	}
-	say("gcloud: found (%s)", root)
-	v := GcloudVersionFile(root)
-	if v == pin.Version {
-		say("gcloud version: %s (pinned: %s)", v, pin.Version)
-	} else {
-		say("gcloud version: %s, but the pinned version is %s. Build the kit again.", nz(v, "unknown"), pin.Version)
+	bad := 0
+	if v := GcloudVersionFile(root); v != pin.Version {
+		say("gcloud version: %s, but the pinned version is %s.", nz(v, "unknown"), pin.Version)
 		bad++
-	}
-	mpath := filepath.Join(exeDir, ManifestFile)
-	if flagDir != "" {
-		mpath = filepath.Join(filepath.Dir(root), ManifestFile)
-	}
-	if m, err := ReadManifest(mpath); err != nil {
-		say("gcloud files: the list %s cannot be read (%v).", ManifestFile, err)
-		bad++
-	} else {
-		probs, n := VerifyGcloud(root, m)
-		if len(probs) == 0 {
-			say("gcloud files: all %d match %s", n, ManifestFile)
-		} else {
-			say("gcloud files: %d of %d match. %s", n, m.Files, strings.Join(probs, "; "))
-			bad++
-		}
-		if m.Version != pin.Version {
-			say("gcloud files: the list is for version %s, the pinned version is %s.", m.Version, pin.Version)
-			bad++
-		}
 	}
 	got, err := RunGcloudVersion(root)
 	if err != nil {
 		say("gcloud start: FAILED (%s)", errText(err))
 		bad++
 	} else {
-		say("gcloud start: OK (gcloud version says %s)", got)
+		say("gcloud start: OK (gcloud version says %s in %s)", got, root)
 		if got != pin.Version {
 			bad++
 		}

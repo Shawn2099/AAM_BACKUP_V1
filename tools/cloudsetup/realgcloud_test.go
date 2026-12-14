@@ -74,21 +74,52 @@ func diffKeys[V comparable](a, b map[string]V) []string {
 
 func TestRealGcloudRunsIsolated(t *testing.T) {
 	root := os.Getenv("AAM_TEST_GCLOUD")
-	if root == "" {
-		t.Skip("AAM_TEST_GCLOUD is not set (a real gcloud folder)")
-	}
-	if _, err := FindGcloud(root, ""); err != nil {
-		t.Fatal(err)
+	zipPath := os.Getenv("AAM_TEST_GCLOUD_ZIP")
+	if root == "" && zipPath == "" {
+		t.Skip("AAM_TEST_GCLOUD (a real unpacked gcloud folder) or AAM_TEST_GCLOUD_ZIP (the real pinned zip) is not set")
 	}
 	appdataG := filepath.Join(os.Getenv("APPDATA"), "gcloud")
 	_, appErr := os.Stat(appdataG)
 	profileG := filepath.Join(os.Getenv("USERPROFILE"), ".config", "gcloud")
 	_, profErr := os.Stat(profileG)
-	beforeTree := snapTree(t, root)
 	beforeProfile := snapTop(t, os.Getenv("USERPROFILE"))
 	beforeAppData := snapTop(t, os.Getenv("APPDATA"))
 	beforeLocal := snapTop(t, os.Getenv("LOCALAPPDATA"))
 	beforeTemp := snapTop(t, os.TempDir())
+	if zipPath != "" {
+		// The real preparation, as AAM Cloud Setup does it on a client's PC (P310): the pin check of the zip, the
+		// unpack, the marker, gcloud version. Into a short temp folder of the test, timed.
+		short, err := os.MkdirTemp("", "aamt-") // short: the deepest gcloud file must stay under the path limit
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer removeTreeRetry(short, time.Minute)
+		base := filepath.Join(short, "AAMCloudSetup")
+		var out bytes.Buffer
+		tl := &Tools{Zip: zipPath, Pin: GcloudPin(), Bases: []string{base}, Out: &out}
+		start := time.Now()
+		r, release, err := tl.Prepare(context.Background())
+		if err != nil {
+			t.Fatalf("Prepare: %v\n%s", err, out.String())
+		}
+		t.Logf("first preparation (pin check, unpack, marker, gcloud version): %.1f s", time.Since(start).Seconds())
+		release()
+		start = time.Now()
+		r2, release, err := tl.Prepare(context.Background())
+		if err != nil || r2 != r {
+			t.Fatalf("second Prepare: %v %s", err, r2)
+		}
+		release()
+		t.Logf("second run (pin check, quick check, gcloud version, no unpack): %.1f s", time.Since(start).Seconds())
+		if strings.Count(out.String(), "Google tools ready") != 1 || !strings.Contains(out.String(), "Google tools: ready in") {
+			t.Errorf("output:\n%s", out.String())
+		}
+		root = r
+	}
+	if _, err := FindGcloud(root); err != nil {
+		t.Fatal(err)
+	}
+	beforeTree := snapTree(t, root)
 
 	var logBuf bytes.Buffer
 	log := NewLog(&logBuf)
