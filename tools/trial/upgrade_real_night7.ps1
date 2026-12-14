@@ -27,7 +27,9 @@ param(
     [switch]$Confirm,
     [switch]$Worker,
     [switch]$AllowNightWindow,   # owner override (2026-12-09, trial box): run inside 22:30-06:00 when no night run is due
-    [switch]$AnyTime   # owner override (2026-12-04, trial box): skip the 10:00-12:30 daytime window; the 22:30-06:00 refusal stays
+    [switch]$AnyTime,   # owner override (2026-12-04, trial box): skip the 10:00-12:30 daytime window; the 22:30-06:00 refusal stays
+    [switch]$ReplacePrev   # a second upgrade (2.1.1-rc1 -> rc4, 2026-12-14): build A already has an aam.exe.prev from the earlier
+                           # upgrade. The upgrade overwrites it with build A; the old .prev files are kept in <evidence>\pre\old_prev\.
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'upgrade_common.ps1')
@@ -209,7 +211,8 @@ function Invoke-PreChecks {
     Check $g '-NewAamSha256 given' ($NewAamSha256 -match '^[0-9A-Fa-f]{64}$') $NewAamSha256
     $cur = Get-UpgHash $AamExe
     Check $g 'installed aam.exe is not already build B' ($cur -ne 'absent' -and $cur -ne $NewAamSha256.ToUpperInvariant()) $cur
-    Check $g 'no aam.exe.prev yet (build A would overwrite it)' (-not (Test-Path ($AamExe + '.prev'))) ''
+    $hasPrev = Test-Path ($AamExe + '.prev')
+    Check $g 'no aam.exe.prev yet (build A would overwrite it; or -ReplacePrev)' ((-not $hasPrev) -or [bool]$ReplacePrev) $(if ($hasPrev) { 'present: ' + (Get-UpgHash ($AamExe + '.prev')) } else { '' })
     $free = (Get-PSDrive C).Free
     Check $g '2 GB free on C:' ($free -gt 2GB) ('{0:N1} GB' -f ($free / 1GB))
     Check $g 'python for the read-only database copy' (Test-Path -LiteralPath $Python) $Python
@@ -371,6 +374,12 @@ function Invoke-UpgradeWork {
     Save-Evidence $PreDir
     Copy-Item $AamExe (Join-Path $PreDir 'aam.exe') -Force
     Copy-Item $RcloneExe (Join-Path $PreDir 'rclone.exe') -Force
+    if ($ReplacePrev) {
+        # Keep the earlier upgrade's .prev files: the upgrade overwrites them with build A.
+        $old = Join-Path $PreDir 'old_prev'
+        New-Item -ItemType Directory -Force -Path $old | Out-Null
+        foreach ($f in @(($AamExe + '.prev'), ($RcloneExe + '.prev'))) { if (Test-Path $f) { Copy-Item $f $old -Force } }
+    }
     $docOut = Invoke-DoctorAsSystem (Join-Path $PreDir 'doctor_system.txt')
     $fails = Get-UpgDoctorFails $docOut
     $inc = Get-Rows 'incidents'
@@ -430,6 +439,7 @@ if (-not $Worker) {
     if ($AcceptOpenIncidents) { $wargs += '-AcceptOpenIncidents' }
     if ($PostRun) { $wargs += '-PostRun' }
     if ($AnyTime) { $wargs += '-AnyTime' }
+    if ($ReplacePrev) { $wargs += '-ReplacePrev' }
     if ($Rollback) { $wargs += '-Rollback' }
     $console = Join-Path $EvidenceDir 'worker_console.log'
     $procId = Start-UpgDetached -ScriptPath $PSCommandPath -ScriptArgs $wargs -WorkDir $EvidenceDir -ConsoleLog $console
