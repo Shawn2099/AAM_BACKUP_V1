@@ -153,7 +153,12 @@ set "WANT=%~1"
 set "REL=%~2"
 if "!REL:~0,1!"=="*" set "REL=!REL:~1!"
 set "REL=!REL:/=\!"
-if not exist "!KIT!!REL!" exit /b 0
+rem A line for a file that is not there is never skipped: a changed name in SHA256SUMS.txt would leave a file unchecked.
+if not exist "!KIT!!REL!" (
+    echo [CHANGED] SHA256SUMS.txt names !REL!, which is not in the kit folder.
+    set /a BAD+=1
+    exit /b 0
+)
 set "GOT="
 for /f "skip=1 delims=" %%h in ('certutil -hashfile "!KIT!!REL!" SHA256 2^>nul') do if not defined GOT set "GOT=%%h"
 if defined GOT set "GOT=!GOT: =!"

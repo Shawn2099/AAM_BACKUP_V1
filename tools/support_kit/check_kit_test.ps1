@@ -72,6 +72,10 @@ try {
     [IO.File]::WriteAllText($sums, (($sumsOrig.TrimEnd("`n").Split("`n") | Where-Object { $_ -notmatch 'README.html$' }) -join "`n") + "`n")
     $r = Run $k
     Check "Lost SHA256SUMS.txt line: NOT READY" ($r.Code -eq 1 -and $r.Text -match '\[CHANGED\] SHA256SUMS.txt has') $r.Text
+    # 5b. one changed letter in a file name in SHA256SUMS.txt (P312: that line was skipped, so the file was never checked)
+    [IO.File]::WriteAllText($sums, $sumsOrig.Replace('Docs/README.html', 'Docs/README.htmk'))
+    $r = Run $k
+    Check "A changed name in SHA256SUMS.txt: NOT READY, names it" ($r.Code -eq 1 -and $r.Text.Contains('[CHANGED] SHA256SUMS.txt names Docs\README.htmk, which is not in the kit folder.') -and $r.Text -notmatch $ready) $r.Text
     [IO.File]::WriteAllText($sums, $sumsOrig)
 
     # 6. a changed AAMCloudSetup.exe is not started
