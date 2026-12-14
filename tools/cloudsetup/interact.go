@@ -121,9 +121,10 @@ func (p *Prompter) Choose(q string, opts []string, def int) (int, error) {
 
 type Defaults struct {
 	Firm, Project, Bucket, Location, Prefix, SAName, KeyPath string
-	OutDir                                                   string // folder for the key and summary
-	Suffix                                                   string // random suffix, fixed in tests
-	Guide                                                    *Guide // sends the person to a Google page; nil in tests
+	OutDir                                                   string                 // folder for the key and summary
+	Suffix                                                   string                 // random suffix, fixed in tests
+	Guide                                                    *Guide                 // sends the person to a Google page; nil in tests
+	ProbeDir                                                 func(dir string) error // checks that a key file can be saved in the folder; nil in tests
 }
 
 const noBilling = `There is no billing account that you can use.
@@ -286,6 +287,11 @@ func GatherPlan(ctx context.Context, p *Prompter, cloud Cloud, d Defaults) (Plan
 	pl.KeyPath, err = p.AskValid("Where to save the key file", nz(d.KeyPath, filepath.Join(d.OutDir, slug+"-aam-key.json")), func(s string) error {
 		if !strings.HasSuffix(strings.ToLower(s), ".json") {
 			return errors.New("The key file name must end with .json.")
+		}
+		if d.ProbeDir != nil {
+			if perr := d.ProbeDir(filepath.Dir(s)); perr != nil {
+				return OutputFolderError(filepath.Dir(s), perr)
+			}
 		}
 		return nil
 	})

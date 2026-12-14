@@ -22,3 +22,10 @@ agent_runs/
 
 # Local build outputs
 dist/*.exe
+
+# Support kit output and per-client files: never commit (client names, key files)
+dist/AAM_Support_Kit_*
+**/AAM NAS values.txt
+**/AAM Cloud values.txt
+*-aam-key.json
+NAS Prepare.log

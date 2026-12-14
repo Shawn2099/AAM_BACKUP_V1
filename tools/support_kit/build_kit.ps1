@@ -1,7 +1,7 @@
 # Builds the AAM Support Kit: dist\AAM_Support_Kit_<version>\ (and a .zip).
-#   .\tools\support_kit\build_kit.ps1 -Version 2.1.1 [-OAuthClient <oauth_client.json>] [-SetupExe <exe>] [-NoZip]
+#   .\tools\support_kit\build_kit.ps1 -Version 2.1.2 [-OAuthClient <oauth_client.json>] [-SetupExe <exe>] [-NoZip]
 # The kit holds: the installer, AAMCloudSetup.exe (OAuth client built in), the NAS folder (the 4 NAS files), START HERE.html,
-# the hand-over documents as offline HTML, three double-click launchers and SHA256SUMS.txt.
+# the hand-over documents as offline HTML, three double-click launchers, CLEAN UP.cmd and SHA256SUMS.txt.
 # Needs: the installer already built (tools\build.ps1 -Version <v> -Installer), Go, and the OAuth client JSON
 # (default tools\cloudsetup\oauth_client.json, not in git). Everything works offline once built.
 param(
@@ -36,18 +36,61 @@ $cs = Join-Path $root "tools\cloudsetup\build.ps1"
 if ($OAuthClient) { & $cs -OAuthClient $OAuthClient -OutDir $kit } else { & $cs -OutDir $kit }
 if (-not (Test-Path (Join-Path $kit "AAMCloudSetup.exe"))) { throw "AAMCloudSetup.exe was not built" }
 
-# 3 NAS folder: the whole v2\installer\tools\nas folder as it is (one .cmd per Windows family, nas_common.cmd, the README)
+# 3 NAS folder: an EXPLICIT list of files (never a wildcard copy). A log or a values file of an earlier test or client
+# in the source folder must never get into a kit, so the build also fails when one is there.
 $nasSrc = Join-Path $root "v2\installer\tools\nas"
-if (-not (Test-Path $nasSrc) -or -not (Get-ChildItem $nasSrc -Filter "NAS - *.cmd")) {
-    throw "The NAS files were not found in $nasSrc (NAS - <Windows>.cmd, nas_common.cmd, README). The kit needs them."
+$nasFiles = @(
+    "NAS - Windows 10 and 11.cmd",
+    "NAS - Windows 7 and 8.cmd",
+    "NAS - Windows Server 2008 and 2008 R2.cmd",
+    "NAS - Windows Server 2012 to 2022.cmd",
+    "nas_common.cmd",
+    "nas_net.vbs",
+    "README - Which file do I run.txt"
+)
+foreach ($f in $nasFiles) {
+    if (-not (Test-Path -LiteralPath (Join-Path $nasSrc $f))) { throw "The NAS file is missing in ${nasSrc}: $f" }
 }
-Copy-Item (Join-Path $nasSrc "*") (Join-Path $kit "NAS") -Recurse
+$strayNas = @(Get-ChildItem -LiteralPath $nasSrc -Recurse -File | Where-Object { $_.Name -like "*.log" -or $_.Name -like "*values.txt" })
+if ($strayNas.Count) { throw "Stray file(s) in ${nasSrc}: $($strayNas.FullName -join ', '). Delete them (a log or a values file holds the names of a client) and build again." }
+foreach ($f in $nasFiles) { Copy-Item -LiteralPath (Join-Path $nasSrc $f) -Destination (Join-Path $kit "NAS") }
 
 # 4 launchers (plain batch files)
 $l1 = "@echo off`r`ntitle AAM Cloud Setup`r`ncd /d `"%~dp0`"`r`nAAMCloudSetup.exe`r`necho.`r`npause`r`n"
 [IO.File]::WriteAllText((Join-Path $kit "1 - Run AAM Cloud Setup.cmd"), $l1, [Text.Encoding]::ASCII)
 $l3 = "@echo off`r`ntitle Install AAM Backup`r`ncd /d `"%~dp0`"`r`nstart `"`" /wait `"$setupName`"`r`n"
 [IO.File]::WriteAllText((Join-Path $kit "3 - Install AAM Backup.cmd"), $l3, [Text.Encoding]::ASCII)
+
+# 4b CLEAN UP.cmd: after the install it deletes the per-client files (the values files, the key file, the NAS log) from the
+# kit folder and its NAS folder, and clears the clipboard, after asking Y/N. It names exactly those files.
+$cl = @(
+    '@echo off',
+    'title Clean up the AAM Support Kit',
+    'cd /d "%~dp0"',
+    'echo This deletes these files from this kit folder and from its NAS folder:',
+    'echo   AAM NAS values.txt, AAM Cloud values.txt, the key file (*-aam-key.json), NAS Prepare.log',
+    'echo It also clears the clipboard.',
+    'echo Do it after the install. Do the same on the pen drive if you copied the kit there.',
+    'echo Keep one copy of the key file on the support pen drive only if you still need it.',
+    'echo.',
+    'set "ANS="',
+    'set /p "ANS=Delete these files now? (Y/N): "',
+    'if /i not "%ANS%"=="Y" (',
+    '    echo Nothing was deleted.',
+    '    pause',
+    '    exit /b 1',
+    ')',
+    'for %%f in ("AAM NAS values.txt" "AAM Cloud values.txt" "NAS Prepare.log" "*-aam-key.json" "NAS\AAM NAS values.txt" "NAS\NAS Prepare.log" "NAS\*-aam-key.json") do (',
+    '    if exist "%%~f" (',
+    '        del /f /q "%%~f" && echo Deleted: %%~f',
+    '    )',
+    ')',
+    'cmd /c "echo off | clip"',
+    'echo The clipboard is cleared.',
+    'echo Done.',
+    'pause'
+) -join "`r`n"
+[IO.File]::WriteAllText((Join-Path $kit "CLEAN UP.cmd"), $cl + "`r`n", [Text.Encoding]::ASCII)
 
 # 5 documents as offline HTML
 $css = Get-Content -Raw -Path (Join-Path $here "kit.css")
@@ -79,9 +122,11 @@ $start = $tpl.Replace('{{CSS}}', $css).Replace('{{VERSION}}', $Version).Replace(
 if ($start -match '\{\{[A-Z_]+\}\}') { throw "START HERE.html still has a placeholder: $($Matches[0])" }
 [IO.File]::WriteAllText((Join-Path $kit "START HERE.html"), $start, (New-Object Text.UTF8Encoding($false)))
 
-# 7 safety: no JSON (key or OAuth client) may be in the kit
+# 7 safety: no JSON (key or OAuth client), no log and no values file may be in the kit
 $bad = Get-ChildItem $kit -Recurse -File -Include *.json
 if ($bad) { throw "A JSON file is in the kit: $($bad.FullName -join ', ')" }
+$stray = Get-ChildItem $kit -Recurse -File | Where-Object { $_.Name -like "*.log" -or $_.Name -like "*values.txt" }
+if ($stray) { throw "A log or a values file is in the kit: $($stray.FullName -join ', ')" }
 
 # 8 SHA256SUMS.txt
 $sb = New-Object Text.StringBuilder

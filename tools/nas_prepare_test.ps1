@@ -248,6 +248,54 @@ else {
     Remove-Item $pl, $vf -ErrorAction SilentlyContinue
 }
 
+# ---- 3c2. Where the file runs from (review fixes): no write into the script folder, no network share, no "!" in the path ----
+function Run-NasFrom($folder, $file, $argText) {
+    $psi = New-Object Diagnostics.ProcessStartInfo
+    $psi.FileName = "cmd.exe"
+    $psi.Arguments = '/c ""' + (Join-Path $folder $file) + '" ' + $argText + '"'
+    $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.CreateNoWindow = $true
+    $p = [Diagnostics.Process]::Start($psi)
+    $o = $p.StandardOutput.ReadToEnd() + $p.StandardError.ReadToEnd()
+    $p.WaitForExit()
+    return @{ Code = $p.ExitCode; Text = $o }
+}
+$copyRoot = Join-Path $env:TEMP ("aamnas_copy_" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$copy = Join-Path $copyRoot "nas"
+New-Item -ItemType Directory -Force $copy | Out-Null
+Copy-Item (Join-Path $dir "*") $copy
+$tmpLog = Join-Path $env:TEMP "NAS Prepare.log"
+$before = if (Test-Path $tmpLog) { (Get-Item $tmpLog).LastWriteTimeUtc } else { [datetime]::MinValue }
+$env:AAM_NAS_SELFTEST_NONET = "1"
+$r = Run-NasFrom $copy $top "/preview LocalSubnet"
+Remove-Item Env:\AAM_NAS_SELFTEST_NONET -ErrorAction SilentlyContinue
+$leftInCopy = @(Get-ChildItem $copy -File | Where-Object { $_.Name -like "*.log" -or $_.Name -like "*values.txt" })
+Check "Preview with no log argument: exit 0" ($r.Code -eq 0) $r.Text
+Check "Preview with no log argument: nothing is written into the script folder" ($leftInCopy.Count -eq 0) ($leftInCopy.Name -join ", ")
+Check "Preview with no log argument: the log goes to TEMP" ((Test-Path $tmpLog) -and (Get-Item $tmpLog).LastWriteTimeUtc -gt $before) ""
+Remove-Item (Join-Path $env:TEMP "AAM NAS values.txt"), $tmpLog -ErrorAction SilentlyContinue
+
+$bang = Join-Path $copyRoot "kit!1"
+New-Item -ItemType Directory -Force $bang | Out-Null
+Copy-Item (Join-Path $dir "*") $bang
+$r = Run-NasFrom $bang $top "/preview LocalSubnet"
+Check "A path with ! stops with the plain message and exit 3" ($r.Code -eq 3 -and $r.Text.Contains("Move the kit to a folder without ! in its name")) $r.Text
+Check "A path with ! changes and writes nothing" (-not (Test-Path (Join-Path $bang "NAS Prepare.log"))) ""
+
+$driveLetter = $dir.Substring(0, 1)
+$unc = "\\localhost\" + $driveLetter + '$' + $dir.Substring(2)
+if (Test-Path -LiteralPath (Join-Path $unc $top)) {
+    $r = Run-NasFrom $unc $top "/preview LocalSubnet"
+    Check "A start from a network path (UNC) stops: copy the folder to this PC's disk or a pen drive" ($r.Code -eq 3 -and $r.Text.Contains("Copy the NAS folder to this PC's disk or a pen drive, then run it from there.")) $r.Text
+    Check "A UNC start wrote no log into the share" (-not (Test-Path -LiteralPath (Join-Path $unc "NAS Prepare.log"))) ""
+} else { $skip++; Write-Host "[SKIP] UNC start: the admin share of this drive cannot be read as this user." }
+$common = [IO.File]::ReadAllText((Join-Path $dir "nas_common.cmd"))
+Check "Common file also stops on a mapped network drive (net use on the start drive) with the same message" ($common.Contains('net use "%~d0"') -and $common.Contains("Copy the NAS folder to this PC's disk or a pen drive, then run it from there.")) ""
+foreach ($f in $files.Values) {
+    $lt = [IO.File]::ReadAllText((Join-Path $dir $f))
+    Check ("Launcher stops on a UNC start with the plain message: " + $f) ($lt.Contains('"%AAMP:~0,2%"=="\\"') -and $lt.Contains("Copy the NAS folder to this PC's disk or a pen drive, then run it from there.")) ""
+}
+Remove-Item -Recurse -Force $copyRoot -ErrorAction SilentlyContinue
+
 # ---- 3d. secedit INF build (never applied here) ----
 $sidNew = "S-1-5-21-1111111111-2222222222-3333333333-1001"
 $expFile = Join-Path $env:TEMP "aamnas_exp.inf"

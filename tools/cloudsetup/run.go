@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -330,7 +331,7 @@ func (r *Runner) run(ctx context.Context, p *Plan, resp *Result) {
 		}
 		keyJSON = k
 		if err := r.Write(p.KeyPath, k); err != nil {
-			return "", fmt.Errorf("The key was made but the file could not be saved: %v. The key is lost. Delete it in the console (IAM and Admin, Service Accounts, Keys) and run the program again.", err)
+			return "", r.dropUnsavedKey(ctx, email, k, err)
 		}
 		return "saved to " + p.KeyPath, nil
 	}) {
@@ -467,4 +468,28 @@ func SaveSummary(p Plan, res Result, when time.Time) error {
 		return err
 	}
 	return os.WriteFile(p.SummaryPath, []byte(SummaryText(p, res, when)), 0o644)
+}
+
+// KeyIDOf reads "private_key_id" from the key file bytes. It returns "" when there is none.
+func KeyIDOf(keyJSON []byte) string {
+	var k struct {
+		ID string `json:"private_key_id"`
+	}
+	if json.Unmarshal(keyJSON, &k) != nil {
+		return ""
+	}
+	return k.ID
+}
+
+// dropUnsavedKey runs when Google made the key but the key file could not be saved. The key exists only in memory,
+// so it is deleted in Google again: no orphan key is left. The error text says what happened.
+func (r *Runner) dropUnsavedKey(ctx context.Context, email string, keyJSON []byte, saveErr error) error {
+	id := KeyIDOf(keyJSON)
+	if id == "" {
+		return fmt.Errorf("The key was made but the file could not be saved: %v. The key is lost. Delete it in the console (IAM and Admin, Service Accounts, Keys) and run the program again.", saveErr)
+	}
+	if derr := r.Cloud.DeleteKey(ctx, email, id); derr != nil {
+		return fmt.Errorf("The key was made but the file could not be saved: %v. The key could not be deleted again either (%v). Delete it in the console (IAM and Admin, Service Accounts, Keys) and run the program again.", saveErr, derr)
+	}
+	return fmt.Errorf("The key was made but the file could not be saved: %v. The key was deleted in Google again, so no key is left over. Choose another folder, then run the program again.", saveErr)
 }

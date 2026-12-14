@@ -95,7 +95,14 @@ Source: "{#DistDir}\aam.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: not
 Source: "{#RcloneExe}"; DestDir: "{app}"; Flags: ignoreversion; Check: not IsUpgrade
 Source: "{#DistDir}\THIRD_PARTY_LICENSES.txt"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist; Check: not IsUpgrade
 ; Helper for a Windows PC that is the NAS: the person copies it to the NAS and runs it there as administrator.
-Source: "tools\nas\*"; DestDir: "{app}\tools\nas"; Flags: ignoreversion
+; An explicit list (never a wildcard): a log or a values file in the source folder must not get into the installer.
+Source: "tools\nas\NAS - Windows 10 and 11.cmd"; DestDir: "{app}\tools\nas"; Flags: ignoreversion
+Source: "tools\nas\NAS - Windows 7 and 8.cmd"; DestDir: "{app}\tools\nas"; Flags: ignoreversion
+Source: "tools\nas\NAS - Windows Server 2008 and 2008 R2.cmd"; DestDir: "{app}\tools\nas"; Flags: ignoreversion
+Source: "tools\nas\NAS - Windows Server 2012 to 2022.cmd"; DestDir: "{app}\tools\nas"; Flags: ignoreversion
+Source: "tools\nas\nas_common.cmd"; DestDir: "{app}\tools\nas"; Flags: ignoreversion
+Source: "tools\nas\nas_net.vbs"; DestDir: "{app}\tools\nas"; Flags: ignoreversion
+Source: "tools\nas\README - Which file do I run.txt"; DestDir: "{app}\tools\nas"; Flags: ignoreversion
 ; Upgrade: staged. The running service keeps {app}\aam.exe until `aam install --upgrade` swaps the files.
 Source: "{#DistDir}\aam.exe"; DestDir: "{tmp}\aam-newbin"; Flags: ignoreversion; Check: IsUpgrade
 Source: "{#RcloneExe}"; DestDir: "{tmp}\aam-newbin"; Flags: ignoreversion; Check: IsUpgrade
@@ -2062,11 +2069,13 @@ begin
   // "NAS IP Address", "NAS Password", "App Password" and every unknown label: ignored.
 end;
 
-function ReadValuesFile(const FileName: String): Boolean;
+// Adds "name (title line of the file)" to FilledFrom, so the person sees which client the file was made for
+// ("AAM NAS values (made <date> on <PC>)"). Note is an extra remark, or ''.
+function ReadValuesFileNote(const FileName, Note: String): Boolean;
 var
   Lines: TArrayOfString;
   I, Q: Integer;
-  Lbl, V: String;
+  Lbl, V, Title: String;
 begin
   Result := False;
   if not FileExists(FileName) then Exit;
@@ -2091,9 +2100,24 @@ begin
     if PendMac <> '' then WakePage.Values[0] := PendMac;
     if PendBc <> '' then WakePage.Values[1] := PendBc;
   end;
+  Title := '';
+  if GetArrayLength(Lines) > 0 then
+  begin
+    Title := Trim(Lines[0]);
+    if (Length(Title) > 120) or HasControlChar(Title) then Title := '';
+    // A first line that is a "Label: value" line is not a title.
+    if (Pos(':', Title) > 1) and (Pos('(', Title) = 0) then Title := '';
+  end;
   if FilledFrom <> '' then FilledFrom := FilledFrom + ', ';
   FilledFrom := FilledFrom + ExtractFileName(FileName);
+  if Title <> '' then FilledFrom := FilledFrom + ' [' + Title + ']';
+  if Note <> '' then FilledFrom := FilledFrom + ' ' + Note;
   Result := True;
+end;
+
+function ReadValuesFile(const FileName: String): Boolean;
+begin
+  Result := ReadValuesFileNote(FileName, '');
 end;
 
 // When no values file names the key file: exactly one *-aam-key.json next to this setup is the key.
@@ -2131,14 +2155,56 @@ begin
     FillNote.Caption := 'No values files found: type the values by hand';
 end;
 
+// Last-write time of a file as two numbers (high, low). False when the file cannot be found.
+function WriteTimeOf(const FileName: String; var Hi, Lo: LongWord): Boolean;
+var
+  R: TFindRec;
+begin
+  Result := False;
+  if FindFirst(FileName, R) then
+  begin
+    try
+      Hi := R.LastWriteTime.dwHighDateTime;
+      Lo := R.LastWriteTime.dwLowDateTime;
+      Result := True;
+    finally
+      FindClose(R);
+    end;
+  end;
+end;
+
+// True when file A was written after file B (false when equal or when a time cannot be read).
+function IsNewerFile(const A, B: String): Boolean;
+var
+  AH, AL, BH, BL: LongWord;
+begin
+  Result := False;
+  if not (WriteTimeOf(A, AH, AL) and WriteTimeOf(B, BH, BL)) then Exit;
+  if AH <> BH then Result := AH > BH
+  else Result := AL > BL;
+end;
+
 procedure PrefillFromFiles();
 var
-  Src: String;
+  Src, NasA, NasB: String;
 begin
-  Src := ExpandConstant('{src}');
-  ReadValuesFile(AddBackslash(Src) + 'AAM Cloud values.txt');
-  ReadValuesFile(AddBackslash(Src) + 'NAS\AAM NAS values.txt');
-  ReadValuesFile(AddBackslash(Src) + 'AAM NAS values.txt');
+  Src := AddBackslash(ExpandConstant('{src}'));
+  ReadValuesFile(Src + 'AAM Cloud values.txt');
+  NasA := Src + 'AAM NAS values.txt';
+  NasB := Src + 'NAS\AAM NAS values.txt';
+  if FileExists(NasA) and FileExists(NasB) then
+  begin
+    // Two NAS files (an old one may be left over from another client): use the newer one by file time.
+    // Equal times: the one in the NAS folder of the kit.
+    if IsNewerFile(NasA, NasB) then
+      ReadValuesFileNote(NasA, '(the newer of two NAS values files: this one was used; the file in the NAS folder was older and was not used)')
+    else
+      ReadValuesFileNote(NasB, '(the newer of two NAS values files: this one in the NAS folder was used; the other was older and was not used)');
+  end
+  else if FileExists(NasB) then
+    ReadValuesFile(NasB)
+  else
+    ReadValuesFile(NasA);
   PickKeyFile();
   UpdateFillNote();
 end;
@@ -2163,7 +2229,9 @@ begin
   if B then Result := 'Yes' else Result := 'No';
 end;
 
-// Hidden test switch /DUMPPREFILL=<file>: write the filled boxes (never a password) and end setup.
+#ifdef PrefillTest
+// Test switch /DUMPPREFILL=<file>: write the filled boxes (never a password) and end setup. It exists only in a
+// PrefillTest build (tools\installer_prefill_test.ps1). The shipped installer has no such switch.
 procedure DumpPrefill(const FileName: String);
 var
   T: String;
@@ -2187,6 +2255,7 @@ begin
     'NAS Broadcast Address=' + WakeBroadcast() + #13#10;
   SaveStringToFile(FileName, T, False);
 end;
+#endif
 
 procedure InitializeWizard();
 var
@@ -2356,12 +2425,16 @@ begin
   ReportPage.RichEditViewer.Font.Name := 'Consolas';
 
   FilledFrom := '';
+#ifdef PrefillTest
   if IsFirstInstallWizard() or (Trim(ExpandConstant('{param:DUMPPREFILL|}')) <> '') then PrefillFromFiles();
   if Trim(ExpandConstant('{param:DUMPPREFILL|}')) <> '' then
   begin
     DumpPrefill(ExpandFileName(Trim(ExpandConstant('{param:DUMPPREFILL|}'))));
     Abort;
   end;
+#else
+  if IsFirstInstallWizard() then PrefillFromFiles();
+#endif
 
   // The test buttons may need more room than the pages have: make the whole wizard taller (once, for every page).
   if GrowBy > 0 then WizardForm.Height := WizardForm.Height + GrowBy;

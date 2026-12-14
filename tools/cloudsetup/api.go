@@ -61,6 +61,9 @@ type Cloud interface {
 	GrantBucketRole(ctx context.Context, bucket, member, role string) (changed bool, err error)
 	// CreateKey makes a new JSON key. The bytes are secret.
 	CreateKey(ctx context.Context, saEmail string) ([]byte, error)
+	// DeleteKey deletes one key of the service account again (keyID is "private_key_id" of the key file). It is used
+	// when the key was made but the key file could not be saved, so that no key is left in Google without a copy.
+	DeleteKey(ctx context.Context, saEmail, keyID string) error
 }
 
 // ObjectStore is the bucket as AAM Backup sees it: with the new key only.

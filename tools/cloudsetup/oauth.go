@@ -14,6 +14,9 @@ import (
 	"golang.org/x/oauth2"
 )
 
+// signInTimeout is how long the tool waits for the person to finish the Google sign-in. A test shortens it.
+var signInTimeout = 15 * time.Minute
+
 const Scope = "https://www.googleapis.com/auth/cloud-platform"
 
 type clientFile struct {
@@ -112,8 +115,8 @@ func SignIn(ctx context.Context, clientID, clientSecret string, out func(string,
 	var r result
 	select {
 	case r = <-ch:
-	case <-time.After(5 * time.Minute):
-		return nil, errors.New("no sign-in after 5 minutes")
+	case <-time.After(signInTimeout):
+		return nil, errors.New("no sign-in after 15 minutes. Run AAM Cloud Setup again")
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}

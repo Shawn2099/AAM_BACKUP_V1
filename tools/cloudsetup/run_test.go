@@ -20,6 +20,8 @@ type fakeCloud struct {
 	bindings          map[string]bool
 	keys              int
 	keyErr            error
+	deleteKeyErr      error
+	deletedKeys       []string
 	failOn            string // method name that fails
 	failN             int    // how many times it fails before working
 	calls             []string
@@ -113,7 +115,16 @@ func (f *fakeCloud) CreateKey(_ context.Context, e string) ([]byte, error) {
 		return nil, f.keyErr
 	}
 	f.keys++
-	return []byte(fmt.Sprintf(`{"private_key":"SECRET-KEY-%d"}`, f.keys)), nil
+	return []byte(fmt.Sprintf(`{"private_key_id":"kid-%d","private_key":"SECRET-KEY-%d"}`, f.keys, f.keys)), nil
+}
+
+func (f *fakeCloud) DeleteKey(_ context.Context, e, id string) error {
+	f.calls = append(f.calls, "DeleteKey")
+	if f.deleteKeyErr != nil {
+		return f.deleteKeyErr
+	}
+	f.deletedKeys = append(f.deletedKeys, e+"/"+id)
+	return nil
 }
 
 type fakeStore struct {

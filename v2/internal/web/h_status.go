@@ -58,7 +58,7 @@ type statusPage struct {
 	CheckLine  string         // last weekly check per destination
 	Weekly     *report.Period // newest completed report periods, or nil
 	Monthly    *report.Period
-	HasCloud   bool   // a cloud bucket is set: the dashboard links to the Google Cloud console (P298)
+	HasCloud   bool         // a cloud bucket is set: the dashboard links to the Google Cloud console (P298)
 	BackupRuns []runNowView // "Run Backup Now" per target (17 s6.10); empty when every target is busy or has no backup row
 	AuditRuns  []runNowView // "Verify Now" per target (17 s6.10); empty when every target is busy or has no audit row
 	Map        mapView
@@ -571,4 +571,3 @@ func capFirst(s string) string {
 func targetFilterHref(target string) string {
 	return "/runs?target=" + url.QueryEscape(target)
 }
-

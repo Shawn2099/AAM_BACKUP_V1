@@ -57,10 +57,22 @@ func run(args []string) int {
 			od = filepath.Join(home, "Desktop")
 		}
 	}
+	defer ClearOurClipboard() // on every way out: the app password must not stay on the clipboard
 	pr := NewPrompter(os.Stdin, out)
 	pr.Yes = *yes
 	if fd := int(os.Stdin.Fd()); term.IsTerminal(fd) {
 		pr.ReadSecret = func() (string, error) { b, err := term.ReadPassword(fd); return string(b), err }
+	}
+
+	if !*dry {
+		// The key file is saved with a user-only ACL. Check the folder now, before the sign-in and before anything is made in
+		// Google, so that a read-only folder or a FAT pen drive is found at the start.
+		checked, err := CheckOutputFolder(pr, od, DefaultFallbackFolder(), WriteSecretFile)
+		if err != nil {
+			fmt.Fprintln(out, err.Error())
+			return 1
+		}
+		od = checked
 	}
 
 	var cloud Cloud
@@ -94,7 +106,11 @@ func run(args []string) int {
 		guide = &Guide{Pr: pr, Out: out, Open: browser.Open, MaxPages: 6}
 	}
 
-	plan, err := GatherPlan(ctx, pr, cloud, Defaults{Firm: *firm, OutDir: od, Guide: guide})
+	var probeDir func(string) error
+	if !*dry {
+		probeDir = func(dir string) error { return ProbeOutputDir(dir, WriteSecretFile) }
+	}
+	plan, err := GatherPlan(ctx, pr, cloud, Defaults{Firm: *firm, OutDir: od, Guide: guide, ProbeDir: probeDir})
 	if err != nil {
 		fmt.Fprintln(out, "\n"+err.Error())
 		return 1
@@ -155,7 +171,7 @@ func run(args []string) int {
 	}
 
 	if !*noMail && !*yes {
-		res.Mail = RunMailStep(MailDeps{Pr: pr, G: guide, Out: out, Dial: DialSMTP, Clip: CopyToClipboard, Now: time.Now})
+		res.Mail = RunMailStep(MailDeps{Pr: pr, G: guide, Out: out, Dial: DialSMTP, Clip: CopySecret, Now: time.Now})
 	}
 	if err := SaveSummary(plan, res, time.Now()); err != nil {
 		fmt.Fprintf(out, "Could not save the summary file: %v\n", err)
@@ -166,9 +182,10 @@ func run(args []string) int {
 	fmt.Fprintf(out, "\nSummary (no secrets): %s\n", plan.SummaryPath)
 	fmt.Fprintf(out, "Values for the installer (no secrets): %s\n", filepath.Join(filepath.Dir(plan.KeyPath), CloudValuesFile))
 	fmt.Fprintln(out, "\nNow run the installer from this folder: 3 - Install AAM Backup.cmd. It fills the boxes from the values file.")
-	if res.Mail.Asked && !res.Mail.Skipped {
-		fmt.Fprintln(out, "Now run the installer and paste with Ctrl+V on the Email page.")
-	}
 	fmt.Fprintln(out, "Close the private browser window now: the client is then signed out of this PC.")
+	fmt.Fprintln(out, "After the install, clean up: run CLEAN UP.cmd in the kit folder. It deletes AAM NAS values.txt, AAM Cloud values.txt, the key file and NAS Prepare.log. Keep one copy of the key file on the support pen drive. The clipboard is cleared below.")
+	if res.Mail.Copied {
+		WaitAndClearClipboard(ctx, pr, out, ClearOurClipboard)
+	}
 	return 0
 }

@@ -10,8 +10,8 @@ New-Item -ItemType Directory -Force $tmp | Out-Null
 $fail = 0
 function Check($name, $ok, $detail) { if ($ok) { "PASS  $name" } else { "FAIL  $name  $detail"; $script:fail++ } }
 
+$cands = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe")
 if (-not $SetupExe) {
-    $cands = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe")
     $iscc = $cands | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
     if (-not $iscc) { throw "ISCC.exe not found" }
     & $iscc /Q "/DMyAppVersion=0.0.0" "/DPrefillTest=1" "/DDistDir=$root\dist" "/O$tmp" /FtestSetup (Join-Path $root "v2\installer\aam.iss")
@@ -74,6 +74,44 @@ Check "C no files" ($c.V['Filled from'] -eq '' -and $c.V['Firm Name'] -eq '') ""
 Check "C single key file picked" ($c.V['Cloud Key File'] -eq (Join-Path $c.Dir 'only-aam-key.json')) $c.V['Cloud Key File']
 $d2 = Run-Case "D" { param($d) W "$d\a-aam-key.json" $key; W "$d\b-aam-key.json" $key }
 Check "D two key files: none picked" ($d2.V['Cloud Key File'] -eq '') ""
+
+# E: title lines are shown after each file name.
+Check "A filled-from shows the NAS title line (made ... on PC1)" ($a.V['Filled from'] -match 'AAM NAS values \(made 14-12-2026 on PC1\)') $a.V['Filled from']
+Check "A filled-from shows the Cloud title line" ($a.V['Filled from'] -match 'AAM Cloud values') $a.V['Filled from']
+
+# F: two NAS files. The newer one by file time is used, and the note says so.
+function Nas-Text($pc, $path) { "AAM NAS values (made 14-12-2026 on $pc)`r`nNAS Path: $path`r`nNAS User: $pc\aambackup`r`n" }
+$f1 = Run-Case "F1" {
+    param($d)
+    W "$d\AAM NAS values.txt" (Nas-Text "OLDPC" '\\OLDPC\aam_backup')
+    W "$d\NAS\AAM NAS values.txt" (Nas-Text "NEWPC" '\\NEWPC\aam_backup')
+    (Get-Item "$d\AAM NAS values.txt").LastWriteTime = (Get-Date).AddDays(-5)
+    (Get-Item "$d\NAS\AAM NAS values.txt").LastWriteTime = (Get-Date)
+}
+Check "F1 newer file in NAS folder is used" ($f1.V['NAS Path'] -eq '\\NEWPC\aam_backup' -and $f1.V['NAS User'] -eq 'NEWPC\aambackup') $f1.V['NAS Path']
+Check "F1 note says which one" ($f1.V['Filled from'] -match 'newer of two' -and $f1.V['Filled from'] -match 'NEWPC' -and $f1.V['Filled from'] -notmatch 'OLDPC') $f1.V['Filled from']
+$f2 = Run-Case "F2" {
+    param($d)
+    W "$d\AAM NAS values.txt" (Nas-Text "NEWPC" '\\NEWPC\aam_backup')
+    W "$d\NAS\AAM NAS values.txt" (Nas-Text "OLDPC" '\\OLDPC\aam_backup')
+    (Get-Item "$d\AAM NAS values.txt").LastWriteTime = (Get-Date)
+    (Get-Item "$d\NAS\AAM NAS values.txt").LastWriteTime = (Get-Date).AddDays(-5)
+}
+Check "F2 newer file in the kit folder is used" ($f2.V['NAS Path'] -eq '\\NEWPC\aam_backup') $f2.V['NAS Path']
+Check "F2 note says which one" ($f2.V['Filled from'] -match 'newer of two' -and $f2.V['Filled from'] -notmatch 'OLDPC') $f2.V['Filled from']
+$f3 = Run-Case "F3" { param($d) W "$d\NAS\AAM NAS values.txt" (Nas-Text "ONLY" '\\ONLY\aam_backup') }
+Check "F3 one NAS file: used, no 'newer of two' note" ($f3.V['NAS Path'] -eq '\\ONLY\aam_backup' -and $f3.V['Filled from'] -notmatch 'newer of two') $f3.V['Filled from']
+
+# G: the shipped installer (no PrefillTest) has no /DUMPPREFILL switch: it must not write the dump file.
+$iscc2 = $cands | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+if ($iscc2) {
+    & $iscc2 /Q "/DMyAppVersion=0.0.0" "/DDistDir=$root\dist" "/O$tmp" /FrelSetup (Join-Path $root "v2\installer\aam.iss")
+    Check "G release installer compiles without PrefillTest" ($LASTEXITCODE -eq 0 -and (Test-Path "$tmp\relSetup.exe")) ""
+    $iss = [IO.File]::ReadAllText((Join-Path $root "v2\installer\aam.iss"))
+    Check "G /DUMPPREFILL code sits inside #ifdef PrefillTest" ($iss -match '(?s)#ifdef PrefillTest\r?\n// Test switch /DUMPPREFILL.*?#endif' -and ([regex]::Matches($iss, 'DUMPPREFILL')).Count -ge 1) ""
+    $outside = [regex]::Replace($iss, '(?s)#ifdef PrefillTest.*?#(else|endif)', '')
+    Check "G no DUMPPREFILL outside the PrefillTest blocks" (-not $outside.Contains('DUMPPREFILL|}')) ""
+}
 
 Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
 if ($fail) { "FAILED: $fail"; exit 1 } else { "All prefill checks passed." }

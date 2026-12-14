@@ -3,6 +3,12 @@ rem Prepare this PC as the NAS for AAM Backup: for Windows Server 2008 and 2008 
 rem Right-click this file and choose "Run as administrator". If this is the wrong file for your
 rem Windows, it stops before it changes anything and tells you which file to run.
 setlocal
+set "AAMP=%~dp0"
+if "%AAMP:~0,2%"=="\\" (
+    echo This file runs from a network share. Copy the NAS folder to this PC's disk or a pen drive, then run it from there.
+    if /i not "%~1"=="/preview" if /i not "%~1"=="/selftest" pause
+    exit /b 3
+)
 set "FAMILY=SRV08"
 set "TOPFILE=%~f0"
 if not exist "%~dp0nas_common.cmd" (

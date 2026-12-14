@@ -9,7 +9,6 @@ import (
 	"net/mail"
 	"net/smtp"
 	"net/url"
-	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
@@ -159,6 +158,7 @@ type MailResult struct {
 	TestTo   string
 	Passed   bool
 	Tries    int
+	Copied   bool // the app password is on the clipboard (see WaitAndClearClipboard)
 }
 
 // MailDeps are the things the e-mail step needs. Tests give fakes.
@@ -169,13 +169,6 @@ type MailDeps struct {
 	Dial SMTPDialer
 	Clip func(string) error
 	Now  func() time.Time
-}
-
-// CopyToClipboard puts the text on the Windows clipboard (clip.exe).
-func CopyToClipboard(s string) error {
-	c := exec.Command("clip")
-	c.Stdin = strings.NewReader(s)
-	return c.Run()
 }
 
 // userURL asks Google to show the page for this account (a separate sender Gmail),
@@ -308,7 +301,8 @@ func RunMailStep(d MailDeps) MailResult {
 			if err := d.Clip(pass); err != nil {
 				out("  The clipboard did not work. Make a new app password in the installer step if you lost it.")
 			} else {
-				out("  Copied. It stays on the clipboard until you copy something else: paste it in the installer now.")
+				res.Copied = true
+				out("  Copied, with the marks that keep it out of the clipboard history and the cloud clipboard.")
 			}
 		}
 	}

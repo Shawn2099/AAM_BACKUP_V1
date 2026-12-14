@@ -27,9 +27,9 @@ AAM Cloud Setup and the NAS file write a values file. The installer reads the fi
 
 ## What the installer does with the files
 
-- It looks for `AAM Cloud values.txt` in its own folder, and for `AAM NAS values.txt` in its own folder and in the `NAS` folder next to it.
+- It looks for `AAM Cloud values.txt` in its own folder, and for `AAM NAS values.txt` in its own folder and in the `NAS` folder next to it. If both NAS files exist, it uses the newer one by file time and says which.
 - It sets the key file box to the Cloud Key File in its own folder. If no file names the key and exactly one `*-aam-key.json` is in its folder, it takes that one.
 - A value that fails the check of its box is not filled (the box stays empty). Unknown lines are ignored. Every box stays editable and every test button still runs.
-- The first question page says `Filled from: ...` or `No values files found: type the values by hand`. The button `Load Values File...` reads a file from another folder.
+- The first question page says `Filled from: ...` with the name and the title line (`made <date> on <PC>`) of each file, so the person sees which client it is from, or `No values files found: type the values by hand`. The button `Load Values File...` reads a file from another folder.
 - It never fills: the source folder, the source layout, the dashboard logins and port, the times, the passwords.
 - A silent install with `/ANSWERS` does not use the values files.

@@ -26,6 +26,7 @@ rem (never the password) in the text file "AAM NAS values.txt" next to the log.
 rem You can run it again at any time. It does not make anything twice.
 rem
 rem Preview mode (changes nothing, no administrator): "NAS - ....cmd" /preview [serverip] [logfile]
+rem   (without a logfile, the log and the values file go to %TEMP%, not into this folder)
 rem   shows the network card, the Wake-on-LAN steps and the value block for a sample user and share.
 rem Test mode (our own tests only):
 rem   "NAS - ....cmd" /selftest user share folder serverip logfile
@@ -34,7 +35,34 @@ rem environment variable AAM_NAS_SELFTEST_PW. Normal mode has no password parame
 rem The optional answers come from AAM_NAS_SELFTEST_WOL, AAM_NAS_SELFTEST_SHUT and AAM_NAS_SELFTEST_FAST
 rem (Y for yes; anything else is no).
 rem =======================================================================
-setlocal EnableExtensions EnableDelayedExpansion
+setlocal EnableExtensions DisableDelayedExpansion
+
+rem ---------- Where does this run from? Not from a network share, and not from a folder with ! in its name ----------
+rem (cmd cannot use a UNC path as its folder, and a mapped network drive can drop out in the middle of the run.)
+set "AAMQUIET=0"
+if /i "%~1"=="/selftest" set "AAMQUIET=1"
+if /i "%~1"=="/preview" set "AAMQUIET=1"
+set "AAMWHERE=%~dp0"
+set "AAMBAD="
+if "%AAMWHERE:~0,2%"=="\\" set "AAMBAD=NET"
+if not defined AAMBAD (
+    net use "%~d0" >nul 2>&1
+    if not errorlevel 1 set "AAMBAD=NET"
+)
+if not defined AAMBAD if not "%AAMWHERE:!=%"=="%AAMWHERE%" set "AAMBAD=BANG"
+if defined AAMBAD (
+    echo.
+    if "%AAMBAD%"=="NET" (
+        echo [FAILED] This file runs from a network share or a network drive.
+        echo          Fix: Copy the NAS folder to this PC's disk or a pen drive, then run it from there.
+    ) else (
+        echo [FAILED] The path of this file has a ! in it.
+        echo          Fix: Move the kit to a folder without ! in its name.
+    )
+    if "%AAMQUIET%"=="0" pause
+    exit /b 3
+)
+setlocal EnableDelayedExpansion
 
 if not defined TOPFILE set "TOPFILE=%~f0"
 if not defined FAMILY set "FAMILY=NONE"
@@ -79,6 +107,8 @@ if /i "%~1"=="/preview" (
     set "S=aam_backup"
     set "IP=%~2"
     if "%~2"=="" set "IP=LocalSubnet"
+    rem No log argument: the log (and the values file next to it) go to TEMP, never into the kit folder.
+    set "LOG=%TEMP%\NAS Prepare.log"
     if not "%~3"=="" set "LOG=%~3"
 )
 (>>"!LOG!" echo Start) 2>nul || set "LOG=%TEMP%\NAS Prepare.log"
@@ -374,7 +404,7 @@ if not errorlevel 1 goto :aclbad
 "%SystemRoot%\System32\find.exe" /i "!UFULL!:(OI)(CI)(M)" "%TEMP%\aam_nas_acl.txt" >nul
 if errorlevel 1 goto :aclbad
 del "%TEMP%\aam_nas_acl.txt" >nul 2>&1
-call :ok "Folder !F!: !UFULL! has Modify. Administrators and SYSTEM have Full control. No other account has rights."
+call :ok "Folder !F!: !UFULL! has Modify on the folder itself. The folder has no inherited entry and no entry for Everyone, Users or Authenticated Users. Administrators and SYSTEM were given Full control. Files and folders that were already inside keep their own rights: they were not checked."
 goto :aclend
 :aclfail
 call :fail "The folder rights could not be set." "Check that the drive uses NTFS (not FAT) and that you are an administrator. Then run this file again."
@@ -864,7 +894,7 @@ if "!WANTSHUT!"=="Y" (
     call :say "  Leave the box 'Shut The NAS Down After Its Backup' clear (you answered N)."
 )
 if "!WANTWOL!"=="Y" (
-    call :say "In the installer, page NAS Wake-Up (Optional): type NAS MAC Address and Broadcast Address (you answered Y). Do the card and BIOS steps above first."
+    call :say "In the installer, page NAS Wake-Up (Optional): type NAS MAC Address and NAS Broadcast Address (you answered Y). Do the card and BIOS steps above first."
 ) else (
     call :say "In the installer, page NAS Wake-Up (Optional): leave both empty (you answered N). Type them only if you set up Wake-on-LAN later."
 )

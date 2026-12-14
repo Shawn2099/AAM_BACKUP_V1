@@ -1,6 +1,8 @@
 NAS PREPARATION FOR AAM BACKUP - WHICH FILE DO I RUN?
 
 Copy this whole folder (nas) to the PC that is the NAS. Run ONE file, on the NAS PC.
+Run it from a local disk of the NAS PC or from a pen drive. Do NOT run it from a network share or a
+mapped network drive: the file stops and tells you to copy the folder first.
 Right-click the file and choose "Run as administrator".
 Do not run nas_common.cmd by itself. The four files below use it. They also use nas_net.vbs (a helper
 for the network card and the rights). Copy the whole folder.
@@ -36,8 +38,13 @@ window says so. The installer can read this file to fill in the NAS fields. Form
   NAS Path, NAS User, NAS Password (a note, never the password), NAS Turns On By Itself (Yes or No),
   NAS MAC Address, NAS Broadcast Address, NAS IP Address, NAS Shuts Down After Backup (Yes or No).
 
-Run this file from the AAM Support Kit folder (pen drive or shared folder). Bring AAM NAS values.txt
-back to the kit folder on the main server, in the NAS folder.
+Run this file from the AAM Support Kit folder on a pen drive, or from a copy of the NAS folder on the
+local disk of the NAS PC (never from a network share). Bring AAM NAS values.txt back to the kit folder
+on the main server, in the NAS folder.
+
+CLEAN UP after the install: delete AAM NAS values.txt, AAM Cloud values.txt, the key file and
+NAS Prepare.log from the pen drive and from the kit folder (the kit has "CLEAN UP.cmd" for this).
+These files hold the names of this client. An old values file must not reach the next client.
 
   Installer page "NAS (Optional)"
     NAS Path      \\PC-NAME\share      (also the NAS IP address, if the name is not found)
@@ -46,7 +53,7 @@ back to the kit folder on the main server, in the NAS folder.
     Tick box "Shut The NAS Down After Its Backup"   tick it if you answered Y to the shutdown question
   Installer page "NAS Wake-Up (Optional)"   (shown only when NAS Path is not empty)
     NAS MAC Address     the MAC address of the network card that has the NAS IP address
-    Broadcast Address   the last address of that network, worked out from the IP address and the mask
+    NAS Broadcast Address   the last address of that network, worked out from the IP address and the mask
     Leave both empty if you answered N to the wake question.
     Tick box "Shut Down The NAS Now To Do This Test"   tick it only when you want to test the shutdown:
     the NAS turns off. It works only if "Shut The NAS Down After Its Backup" is ticked.

@@ -282,6 +282,14 @@ func (g *GoogleCloud) CreateKey(ctx context.Context, saEmail string) ([]byte, er
 	return base64.StdEncoding.DecodeString(k.PrivateKeyData)
 }
 
+func (g *GoogleCloud) DeleteKey(ctx context.Context, saEmail, keyID string) error {
+	_, err := g.iam.Projects.ServiceAccounts.Keys.Delete("projects/-/serviceAccounts/" + saEmail + "/keys/" + keyID).Context(ctx).Do()
+	if err != nil {
+		return friendly("Delete key", err)
+	}
+	return nil
+}
+
 // ---- the check, with the new key only ----
 
 type gcsStore struct {

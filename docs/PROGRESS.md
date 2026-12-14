@@ -1,5 +1,14 @@
 # Progress: the live pick-up page
 
+## 2026-12-14: review fixes for the support kit, the NAS files, the installer pre-fill and Cloud Setup (branch `2.1.1-fixes`)
+
+- **Version:** 2.1.1 is released (tag v2.1.1). P298, P302 and everything after it are **2.1.2**. `tools\build.ps1` and `tools\support_kit\build_kit.ps1` have no default `-Version` (it is mandatory): the next build from this branch is `-Version 2.1.2` (or `2.1.2-rc1`). Never build this HEAD as 2.1.1. Nothing was built or installed on the trial box for these fixes.
+- **Kit and installer:** the kit copies an explicit list of NAS files and fails when a `*.log` or `*values.txt` is in `v2\installer\tools\nas\`; `aam.iss` lists the same files. `CLEAN UP.cmd` in the kit deletes the values files, the key file and `NAS Prepare.log` (Y/N) and clears the clipboard. `.gitignore` covers the kit output, the values files, `*-aam-key.json` and `NAS Prepare.log`.
+- **Installer pre-fill:** `Filled from` shows each file's title line ("made date on PC"); with two NAS values files the newer by file time is used and the note says so. `/DUMPPREFILL` exists only in a `/DPrefillTest=1` build.
+- **NAS files:** they stop when started from a network share or mapped network drive, or from a path with `!`. `/preview` without a log writes to `%TEMP%`. The folder-rights message now says only what was checked.
+- **Cloud Setup:** the app password goes to the clipboard through the Win32 API with the history and cloud-clipboard opt-out formats, and is cleared on Enter, Ctrl+C and exit. The output folder is probed before the sign-in. If the key file cannot be saved, the key is deleted in Google again. Sign-in timeout 15 minutes.
+
+
 ## 2026-12-14 12:30: 2.1.1 released; fresh install on the trial box; night count starts tonight (P293)
 
 - **Release:** 2.1.1, built from commit 53ac7b74. `AAMBackupSetup-2.1.1.exe` SHA256 69F378F8F0C4442A894F7D67F66DF9FF57A12F50389A92072D6101B591C35B70; `aam.exe` SHA256 BF4BC0E49EF5B818B696E61C80273A80937890873BDAE2F147F2268A186ED489. Tag v2.1.1, GitHub release, merged 2.1.1-fixes -> staging -> main.

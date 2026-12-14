@@ -8,13 +8,16 @@ import (
 )
 
 func TestValuesText(t *testing.T) {
+	old := madeStamp
+	madeStamp = func() string { return "14-12-2026 10:00 on PC1" }
+	defer func() { madeStamp = old }()
 	p := testPlan()
 	p.Firm, p.Prefix = "Sole Copy & Co", "main"
 	p.KeyPath = filepath.Join(`C:\kit`, "sole-aam-key.json")
 	m := MailResult{Asked: true, Account: "sender@gmail.com", TestTo: " a@x.in ", Passed: true}
 	s := ValuesText(p, m)
 	lines := strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
-	if lines[0] != "AAM Cloud values" {
+	if lines[0] != "AAM Cloud values (made 14-12-2026 10:00 on PC1)" {
 		t.Errorf("title line: %q", lines[0])
 	}
 	for _, w := range []string{

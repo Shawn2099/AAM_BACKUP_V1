@@ -102,7 +102,7 @@ Storage Object Admin on the cloud storage is the role that we tested. The smalle
 3. The browser saves a `.json` file. This is the key file. Keep it safe. Copy it to the main server for the install.
 4. If the console does not let you make a key, your Google organization blocks it by policy. Ask your Google administrator.
 
-After the install, delete the key file from the main server. Setup saves the key in an encrypted form.
+After the install, delete the key file from the main server. Setup saves the key in an encrypted form. After the install, delete `AAM NAS values.txt`, `AAM Cloud values.txt`, the key file and `NAS Prepare.log` from the pen drive and the kit folder, and clear the clipboard. `CLEAN UP.cmd` in the kit folder does this after a Y/N question. An old values file must not reach the next client.
 
 **E. Cloud storage settings (support does this)**
 
@@ -164,7 +164,7 @@ If the NAS is a Windows PC, use the helpers in the AAM Support Kit: the folder `
 | Windows 7, 8 or 8.1 (not a server) | `NAS - Windows 7 and 8.cmd` |
 | Windows 10 or 11 (not a server) | `NAS - Windows 10 and 11.cmd` |
 
-1. Copy the whole `NAS` folder to the NAS PC (for example to its Desktop). Do not run it from a network path. Do not run `nas_common.cmd` by itself.
+1. Copy the whole `NAS` folder to the NAS PC (for example to its Desktop), or put it on a pen drive. Run it from the PC's own disk or the pen drive, never from a network share or a mapped network drive: the file stops with "Copy the NAS folder to this PC's disk or a pen drive, then run it from there." If the path of the folder has a `!` in it, the file stops: move the kit to a folder without `!` in its name. Do not run `nas_common.cmd` by itself.
 2. Right-click the right file and choose Run as administrator. A wrong file stops before it changes anything and names the right file.
 3. Answer the questions: the backup user name (default `aambackup`), the share name, the folder to share, and the IP address of the main server. Windows asks for the password and hides it (10 characters or more). The file makes or updates the user, shares the folder, checks that the network is not Public and opens TCP 445 for the main server only. It does not save the password.
 4. At the end the file shows the three values: type them on the NAS page of the installer.

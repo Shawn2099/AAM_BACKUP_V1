@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // The labels of the values file are the labels of the AAM Backup installer (v2/installer/aam.iss), without the hint in
@@ -24,12 +25,19 @@ const (
 	LblAlerts      = "Alerts Go To"
 )
 
+// madeStamp is "<date> on <PC>" for the title line. The installer shows the title line, so the person sees which
+// client a values file was made for. A test replaces it.
+var madeStamp = func() string {
+	host, _ := os.Hostname()
+	return time.Now().Format("02-01-2006 15:04") + " on " + host
+}
+
 // ValuesText is the text of "AAM Cloud values.txt": a title, then one "Label: value" per line. No secret is in it.
 // The app password line is a comment only.
 func ValuesText(p Plan, m MailResult) string {
 	var b strings.Builder
 	line := func(l, v string) { fmt.Fprintf(&b, "%s: %s\r\n", l, v) }
-	b.WriteString("AAM Cloud values\r\n")
+	b.WriteString("AAM Cloud values (made " + madeStamp() + ")\r\n")
 	line(LblFirm, p.Firm)
 	line(LblBucket, p.Bucket)
 	line(LblPrefix, p.Prefix)
