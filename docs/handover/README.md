@@ -6,6 +6,7 @@ Three short documents for the people who install and use AAM Backup 2.1.1.
 |---|---|---|
 | [BEFORE_YOU_INSTALL.md](BEFORE_YOU_INSTALL.md) | Before the install. What to prepare: Google Cloud, email, NAS, source folder, recipients, logins. It has a checklist to fill in. | Beta testers and the client |
 | [INSTALL_AND_FIRST_DAY.md](INSTALL_AND_FIRST_DAY.md) | On install day. The install pages, what each test button proves, the checks after the install, how to change settings and how to upgrade. | Beta testers and the client |
+| [CLOUD_SETUP_TOOL.md](CLOUD_SETUP_TOOL.md) | Before the install, for support. How to run AAM Cloud Setup, which prepares the client's Google Cloud, and the one-time OAuth set-up. | Support only |
 | [DAILY_USE_AND_PROBLEMS.md](DAILY_USE_AND_PROBLEMS.md) | Every day. The dashboard, the emails, the problems that need a person, restore, reports and who to call. | Beta testers and the client |
 
 ## Who gets them, and when (P293)

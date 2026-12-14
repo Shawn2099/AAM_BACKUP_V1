@@ -36,7 +36,9 @@ The layout is a fixed fact of the install. Settings does not change it. If you c
 
 You need: a Google Cloud project with billing on, a bucket, a service account and a key file (JSON).
 
-The screen names in the Google Cloud console can change. The steps below are the usual path.
+**Use AAM Cloud Setup.** Support runs the program AAM Cloud Setup with you, signed in as your Google account. It makes the project, the bucket (with versioning, lifecycle rules and soft delete off), the service account, the access on the bucket only and the key file, and it tests them. At the end it gives you the three values for the installer: bucket name, folder in the bucket and key file. What you do before the session: have a Google account (Gmail) for the firm, add a billing account in https://console.cloud.google.com/billing, and tell support the Gmail address. The sign-in page shows "Google hasn't verified this app": this is expected, press Advanced and then Go to AAM Cloud Setup. See `CLOUD_SETUP_TOOL.md`. If you use AAM Cloud Setup, you can skip A to E below.
+
+**Fallback: the manual path.** Use A to E only if AAM Cloud Setup cannot be used. The screen names in the Google Cloud console can change. The steps below are the usual path.
 
 **A. Make the bucket**
 
