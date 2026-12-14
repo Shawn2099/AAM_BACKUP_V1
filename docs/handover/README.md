@@ -8,6 +8,8 @@ Three short documents for the people who install and use AAM Backup 2.1.1.
 | [INSTALL_AND_FIRST_DAY.md](INSTALL_AND_FIRST_DAY.md) | On install day. The install pages, what each test button proves, the checks after the install, how to change settings and how to upgrade. | Beta testers and the client |
 | [CLOUD_SETUP_TOOL.md](CLOUD_SETUP_TOOL.md) | Before the install, for support. How to run AAM Cloud Setup, which prepares the client's Google Cloud, and the one-time OAuth set-up. | Support only |
 | [FIELD_NAMES.md](FIELD_NAMES.md) | Any time. The one table of field names: what the values files fill in the installer, and which Settings field changes it later. | Support |
+| [OWNER_REHEARSAL.md](OWNER_REHEARSAL.md) | Once, before the first client visit. The home rehearsal of the whole visit, with tick boxes and the exact screen texts. | The owner (support) |
+| [SITE_PROBLEM_CARD.md](SITE_PROBLEM_CARD.md) | On site, when something fails. Every error text of Cloud Setup, the NAS file and the installer with its fix. Made by `tools\support_kit\make_problem_card.ps1`: do not edit by hand. | Support |
 | [DAILY_USE_AND_PROBLEMS.md](DAILY_USE_AND_PROBLEMS.md) | Every day. The dashboard, the emails, the problems that need a person, restore, reports and who to call. | Beta testers and the client |
 
 ## Who gets them, and when (P293)
@@ -25,4 +27,4 @@ A fault found in the nights is fixed and released as 2.1.2. The night count then
 
 ## The AAM Support Kit (P300)
 
-On site there is no AI help and no searching. Support takes one folder, `AAM_Support_Kit_<version>`: the installer, `AAMCloudSetup.exe`, the `NAS` folder with the double-click NAS preparation, `START HERE.html` (the steps in order and the problem tables, offline), these documents as offline HTML in `Docs`, and `SHA256SUMS.txt`. Build it with `tools\support_kit\build_kit.ps1 -Version <v>` (see CLOUD_SETUP_TOOL.md, section 4).
+On site there is no AI help and no searching. Support takes one folder, `AAM_Support_Kit_<version>`: the installer, `AAMCloudSetup.exe`, the `NAS` folder with the double-click NAS preparation, `START HERE.html` (the steps in order and the problem tables, offline), these documents as offline HTML in `Docs`, `0 - CHECK THIS KIT.cmd` (run it at home and on site: it must say KIT IS READY) and `SHA256SUMS.txt`. Build it with `tools\support_kit\build_kit.ps1 -Version <v>` (see CLOUD_SETUP_TOOL.md, section 4).

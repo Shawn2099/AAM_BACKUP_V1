@@ -6,7 +6,7 @@ An end-to-end rehearsal of the client site visit (P304 flow) on the dev PC, bran
 
 - `dist\aam.exe` with `tools\build.ps1 -Version 2.1.2-reh` (head `ecbbd7d9`, rclone v1.76.1 pinned; `THIRD_PARTY_LICENSES.txt` unchanged).
 - The installer with ISCC `/DPrefillTest=1` (no administrator question, `/DUMPPREFILL` switch) into `%TEMP%\aam_reh`. The release compile (no PrefillTest) also passes (prefill test, case G).
-- The AAM Support Kit with `tools\support_kit\build_kit.ps1 -SetupExe <PrefillTest exe> -OAuthClient <dummy JSON in %TEMP%> -OutRoot %TEMP%\aam_reh\out -NoZip`. No OAuth client, key or values file was left in the repo.
+- The AAM Support Kit with `tools\support_kit\build_kit.ps1 -SetupExe <PrefillTest exe> -OAuthClient <dummy JSON in %TEMP%> -OutRoot %TEMP%\aam_reh\out -NoZip -AllowDummy` (since P308 a dummy client needs `-AllowDummy`). No OAuth client, key or values file was left in the repo.
 
 ## The values files (made with the real writers)
 
@@ -100,7 +100,7 @@ New test `TestSiteFlowKitFilesNotNeededAfterInstall` (v2/internal/setup/site_flo
 ## How to run it again
 
 1. `tools\build.ps1 -Version <v>`; ISCC `/DPrefillTest=1 /DMyAppVersion=<v> /DDistDir=<repo>\dist /O%TEMP%\aam_reh /FAAMBackupSetup-<v>`.
-2. `tools\support_kit\build_kit.ps1 -Version <v> -SetupExe %TEMP%\aam_reh\AAMBackupSetup-<v>.exe -OAuthClient <dummy JSON in TEMP> -OutRoot %TEMP%\aam_reh\out -NoZip`.
+2. `tools\support_kit\build_kit.ps1 -Version <v> -SetupExe %TEMP%\aam_reh\AAMBackupSetup-<v>.exe -OAuthClient <dummy JSON in TEMP> -OutRoot %TEMP%\aam_reh\out -NoZip -AllowDummy`.
 3. Cloud values: in `tools\cloudsetup`, `AAM_REHEARSAL_OUT=%TEMP%\aam_reh\src` and `go test -run TestRehearsalValuesFile -v .`
 4. NAS values: `"NAS - Windows 10 and 11.cmd" /preview LocalSubnet "<folder in TEMP>\NAS Prepare.log"` (with `AAM_NAS_SELFTEST_WOL=Y` and `AAM_NAS_SELFTEST_SHUT=Y`); the values file is next to the log.
 5. `tools\site_rehearsal\rehearse_prefill.ps1 -NasValues <that file> [-Version <v>]`: the scenario dumps.

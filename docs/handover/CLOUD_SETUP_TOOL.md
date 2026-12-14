@@ -52,7 +52,7 @@ Questions and defaults:
 | Service account name | aam-backup |
 | Key file | `<firm>-aam-key.json` in the folder of the exe (the kit folder) |
 
-Options: `-dry-run` (print the plan only: no sign-in, no change), `-yes` (take every default; no e-mail step), `-firm "<name>"`, `-out <folder>`, `-no-mail` (skip the e-mail step), `-oauth-client <file>` (use this client file instead of the built-in client), `-client-id` and `-client-secret`, `-problems` (print the table of known problems; with `-html` as HTML rows).
+Options: `-dry-run` (print the plan only: no sign-in, no change), `-yes` (take every default; no e-mail step), `-firm "<name>"`, `-out <folder>`, `-no-mail` (skip the e-mail step), `-oauth-client <file>` (use this client file instead of the built-in client), `-client-id` and `-client-secret`, `-problems` (print the table of known problems; with `-html` as HTML rows), `-check` (no network: prints `Sign-in ID: built in (client id ends ...xxxx)` and exits 0, or `Sign-in ID: missing` / `Sign-in ID: DUMMY test ID` and exits 1; `0 - CHECK THIS KIT.cmd` uses it).
 
 ## 2. The e-mail step (Gmail app password)
 
@@ -89,6 +89,8 @@ After the session, the client can remove the access at https://myaccount.google.
 
 - Only the program: `tools\cloudsetup\build.ps1` (reads `tools\cloudsetup\oauth_client.json`; `-OAuthClient <file>` for another file; `-OutDir <folder>`). `-NoEmbed` makes a developer build without a client: never use it for the kit.
 - The whole kit: `tools\build.ps1 -Version <v> -Installer`, then `tools\support_kit\build_kit.ps1 -Version <v>`. The result is `dist\AAM_Support_Kit_<v>\` and a `.zip`. See START HERE.html in the kit.
+- The build refuses a test (dummy) OAuth client: a client_id that does not end in `.apps.googleusercontent.com` or that has "dummy" in it. `-AllowDummy` builds it for tests only; START HERE then says TEST KIT and `0 - CHECK THIS KIT.cmd` says NOT READY. The build also refuses when `SITE_PROBLEM_CARD.md` is not what the sources make (run `tools\support_kit\make_problem_card.ps1`).
+- Then run `0 - CHECK THIS KIT.cmd` in the kit: it must end with KIT IS READY. The one-time home rehearsal is OWNER_REHEARSAL.md.
 
 ## 5. How to run it with the client
 

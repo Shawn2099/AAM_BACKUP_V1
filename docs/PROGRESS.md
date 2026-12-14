@@ -1,5 +1,11 @@
 # Progress: the live pick-up page
 
+## 2026-12-14 night: kit safety layer (P308, branch `2.1.1-fixes`)
+
+- **New in the kit:** `0 - CHECK THIS KIT.cmd` (run at home before leaving and again on site; must say KIT IS READY), `Docs/OWNER_REHEARSAL.html` (one-time home rehearsal, linked from START HERE as "Before your first client visit") and `Docs/SITE_PROBLEM_CARD.html` (offline card of every error text with its fix, linked first). `AAMCloudSetup.exe -check` reports the built-in sign-in ID without network. `build_kit.ps1` refuses a dummy OAuth client unless `-AllowDummy`, and a stale problem card.
+- **Tests (all pass on the dev PC):** `tools\support_kit\check_kit_test.ps1 -Kit <kit>` 14/14 (dummy NOT READY, real-shaped ID READY, changed file, missing file, lost SHA256SUMS line, changed Cloud Setup exe, leftovers then CLEAN UP then READY, extra file, missing sign-in ID, Zone.Identifier, UNC, `!` in the path); `problem_card_test.ps1`; `cleanup_test.ps1`; `installer_prefill_test.ps1`; `nas_prepare_test.ps1` (181 passed, 2 admin-only skips); `go test` in `tools\cloudsetup`.
+- **Next for the owner:** make the real OAuth client, build the real kit, then do `docs/handover/OWNER_REHEARSAL.md` once. Only that rehearsal proves the real Google sign-in, the e-mails, the NAS file as administrator on old Windows, Wake-on-LAN and shutdown, SmartScreen and the real Mark of the Web, and certutil on the Windows used.
+
 ## 2026-12-14 evening: 2.1.2 candidate and AAM Support Kit finished (branch `2.1.1-fixes`)
 
 - **State:** everything for the client site visit is built and verified on the dev PC. Owner flow P304: copy the kit to the main server, run AAM Cloud Setup there (or on another PC, then copy BOTH the key `.json` and `AAM Cloud values.txt` into the kit folder), run the right NAS file on the NAS from a pen drive or local disk, bring `AAM NAS values.txt` back into the kit's `NAS` folder, run the installer: it fills every field except the source folder, the two passwords, the dashboard Admin and times. `CLEAN UP.cmd` afterwards. The product does not need the kit files after install (`TestSiteFlowKitFilesNotNeededAfterInstall`).
