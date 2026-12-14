@@ -64,6 +64,9 @@ func TestInventoryInPDFAndMail(t *testing.T) {
 			wants = append(wants, a.Who)
 		}
 		wants = append(wants, mailSummary(m))
+		if len(m.People) > 0 && !strings.Contains(doc, whoDidWhatLine) {
+			t.Errorf("monthly=%v: mail lacks %q", monthly, whoDidWhatLine)
+		}
 		for _, w := range wants {
 			if w == "" {
 				continue
@@ -71,7 +74,12 @@ func TestInventoryInPDFAndMail(t *testing.T) {
 			if !hasText(p, w) && !(monthly && (w == "Destinations" || w == "Files protected")) { // the monthly PDF has Nights and the trend cards
 				t.Errorf("monthly=%v: PDF lacks %q", monthly, w)
 			}
-			if !strings.Contains(doc, w) {
+			// P289: "Who Did What" and the names are in the PDF only; the mail has one line that points to the PDF.
+			inPDFOnly := w == "Who Did What"
+			for _, a := range m.People {
+				inPDFOnly = inPDFOnly || w == a.Who
+			}
+			if !inPDFOnly && !strings.Contains(doc, w) {
 				t.Errorf("monthly=%v: mail lacks %q", monthly, w)
 			}
 		}

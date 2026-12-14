@@ -46,9 +46,13 @@ func TestP281_WhoDidWhat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Who Did What", "Priya", "Pressed Verify Now for the cloud", fmt.Sprintf("and %d more", 2)} {
-		if !strings.Contains(html, want) {
-			t.Errorf("HTML lacks %q", want)
+	// P289: the email body has one short line, not the list; the list is in the PDF.
+	if !strings.Contains(html, whoDidWhatLine) {
+		t.Errorf("HTML lacks %q", whoDidWhatLine)
+	}
+	for _, not := range []string{"Who Did What", "Priya", "Pressed Verify Now for the cloud", fmt.Sprintf("and %d more", 2)} {
+		if strings.Contains(html, not) {
+			t.Errorf("HTML still has %q", not)
 		}
 	}
 	if body, err := RenderPDF(m); err != nil || len(body) == 0 {

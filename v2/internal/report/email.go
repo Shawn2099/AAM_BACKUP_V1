@@ -351,27 +351,15 @@ func emExceptions(m Model) template.HTML {
 	return template.HTML(b.String())
 }
 
+// whoDidWhatLine is the only trace of "Who Did What" in the email body (P289). The list is in the PDF report.
+const whoDidWhatLine = "Who did what: see the attached PDF report."
+
 func emPeople(m Model) template.HTML {
-	rows, more := peopleRows(m)
+	rows, _ := peopleRows(m)
 	if len(rows) == 0 {
 		return ""
 	}
-	var b strings.Builder
-	b.WriteString(emHeading("Who Did What"))
-	var trs [][]string
-	for _, a := range rows {
-		trs = append(trs, []string{esc(htmlTime(a.At)), esc(a.Who), esc(a.What)})
-	}
-	b.WriteString(`<tr><td style="padding:0 24px;">` + emTable([]string{"Date And Time", "Person", "Action"}, []string{"140", "90", "322"}, trs))
-	if more > 0 {
-		s := peopleMoreText(more)
-		if m.Kind == KindWeekly {
-			s = fmt.Sprintf("and %d more", more)
-		}
-		b.WriteString(`<div style="font-family:` + emFont + `;font-size:12px;color:` + emMuted + `;margin-top:6px;">` + esc(s) + `</div>`)
-	}
-	b.WriteString(`</td></tr>`)
-	return template.HTML(b.String())
+	return template.HTML(`<tr><td style="padding:12px 24px 0 24px;font-family:` + emFont + `;font-size:13px;line-height:19px;color:` + emMuted + `;">` + esc(whoDidWhatLine) + `</td></tr>`)
 }
 
 func emButton(m Model) template.HTML {

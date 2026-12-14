@@ -576,7 +576,8 @@ func parseCapturedMail(from string, to []string, raw []byte, isTLS bool, authUse
 	}
 	bodyBytes, err := io.ReadAll(msg.Body)
 	if err == nil {
-		m.Body = string(bodyBytes)
+		// Quoted-printable soft line breaks only wrap long lines: join them so a phrase is found wherever the wrap fell.
+		m.Body = strings.NewReplacer("=\r\n", "", "=\n", "").Replace(string(bodyBytes))
 	}
 	return m
 }

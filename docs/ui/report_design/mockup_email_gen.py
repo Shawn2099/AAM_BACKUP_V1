@@ -28,8 +28,7 @@ html=f'''<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="ma
 <tr><td style="padding:0 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fdecea;border:1px solid #eba59f;border-left:6px solid #b3261e;border-radius:8px"><tr><td style="padding:10px 14px;font-size:13px"><b style="color:#b3261e">You must decide on this in the dashboard</b><br>Some files were in use, and AAM Backup skipped them (NAS-03). NAS, FY26-27, open since 10 Dec 2026.</td></tr></table></td></tr>
 {h2("Backups And Weekly Checks That Need Attention")}
 <tr><td style="padding:0 24px">{tbl(["Date","Destination","Status","Problem"],[["10 Dec 2026","NAS",pill("#fff1cc","#7a3b00","&#9650; Some Files Skipped (2)"),"NAS-03"],["12 Dec 2026","Cloud",pill("#fdecea","#b3261e","&#10006; Did Not Run (1 time)"),"Night missed"]])}</td></tr>
-{h2("Who Did What")}
-<tr><td style="padding:0 24px">{tbl(["Date And Time","Person","Action"],[["9 Dec 2026 10:00","Anita","Pressed Run Backup Now for the NAS"],["11 Dec 2026 11:00","Rajesh","Pressed Verify Now for the cloud"]])}</td></tr>
+<tr><td style="padding:12px 24px 0;font-size:13px;color:#4a5a6e">Who did what: see the attached PDF report.</td></tr>
 <tr><td style="padding:22px 24px 6px;text-align:center"><a href="#" style="background:#1b4f8f;color:#fff;text-decoration:none;border-radius:8px;padding:11px 22px;font-size:14px;font-weight:bold;display:inline-block">Open The Dashboard</a><div style="font-size:12px;color:#4a5a6e;margin-top:8px">The PDF report and the CSV of every backup are attached. If you do not get the weekly report on Monday, contact support.</div></td></tr>
 <tr><td style="padding:14px 24px 20px;font-size:11px;color:#4a5a6e;border-top:1px solid #e3e8ef">No email failed in this period.<br>AAM Backup made this report at 14 Dec 2026 08:00 on mainserver. AAM Backup 2.1.1. Dashboard: https://mainserver:8443/status</td></tr>
 </table></td></tr></table></body></html>'''

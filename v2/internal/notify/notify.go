@@ -939,9 +939,15 @@ func (n *Notifier) sendIncident(ctx context.Context, inc store.Incident, kind, r
 	}
 	firstReported := ""
 	if inc.FirstMailedAt != nil {
-		firstReported = faults.FormatDateTime(*inc.FirstMailedAt)
+		firstReported = inc.FirstMailedAt.Format(time.RFC3339) // composeAlertMail makes it readable
 	}
-	m := composeAlertMail(cfg, n.d.Env, "alerts", kind, inc.Critical, inc.FaultCode, vars, inc.Target, inc.FY, runID, reminder, firstReported, inReplyTo, refs)
+	openFor := ""
+	if kind == "RESOLVED" && inc.FirstMailedAt != nil {
+		if d := n.now().Sub(*inc.FirstMailedAt); d >= 0 {
+			openFor = humanDuration(d)
+		}
+	}
+	m := composeAlertMail(cfg, n.d.Env, "alerts", kind, inc.Critical, inc.FaultCode, vars, inc.Target, inc.FY, runID, reminder, firstReported, inReplyTo, refs, alertExtra{OpenFor: openFor})
 
 	if len(m.To) == 0 {
 		_, err := n.d.DB.InsertNotification(ctx, store.Notification{
@@ -1700,5 +1706,15 @@ func (n *Notifier) logIncident(action string, inc store.Incident, runID *int64, 
 // The body of the plain test email.
 const (
 	testMailText = "This is a test email from AAM Backup. Email works. You do not need to do anything."
-	testMailHTML = "<p>" + testMailText + "</p>"
+	testMailHTML = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Test email</title></head>` +
+		`<body style="margin:0;padding:0;background:#f1f4f8;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1c2b3f;" bgcolor="#f1f4f8">` +
+		`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#f1f4f8"><tr><td align="center" style="padding:16px 8px;">` +
+		`<table role="presentation" width="640" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="width:640px;max-width:100%;background:#ffffff;border:1px solid #d5dde8;border-radius:12px;">` +
+		`<tr><td bgcolor="#1d4ed8" style="background:#1d4ed8;padding:20px 24px;border-radius:12px 12px 0 0;color:#ffffff;">` +
+		`<div style="font-size:13px;line-height:18px;color:#d6e2fb;">AAM Backup</div>` +
+		`<div style="font-size:13px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;margin-top:8px;">Test</div>` +
+		`<div style="font-size:22px;font-weight:bold;line-height:29px;margin-top:2px;">Email works</div></td></tr>` +
+		`<tr><td style="padding:16px 24px 20px 24px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#e5f6ee" style="background:#e5f6ee;border:1px solid #a3dec2;border-left:6px solid #0d6e45;border-radius:10px;">` +
+		`<tr><td style="padding:14px 16px;font-size:17px;line-height:25px;font-weight:bold;color:#0d6e45;">&#10003; ` + testMailText + `</td></tr></table></td></tr>` +
+		`</table></td></tr></table></body></html>`
 )
