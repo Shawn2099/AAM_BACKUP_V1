@@ -1,0 +1,24 @@
+{{define "body"}}
+<div class="card check-page">
+<h1>{{.Heading}}</h1>
+<p class="muted">This is the result of the test. AAM Backup did not save or change any setting.</p>
+{{if .Summary}}<p class="check-summary" role="status">{{.Summary}}</p>
+{{end}}{{if .Rows}}<div class="table-wrap">
+<table class="runs">
+<thead>
+<tr><th scope="col">Check</th><th scope="col">Result</th><th scope="col">What Was Found</th><th scope="col">What To Do</th></tr>
+</thead>
+<tbody>
+{{range .Rows}}<tr>
+<td>{{.Name}}</td>
+<td><span class="status-chip {{.Chip}}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">{{if eq .Chip "ok"}}<path d="M5 12.5l4.5 4.5L19 7.5"/>{{else if eq .Chip "warn"}}<path d="M12 4l9 16H3zM12 10v4M12 17v.5"/>{{else if eq .Chip "bad"}}<path d="M6 6l12 12M18 6L6 18"/>{{else}}<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>{{end}}</svg>{{.Word}}</span></td>
+<td>{{.Message}}</td>
+<td>{{or .Fix "-"}}</td>
+</tr>
+{{end}}</tbody>
+</table>
+</div>
+{{else}}<p>The test gave no result.</p>
+{{end}}<p class="actions"><a class="btn-link" href="{{.Back}}">Back To Settings</a></p>
+</div>
+{{end}}

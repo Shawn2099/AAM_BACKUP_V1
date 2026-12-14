@@ -1,0 +1,84 @@
+=== smb excl unchanged
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:35:03.5786195+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:35:03.5751098+05:30)
+    log info [other/removed.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log info [other/plain.txt] Copied (new)
+    log notice []  Transferred: 9 B / 9 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 5 Updated dirs: 4 Transferred: 3 / 3, 100% Elapsed time: 0.0s 
+  RUN2 exit=0 secs=0
+    log info [other/plain.txt] Moved (server-side)
+    log info [other/plain.txt] Copied (new)
+    log info [other/removed.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log notice []  Transferred: 12 B / 12 B, 100%, 0 B/s, ETA - Checks: 6 / 6, 100%, Listed 9 Deleted: 1 (files), 0 (dirs), 3 B (freed) Updated dirs: 1 Renamed: 2 Transferred: 1 / 1, 100% Server Side Moves: 2 @ 6 B Elapsed time: 0.0s 
+   main:
+    other\plain.txt = edited today
+    work\held.txt = old
+   versions:
+    run2\other\plain.txt = old
+    run2\other\removed.txt = old
+  -- released
+  RUN3 exit=0 secs=0
+   main:
+    other\plain.txt = edited today
+    work\held.txt = old
+   versions:
+    run2\other\plain.txt = old
+    run2\other\removed.txt = old
+=== smb range unchanged
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:35:04.2759789+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:35:04.2614387+05:30)
+    log info [other/removed.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log info [other/plain.txt] Copied (new)
+    log notice []  Transferred: 9 B / 9 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 5 Updated dirs: 4 Transferred: 3 / 3, 100% Elapsed time: 0.0s 
+  RUN2 exit=0 secs=0
+    log info [other/plain.txt] Moved (server-side)
+    log info [other/plain.txt] Copied (new)
+    log info [other/removed.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log notice []  Transferred: 12 B / 12 B, 100%, 0 B/s, ETA - Checks: 6 / 6, 100%, Listed 9 Deleted: 1 (files), 0 (dirs), 3 B (freed) Updated dirs: 1 Renamed: 2 Transferred: 1 / 1, 100% Server Side Moves: 2 @ 6 B Elapsed time: 0.0s 
+   main:
+    other\plain.txt = edited today
+    work\held.txt = old
+   versions:
+    run2\other\plain.txt = old
+    run2\other\removed.txt = old
+  -- released
+  RUN3 exit=0 secs=0
+   main:
+    other\plain.txt = edited today
+    work\held.txt = old
+   versions:
+    run2\other\plain.txt = old
+    run2\other\removed.txt = old
+=== smb denyRead unchanged
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:35:04.6835625+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:35:04.6825584+05:30)
+    log info [other/removed.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log info [other/plain.txt] Copied (new)
+    log notice []  Transferred: 9 B / 9 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 5 Updated dirs: 4 Transferred: 3 / 3, 100% Elapsed time: 0.0s 
+  RUN2 exit=0 secs=0
+    log info [other/plain.txt] Moved (server-side)
+    log info [other/plain.txt] Copied (new)
+    log info [other/removed.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log notice []  Transferred: 12 B / 12 B, 100%, 0 B/s, ETA - Checks: 6 / 6, 100%, Listed 9 Deleted: 1 (files), 0 (dirs), 3 B (freed) Updated dirs: 1 Renamed: 2 Transferred: 1 / 1, 100% Server Side Moves: 2 @ 6 B Elapsed time: 0.0s 
+   main:
+    other\plain.txt = edited today
+    work\held.txt = old
+   versions:
+    run2\other\plain.txt = old
+    run2\other\removed.txt = old
+  -- released
+  RUN3 exit=0 secs=0
+   main:
+    other\plain.txt = edited today
+    work\held.txt = old
+   versions:
+    run2\other\plain.txt = old
+    run2\other\removed.txt = old

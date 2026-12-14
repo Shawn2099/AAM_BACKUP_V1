@@ -1,0 +1,155 @@
+built source; relative path lengths: p270=273 p1000=979
+SOURCE LISTING:
+  \u0d15\u0d47\u0d30\u0d33\u0d02.txt [len 9] size=14
+  \u0d15\u0d47\u0d30\u0d33\u0d02\\u0d15\u0d47\u0d30\u0d33\u0d022.txt [len 16] size=13
+  aux.txt [len 7] size=24
+  caf\u00e9.txt [len 8] size=11
+  cafe\u0301.txt [len 9] size=23
+  d1xxxxxxxxxxxxxxxxxxxxxxxxxx\d2xxxxxxxxxxxxxxxxxxxxxxxxxx\d3xxxxxxxxxxxxxxxxxxxxxxxxxx\d4xxxxxxxxxxxxxxxxxxxxxxxxxx\d5xxxxxxxxxxxxxxxxxxxxxxxxxx\d6xxxxxxxxxxxxxxxxxxxxxxxxxx\d7xxxxxxxxxxxxxxxxxxxxxxxxxx\d8xxxxxxxxxxxxxxxxxxxxxxxxxx\d9xxxxxxxxxxxxxxxxxxxxxxxxxx\file270.txt [len 272] size=14
+  dir with trailing dot.\inside.txt [len 33] size=10
+  dir with trailing space \inside.txt [len 35] size=12
+  L1yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\L2yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\L3yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\L4yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\L5yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\L6yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\file1000.txt [len 978] size=15
+  plain.txt [len 9] size=5
+  trailing dot. [len 13] size=12
+  trailing space .txt  [len 20] size=40
+=== E4 ics  [19:47:08]
+sync exit=1 secs=5.1  Copied=7  ERR=7  movedBeforeFirstCopied=0
+  ERR: error reading source directory: directory not found
+  ERR: error reading source directory: directory not found
+  ERR: Failed to copy: failed to open source object: GetFileAttributesEx \\\\?\\E:\\aam_lab\\e4\\src\\trailing dot.: The system cannot find the file specified.
+  ERR: Failed to copy: failed to open source object: GetFileAttributesEx \\\\?\\E:\\aam_lab\\e4\\src\\trailing space .txt?: The system cannot find the file specified.
+  ERR: not deleting files as there were IO errors
+  ERR: not deleting directories as there were IO errors
+DEST LISTING:
+  \u0d15\u0d47\u0d30\u0d33\u0d02.txt [len 9] size=14
+  \u0d15\u0d47\u0d30\u0d33\u0d02\\u0d15\u0d47\u0d30\u0d33\u0d022.txt [len 16] size=13
+  aux.txt [len 7] size=24
+  cafe\u0301.txt [len 9] size=23
+  d1xxxxxxxxxxxxxxxxxxxxxxxxxx\d2xxxxxxxxxxxxxxxxxxxxxxxxxx\d3xxxxxxxxxxxxxxxxxxxxxxxxxx\d4xxxxxxxxxxxxxxxxxxxxxxxxxx\d5xxxxxxxxxxxxxxxxxxxxxxxxxx\d6xxxxxxxxxxxxxxxxxxxxxxxxxx\d7xxxxxxxxxxxxxxxxxxxxxxxxxx\d8xxxxxxxxxxxxxxxxxxxxxxxxxx\d9xxxxxxxxxxxxxxxxxxxxxxxxxx\file270.txt [len 272] size=14
+  L1yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\L2yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\L3yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\L4yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\L5yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\L6yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\file1000.txt [len 978] size=15
+  plain.txt [len 9] size=5
+full check exit=3; 2026/12/03 19:47:13 NOTICE: Local file system at //?/UNC/localhost/aam_lab$/e4/dst_ics/FY26-27: 2 files missing
+ | 2026/12/03 19:47:13 NOTICE: Local file system at //?/UNC/localhost/aam_lab$/e4/dst_ics/FY26-27: 2 differences found
+2026/12/03 19:47:13 NOTICE: Local file system at //?/UNC/localhost/aam_lab$/e4/dst_ics/FY26-27: 4 errors while checking
+2026/12/03 19:47:13 NOTICE: Local file system at //?/UNC/localhost/aam_lab$/e4/dst_ics/FY26-27: 7 matching files
+ | 2026/12/03 19:47:13 NOTICE: Failed to check with 5 errors: last error was: march failed with 2 error(s): first error: directory not found
+
+  chk: + trailing dot.
+  chk: + trailing space .txt 
+  chk: = cafe\u00cc\u0081.txt
+  chk: = aux.txt
+  chk: = plain.txt
+  chk: = \u00e0\u00b4\u2022\u00e0\u00b5\u2021\u00e0\u00b4\u00b0\u00e0\u00b4\u00b3\u00e0\u00b4\u201a/\u00e0\u00b4\u2022\u00e0\u00b5\u2021\u00e0\u00b4\u00b0\u00e0\u00b4\u00b3\u00e0\u00b4\u201a2.txt
+  chk: = \u00e0\u00b4\u2022\u00e0\u00b5\u2021\u00e0\u00b4\u00b0\u00e0\u00b4\u00b3\u00e0\u00b4\u201a.txt
+  chk: = L1yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy/L2yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy/L3yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy/L4yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy/L5yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy/L6yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy/file1000.txt
+  chk: = d1xxxxxxxxxxxxxxxxxxxxxxxxxx/d2xxxxxxxxxxxxxxxxxxxxxxxxxx/d3xxxxxxxxxxxxxxxxxxxxxxxxxx/d4xxxxxxxxxxxxxxxxxxxxxxxxxx/d5xxxxxxxxxxxxxxxxxxxxxxxxxx/d6xxxxxxxxxxxxxxxxxxxxxxxxxx/d7xxxxxxxxxxxxxxxxxxxxxxxxxx/d8xxxxxxxxxxxxxxxxxxxxxxxxxx/d9xxxxxxxxxxxxxxxxxxxxxxxxxx/file270.txt
+idempotent rerun exit=1 ERR=7  movedBeforeFirstCopied=-1
+restore exit=0  Copied=7  movedBeforeFirstCopied=0
+RESTORE LISTING:
+  \u0d15\u0d47\u0d30\u0d33\u0d02.txt [len 9] size=14
+  \u0d15\u0d47\u0d30\u0d33\u0d02\\u0d15\u0d47\u0d30\u0d33\u0d022.txt [len 16] size=13
+  aux.txt [len 7] size=24
+  cafe\u0301.txt [len 9] size=23
+  d1xxxxxxxxxxxxxxxxxxxxxxxxxx\d2xxxxxxxxxxxxxxxxxxxxxxxxxx\d3xxxxxxxxxxxxxxxxxxxxxxxxxx\d4xxxxxxxxxxxxxxxxxxxxxxxxxx\d5xxxxxxxxxxxxxxxxxxxxxxxxxx\d6xxxxxxxxxxxxxxxxxxxxxxxxxx\d7xxxxxxxxxxxxxxxxxxxxxxxxxx\d8xxxxxxxxxxxxxxxxxxxxxxxxxx\d9xxxxxxxxxxxxxxxxxxxxxxxxxx\file270.txt [len 272] size=14
+  L1yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\L2yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\L3yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\L4yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\L5yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\L6yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\file1000.txt [len 978] size=15
+  plain.txt [len 9] size=5
+restore equals source name list: False
+=== E4 noics  [19:47:18]
+sync exit=1 secs=5.1  Copied=7  ERR=7  movedBeforeFirstCopied=0
+  ERR: error reading source directory: directory not found
+  ERR: error reading source directory: directory not found
+  ERR: Failed to copy: failed to open source object: GetFileAttributesEx \\\\?\\E:\\aam_lab\\e4\\src\\trailing dot.: The system cannot find the file specified.
+  ERR: Failed to copy: failed to open source object: GetFileAttributesEx \\\\?\\E:\\aam_lab\\e4\\src\\trailing space .txt?: The system cannot find the file specified.
+  ERR: not deleting files as there were IO errors
+  ERR: not deleting directories as there were IO errors
+DEST LISTING:
+  \u0d15\u0d47\u0d30\u0d33\u0d02.txt [len 9] size=14
+  \u0d15\u0d47\u0d30\u0d33\u0d02\\u0d15\u0d47\u0d30\u0d33\u0d022.txt [len 16] size=13
+  aux.txt [len 7] size=24
+  cafe\u0301.txt [len 9] size=23
+  d1xxxxxxxxxxxxxxxxxxxxxxxxxx\d2xxxxxxxxxxxxxxxxxxxxxxxxxx\d3xxxxxxxxxxxxxxxxxxxxxxxxxx\d4xxxxxxxxxxxxxxxxxxxxxxxxxx\d5xxxxxxxxxxxxxxxxxxxxxxxxxx\d6xxxxxxxxxxxxxxxxxxxxxxxxxx\d7xxxxxxxxxxxxxxxxxxxxxxxxxx\d8xxxxxxxxxxxxxxxxxxxxxxxxxx\d9xxxxxxxxxxxxxxxxxxxxxxxxxx\file270.txt [len 272] size=14
+  L1yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\L2yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\L3yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\L4yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\L5yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\L6yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\file1000.txt [len 978] size=15
+  plain.txt [len 9] size=5
+full check exit=3; 2026/12/03 19:47:24 NOTICE: Local file system at //?/UNC/localhost/aam_lab$/e4/dst_noics/FY26-27: 2 files missing
+ | 2026/12/03 19:47:24 NOTICE: Local file system at //?/UNC/localhost/aam_lab$/e4/dst_noics/FY26-27: 2 differences found
+2026/12/03 19:47:24 NOTICE: Local file system at //?/UNC/localhost/aam_lab$/e4/dst_noics/FY26-27: 4 errors while checking
+2026/12/03 19:47:24 NOTICE: Local file system at //?/UNC/localhost/aam_lab$/e4/dst_noics/FY26-27: 7 matching files
+ | 2026/12/03 19:47:24 NOTICE: Failed to check with 5 errors: last error was: march failed with 2 error(s): first error: directory not found
+
+  chk: + trailing dot.
+  chk: + trailing space .txt 
+  chk: = cafe\u00cc\u0081.txt
+  chk: = aux.txt
+  chk: = plain.txt
+  chk: = \u00e0\u00b4\u2022\u00e0\u00b5\u2021\u00e0\u00b4\u00b0\u00e0\u00b4\u00b3\u00e0\u00b4\u201a.txt
+  chk: = \u00e0\u00b4\u2022\u00e0\u00b5\u2021\u00e0\u00b4\u00b0\u00e0\u00b4\u00b3\u00e0\u00b4\u201a/\u00e0\u00b4\u2022\u00e0\u00b5\u2021\u00e0\u00b4\u00b0\u00e0\u00b4\u00b3\u00e0\u00b4\u201a2.txt
+  chk: = L1yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy/L2yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy/L3yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy/L4yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy/L5yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy/L6yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy/file1000.txt
+  chk: = d1xxxxxxxxxxxxxxxxxxxxxxxxxx/d2xxxxxxxxxxxxxxxxxxxxxxxxxx/d3xxxxxxxxxxxxxxxxxxxxxxxxxx/d4xxxxxxxxxxxxxxxxxxxxxxxxxx/d5xxxxxxxxxxxxxxxxxxxxxxxxxx/d6xxxxxxxxxxxxxxxxxxxxxxxxxx/d7xxxxxxxxxxxxxxxxxxxxxxxxxx/d8xxxxxxxxxxxxxxxxxxxxxxxxxx/d9xxxxxxxxxxxxxxxxxxxxxxxxxx/file270.txt
+idempotent rerun exit=1 ERR=7  movedBeforeFirstCopied=-1
+restore exit=0  Copied=7  movedBeforeFirstCopied=0
+RESTORE LISTING:
+  \u0d15\u0d47\u0d30\u0d33\u0d02.txt [len 9] size=14
+  \u0d15\u0d47\u0d30\u0d33\u0d02\\u0d15\u0d47\u0d30\u0d33\u0d022.txt [len 16] size=13
+  aux.txt [len 7] size=24
+  cafe\u0301.txt [len 9] size=23
+  d1xxxxxxxxxxxxxxxxxxxxxxxxxx\d2xxxxxxxxxxxxxxxxxxxxxxxxxx\d3xxxxxxxxxxxxxxxxxxxxxxxxxx\d4xxxxxxxxxxxxxxxxxxxxxxxxxx\d5xxxxxxxxxxxxxxxxxxxxxxxxxx\d6xxxxxxxxxxxxxxxxxxxxxxxxxx\d7xxxxxxxxxxxxxxxxxxxxxxxxxx\d8xxxxxxxxxxxxxxxxxxxxxxxxxx\d9xxxxxxxxxxxxxxxxxxxxxxxxxx\file270.txt [len 272] size=14
+  L1yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\L2yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\L3yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\L4yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\L5yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\L6yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\file1000.txt [len 978] size=15
+  plain.txt [len 9] size=5
+restore equals source name list: False
+=== E7 ics first: exit=0
+Rename-Item : Source and destination path must be different.
+At C:\aam_lab\scripts\e4.ps1:63 char:3
++   Rename-Item "$s7\FolderA" 'FOLDERA'                      # case-onl ...
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : WriteError: (E:\aam_lab\e7\src\FolderA:String) [ 
+   Rename-Item], IOException
+    + FullyQualifiedErrorId : RenameItemIOError,Microsoft.PowerShell.Commands. 
+   RenameItemCommand
+ 
+sync 2 exit=0 secs=0.1  movedBeforeFirstCopied=-1
+  main:
+    caf\u00e9.txt [len 8] size=7
+    FolderA\x.txt [len 13] size=1
+    keep.txt [len 8] size=1
+    Report.bin [len 10] size=3145728
+  versions:
+sync 3 exit=0 secs=0.1  movedBeforeFirstCopied=-1
+  main:
+    caf\u00e9.txt [len 8] size=7
+    FolderA\x.txt [len 13] size=1
+    keep.txt [len 8] size=1
+    Report.bin [len 10] size=3145728
+  versions:
+  full check exit=0 2026/12/03 19:47:29 NOTICE: Local file system at //?/UNC/localhost/aam_lab$/e7/dst_ics/FY26-27: 0 differences found
+ | 2026/12/03 19:47:29 NOTICE: Local file system at //?/UNC/localhost/aam_lab$/e7/dst_ics/FY26-27: 4 matching files
+
+  report.bin md5 src=E4129C64B020C2ED7DDC750BF0999041 dst=E4129C64B020C2ED7DDC750BF0999041
+=== E7 noics first: exit=0
+Rename-Item : Source and destination path must be different.
+At C:\aam_lab\scripts\e4.ps1:63 char:3
++   Rename-Item "$s7\FolderA" 'FOLDERA'                      # case-onl ...
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : WriteError: (E:\aam_lab\e7\src\FolderA:String) [ 
+   Rename-Item], IOException
+    + FullyQualifiedErrorId : RenameItemIOError,Microsoft.PowerShell.Commands. 
+   RenameItemCommand
+ 
+sync 2 exit=0 secs=0.1  movedBeforeFirstCopied=-1
+  main:
+    caf\u00e9.txt [len 8] size=7
+    FolderA\x.txt [len 13] size=1
+    keep.txt [len 8] size=1
+    Report.bin [len 10] size=3145728
+  versions:
+sync 3 exit=0 secs=0.1  movedBeforeFirstCopied=-1
+  main:
+    caf\u00e9.txt [len 8] size=7
+    FolderA\x.txt [len 13] size=1
+    keep.txt [len 8] size=1
+    Report.bin [len 10] size=3145728
+  versions:
+  full check exit=0 2026/12/03 19:47:30 NOTICE: Local file system at //?/UNC/localhost/aam_lab$/e7/dst_noics/FY26-27: 0 differences found
+ | 2026/12/03 19:47:30 NOTICE: Local file system at //?/UNC/localhost/aam_lab$/e7/dst_noics/FY26-27: 4 matching files
+
+  report.bin md5 src=E4129C64B020C2ED7DDC750BF0999041 dst=E4129C64B020C2ED7DDC750BF0999041
+ALL DONE

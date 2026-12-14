@@ -1,30 +1,24 @@
-__pycache__/
-*.pyc
-*.pyo
+# Local data and logs
 *.db
 *.db-journal
 *.db-wal
 *.db-shm
 *.log
-rclone_temp/
 logs/
+rclone_temp/
+rclone_local.conf
 .env
-.venv/
-.venv_311/
-.venv_test/
-.uv/
-config.yaml
+
+# JSON is ignored so that a cloud key file is never committed by accident.
+# Test data is the exception.
 *.json
-# Allow tracked JSON config files in deploy/
-!deploy/*.json
-.pytest_cache/
-graphify-out/
-.commandcode/
-.planning/
-.cursor/
-<MagicMock*
-prefect_logs/.~lock*
-.gitnexus
-plan.md
-deploy/bin/google-cloud-sdk/
-deploy/bin/*.zip
+!v2/**/testdata/**/*.json
+# The answers sample holds placeholders only (no secret).
+!docs/answers.sample.json
+!docs/gcs_lifecycle.json
+
+# Worker-agent runs: claims, full logs and reports stay local
+agent_runs/
+
+# Local build outputs
+dist/*.exe

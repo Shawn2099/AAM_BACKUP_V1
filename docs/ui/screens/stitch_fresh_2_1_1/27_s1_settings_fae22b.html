@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>AAM Backup — Settings</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "inverse-on-surface": "#edf1f5",
+            "on-primary-container": "#7e92ae",
+            "on-surface-variant": "#44474d",
+            "error": "#ba1a1a",
+            "inverse-primary": "#b4c8e7",
+            "surface-container": "#eaeef2",
+            "surface-container-high": "#e4e9ed",
+            "inverse-surface": "#2c3134",
+            "secondary": "#096c43",
+            "on-background": "#171c1f",
+            "outline": "#74777e",
+            "on-secondary-fixed-variant": "#005231",
+            "surface-variant": "#dfe3e7",
+            "primary": "#00152d",
+            "on-secondary": "#ffffff",
+            "surface-container-low": "#f0f4f8",
+            "tertiary-fixed": "#dce1ff",
+            "secondary-fixed": "#9ef5c1",
+            "secondary-container": "#9ef5c1",
+            "surface-container-highest": "#dfe3e7",
+            "on-tertiary-fixed": "#001551",
+            "on-primary-fixed": "#061c34",
+            "on-surface": "#171c1f",
+            "secondary-fixed-dim": "#83d8a6",
+            "surface-container-lowest": "#ffffff",
+            "on-tertiary-container": "#6989ff",
+            "on-primary": "#ffffff",
+            "on-error": "#ffffff",
+            "on-secondary-container": "#167349",
+            "surface-dim": "#d6dade",
+            "outline-variant": "#c4c6ce",
+            "on-primary-fixed-variant": "#354861",
+            "tertiary-fixed-dim": "#b7c4ff",
+            "surface-bright": "#f6fafe",
+            "surface": "#f6fafe",
+            "on-tertiary-fixed-variant": "#0039b5",
+            "error-container": "#ffdad6",
+            "surface-tint": "#4d607a",
+            "on-tertiary": "#ffffff",
+            "tertiary-container": "#002071",
+            "primary-fixed": "#d3e4ff",
+            "on-error-container": "#93000a",
+            "primary-container": "#162a42",
+            "on-secondary-fixed": "#002111",
+            "background": "#f6fafe",
+            "tertiary": "#000f42",
+            "primary-fixed-dim": "#b4c8e7"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "gutter": "1.25rem",
+            "space-xs": "0.25rem",
+            "space-md": "1rem",
+            "space-lg": "1.5rem",
+            "margin": "1.5rem",
+            "space-xl": "2rem",
+            "space-sm": "0.5rem"
+          },
+          "fontFamily": {
+            "body-sm": ["Inter"],
+            "headline-md": ["Inter"],
+            "headline-sm": ["Inter"],
+            "label-md": ["Inter"],
+            "body-lg": ["Inter"],
+            "title-lg": ["Inter"],
+            "headline-lg": ["Inter"],
+            "label-lg": ["Inter"],
+            "body-md": ["Inter"],
+            "headline-lg-mobile": ["Inter"]
+          },
+          "fontSize": {
+            "body-sm": ["15px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "headline-md": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "headline-sm": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-md": ["15px", { "lineHeight": "20px", "fontWeight": "500" }],
+            "body-lg": ["17px", { "lineHeight": "26px", "fontWeight": "400" }],
+            "title-lg": ["18px", { "lineHeight": "26px", "fontWeight": "600" }],
+            "headline-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "label-lg": ["16px", { "lineHeight": "22px", "fontWeight": "500" }],
+            "body-md": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "headline-lg-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Inter', sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+    details > summary {
+      list-style: none;
+    }
+    details > summary::-webkit-details-marker {
+      display: none;
+    }
+    details[open] .details-chevron {
+      transform: rotate(180deg);
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background min-h-screen flex flex-col">
+<!-- Top Navigation Bar -->
+<header class="sticky top-0 z-30 w-full bg-surface-container-lowest shadow-sm">
+<div class="flex justify-between items-center w-full max-w-7xl mx-auto px-6 h-16">
+<!-- Brand -->
+<a class="flex items-center gap-3 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-tertiary rounded-lg pr-2" href="#">
+<span class="w-9 h-9 rounded-lg bg-primary-container text-on-primary flex items-center justify-center shadow-sm">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">shield_lock</span>
+</span>
+<span class="text-title-lg font-title-lg text-primary font-bold tracking-tight">AAM Backup</span>
+</a>
+<!-- Center Admin Navigation (Desktop) -->
+<nav aria-label="Primary" class="hidden md:flex items-center gap-6">
+<a class="text-label-lg font-label-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low rounded-lg px-3 min-h-[44px] flex items-center transition-colors duration-150" href="#">Dashboard</a>
+<a class="text-label-lg font-label-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low rounded-lg px-3 min-h-[44px] flex items-center transition-colors duration-150" href="#">Backup history</a>
+<a aria-current="page" class="text-label-lg font-label-lg text-primary font-semibold border-b-2 border-primary pb-1 px-3 min-h-[44px] flex items-center transition-colors duration-150" href="#">Settings</a>
+</nav>
+<!-- Trailing Action -->
+<div class="flex items-center">
+<a class="text-label-lg font-label-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low rounded-lg px-3 min-h-[44px] flex items-center gap-2 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">logout</span>
+<span>Log out</span>
+</a>
+</div>
+</div>
+</header>
+<!-- Main Content -->
+<main class="flex-1 w-full max-w-7xl mx-auto px-6 py-8 space-y-6">
+<!-- Hero Header Card -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 shadow-sm flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+<div class="flex items-start sm:items-center gap-4">
+<div class="w-12 h-12 rounded-xl bg-surface-container-low border border-outline-variant text-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[26px]">settings</span>
+</div>
+<div>
+<h1 class="font-headline-md text-headline-md text-on-surface">Settings</h1>
+<p class="font-body-md text-body-md text-on-surface-variant mt-0.5">AAM Backup saves nothing unless every field is correct.</p>
+</div>
+</div>
+<!-- Sub-nav Pills -->
+<div class="flex flex-wrap items-center gap-3">
+<a aria-current="page" class="min-h-[44px] px-5 rounded-full bg-primary-container text-on-primary font-label-lg text-label-lg flex items-center justify-center shadow-sm transition-all duration-150" href="#">
+          General settings
+        </a>
+<a class="min-h-[44px] px-5 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-surface-container-low font-label-lg text-label-lg flex items-center justify-center transition-all duration-150" href="#">
+          Users
+        </a>
+</div>
+</section>
+<!-- Quick Tools Bar -->
+<section aria-label="Quick tools" class="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 shadow-sm flex flex-wrap items-center gap-3">
+<button class="min-h-[44px] px-4 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-surface-container-low font-label-lg text-label-lg inline-flex items-center gap-2 transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[20px] text-primary">fact_check</span>
+<span>Check now</span>
+</button>
+<button class="min-h-[44px] px-4 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-surface-container-low font-label-lg text-label-lg inline-flex items-center gap-2 transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[20px] text-primary">forward_to_inbox</span>
+<span>Send test email</span>
+</button>
+<button class="min-h-[44px] px-4 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-surface-container-low font-label-lg text-label-lg inline-flex items-center gap-2 transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[20px] text-primary">restart_alt</span>
+<span>Restart AAM Backup</span>
+</button>
+</section>
+<!-- Main Settings Form -->
+<form action="#" class="space-y-6" method="post">
+<!-- 1. Firm & Files to back up -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 shadow-sm space-y-6">
+<div class="border-b border-outline-variant pb-4">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">1. Firm &amp; Files to back up</h2>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+<div>
+<label class="block font-body-lg text-body-lg font-medium text-on-surface mb-2" for="firm-name">Firm name</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-tertiary focus:border-tertiary" id="firm-name" type="text" value="AAM Associates"/>
+</div>
+<div>
+<label class="block font-body-lg text-body-lg font-medium text-on-surface mb-2">Source mode (read only)</label>
+<div class="min-h-[44px] px-3.5 rounded-lg bg-surface-container-low border border-outline-variant text-on-surface-variant font-body-md text-body-md flex items-center">
+              FY folders
+            </div>
+</div>
+<div class="md:col-span-2">
+<label class="block font-body-lg text-body-lg font-medium text-on-surface mb-2" for="source-folder">Source folder</label>
+<div class="flex flex-col sm:flex-row gap-3">
+<input class="flex-1 min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-tertiary focus:border-tertiary" id="source-folder" type="text" value="D:\"/>
+<button class="min-h-[44px] px-4 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-surface-container-low font-label-lg text-label-lg inline-flex items-center justify-center gap-2 shrink-0 transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[20px] text-primary">folder_open</span>
+<span>Browse for a folder</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Collapsible Financial year settings -->
+<details class="rounded-lg border border-outline-variant bg-surface-container-low">
+<summary class="min-h-[44px] px-4 py-2.5 flex items-center justify-between cursor-pointer font-label-lg text-label-lg text-on-surface select-none">
+<span>Financial year settings</span>
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant details-chevron transition-transform duration-150">expand_more</span>
+</summary>
+<div class="p-4 pt-2 border-t border-outline-variant grid grid-cols-1 md:grid-cols-3 gap-5 bg-surface-container-lowest rounded-b-lg">
+<div>
+<label class="block font-body-md text-body-md font-medium text-on-surface mb-2" for="next-fy-from">Back up the next FY folder from</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md tabular-nums focus:outline-none focus:ring-2 focus:ring-tertiary" id="next-fy-from" type="text" value="01 March"/>
+</div>
+<div>
+<label class="block font-body-md text-body-md font-medium text-on-surface mb-2" for="turn-off-early-fy">Turn off the early next FY folder</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md tabular-nums focus:outline-none focus:ring-2 focus:ring-tertiary" id="turn-off-early-fy" type="text" value="01 April"/>
+</div>
+<div>
+<label class="block font-body-md text-body-md font-medium text-on-surface mb-2" for="last-day-old-fy">Last day for the old FY folder</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md tabular-nums focus:outline-none focus:ring-2 focus:ring-tertiary" id="last-day-old-fy" type="text" value="30 June"/>
+</div>
+</div>
+</details>
+</section>
+<!-- 2. Backup to the NAS -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 shadow-sm space-y-6">
+<div class="border-b border-outline-variant pb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">2. Backup to the NAS</h2>
+<div aria-label="NAS backup mode" class="inline-flex rounded-lg border border-outline-variant p-1 bg-surface-container-low gap-1" role="group">
+<button aria-pressed="true" class="min-h-[44px] px-4 rounded-md bg-primary-container text-on-primary font-label-lg text-label-lg transition-colors duration-150" type="button">On</button>
+<button aria-pressed="false" class="min-h-[44px] px-4 rounded-md bg-transparent text-on-surface hover:bg-surface-container-lowest font-label-lg text-label-lg transition-colors duration-150" type="button">Manual only</button>
+<button aria-pressed="false" class="min-h-[44px] px-4 rounded-md bg-transparent text-on-surface hover:bg-surface-container-lowest font-label-lg text-label-lg transition-colors duration-150" type="button">Off</button>
+</div>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+<div>
+<label class="block font-body-lg text-body-lg font-medium text-on-surface mb-2" for="nas-path">NAS folder path</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-tertiary" id="nas-path" type="text" value="\\NAS-01\AAM-Backups"/>
+</div>
+<div>
+<label class="block font-body-lg text-body-lg font-medium text-on-surface mb-2" for="nas-user">NAS user name</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-tertiary" id="nas-user" type="text" value="aam_backup_svc"/>
+</div>
+</div>
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+<div class="lg:col-span-2">
+<span class="block font-body-lg text-body-lg font-medium text-on-surface mb-2">Backup days</span>
+<div class="flex flex-wrap gap-2">
+<label class="min-h-[44px] px-3.5 rounded-lg border border-outline-variant bg-surface-container-lowest inline-flex items-center gap-2.5 cursor-pointer hover:bg-surface-container-low">
+<input checked="" class="w-5 h-5 rounded border-outline text-primary-container focus:ring-tertiary" type="checkbox"/>
+<span class="font-body-md text-body-md text-on-surface">Mon</span>
+</label>
+<label class="min-h-[44px] px-3.5 rounded-lg border border-outline-variant bg-surface-container-lowest inline-flex items-center gap-2.5 cursor-pointer hover:bg-surface-container-low">
+<input checked="" class="w-5 h-5 rounded border-outline text-primary-container focus:ring-tertiary" type="checkbox"/>
+<span class="font-body-md text-body-md text-on-surface">Tue</span>
+</label>
+<label class="min-h-[44px] px-3.5 rounded-lg border border-outline-variant bg-surface-container-lowest inline-flex items-center gap-2.5 cursor-pointer hover:bg-surface-container-low">
+<input checked="" class="w-5 h-5 rounded border-outline text-primary-container focus:ring-tertiary" type="checkbox"/>
+<span class="font-body-md text-body-md text-on-surface">Wed</span>
+</label>
+<label class="min-h-[44px] px-3.5 rounded-lg border border-outline-variant bg-surface-container-lowest inline-flex items-center gap-2.5 cursor-pointer hover:bg-surface-container-low">
+<input checked="" class="w-5 h-5 rounded border-outline text-primary-container focus:ring-tertiary" type="checkbox"/>
+<span class="font-body-md text-body-md text-on-surface">Thu</span>
+</label>
+<label class="min-h-[44px] px-3.5 rounded-lg border border-outline-variant bg-surface-container-lowest inline-flex items-center gap-2.5 cursor-pointer hover:bg-surface-container-low">
+<input checked="" class="w-5 h-5 rounded border-outline text-primary-container focus:ring-tertiary" type="checkbox"/>
+<span class="font-body-md text-body-md text-on-surface">Fri</span>
+</label>
+<label class="min-h-[44px] px-3.5 rounded-lg border border-outline-variant bg-surface-container-lowest inline-flex items-center gap-2.5 cursor-pointer hover:bg-surface-container-low">
+<input checked="" class="w-5 h-5 rounded border-outline text-primary-container focus:ring-tertiary" type="checkbox"/>
+<span class="font-body-md text-body-md text-on-surface">Sat</span>
+</label>
+<label class="min-h-[44px] px-3.5 rounded-lg border border-outline-variant bg-surface-container-lowest inline-flex items-center gap-2.5 cursor-pointer hover:bg-surface-container-low">
+<input class="w-5 h-5 rounded border-outline text-primary-container focus:ring-tertiary" type="checkbox"/>
+<span class="font-body-md text-body-md text-on-surface">Sun</span>
+</label>
+</div>
+</div>
+<div>
+<label class="block font-body-lg text-body-lg font-medium text-on-surface mb-2" for="nas-time">Backup time</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md tabular-nums focus:outline-none focus:ring-2 focus:ring-tertiary" id="nas-time" type="text" value="21:45"/>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1.5">Type a time from 18:00 to 23:30.</p>
+</div>
+</div>
+<!-- Collapsible Advanced NAS settings -->
+<details class="rounded-lg border border-outline-variant bg-surface-container-low">
+<summary class="min-h-[44px] px-4 py-2.5 flex items-center justify-between cursor-pointer font-label-lg text-label-lg text-on-surface select-none">
+<span>Advanced NAS settings</span>
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant details-chevron transition-transform duration-150">expand_more</span>
+</summary>
+<div class="p-4 pt-3 border-t border-outline-variant space-y-5 bg-surface-container-lowest rounded-b-lg">
+<div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+<div>
+<label class="block font-body-md text-body-md font-medium text-on-surface mb-2" for="nas-time-limit">Time limit (hours)</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md tabular-nums focus:outline-none focus:ring-2 focus:ring-tertiary" id="nas-time-limit" type="number" value="4"/>
+</div>
+<div>
+<label class="block font-body-md text-body-md font-medium text-on-surface mb-2" for="nas-bw-limit">Bandwidth limit</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-tertiary" id="nas-bw-limit" type="text" value="Unlimited"/>
+</div>
+<div>
+<label class="block font-body-md text-body-md font-medium text-on-surface mb-2" for="nas-keep-days">Keep old versions (days)</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md tabular-nums focus:outline-none focus:ring-2 focus:ring-tertiary" id="nas-keep-days" type="number" value="90"/>
+</div>
+</div>
+<div class="flex flex-col sm:flex-row gap-4 pt-1">
+<label class="min-h-[44px] inline-flex items-center gap-3 cursor-pointer">
+<input checked="" class="w-5 h-5 rounded border-outline text-primary-container focus:ring-tertiary" type="checkbox"/>
+<span class="font-body-md text-body-md text-on-surface">Turn on the NAS before the backup (Wake-on-LAN)</span>
+</label>
+<label class="min-h-[44px] inline-flex items-center gap-3 cursor-pointer">
+<input class="w-5 h-5 rounded border-outline text-primary-container focus:ring-tertiary" type="checkbox"/>
+<span class="font-body-md text-body-md text-on-surface">Turn off the NAS after the backup</span>
+</label>
+</div>
+</div>
+</details>
+</section>
+<!-- 3. Backup to the cloud -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 shadow-sm space-y-6">
+<div class="border-b border-outline-variant pb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">3. Backup to the cloud</h2>
+<div aria-label="Cloud backup mode" class="inline-flex rounded-lg border border-outline-variant p-1 bg-surface-container-low gap-1" role="group">
+<button aria-pressed="true" class="min-h-[44px] px-4 rounded-md bg-primary-container text-on-primary font-label-lg text-label-lg transition-colors duration-150" type="button">On</button>
+<button aria-pressed="false" class="min-h-[44px] px-4 rounded-md bg-transparent text-on-surface hover:bg-surface-container-lowest font-label-lg text-label-lg transition-colors duration-150" type="button">Manual only</button>
+<button aria-pressed="false" class="min-h-[44px] px-4 rounded-md bg-transparent text-on-surface hover:bg-surface-container-lowest font-label-lg text-label-lg transition-colors duration-150" type="button">Off</button>
+</div>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+<div>
+<label class="block font-body-lg text-body-lg font-medium text-on-surface mb-2" for="cloud-bucket">Cloud bucket name</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-tertiary" id="cloud-bucket" type="text" value="aam-associates-prod-backups"/>
+</div>
+<div>
+<label class="block font-body-lg text-body-lg font-medium text-on-surface mb-2" for="cloud-prefix">Folder in the bucket (prefix)</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-tertiary" id="cloud-prefix" type="text" value="server-d-drive/"/>
+</div>
+</div>
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+<div class="lg:col-span-2">
+<span class="block font-body-lg text-body-lg font-medium text-on-surface mb-2">Backup days</span>
+<div class="flex flex-wrap gap-2">
+<label class="min-h-[44px] px-3.5 rounded-lg border border-outline-variant bg-surface-container-lowest inline-flex items-center gap-2.5 cursor-pointer hover:bg-surface-container-low">
+<input checked="" class="w-5 h-5 rounded border-outline text-primary-container focus:ring-tertiary" type="checkbox"/>
+<span class="font-body-md text-body-md text-on-surface">Mon</span>
+</label>
+<label class="min-h-[44px] px-3.5 rounded-lg border border-outline-variant bg-surface-container-lowest inline-flex items-center gap-2.5 cursor-pointer hover:bg-surface-container-low">
+<input checked="" class="w-5 h-5 rounded border-outline text-primary-container focus:ring-tertiary" type="checkbox"/>
+<span class="font-body-md text-body-md text-on-surface">Tue</span>
+</label>
+<label class="min-h-[44px] px-3.5 rounded-lg border border-outline-variant bg-surface-container-lowest inline-flex items-center gap-2.5 cursor-pointer hover:bg-surface-container-low">
+<input checked="" class="w-5 h-5 rounded border-outline text-primary-container focus:ring-tertiary" type="checkbox"/>
+<span class="font-body-md text-body-md text-on-surface">Wed</span>
+</label>
+<label class="min-h-[44px] px-3.5 rounded-lg border border-outline-variant bg-surface-container-lowest inline-flex items-center gap-2.5 cursor-pointer hover:bg-surface-container-low">
+<input checked="" class="w-5 h-5 rounded border-outline text-primary-container focus:ring-tertiary" type="checkbox"/>
+<span class="font-body-md text-body-md text-on-surface">Thu</span>
+</label>
+<label class="min-h-[44px] px-3.5 rounded-lg border border-outline-variant bg-surface-container-lowest inline-flex items-center gap-2.5 cursor-pointer hover:bg-surface-container-low">
+<input checked="" class="w-5 h-5 rounded border-outline text-primary-container focus:ring-tertiary" type="checkbox"/>
+<span class="font-body-md text-body-md text-on-surface">Fri</span>
+</label>
+<label class="min-h-[44px] px-3.5 rounded-lg border border-outline-variant bg-surface-container-lowest inline-flex items-center gap-2.5 cursor-pointer hover:bg-surface-container-low">
+<input checked="" class="w-5 h-5 rounded border-outline text-primary-container focus:ring-tertiary" type="checkbox"/>
+<span class="font-body-md text-body-md text-on-surface">Sat</span>
+</label>
+<label class="min-h-[44px] px-3.5 rounded-lg border border-outline-variant bg-surface-container-lowest inline-flex items-center gap-2.5 cursor-pointer hover:bg-surface-container-low">
+<input checked="" class="w-5 h-5 rounded border-outline text-primary-container focus:ring-tertiary" type="checkbox"/>
+<span class="font-body-md text-body-md text-on-surface">Sun</span>
+</label>
+</div>
+</div>
+<div>
+<label class="block font-body-lg text-body-lg font-medium text-on-surface mb-2" for="cloud-time">Backup time</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md tabular-nums focus:outline-none focus:ring-2 focus:ring-tertiary" id="cloud-time" type="text" value="21:46"/>
+</div>
+</div>
+<!-- Collapsible Advanced cloud settings -->
+<details class="rounded-lg border border-outline-variant bg-surface-container-low">
+<summary class="min-h-[44px] px-4 py-2.5 flex items-center justify-between cursor-pointer font-label-lg text-label-lg text-on-surface select-none">
+<span>Advanced cloud settings</span>
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant details-chevron transition-transform duration-150">expand_more</span>
+</summary>
+<div class="p-4 pt-3 border-t border-outline-variant space-y-5 bg-surface-container-lowest rounded-b-lg">
+<div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+<div>
+<label class="block font-body-md text-body-md font-medium text-on-surface mb-2" for="cloud-time-limit">Time limit (hours)</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md tabular-nums focus:outline-none focus:ring-2 focus:ring-tertiary" id="cloud-time-limit" type="number" value="6"/>
+</div>
+<div>
+<label class="block font-body-md text-body-md font-medium text-on-surface mb-2" for="cloud-bw-limit">Bandwidth limit</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md tabular-nums focus:outline-none focus:ring-2 focus:ring-tertiary" id="cloud-bw-limit" type="text" value="50 Mbps"/>
+</div>
+</div>
+<div>
+<label class="min-h-[44px] inline-flex items-center gap-3 cursor-pointer">
+<input checked="" class="w-5 h-5 rounded border-outline text-primary-container focus:ring-tertiary" type="checkbox"/>
+<span class="font-body-md text-body-md text-on-surface">I turned on bucket versioning</span>
+</label>
+</div>
+</div>
+</details>
+</section>
+<!-- 4. Weekly check, Night window & Reports -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 shadow-sm space-y-6">
+<div class="border-b border-outline-variant pb-4">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">4. Weekly check, Night window &amp; Reports</h2>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+<div>
+<label class="block font-body-lg text-body-lg font-medium text-on-surface mb-2" for="night-start">Night window starts</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md tabular-nums focus:outline-none focus:ring-2 focus:ring-tertiary" id="night-start" type="text" value="18:00"/>
+</div>
+<div>
+<label class="block font-body-lg text-body-lg font-medium text-on-surface mb-2" for="night-end">Night window ends</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md tabular-nums focus:outline-none focus:ring-2 focus:ring-tertiary" id="night-end" type="text" value="06:30"/>
+</div>
+<div>
+<label class="block font-body-lg text-body-lg font-medium text-on-surface mb-2" for="weekly-check-limit">Weekly check: time limit (hours)</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md tabular-nums focus:outline-none focus:ring-2 focus:ring-tertiary" id="weekly-check-limit" type="number" value="8"/>
+</div>
+</div>
+<div class="rounded-lg bg-surface-container-low border border-outline-variant px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+<span class="font-body-md text-body-md font-medium text-on-surface">Weekly check nights (read only):</span>
+<span class="font-body-md text-body-md text-on-surface-variant">NAS Saturday · Cloud Sunday</span>
+</div>
+<div class="flex flex-col sm:flex-row gap-6">
+<label class="min-h-[44px] inline-flex items-center gap-3 cursor-pointer">
+<input checked="" class="w-5 h-5 rounded border-outline text-primary-container focus:ring-tertiary" type="checkbox"/>
+<span class="font-body-lg text-body-lg text-on-surface">Send the weekly report</span>
+</label>
+<label class="min-h-[44px] inline-flex items-center gap-3 cursor-pointer">
+<input checked="" class="w-5 h-5 rounded border-outline text-primary-container focus:ring-tertiary" type="checkbox"/>
+<span class="font-body-lg text-body-lg text-on-surface">Send the monthly report</span>
+</label>
+</div>
+</section>
+<!-- 5. Email & Network -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 shadow-sm space-y-6">
+<div class="border-b border-outline-variant pb-4">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">5. Email &amp; Network</h2>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+<div>
+<label class="block font-body-lg text-body-lg font-medium text-on-surface mb-2" for="smtp-host">Email server (SMTP host)</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-tertiary" id="smtp-host" type="text" value="smtp.gmail.com"/>
+</div>
+<div>
+<label class="block font-body-lg text-body-lg font-medium text-on-surface mb-2" for="smtp-port">Email server port (SMTP port)</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md tabular-nums focus:outline-none focus:ring-2 focus:ring-tertiary" id="smtp-port" type="number" value="587"/>
+</div>
+<div>
+<label class="block font-body-lg text-body-lg font-medium text-on-surface mb-2" for="smtp-user">Email server user name</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-tertiary" id="smtp-user" type="email" value="backups@aamassociates.co.uk"/>
+</div>
+<div>
+<label class="block font-body-lg text-body-lg font-medium text-on-surface mb-2" for="sender-addr">Sender address</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-tertiary" id="sender-addr" type="email" value="backups@aamassociates.co.uk"/>
+</div>
+<div>
+<label class="block font-body-lg text-body-lg font-medium text-on-surface mb-2" for="alert-recipients">Alert recipients</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-tertiary" id="alert-recipients" type="text" value="it@aamassociates.co.uk, ops@aamassociates.co.uk"/>
+</div>
+<div>
+<label class="block font-body-lg text-body-lg font-medium text-on-surface mb-2" for="report-recipients">Report recipients</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-tertiary" id="report-recipients" type="text" value="partners@aamassociates.co.uk"/>
+</div>
+<div class="md:col-span-2">
+<label class="block font-body-lg text-body-lg font-medium text-on-surface mb-2" for="support-emails">Support email addresses</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-tertiary" id="support-emails" type="text" value="support@aambackup.co.uk"/>
+</div>
+</div>
+<!-- Collapsible Advanced email & dashboard settings -->
+<details class="rounded-lg border border-outline-variant bg-surface-container-low">
+<summary class="min-h-[44px] px-4 py-2.5 flex items-center justify-between cursor-pointer font-label-lg text-label-lg text-on-surface select-none">
+<span>Advanced email &amp; dashboard settings</span>
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant details-chevron transition-transform duration-150">expand_more</span>
+</summary>
+<div class="p-4 pt-3 border-t border-outline-variant grid grid-cols-1 md:grid-cols-2 gap-5 bg-surface-container-lowest rounded-b-lg">
+<div>
+<label class="block font-body-md text-body-md font-medium text-on-surface mb-2" for="nights-at-limit">Nights at the time limit before an email</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md tabular-nums focus:outline-none focus:ring-2 focus:ring-tertiary" id="nights-at-limit" type="number" value="2"/>
+</div>
+<div>
+<label class="block font-body-md text-body-md font-medium text-on-surface mb-2" for="large-deletions">Large deletions: send an email at</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md tabular-nums focus:outline-none focus:ring-2 focus:ring-tertiary" id="large-deletions" type="text" value="500 files"/>
+</div>
+<div>
+<label class="block font-body-md text-body-md font-medium text-on-surface mb-2" for="outside-watch">Outside watch address (for the IT person)</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-tertiary" id="outside-watch" type="email" value="watch@msp-partner.co.uk"/>
+</div>
+<div>
+<label class="block font-body-md text-body-md font-medium text-on-surface mb-2" for="proxy-addr">Proxy</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-tertiary" id="proxy-addr" placeholder="None" type="text"/>
+</div>
+<div>
+<label class="block font-body-md text-body-md font-medium text-on-surface mb-2" for="dashboard-addr">Dashboard address (host:port)</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md tabular-nums focus:outline-none focus:ring-2 focus:ring-tertiary" id="dashboard-addr" type="text" value="127.0.0.1:8080"/>
+</div>
+<div>
+<label class="block font-body-md text-body-md font-medium text-on-surface mb-2" for="public-addr">Public address</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-tertiary" id="public-addr" type="url" value="https://backup.aamassociates.co.uk"/>
+</div>
+</div>
+</details>
+<!-- Prominent Primary Save Settings Button -->
+<div class="pt-2 flex justify-end">
+<button class="min-h-[44px] px-6 rounded-lg bg-primary-container text-on-primary hover:bg-primary font-label-lg text-label-lg inline-flex items-center justify-center gap-2 shadow-sm transition-colors duration-150" type="submit">
+<span class="material-symbols-outlined text-[20px]">save</span>
+<span>Save settings</span>
+</button>
+</div>
+</section>
+</form>
+<!-- 6. Passwords & Cloud key (2x2 grid of compact cards) -->
+<section aria-labelledby="credentials-heading" class="space-y-4 pt-2">
+<h2 class="font-headline-sm text-headline-sm text-on-surface" id="credentials-heading">6. Passwords &amp; Cloud key</h2>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+<!-- Card 1: Gmail app password -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 shadow-sm flex flex-col justify-between space-y-4">
+<div class="space-y-4">
+<div class="flex items-center justify-between gap-3">
+<h3 class="font-title-lg text-title-lg text-on-surface">Gmail app password</h3>
+<span class="inline-flex items-center px-3 py-1 rounded-full bg-secondary-container text-on-secondary-container font-label-md text-label-md">Set</span>
+</div>
+<div>
+<label class="block font-body-md text-body-md font-medium text-on-surface mb-2" for="gmail-app-pw">New app password</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-tertiary" id="gmail-app-pw" placeholder="•••• •••• •••• ••••" type="password"/>
+</div>
+</div>
+<div>
+<button class="min-h-[44px] px-4 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-surface-container-low font-label-lg text-label-lg transition-colors duration-150" type="button">
+              Save app password
+            </button>
+</div>
+</div>
+<!-- Card 2: NAS password -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 shadow-sm flex flex-col justify-between space-y-4">
+<div class="space-y-4">
+<h3 class="font-title-lg text-title-lg text-on-surface">NAS password</h3>
+<div>
+<label class="block font-body-md text-body-md font-medium text-on-surface mb-2" for="nas-pw">New NAS password</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-tertiary" id="nas-pw" placeholder="Enter new NAS password" type="password"/>
+</div>
+</div>
+<div>
+<button class="min-h-[44px] px-4 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-surface-container-low font-label-lg text-label-lg transition-colors duration-150" type="button">
+              Save NAS password
+            </button>
+</div>
+</div>
+<!-- Card 3: Google Cloud key -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 shadow-sm flex flex-col justify-between space-y-4">
+<div class="space-y-4">
+<h3 class="font-title-lg text-title-lg text-on-surface">Google Cloud key</h3>
+<div>
+<label class="block font-body-md text-body-md font-medium text-on-surface mb-2" for="gcp-key-file">Key file (.json)</label>
+<input accept=".json" class="w-full min-h-[44px] px-3 py-2 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md file:mr-3 file:py-1 file:px-3 file:rounded-md file:border-0 file:bg-surface-container-low file:text-on-surface file:font-label-md" id="gcp-key-file" type="file"/>
+</div>
+</div>
+<div>
+<button class="min-h-[44px] px-4 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-surface-container-low font-label-lg text-label-lg transition-colors duration-150" type="button">
+              Upload key
+            </button>
+</div>
+</div>
+<!-- Card 4: My password -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 shadow-sm flex flex-col justify-between space-y-4">
+<div class="space-y-4">
+<h3 class="font-title-lg text-title-lg text-on-surface">My password</h3>
+<div>
+<label class="block font-body-md text-body-md font-medium text-on-surface mb-2" for="my-new-pw">New password</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-tertiary" id="my-new-pw" placeholder="Enter new password" type="password"/>
+</div>
+<div>
+<label class="block font-body-md text-body-md font-medium text-on-surface mb-2" for="my-repeat-pw">Repeat the new password</label>
+<input class="w-full min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-tertiary" id="my-repeat-pw" placeholder="Repeat new password" type="password"/>
+</div>
+</div>
+<div>
+<button class="min-h-[44px] px-4 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-surface-container-low font-label-lg text-label-lg transition-colors duration-150" type="button">
+              Change password
+            </button>
+</div>
+</div>
+</div>
+</section>
+</main>
+</body></html>

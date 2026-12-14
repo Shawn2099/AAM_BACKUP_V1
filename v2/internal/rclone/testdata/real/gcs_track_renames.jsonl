@@ -1,0 +1,85 @@
+{"time":"2026-12-04T00:36:02.3522502+05:30","level":"notice","msg":"Config file \"<rclone-config>\" not found - using defaults","source":"config/config.go:375"}
+{"time":"2026-12-04T00:36:02.7860106+05:30","level":"info","msg":"Transfer session SOFT deadline: 2026/12/04 01:36:02","object":"GCS bucket <bucket> path <lab-prefix>/main","objectType":"*googlecloudstorage.Fs","source":"sync/sync.go:178"}
+{"time":"2026-12-04T00:36:02.9103419+05:30","level":"info","msg":"Making map for --track-renames","object":"GCS bucket <bucket> path <lab-prefix>/main","objectType":"*googlecloudstorage.Fs","source":"sync/sync.go:725"}
+{"time":"2026-12-04T00:36:02.9103419+05:30","level":"info","msg":"Finished making map for --track-renames","object":"GCS bucket <bucket> path <lab-prefix>/main","objectType":"*googlecloudstorage.Fs","source":"sync/sync.go:755"}
+{"time":"2026-12-04T00:36:03.1379583+05:30","level":"info","msg":"Copied (new)","size":13774,"object":"mv2/m2.bin","objectType":"*local.Object","source":"operations/copy.go:387"}
+{"time":"2026-12-04T00:36:03.1454827+05:30","level":"info","msg":"Copied (new)","size":40455,"object":"mv2/m3.bin","objectType":"*local.Object","source":"operations/copy.go:387"}
+{"time":"2026-12-04T00:36:03.1600721+05:30","level":"info","msg":"Copied (new)","size":33607,"object":"mv2/m1.bin","objectType":"*local.Object","source":"operations/copy.go:387"}
+{"time":"2026-12-04T00:36:03.1667327+05:30","level":"info","msg":"Copied (server-side copy) to: ren/n04.bin","size":30910,"object":"ren/r04.bin","objectType":"*googlecloudstorage.Object","source":"operations/copy.go:387"}
+{"time":"2026-12-04T00:36:03.1857705+05:30","level":"info","msg":"Copied (server-side copy) to: ren/n01.bin","size":36724,"object":"ren/r01.bin","objectType":"*googlecloudstorage.Object","source":"operations/copy.go:387"}
+{"time":"2026-12-04T00:36:03.2379834+05:30","level":"info","msg":"Copied (server-side copy) to: ren/n02.bin","size":15636,"object":"ren/r02.bin","objectType":"*googlecloudstorage.Object","source":"operations/copy.go:387"}
+{"time":"2026-12-04T00:36:03.2493278+05:30","level":"info","msg":"Copied (server-side copy) to: ren/n07.bin","size":38976,"object":"ren/r07.bin","objectType":"*googlecloudstorage.Object","source":"operations/copy.go:387"}
+{"time":"2026-12-04T00:36:03.2536144+05:30","level":"info","msg":"Copied (server-side copy) to: ren/n03.bin","size":15020,"object":"ren/r03.bin","objectType":"*googlecloudstorage.Object","source":"operations/copy.go:387"}
+{"time":"2026-12-04T00:36:03.2770321+05:30","level":"info","msg":"Copied (server-side copy) to: ren/n08.bin","size":30516,"object":"ren/r08.bin","objectType":"*googlecloudstorage.Object","source":"operations/copy.go:387"}
+{"time":"2026-12-04T00:36:03.2774505+05:30","level":"info","msg":"Deleted","object":"ren/r04.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:03.2774505+05:30","level":"info","msg":"Renamed from \"ren/r04.bin\"","object":"ren/n04.bin","objectType":"*local.Object","source":"sync/sync.go:782"}
+{"time":"2026-12-04T00:36:03.2774505+05:30","level":"info","msg":"Copied (server-side copy) to: ren/n05.bin","size":16737,"object":"ren/r05.bin","objectType":"*googlecloudstorage.Object","source":"operations/copy.go:387"}
+{"time":"2026-12-04T00:36:03.2784899+05:30","level":"info","msg":"Copied (server-side copy) to: ren/n06.bin","size":20503,"object":"ren/r06.bin","objectType":"*googlecloudstorage.Object","source":"operations/copy.go:387"}
+{"time":"2026-12-04T00:36:03.3501923+05:30","level":"info","msg":"Deleted","object":"ren/r01.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:03.3501923+05:30","level":"info","msg":"Renamed from \"ren/r01.bin\"","object":"ren/n01.bin","objectType":"*local.Object","source":"sync/sync.go:782"}
+{"time":"2026-12-04T00:36:03.3526979+05:30","level":"info","msg":"Deleted","object":"ren/r02.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:03.353223+05:30","level":"info","msg":"Renamed from \"ren/r02.bin\"","object":"ren/n02.bin","objectType":"*local.Object","source":"sync/sync.go:782"}
+{"time":"2026-12-04T00:36:03.3547033+05:30","level":"info","msg":"Deleted","object":"ren/r07.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:03.3547033+05:30","level":"info","msg":"Renamed from \"ren/r07.bin\"","object":"ren/n07.bin","objectType":"*local.Object","source":"sync/sync.go:782"}
+{"time":"2026-12-04T00:36:03.4025027+05:30","level":"info","msg":"Deleted","object":"ren/r03.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:03.4025027+05:30","level":"info","msg":"Renamed from \"ren/r03.bin\"","object":"ren/n03.bin","objectType":"*local.Object","source":"sync/sync.go:782"}
+{"time":"2026-12-04T00:36:03.4390975+05:30","level":"info","msg":"Deleted","object":"ren/r08.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:03.4390975+05:30","level":"info","msg":"Renamed from \"ren/r08.bin\"","object":"ren/n08.bin","objectType":"*local.Object","source":"sync/sync.go:782"}
+{"time":"2026-12-04T00:36:03.4550747+05:30","level":"info","msg":"Deleted","object":"ren/r06.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:03.4550747+05:30","level":"info","msg":"Renamed from \"ren/r06.bin\"","object":"ren/n06.bin","objectType":"*local.Object","source":"sync/sync.go:782"}
+{"time":"2026-12-04T00:36:03.4959357+05:30","level":"info","msg":"Deleted","object":"ren/r05.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:03.4959357+05:30","level":"info","msg":"Renamed from \"ren/r05.bin\"","object":"ren/n05.bin","objectType":"*local.Object","source":"sync/sync.go:782"}
+{"time":"2026-12-04T00:36:03.5861409+05:30","level":"info","msg":"Copied (server-side copy) to: ren/n09.bin","size":16946,"object":"ren/r09.bin","objectType":"*googlecloudstorage.Object","source":"operations/copy.go:387"}
+{"time":"2026-12-04T00:36:03.627379+05:30","level":"info","msg":"Copied (server-side copy) to: ren/n10.bin","size":40450,"object":"ren/r10.bin","objectType":"*googlecloudstorage.Object","source":"operations/copy.go:387"}
+{"time":"2026-12-04T00:36:03.6597211+05:30","level":"info","msg":"Copied (server-side copy) to: ren/n12.bin","size":20292,"object":"ren/r12.bin","objectType":"*googlecloudstorage.Object","source":"operations/copy.go:387"}
+{"time":"2026-12-04T00:36:03.6750544+05:30","level":"info","msg":"Copied (server-side copy) to: ren/n11.bin","size":19383,"object":"ren/r11.bin","objectType":"*googlecloudstorage.Object","source":"operations/copy.go:387"}
+{"time":"2026-12-04T00:36:03.7035847+05:30","level":"info","msg":"Copied (server-side copy) to: ren/n13.bin","size":30224,"object":"ren/r13.bin","objectType":"*googlecloudstorage.Object","source":"operations/copy.go:387"}
+{"time":"2026-12-04T00:36:03.7100376+05:30","level":"info","msg":"Copied (server-side copy) to: ren/n14.bin","size":22809,"object":"ren/r14.bin","objectType":"*googlecloudstorage.Object","source":"operations/copy.go:387"}
+{"time":"2026-12-04T00:36:03.7868978+05:30","level":"info","msg":"Copied (server-side copy) to: ren/n15.bin","size":25238,"object":"ren/r15.bin","objectType":"*googlecloudstorage.Object","source":"operations/copy.go:387"}
+{"time":"2026-12-04T00:36:03.7888988+05:30","level":"info","msg":"Copied (server-side copy) to: ren/n16.bin","size":20409,"object":"ren/r16.bin","objectType":"*googlecloudstorage.Object","source":"operations/copy.go:387"}
+{"time":"2026-12-04T00:36:03.7904021+05:30","level":"info","msg":"Deleted","object":"ren/r09.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:03.7904021+05:30","level":"info","msg":"Renamed from \"ren/r09.bin\"","object":"ren/n09.bin","objectType":"*local.Object","source":"sync/sync.go:782"}
+{"time":"2026-12-04T00:36:03.819631+05:30","level":"info","msg":"Deleted","object":"ren/r10.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:03.819986+05:30","level":"info","msg":"Renamed from \"ren/r10.bin\"","object":"ren/n10.bin","objectType":"*local.Object","source":"sync/sync.go:782"}
+{"time":"2026-12-04T00:36:03.84737+05:30","level":"info","msg":"Deleted","object":"ren/r11.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:03.8475555+05:30","level":"info","msg":"Renamed from \"ren/r11.bin\"","object":"ren/n11.bin","objectType":"*local.Object","source":"sync/sync.go:782"}
+{"time":"2026-12-04T00:36:03.8545855+05:30","level":"info","msg":"Deleted","object":"ren/r13.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:03.8545855+05:30","level":"info","msg":"Renamed from \"ren/r13.bin\"","object":"ren/n13.bin","objectType":"*local.Object","source":"sync/sync.go:782"}
+{"time":"2026-12-04T00:36:03.8565857+05:30","level":"info","msg":"Deleted","object":"ren/r12.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:03.8565857+05:30","level":"info","msg":"Renamed from \"ren/r12.bin\"","object":"ren/n12.bin","objectType":"*local.Object","source":"sync/sync.go:782"}
+{"time":"2026-12-04T00:36:03.8931755+05:30","level":"info","msg":"Deleted","object":"ren/r14.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:03.8931755+05:30","level":"info","msg":"Renamed from \"ren/r14.bin\"","object":"ren/n14.bin","objectType":"*local.Object","source":"sync/sync.go:782"}
+{"time":"2026-12-04T00:36:03.9219552+05:30","level":"info","msg":"Deleted","object":"ren/r15.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:03.9219552+05:30","level":"info","msg":"Renamed from \"ren/r15.bin\"","object":"ren/n15.bin","objectType":"*local.Object","source":"sync/sync.go:782"}
+{"time":"2026-12-04T00:36:03.9464828+05:30","level":"info","msg":"Deleted","object":"ren/r16.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:03.9464828+05:30","level":"info","msg":"Renamed from \"ren/r16.bin\"","object":"ren/n16.bin","objectType":"*local.Object","source":"sync/sync.go:782"}
+{"time":"2026-12-04T00:36:04.0983373+05:30","level":"info","msg":"Copied (server-side copy) to: ren/n18.bin","size":11412,"object":"ren/r18.bin","objectType":"*googlecloudstorage.Object","source":"operations/copy.go:387"}
+{"time":"2026-12-04T00:36:04.0992267+05:30","level":"info","msg":"Copied (server-side copy) to: ren/n17.bin","size":30698,"object":"ren/r17.bin","objectType":"*googlecloudstorage.Object","source":"operations/copy.go:387"}
+{"time":"2026-12-04T00:36:04.1217868+05:30","level":"info","msg":"Copied (server-side copy) to: ren/n19.bin","size":42565,"object":"ren/r19.bin","objectType":"*googlecloudstorage.Object","source":"operations/copy.go:387"}
+{"time":"2026-12-04T00:36:04.1528655+05:30","level":"info","msg":"Copied (server-side copy) to: ren/n20.bin","size":33087,"object":"ren/r20.bin","objectType":"*googlecloudstorage.Object","source":"operations/copy.go:387"}
+{"time":"2026-12-04T00:36:04.1875201+05:30","level":"info","msg":"Copied (server-side copy) to: dup/p2b_renamed.bin","size":46248,"object":"dup/p2b.bin","objectType":"*googlecloudstorage.Object","source":"operations/copy.go:387"}
+{"time":"2026-12-04T00:36:04.1908345+05:30","level":"info","msg":"Copied (server-side copy) to: dup/p1b_renamed.bin","size":15910,"object":"dup/p1b.bin","objectType":"*googlecloudstorage.Object","source":"operations/copy.go:387"}
+{"time":"2026-12-04T00:36:04.2010546+05:30","level":"info","msg":"Copied (server-side copy) to: dup/p3b_renamed.bin","size":37703,"object":"dup/p3b.bin","objectType":"*googlecloudstorage.Object","source":"operations/copy.go:387"}
+{"time":"2026-12-04T00:36:04.2181255+05:30","level":"info","msg":"Deleted","object":"ren/r18.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:04.2181255+05:30","level":"info","msg":"Renamed from \"ren/r18.bin\"","object":"ren/n18.bin","objectType":"*local.Object","source":"sync/sync.go:782"}
+{"time":"2026-12-04T00:36:04.2781324+05:30","level":"info","msg":"Deleted","object":"ren/r17.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:04.2781324+05:30","level":"info","msg":"Renamed from \"ren/r17.bin\"","object":"ren/n17.bin","objectType":"*local.Object","source":"sync/sync.go:782"}
+{"time":"2026-12-04T00:36:04.2862558+05:30","level":"info","msg":"Deleted","object":"ren/r19.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:04.2862558+05:30","level":"info","msg":"Renamed from \"ren/r19.bin\"","object":"ren/n19.bin","objectType":"*local.Object","source":"sync/sync.go:782"}
+{"time":"2026-12-04T00:36:04.2930167+05:30","level":"info","msg":"Deleted","object":"ren/r20.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:04.2931755+05:30","level":"info","msg":"Renamed from \"ren/r20.bin\"","object":"ren/n20.bin","objectType":"*local.Object","source":"sync/sync.go:782"}
+{"time":"2026-12-04T00:36:04.3067079+05:30","level":"info","msg":"Deleted","object":"dup/p2b.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:04.3067079+05:30","level":"info","msg":"Renamed from \"dup/p2b.bin\"","object":"dup/p2b_renamed.bin","objectType":"*local.Object","source":"sync/sync.go:782"}
+{"time":"2026-12-04T00:36:04.3518685+05:30","level":"info","msg":"Deleted","object":"dup/p1b.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:04.3518685+05:30","level":"info","msg":"Renamed from \"dup/p1b.bin\"","object":"dup/p1b_renamed.bin","objectType":"*local.Object","source":"sync/sync.go:782"}
+{"time":"2026-12-04T00:36:04.3660355+05:30","level":"info","msg":"Deleted","object":"dup/p3b.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:04.3664067+05:30","level":"info","msg":"Renamed from \"dup/p3b.bin\"","object":"dup/p3b_renamed.bin","objectType":"*local.Object","source":"sync/sync.go:782"}
+{"time":"2026-12-04T00:36:04.4476198+05:30","level":"info","msg":"Deleted","object":"mv/m2.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:04.5263288+05:30","level":"info","msg":"Deleted","object":"del/x3.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:04.5263288+05:30","level":"info","msg":"Deleted","object":"del/x2.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:04.5443765+05:30","level":"info","msg":"Deleted","object":"del/x1.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:04.5449039+05:30","level":"info","msg":"Deleted","object":"del/x5.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:04.5498942+05:30","level":"info","msg":"Deleted","object":"del/x4.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:04.5774642+05:30","level":"info","msg":"Deleted","object":"mv/m1.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:04.5794695+05:30","level":"info","msg":"Deleted","object":"mv/m3.bin","objectType":"*googlecloudstorage.Object","source":"operations/operations.go:590"}
+{"time":"2026-12-04T00:36:04.5794695+05:30","level":"notice","msg":"\nTransferred:   \t  689.680 KiB / 689.680 KiB, 100%, 85.734 KiB/s, ETA 0s\nChecks:                80 / 80, 100%, Listed 68\nDeleted:               31 (files), 0 (dirs), 817.038 KiB (freed)\nRenamed:               23\nTransferred:           26 / 26, 100%\nServer Side Copies:    23 @ 603.902 KiB\nElapsed time:         1.7s\n\n","stats":{"bytes":706232,"checks":80,"deletedDirs":0,"deletes":31,"elapsedTime":1.7934589,"errors":0,"eta":0,"fatalError":false,"listed":68,"renames":23,"retryError":false,"serverSideCopies":23,"serverSideCopyBytes":618396,"serverSideMoveBytes":0,"serverSideMoves":0,"speed":87792.07762356494,"totalBytes":706232,"totalChecks":80,"totalTransfers":26,"transferTime":1.6691267,"transfers":26,"updatedDirs":0},"source":"accounting/stats.go:554"}

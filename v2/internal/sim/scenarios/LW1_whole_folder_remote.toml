@@ -1,0 +1,120 @@
+# LW1 (lane W1; the lane name starts L53W1 because the harness wants L and two digits, lab index 53).
+# Whole-folder mode on the REAL NAS (docs/PILOT_PLAN.md T3; P248: whole-folder mode stays a supported
+# choice, P249: the client starts in FY mode, so this lane proves the other mode). Modelled on L00e, in mode "whole":
+# - config source.mode = "whole_drive": ONE pass per destination, FY "" on every run row, no year folders needed;
+# - the NAS `_versions` folder is the PARENT of nas.path (nas.VersionsRoot): the lane folder is
+#   aam_sim_LW1 and the product writes main\ (nas.path) and _versions\ inside it, so nothing outside the lane
+#   folder on the share is touched (the harness appends \main, labfile.Plan.VersionsFor);
+# - the data is seeded under two year folders (the harness data layer always does), plus root files saved outside
+#   any year folder on day 1 (save_outside_year): whole mode must copy them (year mode would not).
+# Four lab days from Friday 2026-12-11, so the weekly checks and the report fall inside:
+#   day 1 Fri  first copy to both destinations (night 1, root files included);
+#   day 2 Sat  staff work; 16:40 a mistake deletes whole client folders, over the large-deletion limit (10% of the
+#              destination, at least 20: guards defaults); Saturday = the NAS full-check night (P88, P208); the power
+#              cut kills the NAS transfer at its start (ABANDONED, rerun good, partials cleaned P202, check caught
+#              up on the rerun, P224); deletions applied, the deleted files in _versions on the NAS (P46);
+#              one AAM-DEL-01 per destination (SAFE-4);
+#   day 3 Sun  no staff; the cloud full-check night (P208);
+#   day 4 Mon  a normal day; the weekly report (08:00).
+# Lane folder on the share: \\DESKTOP-N7II2M6\aam_nas\aam_sim_LW1 only. The bucket is the local stand-in. Small
+# data: 90 files of 0.5 to 2 MB (about 45 in each year folder, 8 clients per year) plus 3 root files.
+# No mail outage, no deny, no clock events: only what whole mode changes (core first, keep simple).
+#
+# The share password is never in this file: aamsim takes it from AAM_INT_NAS_PASSWORD, which the launcher
+# (tools/harness/box_lane_days.ps1 -NasSecretDpapi) sets in memory only.
+
+[lane]
+name = "L53W1_whole_folder_remote"
+seed = 801
+start = "2026-12-11"
+days = 4
+time = "lapse"
+
+[machine]
+source_drive = "E:"
+source_folder = 'aam_sim\L53W1\source'   # informational: the harness places the source at <src-root>\<short>\source
+
+[program]
+mode = "whole"
+schedules = [
+  { target = "nas", at = "21:30" },
+  { target = "cloud", at = "23:30" },
+]
+window = { start = "21:00", end = "04:00" }
+budgets_min = { nas = 180, cloud = 180 }
+retention_days = 90
+check_days = ["sat", "sun"]
+wake = false
+shutdown = false
+
+[data]
+size = "custom"
+files_total = 90
+min_file_size = "512KB"
+max_file_size = "2MB"
+clients_per_year = 8
+years = ["FY25-26", "FY26-27"]
+name_styles = ["malayalam", "special", "long", "case"]
+tally = true
+
+[staff]
+count = 2
+hours = { start = "09:30", end = "18:30" }
+lunch = { start = "13:00", end = "14:00" }
+work_days = ["mon", "tue", "wed", "thu", "fri", "sat"]
+actions_per_hour = 1.0
+open_overnight_share = 0.15
+tally_overnight_share = 0.2
+tally_lock = "exclusive"
+
+# Day 1 (Friday) 11:00: three files saved at the root of the source, outside any year folder. In whole mode the
+# program copies them to both destinations (the judge in mode "whole" expects them).
+[[events]]
+day = 1
+at = "11:00"
+actor = "office"
+event = "save_outside_year"
+params = { files = 3 }
+
+# Day 2 (Saturday) 16:40, after night 1's backup: whole client folders of FY26-27 deleted by mistake, at least 34
+# files (over the limit of 20 for a destination of about 93 files, with a margin for names the program does not copy).
+[[events]]
+day = 2
+at = "16:40"
+actor = "office"
+event = "mass_delete"
+params = { files = 34, year = "FY26-27" }
+
+# Night 2 (Saturday): power cut as soon as the NAS transfer start is seen in the trace.
+[[events]]
+day = 2
+at = "21:00"
+actor = "server"
+event = "power_cut"
+params = { after_step = "S7a", edge = "start", target = "nas", delay_s = 0.0 }
+
+[lab]
+index = 53
+nas = "remote"
+nas_path = '\\DESKTOP-N7II2M6\aam_nas\aam_sim_LW1'
+nas_user = 'DESKTOP-N7II2M6\aambackup'
+judge_at = "07:30"
+
+# An expectation of day N+1 is the morning judgment of the row of lab day N (night N).
+[[expectations]]
+day = 2
+statuses = { nas = 'ok', cloud = 'ok' }
+note = "night 1 (Fri): first backup of the whole folder to both destinations, ONE run row per destination with FY empty (whole mode), the three root files included; no mail (AAM-RUN-07 is not mailed, P201)"
+
+[[expectations]]
+day = 3
+statuses = { nas = 'ABANDONED' }
+mails = ["AAM-DEL-01", "AAM-DEL-01"]
+note = "night 2 (Sat, the NAS full-check night): NAS transfer killed at its start by the power cut; the startup sweep abandons the cut run, the NAS rerun cleans rclone's partial leftovers (P202) and is good, the deletions applied and kept in _versions beside nas.path (P46, whole mode: the parent of nas.path), counted over SMB and over the limit; the NAS full check follows the rerun (P224); the cloud run the same; one large-deletion mail per destination (AAM-DEL-01, SAFE-4); the interrupted-backup fault (AAM-RUN-04) is closed without a mail when the rerun is good"
+
+[[expectations]]
+day = 4
+note = "night 3 (Sun): no staff; both destinations unchanged and good; the cloud full-check night (P208)"
+
+# Night 4 (Mon, the row of lab day 4, judged on the morning after the lane's last day, so a note only): a normal
+# day; both good; the weekly report mailed at 08:00 (added by the calendar for a Monday).

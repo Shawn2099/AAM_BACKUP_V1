@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>AAM Backup — Problems</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "primary-fixed": "#d3e4ff",
+            "surface-container-lowest": "#ffffff",
+            "on-primary-fixed": "#061c34",
+            "surface-container-low": "#f0f4f8",
+            "error": "#ba1a1a",
+            "on-primary-fixed-variant": "#354861",
+            "secondary-fixed": "#9ef5c1",
+            "surface-variant": "#dfe3e7",
+            "on-error-container": "#93000a",
+            "surface-container-highest": "#dfe3e7",
+            "on-background": "#171c1f",
+            "surface-tint": "#4d607a",
+            "on-error": "#ffffff",
+            "tertiary-container": "#002071",
+            "on-primary-container": "#7e92ae",
+            "secondary": "#096c43",
+            "tertiary-fixed": "#dce1ff",
+            "tertiary": "#000f42",
+            "error-container": "#ffdad6",
+            "surface-bright": "#f6fafe",
+            "secondary-container": "#9ef5c1",
+            "inverse-primary": "#b4c8e7",
+            "on-secondary": "#ffffff",
+            "primary-fixed-dim": "#b4c8e7",
+            "background": "#f6fafe",
+            "tertiary-fixed-dim": "#b7c4ff",
+            "primary": "#00152d",
+            "on-surface-variant": "#44474d",
+            "surface-dim": "#d6dade",
+            "surface-container": "#eaeef2",
+            "outline-variant": "#c4c6ce",
+            "on-surface": "#171c1f",
+            "surface-container-high": "#e4e9ed",
+            "on-secondary-container": "#167349",
+            "on-primary": "#ffffff",
+            "primary-container": "#162a42",
+            "outline": "#74777e",
+            "on-tertiary": "#ffffff",
+            "on-secondary-fixed-variant": "#005231",
+            "on-secondary-fixed": "#002111",
+            "inverse-on-surface": "#edf1f5",
+            "on-tertiary-container": "#6989ff",
+            "inverse-surface": "#2c3134",
+            "surface": "#f6fafe",
+            "on-tertiary-fixed-variant": "#0039b5",
+            "on-tertiary-fixed": "#001551",
+            "secondary-fixed-dim": "#83d8a6"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-xl": "2rem",
+            "space-sm": "0.5rem",
+            "space-xs": "0.25rem",
+            "space-lg": "1.5rem",
+            "gutter": "1.25rem",
+            "space-md": "1rem",
+            "margin": "1.5rem"
+          },
+          "fontFamily": {
+            "headline-lg-mobile": ["Inter"],
+            "label-md": ["Inter"],
+            "title-lg": ["Inter"],
+            "label-lg": ["Inter"],
+            "headline-md": ["Inter"],
+            "body-lg": ["Inter"],
+            "headline-sm": ["Inter"],
+            "headline-lg": ["Inter"],
+            "body-md": ["Inter"],
+            "body-sm": ["Inter"]
+          },
+          "fontSize": {
+            "headline-lg-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "label-md": ["15px", { "lineHeight": "20px", "fontWeight": "500" }],
+            "title-lg": ["18px", { "lineHeight": "26px", "fontWeight": "600" }],
+            "label-lg": ["16px", { "lineHeight": "22px", "fontWeight": "500" }],
+            "headline-md": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "body-lg": ["17px", { "lineHeight": "26px", "fontWeight": "400" }],
+            "headline-sm": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "headline-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "body-md": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "body-sm": ["15px", { "lineHeight": "22px", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-background text-on-background font-body-lg text-body-lg antialiased min-h-screen flex flex-col">
+<!-- Top Navigation Bar -->
+<header class="bg-surface-container-lowest dark:bg-inverse-surface shadow-sm dark:shadow-none sticky top-0 w-full z-30">
+<div class="flex justify-between items-center w-full max-w-7xl mx-auto px-6 h-16">
+<!-- Brand Logo -->
+<a class="flex items-center gap-3 min-h-[44px] focus:outline-none" href="#">
+<span class="w-9 h-9 rounded-lg bg-primary-container text-on-primary flex items-center justify-center">
+<span class="material-symbols-outlined text-[20px]">shield_lock</span>
+</span>
+<span class="text-title-lg font-title-lg text-primary dark:text-inverse-primary font-bold tracking-tight">AAM Backup</span>
+</a>
+<!-- Center Navigation -->
+<nav aria-label="Primary" class="hidden md:flex items-center gap-2">
+<a class="px-3 min-h-[44px] flex items-center font-label-lg text-label-lg text-on-surface-variant dark:text-surface-variant hover:text-on-surface dark:hover:text-inverse-on-surface hover:bg-surface-container-low rounded-lg transition-colors duration-150" href="#">Dashboard</a>
+<a class="px-3 min-h-[44px] flex items-center font-label-lg text-label-lg text-on-surface-variant dark:text-surface-variant hover:text-on-surface dark:hover:text-inverse-on-surface hover:bg-surface-container-low rounded-lg transition-colors duration-150" href="#">Backup history</a>
+<a aria-current="page" class="px-3 min-h-[44px] flex items-center font-label-lg text-label-lg text-primary dark:text-inverse-primary font-semibold border-b-2 border-primary dark:border-inverse-primary pb-1" href="#">Problems</a>
+<a class="px-3 min-h-[44px] flex items-center font-label-lg text-label-lg text-on-surface-variant dark:text-surface-variant hover:text-on-surface dark:hover:text-inverse-on-surface hover:bg-surface-container-low rounded-lg transition-colors duration-150" href="#">Restore</a>
+<a class="px-3 min-h-[44px] flex items-center font-label-lg text-label-lg text-on-surface-variant dark:text-surface-variant hover:text-on-surface dark:hover:text-inverse-on-surface hover:bg-surface-container-low rounded-lg transition-colors duration-150" href="#">Reports</a>
+<a class="px-3 min-h-[44px] flex items-center font-label-lg text-label-lg text-on-surface-variant dark:text-surface-variant hover:text-on-surface dark:hover:text-inverse-on-surface hover:bg-surface-container-low rounded-lg transition-colors duration-150" href="#">Settings</a>
+</nav>
+<!-- Trailing Secondary Action -->
+<div class="flex items-center">
+<a class="px-3 min-h-[44px] flex items-center gap-2 font-label-lg text-label-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low rounded-lg transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">logout</span>
+<span>Log out</span>
+</a>
+</div>
+</div>
+</header>
+<!-- Main Content -->
+<main class="flex-1 w-full max-w-7xl mx-auto px-6 py-8 space-y-8">
+<!-- Page Header Banner -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+<div class="flex items-start md:items-center gap-4">
+<div class="w-12 h-12 rounded-xl bg-error-container/60 border border-error/20 text-on-error-container flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[26px]">warning</span>
+</div>
+<div>
+<h1 class="font-headline-lg text-headline-lg text-on-surface">Problems</h1>
+<p class="font-body-lg text-body-lg text-on-surface-variant mt-0.5">Open problems need your attention, worst first.</p>
+</div>
+</div>
+<div class="shrink-0">
+<span class="inline-flex items-center px-4 py-2 rounded-full bg-surface-container-low border border-outline-variant font-label-md text-label-md text-on-surface tabular-nums">
+          2 open · Sat 5 Dec 2026
+        </span>
+</div>
+</section>
+<!-- Section 1: Needs your action -->
+<section aria-labelledby="needs-action-heading" class="space-y-5">
+<h2 class="font-headline-sm text-headline-sm text-on-surface" id="needs-action-heading">Needs your action</h2>
+<!-- Problem Card 1 -->
+<article class="bg-surface-container-lowest border border-outline-variant border-l-4 border-l-error rounded-xl p-6 shadow-sm space-y-6">
+<!-- Card Header -->
+<div class="flex flex-wrap items-center justify-between gap-3">
+<span class="font-label-md text-label-md text-on-error-container font-semibold tracking-wide">NEEDS YOUR ACTION</span>
+<span class="inline-flex items-center px-3 py-1 rounded-full bg-error-container/50 border border-error/20 font-label-md text-label-md text-on-error-container tabular-nums">
+            The NAS · FY26-27 · Since 1 May
+          </span>
+</div>
+<!-- Card Title -->
+<h3 class="font-headline-md text-headline-md text-on-surface">
+          The final backup of the previous financial year did not succeed
+        </h3>
+<!-- 2x2 Structured Grid -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+<div class="bg-surface-container-low border border-outline-variant/70 rounded-lg p-5 space-y-1.5">
+<h4 class="font-label-lg text-label-lg text-on-surface font-semibold">What happened</h4>
+<p class="font-body-md text-body-md text-on-surface-variant tabular-nums">
+              The last NAS backup of FY26-27 did not succeed after 1 April. The deadline 30 April is past. AAM Backup stopped the backup of FY26-27 until you decide.
+            </p>
+</div>
+<div class="bg-surface-container-low border border-outline-variant/70 rounded-lg p-5 space-y-1.5">
+<h4 class="font-label-lg text-label-lg text-on-surface font-semibold">Is data at risk?</h4>
+<p class="font-body-md text-body-md text-on-surface-variant tabular-nums">
+              Changes that you made to FY26-27 files after 31 Mar, 21:52 are not in this backup. AAM Backup backs up everything else as usual.
+            </p>
+</div>
+<div class="bg-surface-container-low border border-outline-variant/70 rounded-lg p-5 space-y-1.5">
+<h4 class="font-label-lg text-label-lg text-on-surface font-semibold">Step 1</h4>
+<p class="font-body-md text-body-md text-on-surface-variant tabular-nums">
+              Open the dashboard. Fix the problem that the dashboard shows. Then press "Try for 7 more days" to try again. Or press "Accept and stop backing up this folder" if the missing changes are not important.
+            </p>
+</div>
+<div class="bg-surface-container-low border border-outline-variant/70 rounded-lg p-5 space-y-1.5">
+<h4 class="font-label-lg text-label-lg text-on-surface font-semibold">Step 2</h4>
+<p class="font-body-md text-body-md text-on-surface-variant">
+              If you are not sure, call support before you press a button.
+            </p>
+</div>
+</div>
+<!-- Inline Confirm Box -->
+<div class="bg-surface-container-low border border-outline-variant rounded-lg p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+<div class="space-y-0.5">
+<p class="font-label-lg text-label-lg text-on-surface font-semibold">Press this button?</p>
+<p class="font-body-md text-body-md text-on-surface-variant">Accept and stop backing up this folder</p>
+</div>
+<div class="flex flex-wrap items-center gap-3 shrink-0">
+<button class="min-h-[44px] px-4 rounded-lg bg-surface-container-lowest border border-outline-variant font-label-lg text-label-lg text-on-surface hover:bg-surface-container transition-colors duration-150" type="button">
+              No, go back
+            </button>
+<button class="min-h-[44px] px-5 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-primary transition-colors duration-150" type="button">
+              Yes, do this
+            </button>
+</div>
+</div>
+<!-- Card Footer -->
+<div class="pt-4 border-t border-outline-variant flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+<span class="font-body-sm text-body-sm text-on-surface-variant tabular-nums">Fault code AAM-FY-01</span>
+<button class="min-h-[44px] px-4 rounded-lg bg-surface-container-lowest border border-outline-variant font-label-lg text-label-lg text-on-surface hover:bg-surface-container-low transition-colors duration-150" type="button">
+            Try for 7 more days
+          </button>
+</div>
+</article>
+<!-- Problem Card 2 -->
+<article class="bg-surface-container-lowest border border-outline-variant border-l-4 border-l-error rounded-xl p-6 shadow-sm space-y-6">
+<!-- Card Header -->
+<div class="flex flex-wrap items-center justify-between gap-3">
+<span class="font-label-md text-label-md text-on-error-container font-semibold tracking-wide">NEEDS YOUR ACTION</span>
+<span class="inline-flex items-center px-3 py-1 rounded-full bg-error-container/50 border border-error/20 font-label-md text-label-md text-on-error-container tabular-nums">
+            The NAS · FY26-27 · Since 1 Dec
+          </span>
+</div>
+<!-- Card Title -->
+<h3 class="font-headline-md text-headline-md text-on-surface">
+          The NAS did not start
+        </h3>
+<!-- 2x2 Structured Grid -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+<div class="bg-surface-container-low border border-outline-variant/70 rounded-lg p-5 space-y-1.5">
+<h4 class="font-label-lg text-label-lg text-on-surface font-semibold">What happened</h4>
+<p class="font-body-md text-body-md text-on-surface-variant tabular-nums">
+              AAM Backup sent the wake-up signal (Wake-on-LAN) to the NAS (192.168.1.20). The NAS did not start in 15 minutes.
+            </p>
+</div>
+<div class="bg-surface-container-low border border-outline-variant/70 rounded-lg p-5 space-y-1.5">
+<h4 class="font-label-lg text-label-lg text-on-surface font-semibold">Is data at risk?</h4>
+<p class="font-body-md text-body-md text-on-surface-variant tabular-nums">
+              Your backup on the NAS is safe. The NAS does not yet have the changes that you made after 30 Nov, 21:52.
+            </p>
+</div>
+<div class="bg-surface-container-low border border-outline-variant/70 rounded-lg p-5 space-y-1.5">
+<h4 class="font-label-lg text-label-lg text-on-surface font-semibold">Step 1</h4>
+<p class="font-body-md text-body-md text-on-surface-variant">
+              Turn on the NAS by hand. Then press Run backup now on the dashboard.
+            </p>
+</div>
+<div class="bg-surface-container-low border border-outline-variant/70 rounded-lg p-5 space-y-1.5">
+<h4 class="font-label-lg text-label-lg text-on-surface font-semibold">Step 2</h4>
+<p class="font-body-md text-body-md text-on-surface-variant">
+              Tell support that the automatic wake-up must be checked.
+            </p>
+</div>
+</div>
+<!-- Card Footer -->
+<div class="pt-4 border-t border-outline-variant flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+<span class="font-body-sm text-body-sm text-on-surface-variant tabular-nums">Fault code AAM-NAS-02</span>
+<button class="min-h-[44px] px-5 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-primary transition-colors duration-150" type="button">
+            Run backup now
+          </button>
+</div>
+</article>
+</section>
+<!-- Section 2: Closed in the last 30 days -->
+<section aria-labelledby="closed-heading" class="bg-surface-container-lowest border border-outline-variant rounded-xl shadow-sm overflow-hidden">
+<div class="px-6 py-5 border-b border-outline-variant">
+<h2 class="font-headline-sm text-headline-sm text-on-surface" id="closed-heading">Closed in the last 30 days</h2>
+</div>
+<div class="divide-y divide-outline-variant">
+<!-- Row 1 -->
+<div class="px-6 py-4 min-h-[56px] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+<div class="flex items-center gap-3.5">
+<span class="material-symbols-outlined text-secondary text-[22px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span class="font-body-lg text-body-lg text-on-surface font-medium">The NAS did not start</span>
+</div>
+<div class="flex items-center gap-4 sm:justify-end">
+<span class="font-body-md text-body-md text-on-surface-variant tabular-nums">1 Dec to 3 Dec</span>
+<span class="inline-flex items-center px-3 py-1 rounded-full bg-secondary-container/40 border border-secondary/20 font-label-md text-label-md text-secondary">
+              Solved
+            </span>
+</div>
+</div>
+<!-- Row 2 -->
+<div class="px-6 py-4 min-h-[56px] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+<div class="flex items-center gap-3.5">
+<span class="material-symbols-outlined text-secondary text-[22px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span class="font-body-lg text-body-lg text-on-surface font-medium">Cannot reach Google Cloud</span>
+</div>
+<div class="flex items-center gap-4 sm:justify-end">
+<span class="font-body-md text-body-md text-on-surface-variant tabular-nums">28 Nov to 29 Nov</span>
+<span class="inline-flex items-center px-3 py-1 rounded-full bg-secondary-container/40 border border-secondary/20 font-label-md text-label-md text-secondary">
+              Solved
+            </span>
+</div>
+</div>
+</div>
+</section>
+</main>
+</body></html>

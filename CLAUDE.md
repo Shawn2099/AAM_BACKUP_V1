@@ -1,44 +1,71 @@
-<!-- gitnexus:start -->
-# GitNexus — Code Intelligence
+# CLAUDE.md
 
-This project is indexed by GitNexus as **AAM_BACKUP_V1** (4173 symbols, 9904 relationships, 158 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-> Index stale? Run `node .gitnexus/run.cjs analyze` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? `npx gitnexus analyze` (npm 11 crash → `npm i -g gitnexus`; #1939).
+@AGENTS.md
 
-## Always Do
+## What this is
 
-- **MUST run impact analysis before editing any symbol.** Before modifying a function, class, or method, run `impact({target: "symbolName", direction: "upstream"})` and report the blast radius (direct callers, affected processes, risk level) to the user.
-- **MUST run `detect_changes()` before committing** to verify your changes only affect expected symbols and execution flows. For regression review, compare against the default branch: `detect_changes({scope: "compare", base_ref: "main"})`.
-- **MUST warn the user** if impact analysis returns HIGH or CRITICAL risk before proceeding with edits.
-- When exploring unfamiliar code, use `query({search_query: "concept"})` to find execution flows instead of grepping. It returns process-grouped results ranked by relevance.
-- When you need full context on a specific symbol — callers, callees, which execution flows it participates in — use `context({name: "symbolName"})`.
-- For security review, `explain({target: "fileOrSymbol"})` lists taint findings (source→sink flows; needs `analyze --pdg`).
+AAM Backup v2: one Windows service (`aam.exe`, Go module `aam` in `v2/`) that mirrors a source folder to a NAS (SMB) and a Google Cloud Storage bucket using a pinned `rclone.exe` v1.76.1. It adds safety guards, financial-year handling (Indian FY, April–March, IST), email alerts, reports and an HTTPS dashboard. Targets: Windows Server 2016 and Windows 10/11. Ransomware protection is out of scope.
 
-## Never Do
+## Commands
 
-- NEVER edit a function, class, or method without first running `impact` on it.
-- NEVER ignore HIGH or CRITICAL risk warnings from impact analysis.
-- NEVER rename symbols with find-and-replace — use `rename` which understands the call graph.
-- NEVER commit changes without running `detect_changes()` to check affected scope.
+Run Go commands from `v2/`.
 
-## Resources
+```powershell
+go test ./...                                             # unit and component tests (fake rclone/NAS/cloud/mail)
+go test ./internal/core/guard/                            # one package
+go test ./internal/core/audit/ -run TestAuditNothingToDoVerified -v   # one test
+go test ./internal/paths/                                 # includes the import-layer rule (PTH-005)
+go vet ./...
+go vet -tags livebox ./internal/livebox/ ./internal/app/  # tagged files are skipped by plain vet
+go test -tags livebox ./internal/livebox/                 # tests of the simulator's own parts
+```
 
-| Resource | Use for |
-|----------|---------|
-| `gitnexus://repo/AAM_BACKUP_V1/context` | Codebase overview, check index freshness |
-| `gitnexus://repo/AAM_BACKUP_V1/clusters` | All functional areas |
-| `gitnexus://repo/AAM_BACKUP_V1/processes` | All execution flows |
-| `gitnexus://repo/AAM_BACKUP_V1/process/{name}` | Step-by-step execution trace |
+From the repo root:
 
-## CLI
+```powershell
+.\tools\ci.ps1      # vet, livebox vet, tests, govulncheck if installed
+.\tools\build.ps1   # dist\aam.exe (windows/amd64, CGO off); also regenerates the tracked dist\THIRD_PARTY_LICENSES.txt
+```
 
-| Task | Read this skill file |
-|------|---------------------|
-| Understand architecture / "How does X work?" | `.claude/skills/gitnexus/gitnexus-exploring/SKILL.md` |
-| Blast radius / "What breaks if I change X?" | `.claude/skills/gitnexus/gitnexus-impact-analysis/SKILL.md` |
-| Trace bugs / "Why is X failing?" | `.claude/skills/gitnexus/gitnexus-debugging/SKILL.md` |
-| Rename / extract / split / refactor | `.claude/skills/gitnexus/gitnexus-refactoring/SKILL.md` |
-| Tools, resources, schema reference | `.claude/skills/gitnexus/gitnexus-guide/SKILL.md` |
-| Index, status, clean, wiki CLI commands | `.claude/skills/gitnexus/gitnexus-cli/SKILL.md` |
+- `build.ps1` needs `v2\third_party\rclone\v1.76.1\rclone.exe` (not in git).
+- Golden files: `-update` rewrites them (refused when `CI=1`). Only packages that import `testsupport/goldens` or define the flag accept it.
+- Tests needing real things are gated and otherwise skip or are not compiled: build tag `integration` (network, GCS, NAS; `AAM_INT_*` / `AAM_TEST_*` variables, listed at the top of each test file), or `AAM_TEST_RCLONE=<path to rclone.exe>`.
+- Build tag `testseams` enables the `AAM_HOME` and `AAM_TOOL_RCLONE` overrides on Windows. Release builds must ignore them.
+- `internal/rclone/locked_proof_windows_test.go` (gated by `AAM_TEST_RCLONE`) is the real-rclone proof of P70: an exclusively opened or byte-range-locked source file is skipped and named, deletions and other files go on, and the pass ends SKIPPED_FILES. It passes. It runs the product's own pass pieces, skip rerun included, on the live drive. ACL deny is not tested (F6). Older findings: `docs/archive/LOCKED_FILES_PROOF.md`.
 
-<!-- gitnexus:end -->
+### Live-box simulator
+
+A multi-day simulation of the real composed app: `TestLiveboxLane` in `internal/app/livebox_*_test.go`, with helpers and oracles in `internal/livebox`. It is selected by `-lb.*` flags (`-lb.lane`, `-lb.stamp`, `-lb.days`, `-lb.root`, default `C:\AAMLivebox`) and skips when `-lb.lane` is empty. `tools/livebox_go/box_run.ps1` runs the compiled test binary detached on the trial box. It must never touch `C:\AAMBackup` (production).
+
+## Architecture
+
+`cmd/aam` calls `cli`, which dispatches verbs and enters service mode through `app`, the composition root.
+
+**Layers, imports go downward only** (enforced by `internal/paths/imports_test.go`; a new package must be added to its tables):
+
+- L0 pure (no I/O, no `time.Now()`; time is passed in): `buildinfo`, `core/{status,faults,fy,schedule,guard,verify,target}`, `password`
+- L1 platform: `paths`, `winsys`, `applog`, `runlog`, `config`, `secrets`, `store`, `mail`, `clockcheck`, `source`
+- L2: `rclone`, `cloud`, `nas`
+- L3, in this order (earlier never imports later): `notify`, `report`, `core/audit`, `core/maint`, `core/runner`, `core/sched`
+- L4, in this order: `doctor`, `setup`, `restore`/`support`, `web`/`watchdog`, `app`, `cli`
+
+**Each external thing has one owner package**: SQLite and all SQL in `store`; Windows APIs and system tools in `winsys`; starting rclone in `rclone`; SMTP in `mail`; TOML in `config`; PDF in `report`. `testsupport/...` is imported only from tests and `testseams` builds.
+
+**Run flow.** There is no scheduler library: `core/sched` ticks every minute, compares each `(job, target)`'s latest due time with the `runs` table, and queues or records MISSED. `core/runner` executes an *occurrence* `(job, target, scheduled_for)` as 1–3 *passes* (one per active FY folder, one run row each). It takes measurements, `core/guard.Decide` (pure) chooses the mode, the target (`cloud` or `nas`) runs rclone, and verification follows. `notify` turns finished rows into incidents; it is the single path to mail.
+
+Rules that follow from this design:
+
+- Business decisions belong in the pure L0 packages (table-tested); L3 only gathers facts and applies results.
+- A missing guard measurement means FAILED, not "assume fine".
+- Unit tests that hand-feed inputs can hide broken wiring between `runner` and `notify`; check what the real caller passes.
+
+## Documents
+
+- **Read `docs/PROGRESS.md` first** (the live pick-up page: what runs now, next steps, rules), **then `docs/CONTEXT.md`**: client background, working agreements, test machines and open questions. Then `docs/DECISIONS.md`, `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/STATUS.md`.
+- When the owner decides or explains something new, write it into these documents in the same session.
+- All earlier documents were archived on 2026-12-03 as stale: `docs/archive/`. They are source material only, **not binding**.
+- The owner's newest decisions win. The code is the record of current behaviour, not of intended behaviour.
+- Code comments such as "13 s6.4" refer to spec 13, section 6.4, in `docs/archive/v2-lean/plan/`; `D-nnn` entries are in `docs/archive/decisions/DECISIONS_LOG.md`.
+- The archived plan docs mention a `v2-lean` branch and a v1 Python tree; this branch has neither. Follow the branch rules above.

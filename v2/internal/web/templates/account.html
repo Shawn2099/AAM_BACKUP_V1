@@ -1,0 +1,37 @@
+{{define "body"}}
+<div class="card auth-card">
+<h1>Account</h1>
+<p>You are logged in as <strong>{{.Who}}</strong>.{{if ne .Who .RoleName}} Role: {{.RoleName}}.{{end}}</p>
+{{if .MustChange}}<p class="note">Change your password now. Then you can open the other pages.</p>
+{{end}}{{if .Notice}}<p role="status" class="done">{{.Notice}}</p>
+{{end}}{{if and .Error (not .Field)}}<p class="error" role="alert">{{.Error}}</p>
+{{end}}<h2>Change Password</h2>
+<form method="post" action="/account/password" class="auth-form">
+<label for="current">Current Password</label>
+<input id="current" type="password" name="current" autocomplete="current-password" required>
+{{if eq .Field "current"}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+<label for="new">New Password</label>
+<input id="new" type="password" name="new" autocomplete="new-password" aria-describedby="new-hint" required>
+<p class="hint" id="new-hint">At least 10 characters.</p>
+{{if eq .Field "new"}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+<label for="confirm">Type It Again</label>
+<input id="confirm" type="password" name="confirm" autocomplete="new-password" required>
+{{if eq .Field "confirm"}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+<button type="submit">Change Password</button>
+</form>
+<p class="muted">After the change, you log in again.</p>
+</div>
+{{if not .MustChange}}<section class="card auth-card" aria-labelledby="appearance-title">
+<h2 id="appearance-title">Appearance</h2>
+{{if .ThemeNotice}}<p role="status" class="done">{{.ThemeNotice}}</p>
+{{end}}<p class="muted">The colours of the pages. This choice is for this browser.</p>
+<form method="post" action="/account/theme">
+<div class="theme-choice" role="radiogroup" aria-labelledby="appearance-title">
+<label><input type="radio" name="theme" value="system"{{if eq .Theme ""}} checked{{end}}>Same As This Computer</label>
+<label><input type="radio" name="theme" value="light"{{if eq .Theme "light"}} checked{{end}}>Light</label>
+<label><input type="radio" name="theme" value="dark"{{if eq .Theme "dark"}} checked{{end}}>Dark</label>
+</div>
+<button type="submit">Save Appearance</button>
+</form>
+</section>
+{{end}}{{end}}

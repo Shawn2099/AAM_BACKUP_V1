@@ -1,0 +1,24 @@
+﻿=== after kill: dst files
+6287360  \big3.bin.ffe2c0d7.aampartial
+7335936  \big4.bin.7a1bead8.aampartial
+7335936  \Ledger Nov.pdf.8c366991.aampartial
+43  \real.partial
+4  \small.txt
+7335936  \Tally\Data\10000\LinkMgr.900.359b56e9.aampartial
+=== preclean exit code: 0
+preclean notice  Config file "C:\\Users\\<user>\\AppData\\Roaming\\rclone\\rclone.conf" not found - using defaults
+preclean info big3.bin.ffe2c0d7.aampartial Deleted
+preclean info Tally/Data/10000/LinkMgr.900.359b56e9.aampartial Deleted
+preclean info Ledger Nov.pdf.8c366991.aampartial Deleted
+preclean info big4.bin.7a1bead8.aampartial Deleted
+=== rerun exit code: 0
+=== rerun ERROR lines
+=== dst main after rerun
+41943040  \big3.bin
+41943040  \big4.bin
+41943040  \Ledger Nov.pdf
+43  \real.partial
+4  \small.txt
+41943040  \Tally\Data\10000\LinkMgr.900
+=== _versions after rerun
+4  \n2\small.txt

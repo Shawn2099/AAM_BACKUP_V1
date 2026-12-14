@@ -1,0 +1,9 @@
+/shut/**
+/work/# ; (e)+^$.txt
+/work/a\[1\].txt
+/മലയാളം/മലയാളം \[2\].txt
+/work/b\{x,y\}.txt
+/work/c\{\{d\}\}.txt
+/work/denied.txt
+/work/plain held.txt
+/work/range.dat

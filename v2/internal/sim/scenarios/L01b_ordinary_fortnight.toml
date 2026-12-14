@@ -1,0 +1,96 @@
+# L01b: L01 rerun on the 2.0.3 kit (lanes-203, 2026-12-05) under its own lane name so the stopped L01 evidence (C:\aam_sim\L01) stays apart. Same scenario as L01_ordinary_fortnight.toml otherwise.
+# L01 Ordinary fortnight (HARNESS.md section 7; SC-01, 02, 03, 11, 13).
+# Normal staff; files left open; Tally open some nights; a client folder renamed; a folder zipped and
+# deleted. Must show: both destinations match every morning; no mail; open files copied from the snapshot.
+
+[lane]
+name = "L01b_ordinary_fortnight"
+seed = 101
+start = "2026-12-07"   # a Monday
+days = 14
+time = "lapse"
+
+[machine]
+source_drive = "E:"
+source_folder = "aam_lab\\L01\\source"
+
+[program]
+mode = "year"
+schedules = [
+  { target = "nas", at = "21:30" },
+  { target = "cloud", at = "23:30" },
+]
+window = { start = "21:00", end = "04:00" }
+budgets_min = { nas = 180, cloud = 180 }
+retention_days = 90
+check_days = ["sun"]
+wake = true
+shutdown = true
+
+[data]
+size = "small"
+years = ["FY25-26", "FY26-27"]
+name_styles = ["malayalam", "special", "long", "case"]
+tally = true
+mix = [
+  { kind = "pdf", weight = 35 },
+  { kind = "xlsx", weight = 20 },
+  { kind = "docx", weight = 20 },
+  { kind = "jpg", weight = 15 },
+  { kind = "xml", weight = 5 },
+  { kind = "txt", weight = 5 },
+]
+
+[[data.large_daily]]
+name = "Admin/Mail/partner.pst"
+size = "256MB"
+change_per_day = "8MB"
+append_per_day = "2MB"
+
+[staff]
+count = 6
+actions_per_hour = 4.0
+open_overnight_share = 0.1
+tally_overnight_share = 0.25
+tally_lock = "exclusive"
+mix = [
+  { kind = "add", weight = 25 },
+  { kind = "edit", weight = 35 },
+  { kind = "rename", weight = 5 },
+  { kind = "move", weight = 4 },
+  { kind = "delete", weight = 6 },
+  { kind = "create_folder", weight = 3 },
+  { kind = "copy_template", weight = 1 },
+]
+
+[[events]]
+day = 3
+at = "12:20"
+actor = "office"
+event = "rename_client_folder"
+
+[[events]]
+day = 5
+at = "17:50"
+actor = "office"
+event = "tally_overnight"
+params = { lock = "range" }
+
+[[events]]
+day = 8
+at = "15:05"
+actor = "office"
+event = "zip_and_delete"
+params = { year = "FY25-26" }
+
+[[events]]
+days = "9..10"
+at = "18:00"
+actor = "office"
+event = "open_overnight"
+params = { files = 3 }
+
+[operator]
+reaction_delay = "next_working_morning"
+
+# No expectations listed: every night must be a normal night.

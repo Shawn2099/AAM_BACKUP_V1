@@ -1,0 +1,22 @@
+﻿=== after kill: dst files
+6287360  \big3.bin.219e36f5.partial
+6287360  \big4.bin.1c5bfd08.partial
+8384512  \Ledger Nov.pdf.ab2e3a03.partial
+43  \real.partial
+4  \small.txt
+7335936  \Tally\Data\10000\LinkMgr.900.e204f001.partial
+=== rerun exit code: 0
+=== rerun ERROR lines
+=== dst main after rerun
+41943040  \big3.bin
+41943040  \big4.bin
+41943040  \Ledger Nov.pdf
+43  \real.partial
+4  \small.txt
+41943040  \Tally\Data\10000\LinkMgr.900
+=== _versions after rerun
+6287360  \n2\big3.bin.219e36f5.partial
+6287360  \n2\big4.bin.1c5bfd08.partial
+8384512  \n2\Ledger Nov.pdf.ab2e3a03.partial
+4  \n2\small.txt
+7335936  \n2\Tally\Data\10000\LinkMgr.900.e204f001.partial

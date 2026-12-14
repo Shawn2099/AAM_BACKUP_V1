@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>AAM Backup Dashboard — D10 (First Copy)</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-tertiary-fixed-variant": "#0039b5",
+            "tertiary": "#000f42",
+            "background": "#f6fafe",
+            "inverse-surface": "#2c3134",
+            "inverse-primary": "#b4c8e7",
+            "on-error-container": "#93000a",
+            "secondary-container": "#9ef5c1",
+            "outline-variant": "#c4c6ce",
+            "surface-variant": "#dfe3e7",
+            "error-container": "#ffdad6",
+            "on-primary-container": "#7e92ae",
+            "surface": "#f6fafe",
+            "surface-bright": "#f6fafe",
+            "secondary": "#096c43",
+            "primary-fixed": "#d3e4ff",
+            "surface-dim": "#d6dade",
+            "on-secondary": "#ffffff",
+            "on-secondary-container": "#167349",
+            "inverse-on-surface": "#edf1f5",
+            "surface-container-high": "#e4e9ed",
+            "error": "#ba1a1a",
+            "on-error": "#ffffff",
+            "on-primary-fixed": "#061c34",
+            "on-primary-fixed-variant": "#354861",
+            "outline": "#74777e",
+            "primary": "#00152d",
+            "surface-container": "#eaeef2",
+            "on-surface-variant": "#44474d",
+            "primary-container": "#162a42",
+            "surface-container-highest": "#dfe3e7",
+            "primary-fixed-dim": "#b4c8e7",
+            "surface-container-low": "#f0f4f8",
+            "secondary-fixed": "#9ef5c1",
+            "on-tertiary-container": "#6989ff",
+            "surface-container-lowest": "#ffffff",
+            "on-background": "#171c1f",
+            "tertiary-fixed-dim": "#b7c4ff",
+            "on-tertiary-fixed": "#001551",
+            "tertiary-container": "#002071",
+            "tertiary-fixed": "#dce1ff",
+            "secondary-fixed-dim": "#83d8a6",
+            "on-surface": "#171c1f",
+            "on-secondary-fixed": "#002111",
+            "on-secondary-fixed-variant": "#005231",
+            "on-tertiary": "#ffffff",
+            "on-primary": "#ffffff",
+            "surface-tint": "#4d607a"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-md": "1rem",
+            "space-xs": "0.25rem",
+            "gutter": "1.25rem",
+            "margin": "1.5rem",
+            "space-sm": "0.5rem",
+            "space-lg": "1.5rem",
+            "space-xl": "2rem"
+          },
+          "fontFamily": {
+            "label-md": ["Inter"],
+            "headline-md": ["Inter"],
+            "body-md": ["Inter"],
+            "headline-lg": ["Inter"],
+            "label-lg": ["Inter"],
+            "body-lg": ["Inter"],
+            "title-lg": ["Inter"],
+            "headline-sm": ["Inter"],
+            "headline-lg-mobile": ["Inter"],
+            "body-sm": ["Inter"]
+          },
+          "fontSize": {
+            "label-md": ["15px", { "lineHeight": "20px", "fontWeight": "500" }],
+            "headline-md": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "body-md": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "headline-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "label-lg": ["16px", { "lineHeight": "22px", "fontWeight": "500" }],
+            "body-lg": ["17px", { "lineHeight": "26px", "fontWeight": "400" }],
+            "title-lg": ["18px", { "lineHeight": "26px", "fontWeight": "600" }],
+            "headline-sm": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "headline-lg-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "body-sm": ["15px", { "lineHeight": "22px", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-background text-on-background font-body-lg text-body-lg antialiased min-h-screen flex flex-col">
+<!-- TopNavBar -->
+<header class="bg-surface-container-lowest dark:bg-inverse-surface docked full-width top-0 sticky z-30 shadow-sm dark:shadow-none">
+<div class="flex justify-between items-center w-full max-w-7xl mx-auto px-6 h-16">
+<!-- Brand Logo -->
+<a class="flex items-center gap-3 min-h-[44px] pr-2" href="#">
+<span class="w-9 h-9 rounded-lg bg-primary-container text-on-primary flex items-center justify-center shadow-sm">
+<span class="material-symbols-outlined text-[20px]">shield_lock</span>
+</span>
+<span class="text-title-lg font-title-lg text-primary dark:text-inverse-primary font-bold tracking-tight">AAM Backup</span>
+</a>
+<!-- Center Navigation (Desktop) -->
+<nav aria-label="Primary Navigation" class="hidden md:flex items-center gap-1 lg:gap-2">
+<a class="px-3 min-h-[44px] flex items-center text-label-lg font-label-lg text-primary dark:text-inverse-primary font-semibold border-b-2 border-primary dark:border-inverse-primary pb-1 transition-all duration-150" href="#">Dashboard</a>
+<a class="px-3 min-h-[44px] flex items-center text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:text-on-surface dark:hover:text-inverse-on-surface hover:bg-surface-container-low dark:hover:bg-primary-container rounded-lg transition-colors duration-150" href="#">Backup history</a>
+<a class="px-3 min-h-[44px] flex items-center text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:text-on-surface dark:hover:text-inverse-on-surface hover:bg-surface-container-low dark:hover:bg-primary-container rounded-lg transition-colors duration-150" href="#">Problems</a>
+<a class="px-3 min-h-[44px] flex items-center text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:text-on-surface dark:hover:text-inverse-on-surface hover:bg-surface-container-low dark:hover:bg-primary-container rounded-lg transition-colors duration-150" href="#">Restore</a>
+<a class="px-3 min-h-[44px] flex items-center text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:text-on-surface dark:hover:text-inverse-on-surface hover:bg-surface-container-low dark:hover:bg-primary-container rounded-lg transition-colors duration-150" href="#">Reports</a>
+<a class="px-3 min-h-[44px] flex items-center text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:text-on-surface dark:hover:text-inverse-on-surface hover:bg-surface-container-low dark:hover:bg-primary-container rounded-lg transition-colors duration-150" href="#">Settings</a>
+</nav>
+<!-- Trailing Secondary Action -->
+<div class="flex items-center">
+<a class="px-3 min-h-[44px] flex items-center gap-2 text-label-lg font-label-lg text-on-surface-variant dark:text-surface-variant hover:text-on-surface dark:hover:text-inverse-on-surface hover:bg-surface-container-low dark:hover:bg-primary-container rounded-lg transition-colors duration-150" href="#">
+<span>Log out</span>
+</a>
+</div>
+</div>
+</header>
+<!-- Main Content -->
+<main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+<!-- Hero Banner -->
+<section class="bg-surface-container-lowest border border-outline-variant/60 rounded-xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+<div class="flex items-start sm:items-center gap-4">
+<div class="w-12 h-12 rounded-xl bg-tertiary-fixed text-on-tertiary-fixed-variant border border-tertiary-fixed-dim flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[26px]">autorenew</span>
+</div>
+<div>
+<h1 class="font-headline-md text-headline-md text-on-surface">The first backup runs now</h1>
+<p class="font-body-md text-body-md text-on-surface-variant mt-0.5">The first backup can take several nights. This is normal.</p>
+</div>
+</div>
+<div class="inline-flex items-center gap-2.5 px-4 min-h-[44px] rounded-full bg-surface-container-low border border-outline-variant/70 self-start sm:self-center shrink-0">
+<span class="w-2.5 h-2.5 rounded-full bg-on-tertiary-fixed-variant"></span>
+<span class="font-label-lg text-label-lg text-on-surface tabular-nums">Sat 5 Dec 2026</span>
+</div>
+</section>
+<!-- Main Visual Backup Map -->
+<section class="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-0 items-stretch">
+<!-- 1. Source Card (5 cols on lg) -->
+<div class="lg:col-span-5 bg-primary-container text-on-primary rounded-xl p-6 flex flex-col justify-between lg:relative lg:h-[460px] border border-outline-variant/20 shadow-sm z-10">
+<!-- Top Row -->
+<div>
+<div class="flex items-center justify-between gap-3">
+<span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-on-primary/10 border border-on-primary/15 font-label-md text-label-md text-on-primary">
+<span class="material-symbols-outlined text-[18px]">folder</span>
+<span>D:\</span>
+</span>
+<span class="font-label-md text-label-md text-on-primary-container">Source</span>
+</div>
+<div class="mt-5">
+<h2 class="font-headline-sm text-headline-sm text-on-primary">The main server</h2>
+<p class="font-body-sm text-body-sm text-on-primary-container mt-0.5">Primary office file server</p>
+</div>
+</div>
+<!-- Center Row (aligned at y=230 on desktop) -->
+<div class="my-6 lg:my-0 lg:absolute lg:inset-x-6 lg:top-[230px] lg:-translate-y-1/2 bg-on-primary/5 border border-on-primary/10 rounded-xl p-4 flex items-center justify-between gap-4">
+<div>
+<div class="font-title-lg text-title-lg font-bold text-on-primary">FY26-27</div>
+<div class="font-body-sm text-body-sm text-on-primary-container">Active folder</div>
+</div>
+<div class="text-right">
+<div class="font-label-lg text-label-lg text-on-primary tabular-nums">14,820 files · 182 GB</div>
+<div class="font-body-sm text-body-sm text-on-primary-container">in the first backup</div>
+</div>
+</div>
+<!-- Footer -->
+<div class="pt-4 border-t border-on-primary/10">
+<p class="font-body-sm text-body-sm text-on-primary-container">AAM Backup copies only FY folders.</p>
+</div>
+</div>
+<!-- 2. Wire SVG (2 cols on lg, hidden below 1024px) -->
+<div class="hidden lg:flex lg:col-span-2 items-center justify-start relative pointer-events-none select-none z-20" style="height: 460px;">
+<div class="relative" style="margin-left: -48px; width: 216px; height: 460px;">
+<svg fill="none" height="460" viewbox="0 0 216 460" width="216" xmlns="http://www.w3.org/2000/svg">
+<!-- Main trunk from Source (24, 230) to junction (116, 230) -->
+<path d="M 24 230 L 116 230" stroke="#7e92ae" stroke-linecap="round" stroke-width="2.5"></path>
+<!-- Upper branch to The NAS (y=110) -->
+<path d="M 116 230 C 148 230, 148 110, 192 110" stroke="#096c43" stroke-linecap="round" stroke-width="2.5"></path>
+<!-- Lower branch to The cloud (y=350) -->
+<path d="M 116 230 C 148 230, 148 350, 192 350" stroke="#0039b5" stroke-linecap="round" stroke-width="2.5"></path>
+<!-- Start dot -->
+<circle cx="24" cy="230" fill="#ffffff" r="5" stroke="#162a42" stroke-width="2.5"></circle>
+<!-- Junction dot -->
+<circle cx="116" cy="230" fill="#7e92ae" r="4"></circle>
+<!-- End dots -->
+<circle cx="192" cy="110" fill="#096c43" r="4.5"></circle>
+<circle cx="192" cy="350" fill="#0039b5" r="4.5"></circle>
+</svg>
+<!-- Crisp pill on lower branch -->
+<div class="absolute bg-tertiary-fixed text-on-tertiary-fixed-variant border border-tertiary-fixed-dim px-3 py-1 rounded-full font-label-md text-label-md whitespace-nowrap shadow-sm flex items-center gap-1.5" style="left: 112px; top: 305px; transform: translate(-50%, -50%);">
+<span class="w-2 h-2 rounded-full bg-on-tertiary-fixed-variant"></span>
+<span>Runs now</span>
+</div>
+</div>
+</div>
+<!-- 3. Destination Cards (5 cols on lg) -->
+<div class="lg:col-span-5 lg:h-[460px] flex flex-col justify-between gap-5 z-10">
+<!-- Card A: The NAS -->
+<div class="flex-1 bg-surface-container-lowest border border-outline-variant/60 rounded-xl p-5 flex flex-col justify-between shadow-sm">
+<div class="flex items-start justify-between gap-3">
+<div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">The NAS</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">In the office</p>
+</div>
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary-fixed/50 text-secondary border border-secondary-fixed-dim font-label-md text-label-md shrink-0">
+<span class="material-symbols-outlined text-[17px]">check</span>
+<span>Safe</span>
+</span>
+</div>
+<div class="grid grid-cols-2 gap-4 my-3">
+<div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">Last good backup</div>
+<div class="font-label-lg text-label-lg text-on-surface tabular-nums mt-0.5">Last night, 21:52</div>
+</div>
+<div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">Next backup</div>
+<div class="font-label-lg text-label-lg text-on-surface tabular-nums mt-0.5">5 Dec, 21:45</div>
+</div>
+</div>
+<div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-surface-variant">
+<a class="inline-flex items-center min-h-[44px] px-2 font-label-md text-label-md text-on-surface-variant hover:text-on-surface rounded-lg transition-colors" href="#">More details</a>
+<div class="flex items-center gap-2">
+<button class="min-h-[44px] px-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-label-md text-label-md hover:bg-surface-container-low transition-colors" type="button">Verify now</button>
+<button class="min-h-[44px] px-3.5 rounded-lg bg-primary-container text-on-primary font-label-md text-label-md hover:bg-primary transition-colors" type="button">Run backup now</button>
+</div>
+</div>
+</div>
+<!-- Card B: The cloud -->
+<div class="flex-1 bg-surface-container-lowest border border-tertiary-fixed-dim rounded-xl p-5 flex flex-col justify-between shadow-sm">
+<div class="flex items-start justify-between gap-3">
+<div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">The cloud</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Away from the office</p>
+</div>
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant border border-tertiary-fixed-dim font-label-md text-label-md shrink-0">
+<span class="w-2 h-2 rounded-full bg-on-tertiary-fixed-variant"></span>
+<span>Runs now</span>
+</span>
+</div>
+<div class="my-3 space-y-2">
+<div class="flex items-center justify-between gap-2">
+<span class="font-label-lg text-label-lg text-on-surface tabular-nums">64 GB of 182 GB copied</span>
+<span class="font-label-md text-label-md text-on-tertiary-fixed-variant tabular-nums">35%</span>
+</div>
+<div class="w-full h-2.5 rounded-full bg-tertiary-fixed overflow-hidden">
+<div class="h-full rounded-full bg-on-tertiary-fixed-variant" style="width: 35%;"></div>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">First full backup in progress</p>
+</div>
+<div class="flex items-center justify-between gap-2 pt-2 border-t border-surface-variant">
+<a class="inline-flex items-center min-h-[44px] px-2 font-label-md text-label-md text-on-surface-variant hover:text-on-surface rounded-lg transition-colors" href="#">More details</a>
+<button class="min-h-[44px] px-4 rounded-lg bg-surface-container text-on-surface-variant border border-outline-variant/60 font-label-md text-label-md cursor-default" disabled="" type="button">Backup runs now</button>
+</div>
+</div>
+</div>
+</section>
+<!-- "This week" Card -->
+<section class="bg-surface-container-lowest border border-outline-variant/60 rounded-xl p-5 sm:p-6 shadow-sm">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">This week</h2>
+<span class="font-body-sm text-body-sm text-on-surface-variant tabular-nums">Mon 30 Nov – Sun 6 Dec 2026</span>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full min-w-[720px] border-collapse text-left">
+<thead>
+<tr class="border-b border-surface-variant">
+<th class="py-3 pr-4 font-label-md text-label-md text-on-surface-variant w-36">Destination</th>
+<th class="py-3 px-2 font-label-md text-label-md text-on-surface-variant text-center">Mon 30</th>
+<th class="py-3 px-2 font-label-md text-label-md text-on-surface-variant text-center">Tue 1</th>
+<th class="py-3 px-2 font-label-md text-label-md text-on-surface-variant text-center">Wed 2</th>
+<th class="py-3 px-2 font-label-md text-label-md text-on-surface-variant text-center">Thu 3</th>
+<th class="py-3 px-2 font-label-md text-label-md text-on-surface-variant text-center">Fri 4</th>
+<th class="py-3 px-2 font-label-md text-label-md text-on-tertiary-fixed-variant text-center bg-tertiary-fixed/40 rounded-t-lg">Sat 5</th>
+<th class="py-3 px-2 font-label-md text-label-md text-on-surface-variant text-center">Sun 6</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-surface-variant">
+<!-- Row 1: The NAS -->
+<tr class="min-h-[56px]">
+<td class="py-3.5 pr-4 font-label-lg text-label-lg text-on-surface">The NAS</td>
+<td class="py-3.5 px-2 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-secondary-fixed/50 text-secondary border border-secondary-fixed-dim font-label-md text-label-md">
+<span class="material-symbols-outlined text-[16px]">check</span>
+<span>Safe</span>
+</span>
+</td>
+<td class="py-3.5 px-2 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-secondary-fixed/50 text-secondary border border-secondary-fixed-dim font-label-md text-label-md">
+<span class="material-symbols-outlined text-[16px]">check</span>
+<span>Safe</span>
+</span>
+</td>
+<td class="py-3.5 px-2 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-secondary-fixed/50 text-secondary border border-secondary-fixed-dim font-label-md text-label-md">
+<span class="material-symbols-outlined text-[16px]">check</span>
+<span>Safe</span>
+</span>
+</td>
+<td class="py-3.5 px-2 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-secondary-fixed/50 text-secondary border border-secondary-fixed-dim font-label-md text-label-md">
+<span class="material-symbols-outlined text-[16px]">check</span>
+<span>Safe</span>
+</span>
+</td>
+<td class="py-3.5 px-2 text-center">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-secondary-fixed/50 text-secondary border border-secondary-fixed-dim font-label-md text-label-md">
+<span class="material-symbols-outlined text-[16px]">check</span>
+<span>Safe</span>
+</span>
+</td>
+<td class="py-3.5 px-2 text-center bg-tertiary-fixed/40">
+<span class="inline-flex items-center px-2.5 py-1 rounded-full bg-surface-container-lowest text-on-surface border border-outline-variant font-label-md text-label-md">Next</span>
+</td>
+<td class="py-3.5 px-2 text-center">
+<span class="font-body-sm text-body-sm text-on-surface-variant">Not yet</span>
+</td>
+</tr>
+<!-- Row 2: The cloud -->
+<tr class="min-h-[56px]">
+<td class="py-3.5 pr-4 font-label-lg text-label-lg text-on-surface">The cloud</td>
+<td class="py-3.5 px-2 text-center">
+<span class="font-body-sm text-body-sm text-on-surface-variant">Not yet</span>
+</td>
+<td class="py-3.5 px-2 text-center">
+<span class="font-body-sm text-body-sm text-on-surface-variant">Not yet</span>
+</td>
+<td class="py-3.5 px-2 text-center">
+<span class="font-body-sm text-body-sm text-on-surface-variant">Not yet</span>
+</td>
+<td class="py-3.5 px-2 text-center">
+<span class="font-body-sm text-body-sm text-on-surface-variant">Not yet</span>
+</td>
+<td class="py-3.5 px-2 text-center">
+<span class="font-body-sm text-body-sm text-on-surface-variant">Not yet</span>
+</td>
+<td class="py-3.5 px-2 text-center bg-tertiary-fixed/40 rounded-b-lg">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant border border-tertiary-fixed-dim font-label-md text-label-md">
+<span class="w-2 h-2 rounded-full bg-on-tertiary-fixed-variant"></span>
+<span>Runs now</span>
+</span>
+</td>
+<td class="py-3.5 px-2 text-center">
+<span class="font-body-sm text-body-sm text-on-surface-variant">Not yet</span>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<!-- Bottom Row -->
+<section class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+<!-- Left (2/3): Last backup & weekly check -->
+<div class="lg:col-span-8 bg-surface-container-lowest border border-outline-variant/60 rounded-xl p-5 sm:p-6 flex flex-col justify-between shadow-sm">
+<div>
+<div class="flex items-center justify-between gap-4 mb-4">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Last backup &amp; weekly check</h2>
+<a class="inline-flex items-center min-h-[44px] px-2 font-label-md text-label-md text-on-tertiary-fixed-variant hover:underline" href="#">See all backups</a>
+</div>
+<div class="divide-y divide-surface-variant">
+<div class="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 min-h-[52px]">
+<div class="flex items-center gap-3">
+<span class="w-2.5 h-2.5 rounded-full bg-on-tertiary-fixed-variant shrink-0"></span>
+<span class="font-body-md text-body-md text-on-surface">The cloud · FY26-27 — First full backup in progress (64 GB of 182 GB)</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant tabular-nums shrink-0 pl-5 sm:pl-0">Started 21:46</span>
+</div>
+<div class="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 min-h-[52px]">
+<div class="flex items-center gap-3">
+<span class="w-2.5 h-2.5 rounded-full bg-secondary shrink-0"></span>
+<span class="font-body-md text-body-md text-on-surface">The NAS · FY26-27 — 42 files copied (1.3 GB) · Took 7 min</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant tabular-nums shrink-0 pl-5 sm:pl-0">Last night, 21:52</span>
+</div>
+</div>
+</div>
+<div class="mt-4 bg-surface-container-low border border-surface-variant rounded-lg px-4 py-3">
+<p class="font-body-sm text-body-sm text-on-surface-variant">Last weekly check: The NAS verified Sat 28 Nov (next 5 Dec). Cloud check starts after first copy.</p>
+</div>
+</div>
+<!-- Right (1/3): Reports -->
+<div class="lg:col-span-4 bg-surface-container-lowest border border-outline-variant/60 rounded-xl p-5 sm:p-6 flex flex-col justify-between shadow-sm">
+<h2 class="font-headline-sm text-headline-sm text-on-surface mb-4">Reports</h2>
+<div class="flex flex-col gap-2.5">
+<button class="w-full min-h-[44px] px-4 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-label-lg text-label-lg hover:bg-surface-container-low transition-colors flex items-center justify-between gap-2" type="button">
+<span>Download weekly report</span>
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant">download</span>
+</button>
+<button class="w-full min-h-[44px] px-4 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-label-lg text-label-lg hover:bg-surface-container-low transition-colors flex items-center justify-between gap-2" type="button">
+<span>Download monthly report</span>
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant">download</span>
+</button>
+<button class="w-full min-h-[44px] px-4 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-label-lg text-label-lg hover:bg-surface-container-low transition-colors flex items-center justify-between gap-2" type="button">
+<span>Email weekly report</span>
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant">mail</span>
+</button>
+<button class="w-full min-h-[44px] px-4 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-label-lg text-label-lg hover:bg-surface-container-low transition-colors flex items-center justify-between gap-2" type="button">
+<span>Email monthly report</span>
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant">mail</span>
+</button>
+</div>
+</div>
+</section>
+</main>
+</body></html>

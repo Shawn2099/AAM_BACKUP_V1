@@ -1,0 +1,27 @@
+{{define "report"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{template "kind" .}}, {{.Period.Label}} - {{.FirmName}}</title>
+</head>
+<body style="margin:0;padding:0;background:#f1f4f8;" bgcolor="#f1f4f8">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#f1f4f8" style="background:#f1f4f8;">
+<tr><td align="center" style="padding:16px 8px;">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="width:600px;max-width:100%;background:#ffffff;border:1px solid #d5dde8;border-radius:12px;">
+{{emHeader .}}
+{{emVerdict .}}
+{{emKPIs .}}
+{{emDestinations .}}
+{{emLegend .}}
+{{emProblems .}}
+{{emOff .}}
+{{emExceptions .}}
+{{emPeople .}}
+{{emButton .}}
+{{emFooter .}}
+</table>
+</td></tr>
+</table>
+</body>
+</html>{{end}}
