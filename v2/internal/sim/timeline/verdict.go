@@ -37,6 +37,10 @@ func MailLabel(subject string, titles map[string]string) string {
 		}
 		return "report:?"
 	}
+	if tag == "RESOLVED" {
+		// 2.1.1: the subject of a RESOLVED mail says "Fixed: <title>" (notify.composeAlertMail).
+		title = strings.TrimPrefix(title, "Fixed: ")
+	}
 	code, ok := titles[title]
 	if !ok {
 		code = "title:" + title

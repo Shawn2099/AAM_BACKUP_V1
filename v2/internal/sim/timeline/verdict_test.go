@@ -16,6 +16,7 @@ func TestMailLabel(t *testing.T) {
 		"[AAM Backup ACTION] AAM Lab L20 - NAS not reachable":                         "AAM-NAS-01",
 		"[AAM Backup CRITICAL] AAM Lab L20 - NAS not reachable":                       "AAM-NAS-01",
 		"[AAM Backup RESOLVED] AAM Lab L20 - NAS not reachable":                       "RESOLVED:AAM-NAS-01",
+		"[AAM Backup RESOLVED] AAM Lab L20 - Fixed: NAS not reachable":                "RESOLVED:AAM-NAS-01",
 		"[AAM Backup ACTION] AAM Lab L20 - Something new":                             "title:Something new",
 		"hello": "?hello",
 	}
