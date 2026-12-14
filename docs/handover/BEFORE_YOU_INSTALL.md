@@ -155,7 +155,7 @@ What you type in the installer (page "NAS (Optional)"):
 
 Help in the installer: press the button **How To Prepare The NAS**. It shows four steps. Then press **Test NAS**.
 
-If the NAS is a Windows PC, use the helpers in the AAM Support Kit: the folder `NAS` has four files, one for each Windows family. Run one, on the NAS PC. To see the Windows version, press the Windows key and R, type `winver`, press Enter.
+If the NAS is a Windows PC, use the helpers in the AAM Support Kit: the folder `NAS` has four plain batch files (no PowerShell needed), one for each Windows family. Run one, on the NAS PC. Setup also copies the same folder to `C:\Program Files\AAM Backup\tools\nas`. To see the Windows version, press the Windows key and R, type `winver`, press Enter.
 
 | Windows on the NAS PC | File to run |
 |---|---|
@@ -171,7 +171,9 @@ If the NAS is a Windows PC, use the helpers in the AAM Support Kit: the folder `
 
 Windows XP and Server 2003 are not supported. A domain controller cannot be the NAS.
 
-Setup does not make accounts on the NAS. You must do it by hand or with the script.
+You can run the file again at any time. It makes nothing twice, and asks "Change the password? Y/N" when the user exists. It keeps a log next to the files (`NAS Prepare.log`, no passwords in it). It never turns on SMB1. Windows 7, Windows 8 and Windows Server 2008 get no more security updates from Microsoft: use a newer Windows for the NAS if you can.
+
+Setup does not make accounts on the NAS. You must do it by hand or with these files.
 
 Optional: Wake-on-LAN (the NAS is turned on for the backup) and "Shut The NAS Down After Its Backup". These need the MAC address of the NAS and the broadcast address. They are optional and are **not yet proven on real hardware** by us. Leave them off if you are not sure.
 

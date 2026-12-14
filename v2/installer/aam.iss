@@ -90,7 +90,7 @@ Source: "{#DistDir}\aam.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: not
 Source: "{#RcloneExe}"; DestDir: "{app}"; Flags: ignoreversion; Check: not IsUpgrade
 Source: "{#DistDir}\THIRD_PARTY_LICENSES.txt"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist; Check: not IsUpgrade
 ; Helper for a Windows PC that is the NAS: the person copies it to the NAS and runs it there as administrator.
-Source: "tools\nas_prepare_windows.ps1"; DestDir: "{app}\tools"; Flags: ignoreversion
+Source: "tools\nas\*"; DestDir: "{app}\tools\nas"; Flags: ignoreversion
 ; Upgrade: staged. The running service keeps {app}\aam.exe until `aam install --upgrade` swaps the files.
 Source: "{#DistDir}\aam.exe"; DestDir: "{tmp}\aam-newbin"; Flags: ignoreversion; Check: IsUpgrade
 Source: "{#RcloneExe}"; DestDir: "{tmp}\aam-newbin"; Flags: ignoreversion; Check: IsUpgrade
@@ -1713,8 +1713,9 @@ begin
     '3. Make sure that this main server can reach the NAS. Both must be in the same network. If the NAS is a Windows PC, ' +
     'set its network to Private and turn on "File and Printer Sharing".' + #13#10 +
     '4. Type the path (\\NAS-name\aam_backup), the user (NAS-name\aambackup) and the password on this page. Then press Test NAS.' + #13#10 + #13#10 +
-    'If the NAS is a Windows PC, copy (after the install) ' + ExpandConstant('{app}') + '\tools\nas_prepare_windows.ps1 to it and run it as administrator. ' +
-    'The script makes the user, the folder rights, the share and one firewall rule on that PC. You type the password.' + #13#10 +
+    'If the NAS is a Windows PC, copy the folder ' + ExpandConstant('{app}') + '\tools\nas (after the install) to it. Read the file "README - Which file do I run.txt", ' +
+    'then right-click the file for the Windows of that PC and choose Run as administrator. ' +
+    'The file makes the user, the folder rights, the share and one firewall rule on that PC. Windows asks you for the password.' + #13#10 +
     'Setup does not make accounts on the NAS.', mbInformation, MB_OK);
 end;
 

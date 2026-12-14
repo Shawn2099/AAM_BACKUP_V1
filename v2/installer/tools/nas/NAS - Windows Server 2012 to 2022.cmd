@@ -1,0 +1,14 @@
+@echo off
+rem Prepare this PC as the NAS for AAM Backup: for Windows Server 2012, 2012 R2, 2016, 2019 and 2022.
+rem Right-click this file and choose "Run as administrator". If this is the wrong file for your
+rem Windows, it stops before it changes anything and tells you which file to run.
+setlocal
+set "FAMILY=SRV12"
+set "TOPFILE=%~f0"
+if not exist "%~dp0nas_common.cmd" (
+    echo The file nas_common.cmd is missing next to this file. Copy the whole nas folder to the NAS PC.
+    pause
+    exit /b 1
+)
+call "%~dp0nas_common.cmd" %*
+exit /b %errorlevel%
