@@ -1,0 +1,116 @@
+baseline files=30010 source files=29970
+=== control path=link delete=never : exit=0 secs=17 snapshotDeletedAt=-
+  main=29970 versions=350 baselineMissingFromMain=40 baselineMissingFromBOTH=0
+  missing from main, e.g.: d0\f5.bin, d10\f3005.bin, d12\f3605.bin, d14\f4205.bin, d16\f4805.bin, d18\f5405.bin
+=== before-start path=link delete=before : exit=3 secs=96 snapshotDeletedAt=-
+  main=30010 versions=0 baselineMissingFromMain=0 baselineMissingFromBOTH=0
+    3x error: not deleting directories as there were IO errors
+    3x error: error reading source root directory: directory not found
+    3x error: not deleting files as there were IO errors
+    1x notice: Failed to sync: directory not found
+    1x error: Attempt 3/3 failed with 1 errors and: directory not found
+    1x error: Attempt 1/3 failed with 1 errors and: directory not found
+    1x error: Attempt 2/3 failed with 1 errors and: directory not found
+=== before-start path=direct delete=before : exit=3 secs=96 snapshotDeletedAt=-
+  main=30010 versions=0 baselineMissingFromMain=0 baselineMissingFromBOTH=0
+    3x error: not deleting directories as there were IO errors
+    3x error: error reading source root directory: directory not found
+    3x error: not deleting files as there were IO errors
+    1x notice: Failed to sync: directory not found
+    1x error: Attempt 3/3 failed with 1 errors and: directory not found
+    1x error: Attempt 1/3 failed with 1 errors and: directory not found
+    1x error: Attempt 2/3 failed with 1 errors and: directory not found
+=== during-listing/checking path=link delete=t300 : exit=3 secs=97 snapshotDeletedAt=360ms while rclone running
+  main=29981 versions=29 baselineMissingFromMain=29 baselineMissingFromBOTH=0
+  missing from main, e.g.: d0\f104.bin, d0\f201.bin, d0\f298.bin, d0\f7.bin, d10\f3014.bin, d10\f3111.bin
+    89x error: error reading source directory: directory not found
+    4x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d11\f#.bin: The system cannot find the path specified.
+    3x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d15\f#.bin: The system cannot find the path specified.
+    3x error: not deleting directories as there were IO errors
+    3x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d0\f#.bin: The system cannot find the path specified.
+    3x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d12\f#.bin: The system cannot find the path specified.
+    3x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d17\f#.bin: The system cannot find the path specified.
+    3x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d10\f#.bin: The system cannot find the path specified.
+    3x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d14\f#.bin: The system cannot find the path specified.
+=== during-listing/checking path=link delete=t800 : exit=3 secs=97 snapshotDeletedAt=937ms while rclone running
+  main=29898 versions=112 baselineMissingFromMain=112 baselineMissingFromBOTH=0
+  missing from main, e.g.: d0\f104.bin, d0\f201.bin, d0\f298.bin, d0\f7.bin, d1\f395.bin, d1\f492.bin
+    64x error: error reading source directory: directory not found
+    4x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d11\f#.bin: The system cannot find the path specified.
+    4x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d22\f#.bin: The system cannot find the path specified.
+    4x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d33\f#.bin: The system cannot find the path specified.
+    3x error: not deleting directories as there were IO errors
+    3x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d14\f#.bin: The system cannot find the path specified.
+    3x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d30\f#.bin: The system cannot find the path specified.
+    3x error: not deleting files as there were IO errors
+    3x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d41\f#.bin: The system cannot find the path specified.
+=== during-listing/checking path=link delete=t1500 : exit=3 secs=98 snapshotDeletedAt=1577ms while rclone running
+  main=29700 versions=310 baselineMissingFromMain=310 baselineMissingFromBOTH=0
+  missing from main, e.g.: d0\f104.bin, d0\f201.bin, d0\f298.bin, d0\f7.bin, d1\f395.bin, d1\f492.bin
+    6x error: Failed to calculate dst hash: hash: failed to read: context canceled
+    4x error: Failed to copy: failed to open source object: CreateFile \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d22\f#.bin: Access is denied.
+    4x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d54\f#.bin: The system cannot find the file specified.
+    4x error: Failed to copy: failed to open source object: CreateFile \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d43\f#.bin: Access is denied.
+    4x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d65\f#.bin: The system cannot find the file specified.
+    4x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d87\f#.bin: The system cannot find the file specified.
+    4x error: Failed to copy: failed to open source object: CreateFile \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d33\f#.bin: Access is denied.
+    4x error: Failed to copy: failed to open source object: CreateFile \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d11\f#.bin: Access is denied.
+    4x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d76\f#.bin: The system cannot find the file specified.
+=== during-listing/checking path=link delete=t2500 : exit=3 secs=99 snapshotDeletedAt=2599ms while rclone running
+  main=29700 versions=310 baselineMissingFromMain=310 baselineMissingFromBOTH=0
+  missing from main, e.g.: d0\f104.bin, d0\f201.bin, d0\f298.bin, d0\f7.bin, d1\f395.bin, d1\f492.bin
+    6x error: Failed to calculate dst hash: hash: failed to read: context canceled
+    4x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d11\f#.bin: The system cannot find the file specified.
+    4x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d43\f#.bin: The system cannot find the file specified.
+    4x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d65\f#.bin: The system cannot find the file specified.
+    4x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d33\f#.bin: The system cannot find the file specified.
+    4x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d22\f#.bin: The system cannot find the file specified.
+    4x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d54\f#.bin: The system cannot find the file specified.
+    4x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d76\f#.bin: The system cannot find the file specified.
+    4x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d87\f#.bin: The system cannot find the file specified.
+=== during-listing/checking path=link delete=t4000 : exit=3 secs=101 snapshotDeletedAt=4082ms while rclone running
+  main=29700 versions=310 baselineMissingFromMain=310 baselineMissingFromBOTH=0
+  missing from main, e.g.: d0\f104.bin, d0\f201.bin, d0\f298.bin, d0\f7.bin, d1\f395.bin, d1\f492.bin
+    4x error: Failed to copy: failed to open source object: CreateFile \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d22\f#.bin: Access is denied.
+    4x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d87\f#.bin: The system cannot find the file specified.
+    4x error: Failed to copy: failed to open source object: CreateFile \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d43\f#.bin: Access is denied.
+    4x error: Failed to copy: failed to open source object: CreateFile \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d65\f#.bin: Access is denied.
+    4x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d76\f#.bin: The system cannot find the file specified.
+    4x error: Failed to copy: failed to open source object: CreateFile \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d11\f#.bin: Access is denied.
+    4x error: Failed to copy: failed to open source object: CreateFile \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d33\f#.bin: Access is denied.
+    4x error: Failed to copy: failed to open source object: CreateFile \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d54\f#.bin: Access is denied.
+    3x error: Failed to copy: failed to open source object: GetFileAttributesEx \\?\C:\aam_lab\snaplink\aam_lab\lost\src\d86\f#.bin: The system cannot find the file specified.
+=== during-listing/checking path=direct delete=t800 : exit=3 secs=98 snapshotDeletedAt=888ms while rclone running
+  main=29858 versions=152 baselineMissingFromMain=152 baselineMissingFromBOTH=0
+  missing from main, e.g.: d0\f104.bin, d0\f201.bin, d0\f298.bin, d0\f7.bin, d1\f395.bin, d1\f492.bin
+    152x error: Failed to copy: failed to open source object: GetFileAttributesEx # The system cannot find the path specified.
+    49x error: error reading source directory: directory not found
+    3x error: not deleting files as there were IO errors
+    3x error: not deleting directories as there were IO errors
+    3x error: error reading source directory: failed to read directory entry: GetFileInformationByHandleEx # The device is not ready.
+    2x error: error reading source root directory: directory not found
+    1x notice: Failed to sync: directory not found
+    1x error: Attempt 1/3 failed with # errors and: failed to open source object: GetFileAttributesEx # The system cannot find the path specified.
+    1x error: Attempt 2/3 failed with 1 errors and: directory not found
+=== during-listing/checking path=direct delete=t2500 : exit=3 secs=99 snapshotDeletedAt=2589ms while rclone running
+  main=29700 versions=310 baselineMissingFromMain=310 baselineMissingFromBOTH=0
+  missing from main, e.g.: d0\f104.bin, d0\f201.bin, d0\f298.bin, d0\f7.bin, d1\f395.bin, d1\f492.bin
+    310x error: Failed to copy: failed to open source object: GetFileAttributesEx # The system cannot find the file specified.
+    7x error: Failed to calculate dst hash: hash: failed to read: context canceled
+    6x error: Failed to calculate src hash: hash: failed to stat: CreateFile # Access is denied.
+    4x error: Failed to calculate src hash: hash: failed to read: read # The device is not ready.
+    3x error: not deleting directories as there were IO errors
+    3x error: not deleting files as there were IO errors
+    2x error: error reading source root directory: directory not found
+    1x notice: Failed to sync: directory not found
+    1x error: Attempt 2/3 failed with 1 errors and: directory not found
+leftover: deleted {69DD3F73-082A-4450-AB53-66DCD9797E4E} in 130 ms
+Cannot convert value "ransfer" to type "System.Int32". Error: "Input string 
+was not in a correct format."
+At C:\aam_lab\scripts\b_lost.ps1:32 char:27
++ ... en -like 't*'){ Start-Sleep -Milliseconds ([int]$when.Substring(1)) }
++                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : InvalidArgument: (:) [], ParentContainsErrorReco 
+   rdException
+    + FullyQualifiedErrorId : InvalidCastFromStringToInteger
+ 

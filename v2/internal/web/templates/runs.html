@@ -1,0 +1,32 @@
+{{define "chip"}}<span class="status-chip {{.Class}}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">{{if eq .Class "ok"}}<path d="M5 12.5l4.5 4.5L19 7.5"/>{{else if eq .Class "warn"}}<path d="M12 4l9 16H3zM12 10v4M12 17v.5"/>{{else if eq .Class "bad"}}<path d="M6 6l12 12M18 6L6 18"/>{{else if eq .Class "run"}}<path d="M8 5l11 7-11 7z"/>{{else}}<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>{{end}}</svg>{{.Word}}</span>{{end}}
+{{define "body"}}
+<div class="card page-head">
+<div>
+<h1>Backup History</h1>
+<p class="muted">Newest first. Press a date to see the details.</p>
+{{if not .IsAdmin}}<p class="muted">To get a file back, ask the Admin.</p>
+{{end}}
+</div>
+<nav class="actions history-filter" aria-label="Filter the list">
+{{range .Filters}}<a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>
+{{end}}</nav>
+</div>
+{{if .Rows}}<div class="table-wrap">
+<table class="runs backups">
+<thead>
+<tr><th scope="col">Date And Time</th><th scope="col">Destination</th><th scope="col">FY Folder</th><th scope="col">Result</th></tr>
+</thead>
+<tbody>
+{{range .Rows}}<tr>
+<td class="when"><a href="/runs/{{.ID}}">{{.When}}</a></td>
+<td>{{.Target}}{{if .Weekly}}<span class="cell-sub">Weekly Check</span>{{end}}</td>
+<td>{{.FY}}</td>
+<td>{{template "chip" .Result}}{{if .Problem}}<span class="cell-sub">{{.Problem}}</span>{{end}}</td>
+</tr>
+{{end}}</tbody>
+</table>
+</div>
+{{else if .Problems}}<div class="card"><p>No problems in the backups of this list.</p></div>
+{{else}}<div class="card"><p>No backups yet.</p></div>
+{{end}}{{if .Full}}<p class="muted">Only the newest {{.Limit}} backups are shown.</p>
+{{end}}{{end}}

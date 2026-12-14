@@ -1,0 +1,181 @@
+=== smb verDenyWrite
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:40:15.0678529+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:40:15.0598316+05:30)
+    log info [other/plain.txt] Copied (new)
+    log info [other/removed.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log info [work/gone.txt] Copied (new)
+    log notice []  Transferred: 17 B / 17 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 6 Updated dirs: 4 Transferred: 4 / 4, 100% Elapsed time: 0.0s 
+  RUN2 exit=1 secs=90
+    log error [other/plain.txt] Couldn't move: mkdir \\?\UNC\localhost\aam_lab$\smb\verDenyWrite\_versions\run2: Access is denied.
+    log error [work/held.txt] Couldn't move: mkdir \\?\UNC\localhost\aam_lab$\smb\verDenyWrite\_versions\run2: Access is denied.
+    log info [work/new_held.txt] Copied (new)
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/verDenyWrite/FY26-27] not deleting files as there were IO errors
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/verDenyWrite/FY26-27] not deleting directories as there were IO errors
+    log error [] Attempt 1/3 failed with 2 errors and: mkdir \\?\UNC\localhost\aam_lab$\smb\verDenyWrite\_versions\run2: Access is denied.
+    log notice []  Transferred: 13 B / 13 B, 100%, 0 B/s, ETA - Checks: 13 / 13, 100%, Listed 23 Updated dirs: 4 Transferred: 1 / 1, 100% Elapsed time: 59.9s 
+    log notice []  Transferred: 13 B / 13 B, 100%, 0 B/s, ETA - Errors: 2 (retrying may help) Checks: 20 / 20, 100%, Listed 35 Updated dirs: 6 Transferred: 1 / 1, 100% Elapsed time: 1m30.0s 
+   main:
+    other\plain.txt = old
+    other\removed.txt = old
+    work\gone.txt = old gone
+    work\held.txt = old
+    work\new_held.txt = created today
+   versions:
+  -- fixed
+  RUN3 exit=0 secs=0
+    log info [work/held.txt] Moved (server-side)
+    log info [other/plain.txt] Moved (server-side)
+    log info [work/held.txt] Copied (new)
+    log info [other/plain.txt] Copied (new)
+    log info [work/gone.txt] Moved (server-side)
+    log info [other/removed.txt] Moved (server-side)
+    log info [work/gone.txt] Moved into backup dir
+    log info [other/removed.txt] Moved into backup dir
+    log notice []  Transferred: 31 B / 31 B, 100%, 0 B/s, ETA - Checks: 11 / 11, 100%, Listed 12 Deleted: 2 (files), 0 (dirs), 11 B (freed) Updated dirs: 2 Renamed: 4 Transferred: 2 / 2, 100% Server Side Moves: 4 @ 17 B Elapsed time: 0.0s 
+   main:
+    other\plain.txt = edited today
+    work\held.txt = edited today (held)
+    work\new_held.txt = created today
+   versions:
+    run3\other\plain.txt = old
+    run3\other\removed.txt = old
+    run3\work\gone.txt = old gone
+    run3\work\held.txt = old
+=== smb verDenyAll
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:41:45.8257677+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:41:45.8237621+05:30)
+    log info [work/held.txt] Copied (new)
+    log info [other/plain.txt] Copied (new)
+    log info [other/removed.txt] Copied (new)
+    log info [work/gone.txt] Copied (new)
+    log notice []  Transferred: 17 B / 17 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 6 Updated dirs: 4 Transferred: 4 / 4, 100% Elapsed time: 0.0s 
+  RUN2 exit=1 secs=90
+    log error [other/plain.txt] Couldn't move: mkdir \\?\UNC\localhost\aam_lab$\smb\verDenyAll\_versions\run2: Access is denied.
+    log error [work/held.txt] Couldn't move: mkdir \\?\UNC\localhost\aam_lab$\smb\verDenyAll\_versions\run2: Access is denied.
+    log info [work/new_held.txt] Copied (new)
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/verDenyAll/FY26-27] not deleting files as there were IO errors
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/verDenyAll/FY26-27] not deleting directories as there were IO errors
+    log error [] Attempt 1/3 failed with 2 errors and: mkdir \\?\UNC\localhost\aam_lab$\smb\verDenyAll\_versions\run2: Access is denied.
+    log notice []  Transferred: 13 B / 13 B, 100%, 0 B/s, ETA - Checks: 13 / 13, 100%, Listed 23 Updated dirs: 4 Transferred: 1 / 1, 100% Elapsed time: 59.9s 
+    log notice []  Transferred: 13 B / 13 B, 100%, 0 B/s, ETA - Errors: 2 (retrying may help) Checks: 20 / 20, 100%, Listed 35 Updated dirs: 6 Transferred: 1 / 1, 100% Elapsed time: 1m30.0s 
+   main:
+    other\plain.txt = old
+    other\removed.txt = old
+    work\gone.txt = old gone
+    work\held.txt = old
+    work\new_held.txt = created today
+   versions:
+  -- fixed
+  RUN3 exit=0 secs=0
+    log info [other/plain.txt] Moved (server-side)
+    log info [work/held.txt] Moved (server-side)
+    log info [other/plain.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log info [other/removed.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log info [work/gone.txt] Moved (server-side)
+    log info [work/gone.txt] Moved into backup dir
+    log notice []  Transferred: 31 B / 31 B, 100%, 0 B/s, ETA - Checks: 11 / 11, 100%, Listed 12 Deleted: 2 (files), 0 (dirs), 11 B (freed) Updated dirs: 2 Renamed: 4 Transferred: 2 / 2, 100% Server Side Moves: 4 @ 17 B Elapsed time: 0.0s 
+   main:
+    other\plain.txt = edited today
+    work\held.txt = edited today (held)
+    work\new_held.txt = created today
+   versions:
+    run3\other\plain.txt = old
+    run3\other\removed.txt = old
+    run3\work\gone.txt = old gone
+    run3\work\held.txt = old
+=== smb mainDenyCreate
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:43:16.3337539+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:43:16.3317488+05:30)
+    log info [work/held.txt] Copied (new)
+    log info [other/removed.txt] Copied (new)
+    log info [other/plain.txt] Copied (new)
+    log info [work/gone.txt] Copied (new)
+    log notice []  Transferred: 17 B / 17 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 6 Updated dirs: 4 Transferred: 4 / 4, 100% Elapsed time: 0.0s 
+  RUN2 exit=1 secs=90
+    log info [other/plain.txt] Moved (server-side)
+    log info [work/held.txt] Moved (server-side)
+    log error [work/new_held.txt] Failed to copy: The system cannot find the file specified.
+    log error [work/held.txt] Failed to copy: The system cannot find the file specified.
+    log info [other/plain.txt] Copied (new)
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/mainDenyCreate/FY26-27] not deleting files as there were IO errors
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/mainDenyCreate/FY26-27] not deleting directories as there were IO errors
+    log error [] Attempt 1/3 failed with 2 errors and: The system cannot find the file specified.
+    log notice []  Transferred: 12 B / 12 B, 100%, 0 B/s, ETA - Checks: 7 / 7, 100%, Listed 21 Updated dirs: 2 Renamed: 2 Transferred: 1 / 1, 100% Server Side Moves: 2 @ 6 B Elapsed time: 59.9s 
+    log notice []  Transferred: 12 B / 12 B, 100%, 0 B/s, ETA - Errors: 2 (retrying may help) Checks: 8 / 8, 100%, Listed 31 Updated dirs: 2 Renamed: 2 Transferred: 1 / 1, 100% Server Side Moves: 2 @ 6 B Elapsed time: 1m30.0s 
+   main:
+    other\plain.txt = edited today
+    other\removed.txt = old
+    work\gone.txt = old gone
+   versions:
+    run2\other\plain.txt = old
+    run2\work\held.txt = old
+  -- fixed
+  RUN3 exit=0 secs=0
+    log info [work/new_held.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log info [work/gone.txt] Moved (server-side)
+    log info [work/gone.txt] Moved into backup dir
+    log info [other/removed.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log notice []  Transferred: 32 B / 32 B, 100%, 0 B/s, ETA - Checks: 5 / 5, 100%, Listed 10 Deleted: 2 (files), 0 (dirs), 11 B (freed) Renamed: 2 Transferred: 2 / 2, 100% Server Side Moves: 2 @ 11 B Elapsed time: 0.0s 
+   main:
+    other\plain.txt = edited today
+    work\held.txt = edited today (held)
+    work\new_held.txt = created today
+   versions:
+    run2\other\plain.txt = old
+    run2\work\held.txt = old
+    run3\other\removed.txt = old
+    run3\work\gone.txt = old gone
+=== smb verIsFile
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:44:46.9173142+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:44:46.9158101+05:30)
+    log info [other/plain.txt] Copied (new)
+    log info [other/removed.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log info [work/gone.txt] Copied (new)
+    log notice []  Transferred: 17 B / 17 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 6 Updated dirs: 4 Transferred: 4 / 4, 100% Elapsed time: 0.0s 
+  RUN2 exit=1 secs=90
+    log error [work/held.txt] Couldn't move: mkdir \\?\UNC\localhost\aam_lab$\smb\verIsFile\_versions: The system cannot find the path specified.
+    log error [other/plain.txt] Couldn't move: mkdir \\?\UNC\localhost\aam_lab$\smb\verIsFile\_versions: The system cannot find the path specified.
+    log info [work/new_held.txt] Copied (new)
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/verIsFile/FY26-27] not deleting files as there were IO errors
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/verIsFile/FY26-27] not deleting directories as there were IO errors
+    log error [] Attempt 1/3 failed with 2 errors and: mkdir \\?\UNC\localhost\aam_lab$\smb\verIsFile\_versions: The system cannot find the path specified.
+    log notice []  Transferred: 13 B / 13 B, 100%, 0 B/s, ETA - Checks: 13 / 13, 100%, Listed 23 Updated dirs: 4 Transferred: 1 / 1, 100% Elapsed time: 59.9s 
+    log notice []  Transferred: 13 B / 13 B, 100%, 0 B/s, ETA - Errors: 2 (retrying may help) Checks: 20 / 20, 100%, Listed 35 Updated dirs: 6 Transferred: 1 / 1, 100% Elapsed time: 1m30.0s 
+   main:
+    other\plain.txt = old
+    other\removed.txt = old
+    work\gone.txt = old gone
+    work\held.txt = old
+    work\new_held.txt = created today
+   versions:
+    (absent) F:\aam_lab\smb\verIsFile\_versions
+  -- fixed
+  RUN3 exit=0 secs=0
+    log info [other/plain.txt] Moved (server-side)
+    log info [work/held.txt] Moved (server-side)
+    log info [work/held.txt] Copied (new)
+    log info [other/plain.txt] Copied (new)
+    log info [other/removed.txt] Moved (server-side)
+    log info [work/gone.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log info [work/gone.txt] Moved into backup dir
+    log notice []  Transferred: 31 B / 31 B, 100%, 0 B/s, ETA - Checks: 11 / 11, 100%, Listed 12 Deleted: 2 (files), 0 (dirs), 11 B (freed) Updated dirs: 2 Renamed: 4 Transferred: 2 / 2, 100% Server Side Moves: 4 @ 17 B Elapsed time: 0.0s 
+   main:
+    other\plain.txt = edited today
+    work\held.txt = edited today (held)
+    work\new_held.txt = created today
+   versions:
+    run3\other\plain.txt = old
+    run3\other\removed.txt = old
+    run3\work\gone.txt = old gone
+    run3\work\held.txt = old

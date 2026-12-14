@@ -1,0 +1,105 @@
+=== E16 variant noflush [20:28:15]  initial size=96256 mtime=20:28:13.191 md5=E80C1DA302735BF95F716451CC94CC35
+  holder wrote: stage1 size=154624 md5=1DED8A3277A77B625F57DE0E1B70035D ; stage2 (extra 8 KB unflushed) md5=135DB2587201143D3307C597927B7909 ; handle.Length=154624
+  Get-Item while open: size=154624 mtime=20:28:18.978
+  dir: 03-12-2026  20:28            96,256 tally.dat
+2026/12/03 20:28:20 NOTICE: Config file "C:\\aam_lab\\none.conf" not found - using defaults
+  rclone lsf live: tally.dat;96256;2026-12-03 20:28:13
+  LIVE sync: exit=0 movedBeforeFirstCopied=-1 errors=[]  dest size=96256 content=OLD
+  snapshot create failed rv=10
+  after handle closed: size=154624 mtime=20:28:32.472 md5=STAGE2(all written)
+  LIVE sync after close: exit=0 Copied=1  Moved (server-side)=1  movedBeforeFirstCopied=1 dest content=STAGE2(all written)
+=== E16 variant flush [20:28:34]  initial size=96256 mtime=20:28:32.784 md5=E80C1DA302735BF95F716451CC94CC35
+  holder wrote: stage1 size=154624 md5=1DED8A3277A77B625F57DE0E1B70035D ; stage2 (extra 8 KB unflushed) md5=135DB2587201143D3307C597927B7909 ; handle.Length=154624
+  Get-Item while open: size=154624 mtime=20:28:39.410
+  dir: 03-12-2026  20:28            96,256 tally.dat
+2026/12/03 20:28:40 NOTICE: Config file "C:\\aam_lab\\none.conf" not found - using defaults
+  rclone lsf live: tally.dat;96256;2026-12-03 20:28:32
+Get-Item : Cannot find path 'F:\aam_lab\e16\flush_live\FY26-27\tally.dat' 
+because it does not exist.
+At C:\aam_lab\scripts\e16.ps1:35 char:99
++ ...  errors=[$($s.errors -join ' || ')]  dest size=$((Get-Item $d).Length ...
++                                                       ~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (F:\aam_lab\e16\...26-27\tally.d 
+   at:String) [Get-Item], ItemNotFoundException
+    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.GetIt 
+   emCommand
+ 
+  LIVE sync: exit=0 movedBeforeFirstCopied=-1 errors=[]  dest size=0 content=OTHER
+  snapshot create failed rv=9
+  after handle closed: size=154624 mtime=20:28:40.288 md5=STAGE2(all written)
+  LIVE sync after close: exit=0 Copied=1  Moved (server-side)=1  movedBeforeFirstCopied=1 dest content=OTHER
+=== E16 variant flushdisk [20:28:43]  initial size=96256 mtime=20:28:40.693 md5=E80C1DA302735BF95F716451CC94CC35
+  holder wrote: stage1 size=154624 md5=1DED8A3277A77B625F57DE0E1B70035D ; stage2 (extra 8 KB unflushed) md5=135DB2587201143D3307C597927B7909 ; handle.Length=154624
+  Get-Item while open: size=154624 mtime=20:28:46.444
+  dir: 03-12-2026  20:28           154,624 tally.dat
+2026/12/03 20:28:48 NOTICE: Config file "C:\\aam_lab\\none.conf" not found - using defaults
+  rclone lsf live: tally.dat;154624;2026-12-03 20:28:46
+Get-Item : Cannot find path 'F:\aam_lab\e16\flushdisk_live\FY26-27\tally.dat' 
+because it does not exist.
+At C:\aam_lab\scripts\e16.ps1:35 char:99
++ ...  errors=[$($s.errors -join ' || ')]  dest size=$((Get-Item $d).Length ...
++                                                       ~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (F:\aam_lab\e16\...26-27\tally.d 
+   at:String) [Get-Item], ItemNotFoundException
+    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.GetIt 
+   emCommand
+ 
+  LIVE sync: exit=1 ERR=4  Moved (server-side)=1  movedBeforeFirstCopied=-1 errors=[Failed to copy: failed to open source object: The process cannot access the file because it is being used by another process. || not deleting files as there were IO errors || not deleting directories as there were IO errors || Attempt 1/1 failed with 1 errors and: failed to open source object: The process cannot access the file because it is being used by another process.]  dest size=0 content=OTHER
+  snapshot {BFC7CB54-3F21-41A0-9D49-F45A8F44E679} created in 1079 ms; device=\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy89 ; path=\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy89\aam_lab\e16\flushdisk
+  snapshot file via .NET: size=154624 mtime=20:28:46.444 md5=STAGE2(all written)
+2026/12/03 20:28:54 NOTICE: Config file "C:\\aam_lab\\none.conf" not found - using defaults
+  rclone lsf snapshot: tally.dat;154624;2026-12-03 20:28:46
+Get-Item : Cannot find path 'F:\aam_lab\e16\flushdisk_snap\FY26-27\tally.dat' 
+because it does not exist.
+At C:\aam_lab\scripts\e16.ps1:46 char:105
++ ... errors=[$($s.errors -join ' || ')]  dest size=$((Get-Item $d2).Length ...
++                                                      ~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (F:\aam_lab\e16\...26-27\tally.d 
+   at:String) [Get-Item], ItemNotFoundException
+    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.GetIt 
+   emCommand
+ 
+  SNAPSHOT sync: exit=0 Copied=1  Moved (server-side)=1  movedBeforeFirstCopied=1 errors=[]  dest size=0 content=OTHER
+  check snapshot vs dest exit=0 2026/12/03 20:28:55 NOTICE: Local file system at //?/C:/Windows/system32/None/e16/flushdisk_snap/FY26-27: 1 matching files
+
+  deleted snapshot {BFC7CB54-3F21-41A0-9D49-F45A8F44E679}; remaining shadows=0
+  after handle closed: size=154624 mtime=20:28:55.138 md5=STAGE2(all written)
+  LIVE sync after close: exit=0 Copied=1  movedBeforeFirstCopied=0 dest content=OTHER
+=== E16 variant range [20:28:57]  initial size=96256 mtime=20:28:55.225 md5=E80C1DA302735BF95F716451CC94CC35
+  holder wrote: stage1 size=154624 md5=1DED8A3277A77B625F57DE0E1B70035D ; stage2 (extra 8 KB unflushed) md5=135DB2587201143D3307C597927B7909 ; handle.Length=154624
+  Get-Item while open: size=154624 mtime=20:29:01.753
+  dir: 03-12-2026  20:28            96,256 tally.dat
+2026/12/03 20:29:02 NOTICE: Config file "C:\\aam_lab\\none.conf" not found - using defaults
+  rclone lsf live: tally.dat;96256;2026-12-03 20:28:55
+Get-Item : Cannot find path 'F:\aam_lab\e16\range_live\FY26-27\tally.dat' 
+because it does not exist.
+At C:\aam_lab\scripts\e16.ps1:35 char:99
++ ...  errors=[$($s.errors -join ' || ')]  dest size=$((Get-Item $d).Length ...
++                                                       ~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (F:\aam_lab\e16\...26-27\tally.d 
+   at:String) [Get-Item], ItemNotFoundException
+    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.GetIt 
+   emCommand
+ 
+  LIVE sync: exit=0 movedBeforeFirstCopied=-1 errors=[]  dest size=0 content=OTHER
+  snapshot {5E93F15F-472C-4602-BB25-EC78954883D8} created in 1331 ms; device=\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy90 ; path=\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy90\aam_lab\e16\range
+  snapshot file via .NET: size=154624 mtime=20:29:01.753 md5=STAGE2(all written)
+2026/12/03 20:29:04 NOTICE: Config file "C:\\aam_lab\\none.conf" not found - using defaults
+  rclone lsf snapshot: tally.dat;96256;2026-12-03 20:28:55
+Get-Item : Cannot find path 'F:\aam_lab\e16\range_snap\FY26-27\tally.dat' 
+because it does not exist.
+At C:\aam_lab\scripts\e16.ps1:46 char:105
++ ... errors=[$($s.errors -join ' || ')]  dest size=$((Get-Item $d2).Length ...
++                                                      ~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (F:\aam_lab\e16\...26-27\tally.d 
+   at:String) [Get-Item], ItemNotFoundException
+    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.GetIt 
+   emCommand
+ 
+  SNAPSHOT sync: exit=0 movedBeforeFirstCopied=-1 errors=[]  dest size=0 content=OTHER
+  check snapshot vs dest exit=1 2026/12/03 20:29:04 NOTICE: Failed to check: 1 differences found
+
+  deleted snapshot {5E93F15F-472C-4602-BB25-EC78954883D8}; remaining shadows=0
+  after handle closed: size=154624 mtime=20:29:04.358 md5=STAGE2(all written)
+  LIVE sync after close: exit=0 Copied=1  Moved (server-side)=1  movedBeforeFirstCopied=1 dest content=OTHER
+ALL DONE

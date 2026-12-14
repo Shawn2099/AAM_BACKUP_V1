@@ -1,0 +1,51 @@
+identity=NT AUTHORITY\SYSTEM label=system
+BEFORE
+--- shadows: 0
+No items found that satisfy the query.
+WMI create rv=0 ms=1923 dev=\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy4
+
+
+ID               : {AF795CAB-40DA-4D59-A2CF-1AD469C2A600}
+VolumeName       : \\?\Volume{e49fba35-902b-4e37-808b-5d844c564aa2}\
+DeviceObject     : \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy4
+Persistent       : True
+NoAutoRelease    : True
+ClientAccessible : True
+NoWriters        : True
+InstallDate      : 20261203144432.937407+330
+
+
+
+
+WITH SNAPSHOT
+--- shadows: 1
+Shadow Copy Storage association
+   For volume: (E:)\\?\Volume{e49fba35-902b-4e37-808b-5d844c564aa2}\
+   Shadow Copy Storage volume: (E:)\\?\Volume{e49fba35-902b-4e37-808b-5d844c564aa2}\
+   Used Shadow Copy Storage space: 1.66 MB (0%)
+   Allocated Shadow Copy Storage space: 992 MB (0%)
+   Maximum Shadow Copy Storage space: 20.0 GB (10%)
+deleted {AF795CAB-40DA-4D59-A2CF-1AD469C2A600} in 50 ms
+AFTER DELETE
+--- shadows: 0
+No items found that satisfy the query.
+vssadmin create exit=0
+vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
+(C) Copyright 2001-2013 Microsoft Corp.
+
+Successfully created shadow copy for 'E:\'
+    Shadow Copy ID: {8799743c-3d78-4dde-bfb1-7187689bc926}
+    Shadow Copy Volume Name: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy5
+vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
+(C) Copyright 2001-2013 Microsoft Corp.
+
+vssadmin delete exit=0
+WMI context Backup ReturnValue=5
+WMI context FileShareRollback ReturnValue=5
+WMI context AppRollback ReturnValue=5
+WMI context ClientAccessibleWriters ReturnValue=5
+WMI context NASRollback ReturnValue=0
+deleted {C93EAF52-9328-4547-AC3C-10E9620C0F28} in 393 ms
+END
+--- shadows: 0
+No items found that satisfy the query.

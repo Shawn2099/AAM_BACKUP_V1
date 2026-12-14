@@ -1,0 +1,39 @@
+{{define "body"}}
+<div class="card page-head">
+<div>
+<h1>Restore</h1>
+<p class="muted">How to get your files back. This page changes no files.</p>
+</div>
+</div>
+<div class="grid-2 rs-page">
+{{if .HasNAS}}<section id="nas-restore" class="card" aria-labelledby="nas-restore-title">
+<div class="rs-head"><span class="dash-tile"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h16v7H4zM4 13h16v7H4zM7 7.500h2M7 16.500h2"/></svg></span><h2 id="nas-restore-title">Restore From NAS</h2></div>
+<h3>How To Restore</h3>
+<ol>
+<li>If the NAS is off, turn it on. Then open File Explorer on any office computer.</li>
+<li>Paste the path of the folder in the address bar. The paths are below.</li>
+<li>Copy the files that you need into a new folder.</li>
+<li>Check the copies.</li>
+</ol>
+<div class="rs-warn">
+<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>
+<p>Do not replace the files on the main server before you check the copies.</p>
+</div>
+<h3>Where The Files Are</h3>
+{{if .FYMode}}{{range .Mirrors}}<p>The backup of {{.FY}} is in this folder: <code class="rs-path">{{.Path}}</code></p>
+{{end}}{{else}}<p>The backup is in this folder: <code class="rs-path">{{.MirrorPath}}</code></p>
+{{end}}<p>The old versions are in this folder: <code class="rs-path">{{.OlderCopies}}</code></p>
+<p class="rs-info">Earlier copies of changed or deleted files. Each folder name has the date and time of one backup. AAM Backup keeps them for {{.RetentionDays}} days.</p>
+</section>
+{{end}}<section id="cloud-restore" class="card" aria-labelledby="cloud-restore-title">
+<div class="rs-head"><span class="dash-tile"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 18H6a4 4 0 0 1-.5-8 6 6 0 0 1 11.600-1A4.500 4.500 0 0 1 17 18M12 20v-8M9 15l3-3 3 3"/></svg></span><h2 id="cloud-restore-title">Restore A Whole Year (NAS Or Cloud)</h2></div>
+<ol>
+<li>On the main server, open Start &gt; AAM Backup &gt; Restore AAM Backup.</li>
+<li>Choose the NAS or the cloud, the financial year and the folder for the files.</li>
+<li>Type YES to start.</li>
+</ol>
+<p>This copies back one whole financial-year folder with the latest copy of its files into a new folder under <code>{{.CloudRoot}}</code>. AAM Backup does not overwrite any file.</p>
+<p>To restore one file or an older version of a file, contact support.</p>
+</section>
+</div>
+{{end}}

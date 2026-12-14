@@ -1,0 +1,142 @@
+=== local SOFT
+  RUN1 exit=0 secs=0
+  RUN2 exit=10 secs=16
+    log info [small/s2.txt] Moved (server-side)
+    log info [small/s1.txt] Moved (server-side)
+    log info [small/s3.txt] Moved (server-side)
+    log info [ren/r.bin] Moved (server-side) to: ren/r2.bin
+    log info [ren/r2.bin] Renamed from "ren/r.bin"
+    log info [small/new1.txt] Copied (new)
+    log info [small/s3.txt] Copied (new)
+    log info [small/s1.txt] Copied (new)
+    log info [small/s2.txt] Copied (new)
+    log info [small/new2.txt] Copied (new)
+    log info [big/g2.bin] Moved (server-side)
+    log info [big/g1.bin] Moved (server-side)
+    log info [big/g3.bin] Moved (server-side)
+    log info [big/g4.bin] Moved (server-side)
+    log info [big/g6.bin] Moved (server-side)
+    log info [big/g7.bin] Moved (server-side)
+    log info [big/g5.bin] Moved (server-side)
+    log info [big/g8.bin] Moved (server-side)
+    log info [big/g2.bin] Copied (new)
+    log info [big/g1.bin] Copied (new)
+    log info [big/g4.bin] Copied (new)
+    log info [big/g3.bin] Copied (new)
+    log info [del/gone1.txt] Moved (server-side)
+    log info [del/gone1.txt] Moved into backup dir
+    log error [Local file system at //?/F:/aam_lab/local/win2-SOFT/FY26-27] max transfer duration reached as set by --max-duration
+    log error [] Cancelling sync due to fatal error: max transfer duration reached as set by --max-duration
+    log error [] Fatal error received - not attempting retries
+    log notice []  Transferred: 160.000 MiB / 320.000 MiB, 50%, 10.133 MiB/s, ETA 15s Errors: 1 (fatal error encountered) Checks: 30 / 30, 100%, Listed 35 Deleted: 1 (files), 0 (dirs), 3 B (freed) Updated dirs: 3 Renamed: 13 Transferred: 9 / 13, 69% Server Side Moves: 13 @ 322.000 MiB Elapsed time: 15.9s 
+   FY26-27 :
+     big\g1.bin size=41943040 v2
+     big\g2.bin size=41943040 v2
+     big\g3.bin size=41943040 v2
+     big\g4.bin size=41943040 v2
+     ren\r2.bin size=2097152 v7
+     small\new1.txt size=3 vnew
+     small\new2.txt size=3 vnew
+     small\s1.txt size=7 vchanged
+     small\s2.txt size=7 vchanged
+     small\s3.txt size=7 vchanged
+   _versions :
+     run2\big\g1.bin size=41943040 v1
+     run2\big\g2.bin size=41943040 v1
+     run2\big\g3.bin size=41943040 v1
+     run2\big\g4.bin size=41943040 v1
+     run2\big\g5.bin size=41943040 v1
+     run2\big\g6.bin size=41943040 v1
+     run2\big\g7.bin size=41943040 v1
+     run2\big\g8.bin size=41943040 v1
+     run2\del\gone1.txt size=3 vbye
+     run2\small\s1.txt size=3 vold
+     run2\small\s2.txt size=3 vold
+     run2\small\s3.txt size=3 vold
+  -- one normal rerun
+  RUN3 exit=0 secs=0
+  after rerun: source files missing or different in main=0  ; extra files in main=0 
+   _versions :
+     run2\big\g1.bin size=41943040 v1
+     run2\big\g2.bin size=41943040 v1
+     run2\big\g3.bin size=41943040 v1
+     run2\big\g4.bin size=41943040 v1
+     run2\big\g5.bin size=41943040 v1
+     run2\big\g6.bin size=41943040 v1
+     run2\big\g7.bin size=41943040 v1
+     run2\big\g8.bin size=41943040 v1
+     run2\del\gone1.txt size=3 vbye
+     run2\small\s1.txt size=3 vold
+     run2\small\s2.txt size=3 vold
+     run2\small\s3.txt size=3 vold
+=== smb SOFT
+  RUN1 exit=0 secs=1
+  RUN2 exit=10 secs=16
+    log info [small/s3.txt] Moved (server-side)
+    log info [small/s1.txt] Moved (server-side)
+    log info [small/s2.txt] Moved (server-side)
+    log info [small/s3.txt] Copied (new)
+    log info [small/s1.txt] Copied (new)
+    log info [small/new1.txt] Copied (new)
+    log info [ren/r.bin] Moved (server-side) to: ren/r2.bin
+    log info [ren/r2.bin] Renamed from "ren/r.bin"
+    log info [small/s2.txt] Copied (new)
+    log info [small/new2.txt] Copied (new)
+    log info [big/g1.bin] Moved (server-side)
+    log info [big/g3.bin] Moved (server-side)
+    log info [big/g2.bin] Moved (server-side)
+    log info [big/g4.bin] Moved (server-side)
+    log info [big/g5.bin] Moved (server-side)
+    log info [big/g6.bin] Moved (server-side)
+    log info [big/g7.bin] Moved (server-side)
+    log info [big/g8.bin] Moved (server-side)
+    log info [big/g1.bin] Copied (new)
+    log info [big/g3.bin] Copied (new)
+    log info [big/g2.bin] Copied (new)
+    log info [big/g4.bin] Copied (new)
+    log info [del/gone1.txt] Moved (server-side)
+    log info [del/gone1.txt] Moved into backup dir
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/win2-SOFT/FY26-27] max transfer duration reached as set by --max-duration
+    log error [] Cancelling sync due to fatal error: max transfer duration reached as set by --max-duration
+    log error [] Fatal error received - not attempting retries
+    log notice []  Transferred: 160.000 MiB / 320.000 MiB, 50%, 10.197 MiB/s, ETA 15s Errors: 1 (fatal error encountered) Checks: 30 / 30, 100%, Listed 35 Deleted: 1 (files), 0 (dirs), 3 B (freed) Updated dirs: 3 Renamed: 13 Transferred: 9 / 13, 69% Server Side Moves: 13 @ 322.000 MiB Elapsed time: 16.0s 
+   FY26-27 :
+     big\g1.bin size=41943040 v2
+     big\g2.bin size=41943040 v2
+     big\g3.bin size=41943040 v2
+     big\g4.bin size=41943040 v2
+     ren\r2.bin size=2097152 v7
+     small\new1.txt size=3 vnew
+     small\new2.txt size=3 vnew
+     small\s1.txt size=7 vchanged
+     small\s2.txt size=7 vchanged
+     small\s3.txt size=7 vchanged
+   _versions :
+     run2\big\g1.bin size=41943040 v1
+     run2\big\g2.bin size=41943040 v1
+     run2\big\g3.bin size=41943040 v1
+     run2\big\g4.bin size=41943040 v1
+     run2\big\g5.bin size=41943040 v1
+     run2\big\g6.bin size=41943040 v1
+     run2\big\g7.bin size=41943040 v1
+     run2\big\g8.bin size=41943040 v1
+     run2\del\gone1.txt size=3 vbye
+     run2\small\s1.txt size=3 vold
+     run2\small\s2.txt size=3 vold
+     run2\small\s3.txt size=3 vold
+  -- one normal rerun
+  RUN3 exit=0 secs=0
+  after rerun: source files missing or different in main=0  ; extra files in main=0 
+   _versions :
+     run2\big\g1.bin size=41943040 v1
+     run2\big\g2.bin size=41943040 v1
+     run2\big\g3.bin size=41943040 v1
+     run2\big\g4.bin size=41943040 v1
+     run2\big\g5.bin size=41943040 v1
+     run2\big\g6.bin size=41943040 v1
+     run2\big\g7.bin size=41943040 v1
+     run2\big\g8.bin size=41943040 v1
+     run2\del\gone1.txt size=3 vbye
+     run2\small\s1.txt size=3 vold
+     run2\small\s2.txt size=3 vold
+     run2\small\s3.txt size=3 vold

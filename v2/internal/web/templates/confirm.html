@@ -1,0 +1,18 @@
+{{define "body"}}
+<div class="card msg-card confirm-card">
+<h1>{{.Heading}}</h1>
+{{if .Warning}}<p class="error strong-warning" role="alert">{{.Warning}}</p>
+{{end}}<p>{{.Summary}}</p>
+<p class="muted">AAM Backup records your name with this decision.</p>
+<form method="post" action="/decisions" class="actions">
+<input type="hidden" name="kind" value="{{.Form.Kind}}">
+<input type="hidden" name="target" value="{{.Form.Target}}">
+<input type="hidden" name="fy" value="{{.Form.FY}}">
+<input type="hidden" name="from_run_id" value="{{.Form.FromRunID}}">
+<input type="hidden" name="confirm_token" value="{{.Token}}">
+<button type="submit">{{.Button}}</button>
+<a class="btn-link" href="/status">Cancel</a>
+</form>
+<p class="muted confirm-note">AAM Backup can ask for your password again before it saves this.</p>
+</div>
+{{end}}

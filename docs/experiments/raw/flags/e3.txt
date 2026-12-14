@@ -1,0 +1,208 @@
+Exception calling "WriteAllBytes" with "2" argument(s): "Could not find a part 
+of the path 'E:\aam_lab\e3\src\decoy\x0.bin'."
+At C:\aam_lab\scripts\e3.ps1:9 char:99
++ ... tBytes($b); [IO.File]::WriteAllBytes("$src\decoy\x$k.bin",$b); (Get-I ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [], MethodInvocationException
+    + FullyQualifiedErrorId : DirectoryNotFoundException
+ 
+Get-Item : Cannot find path 'E:\aam_lab\e3\src\decoy\x0.bin' because it does 
+not exist.
+At C:\aam_lab\scripts\e3.ps1:9 char:151
++ ... ytes("$src\decoy\x$k.bin",$b); (Get-Item "$src\decoy\x$k.bin").LastWr ...
++                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (E:\aam_lab\e3\src\decoy\x0.bin: 
+   String) [Get-Item], ItemNotFoundException
+    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.GetIt 
+   emCommand
+ 
+The property 'LastWriteTime' cannot be found on this object. Verify that the 
+property exists and can be set.
+At C:\aam_lab\scripts\e3.ps1:9 char:150
++ ... ecoy\x$k.bin",$b); (Get-Item "$src\decoy\x$k.bin").LastWriteTime=$t }
++                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : InvalidOperation: (:) [], RuntimeException
+    + FullyQualifiedErrorId : PropertyNotFound
+ 
+Exception calling "WriteAllBytes" with "2" argument(s): "Could not find a part 
+of the path 'E:\aam_lab\e3\src\decoy\x1.bin'."
+At C:\aam_lab\scripts\e3.ps1:9 char:99
++ ... tBytes($b); [IO.File]::WriteAllBytes("$src\decoy\x$k.bin",$b); (Get-I ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [], MethodInvocationException
+    + FullyQualifiedErrorId : DirectoryNotFoundException
+ 
+Get-Item : Cannot find path 'E:\aam_lab\e3\src\decoy\x1.bin' because it does 
+not exist.
+At C:\aam_lab\scripts\e3.ps1:9 char:151
++ ... ytes("$src\decoy\x$k.bin",$b); (Get-Item "$src\decoy\x$k.bin").LastWr ...
++                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (E:\aam_lab\e3\src\decoy\x1.bin: 
+   String) [Get-Item], ItemNotFoundException
+    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.GetIt 
+   emCommand
+ 
+The property 'LastWriteTime' cannot be found on this object. Verify that the 
+property exists and can be set.
+At C:\aam_lab\scripts\e3.ps1:9 char:150
++ ... ecoy\x$k.bin",$b); (Get-Item "$src\decoy\x$k.bin").LastWriteTime=$t }
++                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : InvalidOperation: (:) [], RuntimeException
+    + FullyQualifiedErrorId : PropertyNotFound
+ 
+Exception calling "WriteAllBytes" with "2" argument(s): "Could not find a part 
+of the path 'E:\aam_lab\e3\src\decoy\x2.bin'."
+At C:\aam_lab\scripts\e3.ps1:9 char:99
++ ... tBytes($b); [IO.File]::WriteAllBytes("$src\decoy\x$k.bin",$b); (Get-I ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [], MethodInvocationException
+    + FullyQualifiedErrorId : DirectoryNotFoundException
+ 
+Get-Item : Cannot find path 'E:\aam_lab\e3\src\decoy\x2.bin' because it does 
+not exist.
+At C:\aam_lab\scripts\e3.ps1:9 char:151
++ ... ytes("$src\decoy\x$k.bin",$b); (Get-Item "$src\decoy\x$k.bin").LastWr ...
++                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (E:\aam_lab\e3\src\decoy\x2.bin: 
+   String) [Get-Item], ItemNotFoundException
+    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.GetIt 
+   emCommand
+ 
+The property 'LastWriteTime' cannot be found on this object. Verify that the 
+property exists and can be set.
+At C:\aam_lab\scripts\e3.ps1:9 char:150
++ ... ecoy\x$k.bin",$b); (Get-Item "$src\decoy\x$k.bin").LastWriteTime=$t }
++                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : InvalidOperation: (:) [], RuntimeException
+    + FullyQualifiedErrorId : PropertyNotFound
+ 
+first backup exit=0 secs=169.9
+Remove-Item : Cannot find path 'E:\aam_lab\e3\src\decoy\x0.bin' because it 
+does not exist.
+At C:\aam_lab\scripts\e3.ps1:16 char:26
++ for($k=0;$k -lt 3;$k++){ Remove-Item "$src\decoy\x$k.bin"; $b=New-Obj ...
++                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (E:\aam_lab\e3\src\decoy\x0.bin: 
+   String) [Remove-Item], ItemNotFoundException
+    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.Remov 
+   eItemCommand
+ 
+Exception calling "WriteAllBytes" with "2" argument(s): "Could not find a part 
+of the path 'E:\aam_lab\e3\src\decoy\y0.bin'."
+At C:\aam_lab\scripts\e3.ps1:16 char:133
++ ... tBytes($b); [IO.File]::WriteAllBytes("$src\decoy\y$k.bin",$b); (Get-I ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [], MethodInvocationException
+    + FullyQualifiedErrorId : DirectoryNotFoundException
+ 
+Get-Item : Cannot find path 'E:\aam_lab\e3\src\decoy\y0.bin' because it does 
+not exist.
+At C:\aam_lab\scripts\e3.ps1:16 char:185
++ ... ytes("$src\decoy\y$k.bin",$b); (Get-Item "$src\decoy\y$k.bin").LastWr ...
++                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (E:\aam_lab\e3\src\decoy\y0.bin: 
+   String) [Get-Item], ItemNotFoundException
+    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.GetIt 
+   emCommand
+ 
+The property 'LastWriteTime' cannot be found on this object. Verify that the 
+property exists and can be set.
+At C:\aam_lab\scripts\e3.ps1:16 char:184
++ ... ecoy\y$k.bin",$b); (Get-Item "$src\decoy\y$k.bin").LastWriteTime=$t }
++                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : InvalidOperation: (:) [], RuntimeException
+    + FullyQualifiedErrorId : PropertyNotFound
+ 
+Remove-Item : Cannot find path 'E:\aam_lab\e3\src\decoy\x1.bin' because it 
+does not exist.
+At C:\aam_lab\scripts\e3.ps1:16 char:26
++ for($k=0;$k -lt 3;$k++){ Remove-Item "$src\decoy\x$k.bin"; $b=New-Obj ...
++                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (E:\aam_lab\e3\src\decoy\x1.bin: 
+   String) [Remove-Item], ItemNotFoundException
+    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.Remov 
+   eItemCommand
+ 
+Exception calling "WriteAllBytes" with "2" argument(s): "Could not find a part 
+of the path 'E:\aam_lab\e3\src\decoy\y1.bin'."
+At C:\aam_lab\scripts\e3.ps1:16 char:133
++ ... tBytes($b); [IO.File]::WriteAllBytes("$src\decoy\y$k.bin",$b); (Get-I ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [], MethodInvocationException
+    + FullyQualifiedErrorId : DirectoryNotFoundException
+ 
+Get-Item : Cannot find path 'E:\aam_lab\e3\src\decoy\y1.bin' because it does 
+not exist.
+At C:\aam_lab\scripts\e3.ps1:16 char:185
++ ... ytes("$src\decoy\y$k.bin",$b); (Get-Item "$src\decoy\y$k.bin").LastWr ...
++                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (E:\aam_lab\e3\src\decoy\y1.bin: 
+   String) [Get-Item], ItemNotFoundException
+    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.GetIt 
+   emCommand
+ 
+The property 'LastWriteTime' cannot be found on this object. Verify that the 
+property exists and can be set.
+At C:\aam_lab\scripts\e3.ps1:16 char:184
++ ... ecoy\y$k.bin",$b); (Get-Item "$src\decoy\y$k.bin").LastWriteTime=$t }
++                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : InvalidOperation: (:) [], RuntimeException
+    + FullyQualifiedErrorId : PropertyNotFound
+ 
+Remove-Item : Cannot find path 'E:\aam_lab\e3\src\decoy\x2.bin' because it 
+does not exist.
+At C:\aam_lab\scripts\e3.ps1:16 char:26
++ for($k=0;$k -lt 3;$k++){ Remove-Item "$src\decoy\x$k.bin"; $b=New-Obj ...
++                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (E:\aam_lab\e3\src\decoy\x2.bin: 
+   String) [Remove-Item], ItemNotFoundException
+    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.Remov 
+   eItemCommand
+ 
+Exception calling "WriteAllBytes" with "2" argument(s): "Could not find a part 
+of the path 'E:\aam_lab\e3\src\decoy\y2.bin'."
+At C:\aam_lab\scripts\e3.ps1:16 char:133
++ ... tBytes($b); [IO.File]::WriteAllBytes("$src\decoy\y$k.bin",$b); (Get-I ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [], MethodInvocationException
+    + FullyQualifiedErrorId : DirectoryNotFoundException
+ 
+Get-Item : Cannot find path 'E:\aam_lab\e3\src\decoy\y2.bin' because it does 
+not exist.
+At C:\aam_lab\scripts\e3.ps1:16 char:185
++ ... ytes("$src\decoy\y$k.bin",$b); (Get-Item "$src\decoy\y$k.bin").LastWr ...
++                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (E:\aam_lab\e3\src\decoy\y2.bin: 
+   String) [Get-Item], ItemNotFoundException
+    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.GetIt 
+   emCommand
+ 
+The property 'LastWriteTime' cannot be found on this object. Verify that the 
+property exists and can be set.
+At C:\aam_lab\scripts\e3.ps1:16 char:184
++ ... ecoy\y$k.bin",$b); (Get-Item "$src\decoy\y$k.bin").LastWriteTime=$t }
++                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : InvalidOperation: (:) [], RuntimeException
+    + FullyQualifiedErrorId : PropertyNotFound
+ 
+=== E3 variant track=hash [19:18:48]
+exit=0 secs=119.7 processReadMB=8000 processWriteMB=0  Moved (server-side)=200  Renamed=200  movedBeforeFirstCopied=-1
+  _versions files=0 bytesMB=0
+  full check exit=0  2026/12/03 19:26:24 NOTICE: Local file system at //?/UNC/localhost/aam_lab$/e3/w/FY26-27: 1200 matching files
+  (diff lines: 0)
+=== E3 variant track=modtime [19:26:24]
+exit=0 secs=0.3 processReadMB=0 processWriteMB=0  Moved (server-side)=200  Renamed=200  movedBeforeFirstCopied=-1
+  _versions files=0 bytesMB=0
+  full check exit=0  2026/12/03 19:32:28 NOTICE: Local file system at //?/UNC/localhost/aam_lab$/e3/w/FY26-27: 1200 matching files
+  (diff lines: 0)
+=== E3 variant track=modtime,leaf [19:32:28]
+exit=0 secs=124.9 processReadMB=4000 processWriteMB=4000  Copied=200  Moved (server-side)=200  Moved into backup dir=200  movedBeforeFirstCopied=0
+  _versions files=200 bytesMB=4000
+  full check exit=0  2026/12/03 19:40:04 NOTICE: Local file system at //?/UNC/localhost/aam_lab$/e3/w/FY26-27: 1200 matching files
+  (diff lines: 0)
+=== E3 variant track=none [19:40:04]
+exit=0 secs=100.4 processReadMB=4000 processWriteMB=4000  Copied=200  Moved (server-side)=200  Moved into backup dir=200  movedBeforeFirstCopied=0
+  _versions files=200 bytesMB=4000
+  full check exit=0  2026/12/03 19:47:06 NOTICE: Local file system at //?/UNC/localhost/aam_lab$/e3/w/FY26-27: 1200 matching files
+  (diff lines: 0)
+ALL DONE

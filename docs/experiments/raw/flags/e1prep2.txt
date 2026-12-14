@@ -1,0 +1,5 @@
+FIRST FULL BACKUP exit=0 secs=904.3  Copied=30006  movedBeforeFirstCopied=0
+[18:30:38] day-2 changes
+changed=12006 (12000 small + 6 big) deleted=300 renamed=100
+E: free GB 187
+F: free GB 187

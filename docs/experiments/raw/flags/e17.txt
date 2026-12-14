@@ -1,0 +1,65 @@
+source ACLs:
+  denyEveryone.txt : E:\aam_lab\e17\src\denyEveryone.txt Everyone:(DENY)(R) | BUILTIN\Administrators:(I)(F) | NT AUTHORITY\SYSTEM:(I)(F) | BUILTIN\Users:(I)(RX)
+  denySystem.txt : E:\aam_lab\e17\src\denySystem.txt NT AUTHORITY\SYSTEM:(DENY)(R) | BUILTIN\Administrators:(I)(F) | NT AUTHORITY\SYSTEM:(I)(F) | BUILTIN\Users:(I)(RX)
+  onlyUser.txt : E:\aam_lab\e17\src\onlyUser.txt <local lab user>:(R) | Successfully processed 1 files; Failed processing 0 files
+  denylist : E:\aam_lab\e17\src\denylist Everyone:(DENY)(S,RD) | NT AUTHORITY\SYSTEM:(F) | BUILTIN\Administrators:(I)(OI)(CI)(F) | NT AUTHORITY\SYSTEM:(I)(OI)(CI)(F)
+=== (a) BASELINE, live drive. whoami=nt authority\system
+SeBackupPrivilege                         Back up files and directories                                      Disabled
+SeRestorePrivilege                        Restore files and directories                                      Disabled
+--- [a_live] priv state of this process: SeBackupPrivilege | Back up files and directories | Disabled ;; SeRestorePrivilege | Restore files and directories | Disabled
+    rclone exit=1 secs=5.1 Copied=1  ERR=7  movedBeforeFirstCopied=0
+    ERR [denylist] failed to open directory \"denylist\": open \\\\?\\E:\\aam_lab\\e17\\src\\denylist: Access is denied.
+    ERR [denyEveryone.txt] Failed to copy: failed to open source object: Access is denied.
+    ERR [onlyUser.txt] Failed to copy: failed to open source object: Access is denied.
+    ERR [denySystem.txt] Failed to copy: failed to open source object: Access is denied.
+    ERR [Local file system at //?/UNC/localhost/aam_lab$/e17/a/FY26-27] not deleting files as there were IO errors
+    ERR [Local file system at //?/UNC/localhost/aam_lab$/e17/a/FY26-27] not deleting directories as there were IO errors
+    ERR [] Attempt 1/1 failed with 4 errors and: failed to open source object: Access is denied.
+    ordinary.txt : COPIED content_equal=True dest ACL: F:\aam_lab\e17\a\FY26-27\ordinary.txt BUILTIN\Administrators:(I)(F) | NT AUTHORITY\SYSTEM:(I)(F) | BUILTIN\Users:(I)(RX)
+    denyEveryone.txt : NOT copied
+    denySystem.txt : NOT copied
+    onlyUser.txt : NOT copied
+    denylist\inner1.txt : NOT copied
+    denylist\inner2.txt : NOT copied
+=== (b) SeBackupPrivilege + SeRestorePrivilege ENABLED in this process, live drive
+AdjustTokenPrivileges SeBackupPrivilege ok=True lasterr=0
+AdjustTokenPrivileges SeRestorePrivilege ok=True lasterr=0
+SeBackupPrivilege                         Back up files and directories                                      Enabled 
+SeRestorePrivilege                        Restore files and directories                                      Enabled 
+--- [b_live_priv] priv state of this process: SeBackupPrivilege | Back up files and directories | Enabled  ;; SeRestorePrivilege | Restore files and directories | Enabled 
+    rclone exit=0 secs=0.1 Copied=6  movedBeforeFirstCopied=0
+    ordinary.txt : COPIED content_equal=True dest ACL: F:\aam_lab\e17\b\FY26-27\ordinary.txt BUILTIN\Administrators:(I)(F) | NT AUTHORITY\SYSTEM:(I)(F) | BUILTIN\Users:(I)(RX)
+    denyEveryone.txt : COPIED content_equal=True dest ACL: F:\aam_lab\e17\b\FY26-27\denyEveryone.txt BUILTIN\Administrators:(I)(F) | NT AUTHORITY\SYSTEM:(I)(F) | BUILTIN\Users:(I)(RX)
+    denySystem.txt : COPIED content_equal=True dest ACL: F:\aam_lab\e17\b\FY26-27\denySystem.txt BUILTIN\Administrators:(I)(F) | NT AUTHORITY\SYSTEM:(I)(F) | BUILTIN\Users:(I)(RX)
+    onlyUser.txt : COPIED content_equal=True dest ACL: F:\aam_lab\e17\b\FY26-27\onlyUser.txt BUILTIN\Administrators:(I)(F) | NT AUTHORITY\SYSTEM:(I)(F) | BUILTIN\Users:(I)(RX)
+    denylist\inner1.txt : COPIED content_equal=True dest ACL: F:\aam_lab\e17\b\FY26-27\denylist\inner1.txt BUILTIN\Administrators:(I)(F) | NT AUTHORITY\SYSTEM:(I)(F) | BUILTIN\Users:(I)(RX)
+    denylist\inner2.txt : COPIED content_equal=True dest ACL: F:\aam_lab\e17\b\FY26-27\denylist\inner2.txt BUILTIN\Administrators:(I)(F) | NT AUTHORITY\SYSTEM:(I)(F) | BUILTIN\Users:(I)(RX)
+--- [b_live_priv_localdst] priv state of this process: SeBackupPrivilege | Back up files and directories | Enabled  ;; SeRestorePrivilege | Restore files and directories | Enabled 
+    rclone exit=0 secs=0.2 Copied=6  movedBeforeFirstCopied=0
+    ordinary.txt : COPIED content_equal=True dest ACL: F:\aam_lab\e17\b2\FY26-27\ordinary.txt BUILTIN\Administrators:(I)(F) | NT AUTHORITY\SYSTEM:(I)(F) | BUILTIN\Users:(I)(RX)
+    denyEveryone.txt : COPIED content_equal=True dest ACL: F:\aam_lab\e17\b2\FY26-27\denyEveryone.txt BUILTIN\Administrators:(I)(F) | NT AUTHORITY\SYSTEM:(I)(F) | BUILTIN\Users:(I)(RX)
+    denySystem.txt : COPIED content_equal=True dest ACL: F:\aam_lab\e17\b2\FY26-27\denySystem.txt BUILTIN\Administrators:(I)(F) | NT AUTHORITY\SYSTEM:(I)(F) | BUILTIN\Users:(I)(RX)
+    onlyUser.txt : COPIED content_equal=True dest ACL: F:\aam_lab\e17\b2\FY26-27\onlyUser.txt BUILTIN\Administrators:(I)(F) | NT AUTHORITY\SYSTEM:(I)(F) | BUILTIN\Users:(I)(RX)
+    denylist\inner1.txt : COPIED content_equal=True dest ACL: F:\aam_lab\e17\b2\FY26-27\denylist\inner1.txt BUILTIN\Administrators:(I)(F) | NT AUTHORITY\SYSTEM:(I)(F) | BUILTIN\Users:(I)(RX)
+    denylist\inner2.txt : COPIED content_equal=True dest ACL: F:\aam_lab\e17\b2\FY26-27\denylist\inner2.txt BUILTIN\Administrators:(I)(F) | NT AUTHORITY\SYSTEM:(I)(F) | BUILTIN\Users:(I)(RX)
+=== (c) same with privilege, from a VSS snapshot of E:
+snapshot {AB66E4AE-504A-4BBB-BBE2-A0573B643A0D} \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy92
+--- [c_snap_priv] priv state of this process: SeBackupPrivilege | Back up files and directories | Enabled  ;; SeRestorePrivilege | Restore files and directories | Enabled 
+    rclone exit=0 secs=0.1 Copied=6  movedBeforeFirstCopied=0
+    ordinary.txt : COPIED content_equal=True dest ACL: F:\aam_lab\e17\c\FY26-27\ordinary.txt BUILTIN\Administrators:(I)(F) | NT AUTHORITY\SYSTEM:(I)(F) | BUILTIN\Users:(I)(RX)
+    denyEveryone.txt : COPIED content_equal=True dest ACL: F:\aam_lab\e17\c\FY26-27\denyEveryone.txt BUILTIN\Administrators:(I)(F) | NT AUTHORITY\SYSTEM:(I)(F) | BUILTIN\Users:(I)(RX)
+    denySystem.txt : COPIED content_equal=True dest ACL: F:\aam_lab\e17\c\FY26-27\denySystem.txt BUILTIN\Administrators:(I)(F) | NT AUTHORITY\SYSTEM:(I)(F) | BUILTIN\Users:(I)(RX)
+    onlyUser.txt : COPIED content_equal=True dest ACL: F:\aam_lab\e17\c\FY26-27\onlyUser.txt BUILTIN\Administrators:(I)(F) | NT AUTHORITY\SYSTEM:(I)(F) | BUILTIN\Users:(I)(RX)
+    denylist\inner1.txt : COPIED content_equal=True dest ACL: F:\aam_lab\e17\c\FY26-27\denylist\inner1.txt BUILTIN\Administrators:(I)(F) | NT AUTHORITY\SYSTEM:(I)(F) | BUILTIN\Users:(I)(RX)
+    denylist\inner2.txt : COPIED content_equal=True dest ACL: F:\aam_lab\e17\c\FY26-27\denylist\inner2.txt BUILTIN\Administrators:(I)(F) | NT AUTHORITY\SYSTEM:(I)(F) | BUILTIN\Users:(I)(RX)
+deleted snapshot {AB66E4AE-504A-4BBB-BBE2-A0573B643A0D}
+=== (c0) snapshot WITHOUT enabled privilege cannot be tested in this process (already enabled); see (a) for the baseline on the live drive
+=== (d) destination folder whose ACL denies write to SYSTEM (SeRestore + SeBackup enabled)
+--- [d_share] dest folder ACL: F:\aam_lab\e17\d_share\FY26-27 NT AUTHORITY\SYSTEM:(OI)(CI)(DENY)(S,WD,AD,DC,WA) | NT AUTHORITY\SYSTEM:(F) | BUILTIN\Administrators:(I)(OI)(CI)(F) | NT AUTHORITY\SYSTEM:(I)(OI)(CI)(F)
+    exit=0 Copied=1  movedBeforeFirstCopied=0
+    ordinary.txt at dest: True
+--- [d_local] dest folder ACL: F:\aam_lab\e17\d_local\FY26-27 NT AUTHORITY\SYSTEM:(OI)(CI)(DENY)(S,WD,AD,DC,WA) | NT AUTHORITY\SYSTEM:(F) | BUILTIN\Administrators:(I)(OI)(CI)(F) | NT AUTHORITY\SYSTEM:(I)(OI)(CI)(F)
+    exit=0 Copied=1  movedBeforeFirstCopied=0
+    ordinary.txt at dest: True
+ACL reset done; user <labuser> removed: True
+ALL DONE

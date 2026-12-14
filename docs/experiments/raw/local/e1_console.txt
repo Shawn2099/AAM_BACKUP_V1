@@ -1,0 +1,356 @@
+##### E1 main case: source-read errors, retries 1
+  exit=1 secs=30.24
+  error lines:
+    [error] object='shut' objectType='string' source='local/local.go:698'
+        msg: failed to open directory "shut": open \\?\C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e1\main\src\shut: Access is denied.
+    [error] object='??????/?????? [2].txt' objectType='*local.Object' source='operations/copy.go:354'
+        msg: Failed to copy: failed to open source object: The process cannot access the file because it is being used by another process.
+    [error] object='work/denied.txt' objectType='*local.Object' source='operations/copy.go:354'
+        msg: Failed to copy: failed to open source object: Access is denied.
+    [error] object='work/locked excl.txt' objectType='*local.Object' source='operations/copy.go:354'
+        msg: Failed to copy: failed to open source object: The process cannot access the file because it is being used by another process.
+    [error] object='work/range.dat' objectType='*local.Object' source='operations/copy.go:354'
+        msg: Failed to copy: read \\?\C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e1\main\src\work\range.dat: The process cannot access the file because another process has locked a portion of the file.
+    [error] object='Local file system at //?/C:/Users/malliath/AppData/Local/Temp/claude/375bbbc63af10e62/c20f8171-b6b5-48bd-b5ed-7db6258e4edc/scratchpad/rclone_lab/e1/main/nas/FY26-27' objectType='*local.Fs' source='sync/sync.go:851'
+        msg: not deleting files as there were IO errors
+    [error] object='Local file system at //?/C:/Users/malliath/AppData/Local/Temp/claude/375bbbc63af10e62/c20f8171-b6b5-48bd-b5ed-7db6258e4edc/scratchpad/rclone_lab/e1/main/nas/FY26-27' objectType='*local.Fs' source='sync/sync.go:865'
+        msg: not deleting directories as there were IO errors
+    [error] object='' objectType='' source='cmd/cmd.go:283'
+        msg: Attempt 1/1 failed with 5 errors and: read \\?\C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e1\main\src\work\range.dat: The process cannot access the file because another process has locked a portion of the file.
+  final stats:
+{"bytes":42,"checks":18,"deletedDirs":0,"deletes":0,"elapsedTime":30.043156,"errors":5,"eta":null,"fatalError":false,"lastError":"read \\\\?\\C:\\Users\\malliath\\AppData\\Local\\Temp\\claude\\375bbbc63af10e62\\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\\scratchpad\\rclone_lab\\e1\\main\\src\\work\\range.dat: The process cannot access the file because another process has locked a portion of the file.","listed":31,"renames":7,"retryError":true,"serverSideCopies":0,"serverSideCopyBytes":0,"serverSideMoveBytes":14,"serverSideMoves":7,"speed":0,"totalBytes":42,"totalChecks":18,"totalTransfers":4,"transferTime":0.0255721,"transfers":4,"updatedDirs":3}
+  main:
+    deleted.txt = v1
+    dst\del.txt = v1
+    dst\over.txt = version two
+    new.txt = brand new
+    plain.txt = version two
+    shut\inside.txt = v1
+    shut\sub\deep.txt = v1
+    shut\will_be_deleted.txt = v1
+    unchanged.txt = v1
+    work\a[1] {x,y}.txt = version two
+  versions:
+    s1\dst\over.txt = v1
+    s1\plain.txt = v1
+    s1\work\a[1] {x,y}.txt = v1
+    s1\work\denied.txt = v1
+    s1\work\locked excl.txt = v1
+    s1\work\range.dat = v1
+    s1\??????\?????? [2].txt = v1
+  exclude list (5):
+    /shut/**
+    /??????/?????? \[2\].txt
+    /work/denied.txt
+    /work/locked excl.txt
+    /work/range.dat
+  RERUN
+  exit=0 secs=0.3
+  error lines:
+  final stats:
+{"bytes":0,"checks":9,"deletedDirs":0,"deletes":2,"elapsedTime":0.0191101,"errors":0,"eta":null,"fatalError":false,"listed":20,"renames":2,"retryError":false,"serverSideCopies":0,"serverSideCopyBytes":0,"serverSideMoveBytes":4,"serverSideMoves":2,"speed":0,"totalBytes":0,"totalChecks":9,"totalTransfers":0,"transferTime":0.0017984,"transfers":0,"updatedDirs":0}
+  main:
+    dst\over.txt = version two
+    new.txt = brand new
+    plain.txt = version two
+    shut\inside.txt = v1
+    shut\sub\deep.txt = v1
+    shut\will_be_deleted.txt = v1
+    unchanged.txt = v1
+    work\a[1] {x,y}.txt = version two
+  versions:
+    s1\deleted.txt = v1
+    s1\dst\del.txt = v1
+    s1\dst\over.txt = v1
+    s1\plain.txt = v1
+    s1\work\a[1] {x,y}.txt = v1
+    s1\work\denied.txt = v1
+    s1\work\locked excl.txt = v1
+    s1\work\range.dat = v1
+    s1\??????\?????? [2].txt = v1
+  -- released, next night
+  exit=0 secs=0.3
+  main:
+    dst\over.txt = version two
+    new.txt = brand new
+    plain.txt = version two
+    shut\inside.txt = version two
+    shut\sub\deep.txt = version two
+    unchanged.txt = v1
+    work\a[1] {x,y}.txt = version two
+    work\denied.txt = version two
+    work\locked excl.txt = version two
+    work\range.dat = version two
+    ??????\?????? [2].txt = version two
+  versions:
+    s1\deleted.txt = v1
+    s1\dst\del.txt = v1
+    s1\dst\over.txt = v1
+    s1\plain.txt = v1
+    s1\work\a[1] {x,y}.txt = v1
+    s1\work\denied.txt = v1
+    s1\work\locked excl.txt = v1
+    s1\work\range.dat = v1
+    s1\??????\?????? [2].txt = v1
+    s2\shut\inside.txt = v1
+    s2\shut\sub\deep.txt = v1
+    s2\shut\will_be_deleted.txt = v1
+
+##### E1 retries 1 vs 3 (fresh identical fixtures)
+  retries=1
+  exit=1 secs=30.25
+  error lines (deduped, all attempts):
+    [error] object='shut' objectType='string' source='local/local.go:698'
+        msg: failed to open directory "shut": open \\?\C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e1\ret1\src\shut: Access is denied.
+    [error] object='work/denied.txt' objectType='*local.Object' source='operations/copy.go:354'
+        msg: Failed to copy: failed to open source object: Access is denied.
+    [error] object='work/locked excl.txt' objectType='*local.Object' source='operations/copy.go:354'
+        msg: Failed to copy: failed to open source object: The process cannot access the file because it is being used by another process.
+    [error] object='work/range.dat' objectType='*local.Object' source='operations/copy.go:354'
+        msg: Failed to copy: read \\?\C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e1\ret1\src\work\range.dat: The process cannot access the file because another process has locked a portion of the file.
+    [error] object='Local file system at //?/C:/Users/malliath/AppData/Local/Temp/claude/375bbbc63af10e62/c20f8171-b6b5-48bd-b5ed-7db6258e4edc/scratchpad/rclone_lab/e1/ret1/nas/FY26-27' objectType='*local.Fs' source='sync/sync.go:851'
+        msg: not deleting files as there were IO errors
+    [error] object='Local file system at //?/C:/Users/malliath/AppData/Local/Temp/claude/375bbbc63af10e62/c20f8171-b6b5-48bd-b5ed-7db6258e4edc/scratchpad/rclone_lab/e1/ret1/nas/FY26-27' objectType='*local.Fs' source='sync/sync.go:865'
+        msg: not deleting directories as there were IO errors
+    [error] object='' objectType='' source='cmd/cmd.go:283'
+        msg: Attempt 1/1 failed with 4 errors and: read \\?\C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e1\ret1\src\work\range.dat: The process cannot access the file because another process has locked a portion of the file.
+  number of error/warning lines: 7
+  final stats:
+{"bytes":53,"checks":18,"deletedDirs":0,"deletes":0,"elapsedTime":30.0654558,"errors":4,"eta":null,"fatalError":false,"lastError":"read \\\\?\\C:\\Users\\malliath\\AppData\\Local\\Temp\\claude\\375bbbc63af10e62\\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\\scratchpad\\rclone_lab\\e1\\ret1\\src\\work\\range.dat: The process cannot access the file because another process has locked a portion of the file.","listed":31,"renames":7,"retryError":true,"serverSideCopies":0,"serverSideCopyBytes":0,"serverSideMoveBytes":14,"serverSideMoves":7,"speed":0,"totalBytes":53,"totalChecks":18,"totalTransfers":5,"transferTime":0.0416199,"transfers":5,"updatedDirs":3}
+  main:
+    deleted.txt = v1
+    dst\del.txt = v1
+    dst\over.txt = version two
+    new.txt = brand new
+    plain.txt = version two
+    shut\inside.txt = v1
+    shut\sub\deep.txt = v1
+    shut\will_be_deleted.txt = v1
+    unchanged.txt = v1
+    work\a[1] {x,y}.txt = version two
+    ??????\?????? [2].txt = version two
+  versions:
+    s1\dst\over.txt = v1
+    s1\plain.txt = v1
+    s1\work\a[1] {x,y}.txt = v1
+    s1\work\denied.txt = v1
+    s1\work\locked excl.txt = v1
+    s1\work\range.dat = v1
+    s1\??????\?????? [2].txt = v1
+  retries=3
+  exit=1 secs=90.43
+  error lines (deduped, all attempts):
+    [error] object='shut' objectType='string' source='local/local.go:698'
+        msg: failed to open directory "shut": open \\?\C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e1\ret3\src\shut: Access is denied.
+    [error] object='work/denied.txt' objectType='*local.Object' source='operations/copy.go:354'
+        msg: Failed to copy: failed to open source object: Access is denied.
+    [error] object='work/locked excl.txt' objectType='*local.Object' source='operations/copy.go:354'
+        msg: Failed to copy: failed to open source object: The process cannot access the file because it is being used by another process.
+    [error] object='work/range.dat' objectType='*local.Object' source='operations/copy.go:354'
+        msg: Failed to copy: read \\?\C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e1\ret3\src\work\range.dat: The process cannot access the file because another process has locked a portion of the file.
+    [error] object='Local file system at //?/C:/Users/malliath/AppData/Local/Temp/claude/375bbbc63af10e62/c20f8171-b6b5-48bd-b5ed-7db6258e4edc/scratchpad/rclone_lab/e1/ret3/nas/FY26-27' objectType='*local.Fs' source='sync/sync.go:851'
+        msg: not deleting files as there were IO errors
+    [error] object='Local file system at //?/C:/Users/malliath/AppData/Local/Temp/claude/375bbbc63af10e62/c20f8171-b6b5-48bd-b5ed-7db6258e4edc/scratchpad/rclone_lab/e1/ret3/nas/FY26-27' objectType='*local.Fs' source='sync/sync.go:865'
+        msg: not deleting directories as there were IO errors
+    [error] object='' objectType='' source='cmd/cmd.go:283'
+        msg: Attempt 1/3 failed with 4 errors and: read \\?\C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e1\ret3\src\work\range.dat: The process cannot access the file because another process has locked a portion of the file.
+  number of error/warning lines: 21
+  final stats:
+{"bytes":53,"checks":30,"deletedDirs":0,"deletes":0,"elapsedTime":90.0513679,"errors":4,"eta":null,"fatalError":false,"lastError":"read \\\\?\\C:\\Users\\malliath\\AppData\\Local\\Temp\\claude\\375bbbc63af10e62\\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\\scratchpad\\rclone_lab\\e1\\ret3\\src\\work\\range.dat: The process cannot access the file because another process has locked a portion of the file.","listed":89,"renames":7,"retryError":true,"serverSideCopies":0,"serverSideCopyBytes":0,"serverSideMoveBytes":14,"serverSideMoves":7,"speed":0,"totalBytes":53,"totalChecks":30,"totalTransfers":5,"transferTime":0.0416919,"transfers":5,"updatedDirs":3}
+  main:
+    deleted.txt = v1
+    dst\del.txt = v1
+    dst\over.txt = version two
+    new.txt = brand new
+    plain.txt = version two
+    shut\inside.txt = v1
+    shut\sub\deep.txt = v1
+    shut\will_be_deleted.txt = v1
+    unchanged.txt = v1
+    work\a[1] {x,y}.txt = version two
+    ??????\?????? [2].txt = version two
+  versions:
+    s1\dst\over.txt = v1
+    s1\plain.txt = v1
+    s1\work\a[1] {x,y}.txt = v1
+    s1\work\denied.txt = v1
+    s1\work\locked excl.txt = v1
+    s1\work\range.dat = v1
+    s1\??????\?????? [2].txt = v1
+
+##### E1 negatives (must NOT trigger a rerun)
+  (a) destination files over.txt and del.txt held open (excl)
+  exit=1 secs=30.24
+    [error] object='dst/over.txt' objectType='*local.Object' source='operations/copy.go:354'
+        msg: Failed to copy: failed to open source object: The process cannot access the file because it is being used by another process.
+    [error] object='dst/over.txt' objectType='*local.Object' source='operations/operations.go:525'
+        msg: Not deleting source as copy failed: failed to open source object: The process cannot access the file because it is being used by another process.
+    [error] object='Local file system at //?/C:/Users/malliath/AppData/Local/Temp/claude/375bbbc63af10e62/c20f8171-b6b5-48bd-b5ed-7db6258e4edc/scratchpad/rclone_lab/e1/negAexcl/nas/FY26-27' objectType='*local.Fs' source='sync/sync.go:851'
+        msg: not deleting files as there were IO errors
+    [error] object='Local file system at //?/C:/Users/malliath/AppData/Local/Temp/claude/375bbbc63af10e62/c20f8171-b6b5-48bd-b5ed-7db6258e4edc/scratchpad/rclone_lab/e1/negAexcl/nas/FY26-27' objectType='*local.Fs' source='sync/sync.go:865'
+        msg: not deleting directories as there were IO errors
+    [error] object='' objectType='' source='cmd/cmd.go:283'
+        msg: Attempt 1/1 failed with 1 errors and: failed to open source object: The process cannot access the file because it is being used by another process.
+  main:
+    deleted.txt = v1
+    dst\del.txt = <unreadable>
+    dst\over.txt = <unreadable>
+    new.txt = brand new
+    plain.txt = version two
+    shut\inside.txt = version two
+    shut\sub\deep.txt = version two
+    shut\will_be_deleted.txt = v1
+    unchanged.txt = v1
+    work\a[1] {x,y}.txt = version two
+    work\denied.txt = version two
+    work\locked excl.txt = version two
+    work\range.dat = version two
+    ??????\?????? [2].txt = version two
+  versions:
+    s1\plain.txt = v1
+    s1\shut\inside.txt = v1
+    s1\shut\sub\deep.txt = v1
+    s1\work\a[1] {x,y}.txt = v1
+    s1\work\denied.txt = v1
+    s1\work\locked excl.txt = v1
+    s1\work\range.dat = v1
+    s1\??????\?????? [2].txt = v1
+  (a) destination files over.txt and del.txt held open (shareR)
+  exit=1 secs=31.22
+    [error] object='dst/over.txt' objectType='*local.Object' source='operations/operations.go:587'
+        msg: Couldn't delete: remove \\?\C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e1\negAshareR\nas\FY26-27\dst\over.txt: The process cannot access the file because it is being used by another process.
+    [error] object='Local file system at //?/C:/Users/malliath/AppData/Local/Temp/claude/375bbbc63af10e62/c20f8171-b6b5-48bd-b5ed-7db6258e4edc/scratchpad/rclone_lab/e1/negAshareR/nas/FY26-27' objectType='*local.Fs' source='sync/sync.go:851'
+        msg: not deleting files as there were IO errors
+    [error] object='Local file system at //?/C:/Users/malliath/AppData/Local/Temp/claude/375bbbc63af10e62/c20f8171-b6b5-48bd-b5ed-7db6258e4edc/scratchpad/rclone_lab/e1/negAshareR/nas/FY26-27' objectType='*local.Fs' source='sync/sync.go:865'
+        msg: not deleting directories as there were IO errors
+    [error] object='' objectType='' source='cmd/cmd.go:283'
+        msg: Attempt 1/1 failed with 1 errors and: remove \\?\C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e1\negAshareR\nas\FY26-27\dst\over.txt: The process cannot access the file because it is being used by another process.
+  main:
+    deleted.txt = v1
+    dst\del.txt = v1
+    dst\over.txt = v1
+    new.txt = brand new
+    plain.txt = version two
+    shut\inside.txt = version two
+    shut\sub\deep.txt = version two
+    shut\will_be_deleted.txt = v1
+    unchanged.txt = v1
+    work\a[1] {x,y}.txt = version two
+    work\denied.txt = version two
+    work\locked excl.txt = version two
+    work\range.dat = version two
+    ??????\?????? [2].txt = version two
+  versions:
+    s1\dst\over.txt = v1
+    s1\plain.txt = v1
+    s1\shut\inside.txt = v1
+    s1\shut\sub\deep.txt = v1
+    s1\work\a[1] {x,y}.txt = v1
+    s1\work\denied.txt = v1
+    s1\work\locked excl.txt = v1
+    s1\work\range.dat = v1
+    s1\??????\?????? [2].txt = v1
+  (b) _versions denies file and folder creation
+  exit=1 secs=30.18
+    [error] object='plain.txt' objectType='*local.Object' source='operations/operations.go:511'
+        msg: Couldn't move: mkdir \\?\C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e1\negB\nas\_versions\s1: Access is denied.
+    [error] object='dst/over.txt' objectType='*local.Object' source='operations/operations.go:511'
+        msg: Couldn't move: mkdir \\?\C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e1\negB\nas\_versions\s1: Access is denied.
+    [error] object='shut/inside.txt' objectType='*local.Object' source='operations/operations.go:511'
+        msg: Couldn't move: mkdir \\?\C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e1\negB\nas\_versions\s1: Access is denied.
+    [error] object='work/a[1] {x,y}.txt' objectType='*local.Object' source='operations/operations.go:511'
+        msg: Couldn't move: mkdir \\?\C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e1\negB\nas\_versions\s1: Access is denied.
+    [error] object='work/denied.txt' objectType='*local.Object' source='operations/operations.go:511'
+        msg: Couldn't move: mkdir \\?\C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e1\negB\nas\_versions\s1: Access is denied.
+    [error] object='work/locked excl.txt' objectType='*local.Object' source='operations/operations.go:511'
+        msg: Couldn't move: mkdir \\?\C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e1\negB\nas\_versions\s1: Access is denied.
+    [error] object='work/range.dat' objectType='*local.Object' source='operations/operations.go:511'
+        msg: Couldn't move: mkdir \\?\C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e1\negB\nas\_versions\s1: Access is denied.
+    [error] object='??????/?????? [2].txt' objectType='*local.Object' source='operations/operations.go:511'
+        msg: Couldn't move: mkdir \\?\C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e1\negB\nas\_versions\s1: Access is denied.
+    [error] object='shut/sub/deep.txt' objectType='*local.Object' source='operations/operations.go:511'
+        msg: Couldn't move: mkdir \\?\C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e1\negB\nas\_versions\s1: Access is denied.
+    [error] object='Local file system at //?/C:/Users/malliath/AppData/Local/Temp/claude/375bbbc63af10e62/c20f8171-b6b5-48bd-b5ed-7db6258e4edc/scratchpad/rclone_lab/e1/negB/nas/FY26-27' objectType='*local.Fs' source='sync/sync.go:851'
+        msg: not deleting files as there were IO errors
+    [error] object='Local file system at //?/C:/Users/malliath/AppData/Local/Temp/claude/375bbbc63af10e62/c20f8171-b6b5-48bd-b5ed-7db6258e4edc/scratchpad/rclone_lab/e1/negB/nas/FY26-27' objectType='*local.Fs' source='sync/sync.go:865'
+        msg: not deleting directories as there were IO errors
+    [error] object='' objectType='' source='cmd/cmd.go:283'
+        msg: Attempt 1/1 failed with 9 errors and: mkdir \\?\C:\Users\malliath\AppData\Local\Temp\claude\375bbbc63af10e62\c20f8171-b6b5-48bd-b5ed-7db6258e4edc\scratchpad\rclone_lab\e1\negB\nas\_versions\s1: Access is denied.
+  main:
+    deleted.txt = v1
+    dst\del.txt = v1
+    dst\over.txt = v1
+    new.txt = brand new
+    plain.txt = v1
+    shut\inside.txt = v1
+    shut\sub\deep.txt = v1
+    shut\will_be_deleted.txt = v1
+    unchanged.txt = v1
+    work\a[1] {x,y}.txt = v1
+    work\denied.txt = v1
+    work\locked excl.txt = v1
+    work\range.dat = v1
+    ??????\?????? [2].txt = v1
+  versions:
+  (c) source root missing
+  exit=3 secs=30.2
+    [error] object='Local file system at //?/C:/Users/malliath/AppData/Local/Temp/claude/375bbbc63af10e62/c20f8171-b6b5-48bd-b5ed-7db6258e4edc/scratchpad/rclone_lab/e1/negC/nosuchsource' objectType='*local.Fs' source='march/march.go:568'
+        msg: error reading source root directory: directory not found
+    [error] object='Local file system at //?/C:/Users/malliath/AppData/Local/Temp/claude/375bbbc63af10e62/c20f8171-b6b5-48bd-b5ed-7db6258e4edc/scratchpad/rclone_lab/e1/negC/nas/FY26-27' objectType='*local.Fs' source='sync/sync.go:851'
+        msg: not deleting files as there were IO errors
+    [error] object='Local file system at //?/C:/Users/malliath/AppData/Local/Temp/claude/375bbbc63af10e62/c20f8171-b6b5-48bd-b5ed-7db6258e4edc/scratchpad/rclone_lab/e1/negC/nas/FY26-27' objectType='*local.Fs' source='sync/sync.go:865'
+        msg: not deleting directories as there were IO errors
+    [error] object='' objectType='' source='cmd/cmd.go:283'
+        msg: Attempt 1/1 failed with 1 errors and: directory not found
+  main:
+    deleted.txt = v1
+    dst\del.txt = v1
+    dst\over.txt = v1
+    plain.txt = v1
+    shut\inside.txt = v1
+    shut\sub\deep.txt = v1
+    shut\will_be_deleted.txt = v1
+    unchanged.txt = v1
+    work\a[1] {x,y}.txt = v1
+    work\denied.txt = v1
+    work\locked excl.txt = v1
+    work\range.dat = v1
+    ??????\?????? [2].txt = v1
+  versions:
+  (d) main folder denies file/folder creation (top level)
+  exit=1 secs=30.21
+    [error] object='toplevel.txt' objectType='*local.Object' source='operations/copy.go:354'
+        msg: Failed to copy: The system cannot find the file specified.
+    [error] object='newtop.txt' objectType='*local.Object' source='operations/copy.go:354'
+        msg: Failed to copy: The system cannot find the file specified.
+    [error] object='Local file system at //?/C:/Users/malliath/AppData/Local/Temp/claude/375bbbc63af10e62/c20f8171-b6b5-48bd-b5ed-7db6258e4edc/scratchpad/rclone_lab/e1/negD/nas/FY26-27' objectType='*local.Fs' source='sync/sync.go:851'
+        msg: not deleting files as there were IO errors
+    [error] object='Local file system at //?/C:/Users/malliath/AppData/Local/Temp/claude/375bbbc63af10e62/c20f8171-b6b5-48bd-b5ed-7db6258e4edc/scratchpad/rclone_lab/e1/negD/nas/FY26-27' objectType='*local.Fs' source='sync/sync.go:865'
+        msg: not deleting directories as there were IO errors
+    [error] object='' objectType='' source='cmd/cmd.go:283'
+        msg: Attempt 1/1 failed with 2 errors and: The system cannot find the file specified.
+  main:
+    dst\over.txt = version two
+    new.txt = brand new
+    plain.txt = version two
+    shut\inside.txt = version two
+    shut\sub\deep.txt = version two
+    unchanged.txt = v1
+    work\a[1] {x,y}.txt = version two
+    work\denied.txt = version two
+    work\locked excl.txt = version two
+    work\range.dat = version two
+    ??????\?????? [2].txt = version two
+  versions:
+    s0b\dst\del.txt = v1
+    s0b\dst\over.txt = v1
+    s0b\plain.txt = v1
+    s0b\shut\inside.txt = v1
+    s0b\shut\sub\deep.txt = v1
+    s0b\shut\will_be_deleted.txt = v1
+    s0b\work\a[1] {x,y}.txt = v1
+    s0b\work\denied.txt = v1
+    s0b\work\locked excl.txt = v1
+    s0b\work\range.dat = v1
+    s0b\??????\?????? [2].txt = v1
+    s1\toplevel.txt = v1

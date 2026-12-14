@@ -1,0 +1,16 @@
+Before You Start
+
+Setup asks for the items below. You can press Next on a page to keep its default. Every answer can be changed later in Settings on the dashboard.
+
+You need:
+
+1. The source folder or drive to back up (for example E:\ or D:\Data).
+2. The Google Cloud Storage bucket name and the service-account key file (JSON) for the cloud copy.
+3. An email account that sends alerts and reports. For Gmail, make an app password first (Google account, Security, App passwords).
+4. The email addresses that get the alerts and the reports.
+5. A password for the Admin login of the dashboard (at least 10 characters). A User login is optional.
+6. If you use a NAS: its path (for example \\nas\share\backup), the user name and the password. For Wake-on-LAN also the MAC address and the broadcast address of the NAS.
+
+Setup also checks the main server (administrator rights, free disk space, the clock, the dashboard port, Volume Shadow Copy). Setup can test the cloud, the email, the NAS and the wake-up before it copies any file. A test that fails does not stop the install. A check of the main server that fails must be fixed first.
+
+All files that AAM Backup needs are in this one setup file. Setup does not download anything and does not need Python or any other program.

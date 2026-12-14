@@ -1,0 +1,8 @@
+﻿2026/12/04 04:19:35 NOTICE: big.bin.724ff0a7.aampartial: Removing partially written file on error: read \\?\<scratch>\mf\midfail\src\big.bin: The process cannot access the file because another process has locked a portion of the file.
+2026/12/04 04:19:35 ERROR : big.bin: Failed to copy: read \\?\<scratch>\mf\midfail\src\big.bin: The process cannot access the file because another process has locked a portion of the file.
+2026/12/04 04:19:35 ERROR : Local file system at //?/C:/Users/<user>/AppData/Local/Temp/claude/s/930964564994/scratchpad/mf/midfail/dst: not deleting files as there were IO errors
+2026/12/04 04:19:35 ERROR : Local file system at //?/C:/Users/<user>/AppData/Local/Temp/claude/s/930964564994/scratchpad/mf/midfail/dst: not deleting directories as there were IO errors
+2026/12/04 04:19:35 ERROR : Attempt 1/1 failed with 1 errors and: read \\?\<scratch>\mf\midfail\src\big.bin: The process cannot access the file because another process has locked a portion of the file.
+2026/12/04 04:19:35 NOTICE: Failed to sync: read \\?\<scratch>\mf\midfail\src\big.bin: The process cannot access the file because another process has locked a portion of the file.
+exit 1
+dst (empty means the partial was removed):

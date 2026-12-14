@@ -1,0 +1,126 @@
+diskpart exit=0
+diskpart exit=0
+T free=3045MB U free=2022MB
+##### S1 free space needed at creation (T: 3 GB volume)
+    write stopped at 3044 MB: There is not enough space on the disk.
+
+  free=0MB -> WMI create rv=6
+  free=20MB -> WMI create rv=6
+  free=100MB -> WMI create rv=6
+  free=250MB -> WMI create rv=0
+--- shadows: 1
+Shadow Copy Storage association
+   For volume: (T:)\\?\Volume{d4b3264c-0000-0000-0000-010000000000}\
+   Shadow Copy Storage volume: (T:)\\?\Volume{d4b3264c-0000-0000-0000-010000000000}\
+   Used Shadow Copy Storage space: 96.0 KB (0%)
+   Allocated Shadow Copy Storage space: 192 MB (6%)
+   Maximum Shadow Copy Storage space: 307 MB (10%)
+  free=320MB -> WMI create rv=0
+--- shadows: 1
+Shadow Copy Storage association
+   For volume: (T:)\\?\Volume{d4b3264c-0000-0000-0000-010000000000}\
+   Shadow Copy Storage volume: (T:)\\?\Volume{d4b3264c-0000-0000-0000-010000000000}\
+   Used Shadow Copy Storage space: 96.0 KB (0%)
+   Allocated Shadow Copy Storage space: 192 MB (6%)
+   Maximum Shadow Copy Storage space: 307 MB (10%)
+  free=700MB -> WMI create rv=0
+--- shadows: 1
+Shadow Copy Storage association
+   For volume: (T:)\\?\Volume{d4b3264c-0000-0000-0000-010000000000}\
+   Shadow Copy Storage volume: (T:)\\?\Volume{d4b3264c-0000-0000-0000-010000000000}\
+   Used Shadow Copy Storage space: 96.0 KB (0%)
+   Allocated Shadow Copy Storage space: 192 MB (6%)
+   Maximum Shadow Copy Storage space: 307 MB (10%)
+##### S2 explicit cap
+  add maxsize=100MB exit=2 :                    vssadmin Add ShadowStorage /For=C: /On=C: /MaxSize=20%
+  add maxsize=300MB exit=0 : Successfully added the shadow copy storage association
+  create rv=0
+--- shadows: 1
+Shadow Copy Storage association
+   For volume: (T:)\\?\Volume{d4b3264c-0000-0000-0000-010000000000}\
+   Shadow Copy Storage volume: (T:)\\?\Volume{d4b3264c-0000-0000-0000-010000000000}\
+   Used Shadow Copy Storage space: 112 KB (0%)
+   Allocated Shadow Copy Storage space: 192 MB (6%)
+   Maximum Shadow Copy Storage space: 300 MB (9%)
+  add maxsize=320MB exit=0 : Successfully added the shadow copy storage association
+  create rv=0
+--- shadows: 1
+Shadow Copy Storage association
+   For volume: (T:)\\?\Volume{d4b3264c-0000-0000-0000-010000000000}\
+   Shadow Copy Storage volume: (T:)\\?\Volume{d4b3264c-0000-0000-0000-010000000000}\
+   Used Shadow Copy Storage space: 96.0 KB (0%)
+   Allocated Shadow Copy Storage space: 192 MB (6%)
+   Maximum Shadow Copy Storage space: 320 MB (10%)
+##### S3 cap exceeded while rclone reads the snapshot
+  create rv=0
+  after overwriting 480 MB: shadows on T = 0 rclone running=True
+  rclone exit=3
+  baseline=40 main=21 versions=19 missingFromMain=19 missingFromBoth=0
+  missing from main: f10.bin, f11.bin, f12.bin, f13.bin, f14.bin, f15.bin, f16.bin, f17.bin, f18.bin, f19.bin, f2.bin, f20.bin, f3.bin, f4.bin, f5.bin, f6.bin, f7.bin, f8.bin, f9.bin
+    log error [f2.bin] Failed to calculate src hash: hash: failed to read: read \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy41\src\f2.bin: The system cannot find the file specified.
+    log error [f20.bin] Failed to calculate src hash: hash: failed to read: read \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy41\src\f20.bin: The system cannot find the file specified.
+    log error [f18.bin] Failed to calculate src hash: hash: failed to read: read \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy41\src\f18.bin: The system cannot find the file specified.
+    log error [f3.bin] Failed to calculate src hash: hash: failed to read: read \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy41\src\f3.bin: The system cannot find the file specified.
+    log error [f19.bin] Failed to calculate src hash: hash: failed to read: read \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy41\src\f19.bin: The system cannot find the file specified.
+    log error [f3.bin] Failed to calculate dst hash: hash: failed to read: context canceled
+    log error [f4.bin] Failed to calculate src hash: hash: failed to read: read \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy41\src\f4.bin: The system cannot find the file specified.
+    log error [f4.bin] Failed to calculate dst hash: hash: failed to read: context canceled
+    log error [f5.bin] Failed to calculate src hash: hash: failed to read: read \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy41\src\f5.bin: The system cannot find the file specified.
+    log error [f5.bin] Failed to calculate dst hash: hash: failed to read: context canceled
+    log error [f6.bin] Failed to calculate src hash: hash: failed to open: The system cannot find the file specified.
+    log error [f6.bin] Failed to calculate dst hash: hash: failed to read: context canceled
+    event 36 15:59:34 The shadow copies of volume T: were aborted because the shadow copy storage could not grow due to a user imposed limit.
+##### S4 which of two snapshots is dropped
+  s1={E08A103C-355F-4D08-982F-DF72BC04ACE2} s2={431C2022-D120-4B7A-8AE6-CE2D51E55ADB}
+  after overwriting 150MB present: s1(older),s2(newer)
+  after overwriting 300MB present: s1(older),s2(newer)
+  after overwriting 450MB present: 
+  after overwriting 600MB present: 
+  after overwriting 800MB present: 
+    event 36 16:01:40 The shadow copies of volume T: were aborted because the shadow copy storage could not grow due to a user imposed limit.
+##### S5 shadow storage on another volume
+  add T on U exit=2  
+  create rv=0
+--- shadows: 0
+No items found that satisfy the query.
+  T free=2745 U free=2022
+after delete:
+--- shadows: 0
+No items found that satisfy the query.
+##### S6 concurrent creation requests
+  concurrent same volume: rv id = 0 {68A7B615-20C5-4DBB-95F4-7092BB5C83DA}
+  concurrent same volume: rv id = 9 {00000000-0000-0000-0000-000000000000}
+  concurrent same volume: rv id = 9 {00000000-0000-0000-0000-000000000000}
+  concurrent same volume: rv id = 0 {2405C4E1-AB13-42D0-B103-C0E3335EDDD7}
+##### S7 creator process killed, snapshot left behind
+  after kill: shadows on T=1 recorded id={BF83CA3B-1E45-4908-9F37-200B37A71213} present=True
+
+
+ID                 : {BF83CA3B-1E45-4908-9F37-200B37A71213}
+InstallDate        : 20261203160213.138896+330
+ClientAccessible   : True
+Persistent         : True
+OriginatingMachine : innovizta-server
+ServiceMachine     : innovizta-server
+ProviderID         : {B5946137-7B9F-4925-AF80-51ABD60B20D5}
+
+
+
+
+##### S8 VSS service disabled
+  original StartMode=Manual State=Running
+  restored StartMode=Manual
+diskpart exit=0
+diskpart exit=0
+END state:
+--- shadows: 0
+No items found that satisfy the query.
+False
+False
+Exception calling "Create" : "Initialization failure "
+At C:\aam_lab\scripts\b_lib.ps1:5 char:3
++   $r=([wmiclass]'root\cimv2:Win32_ShadowCopy').Create($vol,'ClientAcc ...
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [], MethodInvocationException
+    + FullyQualifiedErrorId : WMIMethodException
+ 

@@ -1,0 +1,220 @@
+=== smb shareR edited
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:35:03.4327304+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:35:03.4292212+05:30)
+    log info [other/plain.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log info [other/removed.txt] Copied (new)
+    log notice []  Transferred: 9 B / 9 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 5 Updated dirs: 4 Transferred: 3 / 3, 100% Elapsed time: 0.0s 
+  RUN2 exit=0 secs=0
+    log info [other/plain.txt] Moved (server-side)
+    log info [work/held.txt] Moved (server-side)
+    log info [work/held.txt] Copied (new)
+    log info [other/plain.txt] Copied (new)
+    log info [work/new_held.txt] Copied (new)
+    log info [other/removed.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log notice []  Transferred: 44 B / 44 B, 100%, 0 B/s, ETA - Checks: 8 / 8, 100%, Listed 10 Deleted: 1 (files), 0 (dirs), 3 B (freed) Updated dirs: 2 Renamed: 3 Transferred: 3 / 3, 100% Server Side Moves: 3 @ 9 B Elapsed time: 0.0s 
+   main:
+    other\plain.txt = edited today
+    work\held.txt = edited today (held)
+    work\new_held.txt = created today
+   versions:
+    run2\other\plain.txt = old
+    run2\other\removed.txt = old
+    run2\work\held.txt = old
+  -- released
+  RUN3 exit=0 secs=0
+   main:
+    other\plain.txt = edited today
+    work\held.txt = edited today (held)
+    work\new_held.txt = created today
+   versions:
+    run2\other\plain.txt = old
+    run2\other\removed.txt = old
+    run2\work\held.txt = old
+=== smb shareRWD edited
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:35:04.0583978+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:35:04.0573949+05:30)
+    log info [other/plain.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log info [other/removed.txt] Copied (new)
+    log notice []  Transferred: 9 B / 9 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 5 Updated dirs: 4 Transferred: 3 / 3, 100% Elapsed time: 0.0s 
+  RUN2 exit=0 secs=0
+    log info [other/plain.txt] Moved (server-side)
+    log info [work/held.txt] Moved (server-side)
+    log info [other/plain.txt] Copied (new)
+    log info [work/new_held.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log info [other/removed.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log notice []  Transferred: 44 B / 44 B, 100%, 0 B/s, ETA - Checks: 8 / 8, 100%, Listed 10 Deleted: 1 (files), 0 (dirs), 3 B (freed) Updated dirs: 2 Renamed: 3 Transferred: 3 / 3, 100% Server Side Moves: 3 @ 9 B Elapsed time: 0.0s 
+   main:
+    other\plain.txt = edited today
+    work\held.txt = edited today (held)
+    work\new_held.txt = created today
+   versions:
+    run2\other\plain.txt = old
+    run2\other\removed.txt = old
+    run2\work\held.txt = old
+  -- released
+  RUN3 exit=0 secs=0
+   main:
+    other\plain.txt = edited today
+    work\held.txt = edited today (held)
+    work\new_held.txt = created today
+   versions:
+    run2\other\plain.txt = old
+    run2\other\removed.txt = old
+    run2\work\held.txt = old
+=== smb rangeNoDel edited
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:35:04.5010771+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:35:04.5005759+05:30)
+    log info [work/held.txt] Copied (new)
+    log info [other/plain.txt] Copied (new)
+    log info [other/removed.txt] Copied (new)
+    log notice []  Transferred: 9 B / 9 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 5 Updated dirs: 4 Transferred: 3 / 3, 100% Elapsed time: 0.0s 
+  RUN2 exit=1 secs=90
+    log info [work/held.txt] Moved (server-side)
+    log info [other/plain.txt] Moved (server-side)
+    log error [work/new_held.txt] Failed to copy: read \\?\E:\aam_lab\a\smb-src-rangeNoDel-edited\work\new_held.txt: The process cannot access the file because another process has locked a portion of the file.
+    log error [work/held.txt] Failed to copy: read \\?\E:\aam_lab\a\smb-src-rangeNoDel-edited\work\held.txt: The process cannot access the file because another process has locked a portion of the file.
+    log info [other/plain.txt] Copied (new)
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/src-rangeNoDel-edited/FY26-27] not deleting files as there were IO errors
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/src-rangeNoDel-edited/FY26-27] not deleting directories as there were IO errors
+    log error [] Attempt 1/3 failed with 2 errors and: read \\?\E:\aam_lab\a\smb-src-rangeNoDel-edited\work\held.txt: The process cannot access the file because another process has locked a portion of the file.
+    log notice []  Transferred: 12 B / 12 B, 100%, 0 B/s, ETA - Checks: 7 / 7, 100%, Listed 19 Updated dirs: 2 Renamed: 2 Transferred: 1 / 1, 100% Server Side Moves: 2 @ 6 B Elapsed time: 59.9s 
+    log notice []  Transferred: 12 B / 12 B, 100%, 0 B/s, ETA - Errors: 2 (retrying may help) Checks: 8 / 8, 100%, Listed 28 Updated dirs: 2 Renamed: 2 Transferred: 1 / 1, 100% Server Side Moves: 2 @ 6 B Elapsed time: 1m30.0s 
+   main:
+    other\plain.txt = edited today
+    other\removed.txt = old
+   versions:
+    run2\other\plain.txt = old
+    run2\work\held.txt = old
+  -- released
+  RUN3 exit=0 secs=0
+    log info [work/held.txt] Copied (new)
+    log info [work/new_held.txt] Copied (new)
+    log info [other/removed.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log notice []  Transferred: 32 B / 32 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 9 Deleted: 1 (files), 0 (dirs), 3 B (freed) Updated dirs: 1 Renamed: 1 Transferred: 2 / 2, 100% Server Side Moves: 1 @ 3 B Elapsed time: 0.0s 
+   main:
+    other\plain.txt = edited today
+    work\held.txt = edited today (held)
+    work\new_held.txt = created today
+   versions:
+    run2\other\plain.txt = old
+    run2\work\held.txt = old
+    run3\other\removed.txt = old
+=== smb mmap edited
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:36:34.9063103+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:36:34.9058091+05:30)
+    log info [other/plain.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log info [other/removed.txt] Copied (new)
+    log notice []  Transferred: 9 B / 9 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 5 Updated dirs: 4 Transferred: 3 / 3, 100% Elapsed time: 0.0s 
+  RUN2 exit=0 secs=0
+    log info [other/plain.txt] Moved (server-side)
+    log info [work/held.txt] Moved (server-side)
+    log info [other/plain.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log info [work/new_held.txt] Copied (new)
+    log info [other/removed.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log notice []  Transferred: 44 B / 44 B, 100%, 0 B/s, ETA - Checks: 8 / 8, 100%, Listed 10 Deleted: 1 (files), 0 (dirs), 3 B (freed) Updated dirs: 2 Renamed: 3 Transferred: 3 / 3, 100% Server Side Moves: 3 @ 9 B Elapsed time: 0.0s 
+   main:
+    other\plain.txt = edited today
+    work\held.txt = edited today (held)
+    work\new_held.txt = created today
+   versions:
+    run2\other\plain.txt = old
+    run2\other\removed.txt = old
+    run2\work\held.txt = old
+  -- released
+  RUN3 exit=0 secs=0
+   main:
+    other\plain.txt = edited today
+    work\held.txt = edited today (held)
+    work\new_held.txt = created today
+   versions:
+    run2\other\plain.txt = old
+    run2\other\removed.txt = old
+    run2\work\held.txt = old
+=== smb mmapClosed edited
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:36:35.1970948+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:36:35.1965936+05:30)
+    log info [work/held.txt] Copied (new)
+    log info [other/removed.txt] Copied (new)
+    log info [other/plain.txt] Copied (new)
+    log notice []  Transferred: 9 B / 9 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 5 Updated dirs: 4 Transferred: 3 / 3, 100% Elapsed time: 0.0s 
+  RUN2 exit=0 secs=0
+    log info [work/held.txt] Moved (server-side)
+    log info [other/plain.txt] Moved (server-side)
+    log info [other/plain.txt] Copied (new)
+    log info [work/held.txt] Copied (new)
+    log info [work/new_held.txt] Copied (new)
+    log info [other/removed.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log notice []  Transferred: 44 B / 44 B, 100%, 0 B/s, ETA - Checks: 8 / 8, 100%, Listed 10 Deleted: 1 (files), 0 (dirs), 3 B (freed) Updated dirs: 2 Renamed: 3 Transferred: 3 / 3, 100% Server Side Moves: 3 @ 9 B Elapsed time: 0.0s 
+   main:
+    other\plain.txt = edited today
+    work\held.txt = edited today (held)
+    work\new_held.txt = created today
+   versions:
+    run2\other\plain.txt = old
+    run2\other\removed.txt = old
+    run2\work\held.txt = old
+  -- released
+  RUN3 exit=0 secs=0
+   main:
+    other\plain.txt = edited today
+    work\held.txt = edited today (held)
+    work\new_held.txt = created today
+   versions:
+    run2\other\plain.txt = old
+    run2\other\removed.txt = old
+    run2\work\held.txt = old
+=== smb denyAll edited
+  RUN1 exit=0 secs=0
+    log info [other] Made directory with metadata (mtime=2026-12-03T14:36:35.4683346+05:30)
+    log info [work] Made directory with metadata (mtime=2026-12-03T14:36:35.4678331+05:30)
+    log info [work/held.txt] Copied (new)
+    log info [other/removed.txt] Copied (new)
+    log info [other/plain.txt] Copied (new)
+    log notice []  Transferred: 9 B / 9 B, 100%, 0 B/s, ETA - Checks: 4 / 4, 100%, Listed 5 Updated dirs: 4 Transferred: 3 / 3, 100% Elapsed time: 0.0s 
+  RUN2 exit=1 secs=90
+    log info [other/plain.txt] Moved (server-side)
+    log info [work/held.txt] Moved (server-side)
+    log error [work/new_held.txt] Failed to copy: failed to open source object: Access is denied.
+    log error [work/held.txt] Failed to copy: failed to open source object: Access is denied.
+    log info [other/plain.txt] Copied (new)
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/src-denyAll-edited/FY26-27] not deleting files as there were IO errors
+    log error [Local file system at //?/UNC/localhost/aam_lab$/smb/src-denyAll-edited/FY26-27] not deleting directories as there were IO errors
+    log error [] Attempt 1/3 failed with 2 errors and: failed to open source object: Access is denied.
+    log notice []  Transferred: 12 B / 12 B, 100%, 0 B/s, ETA - Checks: 7 / 7, 100%, Listed 19 Updated dirs: 2 Renamed: 2 Transferred: 1 / 1, 100% Server Side Moves: 2 @ 6 B Elapsed time: 59.9s 
+    log notice []  Transferred: 12 B / 12 B, 100%, 0 B/s, ETA - Errors: 2 (retrying may help) Checks: 8 / 8, 100%, Listed 28 Updated dirs: 2 Renamed: 2 Transferred: 1 / 1, 100% Server Side Moves: 2 @ 6 B Elapsed time: 1m30.0s 
+   main:
+    other\plain.txt = edited today
+    other\removed.txt = old
+   versions:
+    run2\other\plain.txt = old
+    run2\work\held.txt = old
+  -- released
+  RUN3 exit=0 secs=0
+    log info [work/held.txt] Copied (new)
+    log info [work/new_held.txt] Copied (new)
+    log info [other/removed.txt] Moved (server-side)
+    log info [other/removed.txt] Moved into backup dir
+    log notice []  Transferred: 32 B / 32 B, 100%, 0 B/s, ETA - Checks: 3 / 3, 100%, Listed 9 Deleted: 1 (files), 0 (dirs), 3 B (freed) Renamed: 1 Transferred: 2 / 2, 100% Server Side Moves: 1 @ 3 B Elapsed time: 0.0s 
+   main:
+    other\plain.txt = edited today
+    work\held.txt = edited today (held)
+    work\new_held.txt = created today
+   versions:
+    run2\other\plain.txt = old
+    run2\work\held.txt = old
+    run3\other\removed.txt = old

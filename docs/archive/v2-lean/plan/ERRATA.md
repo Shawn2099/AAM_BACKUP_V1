@@ -1,0 +1,86 @@
+# ERRATA - conflicts and errors found in earlier documents
+
+Rule applied (from the brief): a measured spike fact wins over any document; v1 safety behaviour wins over a
+document that dropped it without a reason; owner decisions win over both reviews. (R3) `GO_ARCHITECTURE_V3.md` is now
+**rev 3**: the entries of section 1 and the R3 resolutions (section 5) are folded into its text and it is the only
+architecture authority ("rev 3 supersedes every other doc; ERRATA is merged"). This file stays as the audit trail; the plan
+files carry `[E-nn]`, `[ER-nn]` and `R3` tags. Several source documents named in the "Says" column (the GO recipe, research,
+razor, flow-review, UX and stack notes) were deleted in R3; their rows are kept as history only.
+
+Columns: ID - document and section - what it says - what is true / decided - evidence - where fixed in the plan.
+
+## 1. Corrections to GO_ARCHITECTURE_V3.md
+
+| ID | Doc / section | Says | Correct / decided | Evidence | Fixed in |
+|---|---|---|---|---|---|
+| E-01 | arch s7.1 + OD1 vs v1 docs/ARCHITECTURE.md s10.7 R11 | LOCKED_FILES counts as the previous FY's final good run | Owner decision OD1 wins (LOCKED_FILES counts). **Residual risk** recorded: a file locked on the final run is never backed up for that FY after retirement, and the retired-FY watch (mtime) does not see it because the file did not change. v1 counted only COMPLETE/NO_CHANGES (a LAN locked file was LAN_PARTIAL). **Owner question OQ-1**: keep, or retire on LOCKED_FILES only when the locked paths of that run were copied by an earlier run of the same FY. Until answered the plan follows OD1 and the retirement INFO line in the weekly report lists the locked paths of the retiring run. | v1 R11, lan_sync.decide_lan_rclone_result | 03 s18.7, 02/05_fy, 02/16_report |
+| E-02 | arch s3 H12, s15 target/gcs, s16 M2 | `aam restore` offers "point in time" for the cloud; M2 proves noncurrent-version restore | rclone's GCS backend lists and restores **current** objects only (GO_SPIKE_RESULTS "Verified answers" 2). `aam restore` restores current versions; older versions are restored through the Google Cloud Console runbook (`docs/runbooks/gcs-noncurrent-restore.md`, SPK-13). An in-app path would need `cloud.google.com/go/storage` (rejected, 09 s6; owner may revisit). | GO_SPIKE_RESULTS.md | 03 s13 row 15, s17 SPK-13, 02/23_restore, 09 s6 |
+| E-03 | GO recipes doc (deleted R3) s4 vs arch s9 | writer `synchronous=NORMAL` | `synchronous=FULL` (arch power-loss row relies on it) | arch s9 row 1 | 03 s3.1 |
+| E-04 | arch s10.1 `runs` | no column for pass order, enqueue time, retry delay or budget | added `pass_order`, `enqueued_at`, `not_before`, `deadline_at`: needed for F11 pass order, the FIFO, `RetryAfter` and the shared budget | arch s6.2/s6.3 behaviour cannot be stored otherwise | 03 s3.2 |
+| E-05 | arch s10.1 `runs.reason` | one `reason` column for both "retry reason" (s6.3) and status reasons (`first_upload`, `time_limit`, `unproven`, `superseded`, `accepted`) | split: `reason` = trigger reason; new `status_reason` = status reason (03 s4.3) | a retry row that ends PARTIAL time_limit needs both | 03 s3.2, s4.3 |
+| E-06 | arch s7.2 decisions | `used_run_id` only | added `runs.decision_id`: the remaining cap (`cap - deleted under the decision`) and the USED rule need every run that used it | s18.6 step 7 | 03 s3.2 |
+| E-07 | arch s7.1 final-run rule + `extend_final` | "stays active until it has one good run with started_at >= April 1" | after `extend_final` on a **retired** FY (H18) an older good run already satisfies the rule, so the FY would retire again at once without a new run. Added `fy_active_since`: only good runs started after (re)activation count. Also: a `final` incident closed by a decision closes without RESOLVED | logic | 03 s3.3, s3.7, s7.3, s18.7 |
+| E-08 | arch s10.1 `incidents` | key, kind, fault_code, timestamps only; "nothing is classified by prefix" | the watchdog ("open incident for the target"), the closing rules (per class, per guard, per FY) and the deferral release need columns: `class`, `target`, `fy`, `guard`, `critical`, `followup_run_id`, `last_run_id`, `close_note`, `detail_json` | arch s7.5, s7.6 rule 3, s13.1 note | 03 s3.4 |
+| E-09 | arch s6.1 first upload | "a target with no good run yet is in first-upload state" | after a config change to a new empty bucket/NAS (adopt `write`), the target has old good runs, so it would not be in first-upload state and the multi-night upload would run under `max_hours` with PARTIAL warnings. Added `baseline_since:<target>` (set at install and on adopt-write of an empty root) | logic | 03 s3.7, s18.4 |
+| E-10 | arch s6.4 step 4, s10.1 | "refuse if `min_reader_version` > this binary's version" | compare with the binary's **newest embedded migration number** (a version string cannot be ordered against a schema number) | F05 intent | 03 s3.8 |
+| E-11 | arch s6.5 classifier | rows: 2 locked (exit UNVERIFIED) before 3..; 5 "exit 4/5 or errors > 0 = PARTIAL"; 9 exit 1 = FAILED | (a) locked file = **exit 1** (M0 spike 3); (b) exit 10 must win over the locked row (time limit means files are left); (c) a network/SMB drop mid-transfer ends exit 1 + errors, which the arch would call PARTIAL and never retry, contradicting its own s9 "SMB flap -> one retry" row: a transport row (retryable FAILED) is placed before the PARTIAL row; (d) a service stop is ABANDONED, not FAILED; (e) Win32 codes 32/33 never appear as numbers in the log, only as message text | M0 spike 3, arch s9 | 03 s5, s9 `LockedTexts` |
+| E-12 | arch s5/s7.2 `CountRealDeletes` | "a planned delete paired with a planned upload of the same size and modtime (any path) is a rename"; SYNC with `--max-delete allowance` | (a) the dry-run lines do not carry modtimes, so pairing would need two extra full listings that are not specified; v1 measured renames with `rclone sync --dry-run --track-renames` (moves are not deletes) - restored (least custom code, battle-tested). (b) **Defect**: on GCS the real sync has no `--track-renames`, so a folder rename becomes copy + delete; with `--max-delete = allowance` a rename of more than `allowance` files passes G3 and then trips the backstop (BLOCKED AAM-DEL-03, a human event for a harmless rename). Backstop = deletes the real command will make (`real + moves` on cloud, `real` on NAS) + allowance | v1 cloud_sync.measure_planned_deletes; rclone semantics | 03 s13 row 5, s18.6 |
+| E-13 | arch s6.2 phase table | folder creation (F34) is in `plan`, after G1 in `guards` | G1 would fail `AAM-SRC-01` on a missing current-FY folder before `plan` could create it. Creation moved to the start of G1 inside `guards` | phase order | 03 s18.5, s18.6 step 1 |
+| E-14 | arch s7.3 flag table | omits v1 `--check-first` (both legs) and `--create-empty-src-dirs` (NAS) without a reason | restored (v1 parity rule of the arch itself, F21) | v1 cloud_sync.py l.547, lan_sync.py l.82 | 03 s13.2 |
+| E-15 | arch s7.1 / s7.3 | marker "excluded from every rclone command" | an exclude on `lsjson`/`cat`/`copyto` would hide or refuse the marker itself; the exclude applies only to tree commands (size, dry-run, sync, copy, check) | rclone filter semantics | 03 s13.1 `TREE` |
+| E-16 | arch s6.3 tick (`LastSatisfied`) | due > max(last satisfied, floor) -> enqueue | an occurrence with an ABANDONED pass is "unsatisfied", so the tick would enqueue the same `scheduled_for` again next to the sweep's after_crash row (duplicate run). Tick now: skip if any row exists for the due occurrence; recovery belongs to the sweep and retry rules; MISSED gap counted from the last enqueued scheduled occurrence. Same F01/F02 guarantees (property test TCK) | logic | 03 s18.2, s18.3 |
+| E-17 | arch s6.3 superseding | "a QUEUED occurrence still waiting: its rows become MISSED (superseded)" | correct for scheduled rows (a missed night must be visible); a waiting **retry** or first-upload continuation would show a red "Did not run" for work the new occurrence does anyway - such rows are deleted | UX + owner rule "human only when needed" | 03 s18.2 step 6 |
+| E-18 | arch s6.2 transport retry | retry 30 min later, no budget rule | a retry whose `not_before` is past the occurrence `deadline_at` is not written (it would end MISSED at once); the failure then mails without deferral | logic | 03 s18.3, s18.10 |
+| E-19 | arch s6.2 prepare, s9 clock row | `clock.Check()` | R6 removed the `clock` package; the check lives in `internal/clockcheck` | arch s4 | 01 s4 |
+| E-20 | arch s4 package names | `winapi/`, `target/gcs.go`, `target/smb.go`, `plan/`, `guard/` with I/O `Measure` | owner asked for domain split: `winsys/`, `cloud/`, `nas/`, `core/fy/`; guard is pure and the source walk is `internal/source`; measurement orchestration is `core/runner/measure.go` | brief | 01 |
+| E-21 | arch s7.2 G3 vs v1 XR-1 | retry re-measures G3 from scratch | v1 counted deletions of earlier attempts of the same run toward the allowance; without it a retry after a partial delete could delete a second allowance. Restored as `already` (cumulative per (occurrence, fy)) | v1 guards.remaining_delete_allowance | 03 s18.6 steps 4-5 |
+| E-22 | arch s6.2 post, s7.4 | `deletes_held` true for COPY_ONLY, LOCKED_FILES, PARTIAL | rclone sync deletes nothing when any error occurred during the run (v1 `deletes_were_held`), so any run with stats errors > 0 holds deletes too | v1 lan_sync | 03 s3.6 |
+| E-23 | arch s7.1 whole_drive `_versions/<stamp>` "sibling of the mirror root" | - | needs `nas.path` to have at least one folder below the share; validated | rclone `--backup-dir` must not overlap the destination | 03 s8.1 `nas.path` |
+| E-24 | arch s6.5 row 3 "No changes" label | "transferred = deleted = 0" | also renames = 0 and bytes = 0 (v1 XR-3 `_CHANGE_STATS`) | v1 cloud_sync.py l.50 | 03 s5 row 7 |
+
+## 2. Corrections to other v2-lean documents
+
+| ID | Doc / section | Says | Correct / decided | Fixed in |
+|---|---|---|---|---|
+| E-30 | GO recipes doc (deleted R3) s1 | `serviceName = "AamBackupSvc"` | the service is `AamBackup`; `AamBackupSvc` is the account (`.\AamBackupSvc`) | 03 s9 |
+| E-31 | GO recipes doc (deleted R3) s9, DESIGN_DECISIONS s1.6 | `secedit` export/append; grant `SeRestorePrivilege`; firewall rule for WoL UDP 9 | `LsaAddAccountRights` (D11); only `SeServiceLogonRight` + `SeBackupPrivilege` (restore writes into a new folder, no SeRestore needed: least privilege); outbound UDP is allowed by default, no WoL rule | 02/20_setup |
+| E-32 | DESIGN_DECISIONS s1.1-1.7, final-stack doc (deleted R3) | Python 3.14 + Nuitka + Huey + Servy + Caddy + pydantic + Peewee | superseded by the Go architecture (V3); kept only for the must-have list (whole_drive, no plain SMTP password, install-time rights + probes, first bulk upload) | 08 s2 |
+| E-33 | DESIGN_DECISIONS s1.3 `old_year_until` | optional cut-off | replaced by OD1 `old_year_deadline` | 03 s8.1 |
+| E-34 | DESIGN_DECISIONS s1.4 G3 one-shot `allow_deletes_<leg>` flag | bare flag | `allow_deletes` decision with cap + 48 h TTL (production review 2.2 race fixed) | 03 s3.3 |
+| E-35 | GO final-architecture doc (deleted R3), GO recipes doc (deleted R3) s5-s7 | gocron, chi, scs, retry-go, SSE | superseded (09 s6) | 09 |
+| E-36 | UX doc s2.1 (deleted R3) | "Start tonight" choice; Caddy; quiet hours digest; pause button; storage runway | first upload always starts (H2 removed); no Caddy; quiet hours, pause and runway are **not** in scope (not in DESIGN_DECISIONS must-haves; maintenance.flag covers planned maintenance by installer only) - listed as deferred | 08 s5 |
+| E-37 | M0_SPIKE_RESULTS step 4 | case-only rename "PASS (observed)" | inconclusive for the NAS leg (local NTFS only); real SMB test SPK-03 is an M3 acceptance test | 03 s17 |
+| E-38 | flow review (deleted R3) F17, F26 | exit code of a locked file UNVERIFIED (2, 5 or 6) | measured: exit 1 | 03 s5 |
+
+## 3. Open owner questions raised by this plan
+
+| ID | Question | Default used by the plan until answered |
+|---|---|---|
+| OQ-1 | E-01: retire the previous FY on a LOCKED_FILES run? | yes (OD1), with the locked paths listed in the weekly report |
+| OQ-2 | E-02: in-app point-in-time cloud restore (new dependency `cloud.google.com/go/storage`)? | no; Cloud Console runbook |
+
+(R3: there are no entries E-39..E-99; the former pointer to "E-40 onward" was an orphan and is removed. Spec-writer flags are ER-01..ER-15 in section 4 and the R3 items in section 5.)
+
+## 4. Errata found while writing specs, flows and tests
+
+Spec-writer flags (EC-GRD-1, elevation, exit codes, classifier, tick, incidents, decisions ...) are decided in `ERRATA_RESOLUTIONS.md` (ER-01..ER-15, binding; 03 carries `[ER-nn]` tags).
+
+## 5. R3 resolutions (review round 3: six reviewers; status per item)
+
+Status: DONE (applied in the plan files named), SPEC-OWNER (another file owner applies it in 02_MODULE_SPECS; 03 is already the authority), OWNER-CONFIRM (owner-only decision; the safe default is in force).
+
+| Item | Resolution | Where | Status |
+|---|---|---|---|
+| A | `--ignore-case` is a filter flag; NAS case-rename handling uses `--ignore-case-sync` (NASX). M0 confirms the name with `rclone help flags` (SPK-32) and SPK-03 re-tests on a real SMB share | 03 s13.1, s13.2, s17; 04 N2-N4; 07 M3, LIVE-40; M3.md; specs 10, 12 | DONE (03/04/07/M3); SPEC-OWNER (10, 12, V3) |
+| B | `SeBackupPrivilege` is not proven (spike ran as admin; rclone does not enable it). winsys gets `EnablePrivilege(name)`, the service calls it before spawning rclone; SPK-11 must pass as `.\AamBackupSvc` | 03 s17 SPK-11; 07 LIVE-44 | DONE (03/07); SPEC-OWNER (21, 12, V3) |
+| C | A DPAPI machine-scope blob can be decrypted by any local account; the only control is the ACL of `secrets.dpapi`; test: a non-admin user cannot read it | 03 s10.5 | DONE (03); SPEC-OWNER (21 s11, V3 s12, test in 21/20) |
+| D | Occurrence good = NEWEST row per (occurrence, fy); time-based no-output stall trip (`rclone.no_output_minutes`, default 45, bounds 10..240); implicit FY retire writes `fy_state` + `fy_retired_at`; overdue suppressed only by ACTION incidents with a repeat cadence; audit `--one-way` unless newest row is good SYNC with `deletes_held=false`; ABANDONED light-job rows retried (`LightJobWindow` 12 h); rollback stop treated as `upgrade`, only `crash` rows count toward the crash loop; fatal probe class reports its own code; probe exit 3 / empty root with no `first_run:<target>` flag = BLOCKED `AAM-DST-09`, never a silent adopt | 03 s3.7, s7.3, s8.1, s9, s18.1, s18.3, s18.4, s18.5, s18.7, s18.11, s18.13, s18.14; 04 J2, N9, C2, Y1, F-TARGET-GUARD, E2E-012b/051/070b/154 | DONE; SPEC-OWNER (05, 07_runner, 09, 10, 12, 18, 20 `first_run`, 01_config new key) |
+| E | ER-01 wording (`N = expected + allowance` replaced by the ER formula) in 04 s18.6 mirror and s29 E-01, 07 LIVE-32; ER-03 reader-version refusal = exit 6, DB unrecoverable = exit 7 (Event Log 1902); ER-02 elevation column in 03 s15; `aam run` exit 1 "already queued" | 03 s15, s12; 04; 07 | DONE (03/04/07); SPEC-OWNER (09 ~253-258, 22, 26, 02 s15) |
+| ER-01 | `--max-delete` formula kept as in ERRATA_RESOLUTIONS | 03 s18.6 | DECIDED 2026-11-28 (OWNER_DECISIONS #1) |
+| EC-CLK-1 | fail closed: the previous-FY deadline action (AAM-FY-01) runs only when the clock is OK; UNVERIFIED and SKEWED give no FY deadline action (next-FY folder creation excepted); 03 s18.7 now says so | 03 s18.7, 04 s15 | DECIDED 2026-11-28 (OWNER_DECISIONS #2: UNVERIFIED allowed only when the plausibility check passes) |
+| F-I | Cross-spec API drift, doctor/watchdog/report/web/setup/nas/mail/winsys/app/clockcheck/installer/restore/support/testsupport items: edited in the owning specs; 03 is the data authority. SPK ids renumbered: SPK-27 max-delete 0, SPK-28 README write, SPK-29 shutdown abort probe, SPK-30 Start-menu elevation, SPK-31 FSRM quota, SPK-32 `--ignore-case-sync`; `NO_RECIPIENTS` is not a failure and not a send (03 s3.5); weekly report period = `[scheduled_for - 7 d, scheduled_for)` (04 s14) | 03 s3.5, s17; 04 s14; 07 P-05 | DONE (03/04/07); SPEC-OWNER (all 02 specs) |
+| U | M0 stale notes fixed; M2-C25 runbook path named; E-40 orphan removed; E2E-013 mail at M0 fixed (07 X-01); 04 Y4 cross-ref; E-01/E-02 decided per ER-01/ER-02; dropped features CL3/CL4/R12 go into GO_ARCHITECTURE_V3 rev 3 dropped-features table; 07 G-7 vs X-06: `rclone.exe` is not signed | 06_MILESTONES, 08, 04, 07 | DONE |
+| GAP-2, GAP-4 | recorded as owner questions: daytime bandwidth limit; suppress overdue while the first upload seeds | 08 s5 | DECIDED 2026-11-28 (OWNER_DECISIONS #3, #4) |
+| Accepted risk | the GCS `objectAdmin` role can delete noncurrent versions (needed for lifecycle-free operation); documented, role not changed | 03 s7 / V3 risk note | DECIDED 2026-11-28 (OWNER_DECISIONS #5: accepted risk) |
+| V | GO_ARCHITECTURE_V3 rev 3 folds in every ERRATA entry and the items above (CountRealDeletes E-12, schema = 03 s3, classifier order, prev-FY rule, folder creation in guards, flags incl. `--check-first`, `seed_bwlimit`, naming, SQLite DSN, objectAdmin note, Gmail app-password dependency, SPK-26, MAX_PATH/UNC note; who provisions the WS2016 VM and NAS test rig = OWNER-CONFIRM) | GO_ARCHITECTURE_V3.md | SPEC-OWNER (V3 owner) |
+
