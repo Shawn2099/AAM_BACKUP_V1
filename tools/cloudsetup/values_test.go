@@ -36,6 +36,33 @@ func TestValuesText(t *testing.T) {
 	}
 }
 
+func TestOtherPCLine(t *testing.T) {
+	got := OtherPCLine(filepath.Join(`D:\some\folder`, "sole-aam-key.json"))
+	want := "If you install on another PC: copy BOTH sole-aam-key.json and AAM Cloud values.txt into the AAM Support Kit folder on the main server."
+	if got != want {
+		t.Errorf("got %q", got)
+	}
+}
+
+// TestRehearsalValuesFile writes "AAM Cloud values.txt" with the real writer for the site rehearsal
+// (docs/ui/SITE_REHEARSAL_2026-12-14.md). It runs only when AAM_REHEARSAL_OUT names a folder.
+func TestRehearsalValuesFile(t *testing.T) {
+	dir := os.Getenv("AAM_REHEARSAL_OUT")
+	if dir == "" {
+		t.Skip("AAM_REHEARSAL_OUT not set")
+	}
+	p := testPlan()
+	p.Firm, p.Bucket, p.Prefix = "Sole Copy & Co", "sole-copy-abc123", "main"
+	p.KeyPath = filepath.Join(`C:\Users\support\Desktop\AAM_Support_Kit`, "sole-copy-aam-key.json") // the path of the other PC
+	m := MailResult{Asked: true, Account: "aam.sender@gmail.com", TestTo: "owner@example.in", Passed: true}
+	if err := os.WriteFile(filepath.Join(dir, CloudValuesFile), []byte(ValuesText(p, m)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Log(ValuesText(p, m))
+	t.Log(strings.ReplaceAll(InstallerValues(p), "\r\n", "\n"))
+	t.Log(OtherPCLine(p.KeyPath))
+}
+
 func TestSaveValuesNextToKey(t *testing.T) {
 	dir := t.TempDir()
 	p := testPlan()
@@ -46,5 +73,31 @@ func TestSaveValuesNextToKey(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(path); strings.Contains(string(b), "private_key") {
 		t.Error("secret in values file")
+	}
+}
+
+func TestFinalLinesKitOrNot(t *testing.T) {
+	k := filepath.Join(`C:\kit`, "s-aam-key.json")
+	in := strings.Join(FinalLines(k, true), "\n") + KeySavedLine(k, true)
+	if !strings.Contains(in, "run the installer from this folder") || !strings.Contains(in, "next to the installer") {
+		t.Errorf("in kit:\n%s", in)
+	}
+	o := filepath.Join(`C:\Users\x\Desktop\AAM Kit Output`, "s-aam-key.json")
+	out := strings.Join(FinalLines(o, false), "\n") + KeySavedLine(o, false)
+	for _, w := range []string{"Copy BOTH files from " + filepath.Dir(o), "s-aam-key.json and AAM Cloud values.txt", `next to "3 - Install AAM Backup.cmd"`, "NOT the kit folder"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("fallback folder lacks %q:\n%s", w, out)
+		}
+	}
+	if strings.Contains(out, "next to the installer") {
+		t.Errorf("fallback folder claims next to the installer:\n%s", out)
+	}
+	for _, s := range []string{in, out} {
+		if !strings.Contains(s, KeysFolder) || strings.Contains(s, "Keep one copy of the key file on the support pen drive.") {
+			t.Errorf("pen drive wording:\n%s", s)
+		}
+	}
+	if !SameFolder(`C:\Kit\`, `c:\kit`) || SameFolder(`C:\kit`, `D:\kit`) {
+		t.Error("SameFolder")
 	}
 }

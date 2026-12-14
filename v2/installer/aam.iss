@@ -1994,9 +1994,14 @@ begin
   end
   else if Key = 'cloud key file' then
   begin
-    F := V;
-    if (Pos(':', F) = 0) and (Copy(F, 1, 2) <> '\\') then F := AddBackslash(BaseDir) + F;
-    if KeyProblem(F) = '' then KeyPage.Values[0] := F;
+    // The key is looked for by its file name next to the values file first: Cloud Setup may have run on another
+    // PC, and the key and the values file were copied into this kit folder (another path, another drive). Then next
+    // to this setup. A full path is used only when no file of that name is in those folders. Not found: PickKeyFile looks for
+    // one *-aam-key.json next to this setup.
+    F := AddBackslash(BaseDir) + ExtractFileName(V);
+    if KeyProblem(F) <> '' then F := AddBackslash(ExpandConstant('{src}')) + ExtractFileName(V);
+    if KeyProblem(F) = '' then KeyPage.Values[0] := F
+    else if ((Pos(':', V) > 0) or (Copy(V, 1, 2) = '\\')) and (KeyProblem(V) = '') then KeyPage.Values[0] := V;
   end
   else if Key = 'email service' then
   begin
@@ -2108,7 +2113,8 @@ begin
     // A first line that is a "Label: value" line is not a title.
     if (Pos(':', Title) > 1) and (Pos('(', Title) = 0) then Title := '';
   end;
-  if FilledFrom <> '' then FilledFrom := FilledFrom + ', ';
+  // One line for each file: the note on the first wizard page shows them under each other.
+  if FilledFrom <> '' then FilledFrom := FilledFrom + #13#10;
   FilledFrom := FilledFrom + ExtractFileName(FileName);
   if Title <> '' then FilledFrom := FilledFrom + ' [' + Title + ']';
   if Note <> '' then FilledFrom := FilledFrom + ' ' + Note;
@@ -2148,11 +2154,19 @@ begin
 end;
 
 procedure UpdateFillNote();
+var
+  T: String;
 begin
   if FilledFrom <> '' then
-    FillNote.Caption := 'Filled from: ' + FilledFrom + ' (check each page)'
+    T := 'Filled from (check each page):' + #13#10 + FilledFrom
+  else if KeyFile() <> '' then
+    T := 'Found the key file ' + ExtractFileName(KeyFile()) + ' (no values file).'
   else
-    FillNote.Caption := 'No values files found: type the values by hand';
+    T := 'No values files found: type the values by hand';
+  // The key JSON does not hold the cloud storage name: say where it is (P304, Cloud Setup run on another PC).
+  if (KeyFile() <> '') and (CloudBucket() = '') then
+    T := T + #13#10 + 'Cloud Storage Name: type it. It is in AAM Cloud values.txt or in the Cloud Setup summary.';
+  FillNote.Caption := T;
 end;
 
 // Last-write time of a file as two numbers (high, low). False when the file cannot be found.
@@ -2196,10 +2210,13 @@ begin
   begin
     // Two NAS files (an old one may be left over from another client): use the newer one by file time.
     // Equal times: the one in the NAS folder of the kit.
-    if IsNewerFile(NasA, NasB) then
-      ReadValuesFileNote(NasA, '(the newer of two NAS values files: this one was used; the file in the NAS folder was older and was not used)')
+    if not (IsNewerFile(NasA, NasB) or IsNewerFile(NasB, NasA)) then
+      // Same file time: neither is newer, so do not say "newer". The file in the NAS folder of the kit is used.
+      ReadValuesFileNote(NasB, '(two NAS values files with the same time: AAM NAS values.txt from ' + ExtractFileDir(NasB) + ' was used)')
+    else if IsNewerFile(NasA, NasB) then
+      ReadValuesFileNote(NasA, '(the newer of two NAS values files; the older one, in the NAS folder, was not used)')
     else
-      ReadValuesFileNote(NasB, '(the newer of two NAS values files: this one in the NAS folder was used; the other was older and was not used)');
+      ReadValuesFileNote(NasB, '(the newer of two NAS values files, in the NAS folder; the older one was not used)');
   end
   else if FileExists(NasB) then
     ReadValuesFile(NasB)
@@ -2234,9 +2251,14 @@ end;
 // PrefillTest build (tools\installer_prefill_test.ps1). The shipped installer has no such switch.
 procedure DumpPrefill(const FileName: String);
 var
-  T: String;
+  T, Note, From: String;
 begin
-  T := 'Filled from=' + FilledFrom + #13#10 +
+  Note := FillNote.Caption;
+  StringChangeEx(Note, #13#10, ' | ', True);
+  From := FilledFrom;
+  StringChangeEx(From, #13#10, ' | ', True);
+  T := 'Filled from=' + From + #13#10 +
+    'Fill note=' + Note + #13#10 +
     'Firm Name=' + FirmName() + #13#10 +
     'Cloud Storage Name=' + CloudBucket() + #13#10 +
     'Folder In The Cloud Storage=' + CloudPrefix() + #13#10 +
@@ -2281,7 +2303,7 @@ begin
   FillNote.AutoSize := False;
   FillNote.WordWrap := True;
   FillNote.Width := FirmPage.SurfaceWidth;
-  FillNote.Height := ScaleY(32);
+  FillNote.Height := ScaleY(96);  // up to 6 lines: the heading, a line for each file (a long one takes two), the note on the cloud storage name
   FillNote.Top := FirmPage.Edits[2].Top + FirmPage.Edits[2].Height + ScaleY(14);
   LoadValuesBtn := TNewButton.Create(FirmPage);
   LoadValuesBtn.Parent := FirmPage.Surface;

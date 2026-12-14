@@ -1,0 +1,50 @@
+# Test of CLEAN UP.cmd of a built AAM Support Kit (tools\support_kit\build_kit.ps1). It copies the kit into a temp
+# folder whose path has spaces and brackets, plants the per-client files and files that must stay, answers Y, and checks:
+# every per-client file is deleted, the count is right, the folder "AAM Keys (keep safe)" outside the kit and the kit's
+# own files stay, an answer N deletes nothing, an empty kit says "Nothing was found", and a start from a network share
+# (UNC) stops with exit 3 and deletes nothing.
+#   .\tools\support_kit\cleanup_test.ps1 -Kit dist\AAM_Support_Kit_<version>
+param([Parameter(Mandatory = $true)][string]$Kit)
+$ErrorActionPreference = 'Stop'
+$fail = 0
+function Check($name, $ok, $detail) { if ($ok) { "PASS  $name" } else { "FAIL  $name  $detail"; $script:fail++ } }
+function W($p) { [IO.File]::WriteAllText($p, "x") }
+$root = Join-Path $env:TEMP ("aam_cleanup_" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$pen = Join-Path $root "pen drive (E)"
+$k = Join-Path $pen "AAM Support Kit (copy)"
+New-Item -ItemType Directory -Force $pen | Out-Null
+Copy-Item -Recurse (Resolve-Path $Kit) $k
+$keys = Join-Path $pen "AAM Keys (keep safe)"
+New-Item -ItemType Directory -Force $keys | Out-Null
+W "$keys\sole-aam-key.json"
+function Run($dir, $answer) {
+    $o = cmd /c "echo $answer| `"$dir\CLEAN UP.cmd`"" 2>&1
+    return @{ Code = $LASTEXITCODE; Text = ($o -join "`n") }
+}
+$client = @("AAM NAS values.txt", "AAM Cloud values.txt", "NAS Prepare.log", "sole-aam-key.json", "sole-aam-setup-summary.txt",
+    "NAS\AAM NAS values.txt", "NAS\NAS Prepare.log", "NAS\other-aam-key.json", "NAS\sole-aam-setup-summary.txt")
+foreach ($f in $client) { W (Join-Path $k $f) }
+W "$k\notes.txt"
+
+$r = Run $k "N"
+Check "N deletes nothing" ($r.Code -eq 1 -and ($client | Where-Object { -not (Test-Path -LiteralPath (Join-Path $k $_)) }).Count -eq 0) $r.Text
+
+$r = Run $k "Y"
+$left = @($client | Where-Object { Test-Path -LiteralPath (Join-Path $k $_) })
+Check "Y deletes every per-client file" ($r.Code -eq 0 -and $left.Count -eq 0) ("left: " + ($left -join ', ') + "`n" + $r.Text)
+Check "Each delete is named with the kit path" (([regex]::Matches($r.Text, 'Deleted: ')).Count -eq $client.Count -and $r.Text.Contains("Deleted: $k\AAM Cloud values.txt")) $r.Text
+Check "The keys folder outside the kit stays" (Test-Path -LiteralPath "$keys\sole-aam-key.json") ""
+Check "Other files of the kit stay" ((Test-Path -LiteralPath "$k\notes.txt") -and (Test-Path -LiteralPath "$k\START HERE.html") -and (Test-Path -LiteralPath "$k\NAS\nas_common.cmd")) ""
+
+$r = Run $k "Y"
+Check "A second run says Nothing was found" ($r.Code -eq 0 -and $r.Text.Contains("Nothing was found")) $r.Text
+
+$unc = "\\localhost\" + $k.Substring(0, 1) + '$' + $k.Substring(2)
+if (Test-Path -LiteralPath "$unc\CLEAN UP.cmd") {
+    W "$k\AAM Cloud values.txt"
+    $r = Run $unc "Y"
+    Check "A start from a network share stops (exit 3) and deletes nothing" ($r.Code -eq 3 -and (Test-Path -LiteralPath "$k\AAM Cloud values.txt")) $r.Text
+} else { "SKIP  UNC start: the admin share cannot be read as this user" }
+
+Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
+if ($fail) { "FAILED: $fail"; exit 1 } else { "All CLEAN UP checks passed."; exit 0 }

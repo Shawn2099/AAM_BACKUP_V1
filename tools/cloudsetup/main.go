@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"golang.org/x/term"
@@ -39,7 +40,7 @@ func run(args []string) int {
 		fmt.Print(ProblemTable(*asHTML))
 		return 0
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM) // SIGTERM: the console window is closed (X)
 	defer stop()
 
 	out := os.Stdout
@@ -50,8 +51,8 @@ func run(args []string) int {
 	od := *outDir
 	if od == "" {
 		// The kit folder: the key file and the values file go next to the installer, so that it finds them.
-		if exe, err := os.Executable(); err == nil {
-			od = filepath.Dir(exe)
+		if d := exeDir(); d != "" {
+			od = d
 		} else {
 			home, _ := os.UserHomeDir()
 			od = filepath.Join(home, "Desktop")
@@ -160,7 +161,8 @@ func run(args []string) int {
 	}
 	fmt.Fprintln(out, "READY. Type these values in the AAM Backup installer:")
 	fmt.Fprint(out, strings.ReplaceAll(InstallerValues(plan), "\r\n", "\n"))
-	fmt.Fprintf(out, "\nThe key file is secret. It is saved in this folder (%s), next to the installer. Keep a copy on the support pen drive and delete other copies.\n", filepath.Dir(plan.KeyPath))
+	inKit := SameFolder(filepath.Dir(plan.KeyPath), exeDir())
+	fmt.Fprintln(out, "\n"+KeySavedLine(plan.KeyPath, inKit))
 	if vp, err := SaveValues(plan, MailResult{}); err != nil {
 		fmt.Fprintf(out, "Could not save the values file: %v\n", err)
 	} else {
@@ -181,9 +183,10 @@ func run(args []string) int {
 	}
 	fmt.Fprintf(out, "\nSummary (no secrets): %s\n", plan.SummaryPath)
 	fmt.Fprintf(out, "Values for the installer (no secrets): %s\n", filepath.Join(filepath.Dir(plan.KeyPath), CloudValuesFile))
-	fmt.Fprintln(out, "\nNow run the installer from this folder: 3 - Install AAM Backup.cmd. It fills the boxes from the values file.")
-	fmt.Fprintln(out, "Close the private browser window now: the client is then signed out of this PC.")
-	fmt.Fprintln(out, "After the install, clean up: run CLEAN UP.cmd in the kit folder. It deletes AAM NAS values.txt, AAM Cloud values.txt, the key file and NAS Prepare.log. Keep one copy of the key file on the support pen drive. The clipboard is cleared below.")
+	fmt.Fprintln(out)
+	for _, l := range FinalLines(plan.KeyPath, inKit) {
+		fmt.Fprintln(out, l)
+	}
 	if res.Mail.Copied {
 		WaitAndClearClipboard(ctx, pr, out, ClearOurClipboard)
 	}

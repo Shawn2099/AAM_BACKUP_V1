@@ -102,6 +102,33 @@ Check "F2 note says which one" ($f2.V['Filled from'] -match 'newer of two' -and 
 $f3 = Run-Case "F3" { param($d) W "$d\NAS\AAM NAS values.txt" (Nas-Text "ONLY" '\\ONLY\aam_backup') }
 Check "F3 one NAS file: used, no 'newer of two' note" ($f3.V['NAS Path'] -eq '\\ONLY\aam_backup' -and $f3.V['Filled from'] -notmatch 'newer of two') $f3.V['Filled from']
 
+$f4 = Run-Case "F4" {
+    param($d)
+    W "$d\AAM NAS values.txt" (Nas-Text "ROOTPC" '\\ROOTPC\aam_backup')
+    W "$d\NAS\AAM NAS values.txt" (Nas-Text "NASPC" '\\NASPC\aam_backup')
+    $t = (Get-Date).AddMinutes(-3)
+    (Get-Item "$d\AAM NAS values.txt").LastWriteTime = $t
+    (Get-Item "$d\NAS\AAM NAS values.txt").LastWriteTime = $t
+}
+Check "F4 same file time: the NAS folder file is used, and the note does not say newer" ($f4.V['NAS Path'] -eq '\\NASPC\aam_backup' -and $f4.V['Filled from'] -notmatch 'newer' -and $f4.V['Filled from'] -match 'same time: AAM NAS values.txt from .*NAS was used') $f4.V['Filled from']
+
+# H: Cloud Setup ran on another PC (P304). The installer finds the key by its file name next to itself.
+$h1 = Run-Case "H1 other PC (2)" {
+    param($d)
+    W "$d\AAM Cloud values.txt" ("AAM Cloud values (made 14-12-2026 10:00 on SUPPORTPC)`r`nCloud Storage Name: sole-copy-abc123`r`nCloud Key File: C:\Users\support\Desktop\AAM_Support_Kit\sole-aam-key.json`r`n")
+    W "$d\sole-aam-key.json" $key
+}
+Check "H1 a full path of the other PC: the key of that name next to setup is used" ($h1.V['Cloud Key File'] -eq (Join-Path $h1.Dir 'sole-aam-key.json')) $h1.V['Cloud Key File']
+$h2 = Run-Case "H2" {
+    param($d)
+    W "$d\AAM Cloud values.txt" ("AAM Cloud values`r`nCloud Storage Name: sole-copy-abc123`r`nCloud Key File: old-name-aam-key.json`r`n")
+    W "$d\renamed-aam-key.json" $key
+}
+Check "H2 the named key is not there, one *-aam-key.json is: it is used" ($h2.V['Cloud Key File'] -eq (Join-Path $h2.Dir 'renamed-aam-key.json')) $h2.V['Cloud Key File']
+Check "H2 no cloud storage line when the name is filled" ($h2.V['Fill note'] -notmatch 'Cloud Storage Name: type it') $h2.V['Fill note']
+Check "C only the key: the note says where the cloud storage name is" ($c.V['Fill note'] -match 'Found the key file only-aam-key.json' -and $c.V['Fill note'] -match 'Cloud Storage Name: type it. It is in AAM Cloud values.txt or in the Cloud Setup summary.') $c.V['Fill note']
+Check "D no key, no files: the note is as before" ($d2.V['Fill note'] -eq 'No values files found: type the values by hand') $d2.V['Fill note']
+
 # G: the shipped installer (no PrefillTest) has no /DUMPPREFILL switch: it must not write the dump file.
 $iscc2 = $cands | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 if ($iscc2) {

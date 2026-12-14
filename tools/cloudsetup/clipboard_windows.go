@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"time"
 	"unsafe"
 
@@ -83,6 +84,9 @@ func registerFormat(name string) (uintptr, error) {
 
 // CopyToClipboard puts the text on the clipboard as CF_UNICODETEXT with the three privacy formats.
 func CopyToClipboard(s string) error {
+	// The clipboard is opened for the calling thread: the whole open-use-close must stay on one OS thread.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	u, err := windows.UTF16FromString(s)
 	if err != nil {
 		return err
@@ -126,13 +130,18 @@ func ClearOurClipboard() {
 	if ourSequence == 0 {
 		return
 	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	r, _, _ := procGetClipboardSequenceNumber.Call()
 	if uint32(r) != ourSequence {
 		ourSequence = 0
 		return
 	}
 	if openClipboard() == nil {
-		procEmptyClipboard.Call()
+		// Check again with the clipboard open: the person may have copied something between the check and the open.
+		if r, _, _ := procGetClipboardSequenceNumber.Call(); uint32(r) == ourSequence {
+			procEmptyClipboard.Call()
+		}
 		closeClipboard()
 	}
 	ourSequence = 0

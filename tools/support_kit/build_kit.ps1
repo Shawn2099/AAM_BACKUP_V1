@@ -51,7 +51,7 @@ $nasFiles = @(
 foreach ($f in $nasFiles) {
     if (-not (Test-Path -LiteralPath (Join-Path $nasSrc $f))) { throw "The NAS file is missing in ${nasSrc}: $f" }
 }
-$strayNas = @(Get-ChildItem -LiteralPath $nasSrc -Recurse -File | Where-Object { $_.Name -like "*.log" -or $_.Name -like "*values.txt" })
+$strayNas = @(Get-ChildItem -LiteralPath $nasSrc -Recurse -File | Where-Object { $_.Name -like "*.log" -or $_.Name -like "*values.txt" -or $_.Name -like "*-aam-setup-summary.txt" })
 if ($strayNas.Count) { throw "Stray file(s) in ${nasSrc}: $($strayNas.FullName -join ', '). Delete them (a log or a values file holds the names of a client) and build again." }
 foreach ($f in $nasFiles) { Copy-Item -LiteralPath (Join-Path $nasSrc $f) -Destination (Join-Path $kit "NAS") }
 
@@ -61,34 +61,73 @@ $l1 = "@echo off`r`ntitle AAM Cloud Setup`r`ncd /d `"%~dp0`"`r`nAAMCloudSetup.ex
 $l3 = "@echo off`r`ntitle Install AAM Backup`r`ncd /d `"%~dp0`"`r`nstart `"`" /wait `"$setupName`"`r`n"
 [IO.File]::WriteAllText((Join-Path $kit "3 - Install AAM Backup.cmd"), $l3, [Text.Encoding]::ASCII)
 
-# 4b CLEAN UP.cmd: after the install it deletes the per-client files (the values files, the key file, the NAS log) from the
-# kit folder and its NAS folder, and clears the clipboard, after asking Y/N. It names exactly those files.
+# 4b CLEAN UP.cmd: after the install it deletes the per-client files (the values files, the key file, the setup summary,
+# the NAS log) from the kit folder and its NAS folder, and clears the clipboard, after asking Y/N. It names exactly those
+# files, always with the full path of its own folder, and checks each delete. It refuses to run from a network share or a
+# mapped network drive (like the NAS files). It never touches the folder "AAM Keys (keep safe)" on the pen drive, which
+# is outside the kit folder. Test: tools\support_kit\cleanup_test.ps1.
 $cl = @(
     '@echo off',
+    'setlocal',
     'title Clean up the AAM Support Kit',
-    'cd /d "%~dp0"',
+    'set "KIT=%~dp0"',
+    'if "%KIT:~0,2%"=="\\" goto :network',
+    'net use "%~d0" >nul 2>&1',
+    'if not errorlevel 1 goto :network',
+    'pushd "%~dp0" || goto :nofolder',
     'echo This deletes these files from this kit folder and from its NAS folder:',
-    'echo   AAM NAS values.txt, AAM Cloud values.txt, the key file (*-aam-key.json), NAS Prepare.log',
+    'echo   AAM NAS values.txt, AAM Cloud values.txt, the key file (*-aam-key.json),',
+    'echo   the setup summary (*-aam-setup-summary.txt), NAS Prepare.log',
+    'echo Kit folder: %~dp0',
     'echo It also clears the clipboard.',
-    'echo Do it after the install. Do the same on the pen drive if you copied the kit there.',
-    'echo Keep one copy of the key file on the support pen drive only if you still need it.',
+    'echo Do it after the install. Do the same in the kit folder on the pen drive if you copied the kit there.',
+    'echo It does not touch the folder "AAM Keys (keep safe)" on the pen drive (outside the kit folder).',
+    'echo Keep the backup copy of the key file only in that folder.',
     'echo.',
     'set "ANS="',
     'set /p "ANS=Delete these files now? (Y/N): "',
-    'if /i not "%ANS%"=="Y" (',
-    '    echo Nothing was deleted.',
-    '    pause',
-    '    exit /b 1',
-    ')',
-    'for %%f in ("AAM NAS values.txt" "AAM Cloud values.txt" "NAS Prepare.log" "*-aam-key.json" "NAS\AAM NAS values.txt" "NAS\NAS Prepare.log" "NAS\*-aam-key.json") do (',
-    '    if exist "%%~f" (',
-    '        del /f /q "%%~f" && echo Deleted: %%~f',
+    'if /i not "%ANS%"=="Y" goto :no',
+    'set /a N=0',
+    'set /a BAD=0',
+    'for %%f in ("AAM NAS values.txt" "AAM Cloud values.txt" "NAS Prepare.log" "*-aam-key.json" "*-aam-setup-summary.txt" "NAS\AAM NAS values.txt" "NAS\NAS Prepare.log" "NAS\*-aam-key.json" "NAS\*-aam-setup-summary.txt") do (',
+    '    for %%g in ("%~dp0%%~f") do (',
+    '        if exist "%%~g" (',
+    '            del /f /q "%%~g" >nul 2>&1',
+    '            if exist "%%~g" (',
+    '                echo NOT deleted: %%~g',
+    '                set /a BAD+=1',
+    '            ) else (',
+    '                echo Deleted: %%~g',
+    '                set /a N+=1',
+    '            )',
+    '        )',
     '    )',
     ')',
+    'if %N%==0 if %BAD%==0 echo Nothing was found. No file was deleted.',
     'cmd /c "echo off | clip"',
     'echo The clipboard is cleared.',
+    'popd',
+    'if not %BAD%==0 goto :failed',
     'echo Done.',
-    'pause'
+    'pause',
+    'exit /b 0',
+    ':failed',
+    'echo %BAD% file(s) could not be deleted. Close the programs that use them, then run CLEAN UP.cmd again.',
+    'pause',
+    'exit /b 2',
+    ':no',
+    'echo Nothing was deleted.',
+    'pause',
+    'exit /b 1',
+    ':network',
+    'echo This file runs from a network share or a network drive. Nothing was deleted.',
+    'echo Run CLEAN UP.cmd in the kit folder on this PC''s disk or on the pen drive.',
+    'pause',
+    'exit /b 3',
+    ':nofolder',
+    'echo The kit folder %~dp0 cannot be opened. Nothing was deleted.',
+    'pause',
+    'exit /b 1'
 ) -join "`r`n"
 [IO.File]::WriteAllText((Join-Path $kit "CLEAN UP.cmd"), $cl + "`r`n", [Text.Encoding]::ASCII)
 
@@ -125,7 +164,7 @@ if ($start -match '\{\{[A-Z_]+\}\}') { throw "START HERE.html still has a placeh
 # 7 safety: no JSON (key or OAuth client), no log and no values file may be in the kit
 $bad = Get-ChildItem $kit -Recurse -File -Include *.json
 if ($bad) { throw "A JSON file is in the kit: $($bad.FullName -join ', ')" }
-$stray = Get-ChildItem $kit -Recurse -File | Where-Object { $_.Name -like "*.log" -or $_.Name -like "*values.txt" }
+$stray = Get-ChildItem $kit -Recurse -File | Where-Object { $_.Name -like "*.log" -or $_.Name -like "*values.txt" -or $_.Name -like "*-aam-setup-summary.txt" }
 if ($stray) { throw "A log or a values file is in the kit: $($stray.FullName -join ', ')" }
 
 # 8 SHA256SUMS.txt

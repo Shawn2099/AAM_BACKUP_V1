@@ -102,7 +102,7 @@ Storage Object Admin on the cloud storage is the role that we tested. The smalle
 3. The browser saves a `.json` file. This is the key file. Keep it safe. Copy it to the main server for the install.
 4. If the console does not let you make a key, your Google organization blocks it by policy. Ask your Google administrator.
 
-After the install, delete the key file from the main server. Setup saves the key in an encrypted form. After the install, delete `AAM NAS values.txt`, `AAM Cloud values.txt`, the key file and `NAS Prepare.log` from the pen drive and the kit folder, and clear the clipboard. `CLEAN UP.cmd` in the kit folder does this after a Y/N question. An old values file must not reach the next client.
+After the install, delete the key file from the main server. Setup saves the key in an encrypted form. After the install, delete `AAM NAS values.txt`, `AAM Cloud values.txt`, the key file, the setup summary (`<firm>-aam-setup-summary.txt`) and `NAS Prepare.log` from the kit folder (on the server and on the pen drive), and clear the clipboard. `CLEAN UP.cmd` in the kit folder does this after a Y/N question. An old values file must not reach the next client. Keep the one backup copy of the key file in the folder `AAM Keys (keep safe)` on the support pen drive, OUTSIDE the kit folder: CLEAN UP.cmd never touches that folder.
 
 **E. Cloud storage settings (support does this)**
 

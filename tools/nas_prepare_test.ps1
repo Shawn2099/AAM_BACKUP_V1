@@ -288,7 +288,25 @@ if (Test-Path -LiteralPath (Join-Path $unc $top)) {
     Check "A start from a network path (UNC) stops: copy the folder to this PC's disk or a pen drive" ($r.Code -eq 3 -and $r.Text.Contains("Copy the NAS folder to this PC's disk or a pen drive, then run it from there.")) $r.Text
     Check "A UNC start wrote no log into the share" (-not (Test-Path -LiteralPath (Join-Path $unc "NAS Prepare.log"))) ""
 } else { $skip++; Write-Host "[SKIP] UNC start: the admin share of this drive cannot be read as this user." }
-$common = [IO.File]::ReadAllText((Join-Path $dir "nas_common.cmd"))
+# A live mapped network drive: a free letter mapped to the admin share of this drive (net use), removed after.
+$used = @(Get-PSDrive -PSProvider FileSystem | ForEach-Object { $_.Name.ToUpper() })
+$free = @('R','S','T','U','V','W','X','Y') | Where-Object { $used -notcontains $_ } | Select-Object -First 1
+$mapped = $false
+if ($free) {
+    $null = & net use "${free}:" ("\\localhost\" + $driveLetter + '$') 2>&1
+    $mapped = ($LASTEXITCODE -eq 0)
+}
+if ($mapped) {
+    try {
+        $mdir = "${free}:" + $dir.Substring(2)
+        if (Test-Path -LiteralPath (Join-Path $mdir $top)) {
+            $r = Run-NasFrom $mdir $top "/preview LocalSubnet"
+            Check "A start from a mapped network drive ($free`:) stops: copy the folder to this PC's disk or a pen drive" ($r.Code -eq 3 -and $r.Text.Contains("Copy the NAS folder to this PC's disk or a pen drive, then run it from there.")) $r.Text
+            Check "A mapped-drive start wrote no log" (-not (Test-Path -LiteralPath (Join-Path $mdir "NAS Prepare.log"))) ""
+        } else { $skip++; Write-Host "[SKIP] Mapped drive: the copy is not visible through $free`:." }
+    } finally { $null = & net use "${free}:" /delete /y 2>&1 }
+} else { $skip++; Write-Host "[SKIP] Mapped drive: net use of the admin share failed (needs an administrator) or no free letter." }
+$common =[IO.File]::ReadAllText((Join-Path $dir "nas_common.cmd"))
 Check "Common file also stops on a mapped network drive (net use on the start drive) with the same message" ($common.Contains('net use "%~d0"') -and $common.Contains("Copy the NAS folder to this PC's disk or a pen drive, then run it from there.")) ""
 foreach ($f in $files.Values) {
     $lt = [IO.File]::ReadAllText((Join-Path $dir $f))
