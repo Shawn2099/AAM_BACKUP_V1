@@ -363,6 +363,10 @@ if (-not $isAdmin) {
     $skip++
     Write-Host "[SKIP] Live test: it uses the file for Windows 10 and 11 and needs this PC to be one of them."
 } else {
+    # Windows PowerShell 5.1: with "Stop", a native tool that writes to stderr (net share /delete on a share
+    # that is not there) becomes a terminating error. The live steps check every result with Check, so
+    # native stderr must not stop the run.
+    $ErrorActionPreference = "Continue"
     $u = "aamnastest"; $sh = 'aamnastest$'; $fo = Join-Path $env:SystemDrive "aamnastest"
     $comp = $env:COMPUTERNAME
     $rule = "AAM Backup NAS SMB-In"
