@@ -26,6 +26,8 @@ Seen in click-through screen `B_d13_files_skipped_1440.png`: the AAM-LCK-01 card
 - Fix (web layer only): `Prompt.Note` is set from the incident kind (`inc.Kind != "ACTION"`). The problem card eyebrow is "Note" only for the warn tone. An ACTION prompt without a button (LCK-01) is a red "Needs Action" row, ranked after the decisions and before the notes (`rankAttention`, so the order of other rows does not change).
 - Tests: `TestLockedPromptNoteFollowsIncidentKind`, `TestProblemCardEyebrowFollowsKind` (fails on the old template). Goldens: only `d13_files_skipped.html` (eyebrow) and `d27_many_pending.html` (LCK-01 chip warn Note -> bad Needs Action, same order) changed.
 - Checked in headless Chrome: d13 shows one eyebrow "Needs Your Action" as Admin and as User, at 1440 and 390.
+- Colour: the eyebrow stays amber. That is the design for every action card: `.dash-eyebrow` always uses `--warn-fg` (the NAS-failed card d03 is the same). Only the word was wrong.
+- Email: the chip comes from `notify.kindText`; LCK-01 is Critical, so the email says "Critical", not "Note". No mismatch there.
 
 ## Other fixes in this review
 
@@ -102,11 +104,12 @@ Script and screens: scratchpad `release_review/rr.py`, `release_review/shots/` (
 
 ## Shoulds (not blocking)
 
-1. Stop path: `db.Running(context.Background())` after the stop budget. It uses the WAL read pool (busy_timeout 10 s), so a writer does not block it, but a short timeout context is better.
-2. `userNotice` reflects the `name` query value on the Users page (escaped, at most 40 runes, Admin only): low content spoofing.
-3. Support bundle: trace tails are included even when `noFileNames` is set (the trace holds read_path roots only).
-4. Devanagari prints as "?" in the PDF (built-in Helvetica; accepted).
-5. An empty period with no runs shows "No night due" cells (artificial case).
-6. 1.76.0 is left in code comments and `docs/experiments` scripts.
-7. Log key `event` renamed to `step` in `logFinish`: anything that greps the app log for `event=` on that line must change.
-8. `origin/main` has no `v2/`, so it cannot be a diff baseline; use `30a759f3`.
+1. Log key `event` renamed to `step` in `runner` `logFinish`: anything on the trial box that greps the app log for `event=` on that line must change.
+2. M1 fix: `isCrash` skips every removal error on a crash file, not only "held open" (for example an ACL denial). Later, limit the skip to the sharing violation.
+3. Stop path: `db.Running(context.Background())` after the stop budget. It uses the WAL read pool (busy_timeout 10 s), so a writer does not block it, but a short timeout context is better.
+4. `userNotice` reflects the `name` query value on the Users page (escaped, at most 40 runes, Admin only): low content spoofing.
+5. Support bundle: trace tails are included even when `noFileNames` is set (the trace holds read_path roots only).
+6. Devanagari prints as "?" in the PDF (built-in Helvetica; accepted).
+7. An empty period with no runs shows "No night due" cells (artificial case).
+8. 1.76.0 is left in code comments and `docs/experiments` scripts.
+9. `origin/main` has no `v2/`, so it cannot be a diff baseline; use `30a759f3`.
