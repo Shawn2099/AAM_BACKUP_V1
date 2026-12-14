@@ -8,7 +8,6 @@ import (
 	"html/template"
 	"net"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 
@@ -17,6 +16,7 @@ import (
 	"aam/internal/core/faults"
 	"aam/internal/core/status"
 	"aam/internal/mail"
+	"aam/internal/winsys"
 )
 
 //go:embed templates/*.tmpl
@@ -117,6 +117,10 @@ func Subject(firmName, kind string, critical bool, title string) string {
 	return fmt.Sprintf("[AAM Backup %s] %s - %s", tag, firmName, title)
 }
 
+// defaultHostname gives the full DNS host name of the computer. os.Hostname gives the NetBIOS name, which
+// Windows cuts to 15 characters, so a dashboard address built from it can be wrong.
+var defaultHostname = func() (string, error) { return winsys.DNSHostName(), nil }
+
 // DashboardURL resolves the base dashboard URL without trailing slash.
 func DashboardURL(cfg *config.Config, env URLEnv) string {
 	if cfg == nil {
@@ -131,7 +135,7 @@ func DashboardURL(cfg *config.Config, env URLEnv) string {
 	}
 	hostnameFn := env.Hostname
 	if hostnameFn == nil {
-		hostnameFn = os.Hostname
+		hostnameFn = defaultHostname
 	}
 	lookupFn := env.LookupHost
 	if lookupFn == nil {

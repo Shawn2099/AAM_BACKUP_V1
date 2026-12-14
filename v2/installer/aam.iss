@@ -67,7 +67,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
 WelcomeLabel1=Welcome To AAM Backup Setup
-WelcomeLabel2=This setup installs AAM Backup %2 on this main server.%n%nAAM Backup copies the source folder to the NAS and to the cloud. Setup asks a few questions. You can press Next on every page and change every answer later in Settings on the dashboard.%n%nClose other programs before you continue.
+WelcomeLabel2=This setup installs [name/ver] on this main server.%n%nAAM Backup copies the source folder to the NAS and to the cloud. Setup asks a few questions. You can press Next on every page and change every answer later in Settings on the dashboard.%n%nClose other programs before you continue.
 WizardInfoBefore=Before You Start
 InfoBeforeLabel=Read what you need. Then press Next.
 InfoBeforeClickLabel=When you are ready, press Next.
@@ -112,6 +112,18 @@ Filename: "{code:DashboardUrl}"; Description: "Open The Dashboard"; Flags: posti
 [UninstallRun]
 Filename: "{app}\{#MyAppExeName}"; Parameters: "uninstall --keep-data"; Flags: runhidden waituntilterminated; RunOnceId: "AamUninstall"
 
+[UninstallDelete]
+; Files that an upgrade or a rollback made in the program folder are not in the install log, so the uninstaller
+; does not know them. Without this the folder stays and the next setup asks "folder already exists".
+; This list names only files in {app}. The data folder (ProgramData\AAM) is not touched.
+Type: files; Name: "{app}\*.prev"
+Type: files; Name: "{app}\*.new-discard"
+Type: files; Name: "{app}\*.prev.*"
+Type: files; Name: "{app}\*.new"
+Type: files; Name: "{app}\*.old"
+Type: filesandordirs; Name: "{app}\tools"
+Type: dirifempty; Name: "{app}"
+
 [Code]
 // Windows' own millisecond clock, for the 3-minute waits of the NAS tests (a system call, nothing is shipped).
 function GetTickCount(): Cardinal;
@@ -119,6 +131,8 @@ external 'GetTickCount@kernel32.dll stdcall';
 
 var
   InstallGood: Boolean;     // aam.exe install ended with exit code 0 (the finish page offers the dashboard)
+  InstallNoService: Boolean; // aam.exe install failed and no Windows service exists: AAM Backup is not installed
+  FailedStepName: String;   // the first step line of the aam.exe report that says "failed" (for the report head)
   UpgradeMode: Boolean;     // config.toml exists and the program is installed (mode 2, upgrade)
   KeptMode: Boolean;        // config.toml exists and the program is gone (mode 3, reinstall on kept data)
   AnswersParam: String;     // /ANSWERS=<file>: a ready answers file, no wizard pages
@@ -1720,7 +1734,7 @@ begin
   SkipBtn[SlotMail].OnClick := @SkipMailClick;
 
   // NAS: below the shutdown box.
-  B := AddTestRow(NasPage, SlotNas, NasShutdownBox.Top + NasShutdownBox.Height + ScaleY(10), 'Test NAS');
+  B := AddTestRow(NasPage, SlotNas, NasShutdownBox.Top + NasShutdownBox.Height + ScaleY(14), 'Test NAS');
   TestBtn[SlotNas].OnClick := @TestNasClick;
   NasHelpBtn := TNewButton.Create(NasPage);
   NasHelpBtn.Parent := NasPage.Surface;
@@ -1844,6 +1858,41 @@ begin
   Text := Text + '  ' + IntToStr(N) + '. ' + Line + #13#10;
 end;
 
+// DnsHostName is the full DNS host name of this computer: GetComputerNameString is the NetBIOS name, which Windows
+// cuts to 15 characters. The dashboard address must use the DNS name (the Tcpip Hostname plus the primary DNS suffix).
+function DnsHostName(): String;
+var
+  H, D: String;
+begin
+  H := '';
+  D := '';
+  if (not RegQueryStringValue(HKLM, 'SYSTEM\CurrentControlSet\Services\Tcpip\Parameters', 'Hostname', H)) or (Trim(H) = '') then
+    H := GetComputerNameString();
+  H := Trim(H);
+  if RegQueryStringValue(HKLM, 'SYSTEM\CurrentControlSet\Services\Tcpip\Parameters', 'Domain', D) and (Trim(D) <> '') then
+    Result := H + '.' + Trim(D)
+  else
+    Result := H;
+end;
+
+// FailedStepFromReport returns the first line of the aam.exe report that says a step "failed" (trimmed), or ''.
+function FailedStepFromReport(const Report: String): String;
+var
+  S, L: String;
+begin
+  Result := '';
+  S := Report;
+  while TakeLine(S, L) do
+  begin
+    L := Trim(L);
+    if (Pos(': failed', L) > 0) or (Pos(': FAILED', L) > 0) then
+    begin
+      Result := L;
+      Exit;
+    end;
+  end;
+end;
+
 // NextStepsBlock is "What to do next": the same text goes into the report page and the saved file. One numbered
 // line for each item that is not PASS, between opening the dashboard and the first run.
 function NextStepsBlock(Good: Boolean): String;
@@ -1855,9 +1904,20 @@ begin
   N := 0;
   Port := '8443';
   if IsFirstInstallWizard() and (ParsePortText(DashPortText()) > 0) then Port := DashPortText();
+  if InstallNoService then
+  begin
+    // The install did not finish: there is no service and no dashboard. Do not point to either.
+    if FailedStepName <> '' then
+      AddStep(Result, N, 'Fix the step that failed: ' + FailedStepName)
+    else
+      AddStep(Result, N, 'Read the install report above. Fix the problem that it names.');
+    AddStep(Result, N, 'Run this setup again. It can install over the program files that are now in the install folder.');
+    AddStep(Result, N, 'If it fails again, send the saved install report to your AAM Backup support contact.');
+    Exit;
+  end;
   if not Good then
     AddStep(Result, N, 'Read the install report above. Fix the problem that it names. Then run this setup again.');
-  Line := 'Open https://' + GetComputerNameString() + ':' + Port + '/ and log in as admin.';
+  Line := 'Open https://' + DnsHostName() + ':' + Port + '/ and log in as admin.';
   if not IsFirstInstallWizard() then Line := Line + ' (The port is the one set earlier.)';
   AddStep(Result, N, Line);
   S := PreWarnFixes;
@@ -2008,6 +2068,7 @@ begin
   NasShutdownBox.Parent := NasPage.Surface;
   NasShutdownBox.Top := NasPage.Edits[2].Top + NasPage.Edits[2].Height + ScaleY(12);
   NasShutdownBox.Width := NasPage.SurfaceWidth;
+  NasShutdownBox.Height := ScaleY(24);  // the default height cuts the text at high DPI; the test buttons sit below
   NasShutdownBox.Caption := 'Shut The NAS Down After Its Backup';
   NasShutdownBox.Checked := False;
 
@@ -2713,6 +2774,17 @@ begin
       Head := Head + 'If the upgrade stopped before the end, setup keeps the previous program files as aam.exe.prev and ' +
         'rclone.exe.prev in ' + ExpandConstant('{app}') + '.';
   end
+  else if (not UpgradeMode) and (ServiceImageFile() = '') then
+  begin
+    // No Windows service exists, so nothing runs and there is no dashboard. Say so plainly.
+    InstallNoService := True;
+    FailedStepName := FailedStepFromReport(String(Output));
+    Head := 'AAM Backup is NOT installed. The install did not finish: aam.exe install ended with exit code ' +
+      IntToStr(RC) + '. No Windows service was made, so AAM Backup does not run and there is no dashboard. ';
+    if FailedStepName <> '' then
+      Head := Head + 'The step that failed: ' + FailedStepName + '. ';
+    Head := Head + 'Read the report below. Fix the cause. Then run this setup again.';
+  end
   else if KeptMode then
     Head := 'aam.exe install ended with exit code ' + IntToStr(RC) + '. The program files are installed and setup ' +
       'kept the earlier settings and history. Read the report below. Fix the cause. Then run this setup again.'
@@ -2744,6 +2816,15 @@ begin
       WizardForm.FinishedLabel.Caption := 'AAM Backup is installed and runs. Setup saved the report in ' +
         ExpandConstant('{commonappdata}') + '\AAM. To open the dashboard now, keep the tick and press Finish. ' +
         'The browser can warn about the certificate. This is normal: choose Advanced, then continue to the site.'
+    else if InstallNoService then
+    begin
+      WizardForm.FinishedHeadingLabel.Caption := 'AAM Backup Is Not Installed';
+      WizardForm.FinishedLabel.Caption := 'The install did not finish. AAM Backup does not run and there is no dashboard.';
+      if FailedStepName <> '' then
+        WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + ' The step that failed: ' + FailedStepName + '.';
+      WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + ' Read the install report that setup showed and saved in ' +
+        ExpandConstant('{commonappdata}') + '\AAM. Fix the cause. Then run this setup again.';
+    end
     else
       WizardForm.FinishedLabel.Caption := 'Setup did not finish without a problem. Read the install report that setup showed and saved in ' +
         ExpandConstant('{commonappdata}') + '\AAM. Fix the cause. Then run this setup again.';

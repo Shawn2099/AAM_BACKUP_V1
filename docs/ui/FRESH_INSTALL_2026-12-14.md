@@ -55,3 +55,14 @@ rc4 is uninstalled; 2.1.1 is half installed (files in `C:\Program Files\AAM Back
 ## Note on screenshots
 
 The console screen of the box does not repaint (the taskbar clock in a full-screen CopyFromScreen still shows 12-12-2026 21:08 and the setup window is not in it). So each picture is made with PrintWindow of the setup window or dialog, in session 1. Password fields are masked in all images (checked: shots 11, 13, 19). The Finish page picture is 25; Install Report is 24.
+
+## Fixes
+
+Fixed on branch 2.1.1-fixes. The source-parent ACL timeout (the install failure itself) is fixed by someone else in `winsys/acl.go` and `setup/acl.go`; it is not part of this list.
+
+1. Welcome page `%2`: `WelcomeLabel2` in `v2/installer/aam.iss` now uses `[name/ver]`. No other `[Messages]` entry has an unfilled `%n` (the only others are `%n` line breaks).
+2. Install Report and Finish page: when `aam.exe install` fails and no Windows service exists, the head line says "AAM Backup is NOT installed", names the step that failed (first report line with "failed"), and says what to do. "What To Do Next" no longer gives a dashboard address or "Run Backup Now" in that case. The Finish page heading becomes "AAM Backup Is Not Installed" and the text names the step.
+3. Dashboard address: the installer report uses the full DNS host name (Tcpip Hostname plus primary DNS suffix from the registry). The program uses `winsys.DNSHostName()` (`GetComputerNameEx`, FQDN) in `notify.DashboardURL`, so mails and reports no longer use the 15 character NetBIOS name. Tests: `TestPickDNSName` (winsys) and `TestDashboardURLUsesDNSHostName` (notify).
+4. NAS lines in the install report: when the answers hold a NAS user, the report no longer says "nas.username stays empty". A MAC found by setup now reads "Setup found this NAS MAC address: X (broadcast address Y). This is only information. Setup did not turn on wake-up. To use wake-up, type it in Settings." (`setup/probes.go`).
+5. NAS page: the "Shut The NAS Down After Its Backup" box now has a fixed height (`ScaleY(24)`) and the test buttons start 14 scaled pixels below it.
+6. Uninstall: `[UninstallDelete]` removes `*.prev`, `*.prev.*`, `*.new-discard`, `*.new`, `*.old` and the `tools` folder in the program folder, then the folder if empty. It does not touch ProgramData (the uninstall still runs `aam uninstall --keep-data`).

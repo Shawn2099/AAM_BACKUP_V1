@@ -100,6 +100,10 @@ func ComputerNames() (string, string, error) {
 	h, err := os.Hostname()
 	return h, "", err
 }
+func DNSHostName() string {
+	h, fqdn, _ := ComputerNames()
+	return PickDNSName(h, fqdn)
+}
 func EnablePrivilege(string) error                                    { return nil }
 func TerminateProcess(int) error                                      { return nil }
 func ReadHidden(string, *os.File, io.Writer) (string, error)          { return "", nil }

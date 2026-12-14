@@ -75,6 +75,14 @@ func ComputerNames() (computer, fqdn string, err error) {
 	return computer, fqdn, err
 }
 
+// DNSHostName returns the full DNS host name of this computer (the FQDN when it is joined to a domain, the
+// DNS host name otherwise). os.Hostname returns the NetBIOS name, which Windows cuts to 15 characters. When
+// Windows gives no DNS name, it returns os.Hostname.
+func DNSHostName() string {
+	computer, fqdn, _ := ComputerNames()
+	return PickDNSName(computer, fqdn)
+}
+
 // EnablePrivilege enables an allow-listed privilege on the current process token.
 func EnablePrivilege(name string) error {
 	if !AllowedRight(name) {

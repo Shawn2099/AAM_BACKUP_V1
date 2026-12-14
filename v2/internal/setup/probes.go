@@ -143,7 +143,11 @@ func probeNAS(ctx context.Context, d ProbeDeps, in ProbeInput, r *ProbeReport) {
 	err = nasConnect(ctx, d, in.NASPath, "", nil)
 	switch code := faultCode(err); {
 	case err == nil:
-		r.info("The NAS accepts the identity of AAM Backup. nas.username stays empty.")
+		if in.NASUser != "" {
+			r.info("The NAS accepts the identity of AAM Backup. Setup wrote the NAS user that you typed to config.toml anyway.")
+		} else {
+			r.info("The NAS accepts the identity of AAM Backup. nas.username stays empty.")
+		}
 	case code == faults.CodeNAS01:
 		nasOff(in, r)
 		return
@@ -236,7 +240,11 @@ func probeWoL(ctx context.Context, d ProbeDeps, in ProbeInput, host string, r *P
 	r.WoLMAC = mac
 	r.WoLBroadcast = bcast
 	r.WoLEnabled = true
-	r.info(fmt.Sprintf("Wake-on-LAN: MAC %s, broadcast %s", mac, bcast))
+	if in.WoLMAC != "" {
+		r.info(fmt.Sprintf("Wake-on-LAN: MAC %s, broadcast %s", mac, bcast))
+	} else {
+		r.info(fmt.Sprintf("Setup found this NAS MAC address: %s (broadcast address %s). This is only information. Setup did not turn on wake-up. To use wake-up, type it in Settings.", mac, bcast))
+	}
 }
 
 // probeShutdownAnswer runs the abort probe and sets nas.shutdown_after_backup (SET-076..078).
