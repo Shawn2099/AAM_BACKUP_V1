@@ -49,7 +49,7 @@ var catalog = []Fault{
 	},
 	{
 		// P147: reported, never a block. One mail per new serial; the dashboard notice stays until acknowledged.
-		Code: CodeSRC05, Notice: true, Title: "The source drive is different", Kind: KindAction, Critical: true, Status: "(any; report only)", Retry: "no", Class: "serial",
+		Code: CodeSRC05, Title: "The source drive is different", Kind: KindAction, Critical: true, Status: "(any; report only)", Retry: "no", Class: "serial",
 		Who:   []Who{WhoYou, WhoSupport},
 		What:  "The disk that holds {source} is not the disk that AAM Backup saved at setup. Windows shows it as a different disk. This is normal after someone replaces the disk or restores it from a backup. The backup continued as usual.",
 		Risk:  "No, if someone changed the disk on purpose. If nobody changed it, AAM Backup can read a different disk than before.",

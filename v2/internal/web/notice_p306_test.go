@@ -18,7 +18,7 @@ func TestP306NoticeFaults(t *testing.T) {
 			got = append(got, f.Code)
 		}
 	}
-	want := []string{faults.CodeSRC05, faults.CodeDEL01, faults.CodeCHK01}
+	want := []string{faults.CodeDEL01, faults.CodeCHK01}
 	slices.Sort(got)
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
@@ -27,8 +27,8 @@ func TestP306NoticeFaults(t *testing.T) {
 }
 
 // P306: with a good backup, an open notice incident makes the row amber ("needs your attention"); a real
-// action item (LCK-01, AUD-01) still makes it red. A notice without a row of its own (SRC-05 names no
-// destination) is an amber open-problem row.
+// action item (LCK-01, AUD-01) still makes it red. SRC-05 (source drive changed) stays red:
+// its step "contact support before the next backup" is a real risk.
 func TestP306NoticeIncidentIsAmber(t *testing.T) {
 	const (
 		amberOnly = "Yes, but something needs your attention. Read the rows below."
@@ -41,7 +41,7 @@ func TestP306NoticeIncidentIsAmber(t *testing.T) {
 	}{
 		{faults.CodeDEL01, "deletion", "cloud", vwFY, amberOnly, ColourAmber},
 		{faults.CodeCHK01, "run_failed", "cloud", vwFY, amberOnly, ColourAmber},
-		{faults.CodeSRC05, "serial", "", "", amberOnly, ColourAmber},
+		{faults.CodeSRC05, "serial", "", "", anyRed, ColourRed}, // owner call: "contact support before the next backup" is a real risk, so red
 		{faults.CodeLCK01, "locked", "cloud", vwFY, anyRed, ColourRed},
 		{faults.CodeAUD01, "audit", "cloud", vwFY, anyRed, ColourRed},
 	}
