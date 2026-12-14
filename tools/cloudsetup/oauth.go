@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"time"
 
@@ -98,7 +99,9 @@ func SignIn(ctx context.Context, clientID, clientSecret string, out func(string,
 	go srv.Serve(ln)
 	defer srv.Close()
 
-	out("A browser window opens. Sign in with the CLIENT's Google account (not your own).")
+	out("A private browser window opens. Sign in there with the CLIENT's Gmail and password.")
+	out("If Google asks for a code or a phone check, the client gets it on their phone.")
+	out("Close that window after setup: the client is then signed out of your PC.")
 	out("If it does not open, copy this address into a browser:\n\n%s\n", url)
 	if open != nil {
 		_ = open(url)
@@ -121,9 +124,30 @@ func SignIn(ctx context.Context, clientID, clientSecret string, out func(string,
 	return cfg.TokenSource(ctx, tok), nil
 }
 
+// OpenBrowser opens the sign-in page in a private Edge window (InPrivate),
+// so the client's Google login is not kept in the support person's browser
+// and does not mix with their own Google accounts. Closing the window signs
+// the client out. If Edge cannot start, the default browser is used.
 func OpenBrowser(url string) error {
-	if runtime.GOOS == "windows" {
-		return exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
+	if runtime.GOOS != "windows" {
+		return errors.New("no browser opener")
 	}
-	return errors.New("no browser opener")
+	for _, edge := range edgePaths() {
+		if _, err := os.Stat(edge); err == nil {
+			if exec.Command(edge, "--inprivate", "--new-window", url).Start() == nil {
+				return nil
+			}
+		}
+	}
+	return exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
+}
+
+func edgePaths() []string {
+	var out []string
+	for _, env := range []string{"ProgramFiles(x86)", "ProgramFiles", "LocalAppData"} {
+		if d := os.Getenv(env); d != "" {
+			out = append(out, filepath.Join(d, "Microsoft", "Edge", "Application", "msedge.exe"))
+		}
+	}
+	return out
 }

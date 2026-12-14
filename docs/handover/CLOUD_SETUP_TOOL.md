@@ -65,10 +65,13 @@ Before: the client has a Google account (Gmail) with a billing account (BEFORE_Y
 
 1. Copy `AAMCloudSetup.exe` and `oauth_client.json` to a folder on your PC (the one you use for the session, not the client's server).
 2. Optional: run `AAMCloudSetup.exe -dry-run` first and read the plan with the client.
-3. Run `AAMCloudSetup.exe`. A browser opens. The CLIENT signs in with the client's Gmail (the page asks to choose an account) and accepts the warning (section 2).
+3. Run `AAMCloudSetup.exe`. A private Edge window (InPrivate) opens on the Google sign-in page. Sign in with the client's Gmail and password: the client types them, or you type them if the client gave them to you (owner decision P299). Then accept the warning (section 2): Advanced, Go to AAM Cloud Setup, Continue, Allow.
+   - If Google asks for a code or a phone check ("Verify it's you"), it goes to the client's phone. Have the client on the phone during this step.
+   - The private window keeps nothing: close it after READY and the client is signed out of your PC. The tool keeps the sign-in only in memory and never sees or stores the password.
 4. Answer the questions. Press Enter to take a default. Read the plan, then answer yes.
 5. Wait for READY. Write the three installer values into the install checklist (BEFORE_YOU_INSTALL.md, section 8 rows 7 and 8) or keep the summary file.
 6. Copy the key file to the main server for the install. Keep a copy on the support pen drive. Delete the other copies. After the install, delete the key file from the main server (the installer keeps it encrypted).
+7. If the client gave you the password: give the account back. Tell the client the setup is done and ask them to change the password.
 
 If the run stops, read the message, fix the cause and run the tool again with the same answers. It uses what is already there and does not make duplicates. One exception: every full run makes a **new key**. The old key stays valid until you delete it (Google Cloud console, IAM and Admin, Service Accounts, the service account, Keys).
 
