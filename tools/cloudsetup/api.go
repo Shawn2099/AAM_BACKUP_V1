@@ -43,7 +43,8 @@ type BucketSpec struct {
 // in google.go. Tests use a fake.
 type Cloud interface {
 	ListProjects(ctx context.Context) ([]ProjectInfo, error)
-	ListBillingAccounts(ctx context.Context) ([]BillingAccount, error)
+	ListBillingAccounts(ctx context.Context) ([]BillingAccount, error) // open accounts only
+	ListClosedBillingAccounts(ctx context.Context) ([]BillingAccount, error)
 	BucketAvailable(ctx context.Context, name string) (Availability, error)
 
 	ProjectExists(ctx context.Context, id string) (bool, error)

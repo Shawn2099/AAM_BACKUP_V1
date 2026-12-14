@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"golang.org/x/term"
 )
 
 var version = "1.0"
@@ -21,14 +23,21 @@ func main() { os.Exit(run(os.Args[1:])) }
 func run(args []string) int {
 	fs := flag.NewFlagSet("AAMCloudSetup", flag.ContinueOnError)
 	dry := fs.Bool("dry-run", false, "only print the plan; no sign-in, no changes")
-	clientFile := fs.String("oauth-client", "", "path of oauth_client.json (default: next to the program)")
+	clientFile := fs.String("oauth-client", "", "path of an oauth_client.json that replaces the client built into the program")
 	clientID := fs.String("client-id", "", "OAuth client ID (instead of the file)")
 	clientSecret := fs.String("client-secret", "", "OAuth client secret (instead of the file)")
-	yes := fs.Bool("yes", false, "use every default without asking")
+	yes := fs.Bool("yes", false, "use every default without asking (no e-mail step)")
 	firm := fs.String("firm", "", "firm name (default for the first question)")
 	outDir := fs.String("out", "", "folder for the key file and the summary (default: Desktop)")
+	noMail := fs.Bool("no-mail", false, "skip the Gmail app password step")
+	problems := fs.Bool("problems", false, "print the table of known problems and their fixes, then stop")
+	asHTML := fs.Bool("html", false, "with -problems: print HTML table rows")
 	if err := fs.Parse(args); err != nil {
 		return 2
+	}
+	if *problems {
+		fmt.Print(ProblemTable(*asHTML))
+		return 0
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
@@ -45,26 +54,30 @@ func run(args []string) int {
 	}
 	pr := NewPrompter(os.Stdin, out)
 	pr.Yes = *yes
+	if fd := int(os.Stdin.Fd()); term.IsTerminal(fd) {
+		pr.ReadSecret = func() (string, error) { b, err := term.ReadPassword(fd); return string(b), err }
+	}
 
 	var cloud Cloud
 	var gc *GoogleCloud
+	var guide *Guide
+	var browser *Browser
 	if !*dry {
-		id, sec := *clientID, *clientSecret
-		if id == "" {
-			path := *clientFile
-			if path == "" {
-				exe, _ := os.Executable()
-				path = filepath.Join(filepath.Dir(exe), "oauth_client.json")
-			}
-			var err error
-			if id, sec, err = LoadOAuthClient(path); err != nil {
-				fmt.Fprintf(out, "I cannot read the OAuth client: %v\nPut oauth_client.json next to the program, or use -oauth-client / -client-id and -client-secret.\nSee docs/handover/CLOUD_SETUP_TOOL.md.\n", err)
-				return 2
-			}
+		var err error
+		if browser, err = FindBrowser(); err != nil {
+			fmt.Fprintln(out, err.Error())
+			return 2
 		}
-		ts, err := SignIn(ctx, id, sec, func(f string, a ...any) { fmt.Fprintf(out, f+"\n", a...) }, OpenBrowser)
+		exe, _ := os.Executable()
+		id, sec, src, err := ResolveOAuthClient(*clientID, *clientSecret, *clientFile, filepath.Dir(exe))
 		if err != nil {
-			fmt.Fprintf(out, "Sign-in failed: %v\n", err)
+			fmt.Fprintln(out, noClientHelp(err))
+			return 2
+		}
+		_ = src
+		ts, err := SignIn(ctx, id, sec, func(f string, a ...any) { fmt.Fprintf(out, f+"\n", a...) }, browser.Open)
+		if err != nil {
+			fmt.Fprintf(out, "Sign-in failed: %v\nIf Google showed \"Access blocked\", see the problem table in START HERE.html.\n", err)
 			return 1
 		}
 		fmt.Fprint(out, "Signed in.\n\n")
@@ -73,9 +86,10 @@ func run(args []string) int {
 			return 1
 		}
 		cloud = gc
+		guide = &Guide{Pr: pr, Out: out, Open: browser.Open, MaxPages: 6}
 	}
 
-	plan, err := GatherPlan(ctx, pr, cloud, Defaults{Firm: *firm, OutDir: od})
+	plan, err := GatherPlan(ctx, pr, cloud, Defaults{Firm: *firm, OutDir: od, Guide: guide})
 	if err != nil {
 		fmt.Fprintln(out, "\n"+err.Error())
 		return 1
@@ -102,19 +116,41 @@ func run(args []string) int {
 
 	fmt.Fprintln(out, "\nWorking:")
 	r := &Runner{Cloud: cloud, Store: NewStoreWithKey, Write: WriteSecretFile, Out: out,
-		Sleep: time.Sleep, Retries: 12, Delay: 5 * time.Second, Now: time.Now}
-	res := r.Run(ctx, plan)
-	if err := SaveSummary(plan, res, time.Now()); err != nil {
-		fmt.Fprintf(out, "Could not save the summary file: %v\n", err)
+		Sleep: time.Sleep, Retries: 12, Delay: 5 * time.Second, Now: time.Now, Guide: guide}
+	r.Rename = func(kind, old string) (string, error) {
+		sugg := SuggestBucket(plan.Firm, RandSuffix(6))
+		valid := ValidateBucket
+		label := "New cloud storage name"
+		if kind == "project" {
+			sugg, valid, label = SuggestProjectID(plan.Firm, RandSuffix(6)), ValidateProjectID, "New project ID"
+		}
+		return pr.AskValid(label, sugg, valid)
 	}
+	res := r.Run(ctx, plan)
+	plan = res.Plan
 	fmt.Fprintln(out)
 	if !res.OK {
+		if err := SaveSummary(plan, res, time.Now()); err != nil {
+			fmt.Fprintf(out, "Could not save the summary file: %v\n", err)
+		}
 		fmt.Fprintln(out, "NOT READY.\n"+res.Failure)
 		fmt.Fprintf(out, "\nSummary (no secrets): %s\n", plan.SummaryPath)
 		return 1
 	}
 	fmt.Fprintln(out, "READY. Type these values in the AAM Backup installer:")
 	fmt.Fprint(out, strings.ReplaceAll(InstallerValues(plan), "\r\n", "\n"))
-	fmt.Fprintf(out, "\nThe key file is secret. Copy it to the main server for the install, keep a copy on the support pen drive, and delete other copies.\nSummary (no secrets): %s\n", plan.SummaryPath)
+	fmt.Fprintf(out, "\nThe key file is secret. Copy it to the main server for the install, keep a copy on the support pen drive, and delete other copies.\n")
+	if err := SaveSummary(plan, res, time.Now()); err != nil { // saved now, and again after the e-mail step
+		fmt.Fprintf(out, "Could not save the summary file: %v\n", err)
+	}
+
+	if !*noMail && !*yes {
+		res.Mail = RunMailStep(MailDeps{Pr: pr, G: guide, Out: out, Dial: DialSMTP, Clip: CopyToClipboard, Now: time.Now})
+	}
+	if err := SaveSummary(plan, res, time.Now()); err != nil {
+		fmt.Fprintf(out, "Could not save the summary file: %v\n", err)
+	}
+	fmt.Fprintf(out, "\nSummary (no secrets): %s\n", plan.SummaryPath)
+	fmt.Fprintln(out, "Close the private browser window now: the client is then signed out of this PC.")
 	return 0
 }

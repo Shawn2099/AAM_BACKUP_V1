@@ -1,0 +1,200 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"html"
+	"strings"
+)
+
+// Class says what the tool does with a known error.
+type Class int
+
+const (
+	ClassWait   Class = iota // Google needs time: wait and try again by itself
+	ClassPage                // a person must do something in a Google page: open it, wait for Enter, try again
+	ClassRename              // the name is taken: ask for a new name
+	ClassFatal               // stop and print the fix
+)
+
+// Problem is one known error with its plain fix. The table KnownProblems is
+// the one source for the tool and for the problem table in START HERE.html
+// (AAMCloudSetup.exe -problems).
+type Problem struct {
+	Key   string
+	Class Class
+	Title string   // what the person sees happen
+	Fix   string   // one plain line: what to do
+	URL   string   // page to open in the private window (ClassPage)
+	Match []string // lowercase pieces of the error text; any one matches
+	Code  int      // HTTP code, used when no text matches (0 = not used)
+	Kind  string   // for ClassRename: "bucket" or "project"
+}
+
+const (
+	URLConsole       = "https://console.cloud.google.com/"
+	URLBillingCreate = "https://console.cloud.google.com/billing/create"
+	URLBilling       = "https://console.cloud.google.com/billing"
+	URLServiceAccts  = "https://console.cloud.google.com/iam-admin/serviceaccounts"
+	URL2SV           = "https://myaccount.google.com/signinoptions/two-step-verification"
+	URLAppPasswords  = "https://myaccount.google.com/apppasswords"
+	URLAddSession    = "https://accounts.google.com/AddSession?continue="
+)
+
+// KnownProblems is ordered: the first match wins.
+var KnownProblems = []Problem{
+	{Key: "tos", Class: ClassPage, URL: URLConsole,
+		Title: "Google Cloud Terms of Service not accepted (a new account cannot make its first project)",
+		Fix:   "In the window: tick the box for the Terms of Service, choose the country India, press Agree and Continue.",
+		Match: []string{"terms of service", "tos_not_accepted", "must accept the terms", "accept the terms"}},
+	{Key: "billing-none", Class: ClassPage, URL: URLBillingCreate,
+		Title: "No billing account",
+		Fix:   "In the window: choose the country India, add the client's card, press Start Billing.",
+		Match: []string{"no_billing_account"}},
+	{Key: "billing-closed", Class: ClassPage, URL: URLBilling,
+		Title: "Billing account closed, or not linked to the project",
+		Fix:   "In the window: open the billing account, press Reopen account (or make a new one), then link the project to it.",
+		Match: []string{"billing account is closed", "billing account has been closed", "closed billing", "billing is disabled", "billingnotenabled", "billing_disabled", "billing must be enabled", "billing to be enabled", "billing account for the project is not enabled", "requires billing"}},
+	{Key: "billing-role", Class: ClassFatal,
+		Title: "No right to use the billing account",
+		Fix:   "Sign in as the owner of the billing account, or ask the owner to add the role Billing Account User. Then run the tool again.",
+		Match: []string{"billing.resourceassociations", "billing account user"}},
+	{Key: "scopes", Class: ClassFatal,
+		Title: "Not every permission box was ticked at sign-in",
+		Fix:   "Run the tool again and press Allow on the Google permission screen. Leave every box ticked.",
+		Match: []string{"insufficient authentication scopes", "access_token_scope_insufficient"}},
+	{Key: "key-limit", Class: ClassPage, URL: URLServiceAccts,
+		Title: "The service account already has 10 keys",
+		Fix:   "In the window: open the service account aam-backup, open the tab Keys, delete the old keys, then press Enter here.",
+		Match: []string{"maximum number of keys", "key limit"}},
+	{Key: "key-blocked", Class: ClassFatal,
+		Title: "The Google organization blocks service account keys",
+		Fix:   "Ask the Google administrator to set \"Disable service account key creation\" to Not enforced for this project. Then run the tool again: it only makes the key.",
+		Match: []string{"disableserviceaccountkeycreation", "key creation is not allowed"}},
+	{Key: "org-policy", Class: ClassFatal,
+		Title: "An organization policy of the client's Google Workspace blocks this step",
+		Fix:   "Ask the Google administrator of the organization to allow it for this project, or use a personal Gmail account. Then run the tool again.",
+		Match: []string{"organization policy", "constraints/"}},
+	{Key: "bucket-taken", Class: ClassRename, Kind: "bucket",
+		Title: "The cloud storage name is taken by someone else",
+		Fix:   "The tool asks for another name. Type a new name, or press Enter to use the suggestion.",
+		Match: nil}, // returned by google.go with the hint already attached
+	{Key: "project-taken", Class: ClassRename, Kind: "project",
+		Title: "The project ID is taken by someone else",
+		Fix:   "The tool asks for another ID. Type a new ID, or press Enter to use the suggestion.",
+		Match: nil}, // returned by google.go with the hint already attached
+	{Key: "api-off", Class: ClassWait,
+		Title: "A Google service is not turned on yet (API not enabled)",
+		Fix:   "Nothing to do: the tool waits and tries again by itself (up to 1 minute). If it still fails, an API is off in the SUPPORT project of the OAuth client: turn it on there (CLOUD_SETUP_TOOL.md, section 2).",
+		Match: []string{"has not been used in project", "api has not been used", "accessnotconfigured", "service_disabled", "it is disabled", "enable it by visiting"}},
+	{Key: "rate-limit", Class: ClassWait,
+		Title: "Google says too many calls per minute (rate limit)",
+		Fix:   "Nothing to do: the tool waits a little and tries again by itself.",
+		Match: []string{"ratelimitexceeded", "rate limit", "per minute", "too many requests", "resource_exhausted"}},
+	{Key: "quota", Class: ClassFatal,
+		Title: "This Google account reached a Google limit (too many projects, or a quota)",
+		Fix:   "Run the tool again and choose \"Use the existing project\". Or ask the client which old project can be deleted.",
+		Match: []string{"project creation", "too many projects", "projects quota", "limit of projects", "maximum number of projects"}},
+	{Key: "deleted", Class: ClassFatal,
+		Title: "The project is shut down (pending deletion)",
+		Fix:   "Run the tool again and make a new project with a new ID.",
+		Match: []string{"pending deletion", "delete_requested", "has been deleted"}},
+	{Key: "signin-expired", Class: ClassFatal, Code: 401,
+		Title: "The sign-in is not valid any more",
+		Fix:   "Close the private window and run the tool again.",
+		Match: []string{"invalid_grant", "invalid credentials", "unauthenticated"}},
+	{Key: "network", Class: ClassWait,
+		Title: "No internet, or Google cannot be reached",
+		Fix:   "Check the internet on this PC. The tool tries again by itself. If it keeps failing, a firewall or proxy blocks googleapis.com on port 443.",
+		Match: []string{"no such host", "dial tcp", "connection refused", "connection reset", "i/o timeout", "tls handshake", "unexpected eof", "context deadline exceeded", "unavailable", "backenderror", "internal error"}},
+	{Key: "permission", Class: ClassFatal, Code: 403,
+		Title: "This Google account does not have the right (permission denied)",
+		Fix:   "Wrong account. Close the private window, run the tool again and sign in with the client's own Gmail (the one that owns the project). Sign out of other Google accounts first.",
+		Match: []string{"permission denied", "does not have permission", "the caller does not have", "forbidden"}},
+}
+
+// ProblemByKey returns the table entry with this key.
+func ProblemByKey(k string) *Problem {
+	for i := range KnownProblems {
+		if KnownProblems[i].Key == k {
+			return &KnownProblems[i]
+		}
+	}
+	panic("unknown problem key " + k)
+}
+
+// Classify finds the known problem for an error, or nil.
+func Classify(err error) *Problem {
+	if err == nil {
+		return nil
+	}
+	var h *HintedError
+	if errors.As(err, &h) {
+		return h.P
+	}
+	s := strings.ToLower(err.Error())
+	for i := range KnownProblems {
+		p := &KnownProblems[i]
+		for _, m := range p.Match {
+			if strings.Contains(s, m) {
+				return p
+			}
+		}
+	}
+	for i := range KnownProblems {
+		p := &KnownProblems[i]
+		if p.Code != 0 && p.Code == apiCode(err) {
+			return p
+		}
+	}
+	return nil
+}
+
+// HintedError carries the plain fix with the error.
+type HintedError struct {
+	Err error
+	P   *Problem
+}
+
+func (h *HintedError) Error() string { return errText(h.Err) + "\n    Fix: " + h.P.Fix }
+func (h *HintedError) Unwrap() error { return h.Err }
+
+func hint(err error, p *Problem) error {
+	if err == nil || p == nil {
+		return err
+	}
+	var h *HintedError
+	if errors.As(err, &h) {
+		return err
+	}
+	return &HintedError{err, p}
+}
+
+// ProblemTable prints the table of known problems as markdown or as HTML rows.
+func ProblemTable(asHTML bool) string {
+	var b strings.Builder
+	act := func(p Problem) string {
+		switch p.Class {
+		case ClassWait:
+			return "Waits and tries again by itself"
+		case ClassPage:
+			return "Opens " + p.URL + " in the private window, waits for Enter, checks again"
+		case ClassRename:
+			return "Asks for a new name"
+		}
+		return "Stops and prints the fix"
+	}
+	if asHTML {
+		b.WriteString("<table>\n<tr><th>What happens</th><th>What the tool does</th><th>What to do</th></tr>\n")
+		for _, p := range KnownProblems {
+			fmt.Fprintf(&b, "<tr><td>%s</td><td>%s</td><td>%s</td></tr>\n", html.EscapeString(p.Title), html.EscapeString(act(p)), html.EscapeString(p.Fix))
+		}
+		b.WriteString("</table>\n")
+		return b.String()
+	}
+	b.WriteString("| What happens | What the tool does | What to do |\n|---|---|---|\n")
+	for _, p := range KnownProblems {
+		fmt.Fprintf(&b, "| %s | %s | %s |\n", p.Title, act(p), p.Fix)
+	}
+	return b.String()
+}

@@ -9,9 +9,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	"golang.org/x/oauth2"
@@ -36,6 +33,11 @@ func LoadOAuthClient(path string) (id, secret string, err error) {
 	if err != nil {
 		return "", "", err
 	}
+	return ParseOAuthClient(b, path)
+}
+
+// ParseOAuthClient reads the JSON text of the client. name is used in messages.
+func ParseOAuthClient(b []byte, path string) (id, secret string, err error) {
 	var f clientFile
 	if err := json.Unmarshal(b, &f); err != nil {
 		return "", "", fmt.Errorf("%s is not a valid client JSON file", path)
@@ -99,7 +101,8 @@ func SignIn(ctx context.Context, clientID, clientSecret string, out func(string,
 	go srv.Serve(ln)
 	defer srv.Close()
 
-	out("A private browser window opens. Sign in there with the CLIENT's Gmail and password.")
+	out("A private browser window opens. Sign in there with the CLIENT's Gmail (Google account).")
+	out("Google may say \"Google hasn't verified this app\": press Advanced, then Go to AAM Cloud Setup (unsafe), then Continue, then Allow.")
 	out("If Google asks for a code or a phone check, the client gets it on their phone.")
 	out("Close that window after setup: the client is then signed out of your PC.")
 	out("If it does not open, copy this address into a browser:\n\n%s\n", url)
@@ -122,33 +125,4 @@ func SignIn(ctx context.Context, clientID, clientSecret string, out func(string,
 		return nil, fmt.Errorf("sign-in code exchange failed: %w", err)
 	}
 	return cfg.TokenSource(ctx, tok), nil
-}
-
-// OpenBrowser opens the sign-in page in a private window: Chrome Incognito
-// if Chrome is installed, else Edge InPrivate (always on Windows 10/11).
-// A private window keeps the client's Google login off the support PC and
-// apart from the support person's own Google accounts; closing it signs the
-// client out. If neither starts, the default browser is used.
-func OpenBrowser(url string) error {
-	if runtime.GOOS != "windows" {
-		return errors.New("no browser opener")
-	}
-	for _, b := range []struct{ dir, exe, flag string }{
-		{`Google\Chrome\Application`, "chrome.exe", "--incognito"},
-		{`Microsoft\Edge\Application`, "msedge.exe", "--inprivate"},
-	} {
-		for _, env := range []string{"ProgramFiles", "ProgramFiles(x86)", "LocalAppData"} {
-			d := os.Getenv(env)
-			if d == "" {
-				continue
-			}
-			p := filepath.Join(d, b.dir, b.exe)
-			if _, err := os.Stat(p); err == nil {
-				if exec.Command(p, b.flag, "--new-window", url).Start() == nil {
-					return nil
-				}
-			}
-		}
-	}
-	return exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
 }

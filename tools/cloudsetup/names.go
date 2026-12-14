@@ -70,17 +70,17 @@ func ValidateFirm(s string) error {
 func ValidateBucket(b string) error {
 	switch {
 	case len(b) < 3 || len(b) > 63:
-		return errors.New("A bucket name must have 3 to 63 characters.")
+		return errors.New("A cloud storage name must have 3 to 63 characters.")
 	case !bucketRe.MatchString(b):
-		return errors.New("A bucket name can only have lowercase letters, digits, dashes and underscores. It must start and end with a letter or digit.")
+		return errors.New("A cloud storage name can only have lowercase letters, digits, dashes and underscores. It must start and end with a letter or digit.")
 	case strings.Contains(b, "."):
-		return errors.New("Do not use dots in the bucket name.")
+		return errors.New("Do not use dots in the cloud storage name.")
 	case dottedQuad.MatchString(b):
-		return errors.New("A bucket name must not look like an IP address.")
+		return errors.New("A cloud storage name must not look like an IP address.")
 	case strings.HasPrefix(b, "goog"):
-		return errors.New(`A bucket name must not start with "goog".`)
+		return errors.New(`A cloud storage name must not start with "goog".`)
 	case strings.Contains(b, "google") || strings.Contains(b, "g00gle"):
-		return errors.New(`A bucket name must not contain "google".`)
+		return errors.New(`A cloud storage name must not contain "google".`)
 	}
 	return nil
 }

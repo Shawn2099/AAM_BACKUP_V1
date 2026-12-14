@@ -4,7 +4,7 @@ Use this page with the filled-in checklist from "Before You Install AAM Backup 2
 
 The setup file is `AAMBackupSetup-2.1.1.exe`. Compare its SHA-256 with the value that you got with it. The file is not signed, so Windows can show a warning or can mark it as downloaded. If it does, open the file properties and choose Unblock. Run it as administrator (right-click, Run as administrator).
 
-Setup does not download anything. Every answer can be changed later in Settings on the dashboard. A test button never blocks the Next button: after a failed test, Next asks "Do you want to continue?" (the default is No).
+Setup does not download anything. (The installer box for the cloud storage may still say "Cloud Bucket Name" and "Folder In The Bucket": it is the same thing as "Cloud Storage Name" in these documents.) Every answer can be changed later in Settings on the dashboard. A test button never blocks the Next button: after a failed test, Next asks "Do you want to continue?" (the default is No).
 
 ## 1. The install pages, in order
 
@@ -13,7 +13,7 @@ Setup does not download anything. Every answer can be changed later in Settings 
 | 1 | Welcome To AAM Backup Setup | Read it. Press Next. |
 | 2 | Before You Start | The list of what to have ready. |
 | 3 | Install Folder | Keep `C:\Program Files\AAM Backup`. It must be a local drive. |
-| 4 | Firm And Cloud | Firm Name, Cloud Bucket Name, Folder In The Bucket (optional). |
+| 4 | Firm And Cloud | Firm Name, Cloud Storage Name, Folder In The Cloud Storage (optional). |
 | 5 | Source Folder | Choose the folder or drive to back up. It must exist. |
 | 6 | Source Layout | "Year folders only" or "The whole folder or drive". |
 | 7 | Cloud Key | Choose the JSON key file. Press **Test Cloud**. |
@@ -26,7 +26,7 @@ Setup does not download anything. Every answer can be changed later in Settings 
 | 14 | Dashboard Port | Default 8443. |
 | 15 | Backup Times | Cloud and NAS start time and time limit (default 23:00; 7 and 3 hours). |
 | 16 | Night Window And Reports | Night window (default 23:00 to 06:00). Weekly and monthly report on or off. |
-| 17 | NAS (Optional) | NAS Path, NAS User, NAS Password, shutdown tick. Buttons: **Test NAS**, **How To Prepare The NAS**. If the NAS is a Windows PC, run `tools\nas_prepare_windows.ps1` on it first (see BEFORE_YOU_INSTALL.md). It prints the NAS Path, the NAS User (`NAS-NAME\aambackup`) and reminds you that the NAS Password is the one you typed. |
+| 17 | NAS (Optional) | NAS Path, NAS User, NAS Password, shutdown tick. Buttons: **Test NAS**, **How To Prepare The NAS**. If the NAS is a Windows PC, run the NAS file for its Windows (kit folder `NAS`) on it first (see BEFORE_YOU_INSTALL.md). It shows the NAS Path, the NAS User (`NAS-NAME\<user>`) and reminds you of the password. |
 | 18 | NAS Wake-Up (Optional) | MAC and broadcast address. Buttons: **Test Wake-Up**, **Test Shutdown**. Skipped when there is no NAS. |
 | 19 | Checks Before Install | Setup tests the main server. Press **Check Again** after a fix. |
 | 20 | Ready To Install | The list of all answers. Passwords show as "set (hidden)". |
@@ -41,7 +41,7 @@ A test says "Passed", "Warning", "Failed" or "Not Tested", with a line that tell
 
 | Button | What it proves | What it does not prove |
 |---|---|---|
-| **Test Cloud** | The key file is good. The bucket exists. AAM Backup could write a test file and delete it. | The bucket settings (versioning, lifecycle). Support checks these. |
+| **Test Cloud** | The key file is good. The cloud storage exists. AAM Backup could write a test file and delete it. | The cloud storage settings (versioning, lifecycle). Support checks these. |
 | **Send Test Email** | The email server accepted the login. A test email went to the alert addresses and the report addresses. Look in the mailbox and in the spam folder. | That later alerts are not marked as spam. |
 | **Test NAS** | The login is accepted. A test file was written to the share and removed. | Wake-on-LAN and shutdown. |
 | **Test Wake-Up** | A wake-up message was sent, and the NAS answered on port 445 within 3 minutes. | That it works every night. |
@@ -78,7 +78,7 @@ If a card in "Needs Your Action" shows, read the next page: DAILY_USE_AND_PROBLE
 6. Passwords and the key have their own buttons. **Save Settings** does not save them: use **Save Password** (email), **Save NAS Password** and **Upload Key** (cloud key).
 7. After a change to the email or the NAS, press **Send Test Email** or **Check Now**.
 
-You can change in Settings: firm name, source folder, cloud bucket, folder and key, proxy, email server and account, recipients, NAS, backup times, time limits, night window, the weekly and monthly report switches, the dashboard port, and the Admin password. Use the **Users** page for more users.
+You can change in Settings: firm name, source folder, cloud storage, folder and key, proxy, email server and account, recipients, NAS, backup times, time limits, night window, the weekly and monthly report switches, the dashboard port, and the Admin password. Use the **Users** page for more users.
 
 You cannot change these in Settings: the install folder (run the setup again) and the source layout (a fixed fact). The report day and time are fixed (Monday, 08:00).
 

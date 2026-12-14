@@ -23,6 +23,8 @@ type Result struct {
 	KeySaved bool
 	Email    string
 	Failure  string // plain explanation for the person, empty if OK
+	Plan     Plan   // the plan as it ended (a new cloud storage name or project ID may have been chosen)
+	Mail     MailResult
 }
 
 type Runner struct {
@@ -34,10 +36,17 @@ type Runner struct {
 	Retries int           // tries for the steps that wait for Google to catch up
 	Delay   time.Duration // wait between tries
 	Now     func() time.Time
+	// Guide sends the person to a Google page when something is missing. May be nil.
+	Guide *Guide
+	// Rename asks for a new name when the cloud storage name or the project ID is taken.
+	// kind is "bucket" or "project". May be nil.
+	Rename func(kind, old string) (string, error)
 }
 
 func (r *Runner) say(format string, a ...any) { fmt.Fprintf(r.Out, format+"\n", a...) }
 
+// retry tries fn again and again, whatever the error (Google needs time to
+// catch up after a change). Used where a permission error can be only a delay.
 func (r *Runner) retry(fn func() error) error {
 	var err error
 	for i := 0; i < r.Retries; i++ {
@@ -51,6 +60,60 @@ func (r *Runner) retry(fn func() error) error {
 	return err
 }
 
+// attempt runs fn and lets the table of known problems (problems.go) decide:
+// a page problem sends the person to the Google page and tries again; a fatal
+// problem stops with its fix line; a wait problem is tried again by itself.
+// An unknown error is tried again only when retryUnknown is set.
+func (r *Runner) attempt(fn func() error, retryUnknown bool) error {
+	waits, pages := 0, 0
+	for {
+		err := fn()
+		if err == nil {
+			return nil
+		}
+		p := Classify(err)
+		switch {
+		case p != nil && p.Class == ClassPage:
+			max := 6
+			if r.Guide != nil && r.Guide.MaxPages > 0 {
+				max = r.Guide.MaxPages
+			}
+			if r.Guide != nil && pages < max && r.Guide.Page(p) {
+				pages++
+				continue
+			}
+			return hint(err, p)
+		case p != nil && (p.Class == ClassFatal || p.Class == ClassRename) && !(retryUnknown && p.Key == "permission"):
+			return hint(err, p) // (a permission error right after a change is often only a delay: it is retried first)
+		default: // a wait problem, or unknown
+			if p == nil && !retryUnknown {
+				return err
+			}
+			waits++
+			if waits >= r.Retries {
+				return hint(err, p)
+			}
+			r.Sleep(r.Delay)
+		}
+	}
+}
+
+// renaming runs fn; when a name is taken it asks for a new one and runs fn again.
+func (r *Runner) renaming(name *string, fn func() error) error {
+	for {
+		err := fn()
+		p := Classify(err)
+		if p == nil || p.Class != ClassRename || r.Rename == nil {
+			return err
+		}
+		nn, e := r.Rename(p.Kind, *name)
+		if e != nil || nn == "" || nn == *name {
+			return err
+		}
+		*name = nn
+	}
+}
+
 // PlanLines describes the plan. It is used for -dry-run and before the run.
 func PlanLines(p Plan) []string {
 	proj := "Use the existing project " + p.ProjectID + "."
@@ -58,7 +121,7 @@ func PlanLines(p Plan) []string {
 		proj = fmt.Sprintf("Create the project %q (ID %s), or use it if it is already there.", p.ProjectName, p.ProjectID)
 	}
 	billing := "Link the billing account: " + nz(p.BillingDesc, "(chosen when the program runs)") + "."
-	folder := "(the bucket root)"
+	folder := "(the root of the cloud storage)"
 	if p.Prefix != "" {
 		folder = p.Prefix
 	}
@@ -67,14 +130,14 @@ func PlanLines(p Plan) []string {
 		"1. " + proj,
 		"2. " + billing,
 		"3. Turn on the services: " + strings.Join(RequiredServices, ", ") + ".",
-		fmt.Sprintf("4. Create the bucket %s in %s: uniform access, public access blocked, versioning on, soft delete off.", p.Bucket, p.Location),
+		fmt.Sprintf("4. Create the cloud storage %s in %s: uniform access, public access blocked, versioning on, soft delete off.", p.Bucket, p.Location),
 		fmt.Sprintf("   Lifecycle: old versions to Coldline after %d day(s); keep %d newer version(s); delete old versions after %d days; Archive after %d days; stop unfinished uploads after %d days.",
 			r.ColdlineAfterNoncurrentDays, r.KeepNewerVersions, r.DeleteNoncurrentAfterDays, r.ArchiveAfterAgeDays, r.AbortUploadsAfterDays),
 		"5. Create the service account " + SAEmail(p.SAName, p.ProjectID) + ".",
-		"6. Give it " + RoleObjectAdmin + " on the bucket " + p.Bucket + " only (no role on the project).",
+		"6. Give it " + RoleObjectAdmin + " on the cloud storage " + p.Bucket + " only (no role on the project).",
 		"7. Make a JSON key and save it to " + p.KeyPath + " (only your Windows user can read it).",
 		"8. Check with the new key: list, write a test file, read it, delete it.",
-		"Folder in the bucket for AAM Backup: " + folder,
+		"Folder in the cloud storage for AAM Backup: " + folder,
 	}
 }
 
@@ -87,8 +150,15 @@ func nz(s, d string) string {
 
 // Run does the steps in order. A step that fails stops the run: the next
 // steps need it. Every step can be run again.
-func (r *Runner) Run(ctx context.Context, p Plan) Result {
+func (r *Runner) Run(ctx context.Context, plan Plan) Result {
 	res := Result{}
+	r.run(ctx, &plan, &res)
+	res.Plan = plan
+	return res
+}
+
+func (r *Runner) run(ctx context.Context, p *Plan, resp *Result) {
+	res := resp
 	step := func(name string, fn func() (string, error)) bool {
 		r.say("  %s ...", name)
 		detail, err := fn()
@@ -101,59 +171,91 @@ func (r *Runner) Run(ctx context.Context, p Plan) Result {
 		res.Steps = append(res.Steps, StepResult{name, true, detail})
 		return true
 	}
-	fail := func(msg string) Result { res.Failure = msg; return res }
+	fail := func(msg string) { res.Failure = msg }
 
 	// 1 project
 	if !step("Project", func() (string, error) {
-		ok, err := r.Cloud.ProjectExists(ctx, p.ProjectID)
-		if err != nil && !p.NewProject {
-			return "", err
-		}
-		if ok {
-			return "using " + p.ProjectID, nil
-		}
-		if !p.NewProject {
-			return "", fmt.Errorf("The project %s was not found.", p.ProjectID)
-		}
-		if err := r.Cloud.CreateProject(ctx, p.ProjectID, p.ProjectName); err != nil {
-			return "", err
-		}
-		return "created " + p.ProjectID, nil
+		var detail string
+		err := r.renaming(&p.ProjectID, func() error {
+			return r.attempt(func() error {
+				ok, err := r.Cloud.ProjectExists(ctx, p.ProjectID)
+				if err != nil && !p.NewProject {
+					return err
+				}
+				if ok {
+					detail = "using " + p.ProjectID
+					return nil
+				}
+				if !p.NewProject {
+					return fmt.Errorf("The project %s was not found.", p.ProjectID)
+				}
+				if err := r.Cloud.CreateProject(ctx, p.ProjectID, p.ProjectName); err != nil {
+					return err
+				}
+				detail = "created " + p.ProjectID
+				return nil
+			}, false)
+		})
+		return detail, err
 	}) {
-		return fail("The project could not be made or used. Nothing else was done. Fix the cause and run the program again.")
+		fail("The project could not be made or used. Nothing else was done. Fix the cause and run the program again.")
+		return
 	}
 
 	// 2 billing
 	if !step("Billing", func() (string, error) {
-		cur, err := r.Cloud.ProjectBilling(ctx, p.ProjectID)
-		if err != nil {
-			return "", err
-		}
-		if cur == p.BillingName {
-			return "already linked", nil
-		}
-		if err := r.Cloud.LinkBilling(ctx, p.ProjectID, p.BillingName); err != nil {
-			return "", err
-		}
-		return "linked " + nz(p.BillingDesc, p.BillingName), nil
+		var detail string
+		err := r.attempt(func() error {
+			cur, err := r.Cloud.ProjectBilling(ctx, p.ProjectID)
+			if err != nil {
+				return err
+			}
+			if cur == p.BillingName {
+				detail = "already linked"
+				return nil
+			}
+			if err := r.Cloud.LinkBilling(ctx, p.ProjectID, p.BillingName); err != nil {
+				return err
+			}
+			// Check that Google really linked it: a closed account does not link.
+			if err := r.retry(func() error {
+				c2, e := r.Cloud.ProjectBilling(ctx, p.ProjectID)
+				if e != nil {
+					return e
+				}
+				if c2 != p.BillingName {
+					return hint(errors.New("Google did not link the billing account to the project."), ProblemByKey("billing-closed"))
+				}
+				return nil
+			}); err != nil {
+				return err
+			}
+			detail = "linked " + nz(p.BillingDesc, p.BillingName)
+			return nil
+		}, false)
+		return detail, err
 	}) {
-		return fail("Billing is not linked, so the storage service cannot start. The project stays. Add or fix billing in the Google Cloud console, then run the program again.")
+		fail("Billing is not linked, so the storage service cannot start. The project stays. Add or fix billing in the Google Cloud console, then run the program again.")
+		return
 	}
 
 	// 3 services
 	if !step("Services (storage, iam)", func() (string, error) {
-		return "", r.retry(func() error { return r.Cloud.EnableServices(ctx, p.ProjectID, RequiredServices) })
+		return "", r.attempt(func() error { return r.Cloud.EnableServices(ctx, p.ProjectID, RequiredServices) }, true)
 	}) {
-		return fail("The services could not be turned on. Billing is linked and the project stays. Run the program again.")
+		fail("The services could not be turned on. Billing is linked and the project stays. Run the program again.")
+		return
 	}
 
 	// 4 bucket
-	if !step("Bucket", func() (string, error) {
+	if !step("Cloud storage", func() (string, error) {
 		var created bool
-		err := r.retry(func() error {
-			var e error
-			created, e = r.Cloud.EnsureBucket(ctx, p.ProjectID, BucketSpec{p.Bucket, p.Location, p.Ret})
-			return e
+		err := r.renaming(&p.Bucket, func() error {
+			return r.attempt(func() error {
+				var e error
+				created, e = r.Cloud.EnsureBucket(ctx, p.ProjectID, BucketSpec{p.Bucket, p.Location, p.Ret})
+				return e
+			}, true)
 		})
 		if err != nil {
 			return "", err
@@ -163,7 +265,8 @@ func (r *Runner) Run(ctx context.Context, p Plan) Result {
 		}
 		return "existed; settings checked and set", nil
 	}) {
-		return fail("The bucket is not ready. Earlier steps stay and are safe. Run the program again, or choose another bucket name.")
+		fail("The cloud storage is not ready. Earlier steps stay and are safe. Run the program again, or choose another name.")
+		return
 	}
 
 	// 5 service account
@@ -179,12 +282,13 @@ func (r *Runner) Run(ctx context.Context, p Plan) Result {
 		}
 		return "existed " + e, nil
 	}) {
-		return fail("The service account is not made. The bucket stays. Run the program again.")
+		fail("The service account is not made. The cloud storage stays. Run the program again.")
+		return
 	}
 	res.Email = email
 
 	// 6 role on bucket only
-	if !step("Role on the bucket only", func() (string, error) {
+	if !step("Role on the cloud storage only", func() (string, error) {
 		// A new service account can take a few seconds to be known.
 		var changed bool
 		err := r.retry(func() error {
@@ -200,14 +304,23 @@ func (r *Runner) Run(ctx context.Context, p Plan) Result {
 		}
 		return "already granted", nil
 	}) {
-		return fail("The service account has no access to the bucket yet. Run the program again.")
+		fail("The service account has no access to the cloud storage yet. Run the program again.")
+		return
 	}
 
 	// 7 key
 	var keyJSON []byte
 	keyBlocked := false
 	if !step("Key file", func() (string, error) {
-		k, err := r.Cloud.CreateKey(ctx, email)
+		var k []byte
+		err := r.attempt(func() error {
+			var e error
+			k, e = r.Cloud.CreateKey(ctx, email)
+			if e != nil && IsKeyCreationBlocked(e) {
+				return ErrKeyBlocked
+			}
+			return e
+		}, false)
 		if err != nil {
 			if IsKeyCreationBlocked(err) {
 				keyBlocked = true
@@ -222,20 +335,22 @@ func (r *Runner) Run(ctx context.Context, p Plan) Result {
 		return "saved to " + p.KeyPath, nil
 	}) {
 		if keyBlocked {
-			return fail(KeyBlockedHelp(p))
+			fail(KeyBlockedHelp(*p))
+			return
 		}
-		return fail("The key file is not made. The project, bucket, service account and role stay and are correct. Run the program again to make the key.")
+		fail("The key file is not made. The project, cloud storage, service account and role stay and are correct. Run the program again to make the key.")
+		return
 	}
 	res.KeySaved = true
 
 	// 8 check with the new key
 	if !step("Check with the new key", func() (string, error) {
-		return r.check(ctx, p, keyJSON)
+		return r.check(ctx, *p, keyJSON)
 	}) {
-		return fail("Everything was made, but the check with the key failed. Do not install yet. Read the message above, wait one minute and run the program again (it makes a new key).")
+		fail("Everything was made, but the check with the key failed. Do not install yet. Read the message above, wait one minute and run the program again (it makes a new key).")
+		return
 	}
 	res.OK = true
-	return res
 }
 
 func (r *Runner) check(ctx context.Context, p Plan, key []byte) (string, error) {
@@ -284,7 +399,7 @@ func (r *Runner) check(ctx context.Context, p Plan, key []byte) (string, error) 
 
 func KeyBlockedHelp(p Plan) string {
 	return `Your Google organization blocks service account keys.
-What was done is correct and stays: project ` + p.ProjectID + `, bucket ` + p.Bucket + `, service account ` + SAEmail(p.SAName, p.ProjectID) + `.
+What was done is correct and stays: project ` + p.ProjectID + `, cloud storage ` + p.Bucket + `, service account ` + SAEmail(p.SAName, p.ProjectID) + `.
 What to do:
   1. Ask the Google administrator of the organization to allow key creation for this project:
      Organization policies, "Disable service account key creation" (iam.disableServiceAccountKeyCreation),
@@ -293,6 +408,10 @@ What to do:
 }
 
 func errText(err error) string {
+	var h *HintedError
+	if errors.As(err, &h) {
+		return err.Error() // the inner text is already cut and the fix line must stay
+	}
 	s := err.Error()
 	// Never show key or token material. Errors from Google do not carry it,
 	// but cut very long texts.
@@ -329,6 +448,7 @@ func SummaryText(p Plan, res Result, when time.Time) string {
 		}
 		fmt.Fprintf(&b, "  %s: %s %s\r\n", s.Name, st, s.Detail)
 	}
+	b.WriteString(MailSummaryLines(res.Mail))
 	b.WriteString("\r\nThe key file is secret. It is not in this summary.\r\n")
 	return b.String()
 }
@@ -338,7 +458,7 @@ func InstallerValues(p Plan) string {
 	if folder == "" {
 		folder = "(leave empty)"
 	}
-	return fmt.Sprintf("  Cloud Bucket Name:           %s\r\n  Folder inside the bucket:    %s\r\n  Cloud key file:              %s\r\n", p.Bucket, folder, p.KeyPath)
+	return fmt.Sprintf("  Cloud Storage Name:               %s\r\n  Folder inside the cloud storage:  %s\r\n  Cloud key file:                   %s\r\n", p.Bucket, folder, p.KeyPath)
 }
 
 // SaveSummary writes the summary next to the key file.

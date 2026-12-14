@@ -2,7 +2,38 @@
 
 Read this page before you run the installer on a new main server. It tells you what to prepare. When you have all items in the checklist at the end, the install takes about 15 minutes.
 
-"Main server" is the Windows server that has the files. "NAS" is the second computer that keeps the local copy. "Cloud" is the Google Cloud Storage bucket.
+"Main server" is the Windows server that has the files. "NAS" is the second computer that keeps the local copy. "Cloud" is the Google Cloud Storage cloud storage.
+
+## What the client must give, and which accounts are needed
+
+On site there is no AI help and no searching. Everything below must be ready, or the visit will stop. Support has the AAM Support Kit (START HERE.html in the kit has the same list, the steps in order and the problem tables).
+
+**The client gives only this:**
+
+| The client gives | Notes |
+|---|---|
+| A Google account (Gmail) **with a card added**, and the client's **phone nearby** | Google sends sign-in codes to the phone. The card (or UPI autopay in India) is for Google billing. The client may give support the Gmail and password: support signs in in a private window, and the client changes the password afterwards. |
+| Optional: a second Gmail that only sends the alerts | Recommended. When the owner of a Gmail changes the Google password, Google cancels its app passwords and the alerts stop. A separate sender Gmail is not touched. Its owner's phone gets its Google codes. |
+| Windows administrator login on the **main server** | |
+| Administrator login on the **NAS PC** | Only if there is a NAS. |
+| The **source folder** path | For example `D:\`. It must exist on the main server. |
+| The **IP address of the main server** | Only with a NAS. The NAS file opens port 445 for that address only. |
+| The **alert e-mail recipients** | At least one address (add the support address). Optional: report recipients. |
+
+Also decide on site, and write down off the server: the firm name; the dashboard Admin password (10 characters or more); an optional User password; the NAS backup user name and password (10 characters or more).
+
+The network must allow: the main server reaches the NAS on TCP port 445; the main server reaches the internet on port 443 (Google Cloud) and 587 (smtp.gmail.com); port 8443 on the main server is free (or another port is chosen in the installer).
+
+**Accounts and things that get CREATED**
+
+| What is created | By what | Where |
+|---|---|---|
+| Google Cloud project, cloud storage (Google calls it a cloud storage), service account `aam-backup` and its key file | AAM Cloud Setup | The client's Google account. The key file is on the PC where the tool ran. |
+| App password (16 letters) for the alert e-mails | The Gmail owner, guided by AAM Cloud Setup | The Gmail that sends the alerts |
+| NAS local backup user (default `aambackup`) and the shared folder `aam_backup`; the NAS file checks that the network is not Public and adds one Windows Firewall rule (TCP 445, only for the main server, Private and Domain networks) | The NAS file for that Windows (`NAS - ... .cmd`) | The NAS PC |
+| AAM dashboard **Admin** login, and the optional **User** login | The installer | The main server |
+
+The installer also makes, without any login from the client: the Windows service AAM Backup (it runs as Local System, so no Windows account is made), a watchdog task, a Windows Firewall rule for the dashboard port on the main server, the dashboard's own certificate and the encrypted store for the passwords. Nothing else is created.
 
 ## 1. The main server
 
@@ -34,20 +65,20 @@ The layout is a fixed fact of the install. Settings does not change it. If you c
 
 ## 3. Google Cloud (the cloud copy)
 
-You need: a Google Cloud project with billing on, a bucket, a service account and a key file (JSON).
+You need: a Google Cloud project with billing on, a cloud storage, a service account and a key file (JSON).
 
-**Use AAM Cloud Setup.** Support runs the program AAM Cloud Setup with you, signed in as your Google account. It makes the project, the bucket (with versioning, lifecycle rules and soft delete off), the service account, the access on the bucket only and the key file, and it tests them. At the end it gives you the three values for the installer: bucket name, folder in the bucket and key file. What you do before the session: have a Google account (Gmail) for the firm, add a billing account in https://console.cloud.google.com/billing, and tell support the Gmail address. The sign-in page shows "Google hasn't verified this app": this is expected, press Advanced and then Go to AAM Cloud Setup. See `CLOUD_SETUP_TOOL.md`. If you use AAM Cloud Setup, you can skip A to E below.
+**Use AAM Cloud Setup.** Support runs the program AAM Cloud Setup, on the main server or on their own Windows PC (it needs Google Chrome or Microsoft Edge), signed in as the client's Google account in a private window. It makes the project, the cloud storage (with versioning, lifecycle rules and soft delete off), the service account, the access on the cloud storage only and the key file, and it tests them. Before it changes anything it checks the Google account: if the Google Cloud Terms of Service are not accepted, or there is no billing account, or the billing account is closed, it opens the exact Google page by itself and says in one line what to click. At the end it gives you the three values for the installer: cloud storage name, folder inside the cloud storage and key file. It can also make the Gmail app password for the alert e-mails (section 4). What you do before the session: have the Google account (Gmail), the card, and the phone for Google codes. The sign-in page shows "Google hasn't verified this app": this is expected, press Advanced and then Go to AAM Cloud Setup (unsafe). See `CLOUD_SETUP_TOOL.md`. If you use AAM Cloud Setup, you can skip A to E below.
 
 **Fallback: the manual path.** Use A to E only if AAM Cloud Setup cannot be used. The screen names in the Google Cloud console can change. The steps below are the usual path.
 
-**A. Make the bucket**
+**A. Make the cloud storage** (Google calls it a cloud storage)
 
 1. Open https://console.cloud.google.com and choose your project.
-2. Open the menu, then Cloud Storage, then Buckets. Press Create.
-3. Type a name (it must be unique in the world). Write it down: this is the "Cloud Bucket Name" in the installer.
+2. Open the menu, then Cloud Storage, then Buckets (Google's name for a cloud storage). Press Create.
+3. Type a name (it must be unique in the world). Write it down: this is the "Cloud Storage Name" in the installer.
 4. Choose a region (a single region near you is enough). Set the storage class to Standard.
 5. Keep "Enforce public access prevention" on. Choose "Uniform" access control.
-6. Use the bucket for AAM Backup only. Press Create.
+6. Use the cloud storage for AAM Backup only. Press Create.
 
 **B. Make the service account**
 
@@ -55,14 +86,14 @@ You need: a Google Cloud project with billing on, a bucket, a service account an
 2. Type a name, for example `aam-backup`. Press Create And Continue.
 3. Do not give it any project role. Press Done.
 
-**C. Give the service account access to the bucket only**
+**C. Give the service account access to the cloud storage only**
 
-1. Go back to Cloud Storage, then Buckets. Open your bucket.
+1. Go back to Cloud Storage, then Buckets. Open your cloud storage.
 2. Open the tab Permissions. Press Grant Access.
 3. In "New principals" type the email address of the service account.
 4. In "Role" choose **Storage Object Admin**. Press Save.
 
-Storage Object Admin on the bucket is the role that we tested. The smallest role that works is **not yet proven** (Proof 7). Do not use a smaller role unless support tells you. Do not give the service account a role on the whole project.
+Storage Object Admin on the cloud storage is the role that we tested. The smallest role that works is **not yet proven** (Proof 7). Do not use a smaller role unless support tells you. Do not give the service account a role on the whole project.
 
 **D. Download the key file**
 
@@ -73,7 +104,7 @@ Storage Object Admin on the bucket is the role that we tested. The smallest role
 
 After the install, delete the key file from the main server. Setup saves the key in an encrypted form.
 
-**E. Bucket settings (support does this)**
+**E. Cloud storage settings (support does this)**
 
 AAM Backup does not check these settings, and its key cannot read them. Support sets them with an administrator login, before the first cloud backup:
 
@@ -81,7 +112,7 @@ AAM Backup does not check these settings, and its key cannot read them. Support 
 - The lifecycle rules from `docs/gcs_lifecycle.json`.
 - Soft delete off.
 
-If versioning is off, a file that is removed or changed in the bucket cannot be brought back. Tell support before the first backup.
+If versioning is off, a file that is removed or changed in the cloud storage cannot be brought back. Tell support before the first backup.
 
 ## 4. Email (alerts and reports)
 
@@ -89,9 +120,11 @@ AAM Backup sends alert emails and the weekly and monthly reports. The installer 
 
 **Gmail** (smtp.gmail.com, port 587)
 
-1. Open your Google account. Open Security.
-2. Turn on 2-Step Verification.
-3. Search for "App passwords". Make an app password for "Mail". Google shows 16 letters. Write them down. Spaces do not matter.
+AAM Cloud Setup can do this for you (its last step, optional, default yes): it opens the Google pages, tells you what to click, takes the 16 letters, sends a test e-mail and shows Passed or Failed. It does not save the password: you type it in the installer (the tool can copy it to the clipboard). Without the tool:
+
+1. Choose the sender. A **separate sender Gmail** is recommended: when the owner of a Gmail changes the Google password, Google cancels its app passwords and the alerts stop; a sender Gmail that only AAM Backup uses is not touched.
+2. Open https://myaccount.google.com/signinoptions/two-step-verification and turn on 2-Step Verification. The code goes to the phone of the owner of that Gmail.
+3. Open https://myaccount.google.com/apppasswords. Name it "AAM Backup" and press Create. Google shows 16 letters. Copy them. Spaces do not matter.
 4. In the installer, use the Gmail address as "Email Account" and the 16 letters as "App Password". Do not use the normal account password.
 5. If the password of the Gmail account changes later, make a new app password and type it in Settings (Email Password).
 
@@ -122,21 +155,21 @@ What you type in the installer (page "NAS (Optional)"):
 
 Help in the installer: press the button **How To Prepare The NAS**. It shows four steps. Then press **Test NAS**.
 
-If the NAS is a Windows PC, use the helper script. Setup copies it to `C:\Program Files\AAM Backup\tools\nas_prepare_windows.ps1`. It works on Windows Server 2008 R2 SP1, 2012, 2012 R2, 2016, 2019, 2022 and on Windows 7, 8.1, 10 and 11. It does not work on Windows Server 2003 or XP (no SMB2).
+If the NAS is a Windows PC, use the helpers in the AAM Support Kit: the folder `NAS` has four files, one for each Windows family. Run one, on the NAS PC. To see the Windows version, press the Windows key and R, type `winver`, press Enter.
 
-1. Copy the script to the NAS PC.
-2. Right-click it and choose Run with PowerShell. Accept the administrator question.
-3. Answer the questions:
-   - **Login name.** The default is `aambackup`. The account is named "AAM Backup" (its Full Name), but the login name has no space, because a space causes quoting trouble in SMB logins. If you type a name, use 1 to 20 characters: letters, digits, dot, dash or underscore.
-   - **Password.** You type it, twice (10 characters or more). There is no default. The script does not show, log or save it. Write it down in the checklist. You type it again in the installer.
-   - **Share name** (default `aam_backup`) and **folder**. The folder must be new or empty. The script refuses a drive root and warns if the folder holds other data.
-   - **IP address of the main server.** The firewall opens port 445 for this address only. Press Enter for LocalSubnet (every PC in the NAS network).
-4. The script prints [OK] or [FAILED] for each step, with a fix line. It makes the user (the password never expires, so the backup does not stop), gives only that user Modify on the folder (Administrators and SYSTEM have Full control, nobody else), shares the folder for that user only, and adds one firewall rule (TCP 445, Private and Domain networks only, never Public).
-5. If the network of the NAS is **Public**, the script says so and does not open the port. Change the network to Private, then run the script again.
-6. If the script says SMB2 is off, turn it on as the fix line says. Never turn SMB1 on.
-7. At the end the script prints the three values for the installer: `NAS Path` (`\\NAS-NAME\aam_backup`), `NAS User` (`NAS-NAME\aambackup`) and "NAS Password: the password you typed".
+| Windows on the NAS PC | File to run |
+|---|---|
+| Windows Server 2008 or 2008 R2 | `NAS - Windows Server 2008 and 2008 R2.cmd` |
+| Windows Server 2012, 2012 R2, 2016, 2019 or 2022 | `NAS - Windows Server 2012 to 2022.cmd` |
+| Windows 7, 8 or 8.1 (not a server) | `NAS - Windows 7 and 8.cmd` |
+| Windows 10 or 11 (not a server) | `NAS - Windows 10 and 11.cmd` |
 
-You can run the script again at any time. It keeps the share, makes nothing twice, and asks "Change the password? Y/N". It keeps a log next to the script (no passwords in it).
+1. Copy the whole `NAS` folder to the NAS PC (for example to its Desktop). Do not run it from a network path. Do not run `nas_common.cmd` by itself.
+2. Right-click the right file and choose Run as administrator. A wrong file stops before it changes anything and names the right file.
+3. Answer the questions: the backup user name (default `aambackup`), the share name, the folder to share, and the IP address of the main server. Windows asks for the password and hides it (10 characters or more). The file makes or updates the user, shares the folder, checks that the network is not Public and opens TCP 445 for the main server only. It does not save the password.
+4. At the end the file shows the three values: type them on the NAS page of the installer.
+
+Windows XP and Server 2003 are not supported. A domain controller cannot be the NAS.
 
 Setup does not make accounts on the NAS. You must do it by hand or with the script.
 
@@ -175,13 +208,13 @@ Write down both passwords. Keep them off the main server (for example on a pen d
 | 4 | Source layout: year folders only, or the whole folder | | |
 | 5 | Year folders named correctly (`FY26-27`), one folder for each year | | |
 | 6 | Firm name (for emails and reports) | | |
-| 7 | Cloud bucket name | | |
-| 8 | Folder inside the bucket (optional) | | |
-| 9 | Service account has Storage Object Admin on the bucket | | |
+| 7 | Cloud storage name | | |
+| 8 | Folder inside the cloud storage (optional) | | |
+| 9 | Service account has Storage Object Admin on the cloud storage | | |
 | 10 | Key file (JSON) copied to the main server | | |
-| 11 | Support has set versioning, lifecycle and soft delete on the bucket | | |
+| 11 | Support has set versioning, lifecycle and soft delete on the cloud storage | | |
 | 12 | Email service (Gmail, Microsoft 365 or other) and server name | | |
-| 13 | Email account and app password (Gmail: 2-Step Verification on) | | |
+| 13 | Email account and app password (Gmail: 2-Step Verification on; Cloud Setup can make and test it) | | |
 | 14 | Alert email addresses (include the support address) | | |
 | 15 | Report email addresses | | |
 | 16 | Admin name and password (10 characters or more), written down off the server | | |

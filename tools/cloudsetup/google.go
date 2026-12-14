@@ -61,16 +61,10 @@ func apiCode(err error) int {
 	return 0
 }
 
-// friendly adds a plain hint to the usual Google errors.
+// friendly adds the action to the error. Classify (problems.go) finds the plain fix.
 func friendly(what string, err error) error {
 	if err == nil {
 		return nil
-	}
-	switch apiCode(err) {
-	case 401:
-		return fmt.Errorf("%s: the sign-in is not valid any more. Run the program again. (%v)", what, err)
-	case 403:
-		return fmt.Errorf("%s: this Google account does not have the right. Sign in as the owner of the project. If the message names an API that is not enabled, enable it in the SUPPORT project of the OAuth client (see CLOUD_SETUP_TOOL.md). (%v)", what, err)
 	}
 	return fmt.Errorf("%s: %w", what, err)
 }
@@ -95,6 +89,17 @@ func (g *GoogleCloud) ListBillingAccounts(ctx context.Context) ([]BillingAccount
 		return nil
 	})
 	return out, friendly("List billing accounts", err)
+}
+
+func (g *GoogleCloud) ListClosedBillingAccounts(ctx context.Context) ([]BillingAccount, error) {
+	var out []BillingAccount
+	err := g.billing.BillingAccounts.List().Filter("open=false").Pages(ctx, func(r *cloudbilling.ListBillingAccountsResponse) error {
+		for _, a := range r.BillingAccounts {
+			out = append(out, BillingAccount{Name: a.Name, Display: a.DisplayName})
+		}
+		return nil
+	})
+	return out, friendly("List closed billing accounts", err)
 }
 
 func (g *GoogleCloud) BucketAvailable(ctx context.Context, name string) (Availability, error) {
@@ -125,7 +130,7 @@ func (g *GoogleCloud) CreateProject(ctx context.Context, id, displayName string)
 	op, err := g.crm.Projects.Create(&crm.Project{ProjectId: id, DisplayName: displayName}).Context(ctx).Do()
 	if err != nil {
 		if apiCode(err) == 409 {
-			return fmt.Errorf("The project ID %s is already used by another account. Choose another ID.", id)
+			return hint(fmt.Errorf("The project ID %s is already used by another account.", id), ProblemByKey("project-taken"))
 		}
 		return friendly("Create project", err)
 	}
@@ -200,16 +205,16 @@ func (g *GoogleCloud) EnsureBucket(ctx context.Context, project string, spec Buc
 		a := wantedAttrs(spec)
 		if err := b.Create(ctx, project, &a); err != nil {
 			if apiCode(err) == 409 {
-				return false, fmt.Errorf("The bucket name %s is already used. Choose another name.", spec.Name)
+				return false, hint(fmt.Errorf("The cloud storage name %s is already used by someone else.", spec.Name), ProblemByKey("bucket-taken"))
 			}
-			return false, friendly("Create bucket", err)
+			return false, friendly("Create cloud storage", err)
 		}
 		created = true
 	case err != nil:
-		return false, friendly("Read bucket", err)
+		return false, friendly("Read cloud storage", err)
 	default:
 		if !strings.EqualFold(cur.Location, spec.Location) {
-			return false, fmt.Errorf("The bucket %s exists in %s, not in %s. A bucket location cannot change. Choose another name or the same location.", spec.Name, cur.Location, spec.Location)
+			return false, fmt.Errorf("The cloud storage %s exists in %s, not in %s. The location cannot change. Choose another name or the same location.", spec.Name, cur.Location, spec.Location)
 		}
 	}
 	// Bring the bucket to the wanted settings (also for a new one: the same calls are safe).
@@ -221,7 +226,7 @@ func (g *GoogleCloud) EnsureBucket(ctx context.Context, project string, spec Buc
 		SoftDeletePolicy:         &storage.SoftDeletePolicy{RetentionDuration: 0},
 	}
 	if _, err := b.Update(ctx, upd); err != nil {
-		return created, friendly("Set bucket settings", err)
+		return created, friendly("Set cloud storage settings", err)
 	}
 	return created, nil
 }
@@ -252,14 +257,14 @@ func (g *GoogleCloud) GrantBucketRole(ctx context.Context, bucket, member, role 
 	h := g.gcs.Bucket(bucket).IAM()
 	p, err := h.Policy(ctx)
 	if err != nil {
-		return false, friendly("Read bucket permissions", err)
+		return false, friendly("Read cloud storage permissions", err)
 	}
 	if p.HasRole(member, iam.RoleName(role)) {
 		return false, nil
 	}
 	p.Add(member, iam.RoleName(role))
 	if err := h.SetPolicy(ctx, p); err != nil {
-		return false, friendly("Set bucket permissions", err)
+		return false, friendly("Set cloud storage permissions", err)
 	}
 	return true, nil
 }

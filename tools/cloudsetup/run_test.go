@@ -44,6 +44,9 @@ func (f *fakeCloud) ListProjects(context.Context) ([]ProjectInfo, error) { retur
 func (f *fakeCloud) ListBillingAccounts(context.Context) ([]BillingAccount, error) {
 	return nil, nil
 }
+func (f *fakeCloud) ListClosedBillingAccounts(context.Context) ([]BillingAccount, error) {
+	return nil, nil
+}
 func (f *fakeCloud) BucketAvailable(context.Context, string) (Availability, error) {
 	return BucketFree, nil
 }
@@ -177,7 +180,7 @@ func TestRunHappyPath(t *testing.T) {
 	if !res.OK || res.Failure != "" {
 		t.Fatalf("not ok: %+v\n%s", res, h.out)
 	}
-	want := []string{"Project", "Billing", "Services (storage, iam)", "Bucket", "Service account", "Role on the bucket only", "Key file", "Check with the new key"}
+	want := []string{"Project", "Billing", "Services (storage, iam)", "Cloud storage", "Service account", "Role on the cloud storage only", "Key file", "Check with the new key"}
 	if len(res.Steps) != len(want) {
 		t.Fatalf("steps %v", res.Steps)
 	}
@@ -192,7 +195,7 @@ func TestRunHappyPath(t *testing.T) {
 	if !strings.Contains(h.out.String(), "list: Passed") || !strings.Contains(h.out.String(), "delete: Passed") {
 		t.Errorf("check results missing:\n%s", h.out)
 	}
-	// Role only on the bucket.
+	// Role only on the cloud storage.
 	for k := range h.f.bindings {
 		if !strings.HasPrefix(k, "sole-copy-aam-backup-abc123|serviceAccount:aam-backup@") {
 			t.Errorf("binding %q", k)
@@ -204,7 +207,7 @@ func TestRunHappyPath(t *testing.T) {
 	}
 	// Order.
 	order := strings.Join(h.f.calls, ",")
-	if !strings.HasPrefix(order, "ProjectExists,CreateProject,ProjectBilling,LinkBilling,EnableServices,EnsureBucket,EnsureServiceAccount,GrantBucketRole,CreateKey") {
+	if !strings.HasPrefix(order, "ProjectExists,CreateProject,ProjectBilling,LinkBilling,ProjectBilling,EnableServices,EnsureBucket,EnsureServiceAccount,GrantBucketRole,CreateKey") {
 		t.Errorf("order: %s", order)
 	}
 }
@@ -384,7 +387,7 @@ func TestSummaryHasInstallerValues(t *testing.T) {
 	p := testPlan()
 	p.Prefix = "main"
 	s := SummaryText(p, Result{OK: true}, time.Now())
-	for _, w := range []string{p.Bucket, "main", p.KeyPath, "READY", "Cloud Bucket Name"} {
+	for _, w := range []string{p.Bucket, "main", p.KeyPath, "READY", "Cloud Storage Name"} {
 		if !strings.Contains(s, w) {
 			t.Errorf("summary lacks %q", w)
 		}
@@ -447,7 +450,7 @@ func TestGatherPlanRejectsBadThenAccepts(t *testing.T) {
 	if pl.Bucket != "my-bucket-1" || pl.Prefix != "" {
 		t.Errorf("%+v\n%s", pl, out)
 	}
-	if !strings.Contains(out.String(), "The firm name is empty.") || !strings.Contains(out.String(), "A bucket name can only have") {
+	if !strings.Contains(out.String(), "The firm name is empty.") || !strings.Contains(out.String(), "A cloud storage name can only have") {
 		t.Errorf("no validation messages:\n%s", out)
 	}
 }

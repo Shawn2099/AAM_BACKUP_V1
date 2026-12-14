@@ -16,6 +16,26 @@ type Prompter struct {
 	In  *bufio.Reader
 	Out io.Writer
 	Yes bool // take every default without asking
+	// ReadSecret reads one line without showing it. When nil, AskSecret reads a normal line.
+	ReadSecret func() (string, error)
+}
+
+// AskSecret asks for a secret. It needs a person: -yes cannot answer it.
+func (p *Prompter) AskSecret(q string) (string, error) {
+	if p.Yes {
+		return "", errors.New("A secret cannot be given with -yes.")
+	}
+	fmt.Fprintf(p.Out, "%s: ", q)
+	if p.ReadSecret != nil {
+		s, err := p.ReadSecret()
+		fmt.Fprintln(p.Out)
+		return strings.TrimSpace(s), err
+	}
+	line, err := p.In.ReadString('\n')
+	if err != nil && line == "" {
+		return "", ErrEOF
+	}
+	return strings.TrimSpace(line), nil
 }
 
 func NewPrompter(in io.Reader, out io.Writer) *Prompter {
@@ -103,6 +123,7 @@ type Defaults struct {
 	Firm, Project, Bucket, Location, Prefix, SAName, KeyPath string
 	OutDir                                                   string // folder for the key and summary
 	Suffix                                                   string // random suffix, fixed in tests
+	Guide                                                    *Guide // sends the person to a Google page; nil in tests
 }
 
 const noBilling = `There is no billing account that you can use.
@@ -114,7 +135,7 @@ Google Cloud Storage needs billing. Do this first, in a browser, signed in as th
 If the console says you cannot add billing, the account may be a child account. Ask support.`
 
 // GatherPlan asks the questions. When cloud is nil (dry run) it does not list
-// projects or billing accounts, and does not check the bucket name.
+// projects or billing accounts, and does not check the cloud storage name.
 func GatherPlan(ctx context.Context, p *Prompter, cloud Cloud, d Defaults) (Plan, error) {
 	var pl Plan
 	var err error
@@ -163,12 +184,9 @@ func GatherPlan(ctx context.Context, p *Prompter, cloud Cloud, d Defaults) (Plan
 
 	// Billing
 	if cloud != nil {
-		accts, berr := cloud.ListBillingAccounts(ctx)
+		accts, berr := Preflight(ctx, d.Guide, cloud)
 		if berr != nil {
-			return pl, fmt.Errorf("I cannot list the billing accounts: %s", errText(berr))
-		}
-		if len(accts) == 0 {
-			return pl, errors.New(noBilling)
+			return pl, berr
 		}
 		opts := make([]string, len(accts))
 		for i, a := range accts {
@@ -189,7 +207,7 @@ func GatherPlan(ctx context.Context, p *Prompter, cloud Cloud, d Defaults) (Plan
 		locOpts[i] = fmt.Sprintf("%s (%s)", l, LocationNames[l])
 	}
 	locOpts = append(locOpts, "Another location (you type it)")
-	li, err := p.Choose("Where is the bucket?", locOpts, 1)
+	li, err := p.Choose("Where is the cloud storage?", locOpts, 1)
 	if err != nil {
 		return pl, err
 	}
@@ -206,7 +224,7 @@ func GatherPlan(ctx context.Context, p *Prompter, cloud Cloud, d Defaults) (Plan
 	// Bucket
 	sugg := nz(d.Bucket, SuggestBucket(pl.Firm, suffix))
 	for {
-		pl.Bucket, err = p.AskValid("Bucket name", sugg, ValidateBucket)
+		pl.Bucket, err = p.AskValid("Cloud storage name", sugg, ValidateBucket)
 		if err != nil {
 			return pl, err
 		}
@@ -219,20 +237,20 @@ func GatherPlan(ctx context.Context, p *Prompter, cloud Cloud, d Defaults) (Plan
 			break
 		}
 		if av == BucketTaken {
-			fmt.Fprintln(p.Out, "  This bucket name is used by someone else. Type another name.")
+			fmt.Fprintln(p.Out, "  This cloud storage name is used by someone else. Type another name.")
 			sugg = SuggestBucket(pl.Firm, RandSuffix(6))
 			if p.Yes {
-				return pl, errors.New("The bucket name is already used.")
+				return pl, errors.New("The cloud storage name is already used.")
 			}
 			continue
 		}
 		if av == BucketMine {
-			fmt.Fprintln(p.Out, "  This bucket already exists and you can use it. The program will check its settings.")
+			fmt.Fprintln(p.Out, "  This cloud storage already exists and you can use it. The program will check its settings.")
 		}
 		break
 	}
 
-	pl.Prefix, err = p.AskValid("Folder inside the bucket (leave empty for none)", d.Prefix, ValidatePrefix)
+	pl.Prefix, err = p.AskValid("Folder inside the cloud storage (leave empty for none)", d.Prefix, ValidatePrefix)
 	if err != nil {
 		return pl, err
 	}

@@ -18,6 +18,10 @@ A fault found in the nights is fixed and released as 2.1.2. The night count then
 
 ## Not proven yet (as of 2026-12-14)
 
-- The smallest Google role for the service account (Proof 7). The tested role is Storage Object Admin on the bucket.
+- The smallest Google role for the service account (Proof 7). The tested role is Storage Object Admin on the cloud storage.
 - Wake-on-LAN and remote NAS shutdown on real hardware.
 - Restore, Defender, scale and domain-controller tests: they run now on the trial box (P294).
+
+## The AAM Support Kit (P300)
+
+On site there is no AI help and no searching. Support takes one folder, `AAM_Support_Kit_<version>`: the installer, `AAMCloudSetup.exe`, the `NAS` folder with the double-click NAS preparation, `START HERE.html` (the steps in order and the problem tables, offline), these documents as offline HTML in `Docs`, and `SHA256SUMS.txt`. Build it with `tools\support_kit\build_kit.ps1 -Version <v>` (see CLOUD_SETUP_TOOL.md, section 4).
