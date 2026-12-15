@@ -5,7 +5,7 @@
  no service start/stop, no registry writes.
  Output: aam_survey2_<yyyyMMdd_HHmm>.txt next to the script (or -OutDir).
 #>
-param([string]$OutDir, [switch]$SkipElevationCheck)  # SkipElevationCheck is for dev-PC testing only
+param([string]$OutDir, [string[]]$SourcePath, [switch]$SkipElevationCheck)  # SkipElevationCheck is for dev-PC testing only
 
 $ErrorActionPreference = 'Continue'
 if (-not $OutDir) {
@@ -255,6 +255,99 @@ Section '7. NETWORK (no speed test)' {
 # ---- 8 ----
 Section '8. SHARES (names and paths only)' {
     Get-SmbShare | ForEach-Object { Out-Line ("{0,-25} {1}" -f $_.Name, $_.Path) }
+}
+
+# ---- 9 ----
+# Look-alike names (issue #63, U1). rclone treats two names in the SAME folder that differ only in
+# Unicode form (NFC vs NFD) or case as one file: only one is backed up, exit code 0. READ-ONLY walk:
+# reparse points (junctions/symlinks) are not entered, unreadable folders are skipped, \\?\ prefix for long paths.
+Section '9. LOOK-ALIKE NAMES (Unicode NFC/NFD twins, issue #63)' {
+    $roots = @()
+    if ($SourcePath) { $roots = @($SourcePath) } else { foreach ($dl in 'D:', 'E:') { if (Test-Path -LiteralPath "$dl\") { $roots += "$dl\" } } }
+    if (-not $roots.Count) { Out-Line 'No folders to scan (D: and E: not present, no -SourcePath given)'; return }
+    $nonAscii = New-Object System.Text.RegularExpressions.Regex('[^\x00-\x7F]')
+    $foldersScanned = 0; $namesSeen = [int64]0; $notNfc = 0; $denied = 0; $skippedLinks = 0
+    $groups = New-Object System.Collections.ArrayList
+    $nfcList = New-Object System.Collections.ArrayList
+    $started9 = Get-Date
+    foreach ($root in $roots) {
+        $full = try { [System.IO.Path]::GetFullPath($root) } catch { $root }
+        $long = if ($full.StartsWith('\\?\')) { $full } elseif ($full.StartsWith('\\')) { '\\?\UNC\' + $full.Substring(2) } else { '\\?\' + $full }
+        $long = $long.TrimEnd('\')
+        if ($long.Length -eq 6) { $long += '\' }   # \\?\D: -> \\?\D:\
+        Out-Line "Scanning: $full"
+        $stack = New-Object System.Collections.Generic.Stack[string]
+        $stack.Push($long)
+        while ($stack.Count -gt 0) {
+            $dir = $stack.Pop()
+            $foldersScanned++
+            if (($foldersScanned % 20000) -eq 0) { Write-Host "  ...$foldersScanned folders scanned" }
+            $map = $null
+            try {
+                $di = New-Object System.IO.DirectoryInfo($dir)
+                foreach ($e in $di.EnumerateFileSystemInfos()) {
+                    $namesSeen++
+                    $isDir = ($e.Attributes -band [System.IO.FileAttributes]::Directory) -ne 0
+                    $isLink = ($e.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0
+                    if ($isLink) { $skippedLinks++ }   # the link's own name is still checked; its target is never entered
+                    elseif ($isDir) { $stack.Push($e.FullName) }
+                    $n = $e.Name
+                    if (-not $nonAscii.IsMatch($n)) { continue }   # plain ASCII names are unique on NTFS
+                    if (-not $n.IsNormalized([Text.NormalizationForm]::FormC)) { $notNfc++; [void]$nfcList.Add(($dir.TrimEnd([char]92) + [char]92 + $n)) }
+                    $key = $n.Normalize([Text.NormalizationForm]::FormC).ToLowerInvariant()
+                    if ($null -eq $map) { $map = New-Object "System.Collections.Generic.Dictionary[string,System.Collections.ArrayList]" ([StringComparer]::Ordinal) }
+                    if (-not $map.ContainsKey($key)) { $map[$key] = New-Object System.Collections.ArrayList }
+                    [void]$map[$key].Add($n)
+                }
+            } catch { $denied++; continue }
+            if ($map) {
+                foreach ($k in $map.Keys) {
+                    $names = @($map[$k])
+                    if ($names.Count -ge 2) {
+                        $shown = $dir -replace '^\\\\\?\\UNC\\', '\\' -replace '^\\\\\?\\', ''
+                        [void]$groups.Add(@{ Dir = $shown; Names = $names })
+                    }
+                }
+            }
+        }
+    }
+    Sub 'Summary'
+    Out-Line "Folders scanned        : $foldersScanned"
+    Out-Line "Names seen             : $namesSeen"
+    Out-Line "Links not followed     : $skippedLinks"
+    Out-Line "Folders unreadable     : $denied (access denied or error, skipped)"
+    Out-Line "Names not in NFC form  : $notNfc (informational; harmless unless a twin exists)"
+    Out-Line "TWIN GROUPS FOUND      : $($groups.Count)"
+    Out-Line ("Scan time             : {0:N0} s" -f ((Get-Date) - $started9).TotalSeconds)
+    if ($groups.Count -gt 0) {
+        Sub "Twin groups (all $($groups.Count); each group = names in one folder that rclone treats as one file)"
+        $i = 0
+        foreach ($g in $groups) {
+            $i++
+            Out-Line ("[{0}] {1}" -f $i, $g.Dir)
+            foreach ($n in $g.Names) {
+                $cp = (($n.ToCharArray() | Where-Object { [int]$_ -gt 127 } | ForEach-Object { 'U+{0:X4}' -f [int]$_ }) -join ' ')
+                Out-Line ("      {0}   (non-ASCII: {1})" -f ($g.Dir.TrimEnd([char]92) + [char]92 + $n), $cp)
+            }
+        }
+        Write-Host ''
+        Write-Host "Twin groups found: $($groups.Count). First $([math]::Min(50, $groups.Count)):" -ForegroundColor Yellow
+        $i = 0
+        foreach ($g in ($groups | Select-Object -First 50)) {
+            $i++; Write-Host ("[{0}] {1}" -f $i, $g.Dir)
+            foreach ($n in $g.Names) { Write-Host ("      " + ($g.Dir.TrimEnd([char]92) + [char]92 + $n)) }
+        }
+        $msg = 'these files would not all be backed up; rename one of each pair before install, see issue #63'
+        Out-Line ''; Out-Line $msg
+        Write-Host $msg -ForegroundColor Red
+    } else {
+        Out-Line 'No look-alike name pairs found.'
+        Write-Host 'Look-alike names: none found.'
+    }
+    if ($nfcList.Count -gt 0) {
+        Sub "Names not in NFC form (informational, first 200 of $($nfcList.Count))"
+        foreach ($x in ($nfcList | Select-Object -First 200)) { Out-Line ($x -replace '^\\\\\?\\UNC\\', '\\' -replace '^\\\\\?\\', '') }
+    }
 }
 
 Out-Line ''
