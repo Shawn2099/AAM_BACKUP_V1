@@ -1,4 +1,4 @@
-; AAM Backup Inno Setup 6.x installer (spec 30, P110).
+﻿; AAM Backup Inno Setup 6.x installer (spec 30, P110).
 ; One Windows x64 installer for aam.exe, rclone.exe and THIRD_PARTY_LICENSES.txt.
 ;
 ; First install: a short wizard collects the answers keys of RUNBOOK s6, writes them to an answers JSON file in
@@ -701,17 +701,84 @@ end;
 
 // ---------------------------------------------------------------- wizard values
 
+// ---- Path cleaning (P314), the same rules as config.Clean*Path in the program (pathclean.go): a typed or
+// pasted path with or without a closing slash, with forward slashes, with the quotes of Explorer's "Copy as
+// path", or a NAS path without its two backslashes, is taken in its one valid form. A value that is valid
+// already is not changed. Nothing is guessed: "..", a drive path in the NAS field and bad characters stay, and
+// the page checks refuse them with their text.
+
+// TrimQuotes removes the spaces around S and one pair of double quotes around it.
+function TrimQuotes(const S: String): String;
+begin
+  Result := Trim(S);
+  if (Length(Result) >= 2) and (Result[1] = '"') and (Result[Length(Result)] = '"') then
+    Result := Trim(Copy(Result, 2, Length(Result) - 2));
+end;
+
+// JoinParts splits S at \ and / and joins the non-empty parts with Sep: doubled and closing slashes go.
+function JoinParts(const S, Sep: String): String;
+var
+  I: Integer;
+  Part: String;
+begin
+  Result := '';
+  Part := '';
+  for I := 1 to Length(S) + 1 do
+  begin
+    if (I > Length(S)) or (S[I] = '\') or (S[I] = '/') then
+    begin
+      if Part <> '' then
+      begin
+        if Result <> '' then Result := Result + Sep;
+        Result := Result + Part;
+      end;
+      Part := '';
+    end else
+      Part := Part + S[I];
+  end;
+end;
+
+// CleanSourcePath: E:/Data/, "E:\Data\", E: become E:\Data or E:\. A path that is valid already (E:\\Data too) stays.
+function CleanSourcePath(const Raw: String): String;
+var
+  C: Integer;
+begin
+  Result := TrimQuotes(Raw);
+  if (Length(Result) < 2) or (Result[2] <> ':') then Exit;
+  C := Ord(Result[1]);
+  if not (IsLowerC(C) or IsUpperC(C)) then Exit;
+  if (Length(Result) > 2) and (Result[3] <> '\') and (Result[3] <> '/') then Exit; // E:Data: refused, not guessed
+  if (Length(Result) >= 3) and (Pos('/', Result) = 0) and
+     ((Length(Result) = 3) or (Result[Length(Result)] <> '\')) then Exit; // valid already
+  Result := Copy(Result, 1, 2) + '\' + JoinParts(Copy(Result, 3, Length(Result)), '\');
+end;
+
+// CleanNasPath: //nas/share/, "\\nas\share\", \nas\share and nas\share become \\nas\share. E:\x stays E:\x.
+function CleanNasPath(const Raw: String): String;
+var
+  J: String;
+begin
+  Result := TrimQuotes(Raw);
+  if Result = '' then Exit;
+  if (Length(Result) >= 2) and (Result[2] = ':') then Exit;
+  J := JoinParts(Result, '\');
+  if J <> '' then Result := '\\' + J;
+end;
+
+// CleanPrefix: /backups/client1/ and backups\client1 become backups/client1. A valid a//b stays (another folder).
+function CleanPrefix(const Raw: String): String;
+begin
+  Result := Trim(Raw);
+  if (Pos('\', Result) = 0) and (Copy(Result, 1, 1) <> '/') and (Copy(Result, Length(Result), 1) <> '/') then Exit;
+  Result := JoinParts(Result, '/');
+end;
+
 function FirmName(): String;      begin Result := Trim(FirmPage.Values[0]); end;
 function CloudBucket(): String;   begin Result := Trim(FirmPage.Values[1]); end;
-function CloudPrefix(): String;   begin Result := Trim(FirmPage.Values[2]); end;
-function SourcePath(): String;
-begin
-  Result := Trim(SourcePage.Values[0]);
-  // The program wants E:\ for a drive and E:\Data (no closing backslash) for a folder.
-  if (Length(Result) > 3) and (Copy(Result, Length(Result), 1) = '\') then
-    Result := Copy(Result, 1, Length(Result) - 1);
-end;
-function KeyFile(): String;       begin Result := Trim(KeyPage.Values[0]); end;
+function CloudPrefix(): String;   begin Result := CleanPrefix(FirmPage.Values[2]); end;
+// The program wants E:\ for a drive and E:\Data (no closing backslash) for a folder.
+function SourcePath(): String;    begin Result := CleanSourcePath(SourcePage.Values[0]); end;
+function KeyFile(): String;       begin Result := TrimQuotes(KeyPage.Values[0]); end;
 function ProxyText(): String;     begin Result := Trim(ProxyPage.Values[0]); end;
 function SmtpHost(): String;      begin Result := Trim(HostEdit.Text); end;
 function SmtpPortText(): String;  begin Result := Trim(PortBox.Text); end;
@@ -732,7 +799,7 @@ function NasTime(): String;       begin Result := Trim(TimesPage.Values[2]); end
 function NasHoursText(): String;  begin Result := Trim(TimesPage.Values[3]); end;
 function WinStart(): String;      begin Result := Trim(WindowPage.Values[0]); end;
 function WinEnd(): String;        begin Result := Trim(WindowPage.Values[1]); end;
-function NasPath(): String;       begin Result := Trim(NasPage.Values[0]); end;
+function NasPath(): String;       begin Result := CleanNasPath(NasPage.Values[0]); end;
 function NasUser(): String;       begin Result := Trim(NasPage.Values[1]); end;
 function NasPassword(): String;   begin Result := NasPage.Values[2]; end;
 function WakeMAC(): String;       begin Result := Trim(WakePage.Values[0]); end;
@@ -1999,6 +2066,7 @@ begin
   end
   else if Key = 'folder in the cloud storage' then
   begin
+    V := CleanPrefix(V);
     if PrefixProblem(V) = '' then begin FirmPage.Values[2] := V; Result := True; end;
   end
   else if Key = 'cloud key file' then
@@ -2065,6 +2133,7 @@ begin
   end
   else if Key = 'nas path' then
   begin
+    V := CleanNasPath(V);
     if NasPathProblem(V) = '' then begin NasPage.Values[0] := V; Result := True; end;
   end
   else if Key = 'nas user' then

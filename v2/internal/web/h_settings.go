@@ -129,6 +129,15 @@ func textField(key, label string, get func(*config.Config) string, set func(*con
 	}
 }
 
+// cleanedBy makes a text field clean its posted value with clean before it is set (P314: a typed or pasted
+// path with or without a closing slash, with forward slashes or with quotes is taken in its one valid form).
+// A value that is valid already is not changed, so an unchanged page still saves as "no change".
+func cleanedBy(f settingField, clean func(string) string) settingField {
+	set := f.set
+	f.set = func(c *config.Config, raw string) error { return set(c, clean(raw)) }
+	return f
+}
+
 // intPick is a whole number chosen from a pick list (P286): the person cannot type a wrong value. A value the
 // file holds that is not in the list stays on the page as an extra entry (optionViews), so a save never changes
 // it unasked. The server reads any whole number; config.Validate checks the range and says so at the field.
@@ -518,9 +527,12 @@ var smtpPortOptions = []settingOption{
 // Whole-value patterns of the free-text fields (P286). They are loose on purpose: each must accept every value
 // that config.Validate accepts. They are JavaScript patterns, so inside a character class a dash is escaped.
 const (
-	patSourcePath = `[A-Za-z]:\\.*`
+	// The path patterns also let through what the server cleans (P314): quotes, spaces, forward slashes, a
+	// closing slash, a bare drive (D:) and a NAS path without its two backslashes. "/" is escaped inside a class
+	// for the browsers' v flag.
+	patSourcePath = `\s*"?\s*[A-Za-z]:([\\\/].*)?`
 	patBucket     = `[a-z0-9._\-]{3,63}`
-	patUNC        = `\\\\.+`
+	patUNC        = `\s*"?\s*[\\\/]{0,3}[^\\\/\s"].*`
 	patMAC        = `([0-9A-Fa-f]{2}[:\-]){5}[0-9A-Fa-f]{2}`
 	patIPv4       = `\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}`
 	patHTTPS      = `[Hh][Tt][Tt][Pp][Ss]://.*`
@@ -536,9 +548,9 @@ var settingGroupTable = []settingGroup{
 			func(c *config.Config, v string) { c.FirmName = v }), "AAM Backup uses this name in emails and reports."), "", "", 80, true, ""),
 	}},
 	{ID: "source", Title: "Files To Back Up", Fields: []settingField{
-		withInput(hint(textField("source.path", "Source Folder",
+		withInput(hint(cleanedBy(textField("source.path", "Source Folder",
 			func(c *config.Config) string { return c.Source.Path },
-			func(c *config.Config, v string) { c.Source.Path = v }), "The folder that AAM Backup backs up. Type the full path on the main server, for example D:\\Data. The folder must exist."), "", patSourcePath, 0, true, `D:\Data`),
+			func(c *config.Config, v string) { c.Source.Path = v }), config.CleanSourcePath), "The folder that AAM Backup backs up. Type or paste the full path on the main server, for example D:\\Data. The folder must exist."), "", patSourcePath, 0, true, `D:\Data`),
 	}},
 	{ID: "fy", Title: "Financial Year", Fields: []settingField{
 		when(dateField("fy.overlap_activate_on", "Back Up The Next FY Folder From",
@@ -554,9 +566,9 @@ var settingGroupTable = []settingGroup{
 		withInput(hint(textField("cloud.bucket", "Cloud Storage Name",
 			func(c *config.Config) string { return c.Cloud.Bucket },
 			func(c *config.Config, v string) { c.Cloud.Bucket = v }), "The name of your cloud storage in Google Cloud (Google calls it a bucket). Use 3 to 63 small letters, numbers, dashes or dots."), "", patBucket, 63, true, ""),
-		withInput(hint(textField("cloud.prefix", "Folder In The Cloud Storage",
+		withInput(hint(cleanedBy(textField("cloud.prefix", "Folder In The Cloud Storage",
 			func(c *config.Config) string { return c.Cloud.Prefix },
-			func(c *config.Config, v string) { c.Cloud.Prefix = v }), "The name of a folder inside the cloud storage. Leave this empty to use the top of the cloud storage."), "", "", 200, false, ""),
+			func(c *config.Config, v string) { c.Cloud.Prefix = v }), config.CleanCloudPrefix), "The name of a folder inside the cloud storage. Leave this empty to use the top of the cloud storage."), "", "", 200, false, ""),
 		scheduleField("cloud.schedule", "Backup Schedule",
 			func(c *config.Config) string { return c.Cloud.Schedule },
 			func(c *config.Config, v string) { c.Cloud.Schedule = v }),
@@ -569,9 +581,9 @@ var settingGroupTable = []settingGroup{
 		// The Google Cloud key upload sits here (the form is outside the settings form: see settings.html).
 	}},
 	{ID: "nas", Title: "NAS", Note: nasInstallerNote, Fields: []settingField{
-		when(withInput(hint(textField("nas.path", "NAS Folder Path",
+		when(withInput(hint(cleanedBy(textField("nas.path", "NAS Folder Path",
 			func(c *config.Config) string { return c.NAS.Path },
-			func(c *config.Config, v string) { c.NAS.Path = v }), "The network folder on the NAS, for example \\\\nas\\backups."), "", patUNC, 0, true, `\\nas\backups`), inNAS),
+			func(c *config.Config, v string) { c.NAS.Path = v }), config.CleanNASPath), "The network folder on the NAS, for example \\\\nas\\backups."), "", patUNC, 0, true, `\\nas\backups`), inNAS),
 		when(withInput(hint(textField("nas.username", "NAS User Name",
 			func(c *config.Config) string { return c.NAS.Username },
 			func(c *config.Config, v string) { c.NAS.Username = v }), "The user name for the NAS folder. Type the password in the \"NAS Password\" part of this section."), "", "", 104, false, ""), inNAS),

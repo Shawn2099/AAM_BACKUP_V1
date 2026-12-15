@@ -416,6 +416,9 @@ func TestP286_PatternsMatchStoredValues(t *testing.T) {
 	// Spot values that the server accepts and the browser must accept too.
 	for _, tc := range []struct{ pat, val string }{
 		{patSourcePath, `D:\`}, {patSourcePath, `C:\Data\Sub Folder`}, {patBucket, "my.bucket-1_x"}, {patUNC, `\\nas\share\sub`},
+		// P314: what the server cleans must reach the server.
+		{patSourcePath, `D:`}, {patSourcePath, `D:/Data/`}, {patSourcePath, `"D:\Data\"`}, {patSourcePath, ` D:\Data `},
+		{patUNC, `//nas/share/`}, {patUNC, `nas\share`}, {patUNC, `\nas\share`}, {patUNC, `"\\nas\share\"`}, {patUNC, ` \\nas\share `},
 		{patMAC, "00-11-22-aa-BB-ff"}, {patMAC, "00:11:22:33:44:55"}, {patIPv4, "10.0.0.255"},
 		{patHTTPS, "HTTPS://x.example.test/p?q=1"}, {patHTTP, "http://proxy:3128"}, {patListen, ":8443"}, {patListen, "[::1]:8443"}, {patListen, "0.0.0.0:8443"},
 	} {

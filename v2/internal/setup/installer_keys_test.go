@@ -91,7 +91,8 @@ func TestInstallerWizardJSONShape(t *testing.T) {
 	if want := "Müller \"A\" \\ Co \U0001F600"; a.FirmName != want {
 		t.Errorf("firm_name = %q, want %q", a.FirmName, want)
 	}
-	if a.SourcePath != `E:\Data\` || a.GCSKeyFile != `D:\keys\gcs key.json` || a.NASPath != `\\nas\share\main` ||
+	// P314: ParseAnswers cleans the paths, so the closing backslash of source_path is gone.
+	if a.SourcePath != `E:\Data` || a.GCSKeyFile != `D:\keys\gcs key.json` || a.NASPath != `\\nas\share\main` ||
 		a.NASUsername != `nas\aambackup` || a.AdminPassword != `pa"ss\word-10` {
 		t.Errorf("escaped values decoded wrongly: %+v", a)
 	}

@@ -59,7 +59,7 @@ Check "A no password in the dump" (-not ((Get-Content (Join-Path $a.Dir 'dump.tx
 $b = Run-Case "B" {
     param($d)
     $bom = [byte[]](0xEF, 0xBB, 0xBF)
-    $t = [Text.Encoding]::UTF8.GetBytes("AAM Cloud values`r`n   Firm Name  :   Padded Firm  `r`nCloud Storage Name: BAD NAME`r`nnonsense line`r`n: no label`r`nFolder In The Cloud Storage: /bad/`r`nCloud Key File: missing.json`r`nEmail Account: not-an-address`r`nEmail Port: 99999`r`nSomething Else: 1`r`nNAS Path: \\only`r`n")
+    $t = [Text.Encoding]::UTF8.GetBytes("AAM Cloud values`r`n   Firm Name  :   Padded Firm  `r`nCloud Storage Name: BAD NAME`r`nnonsense line`r`n: no label`r`nFolder In The Cloud Storage: a/../b`r`nCloud Key File: missing.json`r`nEmail Account: not-an-address`r`nEmail Port: 99999`r`nSomething Else: 1`r`nNAS Path: \\only`r`n")
     [IO.File]::WriteAllBytes("$d\AAM Cloud values.txt", $bom + $t)
     W "$d\AAM NAS values.txt" ("title`r`nNAS Turns On By Itself: No`r`nNAS MAC Address: 00:11:22:33:44:55`r`nNAS Broadcast Address: 192.168.1.255`r`nNAS MAC Address: not found`r`n")
 }
@@ -99,6 +99,11 @@ $f2 = Run-Case "F2" {
 }
 Check "F2 newer file in the kit folder is used" ($f2.V['NAS Path'] -eq '\\NEWPC\aam_backup') $f2.V['NAS Path']
 Check "F2 note says which one" ($f2.V['Filled from'] -match 'newer of two' -and $f2.V['Filled from'] -notmatch 'OLDPC') $f2.V['Filled from']
+# P: P314 path cleaning. A NAS path with forward slashes and a closing slash, and a cloud folder with backslashes
+# and slashes around it, are filled in their one valid form.
+$p = Run-Case "P" { param($d) W "$d\NAS\AAM NAS values.txt" (Nas-Text "PC9" '//PC9/aam_backup/'); W "$d\AAM Cloud values.txt" "AAM Cloud values`r`nFolder In The Cloud Storage: \main\c1\`r`n" }
+Check "P NAS path cleaned" ($p.V['NAS Path'] -eq '\\PC9\aam_backup') $p.V['NAS Path']
+Check "P cloud folder cleaned" ($p.V['Folder In The Cloud Storage'] -eq 'main/c1') $p.V['Folder In The Cloud Storage']
 $f3 = Run-Case "F3" { param($d) W "$d\NAS\AAM NAS values.txt" (Nas-Text "ONLY" '\\ONLY\aam_backup') }
 Check "F3 one NAS file: used, no 'newer of two' note" ($f3.V['NAS Path'] -eq '\\ONLY\aam_backup' -and $f3.V['Filled from'] -notmatch 'newer of two') $f3.V['Filled from']
 
