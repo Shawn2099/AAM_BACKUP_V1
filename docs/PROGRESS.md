@@ -1,5 +1,11 @@
 # Progress: the live pick-up page
 
+## 2026-12-18 10:00: QC of the 2d6a1d56 build passed; open issues deferred (owner); staging holds the release candidate
+
+- **QC passed:** `tools\ci.ps1` on 2d6a1d56; build stamp clean; kit checks; trial box upgrade pre and post checks; dashboard login, Settings, doctor (0 FAIL); near-schedule runs 09:47 cloud (run 33) and 09:48 NAS (run 34) SUCCESS on 2.1.2, 0 errors; schedule back to 21:45 / 21:46.
+- **Owner decision (2026-12-18): do not fix the open GitHub issues now.** Triage at 207d3f1d: still open #142 (incident reopen overwrites the old row), #63 (NFC/NFD look-alike names, parked), #147 partly (one SYS-03 key for both destinations), #148, #149 (overdue mail and card text), #150 (week strip shows Failed after a later success), #145, #141, #143, #146 (low); #151 to check in the DB first. Fixed already: #60, #100, #49, #51, #152, #153, #116.
+- **Release path (owner):** `staging` holds the 2.1.2 release candidate (2d6a1d56 plus docs). When the real night runs pass (P293), merge `staging` into `main`, tag, and deploy. Not yet done: the combined Opus review of P315 (with the next batch), the owner rehearsal with the kit, AUD-01 closes after the Saturday 19 Dec NAS full check.
+
 ## 2026-12-18 09:22: 2.1.2 rebuilt from 2d6a1d56 (P315 overdue text) and installed on the trial box
 
 - **Build** (`tools\build.ps1 -Version 2.1.2 -Installer`, clean tree, `aam version`: 2.1.2 commit 2d6a1d56): `dist\AAMBackupSetup-2.1.2.exe` SHA256 23132CFAD969D34679E59DFC4A36AD03889C8C70F0970CC1C03973715C31971C, `dist\aam.exe` B44A952EB3BF6A5217EA0C296616D90345B640EAA9E5EF1DDBF3108695E06EFA, `dist\AAM_Support_Kit_2.1.2.zip` (125 MB) 498CA53112B169BD10DA539AF585F8264C8CE394779983BEFA818AF97637D1E3; the kit build's Cloud Setup and gcloud checks passed. This replaces the 970e52ed build (moved to `dist\prev_970e52ed\`). `tools\ci.ps1` passed on 2d6a1d56.
