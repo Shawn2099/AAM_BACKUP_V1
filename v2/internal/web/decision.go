@@ -122,7 +122,7 @@ func PrepareDecision(ctx context.Context, d Deps, r DecisionRequest) (PreparedDe
 	}
 }
 
-// destAddress is " (the bucket name)" or " (\\server\share)" of a destination, or "" when not known. A User never sees
+// destAddress is " (the cloud storage <name>)" (P302) or " (\\server\share)" of a destination, or "" when not known. A User never sees
 // a gs:// address (B-13); the office knows the NAS path.
 func destAddress(cfg *config.Config, target string) string {
 	switch {
@@ -130,7 +130,7 @@ func destAddress(cfg *config.Config, target string) string {
 	case target == "nas" && cfg.NAS != nil && cfg.NAS.Path != "":
 		return " (" + cfg.NAS.Path + ")"
 	case target == "cloud" && cfg.Cloud.Bucket != "":
-		return " (the bucket " + cfg.Cloud.Bucket + ")"
+		return " (the cloud storage " + cfg.Cloud.Bucket + ")"
 	}
 	return ""
 }

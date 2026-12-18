@@ -275,6 +275,11 @@ func ParseAnswers(raw []byte) (Answers, error) {
 			a.present[strings.ToLower(k)] = true // encoding/json matches keys without regard to case
 		}
 	}
+	// P314: the paths are taken in their one valid form, whatever slashes or quotes were typed or pasted.
+	a.SourcePath = config.CleanSourcePath(a.SourcePath)
+	a.NASPath = config.CleanNASPath(a.NASPath)
+	a.CloudPrefix = config.CleanCloudPrefix(a.CloudPrefix)
+	a.GCSKeyFile = config.CleanFilePath(a.GCSKeyFile)
 	if err := a.validateShape(); err != nil {
 		return Answers{}, err
 	}

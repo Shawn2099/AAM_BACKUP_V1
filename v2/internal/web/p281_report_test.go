@@ -107,8 +107,9 @@ func TestP281_DashboardReportButtons(t *testing.T) {
 			t.Fatal("no Reports panel")
 		}
 		panel := body[i : i+strings.Index(body[i:], "</section>")]
-		if n := strings.Count(panel, `class="btn-link"`); n != 4 {
-			t.Errorf("buttons = %d, want 4", n)
+		// Four report buttons and the Google Cloud console link (P298, a bucket is set).
+		if n := strings.Count(panel, `class="btn-link"`); n != 5 {
+			t.Errorf("buttons = %d, want 5", n)
 		}
 		hstWantContains(t, panel, "Email Weekly Report", "Email Monthly Report", "Download Weekly Report", "Download Monthly Report", ".pdf")
 		hstWantAbsent(t, panel, "Daily", ".csv", ".html")

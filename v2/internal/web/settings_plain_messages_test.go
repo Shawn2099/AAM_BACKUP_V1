@@ -45,7 +45,7 @@ func TestPlainConfigMessages(t *testing.T) {
 		{"retention", func(c *config.Config) { c.NAS = &config.NAS{Path: `\\nas\b`, Schedule: "daily 20:00", MaxHours: 8, VersionsRetentionDays: 3} },
 			"nas.versions_retention_days", "Type a number of days from 7 to 3650 for Keep Old Versions."},
 		{"proxy", func(c *config.Config) { c.Network.Proxy = "socks5://p:1" }, "network.proxy", "Type the proxy as http://name:port"},
-		{"bucket", func(c *config.Config) { c.Cloud.Bucket = "A" }, "cloud.bucket", "The bucket name must be 3 to 63 small letters"},
+		{"bucket", func(c *config.Config) { c.Cloud.Bucket = "A" }, "cloud.bucket", "The cloud storage name must be 3 to 63 small letters"},
 		{"sender", func(c *config.Config) { c.Notifications.Sender = "other@example.test" }, "notifications.sender", "The Sender Address must be the same as the Email Server User Name."},
 	}
 	for _, tc := range cases {

@@ -27,4 +27,7 @@ try {
 } finally {
     Pop-Location
 }
+# The hand-over documents quote screen texts of the programs: they must stay in step (a few seconds, no kit needed).
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "support_kit\doc_texts_test.ps1")
+if ($LASTEXITCODE -ne 0) { throw "doc_texts_test.ps1 failed: the hand-over documents do not match the programs" }
 "CI checks passed."

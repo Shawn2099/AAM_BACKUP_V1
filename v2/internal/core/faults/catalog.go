@@ -67,17 +67,17 @@ var catalog = []Fault{
 		Vars:  []string{"dest"},
 	},
 	{
-		Code: CodeDST08, Title: "The destination is a different disk or cloud bucket", Kind: KindAction, Status: "BLOCKED target", Retry: "no", Class: "blocked",
+		Code: CodeDST08, Title: "The destination is a different disk or cloud storage", Kind: KindAction, Status: "BLOCKED target", Retry: "no", Class: "blocked",
 		Who:   []Who{WhoYou, WhoSupport},
-		What:  "{dest} has a different backup marker (a small file that shows which backup belongs here). It can be a different NAS, disk or cloud bucket. AAM Backup stopped. This prevents AAM Backup from writing your files to the wrong place.",
+		What:  "{dest} has a different backup marker (a small file that shows which backup belongs here). It can be a different NAS, disk or cloud storage. AAM Backup stopped. This prevents AAM Backup from writing your files to the wrong place.",
 		Risk:  "AAM Backup did not copy or delete anything. Your last good backup ({last_good}) is in the first destination.",
-		Steps: []string{`If you or support replaced the NAS, disk or bucket on purpose, press "Use This Destination" on the dashboard.`, "If you did not, or you are not sure, do not press it. Contact support."},
+		Steps: []string{`If you or support replaced the NAS, disk or cloud storage on purpose, press "Use This Destination" on the dashboard.`, "If you did not, or you are not sure, do not press it. Contact support."},
 		Vars:  []string{"dest", "last_good"},
 	},
 	{
 		Code: CodeDST09, Title: "New empty destination", Kind: KindAction, Status: "BLOCKED target", Retry: "no", Class: "blocked",
 		Who:   []Who{WhoYou},
-		What:  "{dest} is empty, but the main server saved to a different destination before. This is normal after someone sets up a new NAS, disk or bucket. It is a problem if someone changed the destination by mistake.",
+		What:  "{dest} is empty, but the main server saved to a different destination before. This is normal after someone sets up a new NAS, disk or cloud storage. It is a problem if someone changed the destination by mistake.",
 		Risk:  "AAM Backup did not copy or delete anything. Your older backup is still in the first destination.",
 		Steps: []string{`If you expect this new destination, press "Use This Destination" on the dashboard. AAM Backup then starts the first full backup by itself. It can take several nights.`, "If you do not expect a new destination, do not press it. Contact support."},
 		Vars:  []string{"dest"},
@@ -130,7 +130,7 @@ var catalog = []Fault{
 		Who:   []Who{WhoYou, WhoSupport},
 		What:  "Someone changed the source layout from FY folders to the whole folder (or the reverse). {dest} has the other layout. AAM Backup did not change anything.",
 		Risk:  "AAM Backup did not copy or delete anything. AAM Backup keeps the backup that is at {dest}.",
-		Steps: []string{"If the change is a mistake, change the layout back to the first layout. The next backup then runs as before.", "If you want the change, set this destination to a new, empty folder or prefix (the folder name in a cloud bucket). Then approve it on the dashboard. If you are not sure, contact support."},
+		Steps: []string{"If the change is a mistake, change the layout back to the first layout. The next backup then runs as before.", "If you want the change, set this destination to a new, empty folder or prefix (the folder name in the cloud storage). Then approve it on the dashboard. If you are not sure, contact support."},
 		Vars:  []string{"dest"},
 	},
 
@@ -226,19 +226,19 @@ var catalog = []Fault{
 		Vars:  nil,
 	},
 	{
-		Code: CodeCLD05, Title: "AAM Backup is not allowed to write in the cloud bucket", Kind: KindAction, Status: "FAILED", Retry: "no", Class: "run_failed",
+		Code: CodeCLD05, Title: "AAM Backup is not allowed to write in the cloud storage", Kind: KindAction, Status: "FAILED", Retry: "no", Class: "run_failed",
 		Who:   []Who{WhoSupport},
 		What:  "Google accepted the login, but it does not allow AAM Backup to write files in {dest}.",
 		Risk:  "Your backup in the cloud is safe. AAM Backup cannot copy new files to the cloud until the permission is correct.",
-		Steps: []string{phraseFwd + " The key needs the Storage Object Admin role on this bucket."},
+		Steps: []string{phraseFwd + " The key needs the Storage Object Admin role on this cloud storage."},
 		Vars:  []string{"dest"},
 	},
 	{
-		Code: CodeCLD06, Title: "Cloud bucket not found", Kind: KindAction, Status: "FAILED", Retry: "no", Class: "run_failed",
+		Code: CodeCLD06, Title: "Cloud storage not found", Kind: KindAction, Status: "FAILED", Retry: "no", Class: "run_failed",
 		Who:   []Who{WhoSupport},
-		What:  "The cloud bucket in {dest} does not exist, or the key cannot find it.",
-		Risk:  "If someone deleted the bucket, the cloud backup can be lost. Your files on the main server and on the NAS are safe. No new files go to the cloud.",
-		Steps: []string{phraseFwd + " Do not make a new bucket yourself."},
+		What:  "The cloud storage in {dest} does not exist, or the key cannot find it.",
+		Risk:  "If someone deleted the cloud storage, the cloud backup can be lost. Your files on the main server and on the NAS are safe. No new files go to the cloud.",
+		Steps: []string{phraseFwd + " Do not make new cloud storage yourself."},
 		Vars:  []string{"dest"},
 	},
 	{
@@ -252,7 +252,7 @@ var catalog = []Fault{
 
 	// Deletions (P43, P45, SAFE-4): applied and reported, never held.
 	{
-		Code: CodeDEL01, Title: "Many files were deleted from the backup", TitleDest: true, Kind: KindAction, Critical: true, Status: "(any; report only)", Retry: "no", Class: "deletion",
+		Code: CodeDEL01, Notice: true, Title: "Many files were deleted from the backup", TitleDest: true, Kind: KindAction, Critical: true, Status: "(any; report only)", Retry: "no", Class: "deletion",
 		Who:        []Who{WhoYou},
 		What:       "The {target} of {fy} removed {count} files from the backup. This is more than the limit of {allowance}. Someone deleted, moved or renamed the files on the main server. Folders with the most deletions: {top_folders}",
 		Risk:       "No, not yet. The NAS keeps the removed files for {retention_days} days in the old versions (_versions). Support can get them back.",
@@ -274,7 +274,7 @@ var catalog = []Fault{
 
 	// Checks
 	{
-		Code: CodeCHK01, Title: "Daily check found differences after the copy", Kind: KindAction, Status: "CHECK_FAILED", Retry: "no", Class: "run_failed",
+		Code: CodeCHK01, Notice: true, Title: "Daily check found differences after the copy", Kind: KindAction, Status: "CHECK_FAILED", Retry: "no", Class: "run_failed",
 		Who:   []Who{WhoSupport},
 		What:  "The check after the {target} of {fy} found {count} files that are different in {source} and in the backup.",
 		Risk:  "These files can be wrong in the backup. The other files that this backup copied are correct.",

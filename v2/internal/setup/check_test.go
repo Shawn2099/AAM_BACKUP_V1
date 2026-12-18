@@ -451,7 +451,7 @@ func TestI2_GCS(t *testing.T) {
 	})
 	t.Run("bucket not found", func(t *testing.T) {
 		got, _ := run(t, []testsupport.Rule{{Cmd: "lsjson", Exit: 1, Stderr: "googleapi: Error 404: The specified bucket does not exist., notFound"}}, nil)
-		if got.State != setup.CheckFail || !strings.Contains(got.Message, "did not find the bucket aam-test-bucket") {
+		if got.State != setup.CheckFail || !strings.Contains(got.Message, "did not find the cloud storage aam-test-bucket") {
 			t.Errorf("gcs = %s %q", got.State, got.Message)
 		}
 	})

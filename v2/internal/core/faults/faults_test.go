@@ -24,7 +24,7 @@ var expectedFaults = []struct {
 	{"AAM-SRC-05", "The source drive is different", KindAction, true, "serial"},
 	// Target (8)
 	{"AAM-DST-07", "The destination is the main server", KindAction, false, "blocked"},
-	{"AAM-DST-08", "The destination is a different disk or cloud bucket", KindAction, false, "blocked"},
+	{"AAM-DST-08", "The destination is a different disk or cloud storage", KindAction, false, "blocked"},
 	{"AAM-DST-09", "New empty destination", KindAction, false, "blocked"},
 	{"AAM-DST-10", "The destination has files but no backup marker", KindAction, false, "blocked"},
 	{"AAM-DST-11", "NAS is full", KindAction, false, "run_failed"},
@@ -45,8 +45,8 @@ var expectedFaults = []struct {
 	{"AAM-CLD-02", "A firewall or antivirus blocks the secure connection to Google", KindAction, false, "run_failed"},
 	{"AAM-CLD-03", "Google Cloud did not accept the login", KindAction, false, "run_failed"},
 	{"AAM-CLD-04", "Cloud key missing or invalid", KindAction, false, "run_failed"},
-	{"AAM-CLD-05", "AAM Backup is not allowed to write in the cloud bucket", KindAction, false, "run_failed"},
-	{"AAM-CLD-06", "Cloud bucket not found", KindAction, false, "run_failed"},
+	{"AAM-CLD-05", "AAM Backup is not allowed to write in the cloud storage", KindAction, false, "run_failed"},
+	{"AAM-CLD-06", "Cloud storage not found", KindAction, false, "run_failed"},
 	{"AAM-CLD-07", "Google Cloud account or quota problem", KindAction, false, "run_failed"},
 	// Deletions (1)
 	{"AAM-DEL-01", "Many files were deleted from the backup", KindAction, true, "deletion"},

@@ -525,3 +525,40 @@ func TestIsAlreadyRunning(t *testing.T) {
 		t.Error("other errors must not match")
 	}
 }
+
+// P306: a database timeout alerts only after DBTimeoutAlertPasses passes in a row or DBTimeoutAlertAfter; a
+// long gap between passes starts a new count.
+func TestDBTimeoutAlert(t *testing.T) {
+	t0 := time.Date(2026, 12, 14, 14, 30, 0, 0, time.UTC)
+	st := NewState()
+	prev := t0.Add(-10 * time.Minute)
+	for i := 1; i <= DBTimeoutAlertPasses; i++ {
+		now := t0.Add(time.Duration(i-1) * 10 * time.Minute)
+		var alert bool
+		st, alert = DBTimeoutAlert(st, prev, now)
+		prev = now
+		if st.DBTimeouts != i || !st.DBTimeoutSince.Equal(t0) {
+			t.Fatalf("pass %d: count %d since %v", i, st.DBTimeouts, st.DBTimeoutSince)
+		}
+		if alert != (i == DBTimeoutAlertPasses) {
+			t.Fatalf("pass %d: alert = %v", i, alert)
+		}
+	}
+	// Long gap: a new count.
+	st2, alert := DBTimeoutAlert(st, prev, prev.Add(PassGapMax+time.Minute))
+	if alert || st2.DBTimeouts != 1 {
+		t.Fatalf("after a long gap: alert %v count %d, want no alert and 1", alert, st2.DBTimeouts)
+	}
+	// The time arm: the second timeout in a row, DBTimeoutAlertAfter after the first (passes PassGapMax apart),
+	// alerts before the pass count is reached.
+	s := NewState()
+	s.DBTimeouts, s.DBTimeoutSince = 1, t0
+	out, alert := DBTimeoutAlert(s, t0.Add(DBTimeoutAlertAfter-PassGapMax), t0.Add(DBTimeoutAlertAfter))
+	if !alert || out.DBTimeouts != 2 {
+		t.Fatalf("timeouts for DBTimeoutAlertAfter: alert %v count %d, want an alert at count 2", alert, out.DBTimeouts)
+	}
+	// The input state is not changed.
+	if s.DBTimeouts != 1 {
+		t.Fatal("DBTimeoutAlert changed its input")
+	}
+}

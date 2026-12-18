@@ -277,6 +277,28 @@ func isCorruptErr(err error) bool {
 		strings.Contains(m, "(11)") || strings.Contains(m, "(26)")
 }
 
+// IsTimeout reports an error that says the database did not answer in time, not that it is damaged: a
+// deadline or a cancel (also when the driver only kept the text), an interrupted query, or SQLite busy or
+// locked after the busy timeout (P306: a saturated disk). A missing, damaged or too-new database is never a
+// timeout.
+func IsTimeout(err error) bool {
+	if err == nil || errors.Is(err, ErrCorruptNoBackup) || errors.Is(err, ErrNoDatabase) ||
+		errors.Is(err, ErrReaderVersion) || errors.Is(err, errCorrupt) {
+		return false
+	}
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return true
+	}
+	m := strings.ToLower(err.Error())
+	for _, s := range []string{"deadline exceeded", "context canceled", "interrupted (9)", "database is locked",
+		"database table is locked", "(5)", "(6)"} {
+		if strings.Contains(m, s) {
+			return true
+		}
+	}
+	return false
+}
+
 // quickCheck returns errCorrupt (wrapped) only for real corruption. Transient errors are retried with a
 // bounded backoff and then returned as plain errors, so the caller never restores a backup over a good file.
 func quickCheck(ctx context.Context, pool *sql.DB) error {

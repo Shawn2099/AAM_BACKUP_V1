@@ -48,6 +48,11 @@ type State struct {
 	// PendingMail holds, per kill alert kind, the time of a kill whose mail has not gone out yet. It is retried
 	// on later passes (through notify, else directly) until sent or PendingMailMaxAge old (review finding D).
 	PendingMail map[string]time.Time `json:"pending_mail,omitempty"`
+	// DBTimeouts counts consecutive passes whose database open or read did not answer in time (P306), and
+	// DBTimeoutSince is the first of them. A pass that uses the database resets both. Older programs ignore
+	// both keys.
+	DBTimeouts     int       `json:"db_timeouts,omitempty"`
+	DBTimeoutSince time.Time `json:"db_timeout_since,omitzero"`
 }
 
 // NewState returns an empty state of the current version.

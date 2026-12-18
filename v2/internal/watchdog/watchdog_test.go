@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -45,14 +46,20 @@ type fakeNotifier struct {
 	flushes   int
 	raiseErr  error
 	oneOffErr error
+	// blockClose makes CloseKey wait until its context ends (a database that does not answer).
+	blockClose bool
 }
 
 func (f *fakeNotifier) RaiseAndMail(_ context.Context, e notify.Event) error {
 	f.raised = append(f.raised, e)
 	return f.raiseErr
 }
-func (f *fakeNotifier) CloseKey(_ context.Context, key, _ string) error {
+func (f *fakeNotifier) CloseKey(ctx context.Context, key, _ string) error {
 	f.closed = append(f.closed, key)
+	if f.blockClose {
+		<-ctx.Done()
+		return ctx.Err()
+	}
 	return nil
 }
 func (f *fakeNotifier) OneOff(_ context.Context, _, code string, _ map[string]string, _ *int64) error {
@@ -74,9 +81,12 @@ type fakeFallback struct {
 	err  error
 }
 
-func (f *fakeFallback) Send(_ context.Context, code string, _ time.Time) error {
+func (f *fakeFallback) Send(ctx context.Context, code string, _ time.Time) error {
 	if f.err != nil {
 		return f.err
+	}
+	if err := ctx.Err(); err != nil {
+		return err // like the real mail: an expired pass sends nothing
 	}
 	f.sent = append(f.sent, code)
 	return nil
@@ -91,6 +101,8 @@ type rig struct {
 	fb  *fakeFallback
 	now time.Time
 	db  func(context.Context) (*store.DB, error)
+	// maxRuntime is Deps.MaxRuntime (0: the default).
+	maxRuntime time.Duration
 }
 
 // Thursday 03 Dec 2026, 10:00 IST: after the morning hour.
@@ -118,6 +130,7 @@ func (r *rig) run() {
 		OpenDB:     r.db,
 		Notify:     r.ntf,
 		Fallback:   r.fb,
+		MaxRuntime: r.maxRuntime,
 	})
 	if err != nil {
 		r.t.Fatalf("Run: %v", err)
@@ -624,5 +637,134 @@ func TestRunMorningCheckBefore7(t *testing.T) {
 	r.run()
 	if len(r.ntf.raised) != 0 || r.state().LastMorningCheck != "" {
 		t.Fatalf("morning check ran before 07:00: %+v", r.ntf.raised)
+	}
+}
+
+// P306 (2.1.2): a database that does not answer in time is not "unreadable". After the domain-controller
+// promotion the disk was saturated and one pass alerted AAM-SYS-11 "store: quick_check: context deadline
+// exceeded". A timeout alerts only when it keeps failing (DBTimeoutAlertPasses passes in a row, or
+// DBTimeoutAlertAfter); a corrupt database alerts at once.
+func (r *rig) healthyPassAt(at time.Time) {
+	r.t.Helper()
+	r.now = at
+	if err := sched.WriteHeartbeat(r.env.Paths, at.Add(-time.Minute), 999, "b1"); err != nil {
+		r.t.Fatal(err)
+	}
+	r.win.info = winsys.ServiceInfo{State: winsys.StateRunning, StartType: "automatic", Pid: 999}
+	r.run()
+}
+
+// sys11 counts the SYS11 alerts so far: the "watchdog alert: db_unreadable" events (one per alerting pass).
+// Each alert also went out as a direct mail when the daily limit allowed it.
+func (r *rig) sys11() int {
+	n := 0
+	for _, m := range r.win.eventMsgs {
+		if strings.Contains(m, "watchdog alert: "+string(watchdog.AlertDBUnreadable)) {
+			n++
+		}
+	}
+	return n
+}
+
+var errDBTimeout = fmt.Errorf("store: quick_check: %w", context.DeadlineExceeded)
+
+func TestRunDatabaseTimeoutOnceIsNoAlarm(t *testing.T) {
+	r := newRig(t)
+	r.markMorningDone()
+	good := r.db
+	r.db = func(context.Context) (*store.DB, error) { return nil, errDBTimeout }
+	r.healthyPassAt(base)
+	if n := r.sys11(); n != 0 {
+		t.Fatalf("one timeout alerted SYS11 (fallback %v, events %v)", r.fb.sent, r.win.eventMsgs)
+	}
+	if st := r.state(); st.DBTimeouts != 1 || !st.DBTimeoutSince.Equal(base) {
+		t.Fatalf("state after one timeout = %d since %v, want 1 since %v", st.DBTimeouts, st.DBTimeoutSince, base)
+	}
+	r.db = good
+	r.healthyPassAt(base.Add(10 * time.Minute))
+	if n := r.sys11(); n != 0 {
+		t.Fatalf("SYS11 after the database answered again (fallback %v)", r.fb.sent)
+	}
+	if st := r.state(); st.DBTimeouts != 0 || !st.DBTimeoutSince.IsZero() {
+		t.Fatalf("a good open must reset the count: %d since %v", st.DBTimeouts, st.DBTimeoutSince)
+	}
+}
+
+func TestRunDatabaseTimeoutKeepsFailingAlarms(t *testing.T) {
+	r := newRig(t)
+	r.markMorningDone()
+	r.db = func(context.Context) (*store.DB, error) { return nil, errDBTimeout }
+	for i := 0; i < watchdog.DBTimeoutAlertPasses; i++ {
+		r.healthyPassAt(base.Add(time.Duration(i) * 10 * time.Minute))
+		n := r.sys11()
+		if i < watchdog.DBTimeoutAlertPasses-1 && n != 0 {
+			t.Fatalf("pass %d: SYS11 before %d timeouts in a row (fallback %v)", i+1, watchdog.DBTimeoutAlertPasses, r.fb.sent)
+		}
+		if i == watchdog.DBTimeoutAlertPasses-1 && (n != 1 || !slices.Contains(r.fb.sent, faults.CodeSYS11)) {
+			t.Fatalf("pass %d: SYS11 alerts = %d, want 1, mailed (fallback %v, events %v)", i+1, n, r.fb.sent, r.win.eventMsgs)
+		}
+	}
+}
+
+func TestRunDatabaseCorruptAlarmsAtOnce(t *testing.T) {
+	r := newRig(t)
+	r.markMorningDone()
+	r.db = func(context.Context) (*store.DB, error) { return nil, store.ErrCorruptNoBackup }
+	r.healthyPassAt(base)
+	if n := r.sys11(); n != 1 || !slices.Contains(r.fb.sent, faults.CodeSYS11) {
+		t.Fatalf("corrupt database: SYS11 alerts = %d, want 1 at once, mailed (fallback %v)", n, r.fb.sent)
+	}
+}
+
+// A timeout that follows an earlier one after a long gap (the server was off) starts a new count.
+func TestRunDatabaseTimeoutAfterLongGapStartsAgain(t *testing.T) {
+	r := newRig(t)
+	r.markMorningDone()
+	r.db = func(context.Context) (*store.DB, error) { return nil, errDBTimeout }
+	r.healthyPassAt(base)
+	r.healthyPassAt(base.Add(10 * time.Minute))
+	r.healthyPassAt(base.Add(10 * time.Hour)) // a boot pass the next morning
+	if n := r.sys11(); n != 0 {
+		t.Fatalf("SYS11 although the timeouts were not in a row (fallback %v)", r.fb.sent)
+	}
+	if st := r.state(); st.DBTimeouts != 1 {
+		t.Fatalf("count after the gap = %d, want 1", st.DBTimeouts)
+	}
+}
+
+// P306 review: the open answers, but the database work after it hangs until the end of what it may use. The
+// pass keeps DeliverReserve for the mail: the third timeout pass mails SYS11. Before, the work used the whole
+// pass and the mail failed on the same expired deadline (the 14:33 mechanism, one step later).
+func TestRunDatabaseWorkHangsMailStillGoes(t *testing.T) {
+	r := newRig(t)
+	r.maxRuntime = 800 * time.Millisecond // DeliverReserve becomes a quarter: 200 ms
+	r.ntf.blockClose = true
+	for i := 0; i < watchdog.DBTimeoutAlertPasses; i++ {
+		r.healthyPassAt(base.Add(time.Duration(i) * 10 * time.Minute))
+		n := r.sys11()
+		if i < watchdog.DBTimeoutAlertPasses-1 && n != 0 {
+			t.Fatalf("pass %d: SYS11 before %d timeouts in a row (fallback %v)", i+1, watchdog.DBTimeoutAlertPasses, r.fb.sent)
+		}
+	}
+	if n := r.sys11(); n != 1 || !slices.Contains(r.fb.sent, faults.CodeSYS11) {
+		t.Fatalf("SYS11 alerts = %d, mailed %v: the mail must still go out after the database work used its time (events %v)",
+			n, r.fb.sent, r.win.eventMsgs)
+	}
+}
+
+// The open itself hangs until its limit: the mail of the third pass still goes out.
+func TestRunDatabaseOpenHangsMailStillGoes(t *testing.T) {
+	r := newRig(t)
+	r.markMorningDone()
+	r.maxRuntime = 800 * time.Millisecond
+	r.db = func(ctx context.Context) (*store.DB, error) {
+		<-ctx.Done()
+		return nil, fmt.Errorf("store: quick_check: %w", ctx.Err())
+	}
+	for i := 0; i < watchdog.DBTimeoutAlertPasses; i++ {
+		r.healthyPassAt(base.Add(time.Duration(i) * 10 * time.Minute))
+	}
+	if n := r.sys11(); n != 1 || !slices.Contains(r.fb.sent, faults.CodeSYS11) {
+		t.Fatalf("SYS11 alerts = %d, mailed %v (events %v)", n, r.fb.sent, r.win.eventMsgs)
 	}
 }

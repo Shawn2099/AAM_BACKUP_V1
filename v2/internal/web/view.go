@@ -172,6 +172,9 @@ func buildHeroFY(in heroFYInput) heroFYResult {
 		}
 		var c Colour
 		switch {
+		case inc.Kind == "ACTION" && faults.IsNotice(inc.FaultCode):
+			// A notice: the backups copy; it asks for a check (P306).
+			c = ColourAmber
 		case inc.Kind == "ACTION":
 			c = ColourRed
 		case inc.Kind == "WARNING":
@@ -401,7 +404,8 @@ func overallAnswer(results []rowResult) string {
 }
 
 // applyIncidents raises a row colour from open incidents (17 s6.7.1 incident rule). An ACTION incident
-// raises the row to red and a WARNING raises it to amber. A TARGET-guard incident and a stale incident
+// raises the row to red, except a notice fault (faults.Fault.Notice, P306), which, like a WARNING, raises it
+// to amber. A TARGET-guard incident and a stale incident
 // match every row of the target. Any other incident matches only the row of its own FY.
 func applyIncidents(colour Colour, target, rowFY string, incs []store.Incident, matched []bool) Colour {
 	for i, inc := range incs {
@@ -417,8 +421,11 @@ func applyIncidents(colour Colour, target, rowFY string, incs []store.Incident, 
 		}
 		switch inc.Kind {
 		case "ACTION":
-			if inc.FaultCode == faults.CodeCHK01 {
-				colour = worseColour(colour, ColourAmber) // "Do nothing": the weekly check corrects it
+			if faults.IsNotice(inc.FaultCode) {
+				// A notice about a backup that copied (CHK-01: the weekly check corrects it; DEL-01: deletions
+				// applied as designed): amber, so the destination still counts as getting the new files (P306).
+				// SRC-05 is not a notice and stays red (P307).
+				colour = worseColour(colour, ColourAmber)
 				continue
 			}
 			colour = worseColour(colour, ColourRed)

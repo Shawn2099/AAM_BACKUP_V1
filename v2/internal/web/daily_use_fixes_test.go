@@ -186,7 +186,7 @@ func TestDailyUse_W08_NoDashboardAfterButton(t *testing.T) {
 // B-13: the Confirm page names the bucket, never a gs:// address.
 func TestDailyUse_B13_NoGsAddress(t *testing.T) {
 	cfg := &config.Config{Cloud: config.Cloud{Bucket: "test-bucket", Prefix: "firm"}}
-	if got := destAddress(cfg, "cloud"); got != " (the bucket test-bucket)" {
+	if got := destAddress(cfg, "cloud"); got != " (the cloud storage test-bucket)" {
 		t.Errorf("destAddress = %q", got)
 	}
 }

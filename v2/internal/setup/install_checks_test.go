@@ -545,7 +545,7 @@ func TestInstallCloudFailureInstallsAnyway(t *testing.T) {
 	if res.Exit != 0 || !res.Warned {
 		t.Fatalf("install: exit %d warned %v\n%s", res.Exit, res.Warned, res.Report)
 	}
-	for _, want := range []string{"probes: warning", "!!! WARNING: the Google Cloud check FAILED (AAM-CLD-06: bucket", "FAIL AAM-CLD-06",
+	for _, want := range []string{"probes: warning", "!!! WARNING: the Google Cloud check FAILED (AAM-CLD-06: cloud storage", "FAIL AAM-CLD-06",
 		"ran as the administrator who started the install", "`aam doctor` checks as AAM Backup"} {
 		if !strings.Contains(res.Report, want) {
 			t.Errorf("report lacks %q:\n%s", want, res.Report)
@@ -590,7 +590,7 @@ func TestInstallCloudFailureInstallsAnyway(t *testing.T) {
 func TestInstallCloudFaultClasses(t *testing.T) {
 	for code, class := range map[string]string{
 		"AAM-CLD-01": "network", "AAM-CLD-02": "network/TLS", "AAM-CLD-03": "key", "AAM-CLD-04": "key",
-		"AAM-CLD-06": "bucket", "AAM-TOOL-03": "rclone is missing",
+		"AAM-CLD-06": "cloud storage", "AAM-TOOL-03": "rclone is missing",
 	} {
 		f := newInstallFixture(t)
 		res := f.install(t, f.minimalAnswers(), badCloud(code))

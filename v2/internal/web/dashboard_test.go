@@ -249,11 +249,23 @@ func dsStates() []dsState {
 			seed: func(d dsEnv) { d.good(10, 8, y, both...) }},
 		{name: "d24_program_problem", headline: headSomeNot, want: []string{"AAM-SYS-05"},
 			seed: failed("AAM-SYS-05", "FAILED", "fault", "")},
-		{name: "d26_many_deleted", headline: headSomeNot, seed: func(d dsEnv) {
+		// A large deletion is a notice (P43, P306): the backups copy, so the headline asks for attention only.
+		{name: "d26_many_deleted", headline: headAttention, seed: func(d dsEnv) {
 			allGood(d)
 			d.incident("AAM-DEL-01", "nas", "FY26-27", "",
 				`{"count":"1,250","allowance":"500","top_folders":"Invoices (900), Scans (350)","fy":"FY26-27"}`)
 		}},
+		// The final tests of 2026-12-14: DEL-01 open on both destinations while every later backup is SUCCESS.
+		// It read "AAM Backup does not copy your new files" (P306).
+		{name: "d26b_many_deleted_both", headline: headAttention,
+			want: []string{"Many files were deleted from the backup (NAS)", "Many files were deleted from the backup (cloud)", "Needs Your Action (2)"},
+			seed: func(d dsEnv) {
+				allGood(d)
+				for _, tg := range both {
+					d.incident("AAM-DEL-01", tg, "FY26-27", "",
+						`{"count":"20,317","allowance":"500","top_folders":"ScaleTest (20,120)","fy":"FY26-27"}`)
+				}
+			}},
 	}
 }
 

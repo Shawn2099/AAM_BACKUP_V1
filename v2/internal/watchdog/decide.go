@@ -209,6 +209,36 @@ func MaintenanceActive(fresh bool, readErr error, modTime time.Time, now time.Ti
 	return age < maxAge && age > -maxAge
 }
 
+// A database that does not answer in time (a saturated disk: the domain-controller promotion of 2026-12-14
+// kept it 100 % busy for about 30 minutes) is not damaged. The watchdog alerts SYS11 for it only when it keeps
+// failing: DBTimeoutAlertPasses passes in a row, or for DBTimeoutAlertAfter (P306). Passes run every 10 minutes.
+const (
+	DBTimeoutAlertPasses = 3
+	DBTimeoutAlertAfter  = 30 * time.Minute
+	// DBOpenLimit bounds the database open (its quick_check) within the pass (DefaultMaxRuntime), so a slow disk
+	// leaves the pass time to save its state and send a mail. The 2026-12-14 open used up the whole pass, and the
+	// alert mail after it failed with the same expired deadline.
+	DBOpenLimit = 90 * time.Second
+	// DeliverReserve is the end of the pass that the database part (open, closing, morning check) never uses: the
+	// alerts and the state save always have it, also when every database read hangs on a slow disk. Without it a
+	// slow read after a fast open used up the pass, and the SYS11 mail of the third timeout failed on the same
+	// expired deadline. It is at most a quarter of the pass (a shorter MaxRuntime in tests).
+	DeliverReserve = 45 * time.Second
+)
+
+// DBTimeoutAlert records one pass whose database did not answer in time and reports whether SYS11 is alerted
+// now (P306). prevRun is the previous pass: after a long gap (PassGapMax: the server was off, or the first
+// pass) the timeouts are not in a row, so the count starts again.
+func DBTimeoutAlert(st State, prevRun, now time.Time) (State, bool) {
+	out := st.clone()
+	longGap := prevRun.IsZero() || prevRun.After(now) || now.Sub(prevRun) > PassGapMax
+	if longGap || out.DBTimeouts <= 0 || out.DBTimeoutSince.IsZero() || out.DBTimeoutSince.After(now) {
+		out.DBTimeouts, out.DBTimeoutSince = 0, now
+	}
+	out.DBTimeouts++
+	return out, out.DBTimeouts >= DBTimeoutAlertPasses || now.Sub(out.DBTimeoutSince) >= DBTimeoutAlertAfter
+}
+
 // DBOpenAlert decides whether a failed database open is alerted (SYS11). Not while a fresh maintenance flag
 // says an upgrade is running, and not for a database the new program has not migrated yet: the service
 // migrates it when it starts (review finding J). A damaged or unreadable database is alerted.

@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AAM Support Kit {{VERSION}} - START HERE</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+{{CSS}}
+</style>
+</head>
+<body>
+<main>
+<h1>AAM Support Kit {{VERSION}}: Start Here</h1>
+{{TESTKIT}}
+<div class="file" style="background:#fdecea;border-color:#c62828"><span class="fname"><a href="Docs/SITE_PROBLEM_CARD.html">If something goes wrong on site</a></span><span class="where">One page: every error text of Cloud Setup, the NAS file and the installer, with its fix. Print it and keep it with the kit.</span></div>
+<div class="file"><span class="fname"><a href="Docs/OWNER_REHEARSAL.html">Before your first client visit</a></span><span class="where">The one-time rehearsal at home, step by step, with what the screen must show.</span></div>
+<div class="file"><span class="fname">0 - CHECK THIS KIT.cmd</span><span class="where">Double-click it at home before you leave, and again on site. It must end with <strong>KIT IS READY</strong>. If not, it lists the fixes.</span></div>
+<p class="lead">This page works offline. Nobody needs to search the internet or ask an AI. Do the steps in order. Every Google page that a tool needs opens by itself. If something fails, look in the problem tables at the end of this page.</p>
+<p class="small">Kit built {{DATE}}. If you got this kit as a zip file: right-click the zip, Properties, tick <strong>Unblock</strong>, OK, and only then extract it (otherwise Windows warns about every program in it). To check the files: double-click <code>0 - CHECK THIS KIT.cmd</code>. It checks every file against <code>SHA256SUMS.txt</code>, the gcloud zip in the <code>gcloud</code> folder (Google's own tool as one zip file: AAM Cloud Setup needs it; do not unpack it yourself), leftover client files, the Unblock mark and the free space, and ends with KIT IS READY or a numbered list of fixes.</p>
+
+<div class="jump">
+<a class="btn" href="Docs/SITE_PROBLEM_CARD.html">Problem card</a>
+<a class="btn" href="#give">0. What the client gives</a>
+<a class="btn" href="#flow">The order</a>
+<a class="btn" href="#cloud">1. Cloud Setup</a>
+<a class="btn" href="#nas">2. NAS</a>
+<a class="btn" href="#install">3. Install</a>
+<a class="btn" href="#after">4. After the install</a>
+<a class="btn" href="#problems">Problems</a>
+</div>
+
+<h2 id="flow">The order on site (P304)</h2>
+<ol>
+<li><strong>Copy this whole kit to ONE folder on the client's main server</strong> (from a pen drive or a shared Google Drive). Keep the folder together: the tools find each other's files there. Double-click <code>0 - CHECK THIS KIT.cmd</code> there: it must say <strong>KIT IS READY</strong>.</li>
+<li><strong>Run AAM Cloud Setup on the main server</strong>, from that folder (<code>1 - Run AAM Cloud Setup.cmd</code>). It saves the key file and <code>AAM Cloud values.txt</code> in the same folder. It has no passwords in it. At the end it puts the app password on the clipboard and waits: leave its window open until step 4 is done. If something else was copied in between, press C and Enter in its window: the app password is on the clipboard again.</li>
+<li><strong>On the NAS PC</strong>, run the NAS file from the kit. Run it from a pen drive or from a copy of the <code>NAS</code> folder on the NAS PC's own disk. <strong>Do not run it from a network share or a mapped network drive</strong> (it stops and tells you). It writes <code>AAM NAS values.txt</code> next to itself, in the <code>NAS</code> folder. Bring that file back into the <code>NAS</code> folder of the kit on the main server: <strong>drag it with the mouse</strong>. Do not use Copy and Paste: that replaces the app password on the clipboard.</li>
+<li><strong>Run the installer from the same kit folder</strong> (<code>3 - Install AAM Backup.cmd</code>). It fills every box from the values files, except the source folder and the passwords. Check each page, choose the source folder, type the passwords and press the test buttons. Then press Enter in the Cloud Setup window: it clears the clipboard.</li>
+<li><strong>After the install, clean up:</strong> delete <code>AAM NAS values.txt</code>, <code>AAM Cloud values.txt</code>, the key file, the setup summary, <code>NAS Prepare.log</code>, <code>AAM Cloud people.txt</code> and <code>AAM Cloud Setup.log</code> from the kit folder (on the server and on the pen drive), and clear the clipboard. Run <code>CLEAN UP.cmd</code> in the kit folder: it asks Y/N and deletes exactly those files. It also cancels a Google sign-in that a Cloud Setup window closed with X left on this PC, and removes the Google tools. Keep the one backup copy of the key file in the folder <code>AAM Keys (keep safe)</code> on the support pen drive, outside the kit folder: CLEAN UP.cmd never touches it. An old values file must not reach the next client.</li>
+</ol>
+<p>The installer page Firm And Cloud says <em>Filled from (check each page):</em> and the names of the values files. Each name is followed by the title line of the file (<em>made &lt;date&gt; on &lt;PC&gt;</em>): check that it is from THIS client. If two NAS values files are in the kit, the installer uses the newer one by file time and says so. If it says <em>No values files found</em>, the files are not in the kit folder: press <strong>Load Values File...</strong> or type the values by hand.</p>
+
+<h3>One name in every tool</h3>
+<p>The values files use the labels of the installer boxes. This table is the same list as <code>Docs/FIELD_NAMES.html</code>.</p>
+{{FIELD_TABLE}}
+
+<h2 id="give">0. What the client must give, and which accounts are needed</h2>
+<p>The client gives only these things:</p>
+<table>
+<tr><th>The client gives</th><th>Notes</th></tr>
+<tr><td><strong>A Google account (Gmail) with a card added</strong>, and the <strong>client's phone nearby</strong></td><td>Google sends sign-in codes to the phone. The card (or UPI autopay) is for Google billing. The client may give you the Gmail and its password: you sign in for them in a private window, and they change the password afterwards.</td></tr>
+<tr><td>Optional: a second Gmail that only sends the alerts</td><td>Recommended. When the owner of a Gmail changes the Google password, Google cancels its app passwords and the alerts stop. A separate sender Gmail is not touched by that. Its owner's phone gets the Google codes for that Gmail.</td></tr>
+<tr><td>Windows administrator login on the <strong>main server</strong></td><td>The server that has the files.</td></tr>
+<tr><td>Administrator login on the <strong>NAS PC</strong></td><td>Only if there is a NAS (a second Windows PC for the local copy).</td></tr>
+<tr><td>The <strong>source folder</strong> path</td><td>For example <code>D:\</code> or <code>E:\Data</code>. It must exist on the main server.</td></tr>
+<tr><td>The <strong>alert e-mail recipients</strong></td><td>At least one address. Add the support address. Optional: addresses for the weekly and monthly reports.</td></tr>
+<tr><td>The <strong>IP address of the main server</strong></td><td>Only with a NAS. The NAS script opens port 445 for that address only.</td></tr>
+</table>
+<p>You also need: the firm name; passwords that you choose on site and write down off the server (the dashboard Admin password, 10 characters or more; optional User password; the NAS backup user password, 10 characters or more).</p>
+<p>The network must allow: the main server reaches the NAS on TCP port 445; the main server reaches the internet on port 443 (Google Cloud) and port 587 (smtp.gmail.com); port 8443 on the main server is free (or choose another port in the installer).</p>
+
+<h3>Accounts and things that get CREATED</h3>
+<table>
+<tr><th>What is created</th><th>By what</th><th>Where</th></tr>
+<tr><td>Google Cloud project, cloud storage (Google calls it a bucket), service account <code>aam-backup</code>, and its key file</td><td>AAM Cloud Setup</td><td>The client's Google account. The key file is saved on the PC where the tool runs.</td></tr>
+<tr><td>App password (16 letters) for the alert e-mails</td><td>The Gmail owner, guided by AAM Cloud Setup in the Google page</td><td>The Gmail account that sends the alerts</td></tr>
+<tr><td>NAS local backup user (default name <code>aambackup</code>) and the shared folder <code>aam_backup</code>. The script also checks that the network is not Public and adds one Windows Firewall rule (TCP 445, only for the main server, Private and Domain networks)</td><td>The NAS file for that Windows (NAS - ... .cmd)</td><td>The NAS PC</td></tr>
+<tr><td>AAM dashboard <strong>Admin</strong> login, and optional <strong>User</strong> login</td><td>The installer</td><td>The main server</td></tr>
+</table>
+<p>The installer also makes these (no login to give): the Windows service AAM Backup (runs as Local System, so no Windows account is made), a watchdog task, a Windows Firewall rule for the dashboard port on the main server, the dashboard's own certificate, and the encrypted store for the passwords. <strong>Nothing else is created.</strong></p>
+
+<h2 id="cloud">1. Cloud Setup: the client's Google Cloud</h2>
+<p>Run it <strong>on the main server</strong>, from the kit folder. Keep the <code>gcloud</code> folder (one zip file) next to the tool: the tool signs in to Google with it (Google's own command line tool). The first time on a PC, the tool unpacks it into <code>%LOCALAPPDATA%\AAMCloudSetup</code> (or <code>C:\AAMgcloud</code>): <em>Preparing Google tools (one time, about 1-3 minutes)</em>. About 1 GB must be free on drive C:. Later runs use that copy at once. Google Chrome (best) or Microsoft Edge is needed for a private window. The tool keeps the sign-in in a temporary folder only and deletes it at the end, so the client's login is not kept on the PC.</p>
+<div class="file"><span class="fname">1 - Run AAM Cloud Setup.cmd</span><span class="where">Double-click it in this kit folder.</span></div>
+<ol>
+<li>A private browser window opens on the Google sign-in page. Sign in with the client's Gmail. If Google asks for a code, it goes to the client's phone.</li>
+<li>Google asks to let <strong>Google Cloud SDK</strong> use the account. This is normal: it is Google's own tool. Press <strong>Allow</strong> (if Google shows boxes, tick them all). The page then says that you are signed in. Go back to the tool: it shows <strong>Signed in as</strong> and the Gmail.</li>
+<li>The tool shows a menu. For a new client choose <strong>1 (Set up a new client)</strong>. The other choices are for later visits: 2 People (who can see the backup in the Google console), 3 Backup key, 4 Check and repair, 5 Budget alert (see CLOUD_SETUP_TOOL.html).</li>
+<li>The tool checks the Google account first. If the Terms of Service are not accepted, or there is no billing account, or the billing account is closed, the tool <strong>opens the right Google page by itself</strong> and prints one line that says what to click. Do it, then press Enter in the tool. It checks again.</li>
+<li>Answer the questions. <strong>Press Enter to accept every answer in [brackets].</strong> Type only the firm name. Read the plan. Answer yes.</li>
+<li>Wait for <strong>READY</strong>. The tool saves the key file, the summary and <strong>AAM Cloud values.txt</strong> in the kit folder (next to the tool, not on the Desktop). The installer fills its boxes from that values file. You do not need to write the values down.</li>
+<li><strong>E-mail step</strong> (optional, default yes). The tool explains the sender choice, opens the Google pages for 2-Step Verification and for App passwords, and tells you what to click: name the app password <em>AAM Backup</em>, press Create, copy the 16 letters. Paste them into the tool (they do not show). The tool sends a test e-mail and shows Passed or Failed with a fix. It does <strong>not</strong> save the password anywhere. It can copy the password to the clipboard (answer yes).</li>
+<li>The tool asks <strong>Add people who may see or manage the backups now? (yes or no)</strong>. Then it says <strong>The app password is on the clipboard. Run the installer (3 - Install AAM Backup.cmd) and paste it with Ctrl+V on the Email Account page.</strong> and <strong>Press C and Enter to copy the app password again. Press Enter when it is pasted in the installer.</strong> The tool <strong>waits</strong>. It keeps the app password in memory only: press C and Enter to copy it again, as often as needed. Do NOT close its window and do NOT press Enter yet. Do the NAS PC (section 2) and the install (section 3), paste the app password on the installer page Email Account, then come back and press Enter. The tool says <em>The clipboard is cleared.</em></li>
+<li>The tool asks <em>Add people who may see or manage the backups now? (yes or no)</em>: other Google accounts of the client that may see the backup (viewers) or manage it (admins). It saves the list in <strong>AAM Cloud people.txt</strong> with the console link. Then the menu shows again.</li>
+<li>Choose <strong>6 (Sign out and clean up)</strong>. The tool signs out of Google and deletes its temporary sign-in folder. Close the private window. The client is then signed out of this PC.</li>
+</ol>
+<p>If the tool stops, read its last lines, do the fix, and run it again with the same answers. It does not make duplicates. Each full run makes a new key file.</p>
+<p class="note">Google's own pages used by the tool:
+<a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud console</a> |
+<a href="https://console.cloud.google.com/billing/create" target="_blank" rel="noopener">Create a billing account</a> |
+<a href="https://myaccount.google.com/signinoptions/two-step-verification" target="_blank" rel="noopener">2-Step Verification</a> |
+<a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">App passwords</a>.
+Open these in the private window of the tool, not in a normal window.</p>
+
+<h2 id="nas">2. The NAS PC (skip if there is no NAS)</h2>
+<p>The NAS is a Windows PC that keeps the local copy. The kit has four NAS files, one for each Windows family. Run <strong>one</strong> of them, on the NAS PC. To see the Windows version of the NAS PC: press the Windows key and R together, type <code>winver</code>, press Enter.</p>
+<table>
+<tr><th>Windows on the NAS PC</th><th>File to run (in the <code>NAS</code> folder)</th></tr>
+<tr><td>Windows Server 2008 or 2008 R2</td><td><strong>NAS - Windows Server 2008 and 2008 R2.cmd</strong></td></tr>
+<tr><td>Windows Server 2012, 2012 R2, 2016, 2019 or 2022</td><td><strong>NAS - Windows Server 2012 to 2022.cmd</strong></td></tr>
+<tr><td>Windows 7, 8 or 8.1 (not a server)</td><td><strong>NAS - Windows 7 and 8.cmd</strong></td></tr>
+<tr><td>Windows 10 or 11 (not a server)</td><td><strong>NAS - Windows 10 and 11.cmd</strong></td></tr>
+</table>
+<ol>
+<li>Copy the whole <code>NAS</code> folder of the kit to the NAS PC: to its own disk or a pen drive. <strong>Run it from there, not from a network share or a mapped network drive.</strong> If you start it from a network path, it stops with "Copy the NAS folder to this PC's disk or a pen drive, then run it from there." Do not run <code>nas_common.cmd</code> by itself.</li>
+<li>Right-click the right file and choose <strong>Run as administrator</strong>. A wrong file stops before it changes anything and names the right file.</li>
+<li>Answer the questions: the backup user name (the default is <code>aambackup</code>), the share name, the folder to share (for example <code>D:\aam_backup</code>) and the <strong>IP address of the main server</strong> (the NAS opens port 445 for that address only). Windows asks for the password and hides it: choose one (10 characters or more) and write it down.</li>
+<li>At the end the file shows the NAS values and saves them in <strong>AAM NAS values.txt</strong> next to itself (no password in it). <strong>Bring that file back into the <code>NAS</code> folder of the kit on the main server. Drag it with the mouse</strong> (do not use Copy and Paste: the app password of Cloud Setup is on the clipboard). The installer fills the NAS boxes from it. If it says the network is Public, do the fix line it prints (change the network to Private) and run the file again.</li>
+</ol>
+<p class="small">Windows XP and Server 2003 are not supported. A domain controller cannot be the NAS. Windows 7, 8 and Server 2008 get no more security updates: use a newer Windows for the NAS if you can.</p>
+
+<h2 id="install">3. Install on the main server</h2>
+<ol>
+<li>Everything is in the kit folder on the main server: the setup file <strong>AAMBackupSetup-{{VERSION}}.exe</strong>, the key file and the values files. Do not move them apart.</li>
+<li>Double-click <strong>3 - Install AAM Backup.cmd</strong> (or the setup file). Allow the administrator question. If Windows shows a warning, open the file properties and choose Unblock.</li>
+<li>Go through the pages. The boxes are filled from the values files. <strong>Check each page.</strong> You type only the things in the table below that are marked "type".</li>
+</ol>
+<table>
+<tr><th>Installer page</th><th>Check, or type</th></tr>
+<tr><td>Firm And Cloud</td><td>Filled: Firm Name, Cloud Storage Name, Folder In The Cloud Storage. Check them.</td></tr>
+<tr><td>Source Folder, Source Layout</td><td><strong>Type (choose):</strong> the source folder. "Year folders only" (FY 26-27) or "The whole folder or drive". Never filled.</td></tr>
+<tr><td>Cloud Key</td><td>Filled: Cloud Key File (the file in the kit folder). Press <strong>Test Cloud</strong>.</td></tr>
+<tr><td>Internet</td><td>Leave empty unless the office uses a proxy.</td></tr>
+<tr><td>Email Server</td><td>Filled: Gmail, smtp.gmail.com, port 587.</td></tr>
+<tr><td>Email Account</td><td>Filled: Email Account. <strong>Type:</strong> App Password: paste with Ctrl+V (Cloud Setup put it on the clipboard on this server). If Ctrl+V pastes something else or nothing: press C and Enter in the Cloud Setup window, then paste again. If that window is closed: type the 16 letters if the Google App passwords page is still open; if not, make a new app password on that page in the private window. Then press Enter in Cloud Setup. Sender Address: leave empty.</td></tr>
+<tr><td>Email Recipients</td><td>Filled: Alerts Go To, if it was typed in Cloud Setup. Add the support address. Reports Go To (optional). Press <strong>Send Test Email</strong>.</td></tr>
+<tr><td>Dashboard Logins, Dashboard User, Dashboard Port</td><td><strong>Type:</strong> Admin name and password (10 characters or more, twice). Optional User password. Port 8443 unless it is used.</td></tr>
+<tr><td>Backup Times, Night Window And Reports</td><td>Press Next to keep the defaults (23:00, window 23:00 to 06:00, both reports on).</td></tr>
+<tr><td>NAS (Optional)</td><td>Filled: NAS Path, NAS User, the tick box for the shutdown. <strong>Type:</strong> NAS Password. Press <strong>Test NAS</strong>. Empty if no NAS.</td></tr>
+<tr><td>NAS Wake-Up (Optional)</td><td>Filled: NAS MAC Address and NAS Broadcast Address, if the NAS file says it turns on by itself.</td></tr>
+<tr><td>Checks Before Install, Ready To Install</td><td>A Failed row blocks Next: read its fix line and press Check Again.</td></tr>
+</table>
+<p>The Install Report starts with "AAM Backup is installed." Its Install part ends with "Done." Keep "Open The Dashboard" ticked. The browser warns about the certificate (AAM Backup makes its own): press Advanced, then continue.</p>
+<p><strong>About an answers file:</strong> the installer can read an answers file only for the whole install (<code>/ANSWERS=file</code>), and the file must hold every first-install answer, the Admin password included. So Cloud Setup does <strong>not</strong> write one. Type the e-mail password in the installer.</p>
+
+<h2 id="after">4. After the install</h2>
+<ol>
+<li>Read the Install Report. Read each warning block.</li>
+<li>Open the dashboard: <code>https://&lt;server name&gt;:8443/</code>. Log in as Admin.</li>
+<li>On the Dashboard press <strong>Run Backup Now</strong> on the NAS card and on the Cloud card. Open Backup History: each new run must say Safe.</li>
+<li>Open Settings, section Email: press <strong>Send Test Email</strong>. In "Check And Restart" press <strong>Check Now</strong>.</li>
+<li>The next morning: the dashboard is green and there is no alert e-mail.</li>
+</ol>
+<h3>Clean up before you leave</h3>
+<ul>
+<li>The key file, the summary and the two values files are in the kit folder on the main server. After the install and the first successful runs, delete <code>AAM NAS values.txt</code>, <code>AAM Cloud values.txt</code>, the key file, <code>NAS Prepare.log</code>, <code>AAM Cloud people.txt</code> and <code>AAM Cloud Setup.log</code> from the pen drive and from the kit folder, and the summary from that folder and from every other PC. The easy way: run <code>CLEAN UP.cmd</code> in the kit folder (it asks Y/N and deletes exactly those files, clears the clipboard, cancels a Google sign-in that a Cloud Setup window closed with X left, and removes the Google tools that AAM Cloud Setup unpacked on this PC; Cloud Setup unpacks them again next time). Keep the one backup copy of the key file only in the folder <code>AAM Keys (keep safe)</code> on the support pen drive, outside the kit folder (CLEAN UP.cmd never touches it). (The values files have no passwords, but they have the client's names.)</li>
+<li>Clear the clipboard (the app password was on it). Cloud Setup clears it when you press Enter in its window; <code>CLEAN UP.cmd</code> clears it again.</li>
+<li>Delete any app password you wrote down. Close the private browser window.</li>
+<li>If the client gave you the Google password: give the account back and ask the client to <strong>change the password</strong>. (Changing the Google password cancels app passwords. This is why a separate sender Gmail is recommended.)</li>
+<li>Give the client the document "Daily Use And Problems" (Docs folder).</li>
+</ul>
+
+<h2>Documents in this kit (offline)</h2>
+<div class="docs">
+<a class="btn" href="Docs/SITE_PROBLEM_CARD.html">If Something Goes Wrong On Site</a>
+<a class="btn" href="Docs/OWNER_REHEARSAL.html">Before Your First Client Visit</a>
+<a class="btn" href="Docs/BEFORE_YOU_INSTALL.html">Before You Install</a>
+<a class="btn" href="Docs/INSTALL_AND_FIRST_DAY.html">Install And First Day</a>
+<a class="btn" href="Docs/CLOUD_SETUP_TOOL.html">Cloud Setup Tool (support)</a>
+<a class="btn" href="Docs/DAILY_USE_AND_PROBLEMS.html">Daily Use And Problems</a>
+<a class="btn" href="Docs/FIELD_NAMES.html">Field Names (values files)</a>
+</div>
+
+<h2 id="problems">Problem tables</h2>
+
+<h3>A. AAM Cloud Setup: errors the tool knows</h3>
+<p>The tool shows the fix line itself. This table is the same list.</p>
+{{CLOUD_PROBLEMS}}
+
+<h3>B. In the Google browser pages</h3>
+<table>
+<tr><th>You see</th><th>What to do</th></tr>
+<tr><td>"Google Cloud SDK wants to access your Google Account"</td><td>Normal: this is Google's own tool that AAM Cloud Setup uses. Press Allow.</td></tr>
+<tr><td>"Verify it's you", or a code request</td><td>The code goes to the client's phone. Have the client enter it.</td></tr>
+<tr><td>"This browser or app may not be secure"</td><td>Use the private window that the tool opened (Chrome or Edge), not another program.</td></tr>
+<tr><td>Wrong Google account shown</td><td>Click the round picture at the top right. Choose Add another account, or sign out in the private window, and sign in with the right Gmail.</td></tr>
+<tr><td>The App passwords page says the setting "is not available for your account"</td><td>2-Step Verification is off (turn it on first), or the account uses Advanced Protection, or a Google Workspace administrator turned app passwords off. Use a personal Gmail as the sender.</td></tr>
+<tr><td>Someone pressed Cancel on the Google page</td><td>The tool says Sign-in failed. Run the tool again and press Allow.</td></tr>
+<tr><td>No Chrome and no Edge on this PC</td><td>The tool stops with a message. Install Google Chrome or Microsoft Edge, or run the tool on another Windows 10 or 11 PC that has one, then copy BOTH the key file and <code>AAM Cloud values.txt</code> into the kit folder on the main server.</td></tr>
+</table>
+
+<h3>C. NAS script, installer and first backup</h3>
+<table>
+<tr><th>You see</th><th>What to do</th></tr>
+<tr><td>Windows blocks the setup file (SmartScreen, "downloaded from the internet")</td><td>Right-click the file, Properties, tick Unblock, OK. Run it again.</td></tr>
+<tr><td>Test Cloud fails</td><td>Read the line under the button. Check the key file is the one Cloud Setup made, the cloud storage name has no typing mistake, and the main server has internet on port 443. If a proxy is used, type it on the Internet page. Wait one minute after Cloud Setup and try again.</td></tr>
+<tr><td>Send Test Email fails</td><td>Use the App Password (16 letters), not the normal password. 2-Step Verification must be on. If the Google password was changed after the app password was made, make a new app password. Port 587 must be open.</td></tr>
+<tr><td>Test NAS fails</td><td>NAS User must be <code>NAS-NAME\user</code> (the user name the NAS file made). Check the password. Check the NAS PC is on and the main server reaches it on port 445 (try the IP address instead of the name: <code>\\192.168.x.x\aam_backup</code>). The NAS file opens port 445 only for the main server IP that you typed: if that IP was wrong, run the NAS file again. The re-run keeps the user and asks "The user aambackup exists. Change the password? [Y/N, default N]": type Y to set a new password.</td></tr>
+<tr><td>Checks Before Install: Dashboard Port fails</td><td>Another program uses port 8443. Choose another port on the Dashboard Port page (1024 to 65535).</td></tr>
+<tr><td>Checks Before Install: Source Folder fails</td><td>The folder does not exist on the main server. Open the folder in File Explorer first, or choose the right path.</td></tr>
+<tr><td>The dashboard does not open from another PC</td><td>Use <code>https://&lt;server name or IP&gt;:8443/</code>. Setup adds a Windows Firewall rule for the port on the main server. If a different firewall is used, allow TCP 8443.</td></tr>
+<tr><td>The browser warns about the certificate</td><td>Normal. AAM Backup makes its own certificate. Press Advanced, then continue.</td></tr>
+<tr><td>The install report says "NOT installed" or shows a warning block</td><td>Read the step that failed. Fix the cause. Run the installer again on a machine without settings, or use the dashboard Settings if the program is installed. Write down the message for support.</td></tr>
+<tr><td>Daily problems (cards, e-mails, fault codes)</td><td>See <a href="Docs/DAILY_USE_AND_PROBLEMS.html">Daily Use And Problems</a>.</td></tr>
+</table>
+
+<p class="small">AAM Support Kit {{VERSION}}. Innovizta Technologies.</p>
+</main>
+</body>
+</html>

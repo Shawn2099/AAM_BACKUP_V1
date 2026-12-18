@@ -118,7 +118,7 @@ func RunProbes(ctx context.Context, d ProbeDeps, in ProbeInput) ProbeReport {
 			if f, ok := faults.Lookup(r.GCS.Fault); ok {
 				title = f.Title
 			}
-			r.fail(fmt.Sprintf("%s: %s. AAM Backup cannot use the cloud. Fix the Google Cloud key or bucket. Then run the install again.", r.GCS.Fault, title))
+			r.fail(fmt.Sprintf("%s: %s. AAM Backup cannot use the cloud. Fix the Google Cloud key or the cloud storage name. Then run the install again.", r.GCS.Fault, title))
 		}
 		if r.GCS.Warn != "" {
 			r.warn(r.GCS.Warn)
