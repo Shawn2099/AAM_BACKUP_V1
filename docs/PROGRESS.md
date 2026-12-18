@@ -1,5 +1,11 @@
 # Progress: the live pick-up page
 
+## 2026-12-18 09:22: 2.1.2 rebuilt from 2d6a1d56 (P315 overdue text) and installed on the trial box
+
+- **Build** (`tools\build.ps1 -Version 2.1.2 -Installer`, clean tree, `aam version`: 2.1.2 commit 2d6a1d56): `dist\AAMBackupSetup-2.1.2.exe` SHA256 23132CFAD969D34679E59DFC4A36AD03889C8C70F0970CC1C03973715C31971C, `dist\aam.exe` B44A952EB3BF6A5217EA0C296616D90345B640EAA9E5EF1DDBF3108695E06EFA, `dist\AAM_Support_Kit_2.1.2.zip` (125 MB) 498CA53112B169BD10DA539AF585F8264C8CE394779983BEFA818AF97637D1E3; the kit build's Cloud Setup and gcloud checks passed. This replaces the 970e52ed build (moved to `dist\prev_970e52ed\`). `tools\ci.ps1` passed on 2d6a1d56.
+- **Trial box upgraded** 2.1.2 (970e52ed) to 2.1.2 (2d6a1d56) with `upgrade_real_night7.ps1 -AnyTime -ReplacePrev -AcceptOpenIncidents -MorningCheckDone`: all pre and post checks PASS. Evidence `C:\aam_trial_evidence\night7_upgrade_20261218_092027`. Open: only AAM-AUD-01 (NAS, repaired by the Saturday full check). The 07:00 SYS-03 closed by itself.
+- **Night count:** tonight (2026-12-18) is night 1 on this build.
+
 ## 2026-12-18 09:00: trial box upgraded to 2.1.2 (owner: "upgrade that pc"); 2.1.1-fixes to staging
 
 - `tools\ci.ps1` passed on 5f7e519d (the code is the same as 970e52ed; only docs changed after it).
