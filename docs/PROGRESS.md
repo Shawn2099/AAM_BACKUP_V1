@@ -1,5 +1,14 @@
 # Progress: the live pick-up page
 
+## 2026-12-18 09:00: trial box upgraded to 2.1.2 (owner: "upgrade that pc"); 2.1.1-fixes to staging
+
+- `tools\ci.ps1` passed on 5f7e519d (the code is the same as 970e52ed; only docs changed after it).
+- NAS near-schedule run 08:51 (2.1.1) SUCCESS: the dev PC had 18 GB free. DST-11 closed (good_run). Times set with the new `tools/trial/fresh_install/dash_set_times_at.ps1` (Settings form as Admin), then set back to 21:45 / 21:46.
+- **Real upgrade 2.1.1 to 2.1.2** with `upgrade_real_night7.ps1 -AnyTime -ReplacePrev -AcceptOpenIncidents -MorningCheckDone`: all pre and post checks PASS (installer exit 0; aam.exe 6B41CC1C...6651; .prev = 2.1.1; service, watchdog task and 8443 the same; config and secrets unchanged; doctor as SYSTEM no FAIL; no new incident). Evidence `C:\aam_trial_evidence\night7_upgrade_20261218_085215`.
+- NAS Verify Now on 2.1.2 (run 32): AUDIT_FAILED, AAM-AUD-01, 1 file (`Nair Textiles .../GST Returns/Reconciliation Dec 254.msg`, md5 differs: the N1 final test). As designed it only reports; the NAS full-check backup on Saturday 19 Dec repairs it. Still open: AUD-01 and the 07:00 SYS-03 morning notice.
+- Not changed yet (owner to agree, UI text): the overdue row says "Make sure that the main server stays on at night" also when the server was on and the runs failed for another reason (here DST-11). `web/view.go` rule 4 comes before the fault rules.
+- Night count: the first night on 2.1.2 is tonight (2026-12-18).
+
 ## 2026-12-18 morning: trial box nights 1-4 checked (read-only); NAS failed on 2 nights because the dev PC disk was full
 
 - Trial box: 2.1.1, service running, up since 2026-12-14 14:15. **Cloud SUCCESS** all 4 nights (14, 15, 16, 17 Dec).
