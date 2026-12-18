@@ -259,6 +259,31 @@ func TestWEB402_OverdueBoundary(t *testing.T) {
 			t.Errorf("row = %s %q, want red %q", r.Colour, r.Text, "Not backed up for 32 hours")
 		}
 	})
+
+	// Trial box 2026-12-17: the server was on and the NAS backup failed with AAM-DST-11. The row must name
+	// that fault, not tell the person to keep the server on.
+	t.Run("failed_after_good_names_the_fault", func(t *testing.T) {
+		env := vwSetup(t, now)
+		vwAddRun(t, env, vwRun{Status: "SUCCESS", Started: now.Add(-limit - time.Hour)})
+		vwAddRun(t, env, vwRun{Status: "FAILED", Reason: "fault", Fault: "AAM-DST-11", Started: now.Add(-8 * time.Hour)})
+		h := vwHero(t, env, now, vwTargets())
+		r := vwFYRow(t, h, "cloud", vwFY)
+		want := "Not backed up for 33 hours. The last backup did not complete: NAS is full."
+		if r.Colour != ColourRed || r.Text != want {
+			t.Errorf("row = %s %q, want red %q", r.Colour, r.Text, want)
+		}
+	})
+
+	t.Run("missed_after_good_keeps_server_advice", func(t *testing.T) {
+		env := vwSetup(t, now)
+		vwAddRun(t, env, vwRun{Status: "SUCCESS", Started: now.Add(-limit - time.Hour)})
+		vwAddRun(t, env, vwRun{Status: "MISSED", Reason: "gap", Started: now.Add(-8 * time.Hour)})
+		h := vwHero(t, env, now, vwTargets())
+		r := vwFYRow(t, h, "cloud", vwFY)
+		if r.Colour != ColourRed || !strings.HasSuffix(r.Text, "Make sure that the main server stays on at night. Then press Run Backup Now.") {
+			t.Errorf("row = %s %q, want red with the server advice", r.Colour, r.Text)
+		}
+	})
 }
 
 // WEB-403: weekly sun 06:00 uses a 168 h period. A 5-day-old row is green

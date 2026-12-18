@@ -342,8 +342,7 @@ func evalRow(now time.Time, sc scope, runs []store.Run, firstUpload, held bool, 
 	}
 	// A manual destination has no period, so it is never overdue (#47); an old copy is a reminder below.
 	if !opt.manual && fresh > period+maxH+OverdueGrace {
-		res.colour, res.text = ColourRed, "Not backed up for "+ageWords(age)+
-			". Make sure that the main server stays on at night. Then press Run Backup Now."
+		res.colour, res.text = ColourRed, overdueText(age, good, newestTerminal(sc, runs))
 		return res
 	}
 	// Rules 5 and 6: category of the newest terminal row.
@@ -660,6 +659,20 @@ func checkFoundDifferences(r store.Run) bool {
 		return false
 	}
 	return r.StatusReason == nil || *r.StatusReason != "could_not_check"
+}
+
+// overdueText is the text of an overdue row (rule 4). When a backup ran after the last good one and failed with a
+// known fault, the row names that fault: the server was on, so "keep the server on" would be wrong advice (for
+// example AAM-DST-11, NAS is full). When no backup ran after the good one, or the newest row has no known fault
+// (MISSED, ABANDONED: the server or the service was off), the cause is most likely that the server was off.
+func overdueText(age time.Duration, good, newest *store.Run) string {
+	head := "Not backed up for " + ageWords(age) + ". "
+	if newest != nil && good != nil && newest.ID != good.ID && newest.FaultCode != nil && *newest.FaultCode != "" {
+		if f, ok := faults.Lookup(*newest.FaultCode); ok {
+			return head + "The last backup did not complete: " + f.Title + "."
+		}
+	}
+	return head + "Make sure that the main server stays on at night. Then press Run Backup Now."
 }
 
 // failureText is "<status label>: <fault title>" for an action row; the label alone when the row has no
